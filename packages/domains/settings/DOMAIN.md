@@ -19,7 +19,8 @@ type ThemePreference = 'light' | 'dark' | 'system'
 - `LabsSettingsTab` - the labs flags, this device's own (client host `labs.set`)
 - `UserSettingsDialog` - Settings panel
 - `useViewState` - View preferences (sidebar collapsed, etc.)
+- Preferences › Lenses renders `LensSettingsPage` from `@slayzone/sidebar/lenses`: lenses are the sidebar's, the page only hosts them
 
 ## Dependencies
 
-None.
+- `@slayzone/sidebar` — the Lenses page (`@slayzone/sidebar/lenses`).
