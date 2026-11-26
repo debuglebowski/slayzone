@@ -65,3 +65,4 @@ export {
 } from './useTaskPath'
 
 export { withBoardDecoding } from './boardQuery'
+export { withDefaultPanelLayout } from './layouts/newTaskLayout'

@@ -32,6 +32,7 @@ import { Checkbox } from '@slayzone/ui'
 import { ProjectSelect } from '@slayzone/projects'
 import { useProjectPeople, useSharingStatus } from '@slayzone/projects/client'
 import { buildStatusOptions, cn, formatKeysForDisplay, isPrimaryModifier } from '@slayzone/ui'
+import { withDefaultPanelLayout } from './layouts/newTaskLayout'
 
 const NOBODY = '__nobody__'
 
@@ -115,7 +116,9 @@ export function CreateTaskDialog({
   const client = useClientForProject(selectedProjectId)
 
   const createMutation = useMutation({
-    mutationFn: (input: CreateTaskInput) => client.task.create.mutate(input)
+    // The user's default layout (step 10) rides along; a template's layout wins hub-side.
+    mutationFn: async (input: CreateTaskInput) =>
+      client.task.create.mutate(await withDefaultPanelLayout(input))
   })
   const setTagsMutation = useMutation({
     mutationFn: (input: { taskId: string; tagIds: string[] }) =>
