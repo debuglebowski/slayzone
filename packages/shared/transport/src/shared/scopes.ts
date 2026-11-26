@@ -826,6 +826,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'task.search': 'tasks',
   'task.loadArchivedRows': 'tasks',
   'task.onChanged': 'tasks',
+  'task.onLayoutChanged': 'tasks',
   'task.onPathsChanged': 'tasks',
   'task.removeBlocker': 'tasks',
   'task.reorder': 'tasks',
