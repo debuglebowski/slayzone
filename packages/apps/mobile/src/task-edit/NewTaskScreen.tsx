@@ -27,7 +27,7 @@ import {
   View
 } from 'react-native'
 import { ChoiceSheet } from '../computers/ChoiceSheet'
-import type { BoardData, BoardProject, HubFeed } from '../hub-board'
+import { MOBILE_BOARD_INPUT, type BoardData, type BoardProject, type HubFeed } from '../hub-board'
 import { useHubFeeds } from '../hub-connections'
 import { hubEntryOf } from '../hub-session'
 import type { ProjectRow } from '../projects/hub-projects'
@@ -220,7 +220,7 @@ function NewTaskForm({
       .mutate(input)
       .then((task) => {
         queryClient.setQueryData(
-          trpc.task.loadBoardData.queryKey(),
+          trpc.task.loadBoardData.queryKey(MOBILE_BOARD_INPUT),
           (board: BoardData | undefined) =>
             board && !board.tasks.some((t) => t.id === task.id)
               ? { ...board, tasks: [...board.tasks, task] }

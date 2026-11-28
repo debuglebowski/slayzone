@@ -1413,6 +1413,8 @@ run_harness packages/domains/task/src/server/ops/load-board-rows-position.test.t
 run_harness packages/domains/task/src/server/ops/mutation-scope.test.ts
 run_harness packages/domains/task/src/server/ops/load-board-card-rows.test.ts
 run_harness packages/domains/task/src/server/ops/search.test.ts
+run_harness packages/domains/task/src/server/ops/load-board-archived.test.ts
+run_harness packages/domains/task/src/server/task-moves-push.test.ts
 # A task's main-agent spawn props + cwd (worktree > base dir > bound child repo > root),
 # shared by the desktop task page and the hub's task.startMainAgent.
 run_harness packages/domains/task/src/shared/main-terminal.test.ts
@@ -1788,6 +1790,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/worktrees/src/client/useGitMergeActions.test.tsx \
   packages/domains/worktrees/src/client/CreatePrDialog.test.tsx \
   packages/domains/worktrees/src/client/ProjectPrTab.test.tsx \
+  packages/domains/worktrees/src/client/useWithArchivedTasks.test.tsx \
   packages/domains/worktrees/src/client/useGitDiffData.test.tsx \
   packages/domains/worktrees/src/client/useGitDiffSelectionTurns.test.tsx \
   packages/domains/worktrees/src/client/useGitPanelTabs.test.tsx \
@@ -1869,6 +1872,7 @@ run_vitest_files "vitest (tasks-changed refresh)" \
   packages/shared/notify/src/server/notify-router.test.ts \
   packages/domains/tasks/src/client/board-patch.test.ts \
   packages/domains/tasks/src/client/board-load-report.test.ts \
+  packages/domains/tasks/src/client/archived-rows.test.ts \
   packages/domains/task/src/client/taskScopedQueries.test.tsx \
   packages/domains/task/src/client/usePanelConfig.test.tsx \
   packages/domains/settings/src/client/theme-cache.test.ts

@@ -60,6 +60,7 @@ export { removeBlockerOp } from './deps-remove-blocker.js'
 export { setBlockersOp } from './deps-set-blockers.js'
 export {
   boardAsColumns,
+  loadArchivedRowsOp,
   loadBoardDataOp,
   loadBoardRowsOp,
   type BoardData,

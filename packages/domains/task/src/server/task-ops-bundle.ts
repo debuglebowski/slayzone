@@ -26,6 +26,7 @@ import {
   addBlockerOp,
   removeBlockerOp,
   setBlockersOp,
+  loadArchivedRowsOp,
   loadBoardDataOp,
   loadBoardRowsOp,
   searchTasksOp
@@ -64,6 +65,7 @@ export const taskOps = {
   addBlockerOp,
   removeBlockerOp,
   setBlockersOp,
+  loadArchivedRowsOp,
   loadBoardDataOp,
   loadBoardRowsOp,
   searchTasksOp

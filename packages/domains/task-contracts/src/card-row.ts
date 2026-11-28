@@ -53,14 +53,16 @@ export function isFullTaskRow(row: Task): boolean {
 }
 
 /**
- * The `task.loadBoardRows` input of a client that reads card rows (and the row part
- * of {@link CARD_BOARD_INPUT}).
+ * The `task.loadBoardRows` input of a client that reads card rows on a board without
+ * archived tasks (the row part of {@link CARD_BOARD_INPUT}): rows are placed by the
+ * archive-free board's order.
  */
-export const CARD_ROWS_INPUT = { rows: 'card' } as const
+export const CARD_ROWS_INPUT = { rows: 'card', archived: 'exclude' } as const
 
 /**
  * The `task.loadBoardData` input of a client that reads card rows as columns
- * (`decodeBoard` turns them back into rows). One constant, so every reader of the
+ * (`decodeBoard` turns them back into rows), without archived tasks (held beside the
+ * board on demand). One constant, so every reader of the
  * board query shares one cache entry (the input is part of its key).
  */
-export const CARD_BOARD_INPUT = { rows: 'card', encoding: 'columns' } as const
+export const CARD_BOARD_INPUT = { rows: 'card', encoding: 'columns', archived: 'exclude' } as const

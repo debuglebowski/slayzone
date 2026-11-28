@@ -1,4 +1,5 @@
 import { assertPathSafeId } from '@slayzone/platform/safe-path'
+import { emitTaskMovesChanged } from '../task-moves-events.js'
 import {
   snapshotCopyFiles,
   copySnapshotRoot,
@@ -217,6 +218,7 @@ export async function beginTaskMove(
     createdBy: opts.createdBy ?? null,
     now: Date.now()
   })
+  emitTaskMovesChanged()
   if (result.outcome === 'conflict')
     throw new TaskAlreadyMovingError(
       `Already being moved to another hub: ${result.taskIds.join(', ')}`
@@ -317,6 +319,7 @@ export async function beginProjectMove(
     createdBy: opts.createdBy ?? null,
     now: Date.now()
   })
+  emitTaskMovesChanged()
   if (result.outcome === 'conflict')
     throw new TaskAlreadyMovingError(
       result.taskIds.length > 0
@@ -352,6 +355,7 @@ async function setMove(
       WHERE ${clauses.join(' AND ')}`,
     params
   )
+  if (res.changes > 0) emitTaskMovesChanged()
   return res.changes
 }
 
@@ -532,6 +536,7 @@ export async function releaseTaskMove(
       })
   const placements = await projectPlacementsOf(db, move)
   await db.namedTxn('task:release-move', { id, now: Date.now() })
+  emitTaskMovesChanged()
   const runtime = getRuntimeAdapters()
   if (move.scope === 'project' && move.projectId)
     await letGoOfProject(move.projectId, placements, dataRoot ?? runtime.getDataRoot())
@@ -938,6 +943,7 @@ export async function importTaskMove(
       : null,
     now: Date.now()
   })
+  emitTaskMovesChanged()
   // The project's folder, offered to this hub's computer like a new project's: kept
   // when it is there, recorded missing when not, dropped when the computer refuses it.
   if (incoming?.computerId && incoming.folder) {
@@ -1025,6 +1031,7 @@ export async function abortTaskMoveIn(
       })
   const placements = await projectPlacementsOf(db, move)
   await db.namedTxn('task:abort-import', { id, now: Date.now() })
+  emitTaskMovesChanged()
   const runtime = getRuntimeAdapters()
   for (const taskId of move.taskIds) {
     await runtime.worktrees.removeArtifactDir(

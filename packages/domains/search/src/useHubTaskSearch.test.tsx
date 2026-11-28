@@ -31,7 +31,8 @@ it('a hub without task-search is never asked', async () => {
   const { t, asked } = setup([])
   const { result } = renderHook(() => useHubTaskSearch('needle', true), { wrapper: t.wrapper })
   await new Promise((r) => setTimeout(r, 400))
-  expect(result.current).toBeUndefined()
+  // No hits from it (none, or not answered yet), and never a search call.
+  expect(result.current ?? []).toEqual([])
   expect(asked).toEqual([])
 })
 

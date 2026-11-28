@@ -6,6 +6,7 @@ import type { Project } from '@slayzone/projects-contracts'
 import {
   useTasksData,
   useFilterState,
+  useLoadArchivedWhenShown,
   useUndoableTaskActions,
   applyFilters,
   getViewConfig
@@ -150,6 +151,8 @@ function HomeContainerImpl({
   )
 
   const [filter, setFilter] = useFilterState(selectedProjectId)
+  // A board without archived tasks loads them when the board shows them.
+  useLoadArchivedWhenShown(data.loadArchived, selectedProjectId, getViewConfig(filter).showArchived)
   const { config: homePanelConfig, isBuiltinEnabled, getOrderedHomeIds } = usePanelConfig()
   const orderedHomeIds = useMemo(() => getOrderedHomeIds(), [getOrderedHomeIds])
   const [panelSizes, updatePanelSizes, resetPanelSize] = useGlobalPanelSizes()

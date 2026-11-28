@@ -119,6 +119,50 @@ describe('HubFeedSource', () => {
     expect(loadBoard).toHaveBeenCalledTimes(1)
   })
 
+  it('asks for the board as columns and reports it as rows', async () => {
+    const { onFeed, last } = recorder()
+    const loadBoard = jest.fn(() => ({
+      ...boardOf(),
+      taskColumns: { keys: ['id', 'title'], values: [['c1', 'From columns']] }
+    }))
+    const { wrapper } = hubBackend({
+      procedures: { 'task.loadBoardData': loadBoard },
+      subscriptions: { 'notify.onTasksChanged': () => undefined }
+    })
+    await render(<HubFeedSource hub={hub} connection={OPEN} onFeed={onFeed} />, { wrapper })
+    await waitFor(() => expect(last()?.board.data?.tasks[0]?.title).toBe('From columns'))
+    expect(loadBoard).toHaveBeenCalledWith({ encoding: 'columns' })
+  })
+
+  it('a tags-only change reloads the tags alone, not the board', async () => {
+    const { onFeed, last } = recorder()
+    const loadBoard = jest.fn(() => boardOf('Kept'))
+    const subscribedWith: unknown[] = []
+    let emit: (data: unknown) => void = () => undefined
+    const { wrapper } = hubBackend({
+      procedures: {
+        'task.loadBoardData': loadBoard,
+        'tags.list': () => [{ id: 'tag', name: 'new tag', project_id: 'p' }],
+        'tags.getAllTaskTagIds': () => ({ t0: ['tag'] })
+      },
+      subscriptions: {
+        'notify.onTasksChanged': (input, push) => {
+          subscribedWith.push(input)
+          emit = push
+        }
+      }
+    })
+    await render(<HubFeedSource hub={hub} connection={OPEN} onFeed={onFeed} />, { wrapper })
+    await waitFor(() => expect(last()?.board.data?.tasks[0]?.title).toBe('Kept'))
+    const row = last()?.board.data?.tasks[0]
+    await act(async () => emit({ taskIds: [], parts: ['tags'] }))
+    await waitFor(() => expect(last()?.board.data?.taskTags).toEqual({ t0: ['tag'] }))
+    expect(last()?.board.data?.tags).toEqual([{ id: 'tag', name: 'new tag', project_id: 'p' }])
+    expect(last()?.board.data?.tasks[0]).toBe(row)
+    expect(loadBoard).toHaveBeenCalledTimes(1)
+    expect(subscribedWith).toContainEqual({ boardParts: true })
+  })
+
   it('reports why the board failed to load', async () => {
     const { onFeed, last } = recorder()
     const { wrapper } = hubBackend({

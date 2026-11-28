@@ -239,6 +239,7 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
                   />
                 ) : (
                   <ProjectPrTab
+                    projectId={projectId}
                     projectPath={projectPath}
                     visible={visible && activeTab === 'pr'}
                     tasks={tasks}

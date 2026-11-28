@@ -70,6 +70,11 @@ import {
 import { getTaskOnMutation, getTaskOps, getTaskBus } from './task-router-deps'
 import { registerMovedChats, taskMoveSessions } from './ops/task-move-sessions'
 import { getTaskMove as moveOf } from './ops/task-moves'
+import { observable } from '@trpc/server/observable'
+import { onTaskMovesChanged } from './task-moves-events'
+
+/** A burst of move writes (a running move's steps) reaches a subscriber as one ping per window. */
+const MOVES_CHANGED_WINDOW_MS = 500
 
 /**
  * A move step that changes what boards show (a task locked or unlocked, arriving,
@@ -214,6 +219,35 @@ export const taskMovesRouter = router({
   list: publicProcedure
     .input(listTaskMovesInputSchema)
     .query(({ ctx, input }) => listTaskMoves(ctx.db, input)),
+
+  // "A move changed": read them again (`list`). Replaces the client's 2s poll for a
+  // move handed to it from the CLI. First write of a quiet period at once, a burst as
+  // one trailing ping per window.
+  onChanged: publicProcedure.subscription(() =>
+    observable<void>((emit) => {
+      let timer: ReturnType<typeof setTimeout> | null = null
+      let pending = false
+      const flush = (): void => {
+        timer = null
+        if (!pending) return
+        pending = false
+        emit.next()
+        timer = setTimeout(flush, MOVES_CHANGED_WINDOW_MS)
+      }
+      const off = onTaskMovesChanged(() => {
+        if (timer) {
+          pending = true
+          return
+        }
+        emit.next()
+        timer = setTimeout(flush, MOVES_CHANGED_WINDOW_MS)
+      })
+      return () => {
+        off()
+        if (timer) clearTimeout(timer)
+      }
+    })
+  ),
 
   advance: publicProcedure
     .input(advanceTaskMoveInputSchema)

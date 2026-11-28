@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { TASK_MOVE_STEPS, type TaskMoveStep } from '@slayzone/task-contracts'
-import { electronBootstrap } from '@slayzone/transport/client'
+import { electronBootstrap, hubHasFeature } from '@slayzone/transport/client'
 import { Button, toast } from '@slayzone/ui'
 import {
   cancelCrossHubMove,
@@ -11,6 +11,16 @@ import {
   useTaskMovesStore,
   type TrackedMove
 } from './cross-hub-moves'
+import { getClientForHub } from './trpc'
+
+/** The part of a hub's client the push needs (`taskMoves.onChanged`). */
+type MovesPushClient = {
+  taskMoves: {
+    onChanged: {
+      subscribe: (input: undefined, opts: { onData: () => void }) => { unsubscribe: () => void }
+    }
+  }
+}
 
 const STEP_LABELS: Record<TaskMoveStep, string> = {
   lock: 'Locking',
@@ -79,19 +89,26 @@ export function TaskMovesPanel({
   useEffect(() => {
     void syncKey
     let syncing = false
+    // A change pushed while a sync runs: read again once it ends, never in parallel.
+    let again = false
     const sync = (): void => {
-      if (syncing) return
+      if (syncing) {
+        again = true
+        return
+      }
       syncing = true
       void syncCrossHubMoves(hubKey ? hubKey.split('\n') : [], hubName)
         .catch((e: unknown) => console.warn('[task-moves] sync failed:', e))
         .finally(() => {
           syncing = false
+          if (again) {
+            again = false
+            sync()
+          }
         })
     }
     sync()
-    // eslint-disable-next-line no-restricted-syntax -- CLI handoffs and transfers must progress while the window is hidden.
-    const timer = setInterval(sync, 2000)
-    return () => clearInterval(timer)
+    return watchMoves(hubKey ? hubKey.split('\n') : [], sync)
   }, [hubKey, syncKey, hubName])
 
   useEffect(() => {
@@ -179,4 +196,43 @@ export function TaskMovesPanel({
       })}
     </div>
   )
+}
+
+/**
+ * Run `sync` whenever a hub's moves may have changed. A hub that pushes move changes
+ * (`task-moves-push`) is read again on each push, and once a minute in case one was
+ * missed; any other is polled every 2s as before (CLI handoffs and transfers must
+ * progress while the window is hidden). Returns the stop.
+ */
+function watchMoves(hubIds: readonly string[], sync: () => void): () => void {
+  let stopped = false
+  let fastPoll = false
+  const unsubs: Array<() => void> = []
+  for (const hubId of hubIds) {
+    const client = getClientForHub(hubId) as unknown as MovesPushClient
+    void hubHasFeature(client as unknown as Parameters<typeof hubHasFeature>[0], 'task-moves-push')
+      .then((pushes) => {
+        if (stopped) return
+        if (!pushes) {
+          fastPoll = true
+          return
+        }
+        const sub = client.taskMoves.onChanged.subscribe(undefined, { onData: sync })
+        unsubs.push(() => sub.unsubscribe())
+      })
+      .catch(() => {
+        fastPoll = true
+      })
+  }
+  let ticks = 0
+  // eslint-disable-next-line no-restricted-syntax -- CLI handoffs and transfers must progress while the window is hidden.
+  const timer = setInterval(() => {
+    ticks++
+    if (fastPoll || ticks % 30 === 0) sync()
+  }, 2000)
+  return () => {
+    stopped = true
+    clearInterval(timer)
+    for (const u of unsubs) u()
+  }
 }

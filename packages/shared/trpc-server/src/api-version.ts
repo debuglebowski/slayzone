@@ -53,7 +53,12 @@ export const HUB_FEATURES = [
    *  nothing. */
   'hub-restart-restore',
   /** `task.search`: title + description search on the hub, archived tasks included. */
-  'task-search'
+  'task-search',
+  /** `task.loadBoardData` takes `archived: 'exclude'` (answers `archivedExcluded`);
+   *  `task.loadArchivedRows` loads a project's archived tasks on demand. */
+  'board-archived-scope',
+  /** `taskMoves.onChanged`: a push when a task move changes (no need to poll `list`). */
+  'task-moves-push'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

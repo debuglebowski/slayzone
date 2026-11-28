@@ -15,6 +15,13 @@ import type { HubAgentSessions } from './agents/hub-agents'
 import type { RouterOutputs } from './trpc'
 
 export type BoardData = RouterOutputs['task']['loadBoardData']
+
+/**
+ * The board this app loads (`task.loadBoardData`): rows sent as columns, decoded before
+ * caching. Full rows, archived tasks included — task search runs over them here. Every
+ * read of the board query's key goes through this input (it is part of the key).
+ */
+export const MOBILE_BOARD_INPUT = { encoding: 'columns' } as const
 export type BoardTask = BoardData['tasks'][number]
 export type BoardProject = NonNullable<BoardData['projects'][number]>
 

@@ -7,8 +7,11 @@ import { cn, PulseGrid } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import type { GhPullRequest } from '../shared/types'
 import { mapPrsToTasks } from './pr-task-map'
+import { useWithArchivedTasks } from './useWithArchivedTasks'
 
 interface ProjectPrTabProps {
+  /** The project the PRs are of: its archived tasks are loaded to match PRs too. */
+  projectId?: string | null
   projectPath: string | null
   visible: boolean
   tasks: Task[]
@@ -87,13 +90,19 @@ function usePrFilterState(projectId: string | null) {
   return { filter, updateFilter }
 }
 
-export function ProjectPrTab({ projectPath, visible, tasks, onTaskClick }: ProjectPrTabProps) {
+export function ProjectPrTab({
+  projectId,
+  projectPath,
+  visible,
+  tasks: boardTasks,
+  onTaskClick
+}: ProjectPrTabProps) {
   const trpc = useTRPC()
+  const tasks = useWithArchivedTasks(boardTasks, projectId ?? null, visible)
   const openExternalMutation = useMutation(trpc.app.shell.openExternal.mutationOptions())
 
-  // Extract projectId from path for persistence key
-  const projectId = projectPath
-  const { filter, updateFilter } = usePrFilterState(projectId)
+  // The filter is persisted per project path.
+  const { filter, updateFilter } = usePrFilterState(projectPath)
 
   const prsQuery = useQuery(
     trpc.worktrees.listOpenPrs.queryOptions(

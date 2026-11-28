@@ -39,7 +39,9 @@ export {
   patchMirrorBlocked,
   patchMirrorTasks,
   patchMirrorTaskTags,
+  withBoardParts,
   type BoardData,
+  type BoardParts,
   type BoardRows
 } from './board-patch'
 export { keepScratchTaskInput, scratchTaskInput } from './scratch-task'

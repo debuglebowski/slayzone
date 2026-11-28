@@ -29,10 +29,12 @@ import {
 import {
   MAX_PATCH_ROWS,
   patchBoardRows,
+  withBoardParts,
   type BoardData,
+  type BoardParts,
   type BoardRows
 } from '@slayzone/tasks/board'
-import type { TasksChangedEvent } from '@slayzone/task-contracts'
+import { decodeBoard, type BoardPart, type TasksChangedEvent } from '@slayzone/task-contracts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { installDirectRtc } from './direct-rtc'
 import {
@@ -51,6 +53,7 @@ import {
   type HubBoardState,
   type HubClient,
   type HubFeed,
+  MOBILE_BOARD_INPUT,
   ownerClient,
   UNREACHABLE_GRACE_MS
 } from './hub-board'
@@ -180,6 +183,27 @@ function HubFeedScope({ hub, onFeed }: { hub: HubEntry; onFeed: Report }) {
   )
 }
 
+/** This app reads `TasksChangedEvent.parts` (tag/project lists that changed). */
+const BOARD_PARTS_INPUT = { boardParts: true } as const
+
+/** The lists an event named, from that hub (`tags`: definitions + who carries them). */
+async function loadParts(
+  client: ReturnType<typeof useTRPCClient>,
+  parts: readonly BoardPart[]
+): Promise<BoardParts> {
+  const tags = parts.includes('tags')
+  const [tagList, taskTags, projects] = await Promise.all([
+    tags ? client.tags.list.query() : undefined,
+    tags ? client.tags.getAllTaskTagIds.query() : undefined,
+    parts.includes('projects') ? client.projects.list.query() : undefined
+  ])
+  return {
+    tags: tagList as BoardParts['tags'],
+    taskTags,
+    projects: projects as BoardParts['projects']
+  }
+}
+
 /**
  * One hub's feed: its board (`task.loadBoardData`, the procedure the desktop board
  * loads), patched when the hub names changed tasks (`notify.onTasksChanged`), its
@@ -199,12 +223,23 @@ export function HubFeedSource({
   const trpc = useTRPC()
   const client = useTRPCClient()
   const queryClient = useQueryClient()
-  const boardQ = useQuery(trpc.task.loadBoardData.queryOptions(undefined, { staleTime: 30_000 }))
+  // Rows sent as columns (each key once), decoded before they are cached: every reader
+  // sees plain rows. Full rows with archived tasks — search runs over them on the phone.
+  const boardOptions = trpc.task.loadBoardData.queryOptions(MOBILE_BOARD_INPUT, {
+    staleTime: 30_000
+  })
+  const fetchBoard = boardOptions.queryFn as unknown as (ctx: unknown) => Promise<BoardData>
+  const boardQ = useQuery({
+    ...boardOptions,
+    queryFn: (async (ctx: unknown) =>
+      decodeBoard(await fetchBoard(ctx))) as unknown as typeof boardOptions.queryFn
+  })
   const changes = useRef(Promise.resolve())
   const onTasksChanged = useStableCallback((event: TasksChangedEvent | undefined): void => {
     const ids = event?.taskIds
-    if (ids?.length === 0) return
-    const boardKey = trpc.task.loadBoardData.queryKey()
+    const parts = event?.parts ?? []
+    if (ids?.length === 0 && parts.length === 0) return
+    const boardKey = trpc.task.loadBoardData.queryKey(MOBILE_BOARD_INPUT)
     const boardFilter = trpc.task.loadBoardData.queryFilter()
     const reload = () => queryClient.invalidateQueries(boardFilter)
     changes.current = changes.current
@@ -214,21 +249,27 @@ export function HubFeedSource({
           await reload()
           return
         }
-        const rows = await client.task.loadBoardRows.query({ ids })
+        // Named lists (tag definitions, projects) reload alone; groups are not on the
+        // phone's board.
+        const [lists, rows] = await Promise.all([
+          loadParts(client, parts),
+          ids.length > 0 ? client.task.loadBoardRows.query({ ids }) : null
+        ])
         // An overlapping reconnect or explicit refresh owns the cache. Refetch if
         // it overlapped this event, since the order of the two reads is unknown.
         if (queryClient.getQueryState(boardKey) !== before) {
           await reload()
           return
         }
-        const next = patchBoardRows(before.data as BoardData, ids, rows as BoardRows)
+        const withLists = withBoardParts(before.data as BoardData, lists)
+        const next = rows ? patchBoardRows(withLists, ids, rows as BoardRows) : withLists
         if (next) queryClient.setQueryData(boardKey, next)
         else await reload()
       })
       .catch(reload)
   })
   useSubscription(
-    trpc.notify.onTasksChanged.subscriptionOptions(undefined, {
+    trpc.notify.onTasksChanged.subscriptionOptions(BOARD_PARTS_INPUT, {
       onData: onTasksChanged
     })
   )

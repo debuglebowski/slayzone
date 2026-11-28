@@ -36,6 +36,7 @@ import { toast, useStableCallback } from '@slayzone/ui'
 import type { GroupKey } from './kanban'
 import { useBoardRefresh, type BoardRefreshTarget } from './useBoardRefresh'
 import { reportBoardLoad, type BoardLoadReason } from './board-load-report'
+import { ArchivedRows, liveRowsOf } from './archived-rows'
 import { useBoardRoles, useSharingLiveUpdates } from '@slayzone/projects/client'
 import {
   MAX_PATCH_ROWS,
@@ -212,6 +213,11 @@ interface UseTasksDataReturn {
 
   // Task handlers
   updateTask: (task: Task | null | undefined) => void
+  /** A task an open tab shows, re-read because the board did not hold it (archived
+   *  tasks are held beside a board that leaves them out). */
+  recoverTask: (task: Task) => void
+  /** Hold a project's archived tasks beside its board ("Show archived"). */
+  loadArchived: (projectId: string) => Promise<void>
   moveTask: (taskId: string, newColumnId: string, targetIndex: number, groupBy: GroupKey) => void
   bulkMove: (taskIds: string[], newColumnId: string, targetIndex: number, groupBy: GroupKey) => void
   reorderTasks: (taskIds: string[]) => void
@@ -337,6 +343,27 @@ export function useTasksData(): UseTasksDataReturn {
   // Rebuild the merged task/project/tag arrays + origin maps from the default
   // board (boardQ) plus every extra hub's board. With no extra hubs this is
   // exactly `setX(boardQ.data.x)` — byte-identical to the pre-federation seed.
+  // Archived tasks outside boards that leave them out (`archived: 'exclude'`).
+  const archivedRows = useRef(new ArchivedRows())
+  /**
+   * After a hub's board reloaded: re-read the archived rows held for it (they may
+   * have changed while no event named them). A board that holds archived tasks itself
+   * (an older hub) needs none held.
+   */
+  const refreshArchivedRows = useStableCallback(
+    async (hubId: string, client: TasksTrpcClient, board: BoardData): Promise<void> => {
+      if (!board.archivedExcluded) {
+        archivedRows.current.dropHub(hubId)
+        return
+      }
+      const ids = archivedRows.current.ids(hubId)
+      if (ids.length === 0) return
+      const rows = await client.task.loadBoardRows
+        .query({ ids: ids.slice(0, MAX_PATCH_ROWS), ...CARD_ROWS_INPUT })
+        .catch(() => null)
+      if (rows) archivedRows.current.stash(hubId, ids.slice(0, MAX_PATCH_ROWS), rows as BoardRows)
+    }
+  )
   const recomposeBoards = useStableCallback(() => {
     const projByHub = new Map<string, string>()
     const taskByHub = new Map<string, string>()
@@ -357,10 +384,24 @@ export function useTasksData(): UseTasksDataReturn {
       for (const tag of d.tags as Tag[]) allTags.push(tag)
       for (const [k, v] of Object.entries(d.taskTags)) allTaskTags.set(k, v)
       for (const id of d.blockedTaskIds) allBlocked.add(id)
+      // The archived tasks held outside this hub's board (`ArchivedRows`), after its
+      // own rows; one the board itself holds (an older hub's board) is not doubled.
+      for (const e of archivedRows.current.entries(hubId)) {
+        if (taskByHub.has(e.task.id)) continue
+        allTasks.push(e.task)
+        taskByHub.set(e.task.id, hubId)
+        if (e.tags.length) allTaskTags.set(e.task.id, e.tags)
+        if (e.blocked) allBlocked.add(e.task.id)
+      }
     }
     const loaded = new Set<string>()
-    if (boardQ.data) {
-      absorb(defaultHubId, boardQ.data as BoardData)
+    // The cache, not this render's `boardQ.data`: a patch that just stored a board
+    // recomposes before the re-render that would carry it.
+    const defaultBoard =
+      queryClient.getQueryData<BoardData>(trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)) ??
+      (boardQ.data as BoardData | undefined)
+    if (defaultBoard) {
+      absorb(defaultHubId, defaultBoard)
       loaded.add(defaultHubId)
     }
     for (const [hubId, d] of extraBoardsRef.current) {
@@ -444,7 +485,16 @@ export function useTasksData(): UseTasksDataReturn {
     if (!boardQ.data) return
     if (boardQ.data === patchedBoardRef.current) return
     recomposeBoards()
-  }, [boardQ.data, recomposeBoards])
+    // A reloaded board: re-read the archived rows held beside it, then recompose.
+    if (archivedRows.current.ids(defaultHubId).length === 0) return
+    let stale = false
+    void refreshArchivedRows(defaultHubId, trpcClient, boardQ.data as BoardData).then(() => {
+      if (!stale) recomposeBoards()
+    })
+    return () => {
+      stale = true
+    }
+  }, [boardQ.data, recomposeBoards, refreshArchivedRows, defaultHubId, trpcClient])
 
   // Initial groups load (mount-only; refresh paths re-run loadGroups directly).
   useEffect(() => {
@@ -495,9 +545,12 @@ export function useTasksData(): UseTasksDataReturn {
       }
       void client.task.loadBoardData
         .query(CARD_BOARD_INPUT)
-        .then((d) => {
+        .then(async (d) => {
           if (cancelled) return
-          extraBoardsRef.current.set(hubId, decodeBoard(d) as BoardData)
+          const board = decodeBoard(d) as BoardData
+          extraBoardsRef.current.set(hubId, board)
+          await refreshArchivedRows(hubId, client, board)
+          if (cancelled) return
           recomposeBoards()
         })
         .catch(fail)
@@ -531,7 +584,11 @@ export function useTasksData(): UseTasksDataReturn {
       const before = extraBoardsRef.current.get(hubId)
       if (!before) return reload('no-board')
       const withLists = withBoardParts(before, lists)
-      const next = rows ? patchBoardRows(withLists, change.taskIds, rows) : withLists
+      // A board without archived tasks patches a now-archived row out; the row is held
+      // outside it instead (`ArchivedRows`), for the tab or view that shows it.
+      if (rows && before.archivedExcluded) archivedRows.current.stash(hubId, change.taskIds, rows)
+      const boardRows = rows && before.archivedExcluded ? liveRowsOf(rows) : rows
+      const next = boardRows ? patchBoardRows(withLists, change.taskIds, boardRows) : withLists
       if (!next) return reload('unplaceable')
       extraBoardsRef.current.set(hubId, next)
       recomposeBoards()
@@ -748,8 +805,21 @@ export function useTasksData(): UseTasksDataReturn {
     const fetchedSince = !state || state.dataUpdatedAt > startedAt
     if (!fetchedSince && queryClient.isFetching(boardFilter) === 0) {
       const current = queryClient.getQueryData<BoardData>(boardKey)
-      const next = current ? patchBoardRows(current, taskIds, rows as unknown as BoardRows) : null
-      if (current && next) {
+      // A board without archived tasks patches a now-archived row out; the row is held
+      // outside it (`ArchivedRows`) for the tab or view that shows it. Any change to
+      // what is held rebuilds the task list from board + held rows.
+      const excluded = !!current?.archivedExcluded
+      const heldChanged =
+        excluded && archivedRows.current.stash(defaultHubId, taskIds, rows as unknown as BoardRows)
+      const boardRows = excluded
+        ? liveRowsOf(rows as unknown as BoardRows)
+        : (rows as unknown as BoardRows)
+      const next = current ? patchBoardRows(current, taskIds, boardRows) : null
+      if (current && next && heldChanged) {
+        queryClient.setQueryData<BoardData>(boardKey, next)
+        patchedBoardRef.current = queryClient.getQueryData<BoardData>(boardKey) ?? next
+        recomposeBoards()
+      } else if (current && next) {
         queryClient.setQueryData<BoardData>(boardKey, next)
         // What the cache STORED, not `next`: structural sharing keeps the previous
         // board's unchanged parts, so the stored object is a different one. Marking
@@ -887,6 +957,61 @@ export function useTasksData(): UseTasksDataReturn {
       return [...prev, task]
     })
   }, [])
+
+  /** The board a hub's rows come from (null: not loaded). */
+  const boardOf = useStableCallback((hubId: string): BoardData | null =>
+    hubId === defaultHubId
+      ? (queryClient.getQueryData<BoardData>(trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)) ??
+        null)
+      : (extraBoardsRef.current.get(hubId) ?? null)
+  )
+
+  /**
+   * A task an open tab shows that the board did not hold, re-read from its hub. An
+   * archived one is held beside a board that leaves archived tasks out
+   * (`ArchivedRows`), so the next board reload keeps it; any other is upserted as by
+   * `updateTask`.
+   */
+  const recoverTask = useStableCallback((task: Task) => {
+    if (!hasTaskIdentity(task)) return
+    const hubId = useHubOwnershipStore.getState().hubIdByTask.get(task.id) ?? defaultHubId
+    if (task.archived_at && boardOf(hubId)?.archivedExcluded) {
+      archivedRows.current.put(hubId, task)
+      recomposeBoards()
+      return
+    }
+    updateTask(task)
+  })
+
+  /**
+   * Hold a project's archived tasks beside its board ("Show archived", which a board
+   * without archived tasks cannot answer). One load per project at a time; a board that
+   * holds archived tasks itself (an older hub) needs none.
+   */
+  const archivedLoads = useRef(new Map<string, Promise<void>>())
+  const loadArchived = useStableCallback((projectId: string): Promise<void> => {
+    const hubId = hubIdByProject.get(projectId) ?? defaultHubId
+    if (!boardOf(hubId)?.archivedExcluded) return Promise.resolve()
+    const inFlight = archivedLoads.current.get(projectId)
+    if (inFlight) return inFlight
+    const client = clientForHub(hubId)
+    const load = client.task.loadArchivedRows
+      .query({ projectId, rows: 'card' })
+      .then((rows) => {
+        const loaded = rows as unknown as BoardRows
+        // Every row held for the project too: one no longer archived (or gone) is let go.
+        const held = archivedRows.current
+          .entries(hubId)
+          .filter((e) => e.task.project_id === projectId)
+          .map((e) => e.task.id)
+        const ids = [...new Set([...loaded.tasks.map((t) => t.id), ...held])]
+        if (archivedRows.current.stash(hubId, ids, loaded)) recomposeBoards()
+      })
+      .catch(() => undefined)
+      .finally(() => archivedLoads.current.delete(projectId))
+    archivedLoads.current.set(projectId, load)
+    return load
+  })
 
   // Move task between columns (status/priority)
   const moveTask = useCallback(
@@ -1645,6 +1770,8 @@ export function useTasksData(): UseTasksDataReturn {
     setTags,
     setTaskTags,
     updateTask,
+    recoverTask,
+    loadArchived,
     moveTask,
     bulkMove,
     reorderTasks,

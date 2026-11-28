@@ -14,6 +14,8 @@ export interface BoardData {
   tags: unknown[]
   taskTags: Record<string, string[]>
   blockedTaskIds: string[]
+  /** Archived tasks were left out (`archived: 'exclude'`); absent: they are in. */
+  archivedExcluded?: true
 }
 
 /**
@@ -23,7 +25,16 @@ export interface BoardData {
  */
 export interface BoardRowsOptions {
   rows?: 'full' | 'card'
+  /**
+   * `exclude`: leave archived tasks out of the board (a client loads them per project
+   * on demand, `loadArchivedRowsOp`). Default `include` — what older clients read.
+   * On `loadBoardRowsOp` it only changes the successor rows are placed by (the
+   * requested rows themselves come back archived or not).
+   */
+  archived?: 'include' | 'exclude'
 }
+
+const LIVE = 't.archived_at IS NULL'
 
 /**
  * `board` with its rows as columns (`taskColumns`, `tasks` empty) — each key once
@@ -41,11 +52,12 @@ export async function loadBoardDataOp(
   db: SlayzoneDb,
   opts: BoardRowsOptions = {}
 ): Promise<BoardData> {
+  const excludeArchived = opts.archived === 'exclude'
   const taskRows = await db.all<Record<string, unknown>>(
     `SELECT t.*, el.external_url AS linear_url
       FROM tasks t
       LEFT JOIN external_links el ON el.task_id = t.id AND el.provider = 'linear'
-      WHERE t.deleted_at IS NULL AND ${NOT_IN_TRANSIT}
+      WHERE t.deleted_at IS NULL AND ${NOT_IN_TRANSIT}${excludeArchived ? ` AND ${LIVE}` : ''}
       ${TASK_ORDER_BY}`
   )
 
@@ -78,8 +90,14 @@ export async function loadBoardDataOp(
   // the session ledger is on the agents' computers (robustness plan §9), which
   // resolve every resume at spawn.
   const tasks = shapeRows(parseTasks(taskRows), opts)
+  if (excludeArchived) {
+    // Only the rows sent: an archived task's tags come with its own row.
+    const sent = new Set(tasks.map((t) => t.id))
+    for (const id of Object.keys(taskTagMap)) if (!sent.has(id)) delete taskTagMap[id]
+  }
 
   return {
+    ...(excludeArchived ? { archivedExcluded: true as const } : {}),
     tasks,
     projects: await attachPlacements(
       db,
@@ -147,9 +165,11 @@ export async function loadBoardRowsOp(
   const nextRows = await db.all<{ id: string; next_id: string | null }>(
     `SELECT id, next_id FROM (
        SELECT t.id, LEAD(t.id) OVER (${TASK_ORDER_BY}) AS next_id
-       FROM tasks t WHERE t.deleted_at IS NULL AND ${NOT_IN_TRANSIT}
+       FROM tasks t WHERE t.deleted_at IS NULL AND ${NOT_IN_TRANSIT}${
+         opts.archived === 'exclude' ? ` AND (${LIVE} OR t.id IN (${ph}))` : ''
+       }
      ) WHERE id IN (${ph})`,
-    unique
+    opts.archived === 'exclude' ? [...unique, ...unique] : unique
   )
   const nextTaskIds: Record<string, string | null> = {}
   for (const row of nextRows) nextTaskIds[row.id] = row.next_id
@@ -159,4 +179,25 @@ export async function loadBoardRowsOp(
     blockedTaskIds: blockedRows.map((r) => r.id),
     nextTaskIds
   }
+}
+
+/**
+ * A project's archived tasks, as a board slice (rows, their tags, which are blocked) —
+ * what a board loaded with `archived: 'exclude'` leaves out, for the views that show
+ * them (the board's "Show archived", a project's pull requests).
+ */
+export async function loadArchivedRowsOp(
+  db: SlayzoneDb,
+  projectId: string,
+  opts: Pick<BoardRowsOptions, 'rows'> = {}
+): Promise<Omit<BoardRows, 'nextTaskIds'>> {
+  const ids = (
+    await db.all<{ id: string }>(
+      `SELECT t.id FROM tasks t
+        WHERE t.project_id = ? AND t.archived_at IS NOT NULL AND t.deleted_at IS NULL AND ${NOT_IN_TRANSIT}`,
+      [projectId]
+    )
+  ).map((r) => r.id)
+  const { nextTaskIds: _next, ...rows } = await loadBoardRowsOp(db, ids, opts)
+  return rows
 }

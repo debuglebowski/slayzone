@@ -365,3 +365,21 @@ describe('the lock over REST and MCP (the CLI and agents)', () => {
     await caller.taskMoves.cancel({ id: move.id })
   })
 })
+
+describe('onChanged (the push a client reads moves again on)', () => {
+  test('begin, a step and a cancel each tell subscribers', async () => {
+    const { onTaskMovesChanged } = await import('@slayzone/task/server')
+    let pings = 0
+    const off = onTaskMovesChanged(() => pings++)
+    const t = await create('Pushed move')
+    const move = await begin([t.id])
+    expect(pings, 'begin').toBeGreaterThan(0)
+    const afterBegin = pings
+    await caller.taskMoves.advance({ id: move.id, completed: move.step })
+    expect(pings, 'a step').toBeGreaterThan(afterBegin)
+    const afterStep = pings
+    await caller.taskMoves.cancel({ id: move.id })
+    expect(pings, 'cancel').toBeGreaterThan(afterStep)
+    off()
+  })
+})

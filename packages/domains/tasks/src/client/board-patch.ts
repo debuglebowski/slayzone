@@ -11,6 +11,8 @@ export type BoardData = {
   tags: Tag[]
   taskTags: Record<string, string[]>
   blockedTaskIds: string[]
+  /** The board leaves archived tasks out (`archived: 'exclude'`); absent: they are in. */
+  archivedExcluded?: true
 }
 
 /** Structural shape of `task.loadBoardRows` — the board slice of some tasks. */

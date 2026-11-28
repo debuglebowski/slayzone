@@ -40,6 +40,7 @@ import {
   useCompleteAndCloseTask,
   useFilterState,
   useFilterStore,
+  useLoadArchivedWhenShown,
   applyFilters,
   getViewConfig,
   useSnoozeWakeUp,
@@ -209,6 +210,8 @@ function App(): React.JSX.Element {
     setTags,
     setTaskTags,
     updateTask,
+    recoverTask,
+    loadArchived,
     moveTask,
     bulkMove,
     reorderTasks,
@@ -288,6 +291,8 @@ function App(): React.JSX.Element {
 
   // Filter state (persisted per project)
   const [filter, setFilter] = useFilterState(selectedProjectId)
+  // A board without archived tasks loads them when the board shows them.
+  useLoadArchivedWhenShown(loadArchived, selectedProjectId, getViewConfig(filter).showArchived)
 
   // Dialog state (from zustand store — see useDialogStore)
   const createTaskOpen = useDialogStore((s) => s.createTaskOpen)
@@ -433,7 +438,7 @@ function App(): React.JSX.Element {
     defaultHubId,
     registeredHubIds,
     loadedHubIds,
-    onTaskRecovered: updateTask
+    onTaskRecovered: recoverTask
   })
 
   // A new tab lands next to its checkout's siblings: the worktree path is the one the

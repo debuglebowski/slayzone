@@ -99,6 +99,25 @@ getTrpcClient().task.create.mutate()
 Response → useTasksData → KanbanBoard re-render
 ```
 
+### The board (task list) and its updates
+
+The app holds one board per hub (`task.loadBoardData`), loaded once and then kept
+current by pushes — it is never refetched on window focus or a reader's mount. Desktop
+and web ask for card rows (`CARD_BOARD_INPUT`): no page-only fields
+(`TASK_CARD_OMITTED_FIELDS`: description, agent launch config, editor/git state),
+sent as columns, without archived tasks. A task page reads its full row from
+`task.get`; archived tasks a view shows (an open tab, "Show archived", a project's
+PRs) are loaded beside the board (`ArchivedRows`, `task.loadArchivedRows`); search
+over titles and descriptions, archived included, runs on the hub (`task.search`).
+Mobile asks for full rows as columns (its search runs on the phone).
+
+Every write emits `notify.onTasksChanged` naming its task ids and any board lists it
+changed (`parts`: tags, projects, project groups). Clients patch just those rows
+(`task.loadBoardRows`) or reload just those lists; an event of unknown scope, or a
+socket that dropped, reloads the board. Each full reload is recorded with its reason
+(`board.full_load` diagnostic). Task moves push `taskMoves.onChanged` instead of
+being polled.
+
 ### Terminal Session
 ```
 Terminal (terminal/client)

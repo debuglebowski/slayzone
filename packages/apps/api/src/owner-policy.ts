@@ -1431,6 +1431,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'taskMoves.clearAction': checked(taskMove('id')),
   'taskMoves.get': checked(taskMove('id')),
   'taskMoves.list': listed(rows('id', 'taskMove')),
+  'taskMoves.onChanged': streamed(byActor),
   'taskMoves.advance': checked(taskMove('id')),
   'taskMoves.progress': checked(taskMove('id')),
   'taskMoves.pause': checked(taskMove('id')),
@@ -1501,6 +1502,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.loadBoardData': listed(board),
   'task.loadBoardRows': listed(board),
   'task.search': listed(searchHits),
+  'task.loadArchivedRows': then(checked(project('projectId')), board),
   'task.onChanged': streamed(on('taskId', 'task')),
   'task.onPathsChanged': streamed(on('taskId', 'taskRunner')),
 

@@ -109,7 +109,11 @@ const asBadRequest = async <T>(run: () => Promise<T>): Promise<T> => {
 }
 
 const boardRowsInput = z
-  .object({ rows: z.enum(['full', 'card']).optional(), encoding: z.enum(['columns']).optional() })
+  .object({
+    rows: z.enum(['full', 'card']).optional(),
+    encoding: z.enum(['columns']).optional(),
+    archived: z.enum(['include', 'exclude']).optional()
+  })
   .optional()
 
 export const taskRouter = router({
@@ -535,10 +539,27 @@ export const taskRouter = router({
   // naming more rows than this is cheaper as a full board reload.
   loadBoardRows: publicProcedure
     .input(
-      z.object({ ids: z.array(z.string()).max(500), rows: z.enum(['full', 'card']).optional() })
+      z.object({
+        ids: z.array(z.string()).max(500),
+        rows: z.enum(['full', 'card']).optional(),
+        archived: z.enum(['include', 'exclude']).optional()
+      })
     )
     .query(async ({ ctx, input }) => {
-      const rows = await ops().loadBoardRowsOp(ctx.db, input.ids, { rows: input.rows })
+      const rows = await ops().loadBoardRowsOp(ctx.db, input.ids, {
+        rows: input.rows,
+        archived: input.archived
+      })
+      return me(ctx)
+        ? { ...rows, tasks: await overlayWorkspaces(ctx.db, rows.tasks, me(ctx)) }
+        : rows
+    }),
+  // A project's archived tasks — what a board loaded with `archived: 'exclude'` leaves
+  // out, for the views that show them ("Show archived", the project's pull requests).
+  loadArchivedRows: publicProcedure
+    .input(z.object({ projectId: z.string(), rows: z.enum(['full', 'card']).optional() }))
+    .query(async ({ ctx, input }) => {
+      const rows = await ops().loadArchivedRowsOp(ctx.db, input.projectId, { rows: input.rows })
       return me(ctx)
         ? { ...rows, tasks: await overlayWorkspaces(ctx.db, rows.tasks, me(ctx)) }
         : rows
