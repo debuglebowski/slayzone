@@ -79,7 +79,10 @@ export function TreeToolbarMoreItems({
       {updateVersion && (
         <>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => void getClientHost().call('update.restart')} className="text-green-500">
+          <DropdownMenuItem
+            onSelect={() => void getClientHost().call('update.restart')}
+            className="text-green-500"
+          >
             <RotateCw className="size-4 text-current" />
             <span>Restart to install v{updateVersion}</span>
           </DropdownMenuItem>

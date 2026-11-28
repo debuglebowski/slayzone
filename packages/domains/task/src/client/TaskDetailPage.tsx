@@ -192,6 +192,7 @@ import {
   useSharingStatus
 } from '@slayzone/projects/client'
 import { useSharedCardHeights } from './useSharedCardHeights'
+import { useHubHasTaskLayout } from './layout/useHubHasTaskLayout'
 import { TaskPageProvider, type TaskPageContextValue } from './panels/TaskPageContext'
 import {
   DescriptionDialog,
@@ -2119,6 +2120,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
    * change offers Undo first: the removed panels are released only once the toast
    * goes without it, so Undo brings them back whole.
    */
+  const hubHasTaskLayout = useHubHasTaskLayout()
   const handleLayoutChanged = useStableCallback((ev: TaskLayoutChangedEvent) => {
     if (!task || ev.taskId !== task.id || isSecondaryWindow) return
     let settled = false
@@ -2151,7 +2153,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   })
   useSubscription(
     trpc.task.onLayoutChanged.subscriptionOptions(undefined, {
-      enabled: !!task,
+      enabled: !!task && hubHasTaskLayout,
       onData: handleLayoutChanged
     })
   )

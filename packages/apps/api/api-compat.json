@@ -20,6 +20,9 @@
     "push.setPrefs added": "No client in this release calls push.* (the desktop app never does; the phone app that will is not shipped yet). The phone must gate on hub.describe `switches.enablePush`, which an older hub does not report, so it never calls these on one.",
     "push.status added": "No client in this release calls push.* (the desktop app never does; the phone app that will is not shipped yet). The phone must gate on hub.describe `switches.enablePush`, which an older hub does not report, so it never calls these on one.",
     "push.unregister added": "No client in this release calls push.* (the desktop app never does; the phone app that will is not shipped yet). The phone must gate on hub.describe `switches.enablePush`, which an older hub does not report, so it never calls these on one.",
-    "sharing.taskSharing output": "assigned added (who may edit because they are assigned). The Sharing card reads it as `s.assigned ?? []`: a hub older than the field sends none, and the card lists no assigned row, as before (that hub does not open tasks to assignees either)."
+    "sharing.taskSharing output": "assigned added (who may edit because they are assigned). The Sharing card reads it as `s.assigned ?? []`: a hub older than the field sends none, and the card lists no assigned row, as before (that hub does not open tasks to assignees either).",
+    "task.onLayoutChanged added": "Gated: the task view and TaskPaneEventCatcher subscribe only when the hub has the 'task-layout' feature (hubHasFeature). An older hub has no panel_layout column either, so the app derives the layout and keeps its multi-panel UI off.",
+    "app.browserRelay.engaged input.hostId dropped": "An older hub's zod input strips hostId: it only knows one browser per client, so `slay browser` reaches the client's primary browser panel, as before multi-panel browsers.",
+    "app.browserRelay.sync input.primary dropped": "Same as engaged: an older hub strips `primary` and treats the client's one synced browser as the target, as before multi-panel browsers."
   }
 }

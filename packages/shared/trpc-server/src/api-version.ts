@@ -58,7 +58,10 @@ export const HUB_FEATURES = [
    *  `task.loadArchivedRows` loads a project's archived tasks on demand. */
   'board-archived-scope',
   /** `taskMoves.onChanged`: a push when a task move changes (no need to poll `list`). */
-  'task-moves-push'
+  'task-moves-push',
+  /** Task panel layouts (`tasks.panel_layout`) and `task.onLayoutChanged`, the event
+   *  for layout changes made outside the task view (REST / `slay panels layout`). */
+  'task-layout'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

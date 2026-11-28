@@ -2,6 +2,7 @@ import { useSubscription } from '@slayzone/transport/client'
 import { useTRPC } from './trpc'
 import { useStableCallback } from '@slayzone/ui'
 import { holdTaskPaneEvent, isTaskPaneLive, type TaskPaneEvent } from './taskPaneEvents'
+import { useHubHasTaskLayout } from './layout/useHubHasTaskLayout'
 
 export interface TaskPaneEventCatcherProps {
   /** Is `taskId` an open tab of this window? Events for other tasks are not ours. */
@@ -17,6 +18,8 @@ export interface TaskPaneEventCatcherProps {
  */
 export function TaskPaneEventCatcher({ isOpenTask, onWake }: TaskPaneEventCatcherProps): null {
   const trpc = useTRPC()
+  // An older hub has no task.onLayoutChanged (`task-layout`): don't subscribe there.
+  const hubHasTaskLayout = useHubHasTaskLayout()
 
   const catchEvent = useStableCallback((event: TaskPaneEvent | null, taskId: string): void => {
     if (isTaskPaneLive(taskId) || !isOpenTask(taskId)) return
@@ -42,6 +45,7 @@ export function TaskPaneEventCatcher({ isOpenTask, onWake }: TaskPaneEventCatche
   )
   useSubscription(
     trpc.task.onLayoutChanged.subscriptionOptions(undefined, {
+      enabled: hubHasTaskLayout,
       onData: (payload) => catchEvent({ kind: 'layout-changed', payload }, payload.taskId)
     })
   )
