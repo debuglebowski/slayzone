@@ -68,6 +68,8 @@ vi.mock('@slayzone/task/server', async () => {
     projectMovingSql: (await import('@slayzone/projects/server')).projectMovingSql,
     // api wires `task.startMainAgent`'s repo-discovery seam at load.
     setMainAgentDeps: () => {},
+    // api scopes task search to owned projects at load.
+    setTaskSearchScope: () => {},
     recordConversation: vi.fn(),
     findPendingSpawn: vi.fn(async () => ({ expectedSessionId: null, usedResume: false })),
     findOwnedSpawnForConversation: vi.fn(async () => null),

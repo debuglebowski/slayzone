@@ -59,6 +59,8 @@ vi.mock('@slayzone/task/server', async () => {
     projectMovingSql: (await import('@slayzone/projects/server')).projectMovingSql,
     // api wires `task.startMainAgent`'s repo-discovery seam at load.
     setMainAgentDeps: () => {},
+    // api scopes task search to owned projects at load.
+    setTaskSearchScope: () => {},
     artifactsDirOf: (dataDir: string) => `${dataDir}/artifacts`,
     // The hook owner check's access scope invalidates on it (access.ts).
     agentSessionsEvents: new (await import('node:events')).EventEmitter()
