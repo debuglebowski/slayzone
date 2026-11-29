@@ -1,11 +1,18 @@
 # Mobile push notifications
 
-Status: hub side built (`@slayzone/push`, migration v228, switch
-`SLAYZONE_HUB_ENABLE_PUSH`, boot rule B21). Settings toggles, clearing,
-summary extension and redaction not started.
-App side built (`packages/apps/mobile/src/push/`): permission after sign-in,
-register/unregister per hub, tap → task, no banner while that task is open.
-EAS project linked and APNs key uploaded. Needs a native rebuild (new plugin).
+Status: built, not yet tried on a device.
+
+- Hub (`@slayzone/push`, migrations v228 + v230): devices, prefs (ready / errors /
+  style), sender on the attention edge, background `attention-cleared` push when the
+  flag drops, switches `SLAYZONE_HUB_ENABLE_PUSH` and
+  `SLAYZONE_HUB_REQUIRE_PUSH_REDACTED`, push service address (B21).
+- App (`packages/apps/mobile/src/push/`): permission after sign-in, register per hub,
+  tap → task (a summary → 🔔 sheet), no banner for the open task, Settings →
+  Notifications (iOS permission, Each agent / Summary, per hub Ready / Errors), tray
+  kept in step with the boards and the badge = tasks in the tray (`tray.ts`),
+  background task for cleared pushes (`background.ts`, entry `index.ts`).
+- Notification service extension (`targets/notification-service`,
+  `@bacons/apple-targets`): summary merge, per-task replace, badge.
 
 ## Outcome
 

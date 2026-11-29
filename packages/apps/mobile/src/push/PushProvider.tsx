@@ -4,6 +4,10 @@
  * notification names, and keeps the banner off while that task is on screen. The demo
  * hub (served inside the app) is never registered.
  *
+ * The tray follows the boards: whenever a hub's board changes, a notification whose
+ * task no longer needs attention (or whose hub was signed out of) is dropped, the
+ * summary rewritten, and the badge set to the tasks left (`tray.ts`).
+ *
  * `useSignOutHub` is the sign-out every screen uses: it tells the hub to stop first
  * (best effort, a few seconds at most), then signs out.
  */
@@ -15,10 +19,26 @@ import { useHubSessions } from '../hub-sessions'
 import { useStableCallback } from '../chat/useStableCallback'
 import { createPushController, type PushHub } from './push-controller'
 import { expoPushDevice, type PushNative } from './push-device'
+import { planTray, type TrayKeep } from './tray'
 
 const UNREGISTER_WAIT_MS = 3000
 
 const SignOutContext = createContext<((hubId: string) => void) | null>(null)
+
+/** What Settings → Notifications needs from push: the phone, and a fresh registration. */
+export interface PushSettingsValue {
+  device: PushNative
+  /** Register with every signed-in hub (after the user allowed notifications). */
+  resync: () => void
+}
+
+const PushSettingsContext = createContext<PushSettingsValue | null>(null)
+
+export function usePushSettings(): PushSettingsValue {
+  const value = useContext(PushSettingsContext)
+  if (!value) throw new Error('usePushSettings must be used within PushProvider')
+  return value
+}
 
 /** Sign out of a hub, unregistering this phone there first. */
 export function useSignOutHub(): (hubId: string) => void {
@@ -35,7 +55,7 @@ export function PushProvider({
   children: ReactNode
 }) {
   const { sessions = [], signOut } = useHubSessions()
-  const { clientFor } = useHubFeeds()
+  const { clientFor, feeds } = useHubFeeds()
   const router = useRouter()
   const pathname = usePathname()
   const controller = useMemo(() => createPushController(device), [device])
@@ -90,6 +110,41 @@ export function PushProvider({
     device.setForegroundFilter((data) => controller.showWhileOpen(data, pathnameRef.current))
   }, [device, controller])
 
+  // The tray against the boards, one pass at a time (a pass that arrives while one
+  // runs is folded into one more).
+  const keep: TrayKeep = (t) => {
+    const session = real.find((r) => r.entry.label === t.hubRef)
+    if (!session) return false
+    const board = feeds.find((f) => f.hub.id === session.entry.id)?.board.data
+    if (!board) return 'unknown'
+    const task = board.tasks.find((row) => row.id === t.taskId)
+    return Boolean(task?.needs_attention)
+  }
+  const tidying = useRef<{ running: boolean; again: boolean }>({ running: false, again: false })
+  const tidy = useStableCallback((): void => {
+    const state = tidying.current
+    if (state.running) {
+      state.again = true
+      return
+    }
+    state.running = true
+    void device
+      .presented()
+      .then((presented) => device.apply(planTray(presented, keep)))
+      .catch(() => undefined)
+      .then(() => {
+        state.running = false
+        if (state.again) {
+          state.again = false
+          tidy()
+        }
+      })
+  })
+  // Every board change (and the first load) re-reads the tray.
+  useEffect(() => {
+    tidy()
+  }, [feeds, tidy])
+
   const signOutHub = useStableCallback((hubId: string) => {
     const session = real.find((s) => s.entry.id === hubId)
     const hub = session ? pushHub(session) : null
@@ -109,5 +164,10 @@ export function PushProvider({
     })
   })
 
-  return <SignOutContext.Provider value={signOutHub}>{children}</SignOutContext.Provider>
+  const settings = useMemo<PushSettingsValue>(() => ({ device, resync: sync }), [device, sync])
+  return (
+    <PushSettingsContext.Provider value={settings}>
+      <SignOutContext.Provider value={signOutHub}>{children}</SignOutContext.Provider>
+    </PushSettingsContext.Provider>
+  )
 }

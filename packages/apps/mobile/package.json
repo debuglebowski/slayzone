@@ -2,7 +2,7 @@
   "name": "@slayzone/mobile",
   "version": "0.45.0",
   "private": true,
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "scripts": {
     "start": "expo start --dev-client",
     "ios": "node ../../../scripts/ios-build.mjs run",
@@ -50,6 +50,7 @@
     "expo-secure-store": "~58.0.3",
     "expo-sharing": "~58.0.23",
     "expo-status-bar": "~58.0.5",
+    "expo-task-manager": "~58.0.14",
     "expo-updates": "~58.0.22",
     "expo-video": "~58.0.14",
     "expo-web-browser": "~58.0.8",
@@ -67,6 +68,7 @@
     "react-native-webview": "14.0.1"
   },
   "devDependencies": {
+    "@bacons/apple-targets": "5.0.0",
     "@react-native/jest-preset": "0.88.1",
     "@slayzone/api": "workspace:*",
     "@slayzone/test-utils": "workspace:*",

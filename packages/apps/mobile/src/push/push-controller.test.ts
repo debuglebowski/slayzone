@@ -131,3 +131,18 @@ test('no banner while that task is on screen', () => {
   expect(c.showWhileOpen(port, '/task/work.example%3A8788/t1')).toBe(false)
   expect(c.showWhileOpen({ kind: 'other' }, '/task/home.example/t1')).toBe(true)
 })
+
+test("a summary of several agents opens the 🔔 sheet; the app's own rewrite never shows a banner", () => {
+  const c = createPushController(fakeDevice().device)
+  const tasks = [
+    { hubRef: 'home.example', taskId: 't1', state: 'ready' },
+    { hubRef: 'work.example', taskId: 't2', state: 'ready' }
+  ]
+  expect(c.linkOf({ ...data({ style: 'summary' }), tasks }, ['home.example'])).toBe(
+    '/?sheet=attention'
+  )
+  expect(c.linkOf({ ...data({ style: 'summary' }), tasks: [tasks[0]] }, ['home.example'])).toBe(
+    '/(tabs)/(board)/task/home.example/t1'
+  )
+  expect(c.showWhileOpen({ ...data(), quiet: true }, '/')).toBe(false)
+})

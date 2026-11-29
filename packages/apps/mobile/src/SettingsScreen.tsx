@@ -1,4 +1,5 @@
 import Constants from 'expo-constants'
+import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { type HubFeed, hubProblem } from './hub-board'
 import type { HubSession } from './hub-session'
@@ -21,6 +22,8 @@ const MAX_CONTENT_WIDTH = 720
  *   confirms. Add a hub opens the sign-in screen. The demo hub (`HubSession.inProcess`)
  *   shows as the demo, with Exit demo instead of Sign out (both go through `onSignOut`,
  *   which closes the demo for its hub).
+ * - Notifications (`notifications`, given by the route: `push/NotificationSettings`):
+ *   iOS permission, one per agent or a summary, and per hub which kinds it sends.
  * - Appearance: the theme is the first hub's (desktop's Appearance settings there); the
  *   demo's is the default.
  * - About: the app's version, the over-the-air update it runs, and Restart to update
@@ -33,7 +36,8 @@ export function SettingsScreen({
   sessions,
   onAdd,
   onSignOut,
-  onRetry
+  onRetry,
+  notifications
 }: {
   feeds: readonly HubFeed[]
   sessions: readonly HubSession[]
@@ -41,6 +45,8 @@ export function SettingsScreen({
   onSignOut: (hubId: string) => void
   /** Reconnect to a hub that can't be reached (or reload one that failed). */
   onRetry: (hubId: string) => void
+  /** Settings → Notifications; absent in screens without push (tests). */
+  notifications?: ReactNode
 }) {
   const theme = useTheme()
   const variant = useThemeVariant()
@@ -117,6 +123,15 @@ export function SettingsScreen({
             </View>
           )
         })}
+
+        {notifications ? (
+          <>
+            <View style={styles.sectionHead}>
+              <Caption>Notifications</Caption>
+            </View>
+            {notifications}
+          </>
+        ) : null}
 
         <View style={styles.sectionHead}>
           <Caption>Appearance</Caption>

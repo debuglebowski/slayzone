@@ -1,12 +1,17 @@
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { Pressable, Text } from 'react-native'
 import { hubEntryOf } from '../hub-session'
 import { PushProvider, useSignOutHub } from './PushProvider'
 import type { PushNative } from './push-device'
+import type { TrayPlan } from './tray'
 
 const mockNavigate = jest.fn()
 const mockSignOut = jest.fn()
 const mockSent: Array<{ hub: string; op: string; input: unknown }> = []
+let mockFeeds: Array<{
+  hub: { id: string }
+  board: { data?: { tasks: Array<{ id: string; needs_attention: boolean }> } }
+}> = []
 let mockSessions: Array<{
   entry: ReturnType<typeof hubEntryOf>
   token: string
@@ -22,6 +27,7 @@ jest.mock('../hub-sessions', () => ({
 }))
 jest.mock('../hub-connections', () => ({
   useHubFeeds: () => ({
+    feeds: mockFeeds,
     clientFor: (hubId: string) => ({
       push: {
         register: {
@@ -40,6 +46,9 @@ jest.mock('../hub-connections', () => ({
 const home = hubEntryOf('home.example')
 const demo = hubEntryOf('demo.local')
 
+let tray: Array<{ id: string; data: unknown }> = []
+const applied: TrayPlan[] = []
+
 function fakeNative() {
   let tap: ((data: unknown) => void) | null = null
   const native: PushNative & { tap(data: unknown): void } = {
@@ -53,6 +62,8 @@ function fakeNative() {
       return () => undefined
     },
     setForegroundFilter: () => undefined,
+    presented: async () => tray,
+    apply: async (plan) => void applied.push(plan),
     tap: (data) => tap?.(data)
   }
   return native
@@ -71,6 +82,9 @@ const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)))
 
 beforeEach(() => {
   mockSent.length = 0
+  mockFeeds = []
+  tray = []
+  applied.length = 0
   mockNavigate.mockReset()
   mockSignOut.mockReset()
   mockSessions = [
@@ -113,8 +127,44 @@ test('a tap opens the task on its hub; a tap for a hub not signed in does nothin
     projectId: 'p',
     hubRef: 'home.example'
   }
-  act(() => native.tap(data))
+  await act(async () => native.tap(data))
   expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/(board)/task/home.example/t1')
-  act(() => native.tap({ ...data, hubRef: 'other.example' }))
+  await act(async () => native.tap({ ...data, hubRef: 'other.example' }))
   expect(mockNavigate).toHaveBeenCalledTimes(1)
+})
+
+test('the tray follows the boards: a task no longer waiting is dropped, the badge set', async () => {
+  const attention = (taskId: string) => ({
+    kind: 'attention',
+    state: 'ready',
+    style: 'each',
+    redacted: false,
+    taskId,
+    projectId: 'p',
+    hubRef: 'home.example',
+    title: taskId
+  })
+  tray = [
+    { id: 'n1', data: attention('t1') },
+    { id: 'n2', data: attention('t2') }
+  ]
+  mockFeeds = [
+    {
+      hub: { id: home.id },
+      board: {
+        data: {
+          tasks: [
+            { id: 't1', needs_attention: false },
+            { id: 't2', needs_attention: true }
+          ]
+        }
+      }
+    }
+  ]
+  await render(
+    <PushProvider device={fakeNative()}>
+      <Text>app</Text>
+    </PushProvider>
+  )
+  await waitFor(() => expect(applied.at(-1)).toEqual({ dismiss: ['n1'], present: null, badge: 1 }))
 })

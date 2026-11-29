@@ -2,3 +2,5 @@
 ios/
 android/
 .expo/
+# Local archives and exports (`ios:exec xcodebuild archive`, ExportOptions.plist).
+build/

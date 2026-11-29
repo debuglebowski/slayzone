@@ -12,6 +12,9 @@ import type { AttentionPushData } from '@slayzone/push'
 import { tabPathOfLink } from '../deep-links'
 import { taskHref } from '../routes'
 
+/** The Board tab with the 🔔 sheet open (`app/(tabs)/(board)/index.tsx`). */
+export const ATTENTION_SHEET = '/?sheet=attention'
+
 export type PushPermission = 'granted' | 'denied' | 'undetermined'
 
 /** The phone's notification system (`expoPushDevice`); tests pass their own. */
@@ -102,10 +105,16 @@ export function createPushController(device: PushDevice): PushController {
     },
     linkOf(data, signedInRefs) {
       const d = attentionData(data)
-      if (!d || !signedInRefs.includes(d.hubRef)) return null
+      if (!d) return null
+      // A summary of several agents opens the 🔔 sheet, which lists them.
+      const tasks = (data as { tasks?: unknown }).tasks
+      if (d.style === 'summary' && Array.isArray(tasks) && tasks.length > 1) return ATTENTION_SHEET
+      if (!signedInRefs.includes(d.hubRef)) return null
       return tabPathOfLink(taskHref(d.hubRef, d.taskId))
     },
     showWhileOpen(data, pathname) {
+      // A summary the app rewrote itself restates what is already in the tray.
+      if ((data as { quiet?: unknown } | null)?.quiet === true) return false
       const d = attentionData(data)
       if (!d) return true
       // Expo Router's pathname may come decoded (`host:port`) or not.

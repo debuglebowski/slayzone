@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useHubFeeds } from '../../../hub-connections'
 import { useHubSessions } from '../../../hub-sessions'
+import { NotificationSettings } from '../../../push/NotificationSettings'
 import { useSignOutHub } from '../../../push/PushProvider'
 import { ADD_HUB } from '../../../routes'
 import { SettingsScreen } from '../../../SettingsScreen'
@@ -18,6 +19,7 @@ export default function SettingsRoute() {
       onAdd={() => router.push(ADD_HUB)}
       onSignOut={signOut}
       onRetry={retry}
+      notifications={<NotificationSettings sessions={sessions} />}
     />
   )
 }

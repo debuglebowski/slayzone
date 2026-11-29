@@ -39,8 +39,16 @@ jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: () => ({ remove: () => undefined }),
   getLastNotificationResponse: () => null,
   clearLastNotificationResponse: () => undefined,
-  setNotificationHandler: () => undefined
+  setNotificationHandler: () => undefined,
+  getPresentedNotificationsAsync: async () => [],
+  dismissNotificationAsync: async () => undefined,
+  scheduleNotificationAsync: async () => 'local',
+  setBadgeCountAsync: async () => true,
+  registerTaskAsync: async () => null,
+  BackgroundNotificationTaskResult: { NewData: 0, NoData: 1, Failed: 2 }
 }))
+// biome-ignore lint/correctness/noUndeclaredVariables: jest's global, in its setup file
+jest.mock('expo-task-manager', () => ({ defineTask: () => undefined }))
 
 // expo-updates needs its native half as soon as it is imported (Settings, the root
 // layout). Suites run as a development build: no over-the-air updates.
