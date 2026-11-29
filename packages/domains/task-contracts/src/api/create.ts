@@ -9,6 +9,9 @@ export const CreateTaskInputSchema = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
   assignee: z.string().nullable().optional(),
+  // A hub user, one of the project's people (T-100); `assignee` stays the external
+  // system's name.
+  assigneeUserId: z.string().min(1).max(200).nullable().optional(),
   status: z.string().optional(),
   priority: z.number().int().min(1).max(5).optional(),
   dueDate: z.string().optional(),

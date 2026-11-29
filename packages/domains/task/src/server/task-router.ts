@@ -223,7 +223,7 @@ export const taskRouter = router({
   create: publicProcedure.input(createInput).mutation(async ({ ctx, input }) => {
     let r
     try {
-      r = await ops().createTaskOp(ctx.db, input, deps())
+      r = await asBadRequest(() => ops().createTaskOp(ctx.db, input, deps()))
     } catch (e) {
       // A project lives in exactly ONE hub's DB, so a create routed to the wrong
       // hub is a missing project, not a server fault. Surfaced by `code` (see

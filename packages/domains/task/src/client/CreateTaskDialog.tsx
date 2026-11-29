@@ -30,7 +30,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { Calendar } from '@slayzone/ui'
 import { Checkbox } from '@slayzone/ui'
 import { ProjectSelect } from '@slayzone/projects'
+import { useProjectPeople, useSharingStatus } from '@slayzone/projects/client'
 import { buildStatusOptions, cn, formatKeysForDisplay, isPrimaryModifier } from '@slayzone/ui'
+
+const NOBODY = '__nobody__'
 
 interface CreateTaskDialogProps {
   open: boolean
@@ -63,6 +66,8 @@ export function CreateTaskDialog({
   const trpc = useTRPC()
   const [createTagOpen, setCreateTagOpen] = useState(false)
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('__none__')
+  // The hub user to assign (T-100), one of the project's people; NOBODY = unassigned.
+  const [assigneeUserId, setAssigneeUserId] = useState<string>(NOBODY)
   const form = useForm<CreateTaskFormData>({
     resolver: zodResolver(createTaskSchema),
     defaultValues: buildCreateTaskFormDefaults(draft)
@@ -73,6 +78,7 @@ export function CreateTaskDialog({
   useEffect(() => {
     if (open && !prevOpenRef.current) {
       form.reset(buildCreateTaskFormDefaults(draft))
+      setAssigneeUserId(NOBODY)
     }
     prevOpenRef.current = open
   }, [open, draft, form])
@@ -85,6 +91,17 @@ export function CreateTaskDialog({
   const selectedProjectId = form.watch('projectId')
   const selectedProject = projects.find((project) => project.id === selectedProjectId)
   const projectStatusOptions = buildStatusOptions(selectedProject?.columns_config)
+
+  // Assignee: only on a hub with login, and only the selected project's people. A
+  // project whose people this hub cannot list (another hub's) gets no picker.
+  const sharing = useSharingStatus()
+  const { people } = useProjectPeople(selectedProjectId, open && sharing.enabled)
+  const showAssignee = sharing.enabled && people.length > 0
+  // A person picked for another project is not one of this one's.
+  useEffect(() => {
+    if (assigneeUserId !== NOBODY && !people.some((p) => p.id === assigneeUserId))
+      setAssigneeUserId(NOBODY)
+  }, [people, assigneeUserId])
 
   // ── Multi-hub routing ─────────────────────────────────────────────────────
   // A task row is FK-bound to its project (`tasks.project_id REFERENCES
@@ -178,6 +195,7 @@ export function CreateTaskDialog({
       status: opts?.statusOverride ?? data.status,
       priority: data.priority,
       dueDate: data.dueDate ?? undefined,
+      assigneeUserId: showAssignee && assigneeUserId !== NOBODY ? assigneeUserId : undefined,
       templateId: selectedTemplateId === '__none__' ? undefined : selectedTemplateId,
       // "Create and open" — lets the hub hand it the project's warm agent.
       openAfterCreate: !!(opts?.andOpen && onCreatedAndOpen)
@@ -387,6 +405,26 @@ export function CreateTaskDialog({
                 </FormItem>
               )}
             />
+
+            {showAssignee && (
+              <div className="space-y-1.5" data-testid="create-task-assignee">
+                <label className="text-sm font-medium">Assignee</label>
+                <Select value={assigneeUserId} onValueChange={setAssigneeUserId}>
+                  <SelectTrigger className="w-full" data-testid="create-task-assignee-trigger">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NOBODY}>Nobody</SelectItem>
+                    {people.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name || p.email}
+                        {p.id === sharing.userId ? ' (me)' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <FormField
               control={form.control}

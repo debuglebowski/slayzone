@@ -3,7 +3,7 @@ import { currentSecurityContext } from '@slayzone/platform/security-log'
 import type { ProviderConfig, Task } from '@slayzone/task-contracts'
 import { ensureMainTab } from '@slayzone/task-terminals/server'
 import { buildTaskCreatedEvents } from '../history.js'
-import { parseTask } from './shared.js'
+import { assertAssigneeInProject, parseTask } from './shared.js'
 // Loads the TxnRegistry augmentation that types this file's `db.namedTxn` calls.
 import type {} from '../task-txns.js'
 
@@ -15,6 +15,11 @@ export interface TaskRowData {
   description: string | null
   descriptionFormat: 'markdown' | 'html'
   assignee: string | null
+  /**
+   * The hub user assigned (T-100). Must be one of the project's people (its owner or
+   * a member), else the insert is refused (`InvalidTaskUpdateError`).
+   */
+  assigneeUserId?: string | null
   status: string
   priority: number
   dueDate: string | null
@@ -47,14 +52,14 @@ export interface TaskRowData {
 
 const INSERT_SQL = `
   INSERT INTO tasks (
-    id, project_id, parent_id, title, description, description_format, assignee,
+    id, project_id, parent_id, title, description, description_format, assignee, assignee_user_id,
     status, priority, due_date, agent_id, provider_config,
     claude_flags, codex_flags, cursor_flags, gemini_flags, opencode_flags,
     is_temporary, repo_name,
     dangerously_skip_permissions, panel_visibility, panel_sizes, browser_tabs, web_panel_urls,
     external_id, external_provider,
     updated_at, "order", created_by_user_id
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     COALESCE(?, datetime('now')), COALESCE(?, 0),
     COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)))
 `
@@ -69,6 +74,7 @@ const INSERT_SQL = `
  * Caller responsible for: post-insert hooks (worktree provisioning, events, IPC).
  */
 export async function insertTaskRow(db: SlayzoneDb, row: TaskRowData): Promise<Task | null> {
+  if (row.assigneeUserId) await assertAssigneeInProject(db, row.projectId, row.assigneeUserId)
   const insertParams: unknown[] = [
     row.id,
     row.projectId,
@@ -77,6 +83,7 @@ export async function insertTaskRow(db: SlayzoneDb, row: TaskRowData): Promise<T
     row.description,
     row.descriptionFormat,
     row.assignee,
+    row.assigneeUserId ?? null,
     row.status,
     row.priority,
     row.dueDate,

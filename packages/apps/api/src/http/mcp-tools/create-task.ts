@@ -9,7 +9,7 @@ import type { McpToolsDeps } from './types'
 export function registerCreateTaskTool(server: McpServer, deps: McpToolsDeps): void {
   server.tool(
     'create_task',
-    'Create a task in a project. Requires projectId + title. Optional: description, status, priority, dueDate, assignee, agentId, parentId, *Flags, templateId, isTemporary, repoName, externalId, externalProvider. Returns the created task.',
+    'Create a task in a project. Requires projectId + title. Optional: description, status, priority, dueDate, assignee (external name), assigneeUserId (a hub user in the project), agentId, parentId, *Flags, templateId, isTemporary, repoName, externalId, externalProvider. Returns the created task.',
     {
       ...CreateTaskInputSchema.shape,
       terminalMode: z

@@ -3,9 +3,10 @@ import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import type { Express } from 'express'
 import { getDefaultStatus, parseColumnsConfig, resolveStatusId } from '@slayzone/projects-contracts'
 import { DEFAULT_AGENTS } from '@slayzone/terminal-contracts'
-import { insertTaskRow } from '@slayzone/task/server'
+import { insertTaskRow, InvalidTaskUpdateError } from '@slayzone/task/server'
 import type { RestApiDeps } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
+import { applyAssigneeRef } from './assignee-ref'
 
 /**
  * GET  /api/tasks/:id/subtasks — list direct subtasks (CLI `slay tasks subtasks`).
@@ -73,13 +74,15 @@ export function registerTaskSubtasksRoutes(app: Express, deps: RestApiDeps): voi
   })
 
   app.post('/api/tasks/:id/subtasks', async (req, res) => {
-    const body = (req.body ?? {}) as {
+    const body = { ...((req.body ?? {}) as Record<string, unknown>) } as {
       title?: unknown
       description?: unknown
       status?: unknown
       priority?: unknown
       externalId?: unknown
       externalProvider?: unknown
+      assigneeUser?: unknown
+      assigneeUserId?: unknown
     }
     if (typeof body.title !== 'string' || !body.title.trim()) {
       res.status(400).json({ ok: false, error: 'title required' })
@@ -95,6 +98,13 @@ export function registerTaskSubtasksRoutes(app: Express, deps: RestApiDeps): voi
       typeof body.externalProvider === 'string' ? body.externalProvider : undefined
 
     try {
+      const assigneeFailure = await applyAssigneeRef(body as Record<string, unknown>)
+      if (assigneeFailure) {
+        res.status(assigneeFailure.status).json({ ok: false, error: assigneeFailure.error })
+        return
+      }
+      const assigneeUserId = typeof body.assigneeUserId === 'string' ? body.assigneeUserId : null
+
       const db = deps.db
       const resolved = await resolveByIdPrefix<ParentRow>(
         db,
@@ -167,6 +177,7 @@ export function registerTaskSubtasksRoutes(app: Express, deps: RestApiDeps): voi
           description: typeof body.description === 'string' ? body.description : null,
           descriptionFormat: 'markdown',
           assignee: null,
+          assigneeUserId,
           status: status ?? getDefaultStatus(parentColumns),
           priority,
           dueDate: null,
@@ -203,12 +214,18 @@ export function registerTaskSubtasksRoutes(app: Express, deps: RestApiDeps): voi
       // The new row (placed by its board successor) and its parent's.
       deps.notifyRenderer({ taskIds: [id, parent.id] })
       const created = await db.get<Record<string, unknown>>(
-        `SELECT id, project_id, parent_id, title, description, status, priority, created_at, updated_at
+        `SELECT id, project_id, parent_id, title, description, status, priority, assignee_user_id,
+           created_at, updated_at
          FROM tasks WHERE id = ?`,
         [id]
       )
       res.json({ ok: true, data: created })
     } catch (err) {
+      // A caller error (an assignee outside the project): 400, its message.
+      if (err instanceof InvalidTaskUpdateError) {
+        res.status(400).json({ ok: false, error: err.message })
+        return
+      }
       res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) })
     }
   })

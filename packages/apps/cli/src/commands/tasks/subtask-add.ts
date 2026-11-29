@@ -6,6 +6,8 @@ export interface SubtaskAddOpts {
   description?: string
   status?: string
   priority?: string
+  /** A hub user: `me`, an email or a user id (the hub resolves it). */
+  assignee?: string
   externalId?: string
   externalProvider?: string
 }
@@ -34,6 +36,7 @@ export async function subtaskAddAction(title: string, opts: SubtaskAddOpts): Pro
     description: opts.description,
     status: opts.status,
     priority,
+    assigneeUser: opts.assignee,
     externalId: opts.externalId,
     externalProvider: opts.externalProvider
   })
