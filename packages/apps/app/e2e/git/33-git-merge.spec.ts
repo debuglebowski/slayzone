@@ -101,7 +101,7 @@ async function ensureGitPanelVisible(page: import('@playwright/test').Page, task
     // attempt's press would toggle it straight back off. By role: a task page kept
     // mounted `invisible` (visibility: hidden) has its own Git toggle, which `:visible`
     // still matches but the accessibility tree leaves out.
-    const gitToggle = page.getByRole('button', { name: /^Git(?:\s|$)/ }).first()
+    const gitToggle = pane.getByRole('button', { name: /^Git(?:\s|$)/ }).first()
     if (await gitToggle.isVisible().catch(() => false)) {
       // Bounded: the electron page has no actionTimeout, so an unbounded click on a
       // button that never becomes clickable would eat the whole hook.
