@@ -141,7 +141,7 @@ function settle(root: HTMLElement, first: Map<string, DOMRect>): void {
   }
 }
 
-interface LayoutDndProps {
+interface LayoutDndProviderProps {
   layout: TaskLayout
   /** A drop on a target (the caller applies `applyDrop`; a no-op changes nothing). */
   onDrop: (item: DragItem, target: DropTarget) => void
@@ -157,12 +157,12 @@ interface LayoutDndProps {
  * strip shows an insertion marker. On drop the layout changes once and every
  * panel and tab settles into its new place (FLIP).
  */
-export function LayoutDnd({
+export function LayoutDndProvider({
   layout,
   onDrop,
   onDraggingChange,
   children
-}: LayoutDndProps): React.JSX.Element {
+}: LayoutDndProviderProps): React.JSX.Element {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   // `drag` renders the indicator; `dragRef` is the live drag the handlers read.
   const [drag, setDrag] = useState<DragState | null>(null)

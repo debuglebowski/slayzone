@@ -4,7 +4,7 @@ import { ResizeHandle } from '../ResizeHandle'
 import { applyBoundaryResize, minWidthFor, unstretchPx } from '../usePanelSizes'
 import { LayoutColumn } from './LayoutColumn'
 import { LayoutActionsContext, type LayoutActions } from './LayoutContext'
-import { LayoutDnd } from './LayoutDnd'
+import { LayoutDndProvider } from './LayoutDndProvider'
 import type { DragItem, DropTarget } from './layoutDnd'
 import { PANEL_KIND_COMPONENTS } from '../panels/kinds'
 import { PanelCellContext, PanelStripContext } from '../panels/PanelFrame'
@@ -188,7 +188,7 @@ export function TaskLayoutView({
           <PanelTarget instanceId={FALLBACK_COMPACT_AGENT.id} />
         )}
         <LayoutActionsContext value={layoutActions}>
-          <LayoutDnd layout={layout} onDrop={onDrop} onDraggingChange={onDraggingChange}>
+          <LayoutDndProvider layout={layout} onDrop={onDrop} onDraggingChange={onDraggingChange}>
             {columns.map((column) => (
               <Fragment key={column.id}>
                 {renderHandle(column.id)}
@@ -201,7 +201,7 @@ export function TaskLayoutView({
                 />
               </Fragment>
             ))}
-          </LayoutDnd>
+          </LayoutDndProvider>
         </LayoutActionsContext>
         {/* After the tree: its targets adopt the host nodes before the panels' layout effects run. */}
         <PanelHosts placements={placements} pool={pool} render={renderPlacedPanel} />

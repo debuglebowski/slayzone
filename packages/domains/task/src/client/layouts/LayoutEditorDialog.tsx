@@ -440,7 +440,7 @@ function editorHitTest(root: HTMLElement, x: number, y: number): EditorHit | nul
 
 /**
  * The editor's drag and drop: dnd-kit sensors and overlay, the target hit-tested
- * from the pointer (like the task view's LayoutDnd, on the editor's own DOM).
+ * from the pointer (like the task view's LayoutDndProvider, on the editor's own DOM).
  */
 function EditorDnd({
   tree,
