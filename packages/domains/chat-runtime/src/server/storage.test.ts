@@ -95,6 +95,29 @@ describe('computer-owned chat storage', () => {
   })
 })
 
+test('a tab holds one active conversation: a second is refused, not kept beside it', () => {
+  const { store } = open()
+  store.createConversation(identity)
+  expect(() => store.createConversation({ ...identity, id: 'conversation-b' })).toThrow(
+    /tab already has an active conversation/i
+  )
+  // Staged history for the same tab may not activate beside the live one either.
+  const source = open().store
+  const moved = { ...identity, id: 'conversation-moved' }
+  source.createConversation(moved)
+  source.append(moved.id, 1, event, 1)
+  source.freeze(moved.id, 1, 'move-a')
+  const snapshot = source.exportConversation(moved.id, 1, 'move-a')
+  store.stage(snapshot)
+  expect(() => store.activate(moved.id, 'move-a', 2, snapshot.hash)).toThrow(
+    /tab already has an active conversation/i
+  )
+  // Once the first is gone the tab is free.
+  store.deleteConversation(identity.id, 2)
+  store.activate(moved.id, 'move-a', 2, snapshot.hash)
+  expect(store.conversation(moved.id)?.state).toBe('active')
+})
+
 test('an activated import can later migrate again, without accepting its old activation', () => {
   const source = open().store
   source.createConversation(identity)

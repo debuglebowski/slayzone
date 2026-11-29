@@ -473,6 +473,7 @@ function abortImport(db: Database, p: { id: string; now: number }): void {
  * step copied them there at `epoch`): this hub owns them — a row per chat, bound to its
  * tab when the task has that tab. Overwrites what an earlier stay of the task left
  * (restored from `task_move_parked_chats`, at an older epoch, maybe another computer).
+ * Another chat of the same tab is retired, never left active beside the moved one.
  * Idempotent. A chat the hub never owns (`hook-inbox:*`) is skipped.
  */
 function registerMovedChats(
@@ -504,8 +505,37 @@ function registerMovedChats(
          revision = revision + 1`
     )
     const hasTab = db.prepare('SELECT 1 FROM terminal_tabs WHERE id = ? AND task_id = ?')
+    // Any other chat of the tab (one minted here while the task was arriving, or an
+    // earlier stay's) is displaced: retired, its deletion delivered to every computer
+    // that may hold it, as `deleteConversation` does. Never left live beside the
+    // moved chat: a tab has one active chat (v229 index).
+    const displaced = db.prepare(
+      "SELECT id FROM chat_ownership WHERE tab_id = ? AND id <> ? AND state <> 'deleted'"
+    )
+    const retire = db.prepare(
+      "UPDATE chat_ownership SET state = 'deleted', epoch = epoch + 1 WHERE id = ?"
+    )
+    const notRetired = (expr: string) =>
+      `NOT EXISTS (SELECT 1 FROM computer_retirements r WHERE r.computer_id = ${expr})`
+    const deliver = db.prepare(`
+      INSERT INTO chat_deletion_targets (conversation_id, computer_id, epoch)
+        SELECT o.id, c.computer_id, o.epoch FROM chat_ownership o
+          JOIN chat_task_computers c ON c.task_id = o.task_id
+         WHERE o.id = ? AND ${notRetired('c.computer_id')}
+        ${['computer_id', 'source_computer_id', 'destination_computer_id']
+          .map(
+            (column) => `UNION SELECT id, ${column}, epoch FROM chat_ownership
+         WHERE id = ? AND ${column} IS NOT NULL AND ${notRetired(column)}`
+          )
+          .join('\n')}
+      ON CONFLICT (conversation_id, computer_id) DO UPDATE
+        SET epoch = MAX(chat_deletion_targets.epoch, excluded.epoch), acknowledged = 0`)
     for (const chat of p.chats) {
       if (chat.id.startsWith('hook-inbox:')) continue
+      for (const { id } of displaced.all(chat.tabId, chat.id) as Array<{ id: string }>) {
+        retire.run(id)
+        deliver.run(id, id, id, id)
+      }
       owner.run(chat.id, p.taskId, chat.tabId, chat.mode, p.computerId, chat.epoch)
       if (hasTab.get(chat.tabId, p.taskId)) bind.run(chat.tabId, chat.id)
     }

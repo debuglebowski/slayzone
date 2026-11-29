@@ -197,6 +197,7 @@ run_harness packages/apps/hub/src/computer-session-owners.test.ts
 run_harness packages/apps/hub/src/terminal-disposal.test.ts
 run_harness packages/apps/hub/src/computer-move.integration.test.ts
 run_harness packages/domains/task/src/server/computer-move.test.ts
+run_harness packages/domains/task/src/server/register-moved-chats.test.ts
 # A task-scoped request (spawn, exec, file/git read) waits for the task's staged paths.
 run_harness packages/apps/hub/src/task-path-request-gate.test.ts
 # A restored chat's invoke delivers its staged settings first; open chats re-read them.
@@ -630,6 +631,7 @@ run_harness packages/shared/db-migrations/src/v214-task-path-handoff-repair-migr
 run_harness packages/shared/db-migrations/src/v215-computer-retirement-chains-reason-codes-migration.test.ts
 run_harness packages/shared/db-migrations/src/v226-open-task-tabs-migration.test.ts
 run_harness packages/shared/db-migrations/src/v228-push-devices-migration.test.ts
+run_harness packages/shared/db-migrations/src/v229-one-active-chat-per-tab-migration.test.ts
 run_harness packages/shared/db-migrations/src/v227-sharing-members-only-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
 run_harness packages/shared/db-migrations/src/v213-drop-chat-session-tab-recovery-migration.test.ts

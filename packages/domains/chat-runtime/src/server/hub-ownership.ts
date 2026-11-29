@@ -63,6 +63,17 @@ export const staleLocatorSql = (alias: string) =>
 export const isStaleLocator = (owner: Pick<HubChatOwnership, 'computerId' | 'state'>) =>
   owner.computerId === null && ['legacy', 'copying', 'verified'].includes(owner.state)
 
+/**
+ * SQL: task `expr` is still arriving on this hub by a move (rows imported, not yet
+ * committed). Its chats come with the move (`task:register-moved-chats`); one
+ * minted meanwhile would sit on the tab beside the moved chat. Same transit test as
+ * the task lists' `NOT_IN_TRANSIT` (incoming side).
+ */
+const arrivingSql = (expr: string) =>
+  `EXISTS(SELECT 1 FROM task_move_tasks mt JOIN task_moves m ON m.id=mt.move_id
+    WHERE mt.task_id=${expr} AND m.direction='in' AND m.status IN ('running','paused','failed'))`
+const TASK_ARRIVING = 'This task is still arriving from another hub. Its chats come with it.'
+
 /** SQL: `expr` is not a retired computer id (re-enrolled or removed): it can still receive work. */
 const notRetired = (expr: string) =>
   `NOT EXISTS(SELECT 1 FROM computer_retirements r WHERE r.computer_id=${expr})`
@@ -156,6 +167,8 @@ export function createChatOwnershipStore(db: SlayzoneDb) {
         throw new Error('Task chat history was deleted')
       if (!Number.isSafeInteger(value.epoch) || value.epoch < 1)
         throw new Error('Invalid chat ownership epoch')
+      if (await db.get(`SELECT 1 WHERE ${arrivingSql('?')}`, [value.taskId]))
+        throw new Error(TASK_ARRIVING)
       const binding = await api.forTab(value.tabId)
       if (binding && binding.id !== value.id)
         throw new Error('Chat tab binding already belongs to another conversation')
@@ -165,6 +178,7 @@ export function createChatOwnershipStore(db: SlayzoneDb) {
           sql: `INSERT INTO chat_ownership(id,task_id,tab_id,mode,computer_id,epoch,state)
       SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM chat_tab_bindings WHERE tab_id=? AND conversation_id<>?)
       AND NOT EXISTS(SELECT 1 FROM chat_task_lifecycle WHERE task_id=? AND state='deleted')
+      AND NOT ${arrivingSql('?')}
       ${requireTab ? 'AND EXISTS(SELECT 1 FROM terminal_tabs WHERE id=? AND task_id=?)' : ''}
       ON CONFLICT(id) DO NOTHING`,
           params: [
@@ -177,6 +191,7 @@ export function createChatOwnershipStore(db: SlayzoneDb) {
             value.computerId ? 'active' : 'legacy',
             value.tabId,
             value.id,
+            value.taskId,
             value.taskId,
             ...(requireTab ? [value.tabId, value.taskId] : [])
           ]
@@ -215,6 +230,8 @@ export function createChatOwnershipStore(db: SlayzoneDb) {
     ) {
       if (!Number.isSafeInteger(value.epoch) || value.epoch < 1)
         throw new Error('Invalid chat ownership epoch')
+      if (await db.get(`SELECT 1 WHERE ${arrivingSql('?')}`, [value.taskId]))
+        throw new Error(TASK_ARRIVING)
       const virtual =
         value.tabId === `prompt-history:${value.taskId}` ||
         value.tabId.startsWith('artifact-store:')
@@ -224,6 +241,7 @@ export function createChatOwnershipStore(db: SlayzoneDb) {
           sql: `INSERT INTO chat_ownership(id,task_id,tab_id,mode,epoch,state,destination_computer_id)
             SELECT ?,?,?,?,?,'legacy',? WHERE EXISTS(SELECT 1 FROM tasks WHERE id=?)
             AND NOT EXISTS(SELECT 1 FROM chat_task_lifecycle WHERE task_id=? AND state='deleted')
+            AND NOT ${arrivingSql('?')}
             AND NOT EXISTS(SELECT 1 FROM chat_tab_bindings WHERE tab_id=? AND conversation_id<>?)
             ${virtual ? '' : 'AND EXISTS(SELECT 1 FROM terminal_tabs WHERE id=? AND task_id=?)'}
             ON CONFLICT(id) DO NOTHING`,
@@ -234,6 +252,7 @@ export function createChatOwnershipStore(db: SlayzoneDb) {
             value.mode,
             value.epoch,
             value.computerId,
+            value.taskId,
             value.taskId,
             value.taskId,
             value.tabId,

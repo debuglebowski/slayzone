@@ -106,3 +106,23 @@ test('every ownership move, provider transition or deletion signals the tabs it 
   await store.deleteForTask('task')
   expect(moved).toHaveLength(3)
 })
+test('no chat is minted for a task still arriving by a move: its moved chats take its tabs', async () => {
+  const { store, db } = await fixture()
+  db.exec(`
+    INSERT INTO projects (id, name, color) VALUES ('p', 'P', '#000');
+    INSERT INTO tasks (id, project_id, title) VALUES ('task', 'p', 'arriving');
+    INSERT INTO terminal_tabs (id, task_id, mode) VALUES ('tab', 'task', 'claude-chat');
+    INSERT INTO task_moves (id, direction, peer_hub_id, target_project_id, root_task_ids,
+      include_subtasks, step, status, created_at, updated_at)
+      VALUES ('m', 'in', 'hub:x', 'p', '["task"]', 1, 'copy-files', 'running', 0, 0);
+    INSERT INTO task_move_tasks (move_id, task_id) VALUES ('m', 'task');
+  `)
+  await expect(store.register(route)).rejects.toThrow(/arriving/i)
+  await expect(store.reserveBootstrap({ ...route, computerId: 'pc-a' })).rejects.toThrow(
+    /arriving/i
+  )
+  expect(db.prepare('SELECT COUNT(*) AS n FROM chat_ownership').get()).toEqual({ n: 0 })
+  expect(db.prepare('SELECT COUNT(*) AS n FROM chat_tab_bindings').get()).toEqual({ n: 0 })
+  db.exec(`UPDATE task_moves SET status = 'done' WHERE id = 'm'`)
+  expect(await store.register(route)).toMatchObject({ id: 'storage', state: 'active' })
+})

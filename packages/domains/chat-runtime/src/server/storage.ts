@@ -571,6 +571,18 @@ export function openChatStorage(opts: {
   /** `on`: another connection on this file (an export's read snapshot); default the store's. */
   const row = (id: string, on: Database.Database = db) =>
     on.prepare('SELECT * FROM conversations WHERE id=?').get(id) as OwnerRow | undefined
+  /**
+   * A tab holds one active conversation. A second one beside it is never kept: the
+   * hub fences it on every reconnect and that fence refuses the task's agents.
+   */
+  const assertTabFree = (tabId: string, id: string) => {
+    if (
+      db
+        .prepare("SELECT 1 FROM conversations WHERE tab_id=? AND id<>? AND state='active'")
+        .get(tabId, id)
+    )
+      throw new Error('Chat tab already has an active conversation')
+  }
   const identity = (r: OwnerRow): ConversationIdentity => ({
     id: r.id,
     taskId: r.task_id,
@@ -1244,6 +1256,7 @@ export function openChatStorage(opts: {
           throw new Error('Conversation ownership conflict')
         return
       }
+      assertTabFree(value.tabId, value.id)
       db.prepare(
         "INSERT INTO conversations(id,task_id,tab_id,mode,epoch,state) VALUES(?,?,?,?,?,'active')"
       ).run(value.id, value.taskId, value.tabId, value.mode, value.epoch)
@@ -2419,6 +2432,7 @@ export function openChatStorage(opts: {
         if (r.epoch !== epoch) throw new Error('Migration ownership epoch mismatch')
         if (r.state !== 'prepared' && r.state !== 'active')
           throw new Error('Migration activation state mismatch')
+        assertTabFree(r.tab_id, id)
         db.prepare("UPDATE conversations SET state='active' WHERE id=?").run(id)
         db.prepare('DELETE FROM migration_checkpoints WHERE migration_id=?').run(migrationId)
       })()

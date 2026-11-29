@@ -6080,6 +6080,52 @@ export const migrations: Migration[] = [
         );
       `)
     }
+  },
+  {
+    // A chat tab has at most one ACTIVE conversation (a computer holds it). A task
+    // moved into this hub had its chat tab register a fresh, empty chat before the
+    // move's copied history arrived; registering the history then rebound the tab and
+    // left the empty one active. Every reconnect fenced it ("Chat tab has another
+    // active owner") and the fence refused the task's agents. Repair: each active
+    // owner its tab is not bound to is retired, its deletion delivered to its
+    // computers (as `deleteConversation` does). A tab bound to none of them keeps its
+    // newest. Then the unique index refuses a second active owner for good.
+    version: 229,
+    up: (db) => {
+      const strays = `
+        SELECT o.id FROM chat_ownership o
+         WHERE o.state = 'active'
+           AND EXISTS (SELECT 1 FROM chat_ownership x
+                        WHERE x.tab_id = o.tab_id AND x.id <> o.id AND x.state = 'active')
+           AND NOT EXISTS (SELECT 1 FROM chat_tab_bindings b WHERE b.conversation_id = o.id)
+           AND (EXISTS (SELECT 1 FROM chat_tab_bindings b JOIN chat_ownership k ON k.id = b.conversation_id
+                         WHERE b.tab_id = o.tab_id AND k.state = 'active')
+                OR EXISTS (SELECT 1 FROM chat_ownership n
+                            WHERE n.tab_id = o.tab_id AND n.id <> o.id AND n.state = 'active'
+                              AND (n.epoch > o.epoch OR (n.epoch = o.epoch AND n.rowid > o.rowid))))`
+      const ids = (db.prepare(strays).all() as Array<{ id: string }>).map((r) => r.id)
+      const retire = db.prepare(
+        "UPDATE chat_ownership SET state = 'deleted', epoch = epoch + 1 WHERE id = ?"
+      )
+      const notRetired = (expr: string) =>
+        `NOT EXISTS (SELECT 1 FROM computer_retirements r WHERE r.computer_id = ${expr})`
+      const target = db.prepare(`
+        INSERT INTO chat_deletion_targets (conversation_id, computer_id, epoch)
+          SELECT o.id, c.computer_id, o.epoch FROM chat_ownership o
+            JOIN chat_task_computers c ON c.task_id = o.task_id
+           WHERE o.id = ? AND ${notRetired('c.computer_id')}
+          UNION SELECT o.id, o.computer_id, o.epoch FROM chat_ownership o
+           WHERE o.id = ? AND o.computer_id IS NOT NULL AND ${notRetired('o.computer_id')}
+        ON CONFLICT (conversation_id, computer_id) DO UPDATE
+          SET epoch = MAX(chat_deletion_targets.epoch, excluded.epoch), acknowledged = 0`)
+      for (const id of ids) {
+        retire.run(id)
+        target.run(id, id)
+      }
+      db.exec(
+        "CREATE UNIQUE INDEX chat_ownership_one_active_per_tab ON chat_ownership(tab_id) WHERE state = 'active'"
+      )
+    }
   }
 ]
 
