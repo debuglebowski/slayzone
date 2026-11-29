@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "SlayZone",
-    "slug": "slayzone-mobile",
+    "slug": "slayzone",
+    "owner": "slayzone",
     "scheme": "slayzone",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -35,6 +36,11 @@
         }
       ],
       "./plugins/with-artifact-page-assets"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9403c354-cafa-494d-aa5b-4e9e0a83b192"
+      }
+    }
   }
 }

@@ -1,0 +1,26 @@
+{
+  "cli": {
+    "version": ">= 27.11.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "base": {
+      "node": "24.22.1",
+      "pnpm": "12.15.0",
+      "env": {
+        "CI_SKIP_POSTINSTALL": "1"
+      }
+    },
+    "preview": {
+      "extends": "base",
+      "distribution": "internal"
+    },
+    "production": {
+      "extends": "base",
+      "distribution": "store"
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}
