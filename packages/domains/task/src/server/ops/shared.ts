@@ -40,6 +40,7 @@ import { forEachIsolated } from '@slayzone/platform/isolation'
 import type { WorktreeCopyBehavior } from '@slayzone/projects-contracts'
 import { artifactsDirOf, artifactTaskDir } from '../artifact-paths.js'
 import { taskEvents } from '../events.js'
+import { IS_PROJECT_PERSON_SQL } from '../project-person-sql.js'
 // Loads the TxnRegistry augmentation that types this file's `db.namedTxn` calls.
 import type {} from '../task-txns.js'
 
@@ -873,6 +874,8 @@ interface UpdateTarget {
   targetProjectId: string | undefined
   targetColumns: ColumnConfig[] | null
   projectChanged: boolean
+  /** The update names an assignee (a hub user) who is not one of the target project's people. */
+  assigneeOutsideProject: boolean
 }
 
 async function readUpdateTarget(db: SlayzoneDb, data: UpdateTaskInput): Promise<UpdateTarget> {
@@ -884,11 +887,20 @@ async function readUpdateTarget(db: SlayzoneDb, data: UpdateTaskInput): Promise<
   const targetColumns = targetProjectId ? await getProjectColumns(db, targetProjectId) : null
   const projectChanged =
     existing !== undefined && data.projectId !== undefined && existing.project_id !== data.projectId
-  return { existing, targetProjectId, targetColumns, projectChanged }
+  let assigneeOutsideProject = false
+  if (data.assigneeUserId && targetProjectId) {
+    const person = await db.get<{ ok: number }>(
+      `SELECT 1 AS ok WHERE ${IS_PROJECT_PERSON_SQL('?', '?')}`,
+      [targetProjectId, data.assigneeUserId, targetProjectId, data.assigneeUserId]
+    )
+    assigneeOutsideProject = !person
+  }
+  return { existing, targetProjectId, targetColumns, projectChanged, assigneeOutsideProject }
 }
 
 /**
- * Rejects an update that would write an invalid status or priority. An explicit
+ * Rejects an update that would write an invalid status, priority or assignee (a
+ * hub user who is not one of the project's people). An explicit
  * status must be a column of the task's project — it is NOT coerced to the
  * default column, because that silently hid caller bugs (a stray `status: ''`
  * from the settings panel dropped tasks into Inbox). The one exception is a
@@ -908,6 +920,11 @@ function assertValidTaskUpdate(data: UpdateTaskInput, target: UpdateTarget): voi
   if (data.priority !== undefined && !prioritySchema.safeParse(data.priority).success) {
     throw new InvalidTaskUpdateError(
       `Invalid priority ${JSON.stringify(data.priority)}: must be an integer 1-5.`
+    )
+  }
+  if (target.assigneeOutsideProject) {
+    throw new InvalidTaskUpdateError(
+      "That person is not in this task's project. Add them to the project first."
     )
   }
 }

@@ -4,6 +4,7 @@ import type { RecordActivityEventInput } from '@slayzone/history/recorder'
 import { recordActivityEvents } from '@slayzone/history/recorder'
 import { projectTagsByName, remapTaskTagsToProject } from '@slayzone/tags/db'
 import type { ComputerMove } from '@slayzone/task-contracts'
+import { IS_PROJECT_PERSON_SQL } from './project-person-sql.js'
 
 /**
  * Named-transaction adapters for the task domain. These are the conditional
@@ -127,14 +128,20 @@ function moveProject(
   }
 ): { createdTagIds: string[] } {
   return db.transaction(() => {
+    // The assignee stays only if they are one of the target project's people.
     const move = db.prepare(
-      `UPDATE tasks SET project_id = ?, status = ?, repo_name = NULL, worktree_parent_branch = NULL,
-         has_worktree = 0, has_base_dir = 0,
-         parent_id = CASE WHEN ? = 1 THEN NULL ELSE parent_id END,
+      `UPDATE tasks SET project_id = @project, status = @status, repo_name = NULL,
+         worktree_parent_branch = NULL, has_worktree = 0, has_base_dir = 0,
+         parent_id = CASE WHEN @detach = 1 THEN NULL ELSE parent_id END,
+         assignee_user_id = CASE
+           WHEN assignee_user_id IS NULL
+             OR ${IS_PROJECT_PERSON_SQL('@project', 'tasks.assignee_user_id')}
+           THEN assignee_user_id ELSE NULL END,
          updated_at = datetime('now')
-       WHERE id = ?`
+       WHERE id = @id`
     )
-    for (const m of p.moves) move.run(p.targetProjectId, m.status, m.detach ? 1 : 0, m.id)
+    for (const m of p.moves)
+      move.run({ project: p.targetProjectId, status: m.status, detach: m.detach ? 1 : 0, id: m.id })
     const detach = db.prepare(
       "UPDATE tasks SET parent_id = NULL, updated_at = datetime('now') WHERE id = ?"
     )
