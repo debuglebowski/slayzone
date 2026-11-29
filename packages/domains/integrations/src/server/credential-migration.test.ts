@@ -103,6 +103,21 @@ describe('credential migration pass', () => {
     expect(flag()).toBeUndefined()
   })
 
+  test('a compaction that keeps failing is given up after 3 starts, not run at every one', async () => {
+    seed('p', 'plain:ghp_compact_me')
+    setCredentialKeyRing({ current: key })
+    let compactions = 0
+    const failing = async () => {
+      compactions++
+      throw new Error('disk full')
+    }
+    for (let start = 0; start < 5; start++) {
+      await migrateStoredCredentials(h.slayDb, { compact: failing }).catch(() => {})
+    }
+    expect(compactions).toBe(3)
+    expect(flag()).toBeUndefined()
+  })
+
   test('only ciphertext migrated: no compaction', async () => {
     seed('l', legacyValue('lin_legacy'))
     setCredentialKeyRing({ current: key })
@@ -154,6 +169,9 @@ describe('credential migration pass', () => {
     expect(conn(connId)).toEqual({ enabled: 0, auth_error: CREDENTIAL_KEY_UNAVAILABLE_ERROR })
     expect(CREDENTIAL_KEY_UNAVAILABLE_ERROR).toMatch(/key isn.t available on this machine/)
     expect(CREDENTIAL_KEY_UNAVAILABLE_ERROR).toMatch(/reconnect/i)
+    // A denied or locked keychain at boot looks the same (the key is set aside and a
+    // new one minted); a restart that unlocks it recovers the rows: say so.
+    expect(CREDENTIAL_KEY_UNAVAILABLE_ERROR).toMatch(/restart SlayZone/)
     // Once the key is back, the mark goes and the connection is enabled again.
     setCredentialKeyRing({ current: other })
     await migrateStoredCredentials(h.slayDb)
@@ -175,6 +193,18 @@ describe('credential migration pass', () => {
       CREDENTIAL_KEY_CHANGED_ERROR
     )
     setCredentialKeyContext('desktop')
+  })
+
+  test('a mark worded as before ("…reconnect to continue.") is still the hub\'s own and clears', async () => {
+    const before = "This hub's key isn't available on this machine — reconnect to continue."
+    const connId = seed('w', 'plain:ghp_w')
+    h.db
+      .prepare('UPDATE integration_connections SET enabled = 0, auth_error = ? WHERE id = ?')
+      .run(before, connId)
+    expect(credentialReconnectReason(before)).toBe(before)
+    setCredentialKeyRing({ current: key })
+    await migrateStoredCredentials(h.slayDb)
+    expect(conn(connId)).toEqual({ enabled: 1, auth_error: null })
   })
 
   test('a provider error is not a key reason', () => {

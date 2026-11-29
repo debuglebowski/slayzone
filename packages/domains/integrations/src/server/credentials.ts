@@ -281,6 +281,43 @@ async function flagCompaction(db: SlayzoneDb): Promise<void> {
     .run(COMPACTION_PENDING_SETTING, '1')
 }
 
+/**
+ * Starts a failing compaction is tried at before it is given up. A VACUUM needs about
+ * the database's size again in free disk and the hub's only connection for its whole
+ * duration: a server hub low on disk would otherwise stall in it at every start.
+ */
+const MAX_COMPACTION_ATTEMPTS = 3
+
+/**
+ * Run the pending compaction. The flag's value counts the attempts that failed before
+ * ('1' = none yet, as {@link flagCompaction} writes it). A failure is rethrown (the
+ * boot step logs it) and retried at the next pass, until {@link MAX_COMPACTION_ATTEMPTS}:
+ * then the flag is dropped with a warning — the credentials are already re-encrypted;
+ * only old plaintext bytes may linger in free pages until SQLite reuses them.
+ */
+async function compactOnce(db: SlayzoneDb, compact: () => Promise<void>): Promise<void> {
+  const row = (await db
+    .prepare('SELECT value FROM settings WHERE key = ?')
+    .get(COMPACTION_PENDING_SETTING)) as { value: string } | undefined
+  const attempt = Math.max(1, Number.parseInt(row?.value ?? '1', 10) || 1)
+  try {
+    await compact()
+  } catch (err) {
+    if (attempt >= MAX_COMPACTION_ATTEMPTS) {
+      await db.prepare('DELETE FROM settings WHERE key = ?').run(COMPACTION_PENDING_SETTING)
+      console.warn(
+        `[integrations] database compaction after the credential migration failed ${attempt} times; giving up (credentials are re-encrypted, old plaintext bytes may remain in free pages until reused): ${err instanceof Error ? err.message : String(err)}`
+      )
+      return
+    }
+    await db
+      .prepare('UPDATE settings SET value = ? WHERE key = ?')
+      .run(String(attempt + 1), COMPACTION_PENDING_SETTING)
+    throw err
+  }
+  await db.prepare('DELETE FROM settings WHERE key = ?').run(COMPACTION_PENDING_SETTING)
+}
+
 export interface CredentialMigrationReport {
   /** The pass did not run: integrations are switched off on this hub. */
   skipped: boolean
@@ -365,9 +402,6 @@ export async function migrateStoredCredentials(
   const pending = await db
     .prepare('SELECT 1 AS one FROM settings WHERE key = ?')
     .get(COMPACTION_PENDING_SETTING)
-  if (pending && opts.compact && keyRing) {
-    await opts.compact()
-    await db.prepare('DELETE FROM settings WHERE key = ?').run(COMPACTION_PENDING_SETTING)
-  }
+  if (pending && opts.compact && keyRing) await compactOnce(db, opts.compact)
   return report
 }
