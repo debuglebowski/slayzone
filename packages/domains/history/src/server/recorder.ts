@@ -8,7 +8,8 @@ import type {
   ActivitySource,
   AutomationActionRun,
   ListTaskHistoryOptions,
-  ListTaskHistoryResult
+  ListTaskHistoryResult,
+  TaskAssignedPayload
 } from '../shared/types'
 
 export const AUTOMATION_OUTPUT_TAIL_MAX = 4000
@@ -118,34 +119,78 @@ export function recordActivityEvent(db: Database, input: RecordActivityEventInpu
   return recordActivityEvents(db, [input])[0]
 }
 
-export function recordActivityEvents(db: Database, inputs: RecordActivityEventInput[]): string[] {
-  if (inputs.length === 0) return []
-
-  const insert = db.prepare(`
+const INSERT_ACTIVITY_EVENT_SQL = `
     INSERT INTO activity_events (
       id, entity_type, entity_id, project_id, task_id,
       kind, actor_type, source, summary, payload_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `)
+  `
+
+function activityEventParams(id: string, input: RecordActivityEventInput): unknown[] {
+  return [
+    id,
+    input.entityType,
+    input.entityId,
+    input.projectId ?? null,
+    input.taskId ?? null,
+    input.kind,
+    input.actorType,
+    input.source,
+    input.summary,
+    serializePayload(input.payload)
+  ]
+}
+
+export function recordActivityEvents(db: Database, inputs: RecordActivityEventInput[]): string[] {
+  if (inputs.length === 0) return []
+
+  const insert = db.prepare(INSERT_ACTIVITY_EVENT_SQL)
 
   const ids: string[] = []
   for (const input of inputs) {
     const id = crypto.randomUUID()
-    insert.run(
-      id,
-      input.entityType,
-      input.entityId,
-      input.projectId ?? null,
-      input.taskId ?? null,
-      input.kind,
-      input.actorType,
-      input.source,
-      input.summary,
-      serializePayload(input.payload)
-    )
+    insert.run(...activityEventParams(id, input))
     ids.push(id)
   }
   return ids
+}
+
+/**
+ * One activity event as a statement, for a caller that writes it inside its own
+ * async transaction (`SlayzoneDb.batchTxn`) rather than through `recordActivityEvents`.
+ */
+export function activityEventStatement(input: RecordActivityEventInput): {
+  type: 'run'
+  sql: string
+  params: unknown[]
+} {
+  return {
+    type: 'run',
+    sql: INSERT_ACTIVITY_EVENT_SQL,
+    params: activityEventParams(crypto.randomUUID(), input)
+  }
+}
+
+/**
+ * The hub user assigned to a task changed (T-100). The summary is name-free (the
+ * history panel names the people from the payload's ids); `reason` says why the hub
+ * changed it itself.
+ */
+export function taskAssignedEvent(
+  task: { id: string; projectId: string },
+  payload: TaskAssignedPayload
+): RecordActivityEventInput {
+  return {
+    entityType: 'task',
+    entityId: task.id,
+    projectId: task.projectId,
+    taskId: task.id,
+    kind: 'task.assigned',
+    actorType: payload.reason ? 'system' : 'user',
+    source: 'task',
+    summary: payload.to ? 'Assigned' : 'Unassigned',
+    payload: { ...payload }
+  }
 }
 
 export function startAutomationActionRun(

@@ -3,6 +3,7 @@ import { observable } from '@trpc/server/observable'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { getAuthGate, publicProcedure, router, type TrpcContext } from '@slayzone/trpc-server'
+import { activityEventStatement, taskAssignedEvent } from '@slayzone/history/recorder'
 import { getHubAdminDeps } from '@slayzone/content-erasure/router'
 import { ACCESS_ROLES, type AccessRole } from './project-access'
 import { getSharingRouterDeps } from './sharing-router-deps'
@@ -37,10 +38,18 @@ export function emitSharingChanged(event: SharingChangedEvent): void {
 }
 
 function changed(ctx: TrpcContext, userIds: readonly (string | null | undefined)[]): void {
+  accessChangedFor([...userIds, ctx.principal?.userId])
+}
+
+/**
+ * Who may see what changed for these users (a share, a member, an assignment): every
+ * live access decision is made again, their clients refetch (`sharing.onChanged`), and
+ * whoever may no longer edit stops their own agents.
+ */
+export function accessChangedFor(userIds: readonly (string | null | undefined)[]): void {
   getSharingRouterDeps().invalidate()
   const who = new Set<string>()
   for (const u of userIds) if (u) who.add(u)
-  if (ctx.principal) who.add(ctx.principal.userId)
   events.emit('changed', { userIds: [...who] } satisfies SharingChangedEvent)
   getSharingRouterDeps().accessChanged([...who])
 }
@@ -108,13 +117,14 @@ async function chainOf(ctx: TrpcContext, taskId: string) {
     project_id: string
     visibility: 'project' | 'private'
     created_by_user_id: string | null
+    assignee_user_id: string | null
   }>(
     `WITH RECURSIVE chain(id, depth) AS (
        SELECT ?, 0
        UNION ALL
        SELECT t.parent_id, c.depth + 1 FROM chain c JOIN tasks t ON t.id = c.id
         WHERE t.parent_id IS NOT NULL AND c.depth < 64)
-     SELECT t.id, t.parent_id, t.project_id, t.visibility, t.created_by_user_id
+     SELECT t.id, t.parent_id, t.project_id, t.visibility, t.created_by_user_id, t.assignee_user_id
        FROM chain c JOIN tasks t ON t.id = c.id ORDER BY c.depth`,
     [taskId]
   )
@@ -228,6 +238,15 @@ export const sharingRouter = router({
                  WHERE project_id = ? AND assignee_user_id = ? AND ${notOwner}`,
           params: [input.projectId, input.userId, input.projectId, input.userId]
         },
+        // Each task unassigned says why in its history.
+        ...assigned.map((taskId) =>
+          activityEventStatement(
+            taskAssignedEvent(
+              { id: taskId, projectId: input.projectId },
+              { from: input.userId, to: null, reason: 'removed_from_project' }
+            )
+          )
+        ),
         {
           type: 'run',
           sql: 'DELETE FROM project_members WHERE project_id = ? AND user_id = ?',
@@ -256,8 +275,9 @@ export const sharingRouter = router({
   // ── tasks ──
   /**
    * A task's sharing: the root task that decides it (subtasks inherit), its
-   * visibility and creator, the users invited to this task, and those invited to an
-   * ancestor (inherited, read-only here).
+   * visibility and creator, the users invited to this task, those invited to an
+   * ancestor (inherited, read-only here), and who is assigned to it or an ancestor
+   * (they may edit it while assigned).
    */
   taskSharing: publicProcedure
     .input(z.object({ taskId: z.string().min(1) }))
@@ -280,7 +300,11 @@ export const sharingRouter = router({
           .map((g) => ({ userId: g.user_id, role: g.role })),
         inherited: grants
           .filter((g) => g.task_id !== input.taskId)
-          .map((g) => ({ taskId: g.task_id, userId: g.user_id, role: g.role }))
+          .map((g) => ({ taskId: g.task_id, userId: g.user_id, role: g.role })),
+        // Assigned to this task or an ancestor: may edit it while assigned (access.ts).
+        assigned: chain.flatMap((t) =>
+          t.assignee_user_id ? [{ taskId: t.id, userId: t.assignee_user_id }] : []
+        )
       }
     }),
   /**

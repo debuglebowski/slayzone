@@ -5,7 +5,7 @@
  * its own order, Blocked, overdue (a due date before today on a task not finished).
  * Plus the attention counts the header's 🔔 and the project switcher show.
  */
-import { PRIORITY_LABELS, todayISO } from '@slayzone/tasks/board'
+import { initialsOf, PRIORITY_LABELS, todayISO } from '@slayzone/tasks/board'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { ALIVE_STATES } from '@slayzone/terminal/terminal-state'
 import {
@@ -85,8 +85,24 @@ export interface CardTag {
   textColor: string
 }
 
+/** The hub user a task is assigned to, as the card's badge shows them. */
+export interface CardAssignee {
+  initials: string
+  name: string
+  /** The viewer's own (drawn in the primary colour, like desktop). */
+  mine: boolean
+}
+
+/** The hub's people, for naming an assignee (only a hub with login has them). */
+export interface CardPeople {
+  viewerId: string | null
+  nameOf: (userId: string) => string
+}
+
 export interface CardModel {
   dot: AgentDot | null
+  /** null = nobody assigned, or a hub without people. */
+  assignee: CardAssignee | null
   /** null = no subtasks. */
   subtasks: { done: number; total: number } | null
   tags: CardTag[]
@@ -98,7 +114,8 @@ export function cardModel(
   feed: HubFeed,
   task: BoardTask,
   project: BoardProject | undefined,
-  today: string = todayISO()
+  today: string = todayISO(),
+  people?: CardPeople | null
 ): CardModel {
   const data = feed.board.data
   const columns = project?.columns_config
@@ -113,8 +130,18 @@ export function cardModel(
     const tag = allTags.get(id)
     if (tag) tags.push({ id, name: tag.name, color: tag.color, textColor: tag.text_color })
   }
+  const assigned = (task as { assignee_user_id?: string | null }).assignee_user_id ?? null
+  const assigneeName = assigned && people ? people.nameOf(assigned) : null
   return {
     dot: taskAgentDot(feed, task),
+    assignee:
+      assigned && assigneeName
+        ? {
+            initials: initialsOf(assigneeName),
+            name: assigneeName,
+            mine: assigned === people?.viewerId
+          }
+        : null,
     subtasks:
       subs.length > 0
         ? {
@@ -172,7 +199,8 @@ const AGENT_SPOKEN: Readonly<Record<AgentDot, string>> = {
 
 /**
  * A card read aloud (VoiceOver): everything it shows — title, status, priority, due date
- * (overdue said so), blocked, the sub-task count and what its agent is doing.
+ * (overdue said so), blocked, the sub-task count, what its agent is doing and who it is
+ * assigned to.
  */
 export function cardAccessibilityLabel(
   task: Pick<BoardTask, 'title' | 'priority' | 'due_date'>,
@@ -186,5 +214,6 @@ export function cardAccessibilityLabel(
   if (model.blocked) parts.push('blocked')
   if (model.subtasks) parts.push(`${model.subtasks.done} of ${model.subtasks.total} sub-tasks done`)
   if (model.dot) parts.push(AGENT_SPOKEN[model.dot])
+  if (model.assignee) parts.push(`assigned to ${model.assignee.mine ? 'you' : model.assignee.name}`)
   return parts.join(', ')
 }

@@ -1,4 +1,9 @@
-import { type DueDateRange, PRIORITY_LABELS } from '@slayzone/tasks/board'
+import {
+  type AssigneeFilter,
+  type DueDateRange,
+  PRIORITY_LABELS,
+  sameAssigneeFilter
+} from '@slayzone/tasks/board'
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { type ChromeColors, useTheme } from '../theme'
 import { MODAL_ORIENTATIONS } from '../ui-kit/Chrome'
@@ -15,6 +20,7 @@ import {
   SORTS
 } from './board-model'
 import type { BoardView } from './board-prefs'
+import { type BoardPerson, useHubPeople } from './use-hub-people'
 
 const DUE: { value: DueDateRange; label: string }[] = [
   { value: 'all', label: 'Any' },
@@ -26,7 +32,8 @@ const DUE: { value: DueDateRange; label: string }[] = [
 
 /**
  * The board's filters, desktop's two toolbar menus. `filter` (its filter bar): priority,
- * due date, tags (a task with any of them). `display` (its Display menu): the view
+ * assignee (a hub with login: anyone, me, unassigned, a person), due date, tags (a task
+ * with any of them). `display` (its Display menu): the view
  * (`views`), grouping (the list's options in the list), ordering, show completed / archived
  * / sub-tasks (not in the tree: it nests them), show empty columns, show blocked (in a
  * column of its own). Every change applies at once.
@@ -40,7 +47,8 @@ export function FilterSheet({
   view,
   onView,
   onChange,
-  onClose
+  onClose,
+  assignees = null
 }: {
   kind: 'filter' | 'display'
   visible: boolean
@@ -52,6 +60,9 @@ export function FilterSheet({
   onView?: (view: BoardView) => void
   onChange: (filter: BoardFilter) => void
   onClose: () => void
+  /** Filter: the project's people and who is looking (a hub with login); null = no
+   * assignee filter (a hub without login has no people). */
+  assignees?: { viewerId: string; people: readonly BoardPerson[] } | null
 }) {
   const theme = useTheme()
   const styles = makeStyles(theme)
@@ -170,6 +181,31 @@ export function FilterSheet({
                 )}
               </View>
 
+              {assignees ? (
+                <>
+                  <Text style={styles.label}>Assignee</Text>
+                  <View style={styles.chips} testID="filter-assignee">
+                    {(
+                      [
+                        { value: 'all', label: 'Anyone', id: 'all' },
+                        { value: 'me', label: 'Me', id: 'me' },
+                        { value: 'unassigned', label: 'Unassigned', id: 'unassigned' },
+                        ...assignees.people
+                          .filter((p) => p.id !== assignees.viewerId)
+                          .map((p) => ({ value: { userId: p.id }, label: p.name, id: p.id }))
+                      ] as { value: AssigneeFilter; label: string; id: string }[]
+                    ).map(({ value, label, id }) =>
+                      chip(
+                        label,
+                        sameAssigneeFilter(filter.assignee, value),
+                        () => onChange({ ...filter, assignee: value }),
+                        `assignee-${id}`
+                      )
+                    )}
+                  </View>
+                </>
+              ) : null}
+
               <Text style={styles.label}>Due</Text>
               <View style={styles.chips}>
                 {DUE.map(({ value, label }) =>
@@ -209,6 +245,27 @@ export function FilterSheet({
         </ScrollView>
       </View>
     </Modal>
+  )
+}
+
+/**
+ * The Filter sheet of a project, with the assignee filter when its hub has login (its
+ * people and who is looking). Render it inside the project's `HubScope`.
+ */
+export function ProjectFilterSheet({
+  projectId,
+  ...props
+}: { projectId: string } & Omit<
+  Parameters<typeof FilterSheet>[0],
+  'kind' | 'assignees' | 'views' | 'view' | 'onView'
+>) {
+  const { viewer, people } = useHubPeople(projectId)
+  return (
+    <FilterSheet
+      kind="filter"
+      {...props}
+      assignees={viewer ? { viewerId: viewer.userId, people } : null}
+    />
   )
 }
 

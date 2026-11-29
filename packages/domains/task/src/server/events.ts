@@ -10,6 +10,12 @@ export interface TaskEventMap {
   'task:archived': TaskEventBase
   'task:unarchived': TaskEventBase
   'task:updated': TaskEventBase & { oldStatus?: string }
+  /**
+   * The hub user assigned to the task changed (T-100). Being assigned opens the task
+   * to its assignee (access.ts), so who may see it changed too: from and to (null:
+   * nobody).
+   */
+  'task:assignee-changed': TaskEventBase & { from: string | null; to: string | null }
   'task:deleted': TaskEventBase
   'task:restored': TaskEventBase
   'task:tag-changed': TaskEventBase & { tagId?: string | null }
@@ -53,3 +59,20 @@ export const taskEvents = new TypedEmitter<TaskEventMap>()
  * the affected task's session list.
  */
 export const agentSessionsEvents = new TypedEmitter<AgentSessionsEventMap>()
+
+/** Emit `task:assignee-changed` when `previous` → `next` changed the assigned hub user. */
+export function emitAssigneeChangedIfAny(
+  previous: { assignee_user_id?: string | null } | null | undefined,
+  next: { id: string; project_id: string; assignee_user_id?: string | null } | null | undefined
+): void {
+  if (!next) return
+  const from = previous?.assignee_user_id ?? null
+  const to = next.assignee_user_id ?? null
+  if (from === to) return
+  taskEvents.emit('task:assignee-changed', {
+    taskId: next.id,
+    projectId: next.project_id,
+    from,
+    to
+  })
+}

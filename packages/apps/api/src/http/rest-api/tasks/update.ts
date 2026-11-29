@@ -17,6 +17,7 @@ import { resolveAgentIdAlias } from '../../agent-id-alias'
 import { respondComputerRefusal } from '../computer-refusal'
 import { refuseCompletionWhileMidReply } from './_agent-guard'
 import { respondFrameTooLarge } from '../computer-frame-limit'
+import { applyAssigneeRef } from './assignee-ref'
 
 /**
  * PATCH /api/tasks/:id — update a task (CLI `slay tasks update`, plus the
@@ -84,6 +85,11 @@ export function registerUpdateTaskRoute(app: Express, deps: RestApiDeps): void {
       }
       const task = resolved.row
       body.id = task.id
+      const assigneeFailure = await applyAssigneeRef(body)
+      if (assigneeFailure) {
+        res.status(assigneeFailure.status).json({ ok: false, error: assigneeFailure.error })
+        return
+      }
       if (typeof body.project === 'string') {
         const project = await resolveProjectRef(deps.db, body.project)
         if (isResolveFailure(project)) {

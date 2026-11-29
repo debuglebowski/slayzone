@@ -840,8 +840,9 @@ async function createWorktreeForTask(
 }
 
 /**
- * An update that breaks a task invariant (unknown status, out-of-range priority).
- * A caller bug, not a server fault — transports map it to "bad request".
+ * A create or update that breaks a task invariant (unknown status, out-of-range
+ * priority, an assignee outside the project). A caller bug, not a server fault:
+ * transports map it to "bad request".
  */
 export class InvalidTaskUpdateError extends Error {
   override name = 'InvalidTaskUpdateError'
@@ -869,6 +870,32 @@ export class ProjectNotFoundError extends Error {
   }
 }
 
+const ASSIGNEE_OUTSIDE_PROJECT =
+  "That person is not in this task's project. Add them to the project first."
+
+/** Whether hub user `userId` is one of project `projectId`'s people (owner or member). */
+async function isProjectPerson(
+  db: SlayzoneDb,
+  projectId: string,
+  userId: string
+): Promise<boolean> {
+  const row = await db.get<{ ok: number }>(
+    `SELECT 1 AS ok WHERE ${IS_PROJECT_PERSON_SQL('?', '?')}`,
+    [projectId, userId, projectId, userId]
+  )
+  return !!row
+}
+
+/** Refuses (`InvalidTaskUpdateError`) to assign a task to someone outside its project. */
+export async function assertAssigneeInProject(
+  db: SlayzoneDb,
+  projectId: string,
+  userId: string
+): Promise<void> {
+  if (!(await isProjectPerson(db, projectId, userId)))
+    throw new InvalidTaskUpdateError(ASSIGNEE_OUTSIDE_PROJECT)
+}
+
 interface UpdateTarget {
   existing: { project_id: string; status: string; is_temporary: number } | undefined
   targetProjectId: string | undefined
@@ -887,14 +914,10 @@ async function readUpdateTarget(db: SlayzoneDb, data: UpdateTaskInput): Promise<
   const targetColumns = targetProjectId ? await getProjectColumns(db, targetProjectId) : null
   const projectChanged =
     existing !== undefined && data.projectId !== undefined && existing.project_id !== data.projectId
-  let assigneeOutsideProject = false
-  if (data.assigneeUserId && targetProjectId) {
-    const person = await db.get<{ ok: number }>(
-      `SELECT 1 AS ok WHERE ${IS_PROJECT_PERSON_SQL('?', '?')}`,
-      [targetProjectId, data.assigneeUserId, targetProjectId, data.assigneeUserId]
-    )
-    assigneeOutsideProject = !person
-  }
+  const assigneeOutsideProject =
+    !!data.assigneeUserId &&
+    !!targetProjectId &&
+    !(await isProjectPerson(db, targetProjectId, data.assigneeUserId))
   return { existing, targetProjectId, targetColumns, projectChanged, assigneeOutsideProject }
 }
 
@@ -923,9 +946,7 @@ function assertValidTaskUpdate(data: UpdateTaskInput, target: UpdateTarget): voi
     )
   }
   if (target.assigneeOutsideProject) {
-    throw new InvalidTaskUpdateError(
-      "That person is not in this task's project. Add them to the project first."
-    )
+    throw new InvalidTaskUpdateError(ASSIGNEE_OUTSIDE_PROJECT)
   }
 }
 
@@ -1529,7 +1550,8 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   // read-after-write diff needed — so a failed activity-event insert rolls back
   // the field write too, keeping task mutations consistent with their audit log.
   // Mirrors the conditions/values of the field pushes above for the columns
-  // buildTaskUpdatedEvents diffs (title/description/status/assignee/priority/due).
+  // buildTaskUpdatedEvents diffs (title/description/status/assignee/assigned hub
+  // user/priority/due).
   const beforeRow = await db.get<Record<string, unknown>>('SELECT * FROM tasks WHERE id = ?', [
     data.id
   ])
@@ -1543,6 +1565,7 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (data.status !== undefined || normalizedStatusForWrite !== undefined)
     eventOverrides.status = normalizedStatusForWrite ?? data.status
   if (data.assignee !== undefined) eventOverrides.assignee = data.assignee
+  if (data.assigneeUserId !== undefined) eventOverrides.assignee_user_id = data.assigneeUserId
   if (data.priority !== undefined) eventOverrides.priority = data.priority
   if (data.dueDate !== undefined) eventOverrides.due_date = data.dueDate
   const afterTask = beforeRow ? parseTask({ ...beforeRow, ...eventOverrides }) : null

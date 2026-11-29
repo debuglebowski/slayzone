@@ -9,7 +9,7 @@ import {
   chatOwnsSpawnFlags,
   parseAgentStartupMode
 } from '@slayzone/terminal-contracts'
-import { taskEvents } from '../events.js'
+import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
 import { getTemplateForTask } from '../template-store.js'
 import {
   getEnabledModeDefaults,
@@ -134,6 +134,7 @@ export async function createTaskOp(
     description: data.description ?? null,
     descriptionFormat: 'markdown',
     assignee: data.assignee ?? null,
+    assigneeUserId: data.assigneeUserId ?? null,
     status: initialStatus,
     priority,
     dueDate: data.dueDate ?? null,
@@ -151,6 +152,8 @@ export async function createTaskOp(
   })
 
   if (!initialTask) return null
+  // Assigned at birth: the assignee may now see it (a subtask of a private task).
+  emitAssigneeChangedIfAny(null, initialTask)
 
   if (data.parentId) {
     const parent = await db.get<{

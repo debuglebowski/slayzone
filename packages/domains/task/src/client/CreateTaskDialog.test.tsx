@@ -64,6 +64,13 @@ vi.mock('@slayzone/projects', () => ({
   ProjectSelect: ({ value }: { value?: string }) => <div data-testid="project-select">{value}</div>
 }))
 vi.mock('@slayzone/projects-contracts', () => ({ getDefaultStatus: () => 'inbox' }))
+// Sharing (a hub with login) and the selected project's people: off unless a test turns it on.
+const sharing = { enabled: false, userId: null as string | null }
+let people: { id: string; name: string; email: string; projectRole: string }[] = []
+vi.mock('@slayzone/projects/client', () => ({
+  useSharingStatus: () => sharing,
+  useProjectPeople: () => ({ people, loading: false })
+}))
 vi.mock('@slayzone/tags/client', () => ({ CreateTagDialog: () => null }))
 vi.mock('@slayzone/telemetry/client', () => {
   const tracker = {
@@ -74,6 +81,8 @@ vi.mock('@slayzone/telemetry/client', () => {
   }
   return { useTrack: () => tracker }
 })
+
+const SelectChoice = React.createContext<((v: string) => void) | undefined>(undefined)
 
 vi.mock('@slayzone/ui', async () => {
   // Pure shortcut helpers the dialog renders with (key hints) — real ones, not stubs.
@@ -109,9 +118,24 @@ vi.mock('@slayzone/ui', async () => {
     }: React.ComponentProps<'button'> & { variant?: string; size?: string }) => (
       <button {...rest}>{children}</button>
     ),
-    Select: pass,
+    // Each item is a button choosing its value, so a test can pick one.
+    Select: ({
+      onValueChange,
+      children
+    }: {
+      onValueChange?: (v: string) => void
+      children?: React.ReactNode
+    }) => <SelectChoice.Provider value={onValueChange}>{children}</SelectChoice.Provider>,
     SelectContent: pass,
-    SelectItem: pass,
+    SelectItem: ({ value, children }: { value: string; children?: React.ReactNode }) => (
+      <SelectChoice.Consumer>
+        {(choose) => (
+          <button type="button" role="option" onClick={() => choose?.(value)}>
+            {children}
+          </button>
+        )}
+      </SelectChoice.Consumer>
+    ),
     SelectTrigger: pass,
     SelectValue: () => null,
     Popover: pass,
@@ -219,5 +243,54 @@ describe('CreateTaskDialog — open after create', () => {
       expect.objectContaining({ openAfterCreate: true })
     )
     await waitFor(() => expect(opened).toHaveBeenCalled())
+  })
+})
+
+describe('CreateTaskDialog — assignee', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ambient.task.create.mutate.mockResolvedValue({ id: 't-1', title: 'Task on the VPS hub' })
+  })
+  afterEach(() => {
+    cleanup()
+    sharing.enabled = false
+    sharing.userId = null
+    people = []
+  })
+
+  it('no picker and no assignee without sharing (a hub without login)', async () => {
+    renderDialog('p-local')
+    expect(screen.queryByTestId('create-task-assignee')).toBeNull()
+    submit()
+    await waitFor(() => expect(ambient.task.create.mutate).toHaveBeenCalledTimes(1))
+    expect(ambient.task.create.mutate.mock.calls[0][0].assigneeUserId).toBeUndefined()
+  })
+
+  it("lists the project's people; the one picked is sent with the create", async () => {
+    sharing.enabled = true
+    sharing.userId = 'u_me'
+    people = [
+      { id: 'u_me', name: 'Me Myself', email: 'me@x.io', projectRole: 'owner' },
+      { id: 'u_ada', name: 'Ada', email: 'ada@x.io', projectRole: 'edit' }
+    ]
+    renderDialog('p-local')
+    expect(screen.getByTestId('create-task-assignee')).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'Me Myself (me)' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('option', { name: 'Ada' }))
+    submit()
+    await waitFor(() => expect(ambient.task.create.mutate).toHaveBeenCalledTimes(1))
+    expect(ambient.task.create.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ assigneeUserId: 'u_ada' })
+    )
+  })
+
+  it('Nobody (the default) sends no assignee', async () => {
+    sharing.enabled = true
+    sharing.userId = 'u_me'
+    people = [{ id: 'u_me', name: 'Me', email: 'me@x.io', projectRole: 'owner' }]
+    renderDialog('p-local')
+    submit()
+    await waitFor(() => expect(ambient.task.create.mutate).toHaveBeenCalledTimes(1))
+    expect(ambient.task.create.mutate.mock.calls[0][0].assigneeUserId).toBeUndefined()
   })
 })

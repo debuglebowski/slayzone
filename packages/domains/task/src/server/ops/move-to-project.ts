@@ -1,5 +1,7 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import type { RecordActivityEventInput } from '@slayzone/history/server'
+import { taskAssignedEvent } from '@slayzone/history/recorder'
+import { IS_PROJECT_PERSON_SQL } from '../project-person-sql.js'
 import type {
   MoveTasksToProjectInput,
   MoveTasksToProjectResult,
@@ -16,7 +18,7 @@ import {
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import { DEFAULT_AGENTS, sessionFollowsFolderChange } from '@slayzone/terminal-contracts'
 import { buildTaskProjectChangedEvents, buildTaskUpdatedEvents } from '../history.js'
-import { taskEvents } from '../events.js'
+import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
 import { resetConversation } from './task-conversations.js'
 import { moveSessionsToTaskComputer, taskMoveSessionsOrNull } from './task-move-sessions.js'
 import {
@@ -344,6 +346,32 @@ export async function moveTasksToProject(
     )
   }
 
+  // An assignee who is not one of the target's people is unassigned by the move
+  // (`task:move-project`, same rule): each such task says so in its history.
+  const assigned = plan.moves.filter((m) => m.before.assignee_user_id)
+  if (assigned.length > 0) {
+    const people = await db.all<{ user_id: string }>(
+      `SELECT DISTINCT value AS user_id FROM json_each(?)
+        WHERE ${IS_PROJECT_PERSON_SQL('?', 'value')}`,
+      [
+        JSON.stringify(assigned.map((m) => m.before.assignee_user_id)),
+        plan.targetProjectId,
+        plan.targetProjectId
+      ]
+    )
+    const kept = new Set(people.map((p) => p.user_id))
+    for (const m of assigned) {
+      const who = m.before.assignee_user_id!
+      if (kept.has(who)) continue
+      events.push(
+        taskAssignedEvent(
+          { id: m.before.id, projectId: plan.targetProjectId },
+          { from: who, to: null, reason: 'moved' }
+        )
+      )
+    }
+  }
+
   const { createdTagIds } = await db.namedTxn('task:move-project', {
     targetProjectId: plan.targetProjectId,
     moves: plan.moves.map((m) => ({ id: m.before.id, status: m.status, detach: m.detach })),
@@ -393,6 +421,8 @@ export async function moveTasksToProject(
     touched.map((t) => t.id)
   )
   const afterById = new Map(afterRows.map((r) => [r.id as string, parseTask(r)!]))
+  // An assignee the move unassigned (not one of the target's people) loses the task.
+  for (const t of touched) emitAssigneeChangedIfAny(t, afterById.get(t.id))
   const changed = touched.flatMap((t) => {
     const next = afterById.get(t.id)
     return next ? [{ id: t.id, previous: t, next }] : []

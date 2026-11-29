@@ -7,6 +7,8 @@ export interface CreateOpts {
   status?: string
   priority?: string
   due?: string
+  /** A hub user: `me`, an email or a user id (the hub resolves it). */
+  assignee?: string
   template?: string
   externalId?: string
   externalProvider?: string
@@ -51,6 +53,7 @@ export async function createAction(title: string, opts: CreateOpts): Promise<voi
     status: opts.status,
     priority: opts.priority ? parseInt(opts.priority, 10) : undefined,
     dueDate: opts.due,
+    assigneeUser: opts.assignee,
     template: opts.template,
     externalId: opts.externalId,
     externalProvider: opts.externalProvider

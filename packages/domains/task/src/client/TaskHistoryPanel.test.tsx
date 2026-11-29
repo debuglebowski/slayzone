@@ -20,6 +20,14 @@ vi.mock('@slayzone/transport/client', () => ({
   useTRPCClient: () => trpcClientMock
 }))
 
+// The hub's people, by id: how the panel names who a task was assigned to.
+const NAMES: Record<string, string> = { u_ada: 'Ada', u_bo: 'Bo' }
+vi.mock('@slayzone/projects/client', () => ({
+  useDirectory: () => ({
+    nameOf: (id: string | null | undefined) => (id && NAMES[id]) || 'Former user'
+  })
+}))
+
 import { TaskHistoryPanel } from './TaskHistoryPanel'
 
 afterEach(cleanup)
@@ -108,6 +116,39 @@ describe('TaskHistoryPanel', () => {
     })
 
     expect(screen.getAllByText('success').length).toBeGreaterThan(0)
+  })
+
+  it('names who a task was assigned to, from whom, and why the hub unassigned them', async () => {
+    const assigned = (id: string, payload: Record<string, unknown>): ActivityEvent => ({
+      id,
+      entityType: 'task',
+      entityId: 'task-1',
+      projectId: 'project-1',
+      taskId: 'task-1',
+      kind: 'task.assigned',
+      actorType: 'user',
+      source: 'task',
+      summary: payload.to ? 'Assigned' : 'Unassigned',
+      payload,
+      createdAt: '2026-03-31T10:00:00.000Z'
+    })
+    trpcClientMock.history.listForTask.query.mockResolvedValueOnce({
+      events: [
+        assigned('a1', { from: null, to: 'u_ada' }),
+        assigned('a2', { from: 'u_ada', to: 'u_bo' }),
+        assigned('a3', { from: 'u_bo', to: null }),
+        assigned('a4', { from: 'u_ada', to: null, reason: 'removed_from_project' }),
+        assigned('a5', { from: 'u_bo', to: null, reason: 'moved' })
+      ],
+      nextCursor: null
+    })
+    render(<TaskHistoryPanel taskId="task-1" />)
+    await waitFor(() => expect(screen.getByText('Assigned to Ada')).toBeDefined())
+    expect(screen.getByText('Reassigned from Ada to Bo')).toBeDefined()
+    expect(screen.getByText('Unassigned Bo')).toBeDefined()
+    expect(screen.getByText('Unassigned Ada: removed from the project')).toBeDefined()
+    expect(screen.getByText('Unassigned Bo: not in the new project')).toBeDefined()
+    expect(screen.getAllByTestId('history-marker-task-assigned')).toHaveLength(5)
   })
 
   it('renders a richer empty state when there is no history', async () => {

@@ -40,6 +40,12 @@ function TaskSharing({ taskId }: { taskId: string }): React.JSX.Element {
     ...(s.createdByUserId ? [s.createdByUserId] : []),
     ...s.grants.map((g) => g.userId)
   ])
+  // Assigned people may edit while assigned; listed unless already the creator or invited.
+  // A hub older than `assigned` sends none (and opens nothing to assignees either).
+  const assignedRows = s.assigned ?? []
+  const assigned = assignedRows.filter(
+    (a, i) => !invited.has(a.userId) && assignedRows.findIndex((b) => b.userId === a.userId) === i
+  )
 
   return (
     <div data-testid="task-sharing-card">
@@ -84,7 +90,7 @@ function TaskSharing({ taskId }: { taskId: string }): React.JSX.Element {
           />
         )}
       </div>
-      {(s.grants.length > 0 || s.inherited.length > 0) && (
+      {(s.grants.length > 0 || s.inherited.length > 0 || assigned.length > 0) && (
         <ul className="mt-2 space-y-1">
           {s.grants.map((g) => (
             <li
@@ -120,6 +126,18 @@ function TaskSharing({ taskId }: { taskId: string }): React.JSX.Element {
             >
               <span className="min-w-0 truncate">{nameOf(g.userId)}</span>
               <span className="text-xs">{ROLE_LABEL[g.role]} · from parent task</span>
+            </li>
+          ))}
+          {assigned.map((a) => (
+            <li
+              key={`assigned:${a.userId}`}
+              className="flex items-center justify-between gap-1 text-sm text-muted-foreground"
+              data-testid={`task-assigned-access-${a.userId}`}
+            >
+              <span className="min-w-0 truncate">{nameOf(a.userId)}</span>
+              <span className="text-xs">
+                {ROLE_LABEL.edit} · {a.taskId === taskId ? 'assigned' : 'assigned to parent task'}
+              </span>
             </li>
           ))}
         </ul>

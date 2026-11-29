@@ -1,6 +1,6 @@
 import type { Express, Response } from 'express'
 import { CreateTaskInputSchema, type Task } from '@slayzone/task-contracts'
-import { createTaskOp, getTaskOp } from '@slayzone/task/server'
+import { createTaskOp, getTaskOp, InvalidTaskUpdateError } from '@slayzone/task/server'
 import { parseColumnsConfig, resolveStatusId } from '@slayzone/projects-contracts'
 import type { RestApiDeps } from '../types'
 import { NOOP_TASK_BUS } from '../types'
@@ -13,6 +13,7 @@ import {
 import { resolveAgentIdAlias } from '../../agent-id-alias'
 import { respondComputerRefusal } from '../computer-refusal'
 import { respondFrameTooLarge } from '../computer-frame-limit'
+import { applyAssigneeRef } from './assignee-ref'
 
 /**
  * POST /api/tasks — create a task (CLI `slay tasks create`).
@@ -153,6 +154,12 @@ export function registerCreateTaskRoute(app: Express, deps: RestApiDeps): void {
       }
       delete body.template
 
+      const assigneeFailure = await applyAssigneeRef(body)
+      if (assigneeFailure) {
+        res.status(assigneeFailure.status).json({ ok: false, error: assigneeFailure.error })
+        return
+      }
+
       const parsed = CreateTaskInputSchema.safeParse(body)
       if (!parsed.success) {
         res.status(400).json({ ok: false, error: parsed.error.message })
@@ -189,6 +196,11 @@ export function registerCreateTaskRoute(app: Express, deps: RestApiDeps): void {
       }
       res.json({ ok: true, data: task, project: projectSummary })
     } catch (err) {
+      // A caller error (an assignee outside the project): 400, its message.
+      if (err instanceof InvalidTaskUpdateError) {
+        res.status(400).json({ ok: false, error: err.message })
+        return
+      }
       if (respondFrameTooLarge(res, err)) return
       // The computer refused a folder by its own policy (B3): 409, its message.
       if (respondComputerRefusal(res, err)) return

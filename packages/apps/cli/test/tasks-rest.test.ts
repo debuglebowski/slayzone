@@ -316,6 +316,71 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks create → REST', () => {
   })
 })
 
+describe.skipIf(!HAS_SLAY_BIN)('CLI --assignee (a hub user in the project)', () => {
+  const assigneeOf = (where: string, arg: string) =>
+    (
+      db.prepare(`SELECT assignee_user_id AS a FROM tasks WHERE ${where}`).get(arg) as {
+        a: string | null
+      }
+    ).a
+  beforeAll(() => {
+    db.prepare("UPDATE projects SET owner_user_id = 'u_owner' WHERE id = ?").run(projectId)
+    db.prepare(
+      "INSERT OR IGNORE INTO project_members (project_id, user_id, role) VALUES (?, 'u_member', 'edit')"
+    ).run(projectId)
+  })
+
+  test('tasks create --assignee <user id> assigns it', async () => {
+    const r = await runCli([
+      'tasks',
+      'create',
+      'Assigned at birth',
+      '--project',
+      'CLIREST',
+      '--assignee',
+      'u_member'
+    ])
+    expect(r.exitCode).toBe(0)
+    expect(assigneeOf('title = ?', 'Assigned at birth')).toBe('u_member')
+  })
+
+  test('tasks create --assignee: someone outside the project exits 1 and creates nothing', async () => {
+    const r = await runCli([
+      'tasks',
+      'create',
+      'Assigned to a stranger',
+      '--project',
+      'CLIREST',
+      '--assignee',
+      'u_stranger'
+    ])
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr).toMatch(/not in this task's project/i)
+    expect(db.prepare('SELECT 1 FROM tasks WHERE title = ?').get('Assigned to a stranger')).toBe(
+      undefined
+    )
+  })
+
+  test('tasks create --assignee me: no signed-in user on a hub without login', async () => {
+    const r = await runCli(['tasks', 'create', 'Me', '--project', 'CLIREST', '--assignee', 'me'])
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr).toMatch(/needs a hub with login/i)
+  })
+
+  test('tasks update --assignee reassigns; --no-assignee unassigns', async () => {
+    const id = crypto.randomUUID()
+    db.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, priority, "order") VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(id, projectId, 'Reassign me', 'todo', 3, 0)
+    let r = await runCli(['tasks', 'update', id, '--assignee', 'u_owner'])
+    expect(r.exitCode).toBe(0)
+    expect(assigneeOf('id = ?', id)).toBe('u_owner')
+    r = await runCli(['tasks', 'update', id, '--no-assignee'])
+    expect(r.exitCode).toBe(0)
+    expect(assigneeOf('id = ?', id)).toBeNull()
+  })
+})
+
 describe.skipIf(!HAS_SLAY_BIN)('CLI tasks update → REST', () => {
   test('happy: PATCH /api/tasks/:id; DB updates; taskEvents fires', async () => {
     const id = crypto.randomUUID()

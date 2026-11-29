@@ -1,4 +1,5 @@
 import type { RecordActivityEventInput } from '@slayzone/history/server'
+import { taskAssignedEvent } from '@slayzone/history/recorder'
 import type { Task } from '@slayzone/task-contracts'
 
 function toTitleCase(value: string): string {
@@ -90,6 +91,17 @@ export function buildTaskUpdatedEvents(before: Task, after: Task): RecordActivit
         from: before.assignee,
         to: after.assignee
       })
+    )
+  }
+
+  const assignedBefore = before.assignee_user_id ?? null
+  const assignedAfter = after.assignee_user_id ?? null
+  if (assignedBefore !== assignedAfter) {
+    events.push(
+      taskAssignedEvent(
+        { id: after.id, projectId: after.project_id },
+        { from: assignedBefore, to: assignedAfter }
+      )
     )
   }
 

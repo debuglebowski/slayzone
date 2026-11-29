@@ -18,6 +18,7 @@ import {
   type GroupKey,
   groupTasksBy,
   resolveColumns,
+  type AssigneeFilter,
   type SortKey,
   splitActiveInactiveColumns
 } from '@slayzone/tasks/board'
@@ -31,6 +32,9 @@ export interface BoardFilter {
   dueDateRange: DueDateRange
   /** Tasks with at least one of these tags; empty = all. */
   tagIds: string[]
+  /** Whose tasks, by the hub user assigned (desktop's Assignee filter). Only on a hub
+   * with login: without a viewer it is ignored (`boardColumns`). */
+  assignee: AssigneeFilter
   /** Tasks in a completed or canceled column (desktop "Show completed"). */
   showDone: boolean
   /** Blocked tasks in their own Blocked column (desktop "Show blocked"). */
@@ -52,6 +56,7 @@ export const DEFAULT_BOARD_FILTER: BoardFilter = {
   priority: defaultFilterState.priority,
   dueDateRange: defaultFilterState.dueDateRange,
   tagIds: defaultFilterState.tagIds,
+  assignee: defaultFilterState.assignee,
   showDone: defaultBoardConfig.completedFilter === 'all',
   showBlocked: defaultBoardConfig.showBlockedColumn,
   showEmpty: defaultBoardConfig.showEmptyColumns,
@@ -91,6 +96,7 @@ export function filterIsActive(filter: BoardFilter): boolean {
     filter.priority !== DEFAULT_BOARD_FILTER.priority ||
     filter.dueDateRange !== DEFAULT_BOARD_FILTER.dueDateRange ||
     filter.tagIds.length > 0 ||
+    filter.assignee !== DEFAULT_BOARD_FILTER.assignee ||
     filter.showDone !== DEFAULT_BOARD_FILTER.showDone ||
     filter.showBlocked !== DEFAULT_BOARD_FILTER.showBlocked ||
     filter.showEmpty !== DEFAULT_BOARD_FILTER.showEmpty ||
@@ -101,23 +107,25 @@ export function filterIsActive(filter: BoardFilter): boolean {
   )
 }
 
-/** The filter hides tasks by what they are (priority, due date, tags) — the Filter sheet's
- * part, not Display's: what the ⋯ dot and "Clear filters" are about. */
+/** The filter hides tasks by what they are (priority, due date, tags, assignee) — the
+ * Filter sheet's part, not Display's: what the ⋯ dot and "Clear filters" are about. */
 export function filterNarrows(filter: BoardFilter): boolean {
   return (
     filter.priority !== DEFAULT_BOARD_FILTER.priority ||
     filter.dueDateRange !== DEFAULT_BOARD_FILTER.dueDateRange ||
-    filter.tagIds.length > 0
+    filter.tagIds.length > 0 ||
+    filter.assignee !== DEFAULT_BOARD_FILTER.assignee
   )
 }
 
-/** `filter` without its narrowing (priority, due date, tags); Display's options stay. */
+/** `filter` without its narrowing (priority, due date, tags, assignee); Display's options stay. */
 export function clearNarrowing(filter: BoardFilter): BoardFilter {
   return {
     ...filter,
     priority: DEFAULT_BOARD_FILTER.priority,
     dueDateRange: DEFAULT_BOARD_FILTER.dueDateRange,
-    tagIds: DEFAULT_BOARD_FILTER.tagIds
+    tagIds: DEFAULT_BOARD_FILTER.tagIds,
+    assignee: DEFAULT_BOARD_FILTER.assignee
   }
 }
 
@@ -156,7 +164,8 @@ export function toFilterState(
     },
     priority: filter.priority,
     dueDateRange: filter.dueDateRange,
-    tagIds: filter.tagIds
+    tagIds: filter.tagIds,
+    assignee: filter.assignee
   }
 }
 
@@ -185,13 +194,21 @@ function filtered(
   data: BoardData,
   project: BoardProject,
   filter: BoardFilter,
-  showSubTasks: boolean
+  showSubTasks: boolean,
+  viewer: BoardViewer
 ): { tasks: BoardTask[]; state: FilterState } {
   const state = toFilterState(filter, showSubTasks)
   const own = (data.tasks as Task[]).filter((t) => t.project_id === project.id)
   const tags = new Map(Object.entries(data.taskTags))
-  return { tasks: applyFilters(own, state, tags, project.columns_config) as BoardTask[], state }
+  return {
+    tasks: applyFilters(own, state, tags, project.columns_config, viewer) as BoardTask[],
+    state
+  }
 }
+
+/** Who is looking, on a hub with login (its signed-in user); null = no login: the
+ * assignee filter is ignored. */
+export type BoardViewer = { userId: string } | null
 
 /** What the board's columns depend on beyond the filter. */
 export interface ColumnsOptions {
@@ -199,6 +216,8 @@ export interface ColumnsOptions {
   view?: BoardView
   /** Tasks with an alive agent session (the list's "Activity" grouping). */
   activeTaskIds?: ReadonlySet<string>
+  /** Who is looking (the assignee filter's "me"); null / absent = a hub without login. */
+  viewer?: BoardViewer
 }
 
 /** The project's columns (or groups) with its tasks, filtered, sorted and grouped as the
@@ -208,10 +227,10 @@ export function boardColumns(
   data: BoardData,
   project: BoardProject,
   filter: BoardFilter,
-  { view = 'kanban', activeTaskIds = new Set() }: ColumnsOptions = {},
+  { view = 'kanban', activeTaskIds = new Set(), viewer = null }: ColumnsOptions = {},
   showSubTasks = filter.showSubTasks
 ): BoardColumn[] {
-  const { tasks, state } = filtered(data, project, filter, showSubTasks)
+  const { tasks, state } = filtered(data, project, filter, showSubTasks, viewer)
   const groupBy = displayGroup(view, filter.groupBy)
   let columns = groupTasksBy(tasks as Task[], groupBy, filter.sortBy, project.columns_config, {
     blockedTaskIds: new Set(data.blockedTaskIds),
@@ -248,7 +267,7 @@ export function treeColumns(
   filter: BoardFilter,
   options: ColumnsOptions = {}
 ): TreeColumn[] {
-  const { tasks } = filtered(data, project, filter, true)
+  const { tasks } = filtered(data, project, filter, true, options.viewer ?? null)
   const children = new Map<string, BoardTask[]>()
   for (const t of [...tasks].sort((a, b) => a.order - b.order)) {
     if (!t.parent_id) continue

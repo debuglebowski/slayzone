@@ -47,7 +47,7 @@ import {
   taskAgentDot,
   waitingAgentCount
 } from '../board/card-model'
-import { FilterSheet } from '../board/FilterSheet'
+import { FilterSheet, ProjectFilterSheet } from '../board/FilterSheet'
 import { type Measure, type NewTaskDraft, ProjectBoard } from '../board/ProjectBoard'
 import { findTaskRow, type HubFeed, hubProblem, rowKey, type TaskRow } from '../hub-board'
 import type { HubSession } from '../hub-session'
@@ -261,14 +261,17 @@ export function BoardHome(props: BoardHomeProps) {
       />
       {current && feed?.board.data ? (
         <>
-          <FilterSheet
-            kind="filter"
-            visible={sheet === 'filter'}
-            filter={filter}
-            tags={boardTags(feed.board.data)}
-            onChange={setFilter}
-            onClose={() => setSheet(null)}
-          />
+          {/* In the project's hub: its people are that hub's (the assignee filter). */}
+          <HubScope hubId={current.hubId}>
+            <ProjectFilterSheet
+              projectId={current.project.id}
+              visible={sheet === 'filter'}
+              filter={filter}
+              tags={boardTags(feed.board.data)}
+              onChange={setFilter}
+              onClose={() => setSheet(null)}
+            />
+          </HubScope>
           <FilterSheet
             kind="display"
             visible={sheet === 'display'}

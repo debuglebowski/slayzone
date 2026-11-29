@@ -343,7 +343,7 @@ const TASK_CHAIN_SQL = `
     SELECT t.parent_id, c.depth + 1 FROM chain c JOIN tasks t ON t.id = c.id
      WHERE t.parent_id IS NOT NULL AND c.depth < 64
   )
-  SELECT t.id, t.project_id, t.visibility, t.created_by_user_id,
+  SELECT t.id, t.project_id, t.visibility, t.created_by_user_id, t.assignee_user_id,
     (SELECT json_group_array(json_object('user_id', g.user_id, 'role', g.role))
        FROM task_grants g WHERE g.task_id = t.id) AS grants
   FROM chain c JOIN tasks t ON t.id = c.id ORDER BY c.depth`
@@ -359,6 +359,9 @@ const TASK_CHAIN_SQL = `
  *
  * Either way a `task_grants` row on the task or an ancestor adds its user — when that
  * user is one of the project's people (owner or member); anyone else's grant is void.
+ * So does being ASSIGNED to the task or an ancestor: the assignee may edit it (they do
+ * the work), the same as an `edit` grant, for as long as they stay assigned. Assigning
+ * is how someone with edit hands a private task to a colleague (docs/sharing.md).
  */
 async function taskFacts(db: SlayzoneDb, taskId: string): Promise<TaskFacts | null> {
   const chain = await db.all<{
@@ -366,16 +369,19 @@ async function taskFacts(db: SlayzoneDb, taskId: string): Promise<TaskFacts | nu
     project_id: string
     visibility: 'project' | 'private'
     created_by_user_id: string | null
+    assignee_user_id: string | null
     grants: string
   }>(TASK_CHAIN_SQL, [taskId])
   if (chain.length === 0) return null
   const project = await projectFacts(db, chain[0].project_id)
   if (!project) return null
   const root = chain[chain.length - 1]
-  const taskGrants = projectPeopleOnly(
-    project,
-    chain.flatMap((t) => JSON.parse(t.grants) as AccessGrant[])
-  )
+  const taskGrants = projectPeopleOnly(project, [
+    ...chain.flatMap((t) => JSON.parse(t.grants) as AccessGrant[]),
+    ...chain.flatMap((t): AccessGrant[] =>
+      t.assignee_user_id ? [{ user_id: t.assignee_user_id, role: 'edit' }] : []
+    )
+  ])
   // The task's MAIN runtime (its main agent, conversation, workspace on the task row) is
   // its creator's; before creators were recorded, its project owner's.
   const creator = chain[0].created_by_user_id ?? project.owner_user_id

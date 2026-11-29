@@ -9,6 +9,7 @@ export type ActivityEventKind =
   | 'task.status_changed'
   | 'task.priority_changed'
   | 'task.assignee_changed'
+  | 'task.assigned'
   | 'task.due_date_changed'
   | 'task.tags_changed'
   | 'task.project_changed'
@@ -20,6 +21,19 @@ export type ActivityEventKind =
   | 'task.restored'
   | 'automation.run_succeeded'
   | 'automation.run_failed'
+
+/**
+ * Why a `task.assigned` entry was written by the hub rather than by someone choosing:
+ * the person left the project, or the task moved to a project they are not in.
+ */
+export type TaskAssignedReason = 'removed_from_project' | 'moved'
+
+/** `task.assigned` payload: hub user ids (null: nobody). */
+export interface TaskAssignedPayload {
+  from: string | null
+  to: string | null
+  reason?: TaskAssignedReason
+}
 
 export interface ActivityEvent {
   id: string

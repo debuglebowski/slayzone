@@ -1,15 +1,6 @@
 import { useDirectory, useSharingStatus } from '@slayzone/projects/client'
 import { Tooltip, TooltipContent, TooltipTrigger, cn } from '@slayzone/ui'
-
-/** Up to two initials of a name or an email ("Ada Lovelace" → "AL", "ada@x.io" → "A"). */
-export function initialsOf(name: string): string {
-  const words = name
-    .replace(/@.*$/, '')
-    .split(/[\s._-]+/)
-    .filter(Boolean)
-  if (words.length > 1) return (words[0][0] + words[words.length - 1][0]).toUpperCase()
-  return (words[0]?.[0] ?? '?').toUpperCase()
-}
+import { initialsOf } from './assignee'
 
 /**
  * The hub user a task is assigned to (`assignee_user_id`), as a small round badge with

@@ -89,7 +89,7 @@ export function TaskCard({
   }
 
   const bottom =
-    model.subtasks || model.tags.length > 0 || model.blocked || task.due_date ? (
+    model.subtasks || model.tags.length > 0 || model.blocked || task.due_date || model.assignee ? (
       <View style={styles.bottom}>
         {model.subtasks ? <SubtaskRing {...model.subtasks} /> : null}
         <TagPills tags={model.tags} />
@@ -102,6 +102,16 @@ export function TaskCard({
           <View style={[styles.due, model.overdue && styles.dueOver]} testID="card-due">
             <Text style={[styles.dueText, model.overdue && styles.dueTextOver]}>
               {dueDayLabel(task.due_date, today)}
+            </Text>
+          </View>
+        ) : null}
+        {model.assignee ? (
+          <View
+            style={[styles.assignee, model.assignee.mine && styles.assigneeMine]}
+            testID="card-assignee"
+          >
+            <Text style={[styles.assigneeText, model.assignee.mine && styles.assigneeTextMine]}>
+              {model.assignee.initials}
             </Text>
           </View>
         ) : null}
@@ -212,5 +222,18 @@ const makeStyles = (t: ChromeColors) =>
     },
     dueOver: { borderColor: t.destructive },
     dueText: { fontSize: 11, color: t.mutedForeground },
-    dueTextOver: { color: t.destructive, fontWeight: '600' }
+    dueTextOver: { color: t.destructive, fontWeight: '600' },
+    // Desktop's AssigneeBadge: a round badge with initials, the viewer's in primary.
+    assignee: {
+      marginLeft: 'auto',
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: t.muted
+    },
+    assigneeMine: { backgroundColor: t.primary },
+    assigneeText: { fontSize: 9, fontWeight: '700', color: t.mutedForeground },
+    assigneeTextMine: { color: t.primaryForeground }
   })

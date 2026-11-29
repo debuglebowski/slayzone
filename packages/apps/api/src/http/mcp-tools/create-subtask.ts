@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
-import { insertTaskRow, updateTask } from '@slayzone/task/server'
+import { insertTaskRow, InvalidTaskUpdateError, updateTask } from '@slayzone/task/server'
 import { getDefaultStatus, isKnownStatus } from '@slayzone/projects-contracts'
 import { getProjectColumns, getAllowedStatusesText, buildDefaultProviderConfig } from './shared'
 import type { McpToolsDeps } from './types'
@@ -29,9 +29,25 @@ export function registerCreateSubtaskTool(server: McpServer, deps: McpToolsDeps)
         .optional()
         .describe('Priority 1-5 (1=highest, default: 3)'),
       assignee: z.string().nullable().optional().describe('Assignee name (null to clear)'),
+      assignee_user_id: z
+        .string()
+        .min(1)
+        .max(200)
+        .nullable()
+        .optional()
+        .describe("Hub user to assign: the project's owner or a member (null: nobody)"),
       due_date: z.string().nullable().optional().describe('Due date ISO string (null to clear)')
     },
-    async ({ parent_task_id, due_date, title, description, status, priority, assignee }) => {
+    async ({
+      parent_task_id,
+      due_date,
+      title,
+      description,
+      status,
+      priority,
+      assignee,
+      assignee_user_id
+    }) => {
       if (!parent_task_id) {
         return {
           content: [
@@ -83,8 +99,9 @@ export function registerCreateSubtaskTool(server: McpServer, deps: McpToolsDeps)
       }
       const initialStatus = status ?? getDefaultStatus(projectColumns)
 
-      // The shared insert, so the subtask gets its `task.created` history entry.
-      await insertTaskRow(deps.db, {
+      // The shared insert, so the subtask gets its `task.created` history entry. It
+      // refuses an assignee outside the project (the caller's error, said as such).
+      const inserted = await insertTaskRow(deps.db, {
         id,
         projectId: parent.project_id,
         parentId: parent.id,
@@ -92,6 +109,7 @@ export function registerCreateSubtaskTool(server: McpServer, deps: McpToolsDeps)
         description: description ?? null,
         descriptionFormat: 'markdown',
         assignee: assignee ?? null,
+        assigneeUserId: assignee_user_id ?? null,
         status: initialStatus,
         priority: priority ?? 3,
         dueDate: due_date ?? null,
@@ -104,7 +122,13 @@ export function registerCreateSubtaskTool(server: McpServer, deps: McpToolsDeps)
         panelSizes: null,
         browserTabs: null,
         webPanelUrls: null
+      }).catch((err: unknown) => {
+        if (err instanceof InvalidTaskUpdateError) return err
+        throw err
       })
+      if (inserted instanceof InvalidTaskUpdateError) {
+        return { content: [{ type: 'text' as const, text: inserted.message }], isError: true }
+      }
 
       const created = await updateTask(deps.db, { id })
       if (!created) {

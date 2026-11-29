@@ -9,11 +9,15 @@
  */
 import { setDiagnosticsRouterDeps } from '@slayzone/diagnostics/server'
 import { getWorkspaceDeps, setFileEditorRouterDeps } from '@slayzone/file-editor/hub'
-import { setProjectsRouterDeps, setSharingRouterDeps } from '@slayzone/projects/server'
+import {
+  accessChangedFor,
+  setProjectsRouterDeps,
+  setSharingRouterDeps
+} from '@slayzone/projects/server'
 import { setArtifactsRouterDeps } from '@slayzone/task-artifacts/server'
 import { setTagsRouterDeps } from '@slayzone/tags/server'
 import { detectChildRepos, setWorktreesRouterDeps } from '@slayzone/worktrees/hub'
-import { setMainAgentDeps, setTaskSearchScope } from '@slayzone/task/server'
+import { setMainAgentDeps, setTaskSearchScope, taskEvents } from '@slayzone/task/server'
 import { setHostCapabilitiesDeps } from '@slayzone/host-capabilities/server'
 import { setUsageRouterDeps } from '@slayzone/terminal/hub'
 import { setAgentPanelsRouterDeps } from '@slayzone/agent-panels/server'
@@ -54,6 +58,10 @@ setSharingRouterDeps({
   invalidate: invalidateAccessCache,
   tasksChanged: (taskIds) => emitTasksChanged({ taskIds })
 })
+
+// Being assigned opens a task to its assignee (access.ts): a change of assignee is an
+// access change for the one who was and the one who is.
+taskEvents.on('task:assignee-changed', ({ from, to }) => accessChangedFor([from, to]))
 
 setFileEditorRouterDeps({
   shellShowItemInFolder: (absPath) => getAppDeps().shellShowItemInFolder(absPath)

@@ -140,6 +140,7 @@ describe('statusCategoryOf', () => {
 describe('cardAccessibilityLabel', () => {
   const model = {
     dot: null,
+    assignee: null,
     subtasks: null,
     tags: [],
     blocked: false,
