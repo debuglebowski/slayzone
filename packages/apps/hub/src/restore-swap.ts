@@ -389,15 +389,51 @@ export async function confirmRestore(input: {
   dataRoot: string
   dbPath: string
   crashAt?: CrashPoint
+  /** Test seam (a full disk while recording `confirmed`); default the durable write. */
+  writeMarkerFile?: (dataRoot: string, marker: Marker) => void
 }): Promise<ApplyRestoreResult> {
   const marker = readMarker(input.dataRoot)
   if (!marker || (marker.phase !== 'swapped' && marker.phase !== 'confirmed')) {
     return { status: 'none' }
   }
   const confirmed: Marker = { ...marker, phase: 'confirmed' }
-  if (marker.phase !== 'confirmed') writeMarker(input.dataRoot, confirmed)
+  if (marker.phase !== 'confirmed')
+    (input.writeMarkerFile ?? writeMarker)(input.dataRoot, confirmed)
   crashAfter(input.crashAt, 'cf-recorded')
   return finishConfirm(input.dataRoot, input.dbPath, confirmed, input.crashAt)
+}
+
+/**
+ * The restored file opened and migrated but `confirmed` is not on disk: the next start
+ * would read `swapped` and roll back, discarding whatever this one wrote. The boot must
+ * fail rather than serve (nothing written = nothing lost to that rollback).
+ */
+export class RestoreNotConfirmedError extends Error {
+  constructor(cause: unknown) {
+    super(
+      `the restored database started, but recording that failed (${cause instanceof Error ? cause.message : String(cause)}); not serving on it — the next start puts the previous data back`
+    )
+    this.name = 'RestoreNotConfirmedError'
+  }
+}
+
+/**
+ * {@link confirmRestore} for the boot that just opened the restored file. A failure
+ * AFTER `confirmed` is durable is fine to serve on (the next start finishes the
+ * confirm: it never rolls back a `confirmed` restore) and answers `applied`. A failure
+ * before it throws {@link RestoreNotConfirmedError}: the caller closes the database
+ * and fails the boot.
+ */
+export async function confirmOpenedRestore(
+  input: Parameters<typeof confirmRestore>[0]
+): Promise<ApplyRestoreResult> {
+  try {
+    return await confirmRestore(input)
+  } catch (err) {
+    const marker = readMarker(input.dataRoot)
+    if (marker?.phase === 'confirmed') return { status: 'applied', backup: marker.backup }
+    throw new RestoreNotConfirmedError(err)
+  }
 }
 
 function finishConfirm(

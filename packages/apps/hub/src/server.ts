@@ -100,7 +100,8 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import {
   type ApplyRestoreResult,
   applyPendingRestore,
-  confirmRestore,
+  confirmOpenedRestore,
+  pendingRestore,
   rollbackRestore
 } from './restore-swap'
 import { readDataGeneration } from '@slayzone/platform/hub-data-generation'
@@ -204,15 +205,25 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
     if (opened) {
       db = opened
       // Outside the open's try (L1): the restored file DID start, so a confirm that
-      // fails is never answered with a rollback under this open connection. Its
-      // journal (`confirmed`) lets the next start finish it.
+      // fails is never answered with a rollback under this open connection. Once its
+      // journal says `confirmed` the next start finishes it and this one serves; if
+      // even that record failed, the next start would roll back whatever this one
+      // wrote — so it does not serve at all (restore-swap.ts RestoreNotConfirmedError).
       try {
-        lastRestore = await confirmRestore({ dataRoot, dbPath })
+        lastRestore = await confirmOpenedRestore({ dataRoot, dbPath })
       } catch (err) {
         log(
-          `[slayzone] restore of ${restored} applied, but confirming it failed: ${err instanceof Error ? err.message : String(err)} — the next start finishes it`
+          `[slayzone] restore of ${restored}: ${err instanceof Error ? err.message : String(err)}`
         )
-        lastRestore = { status: 'applied', backup: restored }
+        await opened.close().catch(() => {
+          /* the process exits next; its connection goes with it */
+        })
+        throw err
+      }
+      if (lastRestore.status === 'applied' && pendingRestore(dataRoot)?.phase === 'confirmed') {
+        log(
+          `[slayzone] restore of ${restored} applied; finishing the confirm failed — the next start finishes it`
+        )
       }
     } else {
       db = await openServerDatabase()

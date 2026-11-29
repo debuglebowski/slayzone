@@ -21,7 +21,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { readDataGeneration } from '@slayzone/platform/hub-data-generation'
 import {
   applyPendingRestore,
+  confirmOpenedRestore,
   confirmRestore,
+  RestoreNotConfirmedError,
   pendingRestore,
   rollbackRestore,
   RESTORE_MARKER_FILE,
@@ -408,5 +410,44 @@ describe('L6: no space left to record the copy → refused once, no loop', () =>
     expect(existsSync(`${dbPath}.restore-tmp`)).toBe(false)
     expect(liveMarker()).toBe('live')
     expect(apply()).toEqual({ status: 'none' })
+  })
+})
+
+describe('the confirm record cannot be written (disk full right after the copy)', () => {
+  const enospc = () =>
+    Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+
+  test('not durable: the boot fails instead of serving writes the next start would roll away', async () => {
+    makeBackup(B, { marker: 'restored' })
+    stageRestore({ dataRoot: root, backupFilename: B })
+    apply()
+    await expect(
+      confirmOpenedRestore({
+        dataRoot: root,
+        dbPath,
+        writeMarkerFile: (_root, marker) => {
+          if (marker.phase === 'confirmed') throw enospc()
+        }
+      })
+    ).rejects.toBeInstanceOf(RestoreNotConfirmedError)
+    expect(pendingRestore(root)?.phase).toBe('swapped')
+    // The next start: nothing was served on the restored file, so its rollback loses nothing.
+    expect(apply()).toMatchObject({ status: 'refused', backup: B })
+    expect(liveMarker()).toBe('live')
+  })
+
+  test('durable, but the rest of the confirm fails: serve on it; the next start finishes it', async () => {
+    makeBackup(B, { marker: 'restored' })
+    stageRestore({ dataRoot: root, backupFilename: B })
+    apply()
+    const r = await confirmOpenedRestore({
+      dataRoot: root,
+      dbPath,
+      crashAt: 'cf-recorded'
+    })
+    expect(r).toEqual({ status: 'applied', backup: B })
+    expect(pendingRestore(root)?.phase).toBe('confirmed')
+    expect(apply()).toEqual({ status: 'applied', backup: B })
+    expect(liveMarker()).toBe('restored')
   })
 })
