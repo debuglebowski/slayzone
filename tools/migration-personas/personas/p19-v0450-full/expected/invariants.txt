@@ -1,0 +1,58 @@
+note use :51100: opened Usage (usageAnalytics.refresh all)
+note use :51100: continued 4/4 agent tab(s) (chat.start / pty.create)
+note use :51110: opened Usage (usageAnalytics.refresh all)
+note use :51110: continued 2/2 agent tab(s) (chat.start / pty.create)
+ok   settle: settled
+ok   settle: after use: settled
+ok   .slayzone/stable/computer/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: chat e650293a-93ad-4fdd-bdc6-2cdef737a043 — 18 events kept, in order
+ok   computers/c2/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: chat 17726b5c-3301-4f51-9791-59f7604de6a4 — 10 events kept, in order
+ok   computers/c2/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: chat bab405bd-4405-4764-bcbf-0aa9a26dbf87 — 10 events kept, in order
+ok   computers/c2/computer-runtime/6fbb80ff76962b1dece31cf014d822bb87f006d6881a343eb45a28dc2ffddbb8/chat.sqlite: chat 1e4d8801-154b-44b1-a8d8-7baccadaff38 — 10 events kept, in order
+ok   computers/c3/computer-runtime/6fbb80ff76962b1dece31cf014d822bb87f006d6881a343eb45a28dc2ffddbb8/chat.sqlite: chat 83e0384b-5381-4ed1-95c4-f1e090714202 — 18 events kept, in order
+ok   tab e650293a-93ad-4fdd-bdc6-2cdef737a043 after the upgrade: should resume its own session 4c1ecb7c-1c76-438b-8124-b04b4deddb54
+ok   tab 17726b5c-3301-4f51-9791-59f7604de6a4 after the upgrade: should resume its own session a80e7715-7dcd-43a9-8485-26f7849f0e11
+ok   tab bab405bd-4405-4764-bcbf-0aa9a26dbf87 after the upgrade: should resume its own session 53a2ea68-9c63-4911-bd3b-9dbbc4cdedc0
+ok   tab 1e4d8801-154b-44b1-a8d8-7baccadaff38 after the upgrade: should resume its own session 66ac585b-d79c-43aa-b9e6-7291ff107e25
+ok   tab 83e0384b-5381-4ed1-95c4-f1e090714202 after the upgrade: should resume its own session 9c4bca9d-53a8-4c60-8c12-335a3ea5b649
+ok   .slayzone/stable/computer/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: integrity_check ok
+ok   .slayzone/stable/computer/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: foreign_key_check 0 violation(s)
+ok   .slayzone/stable/computer/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: user_version 13 (latest 13)
+ok   .slayzone/stable/hub/slayzone.auth.sqlite: integrity_check ok
+ok   .slayzone/stable/hub/slayzone.auth.sqlite: foreign_key_check 0 violation(s)
+ok   .slayzone/stable/hub/slayzone.data.sqlite: integrity_check ok
+ok   .slayzone/stable/hub/slayzone.data.sqlite: foreign_key_check 0 violation(s)
+ok   .slayzone/stable/hub/slayzone.data.sqlite: user_version 229 (latest 229)
+ok   .slayzone/stable/hub/slayzone.data.sqlite: projects rows 2 → 2
+ok   .slayzone/stable/hub/slayzone.data.sqlite: tasks rows 4 → 4
+ok   .slayzone/stable/hub/slayzone.data.sqlite: tags rows 1 → 1
+ok   .slayzone/stable/hub/slayzone.data.sqlite: task_tags rows 1 → 1
+ok   .slayzone/stable/hub/slayzone.data.sqlite: task_templates rows 1 → 1
+ok   .slayzone/stable/hub/slayzone.data.sqlite: task_artifacts rows 1 → 1
+ok   .slayzone/stable/hub/slayzone.data.sqlite: every project folder is ready on a registered computer
+ok   .slayzone/stable/hub/slayzone.data.sqlite: session_tab_recovery rows left 0 (v201, after continuing every agent tab)
+ok   .slayzone/stable/hub/slayzone.data.sqlite: usage_cursor_handoff rows left 0 (v209, after opening Usage)
+ok   .slayzone/stable/hub/slayzone.data.sqlite: computer_data_handoff rows left 0
+ok   .slayzone/stable/hub/slayzone.diagnostics.sqlite: integrity_check ok
+ok   .slayzone/stable/hub/slayzone.diagnostics.sqlite: foreign_key_check 0 violation(s)
+ok   computers/c2/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: integrity_check ok
+ok   computers/c2/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: foreign_key_check 0 violation(s)
+ok   computers/c2/computer-runtime/1d67157d9923e46ad4259ec2b610220ebabb9a4a506a76be46b5d4d322e23d3b/chat.sqlite: user_version 13 (latest 13)
+ok   computers/c2/computer-runtime/6fbb80ff76962b1dece31cf014d822bb87f006d6881a343eb45a28dc2ffddbb8/chat.sqlite: integrity_check ok
+ok   computers/c2/computer-runtime/6fbb80ff76962b1dece31cf014d822bb87f006d6881a343eb45a28dc2ffddbb8/chat.sqlite: foreign_key_check 0 violation(s)
+ok   computers/c2/computer-runtime/6fbb80ff76962b1dece31cf014d822bb87f006d6881a343eb45a28dc2ffddbb8/chat.sqlite: user_version 13 (latest 13)
+ok   computers/c3/computer-runtime/6fbb80ff76962b1dece31cf014d822bb87f006d6881a343eb45a28dc2ffddbb8/chat.sqlite: integrity_check ok
+ok   computers/c3/computer-runtime/6fbb80ff76962b1dece31cf014d822bb87f006d6881a343eb45a28dc2ffddbb8/chat.sqlite: foreign_key_check 0 violation(s)
+ok   computers/c3/computer-runtime/6fbb80ff76962b1dece31cf014d822bb87f006d6881a343eb45a28dc2ffddbb8/chat.sqlite: user_version 13 (latest 13)
+ok   hubs/hub2/slayzone.auth.sqlite: integrity_check ok
+ok   hubs/hub2/slayzone.auth.sqlite: foreign_key_check 0 violation(s)
+ok   hubs/hub2/slayzone.data.sqlite: integrity_check ok
+ok   hubs/hub2/slayzone.data.sqlite: foreign_key_check 0 violation(s)
+ok   hubs/hub2/slayzone.data.sqlite: user_version 229 (latest 229)
+ok   hubs/hub2/slayzone.data.sqlite: projects rows 1 → 1
+ok   hubs/hub2/slayzone.data.sqlite: tasks rows 2 → 2
+ok   hubs/hub2/slayzone.data.sqlite: every project folder is ready on a registered computer
+ok   hubs/hub2/slayzone.data.sqlite: session_tab_recovery rows left 0 (v201, after continuing every agent tab)
+ok   hubs/hub2/slayzone.data.sqlite: usage_cursor_handoff rows left 0 (v209, after opening Usage)
+ok   hubs/hub2/slayzone.data.sqlite: computer_data_handoff rows left 0
+ok   hubs/hub2/slayzone.diagnostics.sqlite: integrity_check ok
+ok   hubs/hub2/slayzone.diagnostics.sqlite: foreign_key_check 0 violation(s)
