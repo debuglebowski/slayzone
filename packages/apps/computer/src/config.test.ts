@@ -53,7 +53,7 @@ describe('loadComputerConfig', () => {
     })
     expect(config).toEqual({
       hubUrl: 'wss://hub.example:8443/computers',
-      autoUpgrade: true,
+      followHubVersion: true,
       joinToken: 'jt-1',
       name: hostname(),
       allowedRoots: [],
@@ -567,26 +567,26 @@ it('reloads current local policy over cached supervisor config', async () => {
     {
       hubUrl: 'ws://localhost:123/computers',
       name: 'cached',
-      autoUpgrade: true,
+      followHubVersion: true,
       allowedRoots: ['/old']
     },
     {},
     {
       hubUrl: 'ws://localhost:123/computers',
-      autoUpgrade: false,
+      followHubVersion: false,
       allowedRoots: ['/new'],
       computerName: 'edited'
     }
   )
-  expect(config.autoUpgrade).toBe(false)
+  expect(config.followHubVersion).toBe(false)
   expect(config.allowedRoots).toEqual(['/new'])
   expect(config.name).toBe('edited')
   expect(
     loadBootComputerConfig(
-      { autoUpgrade: false, hubUrl: config.hubUrl },
-      { SLAYZONE_COMPUTER_AUTO_UPGRADE: '1', SLAYZONE_HUB_ADDRESS: 'localhost:123' },
+      { followHubVersion: false, hubUrl: config.hubUrl },
+      { SLAYZONE_COMPUTER_FOLLOW_HUB_VERSION: '1', SLAYZONE_HUB_ADDRESS: 'localhost:123' },
       {}
-    ).autoUpgrade
+    ).followHubVersion
   ).toBe(true)
 })
 
@@ -597,14 +597,14 @@ it('removed device policy keys reset to defaults instead of cached values', asyn
     {
       hubUrl,
       allowedRoots: ['/old-wide-root'],
-      autoUpgrade: false,
+      followHubVersion: false,
       hubUrls: ['ws://localhost:456/computers']
     },
     {},
     { hubUrl }
   )
   expect(config.allowedRoots).toEqual([])
-  expect(config.autoUpgrade).toBe(true)
+  expect(config.followHubVersion).toBe(true)
   expect(config.hubUrls).toBeUndefined()
 })
 
@@ -667,7 +667,7 @@ it('preserves legacy-only boot policy, but never revives it after current config
     expect(readComputerConfigSnapshot(path).config).toEqual({})
     const restarted = loadBootComputerConfig({}, { SLAYZONE_HUB_ADDRESS: 'localhost:123' })
     expect(restarted.allowedRoots).toEqual([])
-    expect(restarted.autoUpgrade).toBe(true)
+    expect(restarted.followHubVersion).toBe(true)
     expect(restarted.hubUrls).toBeUndefined()
     expect(legacy.source).toBe('legacy')
     expect(adopted.source).toBe('current')

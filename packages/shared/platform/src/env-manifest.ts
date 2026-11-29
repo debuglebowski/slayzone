@@ -150,6 +150,9 @@ export const ENV_MANIFEST: Record<string, EnvScope> = {
   // Hub-only; the push service (Expo by default) phone notifications go through.
   SLAYZONE_HUB_PUSH_SERVICE_ADDRESS: 'infra',
   SLAYZONE_DESKTOP_BRIDGE_ADDRESS: 'infra', // sidecar→desktop capability bridge + REST proxy
+  SLAYZONE_COMPUTER_FOLLOW_HUB_VERSION: 'infra',
+  // Pre-rename name of SLAYZONE_COMPUTER_FOLLOW_HUB_VERSION, still read by the
+  // computer, so it stays manifested (unmanifested = stripped at spawn).
   SLAYZONE_COMPUTER_AUTO_UPGRADE: 'infra',
   SLAYZONE_COMPUTER_UPGRADE_WORKER: 'infra',
   SLAYZONE_SUPERVISED: 'infra', // "started by the desktop app" flag

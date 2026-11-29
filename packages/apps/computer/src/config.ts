@@ -31,8 +31,11 @@ import { decodeJoinToken, joinTokenCarriesCertPin } from '@slayzone/platform/joi
 export const computerConfigSchema = z.object({
   /** `ws://` or `wss://` hub computer endpoint. */
   hubUrl: z.string().min(1),
-  /** Standalone supervisor follows the connected hub release. Default on. */
-  autoUpgrade: z.boolean().optional(),
+  /**
+   * Standalone supervisor installs the release the connected hub runs (`/health`
+   * `version`). Default on; off = stay on the current release. Formerly `autoUpgrade`.
+   */
+  followHubVersion: z.boolean().optional(),
   /**
    * Additional hubs this computer serves, beyond `hubUrl`.
    *
@@ -121,7 +124,10 @@ export const computerConfigSchema = z.object({
 export type ComputerConfig = z.infer<typeof computerConfigSchema>
 
 export const ENV_VARS = {
-  autoUpgrade: 'SLAYZONE_COMPUTER_AUTO_UPGRADE',
+  followHubVersion: 'SLAYZONE_COMPUTER_FOLLOW_HUB_VERSION',
+  // Pre-rename name of followHubVersion. Still read (an operator's service unit may
+  // set it), the new name wins when both are set; reported by renamedConfigNotices.
+  legacyAutoUpgrade: 'SLAYZONE_COMPUTER_AUTO_UPGRADE',
   // Authority ONLY — `host[:port]`, no scheme, no path. The dial scheme
   // (ws/wss) is derived from the host via hubUrlFromAddr (loopback → ws, any other
   // host → wss), and `/computers` is
@@ -177,7 +183,8 @@ type Env = Record<string, string | undefined>
  */
 function fromSharedConfig(shared: ComputerConfigFile): Partial<ComputerConfig> {
   const out: Partial<ComputerConfig> = {}
-  if (shared.autoUpgrade !== undefined) out.autoUpgrade = shared.autoUpgrade
+  const followHubVersion = shared.followHubVersion ?? shared.autoUpgrade
+  if (followHubVersion !== undefined) out.followHubVersion = followHubVersion
   if (shared.hubUrl !== undefined) out.hubUrl = shared.hubUrl
   if (shared.hubUrls !== undefined) out.hubUrls = shared.hubUrls
   if (shared.joinToken !== undefined) out.joinToken = shared.joinToken
@@ -283,6 +290,8 @@ export function loadComputerConfig(
   const hubUrlFromEnv =
     envAddress !== undefined ? hubUrlFromAddr(envAddress, 'ws', '/computers') : undefined
 
+  const envFollowHubVersion = env[ENV_VARS.followHubVersion] ?? env[ENV_VARS.legacyAutoUpgrade]
+
   const merged = {
     // Supervised local computer → the shared const so the hub's dedup collapses it
     // to one row; standalone → the hostname (computer.config.json `computerName` overrides
@@ -295,21 +304,21 @@ export function loadComputerConfig(
     // either way.
     allowedRoots: env.SLAYZONE_SUPERVISED === '1' ? [homedir()] : ([] as string[]),
     capabilities: [...DEFAULT_CAPABILITIES],
-    autoUpgrade: env.SLAYZONE_SUPERVISED !== '1',
+    followHubVersion: env.SLAYZONE_SUPERVISED !== '1',
     directListenAddress: DEFAULT_DIRECT_LISTEN_ADDRESS,
     ...(fromToken ? { hubUrl: fromToken.hubUrl } : {}),
     // <ROOT>/computer.config.json — base under env (spread after). The single config file.
     ...fromShared,
     ...(hubUrlFromEnv !== undefined ? { hubUrl: hubUrlFromEnv } : {}),
     ...(envJoinToken !== undefined ? { joinToken: envJoinToken } : {}),
-    ...(env[ENV_VARS.autoUpgrade] !== undefined
+    ...(envFollowHubVersion !== undefined
       ? {
-          autoUpgrade:
-            env[ENV_VARS.autoUpgrade] === '1'
+          followHubVersion:
+            envFollowHubVersion === '1'
               ? true
-              : env[ENV_VARS.autoUpgrade] === '0'
+              : envFollowHubVersion === '0'
                 ? false
-                : env[ENV_VARS.autoUpgrade]
+                : envFollowHubVersion
         }
       : {}),
     ...(env[ENV_VARS.binOverrideDir] !== undefined
@@ -402,6 +411,29 @@ export function ignoredCertPinNotices(
         "the hub's certificate is verified against the trusted CAs instead — delete the key"
     )
   }
+  return notices
+}
+
+/**
+ * A pre-rename setting name still in use (`autoUpgrade` →
+ * `followHubVersion`). It keeps working; said once at boot so the operator can
+ * move to the new name. Same sources as {@link loadComputerConfig}.
+ */
+export function renamedConfigNotices(
+  env: Env = process.env,
+  shared: ComputerConfigFile = env === process.env && env.SLAYZONE_SUPERVISED !== '1'
+    ? loadComputerConfigFile()
+    : {}
+): string[] {
+  const notices: string[] = []
+  if (env[ENV_VARS.legacyAutoUpgrade] !== undefined)
+    notices.push(
+      `'${ENV_VARS.legacyAutoUpgrade}' was renamed to '${ENV_VARS.followHubVersion}'; the old name still works`
+    )
+  if (shared.autoUpgrade !== undefined)
+    notices.push(
+      "'autoUpgrade' in computer.config.json was renamed to 'followHubVersion'; the old key still works"
+    )
   return notices
 }
 

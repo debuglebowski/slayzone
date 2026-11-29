@@ -200,8 +200,10 @@ host updates wait until all work finishes. Incompatible host contracts report
 maintenance required and wait for the same safe maintenance window.
 Node and npm must be available, and the computer ROOT must be writable.
 
-To disable automatic release changes, set `"autoUpgrade": false` in
-`<ROOT>/computer.config.json`, or `SLAYZONE_COMPUTER_AUTO_UPGRADE=0`, then restart.
+To stay on the current release instead of following the hub, set
+`"followHubVersion": false` in `<ROOT>/computer.config.json`, or
+`SLAYZONE_COMPUTER_FOLLOW_HUB_VERSION=0`, then restart. The old names
+(`autoUpgrade`, `SLAYZONE_COMPUTER_AUTO_UPGRADE`) still work.
 Desktop-managed computers use the app updater. Hub computer details show progress,
 errors and next retry; local status lives under
 `<ROOT>/computer-runtime/hubs/<hub-host>/upgrade-status.json`.

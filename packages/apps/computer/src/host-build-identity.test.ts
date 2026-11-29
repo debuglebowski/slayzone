@@ -31,7 +31,7 @@ it('defers a rebuilt same-version host until work stops, including with auto-upg
     allowedRoots: [root],
     capabilities: ['proc'],
     joinToken: 'jt-valid',
-    autoUpgrade: false
+    followHubVersion: false
   }
   const previousRoot = process.env.SLAYZONE_ROOT
   process.env.SLAYZONE_ROOT = root

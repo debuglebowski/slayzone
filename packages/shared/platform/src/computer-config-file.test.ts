@@ -188,12 +188,13 @@ describe('computer-config-file: save / update round-trip', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  test('root updates preserve auto-upgrade policy and multi-hub config', () => {
+  test('root updates preserve follow-hub policy (both names) and multi-hub config', () => {
     const dir = tmp()
     const p = join(dir, 'computer.config.json')
     try {
       saveComputerConfigFile(
         {
+          followHubVersion: false,
           autoUpgrade: false,
           hubUrls: ['wss://hub.example/computers'],
           allowedRoots: ['/srv/old']
@@ -202,6 +203,7 @@ describe('computer-config-file: save / update round-trip', () => {
       )
       updateComputerConfigFile({ allowedRoots: ['/srv/new'] }, p)
       expect(loadComputerConfigFile(p)).toEqual({
+        followHubVersion: false,
         autoUpgrade: false,
         hubUrls: ['wss://hub.example/computers'],
         allowedRoots: ['/srv/new']

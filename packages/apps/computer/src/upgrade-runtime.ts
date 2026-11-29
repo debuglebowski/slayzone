@@ -928,7 +928,7 @@ async function initializeUpgradeSupervisor(
       {
         discover: async () => {
           const target =
-            config.autoUpgrade === false
+            config.followHubVersion === false
               ? initial.version
               : await discoverHubRelease([hubUrl], abort.signal)
           if (incompatibleHostTargets.get(hubUrl)?.version !== target)
@@ -1028,7 +1028,7 @@ async function initializeUpgradeSupervisor(
         if (!deferred) return true
         if (incompatibleHostTargets.get(deferred[0]) !== deferred[1]) return false
         const target =
-          config.autoUpgrade === false
+          config.followHubVersion === false
             ? committed.get(deferred[0])?.version
             : await discoverHubRelease([deferred[0]], abort.signal)
         if (target === deferred[1].version)
@@ -1037,7 +1037,8 @@ async function initializeUpgradeSupervisor(
         return false
       }
       if (!(await stillWanted()) || (deferred && !liveHost.idle)) return
-      if (config.autoUpgrade === false && !deferred && primary.version !== original.version) return
+      if (config.followHubVersion === false && !deferred && primary.version !== original.version)
+        return
       const primaryContract = await probeRuntimeContract(primary.entry, abort.signal)
       const supervisorChange = primary.version !== original.version
       const hostChange =

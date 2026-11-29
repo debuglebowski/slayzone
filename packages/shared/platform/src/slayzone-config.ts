@@ -132,7 +132,9 @@ export interface HubState {
 
 /** `<ROOT>/computer.config.json` — operator-set computer keys. Every key optional, a fresh install has no file. */
 export interface ComputerConfig {
-  /** Follow the connected hub release automatically; default on for standalone computers. */
+  /** Install the release the connected hub runs; default on for standalone computers. Off = stay on the current release. */
+  followHubVersion?: boolean
+  /** @deprecated Pre-rename name of `followHubVersion`, still read; `followHubVersion` wins when both are set. */
   autoUpgrade?: boolean
   /** First-contact join token for a standalone computer. */
   joinToken?: string
@@ -328,6 +330,8 @@ function coerceHubState(raw: Record<string, unknown>): HubState {
 
 function coerceComputerConfig(raw: Record<string, unknown>): ComputerConfig {
   const cfg: ComputerConfig = {}
+  if (typeof raw.followHubVersion === 'boolean') cfg.followHubVersion = raw.followHubVersion
+  // Kept as written, never rewritten to the new key: an older release reads only this one.
   if (typeof raw.autoUpgrade === 'boolean') cfg.autoUpgrade = raw.autoUpgrade
   if (typeof raw.joinToken === 'string' && raw.joinToken.length > 0) cfg.joinToken = raw.joinToken
   if (typeof raw.computerName === 'string' && raw.computerName.length > 0)

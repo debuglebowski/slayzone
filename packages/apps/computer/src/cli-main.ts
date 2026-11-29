@@ -35,6 +35,7 @@ import {
   ENV_VARS,
   effectiveHubUrls,
   ignoredCertPinNotices,
+  renamedConfigNotices,
   loadBootComputerConfig,
   supervisedComputerConfigFile
 } from './config'
@@ -414,6 +415,7 @@ async function main(): Promise<void> {
   // A certificate pin from an older release is ignored, never enforced (see
   // ignoredCertPinNotices) — said once at boot so the change is not silent.
   for (const notice of ignoredCertPinNotices()) log(notice)
+  for (const notice of renamedConfigNotices()) log(notice)
 
   // Agent lifecycle hooks, BEFORE accepting any work. This computer spawns agents,
   // and their status (running spinner, unread marker) is reported only through

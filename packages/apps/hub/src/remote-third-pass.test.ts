@@ -173,7 +173,7 @@ test('remote third: rolling upgrade preserves hub stop controls through a declar
     allowedRoots: [dir],
     capabilities: ['pty', 'proc'],
     joinToken: 'jt-valid',
-    autoUpgrade: false
+    followHubVersion: false
   }
   const journal = join(
     dir,

@@ -78,7 +78,7 @@ test('the standalone connector reports host limits and carries queued starts', a
     allowedRoots: [root],
     capabilities: ['proc'],
     joinToken: 'jt-valid',
-    autoUpgrade: false
+    followHubVersion: false
   }
   const host = await startSessionHost(root, { ...config, agentResources: { maxLiveAgents: 1 } })
   const control = await hostControl(root)
@@ -166,7 +166,7 @@ test.each([false, true])(
       allowedRoots: [root],
       capabilities: ['proc'],
       joinToken: 'jt-valid',
-      autoUpgrade: false
+      followHubVersion: false
     }
     writeFileSync(
       join(root, 'computer.config.json'),
@@ -174,7 +174,7 @@ test.each([false, true])(
         hubUrl: hub.url,
         computerName: config.name,
         allowedRoots: [root],
-        autoUpgrade: false
+        followHubVersion: false
       })
     )
     // Same local contract: the connector may be upgraded while this host stays
@@ -395,7 +395,7 @@ test.each([1, 2])(
       allowedRoots: [root],
       capabilities: ['proc'],
       joinToken: 'jt-valid',
-      autoUpgrade: false
+      followHubVersion: false
     }
     mkdirSync(join(root, 'computer-runtime'), { recursive: true })
     writeFileSync(
@@ -404,7 +404,7 @@ test.each([1, 2])(
         hubUrl: hub.url,
         computerName: config.name,
         allowedRoots: [root],
-        autoUpgrade: false
+        followHubVersion: false
       })
     )
     const entry = retainedEntry(root, contract)
@@ -628,7 +628,7 @@ test('supervisor defers retained v2 replacement while busy, then publishes v3 ho
     allowedRoots: [root],
     capabilities: [...DEFAULT_CAPABILITIES],
     joinToken: 'jt-valid',
-    autoUpgrade: false
+    followHubVersion: false
   }
   mkdirSync(join(root, 'computer-runtime'), { recursive: true })
   writeFileSync(
@@ -637,7 +637,7 @@ test('supervisor defers retained v2 replacement while busy, then publishes v3 ho
       hubUrl: hub.url,
       computerName: config.name,
       allowedRoots: [root],
-      autoUpgrade: false
+      followHubVersion: false
     })
   )
   const oldEntry = retainedEntry(root, 2)

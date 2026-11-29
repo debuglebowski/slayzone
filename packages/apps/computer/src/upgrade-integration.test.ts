@@ -129,7 +129,7 @@ it('hub protocol upgrade → fatal old hello → exact release → same enrollme
   const configFile = join(root, 'computer.config.json')
   writeFileSync(
     configFile,
-    JSON.stringify({ computerName: config.name, allowedRoots: [root], autoUpgrade: true })
+    JSON.stringify({ computerName: config.name, allowedRoots: [root], followHubVersion: true })
   )
   const configBefore = readFileSync(configFile, 'utf8')
   const env = { ...process.env, SLAYZONE_ROOT: root }
@@ -674,7 +674,7 @@ it('changed hub configuration waits for active work then reloads with auto-upgra
   const configPath = join(root, 'computer.config.json')
   writeFileSync(
     configPath,
-    JSON.stringify({ hubUrl: first.url, allowedRoots: [root], autoUpgrade: false })
+    JSON.stringify({ hubUrl: first.url, allowedRoots: [root], followHubVersion: false })
   )
   let output = ''
   const child = spawn(process.execPath, [entry], {
@@ -737,7 +737,7 @@ it('changed hub configuration waits for active work then reloads with auto-upgra
   before.close()
   writeFileSync(
     configPath,
-    JSON.stringify({ hubUrl: second.url, allowedRoots: [root], autoUpgrade: false })
+    JSON.stringify({ hubUrl: second.url, allowedRoots: [root], followHubVersion: false })
   )
   process.kill(Number(readFileSync(join(root, 'supervisor-pid'), 'utf8')), 'SIGKILL')
   const statusPath = join(
@@ -762,7 +762,7 @@ it('changed hub configuration waits for active work then reloads with auto-upgra
   const reloaded = await withDiagnostics(hostControl(root))
   expect((await reloaded.rpc.request<{ epoch: string }>('health')).epoch).not.toBe(health.epoch)
   reloaded.close()
-  expect(JSON.parse(readFileSync(configPath, 'utf8')).autoUpgrade).toBe(false)
+  expect(JSON.parse(readFileSync(configPath, 'utf8')).followHubVersion).toBe(false)
 }, 60000)
 
 it('a connector that loses its session-host link exits and the supervisor brings the computer back', async () => {
