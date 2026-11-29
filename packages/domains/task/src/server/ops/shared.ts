@@ -874,7 +874,11 @@ const ASSIGNEE_OUTSIDE_PROJECT =
   "That person is not in this task's project. Add them to the project first."
 
 /** Whether hub user `userId` is one of project `projectId`'s people (owner or member). */
-async function isProjectPerson(db: SlayzoneDb, projectId: string, userId: string): Promise<boolean> {
+async function isProjectPerson(
+  db: SlayzoneDb,
+  projectId: string,
+  userId: string
+): Promise<boolean> {
   const row = await db.get<{ ok: number }>(
     `SELECT 1 AS ok WHERE ${IS_PROJECT_PERSON_SQL('?', '?')}`,
     [projectId, userId, projectId, userId]
@@ -1546,7 +1550,8 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   // read-after-write diff needed — so a failed activity-event insert rolls back
   // the field write too, keeping task mutations consistent with their audit log.
   // Mirrors the conditions/values of the field pushes above for the columns
-  // buildTaskUpdatedEvents diffs (title/description/status/assignee/priority/due).
+  // buildTaskUpdatedEvents diffs (title/description/status/assignee/assigned hub
+  // user/priority/due).
   const beforeRow = await db.get<Record<string, unknown>>('SELECT * FROM tasks WHERE id = ?', [
     data.id
   ])
@@ -1560,6 +1565,7 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (data.status !== undefined || normalizedStatusForWrite !== undefined)
     eventOverrides.status = normalizedStatusForWrite ?? data.status
   if (data.assignee !== undefined) eventOverrides.assignee = data.assignee
+  if (data.assigneeUserId !== undefined) eventOverrides.assignee_user_id = data.assigneeUserId
   if (data.priority !== undefined) eventOverrides.priority = data.priority
   if (data.dueDate !== undefined) eventOverrides.due_date = data.dueDate
   const afterTask = beforeRow ? parseTask({ ...beforeRow, ...eventOverrides }) : null

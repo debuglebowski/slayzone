@@ -459,6 +459,26 @@ describe("the assigned person (a hub user) is one of the task's project's people
     expect(assigneeOf(t.id)).toBeNull()
   })
 
+  test('each change of assignee is one task.assigned history entry, naming who from and to', async () => {
+    const p = owned('AssignHistory', 'u_owner', ['u_member'])
+    const t = await create(p, 'History of who')
+    await caller.update({ id: t.id, assigneeUserId: 'u_member' })
+    await caller.update({ id: t.id, assigneeUserId: 'u_member' }) // no change: no entry
+    await caller.update({ id: t.id, assigneeUserId: null })
+    // Same second: in insertion order.
+    const assigned = (
+      h.db
+        .prepare(
+          "SELECT payload_json FROM activity_events WHERE task_id = ? AND kind = 'task.assigned' ORDER BY rowid"
+        )
+        .all(t.id) as { payload_json: string }[]
+    ).map((e) => JSON.parse(e.payload_json))
+    expect(assigned).toEqual([
+      { from: null, to: 'u_member' },
+      { from: 'u_member', to: null }
+    ])
+  })
+
   test('updateMany refuses the whole batch when the assignee is not in one task’s project', async () => {
     const p = owned('AssignManyP', 'u_owner', ['u_member'])
     const q = owned('AssignManyQ', 'u_owner')
@@ -491,6 +511,15 @@ describe("the assigned person (a hub user) is one of the task's project's people
     expect(assigneeOf(both.id)).toBe('u_both')
     expect(assigneeOf(left.id)).toBeNull()
     expect(assigneeOf(sub.id)).toBeNull()
+    // Who lost their assignment says why; who kept it gets no entry.
+    const assignedOf = (id: string) =>
+      eventsOf(id)
+        .filter((e) => e.kind === 'task.assigned')
+        .map((e) => JSON.parse(e.payload_json ?? 'null'))
+    expect(assignedOf(left.id)).toEqual([{ from: 'u_member', to: null, reason: 'moved' }])
+    expect(assignedOf(sub.id)).toEqual([{ from: 'u_member', to: null, reason: 'moved' }])
+    expect(assignedOf(stays.id)).toEqual([])
+    expect(assignedOf(both.id)).toEqual([])
   })
 
   test('a move and a new assignee in one update: the assignee is checked against the target', async () => {

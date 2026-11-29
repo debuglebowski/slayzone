@@ -3,6 +3,7 @@ import { observable } from '@trpc/server/observable'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { getAuthGate, publicProcedure, router, type TrpcContext } from '@slayzone/trpc-server'
+import { activityEventStatement, taskAssignedEvent } from '@slayzone/history/recorder'
 import { getHubAdminDeps } from '@slayzone/content-erasure/router'
 import { ACCESS_ROLES, type AccessRole } from './project-access'
 import { getSharingRouterDeps } from './sharing-router-deps'
@@ -228,6 +229,15 @@ export const sharingRouter = router({
                  WHERE project_id = ? AND assignee_user_id = ? AND ${notOwner}`,
           params: [input.projectId, input.userId, input.projectId, input.userId]
         },
+        // Each task unassigned says why in its history.
+        ...assigned.map((taskId) =>
+          activityEventStatement(
+            taskAssignedEvent(
+              { id: taskId, projectId: input.projectId },
+              { from: input.userId, to: null, reason: 'removed_from_project' }
+            )
+          )
+        ),
         {
           type: 'run',
           sql: 'DELETE FROM project_members WHERE project_id = ? AND user_id = ?',

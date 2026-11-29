@@ -332,7 +332,9 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
     })
     expect(sub.status).toBe(200)
     expect(sub.body.data?.assignee_user_id).toBe(ids.c)
-    const re = await rest('PATCH', `/api/tasks/${mine.body.data!.id}`, { assigneeUser: 'c@example.com' })
+    const re = await rest('PATCH', `/api/tasks/${mine.body.data!.id}`, {
+      assigneeUser: 'c@example.com'
+    })
     expect(re.body.data?.assignee_user_id).toBe(ids.c)
     const cleared = await rest('PATCH', `/api/tasks/${mine.body.data!.id}`, { assigneeUser: null })
     expect(cleared.body.data?.assignee_user_id).toBeNull()
@@ -411,6 +413,11 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
     await m(cb, 'sharing.setTaskGrant', { taskId: 't_b_private', userId: ids.c, role: 'view' })
     await m(cb, 'task.update', { id: A.task, assigneeUserId: ids.c })
     await m(cb, 'task.update', { id: 't_b_private', assigneeUserId: ids.c })
+    const assignedToC = (
+      raw
+        .prepare('SELECT id FROM tasks WHERE project_id = ? AND assignee_user_id = ?')
+        .all(A.project, ids.c) as { id: string }[]
+    ).map((t) => t.id)
     await m(ca, 'sharing.removeProjectMember', { projectId: A.project, userId: ids.c })
     expect(await codeOf(q(cc, 'task.get', { id: A.task }))).toBe('NOT_FOUND')
     expect(await codeOf(q(cc, 'task.get', { id: 't_b_private' }))).toBe('NOT_FOUND')
@@ -426,6 +433,20 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
         .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE project_id = ? AND assignee_user_id = ?`)
         .get(A.project, ids.c)
     ).toEqual({ n: 0 })
+    // …and each of those tasks says so in its history.
+    const unassigned = raw
+      .prepare(
+        `SELECT task_id, payload_json FROM activity_events WHERE kind = 'task.assigned'
+          AND json_extract(payload_json, '$.reason') = 'removed_from_project' ORDER BY task_id`
+      )
+      .all() as { task_id: string; payload_json: string }[]
+    expect(assignedToC).toEqual(expect.arrayContaining([A.task, 't_b_private']))
+    expect(unassigned.map((e) => e.task_id).sort()).toEqual([...assignedToC].sort())
+    expect(JSON.parse(unassigned[0].payload_json)).toEqual({
+      from: ids.c,
+      to: null,
+      reason: 'removed_from_project'
+    })
     // Added back, they get the project again, but not what they were invited to before.
     await m(ca, 'sharing.setProjectMember', { projectId: A.project, userId: ids.c, role: 'view' })
     expect(await codeOf(q(cc, 'task.get', { id: A.task }))).toBe('OK')

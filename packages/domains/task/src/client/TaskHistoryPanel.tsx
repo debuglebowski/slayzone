@@ -17,13 +17,16 @@ import {
   Tags,
   Trash2,
   User,
+  UserCheck,
   XCircle
 } from 'lucide-react'
 import type {
   ActivityEvent,
   ActivityEventCursor,
-  AutomationActionRun
+  AutomationActionRun,
+  TaskAssignedPayload
 } from '@slayzone/history/shared'
+import { useDirectory } from '@slayzone/projects/client'
 import { Button } from '@slayzone/ui'
 
 interface TaskHistoryPanelProps {
@@ -42,6 +45,37 @@ function formatHistoryTimestamp(value: string): string {
   } catch {
     return value
   }
+}
+
+const UNASSIGNED_BECAUSE: Record<NonNullable<TaskAssignedPayload['reason']>, string> = {
+  removed_from_project: 'removed from the project',
+  moved: 'not in the new project'
+}
+
+/**
+ * A `task.assigned` entry with the people named. Its stored summary is name-free:
+ * names come from the hub's directory, so a renamed person reads as they are now.
+ */
+function TaskAssignedSummary({ event }: { event: ActivityEvent }): React.JSX.Element {
+  const { nameOf } = useDirectory(true)
+  const p = (event.payload ?? {}) as Partial<TaskAssignedPayload>
+  const from = p.from ?? null
+  const to = p.to ?? null
+  if (to && from)
+    return (
+      <>
+        Reassigned from {nameOf(from)} to {nameOf(to)}
+      </>
+    )
+  if (to) return <>Assigned to {nameOf(to)}</>
+  if (!from) return <>{event.summary}</>
+  const why = p.reason ? UNASSIGNED_BECAUSE[p.reason] : undefined
+  return (
+    <>
+      Unassigned {nameOf(from)}
+      {why ? `: ${why}` : ''}
+    </>
+  )
 }
 
 function getEventMarkerMeta(event: ActivityEvent): {
@@ -80,6 +114,12 @@ function getEventMarkerMeta(event: ActivityEvent): {
         icon: <User className="size-3.5" />,
         wrapperClassName: 'text-cyan-400',
         testId: 'history-marker-task-assignee-changed'
+      }
+    case 'task.assigned':
+      return {
+        icon: <UserCheck className="size-3.5" />,
+        wrapperClassName: 'text-cyan-400',
+        testId: 'history-marker-task-assigned'
       }
     case 'task.due_date_changed':
       return {
@@ -342,7 +382,11 @@ export function TaskHistoryPanel({ taskId }: TaskHistoryPanelProps): React.JSX.E
             <div className="min-w-0">
               <div className="flex min-h-6 items-baseline gap-3">
                 <div className="min-w-0 flex-1 text-sm font-medium leading-6 text-foreground">
-                  {event.summary}
+                  {event.kind === 'task.assigned' ? (
+                    <TaskAssignedSummary event={event} />
+                  ) : (
+                    event.summary
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   {isAutomation && (

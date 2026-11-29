@@ -431,7 +431,9 @@ export function KanbanCard({
                         {task.due_date}
                       </span>
                     )}
-                    {assigneeUserId && <AssigneeBadge userId={assigneeUserId} className="ml-auto" />}
+                    {assigneeUserId && (
+                      <AssigneeBadge userId={assigneeUserId} className="ml-auto" />
+                    )}
                   </div>
                 )
               })()}

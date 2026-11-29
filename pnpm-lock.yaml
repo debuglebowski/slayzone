@@ -2337,6 +2337,9 @@ importers:
       '@slayzone/file-editor':
         specifier: workspace:*
         version: link:../file-editor
+      '@slayzone/history':
+        specifier: workspace:*
+        version: link:../history
       '@slayzone/host-capabilities':
         specifier: workspace:*
         version: link:../../shared/host-capabilities

@@ -21,6 +21,7 @@
     "@slayzone/content-erasure": "workspace:*",
     "@slayzone/dialogs": "workspace:*",
     "@slayzone/file-editor": "workspace:*",
+    "@slayzone/history": "workspace:*",
     "@slayzone/host-capabilities": "workspace:*",
     "@slayzone/platform": "workspace:*",
     "@slayzone/projects-contracts": "workspace:*",
