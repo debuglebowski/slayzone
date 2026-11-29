@@ -1886,6 +1886,7 @@ run_vitest_files "vitest (tasks-changed refresh)" \
   packages/domains/tasks/src/client/board-patch.test.ts \
   packages/domains/tasks/src/client/board-load-report.test.ts \
   packages/domains/tasks/src/client/archived-rows.test.ts \
+  packages/domains/tasks/src/client/assignee-filter.test.ts \
   packages/domains/task/src/client/taskScopedQueries.test.tsx \
   packages/domains/task/src/client/usePanelConfig.test.tsx \
   packages/domains/settings/src/client/theme-cache.test.ts
