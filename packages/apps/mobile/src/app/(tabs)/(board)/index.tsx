@@ -3,6 +3,7 @@ import { artifactHref } from '../../../artifacts/routes'
 import { boardPrefsFile } from '../../../board/board-prefs-file'
 import { useHubFeeds } from '../../../hub-connections'
 import { useHubSessions } from '../../../hub-sessions'
+import { useSignOutHub } from '../../../push/PushProvider'
 import { useWide } from '../../../layout'
 import { BoardHome } from '../../../home/BoardHome'
 import { projectHref } from '../../../projects/routes'
@@ -21,7 +22,8 @@ export default function BoardRoute() {
   const wide = useWide()
   const focused = useIsFocused()
   const { feeds, retry } = useHubFeeds()
-  const { sessions = [], signOut } = useHubSessions()
+  const { sessions = [] } = useHubSessions()
+  const signOut = useSignOutHub()
   return (
     <BoardHome
       feeds={feeds}

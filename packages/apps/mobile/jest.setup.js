@@ -26,3 +26,18 @@ jest.mock('react-native-webrtc', () => ({
     }
   }
 }))
+
+// expo-notifications needs its native half as soon as it is imported (the tabs layout
+// imports it through PushProvider). Suites get a phone that never allowed
+// notifications; push logic itself is tested with its own fake device.
+// biome-ignore lint/correctness/noUndeclaredVariables: jest's global, in its setup file
+jest.mock('expo-notifications', () => ({
+  getPermissionsAsync: async () => ({ status: 'denied', granted: false }),
+  requestPermissionsAsync: async () => ({ status: 'denied', granted: false }),
+  getExpoPushTokenAsync: async () => ({ type: 'expo', data: 'ExponentPushToken[test]' }),
+  addPushTokenListener: () => ({ remove: () => undefined }),
+  addNotificationResponseReceivedListener: () => ({ remove: () => undefined }),
+  getLastNotificationResponse: () => null,
+  clearLastNotificationResponse: () => undefined,
+  setNotificationHandler: () => undefined
+}))

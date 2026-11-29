@@ -1,6 +1,7 @@
 import { NativeTabs } from 'expo-router/native-tabs'
 import { useDevLaunchLink } from '../../dev-launch'
 import { OpenTasksProvider } from '../../home/OpenTasksProvider'
+import { PushProvider } from '../../push/PushProvider'
 import { TabBarHiding, useTabBarHiding } from '../../tab-bar'
 import { useTheme, useThemeVariant } from '../../theme'
 
@@ -17,7 +18,8 @@ import { useTheme, useThemeVariant } from '../../theme'
  * iPad: the tab bar stays a tab bar — never a sidebar beside the board's own projects
  * rail. `sidebarAdaptable={false}` is explicit: left unset, expo-router uses UIKit's
  * `automatic` mode, which iPadOS may still show as a sidebar. The tasks open as tabs on
- * the board (`OpenTasksProvider`) are kept here, above every tab.
+ * the board (`OpenTasksProvider`) are kept here, above every tab, and so are push
+ * notifications (`PushProvider`: registering with each hub, opening a tapped one).
  *
  * A screen can hide the bar while it is focused (`tab-bar.tsx`): the phone's task page
  * and its sheet, whose conversation takes the whole screen.
@@ -36,32 +38,38 @@ export default function TabsLayout() {
   const tabBar = useTabBarHiding()
   return (
     <OpenTasksProvider>
-      <TabBarHiding value={tabBar}>
-        <NativeTabs
-          hidden={tabBar.hidden}
-          sidebarAdaptable={false}
-          tintColor={theme.foreground}
-          backgroundColor={theme.background}
-          unstable_nativeProps={{ colorScheme: variant }}
-        >
-          <NativeTabs.Trigger name="(board)" disableAutomaticContentInsets contentStyle={content}>
-            <NativeTabs.Trigger.Icon sf="square.grid.3x2" />
-            <NativeTabs.Trigger.Label>Board</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="(search)" disableAutomaticContentInsets contentStyle={content}>
-            <NativeTabs.Trigger.Icon sf="magnifyingglass" />
-            <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-          <NativeTabs.Trigger
-            name="(settings)"
-            disableAutomaticContentInsets
-            contentStyle={content}
+      <PushProvider>
+        <TabBarHiding value={tabBar}>
+          <NativeTabs
+            hidden={tabBar.hidden}
+            sidebarAdaptable={false}
+            tintColor={theme.foreground}
+            backgroundColor={theme.background}
+            unstable_nativeProps={{ colorScheme: variant }}
           >
-            <NativeTabs.Trigger.Icon sf="gearshape" />
-            <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
-          </NativeTabs.Trigger>
-        </NativeTabs>
-      </TabBarHiding>
+            <NativeTabs.Trigger name="(board)" disableAutomaticContentInsets contentStyle={content}>
+              <NativeTabs.Trigger.Icon sf="square.grid.3x2" />
+              <NativeTabs.Trigger.Label>Board</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+            <NativeTabs.Trigger
+              name="(search)"
+              disableAutomaticContentInsets
+              contentStyle={content}
+            >
+              <NativeTabs.Trigger.Icon sf="magnifyingglass" />
+              <NativeTabs.Trigger.Label>Search</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+            <NativeTabs.Trigger
+              name="(settings)"
+              disableAutomaticContentInsets
+              contentStyle={content}
+            >
+              <NativeTabs.Trigger.Icon sf="gearshape" />
+              <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+          </NativeTabs>
+        </TabBarHiding>
+      </PushProvider>
     </OpenTasksProvider>
   )
 }

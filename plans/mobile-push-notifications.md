@@ -1,8 +1,11 @@
 # Mobile push notifications
 
 Status: hub side built (`@slayzone/push`, migration v228, switch
-`SLAYZONE_HUB_ENABLE_PUSH`, boot rule B21). EAS project, mobile app, clearing,
+`SLAYZONE_HUB_ENABLE_PUSH`, boot rule B21). Settings toggles, clearing,
 summary extension and redaction not started.
+App side built (`packages/apps/mobile/src/push/`): permission after sign-in,
+register/unregister per hub, tap → task, no banner while that task is open.
+EAS project linked and APNs key uploaded. Needs a native rebuild (new plugin).
 
 ## Outcome
 

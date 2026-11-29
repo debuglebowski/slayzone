@@ -38,6 +38,9 @@ jest.mock('./dev-launch', () => ({ useDevLaunchLink: () => undefined }))
 jest.mock('./home/OpenTasksProvider', () => ({
   OpenTasksProvider: ({ children }: { children: ReactNode }) => children
 }))
+jest.mock('./push/PushProvider', () => ({
+  PushProvider: ({ children }: { children: ReactNode }) => children
+}))
 
 import TabsLayout from './app/(tabs)/_layout'
 
