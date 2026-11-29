@@ -36,6 +36,9 @@ import { withDefaultPanelLayout } from './layouts/newTaskLayout'
 
 const NOBODY = '__nobody__'
 
+const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
 interface CreateTaskDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -191,24 +194,37 @@ export function CreateTaskDialog({
       shouldAutoCreateWorktree = false
     }
 
-    const task = await createMutation.mutateAsync({
-      projectId: data.projectId,
-      title: data.title,
-      description: data.description || undefined,
-      status: opts?.statusOverride ?? data.status,
-      priority: data.priority,
-      dueDate: data.dueDate ?? undefined,
-      assigneeUserId: showAssignee && assigneeUserId !== NOBODY ? assigneeUserId : undefined,
-      templateId: selectedTemplateId === '__none__' ? undefined : selectedTemplateId,
-      // "Create and open" — lets the hub hand it the project's warm agent.
-      openAfterCreate: !!(opts?.andOpen && onCreatedAndOpen)
-    })
+    // A refused create keeps the dialog (and what was typed) and says why; thrown
+    // past here it is an unhandled rejection and the button just does nothing.
+    let task: Task
+    try {
+      task = await createMutation.mutateAsync({
+        projectId: data.projectId,
+        title: data.title,
+        description: data.description || undefined,
+        status: opts?.statusOverride ?? data.status,
+        priority: data.priority,
+        dueDate: data.dueDate ?? undefined,
+        assigneeUserId: showAssignee && assigneeUserId !== NOBODY ? assigneeUserId : undefined,
+        templateId: selectedTemplateId === '__none__' ? undefined : selectedTemplateId,
+        // "Create and open" — lets the hub hand it the project's warm agent.
+        openAfterCreate: !!(opts?.andOpen && onCreatedAndOpen)
+      })
+    } catch (error) {
+      toast.error(`Couldn't create the task: ${errorMessage(error)}`)
+      return
+    }
     // Record the new row's hub before anything can open it. Its owning hub's
     // board reload has not landed yet, so without this the tab would resolve to
     // the default hub and load its detail from the wrong DB.
     if (projectHubId) useHubOwnershipStore.getState().noteTaskHub(task.id, projectHubId)
     if (data.tagIds.length > 0) {
-      await setTagsMutation.mutateAsync({ taskId: task.id, tagIds: data.tagIds })
+      // The task exists by now: a tag failure must not strand it unopened.
+      await setTagsMutation
+        .mutateAsync({ taskId: task.id, tagIds: data.tagIds })
+        .catch((error: unknown) => {
+          toast.error(`Created "${task.title}", but its tags were not set: ${errorMessage(error)}`)
+        })
     }
     if (shouldAutoCreateWorktree && !task.has_worktree) {
       window.alert(

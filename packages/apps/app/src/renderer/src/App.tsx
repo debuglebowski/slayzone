@@ -1027,6 +1027,8 @@ function App(): React.JSX.Element {
       // task INSERT is FK-bound to it — so create on the hub that owns it, then
       // record the new id's hub before openTask scopes its tab.
       const projectHubId = getHubIdForProject(projectId)
+      // Every caller fires and forgets, so a refused create is reported here; thrown,
+      // it is an unhandled rejection and ⌘T just does nothing.
       const task = await getClientForHub(projectHubId, trpcClient)
         .task.create.mutate(
           scratchTaskInput(
@@ -1036,8 +1038,12 @@ function App(): React.JSX.Element {
         )
         .catch((err: unknown) => {
           earlyInput?.cancel()
-          throw err
+          toast.error(
+            `Couldn't create the temporary task: ${err instanceof Error ? err.message : String(err)}`
+          )
+          return null
         })
+      if (!task) return
       if (projectHubId) useHubOwnershipStore.getState().noteTaskHub(task.id, projectHubId)
       recordDiagnosticsTimeline('temp_task_created', {
         taskId: task.id,
