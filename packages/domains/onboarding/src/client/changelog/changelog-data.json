@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.45.0",
+    "date": "2026-11-29",
+    "tagline": "Lighter board, safer restores",
+    "items": [
+      {
+        "category": "feature",
+        "title": "Search task descriptions",
+        "description": "The command palette now also finds tasks by any word in their description, archived tasks included."
+      },
+      {
+        "category": "improvement",
+        "title": "Restore without relaunching",
+        "description": "Restoring a backup from Settings restarts only the background service and reloads the window, and a refused restore stays in Needs attention until you dismiss it."
+      },
+      {
+        "category": "improvement",
+        "title": "Lighter board",
+        "description": "The board no longer reloads every task when the window regains focus or after most edits, and creating a temp task no longer re-renders every open tab."
+      },
+      {
+        "category": "improvement",
+        "title": "Clearer integration reconnects",
+        "description": "Integration tokens are now encrypted with the background service's own key, and a Reconnect badge says why a token can't be read."
+      },
+      {
+        "category": "fix",
+        "title": "No freeze when starting chats",
+        "description": "Starting a chat or creating a worktree no longer briefly freezes terminals and agents while your shell PATH loads."
+      },
+      {
+        "category": "fix",
+        "title": "Chat scroll position kept",
+        "description": "Reopening a chat lands exactly where you left it instead of a few lines off."
+      },
+      {
+        "category": "fix",
+        "title": "Integration setup kept",
+        "description": "Linear and GitHub \"Create and continue\" no longer loses the sync setup you just entered."
+      },
+      {
+        "category": "fix",
+        "title": "Renamed folders show contents",
+        "description": "A renamed or moved folder in the file tree shows its contents right away instead of staying empty for a few seconds."
+      }
+    ]
+  },
+  {
     "version": "0.44.0",
     "date": "2026-11-27",
     "tagline": "Prototypes come alive",

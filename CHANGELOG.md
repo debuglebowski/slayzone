@@ -1,6 +1,119 @@
 # Changelog
 
 
+## v0.45.0
+
+[compare changes](https://github.com/debuglebowski/slayzone/compare/v0.44.0...v0.45.0)
+
+### 🚀 Enhancements
+
+- **platform:** Client host contract, storage host, shortcut normalize + hub adoption ([22e2c6747](https://github.com/debuglebowski/slayzone/commit/22e2c6747))
+- **client-host:** Theme, labs, shortcuts and menu events stay on the device ([dab16fa50](https://github.com/debuglebowski/slayzone/commit/dab16fa50))
+- **integrations:** Hub credential cipher + credentials key ([49d4cabe4](https://github.com/debuglebowski/slayzone/commit/49d4cabe4))
+- **integrations:** Hub encrypts tokens with its own key, migrates old rows ([b8eb833ad](https://github.com/debuglebowski/slayzone/commit/b8eb833ad))
+- **backup:** Restore is staged, hub restarts itself (exit 75) ([9e094d6f5](https://github.com/debuglebowski/slayzone/commit/9e094d6f5))
+- **backup:** Gate restart-restore UI on hub feature; ack api-compat ([c5356bee1](https://github.com/debuglebowski/slayzone/commit/c5356bee1))
+- **integrations:** Reconnect badge says why a credential can't be read ([434f79f22](https://github.com/debuglebowski/slayzone/commit/434f79f22))
+- **backup:** Refused restore stays in Needs attention until dismissed ([f6edde21b](https://github.com/debuglebowski/slayzone/commit/f6edde21b))
+- **transport:** Every client reloads when a restore replaced hub data ([c980c3c7e](https://github.com/debuglebowski/slayzone/commit/c980c3c7e))
+- **mobile:** Desktop's activity grouping and display options in chat ([6b2d40636](https://github.com/debuglebowski/slayzone/commit/6b2d40636))
+- **computers:** Visible rename action; fix stale "Connections" wording ([fd41e2c33](https://github.com/debuglebowski/slayzone/commit/fd41e2c33))
+- **board:** Record why a whole board was reloaded ([0a7cc4012](https://github.com/debuglebowski/slayzone/commit/0a7cc4012))
+- **voice:** Hands-free conversation mode for task chats ([123249810](https://github.com/debuglebowski/slayzone/commit/123249810))
+- **voice:** Word-confirmed barge-in, ignore coughs ([eaa670404](https://github.com/debuglebowski/slayzone/commit/eaa670404))
+- **voice:** Show conversation mode only where the models are installed ([54c731fad](https://github.com/debuglebowski/slayzone/commit/54c731fad))
+- **task:** Card-row contract; task page waits for a full row ([4ef19b1f4](https://github.com/debuglebowski/slayzone/commit/4ef19b1f4))
+- **mobile:** IPhone-opened task opens on desktop ([3cc0d0edd](https://github.com/debuglebowski/slayzone/commit/3cc0d0edd))
+- **push:** Hub sends phone notifications when an agent needs attention ([0de4fe711](https://github.com/debuglebowski/slayzone/commit/0de4fe711))
+- **computer:** Idle-close hibernates idle chats on computers ([d2378455e](https://github.com/debuglebowski/slayzone/commit/d2378455e))
+- **search:** Task search on the hub; palette adds its hits ([585379797](https://github.com/debuglebowski/slayzone/commit/585379797))
+
+### 🔥 Performance
+
+- **app:** New temp task no longer re-renders every tab page ([2510c0669](https://github.com/debuglebowski/slayzone/commit/2510c0669))
+- **board:** Stop full board reloads on focus and most writes ([7180451d7](https://github.com/debuglebowski/slayzone/commit/7180451d7))
+- **board:** Default hub's board never stale; no reload on task-page mount ([fb9acddde](https://github.com/debuglebowski/slayzone/commit/fb9acddde))
+- **board:** Board serves card rows to clients that ask ([2c99b5303](https://github.com/debuglebowski/slayzone/commit/2c99b5303))
+- **board:** Send board rows as columns ([a03aee59f](https://github.com/debuglebowski/slayzone/commit/a03aee59f))
+- **board:** No archived rows on the board; mobile columns; move push ([5634a7224](https://github.com/debuglebowski/slayzone/commit/5634a7224))
+
+### 🩹 Fixes
+
+- **shortcuts:** A local edit is never overwritten by the hub's older map ([2c6e50faa](https://github.com/debuglebowski/slayzone/commit/2c6e50faa))
+- **terminal:** Chat start probes login-shell PATH without blocking ([46b6e4fd6](https://github.com/debuglebowski/slayzone/commit/46b6e4fd6))
+- **worktrees:** Hub git spawns probe login-shell PATH without blocking ([46c1d543d](https://github.com/debuglebowski/slayzone/commit/46c1d543d))
+- **migrations:** Mask store-session bootedAt structurally ([58c312e37](https://github.com/debuglebowski/slayzone/commit/58c312e37))
+- **client-host:** Review 1 — mirror user edits only, sticky downloaded update, cross-tab sync ([32a569d41](https://github.com/debuglebowski/slayzone/commit/32a569d41))
+- **settings:** Onboarding ack no longer remounts project page ([1d01e7ab3](https://github.com/debuglebowski/slayzone/commit/1d01e7ab3))
+- **editor:** Load expanded folders with unknown contents ([9b1c4f3ef](https://github.com/debuglebowski/slayzone/commit/9b1c4f3ef))
+- **tabs:** Agreed hub tab list = what hub holds ([1b06a2b9d](https://github.com/debuglebowski/slayzone/commit/1b06a2b9d))
+- **chat:** Hold restored scroll anchor while rows settle ([2d756b814](https://github.com/debuglebowski/slayzone/commit/2d756b814))
+- **client-host:** CAS hub adoption; wake watchdog catches minute-long sleeps ([88c1cdcbc](https://github.com/debuglebowski/slayzone/commit/88c1cdcbc))
+- **hub:** Restart never hangs on an open client socket (review H1) ([c1ad08ef6](https://github.com/debuglebowski/slayzone/commit/c1ad08ef6))
+- **backup:** Restored DB proves it starts or is rolled back (review H3, M2, L3) ([ee7105cd3](https://github.com/debuglebowski/slayzone/commit/ee7105cd3))
+- **hub:** Hub key never in env, unreadable desktop key replaced (review H2, M1, L1, L2, L4, L5, L6) ([fce6dcf52](https://github.com/debuglebowski/slayzone/commit/fce6dcf52))
+- **app:** Isolate each set-aside key read ([e14d31c3d](https://github.com/debuglebowski/slayzone/commit/e14d31c3d))
+- **backup:** Journaled rollback/confirm, replaced file kept (review-2 M1, L1, L2, L6) ([50ff7dcd0](https://github.com/debuglebowski/slayzone/commit/50ff7dcd0))
+- **hub:** Late keychain key reaches running hub; exit 75 always (review-2 L3, L4, L5, L8) ([3338a9ca5](https://github.com/debuglebowski/slayzone/commit/3338a9ca5))
+- **hub:** One hub per root, OS-held lock (review-2 L7) ([d371f3c5d](https://github.com/debuglebowski/slayzone/commit/d371f3c5d))
+- **hub:** Read later keys without blocking exit ([f4cdd995a](https://github.com/debuglebowski/slayzone/commit/f4cdd995a))
+- **board:** Load-reason diagnostic survives renderer privacy filter ([27a4ce494](https://github.com/debuglebowski/slayzone/commit/27a4ce494))
+- **computer:** Superseded session host exits 0 so pre-lock launchers stop ([467be4ae1](https://github.com/debuglebowski/slayzone/commit/467be4ae1))
+- **ci:** Lint green — voice @source, formatting, hook dep, register new suites ([e20ca2364](https://github.com/debuglebowski/slayzone/commit/e20ca2364))
+- **integrations:** Give up a failing post-migration compaction after 3 starts; offer restart for an unreadable key ([60500938c](https://github.com/debuglebowski/slayzone/commit/60500938c))
+- **hub:** Never serve a restore whose confirm record failed ([2e5b8e96c](https://github.com/debuglebowski/slayzone/commit/2e5b8e96c))
+- **supervisor:** A hub applying a staged restore gets 15 min to boot, not 10 s ([4af49cd3b](https://github.com/debuglebowski/slayzone/commit/4af49cd3b))
+- **shortcuts:** An edit before the one-time adoption is laid over the hub's map ([a886f0a7c](https://github.com/debuglebowski/slayzone/commit/a886f0a7c))
+- **chat:** One active chat per tab; move-in no longer leaves an empty duplicate ([687b9f53f](https://github.com/debuglebowski/slayzone/commit/687b9f53f))
+
+### 💅 Refactors
+
+- **platform:** Service unit names in a lean leaf; restore UI lint ([570eb6d25](https://github.com/debuglebowski/slayzone/commit/570eb6d25))
+- **task:** Task page reads its full row from task.get ([808a74783](https://github.com/debuglebowski/slayzone/commit/808a74783))
+- **computer:** Rename autoUpgrade to followHubVersion ([6fe39d56b](https://github.com/debuglebowski/slayzone/commit/6fe39d56b))
+
+### 📖 Documentation
+
+- **plans:** Mobile push notifications via Expo ([d03b2e95b](https://github.com/debuglebowski/slayzone/commit/d03b2e95b))
+
+### 🏡 Chore
+
+- **app:** HubTaskEvents raise catch returns undefined (biome noEmptyBlockStatements) ([d18878d81](https://github.com/debuglebowski/slayzone/commit/d18878d81))
+- **nix:** Update sources to 0.44.0 ([7c04dc7ae](https://github.com/debuglebowski/slayzone/commit/7c04dc7ae))
+- **mobile:** Bump iOS build number to 6 ([b4e95bebd](https://github.com/debuglebowski/slayzone/commit/b4e95bebd))
+- **api:** Ack hub.describe dataGeneration in api-compat ([d8a4aad81](https://github.com/debuglebowski/slayzone/commit/d8a4aad81))
+- **hub:** Lint — comment the no-op watcher stop ([a339bf154](https://github.com/debuglebowski/slayzone/commit/a339bf154))
+- **mobile:** Bump iOS build number to 7 ([a00315288](https://github.com/debuglebowski/slayzone/commit/a00315288))
+- **api:** Ack push.* in api-compat; prune stale sharing ack ([26136c843](https://github.com/debuglebowski/slayzone/commit/26136c843))
+
+### ✅ Tests
+
+- **e2e:** Client-local settings drive menu + work in remote mode ([b3ac284e7](https://github.com/debuglebowski/slayzone/commit/b3ac284e7))
+- **e2e:** Rebind Global Settings, not the task-panel Settings shortcut ([d44c8cc7a](https://github.com/debuglebowski/slayzone/commit/d44c8cc7a))
+- **computer:** Pty-direct paging test independent of read coalescing ([1a2b2dc0a](https://github.com/debuglebowski/slayzone/commit/1a2b2dc0a))
+- **computer:** Dispatch-network-controls fixture races + silent hangs ([b5f5195fb](https://github.com/debuglebowski/slayzone/commit/b5f5195fb))
+- **migrations:** V0.44.0 persona ([64c0f7cf3](https://github.com/debuglebowski/slayzone/commit/64c0f7cf3))
+- **terminal:** Delivery-states test waits for answered, not 30ms ([c93250d3f](https://github.com/debuglebowski/slayzone/commit/c93250d3f))
+- **migrations:** Re-accept persona expected for v225–v227 + 0.44.0 ([e3c894b57](https://github.com/debuglebowski/slayzone/commit/e3c894b57))
+- **artifacts:** Close zoom popover before clicking editor ([ef95663c8](https://github.com/debuglebowski/slayzone/commit/ef95663c8))
+- **e2e:** Restore from Settings restarts hub, window reloads, app stays up ([f32d18fd3](https://github.com/debuglebowski/slayzone/commit/f32d18fd3))
+- **task:** Restore loader tests overwritten by the full-row gate test ([b1f244ce0](https://github.com/debuglebowski/slayzone/commit/b1f244ce0))
+- Register main's moved chat-activity/turn-changes suites ([bebe487d7](https://github.com/debuglebowski/slayzone/commit/bebe487d7))
+- **api:** Add enablePush to describe switches fixture ([70f9260b0](https://github.com/debuglebowski/slayzone/commit/70f9260b0))
+- **agent-hooks:** Mock setTaskSearchScope in task/server stand-ins ([c5a0c0705](https://github.com/debuglebowski/slayzone/commit/c5a0c0705))
+- **supervisor:** Push switches in the inherited-env fixture; session-host test keeps TEST_ISOLATION_ENV ([76c708a35](https://github.com/debuglebowski/slayzone/commit/76c708a35))
+- **supervisor:** Wedge the hub's stop via the probe, not a held socket ([827d128cd](https://github.com/debuglebowski/slayzone/commit/827d128cd))
+- **hub:** Device sign-in 403 check ignores the random port ([ca139565a](https://github.com/debuglebowski/slayzone/commit/ca139565a))
+
+### 🎨 Styles
+
+- **migrations:** Biome-format v0.44.0 persona.json ([e4f87e2a9](https://github.com/debuglebowski/slayzone/commit/e4f87e2a9))
+
+### ❤️ Contributors
+
+- Debuglebowski
+- Ubuntu
+
 ## v0.44.0
 
 [compare changes](https://github.com/debuglebowski/slayzone/compare/v0.43.0...v0.44.0)
