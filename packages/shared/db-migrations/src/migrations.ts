@@ -6126,6 +6126,18 @@ export const migrations: Migration[] = [
         "CREATE UNIQUE INDEX chat_ownership_one_active_per_tab ON chat_ownership(tab_id) WHERE state = 'active'"
       )
     }
+  },
+  {
+    // How each phone wants this hub's notifications shown (`@slayzone/push`): 'each'
+    // (one per agent, as before) or 'summary' (the phone's notification service
+    // extension merges them into one). The phone's choice, sent in every push.
+    version: 230,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE push_devices ADD COLUMN style TEXT NOT NULL DEFAULT 'each'
+          CHECK (style IN ('each', 'summary'));
+      `)
+    }
   }
 ]
 

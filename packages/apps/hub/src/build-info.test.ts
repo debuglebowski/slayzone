@@ -65,7 +65,8 @@ function healthState(overrides: Partial<HealthState>): HealthState {
       enableProcesses: true,
       enableIntegrations: true,
       enableTelemetry: true,
-      enablePush: true
+      enablePush: true,
+      requirePushRedacted: false
     },
     reachable: false,
     appSignIn: { microsoft: false },

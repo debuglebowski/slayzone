@@ -40,6 +40,8 @@ const data = (fields: Partial<AttentionPushData> = {}): AttentionPushData => ({
   taskId: 't1',
   projectId: 'p1',
   hubRef: 'home.example',
+  style: 'each',
+  redacted: false,
   ...fields
 })
 

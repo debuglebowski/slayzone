@@ -15,6 +15,12 @@
  *                                         with it as default hub) sends nothing — no PostHog,
  *                                         no Convex leaderboard / feedback; any other connected
  *                                         app withholds the events about its tasks + projects
+ *   SLAYZONE_HUB_ENABLE_PUSH          1   push notifications to signed-in phones (Expo Push
+ *                                         Service); off, the hub sends nothing and refuses
+ *                                         registrations
+ *   SLAYZONE_HUB_REQUIRE_PUSH_REDACTED 0  push notifications carry no task or project name
+ *                                         (they pass Expo and Apple); the phone shows the
+ *                                         names once opened
  *
  * Env wins over `<ROOT>/hub.config.json` (`standalone-config.ts` seeds env from the
  * file before anything reads it), so this module only ever reads env. Anything
@@ -45,7 +51,8 @@ export const HUB_SWITCH_ENV = {
   enableProcesses: 'SLAYZONE_HUB_ENABLE_PROCESSES',
   enableIntegrations: 'SLAYZONE_HUB_ENABLE_INTEGRATIONS',
   enableTelemetry: 'SLAYZONE_HUB_ENABLE_TELEMETRY',
-  enablePush: 'SLAYZONE_HUB_ENABLE_PUSH'
+  enablePush: 'SLAYZONE_HUB_ENABLE_PUSH',
+  requirePushRedacted: 'SLAYZONE_HUB_REQUIRE_PUSH_REDACTED'
 } as const
 
 export type HubSwitchKey = keyof typeof HUB_SWITCH_ENV
@@ -61,7 +68,8 @@ export const HUB_SWITCH_DEFAULTS: Readonly<HubSwitches> = {
   enableProcesses: true,
   enableIntegrations: true,
   enableTelemetry: true,
-  enablePush: true
+  enablePush: true,
+  requirePushRedacted: false
 }
 
 /**

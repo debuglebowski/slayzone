@@ -8,10 +8,19 @@
 /** What a phone can be told about. Each is a toggle on the phone (`push.setPrefs`). */
 export type PushKind = 'ready' | 'error'
 
+/**
+ * How the phone shows them: one notification per agent, or one summary its
+ * notification service extension keeps up to date ("3 agents waiting").
+ */
+export type PushStyle = 'each' | 'summary'
+
+export const PUSH_STYLES: readonly PushStyle[] = ['each', 'summary']
+
 /** A phone's choices for one hub. */
 export interface PushPrefs {
   ready: boolean
   errors: boolean
+  style: PushStyle
 }
 
 /**
@@ -24,6 +33,22 @@ export interface AttentionPushData {
   state: PushKind
   taskId: string
   projectId: string
+  hubRef: string
+  /** The phone's style: its notification service extension reads it. */
+  style: PushStyle
+  /** The task's title, for the summary's list; absent when redacted. */
+  title?: string
+  /** The hub sends no task or project name (`SLAYZONE_HUB_REQUIRE_PUSH_REDACTED=1`). */
+  redacted: boolean
+}
+
+/**
+ * A background push (no alert): the task no longer needs attention (opened anywhere,
+ * or its agent resumed). The phone drops its notification and updates its badge.
+ */
+export interface AttentionClearedPushData {
+  kind: 'attention-cleared'
+  taskId: string
   hubRef: string
 }
 

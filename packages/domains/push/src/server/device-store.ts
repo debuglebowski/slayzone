@@ -1,5 +1,5 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import type { PushKind, PushPrefs } from '../index'
+import type { PushKind, PushPrefs, PushStyle } from '../index'
 
 /**
  * The phones each user signed in with on this hub (`push_devices`, v228). `user` is the
@@ -18,6 +18,7 @@ export interface PushDeviceRegistration {
 export interface PushRecipient {
   token: string
   hubRef: string
+  style: PushStyle
 }
 
 /** Adds the phone or refreshes its token and hub name; its prefs are kept. */
@@ -55,11 +56,13 @@ export async function getDevicePrefs(
   user: string,
   deviceId: string
 ): Promise<PushPrefs | null> {
-  const row = await db.get<{ notify_ready: number; notify_errors: number }>(
-    'SELECT notify_ready, notify_errors FROM push_devices WHERE user_id = ? AND device_id = ?',
+  const row = await db.get<{ notify_ready: number; notify_errors: number; style: PushStyle }>(
+    'SELECT notify_ready, notify_errors, style FROM push_devices WHERE user_id = ? AND device_id = ?',
     [user, deviceId]
   )
-  return row ? { ready: row.notify_ready === 1, errors: row.notify_errors === 1 } : null
+  return row
+    ? { ready: row.notify_ready === 1, errors: row.notify_errors === 1, style: row.style }
+    : null
 }
 
 /** Changes only the kinds named; an unknown phone changes nothing. */
@@ -79,6 +82,10 @@ export async function setDevicePrefs(
     sets.push('notify_errors = ?')
     values.push(prefs.errors ? 1 : 0)
   }
+  if (prefs.style !== undefined) {
+    sets.push('style = ?')
+    values.push(prefs.style)
+  }
   if (sets.length === 0) return false
   const { changes } = await db.run(
     `UPDATE push_devices SET ${sets.join(', ')} WHERE user_id = ? AND device_id = ?`,
@@ -96,7 +103,7 @@ export async function pushRecipients(
   if (users.length === 0) return []
   const column = kind === 'error' ? 'notify_errors' : 'notify_ready'
   return db.all<PushRecipient>(
-    `SELECT token, hub_ref AS hubRef FROM push_devices
+    `SELECT token, hub_ref AS hubRef, style FROM push_devices
       WHERE user_id IN (${users.map(() => '?').join(', ')}) AND ${column} = 1
       ORDER BY created_at, rowid`,
     [...users]

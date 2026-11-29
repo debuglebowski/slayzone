@@ -18,6 +18,9 @@ export interface ExpoPushMessage {
   /** Lets the phone's notification service extension rewrite it (the summary style). */
   mutableContent?: boolean
   badge?: number
+  /** iOS: a background push (no alert) that wakes the app (`remote-notification`). */
+  _contentAvailable?: boolean
+  priority?: 'default' | 'normal' | 'high'
 }
 
 export type ExpoPushTicket =

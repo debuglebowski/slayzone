@@ -123,6 +123,11 @@ export function hubPushEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return resolveHubSwitches(env).enablePush
 }
 
+/** `SLAYZONE_HUB_REQUIRE_PUSH_REDACTED` — must push notifications leave out task and project names? */
+export function hubPushRedacted(env: NodeJS.ProcessEnv = process.env): boolean {
+  return resolveHubSwitches(env).requirePushRedacted
+}
+
 /** `SLAYZONE_HUB_ENABLE_PASSWORD` — may anyone sign in, or get an account, with a password? */
 export function hubPasswordEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return resolveHubSwitches(env).enablePassword

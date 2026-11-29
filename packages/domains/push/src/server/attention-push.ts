@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import type { AttentionPushData, PushKind } from '../index'
-import { forgetToken, markDelivered, pushRecipients } from './device-store'
+import type { AttentionClearedPushData, AttentionPushData, PushKind } from '../index'
+import { forgetToken, markDelivered, pushRecipients, type PushRecipient } from './device-store'
 import type { ExpoPushClient, ExpoPushMessage } from './expo-client'
 
 /**
@@ -14,18 +14,29 @@ import type { ExpoPushClient, ExpoPushMessage } from './expo-client'
  * tab's row is created lazily). Plus phones registered without login (user ''), which
  * exist only on a hub with one person.
  *
- * At most one notification per task per `debounceMs`, so a chatty agent does not
- * buzz the phone. Never throws: a push failure must not disturb the state-change
- * chain it runs in; it is recorded instead.
+ * CLEARED: the flag drops when the task is opened anywhere or its agent resumes. Every
+ * task write passes {@link AttentionPush.onTasksChanged}; a task this hub told phones
+ * about whose flag is now off (or that is gone) gets a background push to those
+ * phones, which drop its notification and update their badge. Kept in memory: after a
+ * hub restart the app's own check when it opens does it instead.
+ *
+ * REDACTED (`SLAYZONE_HUB_REQUIRE_PUSH_REDACTED=1`): no task or project name leaves
+ * the hub; the phone shows the names once it opens.
+ *
+ * At most one notification per task per `debounceMs` (reset when it clears), so a
+ * chatty agent does not buzz the phone. Never throws: a push failure must not disturb
+ * the state-change chain it runs in; it is recorded instead.
  */
 
 export interface AttentionPush {
   onAttentionSet(sessionId: string, state: 'idle' | 'error'): Promise<void>
+  /** Task rows were written (`tasks-changed`); undefined = unknown which. */
+  onTasksChanged(taskIds: readonly string[] | undefined): Promise<void>
 }
 
 export interface PushDiagnosticEvent {
   level: 'info' | 'warn' | 'error'
-  event: 'push.sent' | 'push.failed' | 'push.device_forgotten'
+  event: 'push.sent' | 'push.cleared' | 'push.failed' | 'push.device_forgotten'
   taskId?: string
   message: string
   payload?: Record<string, unknown>
@@ -35,12 +46,18 @@ export interface PushDiagnosticEvent {
 const RECEIPT_DELAY_MS = 15 * 60_000
 
 const LABEL: Record<PushKind, string> = { ready: 'Ready for review', error: 'Error' }
+const REDACTED_BODY: Record<PushKind, string> = {
+  ready: 'An agent is ready for review',
+  error: 'An agent hit an error'
+}
 
 export function createAttentionPush(deps: {
   db: SlayzoneDb
   client: ExpoPushClient
   /** `SLAYZONE_HUB_ENABLE_PUSH`, read per call. */
   enabled: () => boolean
+  /** `SLAYZONE_HUB_REQUIRE_PUSH_REDACTED`, read per call. */
+  redacted: () => boolean
   now?: () => number
   debounceMs?: number
   schedule?: (fn: () => void, ms: number) => void
@@ -55,6 +72,8 @@ export function createAttentionPush(deps: {
     })
   const record = deps.record ?? ((): void => undefined)
   const lastSent = new Map<string, number>()
+  /** Tasks whose notification is out there: the phones that got it. */
+  const told = new Map<string, PushRecipient[]>()
 
   async function recipientsOf(taskId: string, tabId: string): Promise<string[]> {
     const tab = await deps.db.get<{ owner_user_id: string | null }>(
@@ -93,6 +112,59 @@ export function createAttentionPush(deps: {
     }
   }
 
+  /** Sends, drops tokens Expo calls unregistered, checks receipts later. The accepted ones. */
+  async function send(messages: ExpoPushMessage[], taskId: string): Promise<string[]> {
+    const tickets = await deps.client.send(messages)
+    const delivered: string[] = []
+    const byTicket = new Map<string, string>()
+    for (const [i, ticket] of tickets.entries()) {
+      const to = messages[i].to
+      if (ticket.status === 'ok') {
+        delivered.push(to)
+        byTicket.set(ticket.id, to)
+      } else if (ticket.details?.error === 'DeviceNotRegistered') {
+        await forgetToken(deps.db, to)
+        record({ level: 'info', event: 'push.device_forgotten', taskId, message: ticket.message })
+      } else {
+        record({ level: 'warn', event: 'push.failed', taskId, message: ticket.message })
+      }
+    }
+    await markDelivered(deps.db, delivered)
+    if (byTicket.size > 0) schedule(() => void checkReceipts(byTicket, taskId), RECEIPT_DELAY_MS)
+    return delivered
+  }
+
+  async function clear(taskId: string, phones: PushRecipient[]): Promise<void> {
+    told.delete(taskId)
+    lastSent.delete(taskId)
+    try {
+      const messages: ExpoPushMessage[] = phones.map((r) => ({
+        to: r.token,
+        data: {
+          kind: 'attention-cleared',
+          taskId,
+          hubRef: r.hubRef
+        } satisfies AttentionClearedPushData,
+        _contentAvailable: true,
+        priority: 'normal'
+      }))
+      const delivered = await send(messages, taskId)
+      record({
+        level: 'info',
+        event: 'push.cleared',
+        taskId,
+        message: `cleared: ${delivered.length}/${messages.length} accepted`
+      })
+    } catch (err) {
+      record({
+        level: 'error',
+        event: 'push.failed',
+        taskId,
+        message: `clear: ${(err as Error).message}`
+      })
+    }
+  }
+
   return {
     async onAttentionSet(sessionId, state) {
       const at = sessionId.indexOf(':')
@@ -118,55 +190,63 @@ export function createAttentionPush(deps: {
         const recipients = await pushRecipients(deps.db, await recipientsOf(taskId, tabId), kind)
         if (recipients.length === 0) return
         lastSent.set(taskId, t)
+        const redacted = deps.redacted()
 
         const messages: ExpoPushMessage[] = recipients.map((r) => ({
           to: r.token,
-          title: task.title,
-          body: `${task.project_name ?? 'Unknown project'} · ${LABEL[kind]}`,
+          title: redacted ? 'SlayZone' : task.title,
+          body: redacted
+            ? REDACTED_BODY[kind]
+            : `${task.project_name ?? 'Unknown project'} · ${LABEL[kind]}`,
           sound: 'default',
+          // Every push passes the phone's notification service extension (summary, badge).
           mutableContent: true,
           data: {
             kind: 'attention',
             state: kind,
             taskId,
             projectId: task.project_id,
-            hubRef: r.hubRef
+            hubRef: r.hubRef,
+            style: r.style,
+            ...(redacted ? {} : { title: task.title }),
+            redacted
           } satisfies AttentionPushData
         }))
-        const tickets = await deps.client.send(messages)
-
-        const delivered: string[] = []
-        const byTicket = new Map<string, string>()
-        for (const [i, ticket] of tickets.entries()) {
-          const to = messages[i].to
-          if (ticket.status === 'ok') {
-            delivered.push(to)
-            byTicket.set(ticket.id, to)
-          } else if (ticket.details?.error === 'DeviceNotRegistered') {
-            await forgetToken(deps.db, to)
-            record({
-              level: 'info',
-              event: 'push.device_forgotten',
-              taskId,
-              message: ticket.message
-            })
-          } else {
-            record({ level: 'warn', event: 'push.failed', taskId, message: ticket.message })
-          }
+        const delivered = await send(messages, taskId)
+        const phones = recipients.filter((r) => delivered.includes(r.token))
+        if (phones.length > 0) {
+          const before = told.get(taskId) ?? []
+          told.set(taskId, [...before.filter((p) => !delivered.includes(p.token)), ...phones])
         }
-        await markDelivered(deps.db, delivered)
         record({
           level: 'info',
           event: 'push.sent',
           taskId,
           message: `${kind}: ${delivered.length}/${messages.length} accepted`,
-          payload: { kind, phones: messages.length, accepted: delivered.length }
+          payload: { kind, phones: messages.length, accepted: delivered.length, redacted }
         })
-        if (byTicket.size > 0) {
-          schedule(() => void checkReceipts(byTicket, taskId), RECEIPT_DELAY_MS)
-        }
       } catch (err) {
         record({ level: 'error', event: 'push.failed', taskId, message: (err as Error).message })
+      }
+    },
+
+    async onTasksChanged(taskIds) {
+      const ids = (taskIds ?? [...told.keys()]).filter((id) => told.has(id))
+      for (const taskId of ids) {
+        const row = await deps.db
+          .get<{ needs_attention: number }>('SELECT needs_attention FROM tasks WHERE id = ?', [
+            taskId
+          ])
+          .catch(() => undefined)
+        // A read that failed proves nothing: keep it for the next change.
+        if (row === undefined) {
+          const gone = await deps.db
+            .get<{ n: number }>('SELECT count(*) AS n FROM tasks WHERE id = ?', [taskId])
+            .catch(() => null)
+          if (gone?.n !== 0) continue
+        } else if (row.needs_attention) continue
+        const phones = told.get(taskId)
+        if (phones) await clear(taskId, phones)
       }
     }
   }

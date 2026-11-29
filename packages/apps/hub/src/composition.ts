@@ -96,7 +96,7 @@ import {
   readHubSessionRetentionDays,
   readHubStunAddresses
 } from '@slayzone/platform/hub-switches'
-import { hubPushEnabled } from '@slayzone/platform/hub-switch-refusal'
+import { hubPushEnabled, hubPushRedacted } from '@slayzone/platform/hub-switch-refusal'
 import { createAttentionPush, createExpoPushClient } from '@slayzone/push/server'
 import { createChatCompaction } from './chat-compaction'
 import { wireTerminalDisposal } from './terminal-disposal'
@@ -872,6 +872,7 @@ export function composeServer(opts: {
       address: pushService.ok ? pushService.address : DEFAULT_HUB_PUSH_SERVICE_ADDRESS
     }),
     enabled: () => hubPushEnabled(),
+    redacted: () => hubPushRedacted(),
     record: (e) =>
       recordDiagnosticEvent({
         level: e.level,
@@ -1637,6 +1638,9 @@ export function composeServer(opts: {
     })
   }
   notifyEvents.on('tasks-changed', syncChatLifecycle)
+  // A task whose phones were told it needs attention, and no longer does: tell them
+  // to drop it (attention-push.ts).
+  notifyEvents.on('tasks-changed', (change) => void attentionPush.onTasksChanged(change?.taskIds))
   // Covers startup purges, offline deletions and legacy tasks never opened in this boot.
   const chatLifecycleTimer = setInterval(syncChatLifecycle, 10_000)
   chatLifecycleTimer.unref()

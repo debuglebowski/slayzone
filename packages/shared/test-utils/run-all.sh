@@ -633,6 +633,7 @@ run_harness packages/shared/db-migrations/src/v214-task-path-handoff-repair-migr
 run_harness packages/shared/db-migrations/src/v215-computer-retirement-chains-reason-codes-migration.test.ts
 run_harness packages/shared/db-migrations/src/v226-open-task-tabs-migration.test.ts
 run_harness packages/shared/db-migrations/src/v228-push-devices-migration.test.ts
+run_harness packages/shared/db-migrations/src/v230-push-device-style-migration.test.ts
 run_harness packages/shared/db-migrations/src/v229-one-active-chat-per-tab-migration.test.ts
 run_harness packages/shared/db-migrations/src/v227-sharing-members-only-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts

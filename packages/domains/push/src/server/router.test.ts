@@ -26,10 +26,14 @@ test('push: register, read prefs, change them, unregister', async () => {
   await userA.register({ deviceId: 'phone', token: token('1'), hubRef: 'hub-1' })
   expect(await userA.status({ deviceId: 'phone' })).toEqual({
     enabled: true,
-    device: { ready: true, errors: true }
+    device: { ready: true, errors: true, style: 'each' }
   })
   await userA.setPrefs({ deviceId: 'phone', errors: false })
-  expect((await userA.status({ deviceId: 'phone' })).device).toEqual({ ready: true, errors: false })
+  expect((await userA.status({ deviceId: 'phone' })).device).toEqual({
+    ready: true,
+    errors: false,
+    style: 'each'
+  })
   await userA.unregister({ deviceId: 'phone' })
   expect((await userA.status({ deviceId: 'phone' })).device).toBeNull()
 })
@@ -38,9 +42,13 @@ test('push: registering again keeps the prefs and takes the new token', async ()
   await userA.register({ deviceId: 'phone', token: token('1'), hubRef: 'hub-1' })
   await userA.setPrefs({ deviceId: 'phone', ready: false })
   await userA.register({ deviceId: 'phone', token: token('2'), hubRef: 'hub-1' })
-  expect((await userA.status({ deviceId: 'phone' })).device).toEqual({ ready: false, errors: true })
+  expect((await userA.status({ deviceId: 'phone' })).device).toEqual({
+    ready: false,
+    errors: true,
+    style: 'each'
+  })
   expect(await pushRecipients(h.slayDb, ['a'], 'error')).toEqual([
-    { token: token('2'), hubRef: 'hub-1' }
+    { token: token('2'), hubRef: 'hub-1', style: 'each' }
   ])
 })
 
@@ -57,7 +65,11 @@ test("push: a user cannot read or change another user's phone", async () => {
   expect((await userB.status({ deviceId: 'phone' })).device).toBeNull()
   await userB.setPrefs({ deviceId: 'phone', ready: false })
   await userB.unregister({ deviceId: 'phone' })
-  expect((await userA.status({ deviceId: 'phone' })).device).toEqual({ ready: true, errors: true })
+  expect((await userA.status({ deviceId: 'phone' })).device).toEqual({
+    ready: true,
+    errors: true,
+    style: 'each'
+  })
 })
 
 test('push: recipients honour each kind', async () => {
@@ -90,4 +102,18 @@ test('push: phones registered before login go to the first admin', async () => {
   expect(await adoptLegacyPushDevices(h.slayDb, 'admin')).toBe(1)
   expect(await pushRecipients(h.slayDb, ['admin'], 'ready')).toHaveLength(1)
   expect(await pushRecipients(h.slayDb, [''], 'ready')).toHaveLength(0)
+})
+
+test("push: the style is the phone's choice, kept per hub, and reaches the recipients", async () => {
+  await userA.register({ deviceId: 'phone', token: token('1'), hubRef: 'h' })
+  await userA.setPrefs({ deviceId: 'phone', style: 'summary' })
+  expect((await userA.status({ deviceId: 'phone' })).device).toEqual({
+    ready: true,
+    errors: true,
+    style: 'summary'
+  })
+  expect(await pushRecipients(h.slayDb, ['a'], 'ready')).toEqual([
+    { token: token('1'), hubRef: 'h', style: 'summary' }
+  ])
+  await expect(userA.setPrefs({ deviceId: 'phone', style: 'loud' as 'each' })).rejects.toThrow()
 })

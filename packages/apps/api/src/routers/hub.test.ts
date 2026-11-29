@@ -40,7 +40,8 @@ test('hub.describe degrades gracefully with no deps wired (local sidecar)', asyn
     enableProcesses: true,
     enableIntegrations: true,
     enableTelemetry: true,
-    enablePush: true
+    enablePush: true,
+    requirePushRedacted: false
   })
   expect(d.label).toBeNull()
   // This hub reads compact (base64) bytes in inputs, so a client may send them so;
@@ -75,7 +76,8 @@ function defaultSwitches() {
     enableProcesses: true,
     enableIntegrations: true,
     enableTelemetry: true,
-    enablePush: true
+    enablePush: true,
+    requirePushRedacted: false
   }
 }
 
@@ -93,7 +95,8 @@ test('hub.describe reflects the wired deps (authRequired + every switch); never 
     enableProcesses: false,
     enableIntegrations: false,
     enableTelemetry: false,
-    enablePush: false
+    enablePush: false,
+    requirePushRedacted: false
   }
   setHubDescribeDeps({ getAuthRequired: () => true, getSwitches: () => switches })
   const d = await caller.describe()
@@ -112,7 +115,8 @@ test('hub.describe reflects the wired deps (authRequired + every switch); never 
       enableProcesses: true,
       enableIntegrations: true,
       enableTelemetry: true,
-      enablePush: true
+      enablePush: true,
+      requirePushRedacted: false
     })
   })
 })
