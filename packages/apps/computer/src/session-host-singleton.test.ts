@@ -33,6 +33,7 @@ import {
 import { HostSupersededError, hostControl, hostEndpoint, startSessionHost } from './session-host'
 import { ensureSessionHost } from './upgrade-runtime'
 import type { ComputerConfig } from './config'
+import { TEST_ISOLATION_ENV } from '../../../shared/test-utils/caller-env.js'
 
 const posix = process.platform !== 'win32'
 
@@ -293,7 +294,9 @@ it.skipIf(!posix)(
     writeFileSync(pointer, JSON.stringify(release))
     // Only the root and the private temp base: never this machine's SlayZone wiring.
     const env = Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !k.startsWith('SLAYZONE_'))
+      Object.entries(process.env).filter(
+        ([k]) => !k.startsWith('SLAYZONE_') || TEST_ISOLATION_ENV.has(k)
+      )
     )
     const launcher = spawn(process.execPath, [join(runtime, 'launch.cjs'), '--session-host'], {
       env: { ...env, SLAYZONE_ROOT: root },

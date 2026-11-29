@@ -407,6 +407,10 @@ test('hub-side config the app inherited never reaches the child hub', async () =
     SLAYZONE_HUB_STUN_ADDRESSES: 'stun.elsewhere.example:3478',
     // Inherited, a shared hub's telemetry opt-out would silently switch off the desktop's.
     SLAYZONE_HUB_ENABLE_TELEMETRY: '0',
+    // Inherited, a shared hub's push opt-out would silently stop the desktop's phone pushes.
+    SLAYZONE_HUB_ENABLE_PUSH: '0',
+    // Inherited, the desktop's hub would relay its phone pushes through someone else's service.
+    SLAYZONE_HUB_PUSH_SERVICE_ADDRESS: 'push.elsewhere.example',
     // Inherited, the desktop's hub would sign people in against someone else's OpenID
     // provider (with its client secret).
     SLAYZONE_HUB_OIDC_ISSUER: 'https://idp.elsewhere.example',
