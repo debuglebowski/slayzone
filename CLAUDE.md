@@ -40,7 +40,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for system architecture and [PHILOSOPHY
 | `pnpm build`     | Build for production           |
 | `pnpm build:mac` | Build macOS .app               |
 | `pnpm typecheck` | Typecheck all packages via Turborepo: per-package cache, re-runs only changed packages + dependents (`--force` = no cache) |
-| `pnpm test:e2e`  | Run E2E tests (requires build) — full suite = every group except `perf`, split into 7 duration-balanced deterministic processes (`e2e/shard-plan.mjs`, weights in `e2e/spec-durations.json`); passing args (`pnpm test:e2e e2e/core/64-x.spec.ts`) forwards them straight to Playwright |
+| `pnpm test:e2e`  | Run E2E tests (requires build) — full suite = every group except `perf`, split into 14 duration-balanced deterministic shards (`e2e/shard-plan.mjs`, weights in `e2e/spec-durations.json`) run by a load-gated pool (`e2e/shard-pool.mjs`): a shard starts only while CPU + RAM have room, max 7 at once (`E2E_PROCESSES` cap, `E2E_SHARDS`, `E2E_ADAPTIVE=0` = fixed); load changes only how many run together, never which specs share a shard; passing args (`pnpm test:e2e e2e/core/64-x.spec.ts`) forwards them straight to Playwright |
 | `pnpm test:e2e:perf` | Run the `perf` group alone (wall-clock budgets — needs a quiet box; not part of `test:e2e`) |
 | `pnpm lint`      | Lint all packages              |
 
