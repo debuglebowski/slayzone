@@ -142,6 +142,25 @@ process.on('exit', function (code) {
 process.on('uncaughtExceptionMonitor', function (err) {
   try { fs.appendFileSync(process.env.PROBE_LOG_FILE, '[probe] uncaught: ' + (err && err.stack || err) + '\\n') } catch (e) {}
 })
+// A stop that cannot finish. The hub's stop drops every client socket itself (a held
+// connection no longer wedges it), so the wedge is injected here: while the hold file
+// exists, an HTTP server's close never reports done, and a ref'd poll keeps the
+// process alive the way an undrainable socket would. Removing the file lets it finish.
+const http = require('node:http')
+const close = http.Server.prototype.close
+http.Server.prototype.close = function (cb) {
+  const holdFile = process.env.PROBE_HOLD_STOP_FILE
+  if (!holdFile || !fs.existsSync(holdFile) || typeof cb !== 'function') return close.call(this, cb)
+  let closed = false
+  let err
+  close.call(this, function (e) { closed = true; err = e })
+  const poll = setInterval(function () {
+    if (!closed || fs.existsSync(holdFile)) return
+    clearInterval(poll)
+    cb(err)
+  }, 50)
+  return this
+}
 `
 
 /**
@@ -226,43 +245,6 @@ async function startHoldingServer(): Promise<{ port: number; close: () => void }
   }
 }
 
-/**
- * A client that stays connected to the hub's `/trpc` WebSocket and never closes —
- * a `slay` subscription, a federated hub, a web-shell tab. The hub's stop closes its
- * HTTP server, whose close waits for every connection: this one keeps it waiting
- * for as long as the client lives, so the stop never finishes.
- */
-async function holdHubConnection(port: number): Promise<net.Socket> {
-  const socket = net.connect(port, '127.0.0.1')
-  socket.on('error', () => {
-    /* reset when the hub exits: expected */
-  })
-  let response = ''
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`no WS upgrade from the hub — got: ${response}`)),
-      5_000
-    )
-    socket.on('data', (c: Buffer) => {
-      response += c.toString('latin1')
-      if (response.includes('\r\n\r\n')) {
-        clearTimeout(timer)
-        if (response.startsWith('HTTP/1.1 101')) resolve()
-        else reject(new Error(`hub refused the WS upgrade: ${response}`))
-      }
-    })
-    socket.write(
-      'GET /trpc HTTP/1.1\r\n' +
-        `Host: 127.0.0.1:${port}\r\n` +
-        'Upgrade: websocket\r\n' +
-        'Connection: Upgrade\r\n' +
-        'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n' +
-        'Sec-WebSocket-Version: 13\r\n\r\n'
-    )
-  })
-  return socket
-}
-
 /** Every SLAYZONE_ and ELECTRON_ var stripped: a supervised test runner leaks the real root. */
 function scrubbedEnv(): Record<string, string> {
   const out: Record<string, string> = {}
@@ -284,10 +266,10 @@ export type RealHubRun = {
   log: () => string
   /** The hub's exit code, once it has exited on its own (null otherwise). */
   exitCode: () => string | null
-  /** Open a `/trpc` client connection to the hub and hold it until cleanup. */
-  holdConnection: () => Promise<void>
-  /** Close every connection {@link holdConnection} opened. */
-  releaseConnections: () => void
+  /** Wedge the hub's stop (its HTTP server close never finishes) until released. */
+  holdStop: () => void
+  /** Let a stop {@link holdStop} wedged finish. */
+  releaseStop: () => void
   cleanup: () => void
 }
 
@@ -305,6 +287,7 @@ export async function startRealHub(opts: {
   fs.writeFileSync(probe, HUB_PROBE)
   const logFile = path.join(dir, 'hub.log')
   const exitFile = path.join(dir, 'hub.exit')
+  const holdStopFile = path.join(dir, 'hold-stop')
   const stdinHolder = opts.parent === 'stdin-held-elsewhere' ? await startHoldingServer() : null
   const hubEnv: Record<string, string> = {
     ...scrubbedEnv(),
@@ -323,7 +306,8 @@ export async function startRealHub(opts: {
         }),
     NODE_OPTIONS: `--require ${probe}`,
     PROBE_LOG_FILE: logFile,
-    PROBE_EXIT_FILE: exitFile
+    PROBE_EXIT_FILE: exitFile,
+    PROBE_HOLD_STOP_FILE: holdStopFile
   }
   const parentEnv: Record<string, string> = {
     ...scrubbedEnv(),
@@ -364,7 +348,6 @@ export async function startRealHub(opts: {
   }
   let hubPid = 0
   let hubPort = 0
-  const held: net.Socket[] = []
   const cleanup = (): void => {
     for (const pid of [hubPid, parent.pid]) {
       if (pid && !pidGone(pid)) {
@@ -375,7 +358,6 @@ export async function startRealHub(opts: {
         }
       }
     }
-    for (const s of held) s.destroy()
     parent.stdin?.destroy()
     stdinHolder?.close()
   }
@@ -426,12 +408,8 @@ export async function startRealHub(opts: {
     parentOutput: () => parentOut,
     log: () => read(logFile),
     exitCode: () => (fs.existsSync(exitFile) ? read(exitFile) : null),
-    holdConnection: async () => {
-      held.push(await holdHubConnection(hubPort))
-    },
-    releaseConnections: () => {
-      for (const s of held.splice(0)) s.destroy()
-    },
+    holdStop: () => fs.writeFileSync(holdStopFile, ''),
+    releaseStop: () => fs.rmSync(holdStopFile, { force: true }),
     cleanup
   }
 }

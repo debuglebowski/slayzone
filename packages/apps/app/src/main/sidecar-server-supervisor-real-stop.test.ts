@@ -27,7 +27,7 @@ test('quit: an app that awaits the bounded stop exits only once its stuck hub is
   // still finish (or force itself out) in time.
   const run = await startRealHub({ parent: 'supervisor', supervised: true, quit: 'await' })
   try {
-    await run.holdConnection()
+    run.holdStop()
     run.parent.kill('SIGTERM')
     await waitForRun(
       run,
@@ -49,12 +49,12 @@ test('quit: an app that awaits the bounded stop exits only once its stuck hub is
 })
 
 test('stop: a standalone hub is never cut short by the supervised stop deadline', async () => {
-  // A standalone hub's stop keeps its old meaning: it waits for its clients however
-  // long they take (a graceful drain), then exits cleanly. Only a supervised hub
-  // bounds it — a server has no app whose quit it could outlive.
+  // A standalone hub's stop is unbounded: however long it takes, it finishes and
+  // exits cleanly. Only a supervised hub bounds it — a server has no app whose quit
+  // it could outlive.
   const run = await startRealHub({ parent: 'standalone', supervised: false })
   try {
-    await run.holdConnection()
+    run.holdStop()
     process.kill(run.hubPid, 'SIGTERM')
     await waitForRun(
       run,
@@ -67,9 +67,9 @@ test('stop: a standalone hub is never cut short by the supervised stop deadline'
       false
     )
     expect(run.log(), 'no forced exit').not.toContain('forcing exit')
-    run.releaseConnections()
-    await waitForRun(run, () => pidGone(run.hubPid), 10_000, 'the drained hub never exited')
-    expect(run.exitCode(), `the drained hub exited cleanly — log:\n${run.log()}`).toBe('0')
+    run.releaseStop()
+    await waitForRun(run, () => pidGone(run.hubPid), 10_000, 'the released hub never exited')
+    expect(run.exitCode(), `the released hub exited cleanly — log:\n${run.log()}`).toBe('0')
   } finally {
     run.cleanup()
   }

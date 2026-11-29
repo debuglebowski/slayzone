@@ -1,8 +1,8 @@
 /**
  * Side-car supervisor parent-death tests against the REAL built hub (rebuilt on
  * demand) under a fake app: a supervised hub never outlives its app — not when the
- * app is SIGKILLed, not when it quits without waiting, not when a client connection
- * keeps the hub's stop from finishing, not when its stdin is held open elsewhere —
+ * app is SIGKILLed, not when it quits without waiting, not when its stop
+ * never finishes, not when its stdin is held open elsewhere —
  * while a standalone hub ignores its parent entirely; and the real built side-car
  * self-exits when its stdin closes.
  *
@@ -54,13 +54,13 @@ test('parent-death: a SIGKILLed app takes its supervised hub with it, cleanly', 
   }
 })
 
-test('parent-death: a SIGKILLed app cannot orphan a hub whose stop hangs on a client', async () => {
-  // A client the app's death does not end (a `slay` subscription, a web-shell tab)
-  // keeps the hub's HTTP server — and so its stop — from ever finishing. Nothing
+test('parent-death: a SIGKILLed app cannot orphan a hub whose stop hangs', async () => {
+  // A stop that never finishes (wedged by the harness probe: the hub's own stop
+  // drops its clients, so a held connection no longer does it). Nothing
   // is left to SIGKILL it: it must end itself.
   const run = await startRealHub({ parent: 'supervisor', supervised: true })
   try {
-    await run.holdConnection()
+    run.holdStop()
     run.parent.kill('SIGKILL')
     await waitForRun(
       run,
@@ -76,10 +76,10 @@ test('parent-death: a SIGKILLed app cannot orphan a hub whose stop hangs on a cl
 
 test('parent-death: an app that quits without waiting cannot orphan a hub whose stop hangs', async () => {
   // The reported orphan, end to end: the app SIGTERMs its hub and exits before the
-  // supervisor's SIGKILL escalation; a held client keeps the hub's stop from finishing.
+  // supervisor's SIGKILL escalation, and the hub's stop never finishes.
   const run = await startRealHub({ parent: 'supervisor', supervised: true, quit: 'forget' })
   try {
-    await run.holdConnection()
+    run.holdStop()
     run.parent.kill('SIGTERM')
     await waitForRun(
       run,
