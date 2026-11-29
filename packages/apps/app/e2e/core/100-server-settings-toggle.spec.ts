@@ -79,6 +79,10 @@ test.describe('Run-local-hub toggle', () => {
     trigger: string,
     item: string
   ) => {
+    // A menu closed a moment ago stays mounted while it animates out, and its dismiss
+    // layer still counts a press on the trigger as "outside": that press opens the
+    // menu and dismisses it again. Wait for any closing menu to go first.
+    await expect(mainWindow.locator('[role="menu"]')).toHaveCount(0)
     await dialog.getByTestId(trigger).first().click()
     const menuItem = mainWindow.getByTestId(item).first()
     await expect(menuItem).toBeVisible({ timeout: 5_000 })
@@ -100,6 +104,8 @@ test.describe('Run-local-hub toggle', () => {
     await expect(toggle).toHaveAttribute('aria-checked', 'true')
     await expect(toggle).toHaveAttribute('aria-disabled', 'true')
     await mainWindow.keyboard.press('Escape') // close the menu
+    // Let it finish animating out, so the next Escape reaches Settings.
+    await expect(mainWindow.locator('[role="menu"]')).toHaveCount(0)
 
     // Save button only renders when there are unsaved changes — none on open.
     await expect(dialog.getByTestId('hubs-save-relaunch')).toHaveCount(0)

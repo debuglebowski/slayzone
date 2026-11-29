@@ -1531,8 +1531,10 @@ export async function openTaskById(page: Page, taskId: string): Promise<void> {
       if (!fn) throw new Error('__slayzone_openTask not exposed yet')
       fn(id)
     }, taskId)
-    // Opening by id is deterministic, so a visible mode-trigger here is THIS task's.
-    await expect(page.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
+    // The switch runs in a React transition: the PREVIOUS task tab stays on screen,
+    // its controls visible, until this one is ready. Wait for THIS task's own pane.
+    const pane = page.locator(`[data-task-pane-id="${taskId}"]:not([inert])`)
+    await expect(pane.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
       timeout: 7_000
     })
     // 20s, NOT 40s. A retry budget above the 30s test timeout can never report its

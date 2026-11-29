@@ -88,20 +88,25 @@ function initGitDir() {
   WORKTREE_PATH = path.join(WORKTREE_DIR, 'test-branch')
 }
 
-async function ensureGitPanelVisible(page: import('@playwright/test').Page) {
-  const target = page.locator('[data-testid="task-git-panel"]:visible').last()
+async function ensureGitPanelVisible(page: import('@playwright/test').Page, taskId: string) {
+  // Scoped to THIS task's pane: during a tab switch the previous task's pane is still
+  // on screen, and its Git toggle (hidden a moment later) would take the click.
+  const pane = page.locator(`[data-task-pane-id="${taskId}"]:not([inert])`)
+  const target = pane.locator('[data-testid="task-git-panel"]:visible').last()
   for (let attempt = 0; attempt < 5; attempt += 1) {
     if (await target.isVisible().catch(() => false)) return
     // Prefer the header PanelToggle "Git" button — a deterministic, focus-
     // independent open. The old blind Meta+g retry could land a press, miss
     // the short visibility window while the panel mounted, and the next
     // attempt's press would toggle it straight back off.
-    const gitToggle = page
+    const gitToggle = pane
       .locator('button:visible')
       .filter({ hasText: /^Git\b/ })
       .first()
     if (await gitToggle.isVisible().catch(() => false)) {
-      await gitToggle.click().catch(() => {})
+      // Bounded: the electron page has no actionTimeout, so an unbounded click on a
+      // button that never becomes clickable would eat the whole hook.
+      await gitToggle.click({ timeout: 3_000 }).catch(() => {})
     } else {
       await page.keyboard.press('Escape').catch(() => {})
       await page
@@ -244,7 +249,7 @@ test.describe('Clean merge UI', () => {
     await openTaskById(mainWindow, taskId)
 
     // Toggle git panel on (general tab — shows merge controls)
-    await ensureGitPanelVisible(mainWindow)
+    await ensureGitPanelVisible(mainWindow, taskId)
   })
 
   test('merge via UI completes and merges feature commit onto parent branch', async ({
@@ -474,7 +479,7 @@ test.describe('Git init', () => {
     const s = seed(mainWindow)
     const p = await s.createProject({ name: 'Init Test', color: '#06b6d4', path: NO_GIT_DIR })
     projectAbbrev = p.name.slice(0, 2).toUpperCase()
-    await s.createTask({ projectId: p.id, title: 'Init task', status: 'todo' })
+    const initTask = await s.createTask({ projectId: p.id, title: 'Init task', status: 'todo' })
     scopeProjectId = p.id
     await s.refreshData()
 
@@ -489,7 +494,7 @@ test.describe('Git init', () => {
     // Toggle git panel on (general tab — shows git init controls). Use the
     // retry helper since full-suite pollution can leave focus on the prior
     // tab's panel.
-    await ensureGitPanelVisible(mainWindow)
+    await ensureGitPanelVisible(mainWindow, initTask.id)
     await expect(mainWindow.getByText('Not a git repository')).toBeVisible({ timeout: 5_000 })
   })
 

@@ -167,7 +167,8 @@ interface PaneFrameProps {
   isViewActive: boolean
   explodeMode: boolean
   isExplodeFocused?: boolean
-  explodeTaskId?: string
+  /** The task this pane shows; absent for the home pane. */
+  taskId?: string
   /** Explode-mode cell rect; absent in explode mode = minimized to the tray. */
   explodeRect?: ExplodeCellRect
   onMinimizeExplodeTask?: (taskId: string) => void
@@ -214,7 +215,7 @@ function PaneFrame({
   isViewActive,
   explodeMode,
   isExplodeFocused = false,
-  explodeTaskId,
+  taskId,
   explodeRect,
   onMinimizeExplodeTask,
   hubId,
@@ -223,7 +224,8 @@ function PaneFrame({
   const hidden = explodeMode ? !explodeRect : !isViewActive
   return (
     <div
-      data-explode-task-id={explodeMode && explodeRect ? explodeTaskId : undefined}
+      data-explode-task-id={explodeMode && explodeRect ? taskId : undefined}
+      data-task-pane-id={taskId}
       className={
         explodeMode && explodeRect
           ? cn(
@@ -248,8 +250,8 @@ function PaneFrame({
       }
       inert={hidden ? true : undefined}
     >
-      {explodeMode && explodeRect && explodeTaskId && onMinimizeExplodeTask ? (
-        <ExplodeCellChrome taskId={explodeTaskId} onMinimize={onMinimizeExplodeTask} />
+      {explodeMode && explodeRect && taskId && onMinimizeExplodeTask ? (
+        <ExplodeCellChrome taskId={taskId} onMinimize={onMinimizeExplodeTask} />
       ) : null}
       <HubScope hubId={hubId}>{children}</HubScope>
     </div>
@@ -373,7 +375,7 @@ const TaskPane = memo(function TaskPane({
       isViewActive={isViewActive}
       explodeMode={explodeMode}
       isExplodeFocused={isExplodeFocused}
-      explodeTaskId={taskId}
+      taskId={taskId}
       explodeRect={explodeRect}
       onMinimizeExplodeTask={onMinimizeExplodeTask}
       hubId={hubId}
