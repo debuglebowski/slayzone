@@ -273,7 +273,8 @@ test('MISSING_OR_NULL_ORIGIN no longer hits slay hub login (password hub)', asyn
     ])
     const exit = await cli.exit
     expect(exit, `exit 0, got ${String(exit)}:\n${cli.out()}`).toBe(0)
-    expect(cli.out(), 'no 403').not.toContain('403')
+    // Not a bare '403': the output names the hub's random port (seen: 127.0.0.1:46403).
+    expect(cli.out(), 'no 403').not.toMatch(/\b403\b|MISSING_OR_NULL_ORIGIN/)
   } finally {
     await pwHub.stop()
   }
