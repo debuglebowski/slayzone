@@ -1,7 +1,6 @@
 {
   "$comment": "Client ↔ hub API breaks accepted on purpose, checked by `pnpm check:api-compat` (scripts/check-api-compat.mjs) against the latest release. Key = the break as the check prints it; value = why it is fine (the client tolerates it, the feature is gated with hubHasFeature, …). oldClient = the release's app on this hub; newClient = this app on the release's hub. `--prune` drops entries nothing needs.",
   "oldClient": {
-    "sharing.sharedWithMe removed": "Removed on purpose (abd614975: guest sharing reversed). A v0.43 app’s sidebar SharedWithMe renders null when the query has no data, so on a newer hub the section just stays hidden.",
     "app.backup.create output": "BackupInfo.type gained 'restore' (the pre-restore copy). An older app's Settings shows the type as a label; an unknown value only loses its badge colour.",
     "app.backup.list output": "Same as app.backup.create: BackupInfo.type gained 'restore'; an older app renders it as plain text.",
     "app.backup.restore output": "Was void, now a RestoreResult; an older app ignores the value. NOT seamless: a v0.44 app connected to a server hub could not restore before (the hub refused), and now can; afterwards it does not reload (it has no dataGeneration watcher) and keeps showing the old data until the user reloads it. Accepted: it cannot be told apart from a current client (both send clientApi 1), admin-only, and it leaves data correct on the hub.",
@@ -16,6 +15,10 @@
     "task.search added": "Gated: the app calls it only when the hub has the 'task-search' feature (hubHasFeature); on an older hub search covers the board it holds, as before.",
     "task.loadArchivedRows added": "Gated: the app calls it only when the hub has the 'board-archived-scope' feature; an older hub's board still holds archived tasks.",
     "task.loadBoardRows input.archived dropped": "An older hub strips `archived` and places rows by the whole board's order; its board holds archived tasks too (no `archivedExcluded`), so the two agree.",
-    "taskMoves.onChanged added": "Gated: the moves panel subscribes only when the hub has 'task-moves-push'; an older hub is polled every 2s as before."
+    "taskMoves.onChanged added": "Gated: the moves panel subscribes only when the hub has 'task-moves-push'; an older hub is polled every 2s as before.",
+    "push.register added": "No client in this release calls push.* (the desktop app never does; the phone app that will is not shipped yet). The phone must gate on hub.describe `switches.enablePush`, which an older hub does not report, so it never calls these on one.",
+    "push.setPrefs added": "No client in this release calls push.* (the desktop app never does; the phone app that will is not shipped yet). The phone must gate on hub.describe `switches.enablePush`, which an older hub does not report, so it never calls these on one.",
+    "push.status added": "No client in this release calls push.* (the desktop app never does; the phone app that will is not shipped yet). The phone must gate on hub.describe `switches.enablePush`, which an older hub does not report, so it never calls these on one.",
+    "push.unregister added": "No client in this release calls push.* (the desktop app never does; the phone app that will is not shipped yet). The phone must gate on hub.describe `switches.enablePush`, which an older hub does not report, so it never calls these on one."
   }
 }
