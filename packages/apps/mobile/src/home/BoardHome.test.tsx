@@ -1265,3 +1265,74 @@ describe('OpenTasksProvider: a task opened on an iPhone opens on the desktop', (
     expect(hub.calls).toEqual([])
   })
 })
+
+describe('BoardHome: assignees (a hub with login)', () => {
+  const board = () =>
+    boardOf({
+      projects: [projectOf('p', { name: 'API', columns_config: COLUMNS } as never)],
+      tasks: [
+        taskOf('a', {
+          title: 'Alpha',
+          status: 'queued',
+          order: 0,
+          assignee_user_id: 'u_me'
+        } as never),
+        taskOf('b', {
+          title: 'Bravo',
+          status: 'queued',
+          order: 1,
+          assignee_user_id: 'u_ada'
+        } as never),
+        taskOf('c', { title: 'Charlie', status: 'queued', order: 2 })
+      ]
+    })
+  /** Work's hub with login: the viewer `u_me`, Ada a member of its project. */
+  const withLogin = (enabled = true) =>
+    serve(workHub.id, board, undefined, {
+      procedures: {
+        'sharing.status': () => ({ enabled, userId: enabled ? 'u_me' : null }),
+        'sharing.directory': () => [
+          { id: 'u_me', name: 'Me Myself', email: 'me@x.io' },
+          { id: 'u_ada', name: 'Ada Lovelace', email: 'ada@x.io' }
+        ],
+        'sharing.projectMembers': () => ({
+          ownerUserId: 'u_me',
+          members: [{ userId: 'u_ada', role: 'edit', addedAt: '2026-01-01' }]
+        })
+      }
+    })
+
+  it("cards show the assignee's initials; the filter shows each person's tasks", async () => {
+    withLogin()
+    await renderBoard({ prefs: createBoardPrefs(memory()) })
+    await pickWork()
+    const card = (id: string) => within(screen.getByTestId(`task-${id}`))
+    await waitFor(() => expect(card('a').getByTestId('card-assignee')).toHaveTextContent('MM'))
+    expect(card('b').getByTestId('card-assignee')).toHaveTextContent('AL')
+    expect(card('c').queryByTestId('card-assignee')).toBeNull()
+    expect(screen.getByLabelText(/Bravo, .*assigned to Ada Lovelace/)).toBeOnTheScreen()
+
+    const user = userEvent.setup()
+    await menu('Filter…')
+    await user.press(await screen.findByTestId('assignee-me'))
+    expect(cardOrder('queued')).toEqual(['a'])
+    await user.press(screen.getByTestId('assignee-unassigned'))
+    expect(cardOrder('queued')).toEqual(['c'])
+    await user.press(screen.getByTestId('assignee-u_ada'))
+    expect(cardOrder('queued')).toEqual(['b'])
+    // The viewer is "Me", not listed twice.
+    expect(screen.queryByTestId('assignee-u_me')).toBeNull()
+    await user.press(screen.getByTestId('assignee-all'))
+    expect(cardOrder('queued')).toEqual(['a', 'b', 'c'])
+  })
+
+  it('no assignee filter and no badges on a hub without login', async () => {
+    withLogin(false)
+    await renderBoard({ prefs: createBoardPrefs(memory()) })
+    await pickWork()
+    expect(within(screen.getByTestId('task-a')).queryByTestId('card-assignee')).toBeNull()
+    await menu('Filter…')
+    expect(screen.getByTestId('filter-sheet')).toBeOnTheScreen()
+    expect(screen.queryByTestId('filter-assignee')).toBeNull()
+  })
+})

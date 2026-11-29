@@ -31,6 +31,7 @@ import {
 } from './board-model'
 import type { BoardView } from './board-prefs'
 import { aliveTaskIds, cardModel, statusCategoryOf } from './card-model'
+import { useHubPeople } from './use-hub-people'
 import { createAutoScroll, createScrollRegistry, type DragLayout } from './auto-scroll'
 import { type DropTargets, dropTarget, type Rect } from './drag'
 import { dragAllowed, type Grouping, planDrop, planStatusChange, reorderAllowed } from './moves'
@@ -166,6 +167,9 @@ export function ProjectBoard({
   /** A filter left nothing: its "Clear filters". */
   onClearFilters?: () => void
 }) {
+  // Who is looking and who the project's people are (a hub with login): the assignee
+  // filter's "me" and the cards' badges.
+  const { viewer, cardPeople } = useHubPeople(project.id)
   const theme = useTheme()
   const styles = makeStyles(theme)
   const move = useBoardMoves()
@@ -221,12 +225,12 @@ export function ProjectBoard({
   }
   const columns: ShownColumn[] =
     view === 'tree' && wide
-      ? treeColumns(data, project, filter, { activeTaskIds }).map(({ nodes, ...c }) => ({
+      ? treeColumns(data, project, filter, { activeTaskIds, viewer }).map(({ nodes, ...c }) => ({
           ...c,
           tasks: nodes.map((n) => n.task),
           depth: new Map(nodes.map((n) => [n.task.id, n.depth]))
         }))
-      : boardColumns(data, project, filter, { view, activeTaskIds }).map((c) => ({
+      : boardColumns(data, project, filter, { view, activeTaskIds, viewer }).map((c) => ({
           ...c,
           depth: null
         }))
@@ -412,7 +416,7 @@ export function ProjectBoard({
       <View key={task.id} style={depth > 0 ? { paddingLeft: depth * 18 } : undefined}>
         <TaskCard
           task={task}
-          model={cardModel(feed, task, project)}
+          model={cardModel(feed, task, project, undefined, cardPeople)}
           status={variant === 'row' ? statusCategoryOf(task.status, project) : undefined}
           variant={variant}
           meta={depth > 0 ? (statusLabel.get(task.status) ?? task.status) : null}

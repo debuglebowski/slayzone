@@ -24,6 +24,7 @@ export {
   type GroupOpts
 } from './kanban'
 export * from './FilterState'
+export { initialsOf } from './assignee'
 // A project's columns (its status config), the way the desktop board resolves them.
 export {
   isTerminalStatus,

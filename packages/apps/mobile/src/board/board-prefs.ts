@@ -3,6 +3,7 @@
  * alone is ambiguous across hubs), the view, and each project's filters and Display options. One JSON file;
  * unreadable or foreign content = nothing kept. The file itself is `board-prefs-file.ts`.
  */
+import { parseAssigneeFilter } from '@slayzone/tasks/board'
 import type { ProjectRef } from '../projects/hub-projects'
 import { type BoardFilter, DEFAULT_BOARD_FILTER, LIST_GROUPS, SORTS } from './board-model'
 
@@ -79,6 +80,7 @@ function filterOf(f: Record<string, unknown>): BoardFilter {
       ? (f.dueDateRange as BoardFilter['dueDateRange'])
       : d.dueDateRange,
     tagIds: Array.isArray(f.tagIds) ? f.tagIds.filter((t) => typeof t === 'string') : d.tagIds,
+    assignee: parseAssigneeFilter(f.assignee),
     showDone: typeof f.showDone === 'boolean' ? f.showDone : d.showDone,
     showBlocked: typeof f.showBlocked === 'boolean' ? f.showBlocked : d.showBlocked,
     showEmpty: typeof f.showEmpty === 'boolean' ? f.showEmpty : d.showEmpty,
