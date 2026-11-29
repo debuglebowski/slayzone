@@ -957,3 +957,33 @@ describe('ArtifactsPanel inline rename from a context menu', () => {
     expect(document.activeElement).toBe(renameInput())
   })
 })
+
+describe('ArtifactsPanel default selection on open', () => {
+  it('opens the first artifact in tree order when none is chosen', async () => {
+    server.folders = [{ id: 'f1', task_id: 't1', parent_id: null, name: 'docs' }]
+    server.rows = [row('b2'), { ...row('z9'), folder_id: 'f1' }, row('a1')]
+    render(<Tab mode="visible" saved={null} />)
+    // Folders come first in the tree, then root artifacts by title.
+    await waitFor(() => expect(viewer().dataset.artifact).toBe('z9'))
+  })
+
+  it('opens the first artifact when the saved one no longer exists', async () => {
+    render(<Tab mode="visible" saved="gone" />)
+    await waitFor(() => expect(viewer().dataset.artifact).toBe('a1'))
+  })
+
+  it('keeps the chosen artifact', async () => {
+    await mountLoaded('a2')
+    expect(viewer().dataset.artifact).toBe('a2')
+  })
+
+  it('picks only on open: a tab re-show keeps a selection made since', async () => {
+    const view = render(<Tab mode="visible" saved={null} />)
+    await waitFor(() => expect(viewer().dataset.artifact).toBe('a1'))
+    await idle()
+    await act(() => handle.current?.selectArtifact('a3'))
+    expect(viewer().dataset.artifact).toBe('a3')
+    await switchAwayAndBack(view, 'a3')
+    expect(viewer().dataset.artifact).toBe('a3')
+  })
+})

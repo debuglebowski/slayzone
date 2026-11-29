@@ -61,6 +61,8 @@ export interface UseArtifactsReturn {
   isLoading: boolean
   selectedId: string | null
   setSelectedId: (id: string | null) => void
+  /** Select `id` unless an artifact of this task's list is already selected. */
+  selectIfNone: (id: string) => void
   // Artifact ops
   createArtifact: (params: {
     title: string
@@ -180,6 +182,15 @@ export function useArtifacts(
   const setSelectedId = useCallback((id: string | null) => {
     setSelection((s) => (s.id === id && !s.savedIsNewer ? s : { ...s, id, savedIsNewer: false }))
   }, [])
+  // Applied after any queued task-change sync (updaters run in order), so it sees
+  // this task's selection.
+  const selectIfNone = useStableCallback((id: string) => {
+    setSelection((s) => {
+      if (!Object.is(s.taskId, taskId)) return s
+      if (s.id !== null && artifacts.some((a) => a.id === s.id)) return s
+      return { ...s, id, savedIsNewer: false }
+    })
+  })
 
   // Fetch artifacts + folders. The two queries are the source of truth; local
   // state mirrors them so optimistic mutation updates stay instant and consumers
@@ -626,6 +637,7 @@ export function useArtifacts(
     isLoading,
     selectedId,
     setSelectedId,
+    selectIfNone,
     createArtifact,
     updateArtifact,
     deleteArtifact,

@@ -124,6 +124,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       isLoading,
       selectedId,
       setSelectedId,
+      selectIfNone,
       createArtifact,
       updateArtifact,
       deleteArtifact,
@@ -162,6 +163,18 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       moveToFolders,
       flatArtifactIds
     } = useArtifactTree({ taskId, folders, artifacts, folderPathMap })
+
+    // Opening the panel (mount, or another task) with no artifact chosen, or the saved
+    // one gone, opens the first in tree order. Once per open: a tab re-show (<Activity>
+    // keeps the ref) and a later deselect (delete) are left alone.
+    const firstArtifactId = flatArtifactIds[0] ?? null
+    const defaultPickedForRef = useRef<string | null>(null)
+    useEffect(() => {
+      if (!taskId || isLoading || !firstArtifactId) return
+      if (defaultPickedForRef.current === taskId) return
+      defaultPickedForRef.current = taskId
+      selectIfNone(firstArtifactId)
+    }, [taskId, isLoading, firstArtifactId, selectIfNone])
 
     const {
       selectedIds,
