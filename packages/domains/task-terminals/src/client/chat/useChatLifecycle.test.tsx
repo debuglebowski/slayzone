@@ -635,13 +635,14 @@ describe('useChatLifecycle queue', () => {
 })
 
 describe('useChatLifecycle inFlight diagnostics', () => {
-  it('records nothing while hydrating', () => {
+  it('records nothing while hydrating', async () => {
     const { update } = setup({ hydrating: true, inFlight: true })
     update({ inFlight: false })
+    await flush()
     expect(m.recordClientEvent).not.toHaveBeenCalled()
   })
 
-  it('records the post-hydration baseline as a flip from init', () => {
+  it('records the post-hydration baseline as a flip from init', async () => {
     const items = ['user', 'text', 'tool', 'text', 'result', 'user', 'text'].map(
       (kind) => ({ kind }) as ChatTimelineState['timeline'][number]
     )
@@ -652,6 +653,7 @@ describe('useChatLifecycle inFlight diagnostics', () => {
     })
     const { update } = setup({ hydrating: true, inFlight: true, state })
     update({ hydrating: false })
+    await flush()
     expect(m.recordClientEvent).toHaveBeenCalledTimes(1)
     expect(m.recordClientEvent).toHaveBeenCalledWith({
       event: 'renderer.chat.inFlight.flip',
@@ -673,21 +675,23 @@ describe('useChatLifecycle inFlight diagnostics', () => {
     })
   })
 
-  it('records each flip once, and nothing for other state changes', () => {
+  it('records each flip once, and nothing for other state changes', async () => {
     const { update } = setup({ inFlight: false })
     update({ inFlight: true })
     update({ inFlight: true, state: timelineState({ resultCount: 3 }) })
     update({ inFlight: false })
+    await flush()
     const flips = m.recordClientEvent.mock.calls.map(([input]) => input.message)
     expect(flips).toEqual(['inFlight init→false', 'inFlight false→true', 'inFlight true→false'])
   })
 
-  it('swallows a diagnostics call that throws', () => {
+  it('swallows a diagnostics call that throws', async () => {
     m.recordClientEvent.mockImplementation(() => {
       throw new Error('not connected')
     })
     const { result, update } = setup({ inFlight: false })
     update({ inFlight: true })
+    await flush()
     expect(m.recordClientEvent).toHaveBeenCalledTimes(2)
     expect(result.current.displaySessionEnded).toBe(false)
   })

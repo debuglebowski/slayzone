@@ -118,8 +118,15 @@ export function knownApiIncompatibility(client: object): ApiIncompatibility | nu
  * routers the caller's view types.
  */
 export async function hubAllows(client: RuntimeClient, path: string): Promise<boolean> {
+  // Not `Promise.resolve(client)`: a tRPC proxy answers every key, `then` included.
+  let asked: Promise<HubDescribe>
+  try {
+    asked = describeOf(client)
+  } catch {
+    return true // a client that cannot ask at all (no `hub` router): cannot be asked
+  }
   // `?? null`: a hub older than the field sends none.
-  const scopes = await describeOf(client).then(
+  const scopes = await asked.then(
     (d) => d.scopes ?? null,
     () => null
   )

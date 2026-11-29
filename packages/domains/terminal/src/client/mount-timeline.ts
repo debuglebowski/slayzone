@@ -1,3 +1,4 @@
+import { recordClientEvent } from '@slayzone/diagnostics/client'
 import { getTrpcClient } from './trpc'
 import { takeOpenTrace } from './open-trace'
 
@@ -29,7 +30,7 @@ export function startMountTimeline(sessionId: string, mode: string | undefined):
       if (flushed) return
       flushed = true
       try {
-        void getTrpcClient().diagnostics.recordClientEvent.mutate({
+        recordClientEvent(getTrpcClient(), {
           event: 'terminal.mount_timeline',
           level: 'info',
           sessionId,

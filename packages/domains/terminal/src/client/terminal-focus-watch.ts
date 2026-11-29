@@ -1,3 +1,4 @@
+import { recordClientEvent } from '@slayzone/diagnostics/client'
 import type { RefObject } from 'react'
 import type { Terminal as XTerm } from '@xterm/xterm'
 import type { useTRPCClient } from './trpc'
@@ -94,23 +95,18 @@ export function watchTerminalFocusLoss({
         const now = performance.now()
         if (now - lastHealAt < REPORT_THROTTLE_MS) return
         lastHealAt = now
-        void trpcClient.diagnostics.recordClientEvent
-          .mutate({
-            event: 'terminal.focus_self_healed',
-            level: 'info',
-            sessionId,
-            message: `xterm focus reclaimed after stray blur to <body> (mode=${mode})`,
-            payload: {
-              mode,
-              ptyState: ptyStateRef.current,
-              landedBefore,
-              lastInput: getLastInput()
-            }
-          })
-          .catch(() => {
-            // A dropped diagnostic (sidecar down, or the call still in flight at
-            // teardown) beats an unhandled rejection inside the focus path.
-          })
+        recordClientEvent(trpcClient, {
+          event: 'terminal.focus_self_healed',
+          level: 'info',
+          sessionId,
+          message: `xterm focus reclaimed after stray blur to <body> (mode=${mode})`,
+          payload: {
+            mode,
+            ptyState: ptyStateRef.current,
+            landedBefore,
+            lastInput: getLastInput()
+          }
+        })
       } catch {
         /* self-heal must never break the terminal */
       }
@@ -137,75 +133,67 @@ export function watchTerminalFocusLoss({
         // Heavy DOM walk happens HERE — only for confirmed failures.
         const ctx = settleBlurContext(textarea, terminalRef.current?.element, container, sync)
         const cause = classifyFocusLoss(ctx)
-        void trpcClient.diagnostics.recordClientEvent
-          .mutate({
-            event: 'terminal.focus_lost_no_refocus',
-            level: 'warn',
-            sessionId,
-            message: `xterm lost focus and did not refocus within 300ms (mode=${mode}, cause=${cause})`,
-            payload: {
-              mode,
-              ptyState: ptyStateRef.current,
-              // Automatic root-cause classification + the evidence behind it.
-              cause,
-              blurStack: ctx.blurStack,
-              // Connectivity at the blur instant (cheap, blur-time signal).
-              domAtBlur: { textareaConnected: ctx.textareaConnectedAtBlur },
-              // Settled DOM state at +300ms — what decides "why couldn't it
-              // refocus": teardown / tab-hide / inert-or-disabled / in-place.
-              dom: {
-                textareaConnected: ctx.textareaConnected,
-                terminalConnected: ctx.terminalConnected,
-                containerConnected: ctx.containerConnected,
-                hiddenAncestor: ctx.hiddenAncestor,
-                focusBlocker: ctx.focusBlocker
-              },
-              // How recently the terminal painted — confirms/refutes the
-              // output-correlation the earlier CDP run observed.
-              sinceOutputMs: ctx.sinceOutputMs,
-              // Was a real user action close before the steal? No recent input
-              // → spurious/programmatic navigation, not the user leaving.
-              lastInput: {
-                key: ctx.lastKey,
-                sinceKeyMs: ctx.sinceKeyMs,
-                pointerTarget: ctx.lastPointerTarget,
-                sincePointerMs: ctx.sincePointerMs
-              },
-              focusTrail: getFocusTrail(),
-              landedOn: describeEl(active),
-              immediateRelated: describeEl(immediate),
-              visibility: document.visibilityState,
-              // hibernate-warn countdown overlay (Moon icon) lives in the
-              // TerminalStarter wrapper (sibling of <Terminal>), so look up to
-              // the nearest positioned ancestor, not inside our own container.
-              countdownVisible: !!(
-                container.closest('div.relative') ?? container.parentElement
-              )?.querySelector('.animate-pulse')
-            }
-          })
-          .catch(() => {
-            // Same as above: reporting the failure must not itself become one.
-          })
+        recordClientEvent(trpcClient, {
+          event: 'terminal.focus_lost_no_refocus',
+          level: 'warn',
+          sessionId,
+          message: `xterm lost focus and did not refocus within 300ms (mode=${mode}, cause=${cause})`,
+          payload: {
+            mode,
+            ptyState: ptyStateRef.current,
+            // Automatic root-cause classification + the evidence behind it.
+            cause,
+            blurStack: ctx.blurStack,
+            // Connectivity at the blur instant (cheap, blur-time signal).
+            domAtBlur: { textareaConnected: ctx.textareaConnectedAtBlur },
+            // Settled DOM state at +300ms — what decides "why couldn't it
+            // refocus": teardown / tab-hide / inert-or-disabled / in-place.
+            dom: {
+              textareaConnected: ctx.textareaConnected,
+              terminalConnected: ctx.terminalConnected,
+              containerConnected: ctx.containerConnected,
+              hiddenAncestor: ctx.hiddenAncestor,
+              focusBlocker: ctx.focusBlocker
+            },
+            // How recently the terminal painted — confirms/refutes the
+            // output-correlation the earlier CDP run observed.
+            sinceOutputMs: ctx.sinceOutputMs,
+            // Was a real user action close before the steal? No recent input
+            // → spurious/programmatic navigation, not the user leaving.
+            lastInput: {
+              key: ctx.lastKey,
+              sinceKeyMs: ctx.sinceKeyMs,
+              pointerTarget: ctx.lastPointerTarget,
+              sincePointerMs: ctx.sincePointerMs
+            },
+            focusTrail: getFocusTrail(),
+            landedOn: describeEl(active),
+            immediateRelated: describeEl(immediate),
+            visibility: document.visibilityState,
+            // hibernate-warn countdown overlay (Moon icon) lives in the
+            // TerminalStarter wrapper (sibling of <Terminal>), so look up to
+            // the nearest positioned ancestor, not inside our own container.
+            countdownVisible: !!(
+              container.closest('div.relative') ?? container.parentElement
+            )?.querySelector('.animate-pulse')
+          }
+        })
       } catch (err) {
         // Never lose the signal to a capture bug — emit a minimal marker so
         // the failure itself is visible in the diagnostics stream.
         try {
-          void trpcClient.diagnostics.recordClientEvent
-            .mutate({
-              event: 'terminal.focus_lost_no_refocus',
-              level: 'warn',
-              sessionId,
-              message: `focus-loss capture failed (mode=${mode})`,
-              payload: {
-                mode,
-                cause: 'capture-error',
-                captureError: String((err as Error)?.message ?? err),
-                blurStack: sync.blurStack
-              }
-            })
-            .catch(() => {
-              // Last-resort marker — if even this cannot be delivered, drop it.
-            })
+          recordClientEvent(trpcClient, {
+            event: 'terminal.focus_lost_no_refocus',
+            level: 'warn',
+            sessionId,
+            message: `focus-loss capture failed (mode=${mode})`,
+            payload: {
+              mode,
+              cause: 'capture-error',
+              captureError: String((err as Error)?.message ?? err),
+              blurStack: sync.blurStack
+            }
+          })
         } catch {
           /* give up silently — diagnostics must never break the terminal */
         }

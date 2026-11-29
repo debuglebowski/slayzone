@@ -47,6 +47,7 @@ describe('reportChatOpenTiming', () => {
       { taskId: 't1', tabId: 'tab1', mode: 'claude-chat', client: 'desktop' },
       timer
     )
+    await vi.waitFor(() => expect(mutate).toHaveBeenCalled())
     expect(mutate).toHaveBeenCalledWith({
       event: CHAT_OPEN_TIMING_EVENT,
       level: 'info',

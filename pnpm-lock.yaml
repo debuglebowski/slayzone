@@ -1859,6 +1859,9 @@ importers:
       '@slayzone/platform':
         specifier: workspace:*
         version: link:../../shared/platform
+      '@slayzone/transport':
+        specifier: workspace:*
+        version: link:../../shared/transport
       '@slayzone/trpc-server':
         specifier: workspace:*
         version: link:../../shared/trpc-server

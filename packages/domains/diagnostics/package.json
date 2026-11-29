@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@slayzone/platform": "workspace:*",
+    "@slayzone/transport": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
     "zod": "^4.6.7"
   }

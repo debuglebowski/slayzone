@@ -48,7 +48,7 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('content')).toBeTruthy()
   })
 
-  it('catches a thrown error and shows the fallback UI', () => {
+  it('catches a thrown error and shows the fallback UI', async () => {
     render(
       <ErrorBoundary>
         <Bomb />
@@ -56,8 +56,10 @@ describe('ErrorBoundary', () => {
     )
     expect(screen.getByText('Something went wrong')).toBeTruthy()
     expect(screen.getByText('boom')).toBeTruthy()
-    expect(recordClientError).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'error-boundary', message: 'boom' })
+    await vi.waitFor(() =>
+      expect(recordClientError).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'error-boundary', message: 'boom' })
+      )
     )
   })
 

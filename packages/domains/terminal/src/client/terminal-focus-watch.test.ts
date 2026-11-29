@@ -69,7 +69,7 @@ test('submits a prompt when Enter lands before stray focus loss is repaired', as
   expect(submitted).toEqual(['review this change'])
 })
 
-test('diagnoses a blocked refocus while the prompt remains pending', () => {
+test('diagnoses a blocked refocus while the prompt remains pending', async () => {
   const { textarea, key, submitted, record } = terminalInput()
   textarea.blur()
   textarea.disabled = true
@@ -77,6 +77,7 @@ test('diagnoses a blocked refocus while the prompt remains pending', () => {
   expect(document.activeElement).toBe(document.body)
   key('Enter')
   expect(submitted).toEqual([])
+  await vi.waitFor(() => expect(record).toHaveBeenCalled())
   expect(record).toHaveBeenCalledWith(
     expect.objectContaining({
       event: 'terminal.focus_lost_no_refocus',

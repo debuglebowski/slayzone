@@ -1,3 +1,5 @@
+import { recordClientEvent } from '@slayzone/diagnostics/client'
+
 /**
  * How long opening a chat takes, step by step, on the desktop and mobile clients:
  * one private diagnostic per open (`renderer.chat.open_timing`). Numbers and
@@ -69,20 +71,18 @@ export function reportChatOpenTiming(
   timer: ChatOpenTimer
 ): void {
   try {
-    void client.diagnostics.recordClientEvent
-      .mutate({
-        event: CHAT_OPEN_TIMING_EVENT,
-        level: 'info',
-        message: 'chat open timing',
-        taskId: target.taskId,
-        payload: {
-          tabId: target.tabId,
-          mode: target.mode,
-          mobile: target.client === 'mobile',
-          ...timer.payload()
-        }
-      })
-      .catch(() => undefined)
+    recordClientEvent(client, {
+      event: CHAT_OPEN_TIMING_EVENT,
+      level: 'info',
+      message: 'chat open timing',
+      taskId: target.taskId,
+      payload: {
+        tabId: target.tabId,
+        mode: target.mode,
+        mobile: target.client === 'mobile',
+        ...timer.payload()
+      }
+    })
   } catch {
     /* diagnostics never escalate */
   }

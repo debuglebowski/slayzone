@@ -1,3 +1,4 @@
+import { recordClientEvent } from '@slayzone/diagnostics/client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readSettingForTask } from '../effective-setting'
 import { useTRPCClient } from '../trpc'
@@ -120,28 +121,24 @@ function recordInFlightFlip(
   state: ChatTimelineState
 ): void {
   try {
-    void trpcClient.diagnostics.recordClientEvent
-      .mutate({
-        event: 'renderer.chat.inFlight.flip',
-        level: 'info',
-        message: `inFlight ${prev ?? 'init'}→${inFlight}`,
-        taskId,
-        sessionId: state.sessionId,
-        payload: {
-          tabId,
-          mode,
-          from: prev,
-          to: inFlight,
-          userMessagesSent: state.userMessagesSent,
-          resultCount: state.resultCount,
-          sessionEnded: state.sessionEnded,
-          timelineLen: state.timeline.length,
-          lastEventKinds: state.timeline.slice(-5).map((it) => it?.kind ?? 'unloaded')
-        }
-      })
-      .catch(() => {
-        /* diagnostics never escalate */
-      })
+    recordClientEvent(trpcClient, {
+      event: 'renderer.chat.inFlight.flip',
+      level: 'info',
+      message: `inFlight ${prev ?? 'init'}→${inFlight}`,
+      taskId,
+      sessionId: state.sessionId,
+      payload: {
+        tabId,
+        mode,
+        from: prev,
+        to: inFlight,
+        userMessagesSent: state.userMessagesSent,
+        resultCount: state.resultCount,
+        sessionEnded: state.sessionEnded,
+        timelineLen: state.timeline.length,
+        lastEventKinds: state.timeline.slice(-5).map((it) => it?.kind ?? 'unloaded')
+      }
+    })
   } catch {
     /* diagnostics never escalate */
   }

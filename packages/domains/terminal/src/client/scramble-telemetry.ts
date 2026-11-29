@@ -15,6 +15,7 @@
  * `onDowngrade` (which calls this) before its own dispose for exactly
  * this reason.
  */
+import { recordClientEvent } from '@slayzone/diagnostics/client'
 import { getTrpcClient } from './trpc'
 import type { Terminal as XTerm } from '@xterm/xterm'
 import type { WebglAddon } from '@xterm/addon-webgl'
@@ -194,7 +195,7 @@ export function captureDowngradeSnapshot(
  */
 export function reportDowngradeSnapshot(snapshot: DowngradeSnapshot): void {
   try {
-    void getTrpcClient().diagnostics.recordClientEvent.mutate({
+    recordClientEvent(getTrpcClient(), {
       event: 'terminal.webgl_renderer_downgrade',
       level: 'warn',
       sessionId: snapshot.sessionId,
@@ -242,7 +243,7 @@ export function reportRendererOk(
       tsMs: Date.now(),
       gpu: readGpuInfo(webglContextFor(terminal.element, addon).gl)
     }
-    void getTrpcClient().diagnostics.recordClientEvent.mutate({
+    recordClientEvent(getTrpcClient(), {
       event: 'terminal.webgl_renderer_ok',
       level: 'info',
       sessionId,

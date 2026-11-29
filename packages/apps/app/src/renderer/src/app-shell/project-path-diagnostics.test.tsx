@@ -161,6 +161,8 @@ describe('project switch → diagnostics', () => {
 
     // B's probe has not answered yet: B's value is unknown (null), not A's `true`.
     expect(probes[1].input).toEqual({ projectId: 'B', path: '/b' })
+    // Sent once the hub's scopes are known (`recordClientEvent` asks first).
+    await vi.waitFor(() => expect(projectChangedEvents()).toHaveLength(1))
     const [changed] = projectChangedEvents()
     expect(changed).toMatchObject({ from: 'A', to: 'B' })
     expect(changed.context).toMatchObject({ selectedProjectId: 'B', projectPathMissing: null })
@@ -184,6 +186,8 @@ describe('project switch → diagnostics', () => {
     view.rerender(<Shell selectedProjectId="N" />)
 
     expect(probes).toHaveLength(1)
+    // Sent once the hub's scopes are known (`recordClientEvent` asks first).
+    await vi.waitFor(() => expect(projectChangedEvents()).toHaveLength(1))
     const [changed] = projectChangedEvents()
     expect(changed).toMatchObject({ from: 'A', to: 'N' })
     expect(changed.context).toMatchObject({ selectedProjectId: 'N', projectPathMissing: false })

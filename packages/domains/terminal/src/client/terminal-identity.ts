@@ -15,6 +15,7 @@
  * Distinguishing the first class (server buffer contaminated): reload the window
  * — every terminal rebuilds from its server buffer; a leak that survives is there.
  */
+import { recordClientEvent } from '@slayzone/diagnostics/client'
 import { getTrpcClient } from './trpc'
 import type { Terminal as XTerm } from '@xterm/xterm'
 
@@ -74,17 +75,13 @@ function report(
   const full = { site, anomalies, ...payload }
   console.warn(`[terminal] identity mismatch ${sessionId} @${site}`, full)
   try {
-    void getTrpcClient()
-      .diagnostics.recordClientEvent.mutate({
-        event: 'terminal.identity_mismatch',
-        level: 'error',
-        sessionId,
-        message: `terminal pane ${sessionId} holds a foreign/extra xterm (${anomalies.join(', ')}) @${site}`,
-        payload: full
-      })
-      .catch(() => {
-        // Diagnostics must never break the terminal.
-      })
+    recordClientEvent(getTrpcClient(), {
+      event: 'terminal.identity_mismatch',
+      level: 'error',
+      sessionId,
+      message: `terminal pane ${sessionId} holds a foreign/extra xterm (${anomalies.join(', ')}) @${site}`,
+      payload: full
+    })
   } catch {
     // Diagnostics must never break the terminal.
   }

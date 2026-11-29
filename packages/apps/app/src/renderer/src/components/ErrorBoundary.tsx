@@ -1,3 +1,4 @@
+import { recordClientError } from '@slayzone/diagnostics/client'
 import { Component, type ReactNode } from 'react'
 import { Button } from '@slayzone/ui'
 import { getTrpcClient } from '../trpc'
@@ -44,7 +45,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: { componentStack?: string }): void {
-    void getTrpcClient().diagnostics.recordClientError.mutate({
+    recordClientError(getTrpcClient(), {
       type: 'error-boundary',
       message: error.message,
       stack: error.stack ?? null,

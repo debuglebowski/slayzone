@@ -1,3 +1,7 @@
+import {
+  recordClientError as sendClientError,
+  recordClientEvent
+} from '@slayzone/diagnostics/client'
 import { getTrpcClient } from '../trpc'
 import type { ClientErrorEventInput } from '@slayzone/types'
 
@@ -15,7 +19,7 @@ export function getDiagnosticsContext(): DiagnosticsContext {
 
 export function recordDiagnosticsTimeline(event: string, payload?: Record<string, unknown>): void {
   try {
-    void getTrpcClient().diagnostics.recordClientEvent.mutate({
+    recordClientEvent(getTrpcClient(), {
       event: `renderer.timeline.${event}`,
       level: 'info',
       message: event,
@@ -36,7 +40,7 @@ export function recordRendererEvent(
   payload: Record<string, unknown>
 ): void {
   try {
-    void getTrpcClient().diagnostics.recordClientEvent.mutate({
+    recordClientEvent(getTrpcClient(), {
       event,
       level: 'info',
       message,
@@ -49,7 +53,7 @@ export function recordRendererEvent(
 
 export function recordClientError(input: ClientErrorEventInput): void {
   try {
-    void getTrpcClient().diagnostics.recordClientError.mutate(input)
+    sendClientError(getTrpcClient(), input)
   } catch {
     // ignore diagnostics failures before tRPC boot / during crash paths
   }

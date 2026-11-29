@@ -1,3 +1,4 @@
+import { recordClientEvent } from '@slayzone/diagnostics/client'
 import type { TasksTrpcClient } from './trpc'
 
 /**
@@ -44,13 +45,11 @@ export function reportBoardLoad(
   reason: BoardLoadReason
 ): void {
   try {
-    void client.diagnostics.recordClientEvent
-      .mutate({
-        event: 'board.full_load',
-        level: 'info',
-        payload: boardLoadPayload(hub, reason)
-      })
-      .catch(() => undefined)
+    recordClientEvent(client, {
+      event: 'board.full_load',
+      level: 'info',
+      payload: boardLoadPayload(hub, reason)
+    })
   } catch {
     /* no diagnostics router on this client */
   }

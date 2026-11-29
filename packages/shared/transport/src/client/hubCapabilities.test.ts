@@ -43,6 +43,11 @@ describe('hubAllows', () => {
     expect(await hubAllows(client, 'pty.warmSetProjectTabCounts')).toBe(true)
   })
 
+  it('a client that cannot ask at all (no hub router) is unrestricted, never throws', async () => {
+    const client = {} as unknown as RuntimeClient
+    expect(await hubAllows(client, 'pty.warmSetProjectTabCounts')).toBe(true)
+  })
+
   it('asks the hub once per client', async () => {
     const { client, query } = fakeClient(async () => ({ scopes: ['read'] }))
     await hubAllows(client, 'pty.warmSetProjectTabCounts')

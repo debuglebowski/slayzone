@@ -423,6 +423,8 @@ run_harness packages/domains/diagnostics/src/server/flush-on-exit.test.ts
 run_harness packages/domains/diagnostics/src/server/chat-privacy.test.ts
 # Uncaught/rejected errors keep their identity (class/code/syscall/errno) for the privacy filter.
 run_harness packages/domains/diagnostics/src/electron/error-payload.test.ts
+# Client diagnostics calls: a scoped (web) session skips what the hub would refuse.
+run_harness packages/domains/diagnostics/src/client/record.test.ts
 # Sidecar build identity — /health + getServerBuildInfo (pure; plans/sidecar-staleness.md P1)
 run_harness packages/apps/hub/src/build-info.test.ts
 # /health identity + loopback gating — the multi-hub discovery channel
