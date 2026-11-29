@@ -197,31 +197,115 @@ export interface ClientHostShortcutBackend {
  * same hub, and a new device's one-time adoption, read it there); its failure is
  * logged, never surfaced. Never a load-time normalization write: before the one-time
  * adoption succeeded, that map is the stale pre-0.36 copy, and mirroring it would
- * overwrite the hub's real map — which the next boot's adoption would copy back. `ready` (the one-time adoption) is awaited before the
- * first load, so the store never shows the pre-adoption map.
+ * overwrite the hub's real map — which the next boot's adoption would copy back.
+ * `ready` (the one-time adoption) is awaited before the first load, so the store never
+ * shows the pre-adoption map.
+ *
+ * `readHubMap` (the hub's map, normalized): a user edit made while the adoption has
+ * not succeeded yet (the hub was unreachable, or not signed in, at boot) is shown at
+ * once but NOT claimed for the device — the map under it is that stale copy. The
+ * edited keys are kept, and once the hub's map can be read they are laid over it,
+ * written as the device's own and mirrored: the hub's other overrides survive.
+ * Retried every `retryMs` (doubling, to 5 min) for the session; an app quit before
+ * then leaves the next boot's adoption to copy the hub's map (that one edit is lost,
+ * never the whole map). Without `readHubMap`, such an edit claims the map at once.
  */
 export function clientHostShortcutBackend(opts: {
   host?: ClientHost
   mirror?: (json: string) => Promise<unknown>
   ready?: Promise<unknown>
+  readHubMap?: () => Promise<ShortcutOverrideMap>
+  retryMs?: number
 }): ClientHostShortcutBackend {
   const host = (): ClientHost => opts.host ?? getClientHost()
+  const mirror = (overrides: ShortcutOverrideMap): void => {
+    opts.mirror?.(JSON.stringify(overrides)).catch((err: unknown) => {
+      console.warn('[shortcuts] mirror to the hub failed:', err)
+    })
+  }
+  // Edits made before the adoption: key → value (`null` = disabled), or removed.
+  const pendingSet = new Map<string, string | null>()
+  const pendingRemoved = new Set<string>()
+  let pendingVersion = 0
+  let reconciling: Promise<void> | null = null
+  let retryTimer: ReturnType<typeof setTimeout> | null = null
+  const firstRetryMs = opts.retryMs ?? 2_000
+  let retryMs = firstRetryMs
+
+  const overlayPending = (base: ShortcutOverrideMap): ShortcutOverrideMap => {
+    const next = { ...base }
+    for (const k of pendingRemoved) delete next[k]
+    for (const [k, v] of pendingSet) next[k] = v
+    return next
+  }
+
+  const reconcile = (): Promise<void> => {
+    reconciling ??= (async () => {
+      const version = pendingVersion
+      const snap = await host().call('settings.snapshot')
+      // Another window adopted (or edited) meanwhile: its map is the base now.
+      const base = snap.shortcutsOwnedByDevice ? snap.shortcuts : await opts.readHubMap!()
+      const next = overlayPending(base)
+      await host().call('shortcuts.set', next, { localEdit: true })
+      retryMs = firstRetryMs
+      // An edit that came in while the hub was being read is not in `next`: run again
+      // (the device owns the map now, so that pass lays the pending keys over it).
+      if (version !== pendingVersion) {
+        queueMicrotask(() => void reconcile())
+        return
+      }
+      pendingSet.clear()
+      pendingRemoved.clear()
+      mirror(next)
+    })()
+      .catch((err: unknown) => {
+        console.warn('[shortcuts] cannot read the hub’s shortcuts yet; retrying:', err)
+        retryTimer = setTimeout(() => {
+          retryTimer = null
+          void reconcile()
+        }, retryMs)
+        retryMs = Math.min(retryMs * 2, 5 * 60_000)
+      })
+      .finally(() => {
+        reconciling = null
+      })
+    return reconciling
+  }
+
   return {
     load: async () => {
       await opts.ready?.catch(() => undefined)
       return (await host().call('settings.snapshot')).shortcuts
     },
     save: async (overrides, saveOpts) => {
-      await host().call(
-        'shortcuts.set',
-        overrides,
-        saveOpts?.userEdit ? { localEdit: true } : undefined
-      )
-      if (opts.mirror && saveOpts?.userEdit) {
-        opts.mirror(JSON.stringify(overrides)).catch((err: unknown) => {
-          console.warn('[shortcuts] mirror to the hub failed:', err)
-        })
+      if (!saveOpts?.userEdit) {
+        await host().call('shortcuts.set', overrides)
+        return
       }
+      if (opts.readHubMap) {
+        const before = await host().call('settings.snapshot')
+        if (!before.shortcutsOwnedByDevice) {
+          for (const k of new Set([...Object.keys(before.shortcuts), ...Object.keys(overrides)])) {
+            const was = Object.hasOwn(before.shortcuts, k) ? before.shortcuts[k] : undefined
+            const now = Object.hasOwn(overrides, k) ? overrides[k] : undefined
+            if (was === now) continue
+            if (now === undefined) {
+              pendingSet.delete(k)
+              pendingRemoved.add(k)
+            } else {
+              pendingRemoved.delete(k)
+              pendingSet.set(k, now)
+            }
+          }
+          pendingVersion++
+          // Shown now; claimed (and mirrored) only on top of the hub's map.
+          await host().call('shortcuts.set', overrides)
+          if (!retryTimer) void reconcile()
+          return
+        }
+      }
+      await host().call('shortcuts.set', overrides, { localEdit: true })
+      mirror(overrides)
     },
     onChanged: (listener) => host().on('settings-changed', (s) => listener(s.shortcuts))
   }

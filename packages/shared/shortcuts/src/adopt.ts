@@ -26,17 +26,22 @@ export async function adoptShortcutsFromHub(
   deps: AdoptShortcutsDeps
 ): Promise<'adopted' | 'skipped' | 'failed'> {
   if (deps.alreadyAdopted) return 'skipped'
-  let parsed: unknown
+  let overrides: ShortcutOverrides
   try {
-    const raw = await deps.readHub()
-    parsed = raw === null ? {} : JSON.parse(raw)
+    overrides = parseHubShortcuts(await deps.readHub())
   } catch {
     return 'failed'
   }
   try {
-    await deps.write(normalizeShortcutOverrides(parsed).overrides)
+    await deps.write(overrides)
     return 'adopted'
   } catch {
     return 'failed'
   }
+}
+
+/** A hub's `custom_shortcuts` value (null = none) as a normalized override map. Throws
+ *  on JSON that does not parse. */
+export function parseHubShortcuts(raw: string | null): ShortcutOverrides {
+  return normalizeShortcutOverrides(raw === null ? {} : JSON.parse(raw)).overrides
 }

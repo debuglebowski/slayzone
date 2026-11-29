@@ -23,7 +23,7 @@ import {
   getClientHost,
   loadClientSettings
 } from '@slayzone/transport/client'
-import { adoptShortcutsFromHub } from '@slayzone/shortcuts'
+import { adoptShortcutsFromHub, parseHubShortcuts } from '@slayzone/shortcuts'
 import { getHubClient, getTrpcClient, initTrpcClient } from './trpc'
 import { setShortcutBackend, TooltipProvider, UndoProvider } from '@slayzone/ui'
 import { taskDetailCache } from '@slayzone/task/client/taskDetailCache'
@@ -239,7 +239,9 @@ if (isFloatingGlobalAgentPanel) {
       clientHostShortcutBackend({
         ready: shortcutsAdopted,
         mirror: (json) =>
-          getTrpcClient().settings.set.mutate({ key: 'custom_shortcuts', value: json })
+          getTrpcClient().settings.set.mutate({ key: 'custom_shortcuts', value: json }),
+        readHubMap: async () =>
+          parseHubShortcuts(await getTrpcClient().settings.get.query({ key: 'custom_shortcuts' }))
       })
     )
     await loadTabStoreState()

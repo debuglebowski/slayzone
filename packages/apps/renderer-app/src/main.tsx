@@ -5,7 +5,7 @@ import {
   getClientHost,
   loadClientSettings
 } from '@slayzone/transport/client'
-import { adoptShortcutsFromHub } from '@slayzone/shortcuts'
+import { adoptShortcutsFromHub, parseHubShortcuts } from '@slayzone/shortcuts'
 import { isDeviceSetting } from '@slayzone/settings-core/device-keys'
 import { TrpcProvider, electronBootstrap } from '@slayzone/transport/client'
 import { initTrpcClient } from './trpc'
@@ -125,7 +125,9 @@ export async function mountApp({ onboarding = true }: MountAppOptions = {}): Pro
             getClientHost().call('shortcuts.set', overrides, { adoptedFromHub: true })
         })
       ),
-      mirror: (json) => hubClient.settings.set.mutate({ key: 'custom_shortcuts', value: json })
+      mirror: (json) => hubClient.settings.set.mutate({ key: 'custom_shortcuts', value: json }),
+      readHubMap: async () =>
+        parseHubShortcuts(await hubClient.settings.get.query({ key: 'custom_shortcuts' }))
     })
   )
 

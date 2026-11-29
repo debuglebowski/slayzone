@@ -232,3 +232,86 @@ describe('review 1 F2: only a downloaded update is replayed', () => {
     expect(b).not.toHaveBeenCalled()
   })
 })
+
+describe('a user edit before the one-time adoption never discards the hub’s map', () => {
+  // The device file is the stale pre-0.36 copy until adoption succeeds. An edit on top
+  // of it must not make that stale map the device's (and the hub's) for good.
+  const hubMap = { 'go-home': 'mod+k', search: 'mod+p', 'new-task': null }
+
+  it('the hub answers after the edit: hub map + the edit, owned, mirrored', async () => {
+    install(undefined)
+    const host = getClientHost()
+    await host.call('shortcuts.set', { 'go-home': 'mod+0', stale: 'mod+9' })
+    let answer!: (m: typeof hubMap) => void
+    const readHubMap = vi.fn(
+      () =>
+        new Promise<typeof hubMap>((r) => {
+          answer = r
+        })
+    )
+    const mirror = vi.fn(async (_json: string) => undefined)
+    const b = clientHostShortcutBackend({ host, mirror, readHubMap, retryMs: 10 })
+    // Rebind one key on top of the stale file.
+    await b.save({ 'go-home': 'mod+0', stale: 'mod+9', search: 'mod+j' }, { userEdit: true })
+    // Shown at once, but not yet the device's for good, and nothing sent to the hub.
+    expect(await b.load()).toMatchObject({ search: 'mod+j' })
+    expect((await host.call('settings.snapshot')).shortcutsOwnedByDevice).toBe(false)
+    expect(mirror).not.toHaveBeenCalled()
+    answer(hubMap)
+    await vi.waitFor(async () =>
+      expect((await host.call('settings.snapshot')).shortcutsOwnedByDevice).toBe(true)
+    )
+    const merged = { 'go-home': 'mod+k', search: 'mod+j', 'new-task': null }
+    expect(await b.load()).toEqual(merged)
+    expect(mirror).toHaveBeenCalledWith(JSON.stringify(merged))
+  })
+
+  it('the hub fails first: retried until it answers; a removal is kept too', async () => {
+    install(undefined)
+    const host = getClientHost()
+    await host.call('shortcuts.set', { search: 'mod+9' })
+    let calls = 0
+    const readHubMap = async () => {
+      calls++
+      if (calls < 3) throw new Error('not signed in yet')
+      return hubMap
+    }
+    const b = clientHostShortcutBackend({ host, readHubMap, retryMs: 5 })
+    await b.save({}, { userEdit: true }) // reset `search` to its default
+    await vi.waitFor(async () =>
+      expect((await host.call('settings.snapshot')).shortcutsOwnedByDevice).toBe(true)
+    )
+    expect(calls).toBe(3)
+    expect(await b.load()).toEqual({ 'go-home': 'mod+k', 'new-task': null })
+  })
+
+  it('a second edit while the hub is being read is not overwritten by the first merge', async () => {
+    install(undefined)
+    const host = getClientHost()
+    let answer!: (m: typeof hubMap) => void
+    const readHubMap = () =>
+      new Promise<typeof hubMap>((r) => {
+        answer = r
+      })
+    const b = clientHostShortcutBackend({ host, readHubMap, retryMs: 5 })
+    await b.save({ search: 'mod+j' }, { userEdit: true })
+    await b.save({ search: 'mod+j', 'go-home': 'mod+1' }, { userEdit: true })
+    answer(hubMap)
+    await vi.waitFor(async () =>
+      expect(await b.load()).toEqual({ 'go-home': 'mod+1', search: 'mod+j', 'new-task': null })
+    )
+    expect((await host.call('settings.snapshot')).shortcutsOwnedByDevice).toBe(true)
+  })
+
+  it('already owned: an edit is saved and mirrored at once, the hub never read', async () => {
+    install(undefined)
+    const host = getClientHost()
+    await host.call('shortcuts.set', { search: 'mod+p' }, { adoptedFromHub: true })
+    const readHubMap = vi.fn(async () => hubMap)
+    const mirror = vi.fn(async (_json: string) => undefined)
+    const b = clientHostShortcutBackend({ host, mirror, readHubMap })
+    await b.save({ search: 'mod+j' }, { userEdit: true })
+    expect(readHubMap).not.toHaveBeenCalled()
+    expect(mirror).toHaveBeenCalledWith(JSON.stringify({ search: 'mod+j' }))
+  })
+})

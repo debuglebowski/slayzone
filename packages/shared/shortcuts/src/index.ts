@@ -9,7 +9,7 @@ export {
 } from './definitions'
 export { resolveShortcutKeys } from './resolve'
 export { normalizeShortcutOverrides, type ShortcutOverrides } from './normalize'
-export { adoptShortcutsFromHub, type AdoptShortcutsDeps } from './adopt'
+export { adoptShortcutsFromHub, parseHubShortcuts, type AdoptShortcutsDeps } from './adopt'
 export {
   toElectronAccelerator,
   matchesShortcut,
