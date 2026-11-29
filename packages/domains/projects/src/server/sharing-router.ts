@@ -204,9 +204,10 @@ export const sharingRouter = router({
       return { ok: true as const }
     }),
   /**
-   * Take someone out of the project — and with it every task and artifact of the
-   * project they were invited to: sharing never reaches past the project's people,
-   * and adding them back later must not bring old invitations back with it.
+   * Take someone out of the project. Also remove every invitation they had to a task
+   * or artifact of the project, and unassign them from its tasks. Sharing and
+   * assigning never reach past the project's people, and adding them back later must
+   * not bring the old invitations or assignments back.
    */
   removeProjectMember: publicProcedure
     .input(z.object({ projectId: z.string().min(1), userId }))
@@ -214,7 +215,19 @@ export const sharingRouter = router({
       // One transaction: no moment where they are out of the project yet still invited.
       // The owner stays in the project whatever its member rows say: theirs are kept.
       const notOwner = `NOT EXISTS (SELECT 1 FROM projects WHERE id = ? AND owner_user_id = ?)`
+      const assigned = (
+        await ctx.db.all<{ id: string }>(
+          `SELECT id FROM tasks WHERE project_id = ? AND assignee_user_id = ? AND ${notOwner}`,
+          [input.projectId, input.userId, input.projectId, input.userId]
+        )
+      ).map((t) => t.id)
       await ctx.db.batchTxn([
+        {
+          type: 'run',
+          sql: `UPDATE tasks SET assignee_user_id = NULL, updated_at = datetime('now')
+                 WHERE project_id = ? AND assignee_user_id = ? AND ${notOwner}`,
+          params: [input.projectId, input.userId, input.projectId, input.userId]
+        },
         {
           type: 'run',
           sql: 'DELETE FROM project_members WHERE project_id = ? AND user_id = ?',
@@ -235,6 +248,8 @@ export const sharingRouter = router({
         }
       ])
       changed(ctx, [input.userId])
+      // Boards showing those tasks drop the assignee.
+      if (assigned.length > 0) getSharingRouterDeps().tasksChanged(assigned)
       return { ok: true as const }
     }),
 

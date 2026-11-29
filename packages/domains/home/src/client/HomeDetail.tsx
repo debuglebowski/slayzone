@@ -294,6 +294,7 @@ export function HomeDetail({
                       onChange={setFilter}
                       tags={projectTags}
                       columns={selectedProject?.columns_config}
+                      projectId={selectedProject?.id}
                     />
                   </Suspense>
                 </div>

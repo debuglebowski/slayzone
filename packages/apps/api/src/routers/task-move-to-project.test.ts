@@ -425,6 +425,90 @@ describe('task.update / task.updateMany with a projectId go through the move', (
   })
 })
 
+describe("the assigned person (a hub user) is one of the task's project's people", () => {
+  const owned = (name: string, owner: string, members: string[] = []): string => {
+    const id = project(name)
+    h.db.prepare('UPDATE projects SET owner_user_id = ? WHERE id = ?').run(owner, id)
+    for (const m of members)
+      h.db
+        .prepare("INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, 'edit')")
+        .run(id, m)
+    return id
+  }
+  const assigneeOf = (id: string) =>
+    (
+      h.db.prepare('SELECT assignee_user_id AS a FROM tasks WHERE id = ?').get(id) as {
+        a: string | null
+      }
+    ).a
+  const assign = (id: string, a: string) =>
+    h.db.prepare('UPDATE tasks SET assignee_user_id = ? WHERE id = ?').run(a, id)
+
+  test('the owner or a member can be assigned, nobody else; Nobody always can', async () => {
+    const p = owned('AssignP', 'u_owner', ['u_member'])
+    const t = await create(p, 'Assign me')
+    await caller.update({ id: t.id, assigneeUserId: 'u_member' })
+    expect(assigneeOf(t.id)).toBe('u_member')
+    await caller.update({ id: t.id, assigneeUserId: 'u_owner' })
+    expect(assigneeOf(t.id)).toBe('u_owner')
+    const err = await errOf(() => caller.update({ id: t.id, assigneeUserId: 'u_stranger' }))
+    expect(err.code).toBe('BAD_REQUEST')
+    expect(err.message).toMatch(/not in this task's project/i)
+    expect(assigneeOf(t.id)).toBe('u_owner')
+    await caller.update({ id: t.id, assigneeUserId: null })
+    expect(assigneeOf(t.id)).toBeNull()
+  })
+
+  test('updateMany refuses the whole batch when the assignee is not in one task’s project', async () => {
+    const p = owned('AssignManyP', 'u_owner', ['u_member'])
+    const q = owned('AssignManyQ', 'u_owner')
+    const t1 = await create(p, 'One')
+    const t2 = await create(q, 'Two')
+    const err = await errOf(() =>
+      caller.updateMany({ ids: [t1.id, t2.id], updates: { assigneeUserId: 'u_member' } })
+    )
+    expect(err.code).toBe('BAD_REQUEST')
+    expect(assigneeOf(t1.id)).toBeNull()
+  })
+
+  test('a move keeps an assignee who is in the target project and clears one who is not', async () => {
+    const from = owned('AssignFrom', 'u_owner', ['u_member', 'u_both'])
+    const to = owned('AssignTo', 'u_owner', ['u_both'])
+    const stays = await create(from, 'Owner keeps it')
+    const both = await create(from, 'In both')
+    const left = await create(from, 'Member left behind')
+    const sub = await create(from, 'Sub of left', { parentId: left.id })
+    assign(stays.id, 'u_owner')
+    assign(both.id, 'u_both')
+    assign(left.id, 'u_member')
+    assign(sub.id, 'u_member')
+    await caller.moveToProject({
+      taskIds: [stays.id, both.id, left.id],
+      targetProjectId: to,
+      includeSubtasks: true
+    })
+    expect(assigneeOf(stays.id)).toBe('u_owner')
+    expect(assigneeOf(both.id)).toBe('u_both')
+    expect(assigneeOf(left.id)).toBeNull()
+    expect(assigneeOf(sub.id)).toBeNull()
+  })
+
+  test('a move and a new assignee in one update: the assignee is checked against the target', async () => {
+    const from = owned('AssignMoveFrom', 'u_owner', ['u_member'])
+    const to = owned('AssignMoveTo', 'u_owner', ['u_there'])
+    const t = await create(from, 'Move and assign')
+    await caller.update({ id: t.id, projectId: to, assigneeUserId: 'u_there' })
+    expect(row(t.id).project_id).toBe(to)
+    expect(assigneeOf(t.id)).toBe('u_there')
+    const t2 = await create(from, 'Move and assign wrong')
+    const err = await errOf(() =>
+      caller.update({ id: t2.id, projectId: to, assigneeUserId: 'u_member' })
+    )
+    expect(err.code).toBe('BAD_REQUEST')
+    expect(row(t2.id).project_id).toBe(from)
+  })
+})
+
 describe('keeping agent sessions (same computer)', () => {
   test('preview: Claude can keep its session, Codex in a terminal cannot (and says why)', async () => {
     const a = project('KeepPreviewA')

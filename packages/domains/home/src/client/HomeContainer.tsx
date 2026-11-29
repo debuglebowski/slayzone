@@ -9,7 +9,8 @@ import {
   useLoadArchivedWhenShown,
   useUndoableTaskActions,
   applyFilters,
-  getViewConfig
+  getViewConfig,
+  useAssigneeViewer
 } from '@slayzone/tasks/client'
 import { useGlobalPanelSizes } from '@slayzone/task/client/usePanelSizes'
 import { usePanelConfig } from '@slayzone/task/client/usePanelConfig'
@@ -195,9 +196,10 @@ function HomeContainerImpl({
     () => (selectedProjectId ? tags.filter((t) => t.project_id === selectedProjectId) : tags),
     [tags, selectedProjectId]
   )
+  const viewer = useAssigneeViewer()
   const displayTasks = useMemo(
-    () => applyFilters(projectTasks, filter, taskTags, selectedProject?.columns_config),
-    [projectTasks, filter, taskTags, selectedProject?.columns_config]
+    () => applyFilters(projectTasks, filter, taskTags, selectedProject?.columns_config, viewer),
+    [projectTasks, filter, taskTags, selectedProject?.columns_config, viewer]
   )
 
   // Task move/bulk-move: thread the active group-by from the view config.

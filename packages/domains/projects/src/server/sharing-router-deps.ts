@@ -13,7 +13,7 @@ export type SharingRouterDeps = {
   ) => Promise<AccessRole | null>
   /** Who-may-see-what changed: every live access decision is made again. */
   invalidate: () => void
-  /** These tasks' visibility changed: subscribed boards refetch them. */
+  /** These tasks changed (visibility, or an assignee cleared): subscribed boards refetch them. */
   tasksChanged: (taskIds: readonly string[]) => void
   /**
    * A task became reachable by someone besides its owner: its artifacts held by a

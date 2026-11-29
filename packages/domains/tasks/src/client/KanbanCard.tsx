@@ -28,6 +28,7 @@ import { priorityOptions } from '@slayzone/task-contracts'
 import { AlarmClockOff, GitMerge } from 'lucide-react'
 import { useSessionBackgroundJobs, useTaskTerminalState } from '@slayzone/terminal'
 import type { CardProperties } from './FilterState'
+import { AssigneeBadge } from './AssigneeBadge'
 
 function formatTimeLeft(until: string): string {
   const ms = new Date(until).getTime() - Date.now()
@@ -76,6 +77,7 @@ export function KanbanCard({
   const needsAttention = useTaskNeedsAttention(task.id)
   // Being moved to another hub (cross-hub-moves.ts): locked until the move is done.
   const moving = useIsTaskMoving(task.id)
+  const assigneeUserId = task.assignee_user_id ?? null
   const resolvedTags =
     (cp?.tags ?? true) && tags && taskTagIds ? tags.filter((t) => taskTagIds.includes(t.id)) : []
   const [prioOpen, setPrioOpen] = useState(false)
@@ -136,7 +138,8 @@ export function KanbanCard({
             resolvedTags.length > 0 ||
               (subTaskCount && subTaskCount.total > 0) ||
               ((cp?.dueDate ?? true) && task.due_date) ||
-              ((cp?.blocked ?? true) && isBlocked)
+              ((cp?.blocked ?? true) && isBlocked) ||
+              assigneeUserId
               ? 'pb-3'
               : 'pb-5'
           )}
@@ -275,7 +278,8 @@ export function KanbanCard({
                   resolvedTags.length > 0 ||
                   (subTaskCount && subTaskCount.total > 0) ||
                   ((cp?.dueDate ?? true) && task.due_date) ||
-                  ((cp?.blocked ?? true) && isBlocked)
+                  ((cp?.blocked ?? true) && isBlocked) ||
+                  assigneeUserId
                 if (!showRow) return null
                 return (
                   <div className="flex items-center gap-3 mt-3">
@@ -427,6 +431,7 @@ export function KanbanCard({
                         {task.due_date}
                       </span>
                     )}
+                    {assigneeUserId && <AssigneeBadge userId={assigneeUserId} className="ml-auto" />}
                   </div>
                 )
               })()}

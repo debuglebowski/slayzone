@@ -45,6 +45,8 @@ export {
   useCanEdit,
   useIsTaskViewOnly,
   useDirectory,
+  useProjectPeople,
+  type ProjectPerson,
   useMyRole,
   useSharingLiveUpdates,
   useSharingStatus,
