@@ -27,6 +27,7 @@ import { afterAll, expect, test } from 'vitest'
 import http from 'node:http'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { HUB_SLOW_BOOT_LINE } from '@slayzone/platform/hub-boot-signal'
 import { HUB_PROCESS_ENV } from '@slayzone/platform/hub-switches'
 import { HUB_DYNAMIC_PORT_RANGE } from '@slayzone/platform/paths'
 import { SUPERVISED_STOP_DEADLINE_MS } from '@slayzone/platform/parent-watch'
@@ -152,9 +153,14 @@ const server = http.createServer(function (req, res) {
   res.writeHead(404)
   res.end()
 })
+// A boot that applies a staged restore: announced on stdout (the real hub's
+// HUB_SLOW_BOOT_LINE), then not healthy for this long.
+const slowBootMs = Number(process.env.FAKE_SLOW_BOOT_MS || '0')
+if (slowBootMs > 0) process.stdout.write(process.env.FAKE_SLOW_BOOT_LINE + '\\n')
 server.listen(port, host, function () {
   process.stdout.write('fake-sidecar listening port=' + port + ' attempt=' + attempt + '\\n')
-  if (!nohealth) {
+  if (slowBootMs > 0) setTimeout(function () { ready = true }, slowBootMs)
+  else if (!nohealth) {
     ready = true
     if (restartAfterReadyMs > 0 && attempt === 1) {
       setTimeout(function () { process.exit(75) }, restartAfterReadyMs)
@@ -629,6 +635,28 @@ test('boot-timeout kills a child that never reports healthy', async () => {
       'supervisor logged a health-timeout kill'
     ).toBe(true)
     expect(ctx.permanentFailure, 'never-healthy child eventually fails permanently').not.toBe(null)
+  } finally {
+    await handle.stop()
+  }
+})
+
+test('a hub that announces a staged restore gets the long boot deadline, not the 10s one', async () => {
+  const dir = mkTmp()
+  const { handle, ctx } = makeHarness(
+    dir,
+    { FAKE_SLOW_BOOT_MS: '1500', FAKE_SLOW_BOOT_LINE: HUB_SLOW_BOOT_LINE },
+    {
+      backoffMs: [40],
+      healthBootTimeoutMs: 400,
+      slowBootTimeoutMs: 10_000,
+      healthPollIntervalMs: 40
+    }
+  )
+  try {
+    await handle.waitForReady()
+    expect(ctx.spawnTimes.length, 'the restoring hub was never killed and respawned').toBe(1)
+    expect(ctx.logs.some((l) => l.line.includes('health timeout'))).toBe(false)
+    expect(ctx.logs.some((l) => l.line.includes('slow boot'))).toBe(true)
   } finally {
     await handle.stop()
   }

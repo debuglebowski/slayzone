@@ -172,3 +172,18 @@ or the desktop app start it again. At that start:
 - a full disk while copying the backup refuses the restore once (no restart loop).
 
 A hub started by hand (no process manager) stops to apply the restore: start it again.
+In Docker, give the container a restart policy (`restart: unless-stopped` or
+`on-failure`) so the restart code (75) brings it back by itself; Settings cannot detect
+a container's policy, so it still shows the "start it again" notice there.
+
+That start announces itself on stdout (`[slayzone] slow boot: applying a staged
+restore`); the desktop app then gives it up to 15 minutes, not the usual 10 seconds,
+to answer `/health`, so a large backup is not killed mid-copy.
+
+If the `confirmed` record cannot be written after the restored DB opened (disk full),
+that start fails rather than serve: the next start puts the previous DB back, and
+nothing written in between is lost.
+
+Keep the hub's root on a local disk. One hub per root is enforced with SQLite's own
+file lock, which NFS, SMB and container bind mounts from another OS (Docker Desktop
+on macOS/Windows) do not reliably honour — and SQLite itself is not safe there.

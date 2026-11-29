@@ -3,6 +3,7 @@ import http from 'node:http'
 import net from 'node:net'
 import { readFileSync, watchFile, unwatchFile } from 'node:fs'
 import { dirname, join, resolve as resolvePath } from 'node:path'
+import { HUB_SLOW_BOOT_TIMEOUT_MS, isHubSlowBootLine } from '@slayzone/platform/hub-boot-signal'
 import { HUB_CREDENTIALS_ENV, HUB_PROCESS_ENV } from '@slayzone/platform/hub-switches'
 import { HUB_DYNAMIC_PORT_RANGE } from '@slayzone/platform/paths'
 import { SUPERVISED_STOP_SIGKILL_GRACE_MS } from '@slayzone/platform/parent-watch'
@@ -54,6 +55,9 @@ export type SidecarTiming = {
   healthPollIntervalMs?: number
   /** Time a freshly-spawned child has to answer `/health` before it is killed. */
   healthBootTimeoutMs?: number
+  /** The same for a child that announced a slow boot (`HUB_SLOW_BOOT_LINE`: a staged
+   *  restore). Default HUB_SLOW_BOOT_TIMEOUT_MS. */
+  slowBootTimeoutMs?: number
   /**
    * Grace after SIGTERM before `stop()` escalates to SIGKILL. Default
    * SUPERVISED_STOP_SIGKILL_GRACE_MS: past the child's own stop deadline, so a
@@ -284,6 +288,7 @@ export function startSidecarServer(opts: SidecarServerOpts): SidecarServerHandle
   const healthyResetMs = opts.timing?.healthyResetMs ?? HEALTHY_RESET_MS
   const healthPollIntervalMs = opts.timing?.healthPollIntervalMs ?? HEALTH_POLL_INTERVAL_MS
   const healthBootTimeoutMs = opts.timing?.healthBootTimeoutMs ?? HEALTH_BOOT_TIMEOUT_MS
+  const slowBootTimeoutMs = opts.timing?.slowBootTimeoutMs ?? HUB_SLOW_BOOT_TIMEOUT_MS
   const stopSigtermGraceMs = opts.timing?.stopSigtermGraceMs ?? SUPERVISED_STOP_SIGKILL_GRACE_MS
   const restartSigtermGraceMs = opts.timing?.restartSigtermGraceMs ?? RESTART_SIGTERM_GRACE_MS
   const buildWatchIntervalMs = opts.timing?.buildWatchIntervalMs ?? BUILD_WATCH_INTERVAL_MS
@@ -543,6 +548,15 @@ export function startSidecarServer(opts: SidecarServerOpts): SidecarServerHandle
 
         const pipe = (chunk: Buffer): void => {
           for (const line of chunk.toString().split('\n')) {
+            // A staged restore copies + migrates a whole database before the hub
+            // listens: killing it at the ordinary deadline restarts the same copy at
+            // every start. Only for the child still booting.
+            if (isHubSlowBootLine(line) && child === proc && health !== 'ready') {
+              bootDeadline = Math.max(bootDeadline, Date.now() + slowBootTimeoutMs)
+              opts.logger(
+                `[supervisor] slow boot announced (staged restore) — waiting up to ${Math.round(slowBootTimeoutMs / 1000)}s for health`
+              )
+            }
             if (line.trim()) {
               try {
                 opts.logger(`[sidecar] ${line}`)

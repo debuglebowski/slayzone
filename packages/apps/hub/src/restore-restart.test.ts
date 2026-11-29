@@ -15,6 +15,7 @@
  *   packages/apps/hub/src/restore-restart.test.ts
  */
 import { TEST_ISOLATION_ENV } from '../../../shared/test-utils/caller-env.js'
+import { HUB_SLOW_BOOT_LINE } from '@slayzone/platform/hub-boot-signal'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import {
@@ -268,6 +269,9 @@ test('standalone restore: staged, exit 75, swapped in at the next start; tokens 
   const second = await bootHub(root)
   try {
     expect(existsSync(join(root, 'restore.pending.json'))).toBe(false)
+    // Announced before the swap, so a supervisor waits instead of killing it mid-copy.
+    expect(second.logs).toContain(HUB_SLOW_BOOT_LINE)
+    expect(first.logs).not.toContain(HUB_SLOW_BOOT_LINE)
     const names = await projectNames(second)
     expect(names).toContain('before-backup')
     expect(names).not.toContain('after-backup')

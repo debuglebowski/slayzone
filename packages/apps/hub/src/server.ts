@@ -105,6 +105,7 @@ import {
   rollbackRestore
 } from './restore-swap'
 import { readDataGeneration } from '@slayzone/platform/hub-data-generation'
+import { HUB_SLOW_BOOT_LINE } from '@slayzone/platform/hub-boot-signal'
 import { acquireHubRootLock } from './root-lock'
 import { startEventLoopStallDetector } from '@slayzone/platform/event-loop-stall'
 import {
@@ -170,6 +171,9 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
   // One hub per root, for this hub's whole life (root-lock.ts, review-2 L7): taken
   // before a staged restore can swap the database file.
   const rootLock = cfg.db ? null : acquireHubRootLock(dataRoot)
+  // Before the long part: a supervisor waits for this boot instead of killing it at
+  // its ordinary deadline (hub-boot-signal.ts). Every staged phase, rollback included.
+  if (!cfg.db && pendingRestore(dataRoot)) process.stdout.write(`${HUB_SLOW_BOOT_LINE}\n`)
   let lastRestore: ApplyRestoreResult = cfg.db
     ? { status: 'none' }
     : applyPendingRestore({ dataRoot, dbPath, latestVersion: LATEST_MIGRATION_VERSION })

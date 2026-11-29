@@ -65,7 +65,8 @@
     "./resolve-command": "./src/resolve-command.ts",
     "./isolation": "./src/isolation.ts",
     "./quarantine": "./src/quarantine.ts",
-    "./legacy-chat-tables": "./src/legacy-chat-tables.ts"
+    "./legacy-chat-tables": "./src/legacy-chat-tables.ts",
+    "./hub-boot-signal": "./src/hub-boot-signal.ts"
   },
   "scripts": {
     "test": "vitest run",
