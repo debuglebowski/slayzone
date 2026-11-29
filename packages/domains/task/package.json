@@ -36,7 +36,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@hookform/resolvers": "^7.0.2",
+    "@hookform/resolvers": "^7.0.6",
     "@milkdown/core": "^7.23.0",
     "@slayzone/agent-turns": "workspace:*",
     "@slayzone/computers": "workspace:*",
@@ -65,11 +65,11 @@
     "@slayzone/transport": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/ui": "workspace:*",
-    "@tanstack/react-query": "^5.105.3",
+    "@tanstack/react-query": "^5.107.1",
     "@trpc/server": "^11.24.0",
     "date-fns": "^4.4.0",
-    "lucide-react": "^1.68.0",
-    "react-hook-form": "^7.91.0",
+    "lucide-react": "^1.73.0",
+    "react-hook-form": "^7.92.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

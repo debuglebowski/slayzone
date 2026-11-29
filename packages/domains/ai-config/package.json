@@ -31,9 +31,9 @@
     "@slayzone/ui": "workspace:*",
     "@xyflow/react": "^12.12.0",
     "js-yaml": "^5.5.0",
-    "lucide-react": "^1.68.0",
+    "lucide-react": "^1.73.0",
     "zod": "^4.6.7",
-    "zustand": "^5.0.16"
+    "zustand": "^5.1.0"
   },
   "peerDependencies": {
     "react": "^19.3.1",

@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
-# Run e2e tests in parallel — the suite split into a FIXED number of processes,
-# one Electron each, balanced by measured per-spec duration.
+# Run e2e tests in parallel — the suite split into a FIXED set of shards, one
+# Electron each, balanced by measured per-spec duration, run through a load-gated
+# pool (e2e/shard-pool.mjs).
 #
 # Usage:
 #   ./e2e-parallel.sh                 full suite (all groups except perf)
 #   ./e2e-parallel.sh <args...>       forwarded verbatim to `playwright test`
-#   E2E_PROCESSES=3 ./e2e-parallel.sh fewer processes on a shared or loaded host
+#   E2E_PROCESSES=3 ./e2e-parallel.sh lower the concurrency cap (default 7)
+#   E2E_SHARDS=7 ./e2e-parallel.sh    how many shards to split into (default 2x cap)
+#   E2E_ADAPTIVE=0 ./e2e-parallel.sh  ignore host load: fill to the cap at once
+#
+# Adaptive concurrency: a shard starts only while the host has idle CPU and free
+# memory (thresholds: E2E_MIN_IDLE_CORES, E2E_MIN_FREE_MEM_MB, E2E_SETTLE_S — see
+# shard-pool.mjs), never more than E2E_PROCESSES at once. Load moves only HOW MANY
+# shards run together, never WHICH specs share a shard — that is fixed by the spec
+# set, the weights and E2E_SHARDS, so failure identity stays comparable across runs
+# on a busy or an idle box. Every admit/hold decision lands in pool.log.
 #
 # The perf group is NOT part of the full suite: it asserts wall-clock budgets, so
 # it must run alone on a quiet box. Run it on its own: `pnpm test:e2e:perf`.
@@ -59,12 +69,20 @@ else
   trap 'rm -rf "$tmpdir"' EXIT
 fi
 
-# Process count. Seven = what the per-directory layout ran (six groups + core
+# Concurrency cap. Seven = what the per-directory layout ran (six groups + core
 # split in two), so the box carries no more contention than before; only the
-# partition changed. See the header for why not more.
+# partition changed. See the header for why not more. The pool may run fewer.
 PROCESSES=${E2E_PROCESSES:-7}
 if ! [[ "$PROCESSES" =~ ^[1-9][0-9]*$ ]] || [[ "$PROCESSES" -gt 32 ]]; then
   echo "E2E_PROCESSES must be an integer between 1 and 32" >&2
+  exit 2
+fi
+# Shard count. More shards than slots so the pool has units to hold back when the
+# host is busy; each extra shard costs one more Playwright startup. Independent of
+# the load, so the partition is deterministic.
+SHARDS=${E2E_SHARDS:-$((PROCESSES * 2))}
+if ! [[ "$SHARDS" =~ ^[1-9][0-9]*$ ]] || [[ "$SHARDS" -gt 64 ]]; then
+  echo "E2E_SHARDS must be an integer between 1 and 64" >&2
   exit 2
 fi
 PERF_GROUP=perf
@@ -83,7 +101,10 @@ for dir in e2e/*/; do
   total=$((total + ${#specs[@]}))
 done
 
-# One "unit" = one Playwright process: a name plus the spec args it runs.
+# One "unit" = one Playwright process: a name plus the spec args it runs. Line N of
+# the plan is shard-N, here and in shard-pool.mjs.
+plan_file="$tmpdir/plan.txt"
+node e2e/shard-plan.mjs plan "$SHARDS" "${group_dirs[@]}" > "$plan_file"
 unit_names=()
 unit_args=()
 i=0
@@ -92,7 +113,7 @@ while IFS= read -r files; do
   [[ -n "$files" ]] || continue
   unit_names+=("shard-$i")
   unit_args+=("$files")
-done < <(node e2e/shard-plan.mjs plan "$PROCESSES" "${group_dirs[@]}")
+done < "$plan_file"
 
 # A planner crash would otherwise read as "0 processes, 0 failures" — a green run
 # that ran nothing. Every discovered spec must be in exactly one shard.
@@ -114,7 +135,7 @@ if [[ -n "${E2E_RUN_DIR:-}" ]]; then
   done > "$tmpdir/shards.txt"
 fi
 
-echo "Running $total specs from ${#group_dirs[@]} groups in ${#unit_names[@]} balanced processes"
+echo "Running $total specs from ${#group_dirs[@]} groups in ${#unit_names[@]} balanced shards, at most $PROCESSES at once"
 
 # ── Host covariates ──────────────────────────────────────────────────────────
 # A suite result is not interpretable without them. Measured on this box, the
@@ -135,44 +156,12 @@ print_covariates before
 
 start_time=$SECONDS
 
-# Launch each shard in parallel
-pids=()
-for u in "${!unit_names[@]}"; do
-  name=${unit_names[$u]}
-  # Word-split on purpose: a shard's args are a space-separated spec list
-  # (spec paths never contain spaces).
-  # shellcheck disable=SC2206
-  spec_args=(${unit_args[$u]})
-  logfile="$tmpdir/log-$name.txt"
-
-  # `list` keeps the human log readable; `json` is what the cross-run
-  # failure-identity table is built from. Only added when the reports are being
-  # kept — an interactive run has nothing to aggregate.
-  if [[ -n "${E2E_RUN_DIR:-}" ]]; then
-    PLAYWRIGHT_JSON_OUTPUT_NAME="$tmpdir/report-$name.json" \
-      npx playwright test \
-        --config playwright.config.ts \
-        --reporter=list,json \
-        "${spec_args[@]}" \
-        > "$logfile" 2>&1 &
-  else
-    npx playwright test \
-      --config playwright.config.ts \
-      "${spec_args[@]}" \
-      > "$logfile" 2>&1 &
-  fi
-  pids+=($!)
-done
-
-echo "Launched ${#pids[@]} processes, waiting..."
-
-# Wait and collect results
+# Run the shards through the load-gated pool; it writes log-shard-N.txt (and
+# report-shard-N.json when kept) into $tmpdir, plus pool.log.
+pool_args=("$plan_file" "$tmpdir")
+[[ -n "${E2E_RUN_DIR:-}" ]] && pool_args+=(--json-reports)
 fail=0
-for i in "${!pids[@]}"; do
-  if ! wait "${pids[$i]}"; then
-    fail=1
-  fi
-done
+E2E_PROCESSES="$PROCESSES" node e2e/shard-pool.mjs "${pool_args[@]}" || fail=1
 
 elapsed=$(( SECONDS - start_time ))
 

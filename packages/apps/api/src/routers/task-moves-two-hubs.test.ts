@@ -509,6 +509,74 @@ describe('a move from hub A to hub B', () => {
     expect(row(B, t.id)).toBeUndefined()
   })
 
+  // Usage record ids are content hashes of the agent's log entries, not of the task, and
+  // `usage_records` hangs off no task: the same record can already be on the target.
+  const usage = (h: typeof A, id: string, taskId: string | null) =>
+    h.db
+      .prepare(
+        `INSERT INTO usage_records (id, provider, model, task_id, input_tokens, output_tokens, timestamp, source_file)
+         VALUES (?, 'claude-code', 'm', ?, 5, 7, '2026-11-20T00:00:00Z', 'f.jsonl')`
+      )
+      .run(id, taskId)
+  const usageOf = (h: typeof A, id: string) =>
+    h.db.prepare('SELECT task_id, input_tokens FROM usage_records WHERE id = ?').all(id)
+
+  test('usage the target already collected (a second computer reads the same logs) does not stop the move', async () => {
+    const parent = await createOn(hubA, projectA, 'Usage seen by both')
+    const child = await createOn(hubA, projectA, 'Its subtask', { parentId: parent.id })
+    const shared = crypto.randomUUID()
+    usage(A, shared, child.id)
+    // B's computer parsed the same log line; its ledger does not know the session.
+    usage(B, shared, null)
+    const done = await move(
+      { hub: hubA, id: 'hub-a' },
+      { hub: hubB, id: 'hub-b', projectId: projectB },
+      [parent.id]
+    )
+    expect(done.error ?? null).toBeNull()
+    expect(done.status).toBe('done')
+    // One record, attributed to the task that moved in.
+    expect(usageOf(B, shared)).toEqual([{ task_id: child.id, input_tokens: 5 }])
+  })
+
+  test('and back again with its usage: A still holds the records it had', async () => {
+    const t = await createOn(hubA, projectA, 'Round trip with usage')
+    const record = crypto.randomUUID()
+    usage(A, record, t.id)
+    await move({ hub: hubA, id: 'hub-a' }, { hub: hubB, id: 'hub-b', projectId: projectB }, [t.id])
+    const back = await move(
+      { hub: hubB, id: 'hub-b' },
+      { hub: hubA, id: 'hub-a', projectId: projectA },
+      [t.id]
+    )
+    expect(back.error ?? null).toBeNull()
+    expect(back.status).toBe('done')
+    expect(row(A, t.id)).toMatchObject({ project_id: projectA })
+    expect(usageOf(A, record)).toEqual([{ task_id: t.id, input_tokens: 5 }])
+  })
+
+  test('a move canceled after the target took the usage can be begun again', async () => {
+    const t = await createOn(hubA, projectA, 'Canceled, then again')
+    const record = crypto.randomUUID()
+    usage(A, record, t.id)
+    const paused = await move(
+      { hub: hubA, id: 'hub-a' },
+      { hub: hubB, id: 'hub-b', projectId: projectB },
+      [t.id],
+      { pauseAfter: 'commit' }
+    )
+    await hubB.taskMoves.abort({ id: paused.id })
+    await hubA.taskMoves.cancel({ id: paused.id })
+    const again = await move(
+      { hub: hubA, id: 'hub-a' },
+      { hub: hubB, id: 'hub-b', projectId: projectB },
+      [t.id]
+    )
+    expect(again.error ?? null).toBeNull()
+    expect(again.status).toBe('done')
+    expect(usageOf(B, record)).toEqual([{ task_id: t.id, input_tokens: 5 }])
+  })
+
   test('and back again: the chat A kept on its computer is A’s again, as it was', async () => {
     const t = await createOn(hubA, projectA, 'Round trip with a chat')
     const conversation = crypto.randomUUID()

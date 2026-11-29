@@ -286,6 +286,20 @@ const IMPORT_ORDER = [
 ] as const
 
 /**
+ * A moved row whose id may already be here, and what the import does then. A usage
+ * record's id is a hash of the agent's log entry (usage-analytics parsers), not of the
+ * task, and `usage_records` hangs off no task: the same record is here already when this
+ * hub's computer read the same logs (two computers of one OS user on one machine), when
+ * the task comes back (a release keeps the records: no cascade takes them), or when an
+ * earlier move here was canceled. One record either way, attributed to the task moving
+ * in. Every other table's ids belong to the moving task and cascade away with it, so a
+ * duplicate there is a real conflict and fails the import.
+ */
+const IMPORT_ON_CONFLICT: Partial<Record<(typeof IMPORT_ORDER)[number], string>> = {
+  usage_records: 'ON CONFLICT(id) DO UPDATE SET task_id = excluded.task_id'
+}
+
+/**
  * Take tasks moved here from another hub (`importTaskMove`): every row of the bundle
  * with its id, in one transaction (foreign keys checked at its end), the tags mapped
  * onto this project's by name, a redirect left by an earlier move away cleared, and
@@ -334,7 +348,8 @@ function importMove(
           if (table !== 'task_tags') return [raw]
           const tagId = tagIds.get(raw.tag_id as string)
           return tagId === undefined ? [] : [{ ...raw, tag_id: tagId }]
-        })
+        }),
+        IMPORT_ON_CONFLICT[table]
       )
     }
     if (p.taskIds.length > 0) {
@@ -392,12 +407,14 @@ const PROJECT_IMPORT_ORDER = [
 
 /**
  * Insert `rows` into `table` as they came, ids kept. A column this hub does not have
- * is dropped; one it has that the source lacks takes its default.
+ * is dropped; one it has that the source lacks takes its default. `onConflict` (an
+ * upsert clause) settles a row already here; without it a duplicate fails.
  */
 function insertMovedRows(
   db: Database,
   table: string,
-  rows: ReadonlyArray<Record<string, unknown>>
+  rows: ReadonlyArray<Record<string, unknown>>,
+  onConflict?: string
 ): void {
   if (rows.length === 0) return
   const known = new Set(
@@ -410,7 +427,7 @@ function insertMovedRows(
     if (cols.length === 0) continue
     db.prepare(
       `INSERT INTO "${table}" (${cols.map((c) => `"${c}"`).join(', ')})
-       VALUES (${cols.map(() => '?').join(', ')})`
+       VALUES (${cols.map(() => '?').join(', ')})${onConflict ? ` ${onConflict}` : ''}`
     ).run(...cols.map((c) => row[c]))
   }
 }

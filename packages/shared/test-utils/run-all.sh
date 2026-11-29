@@ -720,6 +720,9 @@ run_harness scripts/ci-lock.test.mjs
 # iOS builds (`pnpm --filter @slayzone/mobile ios`, `ios:exec`) take that lock for the build
 # only, at utility QoS; Metro runs outside it.
 run_harness scripts/ios-build.test.mjs
+# `pnpm test:e2e`'s load-gated shard pool: admission rule (cap, settle, CPU, memory),
+# host memory readers, plan parsing, and the pool loop with an injected host.
+run_harness packages/apps/app/e2e/shard-pool.test.mjs
 # `pnpm lint:theme` (Tailwind sources): every class-bearing module a theme-css shell renders
 # sits under an @source path, else its classes are never generated (MediaView bg-popover/90).
 run_harness scripts/check-tailwind-sources.test.mjs

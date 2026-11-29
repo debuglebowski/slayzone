@@ -40,12 +40,12 @@
     "@slayzone/transport": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/ui": "workspace:*",
-    "@tanstack/react-query": "^5.105.3",
+    "@tanstack/react-query": "^5.107.1",
     "@trpc/server": "^11.24.0",
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "^13.2.0",
     "diff": "^9.0.0",
-    "lucide-react": "^1.68.0",
-    "marked": "^18.1.3",
+    "lucide-react": "^1.73.0",
+    "marked": "^18.2.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -55,7 +55,7 @@
     "@slayzone/react-compiler-config": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "@types/react": "^19.3.0",
-    "@vitejs/plugin-react": "^6.2.1",
+    "@vitejs/plugin-react": "^6.3.0",
     "fflate": "^0.8.3",
     "vitest": "^5.1.0"
   }
