@@ -102,7 +102,8 @@ export function sameAssigneeFilter(a: AssigneeFilter, b: AssigneeFilter): boolea
   return a.userId === b.userId
 }
 
-function migrateAssigneeFilter(raw: unknown): AssigneeFilter {
+/** A stored assignee filter, checked; anything unreadable is `'all'`. */
+export function parseAssigneeFilter(raw: unknown): AssigneeFilter {
   if (raw === 'all' || raw === 'me' || raw === 'unassigned') return raw
   if (raw && typeof raw === 'object') {
     const userId = (raw as { userId?: unknown }).userId
@@ -178,7 +179,7 @@ export function migrateFilterState(raw: Record<string, unknown>): FilterState {
     state.dueDateRange = raw.dueDateRange as FilterState['dueDateRange']
   if (Array.isArray(raw.tagIds))
     state.tagIds = raw.tagIds.filter((id): id is string => typeof id === 'string')
-  state.assignee = migrateAssigneeFilter(raw.assignee)
+  state.assignee = parseAssigneeFilter(raw.assignee)
 
   if (raw.cardProperties && typeof raw.cardProperties === 'object') {
     const cp = raw.cardProperties as Record<string, unknown>
