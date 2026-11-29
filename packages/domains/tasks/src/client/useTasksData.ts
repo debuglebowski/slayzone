@@ -633,7 +633,7 @@ export function useTasksData(): UseTasksDataReturn {
       cancelled = true
       for (const u of unsubs) u()
     }
-  }, [fed, extraHubs, recomposeBoards, recomposeGroups, trpcClient])
+  }, [fed, extraHubs, recomposeBoards, recomposeGroups, refreshArchivedRows, trpcClient])
 
   // Mutation routing: resolve the vanilla client that OWNS an entity so writes
   // land on the right hub. Falls back to the ambient default-hub client when the

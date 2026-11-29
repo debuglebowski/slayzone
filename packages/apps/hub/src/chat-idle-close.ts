@@ -1,4 +1,4 @@
-import type { ChatHibernateCheck } from "@slayzone/computer-transport/shared";
+import type { ChatHibernateCheck } from '@slayzone/computer-transport/shared'
 
 /**
  * Idle-close's pure core, shared by the hub's pty sweep and computer chats.
@@ -11,31 +11,30 @@ import type { ChatHibernateCheck } from "@slayzone/computer-transport/shared";
  * memory reclamation (docs/computer-resources.md).
  */
 
-export type IdleCloseConfig = { enabled: boolean; idleMs: number };
+export type IdleCloseConfig = { enabled: boolean; idleMs: number }
 
 /** The pty sweep's floor too (`isHibernateEligible`): a window below it is clamped. */
-const MIN_IDLE_CLOSE_MS = 5_000;
+const MIN_IDLE_CLOSE_MS = 5_000
 
 /**
  * The user's idle-close setting (`terminal_auto_close_idle` / `_value` / `_unit`).
  * Raw `=== '1'` (NOT isLabEnabled, which defaults ON in dev) keeps it strictly opt-in.
  */
 export function readIdleCloseConfig(
-  get: (key: string) => string | null | undefined,
+  get: (key: string) => string | null | undefined
 ): IdleCloseConfig {
-  const value = Number(get("terminal_idle_close_value")) || 30;
-  const unit = get("terminal_idle_close_unit") || "minutes";
-  const unitMs =
-    unit === "seconds" ? 1_000 : unit === "hours" ? 3_600_000 : 60_000;
+  const value = Number(get('terminal_idle_close_value')) || 30
+  const unit = get('terminal_idle_close_unit') || 'minutes'
+  const unitMs = unit === 'seconds' ? 1_000 : unit === 'hours' ? 3_600_000 : 60_000
   return {
-    enabled: get("terminal_auto_close_idle") === "1",
-    idleMs: value * unitMs,
-  };
+    enabled: get('terminal_auto_close_idle') === '1',
+    idleMs: value * unitMs
+  }
 }
 
 /** What `chat.idlePolicy` announces: the window, or null when idle-close is off. */
 export function idleCloseWindowMs(config: IdleCloseConfig): number | null {
-  return config.enabled ? Math.max(MIN_IDLE_CLOSE_MS, config.idleMs) : null;
+  return config.enabled ? Math.max(MIN_IDLE_CLOSE_MS, config.idleMs) : null
 }
 
 /**
@@ -49,11 +48,11 @@ export function chatIdleCloseAllows(
   check: ChatHibernateCheck,
   config: IdleCloseConfig,
   engagedAt: number | undefined,
-  now: number,
+  now: number
 ): boolean {
-  if (check.reason !== "idle") return true;
-  const windowMs = idleCloseWindowMs(config);
-  if (windowMs === null) return false;
-  if (check.idleForMs === undefined || check.idleForMs < windowMs) return false;
-  return engagedAt === undefined || now - engagedAt >= windowMs;
+  if (check.reason !== 'idle') return true
+  const windowMs = idleCloseWindowMs(config)
+  if (windowMs === null) return false
+  if (check.idleForMs === undefined || check.idleForMs < windowMs) return false
+  return engagedAt === undefined || now - engagedAt >= windowMs
 }

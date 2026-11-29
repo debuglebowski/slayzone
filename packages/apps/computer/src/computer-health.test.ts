@@ -368,7 +368,10 @@ test('idle-close: off at the hub (or an older hub) hibernates nothing without pr
 
 test('idle-close applies on the desktop app computer too (unmanaged): it is the user setting, not memory management', async () => {
   vi.useFakeTimers().setSystemTime(10 * 60 * 60_000)
-  const hub = idleCloseHub({ idleCloseMs: 60_000, candidates: [{ taskId: 'a', idleFor: 3_600_000 }] })
+  const hub = idleCloseHub({
+    idleCloseMs: 60_000,
+    candidates: [{ taskId: 'a', idleFor: 3_600_000 }]
+  })
   const health = createComputerHealth({
     managed: false,
     config: {},
@@ -389,7 +392,10 @@ test('idle-close applies on the desktop app computer too (unmanaged): it is the 
 
 test('idle-close: agentResources.hibernate=false keeps this computer from hibernating any chat', async () => {
   vi.useFakeTimers().setSystemTime(10 * 60 * 60_000)
-  const hub = idleCloseHub({ idleCloseMs: 60_000, candidates: [{ taskId: 'a', idleFor: 3_600_000 }] })
+  const hub = idleCloseHub({
+    idleCloseMs: 60_000,
+    candidates: [{ taskId: 'a', idleFor: 3_600_000 }]
+  })
   const health = createComputerHealth({
     managed: true,
     config: { hibernate: false },

@@ -871,15 +871,15 @@ describe('chat hibernation asks its own hub', () => {
 
   it('idleCloseMs reads the hub idle-close window, and is off when the hub cannot say', async () => {
     const asked: string[] = []
-    const on = dispatchWith(async <T,>(method: string) => {
+    const on = dispatchWith(async <T>(method: string) => {
       asked.push(method)
       return { idleCloseMs: 120_000 } as T
     })
-    const off = dispatchWith(async <T,>() => ({ idleCloseMs: null }) as T)
+    const off = dispatchWith(async <T>() => ({ idleCloseMs: null }) as T)
     const olderHub = dispatchWith(async () => {
       throw new RpcError(-32601, 'method not found: chat.idlePolicy')
     })
-    const malformed = dispatchWith(async <T,>() => ({ idleCloseMs: 'soon' }) as T)
+    const malformed = dispatchWith(async <T>() => ({ idleCloseMs: 'soon' }) as T)
     try {
       await expect(on.idleCloseMs()).resolves.toBe(120_000)
       expect(asked).toEqual(['chat.idlePolicy'])
@@ -893,7 +893,7 @@ describe('chat hibernation asks its own hub', () => {
 
   it('canHibernate sends the reason and idle duration with the tab', async () => {
     const sent: unknown[] = []
-    const dispatch = dispatchWith(async <T,>(method: string, params?: unknown) => {
+    const dispatch = dispatchWith(async <T>(method: string, params?: unknown) => {
       sent.push({ method, params })
       return { allowed: true } as T
     })

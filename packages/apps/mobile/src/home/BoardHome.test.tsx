@@ -1233,7 +1233,7 @@ describe('OpenTasksProvider: a task opened on an iPhone opens on the desktop', (
     return null
   }
 
-  it('adds the task to the hub\'s open tabs, once, even before the list loads', async () => {
+  it("adds the task to the hub's open tabs, once, even before the list loads", async () => {
     const hub = serveShared(['h0'])
     await render(
       <HubConnections sessions={sessions}>

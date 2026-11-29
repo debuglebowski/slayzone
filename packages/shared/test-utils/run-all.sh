@@ -1043,6 +1043,14 @@ run_harness packages/domains/task-artifacts/src/server/standalone.test.ts
 run_harness packages/apps/hub/src/computer-chat.test.ts
 # Chat controls must name the task they act on (owner scope stamped by the hub).
 run_harness packages/apps/hub/src/chat-control-authority.test.ts
+# Idle-close: a hub hibernates chats idle past the deadline on their computers.
+run_harness packages/apps/hub/src/chat-idle-close.test.ts
+# Voice: API keys stored in the app, cloud TTS, and the conversation loop's pure parts.
+run_harness packages/apps/app/src/main/voice-keys.test.ts
+run_harness packages/domains/voice/src/engine/cloud-tts.test.ts
+run_harness packages/domains/voice/src/shared/sentence-chunker.test.ts
+run_harness packages/domains/voice/src/shared/turn-detector.test.ts
+run_harness packages/domains/voice/src/shared/voice-loop.test.ts
 run_harness packages/apps/hub/src/store-rollback-recovery.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-hook.test.ts
 run_harness packages/domains/chat-runtime/src/server/backups.test.ts

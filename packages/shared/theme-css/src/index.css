@@ -69,6 +69,7 @@
 @source "../../../domains/terminal-contracts/src";
 @source "../../../domains/test-panel/src";
 @source "../../../domains/usage-analytics/src";
+@source "../../../domains/voice/src";
 @source "../../../domains/worktrees/src";
 @source "../../../shared/diff-view/src";
 @source "../../../shared/editor/src";
