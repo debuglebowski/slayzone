@@ -16,6 +16,12 @@ router (`packages/domains/projects/src/server/sharing-router.ts`).
   - A private task is seen by its creator and the people invited to it. The project
     owner and the project's managers are not included.
   - A subtask follows its top-level task.
+- **Being assigned to a task opens it.** The assignee (a project person) may see
+  and edit the task, private or not, like an `edit` invitation. This also applies to
+  its subtasks. Anyone who may edit a task may assign it, so assigning is how a
+  private task is handed to a colleague. The access lasts only while they are
+  assigned, and nothing is stored besides the assignee. The task's Sharing card lists
+  them as "Can edit · assigned".
 - **Artifacts** go with their task. A project member can also be invited to one
   artifact on its own. If they cannot see the artifact's private task, they open
   that artifact only, never the task. They find it under **Shared** in the sidebar's

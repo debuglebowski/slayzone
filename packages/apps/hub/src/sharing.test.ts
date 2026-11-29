@@ -274,6 +274,65 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
     expect(task.assignee_user_id).toBe(ids.c)
   })
 
+  test('assigned to a private task, a project person may see and edit it; unassigned, no more', async () => {
+    raw
+      .prepare(
+        `INSERT INTO tasks (id, project_id, title, created_by_user_id, visibility)
+         VALUES ('t_b_assign', ?, 'B_ASSIGN', ?, 'private')`
+      )
+      .run(A.project, ids.b)
+    // Private to B: C (a View member) and A (the owner) do not see it.
+    expect(await codeOf(q(cc, 'task.get', { id: 't_b_assign' }))).toBe('NOT_FOUND')
+    expect(await codeOf(q(ca, 'task.get', { id: 't_b_assign' }))).toBe('NOT_FOUND')
+    // B assigns it to C: C sees it, and may edit it (they do the work) — not share it.
+    // C is told at once (their board reloads); D, who has nothing to do with it, is not.
+    const told: Record<string, number> = { C: 0, D: 0 }
+    const subs = await Promise.all(
+      (
+        [
+          ['C', cc],
+          ['D', cd]
+        ] as const
+      ).map(
+        ([who, c]) =>
+          new Promise<{ unsubscribe: () => void }>((resolve, reject) => {
+            const s = procedureAt(c.client, 'sharing.onChanged').subscribe(undefined, {
+              onStarted: () => resolve(s),
+              onData: () => void told[who]++,
+              onError: (e) => reject(new Error(`${who}: ${String(e)}`))
+            })
+          })
+      )
+    )
+    await m(cb, 'task.update', { id: 't_b_assign', assigneeUserId: ids.c })
+    await new Promise((r) => setTimeout(r, 400))
+    for (const s of subs) s.unsubscribe()
+    expect(told).toEqual({ C: 1, D: 0 })
+    expect(await codeOf(q(cc, 'task.get', { id: 't_b_assign' }))).toBe('OK')
+    expect(await codeOf(m(cc, 'task.update', { id: 't_b_assign', title: 'C_EDITED' }))).toBe('OK')
+    expect(
+      await codeOf(
+        m(cc, 'sharing.setTaskGrant', { taskId: 't_b_assign', userId: ids.d, role: 'view' })
+      )
+    ).toBe('FORBIDDEN')
+    // C's board lists it; the owner's still does not.
+    const titles = async (c: Client) =>
+      ((await q(c, 'task.getByProject', { projectId: A.project })) as { title: string }[]).map(
+        (t) => t.title
+      )
+    expect(await titles(cc)).toContain('C_EDITED')
+    expect(await titles(ca)).not.toContain('C_EDITED')
+    // The task's sharing says so: C may edit while assigned.
+    const sharingOf = (await q(cb, 'sharing.taskSharing', { taskId: 't_b_assign' })) as {
+      assigned: { taskId: string; userId: string }[]
+    }
+    expect(sharingOf.assigned).toEqual([{ taskId: 't_b_assign', userId: ids.c }])
+    // Unassigned: closed to C again.
+    await m(cb, 'task.update', { id: 't_b_assign', assigneeUserId: null })
+    expect(await codeOf(q(cc, 'task.get', { id: 't_b_assign' }))).toBe('NOT_FOUND')
+    expect(await titles(cc)).not.toContain('C_EDITED')
+  })
+
   test('a task is created already assigned — over tRPC, and over REST by me / email', async () => {
     type Row = { id: string; assignee_user_id: string | null }
     const created = (await m(cb, 'task.create', {

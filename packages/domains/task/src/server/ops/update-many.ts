@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
-import { taskEvents } from '../events.js'
+import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
 import { parseTask, updateTask, validateTaskUpdate, type OpDeps } from './shared.js'
 import { applyProjectChange, hasUpdateFields } from './move-to-project.js'
 
@@ -64,6 +64,7 @@ export async function updateManyTasksOp(
         oldStatus: r.previous?.status
       })
     }
+    emitAssigneeChangedIfAny(r.previous, r.next)
   }
   const updated = results.flatMap((r) => (r.next ? [r.id] : []))
   if (updated.length > 0) onMutation?.({ taskIds: updated })

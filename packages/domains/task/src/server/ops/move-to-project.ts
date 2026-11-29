@@ -18,7 +18,7 @@ import {
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import { DEFAULT_AGENTS, sessionFollowsFolderChange } from '@slayzone/terminal-contracts'
 import { buildTaskProjectChangedEvents, buildTaskUpdatedEvents } from '../history.js'
-import { taskEvents } from '../events.js'
+import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
 import { resetConversation } from './task-conversations.js'
 import { moveSessionsToTaskComputer, taskMoveSessionsOrNull } from './task-move-sessions.js'
 import {
@@ -421,6 +421,8 @@ export async function moveTasksToProject(
     touched.map((t) => t.id)
   )
   const afterById = new Map(afterRows.map((r) => [r.id as string, parseTask(r)!]))
+  // An assignee the move unassigned (not one of the target's people) loses the task.
+  for (const t of touched) emitAssigneeChangedIfAny(t, afterById.get(t.id))
   const changed = touched.flatMap((t) => {
     const next = afterById.get(t.id)
     return next ? [{ id: t.id, previous: t, next }] : []

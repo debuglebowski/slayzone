@@ -54,6 +54,7 @@ export {
 export type { ProjectsMounts } from './router-mounts'
 export {
   emitSharingChanged,
+  accessChangedFor,
   sharingRouter,
   type SharingRouter,
   type SharingChangedEvent

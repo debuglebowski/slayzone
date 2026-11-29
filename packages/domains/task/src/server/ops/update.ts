@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
-import { taskEvents } from '../events.js'
+import { emitAssigneeChangedIfAny, taskEvents } from '../events.js'
 import { parseTask, updateTask, type OpDeps } from './shared.js'
 import { applyProjectChange, hasUpdateFields } from './move-to-project.js'
 
@@ -47,6 +47,7 @@ export async function updateTaskOp(
         oldStatus: result.previousTask?.status
       })
     }
+    emitAssigneeChangedIfAny(result.previousTask, result.nextTask)
     // `updateTask` writes only this task's row, so the renderer can patch just
     // this row instead of reloading the board.
     onMutation?.({ taskIds: [data.id] })
