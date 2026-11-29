@@ -18,7 +18,7 @@
     "ios": {
       "bundleIdentifier": "zone.slay.app",
       "appleTeamId": "DRAYKWYC94",
-      "buildNumber": "7",
+      "buildNumber": "8",
       "supportsTablet": true,
       "infoPlist": {
         "NSAppTransportSecurity": {
