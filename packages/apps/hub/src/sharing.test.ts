@@ -49,6 +49,7 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
   let hub: Awaited<ReturnType<typeof bootInProcessHub>>
   let A: Owned
   const ids = { b: '', c: '', d: '' }
+  const tokens = { b: '' }
   let ca: Client
   let cb: Client
   let cc: Client
@@ -62,6 +63,7 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
     const c = await signedInUser(hub, 'c@example.com')
     const d = await signedInUser(hub, 'd@example.com')
     Object.assign(ids, { b: b.userId, c: c.userId, d: d.userId })
+    tokens.b = b.token
     A = ownedBy('A_PROJ', a.userId, hub.root)
     seedOwned(hub.dbPath, A)
     raw = new Database(hub.dbPath)
@@ -255,12 +257,76 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
     expect(task.assignee).toBe('linear-person')
   })
 
-  test('only people in the project can be assigned',async () => {
+  test('only people in the project can be assigned', async () => {
     expect(await codeOf(m(cb, 'task.update', { id: A.task, assigneeUserId: ids.d }))).toBe(
       'BAD_REQUEST'
     )
     const task = (await q(cc, 'task.get', { id: A.task })) as { assignee_user_id: string | null }
     expect(task.assignee_user_id).toBe(ids.c)
+  })
+
+  test('a task is created already assigned — over tRPC, and over REST by me / email', async () => {
+    type Row = { id: string; assignee_user_id: string | null }
+    const created = (await m(cb, 'task.create', {
+      projectId: A.project,
+      title: 'Born assigned',
+      assigneeUserId: ids.c
+    })) as Row
+    expect(created.assignee_user_id).toBe(ids.c)
+    expect(
+      await codeOf(
+        m(cb, 'task.create', { projectId: A.project, title: 'Nope', assigneeUserId: ids.d })
+      )
+    ).toBe('BAD_REQUEST')
+
+    // REST (the CLI's `--assignee`): `me`, an email, or an id; nobody else.
+    const rest = async (method: string, path: string, body: unknown) => {
+      const res = await fetch(`http://127.0.0.1:${hub.port}${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens.b}` },
+        body: JSON.stringify(body)
+      })
+      return { status: res.status, body: (await res.json()) as { data?: Row; error?: string } }
+    }
+    const mine = await rest('POST', '/api/tasks', {
+      projectId: A.project,
+      title: 'REST mine',
+      assigneeUser: 'me'
+    })
+    expect(mine.status).toBe(200)
+    expect(mine.body.data?.assignee_user_id).toBe(ids.b)
+    const byEmail = await rest('POST', '/api/tasks', {
+      projectId: A.project,
+      title: 'REST by email',
+      assigneeUser: 'C@example.com'
+    })
+    expect(byEmail.body.data?.assignee_user_id).toBe(ids.c)
+    const outsider = await rest('POST', '/api/tasks', {
+      projectId: A.project,
+      title: 'REST outsider',
+      assigneeUser: 'd@example.com'
+    })
+    expect(outsider.status).toBe(400)
+    expect(outsider.body.error).toMatch(/not in this task's project/i)
+    const unknown = await rest('POST', '/api/tasks', {
+      projectId: A.project,
+      title: 'REST unknown',
+      assigneeUser: 'ghost@example.com'
+    })
+    expect(unknown.status).toBe(400)
+    expect(unknown.body.error).toMatch(/no user/i)
+
+    // A subtask, and an update that reassigns and then clears.
+    const sub = await rest('POST', `/api/tasks/${mine.body.data!.id}/subtasks`, {
+      title: 'REST sub',
+      assigneeUser: 'c@example.com'
+    })
+    expect(sub.status).toBe(200)
+    expect(sub.body.data?.assignee_user_id).toBe(ids.c)
+    const re = await rest('PATCH', `/api/tasks/${mine.body.data!.id}`, { assigneeUser: 'c@example.com' })
+    expect(re.body.data?.assignee_user_id).toBe(ids.c)
+    const cleared = await rest('PATCH', `/api/tasks/${mine.body.data!.id}`, { assigneeUser: null })
+    expect(cleared.body.data?.assignee_user_id).toBeNull()
   })
 
   test("a member's own agent turns and git diffs reach them live; the creator's stay the creator's", async () => {

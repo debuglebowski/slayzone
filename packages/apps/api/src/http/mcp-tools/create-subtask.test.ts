@@ -77,6 +77,28 @@ describe('mcp create_subtask', () => {
     expect(events.map((e) => e.kind).join(',')).toBe('task.created')
   })
 
+  test("assignee_user_id: one of the project's people is assigned; anyone else is an error", async () => {
+    h.db.prepare("UPDATE projects SET owner_user_id = 'u_owner' WHERE id = ?").run(projectId)
+    const parent = seedParent()
+    const ok = (await stub.invoke('create_subtask', {
+      parent_task_id: parent,
+      title: 'Assigned sub',
+      assignee_user_id: 'u_owner'
+    })) as { content: { text: string }[]; isError?: boolean }
+    expect(ok.isError === true).toBe(false)
+    expect((JSON.parse(ok.content[0].text) as { assignee_user_id: string }).assignee_user_id).toBe(
+      'u_owner'
+    )
+    const bad = (await stub.invoke('create_subtask', {
+      parent_task_id: parent,
+      title: 'Stranger sub',
+      assignee_user_id: 'u_stranger'
+    })) as { content: { text: string }[]; isError?: boolean }
+    expect(bad.isError).toBe(true)
+    expect(bad.content[0].text).toMatch(/not in this task's project/i)
+    expect(h.db.prepare('SELECT 1 FROM tasks WHERE title = ?').get('Stranger sub')).toBeUndefined()
+  })
+
   test('no parent_task_id → isError', async () => {
     const res = (await stub.invoke('create_subtask', { title: 'Sub' })) as {
       content: { text: string }[]

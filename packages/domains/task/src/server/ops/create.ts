@@ -134,6 +134,7 @@ export async function createTaskOp(
     description: data.description ?? null,
     descriptionFormat: 'markdown',
     assignee: data.assignee ?? null,
+    assigneeUserId: data.assigneeUserId ?? null,
     status: initialStatus,
     priority,
     dueDate: data.dueDate ?? null,

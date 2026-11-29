@@ -865,6 +865,8 @@ export interface CreateTaskInput {
   title: string
   description?: string
   assignee?: string | null
+  /** The hub user assigned: the project's owner or a member (T-100). */
+  assigneeUserId?: string | null
   status?: string
   priority?: number
   dueDate?: string

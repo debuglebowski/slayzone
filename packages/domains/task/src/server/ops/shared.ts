@@ -840,8 +840,9 @@ async function createWorktreeForTask(
 }
 
 /**
- * An update that breaks a task invariant (unknown status, out-of-range priority).
- * A caller bug, not a server fault — transports map it to "bad request".
+ * A create or update that breaks a task invariant (unknown status, out-of-range
+ * priority, an assignee outside the project). A caller bug, not a server fault:
+ * transports map it to "bad request".
  */
 export class InvalidTaskUpdateError extends Error {
   override name = 'InvalidTaskUpdateError'
@@ -869,6 +870,28 @@ export class ProjectNotFoundError extends Error {
   }
 }
 
+const ASSIGNEE_OUTSIDE_PROJECT =
+  "That person is not in this task's project. Add them to the project first."
+
+/** Whether hub user `userId` is one of project `projectId`'s people (owner or member). */
+async function isProjectPerson(db: SlayzoneDb, projectId: string, userId: string): Promise<boolean> {
+  const row = await db.get<{ ok: number }>(
+    `SELECT 1 AS ok WHERE ${IS_PROJECT_PERSON_SQL('?', '?')}`,
+    [projectId, userId, projectId, userId]
+  )
+  return !!row
+}
+
+/** Refuses (`InvalidTaskUpdateError`) to assign a task to someone outside its project. */
+export async function assertAssigneeInProject(
+  db: SlayzoneDb,
+  projectId: string,
+  userId: string
+): Promise<void> {
+  if (!(await isProjectPerson(db, projectId, userId)))
+    throw new InvalidTaskUpdateError(ASSIGNEE_OUTSIDE_PROJECT)
+}
+
 interface UpdateTarget {
   existing: { project_id: string; status: string; is_temporary: number } | undefined
   targetProjectId: string | undefined
@@ -887,14 +910,10 @@ async function readUpdateTarget(db: SlayzoneDb, data: UpdateTaskInput): Promise<
   const targetColumns = targetProjectId ? await getProjectColumns(db, targetProjectId) : null
   const projectChanged =
     existing !== undefined && data.projectId !== undefined && existing.project_id !== data.projectId
-  let assigneeOutsideProject = false
-  if (data.assigneeUserId && targetProjectId) {
-    const person = await db.get<{ ok: number }>(
-      `SELECT 1 AS ok WHERE ${IS_PROJECT_PERSON_SQL('?', '?')}`,
-      [targetProjectId, data.assigneeUserId, targetProjectId, data.assigneeUserId]
-    )
-    assigneeOutsideProject = !person
-  }
+  const assigneeOutsideProject =
+    !!data.assigneeUserId &&
+    !!targetProjectId &&
+    !(await isProjectPerson(db, targetProjectId, data.assigneeUserId))
   return { existing, targetProjectId, targetColumns, projectChanged, assigneeOutsideProject }
 }
 
@@ -923,9 +942,7 @@ function assertValidTaskUpdate(data: UpdateTaskInput, target: UpdateTarget): voi
     )
   }
   if (target.assigneeOutsideProject) {
-    throw new InvalidTaskUpdateError(
-      "That person is not in this task's project. Add them to the project first."
-    )
+    throw new InvalidTaskUpdateError(ASSIGNEE_OUTSIDE_PROJECT)
   }
 }
 
