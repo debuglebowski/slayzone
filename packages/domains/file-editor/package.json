@@ -53,13 +53,13 @@
     "@slayzone/transport": "workspace:*",
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/ui": "workspace:*",
-    "@tanstack/react-query": "^5.105.3",
+    "@tanstack/react-query": "^5.107.1",
     "@trpc/server": "^11.24.0",
     "codemirror": "^6.0.2",
     "codemirror-lang-hcl": "^0.2.0",
     "ignore": "^7.0.14",
     "lezer-toml": "^1.0.0",
-    "lucide-react": "^1.68.0",
+    "lucide-react": "^1.73.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
