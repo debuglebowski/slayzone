@@ -296,19 +296,45 @@ const oneOrNull =
     return r && (await scope.allows(r)) ? data : null
   }
 
-/** `task.loadBoardData` / `task.loadBoardRows`: the board (or a few of its rows),
- *  cut to the caller's projects. */
-const board: OutputFilter = async (data, scope) => {
-  if (!isRecord(data)) return data
+/** `taskColumns` (`encoding: 'columns'`): each row its values in `keys` order — cut
+ *  like `tasks`, by the `id` column. No `id` column: no row can be decided, none kept. */
+const taskColumns: OutputFilter = async (data, scope) => {
+  if (!isRecord(data) || !Array.isArray(data.keys) || !Array.isArray(data.values)) return null
+  const at = data.keys.indexOf('id')
+  if (at < 0) return { ...data, values: [] }
   return {
     ...data,
-    tasks: await rows('id', 'task')(data.tasks, scope),
-    projects: await rows('id', 'project')(data.projects, scope),
-    tags: await rows('project_id', 'project')(data.tags, scope),
-    taskTags: await keyed('task')(data.taskTags, scope),
-    blockedTaskIds: await ids('task')(data.blockedTaskIds, scope),
-    ...('nextTaskIds' in data ? { nextTaskIds: await successors(data.nextTaskIds, scope) } : {})
+    values: await scope.filter(data.values as unknown[], (v) =>
+      Array.isArray(v) ? res('task', v[at]) : null
+    )
   }
+}
+
+/** Each field a board (or its rows) answers with, and how it is cut to the caller. */
+const BOARD_FIELDS: Record<string, OutputFilter> = {
+  tasks: rows('id', 'task'),
+  taskColumns,
+  projects: rows('id', 'project'),
+  tags: rows('project_id', 'project'),
+  taskTags: keyed('task'),
+  blockedTaskIds: ids('task'),
+  nextTaskIds: (d, scope) => successors(d, scope),
+  // A flag on the whole board, no row in it.
+  archivedExcluded: async (d) => d
+}
+
+/** `task.loadBoardData` / `task.loadBoardRows`: the board (or a few of its rows),
+ *  cut to the caller's projects. Fails closed: a field not in {@link BOARD_FIELDS}
+ *  is dropped, so a new one (as `taskColumns` once was) cannot pass every row
+ *  through uncut. */
+const board: OutputFilter = async (data, scope) => {
+  if (!isRecord(data)) return data
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(data)) {
+    const cut = BOARD_FIELDS[k]
+    if (cut) out[k] = await cut(v, scope)
+  }
+  return out
 }
 
 /** `loadBoardRows`' `nextTaskIds`: a row's successor is the next row of the WHOLE

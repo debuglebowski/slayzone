@@ -387,6 +387,8 @@ describe('T-17 owner checks: two users on a real hub with login', () => {
     'projectGroups.createFolderWithProjects': { projectIds: [B.project] },
     'projectGroups.delete': { id: B.projectGroup },
     'task.getBlockers': { taskId: B.task },
+    // The form every client sends: rows as columns (`taskColumns`), `tasks` empty.
+    'task.loadBoardData': { rows: 'card', encoding: 'columns', archived: 'exclude' },
     // Names BOTH users' tasks: each caller must get back only its own row.
     'task.loadBoardRows': { ids: [A.task, B.task] },
     // Matches BOTH users' task titles (`<mark>_TASK_TITLE`): each caller gets its own.

@@ -167,6 +167,15 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
     const board = (await q(ca, 'task.loadBoardData')) as { tasks: { id: string }[] }
     expect(board.tasks.map((t) => t.id)).toContain(A.task)
     expect(JSON.stringify(board)).not.toContain('B_PRIVATE')
+    // Nor in the columns form every client asks for.
+    const cols = (await q(ca, 'task.loadBoardData', {
+      rows: 'card',
+      encoding: 'columns',
+      archived: 'exclude'
+    })) as { taskColumns?: { keys: string[]; values: unknown[][] } }
+    const at = cols.taskColumns?.keys.indexOf('id') ?? -1
+    expect(cols.taskColumns?.values.map((v) => v[at])).toContain(A.task)
+    expect(JSON.stringify(cols)).not.toContain('B_PRIVATE')
   })
 
   test('only people in the project can be invited — to a task or to a file', async () => {
