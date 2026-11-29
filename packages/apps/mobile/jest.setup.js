@@ -41,3 +41,18 @@ jest.mock('expo-notifications', () => ({
   clearLastNotificationResponse: () => undefined,
   setNotificationHandler: () => undefined
 }))
+
+// expo-updates needs its native half as soon as it is imported (Settings, the root
+// layout). Suites run as a development build: no over-the-air updates.
+// biome-ignore lint/correctness/noUndeclaredVariables: jest's global, in its setup file
+jest.mock('expo-updates', () => ({
+  isEnabled: false,
+  checkForUpdateAsync: async () => ({ isAvailable: false }),
+  fetchUpdateAsync: async () => ({ isNew: false }),
+  reloadAsync: async () => undefined,
+  useUpdates: () => ({
+    currentlyRunning: { isEmbeddedLaunch: true, isEmergencyLaunch: false },
+    isUpdatePending: false,
+    isRestarting: false
+  })
+}))

@@ -5,6 +5,7 @@ import type { HubSession } from './hub-session'
 import { HubDetails } from './hubs/HubDetails'
 import { type ChromeColors, useTheme, useThemeVariant } from './theme'
 import { Caption } from './ui-kit/Chrome'
+import { AboutUpdate } from './updates/AboutUpdate'
 import { confirmExitDemo, confirmSignOut } from './ui-kit/confirm'
 
 /** Settings stay a readable width on an iPad. */
@@ -22,7 +23,8 @@ const MAX_CONTENT_WIDTH = 720
  *   which closes the demo for its hub).
  * - Appearance: the theme is the first hub's (desktop's Appearance settings there); the
  *   demo's is the default.
- * - About: the app's version.
+ * - About: the app's version, the over-the-air update it runs, and Restart to update
+ *   once a newer one has downloaded (`updates/`).
  *
  * A project's folders and computer are its settings (the project switcher's ⋯).
  */
@@ -135,6 +137,7 @@ export function SettingsScreen({
         </View>
         <View style={styles.card}>
           <Text style={styles.rowTitle}>SlayZone {Constants.expoConfig?.version ?? ''}</Text>
+          <AboutUpdate />
           <Text style={styles.rowMeta}>
             To change a project's folders or computer, tap the project name on the Board, then ⋯
             beside the project.

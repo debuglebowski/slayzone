@@ -30,6 +30,7 @@ import { Loading, Screen } from '../Screen'
 import { HubThemeProvider } from '../hub-theme'
 import { KeptThemeProvider, useTheme } from '../theme'
 import { hubThemeCache } from '../theme-cache'
+import { useUpdateOnForeground } from '../updates/useUpdateOnForeground'
 
 // React Query refetches stale queries when the "window" regains focus; in React Native
 // that is the app coming back to the foreground. A refetch also reopens a hub's socket
@@ -52,6 +53,7 @@ export default function RootLayout() {
 }
 
 function Root() {
+  useUpdateOnForeground()
   const { sessions } = useHubSessions()
   const [lastTheme] = useState(() => hubThemeCache.loadLast())
 
