@@ -377,4 +377,108 @@ test.describe('web shell sharing — two people, one login hub', () => {
       await readerContext.close()
     }
   })
+
+  test('cards show who is assigned; "Assigned to me" shows each person their own tasks', async () => {
+    test.setTimeout(120_000)
+    await devSql(
+      hub,
+      'run',
+      "INSERT OR REPLACE INTO settings (key, value) VALUES ('onboarding_completed', 'true')"
+    )
+    const project = await postAsOwner<{ id: string }>(hub, '/api/projects', {
+      name: 'Assign Board'
+    })
+    const create = (title: string) =>
+      postAsOwner<{ id: string }>(hub, '/api/tasks', { projectId: project.id, title })
+    const ownerTask = await create('Owner Errand')
+    const editorTask = await create('Editor Errand')
+    await create('Loose Errand')
+    const editor = await postAsOwner<{ id: string; password: string }>(hub, '/api/hub/users', {
+      email: 'editor@example.com'
+    })
+    const { owner } = await devSql<{ owner: string }>(
+      hub,
+      'get',
+      'SELECT owner_user_id AS owner FROM projects WHERE id = ?',
+      [project.id]
+    )
+    await devSql(
+      hub,
+      'run',
+      "INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, 'edit')",
+      [project.id, editor.id]
+    )
+    await devSql(hub, 'run', 'UPDATE tasks SET assignee_user_id = ? WHERE id = ?', [
+      owner,
+      ownerTask.id
+    ])
+    await devSql(hub, 'run', 'UPDATE tasks SET assignee_user_id = ? WHERE id = ?', [
+      editor.id,
+      editorTask.id
+    ])
+
+    const openBoard = async (page: Page): Promise<void> => {
+      await page
+        .locator('[data-slot="sidebar"]')
+        .first()
+        .getByRole('button', { name: 'AS', exact: true })
+        .last()
+        .click({ timeout: 30_000 })
+      await expect(page.getByText('Loose Errand').first()).toBeVisible({ timeout: 30_000 })
+    }
+    const card = (page: Page, title: string) =>
+      page.locator('[data-task-id]').filter({ hasText: title }).first()
+
+    const ownerContext = await browser.newContext()
+    const editorContext = await browser.newContext()
+    try {
+      const ownerPage = await ownerContext.newPage()
+      await signIn(ownerPage, hub, hub.owner.email, hub.owner.password)
+      await openBoard(ownerPage)
+      // Assigned cards carry the person's badge; the loose one has none.
+      await expect(card(ownerPage, 'Owner Errand').getByTestId('task-assignee-badge')).toBeVisible()
+      await expect(
+        card(ownerPage, 'Editor Errand').getByTestId('task-assignee-badge')
+      ).toHaveAttribute('aria-label', 'Assigned to editor')
+      await expect(card(ownerPage, 'Loose Errand').getByTestId('task-assignee-badge')).toHaveCount(
+        0
+      )
+
+      // "Assigned to me": only the owner's own task stays; off again, all are back.
+      const mine = ownerPage.getByTestId('filter-assigned-to-me')
+      await mine.click()
+      await expect(mine).toHaveAttribute('aria-pressed', 'true')
+      await expect(ownerPage.getByText('Owner Errand').first()).toBeVisible()
+      await expect(ownerPage.getByText('Editor Errand')).toHaveCount(0)
+      await expect(ownerPage.getByText('Loose Errand')).toHaveCount(0)
+      await mine.click()
+      await expect(ownerPage.getByText('Editor Errand').first()).toBeVisible()
+      await expect(ownerPage.getByText('Loose Errand').first()).toBeVisible()
+
+      // The Filter popover lists the project's people; picking one filters to them.
+      await ownerPage.getByRole('button', { name: /^Filter/ }).click()
+      const assignee = ownerPage.getByTestId('filter-assignee')
+      await assignee.getByRole('button', { name: 'Unassigned' }).click()
+      await expect(ownerPage.getByText('Loose Errand').first()).toBeVisible()
+      await expect(ownerPage.getByText('Owner Errand')).toHaveCount(0)
+      await assignee.getByRole('button', { name: 'editor', exact: true }).click()
+      await expect(ownerPage.getByText('Editor Errand').first()).toBeVisible()
+      await expect(ownerPage.getByText('Loose Errand')).toHaveCount(0)
+      await assignee.getByRole('button', { name: 'editor', exact: true }).click()
+      await ownerPage.keyboard.press('Escape')
+      await expect(ownerPage.getByText('Owner Errand').first()).toBeVisible()
+
+      // The editor's "Assigned to me" is theirs, not the owner's.
+      const editorPage = await editorContext.newPage()
+      await signIn(editorPage, hub, 'editor@example.com', editor.password)
+      await openBoard(editorPage)
+      await editorPage.getByTestId('filter-assigned-to-me').click()
+      await expect(editorPage.getByText('Editor Errand').first()).toBeVisible()
+      await expect(editorPage.getByText('Owner Errand')).toHaveCount(0)
+      await expect(editorPage.getByText('Loose Errand')).toHaveCount(0)
+    } finally {
+      await ownerContext.close()
+      await editorContext.close()
+    }
+  })
 })

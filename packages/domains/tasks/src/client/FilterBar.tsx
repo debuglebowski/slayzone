@@ -8,8 +8,23 @@ interface FilterBarProps {
   onChange: (f: FilterState) => void
   tags: Tag[]
   columns?: ColumnConfig[] | null
+  projectId?: string | null
 }
 
-export function FilterBar({ filter, onChange, tags, columns }: FilterBarProps): React.JSX.Element {
-  return <FilterBarB filter={filter} onChange={onChange} tags={tags} columns={columns} />
+export function FilterBar({
+  filter,
+  onChange,
+  tags,
+  columns,
+  projectId
+}: FilterBarProps): React.JSX.Element {
+  return (
+    <FilterBarB
+      filter={filter}
+      onChange={onChange}
+      tags={tags}
+      columns={columns}
+      projectId={projectId}
+    />
+  )
 }

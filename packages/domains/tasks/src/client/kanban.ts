@@ -10,6 +10,7 @@ import {
   type DueDateRange,
   type SortKey,
   type GroupKey,
+  type AssigneeFilter,
   getViewConfig
 } from './FilterState'
 
@@ -290,20 +291,41 @@ function matchesDueDateRange(dueDate: string | null, range: DueDateRange): boole
   }
 }
 
+function matchesAssignee(
+  assigneeUserId: string | null | undefined,
+  filter: AssigneeFilter,
+  viewerUserId: string
+): boolean {
+  const assigned = assigneeUserId ?? null
+  if (filter === 'all') return true
+  if (filter === 'me') return assigned === viewerUserId
+  if (filter === 'unassigned') return assigned === null
+  return assigned === filter.userId
+}
+
 /**
  * Apply filters to task array
  * @param tasks - Array of tasks to filter
  * @param filter - Filter state with criteria
  * @param taskTags - Map of taskId to array of tagIds
+ * @param viewer - Who is looking, on a hub with login (sharing on). Without it the
+ *   assignee filter is ignored: a hub without login has no people to assign.
  */
 export function applyFilters(
   tasks: Task[],
   filter: FilterState,
   taskTags: Map<string, string[]>,
-  columns?: ColumnConfig[] | null
+  columns?: ColumnConfig[] | null,
+  viewer?: { userId: string } | null
 ): Task[] {
   const vc = getViewConfig(filter)
+  // Older persisted or hand-built states may lack it.
+  const assignee = filter.assignee ?? 'all'
   return tasks.filter((task) => {
+    if (viewer && !matchesAssignee(task.assignee_user_id, assignee, viewer.userId)) {
+      return false
+    }
+
     // Priority filter
     if (filter.priority !== null && task.priority !== filter.priority) {
       return false

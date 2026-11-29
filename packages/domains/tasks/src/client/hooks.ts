@@ -6,6 +6,7 @@ export { useReopenClosedTab } from './useReopenClosedTab'
 export { useCompleteAndCloseTask } from './useCompleteAndCloseTask'
 export { useFilterState, useFilterStateMap, useFilterStore } from './useFilterState'
 export { useLoadArchivedWhenShown } from './useLoadArchivedWhenShown'
+export { useAssigneeViewer } from './useAssigneeViewer'
 export {
   applyFilters,
   groupTasksBy,

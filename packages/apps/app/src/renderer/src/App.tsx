@@ -43,6 +43,7 @@ import {
   useLoadArchivedWhenShown,
   applyFilters,
   getViewConfig,
+  useAssigneeViewer,
   useSnoozeWakeUp,
   BulkTaskContextMenu,
   TaskMovesPanel
@@ -291,6 +292,7 @@ function App(): React.JSX.Element {
 
   // Filter state (persisted per project)
   const [filter, setFilter] = useFilterState(selectedProjectId)
+  const assigneeViewer = useAssigneeViewer()
   // A board without archived tasks loads them when the board shows them.
   useLoadArchivedWhenShown(loadArchived, selectedProjectId, getViewConfig(filter).showArchived)
 
@@ -817,7 +819,13 @@ function App(): React.JSX.Element {
   const projectTags = selectedProjectId
     ? tags.filter((t) => t.project_id === selectedProjectId)
     : tags
-  const displayTasks = applyFilters(projectTasks, filter, taskTags, selectedProject?.columns_config)
+  const displayTasks = applyFilters(
+    projectTasks,
+    filter,
+    taskTags,
+    selectedProject?.columns_config,
+    assigneeViewer
+  )
   const projectsMap = new Map(projects.map((p) => [p.id, p]))
   const createTaskDialogDraft = useMemo(
     () => ({ projectId: selectedProjectId || projects[0]?.id, ...createTaskDraft }),

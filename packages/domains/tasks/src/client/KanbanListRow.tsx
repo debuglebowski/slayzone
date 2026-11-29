@@ -21,6 +21,7 @@ import { AlertCircle, AlarmClockOff, Check, GitMerge, Link2 } from 'lucide-react
 import { useSessionBackgroundJobs, useSessionState } from '@slayzone/terminal'
 import { formatSnoozeTimeLeft } from './KanbanListView.utils'
 import { useIsTaskViewOnly } from '@slayzone/projects/client'
+import { AssigneeBadge } from './AssigneeBadge'
 
 function PriorityBar({ priority }: { priority: number }): React.JSX.Element {
   return (
@@ -224,6 +225,9 @@ function ListRowContent({
             {subTaskCount.done}/{subTaskCount.total}
           </span>
         )}
+
+        {/* Assignee (a hub user) */}
+        {task.assignee_user_id && <AssigneeBadge userId={task.assignee_user_id} />}
       </div>
     </div>
   )
