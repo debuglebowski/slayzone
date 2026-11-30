@@ -5,7 +5,6 @@ import type { PanelKindProps } from './types'
 import { AgentKind } from './AgentKind'
 import { AgentProviderMenu } from './AgentProviderMenu'
 import { ArtifactKind } from './ArtifactKind'
-import { DescriptionKind, DetailsKind, SubtasksKind } from './TaskSectionKinds'
 import { BrowserKind } from './BrowserKind'
 import { WebKind } from './WebKind'
 import { EditorKind } from './EditorKind'
@@ -35,9 +34,6 @@ export const PANEL_KIND_COMPONENTS = {
   artifact: ArtifactKind,
   git: GitKind,
   settings: SettingsKind,
-  description: DescriptionKind,
-  subtasks: SubtasksKind,
-  details: DetailsKind,
   processes: ProcessesKind
 } satisfies Record<PanelKind, ComponentType<PanelKindProps>>
 

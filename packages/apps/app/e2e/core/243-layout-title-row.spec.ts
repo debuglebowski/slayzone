@@ -107,6 +107,7 @@ test.describe('Layout title row', () => {
     const menu = await openNewPanelMenu(page)
     await expect(menu.getByRole('group', { name: 'Run' })).toBeVisible()
     await expect(menu.getByRole('group', { name: 'Code' })).toBeVisible()
+    // Git itself: All tabs (a Git panel may also be just one of its tabs, Git ▸).
     await menu.getByRole('menuitem', { name: /^Git/ }).click()
     await expect
       .poll(async () => {

@@ -14,6 +14,7 @@
  */
 import type { PanelConfig } from '../types'
 import { builtinLayoutDefinitions, layoutFromDefinition, type LayoutCapabilities } from './builtins'
+import { settingsCardsOf } from './kinds'
 import { type LayoutLeftovers, appendTabsToLastGroup } from './leftovers'
 import { finishDraft } from './ops'
 import { normalizeLayoutTree } from './settings'
@@ -138,6 +139,9 @@ export function isLayoutDirty(layout: LayoutTree, def: LayoutTree | null | undef
 
 /** What an instance is for matching: its kind, for a web panel which page, for an Artifact panel which file. */
 function matchKey(inst: PanelInstance): string {
+  // A Settings panel is its pick of cards: the whole of Settings never turns into
+  // a panel of one card (or back).
+  if (inst.kind === 'settings') return `settings|${settingsCardsOf(inst)?.join('+') ?? ''}`
   if (inst.kind === 'artifact') {
     const id = typeof inst.settings.artifactId === 'string' ? inst.settings.artifactId : ''
     return `artifact|${id}`

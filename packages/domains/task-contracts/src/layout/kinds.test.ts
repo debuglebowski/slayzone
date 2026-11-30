@@ -9,6 +9,7 @@ import {
   artifactIdOf,
   existingInstanceFor,
   gitTabsOf,
+  settingsCardsOf,
   isWebPageInstance,
   normalizeWebPageUrl,
   webPageLabel,
@@ -90,9 +91,67 @@ describe('settings parse', () => {
     expect(gitTabsOf(undefined)).toBeNull()
   })
 
-  test('description / subtasks / details take no settings but keep unknown keys', () => {
-    for (const kind of ['description', 'subtasks', 'details'] as const)
-      expect(parseInstanceSettings(kind, { later: 1 })).toEqual({ later: 1 })
+  test('settings: the cards a panel shows, known ids once each, never an empty list', () => {
+    expect(
+      parseInstanceSettings('settings', { settingsCards: ['description', 'artifacts'] })
+    ).toEqual({ settingsCards: ['description', 'artifacts'] })
+    expect(
+      parseInstanceSettings('settings', { settingsCards: ['details', 'nope', 'details'] })
+    ).toEqual({ settingsCards: ['details'] })
+    expect(parseInstanceSettings('settings', { settingsCards: [], later: 1 })).toEqual({ later: 1 })
+  })
+
+  test("settingsCardsOf: a Settings panel's own cards, or null (all of Settings)", () => {
+    const settings = (s: Record<string, unknown>): PanelInstance => ({
+      id: 's',
+      kind: 'settings',
+      settings: s
+    })
+    expect(settingsCardsOf(settings({ settingsCards: ['subtasks'] }))).toEqual(['subtasks'])
+    expect(settingsCardsOf(settings({}))).toBeNull()
+    expect(
+      settingsCardsOf({ id: 'g', kind: 'git', settings: { settingsCards: ['subtasks'] } })
+    ).toBeNull()
+  })
+
+  test('the Description / Subtasks / Details panels of an older app: Settings panels of that card', () => {
+    const stored = {
+      v: 1,
+      rev: 3,
+      layoutId: 'split-settings',
+      instances: {
+        terminal: { id: 'terminal', kind: 'agent', settings: {} },
+        'description:00000001': { id: 'description:00000001', kind: 'description', settings: {} },
+        'details:00000001': { id: 'details:00000001', kind: 'details', settings: { keep: 1 } }
+      },
+      columns: [
+        {
+          id: 'terminal',
+          size: { unit: 'fr', value: 1 },
+          slots: [{ id: 'terminal', weight: 1, tabs: [{ instanceId: 'terminal' }] }]
+        },
+        {
+          id: 'description:00000001',
+          size: { unit: 'fr', value: 1 },
+          slots: [
+            { id: 'd', weight: 1, tabs: [{ instanceId: 'description:00000001' }] },
+            { id: 'x', weight: 1, tabs: [{ instanceId: 'details:00000001' }] }
+          ]
+        }
+      ]
+    }
+    const parsed = parseTaskLayout(JSON.stringify(stored))
+    // Same ids (their place and sizes stay); the kind and the card are what changed.
+    expect(parsed?.instances['description:00000001']).toEqual({
+      id: 'description:00000001',
+      kind: 'settings',
+      settings: { settingsCards: ['description'] }
+    })
+    expect(parsed?.instances['details:00000001']).toEqual({
+      id: 'details:00000001',
+      kind: 'settings',
+      settings: { keep: 1, settingsCards: ['details'] }
+    })
   })
 
   test('a stored layout with the new kinds survives the parser', () => {
@@ -177,17 +236,19 @@ describe('web pages', () => {
 })
 
 describe('adding finds an existing instance', () => {
-  test('one-per-task kinds: the instance the task has', () => {
+  test('settings: one panel per pick of cards', () => {
     const { layout, instanceId } = addInstance(
       base(),
-      'description',
+      'settings',
       { type: 'column' },
-      {
-        newId: ids()
-      }
+      { settings: { settingsCards: ['description'] }, newId: ids() }
     )
-    expect(existingInstanceFor(layout, 'description')).toBe(instanceId)
-    expect(existingInstanceFor(layout, 'subtasks')).toBeNull()
+    expect(existingInstanceFor(layout, 'settings', { settingsCards: ['description'] })).toBe(
+      instanceId
+    )
+    expect(existingInstanceFor(layout, 'settings', { settingsCards: ['subtasks'] })).toBeNull()
+    // The whole of Settings is another pick.
+    expect(existingInstanceFor(layout, 'settings')).toBeNull()
     expect(existingInstanceFor(base(), 'settings')).toBeNull()
   })
 

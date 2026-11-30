@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest'
 import type { PanelConfig } from '../types.js'
 import { DEFAULT_PANEL_CONFIG } from '../types.js'
 import {
+  builtinLayoutDefinitions,
   classicFromPanelConfig,
   layoutFromDefinition,
   type LayoutCapabilities
@@ -195,6 +196,25 @@ describe('switchLayout', () => {
     expect(res.added).toEqual(['agent:00000002'])
   })
 
+  test("Settings matches Settings of the same cards: Classic's whole panel is no card panel", () => {
+    // Classic shows the whole of Settings (`settings`); Split settings is three panels
+    // of one card each. None of them takes over the whole panel's id.
+    const task = layoutFromDefinition(classicFromPanelConfig(config))
+    const split = builtinLayoutDefinitions(config).find((d) => d.id === 'split-settings')!
+    const { layout, dropped } = switchLayout(task, split, noLive)
+    expect(layout.instances.settings).toBeUndefined()
+    expect(dropped.map((i) => i.id)).toContain('settings')
+    expect(layout.instances['description:00000001']).toEqual({
+      id: 'description:00000001',
+      kind: 'settings',
+      settings: { settingsCards: ['description'] }
+    })
+    // Back to Classic: the card panels go, the whole of Settings comes back.
+    const back = switchLayout(layout, classicFromPanelConfig(config), noLive).layout
+    expect(back.instances.settings?.settings).toEqual({})
+    expect(back.instances['description:00000001']).toBeUndefined()
+  })
+
   test('a Classic column keeps its legacy id when its instance maps', () => {
     const task = layoutFromDefinition(def('f', [[[['terminal', 'agent']]]]))
     const res = switchLayout(task, classicFromPanelConfig(config), noLive)
@@ -255,7 +275,13 @@ describe('task_layouts setting', () => {
   test('built-ins in order, unavailable ones left out', () => {
     const defs = resolve()
     expect(defs[0].id).toBe('classic')
-    expect(defs.some((d) => d.id === 'split-settings')).toBe(false)
+    // An app without Settings panels cannot show Split settings.
+    const noSettings = resolveLayoutDefinitions(base, config, {
+      ...caps,
+      kinds: caps.kinds.filter((k) => k !== 'settings')
+    })
+    expect(noSettings.some((d) => d.id === 'split-settings')).toBe(false)
+    expect(defs.some((d) => d.id === 'split-settings')).toBe(true)
     expect(defs.some((d) => d.id === 'two-agents')).toBe(true)
   })
 

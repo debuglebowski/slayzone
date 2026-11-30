@@ -14,6 +14,7 @@ import {
   type LayoutDefinition,
   type LayoutTree,
   type PanelInstance,
+  type PanelInstanceSettings,
   type PanelKind,
   type TaskLayout
 } from './types'
@@ -39,8 +40,8 @@ export interface BuiltinLayoutSpec {
   build: (config: PanelConfig) => LayoutTree
 }
 
-/** `[instanceId, kind]` per tab, tabs per slot, slots per column; all visible. */
-type TreeSpec = [string, PanelKind][][][]
+/** `[instanceId, kind, settings?]` per tab, tabs per slot, slots per column; all visible. */
+type TreeSpec = [string, PanelKind, PanelInstanceSettings?][][][]
 
 function treeOf(spec: TreeSpec, config: PanelConfig): LayoutTree {
   const instances: Record<string, PanelInstance> = {}
@@ -50,7 +51,8 @@ function treeOf(spec: TreeSpec, config: PanelConfig): LayoutTree {
       id: firstId,
       size: instanceDefaultLayout(firstKind, {}, config),
       slots: slots.map((tabs) => {
-        for (const [id, kind] of tabs) instances[id] = { id, kind, settings: {} }
+        for (const [id, kind, settings] of tabs)
+          instances[id] = { id, kind, settings: settings ?? {} }
         return {
           id: tabs[0][0],
           weight: 1,
@@ -99,13 +101,18 @@ export const BUILTIN_LAYOUTS: readonly BuiltinLayoutSpec[] = [
   {
     id: 'split-settings',
     name: 'Split settings',
-    requires: { kinds: ['agent', 'description', 'subtasks', 'details'], multiInstance: false },
+    // Three Settings panels, one card each (their ids from when the cards were kinds
+    // of their own, so a task already on this layout keeps its panels).
+    requires: { kinds: ['agent', 'settings'], multiInstance: true },
     build: (config) =>
       treeOf(
         [
           [[AGENT]],
-          [[['description:00000001', 'description']], [['subtasks:00000001', 'subtasks']]],
-          [[['details:00000001', 'details']]]
+          [
+            [['description:00000001', 'settings', { settingsCards: ['description'] }]],
+            [['subtasks:00000001', 'settings', { settingsCards: ['subtasks'] }]]
+          ],
+          [[['details:00000001', 'settings', { settingsCards: ['details'] }]]]
         ],
         config
       )

@@ -19,10 +19,7 @@ describe('new panel choices', () => {
       'processes',
       'web-page',
       'web:docs',
-      'artifact',
-      'description',
-      'subtasks',
-      'details'
+      'settings'
     ])
     expect(all.find((c) => c.key === 'web:docs')).toMatchObject({
       kind: 'web',
@@ -34,21 +31,42 @@ describe('new panel choices', () => {
       settings: { url: '' }
     })
     // Git ▸ every tab, or a panel of one tab (each git panel picks its own).
-    expect(all.find((c) => c.key === 'git')?.children).toMatchObject([
-      { key: 'git:all', kind: 'git', label: 'All tabs' },
-      { key: 'git:general', kind: 'git', label: 'General', settings: { gitTabs: ['general'] } },
-      { key: 'git:changes', kind: 'git', label: 'Diff', settings: { gitTabs: ['changes'] } },
-      { key: 'git:pr', kind: 'git', label: 'Pull request', settings: { gitTabs: ['pr'] } },
-      { key: 'git:stash', kind: 'git', label: 'Stash', settings: { gitTabs: ['stash'] } }
-    ])
-    expect(all.find((c) => c.key === 'git')?.children?.[0].settings).toBeUndefined()
-    expect(all.find((c) => c.key === 'artifact')?.children).toMatchObject([
-      { kind: 'artifact', label: 'report.html', settings: { artifactId: 'a1' } }
-    ])
-    // No files: no Artifact submenu. Settings disabled: no cards either.
+    expect(all.find((c) => c.key === 'git')?.submenu).toMatchObject({
+      all: { key: 'git:all', kind: 'git', label: 'All tabs' },
+      picks: [
+        { key: 'git:general', kind: 'git', label: 'General', settings: { gitTabs: ['general'] } },
+        { key: 'git:changes', kind: 'git', label: 'Diff', settings: { gitTabs: ['changes'] } },
+        { key: 'git:pr', kind: 'git', label: 'Pull request', settings: { gitTabs: ['pr'] } },
+        { key: 'git:stash', kind: 'git', label: 'Stash', settings: { gitTabs: ['stash'] } }
+      ]
+    })
+    expect(all.find((c) => c.key === 'git')?.submenu?.all.settings).toBeUndefined()
+    // Artifacts ▸ every file (the Artifacts panel), or a panel of one file.
+    expect(all.find((c) => c.key === 'artifacts')?.submenu).toMatchObject({
+      all: { key: 'artifacts:all', kind: 'artifacts', label: 'All files' },
+      picks: [
+        {
+          key: 'artifact:a1',
+          kind: 'artifact',
+          label: 'report.html',
+          settings: { artifactId: 'a1' }
+        }
+      ]
+    })
+    // Settings ▸ all of it, or a panel of one card (each Settings panel picks its own).
+    expect(all.find((c) => c.key === 'settings')?.submenu).toMatchObject({
+      all: { key: 'settings:all', kind: 'settings', label: 'All of Settings' },
+      picks: [
+        { key: 'settings:description', settings: { settingsCards: ['description'] } },
+        { key: 'settings:subtasks', settings: { settingsCards: ['subtasks'] } },
+        { key: 'settings:artifacts', settings: { settingsCards: ['artifacts'] } },
+        { key: 'settings:details', settings: { settingsCards: ['details'] } }
+      ]
+    })
+    // No files: Artifacts adds the Artifacts panel itself. Settings disabled: no Settings.
     const bare = newPanelChoices([], (id) => id !== 'settings')
-    expect(bare.map((c) => c.key)).not.toContain('artifact')
-    expect(bare.map((c) => c.key)).not.toContain('description')
+    expect(bare.find((c) => c.key === 'artifacts')?.submenu).toBeUndefined()
+    expect(bare.map((c) => c.key)).not.toContain('settings')
     const noBrowser = newPanelChoices([], (id) => id !== 'browser')
     expect(noBrowser.map((c) => c.key)).not.toContain('browser')
   })
@@ -57,13 +75,12 @@ describe('new panel choices', () => {
     const sections = newPanelSections(
       newPanelChoices(web, () => true, [{ id: 'a1', title: 'report.html' }])
     )
-    // Within a section, its own kind order: the web pages together, then Artifacts
-    // next to Artifact ▸.
+    // Within a section, its own kind order: the web pages together, then Artifacts ▸.
     expect(sections.map((s) => [s.label, s.choices.map((c) => c.key)])).toEqual([
       ['Run', ['agent', 'terminal', 'processes']],
       ['Code', ['editor', 'git']],
-      ['Content', ['browser', 'web-page', 'web:docs', 'artifacts', 'artifact']],
-      ['Task', ['description', 'subtasks', 'details']]
+      ['Content', ['browser', 'web-page', 'web:docs', 'artifacts']],
+      ['Task', ['settings']]
     ])
     const onlyGit = newPanelSections(newPanelChoices([], (id) => id === 'diff'))
     expect(onlyGit.map((s) => s.label)).toEqual(['Code', 'Content'])
@@ -77,7 +94,10 @@ describe('new panel choices', () => {
     ).toMatchObject({ kind: 'git', label: 'Diff', settings: { gitTabs: ['changes'] } })
     expect(newPanelChoiceLike({ id: 'settings', kind: 'settings', settings: {} }, web)).toBeNull()
     expect(
-      newPanelChoiceLike({ id: 'description:1', kind: 'description', settings: {} }, web)
+      newPanelChoiceLike(
+        { id: 'description:1', kind: 'settings', settings: { settingsCards: ['description'] } },
+        web
+      )
     ).toBeNull()
     expect(
       newPanelChoiceLike({ id: 'artifact:1', kind: 'artifact', settings: { artifactId: 'a' } }, web)

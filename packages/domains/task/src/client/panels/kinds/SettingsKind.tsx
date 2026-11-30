@@ -1,5 +1,6 @@
-import { ChevronRight, Expand, MoveVertical, Paperclip, Plus } from 'lucide-react'
-import { getExtensionFromTitle } from '@slayzone/task-contracts'
+import type { ReactNode } from 'react'
+import { ChevronRight, Expand, MoveVertical } from 'lucide-react'
+import { settingsCardsOf } from '@slayzone/task-contracts'
 import {
   cn,
   Collapsible,
@@ -14,16 +15,49 @@ import { TaskSettingsPanel } from '../../TaskSettingsPanel'
 import { getTaskPanels } from '../registry'
 import { PanelFrame } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
-import { DescriptionEditor, DetailsBody, SubtasksList, useSubtaskProgress } from './taskSections'
+import { SettingsCardPanel, SettingsCardsPanel } from './SettingsCardPanels'
+import { SettingsCardsMenu } from './SettingsCardsMenu'
+import {
+  ArtifactsList,
+  DescriptionEditor,
+  DetailsBody,
+  SubtasksList,
+  useSubtaskProgress
+} from './taskSections'
 import type { PanelKindProps } from './types'
 
 /**
  * The task's settings (`settings`): external sync links, the Description /
  * Sub-tasks / Artifacts cards and Details (metadata, working directory, danger zone).
- * The cards' bodies are shared with the Description / Subtasks / Details panels
- * (./taskSections); only here do open cards share the height (useSharedCardHeights).
+ * The cards' bodies are shared with the Settings panels of their own cards
+ * (./SettingsCardPanels, ./taskSections). A Settings panel shows all of this, or
+ * its own pick of cards (`settings.settingsCards`).
  */
-export function SettingsKind({ panelId }: PanelKindProps): React.JSX.Element {
+export function SettingsKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
+  const { panels } = useTaskPageContext()
+  // All of Settings, or this panel's own cards (one fills the panel).
+  const cards = settingsCardsOf(instance)
+  const menu = panels.canAddPanels ? (
+    <SettingsCardsMenu
+      cards={cards}
+      onCardsChange={(next) =>
+        panels.updateInstanceSettings(panelId, { settingsCards: next ?? undefined })
+      }
+    />
+  ) : undefined
+  if (cards?.length === 1)
+    return <SettingsCardPanel panelId={panelId} card={cards[0]} menu={menu} />
+  if (cards) return <SettingsCardsPanel panelId={panelId} cards={cards} menu={menu} />
+  return <FullSettingsPanel panelId={panelId} menu={menu} />
+}
+
+function FullSettingsPanel({
+  panelId,
+  menu
+}: {
+  panelId: string
+  menu?: ReactNode
+}): React.JSX.Element {
   const { task, handleTaskUpdate, settings } = useTaskPageContext()
   const {
     settingsCardsGridRef,
@@ -40,9 +74,7 @@ export function SettingsKind({ panelId }: PanelKindProps): React.JSX.Element {
     detailsOpen,
     setDetailsOpen,
     setDescriptionFullscreen,
-    artifacts,
-    selectArtifactInPanel,
-    createArtifactInPanel
+    artifacts
   } = settings
   const subtaskProgress = useSubtaskProgress()
   const { ExternalSyncCard } = getTaskPanels()
@@ -52,6 +84,7 @@ export function SettingsKind({ panelId }: PanelKindProps): React.JSX.Element {
   const taskSettingsPanel = (
     <TaskSettingsPanel
       taskId={task.id}
+      headerAccessory={menu}
       renderDefaultContent={() => {
         // The grid holds Description / Sub-tasks / Artifacts (and, in
         // full-height, Details). Open cards SHARE the available height via
@@ -200,33 +233,7 @@ export function SettingsKind({ panelId }: PanelKindProps): React.JSX.Element {
                 )}
               </CollapsibleTrigger>
               <CollapsibleContent className="p-2 flex flex-col flex-1 min-h-0">
-                <div
-                  data-card-scroll
-                  className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto overscroll-contain"
-                >
-                  {artifacts.map((artifact) => (
-                    <button
-                      key={artifact.id}
-                      type="button"
-                      className="flex items-center gap-2 py-1 px-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 text-left"
-                      onClick={() => selectArtifactInPanel(artifact.id)}
-                    >
-                      <Paperclip className="size-3 shrink-0" />
-                      <span className="truncate">{artifact.title}</span>
-                      <span className="ml-auto text-[10px] opacity-60">
-                        {getExtensionFromTitle(artifact.title) || 'file'}
-                      </span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={createArtifactInPanel}
-                    className="flex items-center gap-1.5 py-1 px-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 mt-1"
-                  >
-                    <Plus className="size-3" />
-                    Add artifact
-                  </button>
-                </div>
+                <ArtifactsList />
               </CollapsibleContent>
             </Collapsible>
             {/* Details — in full-height mode this becomes a 4th card that

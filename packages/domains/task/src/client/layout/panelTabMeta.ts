@@ -3,10 +3,16 @@ import type { PanelInstance } from '@slayzone/task-contracts'
 import {
   artifactIdOf,
   isWebPageInstance,
+  SETTINGS_CARD_LABELS,
+  settingsCardsOf,
   webPageLabel,
   webPageUrlOf
 } from '@slayzone/task-contracts'
-import { PANEL_KINDS, type PanelKind as RenderableKind } from '../panels/registry'
+import {
+  PANEL_KINDS,
+  SETTINGS_CARD_ICONS,
+  type PanelKind as RenderableKind
+} from '../panels/registry'
 
 /** A kind this app has a component for (a newer app's kind renders nothing here). */
 export function isRenderableKind(kind: string): kind is RenderableKind {
@@ -15,8 +21,8 @@ export function isRenderableKind(kind: string): kind is RenderableKind {
 
 /**
  * The `panel_config` id that enables a kind in the task view (`isBuiltinEnabled`);
- * web panels are enabled one by one, so they have none. Settings' cards on their
- * own follow Settings; an Artifact panel follows Artifacts.
+ * web panels are enabled one by one, so they have none. A Settings panel of some
+ * cards follows Settings; an Artifact panel follows Artifacts.
  */
 const ENABLE_IDS: Partial<Record<RenderableKind, string>> = {
   agent: 'terminal',
@@ -27,23 +33,15 @@ const ENABLE_IDS: Partial<Record<RenderableKind, string>> = {
   artifacts: 'artifacts',
   artifact: 'artifacts',
   processes: 'processes',
-  settings: 'settings',
-  description: 'settings',
-  subtasks: 'settings',
-  details: 'settings'
+  settings: 'settings'
 }
 
 export function panelEnableId(kind: string): string | null {
   return isRenderableKind(kind) ? (ENABLE_IDS[kind] ?? null) : null
 }
 
-/** Kinds that show the task's own fields (Settings and its cards): none on a temporary task. */
-export const TASK_FIELD_KINDS: ReadonlySet<string> = new Set([
-  'settings',
-  'description',
-  'subtasks',
-  'details'
-])
+/** Kinds that show the task's own fields (Settings, any of its cards): none on a temporary task. */
+export const TASK_FIELD_KINDS: ReadonlySet<string> = new Set(['settings'])
 
 /** What a panel tab may name besides the instance: the task's web panels and artifacts. */
 export interface PanelTabNames {
@@ -72,6 +70,13 @@ export function panelTabMeta(
     instance.kind === 'web' ? webPanels.find((wp) => wp.id === webId)?.name : undefined
   const artifactId = artifactIdOf(instance)
   const artifactName = artifactId ? artifacts.find((a) => a.id === artifactId)?.title : undefined
+  // A Settings panel of its own cards: named after them (one card: its icon too).
+  const cards = settingsCardsOf(instance)
+  if (cards)
+    return {
+      label: instance.name ?? cards.map((c) => SETTINGS_CARD_LABELS[c]).join(' + '),
+      icon: cards.length === 1 ? SETTINGS_CARD_ICONS[cards[0]] : (def?.icon ?? Square)
+    }
   return {
     label: instance.name ?? webName ?? artifactName ?? def?.label ?? instance.kind,
     icon: def?.icon ?? Square

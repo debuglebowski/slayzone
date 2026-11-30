@@ -11,9 +11,14 @@
  *   own: one each per task, like Settings.
  */
 import type { GitTabId } from '../types'
+import type { SettingsCardId } from './types'
 import { instancesOfKind } from './instances'
 import { isInstanceVisible, isPrimaryInstance } from './ops'
-import { parseInstanceSettings, type GitPanelSettings } from './settings'
+import {
+  parseInstanceSettings,
+  type GitPanelSettings,
+  type SettingsPanelSettings
+} from './settings'
 import {
   CLASSIC_LAYOUT_ID,
   PRIMARY_INSTANCE_IDS,
@@ -22,14 +27,6 @@ import {
   type PanelInstanceSettings,
   type PanelKind
 } from './types'
-
-/** Kinds a task holds at most one instance of: adding another shows the one it has. */
-export const ONE_PER_TASK_KINDS: readonly PanelKind[] = [
-  'settings',
-  'description',
-  'subtasks',
-  'details'
-]
 
 // ── Web page ─────────────────────────────────────────────────────────────────
 
@@ -101,6 +98,21 @@ export function gitTabsOf(inst: PanelInstance | undefined): GitTabId[] | null {
   return settings.gitTabs ?? null
 }
 
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+/**
+ * The cards a Settings panel shows — its own pick (`settings.settingsCards`) — or
+ * null: all of Settings.
+ */
+export function settingsCardsOf(inst: PanelInstance | undefined): SettingsCardId[] | null {
+  if (inst?.kind !== 'settings') return null
+  const settings = parseInstanceSettings('settings', inst.settings) as SettingsPanelSettings
+  return settings.settingsCards ?? null
+}
+
+const samePick = (a: readonly string[] | null, b: readonly string[] | null): boolean =>
+  a === null || b === null ? a === b : a.length === b.length && a.every((x, i) => x === b[i])
+
 // ── Artifact ─────────────────────────────────────────────────────────────────
 
 /** The artifact an Artifact panel shows, or null. */
@@ -137,8 +149,8 @@ function primaryInstanceFor(
 
 /**
  * The instance to show instead of adding a new one of `kind` with `settings`: the
- * task's instance of a one-per-task kind, or the Artifact panel already showing
- * that artifact. On Classic, the kind's primary panel while it is hidden
+ * Settings panel of the same cards (all of Settings, or the same pick), or the
+ * Artifact panel already showing that artifact. On Classic, the kind's primary panel while it is hidden
  * (Classic is "today's panels": opening one shows it); a visible primary means the
  * user wants another one. Null: add a new instance.
  */
@@ -147,7 +159,13 @@ export function existingInstanceFor(
   kind: PanelKind,
   settings: PanelInstanceSettings = {}
 ): string | null {
-  if (ONE_PER_TASK_KINDS.includes(kind)) return instancesOfKind(tree, kind)[0]?.id ?? null
+  // Settings: one panel per pick of cards (the whole of Settings is one pick too).
+  if (kind === 'settings') {
+    const want = settingsCardsOf({ id: '', kind, settings })
+    return (
+      instancesOfKind(tree, 'settings').find((i) => samePick(settingsCardsOf(i), want))?.id ?? null
+    )
+  }
   if (kind === 'artifact') {
     const want = settings.artifactId
     if (typeof want !== 'string' || want === '') return null

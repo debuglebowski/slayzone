@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test'
 import { test, expect, seed, resetApp, createIsolatedGitRepo } from '../fixtures/electron'
 import {
   layoutOf,
+  openChoiceSubmenu,
   openNewPanelMenu,
   openTaskWithLayout,
   panel,
@@ -14,7 +15,7 @@ import {
 // Each Git panel picks its own tabs (settings.gitTabs): e.g. one panel of just the
 // diff beside one of the pull request. A panel of one tab names it in its header
 // instead of a tab bar of one; its Tabs menu changes the pick; ⋮ → Add panel → Git ▸
-// adds a panel of one tab.
+// adds a panel of one tab, Git itself a panel of all tabs.
 
 const GENERAL = 'git:bbbb2222'
 
@@ -96,8 +97,9 @@ test.describe('Layout: a Git panel of its own tabs', () => {
       GENERAL
     ])
     const menu = await openNewPanelMenu(page)
-    await menu.getByTestId('new-panel-git').click()
-    await page.getByTestId('new-panel-git:pr').click()
+    const pr = page.getByTestId('new-panel-git:pr')
+    await openChoiceSubmenu(page, menu.getByTestId('new-panel-git'), pr)
+    await pr.click()
     let added = ''
     await expect
       .poll(async () => {
@@ -111,5 +113,26 @@ test.describe('Layout: a Git panel of its own tabs', () => {
     await expect(title(page, added)).toHaveText('Pull request')
     // This repo has no GitHub remote: the panel says so instead of showing nothing.
     await expect(panel(page, added)).toContainText('Pull requests need a GitHub remote')
+  })
+
+  test('⋮ → Add panel → Git itself adds a panel of all tabs', async ({ mainWindow: page }) => {
+    const taskId = await openTaskWithLayout(page, projectId, 'Git tabs 3', LAYOUT, [
+      'diff',
+      GENERAL
+    ])
+    const menu = await openNewPanelMenu(page)
+    const git = menu.getByTestId('new-panel-git')
+    // Its submenu sets All tabs apart from the single tabs.
+    const all = page.getByTestId('new-panel-git:all')
+    await openChoiceSubmenu(page, git, all)
+    await expect(all.locator('xpath=following-sibling::*[1]')).toHaveAttribute('role', 'separator')
+    await git.click()
+    const added = async () =>
+      Object.entries(await instances(page, taskId))
+        .filter(([id, i]) => i.kind === 'git' && id !== 'diff' && id !== GENERAL)
+        .map(([, i]) => i.settings.gitTabs ?? 'all')
+    await expect.poll(added).toEqual(['all'])
+    // The menu closes, as after any choice.
+    await expect(page.getByTestId('task-menu-content')).toHaveCount(0)
   })
 })

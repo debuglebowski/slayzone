@@ -1,9 +1,13 @@
 import { Suspense, useRef, useState } from 'react'
-import { Archive, FileCode, GitBranch, Info, Plus, Trash2, X } from 'lucide-react'
+import { Archive, FileCode, GitBranch, Info, Paperclip, Plus, Trash2, X } from 'lucide-react'
 import { DndContext, PointerSensor, useSensors, useSensor, closestCenter } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { isTerminalStatus } from '@slayzone/projects-contracts'
-import { getEffectiveRenderMode, RENDER_MODE_INFO } from '@slayzone/task-contracts'
+import {
+  getEffectiveRenderMode,
+  getExtensionFromTitle,
+  RENDER_MODE_INFO
+} from '@slayzone/task-contracts'
 import { Button, Input, toast, Tooltip, TooltipContent, TooltipTrigger } from '@slayzone/ui'
 import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPicker'
 import { hasOwnFolder } from '../../../shared/main-terminal'
@@ -329,5 +333,40 @@ export function DetailsBody(): React.JSX.Element {
         </div>
       </div>
     </fieldset>
+  )
+}
+
+/** The task's artifacts as a list (open one in the Artifacts panel, add one). */
+export function ArtifactsList(): React.JSX.Element {
+  const { settings } = useTaskPageContext()
+  const { artifacts, selectArtifactInPanel, createArtifactInPanel } = settings
+  return (
+    <div
+      data-card-scroll
+      className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto overscroll-contain"
+    >
+      {artifacts.map((artifact) => (
+        <button
+          key={artifact.id}
+          type="button"
+          className="flex items-center gap-2 py-1 px-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 text-left"
+          onClick={() => selectArtifactInPanel(artifact.id)}
+        >
+          <Paperclip className="size-3 shrink-0" />
+          <span className="truncate">{artifact.title}</span>
+          <span className="ml-auto text-[10px] opacity-60">
+            {getExtensionFromTitle(artifact.title) || 'file'}
+          </span>
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={createArtifactInPanel}
+        className="flex items-center gap-1.5 py-1 px-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 mt-1"
+      >
+        <Plus className="size-3" />
+        Add artifact
+      </button>
+    </div>
   )
 }

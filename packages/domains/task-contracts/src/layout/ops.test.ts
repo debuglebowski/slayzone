@@ -103,7 +103,7 @@ describe('identity', () => {
     expect(newInstanceId(l, 'web', { panelId: 'web:figma' })).toMatch(/^web:[0-9a-f]{8}$/)
     // Kinds without a legacy id never take a bare name (`terminal` belongs to agent).
     expect(newInstanceId(empty, 'terminal')).toMatch(/^terminal:[0-9a-f]{8}$/)
-    expect(newInstanceId(empty, 'description')).toMatch(/^description:[0-9a-f]{8}$/)
+    expect(newInstanceId(empty, 'artifact')).toMatch(/^artifact:[0-9a-f]{8}$/)
   })
 })
 

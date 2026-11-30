@@ -20,12 +20,22 @@ export const PANEL_KINDS = [
   'artifact',
   'git',
   'processes',
-  'settings',
-  'description',
-  'subtasks',
-  'details'
+  'settings'
 ] as const
 export type PanelKind = (typeof PANEL_KINDS)[number]
+
+/**
+ * The cards of the Settings panel. Each Settings panel shows all of them, or its
+ * own pick (`settings.settingsCards`): e.g. a panel of just the description.
+ */
+export const SETTINGS_CARDS = ['description', 'subtasks', 'artifacts', 'details'] as const
+export type SettingsCardId = (typeof SETTINGS_CARDS)[number]
+export const SETTINGS_CARD_LABELS: Record<SettingsCardId, string> = {
+  description: 'Description',
+  subtasks: 'Subtasks',
+  artifacts: 'Artifacts',
+  details: 'Details'
+}
 
 /**
  * Max columns a user op (split, add) may create; at the limit it stacks

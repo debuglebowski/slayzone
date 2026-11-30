@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
 import {
   layoutOf,
+  openChoiceSubmenu,
   openLayoutMenu,
   openNewPanelMenu,
   openTaskWithLayout,
@@ -9,9 +10,10 @@ import {
   storedLayout
 } from '../fixtures/task-layout'
 
-// Settings split into Description / Subtasks / Details panels (docs/plans/panel-model.md
-// step 12), and the built-in layouts the new kinds make available: Split settings,
-// Two agents, Two Git and Debug — each renders the panels it is made of.
+// Settings split into Description / Subtasks / Details panels — Settings panels of one
+// card each (settings.settingsCards) — and the built-in layouts multi-instance panels
+// make available: Split settings, Two agents, Two Git and Debug — each renders the
+// panels it is made of.
 
 const CLASSIC = layoutOf([
   { id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] },
@@ -33,11 +35,15 @@ async function chooseLayout(page: Page, id: string): Promise<void> {
   await expect(layoutMenu(page)).toBeHidden()
 }
 
-async function kinds(page: Page, taskId: string): Promise<string[]> {
+/** How many Settings panels of exactly these cards the task's layout holds. */
+async function settingsPanelsOf(page: Page, taskId: string, cards: string[]): Promise<number> {
   const l = await storedLayout(page, taskId)
-  return Object.values(l?.instances ?? {})
-    .map((i) => i.kind)
-    .sort()
+  return Object.values(l?.instances ?? {}).filter(
+    (i) =>
+      i.kind === 'settings' &&
+      JSON.stringify((i.settings as { settingsCards?: string[] }).settingsCards) ===
+        JSON.stringify(cards)
+  ).length
 }
 
 test.describe('Split settings and the new built-in layouts', () => {
@@ -73,7 +79,12 @@ test.describe('Split settings and the new built-in layouts', () => {
     await expect(description).toBeVisible()
     await expect(subtasks).toBeVisible()
     await expect(details).toBeVisible()
+    // Classic's whole Settings panel is not one of them.
     await expect(panel(page, 'settings')).toBeHidden()
+    await expect(panel(page, 'description:00000001')).toHaveAttribute(
+      'data-testid',
+      'task-description-panel'
+    )
 
     // The description edits the task's description.
     const editor = description.getByTestId('task-description-panel-editor')
@@ -102,11 +113,13 @@ test.describe('Split settings and the new built-in layouts', () => {
     await expect(details.getByTestId('task-details')).toBeVisible()
     await expect(details.getByRole('button', { name: 'Archive' })).toBeVisible()
 
-    // ⋮ → Add panel → Description again shows the one the task has: one per task.
-    await openNewPanelMenu(page)
-    await page.getByTestId('new-panel-description').click()
+    // ⋮ → Add panel → Settings ▸ Description shows the one the task has: one per pick.
+    const menu = await openNewPanelMenu(page)
+    const descriptionChoice = page.getByTestId('new-panel-settings:description')
+    await openChoiceSubmenu(page, menu.getByTestId('new-panel-settings'), descriptionChoice)
+    await descriptionChoice.click()
     await expect(description).toBeVisible()
-    expect((await kinds(page, taskId)).filter((k) => k === 'description')).toHaveLength(1)
+    expect(await settingsPanelsOf(page, taskId, ['description'])).toBe(1)
   })
 
   test('Two agents, Two Git and Debug render their panels', async ({ mainWindow: page }) => {

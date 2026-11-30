@@ -26,6 +26,9 @@ import {
   renameLayout,
   saveLayoutTree,
   setSlotHidden,
+  SETTINGS_CARD_LABELS,
+  SETTINGS_CARDS,
+  settingsCardsOf,
   webPageSettings
 } from '@slayzone/task-contracts'
 import {
@@ -69,10 +72,7 @@ const PALETTE_KINDS: readonly PanelKind[] = [
   'git',
   'artifacts',
   'processes',
-  'settings',
-  'description',
-  'subtasks',
-  'details'
+  'settings'
 ]
 
 /** A new layout's start: one agent panel. */
@@ -147,6 +147,13 @@ function EditorBody({
 
   const palette: PaletteEntry[] = [
     ...PALETTE_KINDS.map((kind) => ({ key: kind, kind, label: PANEL_KINDS[kind].label })),
+    // Settings of one card (a panel of just the description, …).
+    ...SETTINGS_CARDS.map((card) => ({
+      key: `settings:${card}`,
+      kind: 'settings' as const,
+      label: SETTINGS_CARD_LABELS[card],
+      settings: { settingsCards: [card] }
+    })),
     // A web page asks for its URL when a task first shows it.
     { key: 'web-page', kind: 'web', label: 'Web page', settings: webPageSettings() },
     ...enabledWebPanels.map((wp) => ({
@@ -156,13 +163,20 @@ function EditorBody({
       settings: { panelId: wp.id }
     }))
   ]
+  const pickOf = (settings: PanelInstanceSettings | undefined): string =>
+    JSON.stringify(settingsCardsOf({ id: '', kind: 'settings', settings: settings ?? {} }))
   const present = (entry: PaletteEntry): boolean =>
     Object.values(tree.instances).some(
-      (i) => i.kind === entry.kind && (entry.kind !== 'web' || i.settings.panelId === entry.key)
+      (i) =>
+        i.kind === entry.kind &&
+        (entry.kind === 'web'
+          ? i.settings.panelId === entry.key
+          : entry.kind !== 'settings' || pickOf(i.settings) === pickOf(entry.settings))
     )
-  // Single-instance kinds (settings) and web panels (one per configured page) only once.
+  // Web panels (one per configured page) and Settings (one per pick of cards) only once.
   const usable = (entry: PaletteEntry): boolean =>
-    !present(entry) || (PANEL_KINDS[entry.kind].multiInstance && entry.kind !== 'web')
+    !present(entry) ||
+    (PANEL_KINDS[entry.kind].multiInstance && entry.kind !== 'web' && entry.kind !== 'settings')
 
   const drop = (item: EditorDragItem, hit: EditorHit): void => {
     setTree((current) => {

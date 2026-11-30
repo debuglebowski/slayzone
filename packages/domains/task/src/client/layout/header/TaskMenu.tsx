@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react'
+import { createContext, type ReactNode, useContext, useRef, useState } from 'react'
 import { EllipsisVertical, type LucideIcon } from 'lucide-react'
 import {
   cn,
@@ -18,6 +18,17 @@ export interface WindowAction {
   label: string
   icon: LucideIcon
   onSelect: () => void
+}
+
+/** Outside a task menu: nothing to close. */
+const CloseTaskMenu = createContext<() => void>(() => undefined)
+
+/**
+ * Closes the task menu, for a submenu's own trigger that acts on a click (Add panel ›
+ * Git: all tabs). Radix closes the menu after an item only.
+ */
+export function useCloseTaskMenu(): () => void {
+  return useContext(CloseTaskMenu)
 }
 
 /**
@@ -43,9 +54,10 @@ export function TaskMenu({
   align?: 'start' | 'end'
 }): React.JSX.Element | null {
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
   if (!newPanel && !layout && !windowAction) return null
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
@@ -79,8 +91,10 @@ export function TaskMenu({
           if (e.target instanceof Node && buttonRef.current?.contains(e.target)) e.preventDefault()
         }}
       >
-        {newPanel}
-        {layout}
+        <CloseTaskMenu value={() => setOpen(false)}>
+          {newPanel}
+          {layout}
+        </CloseTaskMenu>
         {windowAction && (
           <>
             {(newPanel || layout) && <DropdownMenuSeparator />}

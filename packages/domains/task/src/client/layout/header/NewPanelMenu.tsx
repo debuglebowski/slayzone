@@ -1,9 +1,12 @@
+import { Fragment } from 'react'
 import { Link, Plus, type LucideIcon } from 'lucide-react'
 import type { GitTabId, PanelInstance } from '@slayzone/task-contracts'
 import {
   GIT_TAB_LABELS,
   gitTabsOf,
   isWebPageInstance,
+  SETTINGS_CARD_LABELS,
+  SETTINGS_CARDS,
   webPageSettings
 } from '@slayzone/task-contracts'
 import {
@@ -17,8 +20,9 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@slayzone/ui'
-import { PANEL_KINDS, type PanelKind } from '../../panels/registry'
+import { PANEL_KINDS, SETTINGS_CARD_ICONS, type PanelKind } from '../../panels/registry'
 import { isRenderableKind, panelEnableId } from '../panelTabMeta'
+import { useCloseTaskMenu } from './TaskMenu'
 
 /**
  * A panel a new instance can be added of: the task menu's "Add panel ›" lists them
@@ -33,16 +37,19 @@ export interface NewPanelChoice {
   icon: LucideIcon
   /** Settings of the new instance (a web panel: which one; an artifact: which file). */
   settings?: Record<string, unknown>
-  /** A submenu instead (Artifact ▸ the task's files); the choice itself adds nothing. */
-  children?: NewPanelChoice[]
+  /**
+   * A submenu too (Git ▸, Artifacts ▸, Settings ▸): `all`, the whole (a click on the
+   * choice itself adds it), set apart from `picks`, a panel of one part each.
+   */
+  submenu?: { all: NewPanelChoice; picks: NewPanelChoice[] }
 }
 
 /** Menu sections, in display order, and the kinds each holds. */
 const SECTIONS: readonly { label: string; kinds: readonly PanelKind[] }[] = [
   { label: 'Run', kinds: ['agent', 'terminal', 'processes'] },
   { label: 'Code', kinds: ['editor', 'git'] },
-  { label: 'Content', kinds: ['browser', 'web', 'artifacts', 'artifact'] },
-  { label: 'Task', kinds: ['description', 'subtasks', 'details'] }
+  { label: 'Content', kinds: ['browser', 'web', 'artifacts'] },
+  { label: 'Task', kinds: ['settings'] }
 ]
 
 /** Kinds the menu offers (besides web panels), in order. */
@@ -55,9 +62,6 @@ const KINDS: readonly PanelKind[] = [
   'artifacts',
   'processes'
 ]
-
-/** Settings' cards on their own (one each per task: adding one the task has shows it). */
-const TASK_KINDS: readonly PanelKind[] = ['description', 'subtasks', 'details']
 
 /** A new Web page (asks for its URL when it first shows). */
 const WEB_PAGE_CHOICE: NewPanelChoice = {
@@ -82,9 +86,9 @@ function gitChoice(): NewPanelChoice {
     kind: 'git',
     label: def.label,
     icon: def.icon,
-    children: [
-      { key: 'git:all', kind: 'git', label: 'All tabs', icon: def.icon },
-      ...GIT_PANEL_TABS.map(
+    submenu: {
+      all: { key: 'git:all', kind: 'git', label: 'All tabs', icon: def.icon },
+      picks: GIT_PANEL_TABS.map(
         (tab): NewPanelChoice => ({
           key: `git:${tab}`,
           kind: 'git',
@@ -93,14 +97,70 @@ function gitChoice(): NewPanelChoice {
           settings: { gitTabs: [tab] }
         })
       )
-    ]
+    }
+  }
+}
+
+/**
+ * Artifacts ▸ every file (the Artifacts panel), or a panel of one file. With no
+ * files yet, just the Artifacts panel.
+ */
+function artifactsChoice(files: readonly { id: string; title: string }[]): NewPanelChoice {
+  const def = PANEL_KINDS.artifacts
+  const choice: NewPanelChoice = {
+    key: 'artifacts',
+    kind: 'artifacts',
+    label: def.label,
+    icon: def.icon
+  }
+  if (files.length === 0) return choice
+  return {
+    ...choice,
+    submenu: {
+      all: { key: 'artifacts:all', kind: 'artifacts', label: 'All files', icon: def.icon },
+      picks: files.map(
+        (a): NewPanelChoice => ({
+          key: `artifact:${a.id}`,
+          kind: 'artifact',
+          label: a.title,
+          icon: PANEL_KINDS.artifact.icon,
+          settings: { artifactId: a.id }
+        })
+      )
+    }
+  }
+}
+
+/**
+ * Settings ▸ all of it, or a panel of one card (each Settings panel picks its own,
+ * `settingsCards`; adding a pick the task has shows that panel).
+ */
+function settingsChoice(): NewPanelChoice {
+  const def = PANEL_KINDS.settings
+  return {
+    key: 'settings',
+    kind: 'settings',
+    label: def.label,
+    icon: def.icon,
+    submenu: {
+      all: { key: 'settings:all', kind: 'settings', label: 'All of Settings', icon: def.icon },
+      picks: SETTINGS_CARDS.map(
+        (card): NewPanelChoice => ({
+          key: `settings:${card}`,
+          kind: 'settings',
+          label: SETTINGS_CARD_LABELS[card],
+          icon: SETTINGS_CARD_ICONS[card],
+          settings: { settingsCards: [card] }
+        })
+      )
+    }
   }
 }
 
 /**
  * Every panel a new instance can be added of, in display order: the kinds, a Web
- * page, each configured web panel (a web page preset), Artifact ▸ one per task
- * file, and Settings' cards on their own.
+ * page, each configured web panel (a web page preset), Artifacts ▸ one per task
+ * file, and Settings ▸ (all of it, or one card).
  */
 export function newPanelChoices(
   webPanels: readonly { id: string; name: string }[],
@@ -115,7 +175,13 @@ export function newPanelChoices(
   for (const kind of KINDS) {
     const def = PANEL_KINDS[kind]
     if (!def.multiInstance || !enabled(kind)) continue
-    out.push(kind === 'git' ? gitChoice() : { key: kind, kind, label: def.label, icon: def.icon })
+    out.push(
+      kind === 'git'
+        ? gitChoice()
+        : kind === 'artifacts'
+          ? artifactsChoice(enabled('artifact') ? artifacts : [])
+          : { key: kind, kind, label: def.label, icon: def.icon }
+    )
   }
   out.push(WEB_PAGE_CHOICE)
   for (const wp of webPanels)
@@ -126,34 +192,14 @@ export function newPanelChoices(
       icon: PANEL_KINDS.web.icon,
       settings: { panelId: wp.id }
     })
-  if (enabled('artifact') && artifacts.length > 0) {
-    const def = PANEL_KINDS.artifact
-    out.push({
-      key: 'artifact',
-      kind: 'artifact',
-      label: def.label,
-      icon: def.icon,
-      children: artifacts.map((a) => ({
-        key: `artifact:${a.id}`,
-        kind: 'artifact',
-        label: a.title,
-        icon: def.icon,
-        settings: { artifactId: a.id }
-      }))
-    })
-  }
-  for (const kind of TASK_KINDS) {
-    if (!enabled(kind)) continue
-    const def = PANEL_KINDS[kind]
-    out.push({ key: kind, kind, label: def.label, icon: def.icon })
-  }
+  if (enabled('settings')) out.push(settingsChoice())
   return out
 }
 
 /**
  * Choices grouped into the menu's sections (empty sections dropped), each in its
  * section's kind order (stable within a kind): related kinds sit together, e.g.
- * Artifacts beside Artifact ▸.
+ * the web pages together.
  */
 export function newPanelSections(
   choices: readonly NewPanelChoice[]
@@ -172,6 +218,8 @@ export function newPanelChoiceLike(
   webPanels: readonly { id: string; name: string }[]
 ): NewPanelChoice | null {
   if (!isRenderableKind(instance.kind) || !PANEL_KINDS[instance.kind].multiInstance) return null
+  // A Settings panel is one per pick: "another like it" would only show it again.
+  if (instance.kind === 'settings') return null
   const def = PANEL_KINDS[instance.kind]
   // An Artifact panel is about one file: another needs a file (⋮ → Add panel → Artifact).
   if (instance.kind === 'artifact') return null
@@ -210,6 +258,7 @@ export function NewPanelSubmenu({
   /** The shortcut shown beside a choice (the kind's or the web panel's). */
   shortcutOf: (choice: NewPanelChoice) => string | null
 }): React.JSX.Element | null {
+  const closeMenu = useCloseTaskMenu()
   const sections = newPanelSections(choices)
   if (sections.length === 0) return null
   return (
@@ -230,31 +279,44 @@ export function NewPanelSubmenu({
                 {section.label}
               </DropdownMenuLabel>
               {section.choices.map((c) => {
-                if (c.children)
+                if (c.submenu) {
+                  const { all, picks } = c.submenu
                   return (
                     <DropdownMenuSub key={c.key}>
-                      <DropdownMenuSubTrigger data-testid={`new-panel-${c.key}`}>
+                      <DropdownMenuSubTrigger
+                        data-testid={`new-panel-${c.key}`}
+                        // A click on the choice itself adds its whole; hover (or →) opens
+                        // the submenu for one part.
+                        onClick={(e) => {
+                          e.preventDefault()
+                          onAdd(all)
+                          closeMenu()
+                        }}
+                      >
                         <c.icon className={cn('size-4', PANEL_KINDS[c.kind].iconClassName)} />
                         <span className="truncate">{c.label}</span>
                       </DropdownMenuSubTrigger>
                       <DropdownMenuPortal>
                         <DropdownMenuSubContent className="w-max min-w-48 max-w-80 max-h-80 overflow-y-auto">
-                          {c.children.map((child) => (
-                            <DropdownMenuItem
-                              key={child.key}
-                              data-testid={`new-panel-${child.key}`}
-                              onSelect={() => onAdd(child)}
-                            >
-                              <child.icon
-                                className={cn('size-4', PANEL_KINDS[child.kind].iconClassName)}
-                              />
-                              <span className="truncate">{child.label}</span>
-                            </DropdownMenuItem>
+                          {[all, ...picks].map((child) => (
+                            <Fragment key={child.key}>
+                              <DropdownMenuItem
+                                data-testid={`new-panel-${child.key}`}
+                                onSelect={() => onAdd(child)}
+                              >
+                                <child.icon
+                                  className={cn('size-4', PANEL_KINDS[child.kind].iconClassName)}
+                                />
+                                <span className="truncate">{child.label}</span>
+                              </DropdownMenuItem>
+                              {child === all && <DropdownMenuSeparator />}
+                            </Fragment>
                           ))}
                         </DropdownMenuSubContent>
                       </DropdownMenuPortal>
                     </DropdownMenuSub>
                   )
+                }
                 const shortcut = shortcutOf(c)
                 return (
                   <DropdownMenuItem

@@ -9,12 +9,15 @@ interface TaskSettingsPanelProps {
   taskId: string
   renderDefaultContent: () => ReactNode
   renderHistoryContent?: () => ReactNode
+  /** At the header's end (the panel's Cards menu). */
+  headerAccessory?: ReactNode
 }
 
 export function TaskSettingsPanel({
   taskId,
   renderDefaultContent,
-  renderHistoryContent
+  renderHistoryContent,
+  headerAccessory
 }: TaskSettingsPanelProps): React.JSX.Element {
   // The view belongs to the task it was chosen on: another task starts on 'default'.
   // Derived, not reset from an effect — task tabs hide this panel in <Activity>, and a
@@ -64,6 +67,7 @@ export function TaskSettingsPanel({
         >
           {view === 'history' ? 'Back to settings' : 'View activity'}
         </button>
+        {headerAccessory}
       </div>
 
       {view === 'history' ? (

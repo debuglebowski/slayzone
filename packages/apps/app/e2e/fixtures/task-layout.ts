@@ -217,15 +217,28 @@ export function taskMenuButton(page: Page): Locator {
 /**
  * Move the pointer from submenu trigger `trigger` sideways into its open `submenu`,
  * the way a person does. A pointer that jumps straight from a trigger to an item far
- * down the submenu leaves Radix's hover grace area: the submenu closes.
+ * down the submenu leaves Radix's hover grace area: the submenu closes. So does one
+ * that leaves the trigger before Radix has seen it head for the submenu: it is
+ * nudged that way first.
  */
 export async function enterSubmenu(page: Page, trigger: Locator, submenu: Locator): Promise<void> {
   await expect(submenu).toBeVisible()
   const t = await box(trigger)
   const sub = await box(submenu)
+  const x = t.x + t.width / 2
   const y = Math.min(Math.max(t.y + t.height / 2, sub.y + 8), sub.y + sub.height - 8)
-  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2)
+  await page.mouse.move(x, t.y + t.height / 2)
+  await page.mouse.move(x + (sub.x > t.x ? 4 : -4), t.y + t.height / 2)
   await page.mouse.move(sub.x + sub.width / 2, y, { steps: 6 })
+}
+
+/**
+ * Open an Add panel choice's own submenu (Git ▸, Artifacts ▸, Settings ▸) by hovering
+ * it, the pointer left inside on `item`: a click on the choice itself adds its "All".
+ */
+export async function openChoiceSubmenu(page: Page, choice: Locator, item: Locator): Promise<void> {
+  await choice.hover()
+  await enterSubmenu(page, choice, item)
 }
 
 /** Open ⋮ → `entry` ("new-panel" / "layout") and return its submenu, the pointer inside it. */

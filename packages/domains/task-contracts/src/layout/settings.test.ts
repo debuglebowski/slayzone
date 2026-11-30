@@ -264,6 +264,17 @@ describe('built-in layouts', () => {
       expect(available[id]).toBe(false)
   })
 
+  test('Split settings: three Settings panels, one card each', () => {
+    const split = builtinLayoutDefinitions(DEFAULT_PANEL_CONFIG).find(
+      (d) => d.id === 'split-settings'
+    )!
+    expect(
+      Object.values(split.instances)
+        .filter((i) => i.kind === 'settings')
+        .map((i) => i.settings.settingsCards)
+    ).toEqual([['description'], ['subtasks'], ['details']])
+  })
+
   test('availability follows capabilities', () => {
     const twoAgents = BUILTIN_LAYOUTS.find((b) => b.id === 'two-agents')!
     expect(isBuiltinLayoutAvailable(twoAgents, LAYOUT_CAPABILITIES)).toBe(false)

@@ -172,6 +172,7 @@ test.describe('Layout definitions: switch, save, revert', () => {
     await expect(layoutMenu(page).getByTestId('layout-unsaved')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
+    // Git itself: All tabs.
     await addPanel(page, /^Git/)
     await expect(
       strip(page).locator('[data-panel-id^="git:"], [data-panel-id="diff"]')

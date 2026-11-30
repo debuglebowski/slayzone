@@ -18,6 +18,7 @@ import type { DetectedRepo } from '@slayzone/projects-contracts'
 import type {
   ArtifactsSidebarState,
   GitTabId,
+  SettingsCardId,
   Task,
   TaskArtifact,
   UpdateTaskInput
@@ -44,9 +45,6 @@ export type PanelKind =
   | 'artifact'
   | 'git'
   | 'settings'
-  | 'description'
-  | 'subtasks'
-  | 'details'
   | 'processes'
 
 /**
@@ -98,8 +96,8 @@ export interface PanelKindDef {
   secondaryWindow: boolean
   /**
    * More than one instance may exist ("New <kind> panel"): each keeps its own state
-   * (docs/plans/panel-model.md step 7). Settings and its cards (Description,
-   * Subtasks, Details) stay single: one task, one form (ONE_PER_TASK_KINDS).
+   * (docs/plans/panel-model.md step 7). Settings: one panel per pick of cards
+   * (`existingInstanceFor` shows the one with the same cards).
    */
   multiInstance: boolean
   /**
@@ -129,6 +127,14 @@ async function confirmLiveAgentClose(ctx: PanelCloseContext): Promise<PanelClose
       'Its session is still running. Closing the tab keeps the session; you can show the agent again from the panel toggles.',
     confirmLabel: 'Close'
   }
+}
+
+/** The Settings panel's cards' icons (a panel of one card shows its card's). */
+export const SETTINGS_CARD_ICONS: Record<SettingsCardId, LucideIcon> = {
+  description: AlignLeft,
+  subtasks: ListChecks,
+  artifacts: Paperclip,
+  details: ListTree
 }
 
 export const PANEL_KINDS = {
@@ -240,43 +246,9 @@ export const PANEL_KINDS = {
     keepAlive: 'activity',
     suspense: false,
     secondaryWindow: true,
-    multiInstance: false
-  },
-  description: {
-    kind: 'description',
-    primaryPanelId: null,
-    label: 'Description',
-    icon: AlignLeft,
-    iconClassName: 'text-muted-foreground',
-    shortcutId: null,
-    keepAlive: 'activity',
-    suspense: false,
-    secondaryWindow: true,
-    multiInstance: false
-  },
-  subtasks: {
-    kind: 'subtasks',
-    primaryPanelId: null,
-    label: 'Subtasks',
-    icon: ListChecks,
-    iconClassName: 'text-muted-foreground',
-    shortcutId: null,
-    keepAlive: 'activity',
-    suspense: false,
-    secondaryWindow: true,
-    multiInstance: false
-  },
-  details: {
-    kind: 'details',
-    primaryPanelId: null,
-    label: 'Details',
-    icon: ListTree,
-    iconClassName: 'text-muted-foreground',
-    shortcutId: null,
-    keepAlive: 'activity',
-    suspense: false,
-    secondaryWindow: true,
-    multiInstance: false
+    // Each Settings panel shows all of Settings or its own cards (`settingsCards`):
+    // one panel per pick.
+    multiInstance: true
   },
   processes: {
     kind: 'processes',

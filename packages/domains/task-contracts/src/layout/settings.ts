@@ -27,6 +27,8 @@ import {
   type PanelInstance,
   type PanelInstanceSettings,
   type PanelKind,
+  SETTINGS_CARDS,
+  type SettingsCardId,
   type TaskLayout,
   type TaskLayoutsSetting
 } from './types'
@@ -65,6 +67,22 @@ const gitSettings = z.looseObject({
     .optional()
 })
 
+const settingsSettings = z.looseObject({
+  /**
+   * The cards this Settings panel shows (each panel its own pick: e.g. one panel the
+   * description, another the subtasks). Known ids once each; absent = all of Settings.
+   */
+  settingsCards: z
+    .preprocess(
+      (v) =>
+        Array.isArray(v)
+          ? [...new Set(v.filter((id) => (SETTINGS_CARDS as readonly unknown[]).includes(id)))]
+          : v,
+      z.array(z.enum(SETTINGS_CARDS)).min(1)
+    )
+    .optional()
+})
+
 export const PANEL_KIND_SETTINGS_SCHEMAS = {
   agent: agentSettings,
   terminal: terminalSettings,
@@ -75,10 +93,7 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   artifact: artifactSettings,
   git: gitSettings,
   processes: noSettings,
-  settings: noSettings,
-  description: noSettings,
-  subtasks: noSettings,
-  details: noSettings
+  settings: settingsSettings
 } satisfies Record<PanelKind, z.ZodType<Record<string, unknown>>>
 
 export type AgentPanelSettings = z.infer<typeof agentSettings>
@@ -86,6 +101,7 @@ export type TerminalPanelSettings = z.infer<typeof terminalSettings>
 export type WebPanelSettings = z.infer<typeof webSettings>
 export type ArtifactPanelSettings = z.infer<typeof artifactSettings>
 export type GitPanelSettings = z.infer<typeof gitSettings>
+export type SettingsPanelSettings = z.infer<typeof settingsSettings>
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -191,12 +207,31 @@ function cleanName(raw: unknown): string | undefined {
   return name === '' ? undefined : name
 }
 
+/**
+ * Kinds an older app had for Settings' cards on their own: each is now a Settings
+ * panel of that card (same id, so its place and size stay).
+ */
+const LEGACY_CARD_KINDS: Readonly<Record<string, SettingsCardId>> = {
+  description: 'description',
+  subtasks: 'subtasks',
+  details: 'details'
+}
+
 function parseInstance(id: string, raw: unknown): PanelInstance | null {
-  if (!isRecord(raw) || !isPanelKind(raw.kind)) return null
+  if (!isRecord(raw)) return null
+  const card =
+    typeof raw.kind === 'string' && hasOwn(LEGACY_CARD_KINDS, raw.kind)
+      ? LEGACY_CARD_KINDS[raw.kind]
+      : undefined
+  const kind = card ? 'settings' : raw.kind
+  if (!isPanelKind(kind)) return null
+  const rawSettings = card
+    ? { ...(isRecord(raw.settings) ? raw.settings : {}), settingsCards: [card] }
+    : raw.settings
   const inst: PanelInstance = {
     id,
-    kind: raw.kind,
-    settings: parseInstanceSettings(raw.kind, raw.settings)
+    kind,
+    settings: parseInstanceSettings(kind, rawSettings)
   }
   const name = cleanName(raw.name)
   if (name) inst.name = name
