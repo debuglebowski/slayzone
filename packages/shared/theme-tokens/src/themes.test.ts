@@ -64,8 +64,12 @@ describe('getThemeChromeHex', () => {
     expect(getThemeChromeHex('slay', 'dark').border).toBe('#2c2f3a')
     // One surface: the sidebar is the panels' colour, its border the only edge.
     expect(getThemeChromeHex('slay', 'dark').sidebar).toBe('#181a20')
-    expect(getThemeChromeHex('slay', 'light').background).toBe('#ebebeb')
-    expect(getThemeChromeHex('slay', 'light').border).toBe('#00000038')
+    expect(getThemeChromeHex('slay', 'light').background).toBe('#f9fafb')
+    expect(getThemeChromeHex('slay', 'light').border).toBe('#dddfe5')
+    // Light follows dark's rules: one base for panel bodies, headers and the sidebar.
+    const light = getThemeChromeHex('slay', 'light')
+    expect(light.surface1).toBe(light.background)
+    expect(light.sidebar).toBe(light.background)
   })
 
   it('a preset without a light variant answers with its dark one; unknown id → slay', () => {
@@ -78,7 +82,7 @@ describe('getThemeChromeHex', () => {
 
   it('leaves the presets untouched (desktop paints the original strings)', () => {
     getThemeChromeHex('slay', 'light')
-    expect(getThemeChrome('slay', 'light').background).toBe('oklch(0.94 0 0)')
+    expect(getThemeChrome('slay', 'light').background).toBe('oklch(0.985 0.002 270)')
     expect(getThemeVariant('slay', 'light')).toBe(getUnifiedTheme('slay').light)
   })
 })

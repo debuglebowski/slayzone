@@ -38,10 +38,10 @@ describe('resolveNativeTheme', () => {
     it('light device → slay light, its oklch() converted to hex', () => {
       const t = resolveNativeTheme(null, 'light')
       expect(t).toMatchObject({ themeId: 'slay', variant: 'light' })
-      expect(t.colors.background).toBe('#ebebeb') // oklch(0.94 0 0)
-      expect(t.colors.foreground).toBe('#070707') // oklch(0.13 0 0)
+      expect(t.colors.background).toBe('#f9fafb') // oklch(0.985 0.002 270)
+      expect(t.colors.foreground).toBe('#14161b') // oklch(0.2 0.01 270)
       expect(t.colors.destructive).toBe('#e7000b') // oklch(0.577 0.245 27.325), clamped
-      expect(t.colors.border).toBe('#00000038') // oklch(0 0 0 / 22%)
+      expect(t.colors.border).toBe('#dddfe5') // oklch(0.905 0.008 270)
     })
 
     it("a scheme the OS does not state ('unspecified', null) → dark, desktop’s default", () => {
