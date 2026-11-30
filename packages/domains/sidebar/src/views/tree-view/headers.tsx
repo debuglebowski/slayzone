@@ -66,13 +66,14 @@ export function TreeGroupHeader({
             {...attributes}
             {...listeners}
           >
+            {/* The name first, on the projects' line; the chevron after it. */}
+            <span className="truncate">{group.name.trim() || 'Folder'}</span>
             <ChevronDown
               className={cn(
                 'size-3 shrink-0 transition-transform',
                 group.collapsed !== 0 && '-rotate-90'
               )}
             />
-            <span className="truncate">{group.name.trim() || 'Folder'}</span>
             {line === 'merge' && <FolderPlus className="ml-auto size-3.5" />}
           </button>
         </Collapsible.Trigger>

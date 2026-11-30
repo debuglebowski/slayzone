@@ -1335,14 +1335,20 @@ export function TreeView(props: TreeViewProps) {
         {({ setNodeRef, style, listeners }) => (
           <Collapsible.Root
             ref={setNodeRef}
-            style={style}
+            // A card's body carries a trace of its project's colour (its header the
+            // stronger tint below): the only thing setting it apart from the sidebar.
+            style={
+              isCard
+                ? {
+                    ...style,
+                    backgroundColor: `color-mix(in oklch, ${project.color} 5%, var(--sidebar))`
+                  }
+                : style
+            }
             open={isOpen}
             onOpenChange={setOpen}
             data-project-look={treeLensLook}
-            className={cn(
-              'overflow-hidden',
-              isCard && 'rounded-lg bg-surface-1 border border-foreground/5'
-            )}
+            className={cn('overflow-hidden', isCard && 'rounded-lg')}
           >
             <div
               {...listeners}
@@ -1356,25 +1362,39 @@ export function TreeView(props: TreeViewProps) {
               }
               className={cn(
                 'group/projectrow relative flex items-center transition-[filter] hover:brightness-125',
-                isCard ? 'h-10' : treeLensLook === 'dense' ? 'h-7 rounded-md' : 'h-8 rounded-md',
+                isCard
+                  ? 'h-10 pl-3'
+                  : treeLensLook === 'dense'
+                    ? 'h-7 rounded-md'
+                    : 'h-8 rounded-md',
                 !isCard && projectIsActive(project.id) && 'bg-accent/40',
                 hubBadge?.unreachable && 'opacity-50'
               )}
             >
-              <Collapsible.Trigger
-                aria-label={isOpen ? `Collapse ${project.name}` : `Expand ${project.name}`}
-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground"
-              >
-                <ChevronDown
-                  className={cn(
-                    'size-3.5 transition-transform duration-200',
-                    !isOpen && '-rotate-90'
-                  )}
-                />
-              </Collapsible.Trigger>
+              {/* A card has no chevron: its whole name toggles it (and carries the name). */}
+              {!isCard && (
+                <Collapsible.Trigger
+                  aria-label={isOpen ? `Collapse ${project.name}` : `Expand ${project.name}`}
+                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground"
+                >
+                  <ChevronDown
+                    className={cn(
+                      'size-3.5 transition-transform duration-200',
+                      !isOpen && '-rotate-90'
+                    )}
+                  />
+                </Collapsible.Trigger>
+              )}
               <Collapsible.Trigger asChild>
                 <button
                   type="button"
+                  aria-label={
+                    isCard
+                      ? isOpen
+                        ? `Collapse ${project.name}`
+                        : `Expand ${project.name}`
+                      : undefined
+                  }
                   className={cn(
                     'flex flex-1 items-center gap-2 rounded-md min-w-0',
                     isCard ? 'py-1.5 text-sm font-semibold' : 'py-1 text-xs font-semibold'
@@ -1698,7 +1718,8 @@ export function TreeView(props: TreeViewProps) {
                         {/* py-3 (12px) ≥ the ±1.5 edge-line offset so the first/last
                       member's insertion line isn't clipped by Collapsible.Content's
                       overflow-hidden. */}
-                        <div className="ml-5 flex flex-col gap-3 py-3">
+                        {/* Indented to the group name (its header's px-2). */}
+                        <div className="ml-2 flex flex-col gap-3 py-3">
                           {entry.projects.map((p) => (
                             <div key={`project:${p.id}`} className="relative">
                               {projectDrop?.overId === `project:${p.id}` &&
@@ -1727,8 +1748,8 @@ export function TreeView(props: TreeViewProps) {
                     const g = projectGroups.find((pg) => pg.id === activeDragGroupId)
                     return (
                       <div className="flex items-center gap-1 rounded-md bg-surface-2 px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-foreground shadow-lg">
-                        <ChevronDown className="size-3 shrink-0" />
                         <span className="truncate">{g?.name.trim() || 'Folder'}</span>
+                        <ChevronDown className="size-3 shrink-0" />
                       </div>
                     )
                   })()
