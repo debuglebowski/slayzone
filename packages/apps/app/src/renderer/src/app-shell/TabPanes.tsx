@@ -17,7 +17,7 @@ import { TaskPaneFallback, useTerminalFirstHolding } from '@slayzone/task/client
 import { TaskPaneEventCatcher } from '@slayzone/task/client/TaskPaneEventCatcher'
 import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client/taskDetailCache'
 import { mruRank } from '@slayzone/terminal/client/terminal-mru'
-import { cn } from '@slayzone/ui'
+import { cn, HIDDEN_PANE_CLASS } from '@slayzone/ui'
 import type { ExplodeCellRect } from '@slayzone/app-shell/client'
 import { GripVertical, Minimize2 } from 'lucide-react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -185,20 +185,10 @@ export const EXPLODE_DRAG_TYPE = 'application/x-slayzone-explode-cell'
 export const EXPLODE_GRID_PAD = 4
 
 /**
- * Inactive tabs hide via `invisible` (visibility:hidden). CSS does not interpolate
- * `visibility`, so a descendant carrying a `transition` (e.g. Button's
- * `transition-all`) stays fully painted for the whole transition duration before
- * snapping off — that was the "Turn into task" button lingering on tab switch.
- * Hidden tabs are inert, so their descendant transitions are killed too
- * (`[&_*]:transition-none!`) → the hide is instant for every element.
- *
- * visibility:hidden does NOT stop CSS animations either: every spinner, pulse and
- * loader in every hidden tab kept ticking, and a non-composited one restyles its
- * element each frame (two hidden browser loaders alone cost ~60% of a core).
- * Hidden tabs pause them (`animation-play-state: paused`) — paused, not removed,
- * so nothing restarts or replays its entry animation on reveal; a loop simply
- * resumes where it stopped. (Radix overlays that wait on `animationend` portal
- * out of the pane, so none of them is held here.)
+ * Inactive tabs hide via `HIDDEN_PANE_CLASS` (@slayzone/ui — why each class is
+ * there): not painted, skipped by layout, transitions killed, animations paused.
+ * (Radix overlays that wait on `animationend` portal out of the pane, so none of
+ * them is held by the paused animations.)
  *
  * Explode mode: each cell is an explicit pixel rect from `computeExplodeLayout`
  * (not CSS grid tracks), so the pane tree is identical in both modes and toggling
@@ -233,9 +223,7 @@ function PaneFrame({
               isExplodeFocused ? 'border-primary/60 ring-2 ring-primary/40 z-10' : 'border-border'
             )
           : `absolute inset-0 ${
-              hidden
-                ? 'invisible [&_*]:transition-none! [&_*]:[animation-play-state:paused]!'
-                : 'z-10'
+              hidden ? HIDDEN_PANE_CLASS : 'z-10'
             }`
       }
       style={

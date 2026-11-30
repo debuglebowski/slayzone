@@ -23,7 +23,7 @@ import {
   useStableCallback,
   useAppearance
 } from '@slayzone/ui'
-import { Button, useTheme } from '@slayzone/ui'
+import { Button, HIDDEN_PANE_CLASS, useTheme } from '@slayzone/ui'
 import type { TerminalGroup, TerminalTab } from '../shared/types'
 import { isChatSupported } from '../shared/chat-modes'
 import { getTabLabel } from './get-tab-label'
@@ -142,11 +142,9 @@ function isSecondaryAgentTab(tab: TerminalTab): boolean {
 
 /**
  * A tab group not shown: hidden like an inactive task tab (PaneFrame in the
- * app shell) — same box, so xterm sees no resize; inert; transitions killed
- * and animations paused so nothing hidden keeps painting.
+ * app shell) — same box, so xterm sees no resize; see `HIDDEN_PANE_CLASS`.
  */
-const HIDDEN_GROUP_CLASS =
-  'absolute inset-0 invisible [&_*]:transition-none! [&_*]:[animation-play-state:paused]!'
+const HIDDEN_GROUP_CLASS = `absolute inset-0 ${HIDDEN_PANE_CLASS}`
 
 export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalContainerProps>(
   function TerminalContainer(

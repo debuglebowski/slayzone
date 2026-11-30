@@ -44,7 +44,8 @@ import {
   useUndo,
   focusOwnsUndoKey,
   toast,
-  cn
+  cn,
+  HIDDEN_PANE_CLASS
 } from '@slayzone/ui'
 import { useExplodeMode, AppHeaderActions } from '@slayzone/app-shell/client'
 import {
@@ -877,7 +878,7 @@ export function HomeView({
                             ? 'border-primary/60 ring-2 ring-primary/40'
                             : 'border-border'
                         )
-                      : `absolute inset-0 ${!isViewActive ? 'invisible [&_*]:transition-none!' : 'z-10'}`
+                      : `absolute inset-0 ${!isViewActive ? HIDDEN_PANE_CLASS : 'z-10'}`
                   }
                   inert={!explodeMode && !isViewActive ? true : undefined}
                 >
