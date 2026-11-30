@@ -23,9 +23,6 @@ export const PanelCellContext = createContext(false)
  */
 export const PanelStripContext = createContext(false)
 
-/** The focused panel (⌘W and the panel shortcuts act on it): its border takes the theme's accent. */
-const FOCUS_BORDER = 'border-ring/70'
-
 interface PanelFrameProps {
   kind: PanelKind
   panelId: string
@@ -67,6 +64,8 @@ export function PanelFrame({
   const { ownership, focusedPanel, multipleVisiblePanels, resolvedWidths, panelOrderIdx } = panels
   const def = PANEL_KINDS[kind]
   const inCell = use(PanelCellContext)
+  // The focused panel (⌘W and the panel shortcuts act on it). Not drawn: no ring,
+  // glow or accent border marks it.
   const focused = chrome && multipleVisiblePanels && focusedPanel === panelId
   // The header is the panel's drag handle: moving it is moving its tab (a lone
   // panel has no tab strip to grab). Not for a chrome-less pane or a frame that
@@ -113,12 +112,11 @@ export function PanelFrame({
           : undefined
       }
       className={cn(
-        'shrink-0 transition-[border-color] duration-200',
+        'shrink-0',
         chrome && 'rounded-lg bg-surface-1 border border-border',
         headerDrag && '[&_[data-panel-header]]:cursor-grab [&_[data-panel-header]]:select-none',
         inCell && 'flex-1 min-w-0 min-h-0',
-        className,
-        focused && FOCUS_BORDER
+        className
       )}
       style={
         inCell
