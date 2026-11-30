@@ -537,7 +537,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
         data-browser-panel="true"
         data-picker-active={isPickingElement ? 'true' : 'false'}
         className={cn(
-          'flex flex-col rounded-md transition-shadow',
+          'flex flex-col rounded-lg transition-shadow',
           isPickingElement && 'ring-2 ring-amber-500/70',
           className
         )}

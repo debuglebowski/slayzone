@@ -1339,7 +1339,10 @@ export function TreeView(props: TreeViewProps) {
             open={isOpen}
             onOpenChange={setOpen}
             data-project-look={treeLensLook}
-            className={cn('overflow-hidden', isCard && 'rounded-lg bg-surface-1')}
+            className={cn(
+              'overflow-hidden',
+              isCard && 'rounded-lg bg-surface-1 border border-foreground/5'
+            )}
           >
             <div
               {...listeners}
@@ -1347,7 +1350,7 @@ export function TreeView(props: TreeViewProps) {
               style={
                 isCard
                   ? {
-                      backgroundColor: `color-mix(in oklch, ${project.color} ${projectIsActive(project.id) ? 22 : 10}%, transparent)`
+                      backgroundColor: `color-mix(in oklch, ${project.color} ${projectIsActive(project.id) ? 22 : 16}%, transparent)`
                     }
                   : undefined
               }

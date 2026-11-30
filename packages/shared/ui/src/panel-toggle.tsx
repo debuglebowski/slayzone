@@ -78,8 +78,10 @@ const variantStyles = {
   icons: {
     container: 'gap-1',
     // Accent underline marks a shown group; a hidden one is a plain tile, icon gray.
+    // The accent is `ring` — each theme's accent colour (`primary` is near-white in
+    // dark themes, which drew a white underline).
     active:
-      'bg-surface-3 text-foreground border-primary/50 after:absolute after:bottom-[3px] after:inset-x-2.5 after:h-0.5 after:rounded-full after:bg-primary',
+      'bg-surface-3 text-foreground border-ring/55 after:absolute after:bottom-[3px] after:inset-x-2.5 after:h-0.5 after:rounded-full after:bg-ring',
     activeDisabled: 'bg-surface-3 text-foreground/40 cursor-not-allowed'
   }
 }

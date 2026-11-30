@@ -245,7 +245,7 @@ export function HtmlPreviewFrame({
           onOpenLink={onOpenLink}
         />
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-0">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-1">
           {edgeDock('top')}
           <div className="flex min-h-0 min-w-0 flex-1">
             {sideDock('left')}
@@ -412,7 +412,7 @@ function DevicePreviewCanvas({
       <div
         ref={measure}
         data-testid="artifact-device-canvas"
-        className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-surface-0"
+        className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-surface-1"
       >
         <div
           className="flex min-h-full min-w-full w-max flex-col items-center justify-center"
@@ -521,7 +521,7 @@ function DeviceHinge({
         feature.maskLength
           ? framed
             ? 'absolute bg-black'
-            : 'absolute bg-surface-0'
+            : 'absolute bg-surface-1'
           : 'pointer-events-none absolute bg-border/50'
       }
       style={

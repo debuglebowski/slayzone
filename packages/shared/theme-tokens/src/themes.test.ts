@@ -59,9 +59,9 @@ describe('getThemeChromeHex', () => {
     }
   })
 
-  it('the default preset: slay dark background is #282c34, light is converted oklch', () => {
-    expect(getThemeChromeHex('slay', 'dark').background).toBe('#282c34')
-    expect(getThemeChromeHex('slay', 'dark').border).toBe('#ffffff26')
+  it('the default preset: slay dark background is #1b1d23, light is converted oklch', () => {
+    expect(getThemeChromeHex('slay', 'dark').background).toBe('#1b1d23')
+    expect(getThemeChromeHex('slay', 'dark').border).toBe('#2c2f3a')
     expect(getThemeChromeHex('slay', 'light').background).toBe('#ebebeb')
     expect(getThemeChromeHex('slay', 'light').border).toBe('#00000038')
   })
@@ -78,5 +78,16 @@ describe('getThemeChromeHex', () => {
     getThemeChromeHex('slay', 'light')
     expect(getThemeChrome('slay', 'light').background).toBe('oklch(0.94 0 0)')
     expect(getThemeVariant('slay', 'light')).toBe(getUnifiedTheme('slay').light)
+  })
+})
+
+describe('panel bodies match their headers', () => {
+  // A panel's header paints `surface-1` and its body (chat transcript, terminal) paints
+  // `background`: the two must be one colour or every panel shows a two-tone split.
+  // True Black (id default-dark) keeps a pure-black background under #0a0a0a headers on
+  // purpose; the step is one shade and the theme's point is pure black.
+  const darkVariants = definedVariants.filter(([id, v]) => v === 'dark' && id !== 'default-dark')
+  it.each(darkVariants)('%s %s: background = surface1', (_id, _variant, variant) => {
+    expect(toHex(variant.chrome.background)).toBe(toHex(variant.chrome.surface1))
   })
 })

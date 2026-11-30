@@ -175,7 +175,7 @@
 }
 
 :root {
-  --radius: 6px;
+  --radius: 10px;
   --background: oklch(0.94 0 0);
   --foreground: oklch(0.13 0 0);
   --card: var(--surface-2);
