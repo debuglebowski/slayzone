@@ -121,6 +121,11 @@ export interface TreeViewProps extends SidebarViewContext {
   agentStates?: Record<string, TerminalState>
 }
 
+/** A project card's header colour (stronger while the project is active); its content's edge too. */
+function projectHeaderTint(color: string, active: boolean): string {
+  return `color-mix(in oklch, ${color} ${active ? 22 : 16}%, transparent)`
+}
+
 export function TreeView(props: TreeViewProps) {
   const {
     projects,
@@ -1335,20 +1340,13 @@ export function TreeView(props: TreeViewProps) {
         {({ setNodeRef, style, listeners }) => (
           <Collapsible.Root
             ref={setNodeRef}
-            // A card's body carries a trace of its project's colour (its header the
-            // stronger tint below): the only thing setting it apart from the sidebar.
-            style={
-              isCard
-                ? {
-                    ...style,
-                    backgroundColor: `color-mix(in oklch, ${project.color} 5%, var(--sidebar))`
-                  }
-                : style
-            }
+            style={style}
             open={isOpen}
             onOpenChange={setOpen}
             data-project-look={treeLensLook}
-            className={cn('overflow-hidden', isCard && 'rounded-lg')}
+            // A card sits slightly below the sidebar (inset); its tinted header and an edge
+            // in the same colour around its content set it apart.
+            className={cn('overflow-hidden', isCard && 'rounded-lg bg-surface-0/30')}
           >
             <div
               {...listeners}
@@ -1356,7 +1354,7 @@ export function TreeView(props: TreeViewProps) {
               style={
                 isCard
                   ? {
-                      backgroundColor: `color-mix(in oklch, ${project.color} ${projectIsActive(project.id) ? 22 : 16}%, transparent)`
+                      backgroundColor: projectHeaderTint(project.color, projectIsActive(project.id))
                     }
                   : undefined
               }
@@ -1513,7 +1511,18 @@ export function TreeView(props: TreeViewProps) {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <Collapsible.Content className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+            <Collapsible.Content
+              // A card's content is edged in its header's colour.
+              style={
+                isCard
+                  ? { borderColor: projectHeaderTint(project.color, projectIsActive(project.id)) }
+                  : undefined
+              }
+              className={cn(
+                'overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down',
+                isCard && 'rounded-b-lg border-x-2 border-b-2'
+              )}
+            >
               <div className={cn('flex flex-col pr-2', isCard ? 'pt-2 pb-3' : 'pt-0.5 pb-1')}>
                 {projectTasks.length === 0 && groups.length === 0 ? (
                   <span className="text-xs italic text-muted-foreground/60 pl-7 py-1">
