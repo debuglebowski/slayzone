@@ -8,6 +8,7 @@ import { switchLayout } from './definitions.js'
 import {
   artifactIdOf,
   existingInstanceFor,
+  gitTabsOf,
   isWebPageInstance,
   normalizeWebPageUrl,
   webPageLabel,
@@ -61,6 +62,32 @@ describe('settings parse', () => {
       x: true
     })
     expect(parseInstanceSettings('artifact', { artifactId: ['a1'] })).toEqual({})
+  })
+
+  test('git: the tabs a panel shows, known ids once each, never an empty list', () => {
+    expect(parseInstanceSettings('git', { gitTabs: ['changes', 'pr'] })).toEqual({
+      gitTabs: ['changes', 'pr']
+    })
+    // Unknown ids and repeats go; a list left empty goes as a whole (= every tab).
+    expect(parseInstanceSettings('git', { gitTabs: ['pr', 'branches', 'pr'] })).toEqual({
+      gitTabs: ['pr']
+    })
+    expect(parseInstanceSettings('git', { gitTabs: ['branches'], keep: 1 })).toEqual({ keep: 1 })
+    expect(parseInstanceSettings('git', { gitTabs: [] })).toEqual({})
+    expect(parseInstanceSettings('git', { gitTabs: 'pr' })).toEqual({})
+  })
+
+  test("gitTabsOf: a git panel's own tabs, or null (every tab)", () => {
+    const git = (settings: Record<string, unknown>): PanelInstance => ({
+      id: 'g',
+      kind: 'git',
+      settings
+    })
+    expect(gitTabsOf(git({ gitTabs: ['changes'] }))).toEqual(['changes'])
+    expect(gitTabsOf(git({}))).toBeNull()
+    expect(gitTabsOf(git({ gitTabs: ['nope'] }))).toBeNull()
+    expect(gitTabsOf({ id: 'a', kind: 'artifact', settings: { gitTabs: ['pr'] } })).toBeNull()
+    expect(gitTabsOf(undefined)).toBeNull()
   })
 
   test('description / subtasks / details take no settings but keep unknown keys', () => {

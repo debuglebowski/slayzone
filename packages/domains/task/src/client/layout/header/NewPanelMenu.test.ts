@@ -33,6 +33,15 @@ describe('new panel choices', () => {
       kind: 'web',
       settings: { url: '' }
     })
+    // Git ▸ every tab, or a panel of one tab (each git panel picks its own).
+    expect(all.find((c) => c.key === 'git')?.children).toMatchObject([
+      { key: 'git:all', kind: 'git', label: 'All tabs' },
+      { key: 'git:general', kind: 'git', label: 'General', settings: { gitTabs: ['general'] } },
+      { key: 'git:changes', kind: 'git', label: 'Diff', settings: { gitTabs: ['changes'] } },
+      { key: 'git:pr', kind: 'git', label: 'Pull request', settings: { gitTabs: ['pr'] } },
+      { key: 'git:stash', kind: 'git', label: 'Stash', settings: { gitTabs: ['stash'] } }
+    ])
+    expect(all.find((c) => c.key === 'git')?.children?.[0].settings).toBeUndefined()
     expect(all.find((c) => c.key === 'artifact')?.children).toMatchObject([
       { kind: 'artifact', label: 'report.html', settings: { artifactId: 'a1' } }
     ])
@@ -62,6 +71,10 @@ describe('new panel choices', () => {
 
   it('maps a tab to another panel of the same kind', () => {
     expect(newPanelChoiceLike({ id: 'git:1', kind: 'git', settings: {} }, web)?.kind).toBe('git')
+    // Another panel like a Diff panel shows the same tabs.
+    expect(
+      newPanelChoiceLike({ id: 'git:2', kind: 'git', settings: { gitTabs: ['changes'] } }, web)
+    ).toMatchObject({ kind: 'git', label: 'Diff', settings: { gitTabs: ['changes'] } })
     expect(newPanelChoiceLike({ id: 'settings', kind: 'settings', settings: {} }, web)).toBeNull()
     expect(
       newPanelChoiceLike({ id: 'description:1', kind: 'description', settings: {} }, web)

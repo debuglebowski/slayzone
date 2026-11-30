@@ -26,13 +26,19 @@ export function useGitPanelTabs(
     defaultTab,
     onTabChange,
     projectPath,
-    visible
+    visible,
+    panelTabs = null
   }: {
     task?: Task | null
     defaultTab: GitTabId
     onTabChange?: (tab: GitTabId) => void
     projectPath: string | null
     visible: boolean
+    /**
+     * The tabs this panel shows (its own pick, e.g. only the diff), or null: the tabs
+     * the Git settings show. A picked tab shows whatever the settings hide.
+     */
+    panelTabs?: readonly GitTabId[] | null
   }
 ) {
   const trpc = useTRPC()
@@ -74,14 +80,26 @@ export function useGitPanelTabs(
   // Conflicts tab bypasses the user toggle — always shown when merge/rebase conflicts are live.
   const isTabVisible = useCallback(
     (id: GitTabId): boolean => {
+      if (panelTabs) {
+        // Conflicts joins the panel that shows the diff (or picked it).
+        if (id === 'conflicts')
+          return hasConflicts && (panelTabs.includes('conflicts') || panelTabs.includes('changes'))
+        if (!panelTabs.includes(id)) return false
+        if (id === 'worktrees') return showWorktrees
+        // Picked: shown with a GitHub remote, PR or not (the tab can create or link one).
+        if (id === 'pr') return hasGithubRemote
+        return true
+      }
       if (id === 'conflicts') return hasConflicts
       if (!isGitTabEnabled(tabVisibility, id)) return false
       if (id === 'worktrees') return showWorktrees
       if (id === 'pr') return hasGithubRemote && (!task || !!task.pr_url || !!branchPr)
       return true
     },
-    [hasConflicts, tabVisibility, showWorktrees, hasGithubRemote, task, branchPr]
+    [panelTabs, hasConflicts, tabVisibility, showWorktrees, hasGithubRemote, task, branchPr]
   )
+  /** The tabs the tab bar shows, in order. */
+  const shownTabs = tabOrder.filter(isTabVisible)
 
   // Re-fetch tab settings when the legacy `sz:settings-changed` broadcast fires.
   const refetchTabOrder = tabOrderQuery.refetch
@@ -125,7 +143,7 @@ export function useGitPanelTabs(
   const activeTab: GitTabId =
     tabOrder.includes(selectedTab) && isTabVisible(selectedTab)
       ? selectedTab
-      : (tabOrder.find(isTabVisible) ?? 'general')
+      : (shownTabs[0] ?? panelTabs?.[0] ?? 'general')
 
   useImperativeHandle(
     ref,
@@ -141,6 +159,7 @@ export function useGitPanelTabs(
     setActiveTab: setSelectedTab,
     isTabVisible,
     tabOrder,
+    shownTabs,
     hasConflicts,
     isRebase,
     hasGithubRemote,

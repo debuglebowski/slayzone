@@ -1,5 +1,5 @@
 import type { GitTabId } from '@slayzone/task-contracts'
-import { PRIMARY_INSTANCE_IDS } from '@slayzone/task-contracts'
+import { gitTabsOf, PRIMARY_INSTANCE_IDS } from '@slayzone/task-contracts'
 import { getTaskPanels } from '../registry'
 import { PanelFrame } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
@@ -9,9 +9,10 @@ import type { PanelKindProps } from './types'
  * A git panel (`diff`, or another git instance); the panel itself is injected by the
  * app. The primary's tab is the task's `git_active_tab` and its repo pick the page's;
  * another instance keeps both in `panel_instance_state` — two git panels show
- * independent views (e.g. General beside Changes, or two repos).
+ * independent views (e.g. General beside Changes, or two repos). Each also picks its
+ * own tabs (`settings.gitTabs`): a panel of just the diff beside one of the PR.
  */
-export function GitKind({ panelId }: PanelKindProps): React.JSX.Element {
+export function GitKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
   const { task, handleTaskUpdate, updateTaskAndNotify, panels, git } = useTaskPageContext()
   const {
     gitHandles,
@@ -48,6 +49,14 @@ export function GitKind({ panelId }: PanelKindProps): React.JSX.Element {
           primary
             ? handleGitTabChange
             : (tab) => panels.instanceState.patch(panelId, { gitTab: tab })
+        }
+        // Each git panel its own tabs (e.g. one the diff, another the pull request),
+        // saved with the panel in the layout (null = every tab).
+        tabs={gitTabsOf(instance)}
+        onTabsChange={
+          panels.canAddPanels
+            ? (tabs) => panels.updateInstanceSettings(panelId, { gitTabs: tabs ?? undefined })
+            : undefined
         }
         pollIntervalMs={5000}
         onUpdateTask={updateTaskAndNotify}

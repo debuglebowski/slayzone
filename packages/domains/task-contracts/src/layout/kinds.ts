@@ -10,8 +10,10 @@
  * - **Description / Subtasks / Details** — the Settings panel's cards on their
  *   own: one each per task, like Settings.
  */
+import type { GitTabId } from '../types'
 import { instancesOfKind } from './instances'
 import { isInstanceVisible, isPrimaryInstance } from './ops'
+import { parseInstanceSettings, type GitPanelSettings } from './settings'
 import {
   CLASSIC_LAYOUT_ID,
   PRIMARY_INSTANCE_IDS,
@@ -85,6 +87,18 @@ export function webPageLabel(url: string): string {
   } catch {
     return url
   }
+}
+
+// ── Git ──────────────────────────────────────────────────────────────────────
+
+/**
+ * The tabs a Git panel shows — its own pick (`settings.gitTabs`, parsed by the
+ * kind's schema) — or null: every tab the app's Git settings show.
+ */
+export function gitTabsOf(inst: PanelInstance | undefined): GitTabId[] | null {
+  if (inst?.kind !== 'git') return null
+  const settings = parseInstanceSettings('git', inst.settings) as GitPanelSettings
+  return settings.gitTabs ?? null
 }
 
 // ── Artifact ─────────────────────────────────────────────────────────────────

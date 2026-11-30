@@ -352,6 +352,10 @@ export interface UnifiedGitPanelProps {
   pollIntervalMs?: number
   defaultTab?: GitTabId
   onTabChange?: (tab: GitTabId) => void
+  /** The tabs this panel shows (its own pick), or null: every tab the Git settings show. */
+  tabs?: readonly GitTabId[] | null
+  /** Change this panel's own tabs (null = every tab). Absent: no Tabs menu. */
+  onTabsChange?: (tabs: GitTabId[] | null) => void
   onUpdateTask?: (data: UpdateTaskInput) => Promise<Task>
   onTaskUpdated?: (task: Task) => void
   detectedRepos?: DetectedRepo[]

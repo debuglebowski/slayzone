@@ -5,7 +5,14 @@
  * dropped, and only input that cannot be a layout at all yields null/defaults.
  */
 import { z } from 'zod'
-import type { PanelDimension, PanelLayout, PanelSizeOverride, PanelSizes } from '../types'
+import {
+  GIT_TAB_LABELS,
+  type GitTabId,
+  type PanelDimension,
+  type PanelLayout,
+  type PanelSizeOverride,
+  type PanelSizes
+} from '../types'
 import { appendTabsToLastGroup } from './leftovers'
 import {
   BUILTIN_LAYOUT_IDS,
@@ -44,6 +51,19 @@ const webSettings = z.looseObject({
   url: optString
 })
 const artifactSettings = z.looseObject({ artifactId: optString })
+const GIT_TAB_IDS = Object.keys(GIT_TAB_LABELS) as [GitTabId, ...GitTabId[]]
+const gitSettings = z.looseObject({
+  /**
+   * The tabs this git panel shows (each panel its own pick: e.g. one panel the diff,
+   * another the pull request). Known ids once each; absent = every tab.
+   */
+  gitTabs: z
+    .preprocess(
+      (v) => (Array.isArray(v) ? [...new Set(v.filter((id) => GIT_TAB_IDS.includes(id)))] : v),
+      z.array(z.enum(GIT_TAB_IDS)).min(1)
+    )
+    .optional()
+})
 
 export const PANEL_KIND_SETTINGS_SCHEMAS = {
   agent: agentSettings,
@@ -53,7 +73,7 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   editor: noSettings,
   artifacts: noSettings,
   artifact: artifactSettings,
-  git: noSettings,
+  git: gitSettings,
   processes: noSettings,
   settings: noSettings,
   description: noSettings,
@@ -65,6 +85,7 @@ export type AgentPanelSettings = z.infer<typeof agentSettings>
 export type TerminalPanelSettings = z.infer<typeof terminalSettings>
 export type WebPanelSettings = z.infer<typeof webSettings>
 export type ArtifactPanelSettings = z.infer<typeof artifactSettings>
+export type GitPanelSettings = z.infer<typeof gitSettings>
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v)

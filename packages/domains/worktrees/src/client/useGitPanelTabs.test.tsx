@@ -81,9 +81,17 @@ type ProbeProps = {
   defaultTab: GitTabId
   onTabChange: (tab: GitTabId) => void
   projectPath: string | null
+  panelTabs?: readonly GitTabId[] | null
 }
-function Probe({ panelRef, task, defaultTab, onTabChange, projectPath }: ProbeProps) {
-  latest = useGitPanelTabs(panelRef, { task, defaultTab, onTabChange, projectPath, visible: true })
+function Probe({ panelRef, task, defaultTab, onTabChange, projectPath, panelTabs }: ProbeProps) {
+  latest = useGitPanelTabs(panelRef, {
+    task,
+    defaultTab,
+    onTabChange,
+    projectPath,
+    visible: true,
+    panelTabs
+  })
   return null
 }
 
@@ -93,6 +101,7 @@ type PanelState = {
   defaultTab: GitTabId
   projectPath: string | null
   onTabChange: (tab: GitTabId) => void
+  panelTabs?: readonly GitTabId[] | null
 }
 
 /** Mounts the hook the way the task page does (inside <Activity>); `update` re-renders. */
@@ -119,6 +128,7 @@ function mount(initial: Partial<PanelState> = {}) {
           defaultTab={state.defaultTab}
           onTabChange={state.onTabChange}
           projectPath={state.projectPath}
+          panelTabs={state.panelTabs}
         />
       </Activity>
     </QueryClientProvider>
@@ -406,5 +416,51 @@ describe('saving', () => {
     await p.settled()
     expect(latest.activeTab).toBe('general')
     expect(p.saves).toEqual(['changes', 'conflicts', 'general', 'conflicts'])
+  })
+})
+
+describe("a panel's own tabs", () => {
+  it('shows only its own tabs, whatever the Git settings hide', async () => {
+    answers['settings.get'] = ({ key }) =>
+      key === 'git_tab_visibility' ? JSON.stringify({ changes: false }) : null
+    const p = mount({ task: makeTask(), defaultTab: 'general', panelTabs: ['changes'] })
+    await p.settled()
+    expect(latest.shownTabs).toEqual(['changes'])
+    expect(latest.activeTab).toBe('changes')
+    expect(latest.isTabVisible('general')).toBe(false)
+  })
+
+  it('a pull request panel shows the PR tab with a GitHub remote, PR or not', async () => {
+    answers['worktrees.hasGithubRemote'] = () => true
+    const p = mount({ task: makeTask(), panelTabs: ['pr'] })
+    await p.settled()
+    expect(latest.shownTabs).toEqual(['pr'])
+    expect(latest.activeTab).toBe('pr')
+  })
+
+  it('without a GitHub remote it still shows its own tab (the panel explains)', async () => {
+    const p = mount({ task: makeTask(), panelTabs: ['pr'] })
+    await p.settled()
+    expect(latest.shownTabs).toEqual([])
+    expect(latest.activeTab).toBe('pr')
+  })
+
+  it('Conflicts joins a panel that shows Changes, and only that one', async () => {
+    const conflicts = makeTask({ merge_state: 'conflicts' })
+    const diff = mount({ task: conflicts, panelTabs: ['changes'] })
+    await diff.settled()
+    expect(latest.shownTabs).toEqual(['changes', 'conflicts'])
+    expect(latest.activeTab).toBe('conflicts')
+    cleanup()
+    const general = mount({ task: conflicts, panelTabs: ['general'] })
+    await general.settled()
+    expect(latest.shownTabs).toEqual(['general'])
+    expect(latest.activeTab).toBe('general')
+  })
+
+  it('every tab (null) is the Git settings as before', async () => {
+    const p = mount({ task: makeTask(), panelTabs: null })
+    await p.settled()
+    expect(latest.shownTabs).toEqual(['general', 'changes', 'stash'])
   })
 })

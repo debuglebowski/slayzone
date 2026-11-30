@@ -1,6 +1,11 @@
 import { Link, Plus, type LucideIcon } from 'lucide-react'
-import type { PanelInstance } from '@slayzone/task-contracts'
-import { isWebPageInstance, webPageSettings } from '@slayzone/task-contracts'
+import type { GitTabId, PanelInstance } from '@slayzone/task-contracts'
+import {
+  GIT_TAB_LABELS,
+  gitTabsOf,
+  isWebPageInstance,
+  webPageSettings
+} from '@slayzone/task-contracts'
 import {
   cn,
   DropdownMenuGroup,
@@ -64,6 +69,35 @@ const WEB_PAGE_CHOICE: NewPanelChoice = {
 }
 
 /**
+ * Tabs a new git panel can show on its own: a task's git panel has no Worktrees tab,
+ * and Conflicts joins the panel that shows the diff.
+ */
+const GIT_PANEL_TABS: readonly GitTabId[] = ['general', 'changes', 'pr', 'stash']
+
+/** Git ▸ every tab, or a panel of one tab (each git panel picks its own, `gitTabs`). */
+function gitChoice(): NewPanelChoice {
+  const def = PANEL_KINDS.git
+  return {
+    key: 'git',
+    kind: 'git',
+    label: def.label,
+    icon: def.icon,
+    children: [
+      { key: 'git:all', kind: 'git', label: 'All tabs', icon: def.icon },
+      ...GIT_PANEL_TABS.map(
+        (tab): NewPanelChoice => ({
+          key: `git:${tab}`,
+          kind: 'git',
+          label: GIT_TAB_LABELS[tab],
+          icon: def.icon,
+          settings: { gitTabs: [tab] }
+        })
+      )
+    ]
+  }
+}
+
+/**
  * Every panel a new instance can be added of, in display order: the kinds, a Web
  * page, each configured web panel (a web page preset), Artifact ▸ one per task
  * file, and Settings' cards on their own.
@@ -81,7 +115,7 @@ export function newPanelChoices(
   for (const kind of KINDS) {
     const def = PANEL_KINDS[kind]
     if (!def.multiInstance || !enabled(kind)) continue
-    out.push({ key: kind, kind, label: def.label, icon: def.icon })
+    out.push(kind === 'git' ? gitChoice() : { key: kind, kind, label: def.label, icon: def.icon })
   }
   out.push(WEB_PAGE_CHOICE)
   for (const wp of webPanels)
@@ -142,6 +176,16 @@ export function newPanelChoiceLike(
   // An Artifact panel is about one file: another needs a file (⋮ → Add panel → Artifact).
   if (instance.kind === 'artifact') return null
   if (isWebPageInstance(instance)) return WEB_PAGE_CHOICE
+  // Another git panel like this one shows the same tabs.
+  const gitTabs = gitTabsOf(instance)
+  if (gitTabs)
+    return {
+      key: `git:${gitTabs.join('+')}`,
+      kind: 'git',
+      label: gitTabs.map((t) => GIT_TAB_LABELS[t]).join(' + '),
+      icon: def.icon,
+      settings: { gitTabs }
+    }
   if (instance.kind !== 'web')
     return { key: def.kind, kind: def.kind, label: def.label, icon: def.icon }
   const webId =
