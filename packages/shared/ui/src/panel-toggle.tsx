@@ -124,7 +124,7 @@ function PanelButton({
       disabled={panel.disabled}
       data-panel-toggle={panel.id}
       className={cn(
-        'relative grid place-items-center size-7.5 shrink-0 rounded-md border border-transparent transition-colors active:translate-y-px',
+        'relative grid place-items-center size-9 shrink-0 rounded-md border border-transparent transition-colors active:translate-y-px',
         draggable && !panel.disabled && 'touch-none',
         isDragging && 'opacity-60',
         panel.disabled

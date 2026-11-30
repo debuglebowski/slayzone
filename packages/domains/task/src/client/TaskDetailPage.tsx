@@ -2927,19 +2927,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                       <TooltipContent>You can see this task but not change it.</TooltipContent>
                     </Tooltip>
                   )}
-                  {canEdit && (
-                    <TaskComputerChip
-                      taskId={task.id}
-                      projectId={task.project_id}
-                      taskComputerId={(task as { computer_id?: string | null }).computer_id ?? null}
-                      projectDefaultComputerId={
-                        (project as { default_computer_id?: string | null } | null)
-                          ?.default_computer_id ?? null
-                      }
-                      open={computerMenuOpen}
-                      onOpenChange={setComputerMenuOpen}
-                    />
-                  )}
                 </div>
               )}
 
@@ -2963,10 +2950,32 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
               <div
                 className={cn(
-                  'flex items-center gap-1 min-w-0',
+                  'flex items-center gap-2 min-w-0',
                   taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
                 )}
               >
+                {/* The computer the task runs on, just before the panel tabs (on the
+                    title's side of them in either alignment). */}
+                {canEdit && (
+                  <TaskComputerChip
+                    taskId={task.id}
+                    projectId={task.project_id}
+                    taskComputerId={(task as { computer_id?: string | null }).computer_id ?? null}
+                    projectDefaultComputerId={
+                      (project as { default_computer_id?: string | null } | null)
+                        ?.default_computer_id ?? null
+                    }
+                    open={computerMenuOpen}
+                    onOpenChange={setComputerMenuOpen}
+                  />
+                )}
+                {/* Set apart from the tabs by the same dot as the ⋮ menu. */}
+                {canEdit && (
+                  <span
+                    aria-hidden
+                    className="size-1 shrink-0 rounded-full bg-muted-foreground/6 mx-1.5"
+                  />
+                )}
                 {titleRowPanels}
               </div>
             </div>
