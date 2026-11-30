@@ -368,7 +368,14 @@ it('puts the display zoom control on the device canvas only', async () => {
 
   view.rerender(<Tab {...props} deviceViewport={deviceViewport(device, 0)} displayZoomPct={125} />)
   const control = screen.getByRole('group', { name: 'Display zoom' })
-  expect(screen.getByTestId('artifact-device-canvas').parentElement?.contains(control)).toBe(true)
+  // A small tab on the middle of the artifact's bottom edge, outside the scrolling canvas,
+  // with no text label (the group and its tooltip still name it).
+  const tab = screen.getByTestId('artifact-display-zoom-tab')
+  const canvas = screen.getByTestId('artifact-device-canvas')
+  expect(tab.contains(control)).toBe(true)
+  expect(canvas.contains(tab)).toBe(false)
+  expect(canvas.nextElementSibling).toBe(screen.getByTestId('artifact-display-zoom-strip'))
+  expect(screen.queryByText('Display zoom')).toBeNull()
   expect(screen.getByTestId('artifact-display-zoom-value').textContent).toBe('125%')
   fireEvent.click(screen.getByRole('button', { name: 'Display zoom in' }))
   expect(onDisplayZoomPctChange).toHaveBeenLastCalledWith(150)
@@ -447,6 +454,28 @@ const dock = (position: string) => screen.queryByTitle(`Artifact controls — ${
 /** A message from a frame, as the window sees it. */
 const fromFrame = (frame: HTMLIFrameElement, data: unknown) =>
   fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data }))
+
+it('keeps the display zoom at the bottom, under a controls dock docked there', async () => {
+  vi.useRealTimers()
+  disk.content.page = CONTROLS_HTML
+  const device = PREVIEW_DEVICES.find(({ id }) => id === 'iphone-duo')!
+  render(
+    <Tab
+      mode="visible"
+      art={artifact('page', 'page.html')}
+      viewMode="preview"
+      deviceViewport={deviceViewport(device, 0)}
+      onDisplayZoomPctChange={vi.fn()}
+    />
+  )
+  const controls = await screen.findByTitle('Artifact controls — bottom')
+  const canvas = screen.getByTestId('artifact-device-canvas')
+  const strip = screen.getByTestId('artifact-display-zoom-strip')
+  // The dock lives in the canvas; the tab's own strip comes after it, in flow.
+  expect(canvas.contains(controls)).toBe(true)
+  expect(canvas.nextElementSibling).toBe(strip)
+  expect(strip.contains(screen.getByTestId('artifact-display-zoom-tab'))).toBe(true)
+})
 
 it.each(['preview', 'split'] as const)(
   'relays actions from the controls dock to the screen in %s mode',

@@ -310,6 +310,8 @@ function ArtifactPreviewIframe({
 const CANVAS_PADDING = 12
 const COMPARISON_GAP = 16
 const CAPTION_HEIGHT = 24
+/** The display zoom tab's height, on the middle of the artifact's bottom edge. */
+const DISPLAY_ZOOM_ROW = 20
 
 function DevicePreviewCanvas({
   previews,
@@ -404,8 +406,6 @@ function DevicePreviewCanvas({
       </div>
     )
   const scale = fit * zoom
-  // Floats over the canvas, in a corner no controls dock is docked along.
-  const displayZoomEdge = docks.bottom && !docks.top ? 'top-3' : 'bottom-3'
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -484,21 +484,27 @@ function DevicePreviewCanvas({
         </div>
       </div>
       {onDisplayZoomPctChange && (
+        // Its own strip under the canvas (the canvas shrinks to make room), so it is
+        // always on the artifact's bottom edge and never over the page or a dock.
         <div
-          className={
-            'absolute right-4 z-10 flex items-center gap-1.5 rounded-lg border border-border bg-popover py-1 pr-1 pl-2 shadow-md ' +
-            displayZoomEdge
-          }
-          title="Above 100%, the page sees a lower resolution; below, a higher one."
+          data-testid="artifact-display-zoom-strip"
+          className="flex shrink-0 justify-center bg-surface-1"
         >
-          <span className="text-xs text-muted-foreground">Display zoom</span>
-          <ZoomStepper
-            zoom={displayZoomPct}
-            onZoom={onDisplayZoomPctChange}
-            label="Display zoom"
-            noun="Display zoom"
-            testId="artifact-display-zoom"
-          />
+          <div
+            data-testid="artifact-display-zoom-tab"
+            className="flex items-center rounded-t-md border border-b-0 border-border bg-surface-2 px-px"
+            style={{ height: DISPLAY_ZOOM_ROW }}
+            title="Display zoom: above 100%, the page sees a lower resolution; below, a higher one."
+          >
+            <ZoomStepper
+              zoom={displayZoomPct}
+              onZoom={onDisplayZoomPctChange}
+              label="Display zoom"
+              noun="Display zoom"
+              testId="artifact-display-zoom"
+              subtle
+            />
+          </div>
         </div>
       )}
     </div>
