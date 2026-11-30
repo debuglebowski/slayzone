@@ -111,7 +111,8 @@ function TaskComputerChipControls({
             <span>Change computer…</span>
             {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
           </DropdownMenuItem>
-          <p className="col-span-full px-2 pb-1.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+          {/* `w-0 min-w-full`: the hint wraps to the menu's width instead of setting it. */}
+          <p className="col-span-full w-0 min-w-full px-2 pb-1.5 pt-1 text-[11px] leading-snug text-muted-foreground">
             New agents and terminals start there. Moving a task with work in progress copies its
             files first.
           </p>
