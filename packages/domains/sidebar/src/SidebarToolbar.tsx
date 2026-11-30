@@ -86,7 +86,7 @@ export function SidebarToolbar({
 
   return (
     <div className="@container/toolbar w-full">
-      <div className="flex items-center justify-between gap-1 px-1">
+      <div className="flex items-center justify-around gap-1 px-1">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <ToolbarButton icon={<Plus />} label="New" title="New project or folder" />
