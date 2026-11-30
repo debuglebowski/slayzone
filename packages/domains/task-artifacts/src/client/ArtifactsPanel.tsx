@@ -56,8 +56,13 @@ import { TreeSidebar } from './TreeSidebar'
 import { useArtifactTree } from './useArtifactTree'
 import { useArtifactClipboard } from './useArtifactClipboard'
 import { useArtifactVersions } from './useArtifactVersions'
-import type { ArtifactsPanelHandle, ArtifactsPanelProps } from './ArtifactsPanel.types'
+import type {
+  ArtifactsPanelHandle,
+  ArtifactsPanelProps,
+  ArtifactViewMode
+} from './ArtifactsPanel.types'
 import { DEFAULT_SIDEBAR_WIDTH } from './ArtifactsPanel.constants'
+import { useArtifactFill } from './artifact-fill'
 
 export type { ArtifactsPanelHandle } from './ArtifactsPanel.types'
 
@@ -233,7 +238,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
         : editorMarkdownViewMode === 'split'
           ? 'split'
           : 'preview'
-    const [viewMode, setViewMode] = useState<'preview' | 'split' | 'raw'>('preview')
+    const [viewMode, setViewMode] = useState<ArtifactViewMode>('preview')
     const [dragOver, setDragOver] = useState(false)
     const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null)
     const dragArtifactIdsRef = useRef<string[]>([])
@@ -243,7 +248,6 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     // Sidebar visibility + width: seeded from the task's saved state, every user
     // change reported to the parent (which saves it per task).
     const [sidebarShown, setSidebarShown] = useState(initialSidebarState?.visible ?? true)
-    const sidebarVisible = sidebarShown && !pinned
     const [sidebarWidth, setSidebarWidth] = useState(
       initialSidebarState?.width ?? DEFAULT_SIDEBAR_WIDTH
     )
@@ -317,6 +321,11 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     const selectedRenderMode = selectedArtifact
       ? getEffectiveRenderMode(selectedArtifact.title, selectedArtifact.render_mode)
       : null
+    // Fill: the artifact takes the whole panel (no file tree), its header floating
+    // over it while the pointer is near the top edge. Any file, any view mode.
+    const [fillSaved, setFill] = useArtifactFill(selectedArtifact?.id)
+    const fill = fillSaved && selectedArtifact?.storage?.available !== false
+    const sidebarVisible = sidebarShown && !pinned && !fill
     const effectiveReadability: 'compact' | 'normal' =
       selectedArtifact?.readability_override ?? notesReadability
     const effectiveWidth: 'narrow' | 'wide' = selectedArtifact?.width_override ?? notesWidth
@@ -696,6 +705,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       <div
         className={cn(
           'relative flex flex-col h-full',
+          fill && 'overflow-hidden',
           dragOver && 'ring-2 ring-primary/50 ring-inset'
         )}
         onDragOver={(e) => {
@@ -721,11 +731,25 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
         )}
         {/* Panel header */}
         <TooltipProvider delayDuration={400}>
+          {/* Fill: a strip along the top edge (over the page, which takes the pointer
+              otherwise) brings the header in; it stays while hovered, keyboard-focused or one
+              of its menus is open. */}
+          {fill && (
+            <div
+              data-testid="artifacts-fill-reveal"
+              aria-hidden
+              className="peer/fill absolute inset-x-0 top-0 z-30 h-2"
+            />
+          )}
           <div
             data-panel-header
+            data-testid="artifacts-header"
+            data-fill={fill || undefined}
             className={cn(
               'flex items-center border-b border-border shrink-0',
-              sidebarVisible && 'grid grid-cols-[auto_minmax(0,1fr)]'
+              sidebarVisible && 'grid grid-cols-[auto_minmax(0,1fr)]',
+              fill &&
+                'absolute inset-x-0 top-0 z-30 bg-background shadow-md -translate-y-full opacity-0 transition-[translate,opacity] duration-150 delay-300 hover:translate-y-0 hover:opacity-100 hover:delay-0 has-[:focus-visible]:translate-y-0 has-[:focus-visible]:opacity-100 has-[:focus-visible]:delay-0 peer-hover/fill:translate-y-0 peer-hover/fill:opacity-100 peer-hover/fill:delay-0 has-[[data-state=open]]:translate-y-0 has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:delay-0'
             )}
           >
             {/* Top-left: label + mode toggles */}
@@ -800,6 +824,8 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
                   mode={selectedRenderMode}
                   viewMode={viewMode}
                   onViewModeChange={applyViewMode}
+                  fill={fill}
+                  onFillChange={setFill}
                   device={{
                     selection: deviceSelection,
                     onChange: setDeviceSelection,

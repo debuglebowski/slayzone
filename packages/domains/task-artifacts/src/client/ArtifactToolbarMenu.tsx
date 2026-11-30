@@ -22,6 +22,8 @@ export interface ArtifactToolbarAction {
   content?: (close: () => void) => ReactNode
   submenuClassName?: string
   run?: () => void
+  /** A toggle (`run` flips it): its menu row shows whether it is on. */
+  pressed?: boolean
 }
 
 export function ArtifactToolbarMenu({
@@ -152,6 +154,7 @@ export function ArtifactToolbarMenu({
                   <ArtifactToolbarActionButton
                     action={action}
                     opensOptions={false}
+                    aria-pressed={action.pressed}
                     onClick={() => {
                       close()
                       run?.()

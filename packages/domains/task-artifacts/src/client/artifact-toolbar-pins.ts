@@ -5,6 +5,7 @@ const actionIds = [
   'view',
   'device',
   'zoom',
+  'fill',
   'theme',
   'display',
   'format',

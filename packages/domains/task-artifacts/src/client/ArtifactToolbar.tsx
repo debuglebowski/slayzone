@@ -11,12 +11,15 @@ import {
   FileText,
   History,
   ImageDown,
+  Maximize2,
+  Minimize2,
   MonitorSmartphone,
   Plus,
   SlidersHorizontal
 } from 'lucide-react'
 import {
   Button,
+  cn,
   Label,
   Popover,
   PopoverContent,
@@ -243,6 +246,8 @@ export function ArtifactToolbar({
   mode,
   viewMode,
   onViewModeChange,
+  fill,
+  onFillChange,
   device,
   update,
   downloads,
@@ -252,6 +257,9 @@ export function ArtifactToolbar({
   mode: RenderMode
   viewMode: ArtifactViewMode
   onViewModeChange: (mode: ArtifactViewMode) => void
+  /** The artifact takes over its whole panel (see `useArtifactFill`). */
+  fill: boolean
+  onFillChange: (fill: boolean) => void
   device: ArtifactDeviceSettingsProps
   update: UpdateArtifact
   downloads: Record<'file' | 'pdf' | 'png' | 'html' | 'zip', () => void>
@@ -318,6 +326,29 @@ export function ArtifactToolbar({
       content: () => <div className="p-2">{zoom}</div>
     })
   }
+
+  const FillIcon = fill ? Minimize2 : Maximize2
+  actions.push({
+    id: 'fill',
+    label: 'Fill',
+    icon: Maximize2,
+    pressed: fill,
+    run: () => onFillChange(!fill),
+    control: (
+      <Button
+        type="button"
+        variant="outline"
+        size="icon"
+        className={cn('size-7', fill && 'text-primary')}
+        aria-label="Fill"
+        aria-pressed={fill}
+        title={fill ? 'Exit fill' : 'Fill the panel'}
+        onClick={() => onFillChange(!fill)}
+      >
+        <FillIcon className="size-3.5" />
+      </Button>
+    )
+  })
 
   if (isHtml) {
     const theme = artifact.html_theme_override ?? 'system'

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
-import { ChevronRight, type LucideIcon } from 'lucide-react'
+import { Check, ChevronRight, type LucideIcon } from 'lucide-react'
 import { Button, Popover, PopoverAnchor, PopoverContent, cn } from '@slayzone/ui'
 interface ActionLabel {
   label: string
@@ -23,6 +23,9 @@ export function ArtifactToolbarActionButton({
       <Icon className="size-3.5 text-muted-foreground" />
       {label}
       {opensOptions && <ChevronRight className="ml-auto size-3 text-muted-foreground" />}
+      {props['aria-pressed'] === true && (
+        <Check aria-hidden="true" className="ml-auto size-3.5 text-primary" />
+      )}
     </Button>
   )
 }

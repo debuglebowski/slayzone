@@ -575,6 +575,61 @@ describe('ArtifactsPanel device preview persistence', () => {
   })
 })
 
+describe('ArtifactsPanel Fill', () => {
+  beforeEach(() => {
+    HTMLElement.prototype.scrollIntoView ??= () => undefined
+    server.rows = [{ ...row('a1'), title: 'page.html' }, row('a2')]
+  })
+  afterEach(() => localStorage.clear())
+
+  const header = () => screen.getByTestId('artifacts-header')
+  function toggleFill() {
+    fireEvent.click(screen.getByRole('button', { name: 'More artifact actions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fill' }))
+  }
+
+  it('takes over the panel in any view mode, device kept; per artifact, on this device', async () => {
+    const view = await mountLoaded()
+    fireEvent.click(screen.getByRole('button', { name: 'Device preview' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'iPhone Duo' }))
+    chooseViewMode('Split')
+    expect(header().dataset.fill).toBeUndefined()
+    expect(screen.queryByTestId('artifacts-fill-reveal')).toBeNull()
+
+    toggleFill()
+    // No file tree; the header floats over the artifact, shown from the top edge.
+    expect(header().dataset.fill).toBe('true')
+    expect(screen.getByTestId('artifacts-fill-reveal')).toBeTruthy()
+    expect(screen.queryByTestId('artifacts-new-btn')).toBeNull()
+    // View mode and device are their own settings.
+    expect(viewer().dataset.viewMode).toBe('split')
+    expect(viewer().dataset.viewport).toBe('466×678')
+
+    select('a2')
+    expect(header().dataset.fill).toBeUndefined()
+    select('a1')
+    expect(header().dataset.fill).toBe('true')
+    view.unmount()
+    await mountLoaded()
+    expect(header().dataset.fill).toBe('true')
+
+    // The menu shows it on; choosing it again turns it off.
+    fireEvent.click(screen.getByRole('button', { name: 'More artifact actions' }))
+    expect(screen.getByRole('button', { name: 'Fill' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Fill' }))
+    expect(header().dataset.fill).toBeUndefined()
+    expect(screen.getByTestId('artifacts-new-btn')).toBeTruthy()
+  })
+
+  it('works for any file', async () => {
+    server.rows = [{ ...row('a1'), title: 'data.json' }]
+    await mountLoaded()
+    toggleFill()
+    expect(header().dataset.fill).toBe('true')
+    expect(screen.queryByTestId('artifacts-new-btn')).toBeNull()
+  })
+})
+
 describe('ArtifactsPanel uploads to a remote hub', () => {
   function binaryFile() {
     const bytes = new Uint8Array([0, 128, 255])
