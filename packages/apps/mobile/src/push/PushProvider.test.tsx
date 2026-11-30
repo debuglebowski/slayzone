@@ -1,5 +1,5 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
-import { Pressable, Text } from 'react-native'
+import { AppState, Pressable, Text } from 'react-native'
 import { hubEntryOf } from '../hub-session'
 import { PushProvider, useSignOutHub } from './PushProvider'
 import type { PushNative } from './push-device'
@@ -8,6 +8,7 @@ import type { TrayPlan } from './tray'
 const mockNavigate = jest.fn()
 const mockSignOut = jest.fn()
 const mockSent: Array<{ hub: string; op: string; input: unknown }> = []
+const mockRefuse = { register: false }
 let mockFeeds: Array<{
   hub: { id: string }
   board: { data?: { tasks: Array<{ id: string; needs_attention: boolean }> } }
@@ -31,8 +32,11 @@ jest.mock('../hub-connections', () => ({
     clientFor: (hubId: string) => ({
       push: {
         register: {
-          mutate: async (input: unknown) =>
-            void mockSent.push({ hub: hubId, op: 'register', input })
+          mutate: async (input: unknown) => {
+            mockSent.push({ hub: hubId, op: 'register', input })
+            if (mockRefuse.register)
+              throw new Error('Push notifications are switched off on this hub')
+          }
         },
         unregister: {
           mutate: async (input: unknown) =>
@@ -82,6 +86,7 @@ const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)))
 
 beforeEach(() => {
   mockSent.length = 0
+  mockRefuse.register = false
   mockFeeds = []
   tray = []
   applied.length = 0
@@ -167,4 +172,29 @@ test('the tray follows the boards: a task no longer waiting is dropped, the badg
     </PushProvider>
   )
   await waitFor(() => expect(applied.at(-1)).toEqual({ dismiss: ['n1'], present: null, badge: 1 }))
+})
+
+test('a hub that refused registration (push off there) is asked again when the app comes back', async () => {
+  let onChange: (state: string) => void = () => undefined
+  const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
+    onChange = listener as (state: string) => void
+    return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>
+  })
+  mockRefuse.register = true
+  await render(
+    <PushProvider device={fakeNative()}>
+      <Text>app</Text>
+    </PushProvider>
+  )
+  await flush()
+  expect(mockSent.filter((s) => s.op === 'register')).toHaveLength(1)
+  mockRefuse.register = false
+  await act(async () => onChange('active'))
+  await flush()
+  expect(mockSent.filter((s) => s.op === 'register')).toHaveLength(2)
+  // Registered now: coming back again asks nothing more.
+  await act(async () => onChange('active'))
+  await flush()
+  expect(mockSent.filter((s) => s.op === 'register')).toHaveLength(2)
+  spy.mockRestore()
 })

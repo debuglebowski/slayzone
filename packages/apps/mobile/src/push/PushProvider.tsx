@@ -1,6 +1,7 @@
 /**
  * Push notifications for the signed-in app (`push-controller.ts`): registers the phone
- * with every signed-in hub (and again when the token changes), opens the task a tapped
+ * with every signed-in hub (again when the token changes, and with a hub that refused
+ * it whenever the app comes back to the foreground), opens the task a tapped
  * notification names, and keeps the banner off while that task is on screen. The demo
  * hub (served inside the app) is never registered.
  *
@@ -13,6 +14,7 @@
  */
 import { usePathname, useRouter } from 'expo-router'
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
+import { AppState } from 'react-native'
 import { useHubFeeds } from '../hub-connections'
 import type { HubSession } from '../hub-session'
 import { useHubSessions } from '../hub-sessions'
@@ -83,6 +85,14 @@ export function PushProvider({
   useEffect(() => {
     if (hubKey) sync()
   }, [hubKey, sync])
+  // And whenever the app comes back: a hub that refused before (push switched off
+  // there, offline, older) may take it now. Hubs already registered are skipped.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync()
+    })
+    return () => sub.remove()
+  }, [sync])
 
   useEffect(
     () =>
