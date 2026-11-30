@@ -5,6 +5,7 @@ import {
   cn,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -121,13 +122,19 @@ export function newPanelChoices(
   return out
 }
 
-/** Choices grouped into the menu's sections (empty sections dropped). */
+/**
+ * Choices grouped into the menu's sections (empty sections dropped), each in its
+ * section's kind order (stable within a kind): related kinds sit together, e.g.
+ * Artifacts beside Artifact ▸.
+ */
 export function newPanelSections(
   choices: readonly NewPanelChoice[]
 ): { label: string; choices: NewPanelChoice[] }[] {
   return SECTIONS.map((s) => ({
     label: s.label,
-    choices: choices.filter((c) => s.kinds.includes(c.kind))
+    choices: choices
+      .filter((c) => s.kinds.includes(c.kind))
+      .sort((a, b) => s.kinds.indexOf(a.kind) - s.kinds.indexOf(b.kind))
   })).filter((s) => s.choices.length > 0)
 }
 
@@ -159,13 +166,24 @@ export interface ParkedPanel {
   iconClassName: string
 }
 
-/** ⋯ after the group toggles: opens the New panel menu (and lists parked panels). */
+/** A task-window action at the foot of the ⋯ menu (Detach to a new window / Reattach). */
+export interface WindowAction {
+  label: string
+  icon: LucideIcon
+  onSelect: () => void
+}
+
+/**
+ * ⋯ after the group toggles: opens the New panel menu, lists parked panels, and ends
+ * with the task's window action (Detach / Reattach).
+ */
 export function NewPanelMenu({
   choices,
   onAdd,
   shortcutOf,
   parked = [],
   onUnpark,
+  windowAction,
   align = 'end'
 }: {
   choices: readonly NewPanelChoice[]
@@ -175,9 +193,10 @@ export function NewPanelMenu({
   /** Panels a layout switch parked: "Parked", each brought back by a click. */
   parked?: readonly ParkedPanel[]
   onUnpark?: (instanceId: string) => void
+  windowAction?: WindowAction
   align?: 'start' | 'end'
 }): React.JSX.Element | null {
-  if (choices.length === 0 && parked.length === 0) return null
+  if (choices.length === 0 && parked.length === 0 && !windowAction) return null
   const sections = newPanelSections(choices)
   return (
     <DropdownMenu>
@@ -202,7 +221,7 @@ export function NewPanelMenu({
         className="w-max min-w-48 max-w-80"
       >
         {sections.map((section, i) => (
-          <div key={section.label} role="group" aria-label={section.label}>
+          <DropdownMenuGroup key={section.label} aria-label={section.label}>
             {i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel className="text-xs text-muted-foreground">
               {section.label}
@@ -250,10 +269,10 @@ export function NewPanelMenu({
                 </DropdownMenuItem>
               )
             })}
-          </div>
+          </DropdownMenuGroup>
         ))}
         {parked.length > 0 && (
-          <div role="group" aria-label="Parked" data-testid="parked-panels">
+          <DropdownMenuGroup aria-label="Parked" data-testid="parked-panels">
             {sections.length > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel className="text-xs text-muted-foreground">Parked</DropdownMenuLabel>
             {parked.map((p) => (
@@ -267,7 +286,20 @@ export function NewPanelMenu({
                 <span className="flex-1 truncate">{p.label}</span>
               </DropdownMenuItem>
             ))}
-          </div>
+          </DropdownMenuGroup>
+        )}
+        {windowAction && (
+          <>
+            {(sections.length > 0 || parked.length > 0) && <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              className="gap-2.5"
+              data-testid="task-window-action"
+              onSelect={windowAction.onSelect}
+            >
+              <windowAction.icon className="size-4" />
+              <span className="flex-1 truncate">{windowAction.label}</span>
+            </DropdownMenuItem>
+          </>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

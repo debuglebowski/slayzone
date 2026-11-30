@@ -160,7 +160,12 @@ import { resolveLayoutStrip } from './layout/strip'
 import { TaskLayoutView } from './layout/TaskLayoutView'
 import { usePanelCloseRequest } from './layout/usePanelCloseRequest'
 import { usePanelInstanceState } from './layout/usePanelInstanceState'
-import { NewPanelMenu, newPanelChoices, type ParkedPanel } from './layout/header/NewPanelMenu'
+import {
+  NewPanelMenu,
+  newPanelChoices,
+  type ParkedPanel,
+  type WindowAction
+} from './layout/header/NewPanelMenu'
 import { GroupToggles } from './layout/header/GroupToggles'
 import { LayoutMenu } from './layout/header/LayoutMenu'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -2350,6 +2355,19 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
   // ── Title row (docs/plans/panel-model.md step 9): group toggles, ⋯ New panel, Layout ──
   const canAddPanels = taskLayout.supportsInstances && canEdit
+  // Detach to its own window / Reattach: the last item of the ⋯ menu. Hidden in the
+  // primary window while a secondary one has the task.
+  const taskWindowAction: WindowAction | undefined =
+    task && (isSecondaryWindow || !hasOpenSecondary)
+      ? {
+          label: isSecondaryWindow ? 'Reattach to main window' : 'Detach to new window',
+          icon: SquareArrowOutUpRight,
+          onSelect: () => {
+            if (isSecondaryWindow) void trpcClient.app.window.close.mutate()
+            else void trpcClient.app.taskWindows.open.mutate({ taskId: task.id })
+          }
+        }
+      : undefined
   const headerAlign = taskHeaderPanelAlign === 'left' ? 'start' : 'end'
   const headerGroups = layoutGroups(taskLayout.layout, {
     webPanels: enabledWebPanels,
@@ -2419,16 +2437,25 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 )
         }
       />
-      {headerGroups.length > 0 && (canAddPanels || taskLayout.supportsInstances) && (
-        <span aria-hidden className="size-1 shrink-0 rounded-full bg-muted-foreground/50 mx-1" />
-      )}
-      {canAddPanels && (
+      {headerGroups.length > 0 &&
+        (canAddPanels || taskWindowAction || taskLayout.supportsInstances) && (
+          <span
+            aria-hidden
+            className="size-1 shrink-0 rounded-full bg-muted-foreground/50 mx-2.5"
+          />
+        )}
+      {(canAddPanels || taskWindowAction) && (
         <NewPanelMenu
-          choices={newPanelChoices(
-            enabledWebPanels,
-            (id) => isBuiltinEnabled(id, 'task') && !(task.is_temporary && id === 'settings'),
-            artifacts
-          )}
+          choices={
+            canAddPanels
+              ? newPanelChoices(
+                  enabledWebPanels,
+                  (id) => isBuiltinEnabled(id, 'task') && !(task.is_temporary && id === 'settings'),
+                  artifacts
+                )
+              : []
+          }
+          windowAction={taskWindowAction}
           onAdd={(c) => addPanel(c.kind, undefined, c.settings)}
           shortcutOf={(c) =>
             c.kind === 'web'
@@ -2922,43 +2949,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
                 )}
               >
-                {task &&
-                  (isSecondaryWindow || !hasOpenSecondary) &&
-                  (taskHeaderPanelMode === 'menu' ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label={
-                            isSecondaryWindow ? 'Reattach task' : 'Detach task to new window'
-                          }
-                          onClick={() => {
-                            if (isSecondaryWindow) void trpcClient.app.window.close.mutate()
-                            else void trpcClient.app.taskWindows.open.mutate({ taskId: task.id })
-                          }}
-                          className="shrink-0 inline-flex items-center justify-center size-7 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-                        >
-                          <SquareArrowOutUpRight className="size-4" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="bottom">
-                        {isSecondaryWindow ? 'Reattach' : 'Detach'}
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={isSecondaryWindow ? 'Reattach task' : 'Detach task to new window'}
-                      onClick={() => {
-                        if (isSecondaryWindow) void trpcClient.app.window.close.mutate()
-                        else void trpcClient.app.taskWindows.open.mutate({ taskId: task.id })
-                      }}
-                      className="shrink-0 flex items-center gap-1.5 rounded-full bg-muted/50 hover:bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
-                    >
-                      <SquareArrowOutUpRight className="size-3.5" />
-                      {isSecondaryWindow ? 'Reattach' : 'Detach'}
-                    </button>
-                  ))}
                 {titleRowPanels}
               </div>
             </div>

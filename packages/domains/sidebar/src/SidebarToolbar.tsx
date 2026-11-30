@@ -14,7 +14,8 @@ import {
   Search,
   Settings,
   Trophy,
-  Eye
+  Eye,
+  PanelLeftClose
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -262,6 +263,7 @@ export function SidebarLayoutSubmenu({ current }: { current: string }): React.JS
             useTabStore.getState().setSidebarAutoHide(!autoHide)
           }}
         >
+          <PanelLeftClose className="size-4" />
           <span>Auto-hide sidebar</span>
           {autoHideShortcut && <DropdownMenuShortcut>{autoHideShortcut}</DropdownMenuShortcut>}
           {autoHide && <Check className="size-4 col-start-3" />}

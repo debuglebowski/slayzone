@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, Laptop, Loader2, Server } from 'lucide-react'
+import { ArrowRightLeft, Check, ChevronDown, Laptop, Loader2, Server } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -107,10 +107,11 @@ function TaskComputerChipControls({
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={moving} onSelect={() => openDialog()}>
+            <ArrowRightLeft className="size-4" />
             <span>Change computer…</span>
             {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
           </DropdownMenuItem>
-          <p className="px-2 pb-1.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+          <p className="col-span-full px-2 pb-1.5 pt-1 text-[11px] leading-snug text-muted-foreground">
             New agents and terminals start there. Moving a task with work in progress copies its
             files first.
           </p>

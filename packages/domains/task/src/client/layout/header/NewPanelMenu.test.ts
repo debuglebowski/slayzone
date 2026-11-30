@@ -45,11 +45,15 @@ describe('new panel choices', () => {
   })
 
   it('groups the choices into Run / Code / Content, dropping empty sections', () => {
-    const sections = newPanelSections(newPanelChoices(web, () => true))
+    const sections = newPanelSections(
+      newPanelChoices(web, () => true, [{ id: 'a1', title: 'report.html' }])
+    )
+    // Within a section, its own kind order: the web pages together, then Artifacts
+    // next to Artifact ▸.
     expect(sections.map((s) => [s.label, s.choices.map((c) => c.key)])).toEqual([
       ['Run', ['agent', 'terminal', 'processes']],
       ['Code', ['editor', 'git']],
-      ['Content', ['browser', 'artifacts', 'web-page', 'web:docs']],
+      ['Content', ['browser', 'web-page', 'web:docs', 'artifacts', 'artifact']],
       ['Task', ['description', 'subtasks', 'details']]
     ])
     const onlyGit = newPanelSections(newPanelChoices([], (id) => id === 'diff'))

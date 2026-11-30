@@ -107,7 +107,7 @@ export function LayoutMenu({
         data-testid="layout-menu-content"
         className="w-max min-w-60 max-w-80"
       >
-        <div className="flex items-center gap-2 px-2 py-1.5 text-sm">
+        <div className="col-span-full flex items-center gap-2 px-2 py-1.5 text-sm">
           <span className="text-xs text-muted-foreground">Layout</span>
           <span data-testid="layout-menu-current" className="truncate font-medium">
             {name}
@@ -116,7 +116,7 @@ export function LayoutMenu({
         {dirty && (
           <div
             data-testid="layout-unsaved"
-            className="mx-1 mb-1 flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1.5"
+            className="col-span-full mx-1 mb-1 flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1.5"
           >
             <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
             <span className="flex-1 text-xs">Unsaved changes</span>
