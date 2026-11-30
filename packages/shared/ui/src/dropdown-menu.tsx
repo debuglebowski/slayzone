@@ -5,9 +5,16 @@ import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu'
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 
 import { cn } from './utils'
+import { useTransientOpen } from './close-on-outside-drag'
 
-function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+function DropdownMenu({
+  open,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
+  const openState = useTransientOpen({ open, defaultOpen, onOpenChange })
+  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} {...openState} />
 }
 
 function DropdownMenuPortal({

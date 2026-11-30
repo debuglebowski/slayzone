@@ -3,9 +3,15 @@ import * as ContextMenuPrimitive from '@radix-ui/react-context-menu'
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
 
 import { cn } from './utils'
+import { useTransientOpen } from './close-on-outside-drag'
 
-function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
+function ContextMenu({
+  open,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
+  const openState = useTransientOpen({ open, onOpenChange })
+  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} {...openState} />
 }
 
 function ContextMenuTrigger({
