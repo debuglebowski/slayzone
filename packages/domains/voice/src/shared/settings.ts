@@ -37,7 +37,12 @@ export function parseVoiceSettings(raw: string | null | undefined): VoiceSetting
   if (typeof p.discardKeyword === 'string' && p.discardKeyword.trim()) {
     out.discardKeyword = p.discardKeyword.trim()
   }
-  for (const key of ['keywordSilenceMs', 'fallbackToneMs', 'fallbackEndMs'] as const) {
+  for (const key of [
+    'keywordSilenceMs',
+    'fallbackToneMs',
+    'fallbackEndMs',
+    'fallbackMinWords'
+  ] as const) {
     const v = p[key]
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) out[key] = v
   }

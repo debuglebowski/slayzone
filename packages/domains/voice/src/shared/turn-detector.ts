@@ -1,4 +1,4 @@
-import { hasWords, stripTrailingPhrase } from './words'
+import { hasWords, phraseWords, stripTrailingPhrase } from './words'
 
 export interface TurnDetectorConfig {
   /** Spoken as the last word(s) of an utterance, it ends the turn (radio "over"). */
@@ -11,6 +11,12 @@ export interface TurnDetectorConfig {
   fallbackToneMs: number
   /** …and if it stays silent this long after the tone, end the turn anyway. */
   fallbackEndMs: number
+  /**
+   * The fallback sends a turn only with at least this many words. Shorter ones
+   * (often noise heard as "yeah", "I") need the keyword; without it they are
+   * dropped silently after the same silence, with no tone.
+   */
+  fallbackMinWords: number
 }
 
 export const DEFAULT_TURN_DETECTOR_CONFIG: TurnDetectorConfig = {
@@ -18,7 +24,8 @@ export const DEFAULT_TURN_DETECTOR_CONFIG: TurnDetectorConfig = {
   discardKeyword: 'scratch that',
   keywordSilenceMs: 300,
   fallbackToneMs: 8000,
-  fallbackEndMs: 2000
+  fallbackEndMs: 2000,
+  fallbackMinWords: 3
 }
 
 export type TurnDecision =
@@ -124,6 +131,13 @@ export class TurnDetector {
           transcribedAt: this.lastTranscriptAt
         }
       }
+    }
+    if (phraseWords(this.text()).length < this.config.fallbackMinWords) {
+      if (silence >= this.config.fallbackToneMs + this.config.fallbackEndMs) {
+        this.clear()
+        return { kind: 'discard' }
+      }
+      return { kind: 'none' }
     }
     if (this.toneAt === null) {
       if (silence >= this.config.fallbackToneMs) {

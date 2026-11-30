@@ -74,6 +74,21 @@ describe('TurnDetector', () => {
     expect(end.kind === 'end' && end.text).toBe('refactor the parser')
   })
 
+  it('fallback never sends a short fragment: dropped silently, no tone', () => {
+    const d = detector()
+    say(d, 'Yeah.', 1000)
+    expect(d.tick(9000).kind).toBe('none')
+    expect(d.tick(11_000).kind).toBe('discard')
+    expect(d.isMidTurn()).toBe(false)
+  })
+
+  it('a short reply still goes through with the keyword', () => {
+    const d = detector()
+    say(d, 'Yeah, over.', 1000)
+    const end = d.tick(1400)
+    expect(end.kind === 'end' && end.text).toBe('Yeah')
+  })
+
   it('speaking after the tone cancels the timeout', () => {
     const d = detector()
     say(d, 'refactor the parser', 1000)
