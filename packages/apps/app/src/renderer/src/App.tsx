@@ -1581,8 +1581,11 @@ function App(): React.JSX.Element {
 
           <div
             id="right-column"
-            className={`relative flex-1 flex min-w-0 bg-sidebar pb-2 pr-2 ${headerHidden ? 'pt-2' : ''} ${zenMode || sidebarAutoHide ? 'pl-2' : ''}`}
+            // No frame around the main area: it meets the sidebar (and the window's
+            // edges) in a clean cut.
+            className="relative flex-1 flex min-w-0 bg-sidebar"
           >
+            {/* The window drags from the top edge (over the main area's 16px top frame). */}
             {headerHidden && (
               <div aria-hidden className="absolute inset-x-0 top-0 h-2 window-drag-region" />
             )}
@@ -1676,7 +1679,7 @@ function App(): React.JSX.Element {
                   // the focused-panel glow renders INSIDE its scroll box instead of being
                   // cropped here. Explode keeps p-4 (its minis frame themselves).
                   className={cn(
-                    'flex-1 min-w-0 min-h-0 rounded-lg bg-surface-0 flex flex-col overflow-hidden gap-2',
+                    'flex-1 min-w-0 min-h-0 bg-surface-0 flex flex-col overflow-hidden gap-2',
                     explodeMode ? 'p-4' : ''
                   )}
                 >
