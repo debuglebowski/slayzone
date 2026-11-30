@@ -11,7 +11,7 @@
 // Pins: the reset on a selection change, the saved view mode on mount.
 import { Activity, createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   RENDER_MODE_INFO,
@@ -19,7 +19,7 @@ import {
   type TaskArtifact
 } from '@slayzone/task-contracts'
 import type { ArtifactDevicePreview } from './ArtifactDevicePicker'
-import type { ArtifactsPanelHandle } from './ArtifactsPanel.types'
+import type { ArtifactsPanelHandle, ArtifactsPanelProps } from './ArtifactsPanel.types'
 import { detectPlatform, toast, useShortcutStore } from '@slayzone/ui'
 
 const uploads = vi.hoisted(() => ({
@@ -203,11 +203,20 @@ const row = (id: string, viewMode: string | null = null): Row => ({
 let client: QueryClient
 const handle = createRef<ArtifactsPanelHandle>()
 
-function Tab({ mode, saved = 'a1' }: { mode: 'visible' | 'hidden'; saved?: string | null }) {
+function Tab({
+  mode,
+  saved = 'a1',
+  panel
+}: {
+  mode: 'visible' | 'hidden'
+  saved?: string | null
+  /** More props of the panel (its own saved state). */
+  panel?: Partial<ArtifactsPanelProps>
+}) {
   return (
     <QueryClientProvider client={client}>
       <Activity mode={mode}>
-        <ArtifactsPanel ref={handle} taskId="t1" initialActiveArtifactId={saved} />
+        <ArtifactsPanel ref={handle} taskId="t1" initialActiveArtifactId={saved} {...panel} />
       </Activity>
     </QueryClientProvider>
   )
@@ -588,8 +597,8 @@ describe('ArtifactsPanel Fill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fill' }))
   }
 
-  it('takes over the panel in any view mode, device kept; per artifact, on this device', async () => {
-    const view = await mountLoaded()
+  it('takes over the panel in any view mode, device kept; the panel stays filled for any file', async () => {
+    await mountLoaded()
     fireEvent.click(screen.getByRole('button', { name: 'Device preview' }))
     fireEvent.click(await screen.findByRole('option', { name: 'iPhone Duo' }))
     chooseViewMode('Split')
@@ -605,12 +614,8 @@ describe('ArtifactsPanel Fill', () => {
     expect(viewer().dataset.viewMode).toBe('split')
     expect(viewer().dataset.viewport).toBe('466×678')
 
+    // Fill belongs to the panel, not the file: another file shows filled too.
     select('a2')
-    expect(header().dataset.fill).toBeUndefined()
-    select('a1')
-    expect(header().dataset.fill).toBe('true')
-    view.unmount()
-    await mountLoaded()
     expect(header().dataset.fill).toBe('true')
 
     // The menu shows it on; choosing it again turns it off.
@@ -619,6 +624,42 @@ describe('ArtifactsPanel Fill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fill' }))
     expect(header().dataset.fill).toBeUndefined()
     expect(screen.getByTestId('artifacts-new-btn')).toBeTruthy()
+  })
+
+  it('a panel that saves its fill shows the one it is given and reports changes', async () => {
+    const onFillChange = vi.fn()
+    const view = render(<Tab mode="visible" panel={{ fill: true, onFillChange }} />)
+    await waitFor(() => expect(viewer().dataset.artifact).toBe('a1'))
+    await idle()
+    expect(header().dataset.fill).toBe('true')
+    toggleFill()
+    expect(onFillChange).toHaveBeenLastCalledWith(false)
+    // Its owner decides: nothing changes until the prop does.
+    expect(header().dataset.fill).toBe('true')
+    view.rerender(<Tab mode="visible" panel={{ fill: false, onFillChange }} />)
+    expect(header().dataset.fill).toBeUndefined()
+  })
+
+  it('two panels fill independently, even on the same file', async () => {
+    render(
+      <QueryClientProvider client={client}>
+        <div data-testid="one">
+          <ArtifactsPanel taskId="t1" initialActiveArtifactId="a1" />
+        </div>
+        <div data-testid="two">
+          <ArtifactsPanel taskId="t1" pinnedArtifactId="a1" />
+        </div>
+      </QueryClientProvider>
+    )
+    const one = within(await screen.findByTestId('one'))
+    const two = within(screen.getByTestId('two'))
+    await waitFor(() => expect(one.getByTestId('viewer').dataset.artifact).toBe('a1'))
+    await waitFor(() => expect(two.getByTestId('viewer').dataset.artifact).toBe('a1'))
+    await idle()
+    fireEvent.click(one.getByRole('button', { name: 'More artifact actions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Fill' }))
+    expect(one.getByTestId('artifacts-header').dataset.fill).toBe('true')
+    expect(two.getByTestId('artifacts-header').dataset.fill).toBeUndefined()
   })
 
   it('works for any file', async () => {

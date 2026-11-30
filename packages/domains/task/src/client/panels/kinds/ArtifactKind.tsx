@@ -10,7 +10,7 @@ import type { PanelKindProps } from './types'
  * file's own toolbar. Opened from ⋮ → Add panel → Artifact, or a file's "Open in its own panel".
  */
 export function ArtifactKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
-  const { task, isResizing, canEdit, openDevServerInBrowser } = useTaskPageContext()
+  const { task, isResizing, canEdit, openDevServerInBrowser, panels } = useTaskPageContext()
   const { ArtifactsPanel } = getTaskPanels()
   const artifactId = artifactIdOf(instance)
   return (
@@ -27,6 +27,13 @@ export function ArtifactKind({ panelId, instance }: PanelKindProps): React.JSX.E
           taskId={task.id}
           isResizing={isResizing}
           pinnedArtifactId={artifactId}
+          // Fill is this panel's own (saved with its state); a View member's stays local.
+          fill={panels.instanceState.get(panelId).fill === true}
+          onFillChange={
+            canEdit
+              ? (fill) => panels.instanceState.patch(panelId, { fill: fill || undefined })
+              : undefined
+          }
           onOpenUrl={openDevServerInBrowser}
           readOnly={!canEdit}
         />

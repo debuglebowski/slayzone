@@ -62,7 +62,6 @@ import type {
   ArtifactViewMode
 } from './ArtifactsPanel.types'
 import { DEFAULT_SIDEBAR_WIDTH } from './ArtifactsPanel.constants'
-import { useArtifactFill } from './artifact-fill'
 
 export type { ArtifactsPanelHandle } from './ArtifactsPanel.types'
 
@@ -107,6 +106,8 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       onActiveArtifactIdChange,
       initialSidebarState,
       onSidebarStateChange,
+      fill: savedFill = false,
+      onFillChange,
       onOpenUrl,
       onShareArtifact,
       readOnly = false,
@@ -323,8 +324,10 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       : null
     // Fill: the artifact takes the whole panel (no file tree), its header floating
     // over it while the pointer is near the top edge. Any file, any view mode.
-    const [fillSaved, setFill] = useArtifactFill(selectedArtifact?.id)
-    const fill = fillSaved && selectedArtifact?.storage?.available !== false
+    const [localFill, setLocalFill] = useState(savedFill)
+    const fillOn = onFillChange ? savedFill : localFill
+    const setFill = onFillChange ?? setLocalFill
+    const fill = fillOn && selectedArtifact?.storage?.available !== false
     const sidebarVisible = sidebarShown && !pinned && !fill
     const effectiveReadability: 'compact' | 'normal' =
       selectedArtifact?.readability_override ?? notesReadability

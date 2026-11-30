@@ -320,6 +320,9 @@ export interface ArtifactsPanelProps {
   onActiveArtifactIdChange?: (id: string | null) => void
   initialSidebarState?: ArtifactsSidebarState | null
   onSidebarStateChange?: (state: Required<ArtifactsSidebarState>) => void
+  /** Fill: the file takes over this panel. The panel's own; no `onFillChange` = local. */
+  fill?: boolean
+  onFillChange?: (fill: boolean) => void
   /** Open a URL in the task's in-app browser (⌘-clicked links). */
   onOpenUrl?: (url: string) => void
   /** Share one file with people (T-100). Absent: no Share entry. */

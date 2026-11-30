@@ -2,7 +2,8 @@
  * The heavy state of a task's NON-primary panel instances (editor open files, git
  * tab and repo, artifacts selection…), in `tasks.panel_instance_state` keyed by
  * instance id (docs/plans/panel-model.md §1.2). A primary instance keeps its state
- * where it always lived (`editor_open_files`, `git_active_tab`, …).
+ * where it always lived (`editor_open_files`, `git_active_tab`, …); a per-panel
+ * setting newer than that (an artifacts panel's Fill) lives here for every instance.
  *
  * Panels read their entry when they mount; changes write the whole map, debounced,
  * bound to the task they were made in (a task switch or unmount sends a pending

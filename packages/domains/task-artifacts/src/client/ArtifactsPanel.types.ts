@@ -16,6 +16,14 @@ export interface ArtifactsPanelProps {
   initialSidebarState?: ArtifactsSidebarState | null
   /** A user change to the sidebar (toggle, resize end, reset) — the parent saves it. */
   onSidebarStateChange?: (state: Required<ArtifactsSidebarState>) => void
+  /**
+   * Fill: the file takes over this panel (no file tree, the header out of the way
+   * until the pointer nears the top edge), whichever file it shows. The panel's own
+   * setting, saved by the parent with its other state; with no `onFillChange` it is
+   * this panel's alone, for this session (a View member).
+   */
+  fill?: boolean
+  onFillChange?: (fill: boolean) => void
   /** Open a URL in the task's in-app browser (⌘-clicked links). */
   onOpenUrl?: (url: string) => void
   /** Share one file with people (T-100). Absent: no Share entry (a hub without login). */

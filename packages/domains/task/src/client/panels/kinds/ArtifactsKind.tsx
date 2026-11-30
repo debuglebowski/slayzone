@@ -80,6 +80,9 @@ export function ArtifactsKind({ panelId }: PanelKindProps): React.JSX.Element {
               : (state) => patch({ artifactsSidebar: state })
             : undefined
         }
+        // Fill is this panel's own (saved with its state); a View member's stays local.
+        fill={own.fill === true}
+        onFillChange={canEdit ? (fill) => patch({ fill: fill || undefined }) : undefined}
         onOpenUrl={openDevServerInBrowser}
         onShareArtifact={sharingEnabled ? setSharingArtifact : undefined}
         onOpenInOwnPanel={
