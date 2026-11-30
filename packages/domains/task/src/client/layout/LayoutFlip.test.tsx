@@ -115,6 +115,8 @@ describe('LayoutFlip', () => {
   })
 
   it('flashes the panel that appears, like the prototype', () => {
+    // The prototype's `.flash`: 1.6s, ease-out.
+    expect(FLASH_MS).toBe(1600)
     document.documentElement.style.setProperty('--ring', '#7c6cff')
     const view = render(<Strip ids={['a']} />)
     view.rerender(<Strip ids={['a', 'b']} />)

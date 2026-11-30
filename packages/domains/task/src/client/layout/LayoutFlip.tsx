@@ -9,8 +9,8 @@ export const LAYOUT_SETTLE_MS = 220
 /** A drop settles a little faster (the prototype's timing while dragging). */
 export const DROP_SETTLE_MS = 170
 export const SETTLE_EASING = 'cubic-bezier(.2,.9,.25,1)'
-/** A panel that appears glows in the accent colour, fading out (the prototype's `.flash`, quicker). */
-export const FLASH_MS = 700
+/** A panel that appears glows in the accent colour, fading out: the prototype's `.flash`. */
+export const FLASH_MS = 1600
 
 const PANELS = '[data-panel-id], [data-panel-tab]'
 const keyOf = (el: HTMLElement): string =>
