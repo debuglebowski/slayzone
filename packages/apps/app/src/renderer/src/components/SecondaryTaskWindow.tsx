@@ -181,11 +181,10 @@ export function SecondaryTaskWindow({ taskId: initialTaskId }: Props) {
         </div>
       </div>
       <div className="flex-1 min-h-0 flex">
-        <div
-          id="main-area"
-          className="flex-1 min-w-0 min-h-0 rounded-lg bg-surface-0 flex overflow-hidden p-4 mx-2 mb-2"
-        >
-          <div className="flex-1 min-w-0 min-h-0 rounded-lg overflow-hidden relative">
+        {/* Like the main window's: no frame or corners, it runs to the window's edges;
+            the task page draws its own 16px frame (header, panel strip). */}
+        <div id="main-area" className="flex-1 min-w-0 min-h-0 bg-surface-0 flex overflow-hidden">
+          <div className="flex-1 min-w-0 min-h-0 overflow-hidden relative">
             <div className="h-full">
               <Suspense fallback={<TaskShell />}>
                 <TaskDetailPage
