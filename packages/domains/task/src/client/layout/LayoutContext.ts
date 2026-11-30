@@ -21,5 +21,11 @@ export interface LayoutActions {
 
 export const LayoutActionsContext = createContext<LayoutActions | null>(null)
 
+/**
+ * Panels may be moved by dragging their header (TaskLayoutView sets it; off in the
+ * explode-mode cell). Each frame also needs the right to change the layout.
+ */
+export const PanelHeaderDragContext = createContext(false)
+
 /** The panel being dragged right now (its tab dims), or null. */
 export const LayoutDragItemContext = createContext<DragItem | null>(null)

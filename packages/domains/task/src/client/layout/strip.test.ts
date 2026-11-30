@@ -18,7 +18,8 @@ import {
   domOrderedColumns,
   isInTabStrip,
   placePanels,
-  resolveLayoutStrip
+  resolveLayoutStrip,
+  slotShares
 } from './strip'
 
 const config = (patch: Partial<PanelConfig> = {}): PanelConfig => ({
@@ -220,5 +221,20 @@ describe('placePanels', () => {
 
   it('a compact cell places the agent alone', () => {
     expect(place(classic, true)).toEqual([['terminal', true, false, false]])
+  })
+})
+
+describe('slotShares', () => {
+  const slot = (id: string, weight: number) => ({ id, weight })
+  it('shares of the shown slots always add up to 1', () => {
+    expect(slotShares([slot('a', 0.75), slot('b', 0.25)])).toEqual({ a: 0.75, b: 0.25 })
+    expect(slotShares([slot('a', 2), slot('b', 2)])).toEqual({ a: 0.5, b: 0.5 })
+  })
+  it('a slot left alone in its column fills it, whatever its stored weight', () => {
+    // The column once held a 0.75 slot that moved away: 0.25 alone must still fill it.
+    expect(slotShares([slot('a', 0.25)])).toEqual({ a: 1 })
+  })
+  it('weights of zero or less fall back to an even split', () => {
+    expect(slotShares([slot('a', 0), slot('b', 0)])).toEqual({ a: 0.5, b: 0.5 })
   })
 })

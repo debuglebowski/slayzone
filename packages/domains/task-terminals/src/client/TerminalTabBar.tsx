@@ -184,6 +184,7 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
     return (
       <div
         data-testid="terminal-tabbar"
+        data-panel-header
         className="flex items-center h-10 px-2 bg-surface-1 border-b border-border"
       >
         <div className="flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-hide">

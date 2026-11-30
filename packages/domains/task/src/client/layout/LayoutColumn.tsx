@@ -4,7 +4,7 @@ import { isSlotVisible } from '@slayzone/task-contracts'
 import { ResizeHandle } from '../ResizeHandle'
 import { LayoutActionsContext } from './LayoutContext'
 import { TabGroup } from './TabGroup'
-import { isBareColumn } from './strip'
+import { isBareColumn, slotShares } from './strip'
 
 /** A slot never shrinks below this while dragging a divider. */
 export const MIN_SLOT_HEIGHT_PX = 80
@@ -39,6 +39,7 @@ export function LayoutColumn({
   if (slots.length === 0) return null
   if (compact || isBareColumn(column))
     return <TabGroup layout={layout} slot={slots[0]} compact={compact} />
+  const shares = slotShares(slots)
 
   return (
     <div
@@ -79,7 +80,7 @@ export function LayoutColumn({
             <div
               data-slot-id={slot.id}
               className="min-h-0 min-w-0 flex"
-              style={{ flex: `${slot.weight} 1 0` }}
+              style={{ flex: `${shares[slot.id]} 1 0` }}
             >
               <TabGroup layout={layout} slot={slot} />
             </div>

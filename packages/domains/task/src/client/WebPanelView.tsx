@@ -169,7 +169,10 @@ export function WebPanelView({
   return (
     <div className="flex flex-col h-full">
       {/* Header — h-10 matches Terminal/Browser/Editor tab bars */}
-      <div className="shrink-0 flex items-center h-10 px-2 gap-1.5 border-b border-border bg-surface-1">
+      <div
+        data-panel-header
+        className="shrink-0 flex items-center h-10 px-2 gap-1.5 border-b border-border bg-surface-1"
+      >
         <Globe className="size-3.5 text-muted-foreground shrink-0" />
         <span className="text-xs font-medium text-muted-foreground shrink-0">{name}</span>
         <span className="text-[10px] text-muted-foreground/50 truncate flex-1 min-w-0 ml-2 bg-muted/50 rounded-full px-2 py-0.5">

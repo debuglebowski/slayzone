@@ -35,7 +35,10 @@ export function TaskSettingsPanel({
 
   return (
     <>
-      <div className="shrink-0 h-10 px-4 -mx-3 -mt-3 border-b border-border bg-surface-1 flex items-center gap-2">
+      <div
+        data-panel-header
+        className="shrink-0 h-10 px-4 -mx-3 -mt-3 border-b border-border bg-surface-1 flex items-center gap-2"
+      >
         <span className="text-sm font-medium">{view === 'history' ? 'Activity' : 'Settings'}</span>
         <Tooltip>
           <TooltipTrigger asChild>

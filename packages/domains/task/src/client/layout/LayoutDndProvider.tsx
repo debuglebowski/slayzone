@@ -7,7 +7,8 @@ import {
   useSensor,
   useSensors,
   type DragEndEvent,
-  type DragStartEvent
+  type DragStartEvent,
+  type Modifier
 } from '@dnd-kit/core'
 import type { TaskLayout } from '@slayzone/task-contracts'
 import { findSlot, findTab } from '@slayzone/task-contracts'
@@ -157,6 +158,28 @@ interface LayoutDndProviderProps {
  * strip shows an insertion marker. On drop the layout changes once and every
  * panel and tab settles into its new place (FLIP).
  */
+/** The chip's top-left, from the pointer: just below and right of it. */
+const CHIP_OFFSET = 10
+
+/**
+ * The drag chip follows the pointer itself. dnd-kit starts an overlay at the dragged
+ * node's corner: a tab is small, but a panel dragged by its header is the whole
+ * panel, so without this the chip sat at the panel's left edge, far from the pointer.
+ */
+const chipAtPointer: Modifier = ({ activatorEvent, activeNodeRect, transform }) => {
+  if (
+    !activeNodeRect ||
+    !(activatorEvent instanceof PointerEvent || activatorEvent instanceof MouseEvent)
+  )
+    return transform
+  return {
+    ...transform,
+    x: transform.x + activatorEvent.clientX - activeNodeRect.left + CHIP_OFFSET,
+    y: transform.y + activatorEvent.clientY - activeNodeRect.top + CHIP_OFFSET
+  }
+}
+const CHIP_AT_POINTER = [chipAtPointer]
+
 export function LayoutDndProvider({
   layout,
   onDrop,
@@ -263,7 +286,11 @@ export function LayoutDndProvider({
         drag.hit &&
         createPortal(<DropIndicator preview={preview} hit={drag.hit} />, document.body)}
       {createPortal(
-        <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
+        <DragOverlay
+          dropAnimation={null}
+          modifiers={CHIP_AT_POINTER}
+          style={{ pointerEvents: 'none' }}
+        >
           {drag ? (
             <DragChip
               layout={layout}

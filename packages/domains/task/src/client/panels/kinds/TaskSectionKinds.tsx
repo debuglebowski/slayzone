@@ -23,7 +23,10 @@ function SectionHeader({
   const def = PANEL_KINDS[kind]
   return (
     // h-10 matches the other panels' tab bars.
-    <div className="shrink-0 flex items-center h-10 px-3 gap-1.5 border-b border-border text-xs font-medium text-muted-foreground">
+    <div
+      data-panel-header
+      className="shrink-0 flex items-center h-10 px-3 gap-1.5 border-b border-border text-xs font-medium text-muted-foreground"
+    >
       <def.icon className="size-3.5 shrink-0" />
       <span className="truncate">{def.label}</span>
       <div className="ml-auto flex items-center gap-0.5">{aside}</div>

@@ -142,6 +142,22 @@ export function isBareColumn(column: LayoutColumn): boolean {
   return shown.length === 1 && shown[0].instanceId === column.id
 }
 
+/**
+ * Each shown slot's share of its column's height, adding up to 1. Stored weights
+ * need not add up to 1 — a slot that moves away or hides leaves the others with
+ * less — and CSS flex-grow values below 1 in total fill only that fraction, so the
+ * renderer must never hand them over raw.
+ */
+export function slotShares(
+  slots: readonly { id: string; weight: number }[]
+): Record<string, number> {
+  const positive = slots.map((s) => (s.weight > 0 ? s.weight : 0))
+  const total = positive.reduce((a, b) => a + b, 0)
+  return Object.fromEntries(
+    slots.map((s, i) => [s.id, total > 0 ? positive[i] / total : 1 / slots.length])
+  )
+}
+
 /** Where one rendered panel instance sits (see `placePanels`). */
 export interface PanelPlacement {
   instance: PanelInstance

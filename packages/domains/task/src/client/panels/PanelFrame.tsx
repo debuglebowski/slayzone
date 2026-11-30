@@ -1,6 +1,10 @@
 import { Activity, Suspense, createContext, use } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { useDraggable } from '@dnd-kit/core'
 import { cn } from '@slayzone/ui'
+import { PanelHeaderDragContext } from '../layout/LayoutContext'
+import { isPanelHeaderGrab } from '../layout/panelHeaderDrag'
+import type { DragItem } from '../layout/layoutDnd'
 import { PanelOwnerStub } from '../PanelOwnerStub'
 import { PanelLoadingSkeleton } from '../PanelLoadingSkeleton'
 import { PANEL_KINDS, type PanelKind } from './registry'
@@ -19,7 +23,8 @@ export const PanelCellContext = createContext(false)
  */
 export const PanelStripContext = createContext(false)
 
-const FOCUS_GLOW = 'shadow-[0_0_18px_rgba(255,255,255,0.25)]'
+/** The focused panel (⌘W and the panel shortcuts act on it): its border takes the theme's accent. */
+const FOCUS_BORDER = 'border-ring/70'
 
 interface PanelFrameProps {
   kind: PanelKind
@@ -62,6 +67,17 @@ export function PanelFrame({
   const { ownership, focusedPanel, multipleVisiblePanels, resolvedWidths, panelOrderIdx } = panels
   const def = PANEL_KINDS[kind]
   const inCell = use(PanelCellContext)
+  const focused = chrome && multipleVisiblePanels && focusedPanel === panelId
+  // The header is the panel's drag handle: moving it is moving its tab (a lone
+  // panel has no tab strip to grab). Not for a chrome-less pane or a frame that
+  // may not change the layout.
+  const headerDrag = use(PanelHeaderDragContext) && chrome && panels.canAddPanels
+  const dragItem: DragItem = { type: 'tab', instanceId: panelId }
+  const { setNodeRef, listeners } = useDraggable({
+    id: `panel:${panelId}`,
+    data: { item: dragItem },
+    disabled: !headerDrag
+  })
 
   let body: ReactNode = children
   if (def.keepAlive === 'activity') {
@@ -85,14 +101,24 @@ export function PanelFrame({
 
   return (
     <div
+      ref={setNodeRef}
       data-panel-id={panelId}
+      data-panel-focused={focused ? '' : undefined}
       data-testid={testId}
+      onPointerDown={
+        headerDrag
+          ? (e) => {
+              if (isPanelHeaderGrab(e.target, e.currentTarget)) listeners?.onPointerDown?.(e)
+            }
+          : undefined
+      }
       className={cn(
-        'shrink-0 transition-shadow duration-200',
-        chrome && 'rounded-md bg-surface-1 border border-border',
+        'shrink-0 transition-[border-color] duration-200',
+        chrome && 'rounded-lg bg-surface-1 border border-border',
+        headerDrag && '[&_[data-panel-header]]:cursor-grab [&_[data-panel-header]]:select-none',
         inCell && 'flex-1 min-w-0 min-h-0',
         className,
-        chrome && multipleVisiblePanels && focusedPanel === panelId && FOCUS_GLOW
+        focused && FOCUS_BORDER
       )}
       style={
         inCell

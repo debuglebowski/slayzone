@@ -722,6 +722,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
         {/* Panel header */}
         <TooltipProvider delayDuration={400}>
           <div
+            data-panel-header
             className={cn(
               'flex items-center border-b border-border shrink-0',
               sidebarVisible && 'grid grid-cols-[auto_minmax(0,1fr)]'

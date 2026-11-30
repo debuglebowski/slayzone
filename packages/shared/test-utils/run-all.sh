@@ -1889,6 +1889,7 @@ run_vitest_files "vitest (swept-in suites)" \
   packages/domains/task/src/client/layout/strip.test.ts \
   packages/domains/task/src/client/layout/useTaskLayout.test.tsx \
   packages/domains/task/src/client/layout/layoutDnd.test.ts \
+  packages/domains/task/src/client/layout/panelHeaderDrag.test.ts \
   packages/domains/task/src/client/layout/usePanelCloseRequest.test.tsx \
   packages/domains/task/src/client/layout/PanelHosts.test.tsx \
   packages/domains/task/src/client/layout/usePanelInstanceState.test.tsx \

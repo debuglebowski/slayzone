@@ -260,7 +260,10 @@ export function ProcessesPanel({
   return (
     <div className="flex flex-col h-full min-h-0 bg-surface-1">
       {/* Header */}
-      <div className="shrink-0 h-10 px-4 border-b border-border bg-surface-1 flex items-center gap-2">
+      <div
+        data-panel-header
+        className="shrink-0 h-10 px-4 border-b border-border bg-surface-1 flex items-center gap-2"
+      >
         <span className="text-sm font-medium">Processes</span>
         <Tooltip>
           <TooltipTrigger asChild>

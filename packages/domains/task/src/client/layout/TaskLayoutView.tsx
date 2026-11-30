@@ -3,7 +3,7 @@ import type { PanelInstance, PanelSizes, TaskLayout } from '@slayzone/task-contr
 import { ResizeHandle } from '../ResizeHandle'
 import { applyBoundaryResize, minWidthFor, unstretchPx } from '../usePanelSizes'
 import { LayoutColumn } from './LayoutColumn'
-import { LayoutActionsContext, type LayoutActions } from './LayoutContext'
+import { LayoutActionsContext, PanelHeaderDragContext, type LayoutActions } from './LayoutContext'
 import { LayoutDndProvider } from './LayoutDndProvider'
 import type { DragItem, DropTarget } from './layoutDnd'
 import { PANEL_KIND_COMPONENTS } from '../panels/kinds'
@@ -201,10 +201,13 @@ export function TaskLayoutView({
                 />
               </Fragment>
             ))}
+            {/* After the tree: its targets adopt the host nodes before the panels'
+                layout effects run. Inside the drag context: a panel's header drags it. */}
+            <PanelHeaderDragContext value={!compact}>
+              <PanelHosts placements={placements} pool={pool} render={renderPlacedPanel} />
+            </PanelHeaderDragContext>
           </LayoutDndProvider>
         </LayoutActionsContext>
-        {/* After the tree: its targets adopt the host nodes before the panels' layout effects run. */}
-        <PanelHosts placements={placements} pool={pool} render={renderPlacedPanel} />
       </PanelNodePoolContext>
     </>
   )

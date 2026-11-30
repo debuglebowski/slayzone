@@ -139,7 +139,10 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
       >
         <div className="h-full flex flex-col">
           {/* Unified header: tabs left, actions right */}
-          <div className="shrink-0 h-10 px-2 border-b border-border bg-surface-1 flex items-center gap-1">
+          <div
+            data-panel-header
+            className="shrink-0 h-10 px-2 border-b border-border bg-surface-1 flex items-center gap-1"
+          >
             <GitPanelTabBar
               tabOrder={tabOrder}
               activeTab={activeTab}
