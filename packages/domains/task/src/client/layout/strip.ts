@@ -158,6 +158,23 @@ export function slotShares(
   )
 }
 
+/**
+ * What the strip shows, as a key: the shown columns in order, each one's shown
+ * groups, each group's shown tabs. Sizes, names and the active tab are not part of
+ * it: a change of the key moves panels on screen (LayoutFlip animates it), a
+ * change outside it (a resize drag, a tab switch) does not.
+ */
+export function arrangementKey(layout: TaskLayout, columns: readonly LayoutColumn[]): string {
+  return columns
+    .map((column) => {
+      const slots = column.slots
+        .filter(isSlotVisible)
+        .map((slot) => `${slot.id}[${renderedTabs(layout, slot).map((t) => t.instanceId)}]`)
+      return `${column.id}(${slots.join(' ')})`
+    })
+    .join(' ')
+}
+
 /** Where one rendered panel instance sits (see `placePanels`). */
 export interface PanelPlacement {
   instance: PanelInstance

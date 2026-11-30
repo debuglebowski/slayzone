@@ -14,6 +14,7 @@ import {
 } from '@slayzone/task-contracts'
 import { planPanelStrip, resolvePanels } from '../usePanelSizes'
 import {
+  arrangementKey,
   compactColumns,
   domOrderedColumns,
   isInTabStrip,
@@ -236,5 +237,50 @@ describe('slotShares', () => {
   })
   it('weights of zero or less fall back to an even split', () => {
     expect(slotShares([slot('a', 0), slot('b', 0)])).toEqual({ a: 0.5, b: 0.5 })
+  })
+})
+
+describe('arrangementKey', () => {
+  const base = () =>
+    deriveLayoutFromLegacy(
+      { panel_visibility: { terminal: true, editor: true, diff: true, settings: false } },
+      config()
+    )
+  const key = (layout: ReturnType<typeof base>) =>
+    arrangementKey(layout, resolveLayoutStrip(layout, 1600).columns)
+
+  it('changes when a group is shown or hidden, or tabs merge', () => {
+    const layout = base()
+    const editorSlot = layout.columns.find((c) => c.id === 'editor')!.slots[0].id
+    expect(key(setSlotHidden(layout, editorSlot, true))).not.toBe(key(layout))
+    expect(key(mergeInto(layout, 'diff', editorSlot))).not.toBe(key(layout))
+  })
+
+  it('ignores sizes, names and which tab is active', () => {
+    const layout = base()
+    const resized = {
+      ...layout,
+      columns: layout.columns.map((c) => ({
+        ...c,
+        sizeOverride: { unit: 'px' as const, value: 300 }
+      }))
+    }
+    expect(key(resized)).toBe(key(layout))
+    const merged = mergeInto(
+      layout,
+      'diff',
+      layout.columns.find((c) => c.id === 'editor')!.slots[0].id
+    )
+    const slot = merged.columns.find((c) => c.id === 'editor')!.slots[0]
+    const renamed = renameSlot(merged, slot.id, 'Code')
+    expect(key(renamed)).toBe(key(merged))
+    const switched = {
+      ...merged,
+      columns: merged.columns.map((c) => ({
+        ...c,
+        slots: c.slots.map((s) => (s.id === slot.id ? { ...s, activeInstanceId: 'diff' } : s))
+      }))
+    }
+    expect(key(switched)).toBe(key(merged))
   })
 })

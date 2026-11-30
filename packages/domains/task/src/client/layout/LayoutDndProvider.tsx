@@ -25,11 +25,8 @@ import {
   type DropPreview,
   type DropTarget
 } from './layoutDnd'
+import { DROP_SETTLE_MS, measurePanels, settlePanels } from './LayoutFlip'
 import { panelTabMeta } from './panelTabMeta'
-
-/** How long the drop settles (FLIP) before native views come back. */
-export const DROP_SETTLE_MS = 170
-const SETTLE_EASING = 'cubic-bezier(.2,.9,.25,1)'
 
 interface Hit {
   target: DropTarget
@@ -88,58 +85,6 @@ function hitTest(root: HTMLElement, layout: TaskLayout, x: number, y: number): H
   if (!slotId || !rectEl || !findSlot(layout, slotId)) return 'keep'
   const r = rectEl.getBoundingClientRect()
   return { target: { type: 'zone', slotId, zone: zoneAt(r, x, y) }, rect: toBox(r) }
-}
-
-/** Client rects of the panels and tabs in `root`, keyed by panel / tab id. */
-function measure(root: HTMLElement): Map<string, DOMRect> {
-  const rects = new Map<string, DOMRect>()
-  for (const el of root.querySelectorAll<HTMLElement>('[data-panel-id], [data-panel-tab]')) {
-    const r = el.getBoundingClientRect()
-    if (r.width === 0 && r.height === 0) continue
-    rects.set(el.dataset.panelTab ? `tab:${el.dataset.panelTab}` : `panel:${el.dataset.panelId}`, r)
-  }
-  return rects
-}
-
-/** Animate every panel and tab from where it was (`first`) to where it is now. */
-function settle(root: HTMLElement, first: Map<string, DOMRect>): void {
-  for (const el of root.querySelectorAll<HTMLElement>('[data-panel-id], [data-panel-tab]')) {
-    const key = el.dataset.panelTab ? `tab:${el.dataset.panelTab}` : `panel:${el.dataset.panelId}`
-    const last = el.getBoundingClientRect()
-    if (last.width === 0 || last.height === 0) continue
-    const was = first.get(key)
-    if (!was) {
-      el.animate(
-        [
-          { opacity: 0, transform: 'scale(.97)' },
-          { opacity: 1, transform: 'none' }
-        ],
-        {
-          duration: DROP_SETTLE_MS,
-          easing: SETTLE_EASING
-        }
-      )
-      continue
-    }
-    const dx = was.left - last.left
-    const dy = was.top - last.top
-    const sx = el.dataset.panelTab ? 1 : was.width / last.width
-    const sy = el.dataset.panelTab ? 1 : was.height / last.height
-    if (
-      Math.abs(dx) < 1 &&
-      Math.abs(dy) < 1 &&
-      Math.abs(sx - 1) < 0.005 &&
-      Math.abs(sy - 1) < 0.005
-    )
-      continue
-    el.animate(
-      [
-        { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
-        { transformOrigin: '0 0', transform: 'none' }
-      ],
-      { duration: DROP_SETTLE_MS, easing: SETTLE_EASING }
-    )
-  }
 }
 
 interface LayoutDndProviderProps {
@@ -208,7 +153,7 @@ export function LayoutDndProvider({
     const pending = pendingSettleRef.current
     if (!pending) return
     pendingSettleRef.current = null
-    settle(pending.root, pending.first)
+    settlePanels(pending.root, pending.first, DROP_SETTLE_MS)
   }, [layout])
 
   /** Hit-test the pointer at (x, y); a new target re-renders the indicator. */
@@ -249,7 +194,7 @@ export function LayoutDndProvider({
     dragRef.current = null
     setDrag(null)
     if (commit && current?.hit) {
-      pendingSettleRef.current = { root: current.root, first: measure(current.root) }
+      pendingSettleRef.current = { root: current.root, first: measurePanels(current.root) }
       onDrop(current.item, current.hit.target)
     }
     // Native views come back once the panels have settled.

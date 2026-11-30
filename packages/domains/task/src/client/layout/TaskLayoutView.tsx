@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useState } from 'react'
 import type { PanelInstance, PanelSizes, TaskLayout } from '@slayzone/task-contracts'
+import { useStableCallback } from '@slayzone/ui'
 import { ResizeHandle } from '../ResizeHandle'
 import { applyBoundaryResize, minWidthFor, unstretchPx } from '../usePanelSizes'
 import { LayoutColumn } from './LayoutColumn'
 import { LayoutActionsContext, PanelHeaderDragContext, type LayoutActions } from './LayoutContext'
 import { LayoutDndProvider } from './LayoutDndProvider'
+import { LayoutFlip } from './LayoutFlip'
 import type { DragItem, DropTarget } from './layoutDnd'
 import { PANEL_KIND_COMPONENTS } from '../panels/kinds'
 import { PanelCellContext, PanelStripContext } from '../panels/PanelFrame'
@@ -12,6 +14,7 @@ import { TaskPageProvider, useTaskPageContext } from '../panels/TaskPageContext'
 import { isRenderableKind } from './panelTabMeta'
 import { PanelHosts, PanelNodePool, PanelNodePoolContext, PanelTarget } from './PanelHosts'
 import {
+  arrangementKey,
   compactColumns,
   domOrderedColumns,
   placePanels,
@@ -119,6 +122,14 @@ export function TaskLayoutView({
   useEffect(() => {
     pool.retain(new Set(placedKey.split(' ')))
   }, [pool, placedKey])
+  // A drop settles itself (LayoutDndProvider): the arrangement it makes must not
+  // animate a second time (LayoutFlip).
+  const [dragging, setDragging] = useState(false)
+  const handleDraggingChange = useStableCallback((next: boolean) => {
+    setDragging(next)
+    onDraggingChange(next)
+  })
+
   const layoutActions: LayoutActions = {
     ...actions,
     onResizeStart,
@@ -160,7 +171,12 @@ export function TaskLayoutView({
   }
 
   return (
-    <>
+    <LayoutFlip
+      flipKey={compact ? '' : arrangementKey(layout, strip.columns)}
+      animate={!dragging}
+      mode={compact ? 'compact' : 'strip'}
+      scene={layout.layoutId}
+    >
       {!compact && empty && (
         <div className="flex-1 flex items-center justify-center">
           <div className="w-full max-w-xl min-h-52 rounded-lg border border-border bg-surface-3 px-5 py-7 text-center flex flex-col items-center justify-center">
@@ -188,7 +204,11 @@ export function TaskLayoutView({
           <PanelTarget instanceId={FALLBACK_COMPACT_AGENT.id} />
         )}
         <LayoutActionsContext value={layoutActions}>
-          <LayoutDndProvider layout={layout} onDrop={onDrop} onDraggingChange={onDraggingChange}>
+          <LayoutDndProvider
+            layout={layout}
+            onDrop={onDrop}
+            onDraggingChange={handleDraggingChange}
+          >
             {columns.map((column) => (
               <Fragment key={column.id}>
                 {renderHandle(column.id)}
@@ -209,6 +229,6 @@ export function TaskLayoutView({
           </LayoutDndProvider>
         </LayoutActionsContext>
       </PanelNodePoolContext>
-    </>
+    </LayoutFlip>
   )
 }
