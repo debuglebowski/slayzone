@@ -185,12 +185,12 @@ describe('adding finds an existing instance', () => {
     expect(existingInstanceFor(base(), 'web', webPageSettings('https://a.dev/'))).toBeNull()
   })
 
-  test('Classic: a hidden or parked primary is shown instead of adding', () => {
+  test('Classic: a hidden primary is shown instead of adding', () => {
     const hidden = setSlotHidden(base(), 'terminal', true)
     expect(existingInstanceFor(hidden, 'agent')).toBe('terminal')
-    const parked = structuredClone(base())
-    parked.columns[0].slots[0].tabs[0] = { instanceId: 'terminal', hidden: true, parked: true }
-    expect(existingInstanceFor(parked, 'agent')).toBe('terminal')
+    const hiddenTab = structuredClone(base())
+    hiddenTab.columns[0].slots[0].tabs[0] = { instanceId: 'terminal', hidden: true }
+    expect(existingInstanceFor(hiddenTab, 'agent')).toBe('terminal')
     // Asked with settings the primary lacks (another provider): a new panel.
     expect(existingInstanceFor(hidden, 'agent', { provider: 'codex' })).toBeNull()
     // Other layouts always add.

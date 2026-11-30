@@ -146,6 +146,8 @@ interface LayoutChange {
   layout: TaskLayout
   instanceId?: string
   existing?: boolean
+  kept?: string[]
+  /** Sent by apps before panels were kept as tabs (they were parked, hidden). */
   parked?: string[]
 }
 
@@ -199,7 +201,7 @@ export function formatLayout(view: LayoutView): string {
         const inst = layout.instances[tab.instanceId]
         const marks = [
           slot.activeInstanceId === tab.instanceId ? 'active' : '',
-          tab.parked ? 'parked' : tab.hidden ? 'hidden' : ''
+          tab.hidden ? 'hidden' : ''
         ]
           .filter(Boolean)
           .join(', ')
@@ -240,7 +242,9 @@ function printChange(change: LayoutChange, json: boolean | undefined, what: stri
     return
   }
   console.log(what)
-  if (change.parked && change.parked.length > 0)
+  if (change.kept && change.kept.length > 0)
+    console.log(`Kept as tabs (no place in the new layout): ${change.kept.join(', ')}`)
+  else if (change.parked && change.parked.length > 0)
     console.log(`Parked (kept, hidden): ${change.parked.join(', ')}`)
 }
 
@@ -267,7 +271,7 @@ export function layoutCommand(): Command {
 
   withTask(cmd.command('apply <layout>'))
     .description(
-      'Switch to a layout by id or name, or apply a whole layout from a .json file (- = stdin; `show --json` output works). Panels with live state are parked, never lost.'
+      'Switch to a layout by id or name, or apply a whole layout from a .json file (- = stdin; `show --json` output works). Panels with live state the new layout has no place for become tabs of its last group, never lost.'
     )
     .option('--json', 'Output as JSON')
     .action(async (layout: string, opts: { task?: string; json?: boolean }) => {

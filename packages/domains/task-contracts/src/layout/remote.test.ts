@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest'
 import { DEFAULT_PANEL_CONFIG } from '../types.js'
-import { appendParkedTabs, PARKED_SLOT_ID } from './definitions.js'
+import { appendTabsToLastGroup } from './leftovers.js'
 import { deriveLayoutFromLegacy } from './legacy.js'
 import { addInstance, findTab, hideTab, isInstanceVisible, setSlotHidden } from './ops.js'
 import {
@@ -151,21 +151,10 @@ describe('showInstance', () => {
     expect(isInstanceVisible(shown, 'terminal')).toBe(true)
     expect(shown.rev).toBeGreaterThan(hidden.rev)
   })
-
-  test('a parked instance comes back as a column', () => {
-    const layout = classic()
-    const columns: LayoutColumn[] = layout.columns.filter((c) => c.id !== 'diff')
-    appendParkedTabs(columns, ['diff'])
-    const parked = { ...layout, columns }
-    const shown = showInstance(parked, 'diff')
-    expect(isInstanceVisible(shown, 'diff')).toBe(true)
-    const loc = findTab(shown, 'diff')
-    expect(shown.columns[loc!.columnIndex].slots[loc!.slotIndex].id).not.toBe(PARKED_SLOT_ID)
-  })
 })
 
 describe('replaceTaskLayout', () => {
-  test('keeps terminal groups of kept instances, parks live leftovers, drops the rest', () => {
+  test('keeps terminal groups of kept instances, keeps live leftovers as tabs, drops the rest', () => {
     const current: TaskLayout = {
       ...classic(),
       instances: {
@@ -196,17 +185,49 @@ describe('replaceTaskLayout', () => {
     const out = replaceTaskLayout(current, next, (inst) => inst.kind === 'browser')
     expect(out.layout.instances.terminal.settings.terminalGroupIds).toEqual(['g1'])
     expect(out.layout.rev).toBe(current.rev + 1)
-    expect(out.parked).toEqual(['browser'])
+    expect(out.kept).toEqual(['browser'])
+    expect(out.layout.columns[0].slots[0].tabs).toEqual([
+      { instanceId: 'terminal' },
+      { instanceId: 'browser' }
+    ])
     expect(out.dropped.map((i) => i.id)).toContain('settings')
     expect(removedInstances(current, out.layout).map((i) => i.id)).not.toContain('browser')
   })
 })
 
-test('appendParkedTabs joins an existing parked group', () => {
-  const columns: LayoutColumn[] = []
-  appendParkedTabs(columns, ['a'])
-  appendParkedTabs(columns, ['b'])
-  const slots = columns.flatMap((c) => c.slots)
-  expect(slots).toHaveLength(1)
-  expect(slots[0].tabs.map((t) => t.instanceId)).toEqual(['a', 'b'])
+describe('appendTabsToLastGroup', () => {
+  const col = (id: string, slots: LayoutColumn['slots']): LayoutColumn => ({
+    id,
+    size: { unit: 'fr', value: 1 },
+    slots
+  })
+  const slot = (id: string, tabs: string[], hidden?: boolean): LayoutColumn['slots'][number] => ({
+    id,
+    weight: 1,
+    activeInstanceId: tabs[0] ?? null,
+    tabs: tabs.map((instanceId) => ({ instanceId })),
+    ...(hidden ? { hidden } : {})
+  })
+
+  test('joins the last shown group, keeping the tab it shows', () => {
+    const columns = [
+      col('c1', [slot('s1', ['a'])]),
+      col('c2', [slot('s2', ['b']), slot('s3', ['c'], true)])
+    ]
+    appendTabsToLastGroup(columns, ['x', 'y'])
+    expect(columns[1].slots[0].tabs.map((t) => t.instanceId)).toEqual(['b', 'x', 'y'])
+    expect(columns[1].slots[0].activeInstanceId).toBe('b')
+    expect(columns[1].slots[1].tabs.map((t) => t.instanceId)).toEqual(['c'])
+  })
+
+  test('nothing shown: the last group; no group at all: a new column', () => {
+    const hidden = [col('c1', [slot('s1', ['a'], true)])]
+    appendTabsToLastGroup(hidden, ['x'])
+    expect(hidden[0].slots[0].tabs.map((t) => t.instanceId)).toEqual(['a', 'x'])
+    const none: LayoutColumn[] = []
+    appendTabsToLastGroup(none, ['x', 'y'])
+    expect(none.flatMap((c) => c.slots).map((s) => s.tabs.map((t) => t.instanceId))).toEqual([
+      ['x', 'y']
+    ])
+  })
 })

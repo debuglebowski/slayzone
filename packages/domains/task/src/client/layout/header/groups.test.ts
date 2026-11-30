@@ -1,6 +1,6 @@
 // Pins the title row's group toggles (docs/plans/panel-model.md step 9): one per tab
 // group in layout order, named from contents unless renamed, hidden groups kept in
-// place, parked tabs left out, and the layout's name.
+// place, and the layout's name.
 import { describe, expect, it } from 'vitest'
 import type { LayoutColumn, PanelInstance, PanelKind, TaskLayout } from '@slayzone/task-contracts'
 import { columnMoveOf, groupNameOf, layoutGroups } from './groups'
@@ -130,17 +130,5 @@ describe('layout name', () => {
     }
     expect(currentLayoutName(def)).toBe('Focus')
     expect(currentLayoutName(null)).toBe('Custom')
-  })
-})
-
-describe('parked tabs', () => {
-  it('get no toggle; a group holding only parked tabs has none', () => {
-    const l = layout([[['terminal'], ['terminal:p1']], [['browser', 'editor']]])
-    l.columns[0].slots[1].hidden = true
-    l.columns[0].slots[1].tabs[0] = { instanceId: 'terminal:p1', hidden: true, parked: true }
-    l.columns[1].slots[0].tabs[1] = { instanceId: 'editor', hidden: true, parked: true }
-    const groups = layoutGroups(l, all)
-    expect(groups.map((g) => g.slotId)).toEqual(['terminal', 'browser'])
-    expect(groups[1].instanceIds).toEqual(['browser'])
   })
 })

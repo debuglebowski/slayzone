@@ -152,8 +152,11 @@ export interface TaskLayoutChangeResult {
   instanceId?: string
   /** `open` showed the panel the task already had (one-per-task kinds, same artifact). */
   existing?: boolean
-  /** Instances a switch or replacement parked (⋯ → Parked in the task view). */
-  parked?: string[]
+  /**
+   * Instances with live state a switch or replacement had no place for, kept as tabs
+   * of the new layout's last shown group (outside the task view nobody is asked).
+   */
+  kept?: string[]
 }
 
 export interface TaskLayoutChangeDeps {
@@ -258,7 +261,7 @@ export async function changeTaskLayoutOp(
         )
       const switched = switchLayout(current, def, { hasLiveState })
       next = await startTerminals(switched.layout, switched.added)
-      result.parked = switched.parked
+      result.kept = switched.kept
       break
     }
     case 'replace': {
@@ -268,7 +271,7 @@ export async function changeTaskLayoutOp(
       const replaced = replaceTaskLayout(current, parsed, hasLiveState)
       const added = Object.keys(replaced.layout.instances).filter((id) => !current.instances[id])
       next = await startTerminals(replaced.layout, added)
-      result.parked = replaced.parked
+      result.kept = replaced.kept
       break
     }
     case 'open': {

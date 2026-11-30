@@ -4,11 +4,13 @@ import {
   box,
   dragTo,
   layoutOf,
+  openLayoutMenu,
   openTaskWithLayout,
   panel,
   shapeOf,
   storedLayout,
-  tab
+  tab,
+  taskMenuButton
 } from '../fixtures/task-layout'
 
 // The layout editor (docs/plans/panel-model.md step 11): a layout is built by
@@ -62,7 +64,7 @@ test.describe('Layout editor', () => {
       'settings'
     ])
 
-    await page.locator('[data-testid="layout-menu"]:visible').click()
+    await openLayoutMenu(page)
     await page.getByTestId('layout-manage').click()
     const manage = page.getByTestId('manage-layouts-dialog')
 
@@ -114,7 +116,7 @@ test.describe('Layout editor', () => {
     await manage.getByRole('button', { name: 'Done' }).click()
 
     // Apply it to the task.
-    await page.locator('[data-testid="layout-menu"]:visible').click()
+    await openLayoutMenu(page)
     await page.getByTestId(`layout-option-${built.id}`).click()
     await expect.poll(async () => (await storedLayout(page, taskId))?.layoutId).toBe(built.id)
     // Git was dropped into the browser's group last: its tab is the one shown.
@@ -127,9 +129,6 @@ test.describe('Layout editor', () => {
     ])
     const [agent, git] = await Promise.all([box(panel(page, 'terminal')), box(panel(page, 'diff'))])
     expect(agent.x).toBeLessThan(git.x)
-    await expect(page.locator('[data-testid="layout-menu"]:visible')).not.toHaveAttribute(
-      'data-layout-dirty',
-      'true'
-    )
+    await expect(taskMenuButton(page)).not.toHaveAttribute('data-layout-dirty', 'true')
   })
 })

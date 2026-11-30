@@ -13,7 +13,8 @@ import type { EditorOpenFilesState } from '../editor-open-files'
 import type { PanelConfig, PanelInstanceState } from '../types'
 import type { LayoutCapabilities } from './builtins'
 import { reconcileClassicLayout } from './builtins'
-import { appendParkedTabs, isClassicCustomized, LIVE_SETTING_KEYS } from './definitions'
+import { isClassicCustomized, LIVE_SETTING_KEYS } from './definitions'
+import { appendTabsToLastGroup } from './leftovers'
 import { browserTabsForInstance, terminalGroupIdsOf } from './instances'
 import { normalizeWebPageUrl } from './kinds'
 import { deriveLayoutFromLegacy, type LegacyTaskPanels } from './legacy'
@@ -23,8 +24,7 @@ import {
   findTab,
   isPrimaryInstance,
   setSlotHidden,
-  setTabHidden,
-  unparkInstance
+  setTabHidden
 } from './ops'
 import { PANEL_KIND_SETTINGS_SCHEMAS } from './settings'
 import {
@@ -224,14 +224,13 @@ export function resolvePlacement(
 }
 
 /**
- * Show instance `instanceId`: its group and its tab, made the active one. A parked
- * instance comes back as a new column (`unparkInstance`). Unknown ids: unchanged.
+ * Show instance `instanceId`: its group and its tab, made the active one. Unknown
+ * ids: unchanged.
  */
 export function showInstance<T extends LayoutTree>(tree: T, instanceId: string): T {
   const loc = findTab(tree, instanceId)
   if (!loc) return tree
   const slot = tree.columns[loc.columnIndex].slots[loc.slotIndex]
-  if (slot.tabs[loc.tabIndex].parked) return unparkInstance(tree, instanceId)
   return setTabHidden(setSlotHidden(tree, slot.id, false), instanceId, false)
 }
 
@@ -239,8 +238,8 @@ export function showInstance<T extends LayoutTree>(tree: T, instanceId: string):
 
 export interface ReplaceLayoutResult {
   layout: TaskLayout
-  /** Current instances `next` lacked that hold live state, kept as parked tabs. */
-  parked: string[]
+  /** Current instances `next` lacked that hold live state, kept as tabs of its last shown group. */
+  kept: string[]
   /** Current instances `next` lacked, without live state: the caller releases them. */
   dropped: PanelInstance[]
 }
@@ -248,8 +247,8 @@ export interface ReplaceLayoutResult {
 /**
  * Replace the task's layout with `next` (a parsed, normalized layout) without losing
  * live state: an instance `next` keeps (same id and kind) keeps its live-data
- * settings (terminal groups) unless `next` sets them; one `next` lacks is parked if
- * it holds live state, else dropped. Bumps `current`'s rev.
+ * settings (terminal groups) unless `next` sets them; one `next` lacks is kept as a
+ * tab of the last shown group if it holds live state, else dropped. Bumps `current`'s rev.
  */
 export function replaceTaskLayout(
   current: TaskLayout,
@@ -263,18 +262,18 @@ export function replaceTaskLayout(
     for (const key of LIVE_SETTING_KEYS)
       if (key in cur.settings && !(key in inst.settings)) inst.settings[key] = cur.settings[key]
   }
-  const parked: string[] = []
+  const kept: string[] = []
   const dropped: PanelInstance[] = []
   for (const cur of Object.values(current.instances)) {
     if (cur.id in draft.instances) continue
     if (hasLiveState(cur)) {
-      parked.push(cur.id)
+      kept.push(cur.id)
       draft.instances[cur.id] = structuredClone(cur)
     } else dropped.push(cur)
   }
-  appendParkedTabs(draft.columns, parked)
+  appendTabsToLastGroup(draft.columns, kept)
   draft.rev = current.rev
-  return { layout: finishDraft(draft), parked, dropped }
+  return { layout: finishDraft(draft), kept, dropped }
 }
 
 // ── The change event ────────────────────────────────────────────────────────

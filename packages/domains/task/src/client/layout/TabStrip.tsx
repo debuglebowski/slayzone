@@ -92,7 +92,7 @@ function PanelTab({ instance, selected, canSplit, dimmed }: PanelTabProps): Reac
     : undefined
   const webPage = isWebPageInstance(instance)
   const [editingUrl, setEditingUrl] = useState(false)
-  // Another panel like this one, as a tab of this group (the title row ⋯ adds a column).
+  // Another panel like this one, as a tab of this group (the title row ⋮ → Add panel adds a column).
   const another = panels.canAddPanels ? newPanelChoiceLike(instance, web.enabledWebPanels) : null
   const [renaming, setRenaming] = useState(false)
   // Set by the menu's Rename; the menu's close must then leave focus to the name field.

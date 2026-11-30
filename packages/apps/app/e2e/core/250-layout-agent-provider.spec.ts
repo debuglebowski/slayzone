@@ -1,6 +1,13 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
-import { layoutOf, openTaskWithLayout, panel, storedLayout, tab } from '../fixtures/task-layout'
+import {
+  layoutOf,
+  openNewPanelMenu,
+  openTaskWithLayout,
+  panel,
+  storedLayout,
+  tab
+} from '../fixtures/task-layout'
 
 // The agent provider per panel (docs/plans/panel-model.md step 12): one Agent panel
 // type, its provider chosen on the panel — a caret ▾ on the active agent tab of a
@@ -50,7 +57,7 @@ async function groupsOf(page: Page, taskId: string, instanceId: string): Promise
 }
 
 async function pickProvider(page: Page, trigger: Locator, mode: string): Promise<void> {
-  // A title-row tooltip left open by the last hover (⋯) may cover the trigger.
+  // A title-row tooltip left open by the last hover (⋮) may cover the trigger.
   await page.mouse.move(2, 2)
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await trigger.click()
@@ -124,7 +131,7 @@ test.describe('Agent provider per panel', () => {
       ['terminal', 'settings'],
       { agentId: 'terminal' }
     )
-    await page.locator('[data-testid="new-panel-menu"]:visible').click()
+    await openNewPanelMenu(page)
     await page.getByTestId('new-panel-agent').click()
 
     let agentId = ''
@@ -140,7 +147,7 @@ test.describe('Agent provider per panel', () => {
     await expect(header).toBeVisible()
     await expect(header).toHaveAttribute('data-provider', 'terminal')
     await expect(panel(page, agentId).locator('.xterm')).toBeVisible({ timeout: 15_000 })
-    // Focus leaves ⋯ (its tooltip stays open while it holds focus, over the header).
+    // Focus leaves ⋮ (its tooltip stays open while it holds focus, over the header).
     await panel(page, agentId).locator('.xterm').click()
     await expect(page.getByRole('tooltip')).toHaveCount(0)
 

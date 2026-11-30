@@ -40,7 +40,6 @@ import {
   addUserLayout,
   isLayoutDirty,
   layoutAtShortcut,
-  parkedInstances,
   saveLayoutTree,
   PRIMARY_INSTANCE_IDS,
   SECONDARY_WINDOW_PANEL_VISIBILITY,
@@ -65,6 +64,8 @@ import {
   terminalGroupIdsOf,
   type BrowserTab,
   type BrowserTabsState,
+  type LayoutDefinition,
+  type LayoutLeftovers,
   type PanelInstance,
   type PanelKind as LayoutPanelKind,
   type TaskLayoutChangedEvent
@@ -160,14 +161,11 @@ import { resolveLayoutStrip } from './layout/strip'
 import { TaskLayoutView } from './layout/TaskLayoutView'
 import { usePanelCloseRequest } from './layout/usePanelCloseRequest'
 import { usePanelInstanceState } from './layout/usePanelInstanceState'
-import {
-  NewPanelMenu,
-  newPanelChoices,
-  type ParkedPanel,
-  type WindowAction
-} from './layout/header/NewPanelMenu'
+import { NewPanelSubmenu, newPanelChoices } from './layout/header/NewPanelMenu'
 import { GroupToggles } from './layout/header/GroupToggles'
-import { LayoutMenu } from './layout/header/LayoutMenu'
+import { LayoutSubmenu } from './layout/header/LayoutMenu'
+import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
+import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
 import { layoutDialogs } from './layouts/manageLayoutsStore'
 import { isClassicCustomized, resolveClientLayouts, useTaskLayouts } from './layouts/useTaskLayouts'
@@ -246,6 +244,15 @@ export interface TaskDetailPageProps {
   /** When provided, called on every panelVisibility change. Lifts state to parent so it
    *  survives remounts triggered by Follow-current-tab swaps. */
   onPanelVisibilityChange?: (visibility: PanelVisibility) => void
+}
+
+/** What a panel kind holds that closing it loses (the layout-switch dialog's note). */
+const LEFTOVER_HOLDS: Partial<Record<LayoutPanelKind, string>> = {
+  agent: 'Agent session',
+  terminal: 'Terminal session',
+  browser: 'Open pages',
+  web: 'Open page',
+  editor: 'Open files'
 }
 
 /**
@@ -1351,13 +1358,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   })
 
   // ── New and closed panel instances ──────────────────────────────────────────────
-  /** Show an instance the layout holds: back from Parked, its group and tab shown and active. */
+  /** Show an instance the layout holds: its group and tab shown and active. */
   const revealInstance = useStableCallback((instanceId: string) => {
-    const loc = findTab(taskLayout.layout, instanceId)
-    if (!loc) return
-    const tab = taskLayout.layout.columns[loc.columnIndex].slots[loc.slotIndex].tabs[loc.tabIndex]
-    if (tab.parked) taskLayout.unpark(instanceId)
-    else if (!isInstanceShown(instanceId)) void handlePanelToggle(instanceId, true)
+    if (!findTab(taskLayout.layout, instanceId)) return
+    if (!isInstanceShown(instanceId)) void handlePanelToggle(instanceId, true)
     activateTab(instanceId)
   })
 
@@ -1501,29 +1505,53 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   )
 
   /**
-   * Switch the task to layout `layoutId`. Nothing live is lost: instances move to
-   * their match in the definition, unmatched ones with live state are parked (⋯ →
-   * Parked), the rest are released. A new agent/terminal panel gets its first
-   * terminal, like one added from the ⋯ menu.
+   * Switch the task to layout definition `def`. Instances move to their match in the
+   * definition; unmatched ones with live state are kept as tabs or closed, per
+   * `leftovers`; the rest are released. A new agent/terminal panel gets its first
+   * terminal, like one added from ⋮ → Add panel.
    */
-  const applyLayout = useStableCallback((layoutId: string) => {
-    if (!task || !taskLayout.supportsInstances) return
-    const def = layoutDefs.find((d) => d.id === layoutId)
-    if (!def) return
-    const result = taskLayout.applyDefinition(def, instanceHasLiveState)
-    for (const inst of result.dropped) releaseInstance(inst)
-    for (const id of result.added) {
-      const inst = result.layout.instances[id]
-      if (!inst || (inst.kind !== 'agent' && inst.kind !== 'terminal')) continue
-      if (terminalGroupIdsOf(inst).length > 0) continue
-      const mode = inst.kind === 'agent' ? (providerOf(inst.settings) ?? task.agent_id) : 'terminal'
-      terminalGroups
-        .createGroup(task.id, mode)
-        .then((tab) => updateInstanceSettings(id, { terminalGroupIds: [tab.groupId] }))
-        .catch((error: unknown) =>
-          console.warn('[task] starting a terminal for a layout panel failed:', error)
-        )
+  const applyLayoutDefinition = useStableCallback(
+    (def: LayoutDefinition, leftovers: LayoutLeftovers) => {
+      if (!task || !taskLayout.supportsInstances) return
+      const result = taskLayout.applyDefinition(def, instanceHasLiveState, leftovers)
+      for (const inst of result.dropped) releaseInstance(inst)
+      for (const id of result.added) {
+        const inst = result.layout.instances[id]
+        if (!inst || (inst.kind !== 'agent' && inst.kind !== 'terminal')) continue
+        if (terminalGroupIdsOf(inst).length > 0) continue
+        const mode =
+          inst.kind === 'agent' ? (providerOf(inst.settings) ?? task.agent_id) : 'terminal'
+        terminalGroups
+          .createGroup(task.id, mode)
+          .then((tab) => updateInstanceSettings(id, { terminalGroupIds: [tab.groupId] }))
+          .catch((error: unknown) =>
+            console.warn('[task] starting a terminal for a layout panel failed:', error)
+          )
+      }
     }
+  )
+
+  // Switching layout asks what to do with live panels the new one has no place for
+  // (keep as tabs / close), unless Settings › Layout already answers.
+  const layoutSwitchLeftovers = useTabStore((s) => s.layoutSwitchLeftovers)
+  const describeLeftover = (inst: PanelInstance): LeftoverPanel => {
+    const meta = panelTabMeta(inst, enabledWebPanels, artifacts)
+    return {
+      instanceId: inst.id,
+      label: meta.label,
+      icon: meta.icon,
+      iconClassName: isRenderableKind(inst.kind) ? PANEL_KINDS[inst.kind].iconClassName : undefined,
+      holds: LEFTOVER_HOLDS[inst.kind]
+    }
+  }
+  const { requestSwitch: applyLayout, dialog: layoutSwitchDialog } = useLayoutSwitch({
+    layout: taskLayout.layout,
+    definitions: layoutDefs,
+    hasLiveState: instanceHasLiveState,
+    preference: layoutSwitchLeftovers,
+    setPreference: (pref) => useTabStore.getState().setLayoutSwitchLeftovers(pref),
+    describe: describeLeftover,
+    apply: applyLayoutDefinition
   })
 
   const saveLayoutOver = useStableCallback(() => {
@@ -1578,19 +1606,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     window.addEventListener('keydown', handleKeyDown, { capture: true })
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
   }, [layoutShortcutsEnabled, switchLayoutAt])
-
-  const parkedPanels: ParkedPanel[] = parkedInstances(taskLayout.layout).flatMap((inst) => {
-    if (!isRenderableKind(inst.kind)) return []
-    const meta = panelTabMeta(inst, enabledWebPanels, artifacts)
-    return [
-      {
-        instanceId: inst.id,
-        label: meta.label,
-        icon: meta.icon,
-        iconClassName: PANEL_KINDS[inst.kind].iconClassName
-      }
-    ]
-  })
 
   // Closing a panel tab (×, ⌘W, the tab menu) asks its kind first: an agent or
   // terminal panel confirms while a session of its runs.
@@ -1853,13 +1868,14 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     browserHandles
   ])
 
-  const handleDescriptionSave = async (): Promise<void> => {
+  /** Save an edited description; `markdown` is what the editor held as it blurred. */
+  const handleDescriptionSave = async (markdown?: string): Promise<void> => {
     if (!task || !descriptionDirty.current) return
     descriptionDirty.current = false
 
     const updated = await updateTaskAsync({
       id: task.id,
-      description: descriptionValue || undefined
+      description: (markdown ?? descriptionValue) || undefined
     })
     onTaskUpdated(updated)
   }
@@ -2353,9 +2369,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
   const mainTerminal = mainTerminalProps(task, project, modes)
 
-  // ── Title row (docs/plans/panel-model.md step 9): group toggles, ⋯ New panel, Layout ──
+  // ── Title row (docs/plans/panel-model.md step 9): group toggles, then the ⋮ task menu ──
   const canAddPanels = taskLayout.supportsInstances && canEdit
-  // Detach to its own window / Reattach: the last item of the ⋯ menu. Hidden in the
+  // Detach to its own window / Reattach: the last item of the ⋮ task menu. Hidden in the
   // primary window while a secondary one has the task.
   const taskWindowAction: WindowAction | undefined =
     task && (isSecondaryWindow || !hasOpenSecondary)
@@ -2439,49 +2455,51 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       />
       {headerGroups.length > 0 &&
         (canAddPanels || taskWindowAction || taskLayout.supportsInstances) && (
-          <span
-            aria-hidden
-            className="size-1 shrink-0 rounded-full bg-muted-foreground/50 mx-2.5"
-          />
+          <span aria-hidden className="size-1 shrink-0 rounded-full bg-muted-foreground/6 mx-1.5" />
         )}
-      {(canAddPanels || taskWindowAction) && (
-        <NewPanelMenu
-          choices={
-            canAddPanels
-              ? newPanelChoices(
-                  enabledWebPanels,
-                  (id) => isBuiltinEnabled(id, 'task') && !(task.is_temporary && id === 'settings'),
-                  artifacts
-                )
-              : []
-          }
-          windowAction={taskWindowAction}
-          onAdd={(c) => addPanel(c.kind, undefined, c.settings)}
-          shortcutOf={(c) =>
-            c.kind === 'web'
-              ? panelShortcuts.ofInstance({ id: c.key, kind: 'web', settings: c.settings ?? {} })
-              : panelShortcuts.ofKind(c.kind)
-          }
-          parked={parkedPanels}
-          onUnpark={taskLayout.unpark}
-          align={headerAlign}
-        />
-      )}
-      {taskLayout.supportsInstances && (
-        <LayoutMenu
-          layouts={layoutDefs}
-          current={currentLayoutDef}
-          dirty={layoutDirty}
-          onSelectLayout={applyLayout}
-          onRevert={() => {
-            if (currentLayoutDef) applyLayout(currentLayoutDef.id)
-          }}
-          onSave={saveLayoutOver}
-          onSaveAs={() => setSaveLayoutAsOpen(true)}
-          onManage={layoutDialogs.openManage}
-          align={headerAlign}
-        />
-      )}
+      <TaskMenu
+        newPanel={
+          canAddPanels ? (
+            <NewPanelSubmenu
+              choices={newPanelChoices(
+                enabledWebPanels,
+                (id) => isBuiltinEnabled(id, 'task') && !(task.is_temporary && id === 'settings'),
+                artifacts
+              )}
+              onAdd={(c) => addPanel(c.kind, undefined, c.settings)}
+              shortcutOf={(c) =>
+                c.kind === 'web'
+                  ? panelShortcuts.ofInstance({
+                      id: c.key,
+                      kind: 'web',
+                      settings: c.settings ?? {}
+                    })
+                  : panelShortcuts.ofKind(c.kind)
+              }
+            />
+          ) : undefined
+        }
+        layout={
+          taskLayout.supportsInstances ? (
+            <LayoutSubmenu
+              layouts={layoutDefs}
+              current={currentLayoutDef}
+              dirty={layoutDirty}
+              onSelectLayout={applyLayout}
+              onRevert={() => {
+                if (currentLayoutDef) applyLayout(currentLayoutDef.id)
+              }}
+              onSave={saveLayoutOver}
+              onSaveAs={() => setSaveLayoutAsOpen(true)}
+              onManage={layoutDialogs.openManage}
+            />
+          ) : undefined
+        }
+        layoutDirty={taskLayout.supportsInstances && layoutDirty}
+        windowAction={taskWindowAction}
+        align={headerAlign}
+      />
+      {layoutSwitchDialog}
       <SaveLayoutAsDialog
         open={saveLayoutAsOpen}
         defaultName={currentLayoutDef ? `${currentLayoutDef.name} variant` : 'My layout'}

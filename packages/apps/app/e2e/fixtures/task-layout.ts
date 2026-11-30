@@ -208,3 +208,44 @@ export async function storedLayout(page: Page, taskId: string) {
 export function shapeOf(layout: ReturnType<typeof layoutOf> | null | undefined) {
   return (layout?.columns ?? []).map((c) => c.slots.map((s) => s.tabs.map((t) => t.instanceId)))
 }
+
+/** The active task's ⋮ task menu button (Add panel ›, Layout ›, Detach). */
+export function taskMenuButton(page: Page): Locator {
+  return page.locator('[data-testid="task-menu"]:visible')
+}
+
+/**
+ * Move the pointer from submenu trigger `trigger` sideways into its open `submenu`,
+ * the way a person does. A pointer that jumps straight from a trigger to an item far
+ * down the submenu leaves Radix's hover grace area: the submenu closes.
+ */
+export async function enterSubmenu(page: Page, trigger: Locator, submenu: Locator): Promise<void> {
+  await expect(submenu).toBeVisible()
+  const t = await box(trigger)
+  const sub = await box(submenu)
+  const y = Math.min(Math.max(t.y + t.height / 2, sub.y + 8), sub.y + sub.height - 8)
+  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2)
+  await page.mouse.move(sub.x + sub.width / 2, y, { steps: 6 })
+}
+
+/** Open ⋮ → `entry` ("new-panel" / "layout") and return its submenu, the pointer inside it. */
+async function openTaskSubmenu(page: Page, entry: 'new-panel' | 'layout'): Promise<Locator> {
+  await taskMenuButton(page).click()
+  const trigger = page.getByTestId(`task-menu-${entry}`)
+  await trigger.click()
+  const content = page.getByTestId(
+    entry === 'layout' ? 'layout-menu-content' : 'new-panel-menu-content'
+  )
+  await enterSubmenu(page, trigger, content)
+  return content
+}
+
+/** Open ⋮ → Add panel › and return the submenu. */
+export function openNewPanelMenu(page: Page): Promise<Locator> {
+  return openTaskSubmenu(page, 'new-panel')
+}
+
+/** Open ⋮ → Layout › and return the submenu. */
+export function openLayoutMenu(page: Page): Promise<Locator> {
+  return openTaskSubmenu(page, 'layout')
+}

@@ -8,7 +8,8 @@
  *   (`reconcileClassicLayout`), so the rendered layout is a view of the stored one —
  *   until the user edits the Classic definition (`followPanelConfig` false).
  * - Layout definitions (step 10) apply through `applyDefinition`: instances are
- *   matched by kind and keep their ids; leftovers with live state are parked.
+ *   matched by kind and keep their ids; leftovers with live state are kept as tabs
+ *   or closed, as the caller says.
  * - Writes go through a debounced `updateTask({panelLayout})` from the primary
  *   window only; the hub dual-writes panel_visibility / panel_sizes. A hub without
  *   the column (`task.panel_layout === undefined`) gets the legacy fields instead.
@@ -51,8 +52,8 @@ import {
   setSlotHidden,
   splitAt,
   switchLayout,
-  unparkInstance,
   updateInstanceSettings as updateInstanceSettingsOp,
+  type LayoutLeftovers,
   type SwitchLayoutResult
 } from '@slayzone/task-contracts'
 import { applyDrop, type DragItem, type DropTarget } from './layoutDnd'
@@ -139,15 +140,15 @@ export interface TaskLayoutApi {
   updateInstanceSettings: (instanceId: string, patch: Record<string, unknown>) => void
   /**
    * Switch to layout definition `def` (`switchLayout`): matched instances keep their
-   * ids, unmatched ones with live state are parked, the rest dropped (the caller
-   * releases their state). Persists. Returns what happened.
+   * ids, unmatched ones with live state are kept as tabs or closed per `leftovers`,
+   * the rest dropped (the caller releases dropped state). Persists. Returns what
+   * happened.
    */
   applyDefinition: (
     def: LayoutDefinition,
-    hasLiveState: (inst: PanelInstance) => boolean
+    hasLiveState: (inst: PanelInstance) => boolean,
+    leftovers?: LayoutLeftovers
   ) => SwitchLayoutResult
-  /** Bring a parked instance back as a new column and show it. Persists. */
-  unpark: (instanceId: string) => void
   /** Record that the layout now IS definition `layoutId` (it was just saved as it). Persists. */
   setLayoutId: (layoutId: string) => void
   /**
@@ -444,21 +445,18 @@ export function useTaskLayout({
   )
 
   const applyDefinition = useStableCallback(
-    (def: LayoutDefinition, hasLiveState: (inst: PanelInstance) => boolean): SwitchLayoutResult => {
+    (
+      def: LayoutDefinition,
+      hasLiveState: (inst: PanelInstance) => boolean,
+      leftovers?: LayoutLeftovers
+    ): SwitchLayoutResult => {
       // Decided against the layout this render shows, so the caller can act on the
       // result right away (release dropped instances, start terminals for new ones).
-      const result = switchLayout(layout, def, { hasLiveState })
+      const result = switchLayout(layout, def, { hasLiveState, leftovers })
       edit(() => result.layout, true)
       return result
     }
   )
-
-  const unpark = useStableCallback((instanceId: string) => {
-    edit(
-      (current) => (findTab(current, instanceId) ? unparkInstance(current, instanceId) : null),
-      true
-    )
-  })
 
   const setLayoutId = useStableCallback((layoutId: string) => {
     edit((current) => ({ ...current, layoutId, rev: current.rev + 1 }), true)
@@ -497,7 +495,6 @@ export function useTaskLayout({
     supportsInstances: hubHasLayout && !isSecondaryWindow,
     updateInstanceSettings,
     applyDefinition,
-    unpark,
     setLayoutId,
     restoreLayout
   }

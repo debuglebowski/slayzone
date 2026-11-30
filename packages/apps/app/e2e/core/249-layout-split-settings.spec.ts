@@ -1,6 +1,13 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
-import { layoutOf, openTaskWithLayout, panel, storedLayout } from '../fixtures/task-layout'
+import {
+  layoutOf,
+  openLayoutMenu,
+  openNewPanelMenu,
+  openTaskWithLayout,
+  panel,
+  storedLayout
+} from '../fixtures/task-layout'
 
 // Settings split into Description / Subtasks / Details panels (docs/plans/panel-model.md
 // step 12), and the built-in layouts the new kinds make available: Split settings,
@@ -11,12 +18,18 @@ const CLASSIC = layoutOf([
   { id: 'settings', slots: [{ id: 'settings', tabs: ['settings'] }] }
 ])
 
-const layoutButton = (page: Page): Locator => page.locator('[data-testid="layout-menu"]:visible')
 const layoutMenu = (page: Page): Locator => page.getByTestId('layout-menu-content')
 
+/** Answer the layout-switch dialog, which names `instanceId`: Keep as tabs. */
+async function keepLeftoversAsTabs(page: Page, instanceId: string): Promise<void> {
+  const dialog = page.getByTestId('layout-switch-dialog')
+  await expect(dialog.getByTestId(`layout-switch-leftover-${instanceId}`)).toBeVisible()
+  await dialog.getByTestId('layout-switch-keep').click()
+  await expect(dialog).toBeHidden()
+}
+
 async function chooseLayout(page: Page, id: string): Promise<void> {
-  await layoutButton(page).click()
-  await layoutMenu(page).getByTestId(`layout-option-${id}`).click()
+  await (await openLayoutMenu(page)).getByTestId(`layout-option-${id}`).click()
   await expect(layoutMenu(page)).toBeHidden()
 }
 
@@ -89,8 +102,8 @@ test.describe('Split settings and the new built-in layouts', () => {
     await expect(details.getByTestId('task-details')).toBeVisible()
     await expect(details.getByRole('button', { name: 'Archive' })).toBeVisible()
 
-    // ⋯ → Description again shows the one the task has: one per task.
-    await page.locator('[data-testid="new-panel-menu"]:visible').click()
+    // ⋮ → Add panel → Description again shows the one the task has: one per task.
+    await openNewPanelMenu(page)
     await page.getByTestId('new-panel-description').click()
     await expect(description).toBeVisible()
     expect((await kinds(page, taskId)).filter((k) => k === 'description')).toHaveLength(1)
@@ -113,11 +126,14 @@ test.describe('Split settings and the new built-in layouts', () => {
       })
       .toBe(1)
 
+    // The second agent (a live terminal) has no place in Two Git: the switch asks.
     await chooseLayout(page, 'two-git')
+    await keepLeftoversAsTabs(page, 'agent:00000002')
     await expect(panel(page, 'diff')).toBeVisible()
     await expect(panel(page, 'git:00000002')).toBeVisible()
 
     await chooseLayout(page, 'debug')
+    await keepLeftoversAsTabs(page, 'agent:00000002')
     await expect(panel(page, 'terminal')).toBeVisible()
     await expect(panel(page, 'terminal:00000001')).toBeVisible()
     await expect(panel(page, 'browser')).toBeVisible()

@@ -12,7 +12,13 @@ import {
   cliRoot,
   cliEnv
 } from '../fixtures/electron'
-import { layoutOf, openTaskWithLayout, panel, storedLayout } from '../fixtures/task-layout'
+import {
+  layoutOf,
+  openLayoutMenu,
+  openTaskWithLayout,
+  panel,
+  storedLayout
+} from '../fixtures/task-layout'
 
 // The agent can change the layout (docs/plans/panel-model.md step 13): `slay panels
 // layout …` from a task terminal (an agent session) changes the open task view at
@@ -126,7 +132,7 @@ test.describe('Agent layout changes', () => {
     const taskId = await open(page)
 
     // Manage layouts → uncheck the setting.
-    await page.locator('[data-testid="layout-menu"]:visible').click()
+    await openLayoutMenu(page)
     await page.getByTestId('layout-manage').click()
     await expect(dialog(page)).toBeVisible()
     const box = dialog(page).getByTestId('agent-may-change-layout').getByRole('checkbox')

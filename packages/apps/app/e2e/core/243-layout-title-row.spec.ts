@@ -3,16 +3,19 @@ import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/ele
 import {
   box,
   layoutOf,
+  openLayoutMenu,
+  openNewPanelMenu,
   openTaskWithLayout,
   panel,
   shapeOf,
   storedLayout,
-  strip
+  strip,
+  taskMenuButton
 } from '../fixtures/task-layout'
 
 // The title row (docs/plans/panel-model.md step 9): one toggle per tab group that
-// shows/hides the whole group in place, right-click Rename, the ⋯ New panel menu,
-// and the Layout button's dropdown.
+// shows/hides the whole group in place, right-click Rename, and the ⋮ task menu
+// (Add panel ›, Layout ›).
 
 const START = layoutOf([
   { id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] },
@@ -99,10 +102,9 @@ test.describe('Layout title row', () => {
     await expect.poll(async () => (await midGroup(page, taskId))?.name).toBe('Review')
   })
 
-  test('⋯ opens the New panel menu, which adds a panel', async ({ mainWindow: page }) => {
+  test('⋮ → Add panel adds a panel', async ({ mainWindow: page }) => {
     const taskId = await open(page)
-    await page.locator('[data-testid="new-panel-menu"]:visible').click()
-    const menu = page.getByTestId('new-panel-menu-content')
+    const menu = await openNewPanelMenu(page)
     await expect(menu.getByRole('group', { name: 'Run' })).toBeVisible()
     await expect(menu.getByRole('group', { name: 'Code' })).toBeVisible()
     await menu.getByRole('menuitem', { name: /^Git/ }).click()
@@ -117,20 +119,19 @@ test.describe('Layout title row', () => {
     await expect(strip(page).locator('[data-panel-id^="git:"]')).toBeVisible()
   })
 
-  test('the Layout button opens the layouts dropdown', async ({ mainWindow: page }) => {
+  test('⋮ → Layout lists the layouts', async ({ mainWindow: page }) => {
     await open(page, CLASSIC, ['terminal', 'settings'])
-    await page.locator('[data-testid="layout-menu"]:visible').click()
-    const menu = page.getByTestId('layout-menu-content')
-    await expect(menu.getByTestId('layout-menu-current')).toHaveText('Classic')
+    const menu = await openLayoutMenu(page)
+    await expect(page.getByTestId('layout-menu-current')).toHaveText('Classic')
     await expect(menu.getByRole('menuitem', { name: 'Classic' })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'Focus' })).toBeVisible()
     await page.keyboard.press('Escape')
 
     // A layout the user has changed keeps its definition's name, with unsaved changes.
     await open(page)
-    await page.locator('[data-testid="layout-menu"]:visible').click()
-    const changed = page.getByTestId('layout-menu-content')
-    await expect(changed.getByTestId('layout-menu-current')).toHaveText('Classic')
+    await expect(taskMenuButton(page)).toHaveAttribute('data-layout-dirty', 'true')
+    const changed = await openLayoutMenu(page)
+    await expect(page.getByTestId('layout-menu-current')).toHaveText('Classic •')
     await expect(changed.getByTestId('layout-unsaved')).toBeVisible()
     await page.keyboard.press('Escape')
   })

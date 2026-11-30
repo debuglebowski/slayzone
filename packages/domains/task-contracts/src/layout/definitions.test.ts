@@ -18,8 +18,8 @@ import {
   duplicateLayouts,
   isLayoutDirty,
   layoutAtShortcut,
+  layoutSwitchLeftovers,
   newTaskLayout,
-  PARKED_SLOT_ID,
   renameLayout,
   reorderLayouts,
   resetBuiltinLayouts,
@@ -34,12 +34,10 @@ import { deriveLayoutFromLegacy } from './legacy.js'
 import {
   addInstance,
   findTab,
-  parkedInstances,
   renameSlot,
   resizeColumns,
   resizeSlots,
-  setSlotHidden,
-  unparkInstance
+  setSlotHidden
 } from './ops.js'
 import { defaultTaskLayoutsSetting, parseTaskLayout, parseTaskLayoutsSetting } from './settings.js'
 import type { LayoutDefinition, PanelInstance, TaskLayout } from './types.js'
@@ -103,7 +101,7 @@ describe('switchLayout', () => {
       }
     ).layout
     const target = def('two', [[[['agent:00000002', 'agent']]], [[['terminal', 'agent']]]])
-    const { layout, parked, dropped, added } = switchLayout(task, target, noLive)
+    const { layout, kept, dropped, added } = switchLayout(task, target, noLive)
     expect(ids(layout)).toEqual(['agent:live0001', 'terminal'])
     // the primary keeps its place in the definition (exact id first)
     expect(layout.columns[1].slots[0].tabs[0].instanceId).toBe('terminal')
@@ -112,12 +110,12 @@ describe('switchLayout', () => {
     expect(layout.instances['agent:live0001'].settings.terminalGroupIds).toEqual(['g1'])
     expect(layout.layoutId).toBe('two')
     expect(layout.rev).toBe(task.rev + 1)
-    expect(parked).toEqual([])
+    expect(kept).toEqual([])
     expect(dropped).toEqual([])
     expect(added).toEqual([])
   })
 
-  test('leftovers with live state are parked as hidden tabs, the rest dropped', () => {
+  test('leftovers with live state are kept as tabs of the last shown group, the rest dropped', () => {
     let task = classic
     task = addInstance(
       task,
@@ -130,20 +128,44 @@ describe('switchLayout', () => {
     ).layout
     const focus = def('focus', [[[['terminal', 'agent']]]])
     const live = (i: PanelInstance) => i.id === 'terminal:live0001' || i.id === 'browser'
-    const { layout, parked, dropped } = switchLayout(task, focus, { hasLiveState: live })
-    expect(parked).toEqual(['browser', 'terminal:live0001'])
+    const { layout, kept, dropped } = switchLayout(task, focus, { hasLiveState: live })
+    expect(kept).toEqual(['browser', 'terminal:live0001'])
     expect(dropped.map((d) => d.id).sort()).toEqual(
       ['artifacts', 'diff', 'editor', 'processes', 'settings'].sort()
     )
-    const slot = layout.columns.at(-1)?.slots.find((s) => s.id === PARKED_SLOT_ID)
-    expect(slot?.hidden).toBe(true)
-    expect(slot?.tabs.every((t) => t.hidden && t.parked)).toBe(true)
-    expect(parkedInstances(layout).map((i) => i.id)).toEqual(['browser', 'terminal:live0001'])
-    // a parked instance keeps its live settings
+    // Focus has one group: the kept panels join it as tabs behind the one it shows.
+    expect(layout.columns).toHaveLength(1)
+    const slot = layout.columns[0].slots[0]
+    expect(slot.tabs).toEqual([
+      { instanceId: 'terminal' },
+      { instanceId: 'browser' },
+      { instanceId: 'terminal:live0001' }
+    ])
+    expect(slot.activeInstanceId).toBe('terminal')
+    // a kept instance keeps its live settings
     expect(layout.instances['terminal:live0001'].settings.terminalGroupIds).toEqual(['g1'])
+    // the preview names the same panels, without switching
+    expect(layoutSwitchLeftovers(task, focus, live).map((i) => i.id)).toEqual([
+      'browser',
+      'terminal:live0001'
+    ])
   })
 
-  test('switching back unparks matched instances into place', () => {
+  test("leftovers: 'close' drops live leftovers too", () => {
+    const task = addInstance(
+      classic,
+      'terminal',
+      { type: 'column' },
+      { id: 'terminal:live0001', settings: { terminalGroupIds: ['g1'] } }
+    ).layout
+    const focus = def('focus', [[[['terminal', 'agent']]]])
+    const { layout, kept, dropped } = switchLayout(task, focus, { ...allLive, leftovers: 'close' })
+    expect(kept).toEqual([])
+    expect(dropped.map((d) => d.id)).toContain('terminal:live0001')
+    expect(ids(layout)).toEqual(['terminal'])
+  })
+
+  test('switching back moves kept instances into place', () => {
     const task = addInstance(
       classic,
       'terminal',
@@ -154,9 +176,9 @@ describe('switchLayout', () => {
       }
     ).layout
     const focus = def('focus', [[[['terminal', 'agent']]]])
-    const parked = switchLayout(task, focus, allLive).layout
+    const kept = switchLayout(task, focus, allLive).layout
     const debug = def('debug', [[[['terminal', 'agent']], [['terminal:00000001', 'terminal']]]])
-    const back = switchLayout(parked, debug, allLive)
+    const back = switchLayout(kept, debug, allLive)
     expect(back.layout.columns[0].slots[1].tabs[0]).toEqual({ instanceId: 'terminal:live0001' })
     expect(back.layout.instances['terminal:live0001'].settings.terminalGroupIds).toEqual(['g1'])
     expect(back.added).toEqual([])
@@ -178,22 +200,6 @@ describe('switchLayout', () => {
     const res = switchLayout(task, classicFromPanelConfig(config), noLive)
     expect(res.layout.columns.map((c) => c.id)).toContain('terminal')
     expect(findTab(res.layout, 'browser')).not.toBeNull()
-  })
-
-  test('unparkInstance moves a parked tab into a new shown column', () => {
-    const task = addInstance(
-      classic,
-      'browser',
-      { type: 'column' },
-      { id: 'browser:b0000001' }
-    ).layout
-    const parked = switchLayout(task, def('focus', [[[['terminal', 'agent']]]]), allLive).layout
-    const out = unparkInstance(parked, 'browser:b0000001')
-    const loc = findTab(out, 'browser:b0000001')
-    expect(loc).not.toBeNull()
-    const slot = out.columns[loc?.columnIndex ?? 0].slots[loc?.slotIndex ?? 0]
-    expect(slot.hidden).toBeUndefined()
-    expect(slot.tabs[0]).toEqual({ instanceId: 'browser:b0000001' })
   })
 })
 
@@ -359,7 +365,7 @@ describe('task_layouts setting', () => {
     expect(newTaskLayout(setDefaultLayout(base, 'nope'), config, caps)).toBeNull()
   })
 
-  test('a parked tab survives parsing, and is always hidden', () => {
+  test('a tab an older app parked reads back as a tab of the last shown group', () => {
     const task = layoutFromDefinition(
       def('x', [
         [
@@ -367,15 +373,19 @@ describe('task_layouts setting', () => {
             ['terminal', 'agent'],
             ['diff', 'git']
           ]
-        ]
+        ],
+        [[['browser', 'browser']]]
       ])
     )
-    task.columns[0].slots[0].tabs[1] = { instanceId: 'diff', parked: true }
-    const parsed = parseTaskLayout(JSON.stringify(task))
-    expect(parsed?.columns[0].slots[0].tabs[1]).toEqual({
-      instanceId: 'diff',
-      hidden: true,
-      parked: true
-    })
+    // Stored by an older app: hidden, parked.
+    const stored = JSON.parse(JSON.stringify(task))
+    stored.columns[0].slots[0].tabs[1] = { instanceId: 'diff', hidden: true, parked: true }
+    const parsed = parseTaskLayout(JSON.stringify(stored))
+    expect(parsed?.columns[0].slots[0].tabs).toEqual([{ instanceId: 'terminal' }])
+    expect(parsed?.columns[1].slots[0].tabs).toEqual([
+      { instanceId: 'browser' },
+      { instanceId: 'diff' }
+    ])
+    expect(parsed?.columns[1].slots[0].activeInstanceId).toBe('browser')
   })
 })

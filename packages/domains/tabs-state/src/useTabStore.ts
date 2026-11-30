@@ -4,7 +4,7 @@ import { shallow } from 'zustand/shallow'
 import { hubAllows, useHubRegistryStore } from '@slayzone/transport/client'
 import { getHubClient, getTrpcClient, type TabsStateTrpcClient } from './trpc'
 import { startOpenTabsSync } from './open-tabs-sync'
-import type { TaskStatus } from '@slayzone/task-contracts'
+import type { LayoutLeftoversPreference, TaskStatus } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import {
   DEFAULT_TREE_DISPLAY,
@@ -170,6 +170,8 @@ interface TabState extends LiveLensFields {
   taskHeaderPanelMode: TaskHeaderPanelMode
   taskHeaderPanelAlign: TaskHeaderAlign
   taskHeaderTitleAlign: TaskHeaderAlign
+  /** Switching layout with live panels it has no place for: ask, or always keep as tabs / close. */
+  layoutSwitchLeftovers: LayoutLeftoversPreference
   // projectId → taskId of last active task tab, or 'home' if home tab was last active
   projectLastActiveTab: Record<string, string>
 
@@ -247,6 +249,7 @@ interface TabState extends LiveLensFields {
   setTaskHeaderPanelMode: (mode: TaskHeaderPanelMode) => void
   setTaskHeaderPanelAlign: (align: TaskHeaderAlign) => void
   setTaskHeaderTitleAlign: (align: TaskHeaderAlign) => void
+  setLayoutSwitchLeftovers: (pref: LayoutLeftoversPreference) => void
   setTabs: (tabs: Tab[]) => void
   reorderTabs: (from: number, to: number) => void
   openTask: (taskId: string) => void
@@ -284,6 +287,7 @@ interface TabState extends LiveLensFields {
     taskHeaderPanelMode?: TaskHeaderPanelMode
     taskHeaderPanelAlign?: TaskHeaderAlign
     taskHeaderTitleAlign?: TaskHeaderAlign
+    layoutSwitchLeftovers?: LayoutLeftoversPreference
     projectLastActiveTab?: Record<string, string>
     closedTabs?: ClosedTab[]
     openTabsSync?: Record<string, unknown>
@@ -364,6 +368,7 @@ export const useTabStore = create<TabState>()(
     taskHeaderPanelMode: 'tabs',
     taskHeaderPanelAlign: 'right',
     taskHeaderTitleAlign: 'left',
+    layoutSwitchLeftovers: 'ask',
     projectLastActiveTab: {},
     _taskLookup: { tasks: [], projects: [] },
 
@@ -544,6 +549,7 @@ export const useTabStore = create<TabState>()(
     setTaskHeaderPanelMode: (mode) => set({ taskHeaderPanelMode: mode }),
     setTaskHeaderPanelAlign: (align) => set({ taskHeaderPanelAlign: align }),
     setTaskHeaderTitleAlign: (align) => set({ taskHeaderTitleAlign: align }),
+    setLayoutSwitchLeftovers: (pref) => set({ layoutSwitchLeftovers: pref }),
 
     setTabs: (tabs) => set({ tabs }),
 
@@ -720,6 +726,10 @@ export const useTabStore = create<TabState>()(
         taskHeaderPanelMode: state.taskHeaderPanelMode === 'menu' ? 'menu' : 'tabs',
         taskHeaderPanelAlign: state.taskHeaderPanelAlign === 'left' ? 'left' : 'right',
         taskHeaderTitleAlign: state.taskHeaderTitleAlign === 'right' ? 'right' : 'left',
+        layoutSwitchLeftovers:
+          state.layoutSwitchLeftovers === 'tabs' || state.layoutSwitchLeftovers === 'close'
+            ? state.layoutSwitchLeftovers
+            : 'ask',
         projectLastActiveTab:
           state.projectLastActiveTab && typeof state.projectLastActiveTab === 'object'
             ? state.projectLastActiveTab
@@ -952,6 +962,7 @@ useTabStore.subscribe(
     taskHeaderPanelMode: state.taskHeaderPanelMode,
     taskHeaderPanelAlign: state.taskHeaderPanelAlign,
     taskHeaderTitleAlign: state.taskHeaderTitleAlign,
+    layoutSwitchLeftovers: state.layoutSwitchLeftovers,
     projectLastActiveTab: state.projectLastActiveTab,
     closedTabs: state.closedTabs,
     openTabsSync: state.openTabsSync

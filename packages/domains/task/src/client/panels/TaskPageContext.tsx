@@ -226,7 +226,7 @@ export interface SettingsPanelContext {
   descriptionValue: string
   setDescriptionValue: SetState<string>
   descriptionDirty: RefObject<boolean>
-  handleDescriptionSave: () => Promise<void>
+  handleDescriptionSave: (markdown?: string) => Promise<void>
   handleUploadImages: (files: File[]) => Promise<{ id: string; title: string }[]>
   handleDescriptionOpenLink: (href: string, target: LinkOpenTarget) => void
   notes: {

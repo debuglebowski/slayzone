@@ -1,9 +1,16 @@
 import type { Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
-import { layoutOf, panel, storedLayout, strip } from '../fixtures/task-layout'
+import {
+  enterSubmenu,
+  layoutOf,
+  openNewPanelMenu,
+  panel,
+  storedLayout,
+  strip
+} from '../fixtures/task-layout'
 
 // Artifact panels (docs/plans/panel-model.md step 12): one task artifact on its own,
-// the artifacts viewer pinned to it (no tree). Opened from ⋯ → Artifact ▸ <file>, or
+// the artifacts viewer pinned to it (no tree). Opened from ⋮ → Add panel → Artifact ▸ <file>, or
 // a file's "Open in its own panel" in the artifacts panel; a file already open in a
 // panel of its own is shown, not opened twice.
 
@@ -71,7 +78,7 @@ test.describe('Artifact panels', () => {
     projectId = p.id
   })
 
-  test('⋯ → Artifact ▸ a file opens it alone; choosing it again shows that panel', async ({
+  test('⋮ → Add panel → Artifact ▸ a file opens it alone; choosing it again shows that panel', async ({
     mainWindow: page
   }) => {
     const { taskId, notesId } = await openTaskWithArtifacts(
@@ -82,9 +89,12 @@ test.describe('Artifact panels', () => {
       ['terminal', 'settings']
     )
     const openFromMenu = async (): Promise<void> => {
-      await page.locator('[data-testid="new-panel-menu"]:visible').click()
-      await page.getByTestId('new-panel-artifact').click()
-      await page.getByTestId(`new-panel-artifact:${notesId}`).click()
+      const menu = await openNewPanelMenu(page)
+      const artifact = menu.getByTestId('new-panel-artifact')
+      await artifact.click()
+      const file = page.getByTestId(`new-panel-artifact:${notesId}`)
+      await enterSubmenu(page, artifact, file)
+      await file.click()
     }
     await openFromMenu()
     await expect.poll(() => artifactPanels(page, taskId)).toHaveLength(1)

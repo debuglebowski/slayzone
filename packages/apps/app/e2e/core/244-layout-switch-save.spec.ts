@@ -1,12 +1,22 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
 import { focusForAppShortcut } from '../fixtures/browser-view'
-import { layoutOf, openTaskWithLayout, panel, storedLayout, strip } from '../fixtures/task-layout'
+import {
+  layoutOf,
+  openLayoutMenu,
+  openNewPanelMenu,
+  openTaskWithLayout,
+  panel,
+  storedLayout,
+  strip,
+  taskMenuButton
+} from '../fixtures/task-layout'
 
-// Layout definitions (docs/plans/panel-model.md step 10): the Layout menu switches
-// a task between layouts without losing live state (a terminal with a session is
-// parked, and comes back from ⋯ → Parked), saves the task's layout as a new layout
-// or over its own, reverts to it, and ⌃⌥N switches to the N-th enabled layout.
+// Layout definitions (docs/plans/panel-model.md step 10): ⋮ → Layout switches a task
+// between layouts without losing live state silently (a terminal with a session the
+// new layout has no place for: the switch asks, and keeps it as a tab or closes it),
+// saves the task's layout as a new layout or over its own, reverts to it, and ⌃⌥N
+// switches to the N-th enabled layout.
 
 const CLASSIC = layoutOf([
   { id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] },
@@ -16,7 +26,6 @@ const CLASSIC = layoutOf([
 interface StoredTab {
   instanceId: string
   hidden?: boolean
-  parked?: boolean
 }
 interface StoredLayout {
   layoutId: string
@@ -28,13 +37,14 @@ interface StoredSetting {
   order: string[]
 }
 
-const layoutButton = (page: Page): Locator => page.locator('[data-testid="layout-menu"]:visible')
 const layoutMenu = (page: Page): Locator => page.getByTestId('layout-menu-content')
-const newPanelButton = (page: Page): Locator =>
-  page.locator('[data-testid="new-panel-menu"]:visible')
 
 async function stored(page: Page, taskId: string): Promise<StoredLayout> {
   return (await storedLayout(page, taskId)) as unknown as StoredLayout
+}
+
+function tabOfSlot(slot: { tabs: StoredTab[] }, instanceId: string): boolean {
+  return slot.tabs.some((t) => t.instanceId === instanceId)
 }
 
 function tabOf(layout: StoredLayout, instanceId: string): StoredTab | undefined {
@@ -52,14 +62,42 @@ async function setting(page: Page): Promise<StoredSetting | null> {
 }
 
 async function chooseLayout(page: Page, id: string): Promise<void> {
-  await layoutButton(page).click()
-  await layoutMenu(page).getByTestId(`layout-option-${id}`).click()
+  await (await openLayoutMenu(page)).getByTestId(`layout-option-${id}`).click()
   await expect(layoutMenu(page)).toBeHidden()
 }
 
 async function addPanel(page: Page, name: RegExp): Promise<void> {
-  await newPanelButton(page).click()
-  await page.getByTestId('new-panel-menu-content').getByRole('menuitem', { name }).click()
+  await (await openNewPanelMenu(page)).getByRole('menuitem', { name }).click()
+}
+
+/** Add a Terminal panel and wait for its terminal: its instance and terminal group. */
+async function addLiveTerminal(
+  page: Page,
+  taskId: string
+): Promise<{ id: string; groupId: string }> {
+  await addPanel(page, /^Terminal/)
+  // The new terminal panel claims a real terminal group (a terminal_tabs row).
+  await expect
+    .poll(async () => {
+      const l = await stored(page, taskId)
+      return Object.values(l?.instances ?? {}).find((i) => i.kind === 'terminal')?.settings
+        .terminalGroupIds
+    })
+    .toHaveLength(1)
+  const term = Object.values((await stored(page, taskId)).instances).find(
+    (i) => i.kind === 'terminal'
+  )
+  if (!term) throw new Error('no terminal panel')
+  await expect(panel(page, term.id).locator('.xterm')).toBeVisible({ timeout: 15_000 })
+  return { id: term.id, groupId: (term.settings.terminalGroupIds as string[])[0] }
+}
+
+async function terminalGroupIds(page: Page, taskId: string): Promise<string[]> {
+  const groups = (await page.evaluate(
+    (id) => window.getTrpcVanillaClient().taskTerminals.list.query({ taskId: id }),
+    taskId
+  )) as { groupId: string }[]
+  return groups.map((g) => g.groupId)
 }
 
 test.describe('Layout definitions: switch, save, revert', () => {
@@ -80,52 +118,47 @@ test.describe('Layout definitions: switch, save, revert', () => {
   const open = (page: Page) =>
     openTaskWithLayout(page, projectId, `Layouts ${++n}`, CLASSIC, ['terminal', 'settings'])
 
-  test('switching parks a live terminal panel; ⋯ → Parked brings it back', async ({
+  test('switching asks about a live terminal panel; Keep as tabs keeps it as a tab', async ({
     mainWindow: page
   }) => {
     const taskId = await open(page)
-    await addPanel(page, /^Terminal/)
-    // The new terminal panel claims a real terminal group (a terminal_tabs row).
-    await expect
-      .poll(async () => {
-        const l = await stored(page, taskId)
-        return Object.values(l?.instances ?? {}).find((i) => i.kind === 'terminal')?.settings
-          .terminalGroupIds
-      })
-      .toHaveLength(1)
-    const before = await stored(page, taskId)
-    const term = Object.values(before.instances).find((i) => i.kind === 'terminal')
-    if (!term) throw new Error('no terminal panel')
-    const groupId = (term.settings.terminalGroupIds as string[])[0]
-    await expect(panel(page, term.id).locator('.xterm')).toBeVisible({ timeout: 15_000 })
+    const term = await addLiveTerminal(page, taskId)
 
     await chooseLayout(page, 'focus')
+    const dialog = page.getByTestId('layout-switch-dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByTestId(`layout-switch-leftover-${term.id}`)).toBeVisible()
+    // Not switched yet.
+    expect((await stored(page, taskId)).layoutId).not.toBe('focus')
+    await dialog.getByTestId('layout-switch-keep').click()
+    await expect(dialog).toBeHidden()
+
     await expect.poll(async () => (await stored(page, taskId)).layoutId).toBe('focus')
-    await expect(panel(page, term.id)).toBeHidden()
     await expect(panel(page, 'settings')).toBeHidden()
     await expect(panel(page, 'terminal')).toBeVisible()
-    const parked = await stored(page, taskId)
-    expect(tabOf(parked, term.id)).toMatchObject({ hidden: true, parked: true })
-    expect(parked.instances[term.id].settings.terminalGroupIds).toEqual([groupId])
+    // Kept as a tab of Focus's one group, behind the agent it shows.
+    const kept = await stored(page, taskId)
+    const slot = kept.columns.flatMap((c) => c.slots).find((sl) => tabOfSlot(sl, term.id))
+    expect(slot?.tabs.map((t) => t.instanceId)).toEqual(['terminal', term.id])
+    expect(tabOf(kept, term.id)?.hidden).toBeUndefined()
+    expect(kept.instances[term.id].settings.terminalGroupIds).toEqual([term.groupId])
     // Its terminal group lives on.
-    const groups = (await page.evaluate(
-      (id) => window.getTrpcVanillaClient().taskTerminals.list.query({ taskId: id }),
-      taskId
-    )) as { groupId: string }[]
-    expect(groups.some((g) => g.groupId === groupId)).toBe(true)
-    // A parked panel gets no group toggle.
-    await expect(
-      page.locator('[data-testid="panel-toggles"]:visible [data-panel-toggle]')
-    ).toHaveCount(1)
+    expect(await terminalGroupIds(page, taskId)).toContain(term.groupId)
+  })
 
-    await newPanelButton(page).click()
-    const parkedItem = page.getByTestId(`parked-panel-${term.id}`)
-    await expect(page.getByTestId('parked-panels')).toBeVisible()
-    await parkedItem.click()
-    await expect(panel(page, term.id)).toBeVisible()
-    await expect(panel(page, term.id).locator('.xterm')).toBeVisible({ timeout: 15_000 })
-    await expect(panel(page, term.id).getByTestId('terminal-panel-empty')).toHaveCount(0)
-    await expect.poll(async () => tabOf(await stored(page, taskId), term.id)?.parked).toBeFalsy()
+  test('Close them closes the live terminal panel and its terminal', async ({
+    mainWindow: page
+  }) => {
+    const taskId = await open(page)
+    const term = await addLiveTerminal(page, taskId)
+
+    await chooseLayout(page, 'focus')
+    const dialog = page.getByTestId('layout-switch-dialog')
+    await dialog.getByTestId('layout-switch-close').click()
+    await expect(dialog).toBeHidden()
+    await expect.poll(async () => (await stored(page, taskId)).layoutId).toBe('focus')
+    expect((await stored(page, taskId)).instances[term.id]).toBeUndefined()
+    await expect.poll(() => terminalGroupIds(page, taskId)).not.toContain(term.groupId)
   })
 
   test('Save as… makes a layout of the task’s; Revert and Save', async ({ mainWindow: page }) => {
@@ -134,8 +167,8 @@ test.describe('Layout definitions: switch, save, revert', () => {
     const taskId = await open(page)
     await chooseLayout(page, 'focus')
     await expect.poll(async () => (await stored(page, taskId)).layoutId).toBe('focus')
-    await layoutButton(page).click()
-    await expect(layoutMenu(page).getByTestId('layout-menu-current')).toHaveText('Focus')
+    await openLayoutMenu(page)
+    await expect(page.getByTestId('layout-menu-current')).toHaveText('Focus')
     await expect(layoutMenu(page).getByTestId('layout-unsaved')).toHaveCount(0)
     await page.keyboard.press('Escape')
 
@@ -143,9 +176,8 @@ test.describe('Layout definitions: switch, save, revert', () => {
     await expect(
       strip(page).locator('[data-panel-id^="git:"], [data-panel-id="diff"]')
     ).toBeVisible()
-    await expect(layoutButton(page)).toHaveAttribute('data-layout-dirty', 'true')
-    await layoutButton(page).click()
-    await layoutMenu(page).getByTestId('layout-save-as').click()
+    await expect(taskMenuButton(page)).toHaveAttribute('data-layout-dirty', 'true')
+    await (await openLayoutMenu(page)).getByTestId('layout-save-as').click()
     const dialog = page.getByTestId('save-layout-as-dialog')
     await dialog.getByTestId('save-layout-as-name').fill('Focus and Git')
     await dialog.getByTestId('save-layout-as-confirm').click()
@@ -162,24 +194,22 @@ test.describe('Layout definitions: switch, save, revert', () => {
         .sort()
     ).toEqual(['agent', 'git'])
     await expect.poll(async () => (await stored(page, taskId)).layoutId).toBe(mine.id)
-    await expect(layoutButton(page)).not.toHaveAttribute('data-layout-dirty', 'true')
+    await expect(taskMenuButton(page)).not.toHaveAttribute('data-layout-dirty', 'true')
 
     // Hide the Git group: changed. Revert brings it back.
     const gitToggle = page
       .locator('[data-testid="panel-toggles"]:visible [data-panel-toggle]')
       .nth(1)
     await gitToggle.click()
-    await expect(layoutButton(page)).toHaveAttribute('data-layout-dirty', 'true')
-    await layoutButton(page).click()
-    await layoutMenu(page).getByTestId('layout-revert').click()
-    await expect(layoutButton(page)).not.toHaveAttribute('data-layout-dirty', 'true')
+    await expect(taskMenuButton(page)).toHaveAttribute('data-layout-dirty', 'true')
+    await (await openLayoutMenu(page)).getByTestId('layout-revert').click()
+    await expect(taskMenuButton(page)).not.toHaveAttribute('data-layout-dirty', 'true')
     await expect(gitToggle).toHaveAttribute('aria-pressed', 'true')
 
     // Hide it again and Save: the layout now starts with Git hidden.
     await gitToggle.click()
-    await layoutButton(page).click()
-    await layoutMenu(page).getByTestId('layout-save').click()
-    await expect(layoutButton(page)).not.toHaveAttribute('data-layout-dirty', 'true')
+    await (await openLayoutMenu(page)).getByTestId('layout-save').click()
+    await expect(taskMenuButton(page)).not.toHaveAttribute('data-layout-dirty', 'true')
     await expect
       .poll(async () => {
         const saved = (await setting(page))?.user[0]

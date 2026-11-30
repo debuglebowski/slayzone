@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
 import {
   layoutOf,
+  openNewPanelMenu,
   openTaskWithLayout,
   panel,
   storedLayout,
@@ -10,7 +11,7 @@ import {
 } from '../fixtures/task-layout'
 
 // Web page panels (docs/plans/panel-model.md step 12): one static URL, no address
-// bar. ⋯ → Web page adds one that asks for its URL in the panel; "Edit URL" in its
+// bar. ⋮ → Add panel → Web page adds one that asks for its URL in the panel; "Edit URL" in its
 // header or its tab menu changes it. Nothing listens on the loopback ports used, so
 // no page has to load: what is checked is what the panel stores and shows.
 
@@ -59,14 +60,14 @@ test.describe('Web page panels', () => {
     projectId = p.id
   })
 
-  test('⋯ → Web page asks for its URL, then shows it; the header edits it', async ({
+  test('⋮ → Add panel → Web page asks for its URL, then shows it; the header edits it', async ({
     mainWindow: page
   }) => {
     const taskId = await openTaskWithLayout(page, projectId, `Web page ${++n}`, CLASSIC, [
       'terminal',
       'settings'
     ])
-    await page.locator('[data-testid="new-panel-menu"]:visible').click()
+    await openNewPanelMenu(page)
     await page.getByTestId('new-panel-web-page').click()
 
     await expect.poll(() => webPages(page, taskId)).toHaveLength(1)

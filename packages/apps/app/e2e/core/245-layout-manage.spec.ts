@@ -8,7 +8,7 @@ import {
   openSettingsRoute,
   closeSettingsView
 } from '../fixtures/electron'
-import { layoutOf, openTaskWithLayout } from '../fixtures/task-layout'
+import { layoutOf, openLayoutMenu, openTaskWithLayout } from '../fixtures/task-layout'
 
 // Manage layouts (docs/plans/panel-model.md step 11): Built-in and Yours, enable
 // switches that take a layout out of the Layout menu, bulk disable / enable /
@@ -51,7 +51,7 @@ const dialog = (page: Page): Locator => page.getByTestId('manage-layouts-dialog'
 const row = (page: Page, id: string): Locator => dialog(page).getByTestId(`layout-row-${id}`)
 
 async function openManage(page: Page): Promise<void> {
-  await page.locator('[data-testid="layout-menu"]:visible').click()
+  await openLayoutMenu(page)
   await page.getByTestId('layout-manage').click()
   await expect(dialog(page)).toBeVisible()
 }
@@ -94,7 +94,7 @@ test.describe('Manage layouts', () => {
       .toBe(false)
     await closeManage(page)
 
-    await page.locator('[data-testid="layout-menu"]:visible').click()
+    await openLayoutMenu(page)
     const menu = page.getByTestId('layout-menu-content')
     await expect(menu.getByTestId('layout-option-classic')).toBeVisible()
     await expect(menu.getByTestId('layout-option-layout:aaaa0001')).toBeVisible()

@@ -1,30 +1,24 @@
-import { Link, MoreHorizontal, type LucideIcon } from 'lucide-react'
+import { Link, Plus, type LucideIcon } from 'lucide-react'
 import type { PanelInstance } from '@slayzone/task-contracts'
 import { isWebPageInstance, webPageSettings } from '@slayzone/task-contracts'
 import {
   cn,
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuPortal,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
+  DropdownMenuSubTrigger
 } from '@slayzone/ui'
 import { PANEL_KINDS, type PanelKind } from '../../panels/registry'
 import { isRenderableKind, panelEnableId } from '../panelTabMeta'
-import { HEADER_BUTTON_CLASS } from './headerButton'
 
 /**
- * The title row's ⋯ "New panel" menu (docs/plans/panel-model.md step 9): every
- * panel a new instance can be added of, with its icon and shortcut. A tab's
- * right-click "New <kind> panel" adds one next to it.
+ * A panel a new instance can be added of: the task menu's "Add panel ›" lists them
+ * (docs/plans/panel-model.md step 9), with icon and shortcut. A tab's right-click
+ * "New <kind> panel" adds one next to it.
  */
 export interface NewPanelChoice {
   /** Unique per choice (a kind, or a web panel's id). */
@@ -145,7 +139,7 @@ export function newPanelChoiceLike(
 ): NewPanelChoice | null {
   if (!isRenderableKind(instance.kind) || !PANEL_KINDS[instance.kind].multiInstance) return null
   const def = PANEL_KINDS[instance.kind]
-  // An Artifact panel is about one file: another needs a file (⋯ → Artifact).
+  // An Artifact panel is about one file: another needs a file (⋮ → Add panel → Artifact).
   if (instance.kind === 'artifact') return null
   if (isWebPageInstance(instance)) return WEB_PAGE_CHOICE
   if (instance.kind !== 'web')
@@ -158,150 +152,86 @@ export function newPanelChoiceLike(
     : null
 }
 
-/** A panel a layout switch parked (it kept live state the new layout had no place for). */
-export interface ParkedPanel {
-  instanceId: string
-  label: string
-  icon: LucideIcon
-  iconClassName: string
-}
-
-/** A task-window action at the foot of the ⋯ menu (Detach to a new window / Reattach). */
-export interface WindowAction {
-  label: string
-  icon: LucideIcon
-  onSelect: () => void
-}
-
 /**
- * ⋯ after the group toggles: opens the New panel menu, lists parked panels, and ends
- * with the task's window action (Detach / Reattach).
+ * The task menu's "Add panel ›" entry: every panel a new instance can be added of,
+ * in sections, each with its icon and shortcut. Nothing to add: nothing rendered.
  */
-export function NewPanelMenu({
+export function NewPanelSubmenu({
   choices,
   onAdd,
-  shortcutOf,
-  parked = [],
-  onUnpark,
-  windowAction,
-  align = 'end'
+  shortcutOf
 }: {
   choices: readonly NewPanelChoice[]
   onAdd: (choice: NewPanelChoice) => void
   /** The shortcut shown beside a choice (the kind's or the web panel's). */
   shortcutOf: (choice: NewPanelChoice) => string | null
-  /** Panels a layout switch parked: "Parked", each brought back by a click. */
-  parked?: readonly ParkedPanel[]
-  onUnpark?: (instanceId: string) => void
-  windowAction?: WindowAction
-  align?: 'start' | 'end'
 }): React.JSX.Element | null {
-  if (choices.length === 0 && parked.length === 0 && !windowAction) return null
   const sections = newPanelSections(choices)
+  if (sections.length === 0) return null
   return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="New panel"
-              data-testid="new-panel-menu"
-              className={HEADER_BUTTON_CLASS}
-            >
-              <MoreHorizontal className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">New panel</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent
-        align={align}
-        data-testid="new-panel-menu-content"
-        className="w-max min-w-48 max-w-80"
-      >
-        {sections.map((section, i) => (
-          <DropdownMenuGroup key={section.label} aria-label={section.label}>
-            {i > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              {section.label}
-            </DropdownMenuLabel>
-            {section.choices.map((c) => {
-              if (c.children)
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger data-testid="task-menu-new-panel">
+        <Plus className="size-4" />
+        <span>Add panel</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuPortal>
+        <DropdownMenuSubContent
+          data-testid="new-panel-menu-content"
+          className="w-max min-w-60 max-w-80 max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto"
+        >
+          {sections.map((section, i) => (
+            <DropdownMenuGroup key={section.label} aria-label={section.label}>
+              {i > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuLabel className="text-xs text-muted-foreground">
+                {section.label}
+              </DropdownMenuLabel>
+              {section.choices.map((c) => {
+                if (c.children)
+                  return (
+                    <DropdownMenuSub key={c.key}>
+                      <DropdownMenuSubTrigger data-testid={`new-panel-${c.key}`}>
+                        <c.icon className={cn('size-4', PANEL_KINDS[c.kind].iconClassName)} />
+                        <span className="truncate">{c.label}</span>
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuPortal>
+                        <DropdownMenuSubContent className="w-max min-w-48 max-w-80 max-h-80 overflow-y-auto">
+                          {c.children.map((child) => (
+                            <DropdownMenuItem
+                              key={child.key}
+                              data-testid={`new-panel-${child.key}`}
+                              onSelect={() => onAdd(child)}
+                            >
+                              <child.icon
+                                className={cn('size-4', PANEL_KINDS[child.kind].iconClassName)}
+                              />
+                              <span className="truncate">{child.label}</span>
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuSubContent>
+                      </DropdownMenuPortal>
+                    </DropdownMenuSub>
+                  )
+                const shortcut = shortcutOf(c)
                 return (
-                  <DropdownMenuSub key={c.key}>
-                    <DropdownMenuSubTrigger className="gap-2.5" data-testid={`new-panel-${c.key}`}>
-                      <c.icon className={cn('size-4', PANEL_KINDS[c.kind].iconClassName)} />
-                      <span className="flex-1 truncate">{c.label}</span>
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="w-max min-w-48 max-w-80 max-h-80 overflow-y-auto">
-                      {c.children.map((child) => (
-                        <DropdownMenuItem
-                          key={child.key}
-                          className="gap-2.5"
-                          data-testid={`new-panel-${child.key}`}
-                          onSelect={() => onAdd(child)}
-                        >
-                          <child.icon
-                            className={cn('size-4', PANEL_KINDS[child.kind].iconClassName)}
-                          />
-                          <span className="flex-1 truncate">{child.label}</span>
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
+                  <DropdownMenuItem
+                    key={c.key}
+                    data-testid={`new-panel-${c.key}`}
+                    onSelect={() => onAdd(c)}
+                  >
+                    <c.icon className={cn('size-4', PANEL_KINDS[c.kind].iconClassName)} />
+                    <span className="truncate">{c.label}</span>
+                    {shortcut && (
+                      <span className="ml-4 text-[10px] text-muted-foreground tabular-nums">
+                        {shortcut}
+                      </span>
+                    )}
+                  </DropdownMenuItem>
                 )
-              const shortcut = shortcutOf(c)
-              return (
-                <DropdownMenuItem
-                  key={c.key}
-                  className="gap-2.5"
-                  data-testid={`new-panel-${c.key}`}
-                  onSelect={() => onAdd(c)}
-                >
-                  <c.icon className={cn('size-4', PANEL_KINDS[c.kind].iconClassName)} />
-                  <span className="flex-1 truncate">{c.label}</span>
-                  {shortcut && (
-                    <span className="ml-4 text-[10px] text-muted-foreground tabular-nums">
-                      {shortcut}
-                    </span>
-                  )}
-                </DropdownMenuItem>
-              )
-            })}
-          </DropdownMenuGroup>
-        ))}
-        {parked.length > 0 && (
-          <DropdownMenuGroup aria-label="Parked" data-testid="parked-panels">
-            {sections.length > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Parked</DropdownMenuLabel>
-            {parked.map((p) => (
-              <DropdownMenuItem
-                key={p.instanceId}
-                className="gap-2.5"
-                data-testid={`parked-panel-${p.instanceId}`}
-                onSelect={() => onUnpark?.(p.instanceId)}
-              >
-                <p.icon className={cn('size-4', p.iconClassName)} />
-                <span className="flex-1 truncate">{p.label}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        )}
-        {windowAction && (
-          <>
-            {(sections.length > 0 || parked.length > 0) && <DropdownMenuSeparator />}
-            <DropdownMenuItem
-              className="gap-2.5"
-              data-testid="task-window-action"
-              onSelect={windowAction.onSelect}
-            >
-              <windowAction.icon className="size-4" />
-              <span className="flex-1 truncate">{windowAction.label}</span>
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+              })}
+            </DropdownMenuGroup>
+          ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuPortal>
+    </DropdownMenuSub>
   )
 }

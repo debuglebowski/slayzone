@@ -1,26 +1,21 @@
-import { useState } from 'react'
-import { LayoutDashboard, Settings2 } from 'lucide-react'
+import { CopyPlus, LayoutDashboard, Save, Settings2, Undo2 } from 'lucide-react'
 import type { ResolvedLayoutDefinition } from '@slayzone/task-contracts'
 import { shortcutPositionOf } from '@slayzone/task-contracts'
 import {
-  Button,
   cn,
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuPortal,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   formatKeysForDisplay,
   resolveShortcutKeys,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   useShortcutStore
 } from '@slayzone/ui'
 import { LayoutThumb } from '../../layouts/LayoutThumb'
-import { HEADER_BUTTON_CLASS } from './headerButton'
 
-/** The name the Layout button shows: the applied definition's, else "Custom". */
+/** The name the Layout entry shows: the applied definition's, else "Custom". */
 export function currentLayoutName(current: ResolvedLayoutDefinition | null): string {
   return current?.name ?? 'Custom'
 }
@@ -40,16 +35,16 @@ export interface LayoutMenuProps {
   /** Store the task's layout as a new layout. */
   onSaveAs: () => void
   onManage: () => void
-  align?: 'start' | 'end'
 }
 
 /**
- * The title row's Layout button (docs/plans/panel-model.md step 10): the enabled
- * layouts (thumbnail, name, "· edited" for a changed built-in, ⌃⌥N), the current one
- * checked; an "Unsaved changes" header with Revert / Save as… / Save while the task's
- * layout differs from its definition; Manage layouts… at the bottom.
+ * The task menu's "Layout ›" entry (docs/plans/panel-model.md step 10). The trigger
+ * names the current layout (• while changed). The submenu: an "Unsaved changes" card
+ * (Save to “X” / Save as new layout… / Revert) while the task's layout differs from its
+ * definition, the enabled layouts (thumbnail, name, "· edited" for a changed built-in,
+ * ⌃⌥N) with the current one marked, and Manage layouts… at the bottom.
  */
-export function LayoutMenu({
+export function LayoutSubmenu({
   layouts,
   current,
   dirty,
@@ -57,16 +52,9 @@ export function LayoutMenu({
   onRevert,
   onSave,
   onSaveAs,
-  onManage,
-  align = 'end'
+  onManage
 }: LayoutMenuProps): React.JSX.Element {
   const overrides = useShortcutStore((s) => s.overrides)
-  const [open, setOpen] = useState(false)
-  /** The header's buttons are not menu items: close the menu ourselves, then act. */
-  const closeThen = (action: () => void) => () => {
-    setOpen(false)
-    action()
-  }
   const name = currentLayoutName(current)
   const enabled = layouts.filter((l) => l.enabled)
   const shortcutOf = (id: string): string | null => {
@@ -76,116 +64,88 @@ export function LayoutMenu({
     return keys ? formatKeysForDisplay(keys) : null
   }
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Layout"
-              data-testid="layout-menu"
-              data-layout-dirty={dirty ? 'true' : undefined}
-              className={cn(HEADER_BUTTON_CLASS, 'relative')}
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger data-testid="task-menu-layout">
+        <LayoutDashboard className="size-4" />
+        <span>Layout</span>
+        <span
+          data-testid="layout-menu-current"
+          className="max-w-32 truncate text-xs text-muted-foreground"
+        >
+          {name}
+          {dirty && <span className="text-warning"> •</span>}
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuPortal>
+        <DropdownMenuSubContent
+          data-testid="layout-menu-content"
+          className="w-max min-w-60 max-w-80"
+        >
+          {dirty && (
+            <div
+              role="group"
+              aria-label="Unsaved changes"
+              data-testid="layout-unsaved"
+              className="col-span-full mx-0.5 mt-0.5 mb-1.5 grid grid-cols-subgrid rounded-lg border border-warning/30 bg-surface-1 p-1"
             >
-              <LayoutDashboard className="size-4" />
-              {dirty && (
-                <span
-                  aria-hidden
-                  className="absolute top-1 right-1 size-1.5 rounded-full bg-warning"
-                />
+              <div className="col-span-full flex items-center gap-2 px-1.5 pt-1 pb-1.5 text-xs font-medium">
+                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
+                Unsaved changes
+              </div>
+              {current && (
+                <DropdownMenuItem data-testid="layout-save" onSelect={onSave}>
+                  <Save className="size-4" />
+                  <span className="truncate">Save to “{current.name}”</span>
+                </DropdownMenuItem>
               )}
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">
-          Layout: {name}
-          {dirty ? ' (changed)' : ''}
-        </TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent
-        align={align}
-        data-testid="layout-menu-content"
-        className="w-max min-w-60 max-w-80"
-      >
-        <div className="col-span-full flex items-center gap-2 px-2 py-1.5 text-sm">
-          <span className="text-xs text-muted-foreground">Layout</span>
-          <span data-testid="layout-menu-current" className="truncate font-medium">
-            {name}
-          </span>
-        </div>
-        {dirty && (
-          <div
-            data-testid="layout-unsaved"
-            className="col-span-full mx-1 mb-1 flex items-center gap-1.5 rounded-md bg-surface-2 px-2 py-1.5"
-          >
-            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
-            <span className="flex-1 text-xs">Unsaved changes</span>
-            {current && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-xs"
-                data-testid="layout-revert"
-                title={`Go back to “${current.name}”`}
-                onClick={closeThen(onRevert)}
+              <DropdownMenuItem data-testid="layout-save-as" onSelect={onSaveAs}>
+                <CopyPlus className="size-4" />
+                <span>Save as new layout…</span>
+              </DropdownMenuItem>
+              {current && (
+                <DropdownMenuItem
+                  data-testid="layout-revert"
+                  title={`Go back to “${current.name}”`}
+                  onSelect={onRevert}
+                >
+                  <Undo2 className="size-4" />
+                  <span>Revert</span>
+                </DropdownMenuItem>
+              )}
+            </div>
+          )}
+          {enabled.map((def) => {
+            const isCurrent = def.id === current?.id
+            const shortcut = shortcutOf(def.id)
+            return (
+              <DropdownMenuItem
+                key={def.id}
+                data-testid={`layout-option-${def.id}`}
+                data-current={isCurrent ? 'true' : undefined}
+                className={cn(isCurrent && 'bg-accent/50')}
+                onSelect={() => onSelectLayout(def.id)}
               >
-                Revert
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-6 px-2 text-xs"
-              data-testid="layout-save-as"
-              onClick={closeThen(onSaveAs)}
-            >
-              Save as…
-            </Button>
-            {current && (
-              <Button
-                size="sm"
-                className="h-6 px-2 text-xs"
-                data-testid="layout-save"
-                title={`Update “${current.name}”`}
-                onClick={closeThen(onSave)}
-              >
-                Save
-              </Button>
-            )}
-          </div>
-        )}
-        <DropdownMenuSeparator />
-        {enabled.map((def) => {
-          const isCurrent = def.id === current?.id
-          const shortcut = shortcutOf(def.id)
-          return (
-            <DropdownMenuItem
-              key={def.id}
-              data-testid={`layout-option-${def.id}`}
-              data-current={isCurrent ? 'true' : undefined}
-              className={cn('gap-2.5', isCurrent && 'bg-accent/50')}
-              onSelect={() => onSelectLayout(def.id)}
-            >
-              <LayoutThumb tree={def} active={isCurrent} />
-              <span className="flex-1 truncate">
-                {def.name}
-                {def.edited && <span className="text-muted-foreground"> · edited</span>}
-                {isCurrent && dirty && <span className="text-warning"> •</span>}
-              </span>
-              {shortcut && (
-                <span className="ml-4 text-[10px] text-muted-foreground tabular-nums">
-                  {shortcut}
+                <LayoutThumb tree={def} active={isCurrent} />
+                <span className="truncate">
+                  {def.name}
+                  {def.edited && <span className="text-muted-foreground"> · edited</span>}
+                  {isCurrent && dirty && <span className="text-warning"> •</span>}
                 </span>
-              )}
-            </DropdownMenuItem>
-          )
-        })}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="gap-2.5" data-testid="layout-manage" onSelect={onManage}>
-          <Settings2 className="size-4" />
-          Manage layouts…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+                {shortcut && (
+                  <span className="ml-4 text-[10px] text-muted-foreground tabular-nums">
+                    {shortcut}
+                  </span>
+                )}
+              </DropdownMenuItem>
+            )
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem data-testid="layout-manage" onSelect={onManage}>
+            <Settings2 className="size-4" />
+            <span>Manage layouts…</span>
+          </DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuPortal>
+    </DropdownMenuSub>
   )
 }

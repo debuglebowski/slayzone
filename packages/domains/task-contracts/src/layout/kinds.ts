@@ -124,7 +124,7 @@ function primaryInstanceFor(
 /**
  * The instance to show instead of adding a new one of `kind` with `settings`: the
  * task's instance of a one-per-task kind, or the Artifact panel already showing
- * that artifact. On Classic, the kind's primary panel while it is hidden or parked
+ * that artifact. On Classic, the kind's primary panel while it is hidden
  * (Classic is "today's panels": opening one shows it); a visible primary means the
  * user wants another one. Null: add a new instance.
  */

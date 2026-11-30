@@ -86,7 +86,7 @@ export interface PanelKindDef {
   icon: LucideIcon
   /**
    * Theme-token text colour of the kind's icon where kinds are told apart at a
-   * glance (the title row's group toggles, the New panel menu).
+   * glance (the title row's group toggles, the Add panel menu).
    */
   iconClassName: string
   /** Shortcut that toggles the panel. Web panels carry theirs in panel_config. */

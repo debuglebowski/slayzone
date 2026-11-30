@@ -6,6 +6,7 @@
  */
 import { z } from 'zod'
 import type { PanelDimension, PanelLayout, PanelSizeOverride, PanelSizes } from '../types'
+import { appendTabsToLastGroup } from './leftovers'
 import {
   BUILTIN_LAYOUT_IDS,
   CLASSIC_LAYOUT_ID,
@@ -204,6 +205,9 @@ export function normalizeLayoutTree(rawColumns: unknown, rawInstances: unknown):
   const columnIds = new Set<string>()
   const slotIds = new Set<string>()
   const columns: LayoutColumn[] = []
+  // Tabs an older app parked (hidden, set aside by a layout switch): they join the
+  // last shown group as tabs once the tree is read.
+  const legacyParked: string[] = []
   for (const rc of Array.isArray(rawColumns) ? rawColumns : []) {
     if (!isRecord(rc)) continue
     const slots: LayoutSlot[] = []
@@ -217,8 +221,7 @@ export function normalizeLayoutTree(rawColumns: unknown, rawInstances: unknown):
         const inst = parseInstance(id, instIn[id])
         if (!inst) continue
         instances[id] = inst
-        // Parked implies hidden: a parked tab is never shown in place.
-        if (rt.parked === true) tabs.push({ instanceId: id, hidden: true, parked: true })
+        if (rt.parked === true) legacyParked.push(id)
         else tabs.push(rt.hidden === true ? { instanceId: id, hidden: true } : { instanceId: id })
       }
       if (tabs.length === 0) continue
@@ -244,6 +247,7 @@ export function normalizeLayoutTree(rawColumns: unknown, rawInstances: unknown):
     if (sizeOverride) column.sizeOverride = sizeOverride
     columns.push(column)
   }
+  appendTabsToLastGroup(columns, legacyParked)
   return { columns, instances }
 }
 

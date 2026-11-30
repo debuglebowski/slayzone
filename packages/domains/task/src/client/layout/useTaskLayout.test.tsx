@@ -439,7 +439,7 @@ describe('useTaskLayout — panel instances (step 7)', () => {
     expect(setup({ isSecondaryWindow: true }).result.current.supportsInstances).toBe(false)
   })
 
-  it('applyDefinition switches without losing live instances; unpark brings one back', async () => {
+  it('applyDefinition keeps live leftovers as tabs, or closes them when told', async () => {
     const { result } = setup()
     let term = ''
     act(() => {
@@ -470,20 +470,31 @@ describe('useTaskLayout — panel instances (step 7)', () => {
       ],
       instances: { terminal: { id: 'terminal', kind: 'agent' as const, settings: {} } }
     }
-    let parked: string[] = []
+    let kept: string[] = []
     act(() => {
-      parked = result.current.applyDefinition(focus, (i) => i.id === term).parked
+      kept = result.current.applyDefinition(focus, (i) => i.id === term).kept
     })
-    expect(parked).toEqual([term])
+    expect(kept).toEqual([term])
     expect(result.current.layout.layoutId).toBe('focus')
     expect(visibleColumns(result.current.layout)).toEqual(['terminal'])
+    expect(result.current.layout.columns[0].slots[0].tabs.map((t) => t.instanceId)).toEqual([
+      'terminal',
+      term
+    ])
     expect(result.current.layout.instances[term].settings.terminalGroupIds).toEqual(['g1'])
     expect(result.current.layout.instances.browser).toBeUndefined()
     await flushSave()
     expect(updateTask.mock.calls.at(-1)?.[0].panelLayout?.layoutId).toBe('focus')
 
-    act(() => result.current.unpark(term))
-    expect(visibleColumns(result.current.layout)).toHaveLength(2)
+    // Closing: the live leftover is dropped for the caller to release.
+    let dropped: string[] = []
+    act(() => {
+      dropped = result.current
+        .applyDefinition(focus, (i) => i.id === term, 'close')
+        .dropped.map((i) => i.id)
+    })
+    expect(dropped).toEqual([term])
+    expect(result.current.layout.instances[term]).toBeUndefined()
     act(() => result.current.setLayoutId('mine'))
     expect(result.current.layout.layoutId).toBe('mine')
   })

@@ -7,7 +7,7 @@ import type { PanelKindProps } from './types'
 /**
  * One task artifact on its own (`artifact:*`, docs/plans/panel-model.md step 12):
  * the artifacts panel's viewer pinned to `settings.artifactId` — no tree, the
- * file's own toolbar. Opened from ⋯ → Artifact, or a file's "Open in its own panel".
+ * file's own toolbar. Opened from ⋮ → Add panel → Artifact, or a file's "Open in its own panel".
  */
 export function ArtifactKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
   const { task, isResizing, canEdit, openDevServerInBrowser } = useTaskPageContext()

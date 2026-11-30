@@ -7,7 +7,7 @@ import express from 'express'
 import { afterAll, beforeEach, describe, expect, test } from 'vitest'
 import { taskEvents } from '@slayzone/task/server'
 import type { TaskLayout, TaskLayoutChangedEvent } from '@slayzone/task-contracts'
-import { isInstanceVisible, PARKED_SLOT_ID } from '@slayzone/task-contracts'
+import { isInstanceVisible } from '@slayzone/task-contracts'
 import { createTestHarness } from '../../../../../../shared/test-utils/ipc-harness.js'
 import { mountRestApp } from '../../../../../../shared/test-utils/rest-harness.js'
 import { registerTaskLayoutRoutes } from './layout.js'
@@ -41,7 +41,7 @@ type ChangeData = {
   layout: TaskLayout
   instanceId?: string
   existing?: boolean
-  parked?: string[]
+  kept?: string[]
 }
 
 /** A request as a task terminal's `slay` sends it (an agent session). */
@@ -267,7 +267,7 @@ describe('PUT /api/tasks/:id/layout', () => {
     expect(both.status).toBe(400)
   })
 
-  test('a whole layout replaces the tree; the primary agent it lacks is parked, not dropped', async () => {
+  test('a whole layout replaces the tree; the primary agent it lacks is kept as a tab, not dropped', async () => {
     const res = await rest.request<Ok<ChangeData>>('PUT', `/api/tasks/${taskId}/layout`, {
       layout: {
         layoutId: 'mine',
@@ -292,9 +292,12 @@ describe('PUT /api/tasks/:id/layout', () => {
     const layout = res.body.data.layout
     expect(layout.layoutId).toBe('mine')
     expect(isInstanceVisible(layout, 'diff')).toBe(true)
-    expect(res.body.data.parked).toEqual(['terminal'])
-    const parked = layout.columns.flatMap((c) => c.slots).find((s) => s.id === PARKED_SLOT_ID)
-    expect(parked?.tabs).toEqual([{ instanceId: 'terminal', hidden: true, parked: true }])
+    expect(res.body.data.kept).toEqual(['terminal'])
+    expect(layout.columns[0].slots[0].tabs).toEqual([
+      { instanceId: 'diff' },
+      { instanceId: 'terminal' }
+    ])
+    expect(layout.columns[0].slots[0].activeInstanceId).toBe('diff')
   })
 })
 

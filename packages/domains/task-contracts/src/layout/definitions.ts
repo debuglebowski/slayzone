@@ -6,13 +6,15 @@
  * the per-user `task_layouts` setting. Applying one to a task never destroys live
  * state: the task's instances are matched to the definition's by kind, in order,
  * so they keep their ids (and with them their terminal groups, browser tabs and
- * open files); leftovers with live state are parked as hidden tabs.
+ * open files). Leftovers with live state are kept as tabs or closed, as the
+ * caller says (the task view asks).
  *
  * Everything here is pure: the setting mutators return a new setting, the switch
  * returns a new layout.
  */
 import type { PanelConfig } from '../types'
 import { builtinLayoutDefinitions, layoutFromDefinition, type LayoutCapabilities } from './builtins'
+import { type LayoutLeftovers, appendTabsToLastGroup } from './leftovers'
 import { finishDraft } from './ops'
 import { normalizeLayoutTree } from './settings'
 import {
@@ -58,7 +60,7 @@ function withoutLiveSettings(inst: PanelInstance): PanelInstance {
 }
 
 /**
- * The part of a task layout a definition keeps: no parked tabs, no per-task size
+ * The part of a task layout a definition keeps: no per-task size
  * overrides, no live-data settings (a definition's agent panel claims no task's
  * terminal groups). Instance ids stay: they only seed the next switch's matching.
  */
@@ -69,7 +71,7 @@ export function definitionTreeOf(tree: LayoutTree): LayoutTree {
     return {
       ...rest,
       slots: column.slots.map((slot) => {
-        const tabs = slot.tabs.filter((t) => !t.parked).map((t) => ({ ...t }))
+        const tabs = slot.tabs.map((t) => ({ ...t }))
         for (const t of tabs) {
           const inst = tree.instances[t.instanceId]
           if (inst) instances[inst.id] = withoutLiveSettings(inst)
@@ -99,8 +101,8 @@ function sortedJson(value: unknown): unknown {
 /**
  * What a layout looks like, independent of ids and sizes: per column, per slot,
  * its name, whether it is hidden and its tabs (kind, name, hidden, settings minus
- * live data). Parked tabs, column size overrides, slot weights and which tab is
- * active do not count.
+ * live data). Column size overrides, slot weights and which tab is active do not
+ * count.
  */
 export function layoutShapeKey(tree: LayoutTree): string {
   const columns = tree.columns
@@ -110,7 +112,7 @@ export function layoutShapeKey(tree: LayoutTree): string {
           name: slot.name ?? null,
           hidden: slot.hidden === true,
           tabs: slot.tabs
-            .filter((t) => !t.parked && tree.instances[t.instanceId])
+            .filter((t) => tree.instances[t.instanceId])
             .map((t) => {
               const inst = withoutLiveSettings(tree.instances[t.instanceId])
               return [inst.kind, inst.name ?? null, t.hidden === true, sortedJson(inst.settings)]
@@ -146,70 +148,45 @@ function matchKey(inst: PanelInstance): string {
   return `web|${panelId}|${url}`
 }
 
-/** Instances in layout order (columns, slots, tabs); parked ones after the rest. */
+/** Instances in layout order (columns, slots, tabs). */
 function orderedInstances(tree: LayoutTree): PanelInstance[] {
-  const shown: PanelInstance[] = []
-  const parked: PanelInstance[] = []
+  const out: PanelInstance[] = []
   for (const column of tree.columns)
     for (const slot of column.slots)
       for (const tab of slot.tabs) {
         const inst = tree.instances[tab.instanceId]
-        if (inst) (tab.parked ? parked : shown).push(inst)
+        if (inst) out.push(inst)
       }
-  return [...shown, ...parked]
+  return out
 }
 
 export interface SwitchLayoutOptions {
-  /** The instance holds live state (sessions, tabs, files): park it rather than drop it. */
+  /** The instance holds live state (sessions, tabs, files): it is a leftover, not dropped silently. */
   hasLiveState: (inst: PanelInstance) => boolean
+  /** Live instances the new layout has no place for: kept as tabs (default) or closed. */
+  leftovers?: LayoutLeftovers
   newId?: () => string
 }
 
 export interface SwitchLayoutResult {
   layout: TaskLayout
-  /** Instances the new layout had no place for, kept as parked tabs. */
-  parked: string[]
-  /** Instances dropped (no place, no live state): the caller releases their state. */
+  /** Live instances the new layout had no place for, kept as tabs of its last shown group. */
+  kept: string[]
+  /**
+   * Instances dropped (no place, and no live state or `leftovers: 'close'`): the
+   * caller releases their state.
+   */
   dropped: PanelInstance[]
   /** Instances the definition brought that matched none of the task's. */
   added: string[]
-}
-
-/** The id of the group parked instances wait in (hidden, in the last column). */
-export const PARKED_SLOT_ID = 'slot:parked'
-
-/**
- * Park instances `ids` (their tabs are not in `columns`): hidden, parked tabs in the
- * one hidden parked group, made in the last column when the layout has none.
- * Mutates `columns`.
- */
-export function appendParkedTabs(columns: LayoutColumn[], ids: readonly string[]): void {
-  if (ids.length === 0) return
-  const tabs = ids.map((instanceId) => ({ instanceId, hidden: true, parked: true }))
-  const existing = columns.flatMap((c) => c.slots).find((s) => s.id === PARKED_SLOT_ID)
-  if (existing) {
-    existing.tabs.push(...tabs)
-    existing.activeInstanceId ??= ids[0]
-    return
-  }
-  const slot: LayoutSlot = {
-    id: PARKED_SLOT_ID,
-    hidden: true,
-    weight: 1,
-    activeInstanceId: ids[0],
-    tabs
-  }
-  const last = columns.at(-1)
-  if (last) last.slots.push(slot)
-  else columns.push({ id: 'column:parked', size: { unit: 'fr', value: 1 }, slots: [slot] })
 }
 
 /**
  * Apply definition `def` to the task's `current` layout. Instances are matched by
  * kind (web panels by page) in order — an instance with the same id first, then
  * the rest in layout order — and keep their ids, names coming from the definition.
- * Unmatched current instances with live state are parked as hidden tabs in one
- * hidden group; the rest are dropped. Sizes come from the definition (no
+ * Unmatched current instances with live state are kept as tabs of the last shown
+ * group, or dropped with `leftovers: 'close'`; the rest are dropped. Sizes come from the definition (no
  * overrides). Bumps `rev`.
  */
 export function switchLayout(
@@ -281,16 +258,17 @@ export function switchLayout(
     )
   }))
 
-  const parked: string[] = []
+  const kept: string[] = []
   const dropped: PanelInstance[] = []
+  const keep = (opts.leftovers ?? 'tabs') === 'tabs'
   for (const cur of curOrder) {
     if (used.has(cur.id)) continue
-    if (opts.hasLiveState(cur)) {
-      parked.push(cur.id)
+    if (keep && opts.hasLiveState(cur)) {
+      kept.push(cur.id)
       instances[cur.id] = cur
     } else dropped.push(cur)
   }
-  appendParkedTabs(columns, parked)
+  appendTabsToLastGroup(columns, kept)
 
   const layout = finishDraft<TaskLayout>({
     v: 1,
@@ -299,7 +277,21 @@ export function switchLayout(
     columns,
     instances
   })
-  return { layout, parked, dropped, added }
+  return { layout, kept, dropped, added }
+}
+
+/**
+ * The task's live instances switching to `def` would leave without a place (kept
+ * as tabs or closed, as the user picks), in layout order. Empty: nothing to ask.
+ */
+export function layoutSwitchLeftovers(
+  current: TaskLayout,
+  def: LayoutDefinition,
+  hasLiveState: (inst: PanelInstance) => boolean
+): PanelInstance[] {
+  return switchLayout(current, def, { hasLiveState, leftovers: 'tabs' }).kept.map(
+    (id) => current.instances[id]
+  )
 }
 
 // ── The task_layouts setting ─────────────────────────────────────────────────

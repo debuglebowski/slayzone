@@ -1,4 +1,4 @@
-// Pins the title row's ⋯ "New panel" choices (docs/plans/panel-model.md step 9):
+// Pins the task menu's "Add panel ›" choices (docs/plans/panel-model.md step 9):
 // every enabled multi-instance kind, a Web page, each web panel, Artifact ▸ per task file
 // and Settings' cards on their own (step 12), in sections; Settings stays single.
 import { describe, expect, it } from 'vitest'

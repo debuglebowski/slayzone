@@ -34,6 +34,7 @@ import type {
   TaskHeaderPanelMode,
   TaskHeaderAlign
 } from '@slayzone/tabs-state'
+import type { LayoutLeftoversPreference } from '@slayzone/task-contracts'
 import { SettingsTabIntro } from './SettingsTabIntro'
 
 const SIDEBAR_VIEWS: ReadonlyArray<{ value: string; label: string }> = [
@@ -160,6 +161,8 @@ export function LayoutSettingsTab() {
   const setTaskHeaderPanelAlign = useTabStore((s) => s.setTaskHeaderPanelAlign)
   const taskHeaderTitleAlign = useTabStore((s) => s.taskHeaderTitleAlign)
   const setTaskHeaderTitleAlign = useTabStore((s) => s.setTaskHeaderTitleAlign)
+  const layoutSwitchLeftovers = useTabStore((s) => s.layoutSwitchLeftovers)
+  const setLayoutSwitchLeftovers = useTabStore((s) => s.setLayoutSwitchLeftovers)
 
   const treeShowStatus = useTabStore((s) => s.treeShowStatus)
   const treeShowPriority = useTabStore((s) => s.treeShowPriority)
@@ -272,6 +275,20 @@ export function LayoutSettingsTab() {
               options={[
                 { value: 'left', label: 'Left', icon: AlignLeft },
                 { value: 'right', label: 'Right', icon: AlignRight }
+              ]}
+            />
+          </Row>
+          <Row
+            label="Switching layout"
+            tip="Panels with live state (sessions, pages, open files) the new layout has no place for"
+          >
+            <SelectChoice
+              value={layoutSwitchLeftovers}
+              onChange={(v) => setLayoutSwitchLeftovers(v as LayoutLeftoversPreference)}
+              options={[
+                { value: 'ask', label: 'Ask each time' },
+                { value: 'tabs', label: 'Keep as tabs' },
+                { value: 'close', label: 'Close them' }
               ]}
             />
           </Row>
