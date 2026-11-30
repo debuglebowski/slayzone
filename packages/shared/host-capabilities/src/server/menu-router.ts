@@ -30,12 +30,16 @@ function forCaller(
 const retired = <T>() => publicProcedure.subscription(() => observable<T>(() => () => undefined))
 
 export const menuRouter = router({
-  // Retired with the client-local events (e2e drives them through the desktop's
-  // `client-host:test-emit` now). Kept, inert, for the path's older callers.
+  // Retired with the client-local events: e2e drives them through the desktop's
+  // `client-host:test-emit` (`emitClientEvent`). Kept so the path resolves, but it
+  // refuses: an inert success let a spec "emit" an event that never fired.
   testEmit: publicProcedure
     .input(z.object({ event: z.enum(['close-current-focus', 'close-active-task']) }))
     .mutation(() => {
       if (process.env.PLAYWRIGHT !== '1') throw new Error('test-only handler unavailable')
+      throw new Error(
+        'menu.testEmit is retired: fire client events through client-host:test-emit (e2e emitClientEvent)'
+      )
     }),
   onGoHome: retired<void>(),
   onToggleGlobalAgentPanel: retired<void>(),

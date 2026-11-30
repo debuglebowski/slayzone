@@ -1,5 +1,12 @@
 import type { Page } from '@playwright/test'
-import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
+import {
+  test,
+  expect,
+  seed,
+  resetApp,
+  emitClientEvent,
+  TEST_PROJECT_PATH
+} from '../fixtures/electron'
 import {
   layoutOf,
   openTaskWithLayout,
@@ -39,9 +46,7 @@ async function activeTabType(page: Page): Promise<string> {
 /** The ⌘W menu event, emitted only while a task tab is active (see 57-cmd-w-close). */
 async function emitCloseCurrentFocus(page: Page): Promise<void> {
   expect(await activeTabType(page)).toBe('task')
-  await page.evaluate(() =>
-    window.getTrpcVanillaClient().menu.testEmit.mutate({ event: 'close-current-focus' })
-  )
+  await emitClientEvent(page, 'close-current-focus')
 }
 
 async function menuItem(page: Page, tabId: string, item: string): Promise<void> {

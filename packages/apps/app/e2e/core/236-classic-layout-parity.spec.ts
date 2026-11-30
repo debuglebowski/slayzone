@@ -6,8 +6,16 @@ import type { ElectronApplication, Page } from '@playwright/test'
 // through the layout model (TaskLayoutView) pixel-identically to the legacy flat
 // panel strip. The expected boxes below were captured from the build BEFORE the
 // renderer swap (`SLZ_PARITY_CAPTURE=<file>` writes them to <file> instead of
-// asserting). A strip wider than the window scrolls: its 15px scrollbar is in
-// the heights.
+// asserting).
+//
+// What is compared is the strip's layout for a given strip box, so each size is
+// the box of #task-panels itself (border box, as captured on Linux), not the
+// window's: the window is resized until the strip has exactly that box. The app
+// chrome around the strip (window frame, title row, sidebar) differs per platform
+// and changes with the app's own design; it is not what this spec is about.
+// A strip wider than its box scrolls. The capture's classic scrollbar was 15px
+// tall and is in those heights; a platform with another thickness (macOS overlay
+// scrollbars: 0) has its heights normalized to 15px before comparing or capturing.
 //
 // Each entry is one flex item of #task-panels (a direct child, or the child of a
 // `display: contents` wrapper — the panel hosts that let panels survive moves add
@@ -97,10 +105,14 @@ const SCENARIOS: Scenario[] = [
   }
 ]
 
-const SIZES: [number, number][] = [
-  [1600, 1000],
-  [1100, 800]
+/** Each size: its key in EXPECTED (the window it was captured at) and the strip's border box there. */
+const SIZES: { key: string; strip: [number, number] }[] = [
+  { key: '1600x1000', strip: [1520, 873] },
+  { key: '1100x800', strip: [1020, 673] }
 ]
+
+/** The capture's horizontal scrollbar thickness (classic Linux scrollbar). */
+const CAPTURED_SCROLLBAR = 15
 
 // biome-ignore format: generated table, one entry per line
 const EXPECTED: Record<string, Box[]> = {
@@ -183,9 +195,74 @@ async function openScenario(page: Page, taskId: string, sc: Scenario) {
   }).toPass({ timeout: 20_000 })
 }
 
-/** Flex items of the visible #task-panels as [id, x, y, w, h] relative to it. */
+/** The visible strip's border box, whether it scrolls, and its horizontal scrollbar's thickness. */
+async function stripMetrics(
+  page: Page
+): Promise<{ width: number; height: number; scrolls: boolean; scrollbar: number }> {
+  return page.locator('#task-panels:visible').evaluate((root: HTMLElement) => {
+    const cs = getComputedStyle(root)
+    return {
+      width: root.offsetWidth,
+      height: root.offsetHeight,
+      scrolls: root.scrollWidth > root.clientWidth,
+      scrollbar:
+        root.offsetHeight -
+        root.clientHeight -
+        parseFloat(cs.borderTopWidth) -
+        parseFloat(cs.borderBottomWidth)
+    }
+  })
+}
+
+/** Wait until the window has size (w, h) and the viewport held still for a few frames. */
+async function windowSettled(page: Page, w: number, h: number) {
+  let lastViewport = ''
+  await expect
+    .poll(
+      async () => {
+        const vp = await page.evaluate(() =>
+          JSON.stringify([
+            window.outerWidth,
+            window.outerHeight,
+            window.innerWidth,
+            window.innerHeight
+          ])
+        )
+        const ok = vp === lastViewport && vp.startsWith(`[${w},${h},`)
+        lastViewport = vp
+        return ok
+      },
+      { intervals: [250], timeout: 10_000 }
+    )
+    .toBe(true)
+}
+
+/**
+ * Resize the window until the visible strip's border box is exactly `strip`: the
+ * window takes the strip's size plus whatever chrome surrounds it here.
+ */
+async function fitStrip(app: ElectronApplication, page: Page, strip: [number, number]) {
+  let [w, h] = strip
+  for (let i = 0; i < 4; i++) {
+    await resizeWindow(app, w, h)
+    await windowSettled(page, w, h)
+    const m = await stripMetrics(page)
+    if (m.width === strip[0] && m.height === strip[1]) return
+    w += strip[0] - m.width
+    h += strip[1] - m.height
+  }
+  const m = await stripMetrics(page)
+  expect([m.width, m.height], 'strip box after fitting the window').toEqual(strip)
+}
+
+/**
+ * Flex items of the visible #task-panels as [id, x, y, w, h] relative to it;
+ * heights normalized to the capture's scrollbar thickness when the strip scrolls.
+ */
 async function stripBoxes(page: Page): Promise<Box[]> {
-  return page.locator('#task-panels:visible').evaluate((root) => {
+  const { scrolls, scrollbar } = await stripMetrics(page)
+  const dh = scrolls ? scrollbar - CAPTURED_SCROLLBAR : 0
+  const boxes = await page.locator('#task-panels:visible').evaluate((root) => {
     const r = root.getBoundingClientRect()
     const out: [string, number, number, number, number][] = []
     // The strip's flex items, seen through `display: contents` wrappers.
@@ -213,6 +290,7 @@ async function stripBoxes(page: Page): Promise<Box[]> {
     }
     return out.sort((a, b) => a[1] - b[1])
   })
+  return boxes.map(([id, x, y, w, h]): Box => [id, x, y, w, h + dh])
 }
 
 /** Boxes once three reads 150ms apart agree (layout settled after a resize/config change). */
@@ -280,34 +358,18 @@ test.describe('Classic layout parity', () => {
   test('panel boxes match the legacy strip', async ({ mainWindow, electronApp }) => {
     const captured: Record<string, Box[]> = {}
     const capture = process.env.SLZ_PARITY_CAPTURE
-    for (const [w, h] of SIZES) {
-      await resizeWindow(electronApp, w, h)
-      // The window reports its new size before the page relayouts; wait until the
-      // viewport has held still for a few frames.
-      let lastViewport = ''
-      await expect
-        .poll(
-          async () => {
-            const vp = await mainWindow.evaluate(() =>
-              JSON.stringify([
-                window.outerWidth,
-                window.outerHeight,
-                window.innerWidth,
-                window.innerHeight
-              ])
-            )
-            const ok = vp === lastViewport && vp.startsWith(`[${w},${h},`)
-            lastViewport = vp
-            return ok
-          },
-          { intervals: [250], timeout: 10_000 }
-        )
-        .toBe(true)
+    for (const size of SIZES) {
+      // The strip's box is the task page's, the same in every scenario: fit it once.
+      await setPanelConfig(mainWindow, baseConfig, SCENARIOS[0].config ?? null)
+      await openScenario(mainWindow, taskIds[SCENARIOS[0].name], SCENARIOS[0])
+      await fitStrip(electronApp, mainWindow, size.strip)
       for (const sc of SCENARIOS) {
         await setPanelConfig(mainWindow, baseConfig, sc.config ?? null)
         await openScenario(mainWindow, taskIds[sc.name], sc)
-        const key = `${sc.name}@${w}x${h}`
+        const key = `${sc.name}@${size.key}`
         const boxes = await settledBoxes(mainWindow)
+        const m = await stripMetrics(mainWindow)
+        expect([m.width, m.height], `${key}: strip box`).toEqual(size.strip)
         captured[key] = boxes
         if (!capture) expectBoxesClose(boxes, EXPECTED[key] ?? [], key)
       }
