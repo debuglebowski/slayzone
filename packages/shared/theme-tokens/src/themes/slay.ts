@@ -7,11 +7,11 @@ export const slay: UnifiedThemeDefinition = {
     chrome: {
       // = surface1, the panel colour, as in every preset: panel bodies (chat,
       // transcript) paint `background` under a `surface-1` header.
-      background: '#1b1d23',
+      background: '#181a20',
       foreground: '#e8e9ee',
       card: '#1f2128',
       cardForeground: '#e8e9ee',
-      popover: '#1b1d23',
+      popover: '#181a20',
       popoverForeground: '#e8e9ee',
       primary: '#e8e9ee',
       primaryForeground: '#0f1014',
@@ -30,7 +30,8 @@ export const slay: UnifiedThemeDefinition = {
       chart3: '#e9c880',
       chart4: '#ad95b8',
       chart5: '#bf6b69',
-      sidebar: '#16171c',
+      // The panels' colour: one surface, the sidebar's border its only edge.
+      sidebar: '#181a20',
       sidebarForeground: '#e8e9ee',
       sidebarPrimary: '#7c6cff',
       sidebarPrimaryForeground: '#ffffff',
@@ -39,10 +40,10 @@ export const slay: UnifiedThemeDefinition = {
       sidebarBorder: '#2c2f3a',
       sidebarRing: '#7c6cff',
       surface0: '#0f1014',
-      surface1: '#1b1d23',
+      surface1: '#181a20',
       surface2: '#22242c',
       surface3: '#2b2e38',
-      modal: '#1b1d23',
+      modal: '#181a20',
       modalBorder: 'rgba(255, 255, 255, 0.18)',
       // Status + diff tones: exact Tailwind v4 palette values (emerald/amber/orange/
       // indigo/violet/green/red) — the look these surfaces had before they were tokens.
@@ -68,10 +69,10 @@ export const slay: UnifiedThemeDefinition = {
       diffRemovedForeground: 'oklch(70.4% 0.191 22.216)'
     },
     terminal: {
-      background: '#1b1d23',
+      background: '#181a20',
       foreground: '#e8e9ee',
       cursor: '#ffffff',
-      cursorAccent: '#1b1d23',
+      cursorAccent: '#181a20',
       selectionBackground: '#3b6faa',
       selectionForeground: '#ffffff',
       black: '#1d1f21',
@@ -92,11 +93,11 @@ export const slay: UnifiedThemeDefinition = {
       brightWhite: '#eaeaea'
     },
     editor: {
-      background: '#1b1d23',
+      background: '#181a20',
       foreground: '#e8e9ee',
       selection: '#2f3340',
       cursor: '#528bff',
-      gutterBackground: '#1b1d23',
+      gutterBackground: '#181a20',
       gutterForeground: '#5e6376',
       lineHighlight: '#22242c',
       keyword: '#c678dd',

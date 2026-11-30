@@ -26,11 +26,11 @@ const hub = (
 
 describe('resolveNativeTheme', () => {
   describe('signed out / settings not loaded (hub null): slay in the device scheme', () => {
-    it('dark device → slay dark, desktop’s #1b1d23 background', () => {
+    it('dark device → slay dark, desktop’s #181a20 background', () => {
       const t = resolveNativeTheme(null, 'dark')
       expect(t.themeId).toBe('slay')
       expect(t.variant).toBe('dark')
-      expect(t.colors.background).toBe('#1b1d23')
+      expect(t.colors.background).toBe('#181a20')
       expect(t.colors.foreground).toBe('#e8e9ee')
       expect(t.colors.border).toBe('#2c2f3a')
     })

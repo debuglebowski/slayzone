@@ -59,9 +59,11 @@ describe('getThemeChromeHex', () => {
     }
   })
 
-  it('the default preset: slay dark background is #1b1d23, light is converted oklch', () => {
-    expect(getThemeChromeHex('slay', 'dark').background).toBe('#1b1d23')
+  it('the default preset: slay dark background is #181a20, light is converted oklch', () => {
+    expect(getThemeChromeHex('slay', 'dark').background).toBe('#181a20')
     expect(getThemeChromeHex('slay', 'dark').border).toBe('#2c2f3a')
+    // One surface: the sidebar is the panels' colour, its border the only edge.
+    expect(getThemeChromeHex('slay', 'dark').sidebar).toBe('#181a20')
     expect(getThemeChromeHex('slay', 'light').background).toBe('#ebebeb')
     expect(getThemeChromeHex('slay', 'light').border).toBe('#00000038')
   })
