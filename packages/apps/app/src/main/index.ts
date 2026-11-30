@@ -1517,6 +1517,7 @@ function applyAppZoom(command: AppZoomCommand): number {
         )
 
   wc.zoomLevel = nextLevel
+  void artifactDevicePreviews?.hostZoomChanged()
   const zoomFactor = wc.zoomFactor
   clientEvents.emit('zoom-factor-changed', zoomFactor)
   return zoomFactor
@@ -4554,6 +4555,7 @@ app
         browserViewManager.reset()
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.zoomLevel = 0
+          void artifactDevicePreviews?.hostZoomChanged()
           clientEvents.emit('zoom-factor-changed', mainWindow.webContents.zoomFactor)
         }
 
