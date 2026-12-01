@@ -30,13 +30,14 @@ interface TaskComputerChipProps {
 /**
  * Title-row chip showing which computer the task runs on, with a menu to switch it.
  * Switching goes through the same preview/confirm dialog as Settings → Computer, so a
- * move that copies files is never started by one click. Renders nothing when no
- * computer is enrolled (everything runs locally then).
+ * move that copies files is never started by one click. Renders nothing unless more
+ * than one computer exists: with none everything runs locally, and with one there is
+ * nothing to switch to.
  */
 export function TaskComputerChip(props: TaskComputerChipProps): React.JSX.Element | null {
   const trpc = useTRPC()
   const computers = useQuery(trpc.computers.list.queryOptions()).data ?? []
-  if (computers.length === 0) return null
+  if (computers.length <= 1) return null
   return <TaskComputerChipControls key={props.taskId} {...props} computers={computers} />
 }
 

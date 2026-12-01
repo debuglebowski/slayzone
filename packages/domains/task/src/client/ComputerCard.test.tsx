@@ -449,8 +449,18 @@ describe('TaskComputerChip', () => {
     expect(container.innerHTML).toBe('')
   })
 
+  it('renders nothing when only one computer exists — there is nothing to switch to', () => {
+    computersData = [{ id: 'computer-a', name: 'local-computer' }]
+    resolvedComputerId = 'computer-a'
+    const { container } = chip({ taskComputerId: 'computer-a' })
+    expect(container.innerHTML).toBe('')
+  })
+
   it('shows the computer the task runs on', () => {
-    computersData = [{ id: 'computer-a', name: 'mac-studio' }]
+    computersData = [
+      { id: 'computer-a', name: 'mac-studio' },
+      { id: 'computer-b', name: 'golden-comet' }
+    ]
     resolvedComputerId = 'computer-a'
     chip({ taskComputerId: 'computer-a' })
     expect(screen.getByRole('button', { name: 'Computer: mac-studio' })).toBeDefined()
@@ -472,7 +482,10 @@ describe('TaskComputerChip', () => {
   })
 
   it('picking the current computer does nothing', () => {
-    computersData = [{ id: 'computer-a', name: 'mac-studio' }]
+    computersData = [
+      { id: 'computer-a', name: 'mac-studio' },
+      { id: 'computer-b', name: 'golden-comet' }
+    ]
     resolvedComputerId = 'computer-a'
     chip({ taskComputerId: 'computer-a' })
     fireEvent.click(screen.getByRole('menuitem', { name: /mac-studio/ }))
