@@ -1373,13 +1373,23 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
    * same path as the + in a terminal tab bar); a browser panel its first tab.
    */
   const addPanel = useStableCallback(
-    (kind: PanelKind, nextTo?: string, settings?: Record<string, unknown>) => {
+    (
+      kind: PanelKind,
+      nextTo?: string,
+      settings?: Record<string, unknown>,
+      opts?: { split?: boolean }
+    ) => {
       if (!task || !taskLayout.supportsInstances) return
+      // Split beside: the new (or existing) panel joins `nextTo`'s pill.
+      const join = (id: string): void => {
+        if (opts?.split && nextTo && id !== nextTo) taskLayout.joinTab(id, nextTo)
+      }
       // A one-per-task kind the task has (Description…), or the Artifact panel
       // already showing that file: show it rather than add another.
       const existing = existingInstanceFor(taskLayout.layout, kind, settings)
       if (existing) {
-        revealInstance(existing)
+        if (opts?.split) join(existing)
+        else revealInstance(existing)
         return
       }
       const slotId = nextTo ? taskLayout.slotOf(nextTo) : null
@@ -1397,6 +1407,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
               ...settings,
               terminalGroupIds: [tab.groupId]
             })
+            join(id)
             show(id)
             setFocusedTerminalPanel(id)
           })
@@ -1407,6 +1418,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         return
       }
       const id = addInstance(kind, placement, settings)
+      join(id)
       show(id)
       if (kind === 'browser') browserHandles.whenReady(id, (h) => h.newTab())
     }
@@ -2383,6 +2395,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
   // ── Title row (docs/plans/panel-model.md step 9): group toggles, then the ⋮ task menu ──
   const canAddPanels = taskLayout.supportsInstances && canEdit
+  // What may be added: the task menu's Add panel, and each panel's Split beside / New tab.
+  const newPanelChoiceList =
+    canAddPanels && task
+      ? newPanelChoices(
+          enabledWebPanels,
+          (id) => isBuiltinEnabled(id, 'task') && !(task.is_temporary && id === 'settings'),
+          artifacts
+        )
+      : []
   // Detach to its own window / Reattach: the last item of the ⋮ task menu. Hidden in the
   // primary window while a secondary one has the task.
   const taskWindowAction: WindowAction | undefined =
@@ -2473,11 +2494,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         newPanel={
           canAddPanels ? (
             <NewPanelSubmenu
-              choices={newPanelChoices(
-                enabledWebPanels,
-                (id) => isBuiltinEnabled(id, 'task') && !(task.is_temporary && id === 'settings'),
-                artifacts
-              )}
+              choices={newPanelChoiceList}
               onAdd={(c) => addPanel(c.kind, undefined, c.settings)}
               shortcutOf={(c) =>
                 c.kind === 'web'
@@ -2552,7 +2569,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       instanceState,
       updateInstanceSettings,
       canAddPanels,
-      addPanel
+      addPanel,
+      newPanelChoices: newPanelChoiceList,
+      instanceOf: (id: string) => taskLayout.layout.instances[id]
     },
     agent: {
       runsAgentsHere,

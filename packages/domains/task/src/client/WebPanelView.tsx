@@ -3,6 +3,7 @@ import { useTRPCClient } from './trpc'
 import { RotateCw, X, Globe, Copy, Check, RotateCcw, Pencil } from 'lucide-react'
 import {
   IconButton,
+  PanelMenuButton,
   Tooltip,
   TooltipTrigger,
   TooltipContent,
@@ -259,6 +260,7 @@ export function WebPanelView({
           </TooltipTrigger>
           <TooltipContent>{state.isLoading ? 'Stop loading' : 'Reload'}</TooltipContent>
         </Tooltip>
+        <PanelMenuButton />
       </div>
 
       {/* WCV placeholder */}

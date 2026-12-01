@@ -211,6 +211,8 @@ test.describe('Cmd+W / Cmd+Shift+W context-sensitive close', () => {
       .locator('[data-testid="terminal-tabbar"]:visible [data-testid="terminal-tab-add"]')
       .first()
       .click({ force: true })
+    // + opens its quick menu: a new terminal.
+    await mainWindow.getByTestId('terminal-new-terminal').click()
     let hasSecondGroup = false
     for (let attempt = 0; attempt < 12; attempt += 1) {
       if ((await terminalGroupTabs(mainWindow).count()) >= 2) {

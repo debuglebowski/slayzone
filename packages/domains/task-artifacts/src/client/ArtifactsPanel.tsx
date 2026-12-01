@@ -43,7 +43,7 @@ import {
   getEffectiveRenderMode,
   isBinaryRenderMode
 } from '@slayzone/task-contracts'
-import { useAppearance, safeClipboardWriteText, toast } from '@slayzone/ui'
+import { PanelMenuButton, useAppearance, safeClipboardWriteText, toast } from '@slayzone/ui'
 import { useArtifacts } from './useArtifacts'
 import { ArtifactFindBar } from './ArtifactFindBar'
 import { ArtifactSearchPanel } from './ArtifactSearchPanel'
@@ -786,7 +786,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
               </div>
             )}
             {/* Top-right: action buttons + artifact controls */}
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 px-3">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-3 pr-2">
               {!pinned && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -850,6 +850,8 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
                   }}
                 />
               )}
+              {/* No file open: the panel's ⋯ alone (the toolbar's carries it otherwise). */}
+              {!(selectedArtifact && selectedRenderMode) && <PanelMenuButton />}
             </div>
           </div>
         </TooltipProvider>

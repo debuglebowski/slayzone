@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useMemo, useRef, useState } from 'react'
 import { useTaskWorktreePaths } from '@slayzone/task/client/useTaskPath'
-import { cn } from '@slayzone/ui'
+import { cn, PanelMenuButton } from '@slayzone/ui'
 import { WorkspaceTargetProvider } from '@slayzone/file-editor/client/workspace-target'
 import type { Task, UpdateTaskInput, GitTabId } from '@slayzone/task-contracts'
 import type { FilterState } from '@slayzone/tasks'
@@ -16,7 +16,7 @@ import { StashTab, type StashTabHandle } from './StashTab'
 import { GitPanelContext } from './git-panel-context'
 import { useGitPanelTabs } from './useGitPanelTabs'
 import { useGitMergeActions } from './useGitMergeActions'
-import { GitPanelTabBar, GitPanelTabsMenu, GitPanelTitle } from './git-panel-tabs'
+import { GitPanelTabBar, GitPanelTitle } from './git-panel-tabs'
 import { GitPanelToolbar } from './git-panel-toolbar'
 import { ConflictPhaseContent } from './ConflictPhaseContent'
 import type { ConflictToolbarData, UnifiedGitPanelHandle } from './UnifiedGitPanel.types'
@@ -35,8 +35,6 @@ type UnifiedGitPanelProps = {
   onTabChange?: (tab: GitTabId) => void
   /** The tabs this panel shows (its own pick), or null/absent: every tab the Git settings show. */
   tabs?: readonly GitTabId[] | null
-  /** Change this panel's own tabs (null = every tab). Absent: no Tabs menu. */
-  onTabsChange?: (tabs: GitTabId[] | null) => void
   tasks?: Task[]
   filter?: FilterState
   projects?: Project[]
@@ -79,7 +77,6 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
       defaultTab = 'general',
       onTabChange,
       tabs = null,
-      onTabsChange,
       onUpdateTask,
       onTaskUpdated,
       tasks = [],
@@ -187,14 +184,7 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
               setStashShowAll={setStashShowAll}
               conflictToolbar={conflictToolbar}
             />
-            {onTabsChange && (
-              <GitPanelTabsMenu
-                tabOrder={tabOrder}
-                tabs={tabs}
-                canShow={(id) => id !== 'worktrees' || !task}
-                onTabsChange={onTabsChange}
-              />
-            )}
+            <PanelMenuButton />
           </div>
 
           {/* Tab content */}

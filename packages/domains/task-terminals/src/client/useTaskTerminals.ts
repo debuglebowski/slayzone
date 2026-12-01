@@ -47,7 +47,8 @@ interface UseTaskTerminalsResult {
   activeGroupId: string
   setActiveGroupId: (id: string) => void
   createTab: (mode?: AgentId) => Promise<TerminalTab>
-  splitTab: (tabId: string) => Promise<TerminalTab | null>
+  /** A new pane beside the tab: a terminal, or `mode` (an agent). */
+  splitTab: (tabId: string, mode?: AgentId) => Promise<TerminalTab | null>
   closeTab: (tabId: string) => Promise<boolean>
   movePane: (tabId: string, targetGroupId: string | null) => Promise<void>
   renameTab: (tabId: string, label: string | null) => Promise<void>
@@ -181,8 +182,8 @@ export function useTaskTerminals(taskId: string, defaultMode: AgentId): UseTaskT
 
   // Split: add a new pane to the same group as the target tab
   const splitTab = useCallback(
-    async (tabId: string): Promise<TerminalTab | null> => {
-      const newTab = await splitTerminal({ tabId })
+    async (tabId: string, mode?: AgentId): Promise<TerminalTab | null> => {
+      const newTab = await splitTerminal(mode && mode !== 'terminal' ? { tabId, mode } : { tabId })
       if (newTab) {
         setTabs((prev) => [...prev, newTab])
       }

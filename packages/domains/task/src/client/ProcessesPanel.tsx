@@ -3,7 +3,14 @@ import { useMutation } from '@tanstack/react-query'
 import { useSubscription } from '@slayzone/transport/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { Plus, Cpu, Info, Loader2 } from 'lucide-react'
-import { Tooltip, TooltipTrigger, TooltipContent, toast, useDepsChanged } from '@slayzone/ui'
+import {
+  PanelMenuButton,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  toast,
+  useDepsChanged
+} from '@slayzone/ui'
 import { ProcessDialog } from './ProcessDialog'
 import type { ProcessEntry, ProcessStatus } from './ProcessesPanel.types'
 import { extractUrlFromLine } from './ProcessesPanel.utils'
@@ -263,7 +270,7 @@ export function ProcessesPanel({
       {/* Header */}
       <div
         data-panel-header
-        className="shrink-0 h-10 px-4 has-[[data-tabstrip]]:pl-2 border-b border-border bg-surface-1 flex items-center gap-2"
+        className="shrink-0 h-10 pl-4 pr-2 has-[[data-tabstrip]]:pl-2 border-b border-border bg-surface-1 flex items-center gap-2"
       >
         <PanelHeaderTitle>
           <span className="text-sm font-medium">Processes</span>
@@ -286,6 +293,7 @@ export function ProcessesPanel({
           <Plus className="size-3.5" />
           New process
         </button>
+        <PanelMenuButton />
       </div>
 
       {/* A failed reload after a dialog save/spawn: the list below misses that change. */}

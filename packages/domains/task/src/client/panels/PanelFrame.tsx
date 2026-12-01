@@ -10,6 +10,7 @@ import {
 import { isPanelHeaderGrab } from '../layout/panelHeaderDrag'
 import type { DragItem } from '../layout/layoutDnd'
 import { PanelOwnerStub } from '../PanelOwnerStub'
+import { PanelMenuProvider } from './PanelMenuProvider'
 import { PanelLoadingSkeleton } from '../PanelLoadingSkeleton'
 import { PANEL_KINDS, type PanelKind } from './registry'
 import { useTaskPageContext } from './TaskPageContext'
@@ -150,18 +151,20 @@ export function PanelFrame({
       {groupTabs && !tabsInHeader ? groupTabs.row : null}
       <div data-panel-body className={cn('flex-1 min-h-0 min-w-0', className)}>
         <HeaderGroupTabsContext value={tabsInHeader ? groupTabs?.inline : null}>
-          {replacement ??
-            (stub ? (
-              <PanelOwnerStub
-                panelLabel={label ?? def.label}
-                icon={def.icon}
-                activeElsewhere
-                onActivate={() => ownership.claim(panelId)}
-                onActivateAndClose={() => ownership.claimAndCloseOther(panelId)}
-              />
-            ) : (
-              body
-            ))}
+          <PanelMenuProvider panelId={panelId} enabled={chrome}>
+            {replacement ??
+              (stub ? (
+                <PanelOwnerStub
+                  panelLabel={label ?? def.label}
+                  icon={def.icon}
+                  activeElsewhere
+                  onActivate={() => ownership.claim(panelId)}
+                  onActivateAndClose={() => ownership.claimAndCloseOther(panelId)}
+                />
+              ) : (
+                body
+              ))}
+          </PanelMenuProvider>
         </HeaderGroupTabsContext>
       </div>
     </div>

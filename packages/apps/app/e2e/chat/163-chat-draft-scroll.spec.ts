@@ -59,6 +59,8 @@ async function switchTabGroupAndBack(t: ChatTask): Promise<void> {
     .locator('[data-testid="terminal-tabbar"]:visible [data-testid="terminal-tab-add"]')
     .first()
     .click()
+  // + opens its quick menu: a new terminal.
+  await t.page.getByTestId('terminal-new-terminal').click()
   await expect(t.panel).toHaveCount(0)
   await t.page.getByTestId(`terminal-tab-${chatGroup}`).click()
   await expect(t.panel).toBeVisible()

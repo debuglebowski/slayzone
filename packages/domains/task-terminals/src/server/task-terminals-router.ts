@@ -41,9 +41,10 @@ export const taskTerminalsRouter = router({
     .input(createInput)
     .mutation(({ ctx, input }) => createTabRow(ctx.db, input)),
 
+  /** A new pane beside the tab: a terminal, or `mode` (an agent). */
   split: publicProcedure
-    .input(z.object({ tabId: z.string() }))
-    .mutation(({ ctx, input }) => splitTabRow(ctx.db, input.tabId)),
+    .input(z.object({ tabId: z.string(), mode: z.string().min(1).optional() }))
+    .mutation(({ ctx, input }) => splitTabRow(ctx.db, input.tabId, input.mode)),
 
   moveToGroup: publicProcedure
     .input(z.object({ tabId: z.string(), targetGroupId: z.string().nullable() }))

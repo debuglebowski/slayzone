@@ -199,12 +199,11 @@ export function LayoutDndProvider({
     const current = dragRef.current
     if (!current) return
     const hit = hitTest(current.root, layout, current.item, x, y)
-    if (
-      hit === 'keep' ||
-      (targetKey(hit?.target ?? null) === targetKey(current.hit?.target ?? null) &&
-        !!hit?.header === !!current.hit?.header)
-    )
-      return
+    if (hit === 'keep') return
+    // Same target, on (or off) a header as before: nothing to redraw.
+    const sameTarget = targetKey(hit?.target ?? null) === targetKey(current.hit?.target ?? null)
+    const sameHeader = Boolean(hit?.header) === Boolean(current.hit?.header)
+    if (sameTarget && sameHeader) return
     const next = { ...current, hit }
     dragRef.current = next
     setDrag(next)

@@ -185,10 +185,14 @@ export async function updateTabRow(
   return rowToTab(updated)
 }
 
-/** Pure DB write — insert a new pane in the same group as the target tab.
- *  Returns null if target not found. Used by IPC handler (`tabs:split`),
- *  REST route (`POST /api/tabs/split`) + tRPC. */
-export async function splitTabRow(db: SlayzoneDb, tabId: string): Promise<TerminalTab | null> {
+/** Pure DB write — insert a new pane in the same group as the target tab: a plain
+ *  terminal, or `mode` (an agent). Returns null if target not found. Used by IPC
+ *  handler (`tabs:split`), REST route (`POST /api/tabs/split`) + tRPC. */
+export async function splitTabRow(
+  db: SlayzoneDb,
+  tabId: string,
+  mode = 'terminal'
+): Promise<TerminalTab | null> {
   const target = (await db.prepare('SELECT * FROM terminal_tabs WHERE id = ?').get(tabId)) as
     | TabRow
     | undefined
@@ -208,16 +212,16 @@ export async function splitTabRow(db: SlayzoneDb, tabId: string): Promise<Termin
   await db
     .prepare(`
     INSERT INTO terminal_tabs (id, task_id, label, mode, is_main, position, group_id, created_at, owner_user_id)
-    VALUES (?, ?, NULL, 'terminal', 0, ?, ?, ?, ?)
+    VALUES (?, ?, NULL, ?, 0, ?, ?, ?, ?)
   `)
-    .run(id, target.task_id, position, groupId, now, target.owner_user_id ?? null)
+    .run(id, target.task_id, mode, position, groupId, now, target.owner_user_id ?? null)
 
   return {
     id,
     taskId: target.task_id,
     groupId,
     label: null,
-    mode: 'terminal',
+    mode: mode as TerminalTab['mode'],
     isMain: false,
     position,
     createdAt: now,

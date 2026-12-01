@@ -6,6 +6,7 @@ import type {
   ArtifactsSidebarState,
   BrowserTabsState,
   GitTabId,
+  PanelInstance,
   Task,
   TaskArtifact
 } from '@slayzone/task-contracts'
@@ -18,6 +19,7 @@ import type { OpenFileOptions } from '@slayzone/file-editor/shared'
 import type { LinkOpenTarget } from '@slayzone/editor'
 import type { buildStatusOptions, EditorThemeColors, useAppearance } from '@slayzone/ui'
 import type { mainTerminalProps } from '../../shared/main-terminal'
+import type { NewPanelChoice } from '../layout/header/NewPanelMenu'
 import type { usePanelOwnership } from '../usePanelOwnership'
 import type { usePanelConfig } from '../usePanelConfig'
 import type { UseSubTasksReturn } from '../useSubTasks'
@@ -72,10 +74,20 @@ export interface TaskPanelStripContext {
   /** New panels may be added here ("New <kind> panel"): see `TaskLayoutApi.supportsInstances`. */
   canAddPanels: boolean
   /**
-   * Add a new instance of `kind`: a tab in `nextTo`'s group, else a new column.
-   * `settings` (a web panel: its `panelId`) go to the new instance.
+   * Add a new instance of `kind`: a tab in `nextTo`'s group, else a new column;
+   * `split`: shown beside `nextTo`, in its pill. `settings` (a web panel: its
+   * `panelId`) go to the new instance.
    */
-  addPanel: (kind: PanelKind, nextTo?: string, settings?: Record<string, unknown>) => void
+  addPanel: (
+    kind: PanelKind,
+    nextTo?: string,
+    settings?: Record<string, unknown>,
+    opts?: { split?: boolean }
+  ) => void
+  /** What may be added (the task menu's Add panel, a panel's Split beside / New tab). */
+  newPanelChoices: readonly NewPanelChoice[]
+  /** The layout's instance `id`. */
+  instanceOf: (id: string) => PanelInstance | undefined
 }
 
 export interface AgentPanelContext {

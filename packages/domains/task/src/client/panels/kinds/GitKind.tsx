@@ -51,13 +51,8 @@ export function GitKind({ panelId, instance }: PanelKindProps): React.JSX.Elemen
             : (tab) => panels.instanceState.patch(panelId, { gitTab: tab })
         }
         // Each git panel its own tabs (e.g. one the diff, another the pull request),
-        // saved with the panel in the layout (null = every tab).
+        // picked when it is added (Add panel ▸ Git ▸; null = every tab).
         tabs={gitTabsOf(instance)}
-        onTabsChange={
-          panels.canAddPanels
-            ? (tabs) => panels.updateInstanceSettings(panelId, { gitTabs: tabs ?? undefined })
-            : undefined
-        }
         pollIntervalMs={5000}
         onUpdateTask={updateTaskAndNotify}
         onTaskUpdated={handleTaskUpdate}

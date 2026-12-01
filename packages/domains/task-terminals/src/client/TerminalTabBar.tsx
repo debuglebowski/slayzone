@@ -14,8 +14,15 @@ import {
   withShortcut,
   ContextMenu,
   ContextMenuTrigger,
-  ContextMenuContent
+  ContextMenuContent,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger
 } from '@slayzone/ui'
+import type { AgentId } from '@slayzone/terminal-contracts'
 import type { TerminalTab, TerminalGroup } from '../shared/types'
 import { MODE_ICONS } from './mode-icons'
 
@@ -24,9 +31,13 @@ interface TerminalTabBarProps {
   activeGroupId: string
   onGroupSelect: (groupId: string) => void
   onGroupHover?: (groupId: string | null) => void
-  onGroupCreate: () => void
+  /** A new session tab: a terminal, or `mode` (an agent). */
+  onGroupCreate: (mode?: AgentId) => void
   onGroupClose: (groupId: string) => void
-  onGroupSplit: (groupId: string) => void
+  /** A new pane beside the group's last one: a terminal, or `mode` (an agent). */
+  onGroupSplit: (groupId: string, mode?: AgentId) => void
+  /** The agent split and + can add (the task's own provider); null: terminals only. */
+  agentMode?: AgentId | null
   onPaneClose: (tabId: string) => void
   onPaneMove: (tabId: string, targetGroupId: string | null) => void
   onGroupRename: (tabId: string, label: string | null) => void
@@ -57,6 +68,7 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
       onGroupSelect,
       onGroupHover,
       onGroupCreate,
+      agentMode = null,
       onGroupClose,
       onGroupSplit,
       onPaneClose,
@@ -70,6 +82,7 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
     ref: React.Ref<TerminalTabBarHandle>
   ) {
     const terminalSplitShortcut = useShortcutDisplay('terminal-split')
+    const newGroupShortcut = useShortcutDisplay('terminal-new-group')
     const [editingTabId, setEditingTabId] = useState<string | null>(null)
     const [editValue, setEditValue] = useState('')
     const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
@@ -311,14 +324,20 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
               </Fragment>
             )
           })}
-          <button
-            data-testid="terminal-tab-split"
-            className="flex items-center justify-center h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/50 dark:text-muted-foreground dark:hover:text-foreground dark:hover:bg-surface-2/50 shrink-0"
-            onClick={() => onGroupSplit(activeGroupId)}
-            title={withShortcut('Split terminal', terminalSplitShortcut)}
+          <SessionMenu
+            kind="split"
+            agentMode={agentMode}
+            terminalShortcut={terminalSplitShortcut}
+            onPick={(mode) => onGroupSplit(activeGroupId, mode)}
           >
-            <Columns2 className="size-4" />
-          </button>
+            <button
+              data-testid="terminal-tab-split"
+              className="flex items-center justify-center h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/50 dark:text-muted-foreground dark:hover:text-foreground dark:hover:bg-surface-2/50 shrink-0 data-[state=open]:bg-accent/50 data-[state=open]:text-foreground"
+              title={withShortcut('Split', terminalSplitShortcut)}
+            >
+              <Columns2 className="size-4" />
+            </button>
+          </SessionMenu>
           {/* Drop zone for creating a new standalone group */}
           <div
             className={cn(
@@ -331,13 +350,20 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
             onDragLeave={handleNewGroupDragLeave}
             onDrop={handleNewGroupDrop}
           >
-            <button
-              data-testid="terminal-tab-add"
-              className="h-full w-full flex items-center justify-center"
-              onClick={onGroupCreate}
+            <SessionMenu
+              kind="new"
+              agentMode={agentMode}
+              terminalShortcut={newGroupShortcut}
+              onPick={(mode) => onGroupCreate(mode)}
             >
-              <Plus className="size-4" />
-            </button>
+              <button
+                data-testid="terminal-tab-add"
+                className="h-full w-full flex items-center justify-center rounded-md data-[state=open]:bg-accent/50 data-[state=open]:text-foreground"
+                title={withShortcut('New session', newGroupShortcut)}
+              >
+                <Plus className="size-4" />
+              </button>
+            </SessionMenu>
           </div>
         </div>
         {rightContent && (
@@ -347,3 +373,45 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
     )
   }
 )
+
+/**
+ * The quick menu of the tab bar's split and + buttons: a new terminal, or a new
+ * agent (the task's own provider). Without an agent to offer it lists only the terminal.
+ */
+function SessionMenu({
+  kind,
+  agentMode,
+  terminalShortcut,
+  onPick,
+  children
+}: {
+  kind: 'split' | 'new'
+  agentMode: AgentId | null
+  terminalShortcut: string | null
+  onPick: (mode?: AgentId) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  const AgentIcon = (agentMode && MODE_ICONS[agentMode]) || TerminalIcon
+  const prefix = kind === 'split' ? 'terminal-split' : 'terminal-new'
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-48">
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          {kind === 'split' ? 'Split with' : 'New session'}
+        </DropdownMenuLabel>
+        <DropdownMenuItem data-testid={`${prefix}-terminal`} onSelect={() => onPick()}>
+          <TerminalIcon className="size-4" />
+          Terminal
+          {terminalShortcut && <DropdownMenuShortcut>{terminalShortcut}</DropdownMenuShortcut>}
+        </DropdownMenuItem>
+        {agentMode && (
+          <DropdownMenuItem data-testid={`${prefix}-agent`} onSelect={() => onPick(agentMode)}>
+            <AgentIcon className="size-4" />
+            Agent
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

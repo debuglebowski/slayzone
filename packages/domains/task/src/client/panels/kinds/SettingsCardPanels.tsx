@@ -6,6 +6,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   IconButton,
+  PanelMenuButton,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -97,7 +98,7 @@ function CardBody({ card, alone }: { card: SettingsCardId; alone: boolean }): Re
   }
 }
 
-/** The panel's header: its card's (or cards') name, and the Cards menu. */
+/** The panel's header: its card's (or cards') name, and the panel's ⋯ menu. */
 function CardsHeader({
   icon: Icon,
   label,
@@ -111,7 +112,7 @@ function CardsHeader({
     // h-10 matches the other panels' tab bars.
     <div
       data-panel-header
-      className="shrink-0 flex items-center h-10 px-3 has-[[data-tabstrip]]:pl-2 gap-1.5 border-b border-border text-xs font-medium text-muted-foreground"
+      className="shrink-0 flex items-center h-10 pl-3 pr-2 has-[[data-tabstrip]]:pl-2 gap-1.5 border-b border-border text-xs font-medium text-muted-foreground"
     >
       <PanelHeaderTitle>
         <Icon className="size-3.5 shrink-0" />
@@ -125,13 +126,10 @@ function CardsHeader({
 /** One card on its own: it fills the panel. */
 export function SettingsCardPanel({
   panelId,
-  card,
-  menu
+  card
 }: {
   panelId: string
   card: SettingsCardId
-  /** The Cards menu (absent: this panel's cards cannot change here). */
-  menu?: ReactNode
 }): React.JSX.Element {
   return (
     <PanelFrame
@@ -142,7 +140,7 @@ export function SettingsCardPanel({
     >
       <CardsHeader icon={SETTINGS_CARD_ICONS[card]} label={SETTINGS_CARD_LABELS[card]}>
         <CardAside card={card} />
-        {menu}
+        <PanelMenuButton />
       </CardsHeader>
       <CardBody card={card} alone />
     </PanelFrame>
@@ -152,12 +150,10 @@ export function SettingsCardPanel({
 /** Several cards: collapsible, sharing the panel's height like Settings' own cards. */
 export function SettingsCardsPanel({
   panelId,
-  cards,
-  menu
+  cards
 }: {
   panelId: string
   cards: readonly SettingsCardId[]
-  menu?: ReactNode
 }): React.JSX.Element {
   const gridRef = useRef<HTMLDivElement>(null)
   // This panel's own: open by default (Settings' open state is the full panel's).
@@ -171,7 +167,7 @@ export function SettingsCardsPanel({
       className="overflow-hidden flex flex-col"
     >
       <CardsHeader icon={Settings2} label={cards.map((c) => SETTINGS_CARD_LABELS[c]).join(' + ')}>
-        {menu}
+        <PanelMenuButton />
       </CardsHeader>
       <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col">
         <div ref={gridRef} className="flex-1 min-h-0 overflow-hidden grid gap-4 content-start">

@@ -2,7 +2,13 @@ import type React from 'react'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Copy, Check } from 'lucide-react'
-import { Tooltip, TooltipTrigger, TooltipContent, safeClipboardWriteText } from '@slayzone/ui'
+import {
+  PanelMenuButton,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  safeClipboardWriteText
+} from '@slayzone/ui'
 import { TaskHistoryPanel } from './TaskHistoryPanel'
 import { PanelHeaderTitle } from './panels/PanelHeaderTitle'
 
@@ -41,7 +47,7 @@ export function TaskSettingsPanel({
     <>
       <div
         data-panel-header
-        className="shrink-0 h-10 px-4 has-[[data-tabstrip]]:pl-2 -mx-3 -mt-3 border-b border-border bg-surface-1 flex items-center gap-2"
+        className="shrink-0 h-10 pl-4 pr-2 has-[[data-tabstrip]]:pl-2 -mx-3 -mt-3 border-b border-border bg-surface-1 flex items-center gap-2"
       >
         <PanelHeaderTitle>
           <span className="text-sm font-medium">
@@ -73,6 +79,7 @@ export function TaskSettingsPanel({
           {view === 'history' ? 'Back to settings' : 'View activity'}
         </button>
         {headerAccessory}
+        <PanelMenuButton />
       </div>
 
       {view === 'history' ? (

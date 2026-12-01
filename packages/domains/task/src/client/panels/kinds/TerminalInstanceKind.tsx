@@ -1,6 +1,7 @@
 import { use, useMemo } from 'react'
 import { terminalGroupIdsOf } from '@slayzone/task-contracts'
 import { TerminalContainer } from '@slayzone/task-terminals'
+import { PanelMenuButton } from '@slayzone/ui'
 import { PanelFrame, PanelStripContext } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
 import { AgentProviderMenu } from './AgentProviderMenu'
@@ -73,9 +74,12 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
           onOpenArtifact={handleChatOpenArtifact}
           onOpenTask={agent.handleChatOpenTask}
           rightContent={
-            kind === 'agent' && !inStrip ? (
-              <AgentProviderMenu instance={instance} variant="header" />
-            ) : undefined
+            <div className="flex items-center gap-2">
+              {kind === 'agent' && !inStrip && (
+                <AgentProviderMenu instance={instance} variant="header" />
+              )}
+              <PanelMenuButton />
+            </div>
           }
         />
       ) : (

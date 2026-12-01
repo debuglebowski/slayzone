@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { ChevronRight, Expand, MoveVertical } from 'lucide-react'
 import { settingsCardsOf } from '@slayzone/task-contracts'
 import {
@@ -16,7 +15,6 @@ import { getTaskPanels } from '../registry'
 import { PanelFrame } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
 import { SettingsCardPanel, SettingsCardsPanel } from './SettingsCardPanels'
-import { SettingsCardsMenu } from './SettingsCardsMenu'
 import {
   ArtifactsList,
   DescriptionEditor,
@@ -34,30 +32,15 @@ import type { PanelKindProps } from './types'
  * its own pick of cards (`settings.settingsCards`).
  */
 export function SettingsKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
-  const { panels } = useTaskPageContext()
-  // All of Settings, or this panel's own cards (one fills the panel).
+  // All of Settings, or this panel's own cards (one fills the panel), picked when it
+  // is added (Add panel ▸ Settings ▸).
   const cards = settingsCardsOf(instance)
-  const menu = panels.canAddPanels ? (
-    <SettingsCardsMenu
-      cards={cards}
-      onCardsChange={(next) =>
-        panels.updateInstanceSettings(panelId, { settingsCards: next ?? undefined })
-      }
-    />
-  ) : undefined
-  if (cards?.length === 1)
-    return <SettingsCardPanel panelId={panelId} card={cards[0]} menu={menu} />
-  if (cards) return <SettingsCardsPanel panelId={panelId} cards={cards} menu={menu} />
-  return <FullSettingsPanel panelId={panelId} menu={menu} />
+  if (cards?.length === 1) return <SettingsCardPanel panelId={panelId} card={cards[0]} />
+  if (cards) return <SettingsCardsPanel panelId={panelId} cards={cards} />
+  return <FullSettingsPanel panelId={panelId} />
 }
 
-function FullSettingsPanel({
-  panelId,
-  menu
-}: {
-  panelId: string
-  menu?: ReactNode
-}): React.JSX.Element {
+function FullSettingsPanel({ panelId }: { panelId: string }): React.JSX.Element {
   const { task, handleTaskUpdate, settings } = useTaskPageContext()
   const {
     settingsCardsGridRef,
@@ -84,7 +67,6 @@ function FullSettingsPanel({
   const taskSettingsPanel = (
     <TaskSettingsPanel
       taskId={task.id}
-      headerAccessory={menu}
       renderDefaultContent={() => {
         // The grid holds Description / Sub-tasks / Artifacts (and, in
         // full-height, Details). Open cards SHARE the available height via

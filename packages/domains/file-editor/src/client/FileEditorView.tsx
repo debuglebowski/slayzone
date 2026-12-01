@@ -31,7 +31,8 @@ import {
   useAppearance,
   useStableCallback,
   useTheme,
-  safeClipboardWriteText
+  safeClipboardWriteText,
+  PanelMenuButton
 } from '@slayzone/ui'
 import { usePdfViewerLinks, type LinkOpenTarget } from '@slayzone/editor'
 import { useMutation } from '@tanstack/react-query'
@@ -502,6 +503,7 @@ const FileEditorViewBody = forwardRef<FileEditorViewHandle, FileEditorViewProps>
                   notesFontFamily={notesFontFamily}
                 />
               )}
+              <PanelMenuButton className="mr-2" />
             </div>
           </TooltipProvider>
 

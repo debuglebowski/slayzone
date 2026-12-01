@@ -52,6 +52,8 @@ test.describe('Terminal exit closes tab', () => {
       .locator('[data-testid="terminal-tabbar"]:visible [data-testid="terminal-tab-add"]')
       .first()
       .click()
+    // + opens its quick menu: a new terminal.
+    await mainWindow.getByTestId('terminal-new-terminal').click()
 
     await expect
       .poll(async () => {

@@ -318,7 +318,8 @@ it('pins actions per artifact and can save them as a default for its render type
     select('a2')
     expect(screen.queryByTestId('artifact-zoom')).toBeNull()
     openMore()
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    // "Set as default" and "Reset pins" are rows of the menu, like its actions.
+    fireEvent.click(screen.getByRole('button', { name: 'Reset pins' }))
     expect(screen.getByTestId('artifact-zoom')).toBeTruthy()
 
     select('a3')

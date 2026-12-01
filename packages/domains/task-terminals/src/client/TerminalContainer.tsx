@@ -421,12 +421,12 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
 
     // Split the active group — add a new pane
     const handleSplitGroup = useCallback(
-      (groupId: string) => {
+      (groupId: string, mode?: AgentId) => {
         const group = groups.find((g) => g.id === groupId)
         if (!group) return
         const lastPane = group.tabs[group.tabs.length - 1]
         if (lastPane) {
-          splitTab(lastPane.id).then((newTab) => {
+          splitTab(lastPane.id, mode).then((newTab) => {
             if (newTab) claimFocus(getSessionId(newTab.id))
           })
         }
@@ -711,10 +711,11 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
               claimFocus(true)
               setActiveGroupId(groupId)
             }}
-            onGroupCreate={() => {
+            onGroupCreate={(mode) => {
               claimFocus(true)
-              createTab()
+              createTab(mode)
             }}
+            agentMode={defaultMode === 'terminal' ? null : defaultMode}
             onGroupClose={closeGroup}
             onGroupSplit={handleSplitGroup}
             onPaneClose={closeTab}
