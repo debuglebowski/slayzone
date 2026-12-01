@@ -116,6 +116,10 @@ it('an unsaved edit is saved to its own task when the page switches task', async
 })
 
 it('an html description shows as markdown', () => {
-  const { hook } = setup({ id: 't1', description: '<p><strong>b</strong></p>', description_format: 'html' })
+  const { hook } = setup({
+    id: 't1',
+    description: '<p><strong>b</strong></p>',
+    description_format: 'html'
+  })
   expect(hook.result.current.value.trim()).toBe('**b**')
 })

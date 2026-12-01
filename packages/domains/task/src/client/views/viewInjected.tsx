@@ -1,0 +1,87 @@
+import type { ComponentType } from 'react'
+import { useTabStore } from '@slayzone/tabs-state'
+import type { LayoutPanelProps } from '../layout/LayoutHostContext'
+import type { AgentPlace } from '../agentPlace'
+
+/**
+ * What the composing app supplies to a view (docs/plans/spaces-and-views.md): the parts
+ * built above task — the board, the view's artifact panels and hooks, a task's agent.
+ * Handed over once at boot, like `taskPanels`.
+ */
+
+/** A task's agent shown in a view: its real agent panel (the task page, hosted outside its tab). */
+export interface ViewTaskAgentProps {
+  taskId: string
+  /** Where the agent shows in this window (agentPlace.ts): unique per host. */
+  place: AgentPlace
+  /** On screen: the view is shown and this panel's tab is the active one. */
+  isActive: boolean
+  /** A column or divider drag is live: the terminal pauses its refits. */
+  isResizing: boolean
+}
+
+/** One of a view's artifacts, as menus and tab labels name it. */
+export interface ViewArtifactFile {
+  id: string
+  title: string
+}
+
+export interface InjectedViewPanels {
+  /** The Tasks panel: the Home board for `projectId` (the view's scope or the selected project). */
+  tasks: ComponentType<LayoutPanelProps & { projectId: string | null }>
+  /** All of the view's artifacts, the task's Artifacts panel on the view's own. */
+  artifacts?: ComponentType<LayoutPanelProps>
+  /** One of the view's artifacts (`settings.artifactId`). */
+  artifact?: ComponentType<LayoutPanelProps>
+  /** The view's artifacts (Add panel ▸ Artifact, tab labels). */
+  useArtifactFiles?: (viewId: string) => readonly ViewArtifactFile[]
+  /**
+   * What deletes the data a view owns on the hub (its artifacts), before the view
+   * itself goes; it rejects when that failed, and the view stays.
+   */
+  useEraseView?: () => (viewId: string) => Promise<void>
+  /** A task's agent: the Orchestrator panel, the chat beside an Inbox question. */
+  taskAgent?: ComponentType<ViewTaskAgentProps>
+}
+
+let injected: InjectedViewPanels | null = null
+export function registerViewPanels(panels: InjectedViewPanels): void {
+  injected = panels
+}
+export function injectedViewPanels(): InjectedViewPanels | null {
+  return injected
+}
+
+/** A task's agent in a view; nothing where the app supplies none (a test host). */
+export function ViewTaskAgent(props: ViewTaskAgentProps): React.JSX.Element {
+  const TaskAgent = injected?.taskAgent
+  return TaskAgent ? (
+    <TaskAgent {...props} />
+  ) : (
+    <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+      The agent is not available here.
+    </div>
+  )
+}
+
+const NO_FILES: readonly ViewArtifactFile[] = []
+const useNoArtifactFiles = (_viewId: string): readonly ViewArtifactFile[] => NO_FILES
+const eraseNothing = async (_viewId: string): Promise<void> => undefined
+const useNoEraser = (): ((viewId: string) => Promise<void>) => eraseNothing
+
+/** The view's artifacts (none when the app injected no artifact panels). */
+export function useViewArtifactFiles(viewId: string): readonly ViewArtifactFile[] {
+  return (injected?.useArtifactFiles ?? useNoArtifactFiles)(viewId)
+}
+
+/**
+ * Deleting a view: what it owns on the hub first (its artifacts, for good), then the
+ * view. When the hub part fails the view stays, so nothing is left unreachable.
+ */
+export function useDeleteView(): (viewId: string) => Promise<void> {
+  const erase = (injected?.useEraseView ?? useNoEraser)()
+  return async (viewId) => {
+    await erase(viewId)
+    useTabStore.getState().deleteView(viewId)
+  }
+}

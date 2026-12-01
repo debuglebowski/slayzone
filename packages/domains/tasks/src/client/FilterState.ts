@@ -117,7 +117,7 @@ export function getViewConfig(filter: FilterState): ViewConfig {
   return filter[filter.viewMode]
 }
 
-function migrateViewConfig(
+export function migrateViewConfig(
   raw: Record<string, unknown>,
   defaults: ViewConfig,
   allowListOnly: boolean

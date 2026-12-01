@@ -93,6 +93,18 @@ export async function hubHasFeature(client: RuntimeClient, feature: HubFeature):
 }
 
 /**
+ * Like {@link hubHasFeature}, but rejects when the hub cannot be asked (down,
+ * reconnecting) instead of answering false: for a cached answer (a query) that must
+ * not take a hub that was briefly unreachable for one that lacks the feature.
+ */
+export async function hubFeatureOrThrow(
+  client: RuntimeClient,
+  feature: HubFeature
+): Promise<boolean> {
+  return describeOf(client).then((d) => describeHas(d, feature))
+}
+
+/**
  * Can this client and the hub behind `client` work together, as far as the last
  * `hub.describe` answer says? Null while none has come, and when they can.
  * Synchronous, for the link that keeps calls away from an incompatible hub.

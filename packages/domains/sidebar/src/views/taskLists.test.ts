@@ -1,0 +1,568 @@
+import { describe, expect, test } from 'vitest'
+import type { Task } from '@slayzone/task-contracts'
+import type { TerminalState } from '@slayzone/terminal-contracts'
+import { _setTrpcClientSingleton } from '@slayzone/transport/client'
+import {
+  builtinSpace,
+  DEFAULT_TREE_DISPLAY,
+  newBlock,
+  useTabStore,
+  type TasksBlockConfig,
+  type TreeDisplay
+} from '@slayzone/tabs-state'
+import {
+  agentBucket,
+  groupByAgent,
+  groupByRecent,
+  needsReason,
+  needsYouTasks,
+  sectionsForBlock,
+  tasksForBlock,
+  type TaskListInput
+} from './taskLists'
+import { computeVisibleTaskIds } from './treeVisibility'
+import { groupTreeRows, orderTreeRows } from './treeGrouping'
+
+/** A lens as the lens release saved it (`viewState.lenses[].spec`). */
+interface LensSpec {
+  group: 'project' | 'agent' | 'status' | 'recent'
+  look: 'cards' | 'flat' | 'accordion' | 'dense'
+  projects: 'active' | 'all'
+  needsYou: boolean
+  display: TreeDisplay
+}
+
+const task = (id: string, extra: Partial<Task> = {}): Task =>
+  ({
+    id,
+    project_id: 'p1',
+    title: id,
+    status: 'todo',
+    priority: 3,
+    order: 0,
+    pin_order: 0,
+    needs_attention: false,
+    archived_at: null,
+    last_interaction_at: null,
+    created_at: '2026-01-01T00:00:00Z',
+    ...extra
+  }) as Task
+
+describe('agent buckets', () => {
+  test('unread or errored needs you; running/starting/background run; idle waits', () => {
+    expect(agentBucket(task('a', { needs_attention: true }), 'idle')).toBe('needs-you')
+    expect(agentBucket(task('a'), 'error')).toBe('needs-you')
+    for (const s of ['running', 'starting', 'background'] as TerminalState[])
+      expect(agentBucket(task('a'), s)).toBe('running')
+    expect(agentBucket(task('a'), 'idle')).toBe('idle')
+    for (const s of [undefined, 'dead', 'hibernated'] as Array<TerminalState | undefined>)
+      expect(agentBucket(task('a'), s)).toBe('none')
+  })
+
+  test('groups come in bucket order, empty ones left out', () => {
+    const states: Record<string, TerminalState> = { r: 'running', i: 'idle' }
+    const groups = groupByAgent(
+      [task('i'), task('n'), task('r'), task('u', { needs_attention: true })],
+      (id) => states[id]
+    )
+    expect(groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([
+      ['needs-you', ['u']],
+      ['running', ['r']],
+      ['idle', ['i']],
+      ['none', ['n']]
+    ])
+  })
+})
+
+describe('recent', () => {
+  test('newest interaction first, bucketed by local day, untouched last', () => {
+    const now = new Date(2026, 10, 26, 15, 0)
+    const at = (d: number, h: number) => new Date(2026, 10, d, h).getTime()
+    const groups = groupByRecent(
+      [
+        task('old', { last_interaction_at: at(1, 9) }),
+        task('never'),
+        task('yday', { last_interaction_at: at(25, 9) }),
+        task('today2', { last_interaction_at: at(26, 14) }),
+        task('today1', { last_interaction_at: at(26, 9) }),
+        task('week', { last_interaction_at: at(22, 9) })
+      ],
+      now
+    )
+    expect(groups.map((g) => [g.label, g.tasks.map((t) => t.id)])).toEqual([
+      ['Today', ['today2', 'today1']],
+      ['Yesterday', ['yday']],
+      ['This week', ['week']],
+      ['Earlier', ['old']],
+      ['No activity yet', ['never']]
+    ])
+  })
+})
+
+describe('needs you', () => {
+  test('unread first, then idle; archived and done left out', () => {
+    const states: Record<string, TerminalState> = { idle: 'idle', run: 'running', gone: 'idle' }
+    const list = needsYouTasks(
+      [
+        task('idle'),
+        task('run'),
+        task('unread', { needs_attention: true }),
+        task('gone', { archived_at: '2026-01-01' }),
+        task('done', { needs_attention: true })
+      ],
+      (id) => states[id],
+      new Set(['done'])
+    )
+    expect(list.map((t) => t.id)).toEqual(['unread', 'idle'])
+  })
+})
+
+describe('needs reason', () => {
+  test('an open ask wins, then error, unread, waiting at the prompt', () => {
+    expect(needsReason(task('a'), 'idle', true)).toBe('asks')
+    expect(needsReason(task('a', { needs_attention: true }), 'error', false)).toBe('error')
+    expect(needsReason(task('a', { needs_attention: true }), 'idle', false)).toBe('unread')
+    expect(needsReason(task('a'), 'idle', false)).toBe('waiting')
+    expect(needsReason(task('a'), 'running', false)).toBeNull()
+  })
+})
+
+describe('Tasks block', () => {
+  const config = (patch: Partial<TasksBlockConfig> = {}): TasksBlockConfig =>
+    ({ ...newBlock('tasks').config, ...patch }) as TasksBlockConfig
+  const states: Record<string, TerminalState> = { run: 'running', idle: 'idle', err: 'error' }
+  const tasks = [
+    task('todo1', { order: 2, priority: 2 }),
+    task('todo2', { order: 1, priority: 4, project_id: 'p2' }),
+    task('prog', { status: 'in_progress', order: 3, priority: 1 }),
+    task('done', { status: 'done', order: 4 }),
+    task('run', { status: 'in_progress', order: 5, project_id: 'p2' }),
+    task('idle', { order: 6 }),
+    task('err', { order: 7 }),
+    task('unread', { needs_attention: true, order: 8 }),
+    task('pin', { order: 9, pin_order: 1 }),
+    task('arch', { archived_at: '2026-01-01', order: 10 }),
+    task('tmp', { is_temporary: true, order: 11 })
+  ]
+  const input = (patch: Partial<TaskListInput> = {}): TaskListInput => ({
+    tasks,
+    stateOf: (id) => states[id],
+    pinnedIds: new Set(['pin']),
+    sessionTaskIds: new Set(),
+    openTabTaskIds: ['idle', 'done', 'todo2'],
+    doneTaskIds: new Set(['done']),
+    taskTags: new Map([
+      ['todo1', ['bug']],
+      ['prog', ['ui', 'bug']]
+    ]),
+    activeProjectIds: new Set(['p2']),
+    ...patch
+  })
+  const ids = (c: TasksBlockConfig, i = input()) => tasksForBlock(c, i).map((t) => t.id)
+
+  test('all: any status but done (an open tab still shows), archived never; manual order', () => {
+    expect(ids(config())).toEqual([
+      'todo2',
+      'todo1',
+      'prog',
+      'done',
+      'run',
+      'idle',
+      'err',
+      'unread',
+      'pin',
+      'tmp'
+    ])
+    expect(ids(config(), input({ openTabTaskIds: [] }))).not.toContain('done')
+  })
+
+  test('all: the status, priority and include filters work as in the tree', () => {
+    // Pinned tasks pass the status filter; the priority filter applies to everything.
+    const c = config({ status: ['in_progress'] })
+    expect(ids(c, input({ openTabTaskIds: [] }))).toEqual(['prog', 'run', 'pin'])
+    expect(ids({ ...c, priority: [1] }, input({ openTabTaskIds: [] }))).toEqual(['prog'])
+    const noTemp = config({ display: { ...config().display, treeShowTemporary: false } })
+    expect(ids(noTemp)).not.toContain('tmp')
+  })
+
+  test('needs: unread and errored first, then idle; filters narrow it', () => {
+    expect(ids(config({ show: 'needs' }))).toEqual(['err', 'unread', 'idle'])
+    expect(ids(config({ show: 'needs', limit: 2 }))).toEqual(['err', 'unread'])
+    expect(ids(config({ show: 'needs', sort: 'title' }))).toEqual(['err', 'idle', 'unread'])
+  })
+
+  test('running, pinned and open tabs', () => {
+    expect(ids(config({ show: 'running' }))).toEqual(['run'])
+    expect(ids(config({ show: 'pinned' }))).toEqual(['pin'])
+    expect(ids(config({ show: 'open' }))).toEqual(['idle', 'done', 'todo2'])
+    expect(ids(config({ show: 'open', status: ['todo'] }))).toEqual(['idle', 'todo2'])
+  })
+
+  test('tag and project filters', () => {
+    expect(ids(config({ tagIds: ['bug'] }))).toEqual(['todo1', 'prog'])
+    expect(ids(config({ projects: ['p2'] }))).toEqual(['todo2', 'run'])
+    expect(ids(config({ projects: 'active' }))).toEqual(['todo2', 'run'])
+    // An erased project filter (every id removed) lists nothing, not everything.
+    expect(ids(config({ projects: [] }))).toEqual([])
+  })
+
+  test('sections: by status with own groups, by agent, by project, by priority', () => {
+    const run = (patch: Partial<TasksBlockConfig>) => {
+      const c = config(patch)
+      return sectionsForBlock(tasksForBlock(c, input()), c, {
+        stateOf: (id) => states[id],
+        pinnedIds: new Set(['pin']),
+        projects: [
+          { id: 'p2', name: 'Two', color: '#000' },
+          { id: 'p1', name: 'One', color: '#fff' }
+        ],
+        now: new Date()
+      }).map((s) => [s.label, s.tasks.map((t) => t.id)])
+    }
+    expect(run({ groupBy: 'status' })).toEqual([
+      ['__pinned__', ['pin']],
+      ['todo', ['todo2', 'todo1', 'idle', 'err', 'unread']],
+      ['in_progress', ['prog', 'run']],
+      ['done', ['done']],
+      ['__temporary__', ['tmp']]
+    ])
+    expect(run({ show: 'needs', groupBy: 'agent' })).toEqual([
+      ['Needs you', ['err', 'unread']],
+      ['Idle', ['idle']]
+    ])
+    expect(run({ show: 'open', groupBy: 'project' })).toEqual([
+      ['Two', ['todo2']],
+      ['One', ['idle', 'done']]
+    ])
+    expect(run({ show: 'running', groupBy: 'priority' })).toEqual([['p3', ['run']]])
+    expect(run({ show: 'running', groupBy: 'none' })).toEqual([[null, ['run']]])
+  })
+
+  test('the built-in Agents space lists running agents', () => {
+    const running = builtinSpace('agents').blocks[1]
+    if (running.type !== 'tasks') throw new Error('not a tasks block')
+    expect(ids(running.config)).toEqual(['run'])
+  })
+})
+
+describe('Tasks block: order, limit and filters on every show', () => {
+  const config = (patch: Partial<TasksBlockConfig> = {}): TasksBlockConfig =>
+    ({ ...newBlock('tasks').config, ...patch }) as TasksBlockConfig
+  // Three todo tasks whose every order disagrees with the others.
+  const tasks = [
+    task('a', {
+      title: 'Charlie',
+      priority: 3,
+      order: 1,
+      pin_order: 3,
+      created_at: '2026-01-02T00:00:00Z',
+      due_date: '2026-03-01',
+      last_interaction_at: 100
+    }),
+    task('b', {
+      title: 'Alpha',
+      priority: 1,
+      order: 2,
+      pin_order: 1,
+      created_at: '2026-01-03T00:00:00Z',
+      due_date: null,
+      last_interaction_at: 300
+    }),
+    task('c', {
+      title: 'Bravo',
+      priority: 2,
+      order: 3,
+      pin_order: 2,
+      created_at: '2026-01-01T00:00:00Z',
+      due_date: '2026-02-01',
+      last_interaction_at: null
+    })
+  ]
+  const states: Record<string, TerminalState> = { a: 'idle', b: 'running', c: 'error' }
+  const input = (patch: Partial<TaskListInput> = {}): TaskListInput => ({
+    tasks,
+    stateOf: (id) => states[id],
+    pinnedIds: new Set(['a', 'b', 'c']),
+    sessionTaskIds: new Set(),
+    openTabTaskIds: ['c', 'a', 'b'],
+    taskTags: new Map([['a', ['bug']]]),
+    activeProjectIds: new Set(),
+    ...patch
+  })
+  const ids = (c: TasksBlockConfig, i = input()) => tasksForBlock(c, i).map((t) => t.id)
+
+  test('every order, both ways', () => {
+    const order = (sort: TasksBlockConfig['sort'], sortDir: TasksBlockConfig['sortDir']) =>
+      ids(config({ sort, sortDir }))
+    expect(order('manual', 'asc')).toEqual(['a', 'b', 'c'])
+    expect(order('manual', 'desc')).toEqual(['c', 'b', 'a'])
+    expect(order('priority', 'asc')).toEqual(['b', 'c', 'a'])
+    expect(order('priority', 'desc')).toEqual(['a', 'c', 'b'])
+    expect(order('title', 'asc')).toEqual(['b', 'c', 'a'])
+    expect(order('title', 'desc')).toEqual(['a', 'c', 'b'])
+    // Newest first, as in the tree.
+    expect(order('created', 'asc')).toEqual(['b', 'a', 'c'])
+    expect(order('created', 'desc')).toEqual(['c', 'a', 'b'])
+    // No due date / never touched: last.
+    expect(order('due_date', 'asc')).toEqual(['c', 'a', 'b'])
+    expect(order('last_interaction', 'asc')).toEqual(['b', 'a', 'c'])
+  })
+
+  test("manual is the show's own order: pinned by pin order, open tabs by tab order, needs longest waiting", () => {
+    expect(ids(config({ show: 'pinned' }))).toEqual(['b', 'c', 'a'])
+    expect(ids(config({ show: 'open' }))).toEqual(['c', 'a', 'b'])
+    expect(ids(config({ show: 'open', sortDir: 'desc' }))).toEqual(['c', 'a', 'b'])
+    expect(ids(config({ show: 'open', sort: 'title' }))).toEqual(['b', 'c', 'a'])
+    expect(ids(config({ show: 'needs', sortDir: 'desc' }))).toEqual(['c', 'a'])
+    expect(ids(config({ show: 'needs', sort: 'priority', sortDir: 'desc' }))).toEqual(['a', 'c'])
+  })
+
+  test('grouped by day: newest interaction first, whatever the order says', () => {
+    const c = config({ groupBy: 'recent', sort: 'title' })
+    expect(ids(c)).toEqual(['b', 'a', 'c'])
+    const now = new Date(2026, 0, 10)
+    const sections = sectionsForBlock(tasksForBlock(c, input()), c, {
+      stateOf: (id) => states[id],
+      pinnedIds: new Set(),
+      projects: [],
+      now
+    })
+    expect(sections.map((s) => [s.kind, s.label, s.tasks.map((t) => t.id)])).toEqual([
+      ['recent', 'Earlier', ['b', 'a']],
+      ['recent', 'No activity yet', ['c']]
+    ])
+  })
+
+  test('the limit cuts the ordered, filtered list; 0 is no limit', () => {
+    expect(ids(config({ sort: 'priority', limit: 2 }))).toEqual(['b', 'c'])
+    expect(ids(config({ sort: 'priority', sortDir: 'desc', limit: 1 }))).toEqual(['a'])
+    expect(ids(config({ show: 'open', limit: 2 }))).toEqual(['c', 'a'])
+    expect(ids(config({ priority: [2, 3], limit: 1 }))).toEqual(['a'])
+    expect(ids(config({ limit: 0 }))).toHaveLength(3)
+    expect(ids(config({ limit: 10 }))).toHaveLength(3)
+  })
+
+  test('status, priority, tag and project filters narrow every show', () => {
+    const p2 = input({
+      tasks: tasks.map((t) => (t.id === 'c' ? { ...t, project_id: 'p2', status: 'review' } : t)),
+      activeProjectIds: new Set(['p2'])
+    })
+    for (const show of ['needs', 'running', 'pinned', 'open'] as const) {
+      const all = ids(config({ show }), p2)
+      const by = (patch: Partial<TasksBlockConfig>) => ids(config({ show, ...patch }), p2)
+      expect(by({ status: ['review'] }), show).toEqual(all.filter((id) => id === 'c'))
+      expect(by({ priority: [1] }), show).toEqual(all.filter((id) => id === 'b'))
+      expect(by({ tagIds: ['bug'] }), show).toEqual(all.filter((id) => id === 'a'))
+      expect(by({ projects: ['p2'] }), show).toEqual(all.filter((id) => id === 'c'))
+      expect(by({ projects: 'active' }), show).toEqual(all.filter((id) => id === 'c'))
+      // Every picked project erased: nothing, never everything.
+      expect(by({ projects: [] }), show).toEqual([])
+    }
+  })
+
+  test('a tag filter with no tags known lists nothing; any one of the tags is enough', () => {
+    expect(ids(config({ tagIds: ['bug'] }), input({ taskTags: undefined }))).toEqual([])
+    const tags = new Map([
+      ['a', ['ui']],
+      ['b', ['bug', 'ui']]
+    ])
+    expect(ids(config({ tagIds: ['bug', 'docs'] }), input({ taskTags: tags }))).toEqual(['b'])
+    expect(ids(config({ tagIds: ['ui'] }), input({ taskTags: tags }))).toEqual(['a', 'b'])
+  })
+
+  test('all, no status picked, only active: what is pinned, open or has a live agent', () => {
+    const c = config({ display: { ...config().display, treeShowOnlyActive: true } })
+    const only = (patch: Partial<TaskListInput>) =>
+      ids(c, input({ pinnedIds: new Set(), openTabTaskIds: [], ...patch }))
+    expect(only({})).toEqual([])
+    expect(only({ pinnedIds: new Set(['a']) })).toEqual(['a'])
+    expect(only({ openTabTaskIds: ['b'] })).toEqual(['b'])
+    expect(only({ sessionTaskIds: new Set(['c']) })).toEqual(['c'])
+  })
+
+  test('open tabs of tasks gone or archived are left out', () => {
+    const withArchived = input({
+      tasks: [...tasks, task('old', { archived_at: '2026-01-01' })],
+      openTabTaskIds: ['gone', 'old', 'b']
+    })
+    expect(ids(config({ show: 'open' }), withArchived)).toEqual(['b'])
+  })
+})
+
+/**
+ * The lens release listed a cross-project lens's tasks itself (TreeView + LensTaskLists):
+ * the tree's visible tasks under the lens's display settings, from its projects, in the
+ * lens's order, then grouped. The upgrade turns the lens into a Tasks block; this is
+ * that old listing, to check the block lists the same tasks in the same sections.
+ */
+describe('a lens migrated to a Tasks block lists what the lens listed', () => {
+  _setTrpcClientSingleton({ settings: { set: { mutate: async () => {} } } } as never)
+  const now = new Date(2026, 10, 26, 15, 0)
+  const at = (d: number, h = 9) => new Date(2026, 10, d, h).getTime()
+  const tasks = [
+    task('todo-p1', { order: 1, priority: 2, last_interaction_at: at(26) }),
+    task('prog-p2', { status: 'in_progress', project_id: 'p2', order: 2, priority: 1 }),
+    task('review', { status: 'review', order: 3, priority: 4, last_interaction_at: at(25) }),
+    task('done-tab', { status: 'done', order: 4 }),
+    task('done', { status: 'done', order: 5, last_interaction_at: at(26, 10) }),
+    task('arch', { archived_at: '2026-01-01', order: 6 }),
+    task('tmp', { status: 'inbox', is_temporary: true, order: 7 }),
+    task('blocked', { is_blocked: true, order: 8, project_id: 'p2' }),
+    task('snoozed', { status: 'backlog', snoozed_until: '2027-01-01T00:00:00Z', order: 9 }),
+    task('pinned-done', { status: 'done', order: 10, project_id: 'p2' }),
+    task('session', { status: 'backlog', order: 11, last_interaction_at: at(20) }),
+    task('parent', { order: 12, priority: 5 }),
+    task('child', { status: 'in_progress', parent_id: 'parent', order: 13 }),
+    task('child-done', { status: 'done', parent_id: 'parent', order: 14 }),
+    task('idle', { status: 'in_progress', order: 15, project_id: 'p2' }),
+    task('run', { order: 16, priority: 1 }),
+    task('err', { status: 'review', order: 17 }),
+    task('unread', { needs_attention: true, order: 18, last_interaction_at: at(1) })
+  ]
+  const states: Record<string, TerminalState> = { idle: 'idle', run: 'running', err: 'error' }
+  const stateOf = (id: string) => states[id]
+  const pinnedIds = new Set(['pinned-done', 'todo-p1'])
+  const sessionTaskIds = new Set(['session'])
+  const openTabTaskIds = ['done-tab', 'review']
+  const doneTaskIds = new Set(['done-tab', 'done', 'pinned-done', 'child-done'])
+  const activeProjectIds = new Set(['p2'])
+  const blockedIds = new Set(['blocked'])
+  const ids = (list: readonly Task[]) => list.map((t) => t.id)
+
+  function lensListing(spec: LensSpec): Array<[string, string[]]> {
+    const d = spec.display
+    const visible = computeVisibleTaskIds({
+      tasks,
+      display: d,
+      pinnedIds,
+      sessionTaskIds,
+      openTabTaskIds: new Set(openTabTaskIds),
+      doneTaskIds,
+      now
+    })
+    const list = tasks.filter(
+      (t) => visible.has(t.id) && (spec.projects === 'all' || activeProjectIds.has(t.project_id))
+    )
+    const ordered = orderTreeRows(list, d.treeOrderBy, d.treeOrderDir)
+    if (spec.group === 'agent')
+      return groupByAgent(ordered, stateOf).map((g) => [g.key, ids(g.tasks)])
+    if (spec.group === 'recent') return groupByRecent(list, now).map((g) => [g.key, ids(g.tasks)])
+    return groupTreeRows(ordered, 'status', null, {
+      showEmpty: d.treeShowEmptyGroups,
+      statusFilter: new Set(d.treeStatusFilter),
+      groupTemporary: d.treeGroupTemporary,
+      groupPinned: d.treeGroupPinned,
+      pinnedIds,
+      groupBlocked: d.treeGroupBlocked,
+      blockedIds
+    }).map((g) => [g.key, ids(g.tasks)])
+  }
+
+  /** The lens saved by the lens release, upgraded by loading it into the tab store. */
+  function migrated(spec: LensSpec): TasksBlockConfig {
+    const lens = { id: 'lens-x', name: 'X', icon: 'lens', builtin: null, hidden: false, spec }
+    useTabStore.getState()._loadState(
+      JSON.parse(
+        JSON.stringify({
+          tabs: [],
+          activeTabIndex: 0,
+          selectedProjectId: '',
+          lenses: [lens],
+          activeLensId: 'today'
+        })
+      )
+    )
+    const space = useTabStore.getState().spaces.find((s) => s.id === 'lens-x')
+    const block = space?.blocks.find((b) => b.type === 'tasks')
+    if (block?.type !== 'tasks') throw new Error('the lens did not become a Tasks block')
+    return block.config
+  }
+
+  function blockListing(config: TasksBlockConfig): Array<[string, string[]]> {
+    const listed = tasksForBlock(config, {
+      tasks,
+      stateOf,
+      pinnedIds,
+      sessionTaskIds,
+      openTabTaskIds,
+      doneTaskIds,
+      activeProjectIds,
+      now
+    })
+    return sectionsForBlock(listed, config, {
+      stateOf,
+      pinnedIds,
+      blockedIds,
+      projects: [],
+      now
+    }).map((s) => [s.key, ids(s.tasks)])
+  }
+
+  const OPEN = ['inbox', 'backlog', 'todo', 'in_progress', 'review']
+  const displays: Array<[string, Partial<TreeDisplay>]> = [
+    ['as shipped', { treeStatusFilter: OPEN }],
+    ['no status picked', { treeStatusFilter: [] }],
+    [
+      'statuses, priorities and an order',
+      {
+        treeStatusFilter: ['todo', 'in_progress'],
+        treePriorityFilter: [1, 2],
+        treeOrderBy: 'priority',
+        treeOrderDir: 'desc'
+      }
+    ],
+    [
+      'every sub-task, nothing temporary, blocked, snoozed or merely open',
+      {
+        treeStatusFilter: OPEN,
+        treeShowAllSubtasks: true,
+        treeShowTemporary: false,
+        treeShowBlocked: false,
+        treeShowSnoozed: false,
+        treeShowAllOpen: false
+      }
+    ],
+    ['undone sub-tasks', { treeStatusFilter: ['todo'], treeShowAllUndoneSubtasks: true }],
+    ['no sub-tasks', { treeStatusFilter: OPEN, treeShowSubtasks: false }],
+    ['only active', { treeStatusFilter: OPEN, treeShowOnlyActive: true }],
+    [
+      'own groups for blocked, none for pinned or temporary, empty groups shown',
+      {
+        treeStatusFilter: ['todo', 'review', 'done'],
+        treeGroupPinned: false,
+        treeGroupTemporary: false,
+        treeGroupBlocked: true,
+        treeShowEmptyGroups: true,
+        treeOrderBy: 'title'
+      }
+    ]
+  ]
+  for (const group of ['agent', 'status', 'recent'] as const) {
+    for (const projects of ['all', 'active'] as const) {
+      for (const [what, display] of displays) {
+        test(`${group}, ${projects} projects: ${what}`, () => {
+          const spec: LensSpec = {
+            group,
+            look: 'cards',
+            projects,
+            needsYou: false,
+            display: { ...DEFAULT_TREE_DISPLAY, ...display }
+          }
+          const expected = lensListing(spec)
+          expect(blockListing(migrated(spec))).toEqual(expected)
+        })
+      }
+    }
+  }
+
+  test('the listing is not trivially empty', () => {
+    const spec: LensSpec = {
+      group: 'agent',
+      look: 'cards',
+      projects: 'all',
+      needsYou: false,
+      display: { ...DEFAULT_TREE_DISPLAY, treeStatusFilter: OPEN }
+    }
+    expect(lensListing(spec).flatMap(([, list]) => list).length).toBeGreaterThan(8)
+  })
+})

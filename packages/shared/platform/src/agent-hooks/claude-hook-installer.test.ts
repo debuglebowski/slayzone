@@ -26,7 +26,7 @@ function readJson(p: string): { hooks?: Record<string, unknown[]>; [k: string]: 
 }
 
 describe('installClaudeHooks', () => {
-  test('creates settings.json when missing, adds all 9 events', async () => {
+  test('creates settings.json when missing, adds every event', async () => {
     const target = tmpSettings()
     try {
       const r = await installClaudeHooks({ scriptPath: SCRIPT, settingsPath: target })
@@ -126,7 +126,12 @@ describe('installClaudeHooks', () => {
       expect(hooks.PreToolUse[0].matcher).toBe('*')
       expect(hooks.PostToolUse[0].matcher).toBe('*')
       expect(hooks.Notification[0].matcher).toBe('*')
+      expect(hooks.PermissionRequest[0].matcher).toBe('*')
+      expect(hooks.PostToolUseFailure[0].matcher).toBe('*')
       expect(hooks.Stop[0].matcher).toBeUndefined()
+      // Elicitation hooks match by MCP server name: no matcher = every server.
+      expect(hooks.Elicitation[0].matcher).toBeUndefined()
+      expect(hooks.ElicitationResult[0].matcher).toBeUndefined()
     } finally {
       cleanup(target)
     }

@@ -60,6 +60,34 @@ import { useTRPCClient } from '../../trpc'
 import { PanelFrame } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
+import { PRIMARY_INSTANCE_IDS } from '@slayzone/task-contracts'
+
+/**
+ * The task's agent shows in another place in this window (agentPlace.ts): a view's
+ * Orchestrator panel, the chat beside an Inbox question, or its task tab. One place
+ * mounts a session; this one says where, and can bring it here.
+ */
+function AgentShownElsewhere({
+  where
+}: {
+  where: { label: string | null; take: () => void }
+}): React.JSX.Element {
+  if (where.label === null) return <div className="h-full w-full" />
+  return (
+    <div
+      className="flex h-full w-full items-center justify-center p-6"
+      data-testid="agent-shown-elsewhere"
+    >
+      <div className="max-w-sm space-y-3 text-center">
+        <TerminalIcon className="mx-auto size-10 text-muted-foreground/60" />
+        <div className="text-sm font-medium text-muted-foreground">Shown in {where.label}</div>
+        <Button size="sm" variant="outline" onClick={where.take}>
+          Show here
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 /**
  * The task's main agent pane (`terminal`): the terminal/chat container with its
@@ -107,6 +135,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
     handleQuickOpenFile,
     handleChatOpenArtifact,
     handleChatOpenTask,
+    agentElsewhere,
     session,
     loop,
     loopConfigured,
@@ -202,6 +231,8 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
               </div>
             </div>
           </div>
+        ) : panelId === PRIMARY_INSTANCE_IDS.agent && agentElsewhere ? (
+          <AgentShownElsewhere where={agentElsewhere} />
         ) : undefined
       }
     >

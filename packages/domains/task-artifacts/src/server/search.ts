@@ -62,6 +62,12 @@ export interface ArtifactSearchOptions {
   maxMatches?: number
   /** Internal routing exclusion: locator rows are not files on this backend. */
   excludeArtifactIds?: readonly string[]
+  /**
+   * Only artifacts of this kind of owner: `task` for a scan across tasks, which a
+   * view's artifacts (one user's workspace, not a task) are not part of. Ignored by a
+   * store without views (a computer's: every artifact there is a task's).
+   */
+  ownerKind?: 'task' | 'view'
 }
 
 /** A content scan above this many bytes is skipped rather than read. */
@@ -170,6 +176,15 @@ export function searchArtifacts(
   if (opts.taskIds) {
     sqlParts.push('AND task_id IN (SELECT value FROM json_each(?))')
     params.push(JSON.stringify(opts.taskIds))
+  }
+  if (
+    opts.ownerKind &&
+    (db.prepare('PRAGMA table_info(task_artifacts)').all() as Array<{ name: string }>).some(
+      (c) => c.name === 'owner_kind'
+    )
+  ) {
+    sqlParts.push('AND owner_kind = ?')
+    params.push(opts.ownerKind)
   }
   if (opts.excludeArtifactIds?.length) {
     sqlParts.push('AND id NOT IN (SELECT value FROM json_each(?))')

@@ -17,6 +17,7 @@ describe('new panel choices', () => {
       'git',
       'artifacts',
       'processes',
+      'activity',
       'web-page',
       'web:docs',
       'settings'
@@ -80,7 +81,7 @@ describe('new panel choices', () => {
       ['Run', ['agent', 'terminal', 'processes']],
       ['Code', ['editor', 'git']],
       ['Content', ['browser', 'web-page', 'web:docs', 'artifacts']],
-      ['Task', ['settings']]
+      ['Task', ['activity', 'settings']]
     ])
     const onlyGit = newPanelSections(newPanelChoices([], (id) => id === 'diff'))
     expect(onlyGit.map((s) => s.label)).toEqual(['Code', 'Content'])

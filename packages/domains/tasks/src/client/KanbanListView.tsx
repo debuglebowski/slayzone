@@ -42,6 +42,15 @@ interface KanbanListViewProps {
   onTaskTagsChange?: (taskId: string, tagIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  /**
+   * Groups the caller made itself (a view's board: by project, by orchestrator), used
+   * as they are instead of grouping by `viewConfig.groupBy`.
+   */
+  groups?: Column[]
+  /** No dragging at all (a grouping a drop cannot change). */
+  disableDrag?: boolean
+  /** A group's + : the caller's own create, or null for none. Default: a task with the group's draft. */
+  onCreateTask?: ((column: Column) => void) | null
 }
 
 // ── Main component ──
@@ -63,15 +72,20 @@ export function KanbanListView({
   taskTags,
   onTaskTagsChange,
   activeAgentTaskIds,
-  onShutdownAgent
+  onShutdownAgent,
+  groups,
+  disableDrag: disableDragProp = false,
+  onCreateTask
 }: KanbanListViewProps): React.JSX.Element {
   const { groupBy, sortBy, showEmptyColumns } = viewConfig
 
-  const handleCreateTask = useMemo(() => {
+  const defaultCreateTask = useMemo(() => {
     return (column: Column) =>
       useDialogStore.getState().openCreateTask(columnToCreateTaskDraft(column, groupBy))
   }, [groupBy])
-  const disableDrag = groupBy === 'due_date'
+  const handleCreateTask =
+    onCreateTask === undefined ? defaultCreateTask : (onCreateTask ?? undefined)
+  const disableDrag = disableDragProp || groupBy === 'due_date'
   const [activeId, setActiveId] = useState<string | null>(null)
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
   const sensors = useSensors(
@@ -83,6 +97,7 @@ export function KanbanListView({
   const activeTaskIds = useActiveTaskIds()
 
   const allColumns = useMemo(() => {
+    if (groups) return groups
     const base = groupTasksBy(tasks, groupBy, sortBy, projectColumns, {
       blockedTaskIds,
       viewConfig
@@ -100,7 +115,8 @@ export function KanbanListView({
     viewConfig,
     shouldTrackActive,
     showEmptyColumns,
-    activeTaskIds
+    activeTaskIds,
+    groups
   ])
 
   const visibleColumns = showEmptyColumns

@@ -1078,6 +1078,9 @@ importers:
       '@slayzone/push':
         specifier: workspace:*
         version: link:../../domains/push
+      '@slayzone/tabs-state':
+        specifier: workspace:*
+        version: link:../../domains/tabs-state
       '@slayzone/tags':
         specifier: workspace:*
         version: link:../../domains/tags
@@ -1108,6 +1111,9 @@ importers:
       '@slayzone/transport':
         specifier: workspace:*
         version: link:../../shared/transport
+      '@slayzone/trpc-server':
+        specifier: workspace:*
+        version: link:../../shared/trpc-server
       '@slayzone/workflow':
         specifier: workspace:*
         version: link:../../shared/workflow
@@ -2940,6 +2946,9 @@ importers:
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
+      '@slayzone/tabs-state':
+        specifier: workspace:*
+        version: link:../tabs-state
       '@slayzone/task':
         specifier: workspace:*
         version: link:../task

@@ -20,7 +20,14 @@ export const PANEL_KINDS = [
   'artifact',
   'git',
   'processes',
-  'settings'
+  'settings',
+  'activity',
+  // View panels (docs/plans/spaces-and-views.md, phase 2): across tasks, so a view's.
+  'inbox',
+  'tasks',
+  'timeline',
+  // Phase 4: a task's agent (its normal chat or terminal) shown in a view.
+  'orchestrator'
 ] as const
 export type PanelKind = (typeof PANEL_KINDS)[number]
 

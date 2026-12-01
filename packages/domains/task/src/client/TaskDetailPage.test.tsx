@@ -77,6 +77,10 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
     DropdownMenuItem: Stub,
     DropdownMenuSeparator: () => null,
     DropdownMenuTrigger: StubTrigger,
+    DropdownMenuLabel: Stub,
+    DropdownMenuSub: Stub,
+    DropdownMenuSubContent: Stub,
+    DropdownMenuSubTrigger: StubTrigger,
     Select: Stub,
     SelectContent: Stub,
     SelectItem: Stub,
@@ -187,7 +191,10 @@ vi.mock('@slayzone/task-terminals', () => ({
     tabsOf: vi.fn(async () => []),
     anyLive: vi.fn(async () => false),
     closeGroups: vi.fn(async () => undefined)
-  })
+  }),
+  // The page provides the chat's task-reference chips and its move state.
+  TaskRefRendererContext: React.createContext(null),
+  ChatTaskMoveContext: React.createContext(null)
 }))
 // The task's paths as its computer answers them (per test). The page's own
 // first-load gate (useHeldTaskPath) stays real.

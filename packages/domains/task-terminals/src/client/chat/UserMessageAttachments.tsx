@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useArtifactUpload } from '@slayzone/editor/hooks'
 import { formatAttachmentSize, type ChatAttachment } from '@slayzone/terminal-contracts'
 import { useChatView } from './ChatViewContext'
-import { HighlightedText } from './HighlightedText'
+import { TaskRefText } from './TaskRefs'
 import { toArtifactFileUrl, toSlzFileUrl } from '@slayzone/platform/slz-file-url'
 import { useHubId } from '@slayzone/transport/client'
 import { AttachmentHoverPreview } from './attachments/AttachmentHoverPreview'
@@ -38,7 +38,7 @@ export function UserMessageContent({
           data-testid="chat-user-message-card"
           className="max-w-full min-w-0 rounded-lg bg-primary/10 px-3 py-2 text-sm text-foreground whitespace-pre-wrap break-words"
         >
-          <HighlightedText text={messageText} />
+          <TaskRefText text={messageText} />
           {children}
         </div>
       )}

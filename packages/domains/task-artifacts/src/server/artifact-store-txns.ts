@@ -29,6 +29,7 @@ import {
   requestArtifactBlobGc
 } from './blob-pins'
 import { ensureWorkingCopySchema, publishWorkingCopy, recoverWorkingCopies } from './working-copy'
+import { artifactOwnerKind } from './view-owners-db'
 import type { ArtifactVersion, AuthorContext, VersionRef } from '../shared'
 
 /**
@@ -102,6 +103,25 @@ function selectArtifact(db: Database, id: string): Row {
 
 function selectFolder(db: Database, id: string): Row {
   return db.prepare('SELECT * FROM artifact_folders WHERE id = ?').get(id) as Row
+}
+
+/**
+ * Insert one artifact or folder row of `row.task_id`'s, the owner id: a task's, or a
+ * view's (`artifactOwnerKind`), which the row then says (`owner_kind`). A task's row is
+ * written as it always was — a computer's own artifact store has no views and no
+ * `owner_kind` column.
+ */
+function insertOwnedRow(
+  db: Database,
+  table: 'task_artifacts' | 'artifact_folders',
+  row: Record<string, unknown> & { task_id: string }
+): void {
+  const values =
+    artifactOwnerKind(db, row.task_id) === 'view' ? { ...row, owner_kind: 'view' } : row
+  const cols = Object.keys(values)
+  db.prepare(
+    `INSERT INTO ${table} (${cols.map((c) => `"${c}"`).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
+  ).run(...cols.map((c) => values[c as keyof typeof values]))
 }
 
 export interface CreateArtifactTxnParams {
@@ -323,10 +343,15 @@ const implementations = {
           .get(...(folderId ? [p.taskId, folderId] : [p.taskId])) as { m: number | null }
       ).m ?? -1
 
-    db.prepare(`
-      INSERT INTO task_artifacts (id, task_id, folder_id, title, render_mode, language, "order")
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, p.taskId, folderId, p.title, p.renderMode ?? null, p.language ?? null, maxOrder + 1)
+    insertOwnedRow(db, 'task_artifacts', {
+      id,
+      task_id: p.taskId,
+      folder_id: folderId,
+      title: p.title,
+      render_mode: p.renderMode ?? null,
+      language: p.language ?? null,
+      order: maxOrder + 1
+    })
 
     const initialBytes = p.sourcePath
       ? readFileSync(p.sourcePath)
@@ -450,10 +475,7 @@ const implementations = {
           .get(p.taskId) as { m: number | null }
       ).m ?? -1
 
-    db.prepare(`
-      INSERT INTO task_artifacts (id, task_id, title, "order")
-      VALUES (?, ?, ?, ?)
-    `).run(id, p.taskId, title, maxOrder + 1)
+    insertOwnedRow(db, 'task_artifacts', { id, task_id: p.taskId, title, order: maxOrder + 1 })
 
     const bytes = readFileSync(p.sourcePath)
 
@@ -535,10 +557,15 @@ const implementations = {
             }
           ).m ?? -1
 
-        db.prepare(`
-          INSERT INTO task_artifacts (id, task_id, folder_id, title, render_mode, language, "order")
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(newId, destTaskId, destFolderId, title, renderMode, language, maxOrder + 1)
+        insertOwnedRow(db, 'task_artifacts', {
+          id: newId,
+          task_id: destTaskId,
+          folder_id: destFolderId,
+          title,
+          render_mode: renderMode,
+          language,
+          order: maxOrder + 1
+        })
 
         const bytes = readFileSync(srcPath)
 
@@ -593,10 +620,13 @@ const implementations = {
           .get(...(folderId ? [p.taskId, folderId] : [p.taskId])) as { m: number | null }
       ).m ?? -1
 
-    db.prepare(`
-      INSERT INTO task_artifacts (id, task_id, folder_id, title, "order")
-      VALUES (?, ?, ?, ?, ?)
-    `).run(id, p.taskId, folderId, title, maxOrder + 1)
+    insertOwnedRow(db, 'task_artifacts', {
+      id,
+      task_id: p.taskId,
+      folder_id: folderId,
+      title,
+      order: maxOrder + 1
+    })
 
     const buf = Buffer.from(p.bytes)
 
@@ -643,10 +673,13 @@ const implementations = {
               }
             ).m ?? -1
 
-          db.prepare(`
-            INSERT INTO artifact_folders (id, task_id, parent_id, name, "order")
-            VALUES (?, ?, ?, ?, ?)
-          `).run(folderId, p.taskId, parentFolderId, entry.name, maxOrder + 1)
+          insertOwnedRow(db, 'artifact_folders', {
+            id: folderId,
+            task_id: p.taskId,
+            parent_id: parentFolderId,
+            name: entry.name,
+            order: maxOrder + 1
+          })
 
           createdFolders.push(selectFolder(db, folderId))
           walkDir(fullPath, folderId)
@@ -666,10 +699,13 @@ const implementations = {
               }
             ).m ?? -1
 
-          db.prepare(`
-            INSERT INTO task_artifacts (id, task_id, folder_id, title, "order")
-            VALUES (?, ?, ?, ?, ?)
-          `).run(artifactId, p.taskId, parentFolderId, title, maxOrder + 1)
+          insertOwnedRow(db, 'task_artifacts', {
+            id: artifactId,
+            task_id: p.taskId,
+            folder_id: parentFolderId,
+            title,
+            order: maxOrder + 1
+          })
 
           publishWorkingCopy(
             db,
@@ -889,7 +925,8 @@ const implementations = {
         caseSensitive: p.caseSensitive,
         limit: p.limit,
         maxMatches: p.maxMatches,
-        excludeArtifactIds: p.excludeArtifactIds
+        excludeArtifactIds: p.excludeArtifactIds,
+        ownerKind: p.ownerKind
       })
     ),
 
@@ -906,6 +943,10 @@ const implementations = {
     assertPathSafeId(p.destTaskId, 'taskId')
     if (p.sourceTaskId === p.destTaskId)
       throw new Error('Entries are already in the same task; move them between folders instead')
+    // A view's files stay with views, a task's with tasks (the owner's kind is part of
+    // the row and of its foreign key).
+    if (artifactOwnerKind(db, p.sourceTaskId) !== artifactOwnerKind(db, p.destTaskId))
+      throw new Error('Entries move between tasks, or between views, not from one to the other')
     if (p.destFolderId) {
       const dest = selectFolder(db, p.destFolderId)
       if (!dest || dest.task_id !== p.destTaskId)
@@ -1036,10 +1077,13 @@ const implementations = {
           .get(...(parentId ? [p.taskId, parentId] : [p.taskId])) as { m: number | null }
       ).m ?? -1
 
-    db.prepare(`
-      INSERT INTO artifact_folders (id, task_id, parent_id, name, "order")
-      VALUES (?, ?, ?, ?, ?)
-    `).run(id, p.taskId, parentId, p.name, maxOrder + 1)
+    insertOwnedRow(db, 'artifact_folders', {
+      id,
+      task_id: p.taskId,
+      parent_id: parentId,
+      name: p.name,
+      order: maxOrder + 1
+    })
 
     return selectFolder(db, id)
   },
@@ -1065,10 +1109,13 @@ const implementations = {
           .get(p.taskId) as { m: number | null }
       ).m ?? -1
 
-    db.prepare(`
-      INSERT INTO artifact_folders (id, task_id, parent_id, name, "order")
-      VALUES (?, ?, NULL, ?, ?)
-    `).run(id, p.taskId, p.name, maxOrder + 1)
+    insertOwnedRow(db, 'artifact_folders', {
+      id,
+      task_id: p.taskId,
+      parent_id: null,
+      name: p.name,
+      order: maxOrder + 1
+    })
 
     return selectFolder(db, id)
   }

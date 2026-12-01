@@ -89,6 +89,7 @@ export {
 } from './http/mcp-server'
 export {
   registerRestApi,
+  sendToTaskAgent,
   processAgentHook,
   evictAgentTree,
   resetAgentHookStateForTest

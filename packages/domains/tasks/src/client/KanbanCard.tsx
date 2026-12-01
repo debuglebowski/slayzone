@@ -29,6 +29,7 @@ import { AlarmClockOff, GitMerge } from 'lucide-react'
 import { useSessionBackgroundJobs, useTaskTerminalState } from '@slayzone/terminal'
 import type { CardProperties } from './FilterState'
 import { AssigneeBadge } from './AssigneeBadge'
+import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
 
 function formatTimeLeft(until: string): string {
   const ms = new Date(until).getTime() - Date.now()
@@ -75,6 +76,9 @@ export function KanbanCard({
   onTaskTagsChange
 }: KanbanCardProps): React.JSX.Element {
   const needsAttention = useTaskNeedsAttention(task.id)
+  // A view's Tasks panel adds Project, Asks, Latest note, Progress, Orchestrator.
+  const extrasCtx = useCardExtras()
+  const extras = cardExtrasOf(extrasCtx, task)
   // Being moved to another hub (cross-hub-moves.ts): locked until the move is done.
   const moving = useIsTaskMoving(task.id)
   const assigneeUserId = task.assignee_user_id ?? null
@@ -139,7 +143,8 @@ export function KanbanCard({
               (subTaskCount && subTaskCount.total > 0) ||
               ((cp?.dueDate ?? true) && task.due_date) ||
               ((cp?.blocked ?? true) && isBlocked) ||
-              assigneeUserId
+              assigneeUserId ||
+              extras
               ? 'pb-3'
               : 'pb-5'
           )}
@@ -272,6 +277,7 @@ export function KanbanCard({
                   )}
                 </div>
               </div>
+              {extras?.note && <CardNote note={extras.note} className="mt-1.5 line-clamp-2" />}
               {/* Bottom row: subtasks + tags + blocked + due date */}
               {(() => {
                 const showRow =
@@ -437,6 +443,14 @@ export function KanbanCard({
                   </div>
                 )
               })()}
+              {extras && extrasCtx && (
+                <CardExtrasChips
+                  taskId={task.id}
+                  extras={extras}
+                  onAsks={extrasCtx.onAsks}
+                  className="mt-2.5"
+                />
+              )}
             </div>
           </div>
         </CardContent>

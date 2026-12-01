@@ -18,6 +18,7 @@
     "./client/TaskPanels": "./src/client/panels/registry.ts",
     "./client/taskSessionsSource": "./src/client/agent-sessions-source.ts",
     "./client/taskDetailCache": "./src/client/taskDetailCache.ts",
+    "./client/taskReportDigest": "./src/client/views/useTaskReportDigest.ts",
     "./client/deleteTaskResult": "./src/client/deleteTaskResult.ts",
     "./client/taskScopedQueries": "./src/client/taskScopedQueries.ts",
     "./client/useTaskPath": "./src/client/useTaskPath.ts",

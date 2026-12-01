@@ -222,9 +222,7 @@ function PaneFrame({
               'group absolute rounded overflow-hidden border min-h-0',
               isExplodeFocused ? 'border-primary/60 ring-2 ring-primary/40 z-10' : 'border-border'
             )
-          : `absolute inset-0 ${
-              hidden ? HIDDEN_PANE_CLASS : 'z-10'
-            }`
+          : `absolute inset-0 ${hidden ? HIDDEN_PANE_CLASS : 'z-10'}`
       }
       style={
         explodeMode && explodeRect

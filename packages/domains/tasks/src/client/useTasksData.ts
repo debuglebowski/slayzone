@@ -24,6 +24,7 @@ import {
   type TasksChangedEvent
 } from '@slayzone/task-contracts'
 import {
+  acrossHubsTasksChanged,
   withBoardDecoding,
   refreshTaskScopedQueries,
   settleDeleteTaskResult
@@ -175,7 +176,7 @@ function toUpdateTaskFields(updates: Partial<Task>) {
   }
 }
 
-interface UseTasksDataReturn {
+export interface UseTasksDataReturn {
   // Data
   tasks: Task[]
   projects: Project[]
@@ -610,6 +611,7 @@ export function useTasksData(): UseTasksDataReturn {
       try {
         const sub = client.notify.onTasksChanged.subscribe(boardPartsInput, {
           onData: (event: TasksChangedEvent | undefined) => {
+            acrossHubsTasksChanged()
             const taskIds = event?.taskIds ?? null
             const parts = event?.parts ?? []
             if (taskIds === null) loadHub(hub.id, client, 'unscoped-event')
@@ -881,6 +883,8 @@ export function useTasksData(): UseTasksDataReturn {
     void refreshTaskScopedQueries(queryClient, null)
   })
   const handleTasksChanged = useStableCallback((event: TasksChangedEvent | undefined) => {
+    // Views' reads across hubs (questions, reports, links): an agent may have reported.
+    acrossHubsTasksChanged()
     // Hubs that predate the payload send nothing: unknown scope.
     const taskIds = event?.taskIds ?? null
     if (!taskIds) {

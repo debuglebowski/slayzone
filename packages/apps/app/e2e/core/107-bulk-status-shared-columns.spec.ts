@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
+import { patchTreeStore, showProjectsTreeOnly } from '../fixtures/tree-store'
 
 // The bulk context menu's Status submenu must offer only statuses EVERY selected
 // task's project has. It used to fall back to the default statuses for a
@@ -31,32 +32,27 @@ test.describe('Bulk menu: cross-project status options', () => {
     page.evaluate((i) => window.getTrpcVanillaClient().task.get.query({ id: i }), id)
 
   async function showTree(page: Page): Promise<void> {
-    await page.evaluate(
-      (taskIds) => {
-        const store = (
-          window as unknown as { __slayzone_tabStore?: { setState: (s: unknown) => void } }
-        ).__slayzone_tabStore
-        if (!store) throw new Error('__slayzone_tabStore not exposed')
-        // Force a TreeView remount so the previous test's selection is gone.
-        store.setState({ sidebarView: 'projects' })
-        store.setState({
-          sidebarView: 'tree',
-          treeStatusFilter: ['todo', 'queued'],
-          treeShowSubtasks: true,
-          treeShowOnlyActive: false,
-          treeShowTemporary: true,
-          treeGroupBy: 'none',
-          treeShowEmptyGroups: false,
-          // The tree lists only projects that own an open task tab.
-          tabs: [
-            { type: 'home' },
-            ...taskIds.map((taskId) => ({ type: 'task', taskId, title: 'tab' }))
-          ],
-          activeTabIndex: 0
-        })
-      },
-      [defaultTask, subsetTask, disjointTask]
-    )
+    // Force a TreeView remount so the previous test's selection is gone.
+    await patchTreeStore(page, { sidebarView: 'projects' })
+    await patchTreeStore(page, {
+      sidebarView: 'tree',
+      treeStatusFilter: ['todo', 'queued'],
+      treeShowSubtasks: true,
+      treeShowOnlyActive: false,
+      treeShowTemporary: true,
+      treeGroupBy: 'none',
+      treeShowEmptyGroups: false,
+      // The tree lists only projects that own an open task tab.
+      tabs: [
+        { type: 'home' },
+        ...[defaultTask, subsetTask, disjointTask].map((taskId) => ({
+          type: 'task',
+          taskId,
+          title: 'tab'
+        }))
+      ],
+      activeTabIndex: 0
+    })
     for (const name of projectNames) {
       const toggle = page.getByRole('button', { name: new RegExp(`^(Expand|Collapse) ${name}$`) })
       await expect(toggle.first()).toBeVisible({ timeout: 5_000 })
@@ -78,6 +74,8 @@ test.describe('Bulk menu: cross-project status options', () => {
 
   test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
+    // The project tree alone, so each task row shows once.
+    await showProjectsTreeOnly(mainWindow)
     const s = seed(mainWindow)
     const [defaults, subset, disjoint] = [
       await s.createProject({ name: projectNames[0], color: '#0ea5e9', path: TEST_PROJECT_PATH }),

@@ -11,6 +11,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import type { Column } from './kanban'
 import type { CardProperties } from './FilterState'
 import { KanbanCard } from './KanbanCard'
+import { GroupMark } from './KanbanGroupMark'
 import { TaskContextMenu } from './TaskContextMenu'
 import { BulkTaskContextMenu } from './BulkTaskContextMenu'
 import { IconButton } from '@slayzone/ui'
@@ -268,6 +269,9 @@ export function KanbanColumn({
       <div className="mb-2 flex items-center justify-between px-2 select-none">
         <div className="flex items-center gap-2">
           {(() => {
+            // A group the board made itself (a view's): its colour, or the orchestrator.
+            if (column.kind === 'orchestrator') return <GroupMark column={column} />
+            if (column.color) return <GroupMark column={column} />
             if (column.id === '__blocked__')
               return <ShieldAlert className="size-4 text-red-500" strokeWidth={2.5} />
             if (column.id === '__snoozed__')
@@ -277,7 +281,15 @@ export function KanbanColumn({
             const Icon = style.icon
             return <Icon className={cn('size-4', style.iconClass)} strokeWidth={2.5} />
           })()}
-          <h3 className="text-sm font-semibold text-muted-foreground">{column.title}</h3>
+          <h3
+            className={cn(
+              'text-sm font-semibold text-muted-foreground',
+              column.kind && 'max-w-44 truncate'
+            )}
+            title={column.kind ? column.title : undefined}
+          >
+            {column.title}
+          </h3>
           <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
             {column.tasks.length}
           </span>

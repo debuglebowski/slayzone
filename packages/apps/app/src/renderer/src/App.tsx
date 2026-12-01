@@ -50,6 +50,7 @@ import {
 } from '@slayzone/tasks/hooks'
 import { keepScratchTaskInput, scratchTaskInput } from '@slayzone/tasks/board'
 import { useGlobalPanelSizes } from '@slayzone/task/client/usePanelSizes'
+import { useTaskReportDigest } from '@slayzone/task/client/taskReportDigest'
 import { usePanelConfig } from '@slayzone/task/client/usePanelConfig'
 // Same module TabPanes' task fallback comes from (eager either way).
 import { markTerminalFirst } from '@slayzone/task/client/TerminalFirstShell'
@@ -127,6 +128,14 @@ import { FeedbackDialog } from '@slayzone/feedback/client'
 import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPicker'
 // Extracted hooks (self-contained, clean interfaces)
 import { useHomePanel } from '@slayzone/home/client'
+import {
+  ViewBoardContext,
+  ViewNotifier,
+  ViewPage,
+  configureView,
+  type ViewBoard
+} from '@slayzone/task/client'
+import { BoardDataContext } from './app-shell/viewPanels'
 import { useTabLifecycle } from '@/hooks/useTabLifecycle'
 import { useTabColors } from '@/hooks/useTabColors'
 import { useVisibleTabs } from '@/hooks/useVisibleTabs'
@@ -194,7 +203,10 @@ function App(): React.JSX.Element {
   // A backup restore replaced the hub's data: every open view is stale — reload.
   useReloadWhenHubDataReplaced(trpcClient)
   const shouldMount = useLazyMounted()
-  // Core data from domain hook
+  // Core data from domain hook (shared with a view's Tasks panel: one load)
+  const tasksData = useTasksData()
+  // Status lines and open asks, for the sidebar's Tasks blocks that show them.
+  const reportDigest = useTaskReportDigest()
   const {
     tasks,
     projects,
@@ -244,7 +256,7 @@ function App(): React.JSX.Element {
     refreshData,
     isRefreshing,
     refreshErrors
-  } = useTasksData()
+  } = tasksData
 
   // Snooze wake-up timer — clears snooze + notifies when expiry passes
   useSnoozeWakeUp(tasks)
@@ -283,6 +295,8 @@ function App(): React.JSX.Element {
   const sidebarAutoHide = useTabStore((s) => s.sidebarAutoHide)
   const sidebarView = useTabStore((s) => s.sidebarView)
   const selectedProjectId = useTabStore((s) => s.selectedProjectId)
+  // The view the Home tab shows (docs/plans/spaces-and-views.md); null: the Home board.
+  const activeViewId = useTabStore((s) => s.activeViewId)
   const setActiveTabIndex = useTabStore((s) => s.setActiveTabIndex)
   const setSelectedProjectId = useTabStore((s) => s.setSelectedProjectId)
   const rawOpenTask = useTabStore((s) => s.openTask)
@@ -572,6 +586,15 @@ function App(): React.JSX.Element {
     for (const p of projects) map.set(p.id, p.columns_config)
     return map
   }, [projects])
+  // What views judge their tasks on (Show, badges, notifications): the board, across hubs.
+  const viewBoard: ViewBoard = {
+    tasks,
+    projects,
+    columnsByProjectId,
+    tags,
+    taskTags,
+    openAskTaskIds: reportDigest.openAsks
+  }
   const { idleTasks: rawIdleTasks } = useIdleTasks(tasks, null, columnsByProjectId)
   const shutdownAgentForTask = useCallback(
     async (taskId: string) => {
@@ -1301,71 +1324,87 @@ function App(): React.JSX.Element {
   const handleSidebarSelectProject = (projectId: string, opts?: { home?: boolean }): void => {
     trackProject(projectId, 'project_switched')
     useTabStore.getState().selectProject(projectId, opts)
+    // A project's 🏠 shows its view (docs/plans/spaces-and-views.md), made the first time.
+    if (!opts?.home) return
+    const name = projects.find((p) => p.id === projectId)?.name ?? 'Project'
+    const { id, created } = useTabStore.getState().openProjectView(projectId, name)
+    if (created)
+      toast(`Created view “${name}”`, {
+        action: { label: 'Configure', onClick: () => configureView(id) }
+      })
   }
   const handleOpenSettings = (): void => openSettings()
   // `open-settings` and `open-project-settings` → the Settings view.
   useEffect(() => installSettingsEventBridge({ projects: true }), [])
 
-  const renderHome = (isViewActive: boolean, isHomeTabActive: boolean): React.JSX.Element => (
-    <HomeDetail
-      durationLocked={durationLocked}
-      selectedProject={selectedProject}
-      selectedProjectId={selectedProjectId}
-      projects={projects}
-      refreshData={refreshData}
-      isRefreshing={isRefreshing}
-      refreshErrors={refreshErrors}
-      updateProject={updateProject}
-      updateTask={updateTask}
-      projectNameInputRef={projectNameInputRef}
-      projectNameValue={projectNameValue}
-      setProjectNameValue={setProjectNameValue}
-      handleProjectNameSave={handleProjectNameSave}
-      handleProjectNameKeyDown={handleProjectNameKeyDown}
-      projectPathMissing={projectPathMissing}
-      projectPathRefused={projectPathRefused}
-      handleFixProjectPath={handleFixProjectPath}
-      filter={filter}
-      setFilter={setFilter}
-      projectTags={projectTags}
-      homePanel={homePanel}
-      homePanelConfig={homePanelConfig}
-      isHomePanelEnabled={isHomePanelEnabled}
-      panelSizes={panelSizes}
-      updatePanelSizes={updatePanelSizes}
-      resetPanelSize={resetPanelSize}
-      testsPanelEnabled={testsPanelEnabled}
-      testGroupBy={testGroupBy}
-      isViewActive={isViewActive}
-      isHomeTabActive={isHomeTabActive}
-      tasks={tasks}
-      displayTasks={displayTasks}
-      taskTags={taskTags}
-      blockedTaskIds={blockedTaskIds}
-      handleTaskMove={handleTaskMove}
-      handleTaskBulkMove={handleTaskBulkMove}
-      reorderTasks={reorderTasks}
-      handleTaskClick={handleTaskClick}
-      handleTaskTagsChange={handleTaskTagsChange}
-      contextMenuUpdate={contextMenuUpdate}
-      bulkContextMenuUpdate={bulkContextMenuUpdate}
-      clearBlockers={clearBlockers}
-      archiveTask={archiveTask}
-      deleteTask={deleteTask}
-      bulkDelete={bulkDelete}
-      archiveTasks={archiveTasks}
-      activeAgentTaskIds={activeAgentTaskIds}
-      shutdownAgentForTask={shutdownAgentForTask}
-      globalAgentPanelState={globalAgentPanelState}
-      agentStatusState={agentStatusState}
-      openProjectSettings={openProjectSettings}
-      panelGitShortcut={panelGitShortcut}
-      panelEditorShortcut={panelEditorShortcut}
-      panelProcessesShortcut={panelProcessesShortcut}
-      panelTestsShortcut={panelTestsShortcut}
-      panelAutomationsShortcut={panelAutomationsShortcut}
-    />
-  )
+  const renderHome = (isViewActive: boolean, isHomeTabActive: boolean): React.JSX.Element =>
+    // The Home tab shows the active view (docs/plans/spaces-and-views.md); none: the board.
+    activeViewId ? (
+      <BoardDataContext value={tasksData}>
+        <ViewBoardContext value={viewBoard}>
+          <ViewPage viewId={activeViewId} isActive={isViewActive && isHomeTabActive} />
+        </ViewBoardContext>
+      </BoardDataContext>
+    ) : (
+      <HomeDetail
+        durationLocked={durationLocked}
+        selectedProject={selectedProject}
+        selectedProjectId={selectedProjectId}
+        projects={projects}
+        refreshData={refreshData}
+        isRefreshing={isRefreshing}
+        refreshErrors={refreshErrors}
+        updateProject={updateProject}
+        updateTask={updateTask}
+        projectNameInputRef={projectNameInputRef}
+        projectNameValue={projectNameValue}
+        setProjectNameValue={setProjectNameValue}
+        handleProjectNameSave={handleProjectNameSave}
+        handleProjectNameKeyDown={handleProjectNameKeyDown}
+        projectPathMissing={projectPathMissing}
+        projectPathRefused={projectPathRefused}
+        handleFixProjectPath={handleFixProjectPath}
+        filter={filter}
+        setFilter={setFilter}
+        projectTags={projectTags}
+        homePanel={homePanel}
+        homePanelConfig={homePanelConfig}
+        isHomePanelEnabled={isHomePanelEnabled}
+        panelSizes={panelSizes}
+        updatePanelSizes={updatePanelSizes}
+        resetPanelSize={resetPanelSize}
+        testsPanelEnabled={testsPanelEnabled}
+        testGroupBy={testGroupBy}
+        isViewActive={isViewActive}
+        isHomeTabActive={isHomeTabActive}
+        tasks={tasks}
+        displayTasks={displayTasks}
+        taskTags={taskTags}
+        blockedTaskIds={blockedTaskIds}
+        handleTaskMove={handleTaskMove}
+        handleTaskBulkMove={handleTaskBulkMove}
+        reorderTasks={reorderTasks}
+        handleTaskClick={handleTaskClick}
+        handleTaskTagsChange={handleTaskTagsChange}
+        contextMenuUpdate={contextMenuUpdate}
+        bulkContextMenuUpdate={bulkContextMenuUpdate}
+        clearBlockers={clearBlockers}
+        archiveTask={archiveTask}
+        deleteTask={deleteTask}
+        bulkDelete={bulkDelete}
+        archiveTasks={archiveTasks}
+        activeAgentTaskIds={activeAgentTaskIds}
+        shutdownAgentForTask={shutdownAgentForTask}
+        globalAgentPanelState={globalAgentPanelState}
+        agentStatusState={agentStatusState}
+        openProjectSettings={openProjectSettings}
+        panelGitShortcut={panelGitShortcut}
+        panelEditorShortcut={panelEditorShortcut}
+        panelProcessesShortcut={panelProcessesShortcut}
+        panelTestsShortcut={panelTestsShortcut}
+        panelAutomationsShortcut={panelAutomationsShortcut}
+      />
+    )
 
   const headerHidden = sidebarView === 'tree'
   // Tree view: align with the top icon row.
@@ -1434,6 +1473,8 @@ function App(): React.JSX.Element {
             openTaskInBackground={openTaskInBackground}
             guardTaskOpen={guardTaskOpen}
           />
+          {/* Views' Notify me: desktop notifications for their tasks' reports. */}
+          <ViewNotifier board={viewBoard} />
           {/* A file shared with the user on its own (T-100): opened from Shared. */}
           <SharedArtifactDialog
             artifactId={sharedArtifactId}
@@ -1447,7 +1488,7 @@ function App(): React.JSX.Element {
             onSelectProject={handleSidebarSelectProject}
             onProjectSettings={(project) => openProjectSettings(project)}
             onSettings={handleOpenSettings}
-            onManageLenses={() => openSettings({ kind: 'prefs', page: 'lenses' })}
+            onManageSpaces={() => openSettings({ kind: 'prefs', page: 'spaces' })}
             onLeaderboard={() => {
               useTabStore.getState().setActiveView('leaderboard')
             }}
@@ -1519,6 +1560,8 @@ function App(): React.JSX.Element {
             tags={tags}
             taskTags={taskTags}
             blockedTaskIds={blockedTaskIds}
+            taskStatusLines={reportDigest.statusLines}
+            taskOpenAsks={reportDigest.openAsks}
             toolbarMoreItems={treeToolbarMoreItems}
             headerSlot={<UsagePopover data={usageData} onRefresh={refreshUsage} compact />}
             statusSlot={<StartupProgressStatus />}

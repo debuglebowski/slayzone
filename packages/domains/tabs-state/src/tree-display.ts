@@ -1,7 +1,7 @@
 /**
  * The tree sidebar's display settings: what the project tree shows and how its rows
- * look. The live values sit on the tab store as flat `tree*` fields (every tree
- * component reads them there); a lens (`lenses.ts`) saves a copy of them.
+ * look. A space's Projects block (`spaces.ts`) holds a full set; a Tasks block holds
+ * the part a flat task list uses (`TaskListDisplay`).
  */
 
 export type TreeGroupBy = 'none' | 'status' | 'priority'
@@ -13,6 +13,15 @@ export type TreeOrderBy =
   | 'created'
   | 'last_interaction'
 export type TreeOrderDir = 'asc' | 'desc'
+
+export const TREE_ORDER_BYS: readonly TreeOrderBy[] = [
+  'manual',
+  'priority',
+  'due_date',
+  'title',
+  'created',
+  'last_interaction'
+]
 
 export interface TreeDisplay {
   // Task statuses to include.
@@ -117,7 +126,7 @@ export const DEFAULT_TREE_DISPLAY: TreeDisplay = {
   treeShowEmptyGroups: false
 }
 
-/** The display fields of any object carrying them (the tab store's state, a lens). */
+/** The display fields of any object carrying them (a block's config, saved state). */
 export function pickTreeDisplay(source: TreeDisplay): TreeDisplay {
   const out = {} as Record<keyof TreeDisplay, unknown>
   for (const key of TREE_DISPLAY_KEYS) {
@@ -144,7 +153,7 @@ const bool = (value: unknown, fallback: boolean): boolean =>
   typeof value === 'boolean' ? value : fallback
 
 /**
- * Display settings read from disk (the saved view state, or a saved lens). Anything
+ * Display settings read from disk (a saved block, or older saved view state). Anything
  * missing or malformed takes its default; legacy keys from older releases are read
  * when their replacement is absent.
  */
@@ -193,14 +202,9 @@ export function parseTreeDisplay(raw: Record<string, unknown> | null | undefined
     treeShowBlockedBadge: bool(s.treeShowBlockedBadge, d.treeShowBlockedBadge),
     treeGroupBy:
       s.treeGroupBy === 'priority' || s.treeGroupBy === 'none' ? s.treeGroupBy : 'status',
-    treeOrderBy:
-      s.treeOrderBy === 'priority' ||
-      s.treeOrderBy === 'due_date' ||
-      s.treeOrderBy === 'title' ||
-      s.treeOrderBy === 'created' ||
-      s.treeOrderBy === 'last_interaction'
-        ? s.treeOrderBy
-        : 'manual',
+    treeOrderBy: TREE_ORDER_BYS.includes(s.treeOrderBy as TreeOrderBy)
+      ? (s.treeOrderBy as TreeOrderBy)
+      : 'manual',
     treeOrderDir: s.treeOrderDir === 'desc' ? 'desc' : 'asc',
     treeGroupTemporary: bool(s.treeGroupTemporary, d.treeGroupTemporary),
     treeGroupPinned: bool(s.treeGroupPinned, d.treeGroupPinned),

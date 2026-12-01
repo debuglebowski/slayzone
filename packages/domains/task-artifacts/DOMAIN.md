@@ -2,6 +2,10 @@
 
 Owns version history, immutable content blobs, working copies and their recoverable file journal.
 
+## Owners: tasks and views
+
+An artifact's (and a folder's) owner is a task or a view (docs/plans/spaces-and-views.md). A view is one user's record in their `viewState`, so the hub keeps one `view_artifact_owners` row per (user, view) that owns artifacts; its id, the OWNER ID, stands where a task id stands: `task_artifacts.task_id` / `artifact_folders.task_id` (with `owner_kind` 'view'), `artifacts/<owner id>/` on disk, the version journal, erasure manifests, blob pins. So the store, the txns, the router and the client panels work on a view's files unchanged; `view-owners.ts` only finds a view's owner id (`artifacts.viewOwner`, keyed by the caller's user id: nobody can name another's view) and deletes a view's files for good (`artifacts.deleteView`: fence, content erasure, owner row). Integrity is declarative (v235): generated `owner_task_id` / `owner_view_id` columns carry the two foreign keys, so a task's files cascade with the task and a view's with its owner row. A computer's own store has no views: its rows are written as before. Access: a view's artifacts are its user's alone (api `access.ts` `artifactOwner`). The view's Artifacts and Artifact panels are `client/view-panels.tsx` (the task's `ArtifactsPanel` on the owner id); `slay views artifacts …` is the CLI.
+
 ## Async publication file preparation (S13; integrated by B5/S19)
 
 `@slayzone/task-artifacts/publication-files` exports `prepareArtifactPublicationFiles(options)` and its input/result types. This is an internal file seam for the sole storage owner, not a public RPC or a second DB worker. The canonical chat storage owner uses it for public staged artifact/content and attachment publication. Main reserves source metadata only; no body Buffer crosses the private port. Existing working-copy journal and immutable blob inventories own publication/recovery.

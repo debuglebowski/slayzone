@@ -95,43 +95,68 @@ export async function createArtifactFromStream(
     res.status(400).json({ ok: false, error: 'title required' })
     return
   }
-  let tmpPath: string | null = null
   try {
-    const db = deps.db
-    const task = await resolveByIdPrefix<{ id: string }>(db, 'tasks', taskRef, 'Task', 'id')
+    const task = await resolveByIdPrefix<{ id: string }>(deps.db, 'tasks', taskRef, 'Task', 'id')
     if (isResolveFailure(task)) {
       // Drain the request so the client isn't left mid-upload on a dead socket.
       req.resume()
       res.status(task.status).json({ ok: false, error: task.error })
       return
     }
+    await createOwnedArtifactFromStream(req, res, deps, { ownerId: task.row.id, title })
+  } catch (err) {
+    if (respondFrameTooLarge(res, err)) return
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+/**
+ * The streamed create for an owner already resolved: a task's id, or a view's owner id
+ * (`POST /api/views/:view/artifacts`). `folderId` (a prefix, or `root`) rides the query
+ * string; `folderOf` refuses a folder another owner holds (a view's create sets it).
+ */
+export async function createOwnedArtifactFromStream(
+  req: Parameters<Parameters<Express['post']>[1]>[0],
+  res: Parameters<Parameters<Express['post']>[1]>[1],
+  deps: RestApiDeps,
+  opts: { ownerId: string; title: string; folderOf?: { ownerId: string; label: string } }
+): Promise<void> {
+  const { ownerId, title } = opts
+  let tmpPath: string | null = null
+  try {
+    const db = deps.db
     const folderRef = queryString(req.query.folderId)
     let folderId: string | null = null
     if (folderRef && folderRef !== 'root') {
-      const folder = await resolveByIdPrefix<{ id: string }>(
+      const folder = await resolveByIdPrefix<{ id: string; task_id: string }>(
         db,
         'artifact_folders',
         folderRef,
         'Folder',
-        'id'
+        'id, task_id'
       )
       if (isResolveFailure(folder)) {
         req.resume()
         res.status(folder.status).json({ ok: false, error: folder.error })
         return
       }
+      if (opts.folderOf && folder.row.task_id !== opts.folderOf.ownerId) {
+        req.resume()
+        res.status(400).json({ ok: false, error: `Folder is not in ${opts.folderOf.label}` })
+        return
+      }
       folderId = folder.row.id
     }
 
     const storage = getArtifactStorage(getArtifactsDataRoot())
-    const folders = folderId ? await storage.listFoldersByTask(db, task.row.id) : []
+    const folders = folderId ? await storage.listFoldersByTask(db, ownerId) : []
     const remote = folders.find((f) => f.id === folderId)?.storage
     const bytes = remote ? await readRelayBytes(req) : undefined
     if (!bytes) tmpPath = await stageRequestBody(req)
 
     let artifact = bytes
       ? await storage.uploadArtifactBlob(db, {
-          taskId: task.row.id,
+          taskId: ownerId,
           title: title.trim(),
           folderId,
           bytes
@@ -139,7 +164,7 @@ export async function createArtifactFromStream(
       : await storage.createArtifactFromStagedFile(
           db,
           {
-            taskId: task.row.id,
+            taskId: ownerId,
             title: title.trim(),
             folderId,
             renderMode: queryString(req.query.renderMode) as RenderMode | undefined

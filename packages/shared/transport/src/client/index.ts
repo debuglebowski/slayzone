@@ -117,6 +117,7 @@ export {
 } from './client-host'
 export {
   hubAllows,
+  hubFeatureOrThrow,
   hubHasFeature,
   hubPermitsTelemetry,
   hubSupportsToolPreviews,

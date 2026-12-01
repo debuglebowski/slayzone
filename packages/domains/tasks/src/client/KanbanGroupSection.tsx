@@ -9,6 +9,7 @@ import type { CardProperties } from './FilterState'
 import { cn, getColumnStatusStyle, IconButton } from '@slayzone/ui'
 import { ChevronDown, Plus } from 'lucide-react'
 import { SortableListRow } from './KanbanListRow'
+import { GroupMark } from './KanbanGroupMark'
 
 // ── Droppable group wrapper ──
 
@@ -73,7 +74,8 @@ export function GroupSection({
   onShutdownAgent
 }: GroupSectionProps): React.JSX.Element {
   return (
-    <div>
+    // A nested group (an orchestrator controlled by another) sits under its controller's.
+    <div style={column.nesting ? { marginLeft: column.nesting * 20 } : undefined}>
       {/* Group header */}
       {showHeader && (
         <div className="flex items-center gap-3 px-2.5 py-2 rounded-md bg-muted/50 select-none">
@@ -87,6 +89,7 @@ export function GroupSection({
               />
             </span>
             {(() => {
+              if (column.kind || column.color) return <GroupMark column={column} />
               const style = getColumnStatusStyle(column.id, columns)
               if (!style) return null
               const Icon = style.icon

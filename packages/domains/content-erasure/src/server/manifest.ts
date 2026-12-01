@@ -12,6 +12,12 @@ export interface ErasureManifest {
   blobHashes: string[]
   artifactTasks: Array<{ artifactId: string; taskId: string }>
   tabTasks: Array<{ tabId: string; taskId: string }>
+  /**
+   * An account's views that own artifacts (`view_artifact_owners`), erased with it:
+   * their artifacts are in `artifactTasks` under these owner ids, and their
+   * `artifacts/<owner id>/` directories go. Absent from manifests that name none.
+   */
+  viewOwnerIds?: string[]
   computers: Array<{ id: string; taskIds: string[] }>
   worktrees: ErasureWorktree[]
   counts: ErasureReport['counts']

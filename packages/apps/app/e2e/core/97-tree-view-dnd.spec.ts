@@ -1,17 +1,9 @@
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
+import { patchTreeStore, showProjectsTreeOnly } from '../fixtures/tree-store'
 import type { Page } from '@playwright/test'
 
-type TreePatch = Record<string, unknown>
-
-async function patchStore(page: Page, patch: TreePatch) {
-  await page.evaluate((p) => {
-    const store = (
-      window as unknown as { __slayzone_tabStore?: { setState: (s: unknown) => void } }
-    ).__slayzone_tabStore
-    if (!store) throw new Error('__slayzone_tabStore not exposed')
-    store.setState(p)
-  }, patch)
-}
+// `tree*` display settings go to the shown space's Projects block; the rest to the store.
+const patchStore = patchTreeStore
 
 // Pin state is a task-intrinsic column (`tasks.pinned` / `pin_order`), not
 // view-store state — drive it through the DB. Passing `[]` unpins everything.
@@ -74,17 +66,22 @@ async function killAllPtys(page: Page) {
   })
 }
 
-/** Lens button → ✎ on the active lens → flip one switch in the editor → close it. */
-async function toggleLensSwitch(page: Page, tab: string, name: string) {
-  await page.getByRole('button', { name: 'Lens', exact: true }).click()
-  const active = page.locator('[data-testid="lens-menu-item"][data-active="true"]')
-  await active.hover()
-  await active.getByRole('button', { name: /^Edit / }).click()
-  const dialog = page.getByTestId('lens-edit-dialog')
-  await dialog.getByRole('tab', { name: tab }).click()
-  await dialog.getByRole('switch', { name, exact: true }).click()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+/**
+ * More › Spaces… → the shown space's Projects block in the builder → flip one switch in
+ * its settings → Done.
+ */
+async function toggleProjectsBlockSwitch(page: Page, name: string) {
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Spaces…' }).click()
+  const studio = page.getByTestId('spaces-studio')
+  await studio
+    .locator('[data-testid="space-artboard"][data-active="true"]')
+    .locator('[data-testid="studio-block"][data-block-type="projects"]')
+    .click()
+  const settings = page.getByTestId('studio-popover')
+  await settings.getByRole('switch', { name, exact: true }).click()
+  await page.getByTestId('spaces-studio-done').click()
+  await expect(studio).toHaveCount(0)
 }
 
 function taskRow(page: Page, taskId: string) {
@@ -276,6 +273,8 @@ test.describe('TreeView drag and drop', () => {
 
   test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
+    // The project tree alone, so each task row shows once.
+    await showProjectsTreeOnly(mainWindow)
     const s = seed(mainWindow)
     const p = await s.createProject({
       name: projectName,
@@ -386,7 +385,7 @@ test.describe('TreeView drag and drop', () => {
       await expect
         .poll(() => scroller.evaluate((el) => el.scrollHeight > el.clientHeight))
         .toBe(true)
-      const toolbar = mainWindow.getByRole('button', { name: 'Lens', exact: true })
+      const toolbar = mainWindow.getByRole('button', { name: 'More', exact: true })
       const before = await toolbar.boundingBox()
       const projectBefore = await taskRow(mainWindow, rootA).boundingBox()
       const box = await scroller.boundingBox()
@@ -418,7 +417,7 @@ test.describe('TreeView drag and drop', () => {
     try {
       await patchStore(mainWindow, { treeShowBlocked: true })
       await seed(mainWindow).refreshData()
-      await toggleLensSwitch(mainWindow, 'What to show', 'Group blocked tasks')
+      await toggleProjectsBlockSwitch(mainWindow, 'Group blocked tasks')
       const header = mainWindow.locator(
         `[data-sidebar-tree-item="header"][data-project-id="${projectId}"][data-group-key="__blocked__"]`
       )
@@ -443,7 +442,7 @@ test.describe('TreeView drag and drop', () => {
         expect(task?.status).toBe('in_progress')
         expect(task?.priority).toBe(3)
       }
-      await toggleLensSwitch(mainWindow, 'What to show', 'Group blocked tasks')
+      await toggleProjectsBlockSwitch(mainWindow, 'Group blocked tasks')
       await expect(header).toHaveCount(0)
       await expect(taskRow(mainWindow, rootB)).toBeVisible()
     } finally {

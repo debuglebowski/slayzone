@@ -98,6 +98,58 @@ jest.mock('@slayzone/transport/client', () => ({
     return <Wrapper>{children}</Wrapper>
   }
 }))
+// The views and their questions come from the hubs (`views/views.test.tsx` tests that):
+// here one view on the phone with one open question of home's task t0.
+jest.mock('./views/PhoneViewsProvider', () => {
+  const { hubEntryOf } = jest.requireActual('./hub-session')
+  const hub = hubEntryOf('home.example')
+  const ask = {
+    id: 'q1',
+    taskId: 't0',
+    question: 'Ship it?',
+    context: null,
+    options: [{ title: 'Yes' }],
+    artifacts: [],
+    author: { type: 'agent', id: null },
+    createdAt: '2026-12-01T10:00:00.000Z',
+    answer: null,
+    forwardedAt: null,
+    source: null,
+    handedTo: null,
+    taskTitle: 'Write spec',
+    projectId: 'p',
+    controllerId: null,
+    controllerTitle: null,
+    handedToTitle: null
+  }
+  const loaded = (asks: unknown[]) => ({ asks, pending: false, error: null })
+  const value = {
+    viewsHub: hub,
+    views: {
+      list: [
+        {
+          id: 'v1',
+          name: 'Needs me',
+          icon: 'inbox',
+          scope: null,
+          show: 'all',
+          badge: 'asks',
+          phone: true
+        }
+      ],
+      pending: false,
+      error: null
+    },
+    hubs: [{ hub, open: loaded([ask]), answered: loaded([]), people: null }],
+    holdAnswered: () => () => undefined
+  }
+  return {
+    PhoneViewsProvider: ({ children }: { children: ReactNode }) => children,
+    usePhoneViews: () => value,
+    useAnsweredAsks: () => undefined,
+    useViewsBadge: () => 1
+  }
+})
 // A hub card's account and computers talk to that hub (tRPC); here only which screen a
 // route opens matters.
 jest.mock('./hubs/HubDetails', () => ({ HubDetails: () => null }))
@@ -187,7 +239,8 @@ const homeUnreachable: HubFeed = {
 }
 
 /** Queries inside one tab's stack (every tab stays mounted). */
-const tab = (name: 'board' | 'search' | 'settings') => within(screen.getByTestId(`tab-${name}`))
+const tab = (name: 'board' | 'views' | 'search' | 'settings') =>
+  within(screen.getByTestId(`tab-${name}`))
 
 /** A link from outside the app, as Expo Router receives it (`app/+native-intent.tsx`). */
 const link = (url: string) => redirectSystemPath({ path: url, initial: true })
@@ -216,7 +269,9 @@ describe('routing', () => {
     '/projects/home.example/p',
     '/artifacts',
     '/artifacts/home.example/t0',
-    '/artifacts/home.example/t0/a1'
+    '/artifacts/home.example/t0/a1',
+    '/views',
+    '/views/v1'
   ])('signed out, %s leads to sign-in', async (url) => {
     await renderRouter(ROUTES, { initialUrl: url })
     expect(await screen.findByText('Sign in to a hub')).toBeOnTheScreen()
@@ -244,6 +299,30 @@ describe('routing', () => {
       await renderRouter(ROUTES, { initialUrl: '/artifacts' })
       expect(await screen.findByText('artifact search')).toBeOnTheScreen()
       expect(screen).toHaveSegments(['(tabs)', '(search)', 'artifacts'])
+    })
+
+    it('Views: the views on the phone; one opens its questions', async () => {
+      signedIn()
+      await renderRouter(ROUTES, { initialUrl: '/views' })
+      const views = tab('views')
+      expect(await views.findByText('Needs me')).toBeOnTheScreen()
+      expect(screen).toHaveSegments(['(tabs)', '(views)', 'views'])
+      await userEvent.setup().press(views.getByText('Needs me'))
+      expect(screen).toHavePathname('/views/v1')
+      expect(screen).toHaveSegments(['(tabs)', '(views)', 'views', '[id]'])
+      expect(views.getByText('Ship it?')).toBeOnTheScreen()
+    })
+
+    it("a question's task opens in the Views tab, above the view; back returns", async () => {
+      signedIn()
+      await renderRouter(ROUTES, { initialUrl: link('slayzone://views/v1') })
+      const views = tab('views')
+      await userEvent.setup().press(await views.findByText('Open task'))
+      expect(screen).toHavePathname('/task/home.example/t0')
+      expect(screen).toHaveSegments(['(tabs)', '(views)', 'task', '[hub]', '[id]'])
+      expect(views.getByText('task page home.example t0 agent')).toBeOnTheScreen()
+      await userEvent.setup().press(views.getByText('stand-in back'))
+      expect(screen).toHavePathname('/views/v1')
     })
 
     it('Settings: the signed-in hubs, theme, about', async () => {

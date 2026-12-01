@@ -21,41 +21,8 @@ import {
   realpathSync
 } from 'node:fs'
 import path from 'node:path'
-import type { ElectronApplication } from '@playwright/test'
 import { resetApp } from '../fixtures/electron'
-import { echoTurn, expect, test } from '../fixtures/chat'
-
-async function fakeTerminalAgent(
-  electronApp: ElectronApplication,
-  claudeBin: string
-): Promise<() => Promise<void>> {
-  return electronApp
-    .evaluate(async ({}, bin) => {
-      const db = (globalThis as Record<string, unknown>).__db as {
-        get: (sql: string, params?: unknown[]) => Promise<{ i: string; r: string } | undefined>
-        run: (sql: string, params?: unknown[]) => Promise<unknown>
-      }
-      const before = await db.get(
-        `SELECT initial_command AS i, resume_command AS r FROM agents WHERE id = 'claude-code'`
-      )
-      await db.run(
-        `UPDATE agents SET initial_command = ?, resume_command = ? WHERE id = 'claude-code'`,
-        [`${bin} --session-id {id} {flags}`, `${bin} --resume {id} {flags}`]
-      )
-      return before
-    }, claudeBin)
-    .then((before) => async () => {
-      await electronApp.evaluate(async ({}, b) => {
-        const db = (globalThis as Record<string, unknown>).__db as {
-          run: (sql: string, params?: unknown[]) => Promise<unknown>
-        }
-        await db.run(
-          `UPDATE agents SET initial_command = ?, resume_command = ? WHERE id = 'claude-code'`,
-          [b?.i ?? null, b?.r ?? null]
-        )
-      }, before)
-    })
-}
+import { echoTurn, expect, fakeTerminalAgent, test } from '../fixtures/chat'
 
 /** The CLI's project-dir name for a folder. */
 const encode = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, '-')

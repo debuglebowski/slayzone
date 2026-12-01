@@ -72,16 +72,35 @@ export function scopedProjectIds(scope: AccessScope): Promise<string[] | null> {
  * How each kind a REST route addresses by prefix reaches its project — the same paths
  * `access.ts` resolves a row by. Keyed by kind, and by the table `resolve.ts` is handed.
  */
-const PROJECT_OF: Partial<Record<ResourceKind, { table: string; project: string }>> = {
+interface RowSource {
+  table: string
+  /** The row's project. */
+  project: string
+  /**
+   * Rows of the caller's own that belong to no project, as SQL over `table` with one
+   * `?` for the caller's user id: a VIEW's artifacts and folders are their user's
+   * (`view_artifact_owners`, access.ts `artifactOwner`).
+   */
+  own?: string
+}
+
+/** A view's artifact or folder row of the caller's (`?` = their user id). */
+const ownViewRows = (table: string): string =>
+  `(${table}.owner_kind = 'view' AND ${table}.task_id IN
+     (SELECT o.id FROM view_artifact_owners o WHERE o.user_id = ? AND o.erasing = 0))`
+
+const PROJECT_OF: Partial<Record<ResourceKind, RowSource>> = {
   project: { table: 'projects', project: 'id' },
   task: { table: 'tasks', project: 'project_id' },
   artifact: {
     table: 'task_artifacts',
-    project: '(SELECT t.project_id FROM tasks t WHERE t.id = task_artifacts.task_id)'
+    project: '(SELECT t.project_id FROM tasks t WHERE t.id = task_artifacts.task_id)',
+    own: ownViewRows('task_artifacts')
   },
   artifactFolder: {
     table: 'artifact_folders',
-    project: '(SELECT t.project_id FROM tasks t WHERE t.id = artifact_folders.task_id)'
+    project: '(SELECT t.project_id FROM tasks t WHERE t.id = artifact_folders.task_id)',
+    own: ownViewRows('artifact_folders')
   },
   tag: { table: 'tags', project: 'project_id' },
   template: { table: 'task_templates', project: 'project_id' },
@@ -110,16 +129,30 @@ async function projectClause(
   return { sql: ` AND ${projectExpr} IN (${ids.map(() => '?').join(', ')})`, params: ids }
 }
 
+/** {@link projectClause} for `source`'s rows, plus the caller's own rows in no project. */
+async function rowsClause(
+  scope: AccessScope,
+  source: RowSource
+): Promise<{ sql: string; params: string[] }> {
+  const inProjects = await projectClause(scope, source.project)
+  if (!source.own || !scope.userId || inProjects.sql === '') return inProjects
+  const projects = inProjects.sql === ' AND 0' ? '0' : inProjects.sql.slice(' AND '.length)
+  return {
+    sql: ` AND (${projects} OR ${source.own})`,
+    params: [...inProjects.params, scope.userId]
+  }
+}
+
 /**
  * For `resolve.ts`: the clause that keeps a lookup on `table` to the current request's
- * projects. Empty outside a guarded (`user` or `admin`) request on a hub with login,
- * and for a table that holds no user content.
+ * projects (and, for artifacts, their own views). Empty outside a guarded (`user` or
+ * `admin`) request on a hub with login, and for a table that holds no user content.
  */
 export async function ownedRowsClause(table: string): Promise<{ sql: string; params: string[] }> {
   const scope = currentOwnerScope()
   const kind = KIND_OF_TABLE[table]
   if (!scope || !kind) return { sql: '', params: [] }
-  return projectClause(scope, PROJECT_OF[kind]!.project)
+  return rowsClause(scope, PROJECT_OF[kind]!)
 }
 
 /** For a list handler's own SQL: `AND <column> IN (caller's projects)`, or nothing. */
@@ -251,7 +284,10 @@ export async function refRole(
       ? PROJECT_OF[ref.kind === 'projectOwner' ? 'projectOwner' : 'project']
       : PROJECT_OF[ref.kind]
   if (!source) return scope.roleOf({ kind: ref.kind, id: value })
-  const clause = await projectClause(scope, source.project)
+  const clause =
+    ref.match === 'projectRef'
+      ? await projectClause(scope, source.project)
+      : await rowsClause(scope, source)
   const match =
     ref.match === 'projectRef'
       ? {

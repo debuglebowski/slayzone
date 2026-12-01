@@ -63,7 +63,8 @@ const DOM_RANK: Partial<Record<PanelKind, number>> = {
   web: 4,
   git: 5,
   settings: 6,
-  processes: 7
+  processes: 7,
+  activity: 8
 }
 
 /**

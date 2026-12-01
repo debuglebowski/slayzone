@@ -1,5 +1,7 @@
 import type { Express } from 'express'
-import { getArtifactStorage } from '@slayzone/task-artifacts/server'
+import { findViewArtifactOwner, getArtifactStorage } from '@slayzone/task-artifacts/server'
+import { restPrincipalOf } from '../principal'
+import { callerView } from '../views/artifacts'
 import type { RestApiDeps } from '../types'
 import { isResolveFailure, queryString, resolveByIdPrefix } from '../resolve'
 import { getArtifactsDataRoot } from './shared'
@@ -17,8 +19,12 @@ import { respondFrameTooLarge } from '../computer-frame-limit'
  * and runs as ONE named txn, so the whole scan is a single round trip.
  *
  * Query params mirror the CLI flags 1:1:
- *   q, taskId | allTasks, folderId, titlesOnly, contentOnly, regex,
+ *   q, taskId | allTasks | viewId, folderId, titlesOnly, contentOnly, regex,
  *   caseSensitive, limit, maxMatches
+ *
+ * `viewId` (`slay views artifacts search --view`) is one of the CALLER's views, by id,
+ * name or a unique prefix (their `viewState`): a view's artifacts are theirs alone.
+ * `allTasks` scans tasks' artifacts only, never a view's.
  *
  * The response is `{ results, scannedCount, truncated, skippedLarge }`:
  * `results` IS the array the CLI's `--json` prints (unchanged shape), and the
@@ -36,6 +42,7 @@ export function registerArtifactsSearchRoute(app: Express, deps: RestApiDeps): v
       const query = queryString(req.query.q) ?? ''
       const allTasks = queryString(req.query.allTasks) != null
       const taskRef = queryString(req.query.taskId)
+      const viewRef = queryString(req.query.viewId)
       const folderRef = queryString(req.query.folderId)
       const titlesOnly = queryString(req.query.titlesOnly) != null
       const contentOnly = queryString(req.query.contentOnly) != null
@@ -56,11 +63,34 @@ export function registerArtifactsSearchRoute(app: Express, deps: RestApiDeps): v
           .json({ ok: false, error: '--all-tasks cannot combine with --task or --folder.' })
         return
       }
-      if (!allTasks && !taskRef) {
+      if (viewRef && (allTasks || taskRef)) {
+        res
+          .status(400)
+          .json({ ok: false, error: '--view cannot combine with --task or --all-tasks.' })
+        return
+      }
+      if (!allTasks && !taskRef && !viewRef) {
         res
           .status(400)
           .json({ ok: false, error: 'taskId required (or allTasks to search every task).' })
         return
+      }
+
+      // A view: the caller's own, so no project scope applies (its artifacts are in none).
+      let viewOwnerId: string | null = null
+      if (viewRef) {
+        const userId = restPrincipalOf(req)?.userId ?? null
+        const view = await callerView(deps, req, res, viewRef)
+        if (!view) return
+        const owner = await findViewArtifactOwner(deps.db, userId, view.id)
+        if (!owner) {
+          res.json({
+            ok: true,
+            data: { results: [], scannedCount: 0, truncated: false, skippedLarge: [] }
+          })
+          return
+        }
+        viewOwnerId = owner.id
       }
 
       // Both scopes are addressed by id PREFIX, exactly as the CLI's
@@ -82,15 +112,19 @@ export function registerArtifactsSearchRoute(app: Express, deps: RestApiDeps): v
       }
       let folderId: string | null = null
       if (folderRef) {
-        const folder = await resolveByIdPrefix<{ id: string }>(
+        const folder = await resolveByIdPrefix<{ id: string; task_id: string }>(
           deps.db,
           'artifact_folders',
           folderRef,
           'Folder',
-          'id'
+          'id, task_id'
         )
         if (isResolveFailure(folder)) {
           res.status(folder.status).json({ ok: false, error: folder.error })
+          return
+        }
+        if (viewOwnerId && folder.row.task_id !== viewOwnerId) {
+          res.status(400).json({ ok: false, error: 'Folder is not in this view' })
           return
         }
         folderId = folder.row.id
@@ -101,13 +135,15 @@ export function registerArtifactsSearchRoute(app: Express, deps: RestApiDeps): v
 
       const report = await getArtifactStorage(getArtifactsDataRoot()).searchArtifacts(deps.db, {
         query,
-        taskId,
+        taskId: viewOwnerId ?? taskId,
         folderId,
         // On a hub with login only the caller's projects are scanned (T-18), and of
         // those only the tasks it may see (a private task of a shared project, T-100):
         // results, `scannedCount` and the skipped-large titles name nobody else's.
-        projectIds: await ownedProjectIdsOrAll(),
-        taskIds: await visibleTaskIdsOrAll(deps.db),
+        // A view is the caller's own (resolved among theirs above): no project scope.
+        projectIds: viewOwnerId ? null : await ownedProjectIdsOrAll(),
+        taskIds: viewOwnerId ? null : await visibleTaskIdsOrAll(deps.db),
+        ownerKind: viewOwnerId ? 'view' : 'task',
         titlesOnly,
         contentOnly,
         regex: queryString(req.query.regex) != null,

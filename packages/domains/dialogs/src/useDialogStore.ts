@@ -52,6 +52,11 @@ interface DialogState {
   openRelocateProject: (project: Project) => void
   closeRelocateProject: () => void
 
+  // Configure view: a view's settings, over its view page (the view is shown first)
+  configuringViewId: string | null
+  openConfigureView: (viewId: string) => void
+  closeConfigureView: () => void
+
   // Project-group (folder) settings
   groupSettingsTarget: ProjectGroup | null
   openGroupSettings: (group: ProjectGroup) => void
@@ -124,6 +129,10 @@ export const useDialogStore = create<DialogState>()((set) => ({
   relocatingProject: null,
   openRelocateProject: (project) => set({ relocatingProject: project }),
   closeRelocateProject: () => set({ relocatingProject: null }),
+
+  configuringViewId: null,
+  openConfigureView: (viewId) => set({ configuringViewId: viewId }),
+  closeConfigureView: () => set({ configuringViewId: null }),
 
   groupSettingsTarget: null,
   openGroupSettings: (group) => set({ groupSettingsTarget: group }),

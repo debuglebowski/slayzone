@@ -1,18 +1,10 @@
 import { test, expect, seed, resetApp } from '../fixtures/electron'
 import { TEST_PROJECT_PATH } from '../fixtures/electron'
+import { patchTreeStore, showProjectsTreeOnly } from '../fixtures/tree-store'
 import type { Page } from '@playwright/test'
 
-type TreePatch = Record<string, unknown>
-
-async function patchStore(page: Page, patch: TreePatch) {
-  await page.evaluate((p) => {
-    const store = (
-      window as unknown as { __slayzone_tabStore?: { setState: (s: unknown) => void } }
-    ).__slayzone_tabStore
-    if (!store) throw new Error('__slayzone_tabStore not exposed')
-    store.setState(p)
-  }, patch)
-}
+// `tree*` display settings go to the shown space's Projects block; the rest to the store.
+const patchStore = patchTreeStore
 
 // Pin state is a task-intrinsic column (`tasks.pinned` / `pin_order`), not
 // view-store state — drive it through the DB. Passing `[]` unpins everything.
@@ -82,6 +74,8 @@ test.describe('TreeView setting combinations', () => {
 
   test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
+    // The project tree alone, so each task row shows once.
+    await showProjectsTreeOnly(mainWindow)
     const s = seed(mainWindow)
     const p = await s.createProject({
       name: projectName,
@@ -210,16 +204,29 @@ test.describe('TreeView setting combinations', () => {
     expect(regions).toEqual({ header: 'drag', hide: 'no-drag' })
   })
 
-  test('bottom toolbar holds New, Search, Lens and More', async ({ mainWindow }) => {
+  test('bottom toolbar holds New, Search and More; spaces switch at the top', async ({
+    mainWindow
+  }) => {
     const footer = mainWindow.locator('[data-sidebar="footer"]')
-    for (const name of ['New', 'Search', 'Lens', 'More']) {
+    for (const name of ['New', 'Search', 'More']) {
       await expect(footer.getByRole('button', { name, exact: true })).toBeVisible()
     }
+    // A new user switches spaces with the segmented control at the top, not a footer menu.
+    await expect(footer.getByRole('button', { name: 'Space', exact: true })).toHaveCount(0)
+    await expect(
+      mainWindow.locator('[data-testid="space-switcher"][data-position="top"]')
+    ).toBeVisible()
     await footer.getByRole('button', { name: 'New', exact: true }).click()
     await expect(mainWindow.getByRole('menuitem', { name: 'New project…' })).toBeVisible()
     await mainWindow.keyboard.press('Escape')
     await footer.getByRole('button', { name: 'More', exact: true }).click()
-    for (const name of ['Show all projects', 'Settings', 'Keyboard Shortcuts', "What's New"]) {
+    for (const name of [
+      'Show all projects',
+      'Spaces…',
+      'Settings',
+      'Keyboard Shortcuts',
+      "What's New"
+    ]) {
       await expect(mainWindow.getByRole('menuitem', { name })).toBeVisible()
     }
     await mainWindow.keyboard.press('Escape')

@@ -20,6 +20,12 @@ export interface Column {
   id: string
   title: string
   tasks: Task[]
+  /** A group a board computes itself (a view's Tasks panel): its header's colour dot. */
+  color?: string
+  /** An orchestrator's group: the orchestrator task, nested `nesting` levels deep. */
+  kind?: 'orchestrator'
+  taskId?: string
+  nesting?: number
 }
 
 export const PRIORITY_LABELS: Record<number, string> = {

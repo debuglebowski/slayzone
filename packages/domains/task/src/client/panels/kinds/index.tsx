@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { PanelInstance } from '@slayzone/task-contracts'
+import type { PanelTabAccessoryProps } from '../../layout/LayoutHostContext'
 import type { PanelKind } from '../registry'
 import type { PanelKindProps } from './types'
 import { AgentKind } from './AgentKind'
@@ -12,6 +12,7 @@ import { ArtifactsKind } from './ArtifactsKind'
 import { GitKind } from './GitKind'
 import { SettingsKind } from './SettingsKind'
 import { ProcessesKind } from './ProcessesKind'
+import { ActivityKind } from './ActivityKind'
 import { TerminalInstanceKind } from './TerminalInstanceKind'
 
 /** The primary agent (`terminal`) is the task's main agent pane; any other agent instance shows its own terminal groups. */
@@ -34,14 +35,9 @@ export const PANEL_KIND_COMPONENTS = {
   artifact: ArtifactKind,
   git: GitKind,
   settings: SettingsKind,
-  processes: ProcessesKind
+  processes: ProcessesKind,
+  activity: ActivityKind
 } satisfies Record<PanelKind, ComponentType<PanelKindProps>>
-
-/** What a kind's tab accessory gets: the instance, and whether its tab is the active one. */
-export interface PanelTabAccessoryProps {
-  instance: PanelInstance
-  selected: boolean
-}
 
 /** An agent tab's provider picker: on the active tab only (docs/plans/panel-model.md step 12). */
 function AgentTabAccessory({

@@ -166,6 +166,8 @@ export function existingInstanceFor(
       instancesOfKind(tree, 'settings').find((i) => samePick(settingsCardsOf(i), want))?.id ?? null
     )
   }
+  // Activity: one per task (every one would show the same reports).
+  if (kind === 'activity') return instancesOfKind(tree, 'activity')[0]?.id ?? null
   if (kind === 'artifact') {
     const want = settings.artifactId
     if (typeof want !== 'string' || want === '') return null

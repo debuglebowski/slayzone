@@ -729,7 +729,14 @@ export async function exportTaskMove(
           )
         : [],
       activity_events: await all(`SELECT * FROM activity_events WHERE task_id IN (${ph})`),
-      usage_records: await all(`SELECT * FROM usage_records WHERE task_id IN (${ph})`)
+      usage_records: await all(`SELECT * FROM usage_records WHERE task_id IN (${ph})`),
+      task_reports: await all(`SELECT * FROM task_reports WHERE task_id IN (${ph})`),
+      // Spans still open end now: the moved tasks' agents are stopped for the move.
+      task_agent_states: await all(
+        `SELECT id, task_id, tab_id, state, started_at, COALESCE(ended_at, ?) AS ended_at
+           FROM task_agent_states WHERE task_id IN (${ph})`,
+        [new Date().toISOString(), ...ids]
+      )
     },
     tags: await db.all<TaskMoveBundle['tags'][number]>(
       `SELECT DISTINCT tg.id, tg.name, tg.color, tg.text_color

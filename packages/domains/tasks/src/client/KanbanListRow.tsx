@@ -22,6 +22,7 @@ import { useSessionBackgroundJobs, useSessionState } from '@slayzone/terminal'
 import { formatSnoozeTimeLeft } from './KanbanListView.utils'
 import { useIsTaskViewOnly } from '@slayzone/projects/client'
 import { AssigneeBadge } from './AssigneeBadge'
+import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
 
 function PriorityBar({ priority }: { priority: number }): React.JSX.Element {
   return (
@@ -130,6 +131,9 @@ function ListRowContent({
   subTaskCount,
   isDragging
 }: ListRowProps & { isDragging?: boolean }): React.JSX.Element {
+  // A view's Tasks panel adds Project, Asks, Latest note, Progress, Orchestrator.
+  const extrasCtx = useCardExtras()
+  const extras = cardExtrasOf(extrasCtx, task)
   const today = todayISO()
   const isOverdue =
     task.due_date && task.due_date < today && !isTerminalStatus(task.status, columns)
@@ -146,15 +150,29 @@ function ListRowContent({
       {/* Priority bar */}
       {(cp?.priority ?? true) && <PriorityBar priority={task.priority} />}
 
-      {/* Title */}
-      <span
-        className={cn(
-          'flex-1 text-sm font-medium truncate',
-          isTerminalStatus(task.status, columns) && 'line-through text-muted-foreground'
-        )}
-      >
-        {task.title}
-      </span>
+      {/* Title (and, on a view's board, the latest note under it) */}
+      {extras?.note ? (
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span
+            className={cn(
+              'text-sm font-medium truncate',
+              isTerminalStatus(task.status, columns) && 'line-through text-muted-foreground'
+            )}
+          >
+            {task.title}
+          </span>
+          <CardNote note={extras.note} className="truncate" />
+        </span>
+      ) : (
+        <span
+          className={cn(
+            'flex-1 text-sm font-medium truncate',
+            isTerminalStatus(task.status, columns) && 'line-through text-muted-foreground'
+          )}
+        >
+          {task.title}
+        </span>
+      )}
 
       {/* Right-side metadata */}
       <div className="flex items-center gap-2 shrink-0">
@@ -228,6 +246,16 @@ function ListRowContent({
 
         {/* Assignee (a hub user) */}
         {task.assignee_user_id && <AssigneeBadge userId={task.assignee_user_id} />}
+
+        {/* A view's board: Asks, Progress, Orchestrator, Project */}
+        {extras && extrasCtx && (
+          <CardExtrasChips
+            taskId={task.id}
+            extras={extras}
+            onAsks={extrasCtx.onAsks}
+            className="flex-nowrap"
+          />
+        )}
       </div>
     </div>
   )

@@ -61,6 +61,7 @@ import { useDialogStore, type SearchFileContext } from '@slayzone/dialogs'
 import { TabBar } from '@slayzone/tabs'
 import { HomeContainer, type HomeContainerHandle } from '@slayzone/home/client'
 import { taskDetailCache } from '@slayzone/task/client/taskDetailCache'
+import { useTaskReportDigest } from '@slayzone/task/client/taskReportDigest'
 import { ResizeHandle } from '@slayzone/task/client/ResizeHandle'
 import {
   getHubIdForProject,
@@ -135,6 +136,8 @@ export function HomeView({
   onboarding: boolean
 }): React.JSX.Element {
   const rawData = useTasksData()
+  // Status lines and open asks, for the sidebar's Tasks blocks that show them.
+  const reportDigest = useTaskReportDigest()
   const settingsViewOpen = useSettingsViewStore((s) => s.open)
   useEffect(() => installSettingsEventBridge({ projects: true }), [])
   const trpcClient = useTRPCClient()
@@ -762,7 +765,7 @@ export function HomeView({
           // onProjectSettings is routed through here.
           onProjectSettings={(project) => openProjectSettings(project.id)}
           onSettings={() => openSettings()}
-          onManageLenses={() => openSettings({ kind: 'prefs', page: 'lenses' })}
+          onManageSpaces={() => openSettings({ kind: 'prefs', page: 'spaces' })}
           onUsageAnalytics={() => useTabStore.getState().setActiveView('usage-analytics')}
           onLeaderboard={() => useTabStore.getState().setActiveView('leaderboard')}
           onTaskClick={openTask}
@@ -813,6 +816,8 @@ export function HomeView({
           tags={data.tags}
           taskTags={data.taskTags}
           blockedTaskIds={data.blockedTaskIds}
+          taskStatusLines={reportDigest.statusLines}
+          taskOpenAsks={reportDigest.openAsks}
         />
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {sidebarView !== 'tree' && (

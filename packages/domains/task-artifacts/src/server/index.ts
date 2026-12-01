@@ -32,3 +32,18 @@ export {
   type ArtifactRangeReader,
   type OpenArtifactReader
 } from './artifact-storage'
+
+// Views own artifacts like tasks do (docs/plans/spaces-and-views.md, phase 2).
+export {
+  adoptLegacyViewArtifacts,
+  AmbiguousViewError,
+  ensureViewArtifactOwner,
+  eraseViewArtifacts,
+  findViewArtifactOwner,
+  listViewsOf,
+  resolveViewRef,
+  viewArtifactOwnerById,
+  ViewBeingDeletedError,
+  type ViewArtifactOwner,
+  type ViewSummary
+} from './view-owners'

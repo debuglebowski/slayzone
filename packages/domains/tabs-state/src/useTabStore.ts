@@ -6,30 +6,46 @@ import { getHubClient, getTrpcClient, type TabsStateTrpcClient } from './trpc'
 import { startOpenTabsSync } from './open-tabs-sync'
 import type { LayoutLeftoversPreference, TaskStatus } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
+import type { TreeGroupBy, TreeOrderBy, TreeOrderDir } from './tree-display'
 import {
-  DEFAULT_TREE_DISPLAY,
-  pickTreeDisplay,
-  type TreeGroupBy,
-  type TreeOrderBy,
-  type TreeOrderDir
-} from './tree-display'
+  copySpace,
+  defaultSpaces,
+  ensureVisibleSpace,
+  loadSpaces,
+  moveBlockTo,
+  newBlock,
+  newSpaceId,
+  patchBlock,
+  primaryProjectsBlock,
+  resetSpace,
+  cloneBlock,
+  TODAY_SPACE_ID,
+  uniqueSpaceName,
+  validActiveSpaceId,
+  visibleSpaces,
+  type BlockPatch,
+  type ProjectsBlockConfig,
+  type Space,
+  type SpaceBlock,
+  type SpaceBlockType,
+  type SpaceIcon,
+  type SpaceSwitcher
+} from './spaces'
+import type { TreeDisplay } from './tree-display'
 import {
-  cloneSpec,
-  defaultLenses,
-  liveSpec,
-  migrateLenses,
-  newLensId,
-  parseLiveLensFields,
-  resetLens,
-  specToLive,
-  TODAY_LENS_ID,
-  uniqueLensName,
-  visibleLenses,
-  type Lens,
-  type LensGroup,
-  type LensLook,
-  type LiveLensFields
-} from './lenses'
+  cleanViewPatch,
+  newProjectView,
+  newView,
+  newViewId,
+  parseViews,
+  projectViewOf,
+  uniqueViewName,
+  defaultViews,
+  type ViewDef,
+  type ViewIcon,
+  type ViewSettingsPatch
+} from './views'
+import type { TaskLayout } from '@slayzone/task-contracts'
 
 export type ActiveView = 'tabs' | 'leaderboard' | 'usage-analytics' | 'context'
 
@@ -118,7 +134,18 @@ export interface TaskLookup {
   projects: TaskLookupProject[]
 }
 
-interface TabState extends LiveLensFields {
+/**
+ * A change to the active space's Projects block (`primaryProjectsBlock`): what "the
+ * project tree" settings outside the space builder edit (More › Show all projects,
+ * Settings › Layout). `display` merges into the block's own.
+ */
+export interface ProjectsBlockUpdate {
+  look?: ProjectsBlockConfig['look']
+  projects?: ProjectsBlockConfig['projects']
+  display?: Partial<TreeDisplay>
+}
+
+export interface TabState {
   // State
   tabs: Tab[]
   activeTabIndex: number
@@ -139,17 +166,18 @@ interface TabState extends LiveLensFields {
   sidebarWidth: number | null
   // When true, the sidebar collapses to a hover-revealed floating panel.
   sidebarAutoHide: boolean
-  // The tree display settings (`TreeDisplay`: the `tree*` filter/grouping/row fields)
-  // and the lens-driven live fields (`LiveLensFields`) come in through `extends`.
-  //
-  // Saved sidebar presets (`lenses.ts`), in menu order, and the one applied. Persisted
-  // in this same `viewState` slice rather than a settings key of their own: the live
-  // `tree*` fields they are applied to and compared against are here, so the upgrade
-  // migration (current settings → "Today") reads both from one record, and a reload
-  // can never restore lenses and live state from two different moments. One write,
-  // one read, one retry path (`loadTabStoreState`).
-  lenses: Lens[]
-  activeLensId: string
+  // Spaces (`spaces.ts`): the tree sidebar's setups, in switcher order, the one shown,
+  // and where the sidebar switches them. Persisted in this same `viewState` slice
+  // rather than a settings key of their own: the upgrade from lenses reads the lenses
+  // and the `tree*` settings saved here, and one record means one write, one read and
+  // one retry path (`loadTabStoreState`).
+  spaces: Space[]
+  activeSpaceId: string
+  spaceSwitcher: SpaceSwitcher
+  // Views (`views.ts`): user-made workspaces the Home tab shows, in sidebar order, and
+  // the one it shows (null: today's Home board). Same record as the spaces.
+  views: ViewDef[]
+  activeViewId: string | null
   // Accordion look: the one project expanded (null = none). Separate from
   // `treeOpenProjects` so switching to Accordion and back leaves the cards as they were.
   treeAccordionOpen: string | null
@@ -190,60 +218,59 @@ interface TabState extends LiveLensFields {
   setSidebarView: (id: string) => void
   setSidebarWidth: (width: number | null) => void
   setSidebarAutoHide: (enabled: boolean) => void
-  setTreeStatusFilter: (statuses: string[]) => void
-  setTreePriorityFilter: (priorities: number[]) => void
-  setTreeShowStatus: (show: boolean) => void
-  setTreeShowPriority: (show: boolean) => void
-  setTreeShowSubtasks: (show: boolean) => void
-  setTreeShowAllSubtasks: (show: boolean) => void
-  setTreeShowAllUndoneSubtasks: (show: boolean) => void
-  setTreeCrossOutDone: (cross: boolean) => void
-  setTreeShowOnlyActive: (only: boolean) => void
-  setTreeShowTemporary: (show: boolean) => void
-  setTreeShowBlocked: (show: boolean) => void
-  setTreeShowSnoozed: (show: boolean) => void
-  setTreeShowAllOpen: (show: boolean) => void
-  setTreeShowWorktree: (show: boolean) => void
-  setTreeShowComputer: (show: boolean) => void
-  setTreeShowTags: (show: boolean) => void
-  setTreeShowBlockedBadge: (show: boolean) => void
-  setTreeGroupBy: (groupBy: TreeGroupBy) => void
-  setTreeOrderBy: (orderBy: TreeOrderBy) => void
-  setTreeOrderDir: (dir: TreeOrderDir) => void
-  setTreeGroupTemporary: (group: boolean) => void
-  setTreeGroupBlocked: (group: boolean) => void
-  setTreeGroupPinned: (group: boolean) => void
-  setTreeShowEmptyGroups: (show: boolean) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
   setTreeProjectsOpen: (projectIds: string[], open: boolean) => void
-  setTreeShowAllProjects: (show: boolean) => void
-  setTreeLensGroup: (group: LensGroup) => void
-  setTreeLensLook: (look: LensLook) => void
-  setTreeNeedsYou: (on: boolean) => void
   setTreeAccordionOpen: (projectId: string | null) => void
-  // Lenses. Every edit goes to the live fields; these move lenses in and out of them.
-  /** Apply a lens: write its settings to the live fields and make it active. */
-  applyLens: (id: string) => void
-  /** Apply the `index`-th visible lens (⌃1–9). Out of range = nothing. */
-  applyLensAt: (index: number) => void
-  /** Save the live settings into the active lens (and rename it when `name` is given). */
-  saveActiveLens: (name?: string) => void
-  /** Save the live settings as a new lens, made active. Returns its id. */
-  saveLensAs: (name: string) => string
-  /** Drop unsaved edits: re-apply the active lens. */
-  revertActiveLens: () => void
-  /** A new lens from the live settings ("New lens"), made active. Returns its id. */
-  createLens: () => string
-  /** A copy of a lens right after it, applied. Returns its id. */
-  duplicateLens: (id: string) => string
-  /** Delete a user lens (built-ins only hide). */
-  deleteLens: (id: string) => void
-  renameLens: (id: string, name: string) => void
-  /** Hide or show a lens in the menu; the last visible one stays. */
-  setLensHidden: (id: string, hidden: boolean) => void
-  moveLens: (id: string, toIndex: number) => void
-  /** A built-in back as it ships (re-applied when active). */
-  resetLensToDefault: (id: string) => void
+  // Views. `openView` shows one in the Home tab (null: the Home board).
+  openView: (id: string | null) => void
+  /** Add a view (named after `name`, or "New view"), shown at once. Returns its id. */
+  createView: (name?: string) => string
+  renameView: (id: string, name: string) => void
+  setViewIcon: (id: string, icon: ViewIcon) => void
+  setViewScope: (id: string, scope: string | null) => void
+  /** Change a view's settings (Configure view): scope, show, badge, notify, phone, icon. */
+  updateView: (id: string, patch: ViewSettingsPatch) => void
+  setViewLayout: (id: string, layout: TaskLayout) => void
+  /**
+   * Show a project's view (its 🏠): the first view scoped to it, else a new one named
+   * after it. `created` says which.
+   */
+  openProjectView: (projectId: string, name: string) => { id: string; created: boolean }
+  /** Copy a view next to it ("<name> copy"). Returns the copy's id (null: no such view). */
+  duplicateView: (id: string) => string | null
+  deleteView: (id: string) => void
+  moveView: (id: string, toIndex: number) => void
+  // Spaces. Every edit applies at once: the sidebar always shows the active space.
+  /** Show a space in the sidebar. */
+  applySpace: (id: string) => void
+  /** Show the `index`-th visible space (⌃1–9). Out of range = nothing. */
+  applySpaceAt: (index: number) => void
+  /** Replace every space (the builder's undo/redo); the active one stays when it can. */
+  setSpaces: (spaces: Space[]) => void
+  setSpaceSwitcher: (switcher: SpaceSwitcher) => void
+  /** A new space ("New space") with one heading, shown. Returns its id. */
+  createSpace: (name?: string) => string
+  /** A copy of a space right after it, shown. Returns its id. */
+  duplicateSpace: (id: string) => string
+  /** Delete a space; the last one stays. Deleting the shown one shows the first visible. */
+  deleteSpace: (id: string) => void
+  renameSpace: (id: string, name: string) => void
+  setSpaceIcon: (id: string, icon: SpaceIcon) => void
+  /** Hide or show a space in the switcher; the last visible one stays. */
+  setSpaceHidden: (id: string, hidden: boolean) => void
+  moveSpace: (id: string, toIndex: number) => void
+  /** A built-in back as it ships. */
+  resetSpaceToDefault: (id: string) => void
+  /** Add a new block of `type` to a space (at `index`, default the end). Returns its id. */
+  addBlock: (spaceId: string, type: SpaceBlockType, index?: number) => string | null
+  updateBlock: (spaceId: string, blockId: string, patch: BlockPatch) => void
+  /** Move a block to `toIndex` in `toSpaceId` (the same space or another). */
+  moveBlock: (blockId: string, toSpaceId: string, toIndex: number) => void
+  /** A copy of a block right after it. Returns its id. */
+  duplicateBlock: (spaceId: string, blockId: string) => string | null
+  removeBlock: (spaceId: string, blockId: string) => void
+  /** Change the active space's Projects block; nothing when it has none. */
+  updateActiveProjectsBlock: (update: ProjectsBlockUpdate) => void
   setSidebarHubOrder: (hubOrder: string[]) => void
   setExplodeArrangement: (arrangement: { order?: string[]; minimized?: string[] }) => void
   setTaskHeaderPanelMode: (mode: TaskHeaderPanelMode) => void
@@ -275,11 +302,16 @@ interface TabState extends LiveLensFields {
     sidebarView?: string
     sidebarWidth?: number | null
     sidebarAutoHide?: boolean
-    // Display + lens fields, the saved lenses and any legacy keys: parsed in
-    // `parseLiveLensFields` / `migrateLenses`, which validate every value.
+    // Spaces, or — saved by an older release — lenses and `tree*` display settings:
+    // read by `loadSpaces`, which validates every value.
     [key: `tree${string}`]: unknown
+    spaces?: unknown
+    activeSpaceId?: unknown
+    spaceSwitcher?: unknown
     lenses?: unknown
     activeLensId?: unknown
+    views?: unknown
+    activeViewId?: unknown
     treeOpenProjects?: Record<string, boolean>
     sidebarHubOrder?: string[]
     explodeOrder?: string[]
@@ -353,15 +385,13 @@ export const useTabStore = create<TabState>()(
     sidebarView: 'tree',
     sidebarWidth: null,
     sidebarAutoHide: false,
-    ...pickTreeDisplay(DEFAULT_TREE_DISPLAY),
-    treeLensGroup: 'project' as LensGroup,
-    treeLensLook: 'cards' as LensLook,
-    treeNeedsYou: false,
     treeAccordionOpen: null,
-    lenses: defaultLenses(),
-    activeLensId: TODAY_LENS_ID,
+    spaces: defaultSpaces(),
+    activeSpaceId: TODAY_SPACE_ID,
+    spaceSwitcher: 'top' as SpaceSwitcher,
+    views: defaultViews(),
+    activeViewId: null,
     treeOpenProjects: {},
-    treeShowAllProjects: false,
     sidebarHubOrder: [],
     explodeOrder: [],
     explodeMinimized: [],
@@ -407,38 +437,6 @@ export const useTabStore = create<TabState>()(
 
     setSidebarAutoHide: (enabled) => set({ sidebarAutoHide: enabled }),
 
-    setTreeStatusFilter: (statuses) => set({ treeStatusFilter: statuses }),
-    setTreePriorityFilter: (priorities) => set({ treePriorityFilter: priorities }),
-
-    setTreeShowStatus: (show) => set({ treeShowStatus: show }),
-
-    setTreeShowPriority: (show) => set({ treeShowPriority: show }),
-
-    setTreeShowSubtasks: (show) => set({ treeShowSubtasks: show }),
-    setTreeShowAllSubtasks: (show) => set({ treeShowAllSubtasks: show }),
-    setTreeShowAllUndoneSubtasks: (show) => set({ treeShowAllUndoneSubtasks: show }),
-
-    setTreeCrossOutDone: (cross) => set({ treeCrossOutDone: cross }),
-
-    setTreeShowOnlyActive: (only) => set({ treeShowOnlyActive: only }),
-    setTreeShowTemporary: (show) => set({ treeShowTemporary: show }),
-    setTreeShowBlocked: (show) => set({ treeShowBlocked: show }),
-    setTreeShowSnoozed: (show) => set({ treeShowSnoozed: show }),
-    setTreeShowAllOpen: (show) => set({ treeShowAllOpen: show }),
-
-    setTreeShowWorktree: (show) => set({ treeShowWorktree: show }),
-    setTreeShowComputer: (show) => set({ treeShowComputer: show }),
-    setTreeShowTags: (show) => set({ treeShowTags: show }),
-    setTreeShowBlockedBadge: (show) => set({ treeShowBlockedBadge: show }),
-
-    setTreeGroupBy: (groupBy) => set({ treeGroupBy: groupBy }),
-    setTreeOrderBy: (orderBy) => set({ treeOrderBy: orderBy }),
-    setTreeOrderDir: (dir) => set({ treeOrderDir: dir }),
-    setTreeGroupTemporary: (group) => set({ treeGroupTemporary: group }),
-    setTreeGroupBlocked: (group) => set({ treeGroupBlocked: group }),
-    setTreeGroupPinned: (group) => set({ treeGroupPinned: group }),
-    setTreeShowEmptyGroups: (show) => set({ treeShowEmptyGroups: show }),
-
     setTreeProjectOpen: (projectId, open) =>
       set((s) => ({ treeOpenProjects: { ...s.treeOpenProjects, [projectId]: open } })),
     setTreeProjectsOpen: (projectIds, open) =>
@@ -448,95 +446,199 @@ export const useTabStore = create<TabState>()(
           ...Object.fromEntries(projectIds.map((id) => [id, open]))
         }
       })),
-    setTreeShowAllProjects: (treeShowAllProjects) => set({ treeShowAllProjects }),
-    setTreeLensGroup: (treeLensGroup) => set({ treeLensGroup }),
-    setTreeLensLook: (treeLensLook) => set({ treeLensLook }),
-    setTreeNeedsYou: (treeNeedsYou) => set({ treeNeedsYou }),
     setTreeAccordionOpen: (treeAccordionOpen) => set({ treeAccordionOpen }),
 
-    applyLens: (id) => {
-      const lens = get().lenses.find((l) => l.id === id)
-      if (lens) set({ ...specToLive(lens.spec), activeLensId: id })
+    applySpace: (id) => {
+      if (get().spaces.some((s) => s.id === id)) set({ activeSpaceId: id })
     },
-    applyLensAt: (index) => {
-      const lens = visibleLenses(get().lenses)[index]
-      if (lens) get().applyLens(lens.id)
+    applySpaceAt: (index) => {
+      const space = visibleSpaces(get().spaces)[index]
+      if (space) get().applySpace(space.id)
     },
-    saveActiveLens: (name) => {
-      const { lenses, activeLensId } = get()
-      const spec = liveSpec(get())
-      const trimmed = name?.trim()
-      set({
-        lenses: lenses.map((l) =>
-          l.id === activeLensId ? { ...l, spec, name: trimmed || l.name } : l
-        )
-      })
+    setSpaces: (next) => {
+      const spaces = ensureVisibleSpace(next)
+      set({ spaces, activeSpaceId: validActiveSpaceId(get().activeSpaceId, spaces) })
     },
-    saveLensAs: (name) => {
-      const { lenses } = get()
-      const lens: Lens = {
-        id: newLensId(),
-        name: name.trim() || uniqueLensName(lenses, 'New lens'),
-        icon: 'lens',
+    setSpaceSwitcher: (spaceSwitcher) => set({ spaceSwitcher }),
+    createSpace: (name) => {
+      const { spaces } = get()
+      const space: Space = {
+        id: newSpaceId(),
+        name: name?.trim() || uniqueSpaceName(spaces, 'New space'),
+        icon: 'layers',
         builtin: null,
         hidden: false,
-        spec: liveSpec(get())
+        blocks: [newBlock('heading', { config: { text: 'Start here' } })]
       }
-      set({ lenses: [...lenses, lens], activeLensId: lens.id })
-      return lens.id
+      set({ spaces: [...spaces, space], activeSpaceId: space.id })
+      return space.id
     },
-    revertActiveLens: () => get().applyLens(get().activeLensId),
-    createLens: () => get().saveLensAs(uniqueLensName(get().lenses, 'New lens')),
-    duplicateLens: (id) => {
-      const { lenses } = get()
-      const index = lenses.findIndex((l) => l.id === id)
+    duplicateSpace: (id) => {
+      const { spaces } = get()
+      const index = spaces.findIndex((s) => s.id === id)
       if (index < 0) return id
-      const source = lenses[index]
-      const copy: Lens = {
-        id: newLensId(),
-        name: uniqueLensName(lenses, `${source.name} copy`),
-        icon: source.icon,
-        builtin: null,
-        hidden: false,
-        spec: cloneSpec(source.spec)
-      }
-      set({ lenses: [...lenses.slice(0, index + 1), copy, ...lenses.slice(index + 1)] })
-      get().applyLens(copy.id)
+      const copy = copySpace(spaces[index], spaces)
+      set({
+        spaces: [...spaces.slice(0, index + 1), copy, ...spaces.slice(index + 1)],
+        activeSpaceId: copy.id
+      })
       return copy.id
     },
-    deleteLens: (id) => {
-      const { lenses, activeLensId } = get()
-      const lens = lenses.find((l) => l.id === id)
-      if (!lens || lens.builtin) return
-      const rest = lenses.filter((l) => l.id !== id)
-      const next =
-        visibleLenses(rest).length > 0
-          ? rest
-          : rest.map((l, i) => (i === 0 ? { ...l, hidden: false } : l))
-      set({ lenses: next })
-      if (activeLensId === id) get().applyLens(visibleLenses(next)[0].id)
+    deleteSpace: (id) => {
+      const { spaces, activeSpaceId } = get()
+      const rest = spaces.filter((s) => s.id !== id)
+      if (rest.length === spaces.length || rest.length === 0) return
+      const next = ensureVisibleSpace(rest)
+      set({
+        spaces: next,
+        activeSpaceId: activeSpaceId === id ? validActiveSpaceId(null, next) : activeSpaceId
+      })
     },
-    renameLens: (id, name) => {
+    renameSpace: (id, name) => {
       const trimmed = name.trim()
       if (!trimmed) return
-      set({ lenses: get().lenses.map((l) => (l.id === id ? { ...l, name: trimmed } : l)) })
+      set({ spaces: get().spaces.map((s) => (s.id === id ? { ...s, name: trimmed } : s)) })
     },
-    setLensHidden: (id, hidden) => {
-      const { lenses } = get()
-      if (hidden && visibleLenses(lenses).every((l) => l.id === id)) return
-      set({ lenses: lenses.map((l) => (l.id === id ? { ...l, hidden } : l)) })
+    setSpaceIcon: (id, icon) =>
+      set({ spaces: get().spaces.map((s) => (s.id === id ? { ...s, icon } : s)) }),
+    setSpaceHidden: (id, hidden) => {
+      const { spaces } = get()
+      if (hidden && visibleSpaces(spaces).every((s) => s.id === id)) return
+      set({ spaces: spaces.map((s) => (s.id === id ? { ...s, hidden } : s)) })
     },
-    moveLens: (id, toIndex) => {
-      const lenses = [...get().lenses]
-      const from = lenses.findIndex((l) => l.id === id)
+    moveSpace: (id, toIndex) => {
+      const spaces = [...get().spaces]
+      const from = spaces.findIndex((s) => s.id === id)
       if (from < 0) return
-      const [lens] = lenses.splice(from, 1)
-      lenses.splice(Math.max(0, Math.min(toIndex, lenses.length)), 0, lens)
-      set({ lenses })
+      const [space] = spaces.splice(from, 1)
+      spaces.splice(Math.max(0, Math.min(toIndex, spaces.length)), 0, space)
+      set({ spaces })
     },
-    resetLensToDefault: (id) => {
-      set({ lenses: get().lenses.map((l) => (l.id === id ? resetLens(l) : l)) })
-      if (get().activeLensId === id) get().applyLens(id)
+    resetSpaceToDefault: (id) => {
+      const { spaces } = get()
+      set({ spaces: spaces.map((s) => (s.id === id ? resetSpace(s, spaces) : s)) })
+    },
+    addBlock: (spaceId, type, index) => {
+      const { spaces } = get()
+      if (!spaces.some((s) => s.id === spaceId)) return null
+      const block: SpaceBlock = newBlock(type)
+      set({
+        spaces: spaces.map((s) => {
+          if (s.id !== spaceId) return s
+          const blocks = [...s.blocks]
+          blocks.splice(index ?? blocks.length, 0, block)
+          return { ...s, blocks }
+        })
+      })
+      return block.id
+    },
+    updateBlock: (spaceId, blockId, patch) =>
+      set({
+        spaces: get().spaces.map((s) =>
+          s.id === spaceId
+            ? { ...s, blocks: s.blocks.map((b) => (b.id === blockId ? patchBlock(b, patch) : b)) }
+            : s
+        )
+      }),
+    moveBlock: (blockId, toSpaceId, toIndex) =>
+      set({ spaces: moveBlockTo(get().spaces, blockId, toSpaceId, toIndex) }),
+    duplicateBlock: (spaceId, blockId) => {
+      const space = get().spaces.find((s) => s.id === spaceId)
+      const index = space?.blocks.findIndex((b) => b.id === blockId) ?? -1
+      if (!space || index < 0) return null
+      const copy = cloneBlock(space.blocks[index])
+      set({
+        spaces: get().spaces.map((s) =>
+          s.id === spaceId
+            ? {
+                ...s,
+                blocks: [...s.blocks.slice(0, index + 1), copy, ...s.blocks.slice(index + 1)]
+              }
+            : s
+        )
+      })
+      return copy.id
+    },
+    removeBlock: (spaceId, blockId) =>
+      set({
+        spaces: get().spaces.map((s) =>
+          s.id === spaceId ? { ...s, blocks: s.blocks.filter((b) => b.id !== blockId) } : s
+        )
+      }),
+    updateActiveProjectsBlock: (update) => {
+      const { spaces, activeSpaceId } = get()
+      const block = primaryProjectsBlock(spaces.find((s) => s.id === activeSpaceId))
+      if (block) get().updateBlock(activeSpaceId, block.id, { config: { ...update } })
+    },
+    openView: (id) => {
+      const known = id === null || get().views.some((v) => v.id === id)
+      if (!known) return
+      // The Home tab shows views: switching one in brings Home to the front.
+      const homeIndex = get().tabs.findIndex((t) => t.type === 'home')
+      set({
+        activeViewId: id,
+        ...(homeIndex >= 0 ? { activeTabIndex: homeIndex, activeView: 'tabs' as ActiveView } : {})
+      })
+    },
+    createView: (name) => {
+      const { views } = get()
+      const view = newView(views, name)
+      set({ views: [...views, view] })
+      get().openView(view.id)
+      return view.id
+    },
+    renameView: (id, name) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      set({ views: get().views.map((v) => (v.id === id ? { ...v, name: trimmed } : v)) })
+    },
+    setViewIcon: (id, icon) =>
+      set({ views: get().views.map((v) => (v.id === id ? { ...v, icon } : v)) }),
+    setViewScope: (id, scope) =>
+      set({ views: get().views.map((v) => (v.id === id ? { ...v, scope } : v)) }),
+    updateView: (id, patch) =>
+      set({
+        views: get().views.map((v) => (v.id === id ? { ...v, ...cleanViewPatch(patch) } : v))
+      }),
+    setViewLayout: (id, layout) =>
+      set({ views: get().views.map((v) => (v.id === id ? { ...v, layout } : v)) }),
+    openProjectView: (projectId, name) => {
+      const existing = projectViewOf(get().views, projectId)
+      if (existing) {
+        get().openView(existing.id)
+        return { id: existing.id, created: false }
+      }
+      const view = newProjectView(projectId, name)
+      set({ views: [...get().views, view] })
+      get().openView(view.id)
+      return { id: view.id, created: true }
+    },
+    duplicateView: (id) => {
+      const { views } = get()
+      const index = views.findIndex((v) => v.id === id)
+      if (index < 0) return null
+      const copy: ViewDef = {
+        ...views[index],
+        id: newViewId(),
+        name: uniqueViewName(views, `${views[index].name} copy`)
+      }
+      set({ views: [...views.slice(0, index + 1), copy, ...views.slice(index + 1)] })
+      return copy.id
+    },
+    deleteView: (id) => {
+      const { views, activeViewId } = get()
+      set({
+        views: views.filter((v) => v.id !== id),
+        activeViewId: activeViewId === id ? null : activeViewId
+      })
+    },
+    moveView: (id, toIndex) => {
+      const views = [...get().views]
+      const from = views.findIndex((v) => v.id === id)
+      if (from < 0) return
+      const [view] = views.splice(from, 1)
+      views.splice(Math.max(0, Math.min(toIndex, views.length)), 0, view)
+      set({ views })
     },
     setSidebarHubOrder: (sidebarHubOrder) => set({ sidebarHubOrder }),
     // Partial on purpose: a drag changes only the order and a minimize changes only
@@ -687,9 +789,8 @@ export const useTabStore = create<TabState>()(
           ? state.activeView
           : 'tabs'
         : 'tabs'
-      // The live sidebar as saved; on the upgrade to lenses it also seeds "Today".
-      const live = parseLiveLensFields(state)
-      const { lenses, activeLensId } = migrateLenses(state, live)
+      // Saved spaces, or the lenses of an older release turned into spaces.
+      const { spaces, activeSpaceId, spaceSwitcher } = loadSpaces(state)
       set({
         tabs: validTabs,
         activeTabIndex: clampedIndex,
@@ -703,9 +804,17 @@ export const useTabStore = create<TabState>()(
             ? state.sidebarWidth
             : null,
         sidebarAutoHide: !!state.sidebarAutoHide,
-        ...live,
-        lenses,
-        activeLensId,
+        spaces,
+        activeSpaceId,
+        spaceSwitcher,
+        ...(() => {
+          const views = parseViews(state.views)
+          const activeViewId =
+            typeof state.activeViewId === 'string' && views.some((v) => v.id === state.activeViewId)
+              ? state.activeViewId
+              : null
+          return { views, activeViewId }
+        })(),
         treeAccordionOpen:
           typeof state.treeAccordionOpen === 'string' ? state.treeAccordionOpen : null,
         treeOpenProjects:
@@ -922,8 +1031,13 @@ export async function stopViewStatePersistence(): Promise<void> {
   })
 }
 
-useTabStore.subscribe(
-  (state) => ({
+/**
+ * What `viewState` saves: the tabs, the sidebar's layout and its spaces, the views and
+ * the task-header settings. Older releases also saved lenses and the `tree*` display
+ * settings here; `_loadState` still reads them (`loadSpaces`), nothing writes them.
+ */
+export function persistedViewState(state: TabState) {
+  return {
     tabs: state.tabs,
     activeTabIndex: state.activeTabIndex,
     activeView: state.activeView,
@@ -932,38 +1046,13 @@ useTabStore.subscribe(
     sidebarView: state.sidebarView,
     sidebarWidth: state.sidebarWidth,
     sidebarAutoHide: state.sidebarAutoHide,
-    treeStatusFilter: state.treeStatusFilter,
-    treePriorityFilter: state.treePriorityFilter,
-    treeShowStatus: state.treeShowStatus,
-    treeShowPriority: state.treeShowPriority,
-    treeShowSubtasks: state.treeShowSubtasks,
-    treeShowAllSubtasks: state.treeShowAllSubtasks,
-    treeShowAllUndoneSubtasks: state.treeShowAllUndoneSubtasks,
-    treeCrossOutDone: state.treeCrossOutDone,
-    treeShowOnlyActive: state.treeShowOnlyActive,
-    treeShowTemporary: state.treeShowTemporary,
-    treeShowBlocked: state.treeShowBlocked,
-    treeShowSnoozed: state.treeShowSnoozed,
-    treeShowAllOpen: state.treeShowAllOpen,
-    treeShowWorktree: state.treeShowWorktree,
-    treeShowComputer: state.treeShowComputer,
-    treeShowTags: state.treeShowTags,
-    treeShowBlockedBadge: state.treeShowBlockedBadge,
-    treeGroupBy: state.treeGroupBy,
-    treeOrderBy: state.treeOrderBy,
-    treeOrderDir: state.treeOrderDir,
-    treeGroupTemporary: state.treeGroupTemporary,
-    treeGroupBlocked: state.treeGroupBlocked,
-    treeGroupPinned: state.treeGroupPinned,
-    treeShowEmptyGroups: state.treeShowEmptyGroups,
     treeOpenProjects: state.treeOpenProjects,
-    treeShowAllProjects: state.treeShowAllProjects,
-    treeLensGroup: state.treeLensGroup,
-    treeLensLook: state.treeLensLook,
-    treeNeedsYou: state.treeNeedsYou,
     treeAccordionOpen: state.treeAccordionOpen,
-    lenses: state.lenses,
-    activeLensId: state.activeLensId,
+    spaces: state.spaces,
+    activeSpaceId: state.activeSpaceId,
+    spaceSwitcher: state.spaceSwitcher,
+    views: state.views,
+    activeViewId: state.activeViewId,
     sidebarHubOrder: state.sidebarHubOrder,
     explodeOrder: state.explodeOrder,
     explodeMinimized: state.explodeMinimized,
@@ -974,7 +1063,11 @@ useTabStore.subscribe(
     projectLastActiveTab: state.projectLastActiveTab,
     closedTabs: state.closedTabs,
     openTabsSync: state.openTabsSync
-  }),
+  }
+}
+
+useTabStore.subscribe(
+  persistedViewState,
   (slice) => {
     if (!useTabStore.getState().isLoaded || _persistenceStopped || _persistenceBlocked) return
     if (_debounceTimer) clearTimeout(_debounceTimer)

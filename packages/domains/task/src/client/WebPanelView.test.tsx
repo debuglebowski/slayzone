@@ -65,7 +65,9 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
     TooltipTrigger: Pass,
     TooltipContent: () => null,
     useAppearance: () => ({ browserDefaultZoom: 100 }),
-    safeClipboardWriteText: vi.fn()
+    safeClipboardWriteText: vi.fn(),
+    // The panel's ⋯ menu button reads a menu this suite does not provide.
+    PanelMenuButton: () => null
   }
 })
 

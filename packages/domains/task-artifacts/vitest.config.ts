@@ -17,7 +17,10 @@ isolateFromCaller()
  * Collected here they would ERR_DLOPEN, and run twice. Every listed file must exist, so
  * a rename fails this config loudly instead of silently widening this run.
  */
-const electronHarnessFiles = ['src/server/artifacts-router.test.ts']
+const electronHarnessFiles = [
+  'src/server/artifacts-router.test.ts',
+  'src/server/view-owners.test.ts'
+]
 
 for (const file of electronHarnessFiles) {
   if (!existsSync(fileURLToPath(new URL(file, import.meta.url)))) {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { useHubReopen, useSubscription } from '@slayzone/transport/client'
+import { hubFeatureOrThrow, useHubReopen, useSubscription } from '@slayzone/transport/client'
+import { toast } from '@slayzone/ui'
 import { useTRPC, useTRPCClient } from './trpc'
 import type { TerminalTab, TerminalGroup } from '../shared/types'
 import type { AgentId } from '@slayzone/terminal-contracts'
@@ -183,13 +184,27 @@ export function useTaskTerminals(taskId: string, defaultMode: AgentId): UseTaskT
   // Split: add a new pane to the same group as the target tab
   const splitTab = useCallback(
     async (tabId: string, mode?: AgentId): Promise<TerminalTab | null> => {
-      const newTab = await splitTerminal(mode && mode !== 'terminal' ? { tabId, mode } : { tabId })
+      const agent = !!mode && mode !== 'terminal'
+      // An older hub drops `mode` and would open a terminal instead of the agent.
+      if (agent) {
+        const supported = await hubFeatureOrThrow(
+          trpcClient as unknown as Parameters<typeof hubFeatureOrThrow>[0],
+          'split-agent-pane'
+        ).catch(() => null)
+        if (supported !== true) {
+          toast.error(
+            supported === null ? "Couldn't reach the hub" : 'Update the hub to split with an agent'
+          )
+          return null
+        }
+      }
+      const newTab = await splitTerminal(agent ? { tabId, mode } : { tabId })
       if (newTab) {
         setTabs((prev) => [...prev, newTab])
       }
       return newTab
     },
-    [splitTerminal]
+    [splitTerminal, trpcClient]
   )
 
   const closeTabInternal = useCallback(

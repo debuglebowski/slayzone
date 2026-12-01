@@ -14,6 +14,7 @@ import {
   type TaskLookupTask
 } from './useTabStore.js'
 import { _setTrpcClientSingleton } from '@slayzone/transport/client'
+import { primaryProjectsBlock } from './spaces.js'
 
 // The store persists its view-state slice through tRPC on a 500ms debounce. Once
 // `isLoaded` flips true (which `_loadState` does), any slice change schedules that
@@ -497,20 +498,22 @@ describe('tree sidebar state', () => {
     expect(open.a && open.b, 'both expanded').toBe(true)
   })
 
-  test('show-all-projects is restored only when saved as true', () => {
+  test("an older release's show-all-projects carries into Today's Projects block only when true", () => {
+    const projectsOf = () =>
+      primaryProjectsBlock(store.getState().spaces.find((s) => s.id === 'today'))?.config.projects
     store.getState()._loadState({
       tabs: [],
       activeTabIndex: 0,
       selectedProjectId: '',
       treeShowAllProjects: true
     })
-    expect(store.getState().treeShowAllProjects).toBe(true)
+    expect(projectsOf()).toBe('all')
     store.getState()._loadState({
       tabs: [],
       activeTabIndex: 0,
       selectedProjectId: '',
       treeShowAllProjects: 'yes' as unknown as boolean
     })
-    expect(store.getState().treeShowAllProjects).toBe(false)
+    expect(projectsOf()).toBe('active')
   })
 })

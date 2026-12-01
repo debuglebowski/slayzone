@@ -62,7 +62,8 @@ jest.mock('../hub-session', () => ({
 const ROUTES = 'src/app'
 
 /** Queries inside one tab's stack (every tab stays mounted). */
-const tab = (name: 'board' | 'search' | 'settings') => within(screen.getByTestId(`tab-${name}`))
+const tab = (name: 'board' | 'views' | 'search' | 'settings') =>
+  within(screen.getByTestId(`tab-${name}`))
 
 // Exit demo asks first; these suites are about what follows.
 let confirmations: jest.SpyInstance
@@ -82,7 +83,7 @@ async function enterDemo() {
 }
 
 /** Switch tabs (the native tab bar is not in the test renderer; an unfocused tab takes no presses). */
-const openTab = (href: '/' | '/artifacts' | '/settings') =>
+const openTab = (href: '/' | '/views' | '/artifacts' | '/settings') =>
   act(async () => {
     router.navigate(href)
   })
@@ -126,7 +127,7 @@ describe('the demo', () => {
 
   it('shows the banner on every tab, and Exit demo goes back to sign-in', async () => {
     await enterDemo()
-    for (const name of ['board', 'search', 'settings'] as const) {
+    for (const name of ['board', 'views', 'search', 'settings'] as const) {
       const banner = within(tab(name).getByTestId('demo-banner'))
       expect(banner.getByText('Sample data — changes reset when you exit.')).not.toHaveProp(
         'numberOfLines'
@@ -151,6 +152,47 @@ describe('the demo', () => {
     expect(await board.findByText('Rate limiting')).toBeOnTheScreen()
     await press(board.getByTestId('column-chip-review'))
     expect(await board.findByText('Auth refactor: session middleware')).toBeOnTheScreen()
+  })
+
+  it('Views: the views on the phone; a question answered there leaves the pile', async () => {
+    await enterDemo()
+    await openTab('/views')
+    const views = tab('views')
+    expect(await views.findByText('Needs me')).toBeOnTheScreen()
+    // Each with its project and Show filter, and its open questions.
+    expect(views.getByTestId(`view-${DEMO_IDS.needsMeView}`)).toHaveAccessibleName(
+      'Needs me, All projects · Needs me, 3 open'
+    )
+    expect(views.getByTestId(`view-${DEMO_IDS.apiView}`)).toHaveAccessibleName(
+      'API v2, API v2, 3 open'
+    )
+    expect(views.getByTestId(`view-${DEMO_IDS.reviewView}`)).toHaveAccessibleName(
+      'In review, All projects · In review, 1 open'
+    )
+    expect(views.getByTestId(`view-${DEMO_IDS.bugsView}`)).toHaveAccessibleName(
+      'Bugs, All projects · Bugs, 1 open'
+    )
+    // Hidden from the phone on the desktop.
+    expect(views.queryByText('Fleet')).toBeNull()
+
+    await press(views.getByTestId(`view-${DEMO_IDS.needsMeView}`))
+    const card = within(await views.findByTestId('ask-card'))
+    // The agent that has waited longest first.
+    expect(card.getByText('Drop the old sid cookie now, or after v2.3?')).toBeOnTheScreen()
+    expect(views.getByText('1 of 3')).toBeOnTheScreen()
+    await press(card.getByText('After v2.3'))
+    expect(
+      await views.findByText('Answered “After v2.3”. The agent gets it when it checks.')
+    ).toBeOnTheScreen()
+    expect(
+      within(views.getByTestId('ask-card')).getByText('Keep trigram ranking, or switch to BM25?')
+    ).toBeOnTheScreen()
+
+    await press(views.getByTestId('view-answered'))
+    expect(await views.findByText('Drop the old sid cookie now, or after v2.3?')).toBeOnTheScreen()
+    expect(views.getByText('Follow the system setting by default?')).toBeOnTheScreen()
+    expect(views.getByText('You: After v2.3')).toBeOnTheScreen()
+    expect(views.getByText('You: Follow the system')).toBeOnTheScreen()
   })
 
   it('Settings: the demo hub, signed in as the demo account, with its computer', async () => {

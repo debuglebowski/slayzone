@@ -53,6 +53,22 @@ describe('kind settings', () => {
     expect(parseInstanceSettings('artifact', { artifactId: 'a1' })).toEqual({ artifactId: 'a1' })
   })
 
+  test('view panels: Activity filters, the Inbox chat, the Orchestrator task', () => {
+    expect(
+      parseInstanceSettings('activity', {
+        filterTypes: ['note', 'note', '', 3, 'ask'],
+        filterProjects: 'p1',
+        filterWho: ['You'],
+        groupBy: 'project'
+      })
+    ).toEqual({ filterTypes: ['note', 'ask'], filterWho: ['You'], groupBy: 'project' })
+    expect(parseInstanceSettings('activity', { groupBy: 'day', keep: 1 })).toEqual({ keep: 1 })
+    expect(parseInstanceSettings('inbox', { showChat: true })).toEqual({ showChat: true })
+    expect(parseInstanceSettings('inbox', { showChat: 'yes' })).toEqual({})
+    expect(parseInstanceSettings('orchestrator', { taskId: 't1' })).toEqual({ taskId: 't1' })
+    expect(parseInstanceSettings('orchestrator', { taskId: 7 })).toEqual({})
+  })
+
   test('non-objects become empty settings', () => {
     for (const kind of PANEL_KINDS)
       for (const raw of [null, undefined, 'x', 3, [1, 2]])

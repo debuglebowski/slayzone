@@ -1,0 +1,345 @@
+import type { Locator, Page } from '@playwright/test'
+import {
+  test,
+  expect,
+  seed,
+  resetApp,
+  TEST_PROJECT_PATH,
+  cliRoot,
+  cliEnv,
+  createIsolatedGitRepo
+} from '../fixtures/electron'
+import { addViewPanel } from '../fixtures/views'
+
+// View settings (docs/plans/spaces-and-views.md, "Views"): Configure view sets a view's
+// name, icon, project, Show, sidebar badge, notifications and phone listing, live. The
+// Show narrows every panel; the badge counts the view's tasks in the sidebar; a new ask
+// notifies through a view that wants it; a project's home button opens its own view.
+
+interface ViewLike {
+  id: string
+  name: string
+  scope: string | null
+  show: string
+  badge: string
+  notify: string
+  phone: boolean
+}
+
+interface Store {
+  __slayzone_tabStore: {
+    getState: () => {
+      activeViewId: string | null
+      views: ViewLike[]
+      openView: (id: string | null) => void
+      createView: (name?: string) => string
+      applySpace: (id: string) => void
+      updateView: (id: string, patch: Partial<ViewLike>) => void
+    }
+    setState: (s: object) => void
+  }
+}
+
+const state = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as unknown as Store).__slayzone_tabStore.getState()
+    return { activeViewId: s.activeViewId, views: s.views }
+  })
+const viewOf = async (page: Page, id: string) =>
+  (await state(page)).views.find((v) => v.id === id) ?? null
+const sidebarRow = (page: Page, id: string) =>
+  page.locator(`[data-testid="sidebar-view-row"][data-view-id="${id}"]`)
+const viewPage = (page: Page, id: string) =>
+  page.locator(`[data-testid="view-page"][data-view-id="${id}"]`)
+const radio = (dialog: Locator, group: string, option: string) =>
+  dialog.getByRole('radiogroup', { name: group }).getByRole('radio', { name: option })
+
+test.describe('View settings', () => {
+  test.describe.configure({ timeout: 90_000 })
+  let hub = ''
+  let alpha = ''
+  let beta = ''
+  let alphaAsks = ''
+  let alphaBug = ''
+  let betaAsks = ''
+
+  test.beforeAll(async ({ electronApp, mainWindow }) => {
+    await resetApp(mainWindow)
+    hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
+    expect(hub).toBeTruthy()
+    const s = seed(mainWindow)
+    alpha = (await s.createProject({ name: 'Alpha', color: '#a855f7', path: TEST_PROJECT_PATH })).id
+    beta = (
+      await s.createProject({
+        name: 'Beta',
+        color: '#14b8a6',
+        path: createIsolatedGitRepo(`view-settings-${Date.now()}`)
+      })
+    ).id
+    alphaAsks = (await s.createTask({ projectId: alpha, title: 'Alpha asks', status: 'todo' })).id
+    alphaBug = (await s.createTask({ projectId: alpha, title: 'Alpha bug', status: 'todo' })).id
+    await s.createTask({ projectId: alpha, title: 'Alpha review', status: 'review' })
+    betaAsks = (await s.createTask({ projectId: beta, title: 'Beta asks', status: 'todo' })).id
+    const bug = await s.createTag({ name: 'bug', projectId: alpha })
+    await s.setTagsForTask(alphaBug, [bug.id])
+    // Starred: Today's project tree shows them without open tabs.
+    await mainWindow.evaluate(
+      async (ids) => {
+        const c = window.getTrpcVanillaClient()
+        for (const id of ids) await c.projects.update.mutate({ id, starred: true })
+      },
+      [alpha, beta]
+    )
+    for (const [taskId, text] of [
+      [alphaAsks, 'Alpha: ship it?'],
+      [betaAsks, 'Beta: which SDK?']
+    ])
+      expect((await ask(taskId, text)).status).toBe(200)
+    await s.refreshData()
+    await mainWindow.evaluate(() => {
+      const store = (window as unknown as Store).__slayzone_tabStore
+      store.setState({ sidebarView: 'tree' })
+      store.getState().applySpace('today')
+    })
+  })
+
+  async function api<T>(method: 'GET' | 'POST', route: string, body?: object) {
+    const res = await fetch(`http://${hub}${route}`, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
+      body: body ? JSON.stringify(body) : undefined
+    })
+    return { status: res.status, body: (await res.json()) as { ok: boolean; data: T } }
+  }
+  const ask = (taskId: string, text: string) =>
+    api('POST', `/api/tasks/${taskId}/reports`, {
+      type: 'ask',
+      text,
+      author: { type: 'agent', id: 'claude-code' }
+    })
+
+  test('configure a view: name, project and Show narrow its panels; the badge counts them', async ({
+    mainWindow: page
+  }) => {
+    // ＋ makes a view and opens its settings, name ready to type.
+    await page.getByTestId('sidebar-new-view').click()
+    const dialog = page.getByTestId('view-config')
+    await expect(dialog).toBeVisible()
+    const id = (await state(page)).activeViewId!
+    expect(id).toBeTruthy()
+    await expect(dialog.getByTestId('view-config-name')).toBeFocused()
+    await dialog.getByTestId('view-config-name').fill('Triage')
+    // Live: the view page and the sidebar follow while typing.
+    await expect(viewPage(page, id).getByTestId('view-title')).toHaveText('Triage')
+    await expect(sidebarRow(page, id)).toContainText('Triage')
+    await radio(dialog, 'Icon', 'bug').click()
+    expect(await viewOf(page, id)).toMatchObject({ name: 'Triage', show: 'all', badge: 'asks' })
+    await dialog.getByTestId('view-config-done').click()
+    await expect(dialog).toHaveCount(0)
+
+    // An Inbox and an Activity: every project's questions.
+    const view = viewPage(page, id)
+    await addViewPanel(page, view, 'inbox')
+    const rows = view.getByTestId('view-inbox-panel').getByTestId('inbox-row')
+    await expect(rows).toHaveCount(2, { timeout: 20_000 })
+    await addViewPanel(page, view, 'activity')
+    const activity = view.getByTestId('view-activity-panel').getByTestId('view-activity-row')
+    await expect(activity.filter({ hasText: 'Beta asks' })).toHaveCount(1, { timeout: 20_000 })
+    // Badge (Questions): both asking tasks.
+    const badge = sidebarRow(page, id).getByTestId('sidebar-view-badge')
+    await expect(badge).toHaveText('2', { timeout: 20_000 })
+
+    // One project: its questions only, in every panel and in the badge.
+    await view.getByTestId('view-configure').click()
+    await expect(dialog).toBeVisible()
+    await dialog.locator(`[data-testid="view-config-scope"][data-scope="${alpha}"]`).click()
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText('Alpha: ship it?')
+    await expect(activity.filter({ hasText: 'Beta asks' })).toHaveCount(0)
+    await expect(activity.filter({ hasText: 'Alpha asks' })).toHaveCount(1)
+    await expect(badge).toHaveText('1')
+
+    // Show › Bugs: no bug asks anything; the header says what the view shows.
+    await radio(dialog, 'Show', 'Bugs').click()
+    await expect(rows).toHaveCount(0)
+    await expect(view.getByTestId('view-show-chip')).toHaveText('Bugs')
+    await expect(badge).toHaveCount(0)
+    // All tasks counts the view's open tasks: the one bug.
+    await radio(dialog, 'Sidebar badge', 'All tasks').click()
+    await expect(badge).toHaveText('1')
+    await radio(dialog, 'Show', 'In review').click()
+    await expect(badge).toHaveText('1')
+    await radio(dialog, 'Show', 'Everything').click()
+    await expect(badge).toHaveText('3')
+    await expect(view.getByTestId('view-show-chip')).toHaveCount(0)
+    // Needs me: the asking task's question again.
+    await radio(dialog, 'Show', 'Needs me').click()
+    await expect(rows).toHaveCount(1)
+    await expect(badge).toHaveText('1')
+    // Every project again.
+    await dialog.locator('[data-testid="view-config-scope"][data-scope="all"]').click()
+    await expect(rows).toHaveCount(2)
+    await expect(badge).toHaveText('2')
+    await radio(dialog, 'Sidebar badge', 'Off').click()
+    await expect(badge).toHaveCount(0)
+
+    // Notifications and the phone are stored for their readers.
+    await radio(dialog, 'Notify me', 'Everything').click()
+    await radio(dialog, 'On the phone', 'Show').click()
+    expect(await viewOf(page, id)).toMatchObject({
+      name: 'Triage',
+      scope: null,
+      show: 'needs',
+      badge: 'off',
+      notify: 'all',
+      phone: true
+    })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  })
+
+  test('duplicate and delete from Configure view; ⋯ in the sidebar opens it', async ({
+    mainWindow: page
+  }) => {
+    // A view of its own (the store's create, as ＋ does), with settings to copy.
+    const id = await page.evaluate(() => {
+      const s = (window as unknown as Store).__slayzone_tabStore.getState()
+      const v = s.createView('Copied')
+      s.updateView(v, { show: 'bugs', badge: 'all', notify: 'all', phone: true })
+      return v
+    })
+    // ⋯ on the row shows the view and opens its settings.
+    await page.evaluate(() =>
+      (window as unknown as Store).__slayzone_tabStore.getState().openView('view-overview')
+    )
+    await sidebarRow(page, id).hover()
+    await sidebarRow(page, id).getByTestId('sidebar-view-configure').click()
+    const dialog = page.getByTestId('view-config')
+    await expect(dialog).toBeVisible()
+    expect((await state(page)).activeViewId).toBe(id)
+    await expect(dialog.getByTestId('view-config-name')).toHaveValue('Copied')
+
+    // Duplicate: the copy, next to it, with the same settings, is shown and configured.
+    const before = (await state(page)).views.length
+    await dialog.getByTestId('view-config-duplicate').click()
+    await expect.poll(async () => (await state(page)).views.length).toBe(before + 1)
+    const after = await state(page)
+    const at = after.views.findIndex((v) => v.id === id)
+    const copy = after.views[at + 1]
+    expect(copy.name).toBe('Copied copy')
+    expect(after.activeViewId).toBe(copy.id)
+    expect(copy).toMatchObject({ show: 'bugs', badge: 'all', notify: 'all', phone: true })
+    await expect(viewPage(page, copy.id)).toBeVisible()
+    // The view it came from is gone from the Home tab: one view page at a time.
+    await expect(page.getByTestId('view-page')).toHaveCount(1)
+    await expect(dialog.getByTestId('view-config-name')).toHaveValue('Copied copy')
+
+    // Delete: gone from the sidebar and the Home tab.
+    await dialog.getByTestId('view-config-delete').click()
+    // It owns artifacts on the hub, so deleting it asks first.
+    await page.getByTestId('view-delete-confirm').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(sidebarRow(page, copy.id)).toHaveCount(0)
+    const end = await state(page)
+    expect(end.views.map((v) => v.id)).not.toContain(copy.id)
+    expect(end.views.map((v) => v.id)).toContain(id)
+    expect(end.activeViewId).toBeNull()
+  })
+
+  test("a project's home button opens its view, made the first time", async ({
+    mainWindow: page
+  }) => {
+    const home = page.getByRole('button', { name: 'Open Beta home' })
+    await expect(home).toBeVisible()
+    await home.click()
+    await expect.poll(async () => (await state(page)).activeViewId).not.toBeNull()
+    const first = await state(page)
+    const made = first.views.filter((v) => v.scope === beta)
+    expect(made).toHaveLength(1)
+    expect(made[0]).toMatchObject({ name: 'Beta', badge: 'asks', notify: 'off', phone: false })
+    expect(first.activeViewId).toBe(made[0].id)
+    const view = viewPage(page, made[0].id)
+    await expect(view).toBeVisible()
+    await expect(home).toHaveAttribute('aria-pressed', 'true')
+    // Its overview: the project's questions only.
+    const rows = view.getByTestId('view-inbox-panel').getByTestId('inbox-row')
+    await expect(rows).toHaveCount(1, { timeout: 20_000 })
+    await expect(rows).toContainText('Beta: which SDK?')
+    // In the sidebar, with its badge.
+    await expect(sidebarRow(page, made[0].id).getByTestId('sidebar-view-badge')).toHaveText('1')
+
+    // Another view: the home button is off. Again: the same view, not a new one.
+    await sidebarRow(page, 'view-needs-me').locator('button').first().click()
+    await expect(home).toHaveAttribute('aria-pressed', 'false')
+    await home.click()
+    await expect.poll(async () => (await state(page)).activeViewId).toBe(made[0].id)
+    expect((await state(page)).views.filter((v) => v.scope === beta)).toHaveLength(1)
+  })
+
+  test('Notify me: a new question notifies once through a view that wants it', async ({
+    mainWindow: page
+  }) => {
+    // Record notifications instead of showing them.
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        __notes: { title: string; body?: string }[]
+        Notification: unknown
+      }
+      w.__notes = []
+      w.Notification = class {
+        onclick: (() => void) | null = null
+        constructor(title: string, opts?: { body?: string }) {
+          w.__notes.push({ title, body: opts?.body })
+        }
+      }
+    })
+    const notes = () =>
+      page.evaluate(
+        () => (window as unknown as { __notes: { title: string; body?: string }[] }).__notes
+      )
+    // Only the default views notify (earlier tests' views go quiet), plus a view of
+    // Alpha's everything (made in the background); the Needs me view shown: not on a task.
+    await page.evaluate(
+      ({ alpha }) => {
+        const s = (window as unknown as Store).__slayzone_tabStore.getState()
+        for (const v of s.views)
+          if (v.id !== 'view-needs-me' && v.id !== 'view-overview')
+            s.updateView(v.id, { notify: 'off' })
+        const feed = s.createView('Alpha feed')
+        s.updateView(feed, { notify: 'all', scope: alpha })
+        s.openView('view-needs-me')
+      },
+      { alpha }
+    )
+
+    // Needs me and Overview notify on new questions (the defaults), the feed on
+    // everything of Alpha's: one notification, through the first of them.
+    expect((await ask(alphaBug, 'Alpha: reproduce on CI?')).status).toBe(200)
+    await expect
+      .poll(notes, { timeout: 40_000 })
+      .toEqual([{ title: 'Alpha bug', body: 'Asks: Alpha: reproduce on CI?' }])
+
+    // A note: only through the feed, so only for an Alpha task.
+    expect(
+      (
+        await api('POST', `/api/tasks/${betaAsks}/reports`, {
+          type: 'note',
+          text: 'Beta: halfway',
+          author: { type: 'agent', id: 'claude-code' }
+        })
+      ).status
+    ).toBe(200)
+    // … and Alpha's does.
+    expect(
+      (
+        await api('POST', `/api/tasks/${alphaAsks}/reports`, {
+          type: 'note',
+          text: 'Alpha: tests pass',
+          author: { type: 'agent', id: 'claude-code' }
+        })
+      ).status
+    ).toBe(200)
+    await expect.poll(notes, { timeout: 40_000 }).toHaveLength(2)
+    expect((await notes())[1]).toEqual({ title: 'Alpha asks', body: 'Alpha: tests pass' })
+  })
+})

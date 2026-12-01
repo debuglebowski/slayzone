@@ -38,8 +38,10 @@ export function createHubCliRelay(deps: {
   const principals = new WeakMap<IncomingMessage, Promise<RestPrincipal | null>>()
   const relay = createHttpTunnelServer((computerId, req, res) => {
     const raw = req.url ?? ''
+    // The task CLI's routes: user content the computer's owner may reach as themselves
+    // (tasks, their artifacts, their views …), never hub administration.
     const allowed =
-      /^\/api\/(?:tasks|projects|tags|templates|automations|artifacts|artifact-folders|pty|tabs|panels|processes|notify|open-task|close-task|open-artifact|browser|chat|agent)(?:[/?]|$)/.test(
+      /^\/api\/(?:tasks|projects|tags|templates|automations|artifacts|artifact-folders|views|pty|tabs|panels|processes|notify|open-task|close-task|open-artifact|browser|chat|agent)(?:[/?]|$)/.test(
         raw
       ) ||
       (req.method === 'GET' && raw.split('?')[0] === '/api/computers')

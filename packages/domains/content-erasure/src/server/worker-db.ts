@@ -130,8 +130,23 @@ function readManifest(db: Database, scope: ErasureScope): ErasureManifest {
       ).map((r) => r.id)
     ])
   }
-  for (const id of [...manifest.taskIds, ...manifest.projectIds]) assertPathSafeId(id, 'erasureId')
+  // The account's views own artifacts too (`view_artifact_owners`): theirs alone, like
+  // their settings, so they go with the account. Their owner ids stand where task ids
+  // stand for a task's artifacts (the `task_id` column, `artifacts/<owner id>/`).
+  if (scope.kind === 'user' && exists(db, 'view_artifact_owners')) {
+    manifest.viewOwnerIds = rows<{ id: string }>(
+      db,
+      'SELECT id FROM view_artifact_owners WHERE user_id=?',
+      scope.userId
+    ).map((r) => r.id)
+  }
+  for (const old of past)
+    manifest.viewOwnerIds = unique([...(manifest.viewOwnerIds ?? []), ...(old.viewOwnerIds ?? [])])
+  if (manifest.viewOwnerIds && manifest.viewOwnerIds.length === 0) delete manifest.viewOwnerIds
+  for (const id of [...manifest.taskIds, ...manifest.projectIds, ...(manifest.viewOwnerIds ?? [])])
+    assertPathSafeId(id, 'erasureId')
   const tasks = JSON.stringify(manifest.taskIds)
+  const owners = JSON.stringify([...manifest.taskIds, ...(manifest.viewOwnerIds ?? [])])
   const artifacts =
     scope.kind === 'artifacts'
       ? rows<{ id: string; task_id: string }>(
@@ -142,7 +157,7 @@ function readManifest(db: Database, scope: ErasureScope): ErasureManifest {
       : rows<{ id: string; task_id: string }>(
           db,
           `SELECT id,task_id FROM task_artifacts WHERE task_id IN ${inJson}`,
-          tasks
+          owners
         )
   manifest.artifactIds = artifacts.map((r) => r.id)
   // IDs identify every current/renamed original without retaining its title.
@@ -151,7 +166,7 @@ function readManifest(db: Database, scope: ErasureScope): ErasureManifest {
     assertPathSafeId(a.task_id, 'taskId')
     manifest.artifactTasks.push({ taskId: a.task_id, artifactId: a.id })
   }
-  const selectedTasks = new Set(manifest.taskIds)
+  const selectedTasks = new Set([...manifest.taskIds, ...(manifest.viewOwnerIds ?? [])])
   for (const old of past) {
     manifest.artifactTasks.push(...old.artifactTasks.filter((a) => selectedTasks.has(a.taskId)))
     manifest.tabTasks.push(...old.tabTasks.filter((t) => selectedTasks.has(t.taskId)))
@@ -261,10 +276,17 @@ function readManifest(db: Database, scope: ErasureScope): ErasureManifest {
       db,
       `SELECT DISTINCT owner_user_id FROM projects WHERE id IN ${inJson}
        OR id IN (SELECT project_id FROM tasks WHERE id IN ${inJson})
-       OR id IN (SELECT t.project_id FROM tasks t JOIN task_artifacts a ON a.task_id=t.id WHERE a.id IN ${inJson})`,
+       OR id IN (SELECT t.project_id FROM tasks t JOIN task_artifacts a ON a.task_id=t.id WHERE a.id IN ${inJson})${
+         exists(db, 'view_artifact_owners')
+           ? `
+       UNION SELECT o.user_id FROM view_artifact_owners o JOIN task_artifacts a ON a.task_id=o.id
+        AND a.owner_kind='view' WHERE a.id IN ${inJson}`
+           : ''
+       }`,
       JSON.stringify(manifest.projectIds),
       tasks,
-      artifactIds
+      artifactIds,
+      ...(exists(db, 'view_artifact_owners') ? [artifactIds] : [])
     )
     if (owners.length === 1) manifest.ownerUserId = owners[0].owner_user_id
   }
@@ -477,6 +499,11 @@ function commit(db: Database, p: { id: string }): ErasureManifest {
     db.prepare(`DELETE FROM task_artifacts WHERE id IN ${inJson}`).run(
       JSON.stringify(m.artifactIds)
     )
+    // The account's views (with their folders: their artifacts went above).
+    if (m.viewOwnerIds?.length)
+      db.prepare(`DELETE FROM view_artifact_owners WHERE id IN ${inJson}`).run(
+        JSON.stringify(m.viewOwnerIds)
+      )
     // Durable consumers (including backups and independently owned copies) own
     // their pins. Deleting a source artifact must never release another consumer.
     if (m.scope.kind === 'user') {

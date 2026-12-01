@@ -1,0 +1,357 @@
+import { useState } from 'react'
+import { MoreHorizontal, Plus } from 'lucide-react'
+import { cn } from '@slayzone/ui'
+import { configureView, VIEW_ICON, VIEW_SHOW_LABEL } from '@slayzone/task/client'
+import type { TerminalState } from '@slayzone/terminal-contracts'
+import { useTerminalStateStore } from '@slayzone/terminal'
+import {
+  useTabStore,
+  viewBadgeCount,
+  viewSummaryCounts,
+  viewTaskFacts,
+  type ViewDef,
+  type ViewsBlock as ViewsBlockDef,
+  type ViewTaskFacts
+} from '@slayzone/tabs-state'
+import type { SidebarViewContext } from '../types'
+import { BlockFrame, type BlockHost } from './BlockFrame'
+import { mainStateOf } from './space-data'
+
+/**
+ * A space's Views block (docs/plans/spaces-and-views.md): the views, in order (all, or
+ * the ones the block picks), as a list, cards with a summary line, or chips — each with
+ * its sidebar badge when the block shows counts (what it counts is the view's own
+ * setting). A click shows one in the Home tab; ＋ adds one and opens its settings; ⋯
+ * (or a double-click to rename in place) configures one.
+ */
+
+const NO_STATES: Record<string, TerminalState> = {}
+const NO_FACTS: ViewTaskFacts[] = []
+
+/** A view's badge: questions in the attention colour, all tasks muted. */
+function Badge({ view, n }: { view: ViewDef; n: number }): React.JSX.Element | null {
+  if (n <= 0) return null
+  return (
+    <span
+      data-testid="sidebar-view-badge"
+      className={cn(
+        'shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold tabular-nums',
+        view.badge === 'asks'
+          ? 'bg-warning/15 text-warning-foreground'
+          : 'bg-muted text-muted-foreground'
+      )}
+    >
+      {n}
+    </span>
+  )
+}
+
+function ConfigureButton({ view }: { view: ViewDef }): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-label={`Configure ${view.name}`}
+      data-testid="sidebar-view-configure"
+      title="Configure view"
+      onClick={(e) => {
+        e.stopPropagation()
+        configureView(view.id)
+      }}
+      className="invisible shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground group-hover:visible"
+    >
+      <MoreHorizontal className="size-3.5" />
+    </button>
+  )
+}
+
+/** The view's name, renamed in place on a double-click. */
+function ViewName({
+  view,
+  preview,
+  className
+}: {
+  view: ViewDef
+  preview: boolean
+  className?: string
+}): React.JSX.Element {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(view.name)
+  const commit = (): void => {
+    useTabStore.getState().renameView(view.id, draft)
+    setEditing(false)
+  }
+  if (editing)
+    return (
+      <input
+        autoFocus
+        aria-label="View name"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'Escape') {
+            setDraft(view.name)
+            setEditing(false)
+          }
+        }}
+        className="min-w-0 flex-1 rounded bg-input px-1 text-sm text-foreground outline-none"
+      />
+    )
+  return (
+    <button
+      type="button"
+      className={cn('min-w-0 flex-1 truncate text-left', className)}
+      onClick={() => !preview && useTabStore.getState().openView(view.id)}
+      onDoubleClick={() => {
+        if (preview) return
+        setDraft(view.name)
+        setEditing(true)
+      }}
+    >
+      {view.name}
+    </button>
+  )
+}
+
+function ViewRow({
+  view,
+  count,
+  active,
+  preview
+}: {
+  view: ViewDef
+  count: number
+  active: boolean
+  preview: boolean
+}): React.JSX.Element {
+  const Icon = VIEW_ICON[view.icon]
+  return (
+    <div
+      data-testid="sidebar-view-row"
+      data-view-id={view.id}
+      data-active={active}
+      className={cn(
+        'group mx-1 flex h-8 items-center gap-2 rounded-md px-2 text-sm transition-colors',
+        active
+          ? 'bg-accent text-foreground'
+          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+      )}
+    >
+      <Icon className="size-3.5 shrink-0" />
+      <ViewName view={view} preview={preview} />
+      <Badge view={view} n={count} />
+      {!preview && <ConfigureButton view={view} />}
+    </div>
+  )
+}
+
+/** What a card's second line says: who needs you, what runs, and where. */
+function summaryOf(
+  view: ViewDef,
+  counts: { asking: number; running: number },
+  projectName: string | undefined
+): string {
+  const parts = [
+    counts.asking > 0 ? `${counts.asking} need you` : '',
+    counts.running > 0 ? `${counts.running} running` : '',
+    projectName ?? '',
+    view.show !== 'all' ? VIEW_SHOW_LABEL[view.show] : ''
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(' · ') : 'Nothing waiting'
+}
+
+function ViewCard({
+  view,
+  count,
+  summary,
+  active,
+  preview
+}: {
+  view: ViewDef
+  count: number
+  summary: string
+  active: boolean
+  preview: boolean
+}): React.JSX.Element {
+  const Icon = VIEW_ICON[view.icon]
+  return (
+    <div
+      data-testid="sidebar-view-row"
+      data-view-id={view.id}
+      data-active={active}
+      data-style="cards"
+      className={cn(
+        'group mx-1 mb-0.5 rounded-lg border px-2.5 py-1.5 text-sm transition-colors',
+        active
+          ? 'border-ring bg-accent text-foreground'
+          : 'border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <Icon className="size-3.5 shrink-0" />
+        <ViewName view={view} preview={preview} className="font-medium text-foreground" />
+        <Badge view={view} n={count} />
+        {!preview && <ConfigureButton view={view} />}
+      </div>
+      <div
+        data-testid="sidebar-view-summary"
+        className="mt-0.5 truncate pl-5.5 text-[11px] text-muted-foreground"
+      >
+        {summary}
+      </div>
+    </div>
+  )
+}
+
+function ViewChip({
+  view,
+  count,
+  active,
+  preview
+}: {
+  view: ViewDef
+  count: number
+  active: boolean
+  preview: boolean
+}): React.JSX.Element {
+  const Icon = VIEW_ICON[view.icon]
+  return (
+    <button
+      type="button"
+      data-testid="sidebar-view-row"
+      data-view-id={view.id}
+      data-active={active}
+      data-style="chips"
+      title={`${view.name} · right-click to configure`}
+      onClick={() => !preview && useTabStore.getState().openView(view.id)}
+      onContextMenu={(e) => {
+        if (preview) return
+        e.preventDefault()
+        configureView(view.id)
+      }}
+      className={cn(
+        'inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border px-2 text-[11px] transition-colors',
+        active
+          ? 'border-ring bg-accent text-foreground'
+          : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+      )}
+    >
+      <Icon className="size-3 shrink-0" />
+      <span className="truncate">{view.name}</span>
+      <Badge view={view} n={count} />
+    </button>
+  )
+}
+
+export function ViewsBlock({
+  block,
+  host,
+  ctx,
+  agentStates
+}: {
+  block: ViewsBlockDef
+  host: BlockHost
+  /** The sidebar's data: what the badges and card summaries count. */
+  ctx: SidebarViewContext
+  /** Preview only: agent states (`taskId:taskId` → state) instead of the live ones. */
+  agentStates?: Record<string, TerminalState>
+}): React.JSX.Element | null {
+  const allViews = useTabStore((s) => s.views)
+  const activeViewId = useTabStore((s) => s.activeViewId)
+  const homeShown = useTabStore(
+    (s) => s.activeView === 'tabs' && s.tabs[s.activeTabIndex]?.type === 'home'
+  )
+  const { style, counts } = block.config
+  const picked = block.config.viewIds ? new Set(block.config.viewIds) : null
+  const views = picked ? allViews.filter((v) => picked.has(v.id)) : allViews
+  const cards = style === 'cards'
+  // Agent states matter to a running count (a badge of a Running view, a card's
+  // summary); otherwise a stable empty map, so agent changes don't re-render the block.
+  const needsStates =
+    cards || (counts && views.some((v) => v.show === 'running' && v.badge !== 'off'))
+  const liveStates = useTerminalStateStore((s) =>
+    needsStates && !agentStates ? s.byId : NO_STATES
+  )
+  const facts =
+    counts || cards
+      ? [
+          ...viewTaskFacts(
+            {
+              tasks: ctx.tasks,
+              columnsByProjectId: ctx.columnsByProjectId,
+              tags: ctx.tags,
+              taskTags: ctx.taskTags,
+              openAskTaskIds: ctx.taskOpenAsks
+            },
+            mainStateOf(agentStates ?? liveStates)
+          ).values()
+        ]
+      : NO_FACTS
+  const countOf = (v: ViewDef): number => (counts ? viewBadgeCount(v, facts) : 0)
+  const projectName = (v: ViewDef): string | undefined =>
+    v.scope ? ctx.projects.find((p) => p.id === v.scope)?.name : undefined
+  const isActive = (v: ViewDef): boolean => homeShown && activeViewId === v.id
+
+  const add = (): void => {
+    if (host.preview) return
+    configureView(useTabStore.getState().createView())
+  }
+
+  return (
+    <BlockFrame
+      block={block}
+      host={host}
+      count={views.length}
+      empty={views.length === 0}
+      emptyText="No views yet"
+      className="mb-3"
+      actions={
+        <button
+          type="button"
+          aria-label="New view"
+          data-testid="sidebar-new-view"
+          onClick={add}
+          className="rounded p-0.5 text-muted-foreground/60 hover:text-foreground"
+        >
+          <Plus className="size-3.5" />
+        </button>
+      }
+    >
+      <div
+        data-testid="sidebar-views"
+        data-style={style}
+        className={cn(style === 'chips' && 'flex flex-wrap gap-1 px-2 pt-0.5 pb-1')}
+      >
+        {views.map((v) =>
+          style === 'chips' ? (
+            <ViewChip
+              key={v.id}
+              view={v}
+              count={countOf(v)}
+              active={isActive(v)}
+              preview={host.preview}
+            />
+          ) : cards ? (
+            <ViewCard
+              key={v.id}
+              view={v}
+              count={countOf(v)}
+              summary={summaryOf(v, viewSummaryCounts(v, facts), projectName(v))}
+              active={isActive(v)}
+              preview={host.preview}
+            />
+          ) : (
+            <ViewRow
+              key={v.id}
+              view={v}
+              count={countOf(v)}
+              active={isActive(v)}
+              preview={host.preview}
+            />
+          )
+        )}
+      </div>
+    </BlockFrame>
+  )
+}

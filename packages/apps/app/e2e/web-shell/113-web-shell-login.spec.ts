@@ -306,8 +306,8 @@ test.describe('web shell — real login-required hub, real browser', () => {
     type TabStore = {
       getState: () => {
         isLoaded: boolean
-        treeGroupBy: string
-        setTreeGroupBy: (g: string) => void
+        spaceSwitcher: string
+        setSpaceSwitcher: (s: string) => void
       }
     }
     const tabStoreLoaded = () =>
@@ -323,19 +323,19 @@ test.describe('web shell — real login-required hub, real browser', () => {
     await page.evaluate(() =>
       (window as unknown as { __slayzone_tabStore: TabStore }).__slayzone_tabStore
         .getState()
-        .setTreeGroupBy('priority')
+        .setSpaceSwitcher('bottom')
     )
     // Past the store's 500 ms save debounce.
     await page.waitForTimeout(1_500)
 
     await page.reload()
     await tabStoreLoaded()
-    const groupBy = await page.evaluate(
+    const switcher = await page.evaluate(
       () =>
         (window as unknown as { __slayzone_tabStore: TabStore }).__slayzone_tabStore.getState()
-          .treeGroupBy
+          .spaceSwitcher
     )
-    expect(groupBy).toBe('priority')
+    expect(switcher).toBe('bottom')
 
     // Past the warm-pool push debounce (150 ms) and its `hub.describe` round trip.
     await page.waitForTimeout(1_500)

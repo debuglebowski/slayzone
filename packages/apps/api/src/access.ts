@@ -63,7 +63,14 @@ import { tabsEvents } from '@slayzone/task-terminals/server'
  *   project · task · tab (terminal/chat tab) · session (pty or agent runtime key)
  *   artifact · artifactFolder · process · tag · template
  *   testCategory · testLabel · automationRun · automation — each
- *   resolves to exactly one project through its row.
+ *   resolves to exactly one project through its row. (An artifact or folder a VIEW
+ *   owns resolves to that view's one user instead, see `artifactOwner`.)
+ *
+ *   artifactOwner  what an artifact operation names as its `taskId`: a task (as
+ *                  `task`), or the owner id of a view's artifacts
+ *                  (`view_artifact_owners`, docs/plans/spaces-and-views.md) — a view
+ *                  is one user's, so its artifacts are that user's alone, never
+ *                  shared, like a tab.
  *
  *   aiConfigItem   a project-scoped item → its project; a global library item is
  *                  hub-wide.
@@ -114,6 +121,7 @@ export type ResourceKind =
   | 'session'
   | 'artifact'
   | 'artifactFolder'
+  | 'artifactOwner'
   | 'process'
   | 'tag'
   | 'template'
@@ -140,6 +148,7 @@ export const RESOURCE_KINDS: readonly ResourceKind[] = [
   'session',
   'artifact',
   'artifactFolder',
+  'artifactOwner',
   'process',
   'tag',
   'template',
@@ -451,23 +460,36 @@ const viaProjectColumnShared =
     )
     return row ? sharedOf(await projectFacts(db, row.project_id)) : NONE
   }
-/** By the task_id column of `table`: its task's sharing. */
-const viaTaskColumn =
-  (table: string) =>
-  async (db: SlayzoneDb, id: string): Promise<Ownership> => {
-    const row = await db.get<{ task_id: string }>(`SELECT task_id FROM ${table} WHERE id = ?`, [id])
-    return row ? viaTask(db, row.task_id) : NONE
-  }
+/**
+ * A view's artifact owner (`view_artifact_owners`): the view's one user, never shared.
+ * NONE once its view is being deleted (`erasing`), or for an id that is no such owner.
+ */
+async function viewOwnerOnly(db: SlayzoneDb, ownerId: string): Promise<Ownership> {
+  const row = await db.get<{ user_id: string | null }>(
+    'SELECT user_id FROM view_artifact_owners WHERE id = ? AND erasing = 0',
+    [ownerId]
+  )
+  return row ? ownerOnly(row.user_id) : NONE
+}
+
+/** What an artifact operation names as its owner: a task, else a view's owner id. */
+async function resolveArtifactOwner(db: SlayzoneDb, id: string): Promise<Ownership> {
+  const task = await viaTask(db, id)
+  return task.status === 'none' ? viewOwnerOnly(db, id) : task
+}
 
 /**
  * An artifact: its task's sharing, plus the project's people invited to this one
- * artifact — who may open it even without its (private) task.
+ * artifact — who may open it even without its (private) task. A view's artifact is
+ * its view's user's alone (grants never apply: a view is in no project).
  */
 async function resolveArtifact(db: SlayzoneDb, id: string): Promise<Ownership> {
-  const row = await db.get<{ task_id: string }>('SELECT task_id FROM task_artifacts WHERE id = ?', [
-    id
-  ])
+  const row = await db.get<{ task_id: string; owner_kind: string }>(
+    'SELECT task_id, owner_kind FROM task_artifacts WHERE id = ?',
+    [id]
+  )
   if (!row) return NONE
+  if (row.owner_kind === 'view') return viewOwnerOnly(db, row.task_id)
   const facts = await taskFacts(db, row.task_id)
   if (!facts) return NONE
   const own = await db.all<AccessGrant>(
@@ -478,6 +500,16 @@ async function resolveArtifact(db: SlayzoneDb, id: string): Promise<Ownership> {
     ...facts.shared,
     grants: [...(facts.shared.grants ?? []), ...projectPeopleOnly(facts.project, own)]
   })
+}
+
+/** An artifact folder: its task's sharing, or its view's one user. */
+async function resolveArtifactFolder(db: SlayzoneDb, id: string): Promise<Ownership> {
+  const row = await db.get<{ task_id: string; owner_kind: string }>(
+    'SELECT task_id, owner_kind FROM artifact_folders WHERE id = ?',
+    [id]
+  )
+  if (!row) return NONE
+  return row.owner_kind === 'view' ? viewOwnerOnly(db, row.task_id) : viaTask(db, row.task_id)
 }
 
 /**
@@ -898,9 +930,10 @@ async function resolvePathResource(
     const root = hubRootForm(raw)
     const end = rootEnd(target, ancestry, root, withinHubRoot)
     if (end < 0) continue
-    // `<data root>/artifacts/<taskId>/…` is a task's artifact file (artifact-store).
+    // `<data root>/artifacts/<owner id>/…` is a task's artifact file (artifact-store),
+    // or a view's.
     const rest = target.slice(end + 1).split(/[\\/]/)
-    if (rest[0] === 'artifacts' && rest[1]) return viaTask(db, rest[1])
+    if (rest[0] === 'artifacts' && rest[1]) return resolveArtifactOwner(db, rest[1])
     // How deep in `target` the root reaches — not how it is spelled: a firmlink
     // (`/System/Volumes/Data/…`) is a longer spelling of the same folder (M8).
     hubDepth = Math.max(hubDepth, end)
@@ -1039,7 +1072,9 @@ const RESOLVERS: Record<ResourceKind, Resolver> = {
   project: async (db, id) => sharedOf(await projectFacts(db, id)),
   task: viaTask,
   artifact: resolveArtifact,
-  artifactFolder: viaTaskColumn('artifact_folders'),
+  artifactFolder: resolveArtifactFolder,
+  // A task's sharing, or a view's one user (owner-only).
+  artifactOwner: resolveArtifactOwner,
   tag: viaProjectColumnShared('tags'),
   template: viaProjectColumnShared('task_templates'),
   testCategory: viaProjectColumnShared('test_categories'),

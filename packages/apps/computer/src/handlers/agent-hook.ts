@@ -7,10 +7,12 @@ import {
 } from '@slayzone/terminal-contracts'
 import {
   AGENT_HOOK_EVENT_NAME,
+  AGENT_REPORTS_EVENT_NAME,
   ComputerNotificationMethods,
   type AgentHookFromWarm
 } from '@slayzone/computer-transport/shared'
 import type { HandlerContext } from './types'
+import { createHookReportsMemory, reportsFromHook } from './agent-reports'
 
 /** Loopback path the overlaid SLAYZONE_AGENT_HOOK_URL points at. */
 const AGENT_HOOK_PATH = '/api/agent-hook'
@@ -42,6 +44,9 @@ export function createAgentHookServer(
    */
   warmOriginOf?: (hook: ResolvedAgentHook) => string | null
 ): Promise<AgentHookServer> {
+  // Each task's last todo list (a TodoWrite reports only what changed), and the
+  // native prompts each agent still shows (closed when it moves on).
+  const reportsMemory = createHookReportsMemory()
   const server = http.createServer((req, res) => {
     // Only the hook path + POST are meaningful; everything else is a fast 404.
     if (req.method !== 'POST' || (req.url ?? '').split('?')[0] !== AGENT_HOOK_PATH) {
@@ -100,6 +105,17 @@ export function createAgentHookServer(
         })
       } catch {
         ctx.log('agent-hook relay failed')
+      }
+      // The agent's own questions, prompts and todo tools, as reports (./agent-reports).
+      try {
+        const reports = reportsFromHook(hook, reportsMemory)
+        if (reports.length > 0 && hook.taskId)
+          ctx.dialer.notify(ComputerNotificationMethods.event, {
+            name: AGENT_REPORTS_EVENT_NAME,
+            payload: { taskId: hook.taskId, agentId: hook.agentId, reports }
+          })
+      } catch {
+        ctx.log('agent-reports relay failed')
       }
     })
     req.on('error', () => {

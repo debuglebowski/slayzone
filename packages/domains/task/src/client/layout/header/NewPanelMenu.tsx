@@ -49,7 +49,8 @@ const SECTIONS: readonly { label: string; kinds: readonly PanelKind[] }[] = [
   { label: 'Run', kinds: ['agent', 'terminal', 'processes'] },
   { label: 'Code', kinds: ['editor', 'git'] },
   { label: 'Content', kinds: ['browser', 'web', 'artifacts'] },
-  { label: 'Task', kinds: ['settings'] }
+  // Settings last: its submenu opens without the pointer crossing another item.
+  { label: 'Task', kinds: ['activity', 'settings'] }
 ]
 
 /** Kinds the menu offers (besides web panels), in order. */
@@ -60,7 +61,8 @@ const KINDS: readonly PanelKind[] = [
   'editor',
   'git',
   'artifacts',
-  'processes'
+  'processes',
+  'activity'
 ]
 
 /** A new Web page (asks for its URL when it first shows). */
@@ -218,8 +220,9 @@ export function newPanelChoiceLike(
   webPanels: readonly { id: string; name: string }[]
 ): NewPanelChoice | null {
   if (!isRenderableKind(instance.kind) || !PANEL_KINDS[instance.kind].multiInstance) return null
-  // A Settings panel is one per pick: "another like it" would only show it again.
-  if (instance.kind === 'settings') return null
+  // A Settings panel is one per pick, Activity one per task: "another like it" would
+  // only show it again.
+  if (instance.kind === 'settings' || instance.kind === 'activity') return null
   const def = PANEL_KINDS[instance.kind]
   // An Artifact panel is about one file: another needs a file (⋮ → Add panel → Artifact).
   if (instance.kind === 'artifact') return null

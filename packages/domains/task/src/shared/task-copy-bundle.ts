@@ -15,6 +15,12 @@ export function remapCopyFilePath(file: string, ids: Record<string, string>): st
     .join('/')
 }
 
+/**
+ * What a copy leaves behind of what a move carries: the agents' state history. The
+ * copy's agent never ran (its sessions do not fork either).
+ */
+const NOT_COPIED: ReadonlySet<string> = new Set(['task_agent_states'])
+
 /** Remap only identities and structured references; preserve arbitrary prose. */
 export function copiedTaskBundle(source: TaskMoveBundle): TaskMoveBundle {
   if (!source.copy) return source
@@ -81,7 +87,10 @@ export function copiedTaskBundle(source: TaskMoveBundle): TaskMoveBundle {
     moveId: copyImportId(source.moveId),
     rootTaskIds: source.rootTaskIds.map((id) => ids[id]),
     rows: Object.fromEntries(
-      Object.entries(source.rows).map(([table, entries]) => [table, rows(table, entries)])
+      Object.entries(source.rows).map(([table, entries]) => [
+        table,
+        NOT_COPIED.has(table) ? [] : rows(table, entries)
+      ])
     ) as TaskMoveBundle['rows'],
     tags: source.tags.map((tag) => ({ ...tag, id: ids[tag.id] ?? tag.id })),
     externalDependencies: [],
