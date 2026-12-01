@@ -224,9 +224,10 @@ export interface SettingsPanelContext {
   // Description
   setDescriptionFullscreen: SetState<boolean>
   descriptionValue: string
-  setDescriptionValue: SetState<string>
-  descriptionDirty: RefObject<boolean>
-  handleDescriptionSave: (markdown?: string) => Promise<void>
+  /** The user edited the description (both editors). */
+  changeDescription: (markdown: string) => void
+  /** Save an unsaved description edit; `markdown` is what the editor held. */
+  saveDescription: (markdown?: string) => Promise<void>
   handleUploadImages: (files: File[]) => Promise<{ id: string; title: string }[]>
   handleDescriptionOpenLink: (href: string, target: LinkOpenTarget) => void
   notes: {

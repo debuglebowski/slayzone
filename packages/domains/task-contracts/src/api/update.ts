@@ -15,7 +15,7 @@ export const updateTaskInputSchema = z
   .object({
     id: z.string().uuid(),
     title: z.string().min(1).max(200).optional(),
-    description: z.string().max(10000).nullable().optional(),
+    description: z.string().nullable().optional(),
     assignee: z.string().nullable().optional(),
     // A hub user (T-100); `assignee` stays the external system's name.
     assigneeUserId: z.string().min(1).max(200).nullable().optional(),

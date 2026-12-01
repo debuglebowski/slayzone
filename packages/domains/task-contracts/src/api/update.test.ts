@@ -21,3 +21,10 @@ test("paths parse as given ('' included); absent stays absent", () => {
     baseDir: null
   })
 })
+
+// A long description saves like a short one: task.create takes any length, so an
+// update that refused one past a cap silently dropped the edit (the editor saves on blur).
+test('a description of any length parses', () => {
+  const long = 'x'.repeat(50_000)
+  expect(updateTaskInputSchema.parse({ id, description: long }).description).toBe(long)
+})

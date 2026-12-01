@@ -109,12 +109,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { safeRandomUUID, safeClipboardWriteText } from '@slayzone/ui'
 import { TaskComputerChip } from './TaskComputerChip'
 import { TaskStatusMenu } from './TaskStatusMenu'
-import {
-  normalizeDescription,
-  stripMarkdown,
-  getEffectiveRenderMode,
-  RENDER_MODE_INFO
-} from '@slayzone/task-contracts'
+import { stripMarkdown, getEffectiveRenderMode, RENDER_MODE_INFO } from '@slayzone/task-contracts'
 import { useTheme } from '@slayzone/ui'
 import { useTabStore } from '@slayzone/tabs-state'
 import { useDialogStore, type SearchFileContext } from '@slayzone/dialogs'
@@ -202,6 +197,7 @@ import {
   useTaskTemplates,
   useTaskDoctor,
   useTaskTitleEditing,
+  useDescriptionDraft,
   usePersistenceSaves,
   useDevServerDetection,
   useTaskTerminalSession,
@@ -588,10 +584,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // In-progress prompt state
 
   // Description editing state
-  const [descriptionValue, setDescriptionValue] = useState(() =>
-    normalizeDescription(task?.description ?? null, task?.description_format ?? 'html')
-  )
-  const descriptionDirty = useRef(false)
+  const description = useDescriptionDraft({ task, updateTask: updateTaskAsync, onTaskUpdated })
+  const descriptionValue = description.value
 
   // Terminal restart key (changing this forces remount)
   const [terminalKey, setTerminalKey] = useState(0)
@@ -632,16 +626,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     })
   )
   const hasOpenSecondary = !!task && openTaskWindowIds.includes(task.id)
-
-  // Sync description from global state when changed externally. `undefined`
-  // only when there is no task (a loaded task has string | null).
-  const taskDescription = task?.description
-  const taskDescriptionFormat = task?.description_format
-  useEffect(() => {
-    if (taskDescription === undefined || taskDescriptionFormat === undefined) return
-    setDescriptionValue(normalizeDescription(taskDescription, taskDescriptionFormat))
-    descriptionDirty.current = false
-  }, [taskDescription, taskDescriptionFormat])
 
   // Browser tabs state
   const defaultBrowserTabs: BrowserTabsState = {
@@ -1874,18 +1858,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     browserHandles
   ])
 
-  /** Save an edited description; `markdown` is what the editor held as it blurred. */
-  const handleDescriptionSave = async (markdown?: string): Promise<void> => {
-    if (!task || !descriptionDirty.current) return
-    descriptionDirty.current = false
-
-    const updated = await updateTaskAsync({
-      id: task.id,
-      description: (markdown ?? descriptionValue) || undefined
-    })
-    onTaskUpdated(updated)
-  }
-
   const handleCreateSubTask = async (title: string): Promise<void> => {
     if (!task || !title.trim()) return
     await createSubTask({
@@ -1908,7 +1880,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // Stable: `applyTemplate` and the git panel's `onTaskUpdated` hold it.
   const handleTaskUpdate = useStableCallback((updated: Task): void => {
     setTitleValue(updated.title)
-    setDescriptionValue(updated.description ?? '')
+    description.adopt(updated)
     onTaskUpdated(updated)
   })
 
@@ -2654,9 +2626,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       setDetailsOpen,
       setDescriptionFullscreen,
       descriptionValue,
-      setDescriptionValue,
-      descriptionDirty,
-      handleDescriptionSave,
+      changeDescription: description.change,
+      saveDescription: description.save,
       handleUploadImages,
       handleDescriptionOpenLink,
       notes: {
@@ -3224,8 +3195,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           open={descriptionFullscreen}
           onOpenChange={setDescriptionFullscreen}
           value={descriptionValue}
-          onChange={setDescriptionValue}
-          onSave={handleDescriptionSave}
+          onChange={description.change}
+          onSave={description.save}
           readOnly={!canEdit}
           fontFamily={notesFontFamily}
           readability={notesReadability}

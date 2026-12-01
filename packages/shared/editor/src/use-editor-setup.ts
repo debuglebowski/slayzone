@@ -359,6 +359,13 @@ export function useEditorSetup({
       scroller.removeEventListener('scroll', onScroll)
       const current = editorInstanceRef.current
       if (current) {
+        // Report an edit the listener has not yet (it debounces): an editor torn
+        // down right after typing (tab closed or hidden) must not drop it.
+        const markdown = current.ctx.get(serializerCtx)(current.ctx.get(editorViewCtx).state.doc)
+        if (!suppressOnChange.current && markdown !== contentRef.current) {
+          contentRef.current = markdown
+          onChangeRef.current(markdown)
+        }
         const { anchor, head } = current.ctx.get(editorViewCtx).state.selection
         savedRef.current = { markdown: contentRef.current, anchor, head }
       }

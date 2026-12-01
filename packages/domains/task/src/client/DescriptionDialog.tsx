@@ -81,7 +81,13 @@ export function DescriptionDialog({
     <Dialog
       open={open}
       onOpenChange={(o) => {
-        if (!o) onSave()
+        if (!o) {
+          // Blur first: the editor then reports an edit its listener has not yet
+          // (it debounces), so the save sees what was typed just before closing.
+          const dom = editorRef.current?.ctx.get(editorViewCtx).dom
+          if (dom && dom.contains(document.activeElement)) dom.blur()
+          onSave()
+        }
         onOpenChange(o)
       }}
     >

@@ -30,3 +30,23 @@ describe('RichTextEditor blur', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('RichTextEditor teardown', () => {
+  it('reports an edit the listener had not yet reported when it unmounts', async () => {
+    const editorRef: { current: Editor | null } = { current: null }
+    const onChange = vi.fn()
+    const { unmount } = render(
+      <RichTextEditor value="" onChange={onChange} editorRef={editorRef} />
+    )
+    await waitFor(() => expect(editorRef.current).not.toBeNull())
+    const view = editorRef.current!.ctx.get(editorViewCtx)
+
+    act(() => {
+      view.dispatch(view.state.tr.insertText('Typed then closed', 1))
+    })
+    unmount()
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange.mock.calls[0][0].trim()).toBe('Typed then closed')
+  })
+})

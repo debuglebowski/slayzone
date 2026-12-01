@@ -1,4 +1,4 @@
-import { Suspense, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Archive, FileCode, GitBranch, Info, Paperclip, Plus, Trash2, X } from 'lucide-react'
 import { DndContext, PointerSensor, useSensors, useSensor, closestCenter } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -32,24 +32,28 @@ export function DescriptionEditor({
   const { canEdit, settings } = useTaskPageContext()
   const {
     descriptionValue,
-    setDescriptionValue,
-    descriptionDirty: descriptionDirtyRef,
-    handleDescriptionSave,
+    changeDescription,
+    saveDescription,
     handleUploadImages,
     handleDescriptionOpenLink,
     notes,
     artifacts,
     selectArtifactInPanel
   } = settings
+  // Hidden (a tab or panel hidden tears the editor down) or closed without a blur:
+  // save the edit. Deferred so the editor's own teardown has reported it first.
+  useEffect(
+    () => () => {
+      queueMicrotask(() => void saveDescription())
+    },
+    [saveDescription]
+  )
   return (
     <Suspense fallback={<div className="h-20" />}>
       <RichTextEditor
         value={descriptionValue}
-        onChange={(md) => {
-          descriptionDirtyRef.current = true
-          setDescriptionValue(md)
-        }}
-        onBlur={handleDescriptionSave}
+        onChange={changeDescription}
+        onBlur={saveDescription}
         placeholder={canEdit ? 'Add description...' : ''}
         readOnly={!canEdit}
         testId={testId}
