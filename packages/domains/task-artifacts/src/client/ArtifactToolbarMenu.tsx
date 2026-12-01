@@ -12,7 +12,11 @@ import {
 } from '@slayzone/ui'
 import type { RenderMode } from '@slayzone/task-contracts'
 import { useArtifactToolbarPins, type ArtifactToolbarActionId } from './artifact-toolbar-pins'
-import { ArtifactToolbarActionButton, ArtifactToolbarSubmenu } from './ArtifactToolbarSubmenu'
+import {
+  ArtifactToolbarActionButton,
+  ArtifactToolbarSubmenu,
+  MENU_ITEM_FOCUS
+} from './ArtifactToolbarSubmenu'
 
 export interface ArtifactToolbarAction {
   id: ArtifactToolbarActionId
@@ -98,7 +102,7 @@ export function ArtifactToolbarMenu({
           aria-label="Artifact actions"
           align="end"
           collisionPadding={8}
-          className="flex max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[var(--radix-popover-content-available-width)] flex-col overflow-hidden p-1"
+          className="flex max-h-[var(--radix-popover-content-available-height)] w-60 max-w-[var(--radix-popover-content-available-width)] flex-col overflow-hidden p-1"
         >
           <div className="min-h-0 overflow-y-auto">
             {actions.map((action) => {
@@ -112,7 +116,11 @@ export function ArtifactToolbarMenu({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className={cn('size-7', isPinned ? 'text-primary' : 'text-muted-foreground')}
+                      className={cn(
+                        'size-9',
+                        MENU_ITEM_FOCUS,
+                        isPinned ? 'text-primary' : 'text-muted-foreground'
+                      )}
                       aria-label={pinLabel}
                       aria-pressed={isPinned}
                       onClick={() => {
@@ -122,7 +130,7 @@ export function ArtifactToolbarMenu({
                       }}
                     >
                       <Pin
-                        className={cn('size-3.5', isPinned && 'fill-current')}
+                        className={cn('size-4', isPinned && 'fill-current')}
                         aria-hidden="true"
                       />
                     </Button>
@@ -165,34 +173,13 @@ export function ArtifactToolbarMenu({
               )
             })}
           </div>
-          <div
-            className={cn(
-              'mt-1 flex shrink-0 flex-wrap items-center gap-x-2 border-t border-border px-1 pt-1',
-              hasOverride ? 'justify-between' : 'justify-center'
-            )}
-          >
-            {hasOverride && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-muted-foreground"
-                title="Reset pins to default"
-                onClick={() => {
-                  defaultButton.current?.focus()
-                  reset()
-                  setSavedAt(null)
-                }}
-              >
-                Reset
-              </Button>
-            )}
+          <div className="mt-1 flex shrink-0 flex-col items-center border-t border-border px-1 pt-1">
             <Button
               ref={defaultButton}
               type="button"
               variant="ghost"
               size="sm"
-              className="grid h-7 min-w-0 place-items-center px-2 text-xs"
+              className={cn('grid h-8 min-w-0 max-w-full place-items-center px-2 text-xs', MENU_ITEM_FOCUS)}
               aria-label={saved ? `Saved as default for ${format}` : undefined}
               onClick={() => {
                 saveDefault()
@@ -211,6 +198,22 @@ export function ArtifactToolbarMenu({
                 </span>
               )}
             </Button>
+            {hasOverride && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={cn('h-8 px-2 text-xs text-muted-foreground', MENU_ITEM_FOCUS)}
+                title="Reset pins to default"
+                onClick={() => {
+                  defaultButton.current?.focus()
+                  reset()
+                  setSavedAt(null)
+                }}
+              >
+                Reset
+              </Button>
+            )}
           </div>
         </PopoverContent>
       </Popover>

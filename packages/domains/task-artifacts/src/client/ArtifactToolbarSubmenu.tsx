@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Check, ChevronRight, type LucideIcon } from 'lucide-react'
 import { Button, Popover, PopoverAnchor, PopoverContent, cn } from '@slayzone/ui'
+/** Menu rows mark keyboard focus with the hover fill, not the button focus ring. */
+export const MENU_ITEM_FOCUS =
+  'focus-visible:ring-0 focus-visible:border-transparent focus-visible:bg-accent focus-visible:text-accent-foreground'
+
 interface ActionLabel {
   label: string
   icon: LucideIcon
@@ -17,14 +21,18 @@ export function ArtifactToolbarActionButton({
       type="button"
       variant="ghost"
       size="sm"
-      className={cn('h-8 min-w-0 flex-1 justify-start px-2 text-xs', className)}
+      className={cn(
+        'h-9 min-w-0 flex-1 justify-start gap-2 px-2 text-sm',
+        MENU_ITEM_FOCUS,
+        className
+      )}
       {...props}
     >
-      <Icon className="size-3.5 text-muted-foreground" />
+      <Icon className="size-4 text-muted-foreground" />
       {label}
-      {opensOptions && <ChevronRight className="ml-auto size-3 text-muted-foreground" />}
+      {opensOptions && <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />}
       {props['aria-pressed'] === true && (
-        <Check aria-hidden="true" className="ml-auto size-3.5 text-primary" />
+        <Check aria-hidden="true" className="ml-auto size-4 text-primary" />
       )}
     </Button>
   )
