@@ -7,6 +7,7 @@ export { TerminalSplitGroup } from './TerminalSplitGroup'
 export { markForceStart, requestAgentStart } from './TerminalStarter'
 export { chatsLoadingCount, subscribeChatsLoading } from './chat/chat-loading'
 export { resolveIdRef } from './chat/chat-link'
+export { ChatTaskMoveContext, type ChatTaskMove } from './chat/task-move-context'
 export { useTaskTerminals } from './useTaskTerminals'
 export {
   useTerminalGroupMode,

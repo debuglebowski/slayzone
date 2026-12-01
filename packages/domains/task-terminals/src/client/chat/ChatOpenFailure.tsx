@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRightLeft, CircleAlert, LoaderCircle, RotateCw } from 'lucide-react'
+import { CircleAlert, LoaderCircle, RotateCw } from 'lucide-react'
 import { chatAvailabilityMessage, type ChatAvailability } from '@slayzone/terminal-contracts'
 import { Button, cn } from '@slayzone/ui'
 
@@ -13,16 +13,14 @@ import { Button, cn } from '@slayzone/ui'
  * `hub`: the hub socket is down (sleep/wake, a hub freeze) and the chat reopens by
  * itself once it is back; `reopen`: that reopen (or a Retry) is running.
  *
- * `moving`: not a failure either — the task is on its way to another hub or computer
- * and its hub refuses the open until the move ends. The chat asks again and reopens
- * by itself (`useChatSession`), so this stays up through those checks.
+ * A task on its way to another hub or computer is not a failure either: the panel
+ * shows `ChatMovingNotice` instead of this.
  */
 export function ChatOpenFailure({
   status,
   error,
   placement,
   reconnecting,
-  moving,
   onRetry
 }: {
   status: ChatAvailability | null
@@ -30,7 +28,6 @@ export function ChatOpenFailure({
   /** `center`: no history on screen. `bottom`: history stays readable above. */
   placement: 'center' | 'bottom'
   reconnecting?: 'hub' | 'reopen' | null
-  moving?: 'hub' | 'computer' | null
   onRetry: () => void | Promise<void>
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -55,26 +52,6 @@ export function ChatOpenFailure({
       {error}
     </p>
   )
-  if (moving && reconnecting !== 'hub') {
-    return (
-      <div
-        role="status"
-        data-testid="chat-open-moving"
-        data-placement={placement}
-        className={className}
-      >
-        <ArrowRightLeft aria-hidden className="size-5 text-muted-foreground" />
-        <p className="text-sm font-medium text-foreground">
-          {moving === 'hub' ? 'Moving to another hub…' : 'Moving to another computer…'}
-        </p>
-        <p className="max-w-sm text-xs text-muted-foreground">
-          This chat opens again by itself when the move finishes.
-        </p>
-        {detailsToggle}
-        {details}
-      </div>
-    )
-  }
   if (reconnecting) {
     return (
       <div

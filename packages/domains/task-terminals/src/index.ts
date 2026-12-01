@@ -13,6 +13,7 @@ export {
   resolveIdRef,
   useTerminalGroupsApi,
   useTerminalGroupMode,
-  filterTerminalGroups
+  filterTerminalGroups,
+  ChatTaskMoveContext
 } from './client'
-export type { TerminalContainerHandle } from './client'
+export type { TerminalContainerHandle, ChatTaskMove } from './client'

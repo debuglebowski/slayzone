@@ -192,6 +192,7 @@ import {
 import { useSharedCardHeights } from './useSharedCardHeights'
 import { useHubHasTaskLayout } from './layout/useHubHasTaskLayout'
 import { TaskPageProvider, type TaskPageContextValue } from './panels/TaskPageContext'
+import { TaskChatMoveProvider } from './TaskChatMoveProvider'
 import {
   DescriptionDialog,
   useTaskTemplates,
@@ -3071,53 +3072,55 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           same `pt-4` keeps the top symmetric with the sides). The dev-server toast is
           position:fixed, so it's unaffected. containerWidth comes from contentRect
           (excludes padding) → panel sizing unchanged. */}
-      <TaskPageProvider value={taskPage}>
-        <div
-          id="task-panels"
-          ref={splitContainerRef}
-          className={cn('flex-1 flex min-h-0 overflow-x-auto', !compact && 'p-4')}
-        >
-          {isTaskCompleted && !openCompletedAnyway ? (
-            <TaskCompletedScreen
-              task={task}
-              project={project}
-              completedVariant={completedVariant}
-              setCompletedVariant={setCompletedVariant}
-              onCloseTab={onCloseTab}
-              onShowDetails={() => setOpenCompletedAnyway(true)}
-              onTaskUpdate={handleTaskUpdate}
-            />
-          ) : (
-            <TaskLayoutView
-              layout={taskLayout.layout}
-              strip={layoutStrip}
-              compact={!!compact}
-              containerWidth={containerWidth}
-              webPanelIds={webPanelIds}
-              empty={!hasVisiblePanels}
-              onResize={resizeColumns}
-              onResizeStart={() => setIsResizing(true)}
-              onResizeEnd={() => {
-                setIsResizing(false)
-                commitSizes()
-              }}
-              onResetSizes={resetAllSizes}
-              actions={{
-                activateTab,
-                requestCloseTab: requestClosePanelTab,
-                hideTab,
-                renameTab,
-                splitTab,
-                joinTab: taskLayout.joinTab,
-                unjoinTab: taskLayout.unjoinTab,
-                resizeSlots: taskLayout.resizeSlots
-              }}
-              onDrop={dropPanel}
-              onDraggingChange={setIsPanelDragging}
-            />
-          )}
-        </div>
-      </TaskPageProvider>
+      <TaskChatMoveProvider taskId={task.id}>
+        <TaskPageProvider value={taskPage}>
+          <div
+            id="task-panels"
+            ref={splitContainerRef}
+            className={cn('flex-1 flex min-h-0 overflow-x-auto', !compact && 'p-4')}
+          >
+            {isTaskCompleted && !openCompletedAnyway ? (
+              <TaskCompletedScreen
+                task={task}
+                project={project}
+                completedVariant={completedVariant}
+                setCompletedVariant={setCompletedVariant}
+                onCloseTab={onCloseTab}
+                onShowDetails={() => setOpenCompletedAnyway(true)}
+                onTaskUpdate={handleTaskUpdate}
+              />
+            ) : (
+              <TaskLayoutView
+                layout={taskLayout.layout}
+                strip={layoutStrip}
+                compact={!!compact}
+                containerWidth={containerWidth}
+                webPanelIds={webPanelIds}
+                empty={!hasVisiblePanels}
+                onResize={resizeColumns}
+                onResizeStart={() => setIsResizing(true)}
+                onResizeEnd={() => {
+                  setIsResizing(false)
+                  commitSizes()
+                }}
+                onResetSizes={resetAllSizes}
+                actions={{
+                  activateTab,
+                  requestCloseTab: requestClosePanelTab,
+                  hideTab,
+                  renameTab,
+                  splitTab,
+                  joinTab: taskLayout.joinTab,
+                  unjoinTab: taskLayout.unjoinTab,
+                  resizeSlots: taskLayout.resizeSlots
+                }}
+                onDrop={dropPanel}
+                onDraggingChange={setIsPanelDragging}
+              />
+            )}
+          </div>
+        </TaskPageProvider>
+      </TaskChatMoveProvider>
       {panelCloseDialog}
 
       <LoopModeDialog

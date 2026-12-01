@@ -24,6 +24,8 @@ import {
 } from '@slayzone/terminal/client/chat-availability'
 import { ChatStorageNotice } from './ChatStorageNotice'
 import { ChatOpenFailure } from './ChatOpenFailure'
+import { ChatMovingNotice } from './ChatMovingNotice'
+import { useChatTaskMove, type ChatTaskMove } from './task-move-context'
 import { openChatLink } from './chat-link'
 import { useTRPCClient } from '../trpc'
 import { useAnswerThreads } from './useAnswerThreads'
@@ -215,6 +217,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     } = props
     const appearance = useAppearance()
     const displaySettings = chatHistoryDisplayFor(activitySettingsOf(appearance))
+    const taskMove = useChatTaskMove()
     const {
       state,
       timeline,
@@ -254,6 +257,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       mode,
       cwd,
       providerFlagsOverride,
+      taskMoving: taskMove?.to ?? null,
       trackHistory,
       restoreQueuedMs,
       display: Object.keys(displaySettings).length ? displaySettings : undefined
@@ -909,6 +913,25 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     // A failure on its way out waits instead: the hub socket is down (it reopens by
     // itself once back), or that reopen / a Retry runs.
     const openWaiting = !openError ? null : hubReconnecting ? 'hub' : hydrating ? 'reopen' : null
+    // The task is moving: nothing opens or sends until the move ends, so the move
+    // takes the composer's place, opened or not. The app's own view of the move
+    // (`taskMove`) works against any hub; the hub's move code (`moving`) covers a
+    // move this app does not watch. A hub socket that is down says so instead.
+    const shownMove: ChatTaskMove | null =
+      openWaiting === 'hub'
+        ? null
+        : (taskMove ??
+          (moving && openError
+            ? {
+                to: moving,
+                destination: null,
+                step: null,
+                progress: null,
+                bytes: null,
+                failed: null
+              }
+            : null))
+    const composerBlocked = Boolean(openError) || shownMove !== null
 
     // What streams right now reaches only the rows that stream (plan 3.2): the
     // store's identity never changes, so providing it re-renders nothing, and a
@@ -1009,14 +1032,21 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                           </div>
                         )}
 
-                        {openError ? (
+                        {shownMove ? (
+                          isEmpty && (
+                            <ChatMovingNotice
+                              move={shownMove}
+                              placement="center"
+                              error={openError}
+                            />
+                          )
+                        ) : openError ? (
                           isEmpty && (
                             <ChatOpenFailure
                               status={storage.status}
                               error={openError}
                               placement="center"
                               reconnecting={openWaiting}
-                              moving={moving}
                               onRetry={storage.retry}
                             />
                           )
@@ -1138,19 +1168,27 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                             </button>
                           </div>
                         )}
-                        {openError && !isEmpty && (
-                          <ChatOpenFailure
-                            status={storage.status}
-                            error={openError}
-                            placement="bottom"
-                            reconnecting={openWaiting}
-                            moving={moving}
-                            onRetry={storage.retry}
-                          />
-                        )}
+                        {shownMove
+                          ? !isEmpty && (
+                              <ChatMovingNotice
+                                move={shownMove}
+                                placement="bottom"
+                                error={openError}
+                              />
+                            )
+                          : openError &&
+                            !isEmpty && (
+                              <ChatOpenFailure
+                                status={storage.status}
+                                error={openError}
+                                placement="bottom"
+                                reconnecting={openWaiting}
+                                onRetry={storage.retry}
+                              />
+                            )}
                         <div
                           data-testid="chat-composer-slot"
-                          className={openError ? 'hidden' : 'contents'}
+                          className={composerBlocked ? 'hidden' : 'contents'}
                         >
                           <ChatComposer
                             notices={

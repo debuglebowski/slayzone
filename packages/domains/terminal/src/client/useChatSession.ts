@@ -242,6 +242,12 @@ export interface UseChatSessionOpts {
   cwd: string
   /** Optional override. Defaults to falling back to task mode defaults on the main side. */
   providerFlagsOverride?: string | null
+  /**
+   * The task's move as the app knows it (the task domain watches it), so a chat that
+   * failed to open mid-move reopens when the move ends — also against a hub older
+   * than the `TASK_MOVING_*` codes, whose refusal reads as any failure.
+   */
+  taskMoving?: TaskMovingTo | null
 }
 
 type ChatIo = ReturnType<typeof chatViaDirect<ReturnType<typeof useTRPCClient>>>
@@ -922,6 +928,17 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     if (failed.load || failed.hydrate) reload()
   })
   const hubReconnecting = useScopedHubConnection()?.status === 'connecting'
+  // The move the app knows of ended: a load it refused can succeed now. Nothing
+  // failed: the chat stays as it is.
+  const knownMoving = opts.taskMoving ?? null
+  const knownMovingRef = useRef(knownMoving)
+  useEffect(() => {
+    const was = knownMovingRef.current
+    knownMovingRef.current = knownMoving
+    if (!was || knownMoving) return
+    const failed = loadFailedRef.current
+    if (failed.load || failed.hydrate) reload()
+  }, [knownMoving, reload])
   // The task is moving (to another hub or computer): its hub refuses the open until
   // the move ends, and nothing tells this panel when it does (another device, the CLI
   // or the hub's runner may drive it). Ask again with the open's first step alone —

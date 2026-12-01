@@ -98,11 +98,7 @@ export function useTaskComputerControls({
   }, [taskId])
   const resolvedQuery = useQuery(trpc.computers.resolveTaskComputer.queryOptions({ taskId }))
   const setTaskComputer = useMutation(trpc.computers.setTaskComputer.mutationOptions())
-  const moveQuery = useQuery({
-    ...trpc.task.computerMove.queryOptions({ taskId }),
-    refetchInterval: (query) =>
-      query.state.data && ['running', 'failed'].includes(query.state.data.status) ? 1000 : false
-  })
+  const moveQuery = useQuery(computerMoveQueryOptions(trpc, taskId))
   const completedMoveId = moveQuery.data?.status === 'done' ? moveQuery.data.id : null
   const refetchResolved = resolvedQuery.refetch
   useEffect(() => {
@@ -123,7 +119,7 @@ export function useTaskComputerControls({
   const [allowFresh, setAllowFresh] = useState(false)
   const [preparing, setPreparing] = useState(false)
   const [saving, setSaving] = useState(false)
-  const moving = moveQuery.data?.status === 'running' || moveQuery.data?.status === 'failed'
+  const moving = isComputerMoveUnfinished(moveQuery.data)
 
   const nameFor = (id: string | null): string => computerName(computers, id)
   const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
@@ -299,6 +295,22 @@ export function useTaskComputerControls({
 }
 
 export const MOVE_STEP_TEXT = MOVE_STEP_LABELS
+/** A move's steps in the order the hub runs them. */
+export const COMPUTER_MOVE_STEPS = Object.keys(MOVE_STEP_LABELS) as ComputerMove['step'][]
+
+/** A running or stopped move keeps it on screen. */
+export function isComputerMoveUnfinished(move: ComputerMove | null | undefined): boolean {
+  return move?.status === 'running' || move?.status === 'failed'
+}
+
+/** The task's computer move, read again every second while it is unfinished. */
+export function computerMoveQueryOptions(trpc: ReturnType<typeof useTRPC>, taskId: string) {
+  return {
+    ...trpc.task.computerMove.queryOptions({ taskId }),
+    refetchInterval: (query: { state: { data?: ComputerMove | null } }) =>
+      isComputerMoveUnfinished(query.state.data) ? 1000 : false
+  }
+}
 
 function ComputerCardControls(
   props: ComputerCardProps & { computers: ComputerListItem[] }

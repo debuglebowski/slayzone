@@ -232,6 +232,7 @@ interface Props {
   mode?: string
   flags?: string | null
   hideThinking?: boolean
+  taskMoving?: 'hub' | 'computer' | null
 }
 
 function setup(hideThinking?: boolean) {
@@ -239,13 +240,14 @@ function setup(hideThinking?: boolean) {
   // reaches the screen.
   const frames: Array<{ cwd: string; hydrating: boolean }> = []
   const hook = renderHook(
-    ({ cwd, mode = 'claude-chat', flags = null, hideThinking }: Props) => {
+    ({ cwd, mode = 'claude-chat', flags = null, hideThinking, taskMoving = null }: Props) => {
       const r = useChatSession({
         tabId: 'tab-1',
         taskId: 't1',
         mode,
         cwd,
         providerFlagsOverride: flags,
+        taskMoving,
         display: hideThinking ? { hideThinking: true } : undefined
       })
       const hydrating = r.hydrating
@@ -694,6 +696,44 @@ describe('useChatSession — the task is moving (another hub or computer)', () =
     expect(result.current.hydrateError).toBe('Task not found')
     await tick(MOVING_PROBE_MS * 3)
     expect(loads).toHaveLength(3)
+  })
+
+  it('a hub without the move codes: reopens when the move the app knows of ends', async () => {
+    const { result, rerender } = setup()
+    rerender({ cwd: '/repo', taskMoving: 'computer' })
+    // An older hub's refusal: no appCode, so no probing.
+    await act(async () => {
+      bufferLoad = 0
+      loads[0].hydrate.reject(new Error('This task is being moved to another computer.'))
+      await Promise.resolve()
+    })
+    await act(async () => {
+      loads[0].buffer.resolve(HISTORY)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.moving).toBeNull()
+    await tick(MOVING_PROBE_MS * 3)
+    expect(loads).toHaveLength(1)
+    // The move ends: the chat reopens.
+    rerender({ cwd: '/repo', taskMoving: null })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(loads).toHaveLength(2)
+    await finish(1)
+    expect(result.current.hydrateError).toBeNull()
+    expect(texts(result)).toEqual(['one', 'two'])
+  })
+
+  it('a move that ends while the chat is open changes nothing', async () => {
+    const { rerender } = setup()
+    rerender({ cwd: '/repo', taskMoving: 'computer' })
+    await finish(0)
+    rerender({ cwd: '/repo', taskMoving: null })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(loads).toHaveLength(1)
   })
 
   it('stops asking once the panel is gone', async () => {
