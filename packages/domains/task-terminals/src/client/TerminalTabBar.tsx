@@ -7,7 +7,7 @@ import {
   useImperativeHandle,
   Fragment
 } from 'react'
-import { Plus, X, Columns2, Terminal as TerminalIcon } from 'lucide-react'
+import { Plus, X, Columns2, Grid2x2Plus, Terminal as TerminalIcon } from 'lucide-react'
 import {
   cn,
   useShortcutDisplay,
@@ -18,8 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuShortcut,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@slayzone/ui'
 import type { AgentId } from '@slayzone/terminal-contracts'
@@ -36,7 +35,7 @@ interface TerminalTabBarProps {
   onGroupClose: (groupId: string) => void
   /** A new pane beside the group's last one: a terminal, or `mode` (an agent). */
   onGroupSplit: (groupId: string, mode?: AgentId) => void
-  /** The agent split and + can add (the task's own provider); null: terminals only. */
+  /** The agent ⊞ can add (the task's own provider); null: terminals only. */
   agentMode?: AgentId | null
   onPaneClose: (tabId: string) => void
   onPaneMove: (tabId: string, targetGroupId: string | null) => void
@@ -324,20 +323,6 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
               </Fragment>
             )
           })}
-          <SessionMenu
-            kind="split"
-            agentMode={agentMode}
-            terminalShortcut={terminalSplitShortcut}
-            onPick={(mode) => onGroupSplit(activeGroupId, mode)}
-          >
-            <button
-              data-testid="terminal-tab-split"
-              className="flex items-center justify-center h-7 w-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent/50 dark:text-muted-foreground dark:hover:text-foreground dark:hover:bg-surface-2/50 shrink-0 data-[state=open]:bg-accent/50 data-[state=open]:text-foreground"
-              title={withShortcut('Split', terminalSplitShortcut)}
-            >
-              <Columns2 className="size-4" />
-            </button>
-          </SessionMenu>
           {/* Drop zone for creating a new standalone group */}
           <div
             className={cn(
@@ -351,17 +336,18 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
             onDrop={handleNewGroupDrop}
           >
             <SessionMenu
-              kind="new"
               agentMode={agentMode}
-              terminalShortcut={newGroupShortcut}
-              onPick={(mode) => onGroupCreate(mode)}
+              splitShortcut={terminalSplitShortcut}
+              tabShortcut={newGroupShortcut}
+              onSplit={(mode) => onGroupSplit(activeGroupId, mode)}
+              onTab={(mode) => onGroupCreate(mode)}
             >
               <button
                 data-testid="terminal-tab-add"
                 className="h-full w-full flex items-center justify-center rounded-md data-[state=open]:bg-accent/50 data-[state=open]:text-foreground"
-                title={withShortcut('New session', newGroupShortcut)}
+                title="New session"
               >
-                <Plus className="size-4" />
+                <Grid2x2Plus className="size-4" />
               </button>
             </SessionMenu>
           </div>
@@ -375,43 +361,107 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
 )
 
 /**
- * The quick menu of the tab bar's split and + buttons: a new terminal, or a new
- * agent (the task's own provider). Without an agent to offer it lists only the terminal.
+ * The tab bar's ⊞ menu: a row per kind (a terminal; an agent, the task's own
+ * provider), each with Split (a pane beside the shown session) and Tab (a new
+ * session tab). Without an agent to offer it lists only the terminal.
  */
 function SessionMenu({
-  kind,
   agentMode,
-  terminalShortcut,
-  onPick,
+  splitShortcut,
+  tabShortcut,
+  onSplit,
+  onTab,
   children
 }: {
-  kind: 'split' | 'new'
   agentMode: AgentId | null
-  terminalShortcut: string | null
-  onPick: (mode?: AgentId) => void
+  splitShortcut: string | null
+  tabShortcut: string | null
+  onSplit: (mode?: AgentId) => void
+  onTab: (mode?: AgentId) => void
   children: React.ReactNode
 }): React.JSX.Element {
   const AgentIcon = (agentMode && MODE_ICONS[agentMode]) || TerminalIcon
-  const prefix = kind === 'split' ? 'terminal-split' : 'terminal-new'
+  const kinds = [
+    {
+      id: 'terminal',
+      label: 'Terminal',
+      Icon: TerminalIcon,
+      mode: undefined,
+      splitShortcut,
+      tabShortcut
+    },
+    ...(agentMode
+      ? [
+          {
+            id: 'agent',
+            label: 'Agent',
+            Icon: AgentIcon,
+            mode: agentMode,
+            splitShortcut: null,
+            tabShortcut: null
+          }
+        ]
+      : [])
+  ]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-48">
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          {kind === 'split' ? 'Split with' : 'New session'}
-        </DropdownMenuLabel>
-        <DropdownMenuItem data-testid={`${prefix}-terminal`} onSelect={() => onPick()}>
-          <TerminalIcon className="size-4" />
-          Terminal
-          {terminalShortcut && <DropdownMenuShortcut>{terminalShortcut}</DropdownMenuShortcut>}
-        </DropdownMenuItem>
-        {agentMode && (
-          <DropdownMenuItem data-testid={`${prefix}-agent`} onSelect={() => onPick(agentMode)}>
-            <AgentIcon className="size-4" />
-            Agent
-          </DropdownMenuItem>
-        )}
+      <DropdownMenuContent align="start">
+        {kinds.map((kind, i) => (
+          <Fragment key={kind.id}>
+            {i > 0 && <DropdownMenuSeparator />}
+            <div
+              role="group"
+              aria-label={kind.label}
+              className="col-span-full flex items-center gap-2 py-1 pl-2 pr-0.5 text-sm"
+            >
+              <kind.Icon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="flex-1 pr-6">{kind.label}</span>
+              <SessionAction
+                testId={`terminal-split-${kind.id}`}
+                Icon={Columns2}
+                label="Split"
+                title={withShortcut(`Split with ${kind.id}`, kind.splitShortcut)}
+                onSelect={() => onSplit(kind.mode)}
+              />
+              <SessionAction
+                testId={`terminal-new-${kind.id}`}
+                Icon={Plus}
+                label="Tab"
+                title={withShortcut(`New ${kind.id} tab`, kind.tabShortcut)}
+                onSelect={() => onTab(kind.mode)}
+              />
+            </div>
+          </Fragment>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** A row's Split or Tab: an outlined button, a menu item (arrow keys reach it). */
+function SessionAction({
+  testId,
+  Icon,
+  label,
+  title,
+  onSelect
+}: {
+  testId: string
+  Icon: React.ComponentType<{ className?: string }>
+  label: string
+  title: string
+  onSelect: () => void
+}): React.JSX.Element {
+  return (
+    <DropdownMenuItem
+      data-testid={testId}
+      title={title}
+      onSelect={onSelect}
+      className="col-auto inline-flex h-7 gap-1 rounded-md border border-border px-2 py-0 text-xs font-medium text-muted-foreground"
+    >
+      <Icon className="size-3.5" />
+      {label}
+    </DropdownMenuItem>
   )
 }

@@ -38,7 +38,10 @@ export function BrowserTabBar({
       className="shrink-0 flex items-center h-10 px-2 gap-1 border-b border-border bg-surface-1"
     >
       {/* The tabs scroll; the panel's ⋯ stays at the far right. */}
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-hide">
+      <div
+        data-testid="browser-tab-strip"
+        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scrollbar-hide"
+      >
         <DndContext sensors={tabSensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
           <SortableContext
             items={tabs.tabs.map((t) => t.id)}
