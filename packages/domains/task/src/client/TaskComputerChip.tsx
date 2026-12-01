@@ -1,5 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRightLeft, Check, ChevronDown, Laptop, Loader2, Server } from 'lucide-react'
+import { Fragment } from 'react'
+import {
+  ArrowRightLeft,
+  Check,
+  ChevronDown,
+  FolderOpen,
+  Laptop,
+  Loader2,
+  Server
+} from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +23,9 @@ import {
 import { runsOnLabel } from '@slayzone/computers/labels'
 import { useTRPC } from './trpc'
 import { MOVE_STEP_TEXT, useTaskComputerControls, type ComputerListItem } from './ComputerCard'
+
+const SECTION_LABEL =
+  'pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/60'
 
 interface TaskComputerChipProps {
   taskId: string
@@ -80,40 +92,48 @@ function TaskComputerChipControls({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="min-w-[260px]">
-          <DropdownMenuLabel className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground/60">
-            Run on
-          </DropdownMenuLabel>
-          {options.map((option) => (
-            <DropdownMenuItem
-              key={option.value}
-              disabled={moving || ('disabled' in option && option.disabled)}
-              onSelect={() => {
-                if (option.value === current) return
-                openDialog(option.value === inheritValue ? null : option.value)
-              }}
-            >
-              {option.value === inheritValue ? (
-                <Laptop className="size-4" />
-              ) : (
-                <Server className="size-4" />
-              )}
-              <span className="truncate">
-                {option.label}
-                {'mark' in option && option.mark && (
-                  <span className="text-muted-foreground"> {option.mark}</span>
+          <DropdownMenuLabel className={SECTION_LABEL}>Project default</DropdownMenuLabel>
+          {options.map((option, index) => {
+            const inherit = option.value === inheritValue
+            const name = inherit ? nameFor(props.projectDefaultComputerId) : option.label
+            const mark = 'mark' in option ? option.mark : undefined
+            return (
+              <Fragment key={option.value}>
+                {/* The inherit choice stands apart: it follows the project, the rest pin a computer. */}
+                {index === 1 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel className={SECTION_LABEL}>Computers</DropdownMenuLabel>
+                  </>
                 )}
-              </span>
-              {option.value === current && <Check className="size-4 col-start-3" />}
-            </DropdownMenuItem>
-          ))}
+                <DropdownMenuItem
+                  // The inherit row shows only the default's name; say what it is to a screen reader.
+                  aria-label={inherit ? option.label : undefined}
+                  disabled={moving || ('disabled' in option && option.disabled)}
+                  onSelect={() => {
+                    if (option.value === current) return
+                    openDialog(inherit ? null : option.value)
+                  }}
+                >
+                  {inherit ? <FolderOpen className="size-4" /> : <Server className="size-4" />}
+                  <span className="flex min-w-0 items-baseline gap-1.5">
+                    <span className="truncate">{name}</span>
+                    {mark && <span className="shrink-0 text-xs text-muted-foreground">{mark}</span>}
+                  </span>
+                  {option.value === current && <Check className="size-4 col-start-3" />}
+                </DropdownMenuItem>
+              </Fragment>
+            )
+          })}
           <DropdownMenuSeparator />
           <DropdownMenuItem disabled={moving} onSelect={() => openDialog()}>
             <ArrowRightLeft className="size-4" />
             <span>Change computer…</span>
             {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           {/* `w-0 min-w-full`: the hint wraps to the menu's width instead of setting it. */}
-          <p className="col-span-full w-0 min-w-full px-2 pb-1.5 pt-1 text-[11px] leading-snug text-muted-foreground">
+          <p className="col-span-full w-0 min-w-full px-2 pb-1 pt-0.5 text-[11px] leading-snug text-muted-foreground">
             New agents and terminals start there. Moving a task with work in progress copies its
             files first.
           </p>
