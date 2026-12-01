@@ -1,22 +1,14 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useIsTaskMoving } from '@slayzone/tasks/hooks'
-import {
-  Ban,
-  ChevronDown,
-  ChevronRight,
-  Cloud,
-  CloudOff,
-  GitBranch,
-  Laptop,
-  Pin,
-  Power,
-  X
-} from 'lucide-react'
+import { Ban, ChevronDown, ChevronRight, GitBranch, Pin, Power, X } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { DraggableSyntheticListeners } from '@dnd-kit/core'
 import { useSessionBackgroundJobs, useSessionStateRaw } from '@slayzone/terminal'
 import {
+  CloudOffIcon,
+  CloudSolidIcon,
+  LaptopSolidIcon,
   cn,
   TerminalProgressDot,
   PriorityIcon,
@@ -486,14 +478,15 @@ function MovingMark({ taskId }: { taskId: string }): React.JSX.Element | null {
   )
 }
 
-/** Where the task's work runs: a dim laptop on this device, a cloud on a remote computer. */
+/** Where the task's work runs: a laptop on this device, a cloud on a remote computer. */
 function ComputerMark({ place }: { place: TaskComputerPlace | undefined }): ReactNode {
   if (!place) return null
   const label =
     place.where === 'local'
       ? 'On this computer'
       : `Remote${place.name ? ` · ${place.name}` : ''}${place.offline ? ' · offline' : ''}`
-  const Icon = place.where === 'local' ? Laptop : place.offline ? CloudOff : Cloud
+  const Icon =
+    place.where === 'local' ? LaptopSolidIcon : place.offline ? CloudOffIcon : CloudSolidIcon
   return (
     <Tooltip delayDuration={500}>
       <TooltipTrigger asChild>
@@ -501,14 +494,7 @@ function ComputerMark({ place }: { place: TaskComputerPlace | undefined }): Reac
           aria-label={label}
           data-testid="task-computer-mark"
           data-place={place.where}
-          className={cn(
-            'size-3.5 shrink-0',
-            place.where === 'local'
-              ? 'text-muted-foreground/40'
-              : place.offline
-                ? 'text-warning-foreground'
-                : 'text-muted-foreground'
-          )}
+          className="size-3.5 shrink-0 text-muted-foreground"
         />
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>
