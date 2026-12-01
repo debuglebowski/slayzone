@@ -40,6 +40,7 @@ import {
   findSlot,
   findTab,
   hideTab as hideTabOp,
+  joinTab as joinTabOp,
   legacyKindOf,
   moveColumn as moveColumnOp,
   projectToLegacy,
@@ -52,6 +53,7 @@ import {
   setSlotHidden,
   splitAt,
   switchLayout,
+  unjoinTab as unjoinTabOp,
   updateInstanceSettings as updateInstanceSettingsOp,
   type LayoutLeftovers,
   type SwitchLayoutResult
@@ -111,6 +113,10 @@ export interface TaskLayoutApi {
   dropPanel: (item: DragItem, target: DropTarget) => void
   /** Move a tab into a new slot below its group (`after`) or a new column right of it (`right`). */
   splitTab: (instanceId: string, zone: 'after' | 'right') => void
+  /** Show a tab beside another, in its pill (a split, like split terminals). Persists. */
+  joinTab: (instanceId: string, besideId: string) => void
+  /** Give a tab of a split its own pill again, right after the split. Persists. */
+  unjoinTab: (instanceId: string) => void
   /** Hide a tab in place (its group when it is the group's last shown tab). Persists. */
   hideTab: (instanceId: string) => void
   /** Close a tab: hides a primary (legacy-id) instance, removes any other. Persists. */
@@ -389,6 +395,23 @@ export function useTaskLayout({
     }, true)
   })
 
+  const joinTab = useStableCallback((instanceId: string, besideId: string) => {
+    edit(
+      (current) =>
+        findTab(current, instanceId) && findTab(current, besideId)
+          ? joinTabOp(current, instanceId, besideId)
+          : null,
+      true
+    )
+  })
+
+  const unjoinTab = useStableCallback((instanceId: string) => {
+    edit(
+      (current) => (findTab(current, instanceId) ? unjoinTabOp(current, instanceId) : null),
+      true
+    )
+  })
+
   const hideTab = useStableCallback((instanceId: string) => {
     edit((current) => (findTab(current, instanceId) ? hideTabOp(current, instanceId) : null), true)
   })
@@ -486,6 +509,8 @@ export function useTaskLayout({
     resizeSlots,
     dropPanel,
     splitTab,
+    joinTab,
+    unjoinTab,
     hideTab,
     closeTab,
     renameTab,

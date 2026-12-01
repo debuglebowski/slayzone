@@ -101,6 +101,12 @@ export interface PanelKindDef {
    */
   multiInstance: boolean
   /**
+   * Its header holds just its name on the left: as a group's shown tab, the group's
+   * tabs take the name's place (PanelHeaderTitle). Otherwise they get a row of their
+   * own at the top of its frame, above a header that uses its left side.
+   */
+  groupTabsInHeader?: true
+  /**
    * Asked before a tab of this kind closes (× , ⌘W, the tab menu's Close). A
    * confirmation it returns is shown first; null closes right away.
    */
@@ -248,7 +254,8 @@ export const PANEL_KINDS = {
     secondaryWindow: true,
     // Each Settings panel shows all of Settings or its own cards (`settingsCards`):
     // one panel per pick.
-    multiInstance: true
+    multiInstance: true,
+    groupTabsInHeader: true
   },
   processes: {
     kind: 'processes',
@@ -260,7 +267,8 @@ export const PANEL_KINDS = {
     keepAlive: 'activity',
     suspense: false,
     secondaryWindow: true,
-    multiInstance: true
+    multiInstance: true,
+    groupTabsInHeader: true
   }
 } as const satisfies { [K in PanelKind]: PanelKindDef & { kind: K } } as {
   readonly [K in PanelKind]: PanelKindDef & { kind: K }

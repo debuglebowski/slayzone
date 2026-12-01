@@ -206,13 +206,45 @@ function activateNeighbour(slot: LayoutSlot, index: number): void {
   slot.activeInstanceId = (after ?? before ?? others[0])?.instanceId ?? null
 }
 
+/**
+ * A group's tabs as its pills, in order: each run of tabs shown side by side (a
+ * split: every tab after the first is `joined`), or a single tab.
+ */
+export function tabRuns<T extends LayoutTab>(tabs: readonly T[]): T[][] {
+  const runs: T[][] = []
+  for (const t of tabs) {
+    const last = runs.at(-1)
+    if (t.joined && last) last.push(t)
+    else runs.push([t])
+  }
+  return runs
+}
+
+/**
+ * Take the tab at `index` out of `slot`. A split it led stays together, led by its
+ * next tab (which must not join the pill before). The tab comes out unjoined.
+ */
+function spliceTab(slot: LayoutSlot, index: number): LayoutTab {
+  const [tab] = slot.tabs.splice(index, 1)
+  const next = slot.tabs[index]
+  if (!tab.joined && next?.joined) delete next.joined
+  const { joined: _joined, ...out } = tab
+  return out
+}
+
+/** Put `tab` at `at` in `slot`: inside a split (the tab after it is joined) it joins that split. */
+function insertTab(slot: LayoutSlot, tab: LayoutTab, at: number): void {
+  const { joined: _joined, ...out } = tab
+  slot.tabs.splice(at, 0, slot.tabs[at]?.joined ? { ...out, joined: true } : out)
+}
+
 /** Remove a tab (not its instance); empty slots stay until `finish` prunes them. */
 function takeTab(draft: LayoutTree, instanceId: string): LayoutTab | null {
   const loc = findTab(draft, instanceId)
   if (!loc) return null
   const slot = draft.columns[loc.columnIndex].slots[loc.slotIndex]
   if (slot.activeInstanceId === instanceId) activateNeighbour(slot, loc.tabIndex)
-  return slot.tabs.splice(loc.tabIndex, 1)[0]
+  return spliceTab(slot, loc.tabIndex)
 }
 
 function columnHasTabs(column: LayoutColumn): boolean {
@@ -274,7 +306,7 @@ function insertIntoSlot(
   if (!loc) return false
   const slot = draft.columns[loc.columnIndex].slots[loc.slotIndex]
   const at = index === undefined ? slot.tabs.length : Math.max(0, Math.min(index, slot.tabs.length))
-  slot.tabs.splice(at, 0, tab)
+  insertTab(slot, tab, at)
   slot.activeInstanceId = tab.instanceId
   return true
 }
@@ -389,10 +421,12 @@ export function moveSlot<T extends LayoutTree>(
       const to = findSlot(d, target.slotId)
       if (!to) return
       const dest = d.columns[to.columnIndex].slots[to.slotIndex]
-      const at =
+      let at =
         target.index === undefined
           ? dest.tabs.length
           : Math.max(0, Math.min(target.index, dest.tabs.length))
+      // A whole group goes after a split it lands in, never into it.
+      while (dest.tabs[at]?.joined) at += 1
       dest.tabs.splice(at, 0, ...slot.tabs)
       const shown = slot.tabs.find((t) => t.instanceId === slot.activeInstanceId && !t.hidden)
       if (shown && !slot.hidden) dest.activeInstanceId = shown.instanceId
@@ -462,9 +496,50 @@ export function reorderTab<T extends LayoutTree>(tree: T, instanceId: string, to
   return edit(tree, (d) => {
     const loc = findTab(d, instanceId)
     if (!loc) return
-    const tabs = d.columns[loc.columnIndex].slots[loc.slotIndex].tabs
-    const [tab] = tabs.splice(loc.tabIndex, 1)
-    tabs.splice(Math.max(0, Math.min(toIndex, tabs.length)), 0, tab)
+    const slot = d.columns[loc.columnIndex].slots[loc.slotIndex]
+    const tab = spliceTab(slot, loc.tabIndex)
+    insertTab(slot, tab, Math.max(0, Math.min(toIndex, slot.tabs.length)))
+  })
+}
+
+/**
+ * Show tab `instanceId` beside `besideId`, in its pill (a split, like the agent's
+ * split terminals): it moves to the end of that split, from wherever it was, and
+ * the group shows the split.
+ */
+export function joinTab<T extends LayoutTree>(tree: T, instanceId: string, besideId: string): T {
+  return edit(tree, (d) => {
+    if (instanceId === besideId || !findTab(d, besideId)) return
+    const tab = takeTab(d, instanceId)
+    const loc = findTab(d, besideId)
+    if (!tab || !loc) return
+    const slot = d.columns[loc.columnIndex].slots[loc.slotIndex]
+    let at = loc.tabIndex + 1
+    while (slot.tabs[at]?.joined) at += 1
+    const { hidden: _hidden, ...shown } = tab
+    slot.tabs.splice(at, 0, { ...shown, joined: true })
+    slot.activeInstanceId = besideId
+  })
+}
+
+/**
+ * Give a tab of a split its own pill again, right after the split; the group keeps
+ * showing the split. A tab in no split stays as it is.
+ */
+export function unjoinTab<T extends LayoutTree>(tree: T, instanceId: string): T {
+  return edit(tree, (d) => {
+    const loc = findTab(d, instanceId)
+    if (!loc) return
+    const slot = d.columns[loc.columnIndex].slots[loc.slotIndex]
+    let start = loc.tabIndex
+    while (start > 0 && slot.tabs[start].joined) start -= 1
+    let end = loc.tabIndex
+    while (slot.tabs[end + 1]?.joined) end += 1
+    if (start === end) return
+    const tab = spliceTab(slot, loc.tabIndex)
+    // The split now ends at `end - 1`: the tab goes right after it.
+    slot.tabs.splice(end, 0, tab)
+    if (slot.activeInstanceId === instanceId) slot.activeInstanceId = slot.tabs[start].instanceId
   })
 }
 

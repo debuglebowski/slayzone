@@ -13,6 +13,7 @@ import {
 import { useSharedCardHeights } from '../../useSharedCardHeights'
 import { SETTINGS_CARD_ICONS } from '../registry'
 import { PanelFrame } from '../PanelFrame'
+import { PanelHeaderTitle } from '../PanelHeaderTitle'
 import { useTaskPageContext } from '../TaskPageContext'
 import {
   ArtifactsList,
@@ -110,10 +111,12 @@ function CardsHeader({
     // h-10 matches the other panels' tab bars.
     <div
       data-panel-header
-      className="shrink-0 flex items-center h-10 px-3 gap-1.5 border-b border-border text-xs font-medium text-muted-foreground"
+      className="shrink-0 flex items-center h-10 px-3 has-[[data-tabstrip]]:pl-2 gap-1.5 border-b border-border text-xs font-medium text-muted-foreground"
     >
-      <Icon className="size-3.5 shrink-0" />
-      <span className="truncate">{label}</span>
+      <PanelHeaderTitle>
+        <Icon className="size-3.5 shrink-0" />
+        <span className="truncate">{label}</span>
+      </PanelHeaderTitle>
       <div className="ml-auto flex items-center gap-0.5">{children}</div>
     </div>
   )

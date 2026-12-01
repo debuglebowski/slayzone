@@ -6,6 +6,7 @@ import type { PanelConfig, PanelSizes } from '@slayzone/task-contracts'
 import {
   DEFAULT_PANEL_CONFIG,
   deriveLayoutFromLegacy,
+  joinTab,
   mergeInto,
   orderIdToTaskId,
   renameSlot,
@@ -218,6 +219,35 @@ describe('placePanels', () => {
       ['browser', true, true, false],
       ['settings', true, false, false]
     ])
+  })
+
+  it("the shown tab of a strip carries its group's tabs (they render in its frame)", () => {
+    const merged = mergeInto(classic, 'browser', 'terminal')
+    const placements = placePanels(merged, resolveLayoutStrip(merged, 1200).columns, false)
+    const group = (id: string) => placements.find((p) => p.instance.id === id)?.group
+    expect(group('browser')?.slot.tabs.map((t) => t.instanceId)).toEqual(['terminal', 'browser'])
+    expect(group('browser')?.runs.map((r) => r.map((i) => i.id))).toEqual([
+      ['terminal'],
+      ['browser']
+    ])
+    expect(group('browser')?.activeId).toBe('browser')
+    // The other tab of the strip, and a bare panel, have none.
+    expect(group('terminal')).toBeUndefined()
+    expect(group('settings')).toBeUndefined()
+  })
+
+  it('a shown split places all its tabs side by side; its group renders the strip', () => {
+    const three = mergeInto(mergeInto(classic, 'browser', 'terminal'), 'settings', 'terminal')
+    const split = joinTab(three, 'settings', 'terminal')
+    const placements = placePanels(split, resolveLayoutStrip(split, 1200).columns, false)
+    expect(placements.map((p) => [p.instance.id, p.active, p.split?.index])).toEqual([
+      // Joining moved Settings beside the agent, in its pill.
+      ['terminal', true, 0],
+      ['settings', true, 1],
+      ['browser', false, undefined]
+    ])
+    // A split's tabs hold no strip of their own: it spans them (TabGroup).
+    expect(placements.every((p) => p.group === undefined)).toBe(true)
   })
 
   it('a compact cell places the agent alone', () => {

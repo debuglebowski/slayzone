@@ -2,7 +2,11 @@ import { Activity, Suspense, createContext, use } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { cn } from '@slayzone/ui'
-import { PanelHeaderDragContext } from '../layout/LayoutContext'
+import {
+  GroupTabsContext,
+  HeaderGroupTabsContext,
+  PanelHeaderDragContext
+} from '../layout/LayoutContext'
 import { isPanelHeaderGrab } from '../layout/panelHeaderDrag'
 import type { DragItem } from '../layout/layoutDnd'
 import { PanelOwnerStub } from '../PanelOwnerStub'
@@ -23,12 +27,19 @@ export const PanelCellContext = createContext(false)
  */
 export const PanelStripContext = createContext(false)
 
+/**
+ * One of the tabs of a shown split (side by side, one pill): its place among them.
+ * Its group draws the frame around them all (TabGroup); a pane draws only the line
+ * between it and the one before.
+ */
+export const PanelSplitContext = createContext<number | null>(null)
+
 interface PanelFrameProps {
   kind: PanelKind
   panelId: string
   /** Owner-stub label; defaults to the kind's (a web panel passes its own name). */
   label?: string
-  /** The kind's body layout (overflow, flex, padding) on top of the shared chrome. */
+  /** The kind's body layout (overflow, flex, padding): on the wrapper the body renders in. */
   className?: string
   /** Rounded border + surface + focus glow. Off for the compact agent pane. */
   chrome?: boolean
@@ -47,6 +58,11 @@ interface PanelFrameProps {
  * `data-panel-id` the focus tracker and e2e read, the stub shown while another
  * window owns the panel, and the kind's Suspense and keep-alive wrappers
  * (PANEL_KINDS[kind].suspense / .keepAlive).
+ *
+ * As the shown tab of a group, it also holds the group's tabs: in its header when
+ * that holds just its name (`groupTabsInHeader`), else on a row of their own at its
+ * top. The kind's body always renders in the same wrapper below that row, so the
+ * panel never remounts when it joins, leaves or switches in a group.
  */
 export function PanelFrame({
   kind,
@@ -64,6 +80,11 @@ export function PanelFrame({
   const { ownership, focusedPanel, multipleVisiblePanels, resolvedWidths, panelOrderIdx } = panels
   const def = PANEL_KINDS[kind]
   const inCell = use(PanelCellContext)
+  const groupTabs = use(GroupTabsContext)
+  const splitIndex = use(PanelSplitContext)
+  const stub = !replacement && ownership.hasOtherOwner(panelId)
+  // A stub or replacement has no header of its own: the tabs keep their row.
+  const tabsInHeader = !!groupTabs && def.groupTabsInHeader === true && !replacement && !stub
   // The focused panel (⌘W and the panel shortcuts act on it). Not drawn: no ring,
   // glow or accent border marks it.
   const focused = chrome && multipleVisiblePanels && focusedPanel === panelId
@@ -112,11 +133,13 @@ export function PanelFrame({
           : undefined
       }
       className={cn(
-        'shrink-0',
-        chrome && 'rounded-lg bg-surface-1 border border-border',
+        'shrink-0 flex flex-col overflow-hidden',
+        chrome &&
+          (splitIndex === null
+            ? 'rounded-lg bg-surface-1 border border-border'
+            : cn('bg-surface-1', splitIndex > 0 && 'border-l border-border')),
         headerDrag && '[&_[data-panel-header]]:cursor-grab [&_[data-panel-header]]:select-none',
-        inCell && 'flex-1 min-w-0 min-h-0',
-        className
+        inCell && 'flex-1 min-w-0 min-h-0'
       )}
       style={
         inCell
@@ -124,18 +147,23 @@ export function PanelFrame({
           : (style ?? { width: resolvedWidths[panelId], order: panelOrderIdx[panelId] ?? 0 })
       }
     >
-      {replacement ??
-        (ownership.hasOtherOwner(panelId) ? (
-          <PanelOwnerStub
-            panelLabel={label ?? def.label}
-            icon={def.icon}
-            activeElsewhere
-            onActivate={() => ownership.claim(panelId)}
-            onActivateAndClose={() => ownership.claimAndCloseOther(panelId)}
-          />
-        ) : (
-          body
-        ))}
+      {groupTabs && !tabsInHeader ? groupTabs.row : null}
+      <div data-panel-body className={cn('flex-1 min-h-0 min-w-0', className)}>
+        <HeaderGroupTabsContext value={tabsInHeader ? groupTabs?.inline : null}>
+          {replacement ??
+            (stub ? (
+              <PanelOwnerStub
+                panelLabel={label ?? def.label}
+                icon={def.icon}
+                activeElsewhere
+                onActivate={() => ownership.claim(panelId)}
+                onActivateAndClose={() => ownership.claimAndCloseOther(panelId)}
+              />
+            ) : (
+              body
+            ))}
+        </HeaderGroupTabsContext>
+      </div>
     </div>
   )
 }

@@ -12,6 +12,9 @@ import type { Page, Locator, ElectronApplication } from '@playwright/test'
 // --- Helpers ---
 
 const settingsPanel = (page: Page): Locator => page.getByTestId('task-settings-panel').last()
+/** What scrolls in the Settings panel: its body, below the frame (PanelFrame). */
+const settingsBody = (page: Page): Locator =>
+  settingsPanel(page).locator(':scope > [data-panel-body]')
 
 const descriptionCard = (page: Page): Locator =>
   settingsPanel(page).getByTestId('settings-description-card')
@@ -338,7 +341,7 @@ test.describe('Settings panel card sizing', () => {
 
     // Panel degrades by scrolling, not clipping
     await expect
-      .poll(() => settingsPanel(mainWindow).evaluate((el) => el.scrollHeight > el.clientHeight))
+      .poll(() => settingsBody(mainWindow).evaluate((el) => el.scrollHeight > el.clientHeight))
       .toBe(true)
 
     await resizeWindow(electronApp, 1920, 1200)
@@ -457,7 +460,7 @@ test.describe('Settings panel card sizing', () => {
 
     // Panel degrades by scrolling rather than clipping.
     await expect
-      .poll(() => settingsPanel(mainWindow).evaluate((el) => el.scrollHeight > el.clientHeight))
+      .poll(() => settingsBody(mainWindow).evaluate((el) => el.scrollHeight > el.clientHeight))
       .toBe(true)
 
     await resizeWindow(electronApp, 1920, 1200)

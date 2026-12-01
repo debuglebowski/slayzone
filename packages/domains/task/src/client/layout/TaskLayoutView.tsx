@@ -4,15 +4,21 @@ import { useStableCallback } from '@slayzone/ui'
 import { ResizeHandle } from '../ResizeHandle'
 import { applyBoundaryResize, minWidthFor, unstretchPx } from '../usePanelSizes'
 import { LayoutColumn } from './LayoutColumn'
-import { LayoutActionsContext, PanelHeaderDragContext, type LayoutActions } from './LayoutContext'
+import {
+  GroupTabsContext,
+  LayoutActionsContext,
+  PanelHeaderDragContext,
+  type LayoutActions
+} from './LayoutContext'
 import { LayoutDndProvider } from './LayoutDndProvider'
 import { LayoutFlip } from './LayoutFlip'
 import type { DragItem, DropTarget } from './layoutDnd'
 import { PANEL_KIND_COMPONENTS } from '../panels/kinds'
-import { PanelCellContext, PanelStripContext } from '../panels/PanelFrame'
+import { PanelCellContext, PanelSplitContext, PanelStripContext } from '../panels/PanelFrame'
 import { TaskPageProvider, useTaskPageContext } from '../panels/TaskPageContext'
 import { isRenderableKind } from './panelTabMeta'
 import { PanelHosts, PanelNodePool, PanelNodePoolContext, PanelTarget } from './PanelHosts'
+import { TabStrip } from './TabStrip'
 import {
   arrangementKey,
   compactColumns,
@@ -34,15 +40,26 @@ const FALLBACK_COMPACT_AGENT: PanelInstance = { id: 'terminal', kind: 'agent', s
  */
 function PlacedPanel({ placement }: { placement: PanelPlacement }): React.JSX.Element | null {
   const page = useTaskPageContext()
-  const { instance, active, inCell, inStrip } = placement
+  const { instance, active, inCell, inStrip, group, split } = placement
   if (!isRenderableKind(instance.kind)) return null
   const Kind = PANEL_KIND_COMPONENTS[instance.kind]
   const value = active ? page : { ...page, isActive: false, shortcutActive: false }
+  // The shown tab of a group holds the group's tabs (its frame places them).
+  const groupTabs = group
+    ? {
+        row: <TabStrip group={group} variant="row" />,
+        inline: <TabStrip group={group} variant="inline" />
+      }
+    : null
   return (
     <TaskPageProvider value={value}>
       <PanelCellContext value={inCell}>
         <PanelStripContext value={inStrip}>
-          <Kind panelId={instance.id} instance={instance} />
+          <GroupTabsContext value={groupTabs}>
+            <PanelSplitContext value={split?.index ?? null}>
+              <Kind panelId={instance.id} instance={instance} />
+            </PanelSplitContext>
+          </GroupTabsContext>
         </PanelStripContext>
       </PanelCellContext>
     </TaskPageProvider>

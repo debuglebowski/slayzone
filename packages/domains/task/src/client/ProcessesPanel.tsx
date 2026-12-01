@@ -8,6 +8,7 @@ import { ProcessDialog } from './ProcessDialog'
 import type { ProcessEntry, ProcessStatus } from './ProcessesPanel.types'
 import { extractUrlFromLine } from './ProcessesPanel.utils'
 import { ProcessRow } from './ProcessRow'
+import { PanelHeaderTitle } from './panels/PanelHeaderTitle'
 
 export type { ProcessEntry } from './ProcessesPanel.types'
 
@@ -262,9 +263,11 @@ export function ProcessesPanel({
       {/* Header */}
       <div
         data-panel-header
-        className="shrink-0 h-10 px-4 border-b border-border bg-surface-1 flex items-center gap-2"
+        className="shrink-0 h-10 px-4 has-[[data-tabstrip]]:pl-2 border-b border-border bg-surface-1 flex items-center gap-2"
       >
-        <span className="text-sm font-medium">Processes</span>
+        <PanelHeaderTitle>
+          <span className="text-sm font-medium">Processes</span>
+        </PanelHeaderTitle>
         <Tooltip>
           <TooltipTrigger asChild>
             <Info className="size-3 text-muted-foreground/50 hover:text-muted-foreground transition-colors cursor-default shrink-0" />

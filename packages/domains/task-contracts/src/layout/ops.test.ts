@@ -10,6 +10,7 @@ import {
   closeInstance,
   closeTab,
   hideTab,
+  joinTab,
   columnEffectiveLayout,
   findTab,
   isColumnVisible,
@@ -30,8 +31,11 @@ import {
   setActiveTab,
   setSlotHidden,
   setTabHidden,
-  splitAt
+  splitAt,
+  tabRuns,
+  unjoinTab
 } from './ops.js'
+import { normalizeLayoutTree } from './settings.js'
 
 const KIND_OF: Record<string, PanelKind> = {
   terminal: 'agent',
@@ -563,5 +567,109 @@ describe('hideTab / closeTab / renameInstance', () => {
     const named = renameInstance(l, 'terminal', '  Claude  ')
     expect(named.instances.terminal.name).toBe('Claude')
     expect(renameInstance(named, 'terminal', ' ').instances.terminal.name).toBeUndefined()
+  })
+})
+
+/** Each slot's pills: a split (tabs shown side by side) as its tab ids joined by '+'. */
+function pills(l: TaskLayout): string[][] {
+  return l.columns.flatMap((c) =>
+    c.slots.map((s) => tabRuns(s.tabs).map((r) => r.map((t) => t.instanceId).join('+')))
+  )
+}
+
+describe('joinTab / unjoinTab: a split shows tabs side by side', () => {
+  test('joinTab shows a tab beside another, in its pill; the group keeps showing that pill', () => {
+    const l = layout([[['editor', 'diff', 'settings']]])
+    const snap = frozen(l)
+    const after = joinTab(l, 'settings', 'editor')
+    expect(l).toEqual(snap)
+    expect(pills(after)).toEqual([['editor+settings', 'diff']])
+    expect(after.columns[0].slots[0].activeInstanceId).toBe('editor')
+    expect(after.rev).toBe(1)
+  })
+
+  test('joinTab brings a tab from another group, to the end of the split', () => {
+    const l = layout([[['editor', 'diff']], [['settings']], [['processes']]])
+    const once = joinTab(l, 'settings', 'diff')
+    expect(pills(once)).toEqual([['editor', 'diff+settings'], ['processes']])
+    expect(pills(joinTab(once, 'processes', 'diff'))).toEqual([
+      ['editor', 'diff+settings+processes']
+    ])
+    // Beside itself, or an unknown tab: nothing changes.
+    expect(pills(joinTab(l, 'diff', 'diff'))).toEqual(pills(l))
+    expect(pills(joinTab(l, 'diff', 'nope'))).toEqual(pills(l))
+  })
+
+  test('unjoinTab gives a tab its own pill right after its split; the split stays shown', () => {
+    const l = joinTab(
+      joinTab(layout([[['editor', 'diff', 'settings', 'processes']]]), 'settings', 'editor'),
+      'processes',
+      'editor'
+    )
+    expect(pills(l)).toEqual([['editor+settings+processes', 'diff']])
+    expect(pills(unjoinTab(l, 'settings'))).toEqual([['editor+processes', 'settings', 'diff']])
+    // The split's first tab leaves: the next one leads it.
+    const led = unjoinTab(setActiveTab(l, 'editor'), 'editor')
+    expect(pills(led)).toEqual([['settings+processes', 'editor', 'diff']])
+    expect(led.columns[0].slots[0].activeInstanceId).toBe('settings')
+    // A tab in no split: nothing changes.
+    expect(pills(unjoinTab(l, 'diff'))).toEqual(pills(l))
+  })
+
+  test('a tab leaving a split never joins the pill before it', () => {
+    const l = joinTab(
+      layout([[['diff', 'editor', 'settings']], [['browser']]]),
+      'settings',
+      'editor'
+    )
+    expect(pills(l)).toEqual([['diff', 'editor+settings'], ['browser']])
+    expect(pills(mergeInto(l, 'editor', 's-browser'))).toEqual([
+      ['diff', 'settings'],
+      ['browser', 'editor']
+    ])
+    expect(pills(closeInstance(l, 'editor'))).toEqual([['diff', 'settings'], ['browser']])
+    expect(pills(reorderTab(l, 'editor', 0))).toEqual([['editor', 'diff', 'settings'], ['browser']])
+  })
+
+  test('a tab dropped inside a split joins it; a group merged there goes after it', () => {
+    const l = joinTab(
+      layout([[['editor', 'settings']], [['diff']], [['browser']]]),
+      'settings',
+      'editor'
+    )
+    expect(pills(mergeInto(l, 'diff', 's-editor', 1))).toEqual([
+      ['editor+diff+settings'],
+      ['browser']
+    ])
+    expect(
+      pills(moveSlot(l, 's-browser', { type: 'merge', slotId: 's-editor', index: 1 }))
+    ).toEqual([['editor+settings', 'browser'], ['diff']])
+  })
+
+  test('a split survives a save and reload; a first tab joins nothing', () => {
+    const l = joinTab(layout([[['editor', 'settings']]]), 'settings', 'editor')
+    const read = normalizeLayoutTree(JSON.parse(JSON.stringify(l.columns)), l.instances)
+    expect(read.columns[0].slots[0].tabs).toEqual([
+      { instanceId: 'editor' },
+      { instanceId: 'settings', joined: true }
+    ])
+    const lone = normalizeLayoutTree(
+      [
+        {
+          id: 'c',
+          size: { unit: 'fr', value: 1 },
+          slots: [
+            {
+              id: 's',
+              weight: 1,
+              activeInstanceId: 'editor',
+              tabs: [{ instanceId: 'editor', joined: true }]
+            }
+          ]
+        }
+      ],
+      { editor: inst('editor') }
+    )
+    expect(lone.columns[0].slots[0].tabs).toEqual([{ instanceId: 'editor' }])
   })
 })

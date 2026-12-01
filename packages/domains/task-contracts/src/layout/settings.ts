@@ -278,7 +278,13 @@ export function normalizeLayoutTree(rawColumns: unknown, rawInstances: unknown):
         if (!inst) continue
         instances[id] = inst
         if (rt.parked === true) legacyParked.push(id)
-        else tabs.push(rt.hidden === true ? { instanceId: id, hidden: true } : { instanceId: id })
+        else
+          tabs.push({
+            instanceId: id,
+            ...(rt.hidden === true ? { hidden: true } : {}),
+            // A group's first tab has nothing before it to be shown beside.
+            ...(rt.joined === true && tabs.length > 0 ? { joined: true } : {})
+          })
       }
       if (tabs.length === 0) continue
       const weight = finiteNumber(rs.weight)

@@ -18,7 +18,8 @@ import {
   columnEffectiveLayout,
   findTab,
   isColumnVisible,
-  isSlotVisible
+  isSlotVisible,
+  tabRuns
 } from '@slayzone/task-contracts'
 import {
   planPanelStrip,
@@ -125,6 +126,20 @@ export function renderedTabs(layout: TaskLayout, slot: LayoutSlot): LayoutTab[] 
   return slot.tabs.filter((t) => !t.hidden && layout.instances[t.instanceId])
 }
 
+/** A group's pills that render: its splits and single tabs, each with its rendered tabs. */
+export function renderedRuns(layout: TaskLayout, slot: LayoutSlot): LayoutTab[][] {
+  return tabRuns(slot.tabs)
+    .map((run) => run.filter((t) => !t.hidden && layout.instances[t.instanceId]))
+    .filter((run) => run.length > 0)
+}
+
+/** The tabs a group shows at once: the pill holding its shown tab (a split shows them all). */
+export function shownRunOf(layout: TaskLayout, slot: LayoutSlot): string[] {
+  const shown = shownTabOf(layout, slot)
+  const run = renderedRuns(layout, slot).find((r) => r.some((t) => t.instanceId === shown))
+  return run?.map((t) => t.instanceId) ?? []
+}
+
 /** The tab a group shows: its active one while rendered, else its first rendered tab. */
 export function shownTabOf(layout: TaskLayout, slot: LayoutSlot): string | undefined {
   const tabs = renderedTabs(layout, slot)
@@ -184,6 +199,33 @@ export interface PanelPlacement {
   inCell: boolean
   /** Its group shows a tab strip (the tab carries the kind's accessory, not the panel). */
   inStrip: boolean
+  /**
+   * The shown tab of a group with a strip: the group's tabs, which render in this
+   * panel's frame (TabStrip). Absent on every other panel, and on a shown split's
+   * tabs: its group renders the strip across them (TabGroup).
+   */
+  group?: PanelGroupTabs
+  /** One of the tabs of a shown split, side by side: its place among them. */
+  split?: { index: number }
+}
+
+/** A group's tab strip, as its shown panel (or a shown split's group) renders it. */
+export interface PanelGroupTabs {
+  slot: LayoutSlot
+  /** Its pills, in order: each split's or single tab's instances that render. */
+  runs: PanelInstance[][]
+  activeId: string
+}
+
+/** The tab strip of `slot` (null: it shows none, or nothing renders). */
+export function groupTabsOf(layout: TaskLayout, slot: LayoutSlot): PanelGroupTabs | null {
+  const activeId = shownTabOf(layout, slot)
+  if (!activeId || !showsTabStrip(slot)) return null
+  return {
+    slot,
+    runs: renderedRuns(layout, slot).map((run) => run.map((t) => layout.instances[t.instanceId])),
+    activeId
+  }
 }
 
 /**
@@ -214,13 +256,19 @@ export function placePanels(
         out.push({ instance: layout.instances[shown], active: true, inCell: true, inStrip: false })
         continue
       }
-      for (const t of renderedTabs(layout, slot))
+      const group = groupTabsOf(layout, slot)
+      const run = shownRunOf(layout, slot)
+      for (const t of renderedTabs(layout, slot)) {
+        const index = run.indexOf(t.instanceId)
         out.push({
           instance: layout.instances[t.instanceId],
-          active: t.instanceId === shown,
+          active: index >= 0,
           inCell: true,
-          inStrip: true
+          inStrip: true,
+          ...(run.length === 1 && index === 0 && group ? { group } : {}),
+          ...(run.length > 1 && index >= 0 ? { split: { index } } : {})
         })
+      }
     }
   }
   return out

@@ -1176,12 +1176,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     if (!taskRootEl) return
     const handleFocusIn = (e: FocusEvent): void => {
       const target = e.target as HTMLElement | null
-      // Glow tracking (data-panel-id on all panel wrappers)
-      const panelId = target?.closest('[data-panel-id]')?.getAttribute('data-panel-id')
+      // A group's tab names its own panel, though it sits in the shown panel's frame.
+      const tabId = target?.closest('[data-panel-tab]')?.getAttribute('data-panel-tab')
+      // Glow tracking (data-panel-id on all panel wrappers): a focus in a panel's content.
+      const panelId = tabId
+        ? null
+        : target?.closest('[data-panel-id]')?.getAttribute('data-panel-id')
       // Cmd+W tracking (sticky refs): the panel (or its tab in a strip) last focused,
       // and which sub-item closer applies to it (specific selectors).
-      const panelTarget =
-        panelId ?? target?.closest('[data-panel-tab]')?.getAttribute('data-panel-tab')
+      const panelTarget = tabId ?? panelId
       if (panelTarget) {
         lastFocusedPanelIdRef.current = panelTarget
         notePanelFocus(panelTarget)
@@ -1201,7 +1204,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         // before is no longer what Cmd+W closes.
         lastFocusedPanelRef.current = null
       }
-      if (panelId) setFocusedPanel(panelId)
+      if (panelTarget) setFocusedPanel(panelTarget)
     }
     const handleFocusOut = (e: FocusEvent): void => {
       const related = e.relatedTarget as HTMLElement | null
@@ -3062,6 +3065,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 hideTab,
                 renameTab,
                 splitTab,
+                joinTab: taskLayout.joinTab,
+                unjoinTab: taskLayout.unjoinTab,
                 resizeSlots: taskLayout.resizeSlots
               }}
               onDrop={dropPanel}

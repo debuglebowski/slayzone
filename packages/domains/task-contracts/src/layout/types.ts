@@ -88,6 +88,12 @@ export interface PanelInstance {
 export interface LayoutTab {
   instanceId: string
   hidden?: boolean
+  /**
+   * Shown beside the tab before it, in one pill: a split, like the agent's split
+   * terminals. A group shows a whole split at once (see `tabRuns`). Never on a
+   * group's first tab.
+   */
+  joined?: true
 }
 
 export interface LayoutSlot {
