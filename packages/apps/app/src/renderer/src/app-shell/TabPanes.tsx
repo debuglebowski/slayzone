@@ -31,7 +31,7 @@ export interface TaskPaneHandlers {
   onArchiveTask: (taskId: string) => Promise<void>
   onDeleteTask: (taskId: string) => Promise<void>
   onNavigateToTask: (taskId: string) => void
-  onConvertTask: (task: Task) => Promise<Task>
+  onConvertTask: (task: Task, title?: string) => Promise<Task>
   onCloseTab: (taskId: string) => void
   onTerminalFocusRequestHandled: (taskId: string, requestId: number) => void
 }

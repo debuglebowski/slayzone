@@ -1149,12 +1149,12 @@ function App(): React.JSX.Element {
   }
 
   const handleConvertTask = useCallback(
-    async (task: Task): Promise<Task> => {
+    async (task: Task, title?: string): Promise<Task> => {
       const project = useTabStore
         .getState()
         ._taskLookup.projects.find((item) => item.id === task.project_id)
       const converted = await clientForTask(task.id).task.update.mutate(
-        keepScratchTaskInput(task.id, project?.columns_config)
+        keepScratchTaskInput(task.id, project?.columns_config, title)
       )
       updateTask(converted)
       return converted

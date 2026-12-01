@@ -57,4 +57,10 @@ describe('keepScratchTaskInput', () => {
       isTemporary: false
     })
   })
+
+  it('keeps the title it is given (naming a temporary task keeps it)', () => {
+    expect(keepScratchTaskInput('t', columns, 'Fix sidecar reconnect').title).toBe(
+      'Fix sidecar reconnect'
+    )
+  })
 })

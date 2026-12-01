@@ -227,7 +227,8 @@ export interface TaskDetailPageProps {
   onArchiveTask?: (taskId: string) => Promise<void>
   onDeleteTask?: (taskId: string) => Promise<void>
   onNavigateToTask?: (taskId: string) => void
-  onConvertTask?: (task: Task) => Promise<Task | void>
+  /** Keeps a temporary task as a real one; `title` = the name typed into it, if any. */
+  onConvertTask?: (task: Task, title?: string) => Promise<Task | void>
   onCloseTab: (taskId: string) => void
   settingsRevision?: number
   terminalFocusRequestId?: number
@@ -242,8 +243,8 @@ export interface TaskDetailPageProps {
   onPanelVisibilityChange?: (visibility: PanelVisibility) => void
 }
 
-/** 24px "Save" split button after a temporary task's title. */
-const SAVE_AS_TASK_BUTTON = 'h-6 shrink-0 text-xs'
+/** 24px "Keep" split button after a temporary task's title. */
+const KEEP_BUTTON = 'h-6 shrink-0 text-xs'
 
 /** What a panel kind holds that closing it loses (the layout-switch dialog's note). */
 const LEFTOVER_HOLDS: Partial<Record<LayoutPanelKind, string>> = {
@@ -1887,13 +1888,41 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onTaskUpdated(updated)
   })
 
-  const saveTemporaryAsTask = useStableCallback(async (): Promise<void> => {
+  /** Keep: a real task named "Untitled task", its title open for renaming. */
+  const keepTemporaryTask = useStableCallback(async (): Promise<void> => {
     if (!task) return
     const converted = await onConvertTask?.(task)
     if (converted) {
       handleTaskUpdate(converted)
       setEditingTitle(true)
     }
+  })
+
+  // Naming a temporary task keeps it: the first keystroke in its title makes it a
+  // real task titled with what was typed so far. The rest of the typing is an
+  // ordinary rename, saved on Enter / blur once the keep has landed (so the keep's
+  // title can't overwrite the final one).
+  const keepingRef = useRef<Promise<void> | null>(null)
+  const keepByNaming = useStableCallback((title: string): void => {
+    if (!task?.is_temporary || keepingRef.current) return
+    keepingRef.current = (async () => {
+      const converted = await onConvertTask?.(task, title)
+      if (converted) {
+        // Not handleTaskUpdate: that resets the title field mid-typing.
+        description.adopt(converted)
+        onTaskUpdated(converted)
+      }
+    })().finally(() => {
+      keepingRef.current = null
+    })
+  })
+  const saveTitleAfterKeep = useStableCallback(async (): Promise<void> => {
+    await keepingRef.current
+    await handleTitleSave()
+  })
+  const titleKeyDown = useStableCallback(async (e: React.KeyboardEvent): Promise<void> => {
+    if (e.key === 'Enter') await keepingRef.current
+    await handleTitleKeyDown(e)
   })
 
   const applyTemplate = useCallback(
@@ -2295,7 +2324,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     templates,
     windowAction: isSecondaryWindow ? 'reattach' : hasOpenSecondary ? null : 'detach',
     browserOpen: isInstanceShown(targetOf('browser')) && isBuiltinEnabled('browser', 'task'),
-    onConvertToTask: saveTemporaryAsTask,
+    onConvertToTask: keepTemporaryTask,
     onApplyTemplate: applyTemplate,
     onNavigateToTask: (id) => onNavigateToTask?.(id),
     onCloseTask: () => onCloseTab(taskId),
@@ -2811,7 +2840,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
               {task.is_temporary ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="grid size-4 shrink-0 place-items-center">
+                    <span className="mr-1.5 grid size-4 shrink-0 -translate-y-[0.5px] place-items-center">
                       <CircleDashed className="size-4 text-muted-foreground" />
                     </span>
                   </TooltipTrigger>
@@ -2820,7 +2849,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   </TooltipContent>
                 </Tooltip>
               ) : (
-                <fieldset disabled={!canEdit} className="contents">
+                // mr-1.5: 12px from the status icon to the title (the row's gap is 6).
+                // -0.5px: optically centred on the title's text and emoji (measured).
+                <fieldset disabled={!canEdit} className="mr-1.5 flex -translate-y-[0.5px]">
                   <TaskStatusMenu
                     task={task}
                     project={project}
@@ -2847,38 +2878,43 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   </span>
                 </>
               )}
-              {task.is_temporary ? (
-                <span className="truncate text-[15px] leading-none font-semibold text-muted-foreground">
-                  {task.title}
+              {/* A temporary task's title is grey but editable: typing in it keeps the task. */}
+              <div className="inline-grid min-w-[2ch] max-w-full items-center overflow-hidden">
+                <span className="invisible col-start-1 row-start-1 text-[17px] leading-6 font-semibold whitespace-pre">
+                  {titleValue || ' '}
                 </span>
-              ) : (
-                <div className="inline-grid min-w-[2ch] max-w-full items-center overflow-hidden">
-                  <span className="invisible col-start-1 row-start-1 text-[15px] leading-none font-semibold whitespace-pre">
-                    {titleValue || ' '}
-                  </span>
-                  <input
-                    ref={titleInputRef}
-                    value={titleValue}
-                    onChange={(e) => setTitleValue(e.target.value)}
-                    onBlur={handleTitleSave}
-                    onKeyDown={handleTitleKeyDown}
-                    onClick={() => canEdit && setEditingTitle(true)}
-                    readOnly={!editingTitle || !canEdit}
-                    className={cn(
-                      'col-start-1 row-start-1 min-w-0 text-[15px] leading-none font-semibold bg-transparent border-none outline-none w-full text-ellipsis',
-                      !editingTitle && canEdit && 'cursor-pointer'
-                    )}
-                  />
-                </div>
-              )}
+                <input
+                  ref={titleInputRef}
+                  value={titleValue}
+                  onChange={(e) => {
+                    setTitleValue(e.target.value)
+                    if (task.is_temporary) keepByNaming(e.target.value)
+                  }}
+                  onBlur={saveTitleAfterKeep}
+                  onKeyDown={titleKeyDown}
+                  onClick={() => canEdit && setEditingTitle(true)}
+                  readOnly={!editingTitle || !canEdit}
+                  aria-label="Task title"
+                  // Width comes from the invisible sizer span; the default size (20)
+                  // would hold the column open behind short titles.
+                  size={1}
+                  className={cn(
+                    'col-start-1 row-start-1 min-w-0 text-[17px] leading-6 font-semibold bg-transparent border-none outline-none w-full text-ellipsis',
+                    task.is_temporary && 'text-muted-foreground',
+                    !editingTitle &&
+                      canEdit &&
+                      (task.is_temporary ? 'cursor-text' : 'cursor-pointer')
+                  )}
+                />
+              </div>
               {task.is_temporary && (
                 <>
                   {templates.length > 0 ? (
                     <SplitButton
-                      className={cn(SAVE_AS_TASK_BUTTON, 'px-2')}
-                      triggerClassName={cn(SAVE_AS_TASK_BUTTON, 'px-1')}
+                      className={cn(KEEP_BUTTON, 'px-2')}
+                      triggerClassName={cn(KEEP_BUTTON, 'px-1')}
                       menuAlign="start"
-                      onClick={saveTemporaryAsTask}
+                      onClick={keepTemporaryTask}
                       menu={(close) => (
                         <>
                           <div className="px-2 py-1 text-[11px] text-muted-foreground">
@@ -2903,17 +2939,16 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                         </>
                       )}
                     >
-                      Save
+                      Keep
                     </SplitButton>
                   ) : (
                     <Button
                       variant="outline"
                       size="sm"
-                      className={cn(SAVE_AS_TASK_BUTTON, 'px-2')}
-                      aria-label="Save as task"
-                      onClick={saveTemporaryAsTask}
+                      className={cn(KEEP_BUTTON, 'px-2')}
+                      onClick={keepTemporaryTask}
                     >
-                      Save
+                      Keep
                     </Button>
                   )}
                 </>

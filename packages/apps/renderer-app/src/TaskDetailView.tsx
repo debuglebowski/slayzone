@@ -61,11 +61,11 @@ export function TaskDetailView({
   // handleConvertTask: reset the title, move it into a "started" status, clear
   // the temporary flag, then patch the shared board state.
   const handleConvertTask = useCallback(
-    async (t: Task): Promise<Task> => {
+    async (t: Task, title?: string): Promise<Task> => {
       const proj = projects.find((p) => p.id === t.project_id)
       const converted = await trpcClient.task.update.mutate({
         id: t.id,
-        title: 'Untitled task',
+        title: title ?? 'Untitled task',
         status:
           getStatusByCategory('started', proj?.columns_config) ??
           getDefaultStatus(proj?.columns_config),

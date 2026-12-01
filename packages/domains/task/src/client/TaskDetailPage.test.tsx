@@ -494,6 +494,44 @@ describe('TaskDetailPage — subtask race condition', () => {
   })
 })
 
+describe('TaskDetailPage — a temporary task becomes real when you name it', () => {
+  function renderTemporary(onConvertTask: ComponentProps<typeof TaskDetailPage>['onConvertTask']) {
+    const data = makeTaskDetailData()
+    render(
+      <TaskDetailPage
+        {...requiredProps}
+        isActive
+        task={null}
+        project={null}
+        onConvertTask={onConvertTask}
+        initialData={{
+          ...data,
+          task: { ...data.task, title: 'Temporary 29', is_temporary: true, parent_id: null }
+        }}
+      />
+    )
+    return screen.getByDisplayValue('Temporary 29') as HTMLInputElement
+  }
+
+  it('the first keystroke keeps it, with what was typed as its title', () => {
+    const onConvertTask = vi.fn(async () => undefined)
+    const title = renderTemporary(onConvertTask)
+    fireEvent.click(title)
+    fireEvent.change(title, { target: { value: 'F' } })
+    expect(onConvertTask).toHaveBeenCalledTimes(1)
+    expect(onConvertTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'sub-1' }), 'F')
+  })
+
+  it('later keystrokes while it is being kept do not keep it again', () => {
+    const onConvertTask = vi.fn(() => new Promise<undefined>(() => {}))
+    const title = renderTemporary(onConvertTask)
+    fireEvent.click(title)
+    fireEvent.change(title, { target: { value: 'F' } })
+    fireEvent.change(title, { target: { value: 'Fi' } })
+    expect(onConvertTask).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('TaskDetailPage — web panel shortcut', () => {
   // A web panel stores only its letter; the tab label shows it as mod+letter
   // (⌘L on macOS, CtrlL elsewhere). Real matchesShortcut, so `mod` resolves for
