@@ -39,14 +39,19 @@ export interface OpenTabsMerge {
  * @param remote the hub's list now
  * @param openAnywhere every task tab open on this client, whichever hub — a tab whose
  *   hub is not known yet is still open, and must not read as closed here
+ * @param elsewhere tabs open here known to belong to ANOTHER hub. One that left this
+ *   hub's list moved (a task moved between hubs: the source drops its open-tab row,
+ *   the target never had one) — not a close: it stays open, and the target's sync
+ *   pushes it open there.
  */
 export function mergeOpenTabs(input: {
   base: readonly string[] | undefined
   local: readonly string[]
   remote: readonly string[]
   openAnywhere: ReadonlySet<string>
+  elsewhere?: ReadonlySet<string>
 }): OpenTabsMerge {
-  const { base, local, remote, openAnywhere } = input
+  const { base, local, remote, openAnywhere, elsewhere } = input
   const remoteSet = new Set(remote)
   if (base === undefined) {
     return {
@@ -59,7 +64,9 @@ export function mergeOpenTabs(input: {
   const baseSet = new Set(base)
   return {
     openLocally: remote.filter((id) => !baseSet.has(id) && !openAnywhere.has(id)),
-    closeLocally: base.filter((id) => !remoteSet.has(id) && openAnywhere.has(id)),
+    closeLocally: base.filter(
+      (id) => !remoteSet.has(id) && openAnywhere.has(id) && !elsewhere?.has(id)
+    ),
     pushOpen: local.filter((id) => !baseSet.has(id) && !remoteSet.has(id)),
     pushClose: base.filter((id) => !openAnywhere.has(id) && remoteSet.has(id))
   }
@@ -123,7 +130,10 @@ export function startOpenTabsSync(
         .filter((t) => t.hubId === hubId)
         .map((t) => t.taskId)
     const base = host.base(hubId)
-    const merge = mergeOpenTabs({ base, local: localOf(), remote, openAnywhere })
+    const elsewhere = new Set(
+      tabs.filter((t) => t.hubId !== undefined && t.hubId !== hubId).map((t) => t.taskId)
+    )
+    const merge = mergeOpenTabs({ base, local: localOf(), remote, openAnywhere, elsewhere })
     for (const id of merge.closeLocally) host.close(id)
     for (const id of merge.openLocally) host.openInBackground(id)
     // Each push on its own: one the hub refuses must not hold back the others. A

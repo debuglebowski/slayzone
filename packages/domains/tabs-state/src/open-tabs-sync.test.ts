@@ -11,8 +11,16 @@ const merge = (
   base: string[] | undefined,
   local: string[],
   remote: string[],
-  openAnywhere: string[] = local
-) => mergeOpenTabs({ base, local, remote, openAnywhere: new Set(openAnywhere) })
+  openAnywhere: string[] = local,
+  elsewhere: string[] = []
+) =>
+  mergeOpenTabs({
+    base,
+    local,
+    remote,
+    openAnywhere: new Set(openAnywhere),
+    elsewhere: new Set(elsewhere)
+  })
 
 describe('mergeOpenTabs: a hub first seen (no base) joins both sides, closes nothing', () => {
   test('union', () => {
@@ -71,6 +79,13 @@ describe('mergeOpenTabs: with a base, each side keeps the other side’s changes
   test('closed elsewhere while unresolved here: still closed here', () => {
     const r = merge(['a', 'b'], ['b'], ['b'], ['a', 'b'])
     expect(r.closeLocally).toEqual(['a'])
+  })
+
+  test('gone from this hub because it moved to another hub: not a close', () => {
+    // `a` left this hub's list, and its tab here now belongs to another hub.
+    const r = merge(['a', 'b'], ['b'], ['b'], ['a', 'b'], ['a'])
+    expect(r.closeLocally).toEqual([])
+    expect(r.pushClose).toEqual([])
   })
 })
 
@@ -367,6 +382,34 @@ describe('startOpenTabsSync', () => {
     await flush()
     expect(desk.tabs).toEqual([{ taskId: 'a', hubId: 'h' }])
     expect(desk.base.h).toEqual(['a'])
+    stop()
+  })
+})
+
+describe('startOpenTabsSync: a task moved to another hub', () => {
+  test('its tab stays open, and opens on the hub it moved to', async () => {
+    // `m` was open on hub A; the move released it there (its open-tab row went with
+    // it) and the tab now belongs to hub B, which never had it open.
+    const hubA = fakeHub(['a'])
+    const hubB = fakeHub([])
+    const desk = fakeDesktop(
+      [
+        { taskId: 'a', hubId: 'A' },
+        { taskId: 'm', hubId: 'B' }
+      ],
+      { A: ['a', 'm'], B: [] }
+    )
+    const stop = startOpenTabsSync(desk.host, {
+      hubIds: () => ['A', 'B'],
+      clientOf: (id) => (id === 'A' ? hubA.client : hubB.client)
+    })
+    hubA.connect()
+    hubB.connect()
+    await flush()
+    expect(desk.tabs.map((t) => t.taskId)).toEqual(['a', 'm'])
+    expect(hubB.list).toEqual(['m'])
+    expect(hubA.calls).toEqual([])
+    expect(desk.base).toEqual({ A: ['a'], B: ['m'] })
     stop()
   })
 })

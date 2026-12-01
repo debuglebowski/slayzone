@@ -460,6 +460,24 @@ describe('resolveTaskTabHubs: the hub each task tab belongs to (for the shared o
       { taskId: 't-unseen', hubId: undefined }
     ])
   })
+
+  test('the task’s owner (hub ownership map) wins over a stale recorded hub: it moved', () => {
+    const owner = (taskId: string) => (taskId === 't-moved' ? 'remote' : undefined)
+    expect(
+      resolveTaskTabHubs(
+        [
+          { type: 'task', taskId: 't-moved', title: 'M', hubId: 'local' },
+          { type: 'task', taskId: 't-recorded', title: 'X', hubId: 'other' }
+        ],
+        lookup,
+        'local',
+        owner
+      )
+    ).toEqual([
+      { taskId: 't-moved', hubId: 'remote' },
+      { taskId: 't-recorded', hubId: 'other' }
+    ])
+  })
 })
 
 describe('tree sidebar state', () => {

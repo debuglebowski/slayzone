@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { shallow } from 'zustand/shallow'
-import { hubAllows, useHubRegistryStore } from '@slayzone/transport/client'
+import { getHubIdForTask, hubAllows, useHubRegistryStore } from '@slayzone/transport/client'
 import { getHubClient, getTrpcClient, type TabsStateTrpcClient } from './trpc'
 import { startOpenTabsSync } from './open-tabs-sync'
 import type { LayoutLeftoversPreference, TaskStatus } from '@slayzone/task-contracts'
@@ -777,14 +777,17 @@ let _stopTabSync: (() => void) | null = null
 export function resolveTaskTabHubs(
   tabs: readonly Tab[],
   lookup: TaskLookup,
-  defaultHubId: string
+  defaultHubId: string,
+  /** The hub that owns a task now (the hub ownership map): it wins — a task moves. */
+  ownerOf: (taskId: string) => string | undefined = () => undefined
 ): { taskId: string; hubId: string | undefined }[] {
   const projectOf = new Map(lookup.tasks.map((t) => [t.id, t.project_id]))
   const hubOfProject = new Map(lookup.projects.map((p) => [p.id, p.hubId ?? defaultHubId]))
   return tabs.flatMap((t) => {
     if (t.type !== 'task') return []
     const projectId = projectOf.get(t.taskId)
-    const hubId = t.hubId ?? (projectId ? hubOfProject.get(projectId) : undefined)
+    const hubId =
+      ownerOf(t.taskId) ?? t.hubId ?? (projectId ? hubOfProject.get(projectId) : undefined)
     return [{ taskId: t.taskId, hubId }]
   })
 }
@@ -797,7 +800,12 @@ export function resolveTaskTabHubs(
 function startTabSync(): void {
   if (_stopTabSync || _persistenceStopped) return
   const taskTabs = (state: TabState) =>
-    resolveTaskTabHubs(state.tabs, state._taskLookup, useHubRegistryStore.getState().defaultHubId)
+    resolveTaskTabHubs(
+      state.tabs,
+      state._taskLookup,
+      useHubRegistryStore.getState().defaultHubId,
+      getHubIdForTask
+    )
   // Only a change to which task tabs are open, their order or their hub reaches the
   // sync — not a title or status update.
   const taskTabsKey = (state: TabState): string =>
