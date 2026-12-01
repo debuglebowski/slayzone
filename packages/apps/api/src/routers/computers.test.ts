@@ -257,6 +257,35 @@ test('computers.list: `usable` is independent of `connected`', async () => {
   usableComputerIds = null
 })
 
+// A client tells "runs on this machine" from the list alone (sidebar computer
+// icon): one query per hub instead of a `resolveTaskComputer` per task.
+test("computers.list: `onHubMachine` marks the hub's own computer only", async () => {
+  const local = await registerComputer(h.slayDb, {
+    name: 'on-hub-local',
+    platform: 'darwin-arm64',
+    version: '0.37.0'
+  })
+  const other = await registerComputer(h.slayDb, {
+    name: 'on-hub-other',
+    platform: 'linux-x64',
+    version: '0.37.0'
+  })
+  try {
+    const flag = async (id: string): Promise<boolean | undefined> =>
+      ((await caller.list()) as Array<{ id: string; onHubMachine?: boolean }>).find(
+        (r) => r.id === id
+      )?.onHubMachine
+    // No co-located computer: nothing is on the hub's machine.
+    expect(await flag(local.id)).toBe(false)
+    setComputersDeps({ ...fakeDeps, localComputerId: local.id })
+    expect(await flag(local.id)).toBe(true)
+    expect(await flag(other.id)).toBe(false)
+  } finally {
+    setComputersDeps(fakeDeps)
+    await h.slayDb.run(`DELETE FROM computers WHERE id IN (?, ?)`, [local.id, other.id])
+  }
+})
+
 // A chat agent and a terminal agent for the SAME task must land on the SAME
 // machine. Computer resolution is written TWICE — `resolveTaskComputerId` in the
 // computers store, and an inlined statement in chat-data-ops — so any divergence

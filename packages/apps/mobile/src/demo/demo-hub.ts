@@ -496,6 +496,8 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
         connectedAt: now - 3 * 3_600_000,
         revokedAt: null,
         disabledAt: null,
+        // The demo hub stands in for a desktop's own hub: this is its co-located computer.
+        onHubMachine: true,
         machine: { hostId: 'demo-host', name: 'MacBook Pro (M4)' }
       }
     ],

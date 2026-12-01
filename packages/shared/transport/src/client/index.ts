@@ -105,7 +105,7 @@ export {
   type HubIssue,
   type HubIssueEntry
 } from './hubIssues'
-export { electronBootstrap } from './electron-bootstrap'
+export { electronBootstrap, LOCAL_COMPUTER_HUBS_KEY } from './electron-bootstrap'
 export {
   clientHostShortcutBackend,
   getClientHost,

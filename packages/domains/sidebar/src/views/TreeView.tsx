@@ -6,6 +6,8 @@ import {
   type MouseEvent as ReactMouseEvent
 } from 'react'
 import { useWorktreeColors } from '@slayzone/worktrees/client/useWorktreeColors'
+import { useTaskComputerPlaces } from '@slayzone/task/client/useTaskComputerPlaces'
+import type { TaskComputerPlace } from '@slayzone/task/client/task-computer-place'
 import {
   BookOpen,
   ChevronDown,
@@ -98,6 +100,7 @@ const EMPTY_SESSION_TASK_IDS = new Set<string>()
 const EMPTY_BLOCKED_IDS: ReadonlySet<string> = new Set<string>()
 
 const NO_TASKS: Task[] = []
+const NO_COMPUTER_PLACES: ReadonlyMap<string, TaskComputerPlace> = new Map()
 
 export function TreeView({
   projects,
@@ -160,6 +163,17 @@ export function TreeView({
   const treeShowWorktree = useTabStore((s) => s.treeShowWorktree)
   // Worktree pill colours, matched in the client (§9 Phase 7d): read only while shown.
   const worktreeColors = useWorktreeColors(treeShowWorktree ? tasks : NO_TASKS, projects)
+  const treeShowComputer = useTabStore((s) => s.treeShowComputer)
+  // Laptop/cloud per task: read only while shown, and drawn only when at least one
+  // task runs remotely — with everything on this device the icon would say nothing.
+  const computerPlacesAll = useTaskComputerPlaces(treeShowComputer ? tasks : NO_TASKS, projects)
+  const computerPlaces = useMemo(
+    () =>
+      [...computerPlacesAll.values()].some((p) => p.where === 'remote')
+        ? computerPlacesAll
+        : NO_COMPUTER_PLACES,
+    [computerPlacesAll]
+  )
   const treeShowTags = useTabStore((s) => s.treeShowTags)
   const treeShowBlockedBadge = useTabStore((s) => s.treeShowBlockedBadge)
   const hubBadges = useHubBadges()
@@ -1297,6 +1311,7 @@ export function TreeView({
       treeShowPriority,
       treeShowWorktree,
       worktreeColors,
+      computerPlaces,
       tagsByTaskId,
       blockedBadgeTaskIds: (treeShowBlockedBadge && blockedTaskIds) || EMPTY_BLOCKED_IDS,
       treeCrossOutDone,

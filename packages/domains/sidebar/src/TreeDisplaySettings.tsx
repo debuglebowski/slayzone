@@ -39,6 +39,7 @@ export function TreeDisplaySettings() {
   const treeShowSnoozed = useTabStore((s) => s.treeShowSnoozed)
   const treeShowAllOpen = useTabStore((s) => s.treeShowAllOpen)
   const treeShowWorktree = useTabStore((s) => s.treeShowWorktree)
+  const treeShowComputer = useTabStore((s) => s.treeShowComputer)
   const treeShowTags = useTabStore((s) => s.treeShowTags)
   const treeShowBlockedBadge = useTabStore((s) => s.treeShowBlockedBadge)
   const treeStatusFilter = useTabStore((s) => s.treeStatusFilter)
@@ -69,6 +70,7 @@ export function TreeDisplaySettings() {
   const setTreeShowSnoozed = useTabStore((s) => s.setTreeShowSnoozed)
   const setTreeShowAllOpen = useTabStore((s) => s.setTreeShowAllOpen)
   const setTreeShowWorktree = useTabStore((s) => s.setTreeShowWorktree)
+  const setTreeShowComputer = useTabStore((s) => s.setTreeShowComputer)
   const setTreeShowTags = useTabStore((s) => s.setTreeShowTags)
   const setTreeShowBlockedBadge = useTabStore((s) => s.setTreeShowBlockedBadge)
   const setTreeStatusFilter = useTabStore((s) => s.setTreeStatusFilter)
@@ -281,6 +283,13 @@ export function TreeDisplaySettings() {
               hint="Branch icon when task has a worktree"
               checked={treeShowWorktree}
               onChange={setTreeShowWorktree}
+            />
+            <Row
+              id="tree-show-computer"
+              label="Show computer"
+              hint="Laptop on this device, cloud on a remote computer"
+              checked={treeShowComputer}
+              onChange={setTreeShowComputer}
             />
             <Row
               id="tree-show-tags"

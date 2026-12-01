@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { electronBootstrap, useSubscription } from '@slayzone/transport/client'
+import {
+  electronBootstrap,
+  LOCAL_COMPUTER_HUBS_KEY,
+  useSubscription
+} from '@slayzone/transport/client'
 import { DEFAULT_LOCAL_COMPUTER_NAME } from '@slayzone/platform/computer-identity'
 import { Button, cn, toast } from '@slayzone/ui'
 import { ArrowLeftRight, FolderCog, Pencil, Power, PowerOff, RotateCw, Trash2 } from 'lucide-react'
@@ -9,7 +13,6 @@ import { useComputerActions } from './ComputerActions'
 import { computerLabel } from './ComputerTakeovers'
 
 export const LOCAL_COMPUTER_STATUS_KEY = ['local-computer-status'] as const
-export const LOCAL_COMPUTER_HUBS_KEY = ['local-computer-hubs'] as const
 
 /**
  * One hub's computers and what can be done to each — shared by the Hubs page's

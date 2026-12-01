@@ -223,6 +223,7 @@ export const computersRouter = router({
       const live = gateway?.listComputers() ?? []
       const liveById = new Map(live.map((r) => [r.computerId, r]))
       const usableIds = new Set((gateway?.listUsableComputers() ?? []).map((r) => r.computerId))
+      const localComputerId = deps?.localComputerId ?? null
       return rows
         .filter((row) => visible.has(row.id))
         .map((row) => {
@@ -254,6 +255,10 @@ export const computersRouter = router({
             revokedAt: row.revoked_at,
             // Enrolled and connected, but given no new work (`setDisabled`).
             disabledAt: row.disabled_at ?? null,
+            // This hub's own co-located computer (`resolveTaskComputer`'s
+            // `onHubMachine`, per row) — so a client tells "runs on the hub's machine"
+            // from one list instead of a query per task.
+            onHubMachine: localComputerId !== null && row.id === localComputerId,
             // `hostId`, never a machine id: a merge destroys the losing row, so a
             // client holding one could act on an id that no longer exists. The host
             // id survives on the winner.

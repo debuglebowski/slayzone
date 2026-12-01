@@ -1,6 +1,17 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useIsTaskMoving } from '@slayzone/tasks/hooks'
-import { Ban, ChevronDown, ChevronRight, GitBranch, Pin, Power, X } from 'lucide-react'
+import {
+  Ban,
+  ChevronDown,
+  ChevronRight,
+  Cloud,
+  CloudOff,
+  GitBranch,
+  Laptop,
+  Pin,
+  Power,
+  X
+} from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { DraggableSyntheticListeners } from '@dnd-kit/core'
@@ -15,6 +26,7 @@ import {
   TooltipTrigger
 } from '@slayzone/ui'
 import { type Task } from '@slayzone/task-contracts'
+import type { TaskComputerPlace } from '@slayzone/task/client/task-computer-place'
 import type { Tag } from '@slayzone/tags/shared'
 import type { TaskBranchCtx, TaskRowDragData } from './tree-view.types'
 import { rowGroupValue } from './tree-view.utils'
@@ -305,6 +317,7 @@ function TaskRowView({
             }
           />
         )}
+        <ComputerMark place={ctx.computerPlaces.get(task.id)} />
         {ctx.pinnedSet.has(task.id) && (
           <Pin
             aria-label="Pinned"
@@ -454,5 +467,35 @@ function MovingMark({ taskId }: { taskId: string }): React.JSX.Element | null {
     <span className="shrink-0 text-[10px] font-medium text-primary" data-testid="task-moving-mark">
       Moving…
     </span>
+  )
+}
+
+/** Where the task's work runs: a dim laptop on this device, a cloud on a remote computer. */
+function ComputerMark({ place }: { place: TaskComputerPlace | undefined }): ReactNode {
+  if (!place) return null
+  const label =
+    place.where === 'local'
+      ? 'On this computer'
+      : `Remote${place.name ? ` · ${place.name}` : ''}${place.offline ? ' · offline' : ''}`
+  const Icon = place.where === 'local' ? Laptop : place.offline ? CloudOff : Cloud
+  return (
+    <Tooltip delayDuration={500}>
+      <TooltipTrigger asChild>
+        <Icon
+          aria-label={label}
+          data-testid="task-computer-mark"
+          data-place={place.where}
+          className={cn(
+            'size-3.5 shrink-0',
+            place.where === 'local'
+              ? 'text-muted-foreground/40'
+              : place.offline
+                ? 'text-warning-foreground'
+                : 'text-muted-foreground'
+          )}
+        />
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
   )
 }

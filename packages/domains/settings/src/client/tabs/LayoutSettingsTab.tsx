@@ -170,6 +170,7 @@ export function LayoutSettingsTab() {
   const treeShowOnlyActive = useTabStore((s) => s.treeShowOnlyActive)
   const treeShowTemporary = useTabStore((s) => s.treeShowTemporary)
   const treeShowWorktree = useTabStore((s) => s.treeShowWorktree)
+  const treeShowComputer = useTabStore((s) => s.treeShowComputer)
   const treeShowTags = useTabStore((s) => s.treeShowTags)
   const treeShowBlockedBadge = useTabStore((s) => s.treeShowBlockedBadge)
   const treeStatusFilter = useTabStore((s) => s.treeStatusFilter)
@@ -196,6 +197,7 @@ export function LayoutSettingsTab() {
   const setTreeShowOnlyActive = useTabStore((s) => s.setTreeShowOnlyActive)
   const setTreeShowTemporary = useTabStore((s) => s.setTreeShowTemporary)
   const setTreeShowWorktree = useTabStore((s) => s.setTreeShowWorktree)
+  const setTreeShowComputer = useTabStore((s) => s.setTreeShowComputer)
   const setTreeShowTags = useTabStore((s) => s.setTreeShowTags)
   const setTreeShowBlockedBadge = useTabStore((s) => s.setTreeShowBlockedBadge)
   const setTreeStatusFilter = useTabStore((s) => s.setTreeStatusFilter)
@@ -414,6 +416,12 @@ export function LayoutSettingsTab() {
                 tip="Branch icon when task has a worktree"
                 checked={treeShowWorktree}
                 onChange={setTreeShowWorktree}
+              />
+              <ToggleRow
+                label="Show computer"
+                tip="Laptop on this device, cloud on a remote computer"
+                checked={treeShowComputer}
+                onChange={setTreeShowComputer}
               />
               <ToggleRow
                 label="Show tags"

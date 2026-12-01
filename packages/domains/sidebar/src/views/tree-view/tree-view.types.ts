@@ -50,6 +50,12 @@ export interface TaskBranchCtx {
   treeShowWorktree: boolean
   /** Task id → its worktree's colour (absent: not known / none — neutral pill). */
   worktreeColors: ReadonlyMap<string, string>
+  /** Task id → where its work runs (laptop / cloud icon). Empty when hidden or
+   * when no task runs remotely. */
+  computerPlaces: ReadonlyMap<
+    string,
+    import('@slayzone/task/client/task-computer-place').TaskComputerPlace
+  >
   /** Task id → tags to render as chips. Empty when "Show tags" is off. */
   tagsByTaskId: Map<string, Tag[]>
   /** Task ids to mark with a "Blocked" icon. Empty when the toggle is off. */

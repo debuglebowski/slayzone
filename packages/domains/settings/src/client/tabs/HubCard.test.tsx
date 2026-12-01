@@ -104,6 +104,7 @@ vi.mock('./ComputerUnattachedSessions', () => ({ ComputerUnattachedSessions: () 
 
 vi.mock('../trpc', async () => await import('@slayzone/transport/client'))
 vi.mock('@slayzone/transport/client', () => ({
+  LOCAL_COMPUTER_HUBS_KEY: ['local-computer-hubs'],
   // Live status pushes are wired in the component; these tests drive the list
   // directly, so the subscription is a no-op here.
   useSubscription: () => undefined,

@@ -21,6 +21,8 @@
     "./client/deleteTaskResult": "./src/client/deleteTaskResult.ts",
     "./client/taskScopedQueries": "./src/client/taskScopedQueries.ts",
     "./client/useTaskPath": "./src/client/useTaskPath.ts",
+    "./client/useTaskComputerPlaces": "./src/client/useTaskComputerPlaces.ts",
+    "./client/task-computer-place": "./src/client/task-computer-place.ts",
     "./client/TaskShell": "./src/client/TaskShell.tsx",
     "./client/TerminalFirstShell": "./src/client/TerminalFirstShell.tsx",
     "./client/TaskPaneEventCatcher": "./src/client/TaskPaneEventCatcher.tsx",

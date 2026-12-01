@@ -158,6 +158,8 @@ interface TabState {
   treeShowAllOpen: boolean
   // Tree-view: show worktree pill on tasks that have a worktree.
   treeShowWorktree: boolean
+  // Tree-view: laptop (this device) / cloud (remote computer) icon on each task.
+  treeShowComputer: boolean
   treeShowTags: boolean
   // Tree-view: "Blocked" icon on tasks that are flagged blocked or have open blockers.
   treeShowBlockedBadge: boolean
@@ -225,6 +227,7 @@ interface TabState {
   setTreeShowSnoozed: (show: boolean) => void
   setTreeShowAllOpen: (show: boolean) => void
   setTreeShowWorktree: (show: boolean) => void
+  setTreeShowComputer: (show: boolean) => void
   setTreeShowTags: (show: boolean) => void
   setTreeShowBlockedBadge: (show: boolean) => void
   setTreeGroupBy: (groupBy: TreeGroupBy) => void
@@ -283,6 +286,7 @@ interface TabState {
     treeHideInactive?: boolean
     treeHideClosed?: boolean
     treeShowWorktree?: boolean
+    treeShowComputer?: boolean
     treeShowTags?: boolean
     treeShowBlockedBadge?: boolean
     treeGroupBy?: TreeGroupBy
@@ -378,6 +382,7 @@ export const useTabStore = create<TabState>()(
     treeShowSnoozed: true,
     treeShowAllOpen: true,
     treeShowWorktree: true,
+    treeShowComputer: true,
     treeShowTags: false,
     treeShowBlockedBadge: true,
     treeGroupBy: 'status',
@@ -452,6 +457,7 @@ export const useTabStore = create<TabState>()(
     setTreeShowAllOpen: (show) => set({ treeShowAllOpen: show }),
 
     setTreeShowWorktree: (show) => set({ treeShowWorktree: show }),
+    setTreeShowComputer: (show) => set({ treeShowComputer: show }),
     setTreeShowTags: (show) => set({ treeShowTags: show }),
     setTreeShowBlockedBadge: (show) => set({ treeShowBlockedBadge: show }),
 
@@ -670,6 +676,8 @@ export const useTabStore = create<TabState>()(
         treeShowAllOpen: typeof state.treeShowAllOpen === 'boolean' ? state.treeShowAllOpen : true,
         treeShowWorktree:
           typeof state.treeShowWorktree === 'boolean' ? state.treeShowWorktree : true,
+        treeShowComputer:
+          typeof state.treeShowComputer === 'boolean' ? state.treeShowComputer : true,
         treeShowTags: typeof state.treeShowTags === 'boolean' ? state.treeShowTags : false,
         treeShowBlockedBadge:
           typeof state.treeShowBlockedBadge === 'boolean' ? state.treeShowBlockedBadge : true,
@@ -919,6 +927,7 @@ useTabStore.subscribe(
     treeShowSnoozed: state.treeShowSnoozed,
     treeShowAllOpen: state.treeShowAllOpen,
     treeShowWorktree: state.treeShowWorktree,
+    treeShowComputer: state.treeShowComputer,
     treeShowTags: state.treeShowTags,
     treeShowBlockedBadge: state.treeShowBlockedBadge,
     treeGroupBy: state.treeGroupBy,

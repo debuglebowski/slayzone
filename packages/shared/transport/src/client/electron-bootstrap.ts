@@ -50,6 +50,13 @@ function api(): ElectronBootstrapAPI {
 const NOT_IMPLEMENTED = 'Not implemented by this host'
 const SAVE_NOT_SUPPORTED = 'Saving files is not supported in this app'
 
+/**
+ * Query key for `electronBootstrap.getLocalComputerHubs()` — this device's computer
+ * id on each hub it joined. One key, so every reader (Settings, the sidebar) shares
+ * one cache entry.
+ */
+export const LOCAL_COMPUTER_HUBS_KEY = ['local-computer-hubs'] as const
+
 export const electronBootstrap = {
   getServerUrl: () =>
     api().app.getServerUrl?.() ?? Promise.resolve({ mode: 'local' as const, url: '' }),
