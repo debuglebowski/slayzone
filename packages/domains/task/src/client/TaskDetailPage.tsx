@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react'
 import {
   Loader2,
-  Info,
   CheckCircle2,
   XCircle,
   Stethoscope,
   Circle,
-  LayoutTemplate
+  CircleDashed,
+  Eye
 } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { mergeTaskRows, useTaskFullRow } from './useTaskFullRow'
@@ -82,12 +82,12 @@ import {
   workComputerId
 } from '@slayzone/projects-contracts'
 import type { AgentId } from '@slayzone/terminal-contracts'
-import { Button, DevServerToast, webPanelShortcutKeys } from '@slayzone/ui'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
+  Button,
+  DevServerToast,
+  SplitButton,
+  SplitButtonItem,
+  webPanelShortcutKeys
 } from '@slayzone/ui'
 import { toast } from '@slayzone/ui'
 import { DeleteTaskDialog } from './DeleteTaskDialog'
@@ -241,6 +241,9 @@ export interface TaskDetailPageProps {
    *  survives remounts triggered by Follow-current-tab swaps. */
   onPanelVisibilityChange?: (visibility: PanelVisibility) => void
 }
+
+/** 24px "Save" split button after a temporary task's title. */
+const SAVE_AS_TASK_BUTTON = 'h-6 shrink-0 text-xs'
 
 /** What a panel kind holds that closing it loses (the layout-switch dialog's note). */
 const LEFTOVER_HOLDS: Partial<Record<LayoutPanelKind, string>> = {
@@ -1884,6 +1887,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onTaskUpdated(updated)
   })
 
+  const saveTemporaryAsTask = useStableCallback(async (): Promise<void> => {
+    if (!task) return
+    const converted = await onConvertTask?.(task)
+    if (converted) {
+      handleTaskUpdate(converted)
+      setEditingTitle(true)
+    }
+  })
+
   const applyTemplate = useCallback(
     async (template: TaskTemplate) => {
       if (!task) return
@@ -2283,14 +2295,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     templates,
     windowAction: isSecondaryWindow ? 'reattach' : hasOpenSecondary ? null : 'detach',
     browserOpen: isInstanceShown(targetOf('browser')) && isBuiltinEnabled('browser', 'task'),
-    onConvertToTask: async () => {
-      if (!task) return
-      const converted = await onConvertTask?.(task)
-      if (converted) {
-        handleTaskUpdate(converted)
-        setEditingTitle(true)
-      }
-    },
+    onConvertToTask: saveTemporaryAsTask,
     onApplyTemplate: applyTemplate,
     onNavigateToTask: (id) => onNavigateToTask?.(id),
     onCloseTask: () => onCloseTab(taskId),
@@ -2784,130 +2789,149 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           <PtyStateDot sessionId={getMainSessionId(task.id)} />
         </div>
       )}
-      {/* Header */}
+      {/* Header: one 28px row (the controls' height), 16px from the top and 16px above
+          the panels. Left: status, parent crumb (parent / title), title, then a temporary
+          task's Save split button, or the View only / Linear badges. Right: the controls. */}
       {!compact && !zenMode && (
         <header className={cn('shrink-0 relative', !compact && 'mx-4 mt-4')}>
-          <div>
-            <div
-              className={cn(
-                'flex items-center gap-4 window-no-drag',
-                taskHeaderTitleAlign === 'left' &&
-                  taskHeaderPanelAlign === 'right' &&
-                  'justify-between',
-                taskHeaderTitleAlign === 'right' &&
-                  taskHeaderPanelAlign === 'left' &&
-                  'justify-between flex-row-reverse',
-                taskHeaderTitleAlign === 'left' &&
-                  taskHeaderPanelAlign === 'left' &&
-                  'justify-start',
-                taskHeaderTitleAlign === 'right' &&
-                  taskHeaderPanelAlign === 'right' &&
-                  'justify-end'
-              )}
-            >
+          <div
+            className={cn(
+              'flex items-center gap-3 window-no-drag',
+              taskHeaderTitleAlign === 'left' &&
+                taskHeaderPanelAlign === 'right' &&
+                'justify-between',
+              taskHeaderTitleAlign === 'right' &&
+                taskHeaderPanelAlign === 'left' &&
+                'justify-between flex-row-reverse',
+              taskHeaderTitleAlign === 'left' && taskHeaderPanelAlign === 'left' && 'justify-start',
+              taskHeaderTitleAlign === 'right' && taskHeaderPanelAlign === 'right' && 'justify-end'
+            )}
+          >
+            <div className="flex h-7 min-w-0 items-center gap-1.5">
               {task.is_temporary ? (
-                <div className="flex shrink-0">
-                  <div className="relative min-w-0 w-full">
-                    <div className="flex items-center gap-3">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Info className="size-5 text-muted-foreground/55 shrink-0" />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          Saved in Temporary tasks until you delete it
-                        </TooltipContent>
-                      </Tooltip>
-                      <span className="text-2xl italic text-muted-foreground">{task.title}</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 px-2.5 shrink-0"
-                        onClick={async () => {
-                          const converted = await onConvertTask?.(task)
-                          if (converted) {
-                            handleTaskUpdate(converted)
-                            setEditingTitle(true)
-                          }
-                        }}
-                      >
-                        Save as task
-                      </Button>
-                      {templates.length > 0 && (
-                        <DropdownMenu>
-                          <Tooltip>
-                            <DropdownMenuTrigger asChild>
-                              <TooltipTrigger asChild>
-                                <Button variant="outline" size="icon" className="size-7 shrink-0">
-                                  <LayoutTemplate className="size-4" />
-                                </Button>
-                              </TooltipTrigger>
-                            </DropdownMenuTrigger>
-                            <TooltipContent>Apply template</TooltipContent>
-                          </Tooltip>
-                          <DropdownMenuContent align="start" className="min-w-0">
-                            {templates.map((t, i) => (
-                              <DropdownMenuItem
-                                key={t.id}
-                                className="items-baseline gap-2.5"
-                                onClick={() => applyTemplate(t)}
-                              >
-                                <span className="text-[11px] text-muted-foreground tabular-nums">
-                                  {i + 1}
-                                </span>
-                                {t.name}
-                                {t.is_default ? ' ♦' : ''}
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 shrink-0">
-                  <fieldset disabled={!canEdit} className="contents">
-                    <TaskStatusMenu
-                      task={task}
-                      project={project}
-                      statusOptions={statusOptions}
-                      onTaskUpdate={handleTaskUpdate}
-                    />
-                  </fieldset>
-                  <div className="inline-grid items-center min-w-[2ch]">
-                    <span className="invisible col-start-1 row-start-1 text-2xl font-bold whitespace-pre">
-                      {titleValue || ' '}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="grid size-4 shrink-0 place-items-center">
+                      <CircleDashed className="size-4 text-muted-foreground" />
                     </span>
-                    <input
-                      ref={titleInputRef}
-                      value={titleValue}
-                      onChange={(e) => setTitleValue(e.target.value)}
-                      onBlur={handleTitleSave}
-                      onKeyDown={handleTitleKeyDown}
-                      onClick={() => canEdit && setEditingTitle(true)}
-                      readOnly={!editingTitle || !canEdit}
-                      className={cn(
-                        'col-start-1 row-start-1 text-2xl font-bold bg-transparent border-none outline-none w-full',
-                        !editingTitle && canEdit && 'cursor-pointer'
-                      )}
-                    />
-                  </div>
-                  {!canEdit && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span
-                          className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
-                          data-testid="task-view-only"
-                        >
-                          View only
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>You can see this task but not change it.</TooltipContent>
-                    </Tooltip>
-                  )}
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Temporary: saved in Temporary tasks until you delete it
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <fieldset disabled={!canEdit} className="contents">
+                  <TaskStatusMenu
+                    task={task}
+                    project={project}
+                    statusOptions={statusOptions}
+                    onTaskUpdate={handleTaskUpdate}
+                  />
+                </fieldset>
+              )}
+              {parentTask && (
+                <>
+                  <button
+                    type="button"
+                    title="Open parent task"
+                    onClick={() => onNavigateToTask?.(parentTask.id)}
+                    className="max-w-[35%] shrink truncate rounded px-0.5 -mx-0.5 text-[13px] leading-none text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+                  >
+                    {parentTask.title}
+                  </button>
+                  <span
+                    aria-hidden
+                    className="shrink-0 text-[13px] leading-none text-muted-foreground/60"
+                  >
+                    /
+                  </span>
+                </>
+              )}
+              {task.is_temporary ? (
+                <span className="truncate text-[15px] leading-none font-semibold text-muted-foreground">
+                  {task.title}
+                </span>
+              ) : (
+                <div className="inline-grid min-w-[2ch] max-w-full items-center overflow-hidden">
+                  <span className="invisible col-start-1 row-start-1 text-[15px] leading-none font-semibold whitespace-pre">
+                    {titleValue || ' '}
+                  </span>
+                  <input
+                    ref={titleInputRef}
+                    value={titleValue}
+                    onChange={(e) => setTitleValue(e.target.value)}
+                    onBlur={handleTitleSave}
+                    onKeyDown={handleTitleKeyDown}
+                    onClick={() => canEdit && setEditingTitle(true)}
+                    readOnly={!editingTitle || !canEdit}
+                    className={cn(
+                      'col-start-1 row-start-1 min-w-0 text-[15px] leading-none font-semibold bg-transparent border-none outline-none w-full text-ellipsis',
+                      !editingTitle && canEdit && 'cursor-pointer'
+                    )}
+                  />
                 </div>
               )}
-
+              {task.is_temporary && (
+                <>
+                  {templates.length > 0 ? (
+                    <SplitButton
+                      className={cn(SAVE_AS_TASK_BUTTON, 'px-2')}
+                      triggerClassName={cn(SAVE_AS_TASK_BUTTON, 'px-1')}
+                      menuAlign="start"
+                      onClick={saveTemporaryAsTask}
+                      menu={(close) => (
+                        <>
+                          <div className="px-2 py-1 text-[11px] text-muted-foreground">
+                            Apply template
+                          </div>
+                          {templates.map((t, i) => (
+                            <SplitButtonItem
+                              key={t.id}
+                              className="items-baseline gap-2.5"
+                              onClick={() => {
+                                close()
+                                void applyTemplate(t)
+                              }}
+                            >
+                              <span className="text-[11px] text-muted-foreground tabular-nums">
+                                {i + 1}
+                              </span>
+                              {t.name}
+                              {t.is_default ? ' ♦' : ''}
+                            </SplitButtonItem>
+                          ))}
+                        </>
+                      )}
+                    >
+                      Save
+                    </SplitButton>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className={cn(SAVE_AS_TASK_BUTTON, 'px-2')}
+                      aria-label="Save as task"
+                      onClick={saveTemporaryAsTask}
+                    >
+                      Save
+                    </Button>
+                  )}
+                </>
+              )}
+              {!canEdit && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      className="inline-flex shrink-0 items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground"
+                      data-testid="task-view-only"
+                    >
+                      <Eye className="size-3" />
+                      View only
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>You can see this task but not change it.</TooltipContent>
+                </Tooltip>
+              )}
               {task.linear_url && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -2917,7 +2941,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                         e.preventDefault()
                         void trpcClient.app.shell.openExternal.mutate({ url: task.linear_url! })
                       }}
-                      className="shrink-0 rounded bg-indigo-500/10 px-1.5 py-0.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-500/20 dark:text-indigo-400"
+                      className="shrink-0 rounded bg-indigo-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-500/20 dark:text-indigo-400"
                     >
                       Linear
                     </a>
@@ -2925,48 +2949,38 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   <TooltipContent>Open in Linear</TooltipContent>
                 </Tooltip>
               )}
-
-              <div
-                className={cn(
-                  'flex items-center gap-2 min-w-0',
-                  taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
-                )}
-              >
-                {/* The computer the task runs on, just before the panel tabs (on the
-                    title's side of them in either alignment). */}
-                {canEdit && (
-                  <TaskComputerChip
-                    taskId={task.id}
-                    projectId={task.project_id}
-                    taskComputerId={(task as { computer_id?: string | null }).computer_id ?? null}
-                    projectDefaultComputerId={
-                      (project as { default_computer_id?: string | null } | null)
-                        ?.default_computer_id ?? null
-                    }
-                    open={computerMenuOpen}
-                    onOpenChange={setComputerMenuOpen}
-                  />
-                )}
-                {/* Set apart from the tabs by the same dot as the ⋮ menu. */}
-                {canEdit && (
-                  <span
-                    aria-hidden
-                    className="size-1 shrink-0 rounded-full bg-muted-foreground/6 mx-1.5"
-                  />
-                )}
-                {titleRowPanels}
-              </div>
             </div>
-            {parentTask && (
-              <button
-                type="button"
-                onClick={() => onNavigateToTask?.(parentTask.id)}
-                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer -mt-1"
-              >
-                Sub-task of
-                <span className="font-medium truncate max-w-[300px]">{parentTask.title}</span>
-              </button>
-            )}
+
+            <div
+              className={cn(
+                'flex items-center gap-2 min-w-0',
+                taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
+              )}
+            >
+              {/* The computer the task runs on, just before the panel tabs (on the
+                    title's side of them in either alignment). */}
+              {canEdit && (
+                <TaskComputerChip
+                  taskId={task.id}
+                  projectId={task.project_id}
+                  taskComputerId={(task as { computer_id?: string | null }).computer_id ?? null}
+                  projectDefaultComputerId={
+                    (project as { default_computer_id?: string | null } | null)
+                      ?.default_computer_id ?? null
+                  }
+                  open={computerMenuOpen}
+                  onOpenChange={setComputerMenuOpen}
+                />
+              )}
+              {/* Set apart from the tabs by the same dot as the ⋮ menu. */}
+              {canEdit && (
+                <span
+                  aria-hidden
+                  className="size-1 shrink-0 rounded-full bg-muted-foreground/6 mx-1.5"
+                />
+              )}
+              {titleRowPanels}
+            </div>
           </div>
         </header>
       )}

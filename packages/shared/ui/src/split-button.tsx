@@ -11,6 +11,8 @@ interface SplitButtonProps {
   onClick: () => void
   disabled?: boolean
   className?: string
+  /** Classes for the chevron trigger, e.g. to match a custom main-button height. */
+  triggerClassName?: string
   variant?: VariantProps<typeof buttonVariants>['variant']
   size?: VariantProps<typeof buttonVariants>['size']
   menu: (close: () => void) => React.ReactNode
@@ -22,6 +24,7 @@ function SplitButton({
   onClick,
   disabled,
   className,
+  triggerClassName,
   variant = 'outline',
   size = 'sm',
   menu,
@@ -31,19 +34,30 @@ function SplitButton({
   const close = () => setOpen(false)
 
   return (
-    <div className="flex gap-1">
+    <div className="flex">
       <Button
         variant={variant}
         size={size}
         onClick={onClick}
         disabled={disabled}
-        className={className}
+        className={cn('rounded-r-none active:scale-100 focus-visible:z-10', className)}
       >
         {children}
       </Button>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button variant={variant} size={size} disabled={disabled} className="px-1.5">
+          <Button
+            variant={variant}
+            size={size}
+            disabled={disabled}
+            className={cn(
+              'rounded-l-none px-1.5 active:scale-100 focus-visible:z-10',
+              // One seam between the halves: outline reuses the main button's
+              // right border; borderless variants get a translucent divider.
+              variant === 'outline' ? 'border-l-0' : 'border-l border-l-current/25',
+              triggerClassName
+            )}
+          >
             <ChevronDown className="h-3 w-3" />
           </Button>
         </PopoverTrigger>

@@ -127,7 +127,7 @@ export function GroupToggles({
               <button
                 type="button"
                 aria-label="Panels"
-                className="inline-flex items-center gap-1.5 rounded-md bg-surface-2 hover:bg-surface-3 px-2 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md bg-surface-2 hover:bg-surface-3 px-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
               >
                 <PanelsTopLeft className="size-4" />
                 {activeCount > 0 && (

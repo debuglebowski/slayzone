@@ -67,7 +67,7 @@ function TaskComputerChipControls({
                 : `${runsOnLabel(nameFor(effectiveId))}${shortcut ? ` (${shortcut})` : ''}`
             }
             className={cn(
-              'inline-flex h-9 max-w-48 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 px-2 text-xs text-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent window-no-drag'
+              'inline-flex h-7 max-w-48 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 px-2 text-xs text-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent window-no-drag'
             )}
           >
             {moving ? (
