@@ -3,7 +3,11 @@ import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectPlatform, type ElectronInput } from '@slayzone/shortcuts'
 import { PDF_VIEWER_EXTENSION_ORIGIN } from '@slayzone/platform/pdf-viewer-links'
-import { attachDocumentLinkBridges, setDocumentShortcutKeysResolver } from './document-link-bridge'
+import {
+  attachDocumentLinkBridges,
+  documentPreviewShortcutKeys,
+  setDocumentShortcutKeysResolver
+} from './document-link-bridge'
 
 afterEach(() => setDocumentShortcutKeysResolver(() => []))
 
@@ -92,5 +96,43 @@ describe('document preview shortcut forwarding', () => {
     f.wc.focusedFrame = { url: 'https://example.com/', origin: 'https://example.com' }
     expect(f.press().preventDefault).not.toHaveBeenCalled()
     expect(f.executeJavaScript).not.toHaveBeenCalled()
+  })
+})
+
+describe('documentPreviewShortcutKeys', () => {
+  it('relays the task and global shortcuts the renderer handles', () => {
+    const keys = documentPreviewShortcutKeys({})
+    expect(keys).toContain('mod+shift+a') // panel-artifacts
+    expect(keys).toContain('mod+shift+s') // artifacts-toggle-sidebar
+    expect(keys).toContain('mod+k') // search
+  })
+
+  it('follows overrides and drops cleared bindings', () => {
+    const keys = documentPreviewShortcutKeys({ 'panel-artifacts': 'mod+alt+a', search: null })
+    expect(keys).toContain('mod+alt+a')
+    expect(keys).not.toContain('mod+shift+a')
+    expect(keys).not.toContain('mod+k')
+  })
+
+  it('leaves out keys main or the native menu own, and component-scoped keys', () => {
+    const keys = documentPreviewShortcutKeys({})
+    expect(keys).not.toContain('mod+w') // close-tab: menu accelerator
+    expect(keys).not.toContain('mod+,') // global-settings: menu accelerator
+    expect(keys).not.toContain('mod+shift+y') // terminal-screenshot: main
+    expect(keys).not.toContain('mod+f') // terminal/browser find
+  })
+})
+
+describe('document preview shortcut modifiers', () => {
+  it('never relays a shortcut without Cmd/Ctrl, so the page keeps typing and Escape', () => {
+    setDocumentShortcutKeysResolver(() => ['escape', 'shift+j', 'mod+shift+y'])
+    const f = fixture()
+    const bare = { meta: false, control: false }
+    expect(
+      f.press({ key: 'Escape', code: 'Escape', shift: false, ...bare }).preventDefault
+    ).not.toHaveBeenCalled()
+    expect(f.press({ key: 'J', code: 'KeyJ', ...bare }).preventDefault).not.toHaveBeenCalled()
+    expect(f.press().preventDefault).toHaveBeenCalledOnce()
+    expect(f.executeJavaScript).toHaveBeenCalledOnce()
   })
 })

@@ -631,6 +631,7 @@ import { extensionIdFromManifestKey } from './extension-id'
 import {
   attachDocumentLinkBridges,
   attachDocumentPreviewShortcuts,
+  documentPreviewShortcutKeys,
   setDocumentShortcutKeysResolver
 } from './document-link-bridge'
 import { setBrowserViewScreenshotKeysResolver } from './browser-view-keys'
@@ -663,9 +664,7 @@ import { shellOpenExternal, shellOpenPath } from './shell-open'
 import { initAutoUpdater, checkForUpdates, restartForUpdate } from './auto-updater'
 import { WEBVIEW_DESKTOP_HANDOFF_SCRIPT } from '../shared/webview-desktop-handoff-script'
 
-setDocumentShortcutKeysResolver(() => [
-  resolveShortcutKeys(currentOverrides, 'artifacts-toggle-sidebar')
-])
+setDocumentShortcutKeysResolver(() => documentPreviewShortcutKeys(currentOverrides))
 setBrowserViewScreenshotKeysResolver(() =>
   resolveShortcutKeys(currentOverrides, 'terminal-screenshot')
 )
@@ -1877,6 +1876,7 @@ function createMainWindow(): void {
     console.log('[renderer] responsive again')
   })
 
+  // Keep MAIN_PROCESS_SHORTCUT_IDS (document-link-bridge.ts) in step with the ids here.
   mainWindow.webContents.on('before-input-event', (event, input) => {
     const ei = input as unknown as ElectronInput
 

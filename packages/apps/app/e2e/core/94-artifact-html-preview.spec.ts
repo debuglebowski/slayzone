@@ -198,6 +198,49 @@ test.describe('HTML artifact preview executes scripts', () => {
     await expect(frame.locator('#x')).toHaveText('after', { timeout: 5_000 })
   })
 
+  test('app shortcuts still work while the preview has keyboard focus', async ({
+    electronApp,
+    mainWindow
+  }) => {
+    const html = `<!DOCTYPE html><html><body><input id="field"></body></html>`
+    const s = seed(mainWindow)
+    await s.createArtifact({ taskId, title: 'focus-test.html', content: html })
+    await s.refreshData()
+
+    await openArtifactsPanel(mainWindow)
+    await artifactRow(mainWindow, 'focus-test.html').click()
+    await waitForPreviewLoaded(mainWindow)
+    const frame = previewFrame(mainWindow)
+    await frame.locator('#field').focus()
+    await expect
+      .poll(() => mainWindow.evaluate(() => document.activeElement?.tagName))
+      .toBe('IFRAME')
+
+    // Typing stays with the page.
+    await mainWindow.keyboard.type('ab')
+    await expect(frame.locator('#field')).toHaveValue('ab')
+
+    // The panel toggle reaches the app even though its document never sees the key.
+    // Emitted on the real webContents, whose focused frame is the preview: Playwright's
+    // CDP keys skip `before-input-event`, and `sendInputEvent` lands on the main frame.
+    const prevented = await electronApp.evaluate(({ BrowserWindow }) => {
+      const wc = BrowserWindow.getAllWindows().find(
+        (w) =>
+          !w.isDestroyed() &&
+          w.webContents.getURL() !== 'about:blank' &&
+          !w.webContents.getURL().startsWith('data:')
+      )!.webContents
+      if (wc.focusedFrame === wc.mainFrame) throw new Error('the preview lost focus')
+      let prevented = false
+      const event = { preventDefault: () => (prevented = true) }
+      const input = { type: 'keyDown', key: 'A', code: 'KeyA', meta: true, shift: true }
+      wc.emit('before-input-event', event, { ...input, control: false, alt: false })
+      return prevented
+    })
+    expect(prevented).toBe(true)
+    await expect(artifactsPanel(mainWindow)).toBeHidden({ timeout: 3_000 })
+  })
+
   test('canvas element renders (proves <canvas> + 2d context work)', async ({ mainWindow }) => {
     const html = `<!DOCTYPE html><html><body>
       <canvas id="c" width="50" height="50"></canvas>

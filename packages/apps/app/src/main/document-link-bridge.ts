@@ -1,5 +1,10 @@
 import type { WebContents, WebFrameMain } from 'electron'
-import { matchesElectronInput } from '@slayzone/shortcuts'
+import {
+  MENU_SHORTCUT_DEFAULTS,
+  matchesElectronInput,
+  resolveShortcutKeys,
+  shortcutDefinitions
+} from '@slayzone/shortcuts'
 import {
   PDF_VIEWER_EXTENSION_ORIGIN,
   buildPdfViewerLinkBridgeScript
@@ -20,6 +25,38 @@ export function setDocumentShortcutKeysResolver(resolve: () => (string | null)[]
 }
 
 /**
+ * Shortcuts main's own window `before-input-event` handler acts on (index.ts).
+ * They already fire whichever frame has focus, so relaying them would run them twice.
+ */
+export const MAIN_PROCESS_SHORTCUT_IDS: ReadonlySet<string> = new Set([
+  'go-home',
+  'project-settings',
+  'global-settings',
+  'terminal-screenshot',
+  'reload-browser',
+  'reload-app',
+  'global-agent-panel',
+  'agent-status-panel'
+])
+
+/**
+ * The app shortcuts to relay out of a focused document preview: every task and
+ * global shortcut the renderer handles. Not the native menu's (relaying would
+ * cancel the accelerator) nor main's, and not component-scoped ones (terminal,
+ * editor, browser find): those belong to a component the preview is not.
+ */
+export function documentPreviewShortcutKeys(overrides: Record<string, string | null>): string[] {
+  const keys: string[] = []
+  for (const def of shortcutDefinitions) {
+    if (def.scope !== 'global' && def.scope !== 'task') continue
+    if (def.id in MENU_SHORTCUT_DEFAULTS || MAIN_PROCESS_SHORTCUT_IDS.has(def.id)) continue
+    const resolved = resolveShortcutKeys(overrides, def.id)
+    if (resolved) keys.push(resolved)
+  }
+  return keys
+}
+
+/**
  * Forward the app's configured document shortcuts from iframe and device
  * previews back to their owning renderer.
  */
@@ -32,6 +69,8 @@ export function attachDocumentPreviewShortcuts(wc: WebContents, renderer = wc): 
     const frame = wc.focusedFrame
     if (!frame || (renderer === wc && frame === wc.mainFrame)) return
     if (frame.origin !== PDF_VIEWER_EXTENSION_ORIGIN && !isHtmlPreviewFrameUrl(frame.url)) return
+    // Bare keys (typing, Escape) and Alt/Shift-only combos always stay with the page.
+    if (!input.meta && !input.control) return
     if (!getDocumentShortcutKeys().some((keys) => matchesElectronInput(input, keys))) return
     event.preventDefault()
     const init = {
