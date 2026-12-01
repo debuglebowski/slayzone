@@ -2,7 +2,7 @@
 import { createRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { appearanceDefaults, TooltipProvider } from '@slayzone/ui'
+import { appearanceDefaults, SetAppearanceSettingContext, TooltipProvider } from '@slayzone/ui'
 import {
   type ChatAttachment,
   chatModelsView,
@@ -11,18 +11,11 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const mutate = vi.fn()
-let mutationOnSuccess: (() => void) | undefined
+/** Appearance writes go through the AppearanceProvider's hub-bound writer. */
+const setAppearanceSetting = vi.fn(async (key: string, value: string) => {
+  mutate({ key, value })
+})
 
-vi.mock('../trpc', () => ({
-  useTRPC: () => ({ settings: { set: { mutationOptions: () => ({}) } } })
-}))
-vi.mock('@tanstack/react-query', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useMutation: (options: { onSuccess?: () => void }) => {
-    mutationOnSuccess = options.onSuccess
-    return { mutate }
-  }
-}))
 // Thumbnails resolve the artifact's file path through the app's uploader.
 vi.mock('@slayzone/editor/hooks', () => ({
   useArtifactUpload: () => ({ uploadFiles: vi.fn(), getFilePath: async () => null })
@@ -149,7 +142,9 @@ function setup(over: Partial<ChatComposerProps> = {}) {
   return render(<ChatComposer {...props} />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
-        <TooltipProvider>{children}</TooltipProvider>
+        <SetAppearanceSettingContext.Provider value={setAppearanceSetting}>
+          <TooltipProvider>{children}</TooltipProvider>
+        </SetAppearanceSettingContext.Provider>
       </QueryClientProvider>
     )
   })
@@ -178,6 +173,7 @@ const originalScrollIntoView = Element.prototype.scrollIntoView
 
 beforeEach(() => {
   mutate.mockReset()
+  setAppearanceSetting.mockClear()
   Element.prototype.scrollIntoView = vi.fn()
 })
 
@@ -574,17 +570,11 @@ describe('ChatComposer Display options', () => {
     ['Full-width messages', 'chat_width'],
     ['Expand file edits', 'chat_file_edits_open_by_default'],
     ['Message details', 'chat_show_message_meta']
-  ])('"%s" writes %s and announces the change', (label, key) => {
-    const changed = vi.fn()
-    window.addEventListener('sz:settings-changed', changed)
+  ])('"%s" writes %s through the appearance writer', (label, key) => {
     setup()
     openDisplay()
     fireEvent.click(switchFor(label))
-    expect(changed).not.toHaveBeenCalled()
-    mutationOnSuccess?.()
-    window.removeEventListener('sz:settings-changed', changed)
-    expect(mutate).toHaveBeenCalledWith({ key, value: key === 'chat_width' ? 'wide' : '0' })
-    expect(changed).toHaveBeenCalledTimes(1)
+    expect(setAppearanceSetting).toHaveBeenCalledWith(key, key === 'chat_width' ? 'wide' : '0')
   })
 
   it('toggles when clicking the option label', () => {

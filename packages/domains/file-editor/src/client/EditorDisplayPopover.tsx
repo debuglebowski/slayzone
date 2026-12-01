@@ -1,8 +1,6 @@
 import { useCallback, useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import { useTRPC } from './trpc'
 import { Code, Columns2, Eye, SlidersHorizontal } from 'lucide-react'
-import { Button, Label, Switch, cn } from '@slayzone/ui'
+import { Button, Label, Switch, cn, useSetAppearanceSetting } from '@slayzone/ui'
 import { MarkdownSettingsPopover } from '@slayzone/editor'
 import type { MarkdownViewMode } from '@slayzone/file-editor/shared'
 
@@ -26,15 +24,12 @@ export function EditorDisplayPopover({
   notesFontFamily
 }: EditorDisplayPopoverProps) {
   const [displayOpen, setDisplayOpen] = useState(false)
-  const trpc = useTRPC()
-  // mutateAsync is identity-stable across renders (the mutation object is not).
-  const { mutateAsync: setSetting } = useMutation(trpc.settings.set.mutationOptions())
+  const setAppearanceSetting = useSetAppearanceSetting()
   const writeAppearance = useCallback(
     (key: string, value: string) => {
-      void setSetting({ key, value })
-      window.dispatchEvent(new Event('sz:settings-changed'))
+      void setAppearanceSetting(key, value)
     },
-    [setSetting]
+    [setAppearanceSetting]
   )
 
   return (

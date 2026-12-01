@@ -33,6 +33,9 @@ export { projectColorBg, type ProjectColorVariant } from './project-color'
 export {
   useAppearance,
   AppearanceContext,
+  useSetAppearanceSetting,
+  SetAppearanceSettingContext,
+  type SetAppearanceSetting,
   appearanceDefaults,
   parseTerminalOptionAsMeta,
   clampChatThreadsWidth,

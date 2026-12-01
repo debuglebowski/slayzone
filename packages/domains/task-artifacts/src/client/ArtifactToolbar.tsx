@@ -1,5 +1,4 @@
 import { useId, useState, type ReactNode } from 'react'
-import { useMutation } from '@tanstack/react-query'
 import {
   Archive,
   Check,
@@ -23,7 +22,8 @@ import {
   PopoverContent,
   PopoverTrigger,
   Switch,
-  useAppearance
+  useAppearance,
+  useSetAppearanceSetting
 } from '@slayzone/ui'
 import {
   canExportAsHtml,
@@ -50,7 +50,6 @@ import {
   nextHtmlTheme
 } from './ArtifactsPanel.constants'
 import type { ArtifactViewMode } from './ArtifactsPanel.types'
-import { useTRPC } from './trpc'
 import { ZoomStepper } from './ZoomStepper'
 
 type UpdateArtifact = (patch: Omit<UpdateArtifactInput, 'id'>) => void
@@ -185,15 +184,12 @@ function MarkdownDisplay({
   viewMode: ArtifactViewMode
   update: UpdateArtifact
 }) {
-  const trpc = useTRPC()
-  const { mutateAsync } = useMutation(trpc.settings.set.mutationOptions())
+  const setAppearanceSetting = useSetAppearanceSetting()
   const { notesReadability, notesWidth, notesFontFamily, editorMinimapEnabled, editorTocEnabled } =
     useAppearance()
 
   function setSetting(key: string, value: string) {
-    void mutateAsync({ key, value }).then(() =>
-      window.dispatchEvent(new Event('sz:settings-changed'))
-    )
+    void setAppearanceSetting(key, value)
   }
 
   return (

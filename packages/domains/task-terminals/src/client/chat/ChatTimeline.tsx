@@ -10,8 +10,6 @@ import {
   type SetStateAction
 } from 'react'
 import { ArrowDown, ChevronRight, CornerRightDown, Sparkles, Wrench } from 'lucide-react'
-import { useMutation } from '@tanstack/react-query'
-import { useTRPC } from '../trpc'
 import {
   cn,
   LoadingDots,
@@ -27,7 +25,8 @@ import {
   ContextMenuSeparator,
   type AppearanceSettings,
   formatKeysForDisplay,
-  withShortcut
+  withShortcut,
+  useSetAppearanceSetting
 } from '@slayzone/ui'
 import {
   PulseGrid,
@@ -149,8 +148,7 @@ export function ChatTimeline({
 }: ChatTimelineProps) {
   let loadedRows = 0
   for (const row of state.timeline) if (row !== undefined) loadedRows++
-  const trpc = useTRPC()
-  const settingsSetMutation = useMutation(trpc.settings.set.mutationOptions())
+  const setAppearanceSetting = useSetAppearanceSetting()
   const rowUiState = useContext(RowUiStateContext)
   // A row that streams already says what the agent does ("Thinking… 3s", the
   // reply growing): no second indicator under it.
@@ -388,12 +386,7 @@ export function ChatTimeline({
               <ContextMenuRadioGroup
                 value={appearance.chatWidth}
                 onValueChange={(v) => {
-                  settingsSetMutation.mutate(
-                    { key: 'chat_width', value: v },
-                    {
-                      onSuccess: () => window.dispatchEvent(new CustomEvent('sz:settings-changed'))
-                    }
-                  )
+                  void setAppearanceSetting('chat_width', v)
                 }}
               >
                 <ContextMenuRadioItem value="narrow">Default</ContextMenuRadioItem>

@@ -157,3 +157,22 @@ export const AppearanceContext = createContext<AppearanceSettings>(appearanceDef
 export function useAppearance(): AppearanceSettings {
   return useContext(AppearanceContext)
 }
+
+/**
+ * Persists one appearance setting. Bound by `AppearanceProvider` to the SAME hub
+ * it reads the appearance from, so a write lands where the read comes from —
+ * even when called inside a remote project's `<HubScope>`, where an ambient
+ * `useTRPC()` would write to the remote hub while the appearance stays local.
+ * Resolves once the value is saved and the appearance has picked it up.
+ */
+export type SetAppearanceSetting = (key: string, value: string) => Promise<void>
+
+const missingProvider: SetAppearanceSetting = (key) =>
+  Promise.reject(new Error(`setAppearanceSetting('${key}') called outside AppearanceProvider`))
+
+export const SetAppearanceSettingContext = createContext<SetAppearanceSetting>(missingProvider)
+
+/** The writer for appearance settings (`chat_*`, `diff_*`, `editor_*`, `notes_*`, `terminal_font_size`, …). */
+export function useSetAppearanceSetting(): SetAppearanceSetting {
+  return useContext(SetAppearanceSettingContext)
+}

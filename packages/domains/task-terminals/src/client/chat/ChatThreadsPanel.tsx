@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Archive, ArrowUp, MessageSquare, Plus, X } from 'lucide-react'
-import { useMutation } from '@tanstack/react-query'
 import {
   cn,
   clampChatThreadsWidth,
@@ -12,10 +11,10 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  useSetAppearanceSetting
 } from '@slayzone/ui'
 import type { ChatThread } from '@slayzone/terminal-contracts'
-import { useTRPC } from '../trpc'
 
 /** Room always left for the main conversation beside the panel, px. */
 const MAIN_MIN_WIDTH = 320
@@ -52,7 +51,6 @@ export function ChatThreadsPanel({
     () => new Set(activeId ? [activeId] : [])
   )
   if (activeId && !visited.has(activeId)) setVisited(new Set([...visited, activeId]))
-  const trpc = useTRPC()
   const savedWidth = useAppearance().chatThreadsWidth
   // Local width while dragging and until the saved setting catches up.
   const [previewWidth, setPreviewWidth] = useState<number | null>(null)
@@ -60,15 +58,11 @@ export function ChatThreadsPanel({
   if (pendingWidth !== null && previewWidth === null && savedWidth === pendingWidth)
     setPendingWidth(null)
   const width = previewWidth ?? pendingWidth ?? savedWidth
-  const { mutate: saveSetting } = useMutation({
-    ...trpc.settings.set.mutationOptions(),
-    onSuccess: () => window.dispatchEvent(new CustomEvent('sz:settings-changed')),
-    onError: () => setPendingWidth(null)
-  })
+  const setAppearanceSetting = useSetAppearanceSetting()
   const commitWidth = (next: number): void => {
     setPreviewWidth(null)
     setPendingWidth(next)
-    saveSetting({ key: 'chat_threads_width', value: String(next) })
+    setAppearanceSetting('chat_threads_width', String(next)).catch(() => setPendingWidth(null))
   }
   const send = (): void => {
     if (draft.trim() && !creating)

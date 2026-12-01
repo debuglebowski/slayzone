@@ -9,9 +9,9 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn
+  cn,
+  useSetAppearanceSetting
 } from '@slayzone/ui'
-import { useTRPC } from '../trpc'
 import { CHAT_FONT_SIZE_MAX, CHAT_FONT_SIZE_MIN } from '../../shared/chat-font-size'
 
 /**
@@ -31,13 +31,11 @@ export function ChatFontSizeControl({
   /** A size for this chat; null follows the default again. */
   onChange: (size: number | null) => void
 }): React.ReactElement {
-  const trpc = useTRPC()
+  const setAppearanceSetting = useSetAppearanceSetting()
   const { mutate: setSetting, isPending: saving } = useMutation({
-    ...trpc.settings.set.mutationOptions(),
-    onSuccess: () => {
-      window.dispatchEvent(new CustomEvent('sz:settings-changed'))
-      onChange(null)
-    }
+    mutationFn: ({ key, value }: { key: string; value: string }) =>
+      setAppearanceSetting(key, value),
+    onSuccess: () => onChange(null)
   })
   const size = override ?? defaultSize
   const step = (delta: number) => {

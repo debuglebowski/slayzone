@@ -4,18 +4,22 @@
 // 'sz:settings-changed' event, migrates the legacy notes line spacing once, and hands
 // consumers the loaded values without an extra render on the defaults.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createContext, useContext, type ReactNode } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 let snapshot: Record<string, string> = {}
 let fetches = 0
 let mutations: Array<{ key: string; value: string }> = []
+/** When set, the save waits on it: lets a test look at the UI mid-save. */
+let saveGate: Promise<void> | null = null
 
 // One stable proxy: queryOptions/mutationOptions objects as react-query's tRPC adapter
 // returns them.
 const trpc = {
   settings: {
     getAll: {
+      queryKey: () => ['settings.getAll'],
       queryOptions: () => ({
         queryKey: ['settings.getAll'],
         queryFn: async () => {
@@ -27,6 +31,7 @@ const trpc = {
     set: {
       mutationOptions: () => ({
         mutationFn: async (input: { key: string; value: string }) => {
+          if (saveGate) await saveGate
           mutations.push(input)
         }
       })
@@ -35,14 +40,28 @@ const trpc = {
 }
 // The domain's typed view (`./trpc`) re-exports the runtime; point it at this mock.
 vi.mock('./trpc', async () => await import('@slayzone/transport/client'))
-vi.mock('@slayzone/transport/client', () => ({ useTRPC: () => trpc }))
+// A nested "hub scope" swaps the ambient client, as `<HubScope>` does in the app.
+let remoteMutations: Array<{ key: string; value: string }> = []
+const remoteTrpc = {
+  settings: {
+    set: {
+      mutationOptions: () => ({
+        mutationFn: async (input: { key: string; value: string }) => {
+          remoteMutations.push(input)
+        }
+      })
+    }
+  }
+}
+const AmbientTrpc = createContext<unknown>(trpc)
+vi.mock('@slayzone/transport/client', () => ({ useTRPC: () => useContext(AmbientTrpc) }))
 vi.mock(
   '@slayzone/ui',
   async () => await vi.importActual('../../../../shared/ui/src/AppearanceContext')
 )
 
 const { AppearanceProvider } = await import('./AppearanceContext')
-const { useAppearance, appearanceDefaults } = await import(
+const { useAppearance, useSetAppearanceSetting, appearanceDefaults } = await import(
   '../../../../shared/ui/src/AppearanceContext'
 )
 
@@ -84,6 +103,8 @@ beforeEach(() => {
   snapshot = {}
   fetches = 0
   mutations = []
+  remoteMutations = []
+  saveGate = null
   seen = []
 })
 afterEach(() => cleanup())
@@ -166,6 +187,82 @@ describe('AppearanceProvider', () => {
       { key: 'notes_readability', value: 'compact' },
       { key: 'notes_line_spacing', value: '' }
     ])
+  })
+})
+
+describe('setAppearanceSetting', () => {
+  it('writes to the hub the appearance is read from, even inside another hub scope', async () => {
+    snapshot = { chat_compact_spacing: '0' }
+    let write: ((key: string, value: string) => Promise<void>) | undefined
+    function RemoteChild(): null {
+      write = useSetAppearanceSetting()
+      return null
+    }
+    const RemoteScope = ({ children }: { children: ReactNode }) => (
+      <AmbientTrpc.Provider value={remoteTrpc}>{children}</AmbientTrpc.Provider>
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppearanceProvider settingsRevision={0}>
+          <Consumer />
+          <RemoteScope>
+            <RemoteChild />
+          </RemoteScope>
+        </AppearanceProvider>
+      </QueryClientProvider>
+    )
+    await flush()
+    expect(chatAppearance.chatCompactSpacing).toBe(false)
+
+    const changed = vi.fn()
+    window.addEventListener('sz:settings-changed', changed)
+    await act(async () => {
+      const done = write!('chat_compact_spacing', '1')
+      snapshot = { chat_compact_spacing: '1' }
+      await done
+    })
+    window.removeEventListener('sz:settings-changed', changed)
+
+    expect(mutations).toEqual([{ key: 'chat_compact_spacing', value: '1' }])
+    expect(remoteMutations).toEqual([])
+    expect(chatAppearance.chatCompactSpacing).toBe(true)
+    expect(changed).toHaveBeenCalled()
+  })
+
+  it('flips the appearance before the save lands', async () => {
+    snapshot = { chat_wrap_code: '0' }
+    let write: ((key: string, value: string) => Promise<void>) | undefined
+    function Writer(): null {
+      write = useSetAppearanceSetting()
+      return null
+    }
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppearanceProvider settingsRevision={0}>
+          <Consumer />
+          <Writer />
+        </AppearanceProvider>
+      </QueryClientProvider>
+    )
+    await flush()
+    let release!: () => void
+    saveGate = new Promise((r) => (release = r))
+    let done: Promise<void> | undefined
+    act(() => {
+      done = write!('chat_wrap_code', '1')
+    })
+    await flush()
+    expect(mutations).toEqual([])
+    expect(chatAppearance.chatWrapCode).toBe(true)
+    snapshot = { chat_wrap_code: '1' }
+    release()
+    await act(async () => {
+      await done
+    })
+    expect(mutations).toEqual([{ key: 'chat_wrap_code', value: '1' }])
+    expect(chatAppearance.chatWrapCode).toBe(true)
   })
 })
 

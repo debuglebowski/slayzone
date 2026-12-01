@@ -14,7 +14,8 @@ import {
   safeClipboardWriteText,
   safeClipboardReadText,
   detectPlatform,
-  formatKeysForDisplay
+  formatKeysForDisplay,
+  useSetAppearanceSetting
 } from '@slayzone/ui'
 import {
   Copy,
@@ -78,7 +79,7 @@ export function TerminalContextMenu({
   const { terminalFontSize } = useAppearance()
   const trpc = useTRPC()
   const { mutate: ptyWrite } = useMutation(trpc.pty.write.mutationOptions())
-  const { mutate: settingsSet } = useMutation(trpc.settings.set.mutationOptions())
+  const setAppearanceSetting = useSetAppearanceSetting()
 
   const searchShortcut = useShortcutDisplay('terminal-search')
   const clearShortcut = useShortcutDisplay('terminal-clear')
@@ -132,10 +133,9 @@ export function TerminalContextMenu({
   const updateFontSize = useCallback(
     (size: number) => {
       const clamped = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, size))
-      settingsSet({ key: 'terminal_font_size', value: String(clamped) })
-      window.dispatchEvent(new CustomEvent('sz:settings-changed'))
+      void setAppearanceSetting('terminal_font_size', String(clamped))
     },
-    [settingsSet]
+    [setAppearanceSetting]
   )
 
   return (

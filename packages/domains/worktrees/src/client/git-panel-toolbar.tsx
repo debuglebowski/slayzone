@@ -1,6 +1,4 @@
 import { type RefObject, useCallback } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import { useTRPC } from './trpc'
 import {
   AlignJustify,
   Columns2,
@@ -23,7 +21,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn
+  cn,
+  useSetAppearanceSetting
 } from '@slayzone/ui'
 import { useAppearance } from '@slayzone/ui'
 import type { GitTabId } from '@slayzone/task-contracts'
@@ -59,15 +58,13 @@ export function GitPanelToolbar({
   setStashShowAll: (value: boolean) => void
   conflictToolbar: ConflictToolbarData | null
 }) {
-  const trpc = useTRPC()
-  const { mutate: setSetting } = useMutation(trpc.settings.set.mutationOptions())
+  const setAppearanceSetting = useSetAppearanceSetting()
   const { diffContinuousFlow, diffTreeCollapsed, diffSideBySide, diffWrap } = useAppearance()
   const setBoolSetting = useCallback(
     (key: string, value: boolean) => {
-      setSetting({ key, value: value ? '1' : '0' })
-      window.dispatchEvent(new CustomEvent('sz:settings-changed'))
+      void setAppearanceSetting(key, value ? '1' : '0')
     },
-    [setSetting]
+    [setAppearanceSetting]
   )
 
   return (

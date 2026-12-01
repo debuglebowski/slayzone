@@ -1,14 +1,15 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { useQuery, useMutation } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
 import {
   AppearanceContext,
+  SetAppearanceSettingContext,
   appearanceDefaults,
   clampChatThreadsWidth,
   parseTerminalOptionAsMeta
 } from '@slayzone/ui'
-import type { AppearanceSettings, BrowserDeviceDefaults } from '@slayzone/ui'
+import type { AppearanceSettings, BrowserDeviceDefaults, SetAppearanceSetting } from '@slayzone/ui'
 
 function tryParseJson<T>(value: string | null | undefined, fallback: T): T {
   if (!value) return fallback
@@ -166,7 +167,10 @@ export function AppearanceProvider({
   const allSettingsQuery = useQuery(trpc.settings.getAll.queryOptions())
   const { refetch: refetchAllSettings } = allSettingsQuery
   // `mutate` keeps one identity (the mutation result object does not).
-  const { mutate: setSetting } = useMutation(trpc.settings.set.mutationOptions())
+  const { mutate: setSetting, mutateAsync: saveSetting } = useMutation(
+    trpc.settings.set.mutationOptions()
+  )
+  const queryClient = useQueryClient()
 
   // External retriggers (revision bump + the legacy 'sz:settings-changed'
   // CustomEvent fired by other windows/handlers) refetch the settings snapshot.
@@ -193,5 +197,29 @@ export function AppearanceProvider({
     setSetting({ key: 'notes_line_spacing', value: '' })
   }, [all, setSetting])
 
-  return <AppearanceContext.Provider value={settings}>{children}</AppearanceContext.Provider>
+  // Writes go to THIS provider's hub — the one the appearance is read from — not
+  // to whatever hub the caller's ambient `useTRPC()` resolves to (a remote
+  // project's task tab sits in that hub's `<HubScope>`).
+  const setAppearanceSetting = useCallback<SetAppearanceSetting>(
+    (key, value) => {
+      // Optimistic: the control flips now; the refetch below settles the truth.
+      queryClient.setQueryData(trpc.settings.getAll.queryKey(), (prev) =>
+        prev ? { ...prev, [key]: value } : prev
+      )
+      const settle = (): Promise<void> =>
+        refetchAllSettings().then(() => {
+          window.dispatchEvent(new CustomEvent('sz:settings-changed'))
+        })
+      return saveSetting({ key, value }).then(settle, (err: unknown) =>
+        settle().then(() => Promise.reject(err))
+      )
+    },
+    [queryClient, trpc, saveSetting, refetchAllSettings]
+  )
+
+  return (
+    <SetAppearanceSettingContext.Provider value={setAppearanceSetting}>
+      <AppearanceContext.Provider value={settings}>{children}</AppearanceContext.Provider>
+    </SetAppearanceSettingContext.Provider>
+  )
 }

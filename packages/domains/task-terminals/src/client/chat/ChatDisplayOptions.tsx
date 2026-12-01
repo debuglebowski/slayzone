@@ -9,16 +9,12 @@ import {
   ScrollText,
   WrapText
 } from 'lucide-react'
-import { useMutation } from '@tanstack/react-query'
-import { cn, Switch, type AppearanceSettings } from '@slayzone/ui'
-import { useTRPC } from '../trpc'
+import { cn, Switch, useSetAppearanceSetting, type AppearanceSettings } from '@slayzone/ui'
 
 export function ChatDisplayOptions({ appearance }: { appearance: AppearanceSettings }) {
-  const trpc = useTRPC()
-  const { mutate } = useMutation({
-    ...trpc.settings.set.mutationOptions(),
-    onSuccess: () => window.dispatchEvent(new CustomEvent('sz:settings-changed'))
-  })
+  const setAppearanceSetting = useSetAppearanceSetting()
+  const mutate = ({ key, value }: { key: string; value: string }): void =>
+    void setAppearanceSetting(key, value)
   const toggle = (key: string) => (value: boolean) => mutate({ key, value: value ? '1' : '0' })
   return (
     <div className="space-y-2">

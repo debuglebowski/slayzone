@@ -5,22 +5,12 @@
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { TooltipProvider } from '@slayzone/ui'
+import { SetAppearanceSettingContext, TooltipProvider } from '@slayzone/ui'
 
 let saved: Array<{ key: string; value: string }> = []
-vi.mock('../trpc', () => ({
-  useTRPC: () => ({
-    settings: {
-      set: {
-        mutationOptions: () => ({
-          mutationFn: async (input: { key: string; value: string }) => {
-            saved.push(input)
-          }
-        })
-      }
-    }
-  })
-}))
+const setAppearanceSetting = async (key: string, value: string): Promise<void> => {
+  saved.push({ key, value })
+}
 
 const { ChatFontSizeControl } = await import('./ChatFontSizeControl')
 
@@ -40,9 +30,11 @@ function open(override: number | null, defaultSize = 13) {
   const onChange = vi.fn()
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <TooltipProvider>
-        <ChatFontSizeControl override={override} defaultSize={defaultSize} onChange={onChange} />
-      </TooltipProvider>
+      <SetAppearanceSettingContext.Provider value={setAppearanceSetting}>
+        <TooltipProvider>
+          <ChatFontSizeControl override={override} defaultSize={defaultSize} onChange={onChange} />
+        </TooltipProvider>
+      </SetAppearanceSettingContext.Provider>
     </QueryClientProvider>
   )
   fireEvent.click(screen.getByRole('button', { name: 'Chat font size' }))
