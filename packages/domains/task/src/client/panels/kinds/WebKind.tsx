@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { isWebPageInstance, webPageLabel, webPageUrlOf } from '@slayzone/task-contracts'
 import { WebPanelView } from '../../WebPanelView'
 import { PanelFrame } from '../PanelFrame'
-import { useTaskPageContext } from '../TaskPageContext'
+import { hidesNativeViews, useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
 import { WebPageUrlDialog, WebPageUrlPrompt } from './WebPageUrl'
 
@@ -25,7 +25,8 @@ export function WebKind(props: PanelKindProps): React.JSX.Element | null {
  * the web panel is not enabled.
  */
 function WebPanelKind({ panelId, instance }: PanelKindProps): React.JSX.Element | null {
-  const { task, isActive, isResizing, web } = useTaskPageContext()
+  const page = useTaskPageContext()
+  const { task, isActive, web } = page
   const { enabledWebPanels, handleWebPanelUrlChange, handleWebPanelFaviconChange } = web
   const webPanelId =
     typeof instance.settings.panelId === 'string' ? instance.settings.panelId : panelId
@@ -48,7 +49,7 @@ function WebPanelKind({ panelId, instance }: PanelKindProps): React.JSX.Element 
         handoffHostScope={wp.handoffHostScope}
         onUrlChange={handleWebPanelUrlChange}
         onFaviconChange={handleWebPanelFaviconChange}
-        isResizing={isResizing}
+        isResizing={hidesNativeViews(page)}
         isActive={isActive}
       />
     </PanelFrame>
@@ -66,7 +67,8 @@ const ignoreUrlChange = (): void => {
  * "Edit URL…" (header or tab menu) changes it.
  */
 function WebPageKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
-  const { task, isActive, isResizing, canEdit, panels } = useTaskPageContext()
+  const page = useTaskPageContext()
+  const { task, isActive, canEdit, panels } = page
   const [editing, setEditing] = useState(false)
   const url = webPageUrlOf(instance)
   const label = instance.name ?? (url ? webPageLabel(url) : 'Web page')
@@ -90,7 +92,7 @@ function WebPageKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
           name={label}
           onUrlChange={ignoreUrlChange}
           onEditUrl={canEdit ? () => setEditing(true) : undefined}
-          isResizing={isResizing}
+          isResizing={hidesNativeViews(page)}
           isActive={isActive}
         />
       ) : (

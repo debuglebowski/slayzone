@@ -793,6 +793,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const loadedTaskId = task?.id
   const [isLocalResizing, setIsResizing] = useState(false)
   const isResizing = isLocalResizing || !!isSidePanelResizing
+  // A panel being dragged to another place: nothing moves until the drop, so only
+  // native views (which cover the drop outline) hide; terminals stay as they are.
+  const [isPanelDragging, setIsPanelDragging] = useState(false)
 
   // Measure split-view container width for auto panel sizing
   const [containerWidth, setContainerWidth] = useState(0)
@@ -2522,6 +2525,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     shortcutActive,
     compact,
     isResizing,
+    isPanelDragging,
     canEdit,
     effectiveRepoPath,
     mainAgentCwd,
@@ -3070,7 +3074,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 resizeSlots: taskLayout.resizeSlots
               }}
               onDrop={dropPanel}
-              onDraggingChange={setIsResizing}
+              onDraggingChange={setIsPanelDragging}
             />
           )}
         </div>

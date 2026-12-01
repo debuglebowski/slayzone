@@ -1,7 +1,7 @@
 import { PRIMARY_INSTANCE_IDS } from '@slayzone/task-contracts'
 import { BrowserPanel } from '../../task-detail/lazyPanels'
 import { PanelFrame } from '../PanelFrame'
-import { useTaskPageContext } from '../TaskPageContext'
+import { hidesNativeViews, useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
 
 /**
@@ -10,7 +10,8 @@ import type { PanelKindProps } from './types'
  * unique per task and `slay browser --tab` reaches a tab whichever panel shows it.
  */
 export function BrowserKind({ panelId }: PanelKindProps): React.JSX.Element {
-  const { task, isActive, isResizing, panels, browser } = useTaskPageContext()
+  const page = useTaskPageContext()
+  const { task, isActive, panels, browser } = page
   const { isInstanceShown, handlePanelToggle } = panels
   const {
     browserHandles,
@@ -34,7 +35,7 @@ export function BrowserKind({ panelId }: PanelKindProps): React.JSX.Element {
         onRequestHide={() => handlePanelToggle(panelId, false)}
         taskId={task.id}
         projectId={task.project_id}
-        isResizing={isResizing}
+        isResizing={hidesNativeViews(page)}
         isActive={isActive}
         onElementSnippet={handleInsertElementSnippet}
         onScreenshot={handleScreenshot}

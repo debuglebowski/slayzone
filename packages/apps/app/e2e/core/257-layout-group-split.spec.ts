@@ -2,17 +2,20 @@ import type { Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
 import {
   box,
+  dragTo,
   layoutOf,
   openTaskWithLayout,
   panel,
+  settled,
   storedLayout,
   strip,
-  stripTabs
+  stripTabs,
+  tab
 } from '../fixtures/task-layout'
 
-// A group splits like the agent's terminals: its split button shows another of its
-// tabs beside the shown one, both in one pill (a split); × on a tab of the split
-// gives it its own pill again.
+// A group splits like the agent's terminals: drag a tab onto the middle of another
+// pill to show it beside that one, in one pill (a split); drag it beside a pill to
+// give it its own pill again. There is no split button.
 
 const LAYOUT = layoutOf([
   { id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] },
@@ -40,12 +43,14 @@ test.describe('Layout: split a group like the agent terminals', () => {
     projectId = p.id
   })
 
-  test('the split button shows a tab beside the shown one; × unsplits it', async ({
+  test('a tab dragged onto another pill splits with it; dragged beside it, it separates', async ({
     mainWindow: page
   }) => {
     const taskId = await openTaskWithLayout(page, projectId, 'Split 1', LAYOUT, ['diff'])
-    await strip(page).getByTestId('group-split-menu').click()
-    await page.getByTestId('group-split-settings').click()
+    await expect(strip(page).getByTestId('group-split-menu')).toHaveCount(0)
+    await dragTo(page, tab(page, 'settings'), tab(page, 'diff'), 0.5, 0.5, async () => {
+      await expect(page.getByTestId('layout-drop-indicator')).toHaveAttribute('data-drop', 'join')
+    })
     await expect
       .poll(() => groupTabs(page, taskId))
       .toEqual([
@@ -53,6 +58,7 @@ test.describe('Layout: split a group like the agent terminals', () => {
         { instanceId: 'settings', joined: true },
         { instanceId: 'processes' }
       ])
+    await settled(page)
     // Side by side, in one pill.
     await expect(panel(page, 'diff')).toBeVisible()
     await expect(panel(page, 'settings')).toBeVisible()
@@ -64,14 +70,15 @@ test.describe('Layout: split a group like the agent terminals', () => {
     await expect(pill.locator('[data-panel-tab]')).toHaveCount(2)
     expect(await stripTabs(page, 's-group')).toEqual(['diff', 'settings', 'processes'])
 
-    // × on Settings: its own pill again, right after the split; Git shows alone.
-    await pill.locator('[data-panel-tab="settings"]').hover()
-    await page.getByRole('button', { name: 'Unsplit Settings' }).click()
+    // Dragged onto the left edge of Processes' pill: its own pill again, shown alone
+    // (a moved tab shows).
+    await dragTo(page, tab(page, 'settings'), tab(page, 'processes'), 0.08, 0.5)
     await expect
       .poll(() => groupTabs(page, taskId))
       .toEqual([{ instanceId: 'diff' }, { instanceId: 'settings' }, { instanceId: 'processes' }])
+    await settled(page)
     await expect(strip(page).locator('[data-panel-split]')).toHaveCount(0)
-    await expect(panel(page, 'diff')).toBeVisible()
-    await expect(panel(page, 'settings')).toBeHidden()
+    await expect(panel(page, 'settings')).toBeVisible()
+    await expect(panel(page, 'diff')).toBeHidden()
   })
 })

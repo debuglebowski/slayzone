@@ -1,6 +1,6 @@
 import { use, useEffect, useRef, useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
-import { Columns2, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import type { PanelInstance } from '@slayzone/task-contracts'
 import { isWebPageInstance, webPageUrlOf } from '@slayzone/task-contracts'
 import {
@@ -9,15 +9,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuTrigger,
-  cn,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
+  cn
 } from '@slayzone/ui'
 import { PANEL_TAB_ACCESSORIES } from '../panels/kinds'
 import { WebPageUrlDialog } from '../panels/kinds/WebPageUrl'
@@ -47,10 +39,11 @@ const pillState = (shown: boolean): string =>
  * A group's tab strip: one pill per shown panel (icon, name, ×), styled like the
  * agent's session tabs, after the group's name when it has one; a split (tabs shown
  * side by side) is one pill of its tabs. It renders in the shown panel (PanelFrame),
- * or across a shown split (TabGroup). The split button at its end shows another of
- * its tabs beside the shown one. The strip is the group's drag handle as a whole
- * (drag its empty part or name to move the group); each tab drags on its own.
- * Right-click a tab for Rename / New <kind> panel / Split down / Split right / Hide / Close.
+ * or across a shown split (TabGroup). The strip is the group's drag handle as a
+ * whole (drag its empty part or name to move the group); each tab drags on its own:
+ * onto the middle of another pill to show it beside that one (a split, like the
+ * agent's terminals), beside a pill or onto a panel to take it out again.
+ * Right-click a tab for Rename / New <kind> panel / Unsplit / Split down / Split right / Hide / Close.
  */
 export function TabStrip({ group, variant }: TabStripProps): React.JSX.Element {
   const { slot, runs, activeId } = group
@@ -114,70 +107,7 @@ export function TabStrip({ group, variant }: TabStripProps): React.JSX.Element {
           </div>
         )
       })}
-      <SplitMenu group={group} trailing={variant === 'row'} />
     </div>
-  )
-}
-
-/**
- * The split button: shows another of the group's tabs beside the shown one, in its
- * pill (like the agent's split terminals). Nothing to show beside it: no button.
- */
-function SplitMenu({
-  group,
-  trailing
-}: {
-  group: PanelGroupTabs
-  /** At the strip's far end (its own row) rather than right after the pills. */
-  trailing: boolean
-}): React.JSX.Element | null {
-  const actions = use(LayoutActionsContext)
-  const { web, settings } = useTaskPageContext()
-  const { runs, activeId } = group
-  const shown = runs.find((r) => r.some((i) => i.id === activeId)) ?? []
-  const others = runs.filter((r) => r.length === 1 && r[0].id !== activeId).map((r) => r[0])
-  if (!actions || others.length === 0) return null
-  const name = (i: PanelInstance) => panelTabMeta(i, web.enabledWebPanels, settings.artifacts)
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Split"
-              data-testid="group-split-menu"
-              onPointerDown={(e) => e.stopPropagation()}
-              className={cn(
-                'size-7 shrink-0 grid place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground hover:bg-accent/50 dark:hover:bg-surface-2/50 data-[state=open]:bg-accent/50 data-[state=open]:text-foreground',
-                trailing && 'ml-auto'
-              )}
-            >
-              <Columns2 className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">Split</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-48">
-        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-          Beside {shown.map((i) => name(i).label).join(' + ')}
-        </DropdownMenuLabel>
-        {others.map((instance) => {
-          const { label, icon: Icon } = name(instance)
-          return (
-            <DropdownMenuItem
-              key={instance.id}
-              data-testid={`group-split-${instance.id}`}
-              onSelect={() => actions.joinTab(instance.id, activeId)}
-            >
-              <Icon className="size-4" />
-              <span className="truncate">{label}</span>
-            </DropdownMenuItem>
-          )
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 
@@ -190,7 +120,7 @@ let focusTabOnMount: string | null = null
 interface PanelTabProps {
   instance: PanelInstance
   selected: boolean
-  /** One of a split's tabs: a part of its pill, its × gives it its own pill again. */
+  /** One of a split's tabs: a part of its pill (the pill draws the box). */
   inSplit: boolean
   /** The group holds another tab to split from. */
   canSplit: boolean
@@ -293,13 +223,12 @@ function PanelTab({
           {Accessory && <Accessory instance={instance} selected={selected} />}
           <button
             type="button"
-            aria-label={inSplit ? `Unsplit ${label}` : `Close ${label}`}
-            title={inSplit ? 'Unsplit' : 'Close (⌘W)'}
+            aria-label={`Close ${label}`}
+            title="Close (⌘W)"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation()
-              if (inSplit) actions?.unjoinTab(instance.id)
-              else actions?.requestCloseTab(instance.id)
+              actions?.requestCloseTab(instance.id)
             }}
             className="size-4 shrink-0 grid place-items-center rounded text-muted-foreground hover:bg-accent/50 hover:text-foreground opacity-0 transition-opacity group-hover/tab:opacity-100 focus-visible:opacity-100"
           >
@@ -341,6 +270,11 @@ function PanelTab({
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />
+        {inSplit && (
+          <ContextMenuItem onSelect={() => actions?.unjoinTab(instance.id)}>
+            Unsplit
+          </ContextMenuItem>
+        )}
         <ContextMenuItem
           disabled={!canSplit}
           onSelect={() => actions?.splitTab(instance.id, 'after')}

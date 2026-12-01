@@ -247,8 +247,13 @@ function takeTab(draft: LayoutTree, instanceId: string): LayoutTab | null {
   return spliceTab(slot, loc.tabIndex)
 }
 
-function columnHasTabs(column: LayoutColumn): boolean {
-  return column.slots.some((s) => s.tabs.length > 0)
+/**
+ * The columns that count toward MAX_LAYOUT_COLUMNS: the shown ones. A hidden column
+ * takes no width (Classic keeps every hidden panel as one), so it never forces a
+ * side split to stack.
+ */
+function shownColumns(columns: readonly LayoutColumn[]): LayoutColumn[] {
+  return columns.filter(isColumnVisible)
 }
 
 function newSlot(tab: LayoutTab, ctx: OpContext, weight = 1): LayoutSlot {
@@ -281,7 +286,7 @@ function insertSplit(
   const loc = findSlot(draft, slotId)
   if (!loc) return false
   let z = zone
-  if ((z === 'left' || z === 'right') && draft.columns.filter(columnHasTabs).length >= maxColumns)
+  if ((z === 'left' || z === 'right') && shownColumns(draft.columns).length >= maxColumns)
     z = z === 'left' ? 'before' : 'after'
   if (z === 'left' || z === 'right') {
     draft.columns.splice(loc.columnIndex + (z === 'right' ? 1 : 0), 0, newColumn(tab, size, ctx))
@@ -320,9 +325,9 @@ function insertColumn(
   index: number | undefined,
   maxColumns: number
 ): void {
-  const filled = draft.columns.filter(columnHasTabs)
-  if (filled.length >= maxColumns) {
-    filled[filled.length - 1].slots.push(newSlot(tab, ctx))
+  const shown = shownColumns(draft.columns)
+  if (shown.length >= maxColumns) {
+    shown[shown.length - 1].slots.push(newSlot(tab, ctx))
     return
   }
   const at =
@@ -471,10 +476,7 @@ function insertSlotSplit(
   const loc = findSlot(draft, slotId)
   if (!loc) return
   let z = zone
-  if (
-    (z === 'left' || z === 'right') &&
-    draft.columns.filter(columnHasTabs).length >= MAX_LAYOUT_COLUMNS
-  )
+  if ((z === 'left' || z === 'right') && shownColumns(draft.columns).length >= MAX_LAYOUT_COLUMNS)
     z = z === 'left' ? 'before' : 'after'
   if (z === 'left' || z === 'right') {
     draft.columns.splice(loc.columnIndex + (z === 'right' ? 1 : 0), 0, {

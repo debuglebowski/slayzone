@@ -17,6 +17,7 @@ import { useTaskPageContext } from '../panels/TaskPageContext'
 import { LayoutDragItemContext } from './LayoutContext'
 import {
   dropPreview,
+  pillZoneAt,
   stripIndexAt,
   targetKey,
   zoneAt,
@@ -34,6 +35,8 @@ interface Hit {
   rect: Box
   /** Strip targets: x of the insertion marker. */
   markX?: number
+  /** A merge onto a panel's header: that header (it lights up, labelled). */
+  header?: Box
 }
 
 interface DragState {
@@ -47,11 +50,19 @@ function toBox(r: DOMRect): Box {
 }
 
 /**
- * What the pointer at (x, y) would drop on inside `root`: a tab strip (merge at an
- * index), a group's body (zone by position), `keep` over something in between
- * (a divider, the gap: the previous target stays), null outside the strip.
+ * What the pointer at (x, y) would drop on inside `root`: a pill of a tab strip
+ * (a tab over its middle joins it), a tab strip (merge at an index), a panel's
+ * header (merge as a tab), a group's body (zone by position), `keep` over something
+ * in between (a divider, the gap: the previous target stays), null outside the strip
+ * or over the dragged tab's own pill.
  */
-function hitTest(root: HTMLElement, layout: TaskLayout, x: number, y: number): Hit | 'keep' | null {
+function hitTest(
+  root: HTMLElement,
+  layout: TaskLayout,
+  item: DragItem,
+  x: number,
+  y: number
+): Hit | 'keep' | null {
   // The topmost element of the strip under the pointer: anything floating above it
   // (a tooltip, a toast, the drag chip) does not hide the target.
   const el = document.elementsFromPoint(x, y).find((e) => root.contains(e))
@@ -59,6 +70,25 @@ function hitTest(root: HTMLElement, layout: TaskLayout, x: number, y: number): H
   const strip = el.closest<HTMLElement>('[data-tabstrip]')
   if (strip && root.contains(strip)) {
     const slotId = strip.dataset.tabstrip ?? ''
+    const tabEl = el.closest<HTMLElement>('[data-panel-tab]')
+    if (item.type === 'tab' && tabEl && strip.contains(tabEl)) {
+      // The pill under the pointer: a split's, or the lone tab's.
+      const pill = tabEl.closest<HTMLElement>('[data-panel-split]') ?? tabEl
+      const ids =
+        pill === tabEl
+          ? [tabEl.dataset.panelTab]
+          : Array.from(pill.querySelectorAll<HTMLElement>('[data-panel-tab]')).map(
+              (t) => t.dataset.panelTab
+            )
+      // Its own pill: it stays.
+      if (ids.includes(item.instanceId)) return null
+      const pr = pill.getBoundingClientRect()
+      if (pillZoneAt(pr, x) === 'join')
+        return {
+          target: { type: 'join', slotId, instanceId: tabEl.dataset.panelTab ?? '' },
+          rect: toBox(pr)
+        }
+    }
     const tabs = Array.from(strip.querySelectorAll<HTMLElement>('[data-panel-tab]')).map((t) =>
       t.getBoundingClientRect()
     )
@@ -84,6 +114,14 @@ function hitTest(root: HTMLElement, layout: TaskLayout, x: number, y: number): H
   }
   if (!slotId || !rectEl || !findSlot(layout, slotId)) return 'keep'
   const r = rectEl.getBoundingClientRect()
+  // A panel's header joins its group as a tab, wherever it sits in the group.
+  const header = el.closest('[data-panel-header]')
+  if (header && rectEl.contains(header))
+    return {
+      target: { type: 'zone', slotId, zone: 'merge' },
+      rect: toBox(r),
+      header: toBox(header.getBoundingClientRect())
+    }
   return { target: { type: 'zone', slotId, zone: zoneAt(r, x, y) }, rect: toBox(r) }
 }
 
@@ -160,8 +198,12 @@ export function LayoutDndProvider({
   const trackPointer = useStableCallback((x: number, y: number) => {
     const current = dragRef.current
     if (!current) return
-    const hit = hitTest(current.root, layout, x, y)
-    if (hit === 'keep' || targetKey(hit?.target ?? null) === targetKey(current.hit?.target ?? null))
+    const hit = hitTest(current.root, layout, current.item, x, y)
+    if (
+      hit === 'keep' ||
+      (targetKey(hit?.target ?? null) === targetKey(current.hit?.target ?? null) &&
+        !!hit?.header === !!current.hit?.header)
+    )
       return
     const next = { ...current, hit }
     dragRef.current = next
@@ -236,13 +278,7 @@ export function LayoutDndProvider({
           modifiers={CHIP_AT_POINTER}
           style={{ pointerEvents: 'none' }}
         >
-          {drag ? (
-            <DragChip
-              layout={layout}
-              item={drag.item}
-              merging={preview?.type === 'merge' || preview?.type === 'mark'}
-            />
-          ) : null}
+          {drag ? <DragChip layout={layout} item={drag.item} /> : null}
         </DragOverlay>,
         document.body
       )}
@@ -250,13 +286,17 @@ export function LayoutDndProvider({
   )
 }
 
-/** The outline of where a drop lands: half the group for a split, all of it for a merge, a bar in a strip. */
+/**
+ * The outline of where a drop lands: half the group for a split, all of it for a
+ * merge, a bar in a strip. A merge onto a panel's header lights that header up,
+ * labelled, where the pointer is.
+ */
 function DropIndicator({ preview, hit }: { preview: DropPreview; hit: Hit }): React.JSX.Element {
   const r = hit.rect
   let box: Box
   if (preview.type === 'mark') {
     box = { left: (hit.markX ?? r.left) - 1, top: r.top + 4, width: 2, height: r.height - 4 }
-  } else if (preview.type === 'merge') {
+  } else if (preview.type === 'merge' || preview.type === 'join') {
     box = r
   } else {
     const w = r.width * 0.45
@@ -270,7 +310,8 @@ function DropIndicator({ preview, hit }: { preview: DropPreview; hit: Hit }): Re
             ? { ...r, height: h }
             : { ...r, top: r.top + r.height - h, height: h }
   }
-  return (
+  const onHeader = preview.type === 'merge' && hit.header
+  const indicator = (
     <div
       aria-hidden
       data-testid="layout-drop-indicator"
@@ -279,24 +320,42 @@ function DropIndicator({ preview, hit }: { preview: DropPreview; hit: Hit }): Re
       className={
         preview.type === 'mark'
           ? 'fixed z-[60] pointer-events-none rounded-full bg-primary shadow-sm'
-          : 'fixed z-[60] pointer-events-none rounded-lg border-2 border-primary bg-primary/15 grid place-items-center text-sm font-semibold text-foreground'
+          : preview.type === 'join'
+            ? 'fixed z-[60] pointer-events-none rounded-md border-2 border-primary bg-primary/15'
+            : 'fixed z-[60] pointer-events-none rounded-lg border-2 border-primary bg-primary/15 grid place-items-center text-sm font-semibold text-foreground'
       }
       style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
     >
-      {preview.type === 'merge' ? 'Merge as tab' : null}
+      {preview.type === 'merge' && !onHeader ? 'Merge as tab' : null}
     </div>
+  )
+  if (!onHeader) return indicator
+  const h = hit.header as Box
+  return (
+    <>
+      {indicator}
+      <div
+        aria-hidden
+        data-testid="layout-drop-header"
+        className="fixed z-[61] pointer-events-none rounded-t-lg border-2 border-primary bg-primary/30 grid place-items-center text-sm font-semibold text-foreground"
+        style={{ left: h.left, top: h.top, width: h.width, height: h.height }}
+      >
+        Add as tab
+      </div>
+    </>
   )
 }
 
-/** The chip under the pointer: the dragged panel's icon and name (+N for a group's other tabs). */
+/**
+ * The handle under the pointer: a card of the dragged panel's icon and name (+N for
+ * a group's other tabs), upright. Where it lands shows in the drop outline, not here.
+ */
 function DragChip({
   layout,
-  item,
-  merging
+  item
 }: {
   layout: TaskLayout
   item: DragItem
-  merging: boolean
 }): React.JSX.Element | null {
   const { web, settings } = useTaskPageContext()
   let instanceId: string | null = null
@@ -314,11 +373,7 @@ function DragChip({
   return (
     <div
       data-testid="layout-drag-chip"
-      className={
-        merging
-          ? 'inline-flex items-center gap-1.5 rounded-md border border-primary bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-lg -rotate-2'
-          : 'inline-flex items-center gap-1.5 rounded-md border border-primary bg-surface-3 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg -rotate-2'
-      }
+      className="inline-flex items-center gap-1.5 rounded-md border border-primary bg-surface-3 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg"
     >
       <Icon className="size-3.5" />
       {label}

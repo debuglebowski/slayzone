@@ -709,7 +709,9 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
           {/* Black cover during a panel resize. The terminal stays
               mounted underneath — preserving active group + focused
               pane — while the `paused` prop skips xterm fit churn. */}
-          {isResizing && <div className="absolute inset-0 z-10 bg-black" />}
+          {isResizing && (
+            <div data-testid="agent-resize-cover" className="absolute inset-0 z-10 bg-black" />
+          )}
         </div>
       </>
     </PanelFrame>

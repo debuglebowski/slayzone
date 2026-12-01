@@ -77,6 +77,94 @@ test.describe('Layout: drag a panel by its header', () => {
     await settled(page)
   })
 
+  test("dropped on another panel's header, it joins it in a tab group", async ({
+    mainWindow: page
+  }) => {
+    const taskId = await open(page)
+    // The agent's header: its top edge, where the body would stack it above.
+    const target = await box(header(page, 'terminal'))
+    await dragTo(page, header(page, 'settings'), header(page, 'terminal'), 0.6, 0.5, async () => {
+      await expect(page.locator('[data-testid="layout-drop-indicator"]')).toHaveAttribute(
+        'data-drop',
+        'merge'
+      )
+      // The header itself lights up, labelled, where the pointer is.
+      const band = page.getByTestId('layout-drop-header')
+      await expect(band).toHaveText('Add as tab')
+      const b = await box(band)
+      expect(Math.abs(b.y - target.y)).toBeLessThan(3)
+      expect(Math.abs(b.height - target.height)).toBeLessThan(3)
+    })
+    await expect
+      .poll(async () => visibleShapeOf(await storedLayout(page, taskId)))
+      .toEqual([[['terminal', 'settings']]])
+    await settled(page)
+  })
+
+  test('dropped on the bottom of another panel, it stacks below it; terminals stay lit meanwhile', async ({
+    mainWindow: page
+  }) => {
+    const taskId = await open(page)
+    await dragTo(page, header(page, 'settings'), panel(page, 'terminal'), 0.5, 0.92, async () => {
+      await expect(page.locator('[data-testid="layout-drop-indicator"]')).toHaveAttribute(
+        'data-drop',
+        'after'
+      )
+      // Nothing moves while dragging: the agent is not covered or paused.
+      await expect(panel(page, 'terminal').getByTestId('agent-resize-cover')).toHaveCount(0)
+    })
+    await expect
+      .poll(async () => visibleShapeOf(await storedLayout(page, taskId)))
+      .toEqual([[['terminal'], ['settings']]])
+    await settled(page)
+    // Stacked on screen too: the same column, Settings below the agent.
+    const agent = await box(panel(page, 'terminal'))
+    const settings = await box(panel(page, 'settings'))
+    expect(Math.abs(agent.x - settings.x)).toBeLessThan(2)
+    expect(settings.y).toBeGreaterThan(agent.y + agent.height - 2)
+  })
+
+  test('stacked panels go side by side, however many hidden panels Classic keeps', async ({
+    mainWindow: page
+  }) => {
+    const hidden = [
+      'browser',
+      'editor',
+      'diff',
+      'artifacts',
+      'processes',
+      'web:aaaa1111',
+      'web:bbbb2222'
+    ]
+    const stacked = layoutOf([
+      {
+        id: 'terminal',
+        slots: [
+          { id: 'terminal', tabs: ['terminal'] },
+          { id: 's-settings', tabs: ['settings'] }
+        ]
+      },
+      ...hidden.map((id) => ({ id, slots: [{ id, tabs: [id], hidden: true }] }))
+    ])
+    const taskId = await openTaskWithLayout(page, projectId, `Header drag ${++n}`, stacked, [
+      'terminal',
+      'settings'
+    ])
+    await dragTo(page, header(page, 'settings'), panel(page, 'terminal'), 0.95, 0.5, async () => {
+      await expect(page.locator('[data-testid="layout-drop-indicator"]')).toHaveAttribute(
+        'data-drop',
+        'right'
+      )
+    })
+    await expect
+      .poll(async () => visibleShapeOf(await storedLayout(page, taskId)))
+      .toEqual([[['terminal']], [['settings']]])
+    await settled(page)
+    const agent = await box(panel(page, 'terminal'))
+    const settings = await box(panel(page, 'settings'))
+    expect(settings.x).toBeGreaterThan(agent.x + agent.width - 2)
+  })
+
   test('dropped on the left edge of another panel, it moves to its own column there', async ({
     mainWindow: page
   }) => {

@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import type { LayoutColumn, PanelInstance, PanelKind, TaskLayout } from '@slayzone/task-contracts'
+import { joinTab, tabRuns } from '@slayzone/task-contracts'
 import {
   applyDrop,
   dropPreview,
+  pillZoneAt,
   sourceSlotId,
   stripIndexAt,
   targetKey,
@@ -187,5 +189,49 @@ describe('drag → op', () => {
     expect(
       dropPreview(l, tab('terminal'), { type: 'strip', slotId: 's-browser', index: 2 })
     ).toEqual({ type: 'mark', slotId: 's-browser', index: 2 })
+  })
+})
+
+/** Each slot's pills: a split as its tab ids joined by '+'. */
+const pills = (l: TaskLayout | null) =>
+  l?.columns.flatMap((c) =>
+    c.slots.map((s) => tabRuns(s.tabs).map((r) => r.map((t) => t.instanceId).join('+')))
+  )
+
+describe('drag a tab onto another pill: a split, like the agent tabs', () => {
+  test('the middle half of a pill joins it; its edges insert beside it', () => {
+    const pill = { left: 100, width: 80 }
+    expect(pillZoneAt(pill, 105)).toBe('beside')
+    expect(pillZoneAt(pill, 125)).toBe('join')
+    expect(pillZoneAt(pill, 155)).toBe('join')
+    expect(pillZoneAt(pill, 175)).toBe('beside')
+  })
+
+  test('a tab dropped on another pill joins it, from its own group or another', () => {
+    const l = layout([[['editor', 'diff', 'settings']], [['browser']]])
+    const join = (id: string, onto: string) =>
+      applyDrop(l, tab(id), { type: 'join', slotId: 's-editor', instanceId: onto })
+    expect(pills(join('settings', 'editor'))).toEqual([['editor+settings', 'diff'], ['browser']])
+    expect(pills(join('browser', 'diff'))).toEqual([['editor', 'diff+browser', 'settings']])
+    // Onto its own pill: nothing changes. A whole group never joins.
+    expect(join('editor', 'editor')).toBeNull()
+    expect(
+      applyDrop(l, group('s-browser'), { type: 'join', slotId: 's-editor', instanceId: 'diff' })
+    ).toBeNull()
+    expect(
+      dropPreview(l, tab('settings'), { type: 'join', slotId: 's-editor', instanceId: 'editor' })
+    ).toEqual({ type: 'join', slotId: 's-editor' })
+  })
+
+  test('a tab of a split dropped beside its pill gets its own pill (separate)', () => {
+    const l = joinTab(layout([[['editor', 'diff', 'settings']]]), 'diff', 'editor')
+    expect(pills(l)).toEqual([['editor+diff', 'settings']])
+    // Right after its split (index 2): it leaves the split, in place.
+    expect(
+      pills(applyDrop(l, tab('diff'), { type: 'strip', slotId: 's-editor', index: 2 }))
+    ).toEqual([['editor', 'diff', 'settings']])
+    expect(
+      pills(applyDrop(l, tab('diff'), { type: 'strip', slotId: 's-editor', index: 3 }))
+    ).toEqual([['editor', 'settings', 'diff']])
   })
 })

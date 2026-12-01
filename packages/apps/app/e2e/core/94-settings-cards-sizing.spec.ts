@@ -139,8 +139,12 @@ test.describe('Settings panel card sizing', () => {
   let projectId: string
   let taskId: string
 
-  test.beforeAll(async ({ mainWindow }) => {
+  test.beforeAll(async ({ mainWindow, electronApp }) => {
     await resetApp(mainWindow)
+    // The heights below are for this window size; an earlier spec may leave another
+    // (236 ends at 1400×900).
+    await resizeWindow(electronApp, 1920, 1200)
+    await mainWindow.waitForFunction(() => window.innerHeight >= 1000)
     const s = seed(mainWindow)
     const p = await s.createProject({
       name: 'CardSize Test',
@@ -198,11 +202,10 @@ test.describe('Settings panel card sizing', () => {
     await setCardOpen(subtasksCard(mainWindow), true)
     await setCardOpen(artifactsCard(mainWindow), false)
 
+    // Card should be substantial (much more than header-only), once the cards settle.
+    await expect.poll(() => cardHeight(subtasksCard(mainWindow))).toBeGreaterThan(150)
     const gridH = await cardHeight(cardsGrid(mainWindow))
     const subH = await cardHeight(subtasksCard(mainWindow))
-
-    // Card should be substantial (much more than header-only)
-    expect(subH).toBeGreaterThan(150)
     // Card should not exceed grid height
     expect(subH).toBeLessThanOrEqual(gridH + 1)
   })

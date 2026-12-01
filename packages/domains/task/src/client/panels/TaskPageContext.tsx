@@ -264,8 +264,14 @@ export interface TaskPageContextValue {
   /** Owns keyboard shortcuts (explode mode: only the focused cell). */
   shortcutActive: boolean | undefined
   compact: boolean | undefined
-  /** A panel boundary or the side panel is being dragged. */
+  /** A panel boundary or the side panel is being dragged: panels change size. */
   isResizing: boolean
+  /**
+   * A panel is being dragged to another place (it moves on drop, nothing resizes
+   * meanwhile). Native views hide (they would cover the drop outline); terminals
+   * stay lit. See `hidesNativeViews`.
+   */
+  isPanelDragging: boolean
   /** False for a View member (T-100): nothing on the page offers an edit. */
   canEdit: boolean
   /** The task-bound repo path: worktree > resolved child repo > project path. */
@@ -305,4 +311,15 @@ export function useTaskPageContext(): TaskPageContextValue {
   const value = use(TaskPageContext)
   if (!value) throw new Error('useTaskPageContext: no TaskPageProvider above this panel')
   return value
+}
+
+/**
+ * Native views (a browser's WebContentsView, an artifact's webview) hide while
+ * panels resize or a panel is dragged: they sit above the page, so they would
+ * cover the drop outline, and they cannot follow a resize frame by frame.
+ */
+export function hidesNativeViews(
+  page: Pick<TaskPageContextValue, 'isResizing' | 'isPanelDragging'>
+): boolean {
+  return page.isResizing || page.isPanelDragging
 }

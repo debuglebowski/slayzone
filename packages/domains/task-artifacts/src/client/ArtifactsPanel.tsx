@@ -749,7 +749,8 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
             data-testid="artifacts-header"
             data-fill={fill || undefined}
             className={cn(
-              'flex items-center border-b border-border shrink-0',
+              // h-10 like every panel header (TerminalTabBar, Git, Browser …).
+              'flex items-center h-10 border-b border-border shrink-0',
               sidebarVisible && 'grid grid-cols-[auto_minmax(0,1fr)]',
               fill &&
                 'absolute inset-x-0 top-0 z-30 bg-background shadow-md -translate-y-full opacity-0 transition-[translate,opacity] duration-150 delay-300 hover:translate-y-0 hover:opacity-100 hover:delay-0 has-[:focus-visible]:translate-y-0 has-[:focus-visible]:opacity-100 has-[:focus-visible]:delay-0 peer-hover/fill:translate-y-0 peer-hover/fill:opacity-100 peer-hover/fill:delay-0 has-[[data-state=open]]:translate-y-0 has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:delay-0'
@@ -758,7 +759,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
             {/* Top-left: label + mode toggles */}
             {sidebarVisible && (
               <div
-                className="flex items-center gap-1 px-2 h-10 border-r border-border bg-surface-1"
+                className="flex items-center gap-1 px-2 self-stretch border-r border-border bg-surface-1"
                 style={{ width: sidebarWidth }}
               >
                 <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide mr-auto">
@@ -785,7 +786,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
               </div>
             )}
             {/* Top-right: action buttons + artifact controls */}
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 px-3 py-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 px-3">
               {!pinned && (
                 <Tooltip>
                   <TooltipTrigger asChild>

@@ -530,7 +530,7 @@ function EditorDnd({
         {createPortal(
           <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
             {drag ? (
-              <div className="inline-flex items-center rounded-md border border-primary bg-surface-3 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg -rotate-2">
+              <div className="inline-flex items-center rounded-md border border-primary bg-surface-3 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg">
                 {label(drag.item)}
               </div>
             ) : null}

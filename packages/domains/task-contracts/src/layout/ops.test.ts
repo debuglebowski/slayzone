@@ -215,6 +215,19 @@ describe('splitAt', () => {
     expect(shape(left)[2]).toEqual([['web:x'], ['editor']])
   })
 
+  test('hidden columns do not count toward the limit (Classic keeps every hidden panel as one)', () => {
+    const rest = ['browser', 'editor', 'artifacts', 'diff', 'settings', 'processes', 'web:a']
+    let l = layout([[['terminal'], ['web:x']], ...rest.map((id) => [[id]])])
+    for (const id of rest) l = setSlotHidden(l, `s-${id}`, true)
+    expect(l.columns).toHaveLength(MAX_LAYOUT_COLUMNS)
+    const right = splitAt(l, 'web:x', 's-terminal', 'right', ctx)
+    expect(
+      right.columns.filter(isColumnVisible).map((c) => c.slots.map((s) => s.tabs[0].instanceId))
+    ).toEqual([['terminal'], ['web:x']])
+    const moved = moveSlot(l, 's-web:x', { type: 'split', slotId: 's-terminal', zone: 'right' })
+    expect(moved.columns.filter(isColumnVisible)).toHaveLength(2)
+  })
+
   test('a split that frees its own column may still go sideways at the limit', () => {
     const ids = [
       'terminal',

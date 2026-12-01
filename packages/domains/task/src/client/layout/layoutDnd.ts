@@ -5,12 +5,22 @@
  *
  * A drag carries a tab (one panel instance) or a whole group (its strip header).
  * It lands either on a tab strip, at an insertion index (merge as a tab there, or
- * reorder within the same strip), or on a group's body, where the pointer's place
+ * reorder within the same strip), on the middle of another pill of a strip, which
+ * it joins (a split: shown side by side, like the agent's split terminals), on a
+ * panel's header (merge as a tab), or on a group's body, where the pointer's place
  * picks the zone: the outer 20% left/right opens a new column, the outer 30%
- * top/bottom a new slot above/below, the middle merges as a tab.
+ * top/bottom a new slot above/below, the middle merges as a tab. A tab of a split dropped anywhere but its own pill leaves it.
  */
 import type { LayoutTree, SplitZone } from '@slayzone/task-contracts'
-import { findSlot, findTab, mergeInto, moveSlot, splitAt } from '@slayzone/task-contracts'
+import {
+  findSlot,
+  findTab,
+  joinTab,
+  mergeInto,
+  moveSlot,
+  splitAt,
+  tabRuns
+} from '@slayzone/task-contracts'
 
 export type DragItem = { type: 'tab'; instanceId: string } | { type: 'group'; slotId: string }
 
@@ -21,6 +31,8 @@ export type DropTarget =
   | { type: 'zone'; slotId: string; zone: DropZone }
   /** A tab strip, before the tab at `index` (= tab count: after the last). */
   | { type: 'strip'; slotId: string; index: number }
+  /** A pill of a strip (`instanceId`: one of its tabs): the dragged tab joins its split. */
+  | { type: 'join'; slotId: string; instanceId: string }
 
 /** Share of a group's width (each side) that opens a new column. */
 export const EDGE_X = 0.2
@@ -50,6 +62,24 @@ export function zoneAt(rect: Box, x: number, y: number): DropZone {
   return zoneOf(rx, ry)
 }
 
+/** Share of a pill's width (each side) that inserts beside it; the middle joins it. */
+export const PILL_EDGE_X = 0.25
+
+/** Over a pill at client x: join its split (the middle), or insert beside it (its edges). */
+export function pillZoneAt(pill: Pick<Box, 'left' | 'width'>, x: number): 'join' | 'beside' {
+  const rx = pill.width > 0 ? (x - pill.left) / pill.width : 0.5
+  return rx < PILL_EDGE_X || rx > 1 - PILL_EDGE_X ? 'beside' : 'join'
+}
+
+/** The tabs of the pill holding `instanceId` (a split's, or just it), in its group. */
+export function pillOf(layout: LayoutTree, instanceId: string): string[] {
+  const loc = findTab(layout, instanceId)
+  if (!loc) return []
+  const slot = layout.columns[loc.columnIndex].slots[loc.slotIndex]
+  const run = tabRuns(slot.tabs).find((r) => r.some((t) => t.instanceId === instanceId))
+  return run?.map((t) => t.instanceId) ?? []
+}
+
 /** Insertion index in a strip: before the first tab whose midpoint is right of `x`. */
 export function stripIndexAt(x: number, tabs: readonly Pick<Box, 'left' | 'width'>[]): number {
   const i = tabs.findIndex((t) => x < t.left + t.width / 2)
@@ -59,6 +89,7 @@ export function stripIndexAt(x: number, tabs: readonly Pick<Box, 'left' | 'width
 /** Identity of a target, to skip re-rendering while the pointer stays on it. */
 export function targetKey(target: DropTarget | null): string {
   if (!target) return ''
+  if (target.type === 'join') return `join|${target.slotId}|${target.instanceId}`
   return target.type === 'strip'
     ? `strip|${target.slotId}|${target.index}`
     : `zone|${target.slotId}|${target.zone}`
@@ -87,7 +118,7 @@ export function applyDrop<T extends LayoutTree>(
   const ownGroup = from === target.slotId
 
   if (item.type === 'group') {
-    if (ownGroup) return null
+    if (ownGroup || target.type === 'join') return null
     if (target.type === 'strip')
       return moveSlot(layout, from, { type: 'merge', slotId: target.slotId, index: target.index })
     if (target.zone === 'merge')
@@ -96,11 +127,19 @@ export function applyDrop<T extends LayoutTree>(
   }
 
   const id = item.instanceId
+  if (target.type === 'join') {
+    if (pillOf(layout, target.instanceId).includes(id)) return null
+    return joinTab(layout, id, target.instanceId)
+  }
   if (target.type === 'strip') {
     if (ownGroup) {
-      const at = findTab(layout, id)?.tabIndex ?? -1
-      // Before itself or right after itself: it stays where it is.
-      if (target.index === at || target.index === at + 1) return null
+      const loc = findTab(layout, id)
+      const tabs = loc ? layout.columns[loc.columnIndex].slots[loc.slotIndex].tabs : []
+      const at = loc?.tabIndex ?? -1
+      // Before itself or right after itself: it stays where it is — unless it is in
+      // a split, which it then leaves.
+      const inSplit = !!tabs[at]?.joined || !!tabs[at + 1]?.joined
+      if (!inSplit && (target.index === at || target.index === at + 1)) return null
     }
     return mergeInto(layout, id, target.slotId, target.index)
   }
@@ -119,6 +158,8 @@ export type DropPreview =
   | { type: 'split'; slotId: string; zone: SplitZone }
   /** An insertion marker in a strip before tab `index`. */
   | { type: 'mark'; slotId: string; index: number }
+  /** Outline the pill the tab joins. */
+  | { type: 'join'; slotId: string }
 
 /** What to highlight for a pending drop; null when the drop would change nothing. */
 export function dropPreview(
@@ -127,6 +168,7 @@ export function dropPreview(
   target: DropTarget | null
 ): DropPreview | null {
   if (!target || !applyDrop(layout, item, target)) return null
+  if (target.type === 'join') return { type: 'join', slotId: target.slotId }
   if (target.type === 'strip') return { type: 'mark', slotId: target.slotId, index: target.index }
   if (target.zone === 'merge') return { type: 'merge', slotId: target.slotId }
   return { type: 'split', slotId: target.slotId, zone: target.zone }

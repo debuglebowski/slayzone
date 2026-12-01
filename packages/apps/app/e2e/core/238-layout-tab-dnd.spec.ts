@@ -53,7 +53,12 @@ test.describe('Layout tab drag and drop', () => {
       const indicator = page.locator('[data-testid="layout-drop-indicator"]')
       await expect(indicator).toHaveAttribute('data-drop', 'right')
       await expect(indicator).toHaveAttribute('data-drop-slot', 'terminal')
-      await expect(page.locator('[data-testid="layout-drag-chip"]')).toContainText('Settings')
+      const chip = page.locator('[data-testid="layout-drag-chip"]')
+      await expect(chip).toContainText('Settings')
+      // A plain handle: upright, whatever it is over.
+      expect(
+        await chip.evaluate((el) => [getComputedStyle(el).rotate, getComputedStyle(el).transform])
+      ).toEqual(['none', 'none'])
       // Nothing in the layout moved or resized.
       expect(await layoutBoxes(page)).toEqual(before)
     })

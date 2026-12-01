@@ -3,7 +3,7 @@ import { PRIMARY_INSTANCE_IDS } from '@slayzone/task-contracts'
 import { ArtifactShareDialog } from '@slayzone/projects/client'
 import { getTaskPanels } from '../registry'
 import { PanelFrame } from '../PanelFrame'
-import { useTaskPageContext } from '../TaskPageContext'
+import { hidesNativeViews, useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
 
 /**
@@ -11,8 +11,8 @@ import type { PanelKindProps } from './types'
  * and sidebar live in `panel_instance_state`); the panel itself is injected by the app.
  */
 export function ArtifactsKind({ panelId }: PanelKindProps): React.JSX.Element {
-  const { task, isResizing, canEdit, openDevServerInBrowser, panels, artifacts } =
-    useTaskPageContext()
+  const page = useTaskPageContext()
+  const { task, canEdit, openDevServerInBrowser, panels, artifacts } = page
   const {
     artifactsHandles,
     handleActiveArtifactIdChange,
@@ -51,7 +51,7 @@ export function ArtifactsKind({ panelId }: PanelKindProps): React.JSX.Element {
       <ArtifactsPanel
         ref={artifactsHandles.ref(panelId)}
         taskId={task.id}
-        isResizing={isResizing}
+        isResizing={hidesNativeViews(page)}
         initialActiveArtifactId={
           primary
             ? task.active_artifact_id

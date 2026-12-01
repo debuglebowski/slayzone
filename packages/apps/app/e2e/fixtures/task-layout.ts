@@ -21,6 +21,7 @@ export interface SlotSpec {
   weight?: number
   name?: string
   active?: string
+  hidden?: boolean
 }
 
 export interface ColumnSpec {
@@ -53,7 +54,8 @@ export function layoutOf(columns: ColumnSpec[], settings: Record<string, object>
           weight: s.weight ?? 1,
           activeInstanceId: s.active ?? s.tabs[0],
           tabs: s.tabs.map((instanceId) => ({ instanceId })),
-          ...(s.name ? { name: s.name } : {})
+          ...(s.name ? { name: s.name } : {}),
+          ...(s.hidden ? { hidden: true } : {})
         }
       })
     })),

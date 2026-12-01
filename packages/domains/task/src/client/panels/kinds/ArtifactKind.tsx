@@ -1,7 +1,7 @@
 import { artifactIdOf } from '@slayzone/task-contracts'
 import { getTaskPanels } from '../registry'
 import { PanelFrame } from '../PanelFrame'
-import { useTaskPageContext } from '../TaskPageContext'
+import { hidesNativeViews, useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
 
 /**
@@ -10,7 +10,8 @@ import type { PanelKindProps } from './types'
  * file's own toolbar. Opened from ⋮ → Add panel → Artifact, or a file's "Open in its own panel".
  */
 export function ArtifactKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
-  const { task, isResizing, canEdit, openDevServerInBrowser, panels } = useTaskPageContext()
+  const page = useTaskPageContext()
+  const { task, canEdit, openDevServerInBrowser, panels } = page
   const { ArtifactsPanel } = getTaskPanels()
   const artifactId = artifactIdOf(instance)
   return (
@@ -25,7 +26,7 @@ export function ArtifactKind({ panelId, instance }: PanelKindProps): React.JSX.E
           // Another file is another panel's worth of state.
           key={artifactId}
           taskId={task.id}
-          isResizing={isResizing}
+          isResizing={hidesNativeViews(page)}
           pinnedArtifactId={artifactId}
           // Fill is this panel's own (saved with its state); a View member's stays local.
           fill={panels.instanceState.get(panelId).fill === true}
