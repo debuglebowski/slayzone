@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CircleAlert, LoaderCircle, RotateCw } from 'lucide-react'
+import { ArrowRightLeft, CircleAlert, LoaderCircle, RotateCw } from 'lucide-react'
 import { chatAvailabilityMessage, type ChatAvailability } from '@slayzone/terminal-contracts'
 import { Button, cn } from '@slayzone/ui'
 
@@ -12,12 +12,17 @@ import { Button, cn } from '@slayzone/ui'
  * `reconnecting`: the failure is on its way out, so it waits instead of failing —
  * `hub`: the hub socket is down (sleep/wake, a hub freeze) and the chat reopens by
  * itself once it is back; `reopen`: that reopen (or a Retry) is running.
+ *
+ * `moving`: not a failure either — the task is on its way to another hub or computer
+ * and its hub refuses the open until the move ends. The chat asks again and reopens
+ * by itself (`useChatSession`), so this stays up through those checks.
  */
 export function ChatOpenFailure({
   status,
   error,
   placement,
   reconnecting,
+  moving,
   onRetry
 }: {
   status: ChatAvailability | null
@@ -25,6 +30,7 @@ export function ChatOpenFailure({
   /** `center`: no history on screen. `bottom`: history stays readable above. */
   placement: 'center' | 'bottom'
   reconnecting?: 'hub' | 'reopen' | null
+  moving?: 'hub' | 'computer' | null
   onRetry: () => void | Promise<void>
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -34,6 +40,41 @@ export function ChatOpenFailure({
       ? 'absolute inset-0 z-20 justify-center bg-background'
       : 'shrink-0 border-t py-5'
   )
+  const detailsToggle = (
+    <button
+      type="button"
+      aria-expanded={detailsOpen}
+      className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+      onClick={() => setDetailsOpen(!detailsOpen)}
+    >
+      {detailsOpen ? 'Hide details' : 'Details'}
+    </button>
+  )
+  const details = detailsOpen && (
+    <p className="max-w-sm select-text break-words rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-2xs text-muted-foreground">
+      {error}
+    </p>
+  )
+  if (moving && reconnecting !== 'hub') {
+    return (
+      <div
+        role="status"
+        data-testid="chat-open-moving"
+        data-placement={placement}
+        className={className}
+      >
+        <ArrowRightLeft aria-hidden className="size-5 text-muted-foreground" />
+        <p className="text-sm font-medium text-foreground">
+          {moving === 'hub' ? 'Moving to another hub…' : 'Moving to another computer…'}
+        </p>
+        <p className="max-w-sm text-xs text-muted-foreground">
+          This chat opens again by itself when the move finishes.
+        </p>
+        {detailsToggle}
+        {details}
+      </div>
+    )
+  }
   if (reconnecting) {
     return (
       <div
@@ -87,20 +128,9 @@ export function ChatOpenFailure({
             Retry
           </Button>
         )}
-        <button
-          type="button"
-          aria-expanded={detailsOpen}
-          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-          onClick={() => setDetailsOpen(!detailsOpen)}
-        >
-          {detailsOpen ? 'Hide details' : 'Details'}
-        </button>
+        {detailsToggle}
       </div>
-      {detailsOpen && (
-        <p className="max-w-sm select-text break-words rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-2xs text-muted-foreground">
-          {error}
-        </p>
-      )}
+      {details}
     </div>
   )
 }

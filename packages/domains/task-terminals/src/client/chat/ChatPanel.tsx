@@ -224,6 +224,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       hubReconnecting,
       loadError,
       hydrateError,
+      moving,
       reload,
       paging,
       loadPages,
@@ -1015,6 +1016,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                               error={openError}
                               placement="center"
                               reconnecting={openWaiting}
+                              moving={moving}
                               onRetry={storage.retry}
                             />
                           )
@@ -1142,6 +1144,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                             error={openError}
                             placement="bottom"
                             reconnecting={openWaiting}
+                            moving={moving}
                             onRetry={storage.retry}
                           />
                         )}
