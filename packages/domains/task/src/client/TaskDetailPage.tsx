@@ -158,6 +158,8 @@ import { usePanelCloseRequest } from './layout/usePanelCloseRequest'
 import { usePanelInstanceState } from './layout/usePanelInstanceState'
 import { NewPanelSubmenu, newPanelChoices } from './layout/header/NewPanelMenu'
 import { GroupToggles } from './layout/header/GroupToggles'
+import { panelDetail } from './layout/header/panelDetail'
+import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsDialog'
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
@@ -649,6 +651,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     isBuiltinEnabled
   } = usePanelConfig()
   const panelShortcuts = usePanelShortcuts(enabledWebPanels)
+  // The panel whose Settings modal is open (its title-row toggle's Settings…).
+  const [settingsInstanceId, setSettingsInstanceId] = useState<string | null>(null)
   // Layout definitions (the per-user task_layouts setting, step 10).
   const taskLayouts = useTaskLayouts()
   const classicCustomized = isClassicCustomized(taskLayouts.setting)
@@ -1280,6 +1284,21 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     },
     [task, getProviderFlagsForMode, onTaskUpdated, resetTaskState, trpcClient, updateTaskAsync]
   )
+
+  /**
+   * Save provider `mode`'s CLI flags: the task's own agent restarts with them; another
+   * provider's are stored for when the agent switches to it (no restart).
+   */
+  const saveProviderFlags = useStableCallback(async (mode: AgentId, value: string) => {
+    if (!task) return
+    if (mode === task.agent_id) return handleFlagsSave(value)
+    if (getProviderFlags(task.provider_config, mode) === value) return
+    const updated = await updateTaskAsync({
+      id: task.id,
+      providerConfig: setProviderFlags(task.provider_config, mode, value)
+    })
+    onTaskUpdated(updated)
+  })
 
   const handleSetDefaultFlags = useCallback(async () => {
     if (!task || task.agent_id === 'terminal') return
@@ -2475,17 +2494,23 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
               }
             : undefined
         }
-        // Gather a group into another shown one as tabs (the way into tab groups from
-        // Classic, whose panels have no strip).
-        onAddAsTab={
-          isSecondaryWindow
-            ? undefined
-            : (group, target) =>
-                dropPanel(
-                  { type: 'group', slotId: group.slotId },
-                  { type: 'zone', slotId: target.slotId, zone: 'merge' }
-                )
+        instanceOf={(id) => taskLayout.layout.instances[id]}
+        artifacts={artifacts}
+        detailOf={(inst) =>
+          panelDetail(inst, {
+            webPanels: enabledWebPanels,
+            agentLabel: modes.find((m) => m.id === task.agent_id)?.label ?? null,
+            browserTabCount: browserTabs.tabs.length,
+            artifactCount: artifacts.length
+          })
         }
+        settingsLabelOf={
+          canEdit ? (inst) => panelSettingsLabel(inst, enabledWebPanels, canAddPanels) : undefined
+        }
+        onOpenSettings={setSettingsInstanceId}
+        onRenameTab={canEdit ? renameTab : undefined}
+        onCloseTab={canEdit ? requestClosePanelTab : undefined}
+        onMoveToOwnGroup={canEdit ? (id) => splitTab(id, 'right') : undefined}
       />
       {headerGroups.length > 0 &&
         (canAddPanels || taskWindowAction || taskLayout.supportsInstances) && (
@@ -2614,6 +2639,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       flagsInputValue,
       setFlagsInputValue,
       handleFlagsSave,
+      saveProviderFlags,
       getProviderFlagsForMode,
       handleSetDefaultFlags,
       handleInjectTitle,
@@ -3119,6 +3145,16 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
               />
             )}
           </div>
+          {/* A panel's Settings… (its title-row toggle's menu): a modal of its own settings. */}
+          <PanelSettingsDialog
+            instance={
+              settingsInstanceId ? (taskLayout.layout.instances[settingsInstanceId] ?? null) : null
+            }
+            onOpenChange={(open) => {
+              if (!open) setSettingsInstanceId(null)
+            }}
+            onRename={renameTab}
+          />
         </TaskPageProvider>
       </TaskChatMoveProvider>
       {panelCloseDialog}

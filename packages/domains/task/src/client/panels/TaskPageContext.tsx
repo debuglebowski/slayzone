@@ -142,6 +142,8 @@ export interface AgentPanelContext {
   flagsInputValue: string
   setFlagsInputValue: SetState<string>
   handleFlagsSave: (nextValue: string) => Promise<void>
+  /** Save provider `mode`'s flags (the task's own agent restarts; another's are stored). */
+  saveProviderFlags: (mode: AgentId, value: string) => Promise<void>
   getProviderFlagsForMode: (task: Task) => string
   handleSetDefaultFlags: () => Promise<void>
   handleInjectTitle: () => Promise<void>

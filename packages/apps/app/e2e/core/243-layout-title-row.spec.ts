@@ -14,7 +14,7 @@ import {
 } from '../fixtures/task-layout'
 
 // The title row (docs/plans/panel-model.md step 9): one toggle per tab group that
-// shows/hides the whole group in place, right-click Rename, and the ⋮ task menu
+// shows/hides the whole group in place, right-click Rename group, and the ⋮ task menu
 // (Add panel ›, Layout ›).
 
 const START = layoutOf([
@@ -90,10 +90,10 @@ test.describe('Layout title row', () => {
     expect(editor.x).toBeLessThan(settings.x)
   })
 
-  test('right-click → Rename names the group', async ({ mainWindow: page }) => {
+  test('right-click → Rename group names the group', async ({ mainWindow: page }) => {
     const taskId = await open(page)
     await toggle(page, 's-mid').click({ button: 'right' })
-    await page.getByRole('menuitem', { name: 'Rename' }).click()
+    await page.getByRole('menuitem', { name: 'Rename group' }).click()
     const field = page.getByRole('textbox', { name: 'Group name' })
     await expect(field).toHaveAttribute('placeholder', 'Editor + Git')
     await field.fill('Review')

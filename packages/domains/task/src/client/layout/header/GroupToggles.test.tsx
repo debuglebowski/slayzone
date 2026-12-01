@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Pins the title row's group toggles (docs/plans/panel-model.md step 9): a toggle
-// per group shows/hides it, a hidden group's icon is gray, and right-click renames.
+// per group shows/hides it, a hidden group's icon is gray, and right-click opens the
+// panel's menu (a group of several tabs: a row per tab).
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { TaskLayout } from '@slayzone/task-contracts'
@@ -61,6 +62,7 @@ function renderToggles(props: Partial<GroupTogglesProps> = {}) {
         onToggle={onToggle}
         shortcutOf={() => null}
         onRename={onRename}
+        instanceOf={(id) => layout.instances[id]}
         {...props}
       />
     </TooltipProvider>
@@ -86,10 +88,44 @@ describe('GroupToggles', () => {
     expect(onToggle).toHaveBeenCalledWith(groups[0], false)
   })
 
-  it('right-click → Rename names the group (blank = from its contents)', async () => {
+  it('a one-tab group: its name and detail, Settings…, Rename, Hide, Close', async () => {
+    const onOpenSettings = vi.fn()
+    renderToggles({
+      onClose: vi.fn(),
+      detailOf: (inst) => (inst.kind === 'agent' ? 'Claude Code' : null),
+      settingsLabelOf: (inst) => (inst.kind === 'agent' ? 'Settings…' : null),
+      onOpenSettings
+    })
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Agent' }))
+    expect(await screen.findByText('Claude Code')).toBeTruthy()
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Settings…',
+      'Rename',
+      'Hide',
+      'Close'
+    ])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings…' }))
+    expect(onOpenSettings).toHaveBeenCalledWith('terminal')
+  })
+
+  it('a group of several tabs: a row per tab, then the group items', async () => {
+    renderToggles({ onClose: vi.fn(), onCloseTab: vi.fn(), onMoveToOwnGroup: vi.fn() })
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Browser + Editor' }))
+    expect(await screen.findByText('2 tabs')).toBeTruthy()
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Browser',
+      'Editor',
+      'Rename group',
+      'Show group',
+      'Close group'
+    ])
+    expect(screen.queryByRole('menuitem', { name: /Add as a tab/ })).toBeNull()
+  })
+
+  it('right-click → Rename group names the group (blank = from its contents)', async () => {
     const { onRename } = renderToggles()
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Browser + Editor' }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Rename group' }))
     const field = await screen.findByRole('textbox', { name: 'Group name' })
     expect(field.getAttribute('placeholder')).toBe('Browser + Editor')
     fireEvent.change(field, { target: { value: 'Web' } })
