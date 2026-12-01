@@ -16,6 +16,6 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "rollup": "^4.68.3"
+    "rollup": "^4.68.5"
   }
 }
