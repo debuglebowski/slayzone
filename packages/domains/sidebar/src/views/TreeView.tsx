@@ -100,6 +100,7 @@ type RowItem =
       // True for every row inside the temporary group, including non-temp
       // subtasks of a temp root — so the whole subtree stays out of DnD.
       inTempGroup: boolean
+      inPinnedGroup: boolean
     }
 
 const EMPTY_SESSION_TASK_IDS = new Set<string>()
@@ -1226,7 +1227,8 @@ export function TreeView(props: TreeViewProps) {
           task: t,
           depth,
           ancestorFlags,
-          inTempGroup: g.isTemp
+          inTempGroup: g.isTemp,
+          inPinnedGroup: g.isPinned
         })
         if (inDnd) sortableRowIds.push(t.id)
         const kids = childrenByParent.get(t.id) ?? []
@@ -1549,6 +1551,7 @@ export function TreeView(props: TreeViewProps) {
                           depth={r.depth}
                           ancestorFlags={r.ancestorFlags}
                           inTempGroup={r.inTempGroup}
+                          inPinnedGroup={r.inPinnedGroup}
                           ctx={branchCtx}
                         />
                       )

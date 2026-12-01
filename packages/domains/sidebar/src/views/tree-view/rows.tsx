@@ -96,6 +96,9 @@ interface TaskRowProps {
   // Set for every row in the temporary group (temp roots AND their subtasks),
   // not just tasks whose own `is_temporary` is set. Drives the DnD dispatch.
   inTempGroup: boolean
+  // Row sits in the Pinned group — the group header already says so, so the
+  // per-row pin icon is redundant and hidden.
+  inPinnedGroup?: boolean
   ctx: TaskBranchCtx
 }
 
@@ -124,6 +127,7 @@ function TaskRowView({
   task,
   depth,
   ancestorFlags,
+  inPinnedGroup,
   ctx,
   sortable
 }: TaskRowProps & { sortable: RowSortable }): ReactNode {
@@ -326,7 +330,7 @@ function TaskRowView({
           />
         )}
         <ComputerMark place={ctx.computerPlaces.get(task.id)} />
-        {ctx.pinnedSet.has(task.id) && (
+        {ctx.pinnedSet.has(task.id) && !inPinnedGroup && (
           <Pin
             aria-label="Pinned"
             className="size-3 shrink-0 text-muted-foreground/60 -rotate-45 fill-current"

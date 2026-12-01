@@ -4,7 +4,7 @@ import { cn, getColumnStatusStyle, useNow } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import type { LensGroup, TreeDisplay } from '@slayzone/tabs-state'
-import { groupTreeRows, orderTreeRows, type TreeGroup } from '../treeGrouping'
+import { groupTreeRows, orderTreeRows, PINNED_GROUP_KEY, type TreeGroup } from '../treeGrouping'
 import { groupByAgent, groupByRecent, type ListGroup } from '../lensLists'
 import { TaskRow } from './rows'
 import type { TaskBranchCtx } from './tree-view.types'
@@ -126,7 +126,15 @@ export function LensTaskLists({
             />
             {!isCollapsed &&
               s.tasks.map((t) => (
-                <TaskRow key={t.id} task={t} depth={0} ancestorFlags={[]} inTempGroup ctx={ctx} />
+                <TaskRow
+                  key={t.id}
+                  task={t}
+                  depth={0}
+                  ancestorFlags={[]}
+                  inTempGroup
+                  inPinnedGroup={s.key === PINNED_GROUP_KEY}
+                  ctx={ctx}
+                />
               ))}
           </section>
         )
