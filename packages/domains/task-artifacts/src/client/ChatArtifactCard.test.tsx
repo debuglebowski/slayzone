@@ -58,6 +58,7 @@ const {
   ChatArtifactCard,
   CHAT_ARTIFACT_MAX_HEIGHT,
   HTML_MEASURING,
+  htmlFrameHeight,
   htmlLayoutClipped,
   nextHtmlLayout,
   resolveArtifactRef,
@@ -304,39 +305,36 @@ describe('ChatArtifactCard', () => {
       const { onOpen } = renderCard()
       const { body, iframe } = await frame()
       report(iframe, { height: 140 })
-      expect(body.dataset.fit).toBe('inline')
+      expect(body.dataset.ready).toBe('true')
       expect(body.style.height).toBe('140px')
       expect(iframe.style.height).toBe('140px')
+      expect(iframe.style.width).toBe('600px')
       expect(iframe.className).not.toContain('pointer-events-none')
-      expect(screen.queryByRole('button', { name: 'Show all of site.html' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull()
       expect(onOpen).not.toHaveBeenCalled()
     })
 
-    it('taller than the chat is a thumbnail; expanding shows the live page whole', async () => {
-      const { onOpen } = renderCard()
+    it('taller than the chat shows live, cut at its height; expanding shows it whole', async () => {
+      renderCard()
       const { body, iframe } = await frame()
-      report(iframe, { height: CHAT_ARTIFACT_MAX_HEIGHT + 1 })
-      expect(body.dataset.fit).toBe('thumbnail')
-      expect(iframe.style.width).toBe('1280px')
-      expect(iframe.className).toContain('pointer-events-none')
-      fireEvent.click(screen.getByRole('button', { name: 'Show all of site.html' }))
-      expect(onOpen).not.toHaveBeenCalled()
+      report(iframe, { height: 1500 })
       expect(iframe.style.width).toBe('600px')
       expect(iframe.className).not.toContain('pointer-events-none')
-      // The page reports its height at the card's width: the frame takes all of it.
-      report(iframe, { height: 1500 })
+      expect(body.style.height).toBe(`${CHAT_ARTIFACT_MAX_HEIGHT}px`)
+      fireEvent.click(screen.getByRole('button', { name: 'Expand' }))
       expect(iframe.style.height).toBe('1500px')
       expect(body.style.height).toBe('1500px')
       fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
-      expect(iframe.style.width).toBe('1280px')
+      expect(body.style.height).toBe(`${CHAT_ARTIFACT_MAX_HEIGHT}px`)
     })
 
-    it('wider than the chat is a thumbnail', async () => {
+    it('wider than the chat shows live at the chat’s width (it scrolls sideways)', async () => {
       renderCard()
       const { body, iframe } = await frame()
       report(iframe, { height: 100, width: 900 })
-      expect(body.dataset.fit).toBe('thumbnail')
+      expect(body.dataset.ready).toBe('true')
+      expect(iframe.style.width).toBe('600px')
+      expect(body.style.height).toBe('100px')
     })
 
     it('ignores sizes posted by any other frame', async () => {
@@ -356,16 +354,18 @@ describe('ChatArtifactCard', () => {
           })
         )
       })
-      expect(body.dataset.fit).toBeUndefined()
+      expect(body.dataset.ready).toBeUndefined()
     })
 
-    it('whose page never reports a size becomes a thumbnail once loaded', async () => {
+    it('whose page never reports a size shows live at the chat’s height once loaded', async () => {
       renderCard()
       const { body, iframe } = await frame()
       vi.useFakeTimers()
       fireEvent.load(iframe)
       act(() => vi.advanceTimersByTime(3000))
-      expect(body.dataset.fit).toBe('thumbnail')
+      expect(body.dataset.ready).toBe('true')
+      expect(body.style.height).toBe(`${CHAT_ARTIFACT_MAX_HEIGHT}px`)
+      expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull()
     })
   })
 
@@ -392,30 +392,31 @@ describe('HTML layout', () => {
     complete: extra.complete ?? true
   })
 
-  it('decides only once the page has loaded', () => {
+  it('shows the page once it has loaded, following its height', () => {
     const early = nextHtmlLayout(HTML_MEASURING, size(100, { complete: false }))
-    expect(early).toEqual({ fit: null, height: 100, fits: true })
-    expect(nextHtmlLayout(early, size(500))).toMatchObject({ fit: 'thumbnail' })
-    expect(nextHtmlLayout(early, size(200))).toEqual({ fit: 'inline', height: 200, fits: true })
+    expect(early).toEqual({ height: 100, ready: false })
+    const loaded = nextHtmlLayout(early, size(200))
+    expect(loaded).toEqual({ height: 200, ready: true })
+    expect(nextHtmlLayout(loaded, size(50, { complete: false }))).toEqual({
+      height: 50,
+      ready: true
+    })
   })
 
-  it('keeps an inline page inline as it grows (cut down past the chat height)', () => {
-    const inline = nextHtmlLayout(HTML_MEASURING, size(100))
-    expect(htmlLayoutClipped(inline)).toBe(false)
-    const grown = nextHtmlLayout(inline, size(2000))
-    expect(grown).toMatchObject({ fit: 'inline', height: 2000 })
-    expect(htmlLayoutClipped(grown)).toBe(true)
+  it('is cut at the chat’s height when taller, whole when expanded', () => {
+    const tall = nextHtmlLayout(HTML_MEASURING, size(2000))
+    expect(htmlLayoutClipped(tall)).toBe(true)
+    expect(htmlFrameHeight(tall, false)).toBe(CHAT_ARTIFACT_MAX_HEIGHT)
+    expect(htmlFrameHeight(tall, true)).toBe(2000)
+    const short = nextHtmlLayout(HTML_MEASURING, size(100))
+    expect(htmlLayoutClipped(short)).toBe(false)
+    expect(htmlFrameHeight(short, false)).toBe(100)
   })
 
-  it('never leaves the thumbnail, but follows the height', () => {
-    const thumb = nextHtmlLayout(HTML_MEASURING, size(2000))
-    expect(nextHtmlLayout(thumb, size(10))).toEqual({ fit: 'thumbnail', height: 10, fits: false })
-    expect(htmlLayoutClipped(thumb)).toBe(true)
-  })
-
-  it('settles on the last size, a thumbnail without one', () => {
-    expect(settleHtmlLayout(HTML_MEASURING).fit).toBe('thumbnail')
-    const early = nextHtmlLayout(HTML_MEASURING, size(100, { complete: false }))
-    expect(settleHtmlLayout(early).fit).toBe('inline')
+  it('settles without a size at the chat’s height, not expandable', () => {
+    const settled = settleHtmlLayout(HTML_MEASURING)
+    expect(settled.ready).toBe(true)
+    expect(htmlLayoutClipped(settled)).toBe(false)
+    expect(htmlFrameHeight(settled, true)).toBe(CHAT_ARTIFACT_MAX_HEIGHT)
   })
 })

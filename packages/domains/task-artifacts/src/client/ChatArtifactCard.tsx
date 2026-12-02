@@ -52,8 +52,8 @@ import { base64ToBytes } from './artifact-downloads'
  * (`ChatArtifactHostContext` in task-terminals). Shown whole when it fits the
  * chat; taller or wider than that, the card shows the top of it as a preview,
  * fading out, that expands in place (a click on it, or the header's expand). HTML
- * that fits shows at its real size, usable in place; bigger, a thumbnail of a
- * desktop-sized page that expands into the live page (`HtmlBody`). Files with
+ * is the live page at the card's width, usable in place, cut at the chat's
+ * height unless expanded (`HtmlBody`). Files with
  * nothing to show inline (PDF, archive, font, binary) are the header alone. The
  * header opens it in the artifact panel or a new panel of its own, and minimizes
  * the card to the header alone (and restores it).
@@ -61,8 +61,6 @@ import { base64ToBytes } from './artifact-downloads'
 
 /** Tallest a card's content shows before it becomes a preview. */
 export const CHAT_ARTIFACT_MAX_HEIGHT = 360
-/** The page size an HTML artifact is laid out at for its thumbnail. */
-const HTML_VIEWPORT = { width: 1280, height: 800 }
 /** Text read for the card: the start of the file (the card shows the top of anything longer). */
 const TEXT_PREVIEW_BYTES = 64 * 1024
 
@@ -365,66 +363,50 @@ function MediaBody({
 }
 
 /**
- * How an HTML artifact shows in the card, decided once from the size its page
- * reports (`@slayzone/platform/html-preview-size`) when laid out at the card's
- * width: `inline` — it fits the chat, so it shows at its real size and the user
- * can use it right there; `thumbnail` — taller or wider than the chat, so a
- * desktop-sized page scaled down to the card. `null` while measuring. The fit is
- * decided once: an inline page that grows afterwards stays inline and scrolls
- * inside its frame from the chat's height on — flipping a page the user is using
- * into a thumbnail would take it out from under them. Either way it can expand:
- * the live page at the card's width, at its full height.
+ * An HTML artifact's page in the card, live at the card's width: its height as
+ * the page reports it (`@slayzone/platform/html-preview-size`), cut at the chat's
+ * height unless expanded. Hidden until the page has loaded and reported a settled
+ * size, or stopped waiting for one (a host that injects no reporter): then it
+ * shows at the chat's height, scrolling inside its frame.
  */
 export interface HtmlLayout {
-  fit: 'inline' | 'thumbnail' | null
-  /** The page's content height, px, as last reported. */
-  height: number
-  /** The last reported size fit the chat. */
-  fits: boolean
+  /** The page's content height, px, as last reported; null: none yet. */
+  height: number | null
+  /** Shown. */
+  ready: boolean
 }
 
-export const HTML_MEASURING: HtmlLayout = {
-  fit: null,
-  height: CHAT_ARTIFACT_MAX_HEIGHT,
-  fits: false
-}
+export const HTML_MEASURING: HtmlLayout = { height: null, ready: false }
 
-/** Apply a size report: decides once the page has loaded. */
+/** Apply a size report: shown once the page has loaded. */
 export function nextHtmlLayout(prev: HtmlLayout, size: HtmlPreviewSizeMessage): HtmlLayout {
-  const height = Math.max(1, size.height)
-  if (prev.fit) return { ...prev, height }
-  const fits = size.height <= CHAT_ARTIFACT_MAX_HEIGHT && size.width <= size.viewportWidth + 1
-  return { fit: size.complete ? (fits ? 'inline' : 'thumbnail') : null, height, fits }
+  return { height: Math.max(1, size.height), ready: prev.ready || size.complete }
 }
 
-/** Stop waiting for a settled size: decide on the last one (none = thumbnail). */
+/** Stop waiting for a settled size: show it. */
 export function settleHtmlLayout(prev: HtmlLayout): HtmlLayout {
-  return prev.fit ? prev : { ...prev, fit: prev.fits ? 'inline' : 'thumbnail' }
+  return prev.ready ? prev : { ...prev, ready: true }
 }
 
-/** Less than all of the page shows: a thumbnail, or an inline page grown past the chat's height. */
+/** Less than all of the page shows: taller than the chat. */
 export function htmlLayoutClipped(layout: HtmlLayout): boolean {
-  return (
-    layout.fit === 'thumbnail' ||
-    (layout.fit === 'inline' && layout.height > CHAT_ARTIFACT_MAX_HEIGHT)
-  )
+  return layout.ready && layout.height !== null && layout.height > CHAT_ARTIFACT_MAX_HEIGHT
 }
 
-/** How long a loaded page may take to report a settled size before the card decides. */
+/** The page's frame height: its own, cut at the chat's unless expanded (unknown: the chat's). */
+export function htmlFrameHeight(layout: HtmlLayout, expanded: boolean): number {
+  if (layout.height === null) return CHAT_ARTIFACT_MAX_HEIGHT
+  return expanded ? layout.height : Math.min(layout.height, CHAT_ARTIFACT_MAX_HEIGHT)
+}
+
+/** How long a loaded page may take to report a settled size before the card shows it anyway. */
 const HTML_SETTLE_MS = 3000
 
-/**
- * An HTML artifact: inline at its real size when it fits the chat, else a
- * thumbnail of a desktop-sized page; expanded, the live page whole (see
- * `HtmlLayout`). One iframe throughout, so nothing reloads the page. No size
- * report at all (a host that does not inject the reporter): a thumbnail, once
- * the page has loaded.
- */
+/** An HTML artifact: the live page, usable in place (see `HtmlLayout`). */
 function HtmlBody({
   artifact,
   version,
   expanded,
-  onExpand,
   onClipped,
   onOpenUrl
 }: BodyProps & { onOpenUrl?: (url: string) => void }) {
@@ -456,24 +438,14 @@ function HtmlBody({
     window.addEventListener('message', handleMessage)
     return () => window.removeEventListener('message', handleMessage)
   }, [handleMessage])
-  const decided = layout.fit !== null
+  const { ready } = layout
   useEffect(() => {
-    if (!loaded || decided) return
+    if (!loaded || ready) return
     const timer = window.setTimeout(() => setLayout(settleHtmlLayout), HTML_SETTLE_MS)
     return () => window.clearTimeout(timer)
-  }, [loaded, decided])
+  }, [loaded, ready])
 
-  const show = !decided ? 'measuring' : expanded ? 'whole' : layout.fit
-  const scale = width / HTML_VIEWPORT.width
-  const thumbnailHeight = Math.min(HTML_VIEWPORT.height * scale, CHAT_ARTIFACT_MAX_HEIGHT)
-  // The live page's frame: measured at the chat's height (a page fits when its
-  // content does), then its content's height — whole, or up to the chat's.
-  const frameHeight =
-    show === 'measuring'
-      ? CHAT_ARTIFACT_MAX_HEIGHT
-      : show === 'whole'
-        ? layout.height
-        : Math.min(layout.height, CHAT_ARTIFACT_MAX_HEIGHT)
+  const frameHeight = htmlFrameHeight(layout, expanded)
   const sandbox = src?.startsWith(`${SLZ_ARTIFACT_SCHEME}://`)
     ? 'allow-scripts allow-same-origin'
     : 'allow-scripts'
@@ -481,9 +453,9 @@ function HtmlBody({
     <div
       ref={measure}
       className="relative w-full overflow-hidden bg-muted/20"
-      style={{ height: show === 'thumbnail' ? thumbnailHeight : frameHeight }}
+      style={{ height: frameHeight }}
       data-testid="chat-artifact-html"
-      data-fit={layout.fit ?? undefined}
+      data-ready={ready ? 'true' : undefined}
       data-expanded={expanded ? 'true' : undefined}
     >
       {src && width > 0 && (
@@ -494,38 +466,9 @@ function HtmlBody({
           title={artifact.title}
           loading="lazy"
           onLoad={() => setLoaded(true)}
-          {...(show === 'thumbnail' ? { tabIndex: -1, 'aria-hidden': true } : {})}
-          className={cn(
-            'absolute left-0 top-0 border-0 bg-background',
-            show === 'thumbnail' && 'pointer-events-none origin-top-left',
-            show === 'measuring' && 'invisible'
-          )}
-          style={
-            show === 'thumbnail'
-              ? {
-                  width: HTML_VIEWPORT.width,
-                  height: HTML_VIEWPORT.height,
-                  transform: `scale(${scale})`
-                }
-              : { width, height: frameHeight }
-          }
+          className={cn('absolute left-0 top-0 border-0 bg-background', !ready && 'invisible')}
+          style={{ width, height: frameHeight }}
         />
-      )}
-      {show === 'thumbnail' && (
-        <button
-          type="button"
-          onClick={onExpand}
-          aria-label={`Show all of ${artifact.title}`}
-          className="absolute inset-0 block cursor-pointer"
-        >
-          {/* Cut at the chat's height: fade out like a clipped text preview. */}
-          {HTML_VIEWPORT.height * scale > CHAT_ARTIFACT_MAX_HEIGHT && (
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-b from-transparent to-card"
-            />
-          )}
-        </button>
       )}
     </div>
   )
