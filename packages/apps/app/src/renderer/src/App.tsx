@@ -128,14 +128,12 @@ import { FeedbackDialog } from '@slayzone/feedback/client'
 import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPicker'
 // Extracted hooks (self-contained, clean interfaces)
 import { useHomePanel } from '@slayzone/home/client'
+import { ViewBoardContext, ViewNotifier, ViewPage, type ViewBoard } from '@slayzone/task/client'
 import {
-  ViewBoardContext,
-  ViewNotifier,
-  ViewPage,
-  configureView,
-  type ViewBoard
-} from '@slayzone/task/client'
-import { BoardDataContext, ViewProjectPathContext } from './app-shell/viewPanels'
+  BoardDataContext,
+  useMoveDashboardsToProjects,
+  ViewProjectPathContext
+} from './app-shell/viewPanels'
 import { useTabLifecycle } from '@/hooks/useTabLifecycle'
 import { useTabColors } from '@/hooks/useTabColors'
 import { useVisibleTabs } from '@/hooks/useVisibleTabs'
@@ -206,6 +204,8 @@ function App(): React.JSX.Element {
   const shouldMount = useLazyMounted()
   // Core data from domain hook (shared with a view's Tasks panel: one load)
   const tasksData = useTasksData()
+  // Dashboards saved as views (before they moved to their projects): moved, once.
+  useMoveDashboardsToProjects(tasksData)
   // Status lines and open asks, for the sidebar's Tasks blocks that show them.
   const reportDigest = useTaskReportDigest()
   const {
@@ -1328,14 +1328,8 @@ function App(): React.JSX.Element {
   const handleSidebarSelectProject = (projectId: string, opts?: { home?: boolean }): void => {
     trackProject(projectId, 'project_switched')
     useTabStore.getState().selectProject(projectId, opts)
-    // A project's 🏠 shows its view (docs/plans/spaces-and-views.md), made the first time.
-    if (!opts?.home) return
-    const name = projects.find((p) => p.id === projectId)?.name ?? 'Project'
-    const { id, created } = useTabStore.getState().openProjectView(projectId, name)
-    if (created)
-      toast(`Created view “${name}”`, {
-        action: { label: 'Configure', onClick: () => configureView(id) }
-      })
+    // A project's 🏠 shows its dashboard (docs/plans/spaces-and-views.md), on the project.
+    if (opts?.home) useTabStore.getState().openProjectView(projectId)
   }
   const handleOpenSettings = (): void => openSettings()
   // `open-settings` and `open-project-settings` → the Settings view.

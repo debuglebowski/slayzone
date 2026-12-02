@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
-import type { ProjectViewPanelKind } from '@slayzone/task-contracts'
+import type { ProjectViewPanelKind, TaskLayout } from '@slayzone/task-contracts'
 import { useTabStore } from '@slayzone/tabs-state'
 import type { LayoutPanelProps } from '../layout/LayoutHostContext'
 import type { AgentPlace } from '../agentPlace'
@@ -58,6 +58,19 @@ export interface InjectedViewPanels {
    * lock screen (in place of everything), or a missing folder (under the title row).
    */
   projectGate?: ComponentType<{ projectId: string; header: ReactNode; children: ReactNode }>
+  /**
+   * A project's dashboard (the view its 🏠 opens), kept on the project: its name, its
+   * saved layout (unparsed) and what saves one (null: start afresh). Null while the
+   * project is not known here.
+   */
+  useProjectDashboard?: (projectId: string) => ProjectDashboard | null
+}
+
+export interface ProjectDashboard {
+  name: string
+  /** The project's saved dashboard layout, as stored (parse with `parseTaskLayout`). */
+  layout: unknown
+  save: (layout: TaskLayout | null) => void
 }
 
 let injected: InjectedViewPanels | null = null
@@ -111,6 +124,13 @@ export function ViewProjectGate({
       {children}
     </>
   )
+}
+
+const useNoDashboard = (_projectId: string): ProjectDashboard | null => null
+
+/** A project's dashboard, from the project (none where the app supplies none). */
+export function useProjectDashboard(projectId: string): ProjectDashboard | null {
+  return (injected?.useProjectDashboard ?? useNoDashboard)(projectId)
 }
 
 const NO_FILES: readonly ViewArtifactFile[] = []

@@ -41,7 +41,12 @@ import {
   TooltipTrigger
 } from '@slayzone/ui'
 import { type Task } from '@slayzone/task-contracts'
-import { useTabStore, type ProjectsBlock as ProjectsBlockDef } from '@slayzone/tabs-state'
+import {
+  dashboardProjectOf,
+  useTabStore,
+  viewScopeOf,
+  type ProjectsBlock as ProjectsBlockDef
+} from '@slayzone/tabs-state'
 import { useDialogStore } from '@slayzone/dialogs'
 import {
   groupTreeRows,
@@ -401,15 +406,17 @@ export function ProjectsBlock({
 
   const activeTabType = useTabStore((s) => s.tabs[s.activeTabIndex]?.type)
   const activeView = useTabStore((s) => s.activeView)
-  // Whose home the Home tab shows: the shown view's project (none for a view of every
-  // project), else the selected project's board.
+  // Which project the Home tab shows: the shown view's (a dashboard's, or a view filtered
+  // to one; none for a view of every project), else the selected project's board.
+  const shownProjectId = useTabStore((s) =>
+    s.activeViewId ? viewScopeOf(s.views, s.activeViewId) : selectedProjectId
+  )
+  // Whose 🏠 is pressed: the project whose dashboard (or board) the Home tab shows.
   const homeProjectId = useTabStore((s) =>
-    s.activeViewId
-      ? (s.views.find((v) => v.id === s.activeViewId)?.scope ?? null)
-      : selectedProjectId
+    s.activeViewId ? dashboardProjectOf(s.activeViewId) : selectedProjectId
   )
   const projectIsActive = (pid: string) =>
-    (activeTabType === 'home' && homeProjectId === pid) ||
+    (activeTabType === 'home' && shownProjectId === pid) ||
     (selectedProjectId === pid && activeView === 'context')
 
   const { activeProjectIds } = data

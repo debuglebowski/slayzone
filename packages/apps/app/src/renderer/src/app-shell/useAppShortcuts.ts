@@ -9,7 +9,13 @@ import {
   toast
 } from '@slayzone/ui'
 import { useUndo, focusOwnsUndoKey } from '@slayzone/ui'
-import { navigateBack, navigateForward, useTabStore, type Tab } from '@slayzone/tabs-state'
+import {
+  navigateBack,
+  navigateForward,
+  useTabStore,
+  viewScopeOf,
+  type Tab
+} from '@slayzone/tabs-state'
 import { useDialogStore, type SearchFileContext } from '@slayzone/dialogs'
 import { useTrack } from '@slayzone/telemetry/client'
 import type { Project } from '@slayzone/projects-contracts'
@@ -121,7 +127,7 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
     // of every project has no editor, so no files.
     const { activeViewId, views } = useTabStore.getState()
     if (activeViewId) {
-      const scope = views.find((v) => v.id === activeViewId)?.scope ?? null
+      const scope = viewScopeOf(views, activeViewId)
       const viewProject = scope ? projects.find((p) => p.id === scope) : undefined
       const viewPath = defaultProjectRoot(viewProject)
       if (!viewProject || !viewPath) return undefined

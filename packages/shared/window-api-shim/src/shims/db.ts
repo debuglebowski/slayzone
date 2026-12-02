@@ -145,6 +145,7 @@ function synthProject(entry: { id: string; name: string; color: string }): Proje
     selected_repo: null,
     task_automation_config: null,
     lock_config: null,
+    dashboard_config: null,
     icon_letters: null,
     icon_image_path: null,
     owner_user_id: null,

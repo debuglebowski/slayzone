@@ -2,7 +2,8 @@
  * Views (docs/plans/spaces-and-views.md, phase 2): user-made workspaces of panels that
  * are not a task's: an Inbox, the board across projects, everything agents reported.
  * The Home tab shows the active view (none: today's Home board). A view is global,
- * optionally scoped to one project.
+ * optionally filtered to one project (`scope`). A project's dashboard (its 🏠) is not
+ * one of them: it lives on the project (`dashboardView`).
  *
  * Saved in the `viewState` slice next to the spaces (one per-user record, one write).
  * `layout` is the view's own panel layout (`TaskLayout`, over the view's panel kinds);
@@ -120,20 +121,45 @@ export function newView(views: readonly ViewDef[], name?: string): ViewDef {
   }
 }
 
+/** A project's dashboard's view id: the view its 🏠 opens, kept on the project. */
+const DASHBOARD_PREFIX = 'dashboard:'
+
+export function dashboardViewId(projectId: string): string {
+  return `${DASHBOARD_PREFIX}${projectId}`
+}
+
+/** The project whose dashboard `viewId` is; null for every other view. */
+export function dashboardProjectOf(viewId: string | null): string | null {
+  return viewId?.startsWith(DASHBOARD_PREFIX) ? viewId.slice(DASHBOARD_PREFIX.length) || null : null
+}
+
 /**
- * A project's own view (its 🏠): scoped to it, named after it, its board with its
- * Editor, Git, Processes and Automations as tabs beside it (preset `project`).
+ * A project's dashboard as a view: one per project, on the project (shared by its
+ * members, `projects.dashboard_config`), never in the views list. Named after the
+ * project; its board with its Editor, Git, Processes and Automations beside it
+ * (preset `project`). Quiet: no count, no notifications, not on the phone.
  */
-export function newProjectView(projectId: string, name: string): ViewDef {
+export function dashboardView(
+  project: { id: string; name: string },
+  layout: TaskLayout | null
+): ViewDef {
   return {
-    id: newViewId(),
-    name: name.trim() || 'Project',
+    id: dashboardViewId(project.id),
+    name: project.name,
     icon: 'grid',
-    scope: projectId,
-    ...MADE_VIEW_SETTINGS,
+    scope: project.id,
+    show: 'all',
+    badge: 'off',
+    notify: 'off',
+    phone: false,
     preset: 'project',
-    layout: null
+    layout
   }
+}
+
+/** The project a view shows only (a dashboard's, or a view's filter); null: all. */
+export function viewScopeOf(views: readonly ViewDef[], viewId: string | null): string | null {
+  return dashboardProjectOf(viewId) ?? views.find((v) => v.id === viewId)?.scope ?? null
 }
 
 /**
@@ -151,29 +177,31 @@ function isTabbedProjectLayout(layout: TaskLayout | null): boolean {
   )
 }
 
-/**
- * Every project's dashboard (the view its 🏠 opens: the first one scoped to it) not yet
- * on the `project` preset, or still on its tabbed first version, moves to it, its
- * layout started afresh: the board, with the project's Editor, Git, Processes and
- * Automations toggled from the header. Once on the preset it is the user's again.
- * The built-in views are never a project's dashboard, even scoped to one.
- */
-function upgradeProjectViews(views: ViewDef[]): ViewDef[] {
-  const seen = new Set<string>()
-  return views.map((view) => {
-    if (view.scope === null || view.id === OVERVIEW_VIEW_ID || view.id === NEEDS_ME_VIEW_ID)
-      return view
-    if (seen.has(view.scope)) return view
-    seen.add(view.scope)
-    return view.preset === 'project' && !isTabbedProjectLayout(view.layout)
-      ? view
-      : { ...view, preset: 'project', layout: null }
-  })
+/** A dashboard saved as a view, before dashboards moved to their projects. */
+export interface LegacyDashboard {
+  viewId: string
+  projectId: string
+  /** Its layout, when on the current `project` preset; null starts it afresh. */
+  layout: TaskLayout | null
 }
 
-/** The view a project's 🏠 opens: the first one scoped to it. */
-export function projectViewOf(views: readonly ViewDef[], projectId: string): ViewDef | null {
-  return views.find((v) => v.scope === projectId) ?? null
+/**
+ * The dashboards saved in the views list: each project's first scoped view (the one
+ * its 🏠 opened), never a built-in one. Its layout moves along only when it is on the
+ * `project` preset's current version; otherwise the project's starts afresh.
+ */
+export function legacyDashboards(views: readonly ViewDef[]): LegacyDashboard[] {
+  const seen = new Set<string>()
+  const out: LegacyDashboard[] = []
+  for (const view of views) {
+    if (view.scope === null || view.id === OVERVIEW_VIEW_ID || view.id === NEEDS_ME_VIEW_ID)
+      continue
+    if (seen.has(view.scope)) continue
+    seen.add(view.scope)
+    const current = view.preset === 'project' && !isTabbedProjectLayout(view.layout)
+    out.push({ viewId: view.id, projectId: view.scope, layout: current ? view.layout : null })
+  }
+  return out
 }
 
 export function newViewId(): string {
@@ -251,12 +279,10 @@ export function parseViews(raw: unknown): ViewDef[] {
   if (raw === undefined) return defaultViews()
   if (!Array.isArray(raw)) return defaultViews()
   const seen = new Set<string>()
-  return upgradeProjectViews(
-    raw.flatMap((v) => {
-      const view = parseView(v)
-      if (!view || seen.has(view.id)) return []
-      seen.add(view.id)
-      return [view]
-    })
-  )
+  return raw.flatMap((v) => {
+    const view = parseView(v)
+    if (!view || seen.has(view.id)) return []
+    seen.add(view.id)
+    return [view]
+  })
 }

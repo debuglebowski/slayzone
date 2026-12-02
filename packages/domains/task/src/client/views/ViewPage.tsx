@@ -1,9 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { EllipsisVertical, Plus, SlidersHorizontal } from 'lucide-react'
+import { EllipsisVertical, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import {
   findTab,
   isColumnVisible,
   isProjectViewPanelKind,
+  parseTaskLayout,
   PROJECT_VIEW_PANEL_KINDS,
   VIEW_PANEL_KINDS,
   viewPresetLayout,
@@ -12,7 +13,13 @@ import {
   type TaskLayout,
   type ViewPanelKind
 } from '@slayzone/task-contracts'
-import { NEEDS_ME_VIEW_ID, useTabStore, type ViewDef } from '@slayzone/tabs-state'
+import {
+  dashboardProjectOf,
+  dashboardView,
+  NEEDS_ME_VIEW_ID,
+  useTabStore,
+  type ViewDef
+} from '@slayzone/tabs-state'
 import {
   cn,
   DropdownMenu,
@@ -50,7 +57,7 @@ import {
   VIEW_PANEL_REGISTRY
 } from './viewPanels'
 import { ViewContext } from './ViewContext'
-import { ViewProjectControls, ViewProjectGate } from './viewInjected'
+import { useProjectDashboard, ViewProjectControls, ViewProjectGate } from './viewInjected'
 import { requestInboxFocus } from './inboxFocus'
 import { registerViewCommands, sendViewPanelCommand, viewPanelGitTab } from './viewPanelCommands'
 import { ConfigureViewDialog, configureView } from './ConfigureViewDialog'
@@ -87,6 +94,76 @@ export function ViewPage({
   viewId: string
   isActive: boolean
 }): React.JSX.Element | null {
+  const dashboardOf = dashboardProjectOf(viewId)
+  return dashboardOf ? (
+    <DashboardPage projectId={dashboardOf} isActive={isActive} />
+  ) : (
+    <SavedViewPage viewId={viewId} isActive={isActive} />
+  )
+}
+
+/** A layout as compared with what a project stores: through JSON and the parser. */
+const layoutKey = (layout: TaskLayout | null): string =>
+  JSON.stringify(layout === null ? null : parseTaskLayout(JSON.parse(JSON.stringify(layout))))
+
+/** The dashboard layouts this window saved lately: their echo is not someone else's. */
+const savedHere: string[] = []
+const SAVED_HERE_MAX = 50
+function rememberSaved(key: string): void {
+  savedHere.push(key)
+  if (savedHere.length > SAVED_HERE_MAX) savedHere.shift()
+}
+
+/**
+ * A project's dashboard (its 🏠): kept on the project and shared by its members, never
+ * in the views list. A change someone else saved (another member, another window) is
+ * shown from then on; this window's own saves coming back change nothing.
+ */
+function DashboardPage({
+  projectId,
+  isActive
+}: {
+  projectId: string
+  isActive: boolean
+}): React.JSX.Element | null {
+  const dashboard = useProjectDashboard(projectId)
+  const stored = dashboard?.layout == null ? null : parseTaskLayout(dashboard.layout)
+  const key = JSON.stringify(stored)
+  // What the workspace started from, and its generation (a new one starts it afresh).
+  const [shown, setShown] = useState({ key, start: stored, generation: 0 })
+  if (key !== shown.key)
+    setShown(
+      savedHere.includes(key)
+        ? { ...shown, key }
+        : { key, start: stored, generation: shown.generation + 1 }
+    )
+  if (!dashboard) return null
+  const save = (layout: TaskLayout | null): void => {
+    rememberSaved(layoutKey(layout))
+    dashboard.save(layout)
+  }
+  return (
+    <ViewWorkspace
+      key={`workspace:dashboard:${projectId}:${shown.generation}`}
+      def={dashboardView({ id: projectId, name: dashboard.name }, stored)}
+      stored={shown.start}
+      isActive={isActive}
+      save={save}
+      onResetLayout={() => {
+        save(null)
+        setShown({ key: shown.key, start: null, generation: shown.generation + 1 })
+      }}
+    />
+  )
+}
+
+function SavedViewPage({
+  viewId,
+  isActive
+}: {
+  viewId: string
+  isActive: boolean
+}): React.JSX.Element | null {
   const view = useTabStore((s) => s.views.find((v) => v.id === viewId) ?? null)
   if (!view) return null
   // A view's layout state starts from what it saved: a new view id is a new page.
@@ -107,15 +184,21 @@ export function ViewPage({
 function ViewWorkspace({
   def,
   stored,
-  isActive
+  isActive,
+  save,
+  onResetLayout
 }: {
   def: ViewDef
   stored: Parameters<typeof useViewLayout>[0]
   isActive: boolean
+  /** Where its layout is kept; default: the view in the tab store. */
+  save?: (layout: TaskLayout) => void
+  /** A project's dashboard: its layout started afresh (it has no settings to configure). */
+  onResetLayout?: () => void
 }): React.JSX.Element {
   const { id: viewId, name, scope, show } = def
   const view = useViewLayout(stored, def.preset, (layout) =>
-    useTabStore.getState().setViewLayout(viewId, layout)
+    save ? save(layout) : useTabStore.getState().setViewLayout(viewId, layout)
   )
   // The view's own files: Add panel ▸ Artifact, and Artifact panels' tab labels.
   const files = useViewArtifactFiles(viewId)
@@ -384,6 +467,7 @@ function ViewWorkspace({
             scoped={scope !== null}
             files={files}
             onAdd={addPanel}
+            onResetLayout={onResetLayout}
           />
         </div>
       </div>
@@ -454,7 +538,8 @@ function ViewMenu({
   align,
   scoped,
   files,
-  onAdd
+  onAdd,
+  onResetLayout
 }: {
   viewId: string
   align: 'start' | 'end'
@@ -462,6 +547,8 @@ function ViewMenu({
   scoped: boolean
   files: readonly { id: string; title: string }[]
   onAdd: (kind: ViewPanelKind, nextTo?: string, settings?: Record<string, unknown>) => void
+  /** A project's dashboard: Reset layout in place of Configure view. */
+  onResetLayout?: () => void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   // A pick moves on to what it opened (the new panel, the settings dialog): focus must
@@ -575,16 +662,23 @@ function ViewMenu({
           </DropdownMenuPortal>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          data-testid="view-configure"
-          onSelect={() => {
-            picked.current = true
-            configureView(viewId)
-          }}
-        >
-          <SlidersHorizontal className="size-4" />
-          <span>Configure view…</span>
-        </DropdownMenuItem>
+        {onResetLayout ? (
+          <DropdownMenuItem data-testid="view-reset-layout" onSelect={onResetLayout}>
+            <RotateCcw className="size-4" />
+            <span>Reset layout</span>
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem
+            data-testid="view-configure"
+            onSelect={() => {
+              picked.current = true
+              configureView(viewId)
+            }}
+          >
+            <SlidersHorizontal className="size-4" />
+            <span>Configure view…</span>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

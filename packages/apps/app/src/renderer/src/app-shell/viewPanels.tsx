@@ -1,4 +1,4 @@
-import { createContext, Suspense, use, type ReactNode } from 'react'
+import { createContext, Suspense, use, useEffect, useEffectEvent, type ReactNode } from 'react'
 import { ViewTasksBoard } from '@slayzone/tasks/client'
 import { ProjectViewControls, ProjectViewGate, ProjectViewPanel } from '@slayzone/home/client'
 import {
@@ -12,17 +12,19 @@ import {
   type ViewProjectControlsProps,
   type ViewTaskAgentProps
 } from '@slayzone/task/client'
-import type { LayoutPanelProps } from '@slayzone/task/client'
+import type { LayoutPanelProps, ProjectDashboard } from '@slayzone/task/client'
 import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client/taskDetailCache'
 import { resolveIdRef } from '@slayzone/task-terminals'
 import { viewArtifactPanels } from '@slayzone/task-artifacts/view-panels'
-import { useTabStore } from '@slayzone/tabs-state'
-import type { ProjectViewPanelKind, Task } from '@slayzone/task-contracts'
+import { legacyDashboards, useTabStore } from '@slayzone/tabs-state'
+import type { ProjectViewPanelKind, Task, TaskLayout } from '@slayzone/task-contracts'
+import type { Project } from '@slayzone/projects-contracts'
 import type { UseTasksDataReturn } from '@slayzone/tasks/hooks'
-import { HubScope } from '@slayzone/transport/client'
+import { getHubIdForProject, HubScope } from '@slayzone/transport/client'
 import { Skeleton, useStableCallback } from '@slayzone/ui'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TaskDetailDataLoader } from './lazy'
+import { getClientForHub, useTRPCClient } from '../trpc'
 
 /**
  * The view panels built above task (docs/plans/spaces-and-views.md, phase 2), handed to
@@ -204,11 +206,79 @@ function ViewTaskAgent({
   return hubId ? <HubScope hubId={hubId}>{page}</HubScope> : page
 }
 
+/**
+ * Save a project's dashboard layout (null: start afresh) on the project's own hub.
+ * Resolves whether the hub kept it (false: no right to edit the project, the hub away,
+ * or a hub too old to keep dashboards); then the layout stays this window's.
+ */
+function saveDashboard(
+  client: ReturnType<typeof useTRPCClient>,
+  board: UseTasksDataReturn,
+  projectId: string,
+  layout: TaskLayout | null
+): Promise<boolean> {
+  return getClientForHub(getHubIdForProject(projectId), client)
+    .projects.update.mutate({ id: projectId, dashboardConfig: layout ? { layout } : null })
+    .then((updated) => {
+      board.updateProject(updated as Project)
+      return layout === null || (updated as Project).dashboard_config != null
+    })
+    .catch(() => false)
+}
+
+/** A project's dashboard (its 🏠): on the project, shared by its members. */
+function useProjectDashboard(projectId: string): ProjectDashboard | null {
+  const board = use(BoardDataContext)
+  const client = useTRPCClient()
+  const project = board?.projects.find((p) => p.id === projectId) ?? null
+  const save = useStableCallback((layout: TaskLayout | null) => {
+    if (board) void saveDashboard(client, board, projectId, layout)
+  })
+  return project
+    ? { name: project.name, layout: project.dashboard_config?.layout ?? null, save }
+    : null
+}
+
+/**
+ * Once every hub's projects are in: the dashboards saved as views (before dashboards
+ * moved to their projects) go to their projects. A project that has one keeps it; a
+ * view never customized leaves nothing to keep (the preset seeds it). A view whose
+ * project did not take its layout (an older hub, no right to edit) stays a view.
+ */
+export function useMoveDashboardsToProjects(board: UseTasksDataReturn): void {
+  const client = useTRPCClient()
+  const storeLoaded = useTabStore((s) => s.isLoaded)
+  const moved = useTabStore((s) => s.dashboardsMoved)
+  const boardLoaded =
+    board.registeredHubIds.size > 0 &&
+    [...board.registeredHubIds].every((hubId) => board.loadedHubIds.has(hubId))
+  const move = useEffectEvent(() => {
+    const byId = new Map(board.projects.map((p) => [p.id, p]))
+    const legacy = legacyDashboards(useTabStore.getState().views).filter((d) =>
+      byId.has(d.projectId)
+    )
+    void Promise.all(
+      legacy.map(async (d) => {
+        const kept =
+          !d.layout ||
+          byId.get(d.projectId)?.dashboard_config != null ||
+          (await saveDashboard(client, board, d.projectId, d.layout))
+        return kept ? [d] : []
+      })
+    ).then((done) => useTabStore.getState().finishDashboardMove(done.flat()))
+  })
+  const ready = storeLoaded && !moved && boardLoaded
+  useEffect(() => {
+    if (ready) move()
+  }, [ready])
+}
+
 registerViewPanels({
   tasks: ViewTasksPanel,
   ...viewArtifactPanels,
   taskAgent: ViewTaskAgent,
   project: ViewProjectPanel,
   projectControls: ViewProjectControls,
-  projectGate: ViewProjectGate
+  projectGate: ViewProjectGate,
+  useProjectDashboard
 })

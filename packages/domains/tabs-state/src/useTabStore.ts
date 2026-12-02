@@ -39,11 +39,11 @@ import { DEFAULT_SPACES_STUDIO, parseSpacesStudio, type SpacesStudioState } from
 import type { TreeDisplay } from './tree-display'
 import {
   cleanViewPatch,
-  newProjectView,
+  dashboardProjectOf,
+  dashboardViewId,
   newView,
   newViewId,
   parseViews,
-  projectViewOf,
   uniqueViewName,
   defaultViews,
   type ViewDef,
@@ -204,6 +204,8 @@ export interface TabState {
   // the one it shows (null: today's Home board). Same record as the spaces.
   views: ViewDef[]
   activeViewId: string | null
+  // The dashboards saved as views were moved to their projects (once).
+  dashboardsMoved: boolean
   // projectId → whether that project's row is expanded in the tree view. Lives
   // here rather than in TreeView component state so a remount (renderer reload,
   // wake from sleep) doesn't silently reset every project to collapsed.
@@ -261,11 +263,14 @@ export interface TabState {
   /** Change a view's settings (Configure view): scope, show, badge, notify, phone, icon. */
   updateView: (id: string, patch: ViewSettingsPatch) => void
   setViewLayout: (id: string, layout: TaskLayout) => void
+  /** Show a project's dashboard (its 🏠), which lives on the project. */
+  openProjectView: (projectId: string) => void
   /**
-   * Show a project's view (its 🏠): the first view scoped to it, else a new one named
-   * after it. `created` says which.
+   * The dashboards saved as views (`legacyDashboards`) are now on their projects: these
+   * leave the views list (one shown is shown as its project's dashboard), and the move
+   * is done; any other stays a view filtered to its project.
    */
-  openProjectView: (projectId: string, name: string) => { id: string; created: boolean }
+  finishDashboardMove: (moved: readonly { viewId: string; projectId: string }[]) => void
   /** Copy a view next to it ("<name> copy"). Returns the copy's id (null: no such view). */
   duplicateView: (id: string) => string | null
   deleteView: (id: string) => void
@@ -348,6 +353,7 @@ export interface TabState {
     activeLensId?: unknown
     views?: unknown
     activeViewId?: unknown
+    dashboardsMoved?: unknown
     treeOpenProjects?: Record<string, boolean>
     taskSectionsCollapsed?: unknown
     sidebarHubOrder?: string[]
@@ -431,6 +437,7 @@ export const useTabStore = create<TabState>()(
     spacesStudio: DEFAULT_SPACES_STUDIO,
     views: defaultViews(),
     activeViewId: null,
+    dashboardsMoved: false,
     treeOpenProjects: {},
     taskSectionsCollapsed: {},
     sidebarHubOrder: [],
@@ -640,7 +647,8 @@ export const useTabStore = create<TabState>()(
       if (block) get().updateBlock(space.id, block.id, { config: { ...update } })
     },
     openView: (id) => {
-      const known = id === null || get().views.some((v) => v.id === id)
+      const known =
+        id === null || dashboardProjectOf(id) !== null || get().views.some((v) => v.id === id)
       if (!known) return
       // The Home tab shows views: switching one in brings Home to the front.
       const homeIndex = get().tabs.findIndex((t) => t.type === 'home')
@@ -671,16 +679,16 @@ export const useTabStore = create<TabState>()(
       }),
     setViewLayout: (id, layout) =>
       set({ views: get().views.map((v) => (v.id === id ? { ...v, layout } : v)) }),
-    openProjectView: (projectId, name) => {
-      const existing = projectViewOf(get().views, projectId)
-      if (existing) {
-        get().openView(existing.id)
-        return { id: existing.id, created: false }
-      }
-      const view = newProjectView(projectId, name)
-      set({ views: [...get().views, view] })
-      get().openView(view.id)
-      return { id: view.id, created: true }
+    openProjectView: (projectId) => get().openView(dashboardViewId(projectId)),
+    finishDashboardMove: (moved) => {
+      const { views, activeViewId } = get()
+      const gone = new Map(moved.map((d) => [d.viewId, d.projectId]))
+      const shown = activeViewId === null ? undefined : gone.get(activeViewId)
+      set({
+        views: views.filter((v) => !gone.has(v.id)),
+        activeViewId: shown ? dashboardViewId(shown) : activeViewId,
+        dashboardsMoved: true
+      })
     },
     duplicateView: (id) => {
       const { views } = get()
@@ -889,10 +897,12 @@ export const useTabStore = create<TabState>()(
         ...(() => {
           const views = parseViews(state.views)
           const activeViewId =
-            typeof state.activeViewId === 'string' && views.some((v) => v.id === state.activeViewId)
+            typeof state.activeViewId === 'string' &&
+            (dashboardProjectOf(state.activeViewId) !== null ||
+              views.some((v) => v.id === state.activeViewId))
               ? state.activeViewId
               : null
-          return { views, activeViewId }
+          return { views, activeViewId, dashboardsMoved: state.dashboardsMoved === true }
         })(),
         treeOpenProjects:
           state.treeOpenProjects && typeof state.treeOpenProjects === 'object'
@@ -1151,6 +1161,7 @@ export function persistedViewState(state: TabState) {
     spacesStudio: state.spacesStudio,
     views: state.views,
     activeViewId: state.activeViewId,
+    dashboardsMoved: state.dashboardsMoved,
     sidebarHubOrder: state.sidebarHubOrder,
     explodeOrder: state.explodeOrder,
     explodeMinimized: state.explodeMinimized,

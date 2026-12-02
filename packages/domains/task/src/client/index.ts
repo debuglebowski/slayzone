@@ -112,6 +112,7 @@ export {
   useViewArtifactFiles,
   type InjectedViewPanels,
   type ViewArtifactFile,
+  type ProjectDashboard,
   type ViewProjectControlsProps,
   type ViewTaskAgentProps
 } from './views/viewInjected'

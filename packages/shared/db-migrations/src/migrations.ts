@@ -6240,6 +6240,14 @@ export const migrations: Migration[] = [
     version: 235,
     foreignKeysOff: true,
     up: (db) => migrateArtifactOwners(db)
+  },
+  {
+    // A project's dashboard (the view its 🏠 opens) lives on the project, shared by
+    // its members: `{ layout }` (ProjectDashboardConfig). Null = not laid out yet.
+    version: 236,
+    up: (db) => {
+      db.exec(`ALTER TABLE projects ADD COLUMN dashboard_config TEXT DEFAULT NULL;`)
+    }
   }
 ]
 

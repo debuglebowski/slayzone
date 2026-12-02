@@ -16,7 +16,7 @@ import { addViewPanel, configureViewFromMenu } from '../fixtures/views'
 // View settings (docs/plans/spaces-and-views.md, "Views"): Configure view sets a view's
 // name, icon, project, Show, sidebar badge, notifications and phone listing, live. The
 // Show narrows every panel; the badge counts the view's tasks in the sidebar; a new ask
-// notifies through a view that wants it; a project's home button opens its own view.
+// notifies through a view that wants it; a project's home button opens its dashboard.
 
 interface ViewLike {
   id: string
@@ -250,19 +250,17 @@ test.describe('View settings', () => {
     expect(end.activeViewId).toBeNull()
   })
 
-  test("a project's home button opens its view, made the first time", async ({
+  test("a project's home button opens its dashboard, kept on the project, never a view", async ({
     mainWindow: page
   }) => {
     const home = page.getByRole('button', { name: 'Open Beta home' })
     await expect(home).toBeVisible()
     await home.click()
-    await expect.poll(async () => (await state(page)).activeViewId).not.toBeNull()
-    const first = await state(page)
-    const made = first.views.filter((v) => v.scope === beta)
-    expect(made).toHaveLength(1)
-    expect(made[0]).toMatchObject({ name: 'Beta', badge: 'asks', notify: 'off', phone: false })
-    expect(first.activeViewId).toBe(made[0].id)
-    const view = viewPage(page, made[0].id)
+    await expect.poll(async () => (await state(page)).activeViewId).toBe(dashboardId)
+    // Not added to the views list, nor listed in the sidebar's Views.
+    expect((await state(page)).views.map((v) => v.id)).toEqual(viewsBefore)
+    await expect(sidebarRow(page, dashboardId)).toHaveCount(0)
+    const view = viewPage(page, dashboardId)
     await expect(view).toBeVisible()
     await expect(home).toHaveAttribute('aria-pressed', 'true')
     // Like a task: the board alone, and a header toggle per panel (Editor, Git,
@@ -276,6 +274,14 @@ test.describe('View settings', () => {
     await expect(board).toBeVisible()
     await expect(view.getByTestId('view-inbox-panel')).toHaveCount(0)
     // The board alone is the page, as the project Home showed it: no card around it.
+    const dashboardId = `dashboard:${beta}`
+    const viewsBefore = (await state(page)).views.map((v) => v.id)
+    const savedLayout = () =>
+      page.evaluate(async (id) => {
+        const projects = await window.getTrpcVanillaClient().projects.list.query()
+        const config = projects.find((p) => p.id === id)?.dashboard_config ?? null
+        return config ? JSON.stringify(config.layout) : null
+      }, beta)
     const border = (): Promise<string> =>
       board.evaluate((el) => getComputedStyle(el).borderTopWidth)
     await expect.poll(border).toBe('0px')
@@ -287,6 +293,7 @@ test.describe('View settings', () => {
     await expect(board.locator('[data-panel-header]')).toHaveCount(0)
     await expect(view.getByTestId('view-toolbar-dot')).toBeVisible()
     // Its columns on a panel's surface (alone, nothing to stand out from).
+    await expect(view.getByTestId('view-title')).toHaveText('Beta')
     const columnBg = (): Promise<string> =>
       board
         .locator('[data-kanban-column-body]')
@@ -294,9 +301,11 @@ test.describe('View settings', () => {
         .evaluate((el) => getComputedStyle(el).backgroundColor)
     const aloneColumnBg = await columnBg()
     await expect(view.getByRole('button', { name: 'Lock' })).toBeVisible()
-    // No temporary tasks here (the sidebar lists them).
+    // No temporary tasks here (the sidebar lists them); nothing to configure: its layout
+    // resets instead.
     await view.getByTestId('view-menu').click()
-    await expect(page.getByTestId('view-configure')).toBeVisible()
+    await expect(page.getByTestId('view-reset-layout')).toBeVisible()
+    await expect(page.getByTestId('view-configure')).toHaveCount(0)
     await expect(page.getByTestId('view-temporary-tasks')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(view.getByTestId('view-project-git')).toHaveCount(0)
@@ -325,6 +334,8 @@ test.describe('View settings', () => {
     // ⌘⇧G: Git on its Diff (changes) tab; ⌘G switches it to General, then hides it.
     const gitPanel = view.getByTestId('view-project-git')
     await page.keyboard.press('Meta+Shift+g')
+    // Saved on the project (shared by its members), not in this user's views.
+    await expect.poll(savedLayout).not.toBeNull()
     await expect(gitPanel.getByRole('button', { name: /^Diff/ })).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -353,15 +364,38 @@ test.describe('View settings', () => {
     )
     await page.keyboard.press('Meta+e')
     await expect(editorToggle).toHaveAttribute('aria-pressed', 'false')
-    // In the sidebar, with its badge.
-    await expect(sidebarRow(page, made[0].id).getByTestId('sidebar-view-badge')).toHaveText('1')
+    // Reset layout: the board alone again, and nothing saved on the project.
+    await gitToggle.click()
+    await expect(gitToggle).toHaveAttribute('aria-pressed', 'true')
+    await view.getByTestId('view-menu').click()
+    await page.getByTestId('view-reset-layout').click()
+    await expect(view.locator('[data-panel-toggle="git:00000001"]')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    await expect.poll(savedLayout).toBeNull()
 
-    // Another view: the home button is off. Again: the same view, not a new one.
+    // Another view: the home button is off. Again: the dashboard.
     await sidebarRow(page, 'view-needs-me').locator('button').first().click()
     await expect(home).toHaveAttribute('aria-pressed', 'false')
     await home.click()
-    await expect.poll(async () => (await state(page)).activeViewId).toBe(made[0].id)
-    expect((await state(page)).views.filter((v) => v.scope === beta)).toHaveLength(1)
+    await expect.poll(async () => (await state(page)).activeViewId).toBe(dashboardId)
+    // A view filtered to Beta is a view of its own, not Beta's dashboard.
+    const filtered = await page.evaluate((projectId) => {
+      const s = (window as unknown as Store).__slayzone_tabStore.getState()
+      const id = s.createView('Beta only')
+      s.updateView(id, { scope: projectId })
+      return id
+    }, beta)
+    await expect(viewPage(page, filtered)).toBeVisible()
+    await expect(home).toHaveAttribute('aria-pressed', 'false')
+    await page.evaluate((id) => {
+      const s = (window as unknown as Store).__slayzone_tabStore.getState() as unknown as {
+        deleteView: (id: string) => void
+      }
+      s.deleteView(id)
+    }, filtered)
+    expect((await state(page)).views.map((v) => v.id)).toEqual(viewsBefore)
   })
 
   test('Notify me: a new question notifies once through a view that wants it', async ({
