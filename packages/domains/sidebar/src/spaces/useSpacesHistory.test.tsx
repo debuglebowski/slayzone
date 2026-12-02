@@ -14,8 +14,8 @@ const spaces = () => store.getState().spaces
 const nameOf = (id: string) => spaces().find((s) => s.id === id)?.name
 
 beforeEach(() => {
-  // Not loaded: nothing is saved while these run.
-  store.setState(store.getInitialState())
+  // Not loaded: nothing is saved while these run. The builder edits spaces while they are on.
+  store.setState({ ...store.getInitialState(), spacesEnabled: true })
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2026, 11, 1, 12, 0, 0))
 })

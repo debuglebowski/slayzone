@@ -9,6 +9,7 @@ import {
   blocksEqual,
   blockTitle,
   builtinSpace,
+  CLASSIC_SPACE_ID,
   defaultSpaces,
   isSpaceEdited,
   loadSpaces,
@@ -17,6 +18,7 @@ import {
   parseSpaces,
   pickTaskListDisplay,
   primaryProjectsBlock,
+  shownSpace,
   spaceFromLens,
   visibleSpaces,
   type ProjectsBlock,
@@ -255,7 +257,8 @@ describe('migration from lenses', () => {
     const space = spaceFromLens(lens)
     expect(space.blocks.map((b) => b.type)).toEqual(['projects'])
     const config = blockOf(space, 'projects').config
-    expect(config).toMatchObject({ look: 'accordion', projects: 'all' })
+    // The accordion look is gone: its space shows cards.
+    expect(config).toMatchObject({ look: 'cards', projects: 'all' })
     expect(config.display).toEqual(lens.spec.display)
   })
 
@@ -279,7 +282,9 @@ describe('migration from lenses', () => {
         sort: lens.spec.display.treeOrderBy,
         sortDir: lens.spec.display.treeOrderDir
       })
-      expect(block.config.display.treeShowClosedTemporary).toBe(lens.spec.display.treeShowClosedTemporary)
+      expect(block.config.display.treeShowClosedTemporary).toBe(
+        lens.spec.display.treeShowClosedTemporary
+      )
     }
     expect(blockOf(spaceFromLens(builtinLens('recent')), 'tasks').config.sort).toBe(
       'last_interaction'
@@ -346,7 +351,7 @@ describe('migration from lenses', () => {
     expect(saved).toMatchObject({ activeSpaceId: 'today', spaceSwitcher: 'footer' })
     for (const key of Object.keys(saved)) {
       expect(key).not.toMatch(/lens/i)
-      if (key.startsWith('tree')) expect(['treeOpenProjects', 'treeAccordionOpen']).toContain(key)
+      if (key.startsWith('tree')) expect(key).toBe('treeOpenProjects')
     }
   })
 
@@ -363,7 +368,7 @@ describe('migration from lenses', () => {
 })
 
 describe('store: spaces', () => {
-  beforeEach(() => load({}))
+  beforeEach(() => load({ spacesEnabled: true }))
 
   test('applySpaceAt counts visible spaces only', () => {
     store.getState().setSpaceHidden('projects', true)
@@ -423,7 +428,7 @@ describe('store: spaces', () => {
 })
 
 describe('store: blocks', () => {
-  beforeEach(() => load({}))
+  beforeEach(() => load({ spacesEnabled: true }))
 
   test('add appends (or inserts) a block with its defaults', () => {
     const id = store.getState().addBlock('views', 'heading', 0)
@@ -694,7 +699,7 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
             showTitle: true,
             title: 'Code',
             config: {
-              look: 'accordion',
+              look: 'flat',
               projects: 'all',
               display: { ...DEFAULT_TREE_DISPLAY, treeGroupBy: 'none', treeOrderDir: 'desc' }
             }
@@ -708,10 +713,21 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
     ]
     expect(parseSpaces(JSON.parse(JSON.stringify(spaces)))).toEqual(spaces)
   })
+
+  test('a saved Projects block with the removed accordion look shows cards', () => {
+    const [space] = parseSpaces([
+      {
+        id: 's',
+        name: 'S',
+        blocks: [{ id: 'p', type: 'projects', config: { look: 'accordion', projects: 'all' } }]
+      }
+    ])
+    expect(blockOf(space, 'projects').config).toMatchObject({ look: 'cards', projects: 'all' })
+  })
 })
 
 describe('store: every space action', () => {
-  beforeEach(() => load({}))
+  beforeEach(() => load({ spacesEnabled: true }))
 
   test('create: "New space", then "New space 2"; a given name is trimmed; it starts with a heading', () => {
     const a = store.getState().createSpace()
@@ -831,7 +847,7 @@ describe('store: every space action', () => {
 })
 
 describe('store: every block action', () => {
-  beforeEach(() => load({}))
+  beforeEach(() => load({ spacesEnabled: true }))
 
   test('add: each type with its defaults, at the end unless placed; unknown space is null', () => {
     for (const type of ['tasks', 'projects', 'views', 'heading', 'divider'] as const) {
@@ -958,7 +974,7 @@ describe('store: what viewState saves', () => {
 
   test('every space and block change is written, and the written spaces load back as they were', async () => {
     vi.useFakeTimers()
-    load({})
+    load({ spacesEnabled: true })
     const writes: Array<Record<string, unknown>> = []
     _setTrpcClientSingleton({
       settings: {
@@ -1009,12 +1025,177 @@ describe('store: what viewState saves', () => {
     expect(Object.keys(saved).filter((k) => /space/i.test(k))).toEqual([
       'spaces',
       'activeSpaceId',
-      'spaceSwitcher'
+      'spaceSwitcher',
+      'spacesEnabled',
+      'spacesStudio'
     ])
-    expect(Object.keys(saved).filter((k) => k.startsWith('tree'))).toEqual([
-      'treeOpenProjects',
-      'treeAccordionOpen'
-    ])
+    expect(Object.keys(saved).filter((k) => k.startsWith('tree'))).toEqual(['treeOpenProjects'])
     expect(Object.keys(saved).filter((k) => /lens/i.test(k))).toEqual([])
+  })
+})
+
+describe('store: spaces off (the default)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    _setTrpcClientSingleton({ settings: { set: { mutate: async () => {} } } } as never)
+  })
+
+  test('a new user: spaces off, the sidebar shows the plain tree, ⌃1–9 does nothing', () => {
+    load({})
+    const s = store.getState()
+    expect(s.spacesEnabled).toBe(false)
+    const shown = shownSpace(s)
+    expect(shown.id).toBe(CLASSIC_SPACE_ID)
+    expect(shown.blocks.map((b) => b.type)).toEqual(['projects'])
+    expect(blockOf(shown, 'projects').config).toEqual({
+      look: 'cards',
+      projects: 'active',
+      display: DEFAULT_TREE_DISPLAY
+    })
+    s.applySpaceAt(1)
+    expect(store.getState().activeSpaceId).toBe('today')
+  })
+
+  test("the tree's settings edit the plain tree only; the spaces stay as they were", () => {
+    load({})
+    const spaces = store.getState().spaces
+    store.getState().updateActiveProjectsBlock({ projects: 'all', display: { treeShowTags: true } })
+    const s = store.getState()
+    expect(s.spaces).toBe(spaces)
+    expect(blockOf(s.classicSpace, 'projects').config).toMatchObject({
+      projects: 'all',
+      display: { treeShowTags: true }
+    })
+  })
+
+  test('turning spaces off and on keeps every space and the shown one', () => {
+    load({ spacesEnabled: true })
+    const id = store.getState().createSpace('Mine')
+    store.getState().setSpacesEnabled(false)
+    expect(shownSpace(store.getState()).id).toBe(CLASSIC_SPACE_ID)
+    store.getState().setSpacesEnabled(true)
+    const s = store.getState()
+    expect(s.activeSpaceId).toBe(id)
+    expect(shownSpace(s).name).toBe('Mine')
+  })
+
+  test('the switch and the plain tree are written and load back', async () => {
+    vi.useFakeTimers()
+    load({})
+    const writes: Array<Record<string, unknown>> = []
+    _setTrpcClientSingleton({
+      settings: {
+        set: {
+          mutate: async (input: { key: string; value: string }) => {
+            if (input.key === 'viewState') writes.push(JSON.parse(input.value))
+          }
+        }
+      }
+    } as never)
+    store.getState().updateActiveProjectsBlock({ look: 'dense', display: { treeGroupBy: 'none' } })
+    store.getState().setSpacesEnabled(true)
+    await vi.advanceTimersByTimeAsync(600)
+    const written = writes.at(-1) as Record<string, unknown>
+    expect(written.spacesEnabled).toBe(true)
+    store.setState(store.getInitialState())
+    load(written)
+    const s = store.getState()
+    expect(s.spacesEnabled).toBe(true)
+    expect(blockOf(s.classicSpace, 'projects').config).toMatchObject({
+      look: 'dense',
+      display: { treeGroupBy: 'none' }
+    })
+  })
+
+  test('upgrading from a release before spaces: the plain tree keeps its tree settings', () => {
+    load({ treeGroupBy: 'priority', treeShowTags: true, treeStatusFilter: ['todo'] })
+    const config = blockOf(store.getState().classicSpace, 'projects').config
+    expect(config.look).toBe('cards')
+    expect(config.display).toMatchObject({
+      treeGroupBy: 'priority',
+      treeShowTags: true,
+      treeStatusFilter: ['todo']
+    })
+  })
+
+  test("saved spaces and no plain tree yet: it starts as the Today space's tree", () => {
+    const today = builtinSpace('today')
+    const block = blockOf(today, 'projects')
+    const edited = {
+      ...today,
+      blocks: today.blocks.map((b) =>
+        b.id === block.id
+          ? { ...block, config: { ...block.config, look: 'flat', projects: 'all' } }
+          : b
+      )
+    }
+    load({ spaces: [edited] })
+    expect(blockOf(store.getState().classicSpace, 'projects').config).toMatchObject({
+      look: 'flat',
+      projects: 'all'
+    })
+  })
+})
+
+describe('store: folded Tasks sections', () => {
+  test('folding and unfolding a section is kept per block', () => {
+    load({ spacesEnabled: true })
+    const s = () => store.getState()
+    s().setTaskSectionCollapsed('agents:needs', 'status:todo', true)
+    s().setTaskSectionCollapsed('agents:needs', 'status:done', true)
+    s().setTaskSectionCollapsed('planning:pinned', 'status:todo', true)
+    expect(s().taskSectionsCollapsed).toEqual({
+      'agents:needs': ['status:todo', 'status:done'],
+      'planning:pinned': ['status:todo']
+    })
+    s().setTaskSectionCollapsed('agents:needs', 'status:todo', false)
+    s().setTaskSectionCollapsed('planning:pinned', 'status:todo', false)
+    expect(s().taskSectionsCollapsed).toEqual({ 'agents:needs': ['status:done'] })
+  })
+
+  test('they are written, and load back only for blocks that still exist', () => {
+    load({ spacesEnabled: true })
+    store.getState().setTaskSectionCollapsed('agents:needs', 'status:todo', true)
+    const saved = persistedViewState(store.getState()) as Record<string, unknown>
+    expect(saved.taskSectionsCollapsed).toEqual({ 'agents:needs': ['status:todo'] })
+    store.setState(store.getInitialState())
+    load({
+      ...saved,
+      taskSectionsCollapsed: { 'agents:needs': ['status:todo', 7], 'gone-block': ['x'] }
+    })
+    expect(store.getState().taskSectionsCollapsed).toEqual({ 'agents:needs': ['status:todo'] })
+  })
+})
+
+describe('store: the Spaces studio as it was left', () => {
+  test('preview data, zoom and scroll are written and load back', () => {
+    load({})
+    expect(store.getState().spacesStudio).toEqual({
+      previewSource: 'mock',
+      zoom: 1,
+      scrollLeft: 0,
+      scrollTop: 0
+    })
+    store.getState().setSpacesStudio({ previewSource: 'real', zoom: 0.8 })
+    store.getState().setSpacesStudio({ scrollLeft: 420, scrollTop: 30 })
+    const saved = persistedViewState(store.getState()) as Record<string, unknown>
+    store.setState(store.getInitialState())
+    load(saved)
+    expect(store.getState().spacesStudio).toEqual({
+      previewSource: 'real',
+      zoom: 0.8,
+      scrollLeft: 420,
+      scrollTop: 30
+    })
+  })
+
+  test('a hand-edited saved state is kept in range', () => {
+    load({ spacesStudio: { previewSource: 'other', zoom: 9, scrollLeft: -5, scrollTop: 'x' } })
+    expect(store.getState().spacesStudio).toEqual({
+      previewSource: 'mock',
+      zoom: 1.4,
+      scrollLeft: 0,
+      scrollTop: 0
+    })
   })
 })

@@ -117,13 +117,15 @@ test.describe('Views', () => {
       await s.createTask({ projectId: scoped.id, title: 'Scoped task', status: 'todo' })
     ).id
     await s.refreshData()
-    // The Views section lives in the tree sidebar.
+    // The Views section lives in the tree sidebar's Today space (spaces are off by default).
     await mainWindow.evaluate(() =>
       (
         window as unknown as {
-          __slayzone_tabStore: { setState: (s: { sidebarView: string }) => void }
+          __slayzone_tabStore: {
+            setState: (s: { sidebarView: string; spacesEnabled: boolean }) => void
+          }
         }
-      ).__slayzone_tabStore.setState({ sidebarView: 'tree' })
+      ).__slayzone_tabStore.setState({ sidebarView: 'tree', spacesEnabled: true })
     )
   })
 

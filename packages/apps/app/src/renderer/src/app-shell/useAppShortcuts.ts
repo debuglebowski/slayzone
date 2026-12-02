@@ -198,7 +198,9 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
     { enableOnFormTags: true, enabled: !isRecording }
   )
 
-  // Sidebar spaces 1–9, in switcher order (⌃1–9 on macOS, Alt+1–9 elsewhere).
+  // Sidebar spaces 1–9, in switcher order (⌃1–9 on macOS, Alt+1–9 elsewhere). With
+  // spaces off the keys are left alone.
+  const spacesEnabled = useTabStore((s) => s.spacesEnabled)
   const spaceKeyPrefix = getKeys('switch-space-1-9').replace(/1-9$/, '')
   useGuardedHotkeys(
     spaceKeyPrefix
@@ -210,7 +212,7 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       e.preventDefault()
       useTabStore.getState().applySpaceAt(num - 1)
     },
-    { enableOnFormTags: true, enabled: !isRecording && spaceKeyPrefix !== '' }
+    { enableOnFormTags: true, enabled: !isRecording && spacesEnabled && spaceKeyPrefix !== '' }
   )
 
   const navigateCycle = useCallback(

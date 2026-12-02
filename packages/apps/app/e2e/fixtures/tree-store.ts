@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 /**
  * Patch the tab store for a tree-sidebar spec. Since spaces (docs/plans/
  * spaces-and-views.md, phase 3) the project tree's display settings are its Projects
- * block's, in the shown space: `tree*` keys (and `treeShowAllProjects`, the block's
+ * block's, in the shown space (with spaces off, the default, the plain tree's): `tree*` keys (and `treeShowAllProjects`, the block's
  * `projects`) go there through `updateActiveProjectsBlock`; everything else
  * (`sidebarView`, `tabs`, `treeOpenProjects`, …) is set on the store as is.
  */
@@ -20,7 +20,7 @@ export async function patchTreeStore(page: Page, patch: Record<string, unknown>)
     }
     const store = (window as unknown as { __slayzone_tabStore?: Store }).__slayzone_tabStore
     if (!store) throw new Error('__slayzone_tabStore not exposed')
-    const ui = new Set(['treeOpenProjects', 'treeAccordionOpen'])
+    const ui = new Set(['treeOpenProjects'])
     const display: Record<string, unknown> = {}
     const rest: Record<string, unknown> = {}
     let projects: 'all' | 'active' | undefined
@@ -38,25 +38,29 @@ export async function patchTreeStore(page: Page, patch: Record<string, unknown>)
 /** The shown space's Projects block's display settings (what the tree draws with). */
 export async function treeDisplay(page: Page): Promise<Record<string, unknown>> {
   return page.evaluate(() => {
+    type Space = {
+      id: string
+      blocks: Array<{ type: string; config: { display?: Record<string, unknown> } }>
+    }
     type State = {
-      spaces: Array<{
-        id: string
-        blocks: Array<{ type: string; config: { display?: Record<string, unknown> } }>
-      }>
+      spaces: Space[]
       activeSpaceId: string
+      spacesEnabled: boolean
+      classicSpace: Space
     }
     const s = (
       window as unknown as { __slayzone_tabStore: { getState: () => State } }
     ).__slayzone_tabStore.getState()
-    const space = s.spaces.find((x) => x.id === s.activeSpaceId)
+    const space = s.spacesEnabled ? s.spaces.find((x) => x.id === s.activeSpaceId) : s.classicSpace
     return space?.blocks.find((b) => b.type === 'projects')?.config.display ?? {}
   })
 }
 
 /**
- * Show the project tree alone: the shown space (Today, after a reset) keeps only its
- * Projects block. A tree spec then finds each task row once — not also in "Needs you"
- * (a task whose agent waits at its prompt) or another block of the default Today.
+ * Show the project tree alone. With spaces off (the default) the sidebar is just the
+ * tree; with them on the shown space (Today, after a reset) keeps only its Projects
+ * block. A tree spec then finds each task row once — not also in "Needs you" (a task
+ * whose agent waits at its prompt) or another block of the default Today.
  */
 export async function showProjectsTreeOnly(page: Page): Promise<void> {
   await page.waitForFunction(
@@ -71,11 +75,13 @@ export async function showProjectsTreeOnly(page: Page): Promise<void> {
     type State = {
       spaces: Array<{ id: string; blocks: Array<{ id: string; type: string }> }>
       activeSpaceId: string
+      spacesEnabled: boolean
       removeBlock: (spaceId: string, blockId: string) => void
     }
     const s = (
       window as unknown as { __slayzone_tabStore: { getState: () => State } }
     ).__slayzone_tabStore.getState()
+    if (!s.spacesEnabled) return
     const space = s.spaces.find((x) => x.id === s.activeSpaceId)
     if (!space?.blocks.some((b) => b.type === 'projects'))
       throw new Error('the shown space has no Projects block')

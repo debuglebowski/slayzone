@@ -84,7 +84,8 @@ test.describe('Spaces leftovers', () => {
     expect(res.status).toBe(200)
     await mainWindow.evaluate(() => {
       const store = (window as unknown as Store).__slayzone_tabStore
-      store.setState({ sidebarView: 'tree' })
+      // Spaces are off by default (experimental); this spec uses them.
+      store.setState({ sidebarView: 'tree', spacesEnabled: true })
       store.getState().setSpaceSwitcher('top')
       store.getState().applySpace('today')
     })
@@ -127,6 +128,45 @@ test.describe('Spaces leftovers', () => {
     await expect(studio).toHaveCount(0)
   })
 
+  test('the studio opens as it was left: preview data, zoom and scroll', async ({
+    mainWindow: page
+  }) => {
+    let studio = await openStudio(page)
+    await studio.getByRole('radio', { name: 'Real data' }).click()
+    await studio.getByRole('button', { name: 'Zoom out' }).click()
+    const canvas = studio.getByTestId('spaces-canvas')
+    await canvas.evaluate((el) => el.scrollTo(300, 0))
+    // Past the scroll's save delay.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __slayzone_tabStore: { getState: () => { spacesStudio: { scrollLeft: number } } }
+              }
+            ).__slayzone_tabStore.getState().spacesStudio.scrollLeft
+        )
+      )
+      .toBe(300)
+    await studio.getByTestId('spaces-studio-done').click()
+    await expect(studio).toHaveCount(0)
+
+    studio = await openStudio(page)
+    await expect(studio.getByRole('radio', { name: 'Real data' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    await expect(studio.getByTestId('spaces-zoom')).toHaveText('90%')
+    await expect
+      .poll(() => studio.getByTestId('spaces-canvas').evaluate((el) => el.scrollLeft))
+      .toBe(300)
+    // Back as the other tests expect it.
+    await studio.getByRole('radio', { name: 'Mock data' }).click()
+    await studio.getByTestId('spaces-zoom').click()
+    await studio.getByTestId('spaces-studio-done').click()
+  })
+
   test('the Views block: list, cards with a summary, chips; counts on or off', async ({
     mainWindow: page
   }) => {
@@ -157,7 +197,9 @@ test.describe('Spaces leftovers', () => {
 
     const studio2 = await openStudio(page)
     await setViewsBlock(page, studio2, 'Style', 'Chips')
-    await setViewsBlock(page, studio2, 'Counts', 'Hide')
+    const counts = page.getByTestId('studio-popover').getByRole('switch', { name: 'Show counts' })
+    await counts.click()
+    await expect(counts).toHaveAttribute('aria-checked', 'false')
     await studio2.getByTestId('spaces-studio-done').click()
     await expect(studio2).toHaveCount(0)
 

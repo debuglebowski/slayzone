@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Ban, ChevronDown, Clock, Pin } from 'lucide-react'
 import { cn, getColumnStatusStyle, PriorityIcon } from '@slayzone/ui'
 import { PRIORITY_LABELS } from '@slayzone/tasks'
@@ -57,18 +57,22 @@ function headerOf(s: TaskSection): Header | null {
 /**
  * A Tasks block's rows in their sections (one headerless section when ungrouped). Rows
  * are the tree's own task rows, outside drag-and-drop, each led by its project's color
- * dot. Sections fold on their own, for as long as the sidebar is open.
+ * dot. Which sections are folded is the host's (kept across reloads and space switches).
  */
 export function TaskSections({
   sections,
   groupBy,
-  ctx
+  ctx,
+  collapsed,
+  onToggle
 }: {
   sections: TaskSection[]
   groupBy: TasksGroupBy
   ctx: TaskBranchCtx
+  /** The keys of the folded sections. */
+  collapsed: ReadonlySet<string>
+  onToggle: (sectionKey: string, collapsed: boolean) => void
 }): React.JSX.Element {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   return (
     <div className="flex flex-col gap-2" data-testid="space-task-list" data-group-by={groupBy}>
       {sections.map((s) => {
@@ -83,14 +87,7 @@ export function TaskSections({
                 icon={header.icon}
                 tone={s.tone}
                 collapsed={isCollapsed}
-                onToggle={() =>
-                  setCollapsed((prev) => {
-                    const next = new Set(prev)
-                    if (next.has(s.key)) next.delete(s.key)
-                    else next.add(s.key)
-                    return next
-                  })
-                }
+                onToggle={() => onToggle(s.key, !isCollapsed)}
               />
             )}
             {!isCollapsed &&

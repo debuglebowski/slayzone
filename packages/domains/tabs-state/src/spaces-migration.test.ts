@@ -118,9 +118,7 @@ describe('the upgrade is a one-time, stable step', () => {
     expect(writes).toHaveLength(1)
     const written = JSON.parse(writes[0]) as Record<string, unknown>
     const leftovers = Object.keys(written).filter(
-      (k) =>
-        /lens/i.test(k) ||
-        (k.startsWith('tree') && k !== 'treeOpenProjects' && k !== 'treeAccordionOpen')
+      (k) => /lens/i.test(k) || (k.startsWith('tree') && k !== 'treeOpenProjects')
     )
     expect(leftovers).toEqual([])
     expect(written).toMatchObject({ activeSpaceId: 'lens-mine', spaceSwitcher: 'footer' })
@@ -244,8 +242,9 @@ describe('an older release with lenses', () => {
       showTitle: false,
       config: { look: 'cards', projects: 'active', display: DEFAULT_TREE_DISPLAY }
     })
+    // The accordion look is gone: the Accordion lens's space shows cards.
     expect(spaceById(loaded.spaces, 'accordion').blocks[0].config).toMatchObject({
-      look: 'accordion',
+      look: 'cards',
       projects: 'all',
       display: DEFAULT_TREE_DISPLAY
     })
@@ -339,7 +338,7 @@ describe('an older release with lenses', () => {
       lens('today'),
       lens('accordion', { hidden: true })
     ]
-    load(lensRelease(lenses, 'today'))
+    load({ ...lensRelease(lenses, 'today'), spacesEnabled: true })
     const { spaces } = store.getState()
     expect(spaces.map((s) => [s.id, s.hidden])).toEqual([
       ['recent', false],

@@ -16,7 +16,8 @@ import {
   Trophy,
   Eye,
   PanelLeftClose,
-  Layers
+  Layers,
+  SlidersHorizontal
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -32,17 +33,19 @@ import {
   useShortcutDisplay
 } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
-import { primaryProjectsBlock, useTabStore } from '@slayzone/tabs-state'
+import { primaryProjectsBlock, useTabStore, type Space } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import { SpaceMenu, useActiveSpace } from './spaces/SpaceMenu'
 import { SpaceIconView } from './spaces/space-icons'
+import { TreeViewSettings } from './spaces/TreeViewSettings'
 import { GettingStartedPopover } from './GettingStartedPopover'
 import { viewRegistry } from './views/registry'
 import type { OnboardingChecklistState, SidebarFooterSlot } from './types'
 
 /**
  * The tree view's bottom toolbar: New, Search, Space (when spaces switch from a footer
- * menu), Setup and More, evenly spaced.
+ * menu) or View (the tree's settings, while spaces are off), Setup and More, evenly
+ * spaced.
  * Each button shows its label once the sidebar is wide enough (container query on
  * the footer). Everything the old footer icon row and its More menu offered lives
  * here; host-only entries (explode mode, agent panels, restart to update) come in
@@ -58,7 +61,8 @@ export function SidebarToolbar({
   convexConfigured,
   moreItems,
   sharedSlot,
-  onManageSpaces
+  onManageSpaces,
+  space: spaceOverride
 }: {
   projects: Project[]
   onboardingChecklist: OnboardingChecklistState | null
@@ -72,11 +76,15 @@ export function SidebarToolbar({
   sharedSlot?: SidebarFooterSlot
   /** Open Settings › Spaces; absent = no "Manage spaces…" entries. */
   onManageSpaces?: () => void
+  /** The space to show instead of the shown one (a builder artboard's). */
+  space?: Space
 }): React.JSX.Element {
   const searchShortcut = useShortcutDisplay('search')
   const settingsShortcut = useShortcutDisplay('global-settings')
   const sidebarView = useTabStore((s) => s.sidebarView)
-  const space = useActiveSpace()
+  const activeSpace = useActiveSpace()
+  const space = spaceOverride ?? activeSpace
+  const spacesEnabled = useTabStore((s) => s.spacesEnabled)
   const switcher = useTabStore((s) => s.spaceSwitcher)
   // More › Show all projects: the shown space's Projects block (none: no entry).
   const projectsBlock = primaryProjectsBlock(space)
@@ -116,7 +124,20 @@ export function SidebarToolbar({
           onClick={() => useDialogStore.getState().openSearch()}
         />
 
-        {switcher === 'footer' && (
+        {!spacesEnabled && (
+          <TreeViewSettings
+            trigger={
+              <ToolbarButton
+                icon={<SlidersHorizontal />}
+                label="View"
+                title="View settings"
+                data-testid="tree-view-settings-button"
+              />
+            }
+          />
+        )}
+
+        {spacesEnabled && switcher === 'footer' && (
           <SpaceMenu
             onManageSpaces={onManageSpaces}
             trigger={
@@ -185,7 +206,7 @@ export function SidebarToolbar({
               <span>{anyOpen ? 'Collapse all' : 'Expand all'}</span>
             </DropdownMenuItem>
             <SidebarLayoutSubmenu current={sidebarView} />
-            {onManageSpaces && (
+            {onManageSpaces && spacesEnabled && (
               <DropdownMenuItem onSelect={onManageSpaces}>
                 <Layers className="size-4" />
                 <span>Spaces…</span>

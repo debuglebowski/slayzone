@@ -118,17 +118,6 @@ export function mockTasks(now: number): Task[] {
   ]
 }
 
-/** The task in the row preview: every row marker has something to show. */
-export function previewRowTask(): Task {
-  return task('mock-preview', 'mock-p1', 'Example task', {
-    order: 0,
-    status: 'in_progress',
-    priority: 2,
-    has_worktree: true,
-    is_blocked: true
-  })
-}
-
 /** Sample agent notes (the Tasks block's status line). */
 export const MOCK_STATUS_LINES: ReadonlyMap<string, string> = new Map([
   ['mock-a', 'Wiring the new summary card'],

@@ -21,7 +21,7 @@ const PREFS: Array<[string, string, string]> = [
   [
     'spaces',
     'Spaces',
-    'space lens sidebar blocks builder tasks projects views heading divider switcher tree preset group agent status recent accordion dense filter display needs you'
+    'space use spaces experimental lens sidebar blocks builder tasks projects views heading divider switcher tree preset group agent status recent dense filter display needs you'
   ],
   [
     'panels',

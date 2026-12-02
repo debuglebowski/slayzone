@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -10,21 +10,23 @@ import {
   type DragMoveEvent,
   type DragStartEvent
 } from '@dnd-kit/core'
-import { Info, Lock, Minus, Plus, Redo2, Undo2 } from 'lucide-react'
+import { FlaskConical, Minus, Plus, Redo2, Undo2 } from 'lucide-react'
 import {
   Button,
   cn,
+  Label,
   Popover,
   PopoverAnchor,
   PopoverContent,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  Switch,
+  useShortcutDisplay,
   useStableCallback
 } from '@slayzone/ui'
 import {
   BLOCK_NAMES,
   SPACE_BLOCK_TYPES,
+  SPACES_STUDIO_ZOOM_MAX,
+  SPACES_STUDIO_ZOOM_MIN,
   useTabStore,
   visibleSpaces,
   type Space,
@@ -32,7 +34,9 @@ import {
   type SpaceBlockType,
   type SpaceSwitcher
 } from '@slayzone/tabs-state'
+import type { Project } from '@slayzone/projects-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
+import { SidebarToolbar } from '../SidebarToolbar'
 import { TreeView } from '../views/TreeView'
 import type { SidebarViewContext } from '../views/types'
 import { BlockSettings } from './BlockSettings'
@@ -59,8 +63,8 @@ type DragData =
 const AUTO_SCROLL = { threshold: { x: 0.08, y: 0.08 } }
 
 /** The canvas's zoom: 40–140 %, in steps of 10. */
-const ZOOM_MIN = 0.4
-const ZOOM_MAX = 1.4
+const ZOOM_MIN = SPACES_STUDIO_ZOOM_MIN
+const ZOOM_MAX = SPACES_STUDIO_ZOOM_MAX
 const ZOOM_STEP = 0.1
 const zoomBy = (zoom: number, delta: number): number =>
   Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((zoom + delta) * 10) / 10))
@@ -70,6 +74,9 @@ const SWITCHERS: ReadonlyArray<readonly [SpaceSwitcher, string]> = [
   ['bottom', 'Bottom'],
   ['footer', 'Footer menu']
 ]
+
+const NO_PROJECTS: Project[] = []
+const noop = (): void => {}
 
 const isTextEntry = (el: EventTarget | null): boolean => {
   const node = el as HTMLElement | null
@@ -139,13 +146,48 @@ function draggedType(dragging: DragData, spaces: readonly Space[]): SpaceBlockTy
  * between spaces, and a click opens a block's settings next to it (a space's name, the
  * space's). The header holds where the sidebar switches spaces, undo / redo and Done.
  */
+/**
+ * The canvas's scroll, kept in `spacesStudio`: put back when the canvas mounts (once its
+ * artboards are laid out), saved a moment after scrolling stops.
+ */
+function useCanvasScroll(): (el: HTMLDivElement | null) => (() => void) | undefined {
+  return useCallback((el: HTMLDivElement | null) => {
+    if (!el) return undefined
+    const { scrollLeft, scrollTop } = useTabStore.getState().spacesStudio
+    const frame = requestAnimationFrame(() => el.scrollTo(scrollLeft, scrollTop))
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const onScroll = (): void => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        useTabStore
+          .getState()
+          .setSpacesStudio({ scrollLeft: el.scrollLeft, scrollTop: el.scrollTop })
+      }, 200)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      if (timer) clearTimeout(timer)
+      el.removeEventListener('scroll', onScroll)
+    }
+  }, [])
+}
+
 export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Element {
   const spaces = useTabStore((s) => s.spaces)
   const activeSpaceId = useTabStore((s) => s.activeSpaceId)
   const switcher = useTabStore((s) => s.spaceSwitcher)
+  const enabled = useTabStore((s) => s.spacesEnabled)
+  const spaceKeys = useShortcutDisplay('switch-space-1-9')
   const [selection, setSelection] = useState<Selection | null>(null)
-  const [source, setSource] = useState<PreviewSource>('mock')
-  const [zoom, setZoom] = useState(1)
+  // Preview data, zoom and the canvas's scroll are kept (`spacesStudio`): reopening the
+  // studio finds it as it was left.
+  const source = useTabStore((s) => s.spacesStudio.previewSource)
+  const zoom = useTabStore((s) => s.spacesStudio.zoom)
+  const setSource = (previewSource: PreviewSource): void =>
+    useTabStore.getState().setSpacesStudio({ previewSource })
+  const setZoom = (next: number): void => useTabStore.getState().setSpacesStudio({ zoom: next })
+  const watchCanvasScroll = useCanvasScroll()
   const preview = usePreviewData(source)
   const history = useSpacesHistory()
   const [dragging, setDragging] = useState<DragData | null>(null)
@@ -159,7 +201,7 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
   const { space: selectedSpace, block: selectedBlock } = resolveSelection(spaces, selection)
 
   const onKeyDown = useStableCallback((e: KeyboardEvent) => {
-    if (isTextEntry(e.target)) return
+    if (!enabled || isTextEntry(e.target)) return
     const mod = e.metaKey || e.ctrlKey
     if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault()
@@ -236,58 +278,56 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
     <div data-testid="spaces-studio" className="flex h-full min-h-0 flex-col gap-4">
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold">Spaces</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-semibold">Spaces</h2>
+            <span
+              title="Configuration and behavior might change in future releases"
+              className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground"
+            >
+              <FlaskConical className="size-3" />
+              Experimental
+            </span>
+          </div>
           <p className="text-sm text-muted-foreground">
             Build the sidebar from blocks, as many setups as you like. The header and footer stay
             fixed.
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Switch spaces</span>
-          <Seg<SpaceSwitcher>
-            label="Switch spaces"
-            value={switcher}
-            options={SWITCHERS}
-            onChange={(v) => useTabStore.getState().setSpaceSwitcher(v)}
-          />
-          <Tooltip delayDuration={200}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label="About switching spaces"
-                className="text-muted-foreground hover:text-foreground"
-              >
-                <Info className="size-3.5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" className="max-w-64 text-xs">
-              Top or Bottom shows your spaces as a segmented control at that edge of the sidebar.
-              Footer menu puts them behind a button in the footer. ⌃1–9 (Alt+1–9 on Windows and
-              Linux) always works.
-            </TooltipContent>
-          </Tooltip>
-        </div>
         <div className="flex items-center gap-1">
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label="Undo"
-            title="Undo (⌘Z)"
-            disabled={!history.canUndo}
-            onClick={history.undo}
-          >
-            <Undo2 className="size-4" />
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label="Redo"
-            title="Redo (⇧⌘Z)"
-            disabled={!history.canRedo}
-            onClick={history.redo}
-          >
-            <Redo2 className="size-4" />
-          </Button>
+          <div data-testid="spaces-enabled" className="mr-2 flex items-center gap-2">
+            <Label htmlFor="spaces-enabled" className="cursor-pointer text-sm font-normal">
+              Use spaces
+            </Label>
+            <Switch
+              id="spaces-enabled"
+              checked={enabled}
+              onCheckedChange={(on) => useTabStore.getState().setSpacesEnabled(on)}
+            />
+          </div>
+          {enabled && (
+            <>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Undo"
+                title="Undo (⌘Z)"
+                disabled={!history.canUndo}
+                onClick={history.undo}
+              >
+                <Undo2 className="size-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="Redo"
+                title="Redo (⇧⌘Z)"
+                disabled={!history.canRedo}
+                onClick={history.redo}
+              >
+                <Redo2 className="size-4" />
+              </Button>
+            </>
+          )}
           {onDone && (
             <Button size="sm" onClick={onDone} data-testid="spaces-studio-done">
               Done
@@ -296,103 +336,127 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
         </div>
       </div>
 
-      <DndContext
-        sensors={sensors}
-        // Near an edge of the canvas a drag scrolls it (to reach other spaces); only
-        // close to the edge, so a drop aimed at a space is where it lands.
-        autoScroll={AUTO_SCROLL}
-        onDragStart={onDragStart}
-        onDragMove={onDragMove}
-        onDragEnd={onDragEnd}
-        onDragCancel={onDragCancel}
-      >
-        <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-surface-0">
-          <div
-            data-testid="spaces-canvas"
-            className="absolute inset-0 overflow-auto"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setSelection(null)
-            }}
-          >
+      {enabled && (
+        <DndContext
+          sensors={sensors}
+          // Near an edge of the canvas a drag scrolls it (to reach other spaces); only
+          // close to the edge, so a drop aimed at a space is where it lands.
+          autoScroll={AUTO_SCROLL}
+          onDragStart={onDragStart}
+          onDragMove={onDragMove}
+          onDragEnd={onDragEnd}
+          onDragCancel={onDragCancel}
+        >
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-border bg-surface-0">
             <div
-              data-testid="spaces-board"
-              className="flex w-max items-start gap-8 p-8 pb-24"
-              // CSS zoom (not a transform): the artboards keep their layout and the canvas
-              // scrolls over their zoomed size; pointer hits and popovers follow it.
-              style={{ zoom }}
+              ref={watchCanvasScroll}
+              data-testid="spaces-canvas"
+              className="absolute inset-0 overflow-auto"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSelection(null)
+              }}
             >
-              {spaces.map((space) => (
-                <Artboard
-                  key={space.id}
-                  space={space}
-                  active={space.id === activeSpaceId}
-                  selection={selection}
-                  onSelect={select}
-                  ctx={preview.ctx}
-                  agentStates={preview.agentStates}
-                  data={preview.real}
-                  dropTarget={dropTarget}
-                  dragging={dragging}
-                />
-              ))}
-              <NewSpaceArtboard onCreate={(spaceId) => select({ kind: 'space', spaceId })} />
+              {/* The artboards centred top to bottom in the canvas (outside the zoom, so the
+                  canvas's own height decides at every zoom); taller than it, they scroll. */}
+              <div
+                className="flex min-h-full w-max items-center"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setSelection(null)
+                }}
+              >
+                <div
+                  data-testid="spaces-board"
+                  className="flex w-max items-start gap-8 p-8 pb-24"
+                  // CSS zoom (not a transform): the artboards keep their layout and the canvas
+                  // scrolls over their zoomed size; pointer hits and popovers follow it.
+                  style={{ zoom }}
+                >
+                  {spaces.map((space) => (
+                    <Artboard
+                      key={space.id}
+                      space={space}
+                      active={space.id === activeSpaceId}
+                      selection={selection}
+                      onSelect={select}
+                      ctx={preview.ctx}
+                      agentStates={preview.agentStates}
+                      data={preview.real}
+                      dropTarget={dropTarget}
+                      dragging={dragging}
+                    />
+                  ))}
+                  <NewSpaceArtboard onCreate={(spaceId) => select({ kind: 'space', spaceId })} />
+                </div>
+              </div>
+            </div>
+            <Dock onAdd={(type) => addBlock(type)} />
+            <div
+              title={`Top or Bottom: a bar at that edge of the sidebar. Footer menu: a button in the footer.${spaceKeys ? ` ${spaceKeys} always works.` : ''}`}
+              className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-border bg-popover p-1 pl-2.5 shadow-md"
+            >
+              <span className="text-xs text-muted-foreground">Switch spaces</span>
+              <Seg<SpaceSwitcher>
+                label="Switch spaces"
+                value={switcher}
+                options={SWITCHERS}
+                onChange={(v) => useTabStore.getState().setSpaceSwitcher(v)}
+              />
+            </div>
+            <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-md">
+              <Seg<PreviewSource>
+                label="Preview data"
+                value={source}
+                onChange={setSource}
+                options={[
+                  ['mock', 'Mock data'],
+                  ['real', 'Real data']
+                ]}
+              />
+              <span className="mx-1 h-5 w-px bg-border" />
+              <div role="group" aria-label="Zoom" className="flex items-center">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-6"
+                  aria-label="Zoom out"
+                  title="Zoom out"
+                  disabled={zoom <= ZOOM_MIN}
+                  onClick={() => setZoom(zoomBy(zoom, -ZOOM_STEP))}
+                >
+                  <Minus className="size-3.5" />
+                </Button>
+                <button
+                  type="button"
+                  data-testid="spaces-zoom"
+                  title="Reset zoom"
+                  onClick={() => setZoom(1)}
+                  className="min-w-10 rounded px-1 text-center text-xs tabular-nums text-muted-foreground hover:text-foreground"
+                >
+                  {Math.round(zoom * 100)}%
+                </button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-6"
+                  aria-label="Zoom in"
+                  title="Zoom in"
+                  disabled={zoom >= ZOOM_MAX}
+                  onClick={() => setZoom(zoomBy(zoom, ZOOM_STEP))}
+                >
+                  <Plus className="size-3.5" />
+                </Button>
+              </div>
             </div>
           </div>
-          <Dock onAdd={(type) => addBlock(type)} />
-          <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-md">
-            <Seg<PreviewSource>
-              label="Preview data"
-              value={source}
-              onChange={setSource}
-              options={[
-                ['mock', 'Mock data'],
-                ['real', 'Real data']
-              ]}
-            />
-            <span className="mx-1 h-5 w-px bg-border" />
-            <div role="group" aria-label="Zoom" className="flex items-center">
-              <Button
-                size="icon"
-                variant="ghost"
-                className="size-6"
-                aria-label="Zoom out"
-                title="Zoom out"
-                disabled={zoom <= ZOOM_MIN}
-                onClick={() => setZoom((z) => zoomBy(z, -ZOOM_STEP))}
-              >
-                <Minus className="size-3.5" />
-              </Button>
-              <button
-                type="button"
-                data-testid="spaces-zoom"
-                title="Reset zoom"
-                onClick={() => setZoom(1)}
-                className="min-w-10 rounded px-1 text-center text-xs tabular-nums text-muted-foreground hover:text-foreground"
-              >
-                {Math.round(zoom * 100)}%
-              </button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="size-6"
-                aria-label="Zoom in"
-                title="Zoom in"
-                disabled={zoom >= ZOOM_MAX}
-                onClick={() => setZoom((z) => zoomBy(z, ZOOM_STEP))}
-              >
-                <Plus className="size-3.5" />
-              </Button>
-            </div>
-          </div>
-        </div>
-        <DragOverlay dropAnimation={null}>
-          {dragging && (
-            <div className="flex items-center gap-2 rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-lg">
-              <DragLabel type={draggedType(dragging, spaces)} />
-            </div>
-          )}
-        </DragOverlay>
-      </DndContext>
+          <DragOverlay dropAnimation={null}>
+            {dragging && (
+              <div className="flex items-center gap-2 rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-lg">
+                <DragLabel type={draggedType(dragging, spaces)} />
+              </div>
+            )}
+          </DragOverlay>
+        </DndContext>
+      )}
     </div>
   )
 }
@@ -421,7 +485,7 @@ function SettingsPopover({
           align="start"
           sideOffset={12}
           collisionPadding={12}
-          className="max-h-[90vh] w-[380px] overflow-y-auto"
+          className="max-h-[90vh] w-[460px] overflow-y-auto"
           data-testid="studio-popover"
           onOpenAutoFocus={(e) => e.preventDefault()}
           // Only a click elsewhere (or Escape) closes it, never focus moving on its own:
@@ -487,7 +551,7 @@ function Artboard({
       data-testid="space-artboard"
       data-space-id={space.id}
       data-active={active ? 'true' : undefined}
-      className={cn('flex w-[300px] shrink-0 flex-col gap-2', space.hidden && 'opacity-60')}
+      className={cn('flex w-[360px] shrink-0 flex-col gap-2', space.hidden && 'opacity-60')}
     >
       <SettingsPopover
         open={labelSelected}
@@ -521,15 +585,17 @@ function Artboard({
       <div
         data-drop-space={space.id}
         className={cn(
-          'flex h-[600px] flex-col overflow-hidden rounded-xl border bg-sidebar shadow-sm',
+          'flex h-[820px] flex-col overflow-hidden rounded-xl border bg-sidebar shadow-sm',
           active ? 'border-ring' : 'border-border'
         )}
       >
-        <FixedBar label="Header · fixed" />
-        <div className="min-h-0 flex-1 py-2">
+        {/* The sidebar's own padding (its SidebarGroup): the sides only. */}
+        <div className="min-h-0 flex-1 px-2">
           {ctx ? (
             <TreeView
               {...ctx}
+              // The app's own header controls (the usage meter), whichever data is shown.
+              headerSlot={ctx.headerSlot ?? data?.headerSlot}
               preview
               space={space}
               agentStates={agentStates}
@@ -547,7 +613,17 @@ function Artboard({
             </p>
           )}
         </div>
-        <FixedBar label="Footer · fixed" />
+        {/* The footer as the sidebar draws it, inert. */}
+        <div inert className="pointer-events-none shrink-0 border-t border-border/60 py-2">
+          <SidebarToolbar
+            projects={ctx?.projects ?? NO_PROJECTS}
+            onboardingChecklist={null}
+            onSettings={noop}
+            onUsageAnalytics={noop}
+            onLeaderboard={noop}
+            space={space}
+          />
+        </div>
       </div>
     </div>
   )
@@ -560,18 +636,6 @@ function DragLabel({ type }: { type: SpaceBlockType }): React.JSX.Element {
       <Icon className="size-3.5 text-primary" />
       {BLOCK_NAMES[type]}
     </>
-  )
-}
-
-function FixedBar({ label }: { label: string }): React.JSX.Element {
-  return (
-    <div
-      title={`The ${label.split(' ')[0].toLowerCase()} is fixed`}
-      className="flex h-7 shrink-0 items-center justify-center gap-1 border-border border-dashed text-[10px] text-muted-foreground/70 first:border-b last:border-t"
-    >
-      <Lock className="size-3" />
-      {label}
-    </div>
   )
 }
 
@@ -636,8 +700,10 @@ function StudioBlock({
             {...listeners}
             {...attributes}
             className={cn(
-              'group/studio-block relative mx-1 my-0.5 min-h-6 cursor-grab rounded-lg border border-dashed border-transparent transition-colors hover:border-border',
-              selected && 'border-solid border-primary bg-primary/5 hover:border-primary',
+              // The frame is an outline: it takes no room, so the block sits exactly where
+              // the sidebar draws it.
+              'group/studio-block relative min-h-6 cursor-grab rounded-lg outline-1 -outline-offset-1 outline-dashed outline-transparent transition-colors hover:outline-border',
+              selected && 'bg-primary/5 outline-solid outline-primary hover:outline-primary',
               dimmed && 'opacity-40'
             )}
           >
@@ -694,7 +760,7 @@ function NewSpaceArtboard({ onCreate }: { onCreate: (id: string) => void }): Rea
         type="button"
         data-testid="spaces-new-space"
         onClick={() => onCreate(useTabStore.getState().createSpace())}
-        className="flex h-[600px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+        className="flex h-[820px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-sm text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
       >
         <Plus className="size-5" />
         New space

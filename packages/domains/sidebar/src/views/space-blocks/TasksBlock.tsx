@@ -1,11 +1,11 @@
-import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useWorktreeColors } from '@slayzone/worktrees/client/useWorktreeColors'
 import { useShownComputerPlaces } from './computer-places'
 import { cn, useNow } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useTerminalStateStore } from '@slayzone/terminal'
-import type { TasksBlock as TasksBlockDef } from '@slayzone/tabs-state'
+import { useTabStore, type TasksBlock as TasksBlockDef } from '@slayzone/tabs-state'
 import type { SidebarViewContext } from '../types'
 import { needsReason, sectionsForBlock, tasksForBlock } from '../taskLists'
 import { TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
@@ -13,6 +13,7 @@ import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf, useTagsByTaskId, type SpaceData } from './space-data'
 
 const NO_TASKS: Task[] = []
+const NO_KEYS: string[] = []
 const NO_STATES: Record<string, TerminalState> = {}
 const EMPTY_SET: Set<string> = new Set()
 const EMPTY_MAP: Map<string, Task[]> = new Map()
@@ -43,6 +44,9 @@ export function TasksBlock({
 }): React.JSX.Element | null {
   const config = block.config
   const display = config.display
+  // Folded sections, kept per block (a preview shows them as the sidebar has them).
+  const foldedKeys = useTabStore((s) => s.taskSectionsCollapsed[block.id] ?? NO_KEYS)
+  const collapsedSections = useMemo(() => new Set(foldedKeys), [foldedKeys])
   const { tasks, projects, doneTaskIds, taskTags, tags, blockedTaskIds } = ctx
   const sessionTaskIds = ctx.sessionTaskIds ?? EMPTY_SESSION_TASK_IDS
   // Agent states matter to what needs you, running agents, the agent grouping and the
@@ -198,7 +202,15 @@ export function TasksBlock({
       tone={needs ? 'warning' : undefined}
       className={cn('mb-3', needs && 'rounded-lg bg-surface-1 pb-1')}
     >
-      <TaskSections sections={sections} groupBy={config.groupBy} ctx={rowCtx} />
+      <TaskSections
+        sections={sections}
+        groupBy={config.groupBy}
+        ctx={rowCtx}
+        collapsed={collapsedSections}
+        onToggle={(key, folded) => {
+          if (!host.preview) useTabStore.getState().setTaskSectionCollapsed(block.id, key, folded)
+        }}
+      />
     </BlockFrame>
   )
 }

@@ -67,21 +67,22 @@ async function killAllPtys(page: Page) {
 }
 
 /**
- * More › Spaces… → the shown space's Projects block in the builder → flip one switch in
- * its settings → Done.
+ * The footer's View settings (spaces are off by default: the plain tree's settings) →
+ * the multi-select `select` → flip its option `name` → close.
  */
-async function toggleProjectsBlockSwitch(page: Page, name: string) {
-  await page.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Spaces…' }).click()
-  const studio = page.getByTestId('spaces-studio')
-  await studio
-    .locator('[data-testid="space-artboard"][data-active="true"]')
-    .locator('[data-testid="studio-block"][data-block-type="projects"]')
+async function toggleProjectsBlockSwitch(page: Page, select: string, name: string) {
+  await page
+    .locator('[data-sidebar="footer"]')
+    .getByRole('button', { name: 'View', exact: true })
     .click()
-  const settings = page.getByTestId('studio-popover')
-  await settings.getByRole('switch', { name, exact: true }).click()
-  await page.getByTestId('spaces-studio-done').click()
-  await expect(studio).toHaveCount(0)
+  const settings = page.getByTestId('tree-view-settings')
+  await settings.getByRole('button', { name: select, exact: true }).click()
+  await page.getByRole('menuitemcheckbox', { name, exact: true }).click()
+  // Escape closes the menu, then the View settings.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(settings).toHaveCount(0)
 }
 
 function taskRow(page: Page, taskId: string) {
@@ -417,7 +418,7 @@ test.describe('TreeView drag and drop', () => {
     try {
       await patchStore(mainWindow, { treeShowBlocked: true })
       await seed(mainWindow).refreshData()
-      await toggleProjectsBlockSwitch(mainWindow, 'Group blocked tasks')
+      await toggleProjectsBlockSwitch(mainWindow, 'Separate groups', 'Group blocked tasks')
       const header = mainWindow.locator(
         `[data-sidebar-tree-item="header"][data-project-id="${projectId}"][data-group-key="__blocked__"]`
       )
@@ -442,7 +443,7 @@ test.describe('TreeView drag and drop', () => {
         expect(task?.status).toBe('in_progress')
         expect(task?.priority).toBe(3)
       }
-      await toggleProjectsBlockSwitch(mainWindow, 'Group blocked tasks')
+      await toggleProjectsBlockSwitch(mainWindow, 'Separate groups', 'Group blocked tasks')
       await expect(header).toHaveCount(0)
       await expect(taskRow(mainWindow, rootB)).toBeVisible()
     } finally {

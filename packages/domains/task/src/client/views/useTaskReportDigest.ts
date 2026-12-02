@@ -1,9 +1,9 @@
-import { reportNeeds, useTabStore, type ReportNeeds } from '@slayzone/tabs-state'
+import { reportNeeds, shownSpace, useTabStore, type ReportNeeds } from '@slayzone/tabs-state'
 import { useHubReports } from './hubReports'
 
 /** What is on screen and what notifies, read from the tab store (`reportNeeds`). */
 function useReportNeeds(): ReportNeeds {
-  const space = useTabStore((s) => s.spaces.find((x) => x.id === s.activeSpaceId))
+  const space = useTabStore(shownSpace)
   const views = useTabStore((s) => s.views)
   const activeViewId = useTabStore((s) => s.activeViewId)
   return reportNeeds({ space, views, activeViewId })

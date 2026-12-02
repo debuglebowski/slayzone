@@ -98,7 +98,8 @@ test.describe('View settings', () => {
     await s.refreshData()
     await mainWindow.evaluate(() => {
       const store = (window as unknown as Store).__slayzone_tabStore
-      store.setState({ sidebarView: 'tree' })
+      // Spaces are off by default (experimental); this spec uses them.
+      store.setState({ sidebarView: 'tree', spacesEnabled: true })
       store.getState().applySpace('today')
     })
   })

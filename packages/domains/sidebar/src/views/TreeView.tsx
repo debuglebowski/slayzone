@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { PanelLeftClose } from 'lucide-react'
 import { cn, Tooltip, TooltipContent, TooltipTrigger, useShortcutDisplay } from '@slayzone/ui'
-import { useTabStore, type Space, type SpaceBlock } from '@slayzone/tabs-state'
+import { shownSpace, useTabStore, type Space, type SpaceBlock } from '@slayzone/tabs-state'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { publishSidebarSnapshot } from './sidebar-snapshot'
 import logo from '../assets/logo.svg'
@@ -12,8 +12,9 @@ import { SpaceSwitcher } from '../spaces/SpaceSwitcher'
 
 export interface TreeViewProps extends SidebarViewContext {
   /**
-   * Render as a preview (the space builder's artboards): no header, no snapshot
-   * published, nothing changes data. The host passes no write handlers.
+   * Render as a preview (the space builder's artboards): the header drawn but inert (no
+   * window drag, no clicks), no snapshot published, nothing changes data. The host
+   * passes no write handlers.
    */
   preview?: boolean
   /** The space to draw instead of the active one (a preview of another space). */
@@ -24,6 +25,23 @@ export interface TreeViewProps extends SidebarViewContext {
   wrapBlock?: (block: SpaceBlock, index: number, content: ReactNode) => ReactNode
   /** Preview only: after the last block (the builder's drop zone). */
   footer?: ReactNode
+}
+
+const IS_MAC = typeof navigator !== 'undefined' && navigator.platform.startsWith('Mac')
+
+/** The macOS window's close / minimize / zoom buttons, as a picture (their own colours). */
+function WindowButtons(): React.JSX.Element {
+  return (
+    <div aria-hidden className="absolute left-0.5 top-1/2 flex -translate-y-1/2 gap-2">
+      {['#ff5f57', '#febc2e', '#28c840'].map((color) => (
+        <span
+          key={color}
+          className="size-3 rounded-full"
+          style={{ backgroundColor: color, boxShadow: 'inset 0 0 0 0.5px rgba(0,0,0,0.2)' }}
+        />
+      ))}
+    </div>
+  )
 }
 
 /**
@@ -66,15 +84,15 @@ function useMoreBelow(): [
  * The tree sidebar (docs/plans/spaces-and-views.md, phase 3): a fixed header, the
  * blocks of the active space, and — where the `spaceSwitcher` setting puts it — the
  * spaces as a segmented control above or below them (the footer's Space menu is the
- * toolbar's). Every block draws from the same sidebar data.
+ * toolbar's). With spaces off (`spacesEnabled`): the plain project tree, no switcher.
+ * Every block draws from the same sidebar data.
  */
 export function TreeView(props: TreeViewProps) {
   const { preview = false, agentStates, wrapBlock, footer, headerSlot } = props
-  const activeSpace = useTabStore(
-    (s) => s.spaces.find((x) => x.id === s.activeSpaceId) ?? s.spaces[0]
-  )
+  const activeSpace = useTabStore(shownSpace)
   const space = props.space ?? activeSpace
-  const switcher = useTabStore((s) => s.spaceSwitcher)
+  // Spaces off: no switcher (the footer has View settings instead).
+  const switcher = useTabStore((s) => (s.spacesEnabled ? s.spaceSwitcher : null))
   // The live tree's data, for the builder's "Real data".
   useEffect(() => {
     if (!preview) publishSidebarSnapshot(props)
@@ -85,46 +103,50 @@ export function TreeView(props: TreeViewProps) {
 
   return (
     <div className="@container flex h-full min-h-0 flex-col gap-3 px-1">
-      {!preview && (
-        /* Top icon row — sits in same horizontal hierarchy as project rows so
+      {/* Top icon row — sits in same horizontal hierarchy as project rows so
           rightmost button aligns with project Settings icon by construction.
           pl clears macOS traffic lights (80px total - SidebarGroup p-2 (8) -
-          this wrapper's px-1 (4) = 68px). */
+          this wrapper's px-1 (4) = 68px). A preview draws it inert: no window drag. */}
+      <div
+        inert={preview || undefined}
+        className={cn(
+          'relative flex shrink-0 items-center h-11',
+          preview ? 'pointer-events-none' : 'window-drag-region'
+        )}
+        style={{ paddingLeft: 68, marginTop: 6 }}
+      >
+        {/* A preview draws the window's macOS buttons where the real ones sit. */}
+        {preview && IS_MAC && <WindowButtons />}
         <div
-          className="relative flex shrink-0 items-center h-11 window-drag-region"
-          style={{ paddingLeft: 68, marginTop: 6 }}
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 flex items-center gap-1 select-none text-xs font-medium tracking-wide text-foreground @max-[300px]:hidden"
         >
-          <div
-            aria-hidden
-            className="pointer-events-none absolute left-1/2 -translate-x-1/2 flex items-center gap-1 select-none text-xs font-medium tracking-wide text-foreground @max-[300px]:hidden"
-          >
-            <span>Slay</span>
-            <img src={logo} alt="" draggable={false} className="h-4 w-auto" />
-            <span>Zone</span>
-          </div>
-          {/* Search, the Space menu and New are in the bottom toolbar (SidebarToolbar). */}
-          <div className="flex items-center gap-1 ml-auto">
-            {headerSlot && <div className="window-no-drag flex items-center">{headerSlot}</div>}
-            <Tooltip delayDuration={500}>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Hide sidebar"
-                  onClick={() => useTabStore.getState().setSidebarAutoHide(true)}
-                  className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors mr-0.5 window-no-drag"
-                >
-                  <PanelLeftClose className="size-3.5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="text-xs">
-                {autoHideShortcut
-                  ? `Hide sidebar · shows on hover at the left edge (${autoHideShortcut})`
-                  : 'Hide sidebar · shows on hover at the left edge'}
-              </TooltipContent>
-            </Tooltip>
-          </div>
+          <span>Slay</span>
+          <img src={logo} alt="" draggable={false} className="h-4 w-auto" />
+          <span>Zone</span>
         </div>
-      )}
+        {/* Search, the Space menu and New are in the bottom toolbar (SidebarToolbar). */}
+        <div className="flex items-center gap-1 ml-auto">
+          {headerSlot && <div className="window-no-drag flex items-center">{headerSlot}</div>}
+          <Tooltip delayDuration={500}>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label="Hide sidebar"
+                onClick={() => useTabStore.getState().setSidebarAutoHide(true)}
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors mr-0.5 window-no-drag"
+              >
+                <PanelLeftClose className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="text-xs">
+              {autoHideShortcut
+                ? `Hide sidebar · shows on hover at the left edge (${autoHideShortcut})`
+                : 'Hide sidebar · shows on hover at the left edge'}
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
       {switcher === 'top' && <SpaceSwitcher activeId={space.id} position="top" preview={preview} />}
       {/* The tree, and below it the bottom switcher with no gap between them: the
           tree's fade meets the bar (its own bottom padding keeps the room the gap gave). */}

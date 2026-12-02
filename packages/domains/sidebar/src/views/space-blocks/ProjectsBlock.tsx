@@ -99,7 +99,7 @@ const EMPTY_BLOCKED_IDS: ReadonlySet<string> = new Set<string>()
 
 const NO_TASKS: Task[] = []
 /** Row height of the dense look. */
-export const DENSE_ROW_HEIGHT = 24
+const DENSE_ROW_HEIGHT = 24
 
 /** A project card's header colour (stronger while the project is active); its content's edge too. */
 function projectHeaderTint(color: string, active: boolean): string {
@@ -107,8 +107,7 @@ function projectHeaderTint(color: string, active: boolean): string {
 }
 
 /**
- * A space's Projects block: the project tree — projects (cards, flat, accordion or
- * dense; the active and starred ones or all) with their tasks grouped inside, every
+ * A space's Projects block: the project tree — projects (cards, flat or dense; the active and starred ones or all) with their tasks grouped inside, every
  * tree display setting from the block, folders, and drag-and-drop for projects,
  * folders and tasks. In a preview (`host.preview`) it changes nothing: which projects
  * are expanded is its own, and the host passes no write handlers.
@@ -233,12 +232,6 @@ export function ProjectsBlock({
   const treeGroupBlocked = display.treeGroupBlocked
   const treeGroupPinned = display.treeGroupPinned
   const treeShowEmptyGroups = display.treeShowEmptyGroups
-  // The accordion's one open project (shared by every accordion, like expanded cards).
-  const treeAccordionOpen = useTabStore((s) => s.treeAccordionOpen)
-  const setTreeAccordionOpen = useTabStore((s) => s.setTreeAccordionOpen)
-  // Preview: which projects are expanded is the preview's own (all, at first) — it
-  // must not open or close projects in the real sidebar.
-  const [previewOpen, setPreviewOpen] = useState<Record<string, boolean>>({})
 
   // A task is "visible" if it passes the filter OR if any descendant in the same
   // project does (see `computeVisibleTaskIds`).
@@ -1219,26 +1212,14 @@ export function ProjectsBlock({
   ) => {
     const projectTasks = tasksByProject.get(project.id) ?? []
     const groups = rootGroupsByProject.get(project.id) ?? []
-    // Look: cards (tinted blocks), accordion (cards, one open at a time), flat (plain
-    // section headers) or dense (flat, shorter rows).
-    const isCard = look === 'cards' || look === 'accordion'
-    const isAccordion = look === 'accordion'
-    // No stored preference yet → fall back to the old mount-time default of
-    // "the selected project is open". An explicit stored value always wins.
-    const isOpen = preview
-      ? (previewOpen[project.id] ?? (!isAccordion || project.id === sortedProjects[0]?.id))
-      : isAccordion
-        ? treeAccordionOpen === project.id
-        : (openProjects[project.id] ?? project.id === selectedProjectId)
+    // Look: cards (tinted blocks), flat (plain section headers) or dense (flat, shorter rows).
+    const isCard = look === 'cards'
+    // The stored open state, in the sidebar and its previews alike. None yet → the old
+    // mount-time default "the selected project is open" (a preview: open, so its mock
+    // projects show their tasks). A preview opens and closes nothing.
+    const isOpen = openProjects[project.id] ?? (preview || project.id === selectedProjectId)
     const setOpen = (open: boolean): void => {
-      if (preview)
-        setPreviewOpen(
-          isAccordion
-            ? Object.fromEntries(sortedProjects.map((p) => [p.id, open && p.id === project.id]))
-            : { ...previewOpen, [project.id]: open }
-        )
-      else if (isAccordion) setTreeAccordionOpen(open ? project.id : null)
-      else setTreeProjectOpen(project.id, open)
+      if (!preview) setTreeProjectOpen(project.id, open)
     }
     const isContextActive = selectedProjectId === project.id && activeView === 'context'
     const isHomeActive =
@@ -1337,15 +1318,6 @@ export function ProjectsBlock({
                       aria-label="Starred"
                       className="size-3 shrink-0 fill-current text-muted-foreground/70"
                     />
-                  )}
-                  <span className="flex-1" />
-                  {isAccordion && !isOpen && projectTasks.length > 0 && (
-                    <span
-                      data-testid="accordion-task-count"
-                      className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground"
-                    >
-                      {projectTasks.length}
-                    </span>
                   )}
                 </button>
               </Collapsible.Trigger>

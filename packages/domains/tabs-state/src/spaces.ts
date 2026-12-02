@@ -65,8 +65,8 @@ export type SpaceIcon = (typeof SPACE_ICONS)[number]
 export const SPACE_BLOCK_TYPES = ['tasks', 'projects', 'views', 'heading', 'divider'] as const
 export type SpaceBlockType = (typeof SPACE_BLOCK_TYPES)[number]
 
-/** How the project tree draws a project: tinted cards, one card open at a time, plain, compact. */
-export const PROJECTS_LOOKS = ['cards', 'flat', 'accordion', 'dense'] as const
+/** How the project tree draws a project: tinted cards, plain, compact. */
+export const PROJECTS_LOOKS = ['cards', 'flat', 'dense'] as const
 export type ProjectsLook = (typeof PROJECTS_LOOKS)[number]
 
 export interface ProjectsBlockConfig {
@@ -208,6 +208,15 @@ export interface SpacesState {
 }
 
 export const TODAY_SPACE_ID = 'today'
+
+/**
+ * The sidebar while spaces are off (experimental, off until turned on in Settings ›
+ * Spaces): the project tree as it was before spaces, one Projects block whose settings
+ * the footer's View settings edit. Kept apart from the spaces, which stay as they are
+ * for when spaces are turned on again.
+ */
+export const CLASSIC_SPACE_ID = 'classic'
+const CLASSIC_BLOCK_ID = 'classic:projects'
 
 // ── Blocks ──────────────────────────────────────────────────────────────────────
 
@@ -774,7 +783,8 @@ export function spaceFromLens(lens: Lens): Space {
       newBlock('projects', {
         id: `${lens.id}:projects`,
         config: {
-          look: spec.look,
+          // The accordion look is gone: its cards stay, just not one-open-at-a-time.
+          look: spec.look === 'accordion' ? 'cards' : spec.look,
           projects: spec.projects,
           display: pickTreeDisplay(spec.display)
         }
@@ -820,4 +830,50 @@ export function loadSpaces(saved: Record<string, unknown>): SpacesState {
     }
   }
   return { spaces: defaultSpaces(), activeSpaceId: TODAY_SPACE_ID, spaceSwitcher: 'top' }
+}
+
+// ── Spaces off ──────────────────────────────────────────────────────────────────
+
+/** The sidebar while spaces are off, its tree drawn with `config`. */
+export function classicSpace(config: ProjectsBlockConfig = defaultProjectsConfig()): Space {
+  return {
+    id: CLASSIC_SPACE_ID,
+    name: 'Projects',
+    icon: 'tree',
+    builtin: null,
+    hidden: false,
+    blocks: [newBlock('projects', { id: CLASSIC_BLOCK_ID, config })]
+  }
+}
+
+/**
+ * The tree's settings while spaces are off, from saved view state:
+ * - saved ones (`classicTree`) as they are;
+ * - else the `tree*` settings of a release before spaces: the tree as the user had it;
+ * - else the Today space's tree (a build with spaces and no switch: what it showed);
+ * - else the defaults.
+ */
+export function loadClassicSpace(saved: Record<string, unknown>, spaces: readonly Space[]): Space {
+  if (isRecord(saved.classicTree)) return classicSpace(parseProjectsConfig(saved.classicTree))
+  if (!Array.isArray(saved.spaces) && hasLegacyLensState(saved)) {
+    const spec = liveSpec(parseLiveLensFields(saved))
+    return classicSpace({
+      ...defaultProjectsConfig(),
+      projects: spec.projects,
+      display: pickTreeDisplay(spec.display)
+    })
+  }
+  const today = primaryProjectsBlock(spaces.find((x) => x.id === TODAY_SPACE_ID))
+  return classicSpace(today ? { ...today.config } : defaultProjectsConfig())
+}
+
+/** The space the sidebar shows: the active one, or with spaces off the plain tree. */
+export function shownSpace(state: {
+  spacesEnabled: boolean
+  spaces: readonly Space[]
+  activeSpaceId: string
+  classicSpace: Space
+}): Space {
+  if (!state.spacesEnabled) return state.classicSpace
+  return state.spaces.find((x) => x.id === state.activeSpaceId) ?? state.spaces[0]
 }

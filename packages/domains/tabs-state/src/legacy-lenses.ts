@@ -239,7 +239,10 @@ export function parseLiveLensFields(raw: Record<string, unknown>): LiveLensField
   }
 }
 
-/** Keys the view state held for the sidebar's UI state (still written; not lens state). */
+/**
+ * Keys the view state held for the sidebar's UI state, not lens state. `treeAccordionOpen`
+ * is no longer written (the accordion look is gone) but older saved state still has it.
+ */
 const TREE_UI_KEYS = new Set(['treeOpenProjects', 'treeAccordionOpen'])
 
 /**

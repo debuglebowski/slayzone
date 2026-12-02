@@ -10,12 +10,13 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger
 } from '@slayzone/ui'
-import { isSpaceEdited, useTabStore, visibleSpaces } from '@slayzone/tabs-state'
+import { isSpaceEdited, shownSpace, useTabStore, visibleSpaces } from '@slayzone/tabs-state'
 import { SpaceIconView, useSpaceShortcutLabel } from './space-icons'
 
 /** The space the sidebar shows. */
+/** The space the sidebar shows (with spaces off, the plain tree). */
 export function useActiveSpace() {
-  return useTabStore((s) => s.spaces.find((x) => x.id === s.activeSpaceId) ?? s.spaces[0])
+  return useTabStore(shownSpace)
 }
 
 /**

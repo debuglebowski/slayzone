@@ -337,6 +337,7 @@ function SelectScrollDownButton({
 }
 
 export {
+  selectTriggerClasses,
   Select,
   SelectContent,
   SelectGroup,

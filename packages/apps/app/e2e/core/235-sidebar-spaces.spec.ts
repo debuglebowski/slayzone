@@ -80,7 +80,9 @@ test.describe('Sidebar spaces', () => {
     await mainWindow.evaluate(() =>
       (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore.setState({
         sidebarView: 'tree',
-        selectedProjectId: ''
+        selectedProjectId: '',
+        // Spaces are off by default (experimental); this spec is about them on.
+        spacesEnabled: true
       })
     )
     await store(mainWindow, 'setSpaceSwitcher', 'top')
@@ -319,6 +321,7 @@ test.describe('Sidebar spaces', () => {
           activeTabIndex: 0,
           selectedProjectId: '',
           sidebarView: 'tree',
+          spacesEnabled: true,
           lenses: [
             {
               id: 'today',

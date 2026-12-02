@@ -8,9 +8,12 @@ import type { LayoutLeftoversPreference, TaskStatus } from '@slayzone/task-contr
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { TreeGroupBy, TreeOrderBy, TreeOrderDir } from './tree-display'
 import {
+  CLASSIC_SPACE_ID,
+  classicSpace,
   copySpace,
   defaultSpaces,
   ensureVisibleSpace,
+  loadClassicSpace,
   loadSpaces,
   moveBlockTo,
   newBlock,
@@ -18,6 +21,7 @@ import {
   patchBlock,
   primaryProjectsBlock,
   resetSpace,
+  shownSpace,
   cloneBlock,
   TODAY_SPACE_ID,
   uniqueSpaceName,
@@ -31,6 +35,7 @@ import {
   type SpaceIcon,
   type SpaceSwitcher
 } from './spaces'
+import { DEFAULT_SPACES_STUDIO, parseSpacesStudio, type SpacesStudioState } from './spaces-studio'
 import type { TreeDisplay } from './tree-display'
 import {
   cleanViewPatch,
@@ -174,17 +179,25 @@ export interface TabState {
   spaces: Space[]
   activeSpaceId: string
   spaceSwitcher: SpaceSwitcher
+  // Spaces are experimental and off until turned on (Settings › Spaces). Off, the
+  // sidebar shows `classicSpace` — the project tree as before spaces — and no switcher;
+  // the spaces above stay as they are for when they are turned on again.
+  spacesEnabled: boolean
+  classicSpace: Space
+  // The Spaces studio as it was left (Settings › Spaces): its preview data, zoom and
+  // where its canvas was scrolled. Persisted so reopening it finds it unchanged.
+  spacesStudio: SpacesStudioState
   // Views (`views.ts`): user-made workspaces the Home tab shows, in sidebar order, and
   // the one it shows (null: today's Home board). Same record as the spaces.
   views: ViewDef[]
   activeViewId: string | null
-  // Accordion look: the one project expanded (null = none). Separate from
-  // `treeOpenProjects` so switching to Accordion and back leaves the cards as they were.
-  treeAccordionOpen: string | null
   // projectId → whether that project's row is expanded in the tree view. Lives
   // here rather than in TreeView component state so a remount (renderer reload,
   // wake from sleep) doesn't silently reset every project to collapsed.
   treeOpenProjects: Record<string, boolean>
+  // Tasks block id → the keys of its folded sections. Persisted like
+  // `treeOpenProjects`: switching spaces or reloading keeps what was folded.
+  taskSectionsCollapsed: Record<string, string[]>
   // Each slot is a hub ID; rows within a hub retain server order.
   sidebarHubOrder: string[]
   // Explode-mode arrangement. Task ids in the order the user dragged them into,
@@ -219,8 +232,8 @@ export interface TabState {
   setSidebarWidth: (width: number | null) => void
   setSidebarAutoHide: (enabled: boolean) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
+  setTaskSectionCollapsed: (blockId: string, sectionKey: string, collapsed: boolean) => void
   setTreeProjectsOpen: (projectIds: string[], open: boolean) => void
-  setTreeAccordionOpen: (projectId: string | null) => void
   // Views. `openView` shows one in the Home tab (null: the Home board).
   openView: (id: string | null) => void
   /** Add a view (named after `name`, or "New view"), shown at once. Returns its id. */
@@ -243,11 +256,13 @@ export interface TabState {
   // Spaces. Every edit applies at once: the sidebar always shows the active space.
   /** Show a space in the sidebar. */
   applySpace: (id: string) => void
-  /** Show the `index`-th visible space (⌃1–9). Out of range = nothing. */
+  /** Show the `index`-th visible space (⌃1–9). Out of range, or spaces off = nothing. */
   applySpaceAt: (index: number) => void
   /** Replace every space (the builder's undo/redo); the active one stays when it can. */
   setSpaces: (spaces: Space[]) => void
   setSpaceSwitcher: (switcher: SpaceSwitcher) => void
+  setSpacesEnabled: (enabled: boolean) => void
+  setSpacesStudio: (patch: Partial<SpacesStudioState>) => void
   /** A new space ("New space") with one heading, shown. Returns its id. */
   createSpace: (name?: string) => string
   /** A copy of a space right after it, shown. Returns its id. */
@@ -269,7 +284,7 @@ export interface TabState {
   /** A copy of a block right after it. Returns its id. */
   duplicateBlock: (spaceId: string, blockId: string) => string | null
   removeBlock: (spaceId: string, blockId: string) => void
-  /** Change the active space's Projects block; nothing when it has none. */
+  /** Change the shown space's Projects block (`shownSpace`); nothing when it has none. */
   updateActiveProjectsBlock: (update: ProjectsBlockUpdate) => void
   setSidebarHubOrder: (hubOrder: string[]) => void
   setExplodeArrangement: (arrangement: { order?: string[]; minimized?: string[] }) => void
@@ -308,11 +323,15 @@ export interface TabState {
     spaces?: unknown
     activeSpaceId?: unknown
     spaceSwitcher?: unknown
+    spacesEnabled?: unknown
+    classicTree?: unknown
+    spacesStudio?: unknown
     lenses?: unknown
     activeLensId?: unknown
     views?: unknown
     activeViewId?: unknown
     treeOpenProjects?: Record<string, boolean>
+    taskSectionsCollapsed?: unknown
     sidebarHubOrder?: string[]
     explodeOrder?: string[]
     explodeMinimized?: string[]
@@ -385,13 +404,16 @@ export const useTabStore = create<TabState>()(
     sidebarView: 'tree',
     sidebarWidth: null,
     sidebarAutoHide: false,
-    treeAccordionOpen: null,
     spaces: defaultSpaces(),
     activeSpaceId: TODAY_SPACE_ID,
     spaceSwitcher: 'top' as SpaceSwitcher,
+    spacesEnabled: false,
+    classicSpace: classicSpace(),
+    spacesStudio: DEFAULT_SPACES_STUDIO,
     views: defaultViews(),
     activeViewId: null,
     treeOpenProjects: {},
+    taskSectionsCollapsed: {},
     sidebarHubOrder: [],
     explodeOrder: [],
     explodeMinimized: [],
@@ -439,6 +461,15 @@ export const useTabStore = create<TabState>()(
 
     setTreeProjectOpen: (projectId, open) =>
       set((s) => ({ treeOpenProjects: { ...s.treeOpenProjects, [projectId]: open } })),
+    setTaskSectionCollapsed: (blockId, sectionKey, collapsed) =>
+      set((s) => {
+        const keys = (s.taskSectionsCollapsed[blockId] ?? []).filter((k) => k !== sectionKey)
+        if (collapsed) keys.push(sectionKey)
+        const next = { ...s.taskSectionsCollapsed }
+        if (keys.length > 0) next[blockId] = keys
+        else delete next[blockId]
+        return { taskSectionsCollapsed: next }
+      }),
     setTreeProjectsOpen: (projectIds, open) =>
       set((s) => ({
         treeOpenProjects: {
@@ -446,12 +477,12 @@ export const useTabStore = create<TabState>()(
           ...Object.fromEntries(projectIds.map((id) => [id, open]))
         }
       })),
-    setTreeAccordionOpen: (treeAccordionOpen) => set({ treeAccordionOpen }),
 
     applySpace: (id) => {
       if (get().spaces.some((s) => s.id === id)) set({ activeSpaceId: id })
     },
     applySpaceAt: (index) => {
+      if (!get().spacesEnabled) return
       const space = visibleSpaces(get().spaces)[index]
       if (space) get().applySpace(space.id)
     },
@@ -460,6 +491,8 @@ export const useTabStore = create<TabState>()(
       set({ spaces, activeSpaceId: validActiveSpaceId(get().activeSpaceId, spaces) })
     },
     setSpaceSwitcher: (spaceSwitcher) => set({ spaceSwitcher }),
+    setSpacesEnabled: (spacesEnabled) => set({ spacesEnabled }),
+    setSpacesStudio: (patch) => set((s) => ({ spacesStudio: { ...s.spacesStudio, ...patch } })),
     createSpace: (name) => {
       const { spaces } = get()
       const space: Space = {
@@ -532,14 +565,14 @@ export const useTabStore = create<TabState>()(
       })
       return block.id
     },
-    updateBlock: (spaceId, blockId, patch) =>
-      set({
-        spaces: get().spaces.map((s) =>
-          s.id === spaceId
-            ? { ...s, blocks: s.blocks.map((b) => (b.id === blockId ? patchBlock(b, patch) : b)) }
-            : s
-        )
-      }),
+    updateBlock: (spaceId, blockId, patch) => {
+      const patched = (s: Space): Space => ({
+        ...s,
+        blocks: s.blocks.map((b) => (b.id === blockId ? patchBlock(b, patch) : b))
+      })
+      if (spaceId === CLASSIC_SPACE_ID) set({ classicSpace: patched(get().classicSpace) })
+      else set({ spaces: get().spaces.map((s) => (s.id === spaceId ? patched(s) : s)) })
+    },
     moveBlock: (blockId, toSpaceId, toIndex) =>
       set({ spaces: moveBlockTo(get().spaces, blockId, toSpaceId, toIndex) }),
     duplicateBlock: (spaceId, blockId) => {
@@ -566,9 +599,9 @@ export const useTabStore = create<TabState>()(
         )
       }),
     updateActiveProjectsBlock: (update) => {
-      const { spaces, activeSpaceId } = get()
-      const block = primaryProjectsBlock(spaces.find((s) => s.id === activeSpaceId))
-      if (block) get().updateBlock(activeSpaceId, block.id, { config: { ...update } })
+      const space = shownSpace(get())
+      const block = primaryProjectsBlock(space)
+      if (block) get().updateBlock(space.id, block.id, { config: { ...update } })
     },
     openView: (id) => {
       const known = id === null || get().views.some((v) => v.id === id)
@@ -807,6 +840,9 @@ export const useTabStore = create<TabState>()(
         spaces,
         activeSpaceId,
         spaceSwitcher,
+        spacesEnabled: state.spacesEnabled === true,
+        classicSpace: loadClassicSpace(state, spaces),
+        spacesStudio: parseSpacesStudio(state.spacesStudio),
         ...(() => {
           const views = parseViews(state.views)
           const activeViewId =
@@ -815,12 +851,11 @@ export const useTabStore = create<TabState>()(
               : null
           return { views, activeViewId }
         })(),
-        treeAccordionOpen:
-          typeof state.treeAccordionOpen === 'string' ? state.treeAccordionOpen : null,
         treeOpenProjects:
           state.treeOpenProjects && typeof state.treeOpenProjects === 'object'
             ? state.treeOpenProjects
             : {},
+        taskSectionsCollapsed: parseTaskSectionsCollapsed(state.taskSectionsCollapsed, spaces),
         // Element-level validation: this JSON is on disk and a malformed entry
         // would flow straight into layout as an undefined task id.
         sidebarHubOrder: Array.isArray(state.sidebarHubOrder)
@@ -1031,6 +1066,22 @@ export async function stopViewStatePersistence(): Promise<void> {
   })
 }
 
+/** Saved folded Tasks sections, for blocks that still exist (a deleted block's go). */
+function parseTaskSectionsCollapsed(
+  raw: unknown,
+  spaces: readonly Space[]
+): Record<string, string[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const blockIds = new Set(spaces.flatMap((s) => s.blocks.map((b) => b.id)))
+  const out: Record<string, string[]> = {}
+  for (const [id, keys] of Object.entries(raw as Record<string, unknown>)) {
+    if (!blockIds.has(id) || !Array.isArray(keys)) continue
+    const valid = keys.filter((k): k is string => typeof k === 'string')
+    if (valid.length > 0) out[id] = valid
+  }
+  return out
+}
+
 /**
  * What `viewState` saves: the tabs, the sidebar's layout and its spaces, the views and
  * the task-header settings. Older releases also saved lenses and the `tree*` display
@@ -1047,10 +1098,13 @@ export function persistedViewState(state: TabState) {
     sidebarWidth: state.sidebarWidth,
     sidebarAutoHide: state.sidebarAutoHide,
     treeOpenProjects: state.treeOpenProjects,
-    treeAccordionOpen: state.treeAccordionOpen,
+    taskSectionsCollapsed: state.taskSectionsCollapsed,
     spaces: state.spaces,
     activeSpaceId: state.activeSpaceId,
     spaceSwitcher: state.spaceSwitcher,
+    spacesEnabled: state.spacesEnabled,
+    classicTree: primaryProjectsBlock(state.classicSpace)?.config,
+    spacesStudio: state.spacesStudio,
     views: state.views,
     activeViewId: state.activeViewId,
     sidebarHubOrder: state.sidebarHubOrder,

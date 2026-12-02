@@ -101,6 +101,7 @@ function hubs(calls: string[], opts: { remoteTooOld?: boolean } = {}) {
 
 const showStatusLinesAndReasons = (): void => {
   useTabStore.setState({
+    spacesEnabled: true,
     spaces: [
       {
         id: 's',

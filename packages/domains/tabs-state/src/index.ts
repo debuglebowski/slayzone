@@ -16,6 +16,12 @@ export {
   type ProjectsBlockUpdate
 } from './useTabStore'
 export {
+  SPACES_STUDIO_ZOOM_MAX,
+  SPACES_STUDIO_ZOOM_MIN,
+  type SpacesStudioSource,
+  type SpacesStudioState
+} from './spaces-studio'
+export {
   DEFAULT_TREE_DISPLAY,
   TREE_DISPLAY_KEYS,
   TREE_ORDER_BYS,
@@ -33,6 +39,9 @@ export {
   TASKS_GROUPS,
   TASKS_SHOWS,
   TODAY_SPACE_ID,
+  CLASSIC_SPACE_ID,
+  classicSpace,
+  shownSpace,
   VIEWS_STYLES,
   blockTitle,
   builtinSpace,

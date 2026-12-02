@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
-import { Check } from 'lucide-react'
 import {
   buildStatusOptions,
   cn,
   Label,
+  MultiSelect,
   PriorityIcon,
   Select,
   SelectContent,
@@ -24,45 +24,58 @@ import type { TaskListDisplay, TreeOrderBy, TreeOrderDir } from '@slayzone/tabs-
 export const STATUS_OPTIONS = buildStatusOptions(null)
 export const PRIORITIES = [1, 2, 3, 4, 5] as const
 
+/** The width of every setting's control, so the controls line up in one column. */
+const CONTROL = 'w-[210px]'
+
+/** A titled group of settings; a rule above every group but the first. */
+export function Section({
+  title,
+  children
+}: {
+  title: string
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <section className="space-y-1 border-border border-t pt-3 first:border-t-0 first:pt-0">
+      <h3 className="pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {title}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+/**
+ * One setting: its label on the left, its control in the fixed column on the right,
+ * filling it (a switch sits at the column's end).
+ */
 export function Line({
   label,
   hint,
+  htmlFor,
   children
 }: {
   label: string
   hint?: string
+  /** The control's id, when it is a switch or input the label should name. */
+  htmlFor?: string
   children: ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-      <span className="text-sm" title={hint}>
+    <div className="flex min-h-9 items-center justify-between gap-3">
+      <Label
+        htmlFor={htmlFor}
+        title={hint}
+        className={cn('min-w-0 text-sm font-normal', htmlFor && 'cursor-pointer')}
+      >
         {label}
-      </span>
-      {children}
+      </Label>
+      <div className={cn(CONTROL, 'flex shrink-0 justify-end')}>{children}</div>
     </div>
   )
 }
 
-export function Column({
-  label,
-  hint,
-  children
-}: {
-  label: string
-  hint?: string
-  children: ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="space-y-1.5">
-      <div className="text-sm">
-        {label}
-        {hint && <span className="ml-2 text-xs text-muted-foreground">{hint}</span>}
-      </div>
-      <div className="flex flex-wrap gap-1">{children}</div>
-    </div>
-  )
-}
-
+/** An on/off setting: a Line with a switch. */
 export function SwitchLine({
   id,
   label,
@@ -77,17 +90,14 @@ export function SwitchLine({
   onChange: (v: boolean) => void
 }): React.JSX.Element {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <Label htmlFor={id} className="cursor-pointer text-sm font-normal" title={hint}>
-        {label}
-      </Label>
+    <Line label={label} hint={hint} htmlFor={id}>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
-    </div>
+    </Line>
   )
 }
 
-/** A segmented control: one radio button per option. */
-export function Seg<T extends string>({
+/** A one-of-many setting as a select, filling the control column. */
+export function ChoiceSelect<T extends string>({
   label,
   value,
   options,
@@ -99,10 +109,44 @@ export function Seg<T extends string>({
   onChange: (v: T) => void
 }): React.JSX.Element {
   return (
+    <Select value={value} onValueChange={(v) => onChange(v as T)}>
+      <SelectTrigger aria-label={label} size="sm" className="w-full text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map(([v, l]) => (
+          <SelectItem key={v} value={v}>
+            {l}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** A segmented control: one radio button per option. */
+export function Seg<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  fill = false
+}: {
+  label: string
+  value: T
+  options: ReadonlyArray<readonly [T, string]>
+  onChange: (v: T) => void
+  /** Fill the width, the options sharing it (a setting's control column). */
+  fill?: boolean
+}): React.JSX.Element {
+  return (
     <div
       role="radiogroup"
       aria-label={label}
-      className="inline-flex shrink-0 flex-wrap rounded-md border border-border bg-input/30 p-0.5"
+      className={cn(
+        'shrink-0 rounded-md border border-border bg-input/30 p-0.5',
+        fill ? 'flex w-full' : 'inline-flex flex-wrap'
+      )}
     >
       {options.map(([v, l]) => (
         <button
@@ -112,7 +156,8 @@ export function Seg<T extends string>({
           aria-checked={value === v}
           onClick={() => onChange(v)}
           className={cn(
-            'rounded px-2 py-0.5 text-xs transition-colors',
+            'rounded px-2 py-0.5 text-xs whitespace-nowrap transition-colors',
+            fill && 'flex-1',
             value === v
               ? 'bg-accent text-accent-foreground'
               : 'text-muted-foreground hover:text-foreground'
@@ -126,72 +171,36 @@ export function Seg<T extends string>({
 }
 
 /** An on/off chip; a switch to assistive tech, named by `aria`. */
-export function Chip({
-  label,
-  aria,
-  icon,
-  on,
-  onChange
-}: {
-  label: string
-  aria: string
-  icon?: ReactNode
-  on: boolean
-  onChange: (v: boolean) => void
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={aria}
-      onClick={() => onChange(!on)}
-      className={cn(
-        'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors',
-        on
-          ? 'border-border bg-accent/60 text-foreground hover:border-foreground/40'
-          : 'border-transparent bg-input/30 text-muted-foreground hover:border-border hover:text-foreground'
-      )}
-    >
-      {icon ?? (on ? <Check className="size-3" /> : null)}
-      {label}
-    </button>
-  )
-}
-
-/** `list` with `value` added or removed. */
-export function toggled<T>(list: readonly T[], value: T, on: boolean): T[] {
-  return on ? [...list.filter((v) => v !== value), value] : list.filter((v) => v !== value)
-}
-
-export function StatusChips({
+export function StatusSelect({
   value,
-  onChange
+  onChange,
+  emptyLabel = 'Any'
 }: {
   value: readonly string[]
   onChange: (next: string[]) => void
+  emptyLabel?: string
 }): React.JSX.Element {
   return (
-    <>
-      {STATUS_OPTIONS.map((opt) => {
+    <MultiSelect
+      className="w-full max-w-none"
+      label="Statuses"
+      emptyLabel={emptyLabel}
+      value={value}
+      onChange={onChange}
+      options={STATUS_OPTIONS.map((opt) => {
         const Icon = opt.icon
-        const on = value.includes(opt.value)
-        return (
-          <Chip
-            key={opt.value}
-            label={opt.label}
-            aria={`Status ${opt.label}`}
-            icon={<Icon className={cn('size-3.5', on ? opt.iconClass : 'opacity-50')} />}
-            on={on}
-            onChange={(next) => onChange(toggled(value, opt.value, next))}
-          />
-        )
+        return {
+          value: opt.value,
+          label: opt.label,
+          ariaLabel: `Status ${opt.label}`,
+          icon: <Icon className={cn('size-3.5', opt.iconClass)} />
+        }
       })}
-    </>
+    />
   )
 }
 
-export function PriorityChips({
+export function PrioritySelect({
   value,
   onChange
 }: {
@@ -199,23 +208,67 @@ export function PriorityChips({
   onChange: (next: number[]) => void
 }): React.JSX.Element {
   return (
-    <>
-      {PRIORITIES.map((p) => {
-        const on = value.includes(p)
-        return (
-          <Chip
-            key={p}
-            label={PRIORITY_LABELS[p]}
-            aria={`Priority ${PRIORITY_LABELS[p]}`}
-            icon={<PriorityIcon priority={p} className={cn('size-3.5', !on && 'opacity-50')} />}
-            on={on}
-            onChange={(next) => onChange(toggled(value, p, next))}
-          />
-        )
-      })}
-    </>
+    <MultiSelect
+      className="w-full max-w-none"
+      label="Priorities"
+      emptyLabel="Any"
+      value={value}
+      onChange={onChange}
+      options={PRIORITIES.map((p) => ({
+        value: p,
+        label: PRIORITY_LABELS[p],
+        ariaLabel: `Priority ${PRIORITY_LABELS[p]}`,
+        icon: <PriorityIcon priority={p} className="size-3.5" />
+      }))}
+    />
   )
 }
+
+/** A boolean setting offered as one option of a FlagSelect. */
+export interface Flag {
+  key: string
+  label: string
+  /** The option's accessible name ("Show blocked"). */
+  aria: string
+  on: boolean
+}
+
+/**
+ * Several on/off settings as one multi-select: each option is a setting, picked = on.
+ * `onChange` gets the flags that changed, by key.
+ */
+export function FlagSelect({
+  label,
+  flags,
+  onChange
+}: {
+  label: string
+  flags: readonly Flag[]
+  onChange: (next: Record<string, boolean>) => void
+}): React.JSX.Element {
+  return (
+    <MultiSelect
+      className="w-full max-w-none"
+      label={label}
+      value={flags.filter((f) => f.on).map((f) => f.key)}
+      options={flags.map((f) => ({ value: f.key, label: f.label, ariaLabel: f.aria }))}
+      // Only the flag that flipped: the others are left as they are.
+      onChange={(picked) =>
+        onChange(
+          Object.fromEntries(
+            flags.filter((f) => picked.includes(f.key) !== f.on).map((f) => [f.key, !f.on])
+          )
+        )
+      }
+    />
+  )
+}
+
+/** Flags that are display settings: `key` is the display field. */
+const displayFlags = (
+  display: TaskListDisplay,
+  list: ReadonlyArray<readonly [keyof TaskListDisplay, string, string]>
+): Flag[] => list.map(([key, label, aria]) => ({ key, label, aria, on: display[key] === true }))
 
 const ORDER_OPTIONS: ReadonlyArray<readonly [TreeOrderBy, string]> = [
   ['manual', 'Manual'],
@@ -241,13 +294,9 @@ export function OrderFields({
 }): React.JSX.Element {
   return (
     <Line label={label} hint={hint}>
-      <div className="flex items-center gap-2">
+      <div className="flex w-full items-center gap-1.5">
         <Select value={orderBy} onValueChange={(v) => onChange(v as TreeOrderBy, orderDir)}>
-          <SelectTrigger
-            aria-label={label}
-            size="sm"
-            className="!h-7 !min-h-0 w-[150px] gap-1 px-2 py-0 text-xs"
-          >
+          <SelectTrigger aria-label={label} size="sm" className="min-w-0 flex-1 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -281,10 +330,13 @@ type DisplayChange = (patch: Partial<TaskListDisplay>) => void
  */
 export function IncludeFields({
   display,
-  onChange
+  onChange,
+  idPrefix
 }: {
   display: TaskListDisplay
   onChange: DisplayChange
+  /** Makes the switches' ids unique (the block's id). */
+  idPrefix: string
 }): React.JSX.Element {
   const subMode = display.treeShowAllSubtasks
     ? 'all'
@@ -293,57 +345,35 @@ export function IncludeFields({
       : 'matching'
   return (
     <>
-      <Line label="Tasks" hint="Only tasks with an active agent session (or pinned)">
-        <Seg<'all' | 'active'>
-          label="Tasks"
-          value={display.treeShowOnlyActive ? 'active' : 'all'}
-          onChange={(v) => onChange({ treeShowOnlyActive: v === 'active' })}
-          options={[
-            ['all', 'Everything'],
-            ['active', 'Only running agents']
-          ]}
+      <SwitchLine
+        id={`${idPrefix}-only-active`}
+        label="Only running agents"
+        hint="Only tasks with an active agent session (or pinned)"
+        checked={display.treeShowOnlyActive}
+        onChange={(treeShowOnlyActive) => onChange({ treeShowOnlyActive })}
+      />
+      <SwitchLine
+        id={`${idPrefix}-all-open`}
+        label="Open tabs ignore filters"
+        hint="Tasks with an open tab show whatever the filters say"
+        checked={display.treeShowAllOpen}
+        onChange={(treeShowAllOpen) => onChange({ treeShowAllOpen })}
+      />
+      <Line label="Also show">
+        <FlagSelect
+          label="Also show"
+          flags={displayFlags(display, [
+            ['treeShowClosedTemporary', 'Closed temporary', 'Show closed temporary'],
+            ['treeShowBlocked', 'Blocked', 'Show blocked'],
+            ['treeShowSnoozed', 'Snoozed', 'Show snoozed'],
+            ['treeShowSubtasks', 'Sub-tasks', 'Show sub-tasks']
+          ])}
+          onChange={onChange}
         />
       </Line>
-      <Line label="Open tabs" hint="Tasks with an open tab, regardless of filters">
-        <Seg<'always' | 'filters'>
-          label="Open tabs"
-          value={display.treeShowAllOpen ? 'always' : 'filters'}
-          onChange={(v) => onChange({ treeShowAllOpen: v === 'always' })}
-          options={[
-            ['always', 'Always show'],
-            ['filters', 'Follow filters']
-          ]}
-        />
-      </Line>
-      <Column label="Include">
-        <Chip
-          label="Closed temporary"
-          aria="Show closed temporary"
-          on={display.treeShowClosedTemporary}
-          onChange={(v) => onChange({ treeShowClosedTemporary: v })}
-        />
-        <Chip
-          label="Blocked"
-          aria="Show blocked"
-          on={display.treeShowBlocked}
-          onChange={(v) => onChange({ treeShowBlocked: v })}
-        />
-        <Chip
-          label="Snoozed"
-          aria="Show snoozed"
-          on={display.treeShowSnoozed}
-          onChange={(v) => onChange({ treeShowSnoozed: v })}
-        />
-        <Chip
-          label="Sub-tasks"
-          aria="Show sub-tasks"
-          on={display.treeShowSubtasks}
-          onChange={(v) => onChange({ treeShowSubtasks: v })}
-        />
-      </Column>
       {display.treeShowSubtasks && (
         <Line label="Sub-tasks of a match" hint="Which descendants of a matching parent show">
-          <Seg<'matching' | 'undone' | 'all'>
+          <ChoiceSelect<'matching' | 'undone' | 'all'>
             label="Sub-tasks of a match"
             value={subMode}
             onChange={(v) =>
@@ -353,7 +383,7 @@ export function IncludeFields({
               })
             }
             options={[
-              ['matching', 'Matching'],
+              ['matching', 'Only matching'],
               ['undone', 'All undone'],
               ['all', 'All']
             ]}
@@ -376,7 +406,7 @@ export function GroupFields({
 }): React.JSX.Element {
   return (
     <>
-      <OwnGroupChips display={display} onChange={onChange} />
+      <SeparateGroupsField display={display} onChange={onChange} />
       <SwitchLine
         id={`${idPrefix}-show-empty-groups`}
         label="Show empty groups"
@@ -388,7 +418,7 @@ export function GroupFields({
   )
 }
 
-function OwnGroupChips({
+function SeparateGroupsField({
   display,
   onChange
 }: {
@@ -396,91 +426,64 @@ function OwnGroupChips({
   onChange: DisplayChange
 }): React.JSX.Element {
   return (
-    <Column label="Own group for">
-      <Chip
-        label="Pinned"
-        aria="Group pinned tasks"
-        on={display.treeGroupPinned}
-        onChange={(v) => onChange({ treeGroupPinned: v })}
+    <Line label="Separate groups" hint="Pinned, blocked or temporary tasks in a group of their own">
+      <FlagSelect
+        label="Separate groups"
+        flags={displayFlags(display, [
+          ['treeGroupPinned', 'Pinned', 'Group pinned tasks'],
+          ['treeGroupBlocked', 'Blocked', 'Group blocked tasks'],
+          ['treeGroupTemporary', 'Temporary', 'Group temporary tasks']
+        ])}
+        onChange={onChange}
       />
-      <Chip
-        label="Blocked"
-        aria="Group blocked tasks"
-        on={display.treeGroupBlocked}
-        onChange={(v) => onChange({ treeGroupBlocked: v })}
-      />
-      <Chip
-        label="Temporary"
-        aria="Group temporary tasks"
-        on={display.treeGroupTemporary}
-        onChange={(v) => onChange({ treeGroupTemporary: v })}
-      />
-    </Column>
+    </Line>
   )
 }
 
-/** What each row shows (`extra`: a Tasks block's status line and reason chips). */
+/** What each row shows (`extra`: a Tasks block's status line and reason, ahead of the rest). */
 export function RowFields({
   display,
   onChange,
+  idPrefix,
   extra
 }: {
   display: TaskListDisplay
   onChange: DisplayChange
-  extra?: ReactNode
+  /** Makes the switch's id unique (the block's id). */
+  idPrefix: string
+  extra?: { flags: readonly Flag[]; onChange: (next: Record<string, boolean>) => void }
 }): React.JSX.Element {
+  const own = displayFlags(display, [
+    ['treeShowStatus', 'Status', 'Show status'],
+    ['treeShowPriority', 'Priority', 'Show priority'],
+    ['treeShowWorktree', 'Worktree', 'Show worktree'],
+    ['treeShowComputer', 'Computer', 'Show computer'],
+    ['treeShowTags', 'Tags', 'Show tags'],
+    ['treeShowBlockedBadge', 'Blocked', 'Show blocked badge']
+  ])
+  const extraKeys = new Set(extra?.flags.map((f) => f.key))
   return (
     <>
-      <Column label="Show on each row">
-        {extra}
-        <Chip
-          label="Status"
-          aria="Show status"
-          on={display.treeShowStatus}
-          onChange={(v) => onChange({ treeShowStatus: v })}
-        />
-        <Chip
-          label="Priority"
-          aria="Show priority"
-          on={display.treeShowPriority}
-          onChange={(v) => onChange({ treeShowPriority: v })}
-        />
-        <Chip
-          label="Worktree"
-          aria="Show worktree"
-          on={display.treeShowWorktree}
-          onChange={(v) => onChange({ treeShowWorktree: v })}
-        />
-        <Chip
-          label="Computer"
-          aria="Show computer"
-          on={display.treeShowComputer}
-          onChange={(v) => onChange({ treeShowComputer: v })}
-        />
-        <Chip
-          label="Tags"
-          aria="Show tags"
-          on={display.treeShowTags}
-          onChange={(v) => onChange({ treeShowTags: v })}
-        />
-        <Chip
-          label="Blocked"
-          aria="Show blocked badge"
-          on={display.treeShowBlockedBadge}
-          onChange={(v) => onChange({ treeShowBlockedBadge: v })}
-        />
-      </Column>
-      <Line label="Completed tasks">
-        <Seg<'cross' | 'normal'>
-          label="Completed tasks"
-          value={display.treeCrossOutDone ? 'cross' : 'normal'}
-          onChange={(v) => onChange({ treeCrossOutDone: v === 'cross' })}
-          options={[
-            ['cross', 'Crossed out'],
-            ['normal', 'Normal']
-          ]}
+      <Line label="Row details">
+        <FlagSelect
+          label="Row details"
+          flags={[...(extra?.flags ?? []), ...own]}
+          onChange={(next) => {
+            const pick = (keep: (k: string) => boolean) =>
+              Object.fromEntries(Object.entries(next).filter(([k]) => keep(k)))
+            const forExtra = pick((k) => extraKeys.has(k))
+            const forDisplay = pick((k) => !extraKeys.has(k))
+            if (extra && Object.keys(forExtra).length > 0) extra.onChange(forExtra)
+            if (Object.keys(forDisplay).length > 0) onChange(forDisplay)
+          }}
         />
       </Line>
+      <SwitchLine
+        id={`${idPrefix}-cross-out`}
+        label="Cross out done"
+        checked={display.treeCrossOutDone}
+        onChange={(treeCrossOutDone) => onChange({ treeCrossOutDone })}
+      />
     </>
   )
 }

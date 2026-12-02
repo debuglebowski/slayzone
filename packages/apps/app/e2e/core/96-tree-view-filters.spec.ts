@@ -1,4 +1,11 @@
-import { test, expect, seed, resetApp } from '../fixtures/electron'
+import {
+  test,
+  expect,
+  seed,
+  resetApp,
+  openSettingsRoute,
+  closeSettingsView
+} from '../fixtures/electron'
 import { TEST_PROJECT_PATH } from '../fixtures/electron'
 import { patchTreeStore, showProjectsTreeOnly } from '../fixtures/tree-store'
 import type { Page } from '@playwright/test'
@@ -204,32 +211,67 @@ test.describe('TreeView setting combinations', () => {
     expect(regions).toEqual({ header: 'drag', hide: 'no-drag' })
   })
 
-  test('bottom toolbar holds New, Search and More; spaces switch at the top', async ({
+  test('bottom toolbar holds New, Search, View and More; spaces are off by default', async ({
     mainWindow
   }) => {
     const footer = mainWindow.locator('[data-sidebar="footer"]')
-    for (const name of ['New', 'Search', 'More']) {
+    for (const name of ['New', 'Search', 'View', 'More']) {
       await expect(footer.getByRole('button', { name, exact: true })).toBeVisible()
     }
-    // A new user switches spaces with the segmented control at the top, not a footer menu.
+    // Spaces are experimental and off: no switcher, no Space menu, no Spaces… entry.
     await expect(footer.getByRole('button', { name: 'Space', exact: true })).toHaveCount(0)
-    await expect(
-      mainWindow.locator('[data-testid="space-switcher"][data-position="top"]')
-    ).toBeVisible()
+    await expect(mainWindow.getByTestId('space-switcher')).toHaveCount(0)
     await footer.getByRole('button', { name: 'New', exact: true }).click()
     await expect(mainWindow.getByRole('menuitem', { name: 'New project…' })).toBeVisible()
     await mainWindow.keyboard.press('Escape')
     await footer.getByRole('button', { name: 'More', exact: true }).click()
-    for (const name of [
-      'Show all projects',
-      'Spaces…',
-      'Settings',
-      'Keyboard Shortcuts',
-      "What's New"
-    ]) {
+    for (const name of ['Show all projects', 'Settings', 'Keyboard Shortcuts', "What's New"]) {
       await expect(mainWindow.getByRole('menuitem', { name })).toBeVisible()
     }
+    await expect(mainWindow.getByRole('menuitem', { name: 'Spaces…' })).toHaveCount(0)
     await mainWindow.keyboard.press('Escape')
+  })
+
+  test("the footer's View settings filter the tree", async ({ mainWindow }) => {
+    await patchStore(mainWindow, { treeShowSubtasks: false })
+    await expect(taskRow(mainWindow, rootTodo)).toHaveCount(0)
+    const footer = mainWindow.locator('[data-sidebar="footer"]')
+    await footer.getByRole('button', { name: 'View', exact: true }).click()
+    const settings = mainWindow.getByTestId('tree-view-settings')
+    await settings.getByRole('button', { name: 'Statuses', exact: true }).click()
+    await mainWindow.getByRole('menuitemcheckbox', { name: 'Status Todo', exact: true }).click()
+    await expect(taskRow(mainWindow, rootTodo)).toBeVisible()
+    // Escape closes the status menu, then the View settings.
+    await mainWindow.keyboard.press('Escape')
+    await expect(mainWindow.getByRole('menuitemcheckbox')).toHaveCount(0)
+    await mainWindow.keyboard.press('Escape')
+    await expect(settings).toHaveCount(0)
+  })
+
+  test('Settings › Spaces turns spaces on and off; the tree comes back as it was', async ({
+    mainWindow
+  }) => {
+    const footer = mainWindow.locator('[data-sidebar="footer"]')
+    await openSettingsRoute(mainWindow, { kind: 'prefs', page: 'spaces' })
+    const use = mainWindow.getByRole('switch', { name: 'Use spaces' })
+    await expect(use).not.toBeChecked()
+    // Off: only the switch, no builder.
+    await expect(mainWindow.getByTestId('spaces-canvas')).toHaveCount(0)
+    await use.click()
+    await expect(use).toBeChecked()
+    await expect(mainWindow.getByTestId('spaces-canvas')).toBeVisible()
+    await closeSettingsView(mainWindow)
+    await expect(
+      mainWindow.locator('[data-testid="space-switcher"][data-position="top"]')
+    ).toBeVisible()
+    await expect(footer.getByRole('button', { name: 'View', exact: true })).toHaveCount(0)
+
+    await openSettingsRoute(mainWindow, { kind: 'prefs', page: 'spaces' })
+    await mainWindow.getByRole('switch', { name: 'Use spaces' }).click()
+    await closeSettingsView(mainWindow)
+    await expect(mainWindow.getByTestId('space-switcher')).toHaveCount(0)
+    await expect(footer.getByRole('button', { name: 'View', exact: true })).toBeVisible()
+    await expect(taskRow(mainWindow, rootInProgress)).toBeVisible()
   })
 
   test('archived task never shows', async ({ mainWindow }) => {

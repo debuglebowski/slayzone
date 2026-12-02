@@ -26,7 +26,12 @@ import {
   buildStatusOptions,
   cn
 } from '@slayzone/ui'
-import { DEFAULT_TREE_DISPLAY, primaryProjectsBlock, useTabStore } from '@slayzone/tabs-state'
+import {
+  DEFAULT_TREE_DISPLAY,
+  primaryProjectsBlock,
+  shownSpace,
+  useTabStore
+} from '@slayzone/tabs-state'
 import type {
   TreeDisplay,
   TreeGroupBy,
@@ -166,9 +171,7 @@ export function LayoutSettingsTab() {
   const setLayoutSwitchLeftovers = useTabStore((s) => s.setLayoutSwitchLeftovers)
 
   // The tree's settings are the shown space's Projects block's (none: no tree settings).
-  const activeSpace = useTabStore(
-    (s) => s.spaces.find((x) => x.id === s.activeSpaceId) ?? s.spaces[0]
-  )
+  const activeSpace = useTabStore(shownSpace)
   const projectsBlock = primaryProjectsBlock(activeSpace)
   const display = projectsBlock?.config.display ?? DEFAULT_TREE_DISPLAY
   const setDisplay = (patch: Partial<TreeDisplay>): void =>

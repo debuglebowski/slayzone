@@ -75,7 +75,11 @@ test.describe('View artifacts', () => {
     hub = cliEnv(root).SLAYZONE_HUB_ADDRESS!
     expect(hub).toBeTruthy()
     await mainWindow.evaluate(() =>
-      (window as unknown as ViewStore).__slayzone_tabStore.setState({ sidebarView: 'tree' })
+      // The sidebar's view rows are in the Today space (spaces are off by default).
+      (window as unknown as ViewStore).__slayzone_tabStore.setState({
+        sidebarView: 'tree',
+        spacesEnabled: true
+      })
     )
   })
 
