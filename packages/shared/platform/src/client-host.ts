@@ -87,6 +87,9 @@ export const CLIENT_HOST_METHODS = [
 /** Event → payload (`undefined` = a bare signal). */
 export interface ClientHostEvents {
   'go-home': undefined
+  /** Back / forward through the window's places — a trackpad swipe (`nav-history.ts`). */
+  'navigate-back': undefined
+  'navigate-forward': undefined
   'toggle-global-agent-panel': undefined
   'toggle-agent-status-panel': undefined
   'open-settings': undefined
@@ -110,6 +113,8 @@ export type ClientHostEvent = keyof ClientHostEvents
 
 export const CLIENT_HOST_EVENTS = [
   'go-home',
+  'navigate-back',
+  'navigate-forward',
   'toggle-global-agent-panel',
   'toggle-agent-status-panel',
   'open-settings',

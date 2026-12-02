@@ -20,7 +20,9 @@ const DISPLAY_MAP_MAC: Record<string, string> = {
   period: '.',
   comma: ',',
   slash: '/',
-  backslash: '\\'
+  backslash: '\\',
+  bracketleft: '[',
+  bracketright: ']'
 }
 const DISPLAY_MAP_OTHER: Record<string, string> = {
   ...KEYCAP_LABELS,
@@ -31,7 +33,9 @@ const DISPLAY_MAP_OTHER: Record<string, string> = {
   period: '.',
   comma: ',',
   slash: '/',
-  backslash: '\\'
+  backslash: '\\',
+  bracketleft: '[',
+  bracketright: ']'
 }
 
 /** Punctuation key names react-hotkeys-hook expects (matches e.code lowercased).
@@ -40,7 +44,9 @@ const PUNCT_TO_NAME: Record<string, string> = {
   '.': 'period',
   ',': 'comma',
   '/': 'slash',
-  '\\': 'backslash'
+  '\\': 'backslash',
+  '[': 'bracketleft',
+  ']': 'bracketright'
 }
 /** Reverse: name → literal char, for raw keydown matching against e.key. */
 const NAME_TO_PUNCT: Record<string, string> = Object.fromEntries(
@@ -86,7 +92,9 @@ const VERBOSE_MAP_MAC: Record<string, string> = {
   period: '.',
   comma: ',',
   slash: '/',
-  backslash: '\\'
+  backslash: '\\',
+  bracketleft: '[',
+  bracketright: ']'
 }
 const VERBOSE_MAP_OTHER: Record<string, string> = {
   ...KEYCAP_LABELS,
@@ -97,7 +105,9 @@ const VERBOSE_MAP_OTHER: Record<string, string> = {
   period: '.',
   comma: ',',
   slash: '/',
-  backslash: '\\'
+  backslash: '\\',
+  bracketleft: '[',
+  bracketright: ']'
 }
 
 /** Verbose display: spelled-out modifiers joined with `+` (e.g. "Ctrl+.", "Cmd+Shift+."). */

@@ -9,6 +9,7 @@ import type { SidebarViewContext } from './types'
 import { SpaceBlocks } from './space-blocks/SpaceBlocks'
 import { useSpaceData } from './space-blocks/space-data'
 import { SpaceSwitcher } from '../spaces/SpaceSwitcher'
+import { NavHistoryButtons } from './NavHistoryButtons'
 
 export interface TreeViewProps extends SidebarViewContext {
   /**
@@ -117,6 +118,7 @@ export function TreeView(props: TreeViewProps) {
       >
         {/* A preview draws the window's macOS buttons where the real ones sit. */}
         {preview && IS_MAC && <WindowButtons />}
+        <NavHistoryButtons />
         <div
           aria-hidden
           className="pointer-events-none absolute left-1/2 -translate-x-1/2 flex items-center gap-1 select-none text-xs font-medium tracking-wide text-foreground @max-[300px]:hidden"

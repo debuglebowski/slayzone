@@ -393,12 +393,15 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
       // resolved per keystroke, before xterm reads `macOptionIsMeta`.
       syncMacOptionIsMeta(terminalRef.current, e, optionAsMetaRef.current)
       if (e.ctrlKey && e.key === 'Tab') return false
-      // Task-tab switching (⌘⌥←/→, Ctrl+PgUp/PgDn off macOS) belongs to the app even
-      // from a focused terminal — xterm would send the keys to the shell instead.
+      // Task-tab switching (⌘⌥←/→, Ctrl+PgUp/PgDn off macOS) and back/forward (⌘[ / ⌘],
+      // Alt+←/→ off macOS) belong to the app even from a focused terminal — xterm
+      // would send the keys to the shell instead.
       const { getKeys } = useShortcutStore.getState()
       if (
         matchesShortcut(e, getKeys('next-task-tab')) ||
-        matchesShortcut(e, getKeys('prev-task-tab'))
+        matchesShortcut(e, getKeys('prev-task-tab')) ||
+        matchesShortcut(e, getKeys('nav-back')) ||
+        matchesShortcut(e, getKeys('nav-forward'))
       )
         return false
       // Shift+Enter in AI modes: send kitty protocol sequence so CLI apps

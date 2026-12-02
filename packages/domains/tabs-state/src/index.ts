@@ -16,6 +16,14 @@ export {
   type ProjectsBlockUpdate
 } from './useTabStore'
 export {
+  NAV_HISTORY_LIMIT,
+  navigateBack,
+  navigateForward,
+  startNavHistory,
+  useNavHistory,
+  type NavLocation
+} from './nav-history'
+export {
   SPACES_STUDIO_ZOOM_MAX,
   SPACES_STUDIO_ZOOM_MIN,
   type SpacesStudioSource,

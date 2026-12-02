@@ -174,6 +174,22 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     defaultKeys: perPlatform({ mac: 'mod+alt+arrowleft', other: 'mod+pageup' }),
     scope: 'global'
   },
+  // Back / forward through the places the window showed. macOS: ⌘[ / ⌘] (Safari, Xcode,
+  // VS Code). Windows/Linux: Alt+←/→ (every browser) — Ctrl+[ is the terminal's Escape.
+  {
+    id: 'nav-back',
+    label: 'Go Back',
+    group: 'Tabs',
+    defaultKeys: perPlatform({ mac: 'mod+bracketleft', other: 'alt+arrowleft' }),
+    scope: 'global'
+  },
+  {
+    id: 'nav-forward',
+    label: 'Go Forward',
+    group: 'Tabs',
+    defaultKeys: perPlatform({ mac: 'mod+bracketright', other: 'alt+arrowright' }),
+    scope: 'global'
+  },
   {
     id: 'reopen-closed-tab',
     label: 'Reopen Closed Tab',

@@ -99,3 +99,26 @@ describe('task-tab shortcut defaults follow the platform convention', () => {
     expect(d['prev-task-tab']).toBe('mod+pageup')
   })
 })
+
+describe('back/forward shortcut defaults follow the platform convention', () => {
+  it('macOS: ⌘[ / ⌘]', async () => {
+    const d = await defaultsOn('mac')
+    expect(d['nav-back']).toBe('mod+bracketleft')
+    expect(d['nav-forward']).toBe('mod+bracketright')
+  })
+
+  it('Windows/Linux: Alt+← / Alt+→ (Ctrl+[ is the terminal Escape)', async () => {
+    const d = await defaultsOn('other')
+    expect(d['nav-back']).toBe('alt+arrowleft')
+    expect(d['nav-forward']).toBe('alt+arrowright')
+  })
+
+  it('no other default takes the same keys', async () => {
+    for (const platform of ['mac', 'other'] as const) {
+      const d = await defaultsOn(platform)
+      const nav = new Set([d['nav-back'], d['nav-forward']])
+      const clash = Object.entries(d).filter(([id, k]) => !id.startsWith('nav-') && nav.has(k))
+      expect(clash).toEqual([])
+    }
+  })
+})

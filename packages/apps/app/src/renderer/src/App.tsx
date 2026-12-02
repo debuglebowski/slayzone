@@ -167,6 +167,7 @@ import {
   useAppUpdates,
   useAuthFailureBanner,
   useAppShortcuts,
+  useNavHistoryInputs,
   useAppIpcListeners,
   useIdlePreload,
   COMMUNITY_DISCORD_URL,
@@ -864,6 +865,9 @@ function App(): React.JSX.Element {
       return next
     })
   }
+
+  // Back/forward history: recording, mouse buttons, trackpad swipe.
+  useNavHistoryInputs()
 
   // Global keyboard shortcuts (extracted — react-hotkeys + home-tab keydown listener)
   useAppShortcuts({

@@ -8,7 +8,7 @@ import {
   toast
 } from '@slayzone/ui'
 import { useUndo, focusOwnsUndoKey } from '@slayzone/ui'
-import { useTabStore, type Tab } from '@slayzone/tabs-state'
+import { navigateBack, navigateForward, useTabStore, type Tab } from '@slayzone/tabs-state'
 import { useDialogStore, type SearchFileContext } from '@slayzone/dialogs'
 import { useTrack } from '@slayzone/telemetry/client'
 import type { Project } from '@slayzone/projects-contracts'
@@ -305,6 +305,24 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
     (e) => {
       e.preventDefault()
       navigateTaskTabs(-1)
+    },
+    { enableOnFormTags: true, enabled: !isRecording }
+  )
+
+  useGuardedHotkeys(
+    getKeys('nav-back'),
+    (e) => {
+      e.preventDefault()
+      navigateBack()
+    },
+    { enableOnFormTags: true, enabled: !isRecording }
+  )
+
+  useGuardedHotkeys(
+    getKeys('nav-forward'),
+    (e) => {
+      e.preventDefault()
+      navigateForward()
     },
     { enableOnFormTags: true, enabled: !isRecording }
   )

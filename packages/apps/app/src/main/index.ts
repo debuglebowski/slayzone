@@ -1876,6 +1876,13 @@ function createMainWindow(): void {
     console.log('[renderer] responsive again')
   })
 
+  // A trackpad swipe between pages (macOS: three fingers, or two-or-three, in Trackpad
+  // settings) steps the window's back/forward history. 'left' is back, like VS Code.
+  mainWindow.on('swipe', (_event, direction) => {
+    if (direction === 'left') clientEvents.emit('navigate-back')
+    else if (direction === 'right') clientEvents.emit('navigate-forward')
+  })
+
   // Keep MAIN_PROCESS_SHORTCUT_IDS (document-link-bridge.ts) in step with the ids here.
   mainWindow.webContents.on('before-input-event', (event, input) => {
     const ei = input as unknown as ElectronInput

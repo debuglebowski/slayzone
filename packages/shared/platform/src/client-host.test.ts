@@ -110,10 +110,12 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
     await expect(call(host, 'app.quit')).rejects.toThrow(/unknown method/)
   })
 
-  it('declares the 14 client menu events, open-task, update-status and settings-changed', () => {
+  it('declares the 16 client menu events, open-task, update-status and settings-changed', () => {
     expect([...CLIENT_HOST_EVENTS].sort()).toEqual(
       [
         'go-home',
+        'navigate-back',
+        'navigate-forward',
         'toggle-global-agent-panel',
         'toggle-agent-status-panel',
         'open-settings',
