@@ -171,6 +171,56 @@ test.describe('Sidebar spaces', () => {
     await expect(mainWindow.getByTestId('spaces-studio')).toHaveCount(0)
   })
 
+  test('the bottom switcher: a full-width segmented bar above the footer; the tree above shades its bottom edge while more is below', async ({
+    mainWindow
+  }) => {
+    await store(mainWindow, 'setSpaceSwitcher', 'bottom')
+    const bar = mainWindow.locator('[data-testid="space-switcher"][data-position="bottom"]')
+    await expect(bar).toBeVisible()
+    const geometry = await bar.evaluate((el) => {
+      const box = (e: Element) => e.getBoundingClientRect()
+      // The colour behind the bar: its nearest ancestor with a background of its own.
+      let behind = el.parentElement
+      while (behind && getComputedStyle(behind).backgroundColor === 'rgba(0, 0, 0, 0)')
+        behind = behind.parentElement
+      const items = [...el.querySelectorAll('[data-testid="space-switcher-item"]')]
+      const column = el.parentElement as Element
+      return {
+        bar: box(el).toJSON(),
+        column: box(column).toJSON(),
+        first: box(items[0]).toJSON(),
+        last: box(items[items.length - 1]).toJSON(),
+        track: getComputedStyle(el).backgroundColor,
+        behind: behind ? getComputedStyle(behind).backgroundColor : null
+      }
+    })
+    // A segmented control: a track of its own colour, its segments spread over the
+    // whole width (no space left at the end), and 8px between it and the footer.
+    expect(geometry.track).not.toBe(geometry.behind)
+    expect(geometry.first.left - geometry.bar.left).toBeLessThanOrEqual(4)
+    expect(geometry.bar.right - geometry.last.right).toBeLessThanOrEqual(4)
+    expect(geometry.column.bottom - geometry.bar.bottom).toBeGreaterThanOrEqual(8)
+
+    // Enough rows that the tree scrolls: a shade at its bottom edge until it is
+    // scrolled to the end.
+    const s = seed(mainWindow)
+    for (let i = 0; i < 40; i++)
+      await s.createTask({ projectId: alphaId, title: `Scroll ${i}`, status: 'in_progress' })
+    await s.refreshData()
+    await store(mainWindow, 'applySpace', 'projects')
+    const scroll = shownSpace(mainWindow)
+    await expect
+      .poll(() => scroll.evaluate((el) => el.scrollHeight > el.clientHeight + 40))
+      .toBe(true)
+    const shade = mainWindow.getByTestId('tree-scroll-shade')
+    await expect(shade).toBeVisible()
+    await scroll.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
+    await expect(shade).toBeHidden()
+    await scroll.evaluate((el) => el.scrollTo({ top: 0 }))
+    await expect(shade).toBeVisible()
+    await store(mainWindow, 'setSpaceSwitcher', 'top')
+  })
+
   test('the builder: add from the dock, edit next to the block, undo, drag, delete', async ({
     mainWindow
   }) => {

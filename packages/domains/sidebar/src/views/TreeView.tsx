@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { PanelLeftClose } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger, useShortcutDisplay } from '@slayzone/ui'
 import { useTabStore, type Space, type SpaceBlock } from '@slayzone/tabs-state'
@@ -27,6 +27,42 @@ export interface TreeViewProps extends SidebarViewContext {
 }
 
 /**
+ * Whether a scroll box has content below what it shows (scrolled short of its end):
+ * kept current on scroll, on a resize of the box or its content, and when its content
+ * is replaced (another space).
+ */
+function useMoreBelow(): [
+  watch: (el: HTMLDivElement | null) => (() => void) | undefined,
+  moreBelow: boolean
+] {
+  const [value, setValue] = useState(false)
+  const watch = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return undefined
+    const update = (): void => setValue(el.scrollHeight - el.scrollTop - el.clientHeight > 1)
+    const sizes = new ResizeObserver(update)
+    const observe = (): void => {
+      sizes.disconnect()
+      sizes.observe(el)
+      for (const child of el.children) sizes.observe(child)
+    }
+    const content = new MutationObserver(() => {
+      observe()
+      update()
+    })
+    observe()
+    content.observe(el, { childList: true })
+    el.addEventListener('scroll', update, { passive: true })
+    update()
+    return () => {
+      el.removeEventListener('scroll', update)
+      sizes.disconnect()
+      content.disconnect()
+    }
+  }, [])
+  return [watch, value]
+}
+
+/**
  * The tree sidebar (docs/plans/spaces-and-views.md, phase 3): a fixed header, the
  * blocks of the active space, and — where the `spaceSwitcher` setting puts it — the
  * spaces as a segmented control above or below them (the footer's Space menu is the
@@ -45,6 +81,7 @@ export function TreeView(props: TreeViewProps) {
   })
   const data = useSpaceData(props)
   const autoHideShortcut = useShortcutDisplay('sidebar-auto-hide')
+  const [watchScroll, moreBelow] = useMoreBelow()
 
   return (
     <div className="@container flex h-full min-h-0 flex-col gap-3 px-1">
@@ -89,20 +126,31 @@ export function TreeView(props: TreeViewProps) {
         </div>
       )}
       {switcher === 'top' && <SpaceSwitcher activeId={space.id} position="top" preview={preview} />}
-      <div
-        data-testid={preview ? 'space-preview-scroll' : 'tree-projects-scroll'}
-        data-space-id={space.id}
-        className="min-h-0 flex-1 overflow-y-auto scrollbar-hide pb-4"
-      >
-        <SpaceBlocks
-          space={space}
-          ctx={props}
-          data={data}
-          preview={preview}
-          agentStates={agentStates}
-          wrap={wrapBlock}
-        />
-        {footer}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={watchScroll}
+          data-testid={preview ? 'space-preview-scroll' : 'tree-projects-scroll'}
+          data-space-id={space.id}
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-hide pb-4"
+        >
+          <SpaceBlocks
+            space={space}
+            ctx={props}
+            data={data}
+            preview={preview}
+            agentStates={agentStates}
+            wrap={wrapBlock}
+          />
+          {footer}
+        </div>
+        {/* More rows below the fold: a shade at the cut. */}
+        {moreBelow && (
+          <div
+            aria-hidden
+            data-testid="tree-scroll-shade"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/50 to-transparent"
+          />
+        )}
       </div>
       {switcher === 'bottom' && (
         <SpaceSwitcher activeId={space.id} position="bottom" preview={preview} />
