@@ -326,6 +326,8 @@ export function ViewTasksBoard({
               onBulkDeleteTasks={actions.bulkDelete}
               onArchiveAllTasks={actions.archiveTasks}
               selectionResetKey={scope ?? 'all'}
+              // Alone, its columns sit on the page as panels do; in a card, a step above it.
+              columnSurface={toolbarSlot ? 'panel' : 'raised'}
             />
           )}
         </div>

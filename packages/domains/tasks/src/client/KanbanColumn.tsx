@@ -222,7 +222,14 @@ interface KanbanColumnProps {
   onArchiveAllTasks?: (taskIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  /**
+   * The columns' surface: `raised` (a step above what holds the board: a panel's card,
+   * the page) or `panel` (a panel's own, for a board that is the page alone).
+   */
+  columnSurface?: KanbanColumnSurface
 }
+
+export type KanbanColumnSurface = 'raised' | 'panel'
 
 export function KanbanColumn({
   column,
@@ -252,7 +259,8 @@ export function KanbanColumn({
   onBulkDeleteTasks,
   onArchiveAllTasks,
   activeAgentTaskIds,
-  onShutdownAgent
+  onShutdownAgent,
+  columnSurface = 'raised'
 }: KanbanColumnProps): React.JSX.Element {
   const columnConfig = getColumnById(column.id, columns)
   const isCompletedColumn = columnConfig ? isCompletedCategory(columnConfig.category) : false
@@ -324,8 +332,10 @@ export function KanbanColumn({
       </div>
       <div
         ref={setNodeRef}
+        data-kanban-column-body
         className={cn(
-          'flex-1 min-h-0 overflow-y-auto rounded-lg bg-surface-2 p-2 scrollbar-thin',
+          'flex-1 min-h-0 overflow-y-auto rounded-lg p-2 scrollbar-thin',
+          columnSurface === 'panel' ? 'bg-surface-1' : 'bg-surface-2',
           showDropHighlight && 'bg-surface-3 ring-2 ring-primary/20'
         )}
       >

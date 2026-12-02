@@ -283,6 +283,13 @@ test.describe('View settings', () => {
     await expect(slot.getByRole('button', { name: 'Display' })).toBeVisible()
     await expect(board.locator('[data-panel-header]')).toHaveCount(0)
     await expect(view.getByTestId('view-toolbar-dot')).toBeVisible()
+    // Its columns on a panel's surface (alone, nothing to stand out from).
+    const columnBg = (): Promise<string> =>
+      board
+        .locator('[data-kanban-column-body]')
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor)
+    const aloneColumnBg = await columnBg()
     await expect(view.getByRole('button', { name: 'Lock' })).toBeVisible()
     // No temporary tasks here (the sidebar lists them).
     await view.getByTestId('view-menu').click()
@@ -297,6 +304,10 @@ test.describe('View settings', () => {
     await expect.poll(border).toBe('1px')
     await expect(slot.getByRole('button')).toHaveCount(0)
     await expect(view.getByTestId('view-toolbar-dot')).toBeHidden()
+    // In its card (the panel surface), the columns a step above it.
+    const cardBg = await board.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(cardBg).toBe(aloneColumnBg)
+    await expect.poll(columnBg).not.toBe(aloneColumnBg)
     await expect(board.locator('[data-panel-header]')).toBeVisible()
     await view.locator('[data-panel-toggle="git:00000001"]').click()
     await expect(view.getByTestId('view-project-git')).toBeHidden()

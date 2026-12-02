@@ -213,7 +213,7 @@ function ViewWorkspace({
           panelAlign === 'left' ? 'justify-start' : 'justify-between'
         )}
       >
-        <div className="flex h-8 min-w-0 items-center gap-2">
+        <div className="flex h-10 min-w-0 items-center gap-2">
           <span
             data-testid="view-title"
             className="truncate text-2xl leading-8 font-bold text-foreground"

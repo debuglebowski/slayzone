@@ -20,7 +20,7 @@ import type { Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { groupTasksBy, columnToCreateTaskDraft, type Column } from './kanban'
 import type { ViewConfig, CardProperties } from './FilterState'
-import { KanbanColumn } from './KanbanColumn'
+import { KanbanColumn, type KanbanColumnSurface } from './KanbanColumn'
 import { KanbanCard } from './KanbanCard'
 import { KanbanPicker } from './KanbanPicker'
 import { useKanbanKeyboard } from './useKanbanKeyboard'
@@ -59,6 +59,11 @@ interface KanbanBoardProps {
   // Reset selection when this key changes (e.g. project id)
   selectionResetKey?: string | null
   /**
+   * The columns' surface: `raised` (a step above what holds the board: a panel's card,
+   * the page) or `panel` (a panel's own, for a board that is the page alone).
+   */
+  columnSurface?: KanbanColumnSurface
+  /**
    * Columns the caller grouped itself (a view's board: by project, by orchestrator),
    * used as they are instead of grouping by `viewConfig.groupBy`.
    */
@@ -94,6 +99,7 @@ export function KanbanBoard({
   activeAgentTaskIds,
   onShutdownAgent,
   selectionResetKey,
+  columnSurface,
   groups,
   disableDrag: disableDragProp = false,
   onCreateTask
@@ -375,6 +381,7 @@ export function KanbanBoard({
               activeAgentTaskIds={activeAgentTaskIds}
               onShutdownAgent={onShutdownAgent}
               allTasks={tasks}
+              columnSurface={columnSurface}
             />
           ))}
         </div>
