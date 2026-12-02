@@ -1,43 +1,97 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ChatViewContext, defaultChatView, type ChatViewState } from '../ChatViewContext'
-import { ChatArtifactCardContext, TurnArtifacts, type ChatArtifactCardProps } from './TurnArtifacts'
+import {
+  ChatArtifactHostContext,
+  TurnArtifacts,
+  type ChatArtifactCardProps,
+  type ChatArtifactHost
+} from './TurnArtifacts'
 
 afterEach(cleanup)
 
-function Card({ artifactRef }: ChatArtifactCardProps) {
-  return <div data-testid="card">{artifactRef}</div>
+const cardProps: ChatArtifactCardProps[] = []
+
+function Card(props: ChatArtifactCardProps) {
+  cardProps.push(props)
+  return (
+    <div data-testid="card" data-expanded={String(props.expanded)}>
+      {props.artifactRef}
+      <button type="button" onClick={props.onDismiss}>
+        dismiss {props.artifactRef}
+      </button>
+      <button type="button" onClick={() => props.onExpandedChange(!props.expanded)}>
+        expand {props.artifactRef}
+      </button>
+    </div>
+  )
 }
 
-function renderTurn(view: Partial<ChatViewState> = {}) {
+const ARTIFACTS = [
+  { ref: 'aaaaaaaa', title: 'a.md', toolUseId: 't1' },
+  { ref: 'bbbbbbbb', title: 'b.md', toolUseId: 't1' }
+]
+
+function renderTurn(view: Partial<ChatViewState> = {}, host: Partial<ChatArtifactHost> = {}) {
+  cardProps.length = 0
   render(
-    <ChatArtifactCardContext value={Card}>
+    <ChatArtifactHostContext value={{ Card, ...host }}>
       <ChatViewContext
         value={{ ...defaultChatView, taskId: 'task-1', onOpenArtifact: () => {}, ...view }}
       >
-        <TurnArtifacts artifacts={[{ ref: 'aaaaaaaa', title: 'a.md', toolUseId: 't1' }]} />
+        <TurnArtifacts artifacts={ARTIFACTS} />
       </ChatViewContext>
-    </ChatArtifactCardContext>
+    </ChatArtifactHostContext>
   )
 }
+
+const toggle = () => screen.getByRole('button', { name: /Artifacts/ })
 
 describe('TurnArtifacts', () => {
   it('shows a card per artifact the turn created', () => {
     renderTurn()
-    expect(screen.getByTestId('card').textContent).toBe('aaaaaaaa')
+    expect(screen.getAllByTestId('card').map((c) => c.firstChild?.textContent)).toEqual([
+      'aaaaaaaa',
+      'bbbbbbbb'
+    ])
   })
 
-  it('sits behind an Artifacts toggle, open by default; closing it dismisses the cards', () => {
+  it('sits behind an Artifacts toggle, open by default; closing it hides the cards', () => {
     renderTurn()
-    const toggle = screen.getByRole('button', { name: /Artifacts/ })
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(toggle.textContent).toContain('1')
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    expect(toggle().textContent).toContain('2')
+    fireEvent.click(toggle())
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByTestId('card')).toBeNull()
-    fireEvent.click(toggle)
-    expect(screen.getByTestId('card')).toBeTruthy()
+    fireEvent.click(toggle())
+    expect(screen.getAllByTestId('card')).toHaveLength(2)
+  })
+
+  it('a card’s dismiss removes that card; the last one takes the toggle with it', () => {
+    renderTurn()
+    fireEvent.click(screen.getByRole('button', { name: 'dismiss aaaaaaaa' }))
+    expect(screen.getAllByTestId('card')).toHaveLength(1)
+    expect(toggle().textContent).toContain('1')
+    fireEvent.click(screen.getByRole('button', { name: 'dismiss bbbbbbbb' }))
+    expect(screen.queryByTestId('card')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Artifacts/ })).toBeNull()
+  })
+
+  it('each card expands on its own', () => {
+    renderTurn()
+    fireEvent.click(screen.getByRole('button', { name: 'expand bbbbbbbb' }))
+    expect(screen.getAllByTestId('card').map((c) => c.dataset.expanded)).toEqual(['false', 'true'])
+  })
+
+  it('offers a new panel only when the host can add one', () => {
+    renderTurn()
+    expect(cardProps.at(-1)?.onOpenInNewPanel).toBeUndefined()
+    const openInNewPanel = vi.fn()
+    cleanup()
+    renderTurn({}, { openInNewPanel })
+    cardProps.at(-1)?.onOpenInNewPanel?.('x')
+    expect(openInNewPanel).toHaveBeenCalledWith('x')
   })
 
   it('shows none when the user turned inline artifacts off', () => {

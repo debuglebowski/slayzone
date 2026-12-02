@@ -206,7 +206,7 @@ vi.mock('@slayzone/task-terminals', () => ({
   }),
   // The page provides the chat's task-reference chips and its move state.
   TaskRefRendererContext: React.createContext(null),
-  ChatArtifactCardContext: React.createContext(null),
+  ChatArtifactHostContext: React.createContext(null),
   ChatTaskMoveContext: React.createContext(null)
 }))
 // The task's paths as its computer answers them (per test). The page's own

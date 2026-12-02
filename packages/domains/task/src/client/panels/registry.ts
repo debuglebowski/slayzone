@@ -376,7 +376,7 @@ export interface TaskPanels {
   ExternalSyncCard: ComponentType<ExternalSyncCardProps>
   /**
    * An artifact the agent created, inline in the task's chat under the turn that made it
-   * (`ChatArtifactCardContext`). Lazy component — keep it code-split on the app side.
+   * (`ChatArtifactHostContext`). Lazy component — keep it code-split on the app side.
    */
   ChatArtifactCard: ComponentType<ChatArtifactCardProps>
 }

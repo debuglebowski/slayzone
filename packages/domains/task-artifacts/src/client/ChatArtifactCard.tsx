@@ -1,8 +1,15 @@
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createElement,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode
+} from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, Loader2 } from 'lucide-react'
+import { ArrowUpRight, ChevronsDownUp, ChevronsUpDown, Columns2, Loader2, X } from 'lucide-react'
 import { useHubId, useSubscription } from '@slayzone/transport/client'
-import { cn, useStableCallback } from '@slayzone/ui'
+import { cn, IconButton, useStableCallback } from '@slayzone/ui'
 import { useHtmlPreviewLinks } from '@slayzone/editor'
 import { Markdown, MermaidBlock } from '@slayzone/markdown/client'
 import {
@@ -27,12 +34,14 @@ import { base64ToBytes } from './artifact-downloads'
 
 /**
  * An artifact an agent created, inline in the chat under the turn that made it
- * (`ChatArtifactCardContext` in task-terminals). Shown whole when it fits the
+ * (`ChatArtifactHostContext` in task-terminals). Shown whole when it fits the
  * chat; taller or wider than that, the card shows the top of it as a preview,
- * fading out, and a click opens it in the artifact panel. HTML that fits shows
- * at its real size, usable in place; bigger, a thumbnail of a desktop-sized page
- * (`HtmlBody`). Files with nothing to show inline (PDF,
- * archive, font, binary) are the header alone. The header always opens it.
+ * fading out, that expands in place (a click on it, or the header's expand). HTML
+ * that fits shows at its real size, usable in place; bigger, a thumbnail of a
+ * desktop-sized page that expands into the live page (`HtmlBody`). Files with
+ * nothing to show inline (PDF, archive, font, binary) are the header alone. The
+ * header opens it in the artifact panel or a new panel of its own, and its ✕
+ * dismisses the card.
  */
 
 /** Tallest a card's content shows before it becomes a preview. */
@@ -142,26 +151,49 @@ function useFileUrl(
   }).data
 }
 
+/** What every body gets: how it shows, and where to say it is cut down. */
+interface BodyProps {
+  artifact: TaskArtifact
+  version: string
+  /** Shown whole rather than as a preview the chat's height. */
+  expanded: boolean
+  /** Show it whole (a click on a preview). */
+  onExpand: () => void
+  /** Open it in the artifact panel. */
+  onOpen: () => void
+  /** The body shows less than all of it: the header offers to expand it. */
+  onClipped: (clipped: boolean) => void
+}
+
+/** Tell the card whether this body is cut down. */
+function useReportClipped(clipped: boolean, onClipped: (clipped: boolean) => void): void {
+  useEffect(() => onClipped(clipped), [clipped, onClipped])
+}
+
 /**
  * The content box: whole when it fits, else clipped to the chat's height with a
- * fade, and a click on it opens the artifact. Measured with a callback ref (the
- * content mounts after its loading state) and a ResizeObserver (images, diagrams
- * and fonts settle after mount).
+ * fade, and a click on it expands it. Measured with a callback ref (the content
+ * mounts after its loading state) and a ResizeObserver (images, diagrams and
+ * fonts settle after mount). Expanded, it shows all of it — all that was read:
+ * of a file longer than that, it says so and offers the panel.
  */
 function FitBox({
   children,
+  expanded,
+  onExpand,
   onOpen,
+  onClipped,
   label,
-  clipped = false
-}: {
+  truncated = false
+}: Omit<BodyProps, 'artifact' | 'version'> & {
   children: ReactNode
-  onOpen: () => void
   label: string
-  /** Only the start of it was read: a preview whatever its height. */
-  clipped?: boolean
+  /** Only the start of it was read. */
+  truncated?: boolean
 }) {
   const [measuredOverflow, setOverflows] = useState(false)
-  const overflows = clipped || measuredOverflow
+  const clipped = truncated || measuredOverflow
+  useReportClipped(clipped, onClipped)
   const measure = (inner: HTMLDivElement | null): (() => void) | undefined => {
     if (!inner) return
     const outer = inner.parentElement
@@ -175,27 +207,45 @@ function FitBox({
     check()
     return () => observer.disconnect()
   }
+  const preview = clipped && !expanded
   return (
     <div
-      className={cn('relative overflow-hidden', overflows && 'cursor-pointer')}
-      style={{ maxHeight: CHAT_ARTIFACT_MAX_HEIGHT }}
+      className={cn(
+        'relative',
+        expanded ? 'overflow-x-auto' : 'overflow-hidden',
+        preview && 'cursor-pointer'
+      )}
+      style={expanded ? undefined : { maxHeight: CHAT_ARTIFACT_MAX_HEIGHT }}
       data-testid="chat-artifact-body"
-      data-preview={overflows ? 'true' : undefined}
-      onClick={overflows ? onOpen : undefined}
+      data-preview={preview ? 'true' : undefined}
+      data-expanded={expanded ? 'true' : undefined}
+      onClick={preview ? onExpand : undefined}
     >
-      <div ref={measure} className={cn('min-w-0', overflows && 'pointer-events-none')}>
+      <div ref={measure} className={cn('min-w-0', preview && 'pointer-events-none')}>
         {children}
       </div>
-      {overflows && (
+      {preview && (
         <button
           type="button"
-          onClick={onOpen}
+          onClick={(event) => {
+            event.stopPropagation()
+            onExpand()
+          }}
           className="absolute inset-x-0 bottom-0 flex h-20 items-end justify-center bg-linear-to-b from-transparent to-card pb-2 text-xs text-muted-foreground hover:text-foreground"
         >
           <span className="rounded-md border border-border bg-card px-2 py-0.5 shadow-sm">
-            Open {label} to see all
+            Show all
           </span>
         </button>
+      )}
+      {expanded && truncated && (
+        <div className="border-t border-border/60 px-3 py-1.5 text-center text-xs text-muted-foreground">
+          This is the start of it.{' '}
+          <button type="button" onClick={onOpen} className="underline hover:text-foreground">
+            Open {label}
+          </button>{' '}
+          to see all.
+        </div>
       )}
     </div>
   )
@@ -211,17 +261,8 @@ function MarkdownDoc({ text }: { text: string }) {
   )
 }
 
-function TextBody({
-  artifact,
-  mode,
-  version,
-  onOpen
-}: {
-  artifact: TaskArtifact
-  mode: RenderMode
-  version: string
-  onOpen: () => void
-}) {
+function TextBody({ mode, ...props }: BodyProps & { mode: RenderMode }) {
+  const { artifact, version } = props
   const preview = useTextPreview(artifact.id, version)
   if (!preview) return <BodyStatus>Loading…</BodyStatus>
   if (preview.kind !== 'text' || !preview.text.trim()) return null
@@ -243,24 +284,35 @@ function TextBody({
       />
     )
   return (
-    <FitBox onOpen={onOpen} label={artifact.title} clipped={truncated}>
+    <FitBox
+      expanded={props.expanded}
+      onExpand={props.onExpand}
+      onOpen={props.onOpen}
+      onClipped={props.onClipped}
+      label={artifact.title}
+      truncated={truncated}
+    >
       {body}
     </FitBox>
   )
 }
 
+/** Tallest an image shows in a preview (the box's padding fits under the chat's height). */
+const IMAGE_PREVIEW_HEIGHT = CHAT_ARTIFACT_MAX_HEIGHT - 16
+
 function MediaBody({
-  artifact,
   mode,
+  artifact,
   version,
-  onOpen
-}: {
-  artifact: TaskArtifact
-  mode: 'image' | 'svg-preview' | 'video' | 'audio'
-  version: string
-  onOpen: () => void
-}) {
+  expanded,
+  onExpand,
+  onOpen,
+  onClipped
+}: BodyProps & { mode: 'image' | 'svg-preview' | 'video' | 'audio' }) {
   const src = useFileUrl(artifact, version, false)
+  // Taller than the preview once scaled to the card's width: it can expand.
+  const [tall, setTall] = useState(false)
+  useReportClipped(tall, onClipped)
   if (src === undefined) return <BodyStatus>Loading…</BodyStatus>
   if (src === null) return null
   if (mode === 'audio') return <audio controls src={src} className="w-full p-2" />
@@ -273,19 +325,25 @@ function MediaBody({
         style={{ maxHeight: CHAT_ARTIFACT_MAX_HEIGHT }}
       />
     )
-  // Scaled down to fit when larger than the chat: a click shows it at full size.
+  // Scaled down to fit when larger than the chat: a click shows it whole, then opens it.
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={tall && !expanded ? onExpand : onOpen}
       className="flex w-full cursor-pointer justify-center bg-muted/20 p-2"
-      aria-label={`Open ${artifact.title}`}
+      aria-label={tall && !expanded ? `Show all of ${artifact.title}` : `Open ${artifact.title}`}
     >
       <img
         src={src}
         alt={artifact.title}
+        onLoad={(event) => {
+          const img = event.currentTarget
+          const width = (img.parentElement?.clientWidth ?? 0) - 16
+          if (!img.naturalWidth || width <= 0) return
+          setTall(img.naturalHeight * Math.min(1, width / img.naturalWidth) > IMAGE_PREVIEW_HEIGHT)
+        }}
         className="max-w-full object-contain"
-        style={{ maxHeight: CHAT_ARTIFACT_MAX_HEIGHT - 16 }}
+        style={expanded ? undefined : { maxHeight: IMAGE_PREVIEW_HEIGHT }}
       />
     </button>
   )
@@ -296,14 +354,15 @@ function MediaBody({
  * reports (`@slayzone/platform/html-preview-size`) when laid out at the card's
  * width: `inline` — it fits the chat, so it shows at its real size and the user
  * can use it right there; `thumbnail` — taller or wider than the chat, so a
- * desktop-sized page scaled down to the card, whose click opens it. `null` while
- * measuring. An inline page that grows afterwards stays inline and scrolls inside
- * its frame from the chat's height on: flipping a page the user is using into a
- * thumbnail would take it out from under them.
+ * desktop-sized page scaled down to the card. `null` while measuring. The fit is
+ * decided once: an inline page that grows afterwards stays inline and scrolls
+ * inside its frame from the chat's height on — flipping a page the user is using
+ * into a thumbnail would take it out from under them. Either way it can expand:
+ * the live page at the card's width, at its full height.
  */
 export interface HtmlLayout {
   fit: 'inline' | 'thumbnail' | null
-  /** The frame's height while inline (its content's, up to the chat's). */
+  /** The page's content height, px, as last reported. */
   height: number
   /** The last reported size fit the chat. */
   fits: boolean
@@ -317,9 +376,8 @@ export const HTML_MEASURING: HtmlLayout = {
 
 /** Apply a size report: decides once the page has loaded. */
 export function nextHtmlLayout(prev: HtmlLayout, size: HtmlPreviewSizeMessage): HtmlLayout {
-  if (prev.fit === 'thumbnail') return prev
-  const height = Math.max(1, Math.min(size.height, CHAT_ARTIFACT_MAX_HEIGHT))
-  if (prev.fit === 'inline') return { ...prev, height }
+  const height = Math.max(1, size.height)
+  if (prev.fit) return { ...prev, height }
   const fits = size.height <= CHAT_ARTIFACT_MAX_HEIGHT && size.width <= size.viewportWidth + 1
   return { fit: size.complete ? (fits ? 'inline' : 'thumbnail') : null, height, fits }
 }
@@ -329,32 +387,39 @@ export function settleHtmlLayout(prev: HtmlLayout): HtmlLayout {
   return prev.fit ? prev : { ...prev, fit: prev.fits ? 'inline' : 'thumbnail' }
 }
 
+/** Less than all of the page shows: a thumbnail, or an inline page grown past the chat's height. */
+export function htmlLayoutClipped(layout: HtmlLayout): boolean {
+  return (
+    layout.fit === 'thumbnail' ||
+    (layout.fit === 'inline' && layout.height > CHAT_ARTIFACT_MAX_HEIGHT)
+  )
+}
+
 /** How long a loaded page may take to report a settled size before the card decides. */
 const HTML_SETTLE_MS = 3000
 
 /**
  * An HTML artifact: inline at its real size when it fits the chat, else a
- * thumbnail of a desktop-sized page (see `HtmlLayout`). One iframe throughout,
- * so deciding never reloads the page. No size report at all (a host that does
- * not inject the reporter): a thumbnail, once the page has loaded.
+ * thumbnail of a desktop-sized page; expanded, the live page whole (see
+ * `HtmlLayout`). One iframe throughout, so nothing reloads the page. No size
+ * report at all (a host that does not inject the reporter): a thumbnail, once
+ * the page has loaded.
  */
 function HtmlBody({
   artifact,
   version,
-  onOpen,
+  expanded,
+  onExpand,
+  onClipped,
   onOpenUrl
-}: {
-  artifact: TaskArtifact
-  version: string
-  onOpen: () => void
-  onOpenUrl?: (url: string) => void
-}) {
+}: BodyProps & { onOpenUrl?: (url: string) => void }) {
   const src = useFileUrl(artifact, version, true)
   const client = useTRPCClient()
   const [width, setWidth] = useState(0)
   const [layout, setLayout] = useState(HTML_MEASURING)
   const [loaded, setLoaded] = useState(false)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  useReportClipped(htmlLayoutClipped(layout), onClipped)
   const measure = (el: HTMLDivElement | null): (() => void) | undefined => {
     if (!el) return
     const observer = new ResizeObserver(() => setWidth(el.clientWidth))
@@ -383,9 +448,17 @@ function HtmlBody({
     return () => window.clearTimeout(timer)
   }, [loaded, decided])
 
-  const thumbnail = layout.fit === 'thumbnail'
+  const show = !decided ? 'measuring' : expanded ? 'whole' : layout.fit
   const scale = width / HTML_VIEWPORT.width
   const thumbnailHeight = Math.min(HTML_VIEWPORT.height * scale, CHAT_ARTIFACT_MAX_HEIGHT)
+  // The live page's frame: measured at the chat's height (a page fits when its
+  // content does), then its content's height — whole, or up to the chat's.
+  const frameHeight =
+    show === 'measuring'
+      ? CHAT_ARTIFACT_MAX_HEIGHT
+      : show === 'whole'
+        ? layout.height
+        : Math.min(layout.height, CHAT_ARTIFACT_MAX_HEIGHT)
   const sandbox = src?.startsWith(`${SLZ_ARTIFACT_SCHEME}://`)
     ? 'allow-scripts allow-same-origin'
     : 'allow-scripts'
@@ -393,9 +466,10 @@ function HtmlBody({
     <div
       ref={measure}
       className="relative w-full overflow-hidden bg-muted/20"
-      style={{ height: thumbnail ? thumbnailHeight : layout.height }}
+      style={{ height: show === 'thumbnail' ? thumbnailHeight : frameHeight }}
       data-testid="chat-artifact-html"
       data-fit={layout.fit ?? undefined}
+      data-expanded={expanded ? 'true' : undefined}
     >
       {src && width > 0 && (
         <iframe
@@ -405,29 +479,28 @@ function HtmlBody({
           title={artifact.title}
           loading="lazy"
           onLoad={() => setLoaded(true)}
-          {...(thumbnail ? { tabIndex: -1, 'aria-hidden': true } : {})}
+          {...(show === 'thumbnail' ? { tabIndex: -1, 'aria-hidden': true } : {})}
           className={cn(
             'absolute left-0 top-0 border-0 bg-background',
-            thumbnail && 'pointer-events-none origin-top-left',
-            !decided && 'invisible'
+            show === 'thumbnail' && 'pointer-events-none origin-top-left',
+            show === 'measuring' && 'invisible'
           )}
           style={
-            thumbnail
+            show === 'thumbnail'
               ? {
                   width: HTML_VIEWPORT.width,
                   height: HTML_VIEWPORT.height,
                   transform: `scale(${scale})`
                 }
-              : // Measured at the chat's height: a page fits when its content does.
-                { width, height: decided ? layout.height : CHAT_ARTIFACT_MAX_HEIGHT }
+              : { width, height: frameHeight }
           }
         />
       )}
-      {thumbnail && (
+      {show === 'thumbnail' && (
         <button
           type="button"
-          onClick={onOpen}
-          aria-label={`Open ${artifact.title}`}
+          onClick={onExpand}
+          aria-label={`Show all of ${artifact.title}`}
           className="absolute inset-0 block cursor-pointer"
         >
           {/* Cut at the chat's height: fade out like a clipped text preview. */}
@@ -452,36 +525,47 @@ function BodyStatus({ children }: { children: ReactNode }) {
   )
 }
 
-function CardBody({
-  artifact,
-  version,
-  onOpen,
-  onOpenUrl
-}: {
-  artifact: TaskArtifact
-  version: string
-  onOpen: () => void
-  onOpenUrl?: (url: string) => void
-}) {
+function CardBody(props: BodyProps & { onOpenUrl?: (url: string) => void }) {
+  const { artifact, onOpenUrl, ...rest } = props
   const mode = getEffectiveRenderMode(artifact.title, artifact.render_mode)
   switch (mode) {
     case 'markdown':
     case 'code':
     case 'diff':
     case 'mermaid-preview':
-      return <TextBody artifact={artifact} mode={mode} version={version} onOpen={onOpen} />
+      return <TextBody artifact={artifact} mode={mode} {...rest} />
     case 'image':
     case 'svg-preview':
     case 'video':
     case 'audio':
-      return <MediaBody artifact={artifact} mode={mode} version={version} onOpen={onOpen} />
+      return <MediaBody artifact={artifact} mode={mode} {...rest} />
     case 'html-preview':
-      return (
-        <HtmlBody artifact={artifact} version={version} onOpen={onOpen} onOpenUrl={onOpenUrl} />
-      )
+      return <HtmlBody artifact={artifact} onOpenUrl={onOpenUrl} {...rest} />
     default:
       return null
   }
+}
+
+function HeaderAction({
+  label,
+  icon: Icon,
+  onClick
+}: {
+  label: string
+  icon: ComponentType<{ className?: string }>
+  onClick: () => void
+}) {
+  return (
+    <IconButton
+      variant="ghost"
+      className="size-6 text-muted-foreground hover:text-foreground"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      <Icon className="size-3.5" />
+    </IconButton>
+  )
 }
 
 export function ChatArtifactCard({
@@ -489,12 +573,18 @@ export function ChatArtifactCard({
   artifactRef,
   title,
   onOpen,
-  onOpenUrl
+  onOpenInNewPanel,
+  onOpenUrl,
+  expanded,
+  onExpandedChange,
+  onDismiss
 }: ChatArtifactCardProps) {
   const trpc = useTRPC()
   const list = useQuery(trpc.artifacts.getByTask.queryOptions({ taskId })).data
   const artifact = list ? resolveArtifactRef(list, artifactRef) : null
   const changes = useContentVersion(artifact?.id)
+  // The body shows less than all of it: the header offers to expand it.
+  const [clipped, setClipped] = useState(false)
   // A loaded list without it: another task's, a view's, or deleted — nothing to show.
   if (list && !artifact) return null
   const open = (): void => {
@@ -506,32 +596,54 @@ export function ChatArtifactCard({
       data-testid="chat-artifact-card"
       data-artifact-id={artifact?.id}
     >
-      <button
-        type="button"
-        onClick={open}
-        disabled={!artifact}
-        className="group/artifact flex w-full min-w-0 items-center gap-2 border-b border-border/60 px-3 py-2 text-left hover:bg-muted/50"
-        title="Open in the artifact panel"
-      >
-        {artifact ? (
-          // The icon component is a constant per render mode (no component made here).
-          createElement(getArtifactIcon(artifact), {
-            className: 'size-3.5 shrink-0 text-muted-foreground'
-          })
-        ) : (
-          <Loader2 className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
+      <div className="flex min-w-0 items-center gap-0.5 border-b border-border/60 pr-1.5">
+        <button
+          type="button"
+          onClick={open}
+          disabled={!artifact}
+          className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-3 pr-1 text-left"
+          title="Open in the artifact panel"
+        >
+          {artifact ? (
+            // The icon component is a constant per render mode (no component made here).
+            createElement(getArtifactIcon(artifact), {
+              className: 'size-3.5 shrink-0 text-muted-foreground'
+            })
+          ) : (
+            <Loader2 className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
+          )}
+          <span className="min-w-0 truncate text-xs font-medium text-foreground hover:underline">
+            {artifact?.title ?? title}
+          </span>
+          <span className="shrink-0 text-2xs text-muted-foreground">Artifact</span>
+        </button>
+        {artifact && (clipped || expanded) && (
+          <HeaderAction
+            label={expanded ? 'Collapse' : 'Expand'}
+            icon={expanded ? ChevronsDownUp : ChevronsUpDown}
+            onClick={() => onExpandedChange(!expanded)}
+          />
         )}
-        <span className="min-w-0 truncate text-xs font-medium text-foreground">
-          {artifact?.title ?? title}
-        </span>
-        <span className="shrink-0 text-2xs text-muted-foreground">Artifact</span>
-        <ArrowUpRight className="ml-auto size-3.5 shrink-0 text-muted-foreground group-hover/artifact:text-foreground" />
-      </button>
+        {artifact && (
+          <HeaderAction label="Open in artifact panel" icon={ArrowUpRight} onClick={open} />
+        )}
+        {artifact && onOpenInNewPanel && (
+          <HeaderAction
+            label="Open in new panel"
+            icon={Columns2}
+            onClick={() => onOpenInNewPanel(artifact.id)}
+          />
+        )}
+        <HeaderAction label="Dismiss" icon={X} onClick={onDismiss} />
+      </div>
       {artifact && (
         <CardBody
           artifact={artifact}
           version={`${artifact.updated_at}:${changes}`}
+          expanded={expanded}
+          onExpand={() => onExpandedChange(true)}
           onOpen={open}
+          onClipped={setClipped}
           onOpenUrl={onOpenUrl}
         />
       )}

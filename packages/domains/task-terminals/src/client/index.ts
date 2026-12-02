@@ -14,8 +14,9 @@ export {
   type TaskRefRendererProps
 } from './chat/TaskRefs'
 export {
-  ChatArtifactCardContext,
-  type ChatArtifactCardProps
+  ChatArtifactHostContext,
+  type ChatArtifactCardProps,
+  type ChatArtifactHost
 } from './chat/artifacts/TurnArtifacts'
 export { findTaskRefs, splitTaskRefs, type TaskRefMatch } from './chat/task-refs'
 export { useTaskTerminals } from './useTaskTerminals'

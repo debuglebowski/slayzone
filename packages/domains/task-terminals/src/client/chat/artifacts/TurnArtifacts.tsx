@@ -9,13 +9,16 @@ import { TurnFooterPanel } from '../turn-footer'
 /**
  * Artifacts an agent created, under the turn that made them
  * (`ActivityTurn.artifacts`): an "Artifacts" toggle in the turn's footer, beside
- * "Activities", whose cards show below it. Open by default; closing it dismisses
- * the cards (kept per row, and "Collapse all" closes it too). The chat knows no
- * artifacts: the page hosting it provides the card (`ChatArtifactCardContext`) —
- * the task page's resolves the reference against the task's artifacts and
- * renders the content, whole when it fits the chat, else a preview; a click opens
- * it in the artifact panel. No card, a reference to no artifact of the task, or
- * the user's "Show artifacts inline" off: nothing shows.
+ * "Activities", whose cards show below it. Open by default; closing it hides
+ * them all, a card's ✕ dismisses that one. What is open, expanded or dismissed is
+ * kept per row ("Collapse all" closes the toggle and every expanded card).
+ *
+ * The chat knows no artifacts: the page hosting it provides the card
+ * (`ChatArtifactHostContext`) — the task page's resolves the reference against
+ * the task's artifacts and renders the content, whole when it fits the chat, else
+ * a preview it can expand; it opens it in the artifact panel or a panel of its
+ * own. No host, a reference to no artifact of the task, or the user's "Show
+ * artifacts inline" off: nothing shows.
  */
 export interface ChatArtifactCardProps {
   taskId: string
@@ -25,28 +28,40 @@ export interface ChatArtifactCardProps {
   title: string
   /** Open the artifact in the task's artifact panel. */
   onOpen: (artifactId: string) => void
+  /** Open the artifact in a new panel of its own. Absent: the host can't. */
+  onOpenInNewPanel?: (artifactId: string) => void
   /** Open a link clicked inside the artifact in the in-app browser (else the system's). */
   onOpenUrl?: (url: string) => void
+  /** Shown whole rather than as a preview the chat's height. */
+  expanded: boolean
+  onExpandedChange: (expanded: boolean) => void
+  /** Remove the card from the chat (the artifact stays). */
+  onDismiss: () => void
 }
 
-export const ChatArtifactCardContext = createContext<ComponentType<ChatArtifactCardProps> | null>(
-  null
-)
+/** What the page hosting a chat provides for its artifacts. */
+export interface ChatArtifactHost {
+  Card: ComponentType<ChatArtifactCardProps>
+  /** Open an artifact in a new panel of its own. Absent: the page can't add panels. */
+  openInNewPanel?: (artifactId: string) => void
+}
+
+export const ChatArtifactHostContext = createContext<ChatArtifactHost | null>(null)
 
 /** Whether a turn's artifacts show at all (the footer counts on it). */
 export function useTurnArtifactsShown(artifacts: readonly TurnArtifact[]): boolean {
-  const Card = use(ChatArtifactCardContext)
+  const host = use(ChatArtifactHostContext)
   const { taskId, onOpenArtifact, showArtifacts = true } = useChatView()
-  return Boolean(Card && taskId && onOpenArtifact && showArtifacts && artifacts.length > 0)
+  return Boolean(host && taskId && onOpenArtifact && showArtifacts && artifacts.length > 0)
 }
 
 export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[] }) {
-  const Card = use(ChatArtifactCardContext)
-  const { taskId, onOpenArtifact, onOpenUrl } = useChatView()
   const shown = useTurnArtifactsShown(artifacts)
   const [expanded, setExpanded] = useRowUiState('artifacts', true, false)
+  const [dismissed, setDismissed] = useRowUiState<readonly string[]>('artifacts-dismissed', [])
   const id = useId()
-  if (!shown || !Card || !taskId || !onOpenArtifact) return null
+  const visible = artifacts.filter((artifact) => !dismissed.includes(artifact.ref))
+  if (!shown || visible.length === 0) return null
   return (
     <>
       <button
@@ -59,7 +74,7 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
       >
         <Paperclip className="size-3 shrink-0" />
         <span className="font-medium text-foreground">Artifacts</span>
-        <span>{artifacts.length}</span>
+        <span>{visible.length}</span>
         <ChevronRight
           className={cn(
             'size-3 transition-transform motion-reduce:transition-none',
@@ -75,20 +90,45 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
           data-testid="chat-turn-artifacts"
         >
           {expanded &&
-            artifacts.map((artifact) => (
-              // The card may be a lazy chunk: it loads without suspending the chat.
-              <Suspense key={artifact.ref} fallback={null}>
-                <Card
-                  taskId={taskId}
-                  artifactRef={artifact.ref}
-                  title={artifact.title}
-                  onOpen={onOpenArtifact}
-                  onOpenUrl={onOpenUrl}
-                />
-              </Suspense>
+            visible.map((artifact) => (
+              <TurnArtifactCard
+                key={artifact.ref}
+                artifact={artifact}
+                onDismiss={() => setDismissed([...dismissed, artifact.ref])}
+              />
             ))}
         </div>
       </TurnFooterPanel>
     </>
+  )
+}
+
+function TurnArtifactCard({
+  artifact,
+  onDismiss
+}: {
+  artifact: TurnArtifact
+  onDismiss: () => void
+}) {
+  const host = use(ChatArtifactHostContext)
+  const { taskId, onOpenArtifact, onOpenUrl } = useChatView()
+  const [expanded, setExpanded] = useRowUiState(`artifact-expanded:${artifact.ref}`, false, false)
+  if (!host || !taskId || !onOpenArtifact) return null
+  const { Card, openInNewPanel } = host
+  return (
+    // The card may be a lazy chunk: it loads without suspending the chat.
+    <Suspense fallback={null}>
+      <Card
+        taskId={taskId}
+        artifactRef={artifact.ref}
+        title={artifact.title}
+        onOpen={onOpenArtifact}
+        onOpenUrl={onOpenUrl}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        onDismiss={onDismiss}
+        {...(openInNewPanel ? { onOpenInNewPanel: openInNewPanel } : {})}
+      />
+    </Suspense>
   )
 }

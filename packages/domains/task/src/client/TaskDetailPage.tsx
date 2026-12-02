@@ -129,7 +129,7 @@ import {
   type TerminalContainerHandle,
   resolveIdRef,
   TaskRefRendererContext,
-  ChatArtifactCardContext,
+  ChatArtifactHostContext,
   useTerminalGroupsApi
 } from '@slayzone/task-terminals'
 import {
@@ -2513,6 +2513,13 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
   // ── Title row (docs/plans/panel-model.md step 9): group toggles, then the ⋮ task menu ──
   const canAddPanels = taskLayout.supportsInstances && canEdit
+  // A chat's artifact cards: the card, and a panel of one artifact in a new column.
+  const chatArtifactHost = {
+    Card: getTaskPanels().ChatArtifactCard,
+    ...(canAddPanels
+      ? { openInNewPanel: (artifactId: string) => addPanel('artifact', undefined, { artifactId }) }
+      : {})
+  }
   // What may be added: the task menu's Add panel, and each panel's Split beside / New tab.
   const newPanelChoiceList =
     canAddPanels && task
@@ -3227,7 +3234,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         <TaskPageProvider value={taskPage}>
           <LayoutHostProvider value={layoutHost}>
             <TaskRefRendererContext value={renderTaskRefChip}>
-              <ChatArtifactCardContext value={getTaskPanels().ChatArtifactCard}>
+              <ChatArtifactHostContext value={chatArtifactHost}>
                 <div
                   id="task-panels"
                   ref={splitContainerRef}
@@ -3273,7 +3280,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                     />
                   )}
                 </div>
-              </ChatArtifactCardContext>
+              </ChatArtifactHostContext>
             </TaskRefRendererContext>
           </LayoutHostProvider>
           {/* A panel's Settings… (its title-row toggle's menu): a modal of its own settings. */}
