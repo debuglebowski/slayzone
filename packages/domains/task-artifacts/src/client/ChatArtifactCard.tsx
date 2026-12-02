@@ -589,7 +589,6 @@ export function ChatArtifactCard({
             <span className="min-w-0 truncate text-xs font-medium text-foreground hover:underline">
               {artifact?.title ?? title}
             </span>
-            <span className="shrink-0 text-2xs text-muted-foreground">Artifact</span>
           </button>
         </HeaderTooltip>
         {artifact && !minimized && (clipped || expanded) && (
