@@ -98,8 +98,8 @@ describe('TurnArtifacts', () => {
     expect(openInNewPanel).toHaveBeenCalledWith('x')
   })
 
-  it('with "Open artifacts automatically" off, the toggle shows, closed', () => {
-    renderTurn({ openArtifacts: false })
+  it('with "Expand artifacts in chat" off, the toggle shows, closed', () => {
+    renderTurn({ expandArtifacts: false })
     expect(toggle().getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByTestId('card')).toBeNull()
     fireEvent.click(toggle())

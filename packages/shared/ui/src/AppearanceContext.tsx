@@ -94,8 +94,10 @@ export interface AppearanceSettings {
   chatShowActivityTools: boolean
   chatFileEditsOpenByDefault: boolean
   chatShowMessageMeta: boolean
-  /** A chat turn's Artifacts (the cards of what it created) start open (`chat_open_artifacts`). */
-  chatOpenArtifacts: boolean
+  /** A chat turn's Artifacts (the cards of what it created) start open (`chat_expand_artifacts`). */
+  chatExpandArtifacts: boolean
+  /** An artifact a chat agent creates also opens in the artifact panel (`chat_open_artifact_panel`). */
+  chatOpenArtifactPanel: boolean
   // Markdown
   editorMarkdownViewMode: 'rich' | 'split' | 'code'
   editorMinimapEnabled: boolean
@@ -149,7 +151,8 @@ export const appearanceDefaults: AppearanceSettings = {
   chatShowActivityTools: true,
   chatFileEditsOpenByDefault: true,
   chatShowMessageMeta: true,
-  chatOpenArtifacts: true,
+  chatExpandArtifacts: true,
+  chatOpenArtifactPanel: false,
   editorMarkdownViewMode: 'rich',
   editorMinimapEnabled: false,
   editorTocEnabled: false

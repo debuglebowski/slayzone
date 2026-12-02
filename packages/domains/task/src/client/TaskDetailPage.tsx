@@ -191,10 +191,12 @@ import { CustomSnoozeDialog } from './SnoozePicker'
 import { useTaskScopedQueriesFreshOnReveal } from './taskScopedQueries'
 import {
   markTaskPaneLive,
+  opensArtifactPanel,
   receiveTaskPaneEvents,
   sendTaskPaneEvent,
   takeTaskPaneEvents,
-  type TaskPaneEvent
+  type TaskPaneEvent,
+  type TaskPaneEventPayloads
 } from './taskPaneEvents'
 import { TASK_TAB_PLACE, useAgentPlace, type AgentPlace } from './agentPlace'
 import { renderTaskRefChip } from './TaskRefChip'
@@ -370,7 +372,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     notesWidth,
     notesCheckedHighlight,
     notesShowToolbar,
-    notesSpellcheck
+    notesSpellcheck,
+    chatOpenArtifactPanel
   } = useAppearance()
   const taskHeaderPanelMode = useTabStore((s) => s.taskHeaderPanelMode)
   const taskHeaderPanelAlign = useTabStore((s) => s.taskHeaderPanelAlign)
@@ -1739,9 +1742,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   useClientHostEvent('close-current-focus', handleCloseCurrentFocus, { enabled: !!shortcutActive })
 
   const handleOpenArtifact = useStableCallback(
-    ({ taskId: targetTaskId, artifactId }: { taskId: string; artifactId: string }) => {
-      if (!task || targetTaskId !== task.id) return
-      selectArtifactInPanel(artifactId)
+    (payload: TaskPaneEventPayloads['open-artifact']) => {
+      if (!task || payload.taskId !== task.id) return
+      if (!opensArtifactPanel(payload, chatOpenArtifactPanel)) return
+      selectArtifactInPanel(payload.artifactId)
     }
   )
   // Chat links name an artifact by full id or a short prefix (`artifact:416b87b4`).

@@ -32,7 +32,7 @@ export interface ChatViewState {
   /** When true, the per-turn meta footer (duration, cost, turn count) is shown. */
   showMessageMeta: boolean
   /** False: a turn's Artifacts toggle starts closed (open by default). */
-  openArtifacts?: boolean
+  expandArtifacts?: boolean
   /**
    * Search highlight metadata. When `query` is non-empty, plain-text renderers
    * (UserMessage, ThinkingBlock, StderrBlock, ResultFooter expanded text, tool

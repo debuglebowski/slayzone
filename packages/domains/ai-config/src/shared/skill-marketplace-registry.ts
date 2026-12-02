@@ -364,7 +364,7 @@ The \`--task\` flag defaults to \`$SLAYZONE_TASK_ID\` for \`create\`, \`upload\`
 
 - \`slay tasks artifacts create <title> [--task <id>] [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--open|--no-open] [--json]\` — create a new artifact.
   - Content is read from stdin (must be piped — errors on TTY), or from a file via \`--copy-from\`
-  - Opens it in the app's artifact panel, except under a chat agent (the chat already shows it inline); \`--open\` / \`--no-open\` override
+  - Opens it in the app's artifact panel; under a chat agent (the chat already shows it inline) only if the user's "Open new artifacts in panel" is on. \`--open\` / \`--no-open\` override
   - Render mode is inferred from the title's file extension if not specified (defaults to plain text if no extension)
   - Reference created artifacts in task descriptions via \`[title](artifact:<artifact-id>)\`
 

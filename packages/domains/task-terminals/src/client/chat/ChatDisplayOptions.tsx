@@ -5,6 +5,7 @@ import {
   FileText,
   Maximize2,
   MessageSquare,
+  PanelRight,
   Paperclip,
   Rows3,
   ScrollText,
@@ -60,9 +61,15 @@ export function ChatDisplayOptions({ appearance }: { appearance: AppearanceSetti
         />
         <Option
           icon={Paperclip}
-          label="Open artifacts automatically"
-          checked={appearance.chatOpenArtifacts}
-          onChange={toggle('chat_open_artifacts')}
+          label="Expand artifacts in chat"
+          checked={appearance.chatExpandArtifacts}
+          onChange={toggle('chat_expand_artifacts')}
+        />
+        <Option
+          icon={PanelRight}
+          label="Open new artifacts in panel"
+          checked={appearance.chatOpenArtifactPanel}
+          onChange={toggle('chat_open_artifact_panel')}
         />
       </section>
       <section aria-label="Activity">

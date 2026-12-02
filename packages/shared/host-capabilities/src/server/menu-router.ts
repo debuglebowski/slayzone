@@ -72,8 +72,9 @@ export const menuRouter = router({
     })
   ),
   onOpenArtifact: publicProcedure.subscription(() =>
-    observable<{ taskId: string; artifactId: string }>((emit) => {
-      const h = (payload: { taskId: string; artifactId: string }): void => emit.next(payload)
+    observable<{ taskId: string; artifactId: string; fromChatAgent?: boolean }>((emit) => {
+      const h = (payload: { taskId: string; artifactId: string; fromChatAgent?: boolean }): void =>
+        emit.next(payload)
       const ev = getMenuEvents()
       ev.on('open-artifact', h)
       return () => ev.off('open-artifact', h)

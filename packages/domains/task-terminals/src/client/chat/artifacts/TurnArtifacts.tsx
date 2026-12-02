@@ -10,7 +10,7 @@ import { TurnFooterPanel } from '../turn-footer'
  * Artifacts an agent created, under the turn that made them
  * (`ActivityTurn.artifacts`): an "Artifacts" toggle in the turn's footer, beside
  * "Activities", whose cards show below it. Always there; it starts open when the
- * user's "Open artifacts automatically" is on (the default), else closed. Closing
+ * user's "Expand artifacts in chat" is on (the default), else closed. Closing
  * it hides them all, a card's minimize shrinks that one to its header. What is open,
  * expanded or minimized is kept per row ("Collapse all" closes the toggle and
  * every expanded card).
@@ -59,8 +59,8 @@ export function useTurnArtifactsShown(artifacts: readonly TurnArtifact[]): boole
 
 export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[] }) {
   const shown = useTurnArtifactsShown(artifacts)
-  const { openArtifacts = true } = useChatView()
-  const [expanded, setExpanded] = useRowUiState('artifacts', openArtifacts, false)
+  const { expandArtifacts = true } = useChatView()
+  const [expanded, setExpanded] = useRowUiState('artifacts', expandArtifacts, false)
   const id = useId()
   if (!shown) return null
   return (

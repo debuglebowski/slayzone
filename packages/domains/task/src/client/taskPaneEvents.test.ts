@@ -5,6 +5,7 @@ import {
   holdTaskPaneEvent,
   isTaskPaneLive,
   markTaskPaneLive,
+  opensArtifactPanel,
   receiveTaskPaneEvents,
   sendTaskPaneEvent,
   takeTaskPaneEvents,
@@ -64,5 +65,16 @@ describe('task pane held events', () => {
     sendTaskPaneEvent(url, 4)
     expect(got).toHaveLength(1)
     expect(takeTaskPaneEvents('t', ['open-url'], 5)).toEqual([url])
+  })
+})
+
+describe('opensArtifactPanel', () => {
+  it("opens anything but a chat agent's default open; that one per the user's setting", () => {
+    const plain = { taskId: 't', artifactId: 'a' }
+    const chat = { ...plain, fromChatAgent: true }
+    expect(opensArtifactPanel(plain, false)).toBe(true)
+    expect(opensArtifactPanel(plain, true)).toBe(true)
+    expect(opensArtifactPanel(chat, false)).toBe(false)
+    expect(opensArtifactPanel(chat, true)).toBe(true)
   })
 })

@@ -37,6 +37,8 @@ import { createSlayzoneDbAdapter } from '../../../shared/test-utils/ipc-harness.
 import { mountRestApp } from '../../../shared/test-utils/rest-harness.js'
 import { DB_PRAGMAS, getDbName, getStorageDir } from '../../../shared/platform/src/index.js'
 import { registerRestApi } from '../../../apps/api/src/http/rest-api/index.js'
+import { TypedEmitter } from '../../../shared/platform/src/typed-emitter.js'
+import type { HubMenuEventMap } from '../../../shared/host-capabilities/src/server/menu-events.js'
 import { defaultBrowserEnv, findBrowser } from '../src/export/browser.js'
 
 /**
@@ -105,11 +107,14 @@ const contentFetches: string[] = []
 // Artifacts whose content response is cut off: headers and a first piece of the body
 // arrive, then the hub drops the connection (a hub crash or a network loss mid-body).
 const dropContentMidBody = new Set<string>()
-// Every artifact the CLI asked the app to open (create/upload focus it).
-const openRequests: string[] = []
+// Every artifact the app was told to open (create/upload focus it): `open`, or
+// `chat-agent` when a chat agent's default leaves it to the user's setting.
+const openRequests = new Map<string, 'open' | 'chat-agent'>()
+const menu = new TypedEmitter<HubMenuEventMap>()
+menu.on('open-artifact', ({ artifactId, fromChatAgent }) =>
+  openRequests.set(artifactId, fromChatAgent ? 'chat-agent' : 'open')
+)
 app.use((req, res, next) => {
-  const open = /^\/api\/open-artifact\/([^/]+)$/.exec(req.path)
-  if (req.method === 'POST' && open) openRequests.push(decodeURIComponent(open[1]))
   const m = /^\/api\/artifacts\/([^/]+)\/content$/.exec(req.path)
   if (req.method === 'GET' && m) {
     const id = decodeURIComponent(m[1])
@@ -128,7 +133,7 @@ app.use((req, res, next) => {
   next()
 })
 app.use(express.json())
-registerRestApi(app, { db: slayDb, notifyRenderer: () => {} })
+registerRestApi(app, { db: slayDb, notifyRenderer: () => {}, menu })
 const rest = await mountRestApp(app)
 
 interface CliResult {
@@ -293,7 +298,7 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI artifact metadata commands → REST', () => 
   })
 
   // A terminal agent (and a person) sees nothing of a new artifact unless the app
-  // opens it; a chat shows it inline, so there it stays closed unless asked.
+  // opens it; a chat shows it inline, so there the user's setting decides.
   describe('opening the new artifact in the app', () => {
     const create = async (title: string, flags: string[], surface?: string) => {
       const r = await runCli(
@@ -305,16 +310,19 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI artifact metadata commands → REST', () => 
     }
 
     test('opens it by default', async () => {
-      expect(openRequests).toContain(await create('open-default.md', []))
+      expect(openRequests.get(await create('open-default.md', []))).toBe('open')
     })
-    test('a chat agent leaves it closed by default', async () => {
-      expect(openRequests).not.toContain(await create('open-chat.md', [], 'chat'))
+    test("a chat agent's default leaves it to the user's setting", async () => {
+      expect(openRequests.get(await create('open-chat.md', [], 'chat'))).toBe('chat-agent')
     })
     test('--open opens it from a chat', async () => {
-      expect(openRequests).toContain(await create('open-forced.md', ['--open'], 'chat'))
+      expect(openRequests.get(await create('open-forced.md', ['--open'], 'chat'))).toBe('open')
     })
     test('--no-open leaves it closed anywhere', async () => {
-      expect(openRequests).not.toContain(await create('open-never.md', ['--no-open']))
+      expect(openRequests.has(await create('open-never.md', ['--no-open']))).toBe(false)
+      expect(openRequests.has(await create('open-never-chat.md', ['--no-open'], 'chat'))).toBe(
+        false
+      )
     })
     test('upload follows the same rule', async () => {
       const file = path.join(tmpDir, 'open-upload.txt')
@@ -327,9 +335,10 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI artifact metadata commands → REST', () => 
         expect(r.exitCode).toBe(0)
         return (JSON.parse(r.stdout) as { id: string }).id
       }
-      expect(openRequests).toContain(await upload([]))
-      expect(openRequests).not.toContain(await upload([], 'chat'))
-      expect(openRequests).toContain(await upload(['--open'], 'chat'))
+      expect(openRequests.get(await upload([]))).toBe('open')
+      expect(openRequests.get(await upload([], 'chat'))).toBe('chat-agent')
+      expect(openRequests.get(await upload(['--open'], 'chat'))).toBe('open')
+      expect(openRequests.has(await upload(['--no-open']))).toBe(false)
     })
   })
 

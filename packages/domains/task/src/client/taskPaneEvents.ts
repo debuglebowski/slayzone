@@ -33,7 +33,7 @@ export interface TaskPaneEventPayloads {
     origin?: 'hub-machine' | 'elsewhere'
     isolated?: boolean
   }
-  'open-artifact': { taskId: string; artifactId: string }
+  'open-artifact': { taskId: string; artifactId: string; fromChatAgent?: boolean }
   /** Open a file in the task's editor (a chat's file link, shown outside the tab). */
   'open-file': { taskId: string; filePath: string; options?: OpenFileOptions }
   /** Open a URL in the task's browser (a ⌘-clicked chat link, shown outside the tab). */
@@ -50,6 +50,18 @@ export type TaskPaneEvent = {
 }[TaskPaneEventKind]
 
 /** A held event older than this is dropped (its tab never mounted — e.g. closed first). */
+/**
+ * Whether an `open-artifact` event opens the artifact panel for this window's user:
+ * always, except a chat agent's default open (the chat shows the new artifact
+ * inline) while their "Open new artifacts in panel" is off.
+ */
+export function opensArtifactPanel(
+  payload: TaskPaneEventPayloads['open-artifact'],
+  chatOpenArtifactPanel: boolean
+): boolean {
+  return !payload.fromChatAgent || chatOpenArtifactPanel
+}
+
 export const HELD_EVENT_TTL_MS = 30_000
 
 interface Held {

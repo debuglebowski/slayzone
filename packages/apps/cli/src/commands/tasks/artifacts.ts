@@ -283,11 +283,18 @@ async function streamToStdout(body: ReadableStream<Uint8Array>): Promise<void> {
  * converted commands dropped it too.
  */
 async function openArtifactInApp(artifactId: string, open: boolean | undefined): Promise<void> {
-  // `--open` / `--no-open` decide. Without either: open, except under a chat
-  // agent (`SLAYZONE_AGENT_SURFACE=chat`) — a chat already shows the new artifact
-  // inline, so opening the panel too would only take over the user's view.
-  if (!(open ?? process.env.SLAYZONE_AGENT_SURFACE !== 'chat')) return
-  await apiFetch(`/api/open-artifact/${encodeURIComponent(artifactId)}`, { method: 'POST' })
+  // `--open` / `--no-open` decide. Without either, under a chat agent
+  // (`SLAYZONE_AGENT_SURFACE=chat`) the app decides: a chat already shows the new
+  // artifact inline, so it opens the panel too only if the user's "Open new
+  // artifacts in panel" is on. Anywhere else: open.
+  if (open === false) return
+  const fromChatAgent = open === undefined && process.env.SLAYZONE_AGENT_SURFACE === 'chat'
+  await apiFetch(`/api/open-artifact/${encodeURIComponent(artifactId)}`, {
+    method: 'POST',
+    ...(fromChatAgent
+      ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fromChatAgent }) }
+      : {})
+  })
 }
 
 /**
@@ -564,7 +571,7 @@ export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
     .option('--folder <id>', 'Folder ID to create artifact in')
     .option('--copy-from <path>', 'Copy content from file')
     .option('--render-mode <mode>', 'Override render mode')
-    .option('--open', 'Open it in the app (default, except under a chat agent)')
+    .option('--open', "Open it in the app (default; under a chat agent, per the user's setting)")
     .option('--no-open', 'Do not open it in the app')
     .option('--json', 'Output as JSON')
     .action(async (title: string, opts) => {
@@ -611,7 +618,7 @@ export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
   // slay tasks artifacts upload <sourcePath>
   withOwner(cmd.command('upload <sourcePath>').description('Upload a file as an artifact'))
     .option('--title <name>', 'Artifact title (defaults to filename)')
-    .option('--open', 'Open it in the app (default, except under a chat agent)')
+    .option('--open', "Open it in the app (default; under a chat agent, per the user's setting)")
     .option('--no-open', 'Do not open it in the app')
     .option('--json', 'Output as JSON')
     .action(async (sourcePath: string, opts) => {
