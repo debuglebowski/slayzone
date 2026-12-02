@@ -10,8 +10,9 @@ import { TurnFooterPanel } from '../turn-footer'
  * Artifacts an agent created, under the turn that made them
  * (`ActivityTurn.artifacts`): an "Artifacts" toggle in the turn's footer, beside
  * "Activities", whose cards show below it. Open by default; closing it hides
- * them all, a card's ✕ dismisses that one. What is open, expanded or dismissed is
- * kept per row ("Collapse all" closes the toggle and every expanded card).
+ * them all, a card's minimize shrinks that one to its header. What is open,
+ * expanded or minimized is kept per row ("Collapse all" closes the toggle and
+ * every expanded card).
  *
  * The chat knows no artifacts: the page hosting it provides the card
  * (`ChatArtifactHostContext`) — the task page's resolves the reference against
@@ -35,8 +36,9 @@ export interface ChatArtifactCardProps {
   /** Shown whole rather than as a preview the chat's height. */
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
-  /** Remove the card from the chat (the artifact stays). */
-  onDismiss: () => void
+  /** Shrunk to its header. */
+  minimized: boolean
+  onMinimizedChange: (minimized: boolean) => void
 }
 
 /** What the page hosting a chat provides for its artifacts. */
@@ -58,10 +60,8 @@ export function useTurnArtifactsShown(artifacts: readonly TurnArtifact[]): boole
 export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[] }) {
   const shown = useTurnArtifactsShown(artifacts)
   const [expanded, setExpanded] = useRowUiState('artifacts', true, false)
-  const [dismissed, setDismissed] = useRowUiState<readonly string[]>('artifacts-dismissed', [])
   const id = useId()
-  const visible = artifacts.filter((artifact) => !dismissed.includes(artifact.ref))
-  if (!shown || visible.length === 0) return null
+  if (!shown) return null
   return (
     <>
       <button
@@ -74,7 +74,7 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
       >
         <Paperclip className="size-3 shrink-0" />
         <span className="font-medium text-foreground">Artifacts</span>
-        <span>{visible.length}</span>
+        <span>{artifacts.length}</span>
         <ChevronRight
           className={cn(
             'size-3 transition-transform motion-reduce:transition-none',
@@ -90,12 +90,8 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
           data-testid="chat-turn-artifacts"
         >
           {expanded &&
-            visible.map((artifact) => (
-              <TurnArtifactCard
-                key={artifact.ref}
-                artifact={artifact}
-                onDismiss={() => setDismissed([...dismissed, artifact.ref])}
-              />
+            artifacts.map((artifact) => (
+              <TurnArtifactCard key={artifact.ref} artifact={artifact} />
             ))}
         </div>
       </TurnFooterPanel>
@@ -103,16 +99,11 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
   )
 }
 
-function TurnArtifactCard({
-  artifact,
-  onDismiss
-}: {
-  artifact: TurnArtifact
-  onDismiss: () => void
-}) {
+function TurnArtifactCard({ artifact }: { artifact: TurnArtifact }) {
   const host = use(ChatArtifactHostContext)
   const { taskId, onOpenArtifact, onOpenUrl } = useChatView()
   const [expanded, setExpanded] = useRowUiState(`artifact-expanded:${artifact.ref}`, false, false)
+  const [minimized, setMinimized] = useRowUiState(`artifact-minimized:${artifact.ref}`, false)
   if (!host || !taskId || !onOpenArtifact) return null
   const { Card, openInNewPanel } = host
   return (
@@ -126,7 +117,8 @@ function TurnArtifactCard({
         onOpenUrl={onOpenUrl}
         expanded={expanded}
         onExpandedChange={setExpanded}
-        onDismiss={onDismiss}
+        minimized={minimized}
+        onMinimizedChange={setMinimized}
         {...(openInNewPanel ? { onOpenInNewPanel: openInNewPanel } : {})}
       />
     </Suspense>

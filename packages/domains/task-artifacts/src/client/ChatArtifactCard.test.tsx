@@ -119,29 +119,32 @@ afterEach(() => {
 
 type CardProps = React.ComponentProps<typeof ChatArtifactCard>
 
-/** The chat's side: it keeps whether the card is expanded. */
-function Host(props: Omit<CardProps, 'expanded' | 'onExpandedChange'>) {
+type HostState = 'expanded' | 'onExpandedChange' | 'minimized' | 'onMinimizedChange'
+
+/** The chat's side: it keeps whether the card is expanded or minimized. */
+function Host(props: Omit<CardProps, HostState>) {
   const [expanded, setExpanded] = useState(false)
-  return <ChatArtifactCard {...props} expanded={expanded} onExpandedChange={setExpanded} />
+  const [minimized, setMinimized] = useState(false)
+  return (
+    <ChatArtifactCard
+      {...props}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+      minimized={minimized}
+      onMinimizedChange={setMinimized}
+    />
+  )
 }
 
-function renderCard(props: Partial<Omit<CardProps, 'expanded' | 'onExpandedChange'>> = {}) {
+function renderCard(props: Partial<Omit<CardProps, HostState>> = {}) {
   const onOpen = vi.fn()
-  const onDismiss = vi.fn()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <Host
-        taskId="task-1"
-        artifactRef="3f9a12c4"
-        title="report.md"
-        onOpen={onOpen}
-        onDismiss={onDismiss}
-        {...props}
-      />
+      <Host taskId="task-1" artifactRef="3f9a12c4" title="report.md" onOpen={onOpen} {...props} />
     </QueryClientProvider>
   )
-  return { onOpen, onDismiss }
+  return { onOpen }
 }
 
 describe('resolveArtifactRef', () => {
@@ -191,16 +194,19 @@ describe('ChatArtifactCard', () => {
     expect(screen.getByTestId('chat-artifact-body').dataset.expanded).toBe('true')
   })
 
-  it('header: open in the artifact panel, in a new panel, or dismiss', async () => {
+  it('header: open in the artifact panel, in a new panel, or minimize', async () => {
     const onOpenInNewPanel = vi.fn()
-    const { onOpen, onDismiss } = renderCard({ onOpenInNewPanel })
+    const { onOpen } = renderCard({ onOpenInNewPanel })
     await screen.findByTestId('markdown')
     fireEvent.click(screen.getByRole('button', { name: 'Open in artifact panel' }))
     expect(onOpen).toHaveBeenCalledWith(ID)
     fireEvent.click(screen.getByRole('button', { name: 'Open in new panel' }))
     expect(onOpenInNewPanel).toHaveBeenCalledWith(ID)
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
-    expect(onDismiss).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Minimize' }))
+    expect(screen.queryByTestId('chat-artifact-body')).toBeNull()
+    expect(screen.getByRole('button', { name: /report\.md/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    expect(screen.getByTestId('chat-artifact-body')).toBeTruthy()
   })
 
   it('has no new-panel action when the host can’t add panels', async () => {

@@ -16,10 +16,14 @@ const cardProps: ChatArtifactCardProps[] = []
 function Card(props: ChatArtifactCardProps) {
   cardProps.push(props)
   return (
-    <div data-testid="card" data-expanded={String(props.expanded)}>
+    <div
+      data-testid="card"
+      data-expanded={String(props.expanded)}
+      data-minimized={String(props.minimized)}
+    >
       {props.artifactRef}
-      <button type="button" onClick={props.onDismiss}>
-        dismiss {props.artifactRef}
+      <button type="button" onClick={() => props.onMinimizedChange(!props.minimized)}>
+        minimize {props.artifactRef}
       </button>
       <button type="button" onClick={() => props.onExpandedChange(!props.expanded)}>
         expand {props.artifactRef}
@@ -68,14 +72,14 @@ describe('TurnArtifacts', () => {
     expect(screen.getAllByTestId('card')).toHaveLength(2)
   })
 
-  it('a card’s dismiss removes that card; the last one takes the toggle with it', () => {
+  it('each card minimizes on its own, and restores', () => {
     renderTurn()
-    fireEvent.click(screen.getByRole('button', { name: 'dismiss aaaaaaaa' }))
-    expect(screen.getAllByTestId('card')).toHaveLength(1)
-    expect(toggle().textContent).toContain('1')
-    fireEvent.click(screen.getByRole('button', { name: 'dismiss bbbbbbbb' }))
-    expect(screen.queryByTestId('card')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Artifacts/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'minimize aaaaaaaa' }))
+    const minimized = () => screen.getAllByTestId('card').map((c) => c.dataset.minimized)
+    expect(minimized()).toEqual(['true', 'false'])
+    expect(toggle().textContent).toContain('2')
+    fireEvent.click(screen.getByRole('button', { name: 'minimize aaaaaaaa' }))
+    expect(minimized()).toEqual(['false', 'false'])
   })
 
   it('each card expands on its own', () => {

@@ -7,7 +7,15 @@ import {
   type ReactNode
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight, ChevronsDownUp, ChevronsUpDown, Columns2, Loader2, X } from 'lucide-react'
+import {
+  ArrowUpRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Columns2,
+  Loader2,
+  Minus,
+  Plus
+} from 'lucide-react'
 import { useHubId, useSubscription } from '@slayzone/transport/client'
 import { cn, IconButton, useStableCallback } from '@slayzone/ui'
 import { useHtmlPreviewLinks } from '@slayzone/editor'
@@ -40,8 +48,8 @@ import { base64ToBytes } from './artifact-downloads'
  * that fits shows at its real size, usable in place; bigger, a thumbnail of a
  * desktop-sized page that expands into the live page (`HtmlBody`). Files with
  * nothing to show inline (PDF, archive, font, binary) are the header alone. The
- * header opens it in the artifact panel or a new panel of its own, and its ✕
- * dismisses the card.
+ * header opens it in the artifact panel or a new panel of its own, and minimizes
+ * the card to the header alone (and restores it).
  */
 
 /** Tallest a card's content shows before it becomes a preview. */
@@ -577,7 +585,8 @@ export function ChatArtifactCard({
   onOpenUrl,
   expanded,
   onExpandedChange,
-  onDismiss
+  minimized,
+  onMinimizedChange
 }: ChatArtifactCardProps) {
   const trpc = useTRPC()
   const list = useQuery(trpc.artifacts.getByTask.queryOptions({ taskId })).data
@@ -596,7 +605,12 @@ export function ChatArtifactCard({
       data-testid="chat-artifact-card"
       data-artifact-id={artifact?.id}
     >
-      <div className="flex min-w-0 items-center gap-0.5 border-b border-border/60 pr-1.5">
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-0.5 pr-1.5',
+          !minimized && artifact && 'border-b border-border/60'
+        )}
+      >
         <button
           type="button"
           onClick={open}
@@ -617,7 +631,7 @@ export function ChatArtifactCard({
           </span>
           <span className="shrink-0 text-2xs text-muted-foreground">Artifact</span>
         </button>
-        {artifact && (clipped || expanded) && (
+        {artifact && !minimized && (clipped || expanded) && (
           <HeaderAction
             label={expanded ? 'Collapse' : 'Expand'}
             icon={expanded ? ChevronsDownUp : ChevronsUpDown}
@@ -634,9 +648,13 @@ export function ChatArtifactCard({
             onClick={() => onOpenInNewPanel(artifact.id)}
           />
         )}
-        <HeaderAction label="Dismiss" icon={X} onClick={onDismiss} />
+        <HeaderAction
+          label={minimized ? 'Restore' : 'Minimize'}
+          icon={minimized ? Plus : Minus}
+          onClick={() => onMinimizedChange(!minimized)}
+        />
       </div>
-      {artifact && (
+      {artifact && !minimized && (
         <CardBody
           artifact={artifact}
           version={`${artifact.updated_at}:${changes}`}
