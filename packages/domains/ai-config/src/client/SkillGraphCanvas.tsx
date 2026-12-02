@@ -12,7 +12,7 @@ import {
   useReactFlow
 } from '@xyflow/react'
 import { LayoutGrid, Plus } from 'lucide-react'
-import { Button } from '@slayzone/ui'
+import { Button, useTheme } from '@slayzone/ui'
 import type { AiConfigItem, AiConfigScope, SyncHealth, UpdateAiConfigItemInput } from '../shared'
 import { parseSkillFrontmatter, renderSkillFrontmatter } from '../shared'
 import { buildDependencyGraph, parseDependsOn, setDependsOn } from '../shared/skill-dependencies'
@@ -63,6 +63,7 @@ function SkillGraphCanvasInner({
   const slugToId = useMemo(() => new Map(skills.map((s) => [s.slug, s.id])), [skills])
   const idToItem = useMemo(() => new Map(skills.map((s) => [s.id, s])), [skills])
   const { fitView } = useReactFlow()
+  const { theme } = useTheme()
   const initializedRef = useRef(false)
   const showLineCount = useContextManagerStore((s) => s.showLineCount)
 
@@ -266,9 +267,14 @@ function SkillGraphCanvasInner({
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         fitView
-        fitViewOptions={{ padding: 0.2 }}
+        // xyflow 13 reads a number as pixels; 8% matches the old 0.2 legacy unit.
+        fitViewOptions={{ padding: '8%' }}
+        // xyflow 13 follows the OS color scheme unless forced; follow the app's theme.
+        forceColorMode={theme}
         proOptions={{ hideAttribution: true }}
-        className="bg-surface-0"
+        // xyflow 13 paints its dark-mode background (#141414) over utilities; keep the
+        // canvas transparent, as it was under xyflow 12, so the panel shows through.
+        className="bg-surface-0 [--xy-background-color:transparent]"
       >
         <Background gap={20} size={1} />
       </ReactFlow>
