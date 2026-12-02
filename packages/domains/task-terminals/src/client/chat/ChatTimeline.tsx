@@ -36,7 +36,6 @@ import {
 } from '@slayzone/terminal/client'
 import { toolActivityByRow, type TurnToolActivity } from './tool-activity'
 import { ActivityTurn } from './ActivityTurn'
-import { TurnArtifacts } from './artifacts/TurnArtifacts'
 import { AssistantAnswer } from './AssistantAnswer'
 import { CHAT_SCROLLER_BLEED_CLASS, chatColumnClass, turnBlockClass } from './chat-layout'
 import type { ActivityTurn as ActivityTurnData } from '@slayzone/terminal/chat-activity'
@@ -208,7 +207,6 @@ export function ChatTimeline({
               {turn.trigger && <TurnTriggerRow item={turn.trigger} />}
               {showWorking && <TypingIndicator label={loadingLabel} />}
               <ActivityTurn turn={turn} appearance={activityAppearance} rowOf={rowOf} />
-              <TurnArtifacts artifacts={turn.artifacts} />
               {turn.continuedBy && (
                 // Sent into the running turn: this part has no answer, the turn goes on below.
                 <div

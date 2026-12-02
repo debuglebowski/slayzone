@@ -24,6 +24,7 @@ import { WorkspaceChangesRow } from './files-changed/WorkspaceChangesRow'
 import { formatSeconds } from './tool-cards/command-live'
 import { TurnFooter, TurnFooterPanel } from './turn-footer'
 import { SubAgentsPill } from './SubAgentsPill'
+import { TurnArtifacts, useTurnArtifactsShown } from './artifacts/TurnArtifacts'
 
 function ActivityNarrative({
   item,
@@ -273,7 +274,8 @@ export function ActivityTurn({
     activitySettingsOf(appearance),
     { expanded, forced }
   )
-  if (empty) return null
+  const artifactsShown = useTurnArtifactsShown(turn.artifacts)
+  if (empty && !artifactsShown) return null
   const content = (
     <>
       {showSummary && turn.items.length > 0 && (
@@ -329,6 +331,7 @@ export function ActivityTurn({
           <FilesChangedRow key={item.id} item={item} embedded />
         )
       )}
+      <TurnArtifacts artifacts={turn.artifacts} />
       {latest && (
         <TurnFooterPanel>
           <div className="order-2 min-w-0 basis-full">
