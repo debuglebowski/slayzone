@@ -39,6 +39,8 @@ import { SpaceIconView } from './spaces/space-icons'
 import { TreeViewSettings } from './spaces/TreeViewSettings'
 import { GettingStartedPopover } from './GettingStartedPopover'
 import { viewRegistry } from './views/registry'
+import { useToolbarLabelsFit } from './useToolbarLabelsFit'
+import { PinnedDropdown, SortableFooterPins } from './FooterPins'
 import type { OnboardingChecklistState, SidebarFooterSlot } from './types'
 import {
   MenuActionItem,
@@ -49,14 +51,14 @@ import {
 } from './toolbar-menu'
 
 /**
- * The tree view's bottom toolbar: New, Search, Space (when spaces switch from a footer
- * menu) or View (the tree's settings, while spaces are off), Setup and More, evenly
- * spaced.
- * Each button shows its label once the sidebar is wide enough (container query on
- * the footer). Everything the old footer icon row and its More menu offered lives
+ * The tree view's bottom toolbar: the pinned More entries (by default New, Search,
+ * Usage Analytics and Leaderboard), then Space (when spaces switch from a footer menu)
+ * or View (the tree's settings, while spaces are off), Setup and More, evenly spaced.
+ * Every button shows its label while all of them fit the row, and only its icon once
+ * they don't (`useToolbarLabelsFit`: the row's width against its actual content). Everything the old footer icon row and its More menu offered lives
  * here; host-only entries (explode mode, agent panels, restart to update) come in
  * through `moreItems`. Any More entry can be pinned to the row as a button of its own
- * (`sidebarFooterPins`); pinned ones sit before More, in menu order.
+ * (`sidebarFooterPins`); pinned ones lead the row, in pin order, reordered by drag.
  */
 export function SidebarToolbar({
   projects,
@@ -106,6 +108,55 @@ export function SidebarToolbar({
     !onboardingChecklist.dismissed
 
   const entries: SidebarMenuEntry[] = [
+    onCreateProjectGroup
+      ? {
+          id: 'new',
+          kind: 'custom',
+          section: 'create',
+          label: 'New',
+          menuItem: () => (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Plus className="size-4" />
+                <span>New</span>
+                <PinToggle id="new" label="New" />
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="min-w-[200px]">
+                <NewItems onCreateProjectGroup={onCreateProjectGroup} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ),
+          button: () => (
+            <PinnedDropdown
+              trigger={
+                <ToolbarButton
+                  icon={<Plus />}
+                  label="New"
+                  title="New project or folder"
+                  data-testid="footer-pin-new"
+                />
+              }
+            >
+              <NewItems onCreateProjectGroup={onCreateProjectGroup} />
+            </PinnedDropdown>
+          )
+        }
+      : {
+          // No folders here: New is just a new project.
+          id: 'new',
+          section: 'create',
+          label: 'New project…',
+          icon: Plus,
+          onSelect: () => useDialogStore.getState().openCreateProject()
+        },
+    {
+      id: 'search',
+      section: 'create',
+      label: 'Search',
+      icon: Search,
+      shortcut: searchShortcut,
+      onSelect: () => useDialogStore.getState().openSearch()
+    },
     {
       id: 'collapse-all',
       section: 'tree',
@@ -125,23 +176,22 @@ export function SidebarToolbar({
       menuItem: () => (
         <SidebarLayoutSubmenu
           current={sidebarView}
-          pin={<PinToggle id="layout" label="Layout" className="col-start-3" />}
+          pin={<PinToggle id="layout" label="Layout" />}
         />
       ),
       button: () => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
+        <PinnedDropdown
+          trigger={
             <ToolbarButton
               icon={<LayoutIcon current={sidebarView} />}
               label="Layout"
               title="Layout"
               data-testid="footer-pin-layout"
             />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="min-w-[200px]">
-            <SidebarLayoutItems current={sidebarView} />
-          </DropdownMenuContent>
-        </DropdownMenu>
+          }
+        >
+          <SidebarLayoutItems current={sidebarView} />
+        </PinnedDropdown>
       )
     },
     ...(onManageSpaces && spacesEnabled
@@ -155,27 +205,12 @@ export function SidebarToolbar({
           }
         ]
       : []),
-    {
-      id: 'settings',
-      section: 'app',
-      label: 'Settings',
-      icon: Settings,
-      shortcut: settingsShortcut,
-      onSelect: onSettings
-    },
-    {
-      id: 'keyboard-shortcuts',
-      section: 'app',
-      label: 'Keyboard Shortcuts',
-      icon: Keyboard,
-      onSelect: () => useDialogStore.getState().openShortcuts()
-    },
     ...(onboardingChecklist && !setupPending
       ? [
           {
             id: 'getting-started',
             kind: 'custom' as const,
-            section: 'app',
+            section: 'info',
             label: 'Getting started',
             menuItem: () => (
               <GettingStartedPopover
@@ -183,7 +218,7 @@ export function SidebarToolbar({
                 tooltipSide="top"
                 onboardingChecklist={onboardingChecklist}
                 trigger={
-                  <DropdownMenuItem className="group/item" onSelect={(e) => e.preventDefault()}>
+                  <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
                     <Handshake className="size-4" />
                     <span>Getting started</span>
                     <PinToggle id="getting-started" label="Getting started" />
@@ -245,37 +280,61 @@ export function SidebarToolbar({
             onSelect: () => useDialogStore.getState().openFeedback()
           }
         ]
-      : [])
+      : []),
+    {
+      id: 'settings',
+      section: 'settings',
+      label: 'Settings',
+      icon: Settings,
+      shortcut: settingsShortcut,
+      onSelect: onSettings
+    },
+    {
+      id: 'keyboard-shortcuts',
+      section: 'settings',
+      label: 'Keyboard Shortcuts',
+      icon: Keyboard,
+      onSelect: () => useDialogStore.getState().openShortcuts()
+    }
   ]
-  const pinned = entries.filter((e) => e.pinnable !== false && pins.includes(e.id))
+  // In pin order (the user's, by drag); ids with no entry offered now show nothing.
+  const pinned = pins.flatMap((id) => {
+    const entry = entries.find((e) => e.id === id)
+    return entry && entry.pinnable !== false ? [entry] : []
+  })
+  const { scrollerRef, rowRef, fits: labelsFit } = useToolbarLabelsFit()
 
   return (
-    <div className="@container/toolbar w-full">
-      <div className="flex items-center justify-around gap-1 px-1">
+    // Scrolls sideways once even the icons don't fit. The row is at least as wide as
+    // the scroller (spreads its buttons out) and grows past it when needed, so an
+    // overflowing row starts at its first button instead of overflowing both ends.
+    <div
+      ref={scrollerRef}
+      data-testid="sidebar-toolbar-scroller"
+      className="w-full overflow-x-auto [scrollbar-width:none]"
+    >
+      <div
+        ref={rowRef}
+        data-testid="sidebar-toolbar"
+        data-compact={labelsFit ? undefined : ''}
+        // py-0.5: room for the buttons' badges, which the scroller would clip.
+        className="group/toolbar flex w-max min-w-full items-center justify-around gap-1 px-1 py-0.5"
+      >
         {leadingSlot}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <ToolbarButton icon={<Plus />} label="New" title="New project or folder" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="min-w-[200px]">
-            <DropdownMenuItem onSelect={() => useDialogStore.getState().openCreateProject()}>
-              <Plus className="size-4" />
-              <span>New project…</span>
-            </DropdownMenuItem>
-            {onCreateProjectGroup && (
-              <DropdownMenuItem onSelect={() => onCreateProjectGroup()}>
-                <FolderPlus className="size-4" />
-                <span>New folder</span>
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
 
-        <ToolbarButton
-          icon={<Search />}
-          label="Search"
-          title={searchShortcut ? `Search (${searchShortcut})` : 'Search'}
-          onClick={() => useDialogStore.getState().openSearch()}
+        {/* Pinned More entries first (by default New, Search, Usage Analytics and
+            Leaderboard), in pin order and draggable, then the buttons that come and go
+            with context. */}
+        <SortableFooterPins
+          ids={pinned.map((e) => e.id)}
+          render={(id) => {
+            const entry = pinned.find((e) => e.id === id)!
+            return (
+              <PinnedButtonMenu id={id}>
+                {entry.kind === 'custom' ? entry.button() : <PinnedActionButton entry={entry} />}
+              </PinnedButtonMenu>
+            )
+          }}
         />
 
         {!spacesEnabled && (
@@ -325,17 +384,18 @@ export function SidebarToolbar({
 
         {sharedSlot?.({ layout: 'horizontal', tooltipSide: 'top' })}
 
-        {pinned.map((entry) => (
-          <PinnedButtonMenu key={entry.id} id={entry.id}>
-            {entry.kind === 'custom' ? entry.button() : <PinnedActionButton entry={entry} />}
-          </PinnedButtonMenu>
-        ))}
-
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <ToolbarButton icon={<MoreHorizontal />} label="More" title="More" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="end" className="min-w-[250px]">
+          {/* A fifth column for the pins, so they line up at the right edge, past the
+              Layout submenu's chevron (column 4). Roomier rows than a plain menu: each
+              row carries a pin target besides its own. */}
+          <DropdownMenuContent
+            side="top"
+            align="end"
+            className="min-w-[290px] grid-cols-[auto_1fr_auto_auto_auto] [&>[data-slot=dropdown-menu-item]]:py-2 [&>[data-slot=dropdown-menu-separator]]:my-1.5 [&>[data-slot=dropdown-menu-sub-trigger]]:py-2"
+          >
             {entries.map((entry, i) => (
               <Fragment key={entry.id}>
                 {i > 0 && entries[i - 1].section !== entry.section && <DropdownMenuSeparator />}
@@ -353,19 +413,39 @@ export function SidebarToolbar({
   )
 }
 
+/** New project / New folder: the New submenu's content, and the New button's. */
+function NewItems({
+  onCreateProjectGroup
+}: {
+  onCreateProjectGroup: (name?: string) => void
+}): React.JSX.Element {
+  return (
+    <>
+      <DropdownMenuItem onSelect={() => useDialogStore.getState().openCreateProject()}>
+        <Plus className="size-4" />
+        <span>New project…</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => onCreateProjectGroup()}>
+        <FolderPlus className="size-4" />
+        <span>New folder</span>
+      </DropdownMenuItem>
+    </>
+  )
+}
+
 /** "Layout ›" submenu: switch the sidebar between Tree and Tabs, plus auto-hide. */
 export function SidebarLayoutSubmenu({
   current,
   pin
 }: {
   current: string
-  /** The pin toggle (`PinToggle`), placed before the chevron. */
+  /** The pin toggle (`PinToggle`): its own column, after the chevron. */
   pin?: ReactNode
 }): React.JSX.Element {
   const currentLabel = viewRegistry.find((v) => v.id === current)?.label ?? ''
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger className="group/item">
+      <DropdownMenuSubTrigger>
         <LayoutIcon current={current} />
         <span>
           Layout <span className="text-muted-foreground">· {currentLabel}</span>
@@ -433,7 +513,7 @@ function PinnedActionButton({ entry }: { entry: SidebarMenuAction }): React.JSX.
 }
 
 /**
- * One toolbar button: an icon, plus its label when the toolbar is at least 420px wide.
+ * One toolbar button: an icon, plus its label while the row fits every label.
  * Forwards props so it can be a Radix trigger (`asChild`). `ariaLabel` names it when the
  * visible label varies (the Space button shows the space's name).
  */
@@ -468,7 +548,12 @@ function ToolbarButton({
       {...props}
     >
       {icon}
-      <span className="hidden max-w-[120px] truncate @[420px]/toolbar:inline">{label}</span>
+      <span
+        data-toolbar-label
+        className="inline-block max-w-[120px] truncate group-data-[compact]/toolbar:sr-only"
+      >
+        {label}
+      </span>
       {badge != null && badge > 0 && (
         <span className="absolute -top-0.5 right-0 min-w-4 rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
           {badge}

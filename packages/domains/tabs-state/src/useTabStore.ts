@@ -150,6 +150,14 @@ export interface ProjectsBlockUpdate {
   display?: Partial<TreeDisplay>
 }
 
+/** The More entries pinned to the tree toolbar's footer until the user changes them. */
+const DEFAULT_SIDEBAR_FOOTER_PINS: readonly string[] = [
+  'new',
+  'search',
+  'usage-analytics',
+  'leaderboard'
+]
+
 export interface TabState {
   // State
   tabs: Tab[]
@@ -171,7 +179,8 @@ export interface TabState {
   sidebarWidth: number | null
   // When true, the sidebar collapses to a hover-revealed floating panel.
   sidebarAutoHide: boolean
-  // Ids of the tree toolbar's More-menu entries pinned to the footer row as buttons.
+  // Ids of the tree toolbar's More-menu entries pinned to the footer row as buttons,
+  // in footer order (`DEFAULT_SIDEBAR_FOOTER_PINS` until changed).
   // An id whose entry isn't offered right now (e.g. Leaderboard without Convex) just
   // shows nothing; it comes back when the entry does.
   sidebarFooterPins: string[]
@@ -237,6 +246,8 @@ export interface TabState {
   setSidebarAutoHide: (enabled: boolean) => void
   /** Pin a More-menu entry to the tree toolbar's footer row, or unpin it. */
   toggleSidebarFooterPin: (id: string) => void
+  /** Move a pinned entry to where `overId` is (footer drag and drop). */
+  moveSidebarFooterPin: (id: string, overId: string) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
   setTaskSectionCollapsed: (blockId: string, sectionKey: string, collapsed: boolean) => void
   setTreeProjectsOpen: (projectIds: string[], open: boolean) => void
@@ -411,7 +422,7 @@ export const useTabStore = create<TabState>()(
     sidebarView: 'tree',
     sidebarWidth: null,
     sidebarAutoHide: false,
-    sidebarFooterPins: [],
+    sidebarFooterPins: [...DEFAULT_SIDEBAR_FOOTER_PINS],
     spaces: defaultSpaces(),
     activeSpaceId: TODAY_SPACE_ID,
     spaceSwitcher: 'top' as SpaceSwitcher,
@@ -473,6 +484,16 @@ export const useTabStore = create<TabState>()(
           ? s.sidebarFooterPins.filter((p) => p !== id)
           : [...s.sidebarFooterPins, id]
       })),
+
+    moveSidebarFooterPin: (id, overId) =>
+      set((s) => {
+        const from = s.sidebarFooterPins.indexOf(id)
+        const to = s.sidebarFooterPins.indexOf(overId)
+        if (from < 0 || to < 0 || from === to) return {}
+        const next = [...s.sidebarFooterPins]
+        next.splice(to, 0, ...next.splice(from, 1))
+        return { sidebarFooterPins: next }
+      }),
 
     setTreeProjectOpen: (projectId, open) =>
       set((s) => ({ treeOpenProjects: { ...s.treeOpenProjects, [projectId]: open } })),
@@ -858,7 +879,7 @@ export const useTabStore = create<TabState>()(
                 state.sidebarFooterPins.filter((p: unknown): p is string => typeof p === 'string')
               )
             ]
-          : [],
+          : [...DEFAULT_SIDEBAR_FOOTER_PINS],
         spaces,
         activeSpaceId,
         spaceSwitcher,

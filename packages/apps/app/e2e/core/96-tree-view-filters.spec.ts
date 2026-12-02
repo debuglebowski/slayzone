@@ -13,6 +13,9 @@ import type { Page } from '@playwright/test'
 // `tree*` display settings go to the shown space's Projects block; the rest to the store.
 const patchStore = patchTreeStore
 
+// The tree toolbar's footer pins until changed (`DEFAULT_SIDEBAR_FOOTER_PINS`).
+const DEFAULT_PINS = ['new', 'search', 'usage-analytics', 'leaderboard']
+
 // Pin state is a task-intrinsic column (`tasks.pinned` / `pin_order`), not
 // view-store state — drive it through the DB. Passing `[]` unpins everything.
 async function setPinned(page: Page, taskIds: string[]) {
@@ -234,12 +237,211 @@ test.describe('TreeView setting combinations', () => {
     await mainWindow.keyboard.press('Escape')
   })
 
+  test('footer shows labels while they fit, icons only once they do not', async ({
+    mainWindow
+  }) => {
+    const footer = mainWindow.locator('[data-sidebar="footer"]')
+    const row = footer.getByTestId('sidebar-toolbar')
+    // More is always there, pinned buttons or not.
+    const moreLabel = footer
+      .getByRole('button', { name: 'More', exact: true })
+      .locator('[data-toolbar-label]')
+    const setStore = (patch: Record<string, unknown>) =>
+      mainWindow.evaluate(
+        (p) =>
+          (
+            window as unknown as { __slayzone_tabStore: { setState: (s: unknown) => void } }
+          ).__slayzone_tabStore.setState(p),
+        patch
+      )
+    try {
+      // Wide, few buttons: labels.
+      await setStore({ sidebarWidth: 560, sidebarFooterPins: [] })
+      await expect(row).not.toHaveAttribute('data-compact')
+      await expect(moreLabel).toHaveCSS('position', 'static')
+      // Same width, many pinned buttons: icons only.
+      await setStore({
+        sidebarFooterPins: [
+          'whats-new',
+          'usage-analytics',
+          'settings',
+          'keyboard-shortcuts',
+          'active-terminals',
+          'agent-status-panel'
+        ]
+      })
+      await expect(row).toHaveAttribute('data-compact', '')
+      // Hidden for sight only (`sr-only`), still there for screen readers.
+      await expect(moreLabel).toHaveCSS('position', 'absolute')
+      // Nothing overflows the row.
+      const overflow = await row.evaluate((el) => el.scrollWidth - el.clientWidth)
+      expect(overflow).toBeLessThanOrEqual(0)
+      // Unpinned again: labels come back.
+      await setStore({ sidebarFooterPins: [] })
+      await expect(row).not.toHaveAttribute('data-compact')
+      await expect(moreLabel).toHaveCSS('position', 'static')
+      // Narrow, few buttons: icons only too.
+      await setStore({ sidebarWidth: 200 })
+      await expect(row).toHaveAttribute('data-compact', '')
+      // Narrow, many buttons: even icons don't fit, so the row scrolls sideways,
+      // starting at its first button, and its last one can be scrolled to.
+      await setStore({
+        sidebarFooterPins: [
+          'whats-new',
+          'usage-analytics',
+          'settings',
+          'keyboard-shortcuts',
+          'active-terminals',
+          'agent-status-panel'
+        ]
+      })
+      const scroller = footer.getByTestId('sidebar-toolbar-scroller')
+      await expect
+        .poll(() => scroller.evaluate((el) => el.scrollWidth > el.clientWidth))
+        .toBe(true)
+      const scrollerBox = await scroller.boundingBox()
+      const firstBox = await row.locator('button').first().boundingBox()
+      expect(firstBox!.x).toBeGreaterThanOrEqual(scrollerBox!.x)
+      await footer.getByRole('button', { name: 'More', exact: true }).click()
+      await expect(mainWindow.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
+      await mainWindow.keyboard.press('Escape')
+    } finally {
+      await setStore({ sidebarWidth: null, sidebarFooterPins: DEFAULT_PINS })
+    }
+  })
+
+  test('New, Search, Usage Analytics and Leaderboard are pinned by default', async ({
+    mainWindow
+  }) => {
+    const pins = await mainWindow.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __slayzone_tabStore: { getState: () => { sidebarFooterPins: string[] } }
+          }
+        ).__slayzone_tabStore.getState().sidebarFooterPins
+    )
+    expect(pins).toEqual(DEFAULT_PINS)
+    const footer = mainWindow.locator('[data-sidebar="footer"]')
+    // Pinned first, in menu order; context buttons (View) after; More last.
+    // (Leaderboard needs Convex, absent in e2e: its pin shows nothing.)
+    const order = await footer
+      .getByTestId('sidebar-toolbar')
+      .evaluate((row) =>
+        Array.from(row.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))
+      )
+    expect(order.filter((n) => n !== null && n !== 'Space')).toEqual(
+      expect.arrayContaining(['New', 'Search', 'Usage Analytics', 'View', 'More'])
+    )
+    const at = (n: string) => order.indexOf(n)
+    expect(at('New')).toBeLessThan(at('Search'))
+    expect(at('Search')).toBeLessThan(at('Usage Analytics'))
+    expect(at('Usage Analytics')).toBeLessThan(at('View'))
+    expect(at('View')).toBeLessThan(at('More'))
+    // New and Search are More entries too, so they can be unpinned.
+    await footer.getByRole('button', { name: 'More', exact: true }).click()
+    await expect(mainWindow.getByRole('button', { name: 'Unpin New from footer' })).toBeVisible()
+    await expect(
+      mainWindow.getByRole('button', { name: 'Unpin Search from footer' })
+    ).toBeVisible()
+    await mainWindow.keyboard.press('Escape')
+    // The pinned New still offers project and folder.
+    await footer.getByRole('button', { name: 'New', exact: true }).click()
+    await expect(mainWindow.getByRole('menuitem', { name: 'New project…' })).toBeVisible()
+    await expect(mainWindow.getByRole('menuitem', { name: 'New folder' })).toBeVisible()
+    await mainWindow.keyboard.press('Escape')
+  })
+
+  test('pinned footer buttons reorder by drag', async ({ mainWindow }) => {
+    const footer = mainWindow.locator('[data-sidebar="footer"]')
+    const getPins = () =>
+      mainWindow.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __slayzone_tabStore: { getState: () => { sidebarFooterPins: string[] } }
+            }
+          ).__slayzone_tabStore.getState().sidebarFooterPins
+      )
+    const setPins = (pins: string[]) =>
+      mainWindow.evaluate(
+        (p) =>
+          (
+            window as unknown as { __slayzone_tabStore: { setState: (s: unknown) => void } }
+          ).__slayzone_tabStore.setState({ sidebarFooterPins: p }),
+        pins
+      )
+    const footerOrder = () =>
+      footer
+        .getByTestId('sidebar-toolbar')
+        .evaluate((row) =>
+          Array.from(row.querySelectorAll('[data-testid^="footer-pin-"]')).map((b) =>
+            b.getAttribute('data-testid')!.replace('footer-pin-', '')
+          )
+        )
+    try {
+      await setPins(DEFAULT_PINS)
+      const usage = footer.getByTestId('footer-pin-usage-analytics')
+      const newButton = footer.getByTestId('footer-pin-new')
+      const from = (await usage.boundingBox())!
+      const to = (await newButton.boundingBox())!
+      // Drag Usage Analytics onto New: it lands first.
+      await mainWindow.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+      await mainWindow.mouse.down()
+      for (let i = 1; i <= 10; i++) {
+        await mainWindow.mouse.move(
+          from.x + from.width / 2 + ((to.x - from.x) * i) / 10,
+          from.y + from.height / 2
+        )
+      }
+      await mainWindow.mouse.up()
+      await expect.poll(footerOrder).toEqual(['usage-analytics', 'new', 'search'])
+      expect(await getPins()).toEqual(['usage-analytics', 'new', 'search', 'leaderboard'])
+      // A drag is not a click: Usage Analytics didn't open.
+      const activeView = await mainWindow.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __slayzone_tabStore: { getState: () => { activeView: string } }
+            }
+          ).__slayzone_tabStore.getState().activeView
+      )
+      expect(activeView).not.toBe('usage-analytics')
+      // A plain click still works: New opens its menu.
+      // (dnd-kit swallows clicks for 50ms after a drop; no person clicks that fast.)
+      await mainWindow.waitForTimeout(100)
+      await newButton.click()
+      await expect(mainWindow.getByRole('menuitem', { name: 'New folder' })).toBeVisible()
+      await mainWindow.keyboard.press('Escape')
+      // Newly pinned items go last.
+      await setPins([...(await getPins()), 'whats-new'])
+      await expect.poll(footerOrder).toEqual(['usage-analytics', 'new', 'search', 'whats-new'])
+    } finally {
+      await setPins(DEFAULT_PINS)
+    }
+  })
+
   test('More items pin to the footer and unpin from it', async ({ mainWindow }) => {
     const footer = mainWindow.locator('[data-sidebar="footer"]')
     const pinned = footer.getByTestId('footer-pin-whats-new')
     await expect(pinned).toHaveCount(0)
     await footer.getByRole('button', { name: 'More', exact: true }).click()
     const item = mainWindow.getByRole('menuitem', { name: "What's New" })
+    // Every pin sits at the right edge, the Layout submenu's past its chevron.
+    const pinX = async (name: string) =>
+      (await mainWindow.getByRole('button', { name: `Pin ${name} to footer` }).boundingBox())!.x
+    // (Polled: the menu's open animation scales it for a moment.)
+    await expect
+      .poll(async () => Math.abs((await pinX('Layout')) - (await pinX("What's New"))))
+      .toBeLessThan(0.5)
+    // The Layout row stays one line (its chevron doesn't wrap under the pin).
+    const height = async (name: RegExp) =>
+      (await mainWindow.getByRole('menuitem', { name }).boundingBox())!.height
+    expect(Math.abs((await height(/^Layout/)) - (await height(/^What's New/)))).toBeLessThan(1)
+    // Getting started… What's New, and Settings at the bottom.
+    const labels = await mainWindow.getByRole('menuitem').allInnerTexts()
+    expect(labels.at(-1)).toContain('Keyboard Shortcuts')
+    expect(labels.at(-2)).toContain('Settings')
     await item.hover()
     await item.getByRole('button', { name: "Pin What's New to footer" }).click()
     // Pinning keeps the menu open; the button shows in the footer at once.
@@ -258,7 +460,7 @@ test.describe('TreeView setting combinations', () => {
           }
         ).__slayzone_tabStore.getState().sidebarFooterPins
     )
-    expect(pins).toEqual(['whats-new'])
+    expect(pins).toEqual([...DEFAULT_PINS, 'whats-new'])
     // Right-click the footer button → Unpin.
     await pinned.click({ button: 'right' })
     await mainWindow.getByRole('menuitem', { name: 'Unpin from footer' }).click()

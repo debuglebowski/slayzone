@@ -56,7 +56,10 @@ export interface SidebarMenuCustom extends SidebarMenuEntryBase {
   button: () => ReactNode
 }
 
-/** The pin toggle at a menu row's end: shown while the row is highlighted, or pinned. */
+/**
+ * The pin toggle at a menu row's right edge (the More menu's fifth column), always
+ * shown: faint, or filled while pinned.
+ */
 export function PinToggle({
   id,
   label,
@@ -82,7 +85,9 @@ export function PinToggle({
         useTabStore.getState().toggleSidebarFooterPin(id)
       }}
       className={cn(
-        'col-start-4 inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-background/60 hover:text-foreground group-data-[highlighted]/item:opacity-100 data-[pinned]:text-foreground data-[pinned]:opacity-100 [&_svg]:size-3.5',
+        // row-start-1: placed before later cells (the Layout submenu's chevron, column 4),
+        // which would otherwise wrap to a row of their own.
+        'col-start-5 row-start-1 inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-40 transition-opacity hover:bg-background/60 hover:text-foreground hover:opacity-100 data-[pinned]:text-primary data-[pinned]:opacity-100 [&_svg]:size-3.5',
         className
       )}
     >
@@ -96,7 +101,7 @@ export function MenuActionItem({ entry }: { entry: SidebarMenuAction }): React.J
   const Icon = entry.icon
   return (
     <DropdownMenuItem
-      className={cn('group/item', entry.className)}
+      className={entry.className}
       disabled={entry.disabled}
       onSelect={(e) => {
         if (entry.keepOpen) e.preventDefault()
