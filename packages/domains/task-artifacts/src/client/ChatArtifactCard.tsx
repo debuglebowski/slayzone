@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  ArrowUpRight,
+  Paperclip,
   ChevronsDownUp,
   ChevronsUpDown,
   Columns2,
@@ -600,7 +600,7 @@ export function ChatArtifactCard({
           />
         )}
         {artifact && (
-          <HeaderAction label="Open in artifact panel" icon={ArrowUpRight} onClick={open} />
+          <HeaderAction label="Open in artifact panel" icon={Paperclip} onClick={open} />
         )}
         {artifact && onOpenInNewPanel && (
           <HeaderAction
