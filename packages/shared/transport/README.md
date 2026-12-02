@@ -19,9 +19,13 @@ The tRPC client: links, the boot singleton, multi-hub federation (`FederationPro
   replacement, including without a probe; it grants no health-based probe bypass.
   A probe-deferred query preserves the retry hint because it created no socket.
   Hedge grace still doubles, and a failed replacement resumes normal backoff.
-  The `@trpc/client` pnpm patch also tracks the latest
-  socket requiring replacement, ignores superseded socket callbacks, and replays
-  subscriptions once per connection. Recheck both module formats with
+  The `@trpc/client` pnpm patch makes the retry loop's backoff sleep wakeable.
+  `wakeReconnect()` brings the loop's own next attempt forward. An operation that
+  needs the socket while the loop sleeps makes one extra (probed) attempt now instead
+  of waiting out the backoff (up to 30s); if it fails, the loop's schedule is
+  unchanged, so the pacer's scheduled, unprobed attempt still happens. Since 11.29 tRPC itself keeps the
+  current socket serving until its replacement opens, ignores superseded sockets and
+  moves each subscription once. Recheck both module formats with
   `src/client/wsReconnect.test.ts` when updating tRPC; installs must apply the patch.
 - Desktop-host procedures (`menu.*` and the host `app.*` routers listed in
   `src/shared/host-paths.ts`) run in the Electron host, reached only through the local

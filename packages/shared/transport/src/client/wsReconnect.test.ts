@@ -222,9 +222,14 @@ describe.each([
     await advance()
     expect(net.sockets).toHaveLength(2)
     net.accept(true)
+    // A server-requested reconnect keeps the current socket serving until its
+    // replacement opens (tRPC 11.29), so a query in the gap needs no new socket.
     const recovered = client.ping.query()
     await advance()
     await expect(recovered).resolves.toBe('pong')
+    expect(net.sockets).toHaveLength(2)
+    // The loop's next attempt opens the replacement and moves the subscription.
+    await advance(1100)
     expect(net.sockets).toHaveLength(3)
     expect(seen).toEqual([0, 2])
     return { net, ws, client, original, seen, sub }

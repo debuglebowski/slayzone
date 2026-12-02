@@ -44,7 +44,7 @@
     "@slayzone/trpc-server": "workspace:*",
     "@slayzone/ui": "workspace:*",
     "@tanstack/react-query": "^5.108.0",
-    "@trpc/server": "^11.24.0",
+    "@trpc/server": "^11.29.0",
     "lucide-react": "^1.74.0",
     "motion": "^14.14.0",
     "zod": "^4.6.7",

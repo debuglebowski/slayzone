@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@slayzone/platform": "workspace:*",
-    "@trpc/server": "^11.24.0",
+    "@trpc/server": "^11.29.0",
     "superjson": "^2.2.6"
   }
 }

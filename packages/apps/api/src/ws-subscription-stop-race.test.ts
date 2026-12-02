@@ -5,7 +5,8 @@
  * it fills AFTER `await callProcedure`, so the stop was dropped and the observable
  * subscribed anyway, its listener alive until the socket closed. A leaked
  * `pty.onData` keeps a session watched (its relay on) for as long as the window is
- * open. Patched: patches/@trpc__server@11.19.0.patch.
+ * open. Patched in 11.19–11.24; tRPC 11.29 registers the subscription before its
+ * first await, so this now guards the upstream fix.
  *
  * The real `applyWSSHandler` and a raw JSON-RPC client; the procedure's middleware
  * awaits like the hub's auth and security-context middlewares do.

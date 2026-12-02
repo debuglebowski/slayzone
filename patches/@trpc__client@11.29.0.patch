@@ -1,0 +1,230 @@
+diff --git a/dist/wsLink-BiIe_j6D.mjs b/dist/wsLink-BiIe_j6D.mjs
+index 0b717a323f3d525bbb3d702eb19c0e0a5d8fc1fb..d2a1bee9a66ede26a972882aea88f51413239c84 100644
+--- a/dist/wsLink-BiIe_j6D.mjs
++++ b/dist/wsLink-BiIe_j6D.mjs
+@@ -504,6 +504,10 @@ var WsClient = class {
+ 		_defineProperty(this, "lazyMode", void 0);
+ 		_defineProperty(this, "encoder", void 0);
+ 		_defineProperty(this, "reconnecting", null);
++		// slayzone patch: ends the reconnect loop's backoff sleep (`waitForReconnect`).
++		_defineProperty(this, "reconnectWake", null);
++		// slayzone patch: `wakeReconnect()` asked while an attempt was in flight.
++		_defineProperty(this, "reconnectUrgent", false);
+ 		_defineProperty(this, "nextConnection", null);
+ 		_defineProperty(this, "retiredConnection", null);
+ 		_defineProperty(this, "replacementError", null);
+@@ -554,7 +558,13 @@ var WsClient = class {
+ 	*/
+ 	async open() {
+ 		this.allowReconnect = true;
+-		if (this.reconnecting) return this.reconnecting;
++		if (this.reconnecting) {
++			var _this$reconnectWake;
++			// slayzone patch: an operation that needs the socket makes an extra attempt now
++			// instead of waiting out the backoff (up to 30s); a failed one keeps the schedule.
++			(_this$reconnectWake = this.reconnectWake) === null || _this$reconnectWake === void 0 || _this$reconnectWake.call(this, "operation");
++			return this.reconnecting;
++		}
+ 		this.connectionAttemptIndex = 0;
+ 		if (this.connectionState.get().state === "idle") callUserCallback(() => this.connectionState.next({
+ 			type: "state",
+@@ -673,9 +683,10 @@ var WsClient = class {
+ 			}));
+ 		}
+ 		if (this.reconnecting) return;
+-		const tryReconnect = async (attemptIndex) => {
++		const tryReconnect = async (attemptIndex, dueAt = Date.now() + this.reconnectRetryDelay(attemptIndex)) => {
++			// slayzone patch: the backoff sleep is wakeable (see `waitForReconnect`).
++			const woken = await this.waitForReconnect(dueAt);
+ 			try {
+-				await sleep(this.reconnectRetryDelay(attemptIndex));
+ 				if (this.allowReconnect) {
+ 					const next = this.createConnection();
+ 					this.nextConnection = next;
+@@ -698,6 +709,7 @@ var WsClient = class {
+ 					} else await next.close();
+ 				}
+ 				this.reconnecting = null;
++				this.reconnectUrgent = false;
+ 			} catch (error) {
+ 				const closedError = new TRPCWebSocketClosedError({
+ 					message: "Initialization error",
+@@ -709,7 +721,11 @@ var WsClient = class {
+ 					state: "connecting",
+ 					error: TRPCClientError.from(closedError)
+ 				}));
+-				await tryReconnect(attemptIndex + 1);
++				// slayzone patch: a failed attempt an operation woke early was an extra one.
++				// It keeps the loop's schedule, so the attempt still due at `dueAt` is made
++				// (and, with its delay unchanged, the pacer still knows when).
++				if (woken === "operation" && this.allowReconnect && Date.now() < dueAt) await tryReconnect(attemptIndex, dueAt);
++				else await tryReconnect(attemptIndex + 1);
+ 			}
+ 		};
+ 		this.reconnecting = tryReconnect(this.connectionRejected ? this.connectionAttemptIndex + 1 : 0);
+@@ -721,6 +737,37 @@ var WsClient = class {
+ 	* until the new socket confirms it with `started`; see `confirmMove()`.
+ 	* Closes the previous socket once nothing is left on it.
+ 	*/
++	/**
++	* slayzone patch: end the retry loop's backoff sleep now — its next attempt is
++	* made immediately and counts as the loop's own. Called with evidence that the
++	* hub is worth trying now (a stuck handshake given up). Asked while an attempt
++	* is in flight, the loop's next sleep is skipped instead.
++	*/
++	wakeReconnect() {
++		if (!this.reconnecting) return;
++		if (this.reconnectWake) this.reconnectWake("urgent");
++		else this.reconnectUrgent = true;
++	}
++	/**
++	* slayzone patch: the backoff sleep until `dueAt`. Resolves "timer" when it ran
++	* out, "urgent" when `wakeReconnect()` ended it, and "operation" when an operation
++	* that needs the socket did (see `open()`).
++	*/
++	waitForReconnect(dueAt) {
++		if (this.reconnectUrgent) {
++			this.reconnectUrgent = false;
++			return Promise.resolve("urgent");
++		}
++		return new Promise((resolve) => {
++			const done = (reason) => {
++				clearTimeout(timer);
++				if (this.reconnectWake === done) this.reconnectWake = null;
++				resolve(reason);
++			};
++			const timer = setTimeout(() => done("timer"), Math.max(0, dueAt - Date.now()));
++			this.reconnectWake = done;
++		});
++	}
+ 	handOff(previous) {
+ 		if (this.connectionState.get().state !== "pending" && this.activeConnection.isOpen()) callUserCallback(() => this.connectionState.next({
+ 			type: "state",
+diff --git a/dist/wsLink-BriU1R12.cjs b/dist/wsLink-BriU1R12.cjs
+index c4eda3a529a7bb1b5b3afe1a7b8ee164165a1171..c4ba357f22bc0ce545dde469f7dea596f532698c 100644
+--- a/dist/wsLink-BriU1R12.cjs
++++ b/dist/wsLink-BriU1R12.cjs
+@@ -504,6 +504,10 @@ var WsClient = class {
+ 		require_objectSpread2._defineProperty(this, "lazyMode", void 0);
+ 		require_objectSpread2._defineProperty(this, "encoder", void 0);
+ 		require_objectSpread2._defineProperty(this, "reconnecting", null);
++		// slayzone patch: ends the reconnect loop's backoff sleep (`waitForReconnect`).
++		require_objectSpread2._defineProperty(this, "reconnectWake", null);
++		// slayzone patch: `wakeReconnect()` asked while an attempt was in flight.
++		require_objectSpread2._defineProperty(this, "reconnectUrgent", false);
+ 		require_objectSpread2._defineProperty(this, "nextConnection", null);
+ 		require_objectSpread2._defineProperty(this, "retiredConnection", null);
+ 		require_objectSpread2._defineProperty(this, "replacementError", null);
+@@ -554,7 +558,13 @@ var WsClient = class {
+ 	*/
+ 	async open() {
+ 		this.allowReconnect = true;
+-		if (this.reconnecting) return this.reconnecting;
++		if (this.reconnecting) {
++			var _this$reconnectWake;
++			// slayzone patch: an operation that needs the socket makes an extra attempt now
++			// instead of waiting out the backoff (up to 30s); a failed one keeps the schedule.
++			(_this$reconnectWake = this.reconnectWake) === null || _this$reconnectWake === void 0 || _this$reconnectWake.call(this, "operation");
++			return this.reconnecting;
++		}
+ 		this.connectionAttemptIndex = 0;
+ 		if (this.connectionState.get().state === "idle") callUserCallback(() => this.connectionState.next({
+ 			type: "state",
+@@ -673,9 +683,10 @@ var WsClient = class {
+ 			}));
+ 		}
+ 		if (this.reconnecting) return;
+-		const tryReconnect = async (attemptIndex) => {
++		const tryReconnect = async (attemptIndex, dueAt = Date.now() + this.reconnectRetryDelay(attemptIndex)) => {
++			// slayzone patch: the backoff sleep is wakeable (see `waitForReconnect`).
++			const woken = await this.waitForReconnect(dueAt);
+ 			try {
+-				await (0, _trpc_server_unstable_core_do_not_import.sleep)(this.reconnectRetryDelay(attemptIndex));
+ 				if (this.allowReconnect) {
+ 					const next = this.createConnection();
+ 					this.nextConnection = next;
+@@ -698,6 +709,7 @@ var WsClient = class {
+ 					} else await next.close();
+ 				}
+ 				this.reconnecting = null;
++				this.reconnectUrgent = false;
+ 			} catch (error) {
+ 				const closedError = new TRPCWebSocketClosedError({
+ 					message: "Initialization error",
+@@ -709,7 +721,11 @@ var WsClient = class {
+ 					state: "connecting",
+ 					error: require_TRPCClientError.TRPCClientError.from(closedError)
+ 				}));
+-				await tryReconnect(attemptIndex + 1);
++				// slayzone patch: a failed attempt an operation woke early was an extra one.
++				// It keeps the loop's schedule, so the attempt still due at `dueAt` is made
++				// (and, with its delay unchanged, the pacer still knows when).
++				if (woken === "operation" && this.allowReconnect && Date.now() < dueAt) await tryReconnect(attemptIndex, dueAt);
++				else await tryReconnect(attemptIndex + 1);
+ 			}
+ 		};
+ 		this.reconnecting = tryReconnect(this.connectionRejected ? this.connectionAttemptIndex + 1 : 0);
+@@ -721,6 +737,37 @@ var WsClient = class {
+ 	* until the new socket confirms it with `started`; see `confirmMove()`.
+ 	* Closes the previous socket once nothing is left on it.
+ 	*/
++	/**
++	* slayzone patch: end the retry loop's backoff sleep now — its next attempt is
++	* made immediately and counts as the loop's own. Called with evidence that the
++	* hub is worth trying now (a stuck handshake given up). Asked while an attempt
++	* is in flight, the loop's next sleep is skipped instead.
++	*/
++	wakeReconnect() {
++		if (!this.reconnecting) return;
++		if (this.reconnectWake) this.reconnectWake("urgent");
++		else this.reconnectUrgent = true;
++	}
++	/**
++	* slayzone patch: the backoff sleep until `dueAt`. Resolves "timer" when it ran
++	* out, "urgent" when `wakeReconnect()` ended it, and "operation" when an operation
++	* that needs the socket did (see `open()`).
++	*/
++	waitForReconnect(dueAt) {
++		if (this.reconnectUrgent) {
++			this.reconnectUrgent = false;
++			return Promise.resolve("urgent");
++		}
++		return new Promise((resolve) => {
++			const done = (reason) => {
++				clearTimeout(timer);
++				if (this.reconnectWake === done) this.reconnectWake = null;
++				resolve(reason);
++			};
++			const timer = setTimeout(() => done("timer"), Math.max(0, dueAt - Date.now()));
++			this.reconnectWake = done;
++		});
++	}
+ 	handOff(previous) {
+ 		if (this.connectionState.get().state !== "pending" && this.activeConnection.isOpen()) callUserCallback(() => this.connectionState.next({
+ 			type: "state",
+diff --git a/dist/wsLink-CBFXDQnx.d.cts b/dist/wsLink-CBFXDQnx.d.cts
+index f04b4b60661413425565d66e27ea4c74c7e659f0..866d9368fd35ede8ad0f571b85c0e09c9f6e5098 100644
+--- a/dist/wsLink-CBFXDQnx.d.cts
++++ b/dist/wsLink-CBFXDQnx.d.cts
+@@ -137,6 +137,8 @@ declare class WsClient {
+    * Ensures all outgoing and pending requests are properly finalized.
+    */
+   close(): Promise<void>;
++  /** SlayZone patch: end the reconnect loop's backoff sleep now; its next attempt is made immediately. */
++  wakeReconnect(): void;
+   /**
+    * Method to request the server.
+    * Handles data transformation, batching of requests, and subscription lifecycle.
+diff --git a/dist/wsLink-DXfg9MiM.d.mts b/dist/wsLink-DXfg9MiM.d.mts
+index 1c32a8005cce070580fec7d1c7b3c4b7df9ea1d4..45615c5e7c50d17b8768234568056238b5459721 100644
+--- a/dist/wsLink-DXfg9MiM.d.mts
++++ b/dist/wsLink-DXfg9MiM.d.mts
+@@ -137,6 +137,8 @@ declare class WsClient {
+    * Ensures all outgoing and pending requests are properly finalized.
+    */
+   close(): Promise<void>;
++  /** SlayZone patch: end the reconnect loop's backoff sleep now; its next attempt is made immediately. */
++  wakeReconnect(): void;
+   /**
+    * Method to request the server.
+    * Handles data transformation, batching of requests, and subscription lifecycle.

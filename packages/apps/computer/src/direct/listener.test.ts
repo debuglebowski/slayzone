@@ -155,7 +155,13 @@ function client(listener: DirectListener, token: string | null, Socket = WebSock
     WebSocket: Socket as unknown as typeof globalThis.WebSocket,
     connectionParams: token === null ? null : { token },
     retryDelayMs: () => 60_000,
-    onClose: (cause) => closes.push({ code: cause?.code ?? 0, reason: '' })
+    // Like direct-link.ts, a closed socket ends the client. Since tRPC 11.29 an
+    // operation not yet sent when its socket closes waits for the next connection
+    // instead of failing; closing the client is what fails it.
+    onClose: (cause) => {
+      closes.push({ code: cause?.code ?? 0, reason: '' })
+      queueMicrotask(() => void ws.close())
+    }
   })
   cleanups.push(() => ws.close())
   const trpc: TRPCClient<DirectRouter> = createTRPCClient<DirectRouter>({
@@ -727,7 +733,11 @@ describe('direct listener: data channels', () => {
       WebSocket: channelWebSocket(mine, { maxMessageChars: 1 << 20 }) as never,
       connectionParams: token === null ? null : { token },
       retryDelayMs: () => 60_000,
-      onClose: (cause) => closes.push(cause?.code ?? 0)
+      // Like direct-rtc.ts, a closed channel ends the client (see `client()` above).
+      onClose: (cause) => {
+        closes.push(cause?.code ?? 0)
+        queueMicrotask(() => void ws.close())
+      }
     })
     cleanups.push(() => ws.close())
     const trpc: TRPCClient<DirectRouter> = createTRPCClient<DirectRouter>({

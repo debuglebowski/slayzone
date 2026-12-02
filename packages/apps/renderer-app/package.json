@@ -43,8 +43,8 @@
     "@slayzone/ui": "workspace:*",
     "@slayzone/usage-analytics": "workspace:*",
     "@slayzone/worktrees": "workspace:*",
-    "@trpc/client": "^11.24.0",
-    "@trpc/server": "^11.24.0",
+    "@trpc/client": "^11.29.0",
+    "@trpc/server": "^11.29.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

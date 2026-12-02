@@ -177,8 +177,7 @@ packageExtensionsChecksum: sha256-yucxjBCEEEleMRdCSterOmma5oliL1xHpkU1vW5QBT0=
 patchedDependencies:
   '@convex-dev/auth@0.0.96': 0c3e8e26d92487746d8386f64a1cbe43ed88dfae62fa69fb4738e07d90520256
   '@radix-ui/react-menu@2.2.1': 0d843dd4e468b20e6ce826e5090298cc344be58699a21084871c34d9fadf728a
-  '@trpc/client@11.24.0': 9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd
-  '@trpc/server@11.24.0': 692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f
+  '@trpc/client@11.29.0': 8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f
   '@xterm/addon-unicode-graphemes@0.5.0-beta.310': fd2ab7951f64746d15d0e1b24444695a175edb5432bf53a506e3996a529a4221
   app-builder-lib@26.18.0: fb86da384173fd3c2d15f34e7e3adca11814c3a886b214eb5f1a0c29017970d5
   electron-chrome-extensions@4.10.0: 15c38651399e4d63a73a1292fcbfff833ecb404aeb7c2381cad84e4e83089591
@@ -361,8 +360,8 @@ importers:
         specifier: workspace:*
         version: link:../../domains/worktrees
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -401,8 +400,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared/settings-core
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -858,8 +857,8 @@ importers:
         specifier: workspace:*
         version: link:../../domains/worktrees
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -889,8 +888,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared/trpc-server
       '@trpc/client':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
@@ -1000,11 +999,11 @@ importers:
         specifier: workspace:*
         version: link:../../domains/worktrees
       '@trpc/client':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -1224,8 +1223,8 @@ importers:
         specifier: ^14.1.0
         version: 14.1.0(jest@30.5.2(@types/node@24.19.2)(babel-plugin-macros@3.1.0)(supports-color@7.2.0))(react-native@0.88.1(@babel/core@7.29.7(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0))(react@19.3.1)(test-renderer@1.3.1(@types/react@19.3.0)(react@19.3.1))
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0
@@ -1353,11 +1352,11 @@ importers:
         specifier: workspace:*
         version: link:../../domains/worktrees
       '@trpc/client':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -1405,11 +1404,11 @@ importers:
         specifier: workspace:*
         version: link:../../shared/types
       '@trpc/client':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       fflate:
         specifier: ^0.8.3
         version: 0.8.3
@@ -1484,8 +1483,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       lucide-react:
         specifier: ^1.74.0
         version: 1.74.0(@types/react@19.3.0)(react@19.3.1)
@@ -1524,8 +1523,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       electron:
         specifier: ^45.0.0
         version: 45.3.4(supports-color@7.2.0)
@@ -1677,8 +1676,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       date-fns:
         specifier: ^4.4.0
         version: 4.4.0
@@ -1810,8 +1809,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared/trpc-server
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1847,8 +1846,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared/trpc-server
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2030,8 +2029,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       codemirror:
         specifier: ^6.0.2
         version: 6.0.2
@@ -2328,8 +2327,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared/trpc-server
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2389,8 +2388,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       lucide-react:
         specifier: ^1.74.0
         version: 1.74.0(@types/react@19.3.0)(react@19.3.1)
@@ -2432,8 +2431,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared/trpc-server
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2566,8 +2565,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       electron:
         specifier: ^45.0.0
         version: 45.3.4(supports-color@7.2.0)
@@ -2713,8 +2712,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared/trpc-server
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -2871,8 +2870,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       date-fns:
         specifier: ^4.4.0
         version: 4.4.0
@@ -2956,8 +2955,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -3032,8 +3031,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       lucide-react:
         specifier: ^1.74.0
         version: 1.74.0(@types/react@19.3.0)(react@19.3.1)
@@ -3123,8 +3122,8 @@ importers:
         specifier: 3.19.11
         version: 3.19.11
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       diff:
         specifier: ^9.0.0
         version: 9.0.0
@@ -3263,8 +3262,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       posthog-js:
         specifier: ^1.450.1
         version: 1.450.1(@types/react@19.3.0)(preact-render-to-string@6.5.11)(react@19.3.1)
@@ -3318,8 +3317,8 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       '@xterm/addon-fit':
         specifier: 0.12.0-beta.311
         version: 0.12.0-beta.311(@xterm/xterm@6.1.0-beta.315)
@@ -3577,8 +3576,8 @@ importers:
         specifier: ^3.14.26
         version: 3.14.26(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       codemirror:
         specifier: ^6.0.2
         version: 6.0.2
@@ -3769,8 +3768,8 @@ importers:
         specifier: workspace:*
         version: link:../trpc-server
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -3895,8 +3894,8 @@ importers:
         specifier: workspace:*
         version: link:../trpc-server
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
 
   packages/shared/platform:
     devDependencies:
@@ -3940,8 +3939,8 @@ importers:
         specifier: workspace:*
         version: link:../trpc-server
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -4024,14 +4023,14 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       '@trpc/client':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       '@trpc/tanstack-react-query':
-        specifier: ^11.24.0
-        version: 11.24.0(@tanstack/react-query@5.108.0(@types/react@19.3.0)(react@19.3.1))(@trpc/client@11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1))(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(react@19.3.1)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@tanstack/react-query@5.108.0(@types/react@19.3.0)(react@19.3.1))(@trpc/client@11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1))(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(react@19.3.1)(typescript@7.1.0-dev.20261125.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -4061,8 +4060,8 @@ importers:
         specifier: workspace:*
         version: link:../platform
       '@trpc/server':
-        specifier: ^11.24.0
-        version: 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       superjson:
         specifier: ^2.2.6
         version: 2.2.6
@@ -8552,14 +8551,14 @@ packages:
       '@types/react-dom':
         optional: true
 
-  '@trpc/client@11.24.0':
-    resolution: {integrity: sha512-D9zoHnF/LGL5SpVnDaSO3b9ymF0jgfnawxtU7HkDjVbcmXeWiAGnJT6fD2UTfEmP63+i57VE49RQqRO0Ig7WJg==}
+  '@trpc/client@11.29.0':
+    resolution: {integrity: sha512-tBDdiavqzmMS7sH0OfVi9OEbkbAwLYgbioUa7Sp5CK/Z6wtx2JaPGjXjQgX+45k7RxCx1es8QTdP1gZaMp82tA==}
     peerDependencies:
-      '@trpc/server': 11.24.0
+      '@trpc/server': 11.29.0
       typescript: '>=5.7.2'
 
-  '@trpc/server@11.24.0':
-    resolution: {integrity: sha512-CxpaiIY58ItaLpGxwYTxHHYx5evRAJ4B2Eq94axvg28nwihDgjQIUiLG8T49DZ/t4R2tPHHdeLkF6t0kyjD5YQ==}
+  '@trpc/server@11.29.0':
+    resolution: {integrity: sha512-emmzlpU2CBOrp543Zc/f30kaAhbxPP6AbLViiNRzFDJ1JfHaSUbN6riMl2RgD3Tke+eqGU2DFQ8Ks1FqbXb13Q==}
     peerDependencies:
       '@types/aws-lambda': '*'
       '@types/express': '*'
@@ -8579,12 +8578,12 @@ packages:
       next:
         optional: true
 
-  '@trpc/tanstack-react-query@11.24.0':
-    resolution: {integrity: sha512-syPJFsvyiXIsm9SjSGRnBcMh5Sf7drs1otYe7nKDLafNpisYgasII9w8lk+itHOe4e1hhpjtBbMwQ0KIZTEyTQ==}
+  '@trpc/tanstack-react-query@11.29.0':
+    resolution: {integrity: sha512-mjMWa0qGE8Fba3XGyv03SYOEfiZkwQumeL0s0p9NY9n7uZp7b80Wcfhm8CQvnJgSYitbyXanAfXf/nHzyH8T6Q==}
     peerDependencies:
-      '@tanstack/react-query': ^5.80.3
-      '@trpc/client': 11.24.0
-      '@trpc/server': 11.24.0
+      '@tanstack/react-query': ^5.106.0
+      '@trpc/client': 11.29.0
+      '@trpc/server': 11.29.0
       react: '>=18.2.0'
       typescript: '>=5.7.2'
 
@@ -19746,23 +19745,23 @@ snapshots:
       '@types/react': 19.3.0
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
 
-  '@trpc/client@11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)':
+  '@trpc/client@11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)':
     dependencies:
-      '@trpc/server': 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+      '@trpc/server': 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       typescript: 7.1.0-dev.20261125.1
 
-  '@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)':
+  '@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)':
     dependencies:
       typescript: 7.1.0-dev.20261125.1
     optionalDependencies:
       '@types/express': 5.0.6
       '@types/ws': 8.18.2
 
-  '@trpc/tanstack-react-query@11.24.0(@tanstack/react-query@5.108.0(@types/react@19.3.0)(react@19.3.1))(@trpc/client@11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1))(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(react@19.3.1)(typescript@7.1.0-dev.20261125.1)':
+  '@trpc/tanstack-react-query@11.29.0(@tanstack/react-query@5.108.0(@types/react@19.3.0)(react@19.3.1))(@trpc/client@11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1))(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(react@19.3.1)(typescript@7.1.0-dev.20261125.1)':
     dependencies:
       '@tanstack/react-query': 5.108.0(@types/react@19.3.0)(react@19.3.1)
-      '@trpc/client': 11.24.0(patch_hash=9f12a67fcde04a0720110ceb4ffb7733ba9a70ddab4692469bf477810fb8acfd)(@trpc/server@11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
-      '@trpc/server': 11.24.0(patch_hash=692768755fd726c4b994698b0b889c88cf5efd4e20c4b3a27d80fc0b8736465f)(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
+      '@trpc/client': 11.29.0(patch_hash=8e4318cf5c0009d77de417b320e158b01a78664173fa19f82bbecc972de6cf2f)(@trpc/server@11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1))(typescript@7.1.0-dev.20261125.1)
+      '@trpc/server': 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       react: 19.3.1
       typescript: 7.1.0-dev.20261125.1
 

@@ -152,7 +152,7 @@ run_harness packages/apps/api/src/routers/review-regressions-hub-disk.test.ts
 # N5: a repeated directory-tree access check does not stat every root's folders again.
 run_harness packages/apps/api/src/access-tree-cost.test.ts
 # N3: a ws subscription stopped during its async middlewares never subscribes
-# (patches/@trpc__server@11.19.0.patch; tRPC dropped that stop, leaking until close).
+# (tRPC < 11.29 dropped that stop, leaking until close; fixed upstream, guarded here).
 run_harness packages/apps/api/src/ws-subscription-stop-race.test.ts
 run_harness packages/apps/hub/src/computer-auth.test.ts
 run_harness packages/apps/hub/src/computer-probes.test.ts
