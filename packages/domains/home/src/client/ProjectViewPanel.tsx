@@ -2,7 +2,9 @@ import { Suspense, useState } from 'react'
 import type { GitTabId, ProjectViewPanelKind, Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { defaultProjectRoot } from '@slayzone/projects-contracts'
-import { PanelFrame, useLayoutHost } from '@slayzone/task/client'
+import { PanelFrame, registerViewPanelHandle, useLayoutHost } from '@slayzone/task/client'
+import type { FileEditorViewHandle } from '@slayzone/file-editor/client'
+import type { UnifiedGitPanelHandle } from '@slayzone/worktrees'
 import { useTRPCClient } from './trpc'
 import { useHomeRepos } from './useHomeRepos'
 import { AutomationsPanel, FileEditorView, ProcessesPanel, UnifiedGitPanel } from './lazy'
@@ -46,6 +48,25 @@ export function ProjectViewPanel({
   const [gitTab, setGitTab] = useState<GitTabId | undefined>(undefined)
   const projectId = project?.id ?? ''
   const projectPath = homeResolvedRepo.path ?? defaultProjectRoot(project) ?? null
+  // The view's commands reach the mounted editor / git panel (⌘⇧G, ⌘⇧F, search's files).
+  const editorRef = (editor: FileEditorViewHandle | null): (() => void) | undefined =>
+    editor
+      ? registerViewPanelHandle(panelId, {
+          run: (command) => {
+            if (command.type === 'open-file') editor.openFile(command.filePath)
+            else if (command.type === 'toggle-search') editor.toggleSearch()
+          }
+        })
+      : undefined
+  const gitRef = (git: UnifiedGitPanelHandle | null): (() => void) | undefined =>
+    git
+      ? registerViewPanelHandle(panelId, {
+          run: (command) => {
+            if (command.type === 'git-tab') git.switchToTab(command.tab)
+          },
+          gitTab: () => git.getActiveTab()
+        })
+      : undefined
   return (
     <PanelFrame
       kind={kind}
@@ -56,6 +77,7 @@ export function ProjectViewPanel({
       {!project ? null : kind === 'editor' ? (
         <Suspense>
           <FileEditorView
+            ref={editorRef}
             projectPath={projectPath ?? ''}
             // The project's files (its path scope): the computer confines every
             // editor path to its folder.
@@ -65,6 +87,7 @@ export function ProjectViewPanel({
       ) : kind === 'git' ? (
         <Suspense fallback={pulse}>
           <UnifiedGitPanel
+            ref={gitRef}
             projectId={projectId}
             projectPath={projectPath}
             visible={!!isActive}

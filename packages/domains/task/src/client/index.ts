@@ -100,6 +100,13 @@ export { applyDrop, type DragItem, type DropTarget } from './layout/layoutDnd'
 // Views (docs/plans/spaces-and-views.md, phase 2): workspaces of panels across tasks.
 export { ViewPage } from './views/ViewPage'
 export {
+  registerViewPanelHandle,
+  viewCommands,
+  type ViewCommands,
+  type ViewPanelCommand,
+  type ViewPanelHandle
+} from './views/viewPanelCommands'
+export {
   registerViewPanels,
   useDeleteView,
   useViewArtifactFiles,

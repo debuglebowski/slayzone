@@ -17,6 +17,7 @@ import { defaultProjectRoot } from '@slayzone/projects-contracts'
 import { useHomePanel } from '@slayzone/home/client'
 import { useVisibleTabs } from '@/hooks/useVisibleTabs'
 import { usePanelConfig } from '@slayzone/task/client/usePanelConfig'
+import { viewCommands } from '@slayzone/task/client'
 import { type GlobalAgentPanelState, type AgentStatusState } from '@slayzone/agent-panels'
 
 /** The active tab, read when a key fires — the shell does not re-render on a tab switch. */
@@ -116,6 +117,20 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
   // Build a snapshot of the home file-open context for the unified palette.
   // Captured into the dialog payload at the moment the shortcut fires; cleared on close.
   const buildHomeFileContext = useCallback((): SearchFileContext | undefined => {
+    // The Home tab shows a view: a project dashboard's files open in its Editor; a view
+    // of every project has no editor, so no files.
+    const { activeViewId, views } = useTabStore.getState()
+    if (activeViewId) {
+      const scope = views.find((v) => v.id === activeViewId)?.scope ?? null
+      const viewProject = scope ? projects.find((p) => p.id === scope) : undefined
+      const viewPath = defaultProjectRoot(viewProject)
+      if (!viewProject || !viewPath) return undefined
+      return {
+        target: { projectId: viewProject.id },
+        projectPath: viewPath,
+        openFile: (filePath) => viewCommands(activeViewId)?.openFile(filePath)
+      }
+    }
     const project = projects.find((p) => p.id === selectedProjectId)
     const projectPath = defaultProjectRoot(project)
     if (!project || !projectPath) return undefined

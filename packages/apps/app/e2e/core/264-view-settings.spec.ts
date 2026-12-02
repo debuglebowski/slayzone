@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import {
   test,
@@ -59,6 +61,7 @@ test.describe('View settings', () => {
   let hub = ''
   let alpha = ''
   let beta = ''
+  let betaPath = ''
   let alphaAsks = ''
   let alphaBug = ''
   let betaAsks = ''
@@ -73,7 +76,7 @@ test.describe('View settings', () => {
       await s.createProject({
         name: 'Beta',
         color: '#14b8a6',
-        path: createIsolatedGitRepo(`view-settings-${Date.now()}`)
+        path: (betaPath = createIsolatedGitRepo(`view-settings-${Date.now()}`))
       })
     ).id
     alphaAsks = (await s.createTask({ projectId: alpha, title: 'Alpha asks', status: 'todo' })).id
@@ -319,10 +322,35 @@ test.describe('View settings', () => {
     await page.keyboard.press('Meta+g')
     await expect(gitToggle).toHaveAttribute('aria-pressed', 'true')
     await expect(view.getByTestId('view-project-git')).toBeVisible()
+    // ⌘⇧G: Git on its Diff (changes) tab; ⌘G switches it to General, then hides it.
+    const gitPanel = view.getByTestId('view-project-git')
+    await page.keyboard.press('Meta+Shift+g')
+    await expect(gitPanel.getByRole('button', { name: /^Diff/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await page.keyboard.press('Meta+g')
+    await expect(gitPanel.getByRole('button', { name: /^General/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await expect(gitToggle).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('Meta+g')
     await expect(gitToggle).toHaveAttribute('aria-pressed', 'false')
     await page.keyboard.press('Meta+e')
     await expect(editorToggle).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Meta+e')
+    await expect(editorToggle).toHaveAttribute('aria-pressed', 'false')
+    // Search (⌘K) lists the project's files; one picked opens in the dashboard's Editor.
+    fs.writeFileSync(path.join(betaPath, 'dash-search.ts'), 'export const x = 1\n')
+    await page.keyboard.press('Meta+k')
+    const search = page.getByPlaceholder('Search files, folders, commands, projects, and tasks...')
+    await search.fill('dash-search')
+    await page.locator('[cmdk-item]').filter({ hasText: 'dash-search.ts' }).first().click()
+    await expect(editorToggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(view.getByTestId('view-project-editor').locator('.cm-content')).toContainText(
+      'export const x = 1'
+    )
     await page.keyboard.press('Meta+e')
     await expect(editorToggle).toHaveAttribute('aria-pressed', 'false')
     // In the sidebar, with its badge.

@@ -52,6 +52,7 @@ import {
 import { ViewContext } from './ViewContext'
 import { ViewProjectControls, ViewProjectGate } from './viewInjected'
 import { requestInboxFocus } from './inboxFocus'
+import { registerViewCommands, sendViewPanelCommand, viewPanelGitTab } from './viewPanelCommands'
 import { ConfigureViewDialog, configureView } from './ConfigureViewDialog'
 import { VIEW_SHOW_LABEL } from './viewIcons'
 
@@ -176,7 +177,7 @@ function ViewWorkspace({
     nextTo?: string,
     settings?: Record<string, unknown>,
     opts?: { split?: boolean }
-  ): void => {
+  ): string => {
     const near = nextTo ? findTab(layout, nextTo) : null
     const slotId = near ? layout.columns[near.columnIndex].slots[near.slotIndex].id : null
     const id = view.addInstance(
@@ -187,6 +188,7 @@ function ViewWorkspace({
     // Split beside: the new panel joins `nextTo`'s pill.
     if (opts?.split && nextTo) view.joinTab(id, nextTo)
     setFocusedPanel(id)
+    return id
   }
 
   const showInbox = (askId: string, nextTo?: string): void => {
@@ -207,38 +209,68 @@ function ViewWorkspace({
     requestInboxFocus(viewId, askId)
   }
 
-  // Those shortcuts: show the kind's panel (its group, its tab), or hide it when shown;
-  // none in the view: add one. Git diff (⌘⇧G) toggles the Git panel too.
-  const onShortcut = useEffectEvent((e: KeyboardEvent): void => {
-    const { isRecording, getKeys } = useShortcutStore.getState()
-    if (isRecording || !scope) return
-    const kind = PROJECT_VIEW_PANEL_KINDS.find((k) =>
-      [kindShortcut(k), k === 'git' ? 'panel-git-diff' : undefined].some(
-        (id) => id && matchesShortcut(e, getKeys(id))
-      )
-    )
-    if (!kind) return
-    e.preventDefault()
+  // A project panel of `kind`: where it is, and whether it is on screen (its group
+  // shown, it the group's shown tab).
+  const placeOf = (
+    kind: ViewPanelKind
+  ): { instanceId: string; slotId: string; onScreen: boolean } | null => {
     const group = groups.find((g) =>
       g.instanceIds.some((id) => layout.instances[id]?.kind === kind)
     )
-    if (!group) {
-      addPanel(kind)
-      return
-    }
+    if (!group) return null
     const instanceId =
       group.instanceIds.find((id) => layout.instances[id]?.kind === kind) ?? group.iconInstance.id
-    const shown = findTab(layout, instanceId)
+    const at = findTab(layout, instanceId)
     const isShownTab =
-      shown !== null &&
-      layout.columns[shown.columnIndex].slots[shown.slotIndex].activeInstanceId === instanceId
-    if (group.active && isShownTab) {
-      view.setGroupVisible(group.slotId, false)
+      at !== null &&
+      layout.columns[at.columnIndex].slots[at.slotIndex].activeInstanceId === instanceId
+    return { instanceId, slotId: group.slotId, onScreen: group.active && isShownTab }
+  }
+  /** Put the kind's panel on screen (added when the view has none); its instance id. */
+  const showKind = (kind: ViewPanelKind): string => {
+    const place = placeOf(kind)
+    if (!place) return addPanel(kind)
+    if (!place.onScreen) {
+      view.setGroupVisible(place.slotId, true)
+      view.activateTab(place.instanceId)
+    }
+    setFocusedPanel(place.instanceId)
+    return place.instanceId
+  }
+
+  // Those shortcuts, as on the project's Home: show the kind's panel, or hide it when
+  // shown. Git (⌘G) and Git diff (⌘⇧G) open Git on its General / Changes tab; on screen
+  // on another tab, they switch to theirs. Editor search (⌘⇧F) shows the Editor's search.
+  const onShortcut = useEffectEvent((e: KeyboardEvent): void => {
+    const { isRecording, getKeys } = useShortcutStore.getState()
+    if (isRecording || !scope) return
+    const pressed = (id: string | undefined): boolean => !!id && matchesShortcut(e, getKeys(id))
+    if (pressed('editor-search')) {
+      e.preventDefault()
+      sendViewPanelCommand(showKind('editor'), { type: 'toggle-search' })
       return
     }
-    if (!group.active) view.setGroupVisible(group.slotId, true)
-    if (!isShownTab) view.activateTab(instanceId)
-    setFocusedPanel(instanceId)
+    const gitTab = pressed('panel-git-diff') ? 'changes' : pressed('panel-git') ? 'general' : null
+    if (gitTab) {
+      e.preventDefault()
+      const place = placeOf('git')
+      if (place?.onScreen) {
+        if (viewPanelGitTab(place.instanceId) === gitTab) {
+          view.setGroupVisible(place.slotId, false)
+          return
+        }
+        sendViewPanelCommand(place.instanceId, { type: 'git-tab', tab: gitTab })
+        return
+      }
+      sendViewPanelCommand(showKind('git'), { type: 'git-tab', tab: gitTab })
+      return
+    }
+    const kind = PROJECT_VIEW_PANEL_KINDS.find((k) => k !== 'git' && pressed(kindShortcut(k)))
+    if (!kind) return
+    e.preventDefault()
+    const place = placeOf(kind)
+    if (place?.onScreen) view.setGroupVisible(place.slotId, false)
+    else showKind(kind)
   })
   useEffect(() => {
     if (!isActive || !scope) return
@@ -246,6 +278,15 @@ function ViewWorkspace({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [isActive, scope])
+
+  // The search palette opens a file here: in the view's Editor, as on the project's Home.
+  const openFile = useStableCallback((filePath: string): void => {
+    sendViewPanelCommand(showKind('editor'), { type: 'open-file', filePath })
+  })
+  useEffect(
+    () => (scope ? registerViewCommands(viewId, { openFile }) : undefined),
+    [viewId, scope, openFile]
+  )
 
   const host: LayoutHost<ViewPanelKind> = {
     isActive,

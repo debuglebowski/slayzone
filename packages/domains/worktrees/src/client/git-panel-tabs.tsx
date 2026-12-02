@@ -124,6 +124,7 @@ function TabButton({
           ? 'bg-muted text-foreground border-border shadow-sm'
           : 'bg-muted/40 text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground'
       )}
+      aria-pressed={active}
       onClick={onClick}
     >
       {children}
