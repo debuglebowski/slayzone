@@ -214,6 +214,19 @@ test.describe('Sidebar spaces', () => {
       .toBe(true)
     const shade = mainWindow.getByTestId('tree-scroll-shade')
     await expect(shade).toBeVisible()
+    // The shade runs edge to edge across the sidebar and right down to the bar.
+    const edges = await shade.evaluate((el) => {
+      const sidebar = el.closest('[data-slot="sidebar"]') as Element
+      const bar = document.querySelector('[data-testid="space-switcher"][data-position="bottom"]')
+      return {
+        shade: el.getBoundingClientRect().toJSON(),
+        sidebar: sidebar.getBoundingClientRect().toJSON(),
+        barTop: (bar as Element).getBoundingClientRect().top
+      }
+    })
+    expect(Math.abs(edges.shade.bottom - edges.barTop)).toBeLessThanOrEqual(1)
+    expect(Math.abs(edges.shade.left - edges.sidebar.left)).toBeLessThanOrEqual(1)
+    expect(Math.abs(edges.shade.right - edges.sidebar.right)).toBeLessThanOrEqual(1)
     await scroll.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
     await expect(shade).toBeHidden()
     await scroll.evaluate((el) => el.scrollTo({ top: 0 }))

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { PanelLeftClose } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger, useShortcutDisplay } from '@slayzone/ui'
+import { cn, Tooltip, TooltipContent, TooltipTrigger, useShortcutDisplay } from '@slayzone/ui'
 import { useTabStore, type Space, type SpaceBlock } from '@slayzone/tabs-state'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { publishSidebarSnapshot } from './sidebar-snapshot'
@@ -126,35 +126,46 @@ export function TreeView(props: TreeViewProps) {
         </div>
       )}
       {switcher === 'top' && <SpaceSwitcher activeId={space.id} position="top" preview={preview} />}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div
-          ref={watchScroll}
-          data-testid={preview ? 'space-preview-scroll' : 'tree-projects-scroll'}
-          data-space-id={space.id}
-          className="min-h-0 flex-1 overflow-y-auto scrollbar-hide pb-4"
-        >
-          <SpaceBlocks
-            space={space}
-            ctx={props}
-            data={data}
-            preview={preview}
-            agentStates={agentStates}
-            wrap={wrapBlock}
-          />
-          {footer}
-        </div>
-        {/* More rows below the fold: a shade at the cut. */}
-        {moreBelow && (
+      {/* The tree, and below it the bottom switcher with no gap between them: the shade
+          meets the bar (the tree's own bottom padding keeps the room the gap gave). */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <div
-            aria-hidden
-            data-testid="tree-scroll-shade"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/50 to-transparent"
-          />
+            ref={watchScroll}
+            data-testid={preview ? 'space-preview-scroll' : 'tree-projects-scroll'}
+            data-space-id={space.id}
+            className={cn(
+              'min-h-0 flex-1 overflow-y-auto scrollbar-hide',
+              switcher === 'bottom' ? 'pb-7' : 'pb-4'
+            )}
+          >
+            <SpaceBlocks
+              space={space}
+              ctx={props}
+              data={data}
+              preview={preview}
+              agentStates={agentStates}
+              wrap={wrapBlock}
+            />
+            {footer}
+          </div>
+          {/* More rows below the fold: a shade at the cut, edge to edge across the
+              sidebar (past this column's px-1 and the sidebar group's p-2: 12px). */}
+          {moreBelow && (
+            <div
+              aria-hidden
+              data-testid="tree-scroll-shade"
+              className={cn(
+                'pointer-events-none absolute bottom-0 h-8 bg-gradient-to-t from-black/50 to-transparent',
+                preview ? 'inset-x-0' : '-inset-x-3'
+              )}
+            />
+          )}
+        </div>
+        {switcher === 'bottom' && (
+          <SpaceSwitcher activeId={space.id} position="bottom" preview={preview} />
         )}
       </div>
-      {switcher === 'bottom' && (
-        <SpaceSwitcher activeId={space.id} position="bottom" preview={preview} />
-      )}
     </div>
   )
 }
