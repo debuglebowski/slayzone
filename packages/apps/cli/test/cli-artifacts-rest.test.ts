@@ -105,7 +105,11 @@ const contentFetches: string[] = []
 // Artifacts whose content response is cut off: headers and a first piece of the body
 // arrive, then the hub drops the connection (a hub crash or a network loss mid-body).
 const dropContentMidBody = new Set<string>()
+// Every artifact the CLI asked the app to open (create/upload focus it).
+const openRequests: string[] = []
 app.use((req, res, next) => {
+  const open = /^\/api\/open-artifact\/([^/]+)$/.exec(req.path)
+  if (req.method === 'POST' && open) openRequests.push(decodeURIComponent(open[1]))
   const m = /^\/api\/artifacts\/([^/]+)\/content$/.exec(req.path)
   if (req.method === 'GET' && m) {
     const id = decodeURIComponent(m[1])
@@ -286,6 +290,47 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI artifact metadata commands → REST', () => 
       title: string
     }
     expect(row.title).toBe('notes.md')
+  })
+
+  // A terminal agent (and a person) sees nothing of a new artifact unless the app
+  // opens it; a chat shows it inline, so there it stays closed unless asked.
+  describe('opening the new artifact in the app', () => {
+    const create = async (title: string, flags: string[], surface?: string) => {
+      const r = await runCli(
+        ['tasks', 'artifacts', 'create', title, '--task', short(taskId), '--json', ...flags],
+        { input: 'x', envOverrides: { SLAYZONE_AGENT_SURFACE: surface } }
+      )
+      expect(r.exitCode).toBe(0)
+      return (JSON.parse(r.stdout) as { id: string }).id
+    }
+
+    test('opens it by default', async () => {
+      expect(openRequests).toContain(await create('open-default.md', []))
+    })
+    test('a chat agent leaves it closed by default', async () => {
+      expect(openRequests).not.toContain(await create('open-chat.md', [], 'chat'))
+    })
+    test('--open opens it from a chat', async () => {
+      expect(openRequests).toContain(await create('open-forced.md', ['--open'], 'chat'))
+    })
+    test('--no-open leaves it closed anywhere', async () => {
+      expect(openRequests).not.toContain(await create('open-never.md', ['--no-open']))
+    })
+    test('upload follows the same rule', async () => {
+      const file = path.join(tmpDir, 'open-upload.txt')
+      fs.writeFileSync(file, 'x')
+      const upload = async (flags: string[], surface?: string) => {
+        const r = await runCli(
+          ['tasks', 'artifacts', 'upload', file, '--task', short(taskId), '--json', ...flags],
+          { envOverrides: { SLAYZONE_AGENT_SURFACE: surface } }
+        )
+        expect(r.exitCode).toBe(0)
+        return (JSON.parse(r.stdout) as { id: string }).id
+      }
+      expect(openRequests).toContain(await upload([]))
+      expect(openRequests).not.toContain(await upload([], 'chat'))
+      expect(openRequests).toContain(await upload(['--open'], 'chat'))
+    })
   })
 
   test('create exits 1 when REST is unreachable (no silent local write)', async () => {

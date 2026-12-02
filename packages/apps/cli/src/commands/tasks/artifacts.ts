@@ -282,7 +282,11 @@ async function streamToStdout(body: ReadableStream<Uint8Array>): Promise<void> {
  * `notifyRenderer()` themselves (as does this one), which is why the other
  * converted commands dropped it too.
  */
-async function openArtifactInApp(artifactId: string): Promise<void> {
+async function openArtifactInApp(artifactId: string, open: boolean | undefined): Promise<void> {
+  // `--open` / `--no-open` decide. Without either: open, except under a chat
+  // agent (`SLAYZONE_AGENT_SURFACE=chat`) — a chat already shows the new artifact
+  // inline, so opening the panel too would only take over the user's view.
+  if (!(open ?? process.env.SLAYZONE_AGENT_SURFACE !== 'chat')) return
   await apiFetch(`/api/open-artifact/${encodeURIComponent(artifactId)}`, { method: 'POST' })
 }
 
@@ -560,6 +564,8 @@ export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
     .option('--folder <id>', 'Folder ID to create artifact in')
     .option('--copy-from <path>', 'Copy content from file')
     .option('--render-mode <mode>', 'Override render mode')
+    .option('--open', 'Open it in the app (default, except under a chat agent)')
+    .option('--no-open', 'Do not open it in the app')
     .option('--json', 'Output as JSON')
     .action(async (title: string, opts) => {
       // POST /api/artifacts with a RAW body: the artifact's bytes ARE the request
@@ -593,7 +599,7 @@ export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
         ownerRoutes(owner, ownerRef).create(query),
         source
       )
-      await openArtifactInApp(artifact.id)
+      await openArtifactInApp(artifact.id, opts.open)
 
       if (opts.json) {
         console.log(JSON.stringify(artifact, null, 2))
@@ -605,6 +611,8 @@ export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
   // slay tasks artifacts upload <sourcePath>
   withOwner(cmd.command('upload <sourcePath>').description('Upload a file as an artifact'))
     .option('--title <name>', 'Artifact title (defaults to filename)')
+    .option('--open', 'Open it in the app (default, except under a chat agent)')
+    .option('--no-open', 'Do not open it in the app')
     .option('--json', 'Output as JSON')
     .action(async (sourcePath: string, opts) => {
       // POST /api/tasks/:id/artifacts?title= streams the file as the request body
@@ -621,7 +629,7 @@ export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
         ownerRoutes(owner, ownerRef).upload(title),
         fileStream(sourcePath)
       )
-      await openArtifactInApp(artifact.id)
+      await openArtifactInApp(artifact.id, opts.open)
 
       if (opts.json) {
         console.log(JSON.stringify(artifact, null, 2))

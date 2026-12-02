@@ -216,6 +216,8 @@ export const ENV_MANIFEST: Record<string, EnvScope> = {
   // `SLAYZONE_SESSION_ID` (a warm agent's pre-task identity) is RETIRED and
   // deliberately unlisted: warm agents boot with SLAYZONE_TASK_ID now.
   SLAYZONE_AGENT_ID: 'identity',
+  // `chat` when the agent is driven through a chat (absent for a terminal agent).
+  SLAYZONE_AGENT_SURFACE: 'identity',
   SLAYZONE_AGENT_HOOK_URL: 'identity',
   SLAYZONE_COMPUTER_HOOK_DIR: 'identity',
   // Pairs with _HOOK_URL (where to post / who is posting). The pre-v4 name

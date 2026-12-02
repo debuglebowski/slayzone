@@ -362,13 +362,15 @@ The \`--task\` flag defaults to \`$SLAYZONE_TASK_ID\` for \`create\`, \`upload\`
   - Default limit: 50 artifacts, 20 content matches per artifact
   - Human output groups matches by artifact with one line of context above/below; JSON returns \`[{ artifactId, taskId, title, matches: [{ type, line?, snippet, contextBefore?, contextAfter? }] }]\`
 
-- \`slay tasks artifacts create <title> [--task <id>] [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--json]\` — create a new artifact.
+- \`slay tasks artifacts create <title> [--task <id>] [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--open|--no-open] [--json]\` — create a new artifact.
   - Content is read from stdin (must be piped — errors on TTY), or from a file via \`--copy-from\`
+  - Opens it in the app's artifact panel, except under a chat agent (the chat already shows it inline); \`--open\` / \`--no-open\` override
   - Render mode is inferred from the title's file extension if not specified (defaults to plain text if no extension)
   - Reference created artifacts in task descriptions via \`[title](artifact:<artifact-id>)\`
 
-- \`slay tasks artifacts upload <sourcePath> [--task <id>] [--title <name>] [--json]\` — upload a file from disk as an artifact.
+- \`slay tasks artifacts upload <sourcePath> [--task <id>] [--title <name>] [--open|--no-open] [--json]\` — upload a file from disk as an artifact.
   - Title defaults to the filename
+  - Opens like \`create\`
 
 - \`slay tasks artifacts update <artifactId> [--title <name>] [--render-mode <mode>] [--json]\` — update artifact metadata.
   - If the title changes and the file extension differs, the file is renamed on disk

@@ -569,7 +569,8 @@ describe('ChatComposer Display options', () => {
   it.each([
     ['Full-width messages', 'chat_width'],
     ['Expand file edits', 'chat_file_edits_open_by_default'],
-    ['Message details', 'chat_show_message_meta']
+    ['Message details', 'chat_show_message_meta'],
+    ['Show artifacts inline', 'chat_show_artifacts']
   ])('"%s" writes %s through the appearance writer', (label, key) => {
     setup()
     openDisplay()
@@ -598,7 +599,7 @@ describe('ChatComposer Display options', () => {
     for (const name of ['Layout', 'Conversation', 'Activity', 'Scrolling']) {
       expect(screen.getByRole('region', { name })).toBeDefined()
     }
-    expect(screen.getAllByRole('switch')).toHaveLength(11)
+    expect(screen.getAllByRole('switch')).toHaveLength(12)
     fireEvent.click(switchFor('Wrap code lines'))
     expect(mutate).toHaveBeenCalledWith({ key: 'chat_wrap_code', value: '1' })
     expect(screen.getByRole('switch', { name: 'Auto-scroll' })).toBeDefined()

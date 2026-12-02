@@ -5,6 +5,7 @@ import {
   FileText,
   Maximize2,
   MessageSquare,
+  Paperclip,
   Rows3,
   ScrollText,
   WrapText
@@ -56,6 +57,12 @@ export function ChatDisplayOptions({ appearance }: { appearance: AppearanceSetti
           label="Message details"
           checked={appearance.chatShowMessageMeta}
           onChange={toggle('chat_show_message_meta')}
+        />
+        <Option
+          icon={Paperclip}
+          label="Show artifacts inline"
+          checked={appearance.chatShowArtifacts}
+          onChange={toggle('chat_show_artifacts')}
         />
       </section>
       <section aria-label="Activity">

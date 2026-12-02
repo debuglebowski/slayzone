@@ -18,6 +18,8 @@ export interface ChatArtifactCardProps {
   title: string
   /** Open the artifact in the task's artifact panel. */
   onOpen: (artifactId: string) => void
+  /** Open a link clicked inside the artifact in the in-app browser (else the system's). */
+  onOpenUrl?: (url: string) => void
 }
 
 export const ChatArtifactCardContext = createContext<ComponentType<ChatArtifactCardProps> | null>(
@@ -26,8 +28,8 @@ export const ChatArtifactCardContext = createContext<ComponentType<ChatArtifactC
 
 export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[] }) {
   const Card = use(ChatArtifactCardContext)
-  const { taskId, onOpenArtifact } = useChatView()
-  if (!Card || !taskId || !onOpenArtifact || artifacts.length === 0) return null
+  const { taskId, onOpenArtifact, onOpenUrl, showArtifacts = true } = useChatView()
+  if (!Card || !taskId || !onOpenArtifact || !showArtifacts || artifacts.length === 0) return null
   return (
     <div className="flex min-w-0 flex-col gap-2 py-1" data-testid="chat-turn-artifacts">
       {artifacts.map((artifact) => (
@@ -38,6 +40,7 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
             artifactRef={artifact.ref}
             title={artifact.title}
             onOpen={onOpenArtifact}
+            onOpenUrl={onOpenUrl}
           />
         </Suspense>
       ))}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TaskArtifact } from '@slayzone/task-contracts'
 
@@ -46,14 +46,21 @@ vi.mock('@slayzone/transport/client', () => ({
   useSubscription: () => undefined,
   useHubId: () => null
 }))
+vi.mock('@slayzone/editor', () => ({ useHtmlPreviewLinks: () => undefined }))
 vi.mock('@slayzone/markdown/client', () => ({
   Markdown: ({ children }: { children: string }) => <div data-testid="markdown">{children}</div>,
   MermaidBlock: ({ code }: { code: string }) => <div data-testid="mermaid">{code}</div>
 }))
 
-const { ChatArtifactCard, CHAT_ARTIFACT_MAX_HEIGHT, resolveArtifactRef } = await import(
-  './ChatArtifactCard'
-)
+const {
+  ChatArtifactCard,
+  CHAT_ARTIFACT_MAX_HEIGHT,
+  HTML_MEASURING,
+  nextHtmlLayout,
+  resolveArtifactRef,
+  settleHtmlLayout
+} = await import('./ChatArtifactCard')
+const { HTML_PREVIEW_SIZE_MESSAGE_TYPE } = await import('@slayzone/platform/html-preview-size')
 
 const ID = '3f9a12c4-7d1e-4b2a-9c55-0e8f1a2b3c4d'
 
@@ -181,11 +188,97 @@ describe('ChatArtifactCard', () => {
     )
   })
 
-  it('shows an HTML artifact as a scaled page thumbnail', async () => {
-    hub.artifacts = [artifact({ title: 'site.html' })]
-    renderCard()
-    const thumb = await screen.findByTestId('chat-artifact-html')
-    expect(thumb).toBeTruthy()
+  describe('an HTML artifact', () => {
+    beforeEach(() => {
+      hub.artifacts = [artifact({ title: 'site.html' })]
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get: () => 600
+      })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    })
+
+    /** The page in the card's frame reports its size, as the injected reporter does. */
+    const report = (iframe: HTMLIFrameElement, size: { height: number; width?: number }) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source: iframe.contentWindow,
+            data: {
+              type: HTML_PREVIEW_SIZE_MESSAGE_TYPE,
+              width: size.width ?? 600,
+              height: size.height,
+              viewportWidth: 600,
+              complete: true
+            }
+          })
+        )
+      })
+    const frame = async () => {
+      const body = await screen.findByTestId('chat-artifact-html')
+      return { body, iframe: (await screen.findByTitle('site.html')) as HTMLIFrameElement }
+    }
+
+    it('that fits the chat shows at its real size, usable in place', async () => {
+      const { onOpen } = renderCard()
+      const { body, iframe } = await frame()
+      report(iframe, { height: 140 })
+      expect(body.dataset.fit).toBe('inline')
+      expect(body.style.height).toBe('140px')
+      expect(iframe.style.height).toBe('140px')
+      expect(iframe.className).not.toContain('pointer-events-none')
+      expect(screen.queryByRole('button', { name: 'Open site.html' })).toBeNull()
+      expect(onOpen).not.toHaveBeenCalled()
+    })
+
+    it('taller than the chat is a thumbnail whose click opens it', async () => {
+      const { onOpen } = renderCard()
+      const { body, iframe } = await frame()
+      report(iframe, { height: CHAT_ARTIFACT_MAX_HEIGHT + 1 })
+      expect(body.dataset.fit).toBe('thumbnail')
+      expect(iframe.style.width).toBe('1280px')
+      fireEvent.click(screen.getByRole('button', { name: 'Open site.html' }))
+      expect(onOpen).toHaveBeenCalledWith(ID)
+    })
+
+    it('wider than the chat is a thumbnail', async () => {
+      renderCard()
+      const { body, iframe } = await frame()
+      report(iframe, { height: 100, width: 900 })
+      expect(body.dataset.fit).toBe('thumbnail')
+    })
+
+    it('ignores sizes posted by any other frame', async () => {
+      renderCard()
+      const { body } = await frame()
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            source: window,
+            data: {
+              type: HTML_PREVIEW_SIZE_MESSAGE_TYPE,
+              width: 600,
+              height: 100,
+              viewportWidth: 600,
+              complete: true
+            }
+          })
+        )
+      })
+      expect(body.dataset.fit).toBeUndefined()
+    })
+
+    it('whose page never reports a size becomes a thumbnail once loaded', async () => {
+      renderCard()
+      const { body, iframe } = await frame()
+      vi.useFakeTimers()
+      fireEvent.load(iframe)
+      act(() => vi.advanceTimersByTime(3000))
+      expect(body.dataset.fit).toBe('thumbnail')
+    })
   })
 
   it('shows the header alone for a binary file', async () => {
@@ -199,5 +292,41 @@ describe('ChatArtifactCard', () => {
   it('shows nothing for a reference to no artifact of the task', async () => {
     renderCard({ artifactRef: 'ffffffff' })
     await waitFor(() => expect(screen.queryByTestId('chat-artifact-card')).toBeNull())
+  })
+})
+
+describe('HTML layout', () => {
+  const size = (height: number, extra: { width?: number; complete?: boolean } = {}) => ({
+    type: HTML_PREVIEW_SIZE_MESSAGE_TYPE as typeof HTML_PREVIEW_SIZE_MESSAGE_TYPE,
+    width: extra.width ?? 600,
+    height,
+    viewportWidth: 600,
+    complete: extra.complete ?? true
+  })
+
+  it('decides only once the page has loaded', () => {
+    const early = nextHtmlLayout(HTML_MEASURING, size(100, { complete: false }))
+    expect(early).toEqual({ fit: null, height: 100, fits: true })
+    expect(nextHtmlLayout(early, size(500))).toMatchObject({ fit: 'thumbnail' })
+    expect(nextHtmlLayout(early, size(200))).toEqual({ fit: 'inline', height: 200, fits: true })
+  })
+
+  it('keeps an inline page inline as it grows, up to the chat height', () => {
+    const inline = nextHtmlLayout(HTML_MEASURING, size(100))
+    expect(nextHtmlLayout(inline, size(2000))).toMatchObject({
+      fit: 'inline',
+      height: CHAT_ARTIFACT_MAX_HEIGHT
+    })
+  })
+
+  it('never leaves the thumbnail', () => {
+    const thumb = nextHtmlLayout(HTML_MEASURING, size(2000))
+    expect(nextHtmlLayout(thumb, size(10))).toBe(thumb)
+  })
+
+  it('settles on the last size, a thumbnail without one', () => {
+    expect(settleHtmlLayout(HTML_MEASURING).fit).toBe('thumbnail')
+    const early = nextHtmlLayout(HTML_MEASURING, size(100, { complete: false }))
+    expect(settleHtmlLayout(early).fit).toBe('inline')
   })
 })

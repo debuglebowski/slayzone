@@ -1,8 +1,9 @@
-import { createElement, useState, type ReactNode } from 'react'
+import { createElement, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, Loader2 } from 'lucide-react'
 import { useHubId, useSubscription } from '@slayzone/transport/client'
-import { cn } from '@slayzone/ui'
+import { cn, useStableCallback } from '@slayzone/ui'
+import { useHtmlPreviewLinks } from '@slayzone/editor'
 import { Markdown, MermaidBlock } from '@slayzone/markdown/client'
 import {
   getEffectiveRenderMode,
@@ -15,6 +16,10 @@ import {
   toArtifactFileUrl,
   toHtmlArtifactPreviewUrl
 } from '@slayzone/platform/slz-file-url'
+import {
+  parseHtmlPreviewSizeMessage,
+  type HtmlPreviewSizeMessage
+} from '@slayzone/platform/html-preview-size'
 import type { ChatArtifactCardProps } from '@slayzone/task/client/TaskPanels'
 import { useTRPC, useTRPCClient } from './trpc'
 import { getArtifactIcon } from './ArtifactsPanel.utils'
@@ -24,9 +29,9 @@ import { base64ToBytes } from './artifact-downloads'
  * An artifact an agent created, inline in the chat under the turn that made it
  * (`ChatArtifactCardContext` in task-terminals). Shown whole when it fits the
  * chat; taller or wider than that, the card shows the top of it as a preview,
- * fading out, and a click opens it in the artifact panel. HTML lays itself out
- * for a viewport and its frame can't be measured (its own origin): it shows as
- * a thumbnail of a desktop-sized page. Files with nothing to show inline (PDF,
+ * fading out, and a click opens it in the artifact panel. HTML that fits shows
+ * at its real size, usable in place; bigger, a thumbnail of a desktop-sized page
+ * (`HtmlBody`). Files with nothing to show inline (PDF,
  * archive, font, binary) are the header alone. The header always opens it.
  */
 
@@ -286,63 +291,155 @@ function MediaBody({
   )
 }
 
-/** A desktop-sized page, scaled down to the card's width; a click opens it. */
-function HtmlThumbnail({
+/**
+ * How an HTML artifact shows in the card, decided once from the size its page
+ * reports (`@slayzone/platform/html-preview-size`) when laid out at the card's
+ * width: `inline` — it fits the chat, so it shows at its real size and the user
+ * can use it right there; `thumbnail` — taller or wider than the chat, so a
+ * desktop-sized page scaled down to the card, whose click opens it. `null` while
+ * measuring. An inline page that grows afterwards stays inline and scrolls inside
+ * its frame from the chat's height on: flipping a page the user is using into a
+ * thumbnail would take it out from under them.
+ */
+export interface HtmlLayout {
+  fit: 'inline' | 'thumbnail' | null
+  /** The frame's height while inline (its content's, up to the chat's). */
+  height: number
+  /** The last reported size fit the chat. */
+  fits: boolean
+}
+
+export const HTML_MEASURING: HtmlLayout = {
+  fit: null,
+  height: CHAT_ARTIFACT_MAX_HEIGHT,
+  fits: false
+}
+
+/** Apply a size report: decides once the page has loaded. */
+export function nextHtmlLayout(prev: HtmlLayout, size: HtmlPreviewSizeMessage): HtmlLayout {
+  if (prev.fit === 'thumbnail') return prev
+  const height = Math.max(1, Math.min(size.height, CHAT_ARTIFACT_MAX_HEIGHT))
+  if (prev.fit === 'inline') return { ...prev, height }
+  const fits = size.height <= CHAT_ARTIFACT_MAX_HEIGHT && size.width <= size.viewportWidth + 1
+  return { fit: size.complete ? (fits ? 'inline' : 'thumbnail') : null, height, fits }
+}
+
+/** Stop waiting for a settled size: decide on the last one (none = thumbnail). */
+export function settleHtmlLayout(prev: HtmlLayout): HtmlLayout {
+  return prev.fit ? prev : { ...prev, fit: prev.fits ? 'inline' : 'thumbnail' }
+}
+
+/** How long a loaded page may take to report a settled size before the card decides. */
+const HTML_SETTLE_MS = 3000
+
+/**
+ * An HTML artifact: inline at its real size when it fits the chat, else a
+ * thumbnail of a desktop-sized page (see `HtmlLayout`). One iframe throughout,
+ * so deciding never reloads the page. No size report at all (a host that does
+ * not inject the reporter): a thumbnail, once the page has loaded.
+ */
+function HtmlBody({
   artifact,
   version,
-  onOpen
+  onOpen,
+  onOpenUrl
 }: {
   artifact: TaskArtifact
   version: string
   onOpen: () => void
+  onOpenUrl?: (url: string) => void
 }) {
   const src = useFileUrl(artifact, version, true)
+  const client = useTRPCClient()
   const [width, setWidth] = useState(0)
-  const measure = (el: HTMLButtonElement | null): (() => void) | undefined => {
+  const [layout, setLayout] = useState(HTML_MEASURING)
+  const [loaded, setLoaded] = useState(false)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
+  const measure = (el: HTMLDivElement | null): (() => void) | undefined => {
     if (!el) return
     const observer = new ResizeObserver(() => setWidth(el.clientWidth))
     observer.observe(el)
     setWidth(el.clientWidth)
     return () => observer.disconnect()
   }
+  useHtmlPreviewLinks(iframeRef, (url, target) => {
+    if (target === 'in-app-browser' && onOpenUrl) onOpenUrl(url)
+    else void client.app.shell.openExternal.mutate({ url })
+  })
+  const handleMessage = useStableCallback((event: MessageEvent) => {
+    const frame = iframeRef.current?.contentWindow
+    if (!frame || event.source !== frame) return
+    const size = parseHtmlPreviewSizeMessage(event.data)
+    if (size) setLayout((prev) => nextHtmlLayout(prev, size))
+  })
+  useEffect(() => {
+    window.addEventListener('message', handleMessage)
+    return () => window.removeEventListener('message', handleMessage)
+  }, [handleMessage])
+  const decided = layout.fit !== null
+  useEffect(() => {
+    if (!loaded || decided) return
+    const timer = window.setTimeout(() => setLayout(settleHtmlLayout), HTML_SETTLE_MS)
+    return () => window.clearTimeout(timer)
+  }, [loaded, decided])
+
+  const thumbnail = layout.fit === 'thumbnail'
   const scale = width / HTML_VIEWPORT.width
+  const thumbnailHeight = Math.min(HTML_VIEWPORT.height * scale, CHAT_ARTIFACT_MAX_HEIGHT)
   const sandbox = src?.startsWith(`${SLZ_ARTIFACT_SCHEME}://`)
     ? 'allow-scripts allow-same-origin'
     : 'allow-scripts'
   return (
-    <button
-      type="button"
+    <div
       ref={measure}
-      onClick={onOpen}
-      aria-label={`Open ${artifact.title}`}
-      className="relative block w-full cursor-pointer overflow-hidden bg-muted/20"
-      style={{ height: Math.min(HTML_VIEWPORT.height * scale, CHAT_ARTIFACT_MAX_HEIGHT) }}
+      className="relative w-full overflow-hidden bg-muted/20"
+      style={{ height: thumbnail ? thumbnailHeight : layout.height }}
       data-testid="chat-artifact-html"
+      data-fit={layout.fit ?? undefined}
     >
       {src && width > 0 && (
         <iframe
+          ref={iframeRef}
           src={src}
           sandbox={sandbox}
           title={artifact.title}
-          tabIndex={-1}
-          aria-hidden
           loading="lazy"
-          className="pointer-events-none absolute left-0 top-0 origin-top-left border-0 bg-background"
-          style={{
-            width: HTML_VIEWPORT.width,
-            height: HTML_VIEWPORT.height,
-            transform: `scale(${scale})`
-          }}
+          onLoad={() => setLoaded(true)}
+          {...(thumbnail ? { tabIndex: -1, 'aria-hidden': true } : {})}
+          className={cn(
+            'absolute left-0 top-0 border-0 bg-background',
+            thumbnail && 'pointer-events-none origin-top-left',
+            !decided && 'invisible'
+          )}
+          style={
+            thumbnail
+              ? {
+                  width: HTML_VIEWPORT.width,
+                  height: HTML_VIEWPORT.height,
+                  transform: `scale(${scale})`
+                }
+              : // Measured at the chat's height: a page fits when its content does.
+                { width, height: decided ? layout.height : CHAT_ARTIFACT_MAX_HEIGHT }
+          }
         />
       )}
-      {/* Cut at the chat's height: fade out like a clipped text preview. */}
-      {HTML_VIEWPORT.height * scale > CHAT_ARTIFACT_MAX_HEIGHT && (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-b from-transparent to-card"
-        />
+      {thumbnail && (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open ${artifact.title}`}
+          className="absolute inset-0 block cursor-pointer"
+        >
+          {/* Cut at the chat's height: fade out like a clipped text preview. */}
+          {HTML_VIEWPORT.height * scale > CHAT_ARTIFACT_MAX_HEIGHT && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-linear-to-b from-transparent to-card"
+            />
+          )}
+        </button>
       )}
-    </button>
+    </div>
   )
 }
 
@@ -358,11 +455,13 @@ function BodyStatus({ children }: { children: ReactNode }) {
 function CardBody({
   artifact,
   version,
-  onOpen
+  onOpen,
+  onOpenUrl
 }: {
   artifact: TaskArtifact
   version: string
   onOpen: () => void
+  onOpenUrl?: (url: string) => void
 }) {
   const mode = getEffectiveRenderMode(artifact.title, artifact.render_mode)
   switch (mode) {
@@ -377,13 +476,21 @@ function CardBody({
     case 'audio':
       return <MediaBody artifact={artifact} mode={mode} version={version} onOpen={onOpen} />
     case 'html-preview':
-      return <HtmlThumbnail artifact={artifact} version={version} onOpen={onOpen} />
+      return (
+        <HtmlBody artifact={artifact} version={version} onOpen={onOpen} onOpenUrl={onOpenUrl} />
+      )
     default:
       return null
   }
 }
 
-export function ChatArtifactCard({ taskId, artifactRef, title, onOpen }: ChatArtifactCardProps) {
+export function ChatArtifactCard({
+  taskId,
+  artifactRef,
+  title,
+  onOpen,
+  onOpenUrl
+}: ChatArtifactCardProps) {
   const trpc = useTRPC()
   const list = useQuery(trpc.artifacts.getByTask.queryOptions({ taskId })).data
   const artifact = list ? resolveArtifactRef(list, artifactRef) : null
@@ -421,7 +528,12 @@ export function ChatArtifactCard({ taskId, artifactRef, title, onOpen }: ChatArt
         <ArrowUpRight className="ml-auto size-3.5 shrink-0 text-muted-foreground group-hover/artifact:text-foreground" />
       </button>
       {artifact && (
-        <CardBody artifact={artifact} version={`${artifact.updated_at}:${changes}`} onOpen={open} />
+        <CardBody
+          artifact={artifact}
+          version={`${artifact.updated_at}:${changes}`}
+          onOpen={open}
+          onOpenUrl={onOpenUrl}
+        />
       )}
     </div>
   )

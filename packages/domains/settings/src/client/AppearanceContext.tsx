@@ -147,6 +147,7 @@ function parseAppearance(all: Record<string, string>): AppearanceSettings {
     chatAutoScroll: get('chat_auto_scroll') !== '0',
     chatFileEditsOpenByDefault: chatFileEditsOpenByDefault !== '0',
     chatShowMessageMeta: chatShowMessageMeta !== '0',
+    chatShowArtifacts: get('chat_show_artifacts') !== '0',
     editorMarkdownViewMode: mdViewMode === 'split' || mdViewMode === 'code' ? mdViewMode : 'rich',
     editorMinimapEnabled: minimapEnabled === '1',
     editorTocEnabled: tocEnabled === '1'

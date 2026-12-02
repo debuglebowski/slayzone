@@ -13,9 +13,11 @@ import {
   buildHtmlPreviewLinkBridgeScript,
   isHtmlPreviewFrameUrl
 } from '@slayzone/platform/html-preview-links'
+import { buildHtmlPreviewSizeReporterScript } from '@slayzone/platform/html-preview-size'
 
 const PDF_BRIDGE_SCRIPT = buildPdfViewerLinkBridgeScript()
-const HTML_BRIDGE_SCRIPT = buildHtmlPreviewLinkBridgeScript()
+// An HTML preview frame gets the link bridge and the size reporter (both idempotent).
+const HTML_BRIDGE_SCRIPT = `${buildHtmlPreviewLinkBridgeScript()};\n${buildHtmlPreviewSizeReporterScript()}`
 
 let getDocumentShortcutKeys: () => (string | null)[] = () => []
 
@@ -94,7 +96,8 @@ export function attachDocumentPreviewShortcuts(wc: WebContents, renderer = wc): 
 }
 
 /**
- * Make links in PDF and HTML artifact iframes clickable. App windows only:
+ * Make links in PDF and HTML artifact iframes clickable, and have HTML ones
+ * report their content size (`html-preview-size`). App windows only:
  * a browser-panel view must never learn what the user clicked in a document.
  */
 export function attachDocumentLinkBridges(wc: WebContents): void {

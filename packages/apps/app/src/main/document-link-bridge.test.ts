@@ -36,7 +36,8 @@ function fixture() {
     listeners.get('before-input-event')?.(event, { ...input, ...overrides })
     return event
   }
-  return { wc, mainFrame, press, executeJavaScript }
+  const didFrameFinishLoad = () => listeners.get('did-frame-finish-load')?.()
+  return { wc, mainFrame, press, executeJavaScript, didFrameFinishLoad }
 }
 
 describe('document preview shortcut forwarding', () => {
@@ -134,5 +135,26 @@ describe('document preview shortcut modifiers', () => {
     expect(f.press({ key: 'J', code: 'KeyJ', ...bare }).preventDefault).not.toHaveBeenCalled()
     expect(f.press().preventDefault).toHaveBeenCalledOnce()
     expect(f.executeJavaScript).toHaveBeenCalledOnce()
+  })
+})
+
+describe('document preview scripts', () => {
+  it('gives an HTML preview frame the link bridge and the size reporter', () => {
+    const f = fixture()
+    const frameScript = vi.fn(async (_script: string) => undefined)
+    const frame: Partial<WebFrameMain> = {
+      url: 'slz-file://app/tmp/report.html',
+      origin: 'null',
+      isDestroyed: () => false,
+      executeJavaScript: frameScript
+    }
+    Object.assign(f.mainFrame, { isDestroyed: () => false, framesInSubtree: [f.mainFrame, frame] })
+    // did-frame-finish-load rescans every frame below the window's own.
+    f.didFrameFinishLoad()
+    expect(frameScript).toHaveBeenCalledOnce()
+    const script = frameScript.mock.calls[0][0]
+    expect(script).toContain('__slzHtmlPreviewLinkBridge')
+    expect(script).toContain('__slzHtmlPreviewSizeReporter')
+    expect(f.executeJavaScript).not.toHaveBeenCalled()
   })
 })

@@ -8,6 +8,7 @@ import { readBootstrapOwner } from '@slayzone/platform/hub-owner-file'
 import {
   HOOK_SUPPORTED_AGENT_IDS,
   isBuiltinAgentId,
+  isChatSupported,
   modeAgentId,
   type HookAgentId,
   type AgentId
@@ -186,6 +187,11 @@ export async function buildMcpEnv(
     agentId = modeAgentId(mode, declaredType)
   }
   const hookCapable = Boolean(agentId && HOOK_SUPPORTED_AGENT_IDS.has(agentId as HookAgentId))
+
+  // The agent is driven through a chat, not a terminal — so `slay` can tell the two
+  // apart (a chat shows a created artifact inline, so `artifacts create` does not
+  // also open the artifact panel). Local and remote alike; absent for a terminal.
+  if (agentId && isChatSupported(agentId)) env.SLAYZONE_AGENT_SURFACE = 'chat'
 
   // On-disk anchor for EVERY spawn, hook-capable or not — this hub's own root,
   // which the `slay` CLI inside the child uses to find the DB (post-flattening

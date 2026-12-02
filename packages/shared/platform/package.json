@@ -12,6 +12,7 @@
     "./mime-types": "./src/mime-types.ts",
     "./pdf-viewer-links": "./src/pdf-viewer-links.ts",
     "./html-preview-links": "./src/html-preview-links.ts",
+    "./html-preview-size": "./src/html-preview-size.ts",
     "./html-prototype-actions": "./src/html-prototype-actions.ts",
     "./artifact-controls": "./src/artifact-controls.ts",
     "./preview-devices": "./src/preview-devices.ts",
