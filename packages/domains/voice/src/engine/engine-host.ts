@@ -1,25 +1,17 @@
 import {
-  isCloudTts,
-  PARAKEET_TDT_V3,
-  SILERO_VAD,
-  SpeechInput,
-  ttsEntry,
-  VOICE_TICK_SAMPLES,
-  voiceNow,
+  cachedVoiceLoader,
+  VoiceEngineSession,
   type CloudTtsProvider,
-  type TtsChoice,
-  type TtsProvider,
   type VoiceClientMessage,
-  type VoiceEngineInfo,
+  type VoiceEngineBackend,
   type VoiceEngineMessage
 } from '../shared'
-import { createCloudTts } from './cloud-tts'
 import {
   KokoroTts,
   missingModels,
   ParakeetStt,
   PocketTts,
-  SileroVad,
+  createSileroVad,
   SupertonicTts
 } from './sherpa-providers'
 
@@ -52,73 +44,38 @@ export type EngineHostMessage = {
   keys: Partial<Record<CloudTtsProvider, string>>
 }
 
-interface LoadedVoice {
-  stt: ParakeetStt
-  tts: TtsProvider & { readonly sampleRate: number }
-  info: VoiceEngineInfo
-}
+/**
+ * Loaded once per engine and models dir, shared by sessions: STT and each local voice.
+ * Keys are per connect (main hands the current ones with each), so the loader reads them
+ * from the latest connect.
+ */
+const loaders = new Map<
+  string,
+  { keys: EngineHostMessage['keys']; load: ReturnType<typeof cachedVoiceLoader> }
+>()
 
-/** Loaded once per engine, shared by sessions: STT, and each local voice used. */
-let sttLoad: { dir: string; stt: Promise<ParakeetStt> } | null = null
-const localTts = new Map<string, Promise<TtsProvider & { readonly sampleRate: number }>>()
-
-function loadStt(modelsDir: string): Promise<ParakeetStt> {
-  if (sttLoad?.dir !== modelsDir) {
-    const stt = ParakeetStt.load(modelsDir)
-    sttLoad = { dir: modelsDir, stt }
-    // A failed load is retried by the next session.
-    stt.catch(() => {
-      if (sttLoad?.stt === stt) sttLoad = null
-    })
+function loaderFor(modelsDir: string, keys: EngineHostMessage['keys']) {
+  let entry = loaders.get(modelsDir)
+  if (!entry) {
+    const created: { keys: EngineHostMessage['keys']; load: ReturnType<typeof cachedVoiceLoader> } =
+      {
+        keys,
+        load: cachedVoiceLoader({
+          loadStt: () => ParakeetStt.load(modelsDir),
+          loadLocalTts: (choice) =>
+            choice === 'kokoro'
+              ? KokoroTts.load(modelsDir)
+              : choice === 'supertonic'
+                ? SupertonicTts.load(modelsDir)
+                : PocketTts.load(modelsDir),
+          cloudKey: (provider) => created.keys[provider]
+        })
+      }
+    entry = created
+    loaders.set(modelsDir, entry)
   }
-  return sttLoad.stt
-}
-
-function loadLocalTts(
-  modelsDir: string,
-  choice: Exclude<TtsChoice, CloudTtsProvider>
-): Promise<TtsProvider & { readonly sampleRate: number }> {
-  const key = `${modelsDir}\0${choice}`
-  let tts = localTts.get(key)
-  if (!tts) {
-    tts =
-      choice === 'kokoro'
-        ? KokoroTts.load(modelsDir)
-        : choice === 'supertonic'
-          ? SupertonicTts.load(modelsDir)
-          : PocketTts.load(modelsDir)
-    localTts.set(key, tts)
-    tts.catch(() => localTts.delete(key))
-  }
-  return tts
-}
-
-function loadVoice(
-  modelsDir: string,
-  choice: TtsChoice,
-  ttsVoice: string | undefined,
-  keys: EngineHostMessage['keys']
-): Promise<LoadedVoice> {
-  const startedAt = voiceNow()
-  let tts: Promise<TtsProvider & { readonly sampleRate: number }>
-  if (isCloudTts(choice)) {
-    const key = keys[choice]
-    if (!key) return Promise.reject(new Error('No API key set for ElevenLabs (voice settings)'))
-    tts = Promise.resolve(createCloudTts(choice, key, ttsVoice))
-  } else {
-    tts = loadLocalTts(modelsDir, choice)
-  }
-  return Promise.all([loadStt(modelsDir), tts]).then(([stt, t]) => ({
-    stt,
-    tts: t,
-    info: {
-      stt: stt.id,
-      tts: t.id,
-      vad: 'silero-vad',
-      ttsSampleRate: t.sampleRate,
-      loadMs: Math.round(voiceNow() - startedAt)
-    }
-  }))
+  entry.keys = keys
+  return entry.load
 }
 
 export function runVoiceEngineHost(parent: EngineParentPort): void {
@@ -131,107 +88,31 @@ export function runVoiceEngineHost(parent: EngineParentPort): void {
   })
 }
 
+function backendFor(modelsDir: string, keys: EngineHostMessage['keys']): VoiceEngineBackend {
+  const load = loaderFor(modelsDir, keys)
+  return {
+    modelsDir,
+    missingFiles: (specs) => missingModels(modelsDir, specs),
+    loadVoice: (choice, ttsVoice) => load(choice, ttsVoice),
+    createVad: () => createSileroVad(modelsDir)
+  }
+}
+
 function openSession(
   modelsDir: string,
   keys: EngineHostMessage['keys'],
   control: EnginePort,
   audio: EnginePort
 ): void {
-  const send = (m: VoiceEngineMessage): void => control.postMessage(m)
-  let input: SpeechInput | null = null
-  let loaded: LoadedVoice | null = null
-  let synthAbort = new AbortController()
-  let closed = false
-
-  const close = (): void => {
-    if (closed) return
-    closed = true
-    synthAbort.abort()
-    input?.dispose()
-    input = null
-    control.close()
-    audio.close()
-  }
-
-  const start = (choice: TtsChoice, ttsVoice: string | undefined): void => {
-    const voice = ttsEntry(choice)
-    const needed =
-      voice.kind === 'local'
-        ? [SILERO_VAD, PARAKEET_TDT_V3, voice.model]
-        : [SILERO_VAD, PARAKEET_TDT_V3]
-    const missing = missingModels(modelsDir, needed)
-    if (missing.length > 0) {
-      send({ type: 'models-missing', dir: modelsDir, missing })
-      return
+  const session = new VoiceEngineSession(
+    backendFor(modelsDir, keys),
+    (m: VoiceEngineMessage) => control.postMessage(m),
+    () => {
+      control.close()
+      audio.close()
     }
-    loadVoice(modelsDir, choice, ttsVoice, keys).then(
-      (m) => {
-        if (closed) return
-        loaded = m
-        const vad = new SileroVad(modelsDir)
-        input = new SpeechInput(vad, m.stt, voiceNow, {
-          speechStart: (at) => send({ type: 'speech-start', at }),
-          speechProbe: (text, at) => send({ type: 'speech-probe', text, at }),
-          speechEnd: (segmentId, at) => send({ type: 'speech-end', segmentId, at }),
-          transcript: (segmentId, text, at, sttMs) =>
-            send({ type: 'transcript', segmentId, text, at, sttMs }),
-          error: (message) => send({ type: 'error', message })
-        })
-        send({ type: 'ready', info: m.info })
-      },
-      (err: unknown) =>
-        send({
-          type: 'error',
-          message: `Voice failed to start: ${err instanceof Error ? err.message : String(err)}`
-        })
-    )
-  }
-
-  const synthesize = (id: number, text: string): void => {
-    const m = loaded
-    if (!m) {
-      send({ type: 'synthesis-failed', id, message: 'Voice engine not ready' })
-      return
-    }
-    const signal = synthAbort.signal
-    const startedAt = voiceNow()
-    m.tts.synthesize(text, signal).then(
-      (out) => {
-        if (signal.aborted || closed) return
-        send({
-          type: 'synthesized',
-          id,
-          pcm: out.pcm,
-          sampleRate: out.sampleRate,
-          ms: voiceNow() - startedAt
-        })
-      },
-      (err: unknown) => {
-        if (signal.aborted || closed) return
-        send({ type: 'synthesis-failed', id, message: String(err) })
-      }
-    )
-  }
-
-  control.on('message', (e) => {
-    const msg = e.data as VoiceClientMessage
-    switch (msg?.type) {
-      case 'start':
-        start(msg.tts, msg.ttsVoice)
-        return
-      case 'synthesize':
-        synthesize(msg.id, msg.text)
-        return
-      case 'cancel-synthesis':
-        synthAbort.abort()
-        synthAbort = new AbortController()
-        return
-      case 'stop':
-        close()
-        return
-    }
-  })
-  let sinceTick = 0
+  )
+  control.on('message', (e) => session.handle(e.data as VoiceClientMessage))
   let reportedBadAudio = false
   audio.on('message', (e) => {
     const frame = asFloat32(e.data)
@@ -240,21 +121,16 @@ function openSession(
         reportedBadAudio = true
         const d = e.data as { constructor?: { name?: string } } | null
         const keys = d && typeof d === 'object' ? Object.keys(d).slice(0, 5).join(',') : ''
-        send({
+        control.postMessage({
           type: 'error',
           message: `Unreadable mic audio: ${d?.constructor?.name ?? typeof d} {${keys}}`
-        })
+        } satisfies VoiceEngineMessage)
       }
       return
     }
-    if (!input) return
-    input.accept(frame)
-    sinceTick += frame.length
-    if (sinceTick >= VOICE_TICK_SAMPLES) {
-      sinceTick = 0
-      send({ type: 'tick' })
-    }
+    session.accept(frame)
   })
+  const close = (): void => session.close()
   control.on('close', close)
   audio.on('close', close)
   control.start()

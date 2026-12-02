@@ -1,8 +1,8 @@
 import type { AgentEvent } from '@slayzone/terminal-contracts'
 import {
   latencyStats,
+  runConversation,
   VOICE_SAMPLE_RATE,
-  VoiceLoop,
   voiceNow,
   type TurnLatency,
   type VoiceEngineInfo,
@@ -103,41 +103,24 @@ export class VoiceSession {
 
     const sink = new WebAudioSink()
     this.cleanups.push(() => sink.close())
-    const loop = new VoiceLoop({
-      config: this.deps.settings,
-      now: voiceNow,
-      newId: () => crypto.randomUUID(),
-      tts: engine.tts,
-      sink,
-      sendTurn: (text, id) => {
-        note(`send ${id} ${JSON.stringify(text.slice(-120))}`)
-        return this.deps.sendTurn(text, id)
-      },
-      onStatus: (s) => this.update({ loop: s }),
-      onLatency: (sample) => {
-        samples.push(sample)
-        console.info('[voice] turn latency (ms)', sample, latencyStats(samples))
-      },
-      onError: (message) => {
-        note(`error ${message}`)
-        this.update({ error: message })
-      }
-    })
-    this.cleanups.push(() => loop.dispose())
-    let ticks = 0
     this.cleanups.push(
-      engine.onEvent((m) => {
-        if (m.type !== 'tick') note(`engine ${JSON.stringify(m).slice(0, 200)}`)
-        else if (++ticks % 100 === 1) note(`tick ${ticks} (mic audio reaching the engine)`)
-        if (m.type === 'tick') loop.tick()
-        else if (m.type === 'speech-start') loop.speechStarted()
-        else if (m.type === 'speech-probe') loop.speechProbe(m.text)
-        else if (m.type === 'speech-end') loop.speechEnded(m.at)
-        else if (m.type === 'transcript') loop.transcript(m.text, m.at)
-        else if (m.type === 'error') this.update({ error: m.message })
+      runConversation({
+        engine,
+        sink,
+        settings: this.deps.settings,
+        now: voiceNow,
+        newId: () => crypto.randomUUID(),
+        sendTurn: this.deps.sendTurn,
+        subscribeEvents: this.deps.subscribeEvents,
+        onStatus: (s) => this.update({ loop: s }),
+        onError: (message) => this.update({ error: message }),
+        onLatency: (sample) => {
+          samples.push(sample)
+          console.info('[voice] turn latency (ms)', sample, latencyStats(samples))
+        },
+        note
       })
     )
-    this.cleanups.push(this.deps.subscribeEvents((e) => loop.agentEvent(e)))
     this.update({ phase: 'running', engine: started.info })
   }
 

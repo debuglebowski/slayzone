@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAbortError } from '../shared'
+import { isAbortError } from './providers'
 import {
   ELEVENLABS_DEFAULT_VOICE,
   ELEVENLABS_MODEL,

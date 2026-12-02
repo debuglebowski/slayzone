@@ -1055,7 +1055,10 @@ run_harness packages/apps/hub/src/chat-control-authority.test.ts
 run_harness packages/apps/hub/src/chat-idle-close.test.ts
 # Voice: API keys stored in the app, cloud TTS, and the conversation loop's pure parts.
 run_harness packages/apps/app/src/main/voice-keys.test.ts
-run_harness packages/domains/voice/src/engine/cloud-tts.test.ts
+run_harness packages/domains/voice/src/shared/cloud-tts.test.ts
+run_harness packages/domains/voice/src/shared/model-manager.test.ts
+run_harness packages/domains/voice/src/shared/silero-vad.test.ts
+run_harness packages/domains/voice/src/shared/engine-session.test.ts
 run_harness packages/domains/voice/src/shared/sentence-chunker.test.ts
 run_harness packages/domains/voice/src/shared/turn-detector.test.ts
 run_harness packages/domains/voice/src/shared/voice-loop.test.ts

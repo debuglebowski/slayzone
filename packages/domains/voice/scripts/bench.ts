@@ -24,7 +24,7 @@ import {
   type TtsProvider,
   type TurnDecision
 } from '../src/shared'
-import { KokoroTts, ParakeetStt, PocketTts, SileroVad } from '../src/engine/sherpa-providers'
+import { createSileroVad, KokoroTts, ParakeetStt, PocketTts } from '../src/engine/sherpa-providers'
 import { KEYWORD_ENDINGS, NATURAL_FINAL_OVER, TALK } from './bench-corpus'
 
 const args = process.argv.slice(2)
@@ -202,7 +202,7 @@ interface Fired {
 }
 
 async function run(pcm: Float32Array, stt: ParakeetStt) {
-  const vad = new SileroVad(modelsDir, { minSilenceMs, maxSpeechS, preRollMs })
+  const vad = createSileroVad(modelsDir, { minSilenceMs, maxSpeechS, preRollMs })
   const detector = new TurnDetector({ ...DEFAULT_TURN_DETECTOR_CONFIG })
   const due: Array<{ at: number; fn: () => void }> = []
   const fired: Fired[] = []

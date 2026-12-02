@@ -1,4 +1,5 @@
-import { abortError, type CloudTtsProvider, type PcmAudio, type TtsProvider } from '../shared'
+import { abortError, type PcmAudio, type TtsProvider } from './providers'
+import type { CloudTtsProvider } from './tts-catalog'
 
 /**
  * Bring-your-own-key cloud voices, run in the voice engine (the key never reaches a
