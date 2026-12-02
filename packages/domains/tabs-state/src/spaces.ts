@@ -147,6 +147,8 @@ export interface ViewsBlockConfig {
   style: ViewsStyle
   /** Each view's sidebar badge (its own `badge` setting says what it counts). */
   counts: boolean
+  /** Framed in a card (title row and views), next to the project cards. */
+  card: boolean
 }
 
 export interface HeadingBlockConfig {
@@ -261,7 +263,7 @@ export function defaultProjectsConfig(): ProjectsBlockConfig {
 const DEFAULT_CONFIG: { [T in SpaceBlockType]: () => BlockOfType<T>['config'] } = {
   tasks: defaultTasksConfig,
   projects: defaultProjectsConfig,
-  views: () => ({ viewIds: null, style: 'list', counts: true }),
+  views: () => ({ viewIds: null, style: 'list', counts: true, card: true }),
   heading: () => ({ text: 'Section' }),
   divider: () => ({})
 }
@@ -638,7 +640,8 @@ function parseViewsConfig(id: string, raw: Record<string, unknown>): ViewsBlockC
   return {
     viewIds: Array.isArray(raw.viewIds) ? strings(raw.viewIds) : null,
     style: oneOf(VIEWS_STYLES, raw.style, fallback),
-    counts: bool(raw.counts, true)
+    counts: bool(raw.counts, true),
+    card: bool(raw.card, true)
   }
 }
 

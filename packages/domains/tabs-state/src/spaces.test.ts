@@ -68,7 +68,12 @@ describe('built-in spaces', () => {
     expect(projects.config.display).toEqual(DEFAULT_TREE_DISPLAY)
     expect(projects.showTitle).toBe(false)
     // Views as a list with counts; the Views space shows them as cards.
-    expect(blockOf(today, 'views').config).toEqual({ viewIds: null, style: 'list', counts: true })
+    expect(blockOf(today, 'views').config).toEqual({
+      viewIds: null,
+      style: 'list',
+      counts: true,
+      card: true
+    })
     expect(blockOf(builtinSpace('views'), 'views').config).toMatchObject({ style: 'cards' })
   })
 
@@ -543,20 +548,24 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
     expect(priority('2')).toEqual([])
   })
 
-  test("a Views block's style and counts: unknown values fall back, an old block takes its built-in's style", () => {
+  test("a Views block's style, counts and card: unknown values fall back, an old block takes its built-in's style", () => {
     const views = (id: string, config: Record<string, unknown>) =>
       parseSpaces([{ id: 's', name: 'S', blocks: [{ id, type: 'views', config }] }])[0].blocks[0]
         .config
     expect(views('b', { style: 'chips', counts: false })).toEqual({
       viewIds: null,
       style: 'chips',
-      counts: false
+      counts: false,
+      card: true
     })
-    expect(views('b', { style: 'tiles', counts: 'no' })).toEqual({
+    expect(views('b', { style: 'tiles', counts: 'no', card: 'yes' })).toEqual({
       viewIds: null,
       style: 'list',
-      counts: true
+      counts: true,
+      card: true
     })
+    // The card frame: off stays off.
+    expect(views('b', { card: false })).toMatchObject({ card: false })
     // Saved before styles existed: the Views space's block is the cards it ships with,
     // Today's the list it ships with.
     expect(views('views:views', {})).toMatchObject({ style: 'cards' })
@@ -586,17 +595,20 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
     expect(block({ id: 'b', type: 'views', config: { viewIds: ['v1', 2] } }).config).toEqual({
       viewIds: ['v1'],
       style: 'list',
-      counts: true
+      counts: true,
+      card: true
     })
     expect(block({ id: 'b', type: 'views', config: { viewIds: [] } }).config).toEqual({
       viewIds: [],
       style: 'list',
-      counts: true
+      counts: true,
+      card: true
     })
     expect(block({ id: 'b', type: 'views', config: { viewIds: 'v1' } }).config).toEqual({
       viewIds: null,
       style: 'list',
-      counts: true
+      counts: true,
+      card: true
     })
     expect(block({ id: 'b', type: 'heading', config: { text: 5 } }).config).toEqual({
       text: 'Section'

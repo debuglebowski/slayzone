@@ -45,6 +45,7 @@ import { usePreviewData, type PreviewSource } from './preview-data'
 import { SpaceSettings } from './SpaceSettings'
 import { BLOCK_ICON, SpaceIconView, useSpaceShortcutLabel } from './space-icons'
 import { useSpacesHistory } from './useSpacesHistory'
+import { useStudioFocus } from './useStudioFocus'
 
 type Selection =
   | { kind: 'space'; spaceId: string }
@@ -199,6 +200,8 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
     setSelection(next)
   }
   const { space: selectedSpace, block: selectedBlock } = resolveSelection(spaces, selection)
+  // A block something asked to show here (a Views block's Edit…) is picked, its settings open.
+  useStudioFocus(select)
 
   const onKeyDown = useStableCallback((e: KeyboardEvent) => {
     if (!enabled || isTextEntry(e.target)) return

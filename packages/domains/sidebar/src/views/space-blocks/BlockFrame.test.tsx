@@ -80,4 +80,43 @@ describe('BlockFrame', () => {
       unmount()
     }
   })
+
+  it('as a card: its title as a header with the count apart; folded, the header alone', () => {
+    const block = newBlock('views', { collapsed: true })
+    const { rerender } = render(
+      <BlockFrame block={block} host={live} empty={false} variant="card" count={2}>
+        <div data-testid="body">rows</div>
+      </BlockFrame>
+    )
+    expect(screen.getByTestId('space-block').dataset.variant).toBe('card')
+    expect(screen.getByTestId('space-block-title').textContent).toBe('Views2')
+    expect(screen.getByTestId('space-block-count').textContent).toBe('2')
+    expect(screen.getByTestId('space-block-title').getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByTestId('body')).toBeNull()
+    rerender(
+      <BlockFrame block={{ ...block, collapsed: false }} host={live} empty={false} variant="card">
+        <div data-testid="body">rows</div>
+      </BlockFrame>
+    )
+    expect(screen.getByTestId('space-block-card-body').contains(screen.getByTestId('body'))).toBe(
+      true
+    )
+  })
+
+  it('as a card without a title row: still framed, its rows inside', () => {
+    render(
+      <BlockFrame
+        block={newBlock('views', { showTitle: false })}
+        host={live}
+        empty={false}
+        variant="card"
+      >
+        <div data-testid="body">rows</div>
+      </BlockFrame>
+    )
+    expect(screen.queryByTestId('space-block-title')).toBeNull()
+    expect(screen.getByTestId('space-block-card-body').contains(screen.getByTestId('body'))).toBe(
+      true
+    )
+  })
 })

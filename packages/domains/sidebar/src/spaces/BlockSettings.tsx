@@ -477,6 +477,13 @@ function ViewsFields({
         checked={block.config.counts}
         onChange={(counts) => update({ config: { counts } })}
       />
+      <SwitchLine
+        id={`${block.id}-card`}
+        label="Card"
+        hint="Framed in a card, like the project cards"
+        checked={block.config.card}
+        onChange={(card) => update({ config: { card } })}
+      />
     </Section>
   )
 }

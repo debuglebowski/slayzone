@@ -1,5 +1,20 @@
-import { useState } from 'react'
-import { MoreHorizontal, Plus } from 'lucide-react'
+import { useRef, useState } from 'react'
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  rectSortingStrategy,
+  useSortable,
+  verticalListSortingStrategy
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { MoreHorizontal, Pencil, Plus } from 'lucide-react'
 import { cn } from '@slayzone/ui'
 import { configureView, VIEW_ICON, VIEW_TASK_FILTER_LABEL } from '@slayzone/task/client'
 import type { TerminalState } from '@slayzone/terminal-contracts'
@@ -16,13 +31,16 @@ import {
 import type { SidebarViewContext } from '../types'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf } from './space-data'
+import { viewDropIndex } from './viewDrop'
 
 /**
  * A space's Views block (docs/plans/spaces-and-views.md): the views, in order (all, or
  * the ones the block picks), as a list, cards with a summary line, or chips — each with
  * its sidebar badge when the block shows counts (what it counts is the view's own
- * setting). A click shows one in the Home tab; ＋ adds one and opens its settings; ⋯
- * (or a double-click to rename in place) configures one.
+ * setting). A click shows one in the Home tab; a drag reorders them; ＋ adds one and opens its settings; ⋯
+ * (or a double-click to rename in place) configures one; Edit opens the block's own
+ * settings (Settings › Spaces, the block picked). ＋ and Edit sit in the title row (without
+ * one, the block's settings are in Settings › Spaces only). Framed in a card next to the project cards unless the block turns that off.
  */
 
 const NO_STATES: Record<string, TerminalState> = {}
@@ -62,6 +80,27 @@ function ConfigureButton({ view }: { view: ViewDef }): React.JSX.Element {
       <MoreHorizontal className="size-3.5" />
     </button>
   )
+}
+
+/** Drags start from a view, never from its name being renamed in place. */
+class ViewPointerSensor extends PointerSensor {
+  static activators = [
+    {
+      eventName: 'onPointerDown' as const,
+      handler: ({ nativeEvent }: { nativeEvent: PointerEvent }): boolean =>
+        nativeEvent.isPrimary &&
+        nativeEvent.button === 0 &&
+        !(nativeEvent.target as HTMLElement | null)?.closest('input')
+    }
+  ]
+}
+
+/** A dragged view's position while it moves. */
+function dragStyle(
+  transform: Parameters<typeof CSS.Translate.toString>[0],
+  transition: string | undefined
+): React.CSSProperties {
+  return { transform: CSS.Translate.toString(transform), transition }
 }
 
 /** The view's name, renamed in place on a double-click. */
@@ -126,19 +165,27 @@ function ViewRow({
   preview: boolean
 }): React.JSX.Element {
   const Icon = VIEW_ICON[view.icon]
+  // Drag to reorder (none in the builder preview).
+  const { setNodeRef, transform, transition, isDragging, listeners } = useSortable({
+    id: view.id,
+    disabled: preview
+  })
   return (
     <div
+      ref={setNodeRef}
+      style={dragStyle(transform, transition)}
+      {...(preview ? {} : listeners)}
       data-testid="sidebar-view-row"
       data-view-id={view.id}
       data-active={active}
       className={cn(
-        'group mx-1 flex h-8 items-center gap-2 rounded-md px-2 text-sm transition-colors',
-        active
-          ? 'bg-accent text-foreground'
-          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+        // Names in the foreground colour (they are what you click), icons muted.
+        'group mx-1 flex h-8 items-center gap-2 rounded-md px-2 text-sm text-foreground transition-colors',
+        active ? 'bg-accent' : 'hover:bg-accent/50',
+        isDragging && 'relative z-10 shadow-lg'
       )}
     >
-      <Icon className="size-3.5 shrink-0" />
+      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
       <ViewName view={view} preview={preview} />
       <Badge view={view} n={count} />
       {!preview && <ConfigureButton view={view} />}
@@ -175,21 +222,28 @@ function ViewCard({
   preview: boolean
 }): React.JSX.Element {
   const Icon = VIEW_ICON[view.icon]
+  // Drag to reorder (none in the builder preview).
+  const { setNodeRef, transform, transition, isDragging, listeners } = useSortable({
+    id: view.id,
+    disabled: preview
+  })
   return (
     <div
+      ref={setNodeRef}
+      style={dragStyle(transform, transition)}
+      {...(preview ? {} : listeners)}
       data-testid="sidebar-view-row"
       data-view-id={view.id}
       data-active={active}
       data-style="cards"
       className={cn(
-        'group mx-1 mb-0.5 rounded-lg border px-2.5 py-1.5 text-sm transition-colors',
-        active
-          ? 'border-ring bg-accent text-foreground'
-          : 'border-transparent text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+        'group mx-1 mb-0.5 rounded-lg border px-2.5 py-1.5 text-sm text-foreground transition-colors',
+        active ? 'border-ring bg-accent' : 'border-transparent hover:bg-accent/50',
+        isDragging && 'relative z-10 shadow-lg'
       )}
     >
       <div className="flex items-center gap-2">
-        <Icon className="size-3.5 shrink-0" />
+        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
         <ViewName view={view} preview={preview} className="font-medium text-foreground" />
         <Badge view={view} n={count} />
         {!preview && <ConfigureButton view={view} />}
@@ -216,8 +270,16 @@ function ViewChip({
   preview: boolean
 }): React.JSX.Element {
   const Icon = VIEW_ICON[view.icon]
+  // Drag to reorder (none in the builder preview).
+  const { setNodeRef, transform, transition, isDragging, listeners } = useSortable({
+    id: view.id,
+    disabled: preview
+  })
   return (
     <button
+      ref={setNodeRef}
+      style={dragStyle(transform, transition)}
+      {...(preview ? {} : listeners)}
       type="button"
       data-testid="sidebar-view-row"
       data-view-id={view.id}
@@ -231,16 +293,51 @@ function ViewChip({
         configureView(view.id)
       }}
       className={cn(
-        'inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border px-2 text-[11px] transition-colors',
-        active
-          ? 'border-ring bg-accent text-foreground'
-          : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+        'inline-flex h-8 max-w-full items-center gap-2 rounded-full border px-3 text-[13px] text-foreground transition-colors',
+        active ? 'border-ring bg-accent' : 'border-border hover:bg-accent/50',
+        isDragging && 'relative z-10 shadow-lg'
       )}
     >
-      <Icon className="size-3 shrink-0" />
+      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="truncate">{view.name}</span>
       <Badge view={view} n={count} />
     </button>
+  )
+}
+
+/** ＋ New view and ✎ Edit (the block's settings) as small icon buttons: the title row's actions. */
+function TitleActions({
+  onAdd,
+  onEdit
+}: {
+  onAdd: () => void
+  onEdit: (() => void) | null
+}): React.JSX.Element {
+  const button = 'rounded p-0.5 text-muted-foreground/60 hover:text-foreground'
+  return (
+    <span className="flex items-center gap-0.5">
+      <button
+        type="button"
+        aria-label="New view"
+        data-testid="sidebar-new-view"
+        onClick={onAdd}
+        className={button}
+      >
+        <Plus className="size-3.5" />
+      </button>
+      {onEdit && (
+        <button
+          type="button"
+          aria-label="Edit Views block"
+          title="Edit Views block"
+          data-testid="sidebar-edit-views"
+          onClick={onEdit}
+          className={button}
+        >
+          <Pencil className="size-3" />
+        </button>
+      )}
+    </span>
   )
 }
 
@@ -262,7 +359,7 @@ export function ViewsBlock({
   const homeShown = useTabStore(
     (s) => s.activeView === 'tabs' && s.tabs[s.activeTabIndex]?.type === 'home'
   )
-  const { style, counts } = block.config
+  const { style, counts, card } = block.config
   const picked = block.config.viewIds ? new Set(block.config.viewIds) : null
   const views = picked ? allViews.filter((v) => picked.has(v.id)) : allViews
   const cards = style === 'cards'
@@ -302,6 +399,28 @@ export function ViewsBlock({
     if (host.preview) return
     configureView(useTabStore.getState().createView())
   }
+  // The block's settings: Settings › Spaces, this block picked (its popover open).
+  const edit =
+    host.preview || !ctx.onManageSpaces
+      ? null
+      : (): void => {
+          useTabStore.getState().focusStudioBlock(host.spaceId, block.id)
+          ctx.onManageSpaces?.()
+        }
+
+  // Drag to reorder: onto another view's place among all of them. The click that ends a
+  // drag doesn't also open the view.
+  const sensors = useSensors(
+    useSensor(ViewPointerSensor, { activationConstraint: { distance: 4 } })
+  )
+  const dragged = useRef(false)
+  const drop = ({ active, over }: DragEndEvent): void => {
+    const to = viewDropIndex(allViews, String(active.id), over ? String(over.id) : null)
+    if (to !== null) useTabStore.getState().moveView(String(active.id), to)
+    setTimeout(() => {
+      dragged.current = false
+    })
+  }
 
   return (
     <BlockFrame
@@ -310,52 +429,67 @@ export function ViewsBlock({
       count={views.length}
       empty={views.length === 0}
       emptyText="No views yet"
+      variant={card ? 'card' : 'plain'}
       className="mb-3"
-      actions={
-        <button
-          type="button"
-          aria-label="New view"
-          data-testid="sidebar-new-view"
-          onClick={add}
-          className="rounded p-0.5 text-muted-foreground/60 hover:text-foreground"
-        >
-          <Plus className="size-3.5" />
-        </button>
-      }
+      actions={<TitleActions onAdd={add} onEdit={edit} />}
     >
-      <div
-        data-testid="sidebar-views"
-        data-style={style}
-        className={cn(style === 'chips' && 'flex flex-wrap gap-1 px-2 pt-0.5 pb-1')}
-      >
-        {views.map((v) =>
-          style === 'chips' ? (
-            <ViewChip
-              key={v.id}
-              view={v}
-              count={countOf(v)}
-              active={isActive(v)}
-              preview={host.preview}
-            />
-          ) : cards ? (
-            <ViewCard
-              key={v.id}
-              view={v}
-              count={countOf(v)}
-              summary={summaryOf(v, viewSummaryCounts(v, facts), projectsOf(v))}
-              active={isActive(v)}
-              preview={host.preview}
-            />
-          ) : (
-            <ViewRow
-              key={v.id}
-              view={v}
-              count={countOf(v)}
-              active={isActive(v)}
-              preview={host.preview}
-            />
-          )
-        )}
+      <div data-testid="sidebar-views" data-style={style}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={() => {
+            dragged.current = true
+          }}
+          onDragEnd={drop}
+          onDragCancel={() => {
+            dragged.current = false
+          }}
+        >
+          <SortableContext
+            items={views.map((v) => v.id)}
+            strategy={style === 'chips' ? rectSortingStrategy : verticalListSortingStrategy}
+          >
+            <div
+              onClickCapture={(e) => {
+                if (!dragged.current) return
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              className={cn(
+                style === 'chips' && views.length > 0 && 'flex flex-wrap gap-1.5 px-2 pt-0.5 pb-1'
+              )}
+            >
+              {views.map((v) =>
+                style === 'chips' ? (
+                  <ViewChip
+                    key={v.id}
+                    view={v}
+                    count={countOf(v)}
+                    active={isActive(v)}
+                    preview={host.preview}
+                  />
+                ) : cards ? (
+                  <ViewCard
+                    key={v.id}
+                    view={v}
+                    count={countOf(v)}
+                    summary={summaryOf(v, viewSummaryCounts(v, facts), projectsOf(v))}
+                    active={isActive(v)}
+                    preview={host.preview}
+                  />
+                ) : (
+                  <ViewRow
+                    key={v.id}
+                    view={v}
+                    count={countOf(v)}
+                    active={isActive(v)}
+                    preview={host.preview}
+                  />
+                )
+              )}
+            </div>
+          </SortableContext>
+        </DndContext>
       </div>
     </BlockFrame>
   )

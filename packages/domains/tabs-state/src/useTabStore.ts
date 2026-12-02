@@ -200,6 +200,9 @@ export interface TabState {
   // The Spaces studio as it was left (Settings › Spaces): its preview data, zoom and
   // where its canvas was scrolled. Persisted so reopening it finds it unchanged.
   spacesStudio: SpacesStudioState
+  // A block to pick in the Spaces studio when it next shows (a Views block's Edit…),
+  // used up by the studio. Not persisted.
+  studioFocus: { spaceId: string; blockId: string } | null
   // Views (`views.ts`): user-made workspaces the Home tab shows, in sidebar order, and
   // the one it shows (null: today's Home board). Same record as the spaces.
   views: ViewDef[]
@@ -284,6 +287,9 @@ export interface TabState {
   setSpaceSwitcher: (switcher: SpaceSwitcher) => void
   setSpacesEnabled: (enabled: boolean) => void
   setSpacesStudio: (patch: Partial<SpacesStudioState>) => void
+  /** Ask the Spaces studio to pick this block (it does as it opens, or at once if open). */
+  focusStudioBlock: (spaceId: string, blockId: string) => void
+  clearStudioFocus: () => void
   /** A new space ("New space") with one heading, shown. Returns its id. */
   createSpace: (name?: string) => string
   /** A copy of a space right after it, shown. Returns its id. */
@@ -434,6 +440,7 @@ export const useTabStore = create<TabState>()(
     spacesEnabled: false,
     classicSpace: classicSpace(),
     spacesStudio: DEFAULT_SPACES_STUDIO,
+    studioFocus: null,
     views: defaultViews(),
     activeViewId: null,
     dashboardsMoved: false,
@@ -535,6 +542,8 @@ export const useTabStore = create<TabState>()(
     setSpaceSwitcher: (spaceSwitcher) => set({ spaceSwitcher }),
     setSpacesEnabled: (spacesEnabled) => set({ spacesEnabled }),
     setSpacesStudio: (patch) => set((s) => ({ spacesStudio: { ...s.spacesStudio, ...patch } })),
+    focusStudioBlock: (spaceId, blockId) => set({ studioFocus: { spaceId, blockId } }),
+    clearStudioFocus: () => set({ studioFocus: null }),
     createSpace: (name) => {
       const { spaces } = get()
       const space: Space = {
