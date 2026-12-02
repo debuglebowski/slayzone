@@ -148,7 +148,14 @@ export function TreeView(props: TreeViewProps) {
           </Tooltip>
         </div>
       </div>
-      {switcher === 'top' && <SpaceSwitcher activeId={space.id} position="top" preview={preview} />}
+      {switcher === 'top' && (
+        <SpaceSwitcher
+          activeId={space.id}
+          position="top"
+          preview={preview}
+          onManageSpaces={props.onManageSpaces}
+        />
+      )}
       {/* The tree, and below it the bottom switcher with no gap between them: the
           tree's fade meets the bar (its own bottom padding keeps the room the gap gave). */}
       <div className="flex min-h-0 flex-1 flex-col">
@@ -174,7 +181,12 @@ export function TreeView(props: TreeViewProps) {
           {footer}
         </div>
         {switcher === 'bottom' && (
-          <SpaceSwitcher activeId={space.id} position="bottom" preview={preview} />
+          <SpaceSwitcher
+            activeId={space.id}
+            position="bottom"
+            preview={preview}
+            onManageSpaces={props.onManageSpaces}
+          />
         )}
       </div>
     </div>

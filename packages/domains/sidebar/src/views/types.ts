@@ -102,6 +102,8 @@ export interface SidebarViewContext {
   /** Host-supplied usage meter, at the left of the footer toolbar. In the view's context
    *  only so the Spaces studio's footer preview can draw it too. */
   usageSlot?: ReactNode
+  /** Open the space builder (Settings › Spaces) on the shown space; absent = no "Edit space…". */
+  onManageSpaces?: () => void
 }
 
 export interface SidebarView {

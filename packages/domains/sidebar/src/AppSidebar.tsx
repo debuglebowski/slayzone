@@ -346,7 +346,8 @@ export function AppSidebar({
               blockedTaskIds,
               taskStatusLines,
               taskOpenAsks,
-              usageSlot
+              usageSlot,
+              onManageSpaces
             })}
           </SidebarGroupContent>
         </SidebarGroup>
