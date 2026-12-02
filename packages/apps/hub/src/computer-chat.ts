@@ -1658,9 +1658,23 @@ export function createComputerChatServices(opts: {
           } else tasks.add(task)
         }
       )
+      // A fault on a task that no longer has chat to migrate (it became active another
+      // way, e.g. a move brought its chats) is never revisited by the loop below: clear
+      // it here or it stays under Needs attention forever.
+      for (const { item_key } of await opts.db.all<{ item_key: string }>(
+        "SELECT item_key FROM item_faults WHERE origin='hub' AND computer_id=? AND pass='hub-legacy-chat-migration'",
+        [computerId]
+      ))
+        if (!tasks.has(item_key)) await ledger.clear('hub-legacy-chat-migration', item_key)
       for (const taskId of tasks) {
         try {
           if (await opts.hasLiveTask(taskId)) continue
+          // Arriving by a move: its chats come with the move. Not a failure; the first
+          // pass after the move commits migrates whatever is still legacy.
+          if (await ownership.arriving(taskId)) {
+            await ledger.clear('hub-legacy-chat-migration', taskId)
+            continue
+          }
           const owners = await ownership.forTask(taskId)
           const tab = await opts.db.get<{ id: string }>(
             `SELECT t.id FROM terminal_tabs t LEFT JOIN chat_tab_bindings b ON b.tab_id=t.id LEFT JOIN chat_ownership o ON o.id=b.conversation_id WHERE t.task_id=?
@@ -1680,7 +1694,11 @@ export function createComputerChatServices(opts: {
               ?.destinationComputerId ??
             recorded?.computer_id ??
             (await opts.resolveComputer(taskId))
-          if (pc !== computerId) continue
+          if (pc !== computerId) {
+            // Migrates to another computer: this computer's fault for it no longer applies.
+            await ledger.clear('hub-legacy-chat-migration', taskId)
+            continue
+          }
           if (tab) await relay.ensureTab(tab.id)
           else if (await opts.db.get('SELECT 1 FROM tasks WHERE id=?', [taskId]))
             await relay.ensurePromptTask(taskId)
