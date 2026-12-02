@@ -54,6 +54,8 @@ export {
 export interface ViewPanelKindDef extends LayoutPanelKindDef {
   /** Add panel's section. */
   group: 'Attention' | 'Tasks' | 'Project' | 'Orchestration' | 'Pages & files'
+  /** The shortcut that toggles it (a project dashboard's, as on the project's Home). */
+  shortcutId?: string
 }
 
 /** Add panel's sections, in order. */
@@ -149,7 +151,8 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'mounted',
     suspense: true,
     multiInstance: true,
-    group: 'Project'
+    group: 'Project',
+    shortcutId: 'panel-editor'
   },
   git: {
     label: 'Git',
@@ -158,7 +161,8 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'activity',
     suspense: true,
     multiInstance: true,
-    group: 'Project'
+    group: 'Project',
+    shortcutId: 'panel-git'
   },
   processes: {
     label: 'Processes',
@@ -167,7 +171,8 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'activity',
     suspense: true,
     multiInstance: true,
-    group: 'Project'
+    group: 'Project',
+    shortcutId: 'panel-processes'
   },
   automations: {
     label: 'Automations',
@@ -176,7 +181,8 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'activity',
     suspense: true,
     multiInstance: true,
-    group: 'Project'
+    group: 'Project',
+    shortcutId: 'panel-automations'
   }
 }
 

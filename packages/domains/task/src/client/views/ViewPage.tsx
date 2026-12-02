@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { EllipsisVertical, Plus, SlidersHorizontal } from 'lucide-react'
 import {
   findTab,
   isColumnVisible,
   isProjectViewPanelKind,
+  PROJECT_VIEW_PANEL_KINDS,
   VIEW_PANEL_KINDS,
   viewPresetLayout,
   webPageSettings,
@@ -25,10 +26,15 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  formatKeysForDisplay,
+  matchesShortcut,
+  resolveShortcutKeys,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  useStableCallback
+  useShortcutStore,
+  useStableCallback,
+  withModalGuard
 } from '@slayzone/ui'
 import { TaskLayoutView } from '../layout/TaskLayoutView'
 import { GroupToggles } from '../layout/header/GroupToggles'
@@ -150,6 +156,21 @@ function ViewWorkspace({
     tabMeta: metaOf
   })
 
+  // A group's shortcut: its project panel's (⌘E Editor, ⌘G Git…), as on the project's Home.
+  const shortcutOverrides = useShortcutStore((s) => s.overrides)
+  const kindShortcut = (kind: string): string | undefined =>
+    scope && isProjectViewPanelKind(kind)
+      ? VIEW_KIND_DEFS[kind as ViewPanelKind].shortcutId
+      : undefined
+  const groupShortcut = (group: (typeof groups)[number]): string | null => {
+    for (const id of group.instanceIds) {
+      const shortcutId = kindShortcut(layout.instances[id]?.kind ?? '')
+      if (shortcutId)
+        return formatKeysForDisplay(resolveShortcutKeys(shortcutOverrides, shortcutId))
+    }
+    return null
+  }
+
   const addPanel = (
     kind: ViewPanelKind,
     nextTo?: string,
@@ -185,6 +206,46 @@ function ViewWorkspace({
     addPanel('inbox', nextTo)
     requestInboxFocus(viewId, askId)
   }
+
+  // Those shortcuts: show the kind's panel (its group, its tab), or hide it when shown;
+  // none in the view: add one. Git diff (⌘⇧G) toggles the Git panel too.
+  const onShortcut = useEffectEvent((e: KeyboardEvent): void => {
+    const { isRecording, getKeys } = useShortcutStore.getState()
+    if (isRecording || !scope) return
+    const kind = PROJECT_VIEW_PANEL_KINDS.find((k) =>
+      [kindShortcut(k), k === 'git' ? 'panel-git-diff' : undefined].some(
+        (id) => id && matchesShortcut(e, getKeys(id))
+      )
+    )
+    if (!kind) return
+    e.preventDefault()
+    const group = groups.find((g) =>
+      g.instanceIds.some((id) => layout.instances[id]?.kind === kind)
+    )
+    if (!group) {
+      addPanel(kind)
+      return
+    }
+    const instanceId =
+      group.instanceIds.find((id) => layout.instances[id]?.kind === kind) ?? group.iconInstance.id
+    const shown = findTab(layout, instanceId)
+    const isShownTab =
+      shown !== null &&
+      layout.columns[shown.columnIndex].slots[shown.slotIndex].activeInstanceId === instanceId
+    if (group.active && isShownTab) {
+      view.setGroupVisible(group.slotId, false)
+      return
+    }
+    if (!group.active) view.setGroupVisible(group.slotId, true)
+    if (!isShownTab) view.activateTab(instanceId)
+    setFocusedPanel(instanceId)
+  })
+  useEffect(() => {
+    if (!isActive || !scope) return
+    const onKeyDown = withModalGuard((e: KeyboardEvent): void => onShortcut(e))
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isActive, scope])
 
   const host: LayoutHost<ViewPanelKind> = {
     isActive,
@@ -254,7 +315,7 @@ function ViewWorkspace({
               view.setGroupVisible(group.slotId, active)
               if (active) setFocusedPanel(group.iconInstance.id)
             }}
-            shortcutOf={() => null}
+            shortcutOf={groupShortcut}
             onReorder={(_ordered, move) => {
               const m = columnMoveOf(layout, groups, move.id, move.overId)
               if (m) view.moveColumn(m.columnId, m.toIndex)

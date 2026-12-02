@@ -313,6 +313,18 @@ test.describe('View settings', () => {
     await expect(view.getByTestId('view-project-git')).toBeHidden()
     await expect.poll(border).toBe('0px')
     await expect(slot.getByRole('button', { name: 'Filter' })).toBeVisible()
+    // The project's Home shortcuts: ⌘G shows Git, again hides it; ⌘E the Editor.
+    const gitToggle = view.locator('[data-panel-toggle="git:00000001"]')
+    const editorToggle = view.locator('[data-panel-toggle="editor:00000001"]')
+    await page.keyboard.press('Meta+g')
+    await expect(gitToggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(view.getByTestId('view-project-git')).toBeVisible()
+    await page.keyboard.press('Meta+g')
+    await expect(gitToggle).toHaveAttribute('aria-pressed', 'false')
+    await page.keyboard.press('Meta+e')
+    await expect(editorToggle).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Meta+e')
+    await expect(editorToggle).toHaveAttribute('aria-pressed', 'false')
     // In the sidebar, with its badge.
     await expect(sidebarRow(page, made[0].id).getByTestId('sidebar-view-badge')).toHaveText('1')
 

@@ -432,6 +432,8 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
   const { pendingHomeSearchToggleRef } = homePanel
   const onHomeKeyDown = useEffectEvent((e: KeyboardEvent): void => {
     if (activeTabType() !== 'home') return
+    // The Home tab shows a view: its own panels answer these keys (ViewPage).
+    if (useTabStore.getState().activeViewId) return
     if (!selectedProjectId) return
     if (isRecording) return
 
