@@ -1,5 +1,23 @@
-import { Activity, Bot, Clock, FileText, Globe, Inbox, LayoutList, Paperclip } from 'lucide-react'
-import { artifactIdOf, webPageLabel, type ViewPanelKind } from '@slayzone/task-contracts'
+import {
+  Activity,
+  Bot,
+  Clock,
+  Cpu,
+  FileCode,
+  FileText,
+  GitBranch,
+  Globe,
+  Inbox,
+  LayoutList,
+  Paperclip,
+  Zap
+} from 'lucide-react'
+import {
+  artifactIdOf,
+  webPageLabel,
+  type ProjectViewPanelKind,
+  type ViewPanelKind
+} from '@slayzone/task-contracts'
 import type {
   LayoutPanelKindDef,
   LayoutPanelProps,
@@ -27,14 +45,15 @@ export {
  * host renders. Inbox, Activity and Timeline read across tasks; Tasks is the Home board,
  * Artifacts / Artifact are the view's own files (the task's artifact panels, on the
  * view's owner id), and Orchestrator is a task's own agent panel (the task page hosted
- * in the view): those are injected by the composing app (`registerViewPanels`,
- * ./viewInjected), since they are built on top of task.
+ * in the view). Editor, Git, Processes and Automations are the view's project's own
+ * (a view scoped to one project). Those are injected by the composing app
+ * (`registerViewPanels`, ./viewInjected), since they are built on top of task.
  */
 
 /** A view panel kind: what the layout engine needs, and its place in Add panel. */
 export interface ViewPanelKindDef extends LayoutPanelKindDef {
   /** Add panel's section. */
-  group: 'Attention' | 'Tasks' | 'Orchestration' | 'Pages & files'
+  group: 'Attention' | 'Tasks' | 'Project' | 'Orchestration' | 'Pages & files'
   /** A word on what it shows, beside its name in Add panel. */
   hint?: string
 }
@@ -43,6 +62,7 @@ export interface ViewPanelKindDef extends LayoutPanelKindDef {
 export const VIEW_PANEL_GROUPS: readonly ViewPanelKindDef['group'][] = [
   'Attention',
   'Tasks',
+  'Project',
   'Orchestration',
   'Pages & files'
 ]
@@ -126,6 +146,44 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     suspense: true,
     multiInstance: true,
     group: 'Pages & files'
+  },
+  // The project's own panels (a view scoped to one project), as in the project's Home.
+  editor: {
+    label: 'Editor',
+    icon: FileCode,
+    iconClassName: 'text-chart-2',
+    // Open files and unsaved edits survive switching tabs.
+    keepAlive: 'mounted',
+    suspense: true,
+    multiInstance: true,
+    group: 'Project'
+  },
+  git: {
+    label: 'Git',
+    icon: GitBranch,
+    iconClassName: 'text-warning',
+    keepAlive: 'activity',
+    suspense: true,
+    multiInstance: true,
+    group: 'Project'
+  },
+  processes: {
+    label: 'Processes',
+    icon: Cpu,
+    iconClassName: 'text-chart-3',
+    keepAlive: 'activity',
+    suspense: true,
+    multiInstance: true,
+    group: 'Project'
+  },
+  automations: {
+    label: 'Automations',
+    icon: Zap,
+    iconClassName: 'text-chart-4',
+    keepAlive: 'activity',
+    suspense: true,
+    multiInstance: true,
+    group: 'Project'
   }
 }
 
@@ -159,6 +217,28 @@ function ArtifactViewKind(props: LayoutPanelProps): React.JSX.Element {
   return Artifact ? <Artifact {...props} /> : <Missing panelId={props.panelId} kind="artifact" />
 }
 
+/** One of the view's project's own panels; it asks for a project when the view has none. */
+function projectKind(kind: ProjectViewPanelKind) {
+  return function ProjectViewKind(props: LayoutPanelProps): React.JSX.Element {
+    const { scope } = useViewContext()
+    const Project = injectedViewPanels()?.project
+    if (!Project) return <Missing panelId={props.panelId} kind={kind} />
+    if (!scope)
+      return (
+        <PanelFrame
+          kind={kind}
+          panelId={props.panelId}
+          className="flex items-center justify-center"
+        >
+          <span className="px-4 text-center text-xs text-muted-foreground">
+            {VIEW_KIND_DEFS[kind].label} shows one project: choose it in Configure view.
+          </span>
+        </PanelFrame>
+      )
+    return <Project {...props} kind={kind} projectId={scope} />
+  }
+}
+
 export const VIEW_PANEL_REGISTRY: LayoutPanelRegistry<ViewPanelKind> = {
   defs: VIEW_KIND_DEFS,
   components: {
@@ -169,7 +249,11 @@ export const VIEW_PANEL_REGISTRY: LayoutPanelRegistry<ViewPanelKind> = {
     orchestrator: OrchestratorPanel,
     web: ViewWebPanel,
     artifacts: ArtifactsViewKind,
-    artifact: ArtifactViewKind
+    artifact: ArtifactViewKind,
+    editor: projectKind('editor'),
+    git: projectKind('git'),
+    processes: projectKind('processes'),
+    automations: projectKind('automations')
   },
   tabAccessories: {},
   tabMeta: (instance, names) => {

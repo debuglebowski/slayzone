@@ -1,5 +1,6 @@
 import { createContext, Suspense, use } from 'react'
 import { ViewTasksBoard } from '@slayzone/tasks/client'
+import { ProjectViewPanel } from '@slayzone/home/client'
 import {
   PanelFrame,
   registerViewPanels,
@@ -14,7 +15,7 @@ import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client
 import { resolveIdRef } from '@slayzone/task-terminals'
 import { viewArtifactPanels } from '@slayzone/task-artifacts/view-panels'
 import { useTabStore } from '@slayzone/tabs-state'
-import type { Task } from '@slayzone/task-contracts'
+import type { ProjectViewPanelKind, Task } from '@slayzone/task-contracts'
 import type { UseTasksDataReturn } from '@slayzone/tasks/hooks'
 import { HubScope } from '@slayzone/transport/client'
 import { Skeleton, useStableCallback } from '@slayzone/ui'
@@ -26,7 +27,8 @@ import { TaskDetailDataLoader } from './lazy'
  * the task package once at boot like `taskPanels`. Tasks is the Home board across the
  * view's tasks (its project's, or every project's), on the app's one board data (never
  * a second load), with its Filter and Display kept in the panel's own settings.
- * Artifacts / Artifact are the view's own files (task-artifacts' view panels).
+ * Artifacts / Artifact are the view's own files (task-artifacts' view panels). Editor,
+ * Git, Processes and Automations are the view's project's own (home's), in its hub.
  */
 export const BoardDataContext = createContext<UseTasksDataReturn | null>(null)
 
@@ -67,6 +69,30 @@ function ViewTasksPanel({
       )}
     </PanelFrame>
   )
+}
+
+/** The view's project's Editor, Git, Processes or Automations, in the project's own hub. */
+function ViewProjectPanel({
+  panelId,
+  kind,
+  projectId
+}: LayoutPanelProps & { kind: ProjectViewPanelKind; projectId: string }): React.JSX.Element {
+  const board = use(BoardDataContext)
+  const project = board?.projects.find((p) => p.id === projectId) ?? null
+  const hubId = board?.hubIdByProject.get(projectId) ?? null
+  const panel = (
+    <ProjectViewPanel
+      panelId={panelId}
+      kind={kind}
+      project={project}
+      projects={board?.projects ?? []}
+      tasks={board?.tasks.filter((t) => t.project_id === projectId) ?? []}
+      onOpenTask={(task) => useTabStore.getState().openTask(task.id)}
+      updateProject={(p) => board?.updateProject(p)}
+      updateTask={(t) => board?.updateTask(t)}
+    />
+  )
+  return hubId ? <HubScope hubId={hubId}>{panel}</HubScope> : panel
 }
 
 const noop = (): void => undefined
@@ -119,4 +145,9 @@ function ViewTaskAgent({
   return hubId ? <HubScope hubId={hubId}>{page}</HubScope> : page
 }
 
-registerViewPanels({ tasks: ViewTasksPanel, ...viewArtifactPanels, taskAgent: ViewTaskAgent })
+registerViewPanels({
+  tasks: ViewTasksPanel,
+  ...viewArtifactPanels,
+  taskAgent: ViewTaskAgent,
+  project: ViewProjectPanel
+})

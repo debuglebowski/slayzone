@@ -261,10 +261,17 @@ test.describe('View settings', () => {
     const view = viewPage(page, made[0].id)
     await expect(view).toBeVisible()
     await expect(home).toHaveAttribute('aria-pressed', 'true')
-    // Its overview: the project's questions only.
-    const rows = view.getByTestId('view-inbox-panel').getByTestId('inbox-row')
-    await expect(rows).toHaveCount(1, { timeout: 20_000 })
-    await expect(rows).toContainText('Beta: which SDK?')
+    // The project's board, with its Editor, Git, Processes and Automations as tabs.
+    const tabs = view.getByRole('tab')
+    await expect(tabs).toHaveText(['Kanban', 'Editor', 'Git', 'Processes', 'Automations'])
+    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
+    await expect(view.getByTestId('view-tasks-panel')).toBeVisible()
+    await expect(view.getByTestId('view-inbox-panel')).toHaveCount(0)
+    await view.getByRole('tab', { name: 'Git' }).click()
+    await expect(view.getByTestId('view-project-git')).toBeVisible()
+    await expect(view.getByTestId('view-tasks-panel')).toBeHidden()
+    await view.getByRole('tab', { name: 'Automations' }).click()
+    await expect(view.getByTestId('view-project-automations')).toBeVisible()
     // In the sidebar, with its badge.
     await expect(sidebarRow(page, made[0].id).getByTestId('sidebar-view-badge')).toHaveText('1')
 

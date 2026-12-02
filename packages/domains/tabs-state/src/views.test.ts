@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defaultViews, parseView, parseViews, uniqueViewName, VIEW_SETTING_DEFAULTS } from './views'
 import { useTabStore } from './useTabStore'
+import { viewPresetLayout } from '@slayzone/task-contracts'
 
 describe('views model', () => {
   it('a new user gets the defaults; a saved empty list stays empty', () => {
@@ -69,6 +70,44 @@ describe('views model', () => {
     const [needs, overview] = defaultViews()
     expect(needs).toMatchObject({ show: 'needs', badge: 'asks', notify: 'asks', phone: true })
     expect(overview).toMatchObject({ show: 'all', badge: 'asks', notify: 'asks', phone: true })
+  })
+
+  it("a project's view saved on the overview moves to the project preset while untouched", () => {
+    const overview = viewPresetLayout('overview')
+    const base = { id: 'p-view', name: 'Site', icon: 'grid', scope: 'p1', preset: 'overview' }
+    // Never shown, or shown and only resized: the project preset from now on.
+    expect(parseView({ ...base, layout: null })).toMatchObject({ preset: 'project', layout: null })
+    expect(parseView({ ...base, layout: { ...overview, rev: 4 } })).toMatchObject({
+      preset: 'project',
+      layout: null
+    })
+    // Panels added or removed: the user's layout, left as it is.
+    const custom = parseView({ ...base, layout: viewPresetLayout('inbox') })
+    expect(custom).toMatchObject({ preset: 'overview' })
+    expect(custom?.layout).not.toBeNull()
+    // The built-in Overview scoped to a project, and unscoped views, keep their overview.
+    expect(parseView({ ...base, id: 'view-overview', layout: null })).toMatchObject({
+      preset: 'overview'
+    })
+    expect(parseView({ ...base, scope: null, layout: null })).toMatchObject({
+      preset: 'overview'
+    })
+  })
+
+  it('the project preset: the board as Kanban, then Editor, Git, Processes, Automations, as tabs of one group', () => {
+    const layout = viewPresetLayout('project')
+    expect(layout.columns).toHaveLength(1)
+    expect(layout.columns[0].slots).toHaveLength(1)
+    const slot = layout.columns[0].slots[0]
+    expect(slot.tabs.map((t) => layout.instances[t.instanceId].kind)).toEqual([
+      'tasks',
+      'editor',
+      'git',
+      'processes',
+      'automations'
+    ])
+    expect(slot.activeInstanceId).toBe(slot.tabs[0].instanceId)
+    expect(layout.instances[slot.tabs[0].instanceId].name).toBe('Kanban')
   })
 
   it('names new views uniquely', () => {
@@ -152,7 +191,7 @@ describe('view actions', () => {
     expect(s().views[1]).toMatchObject({ name: 'Fleet', show: 'running', scope: null })
   })
 
-  it("a project's 🏠 opens its view, made the first time: scoped, overview, quiet", () => {
+  it("a project's 🏠 opens its view, made the first time: scoped, project, quiet", () => {
     const s = () => useTabStore.getState()
     const first = s().openProjectView('p1', 'Website')
     expect(first.created).toBe(true)
@@ -161,7 +200,7 @@ describe('view actions', () => {
     expect(s().views.find((v) => v.id === first.id)).toMatchObject({
       name: 'Website',
       scope: 'p1',
-      preset: 'overview',
+      preset: 'project',
       badge: 'asks',
       notify: 'off',
       phone: false

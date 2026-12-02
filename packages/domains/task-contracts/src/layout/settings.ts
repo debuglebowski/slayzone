@@ -148,7 +148,8 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   inbox: inboxSettings,
   tasks: noSettings,
   timeline: timelineSettings,
-  orchestrator: orchestratorSettings
+  orchestrator: orchestratorSettings,
+  automations: noSettings
 } satisfies Record<PanelKind, z.ZodType<Record<string, unknown>>>
 
 export type AgentPanelSettings = z.infer<typeof agentSettings>

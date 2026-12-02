@@ -27,7 +27,7 @@ export const VIEW_ICONS = [
 export type ViewIcon = (typeof VIEW_ICONS)[number]
 
 /** What an empty view starts with (`layout` null). */
-export const VIEW_PRESETS = ['inbox', 'overview', 'activity', 'blank'] as const
+export const VIEW_PRESETS = ['inbox', 'overview', 'activity', 'project', 'blank'] as const
 export type ViewPreset = (typeof VIEW_PRESETS)[number]
 
 /**
@@ -121,8 +121,8 @@ export function newView(views: readonly ViewDef[], name?: string): ViewDef {
 }
 
 /**
- * A project's own view (its 🏠): scoped to it, named after it, the overview of its
- * board, questions and activity.
+ * A project's own view (its 🏠): scoped to it, named after it, its board with its
+ * Editor, Git, Processes and Automations as tabs beside it (preset `project`).
  */
 export function newProjectView(projectId: string, name: string): ViewDef {
   return {
@@ -131,9 +131,28 @@ export function newProjectView(projectId: string, name: string): ViewDef {
     icon: 'grid',
     scope: projectId,
     ...MADE_VIEW_SETTINGS,
-    preset: 'overview',
+    preset: 'project',
     layout: null
   }
+}
+
+/** The panels the `overview` preset placed (viewPresetLayout): a layout of just those is untouched. */
+const OVERVIEW_PRESET_INSTANCES = ['tasks:00000001', 'inbox:00000001', 'activity:00000001']
+
+/**
+ * A project's view made before the `project` preset (a 🏠 view on `overview`) moves to
+ * it, but only while its layout still holds exactly the panels the overview placed
+ * (sizes and tab order aside): one the user added or removed panels in is theirs and
+ * stays. The built-in Overview is never one, even scoped to a project.
+ */
+function upgradeProjectView(view: ViewDef): ViewDef {
+  if (view.scope === null || view.preset !== 'overview' || view.id === OVERVIEW_VIEW_ID) return view
+  const ids = view.layout ? Object.keys(view.layout.instances).sort() : null
+  const untouched =
+    ids === null ||
+    (ids.length === OVERVIEW_PRESET_INSTANCES.length &&
+      [...OVERVIEW_PRESET_INSTANCES].sort().every((id, i) => ids[i] === id))
+  return untouched ? { ...view, preset: 'project', layout: null } : view
 }
 
 /** The view a project's 🏠 opens: the first one scoped to it. */
@@ -194,7 +213,7 @@ export function parseView(raw: unknown): ViewDef | null {
   const preset = (VIEW_PRESETS as readonly unknown[]).includes(raw.preset)
     ? (raw.preset as ViewPreset)
     : 'blank'
-  return {
+  return upgradeProjectView({
     id: raw.id,
     name,
     icon,
@@ -205,7 +224,7 @@ export function parseView(raw: unknown): ViewDef | null {
     phone: typeof raw.phone === 'boolean' ? raw.phone : VIEW_SETTING_DEFAULTS.phone,
     preset,
     layout: raw.layout == null ? null : parseTaskLayout(raw.layout)
-  }
+  })
 }
 
 /**
