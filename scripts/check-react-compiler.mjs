@@ -86,7 +86,9 @@ function functionNames(babel, ast) {
 /** Skipped functions in one file: `[{ fn, line, reason }]`. */
 function skippedIn(babel, compiler, file) {
   const code = readFileSync(join(root, file), 'utf8')
-  const parserOpts = { plugins: ['typescript', 'jsx'] }
+  // JSX only in .tsx, as TypeScript and the build parse it: in a .ts file `<T>() =>` is a
+  // generic arrow, which Babel 8 rejects as JSX.
+  const parserOpts = { plugins: file.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript'] }
   const events = []
   babel.transformSync(code, {
     filename: file,
