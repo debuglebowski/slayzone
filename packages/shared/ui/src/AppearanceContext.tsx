@@ -94,8 +94,8 @@ export interface AppearanceSettings {
   chatShowActivityTools: boolean
   chatFileEditsOpenByDefault: boolean
   chatShowMessageMeta: boolean
-  /** Artifacts a chat turn created show inline under it (`chat_show_artifacts`). */
-  chatShowArtifacts: boolean
+  /** A chat turn's Artifacts (the cards of what it created) start open (`chat_open_artifacts`). */
+  chatOpenArtifacts: boolean
   // Markdown
   editorMarkdownViewMode: 'rich' | 'split' | 'code'
   editorMinimapEnabled: boolean
@@ -149,7 +149,7 @@ export const appearanceDefaults: AppearanceSettings = {
   chatShowActivityTools: true,
   chatFileEditsOpenByDefault: true,
   chatShowMessageMeta: true,
-  chatShowArtifacts: true,
+  chatOpenArtifacts: true,
   editorMarkdownViewMode: 'rich',
   editorMinimapEnabled: false,
   editorTocEnabled: false

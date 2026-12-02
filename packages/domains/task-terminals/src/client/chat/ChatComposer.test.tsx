@@ -570,7 +570,7 @@ describe('ChatComposer Display options', () => {
     ['Full-width messages', 'chat_width'],
     ['Expand file edits', 'chat_file_edits_open_by_default'],
     ['Message details', 'chat_show_message_meta'],
-    ['Show artifacts inline', 'chat_show_artifacts']
+    ['Open artifacts automatically', 'chat_open_artifacts']
   ])('"%s" writes %s through the appearance writer', (label, key) => {
     setup()
     openDisplay()

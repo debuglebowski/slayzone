@@ -60,9 +60,9 @@ export function ChatDisplayOptions({ appearance }: { appearance: AppearanceSetti
         />
         <Option
           icon={Paperclip}
-          label="Show artifacts inline"
-          checked={appearance.chatShowArtifacts}
-          onChange={toggle('chat_show_artifacts')}
+          label="Open artifacts automatically"
+          checked={appearance.chatOpenArtifacts}
+          onChange={toggle('chat_open_artifacts')}
         />
       </section>
       <section aria-label="Activity">

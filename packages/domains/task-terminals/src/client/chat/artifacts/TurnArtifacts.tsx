@@ -9,8 +9,9 @@ import { TurnFooterPanel } from '../turn-footer'
 /**
  * Artifacts an agent created, under the turn that made them
  * (`ActivityTurn.artifacts`): an "Artifacts" toggle in the turn's footer, beside
- * "Activities", whose cards show below it. Open by default; closing it hides
- * them all, a card's minimize shrinks that one to its header. What is open,
+ * "Activities", whose cards show below it. Always there; it starts open when the
+ * user's "Open artifacts automatically" is on (the default), else closed. Closing
+ * it hides them all, a card's minimize shrinks that one to its header. What is open,
  * expanded or minimized is kept per row ("Collapse all" closes the toggle and
  * every expanded card).
  *
@@ -18,8 +19,7 @@ import { TurnFooterPanel } from '../turn-footer'
  * (`ChatArtifactHostContext`) — the task page's resolves the reference against
  * the task's artifacts and renders the content, whole when it fits the chat, else
  * a preview it can expand; it opens it in the artifact panel or a panel of its
- * own. No host, a reference to no artifact of the task, or the user's "Show
- * artifacts inline" off: nothing shows.
+ * own. No host, or a reference to no artifact of the task: nothing shows.
  */
 export interface ChatArtifactCardProps {
   taskId: string
@@ -53,13 +53,14 @@ export const ChatArtifactHostContext = createContext<ChatArtifactHost | null>(nu
 /** Whether a turn's artifacts show at all (the footer counts on it). */
 export function useTurnArtifactsShown(artifacts: readonly TurnArtifact[]): boolean {
   const host = use(ChatArtifactHostContext)
-  const { taskId, onOpenArtifact, showArtifacts = true } = useChatView()
-  return Boolean(host && taskId && onOpenArtifact && showArtifacts && artifacts.length > 0)
+  const { taskId, onOpenArtifact } = useChatView()
+  return Boolean(host && taskId && onOpenArtifact && artifacts.length > 0)
 }
 
 export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[] }) {
   const shown = useTurnArtifactsShown(artifacts)
-  const [expanded, setExpanded] = useRowUiState('artifacts', true, false)
+  const { openArtifacts = true } = useChatView()
+  const [expanded, setExpanded] = useRowUiState('artifacts', openArtifacts, false)
   const id = useId()
   if (!shown) return null
   return (

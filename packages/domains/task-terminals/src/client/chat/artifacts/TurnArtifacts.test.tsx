@@ -98,9 +98,11 @@ describe('TurnArtifacts', () => {
     expect(openInNewPanel).toHaveBeenCalledWith('x')
   })
 
-  it('shows none when the user turned inline artifacts off', () => {
-    renderTurn({ showArtifacts: false })
+  it('with "Open artifacts automatically" off, the toggle shows, closed', () => {
+    renderTurn({ openArtifacts: false })
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByTestId('card')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Artifacts/ })).toBeNull()
+    fireEvent.click(toggle())
+    expect(screen.getAllByTestId('card')).toHaveLength(2)
   })
 })

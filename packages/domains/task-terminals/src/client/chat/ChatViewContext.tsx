@@ -31,8 +31,8 @@ export interface ChatViewState {
   fileEditsOpenByDefault: boolean
   /** When true, the per-turn meta footer (duration, cost, turn count) is shown. */
   showMessageMeta: boolean
-  /** False hides the artifacts a turn created (shown inline under it by default). */
-  showArtifacts?: boolean
+  /** False: a turn's Artifacts toggle starts closed (open by default). */
+  openArtifacts?: boolean
   /**
    * Search highlight metadata. When `query` is non-empty, plain-text renderers
    * (UserMessage, ThinkingBlock, StderrBlock, ResultFooter expanded text, tool
