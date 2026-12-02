@@ -352,13 +352,13 @@
 }
 
 /* View switch animation (Settings › Appearance; `useViewSwitchAnimation` puts these on
-   the pane coming in, and on the one going out for a crossfade). Back/forward slide in
-   from the side you came from. */
+   the pane coming in, and on the one going out for a crossfade). Slide comes in from
+   the side you came from: by back/forward, or else by the tab order. */
 :root {
-  --view-switch-duration: 220ms;
+  --view-switch-duration: 260ms;
   --view-switch-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --view-switch-from: 0.15;
-  --view-switch-move: 28px;
+  --view-switch-move: 64px;
   --view-switch-scale: 0.96;
 }
 .view-enter-fade {

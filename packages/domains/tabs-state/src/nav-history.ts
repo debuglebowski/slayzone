@@ -67,16 +67,29 @@ function reachable(loc: NavLocation, s: TabState): boolean {
 
 // True while back/forward moves the tab store, so that move isn't recorded as a new step.
 let applying = false
-// The direction of the last move, until any other move replaces it (null).
+// The direction of the window's last move; see lastSwitchDirection.
 let lastDirection: 'back' | 'forward' | null = null
 
 /**
- * Whether the window's last move was a back/forward step, and which: the view
- * switch animation slides in from the side you came from. Null for any other move
- * (a click, a shortcut, a link).
+ * Which way the window's last move went, for the view switch animation to slide in
+ * from the side you came from. Back/forward steps go their own way; any other move
+ * goes by the tab order: 'forward' to a tab right of the one you left, 'back' to
+ * one left of it. Null when there is no order to go by: the tab you left was
+ * closed, or either end is a full-page view.
  */
-export function lastNavDirection(): 'back' | 'forward' | null {
+export function lastSwitchDirection(): 'back' | 'forward' | null {
   return lastDirection
+}
+
+function tabOrderDirection(prev: TabState, s: TabState): 'back' | 'forward' | null {
+  if (prev.activeView !== 'tabs' || s.activeView !== 'tabs') return null
+  const left = prev.tabs[prev.activeTabIndex]
+  if (!left) return null
+  const leftIndex = s.tabs.findIndex((t) =>
+    t.type === 'task' ? left.type === 'task' && t.taskId === left.taskId : t.type === left.type
+  )
+  if (leftIndex === -1 || leftIndex === s.activeTabIndex) return null
+  return s.activeTabIndex > leftIndex ? 'forward' : 'back'
 }
 
 function show(loc: NavLocation): void {
@@ -138,7 +151,7 @@ export function startNavHistory(): () => void {
     if (!s.isLoaded || !prev.isLoaded || applying) return
     const from = currentLocation(prev)
     if (sameLocation(from, currentLocation(s))) return
-    lastDirection = null
+    lastDirection = tabOrderDirection(prev, s)
     setStacks(push(useNavHistory.getState().back, from), [])
   })
 }

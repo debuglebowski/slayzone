@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
-import { lastNavDirection } from '@slayzone/tabs-state'
+import { lastSwitchDirection } from '@slayzone/tabs-state'
 import { useAppearance, type ViewSwitchAnimation } from '@slayzone/ui'
 
-/** Longest the classes stay on: the 220ms animation plus slack. Also the fallback for
+/** Longest the classes stay on: the 260ms animation plus slack. Also the fallback for
  *  an animation that never ends (the OS's reduce-motion turns them off in CSS). */
 const CLEAR_AFTER_MS = 400
 
 /**
  * The view switch animation (Settings › Appearance) for one tab pane: the class to
- * put on it while it comes in — sliding from the side you came from on back/forward,
- * only fading on any other switch — or, for a crossfade, while it goes out.
+ * put on it while it comes in — sliding from the side you came from (back/forward, or
+ * else the tab order; only fading when neither applies) — or, for a crossfade, while
+ * it goes out.
  *
  * `hidden` is the pane's own visibility; a pane mounting visible (a newly opened task)
  * comes in too. `enabled` = false (explode mode) never animates.
@@ -42,6 +43,6 @@ function switchClass(mode: ViewSwitchAnimation, phase: 'enter' | 'leave'): strin
   if (phase === 'leave') return mode === 'crossfade' ? LEAVE_CLASS : null
   if (mode === 'crossfade') return 'view-enter-crossfade'
   if (mode === 'settle') return 'view-enter-settle'
-  const direction = lastNavDirection()
+  const direction = lastSwitchDirection()
   return direction ? `view-enter-slide-${direction}` : 'view-enter-fade'
 }

@@ -17,7 +17,7 @@ export {
 } from './useTabStore'
 export {
   NAV_HISTORY_LIMIT,
-  lastNavDirection,
+  lastSwitchDirection,
   navigateBack,
   navigateForward,
   startNavHistory,

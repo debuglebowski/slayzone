@@ -3,7 +3,7 @@ import { _setTrpcClientSingleton } from '@slayzone/transport/client'
 import { useTabStore, type TaskLookupTask } from './useTabStore.js'
 import {
   NAV_HISTORY_LIMIT,
-  lastNavDirection,
+  lastSwitchDirection,
   navigateBack,
   navigateForward,
   startNavHistory,
@@ -126,16 +126,30 @@ describe('nav history', () => {
     expect(where()).toBe('home:board')
   })
 
-  test('remembers whether the last move was back, forward or neither', () => {
+  test('back/forward set the switch direction', () => {
     store.getState().openTask('a')
     store.getState().openTask('b')
-    expect(lastNavDirection()).toBe(null)
     navigateBack()
-    expect(lastNavDirection()).toBe('back')
+    expect(lastSwitchDirection()).toBe('back')
     navigateForward()
-    expect(lastNavDirection()).toBe('forward')
-    store.getState().openTask('c')
-    expect(lastNavDirection()).toBe(null)
+    expect(lastSwitchDirection()).toBe('forward')
+  })
+
+  test('any other switch takes its direction from the tab order', () => {
+    store.getState().openTask('a')
+    store.getState().openTask('b')
+    // A new tab opens on the right.
+    expect(lastSwitchDirection()).toBe('forward')
+    store.getState().openTask('a')
+    expect(lastSwitchDirection()).toBe('back')
+    store.getState().setActiveTabIndex(2)
+    expect(lastSwitchDirection()).toBe('forward')
+    // Closing the tab you were on: nothing to compare with.
+    store.getState().closeTab(2)
+    expect(lastSwitchDirection()).toBe(null)
+    // A full-page view has no place in the tab order.
+    store.getState().setActiveView('leaderboard')
+    expect(lastSwitchDirection()).toBe(null)
   })
 
   test('restoring saved tabs is not a step', () => {

@@ -118,7 +118,7 @@ export const appearanceDefaults: AppearanceSettings = {
   terminalFontSize: 13,
   editorFontSize: 13,
   reduceMotion: false,
-  viewSwitchAnimation: 'slide',
+  viewSwitchAnimation: 'crossfade',
   colorTintsEnabled: true,
   editorWordWrap: 'off',
   editorTabSize: 2,

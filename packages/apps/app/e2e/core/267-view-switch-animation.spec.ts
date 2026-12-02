@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test'
 import { test, expect, seed, resetApp, openTaskById, TEST_PROJECT_PATH } from '../fixtures/electron'
 
 // Settings › Appearance › View switch animation: the pane coming in gets a
-// `view-enter-*` class (back/forward slide from the side you came from, any other
-// switch only fades), a crossfade also fades the pane going out, and every class
+// `view-enter-*` class (slide: from the side you came from, by back/forward or else
+// the tab order), a crossfade also fades the pane going out, and every class
 // comes off again so the pane rests unanimated.
 
 type Seen = { pane: string; cls: string }[]
@@ -64,9 +64,7 @@ test.describe('View switch animation', () => {
     await watchClasses(mainWindow)
   })
 
-  test('slide: back/forward slide from the side you came from, then rest', async ({
-    mainWindow
-  }) => {
+  test('slide: comes in from the side you came from, then rests', async ({ mainWindow }) => {
     const [a, b] = ids
     await setAnimation(mainWindow, 'slide')
     await takeSeen(mainWindow)
@@ -85,11 +83,11 @@ test.describe('View switch animation', () => {
         pane: b,
         cls: 'view-enter-slide-forward'
       })
-    // A plain switch only fades.
+    // Any other switch goes by the tab order: A is left of B, so it comes in from the left.
     await openTaskById(mainWindow, a)
     await expect
       .poll(() => takeSeen(mainWindow))
-      .toContainEqual({ pane: a, cls: 'view-enter-fade' })
+      .toContainEqual({ pane: a, cls: 'view-enter-slide-back' })
 
     // The class comes off once the animation is over.
     await expect
