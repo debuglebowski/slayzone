@@ -10,10 +10,10 @@ import {
   parsePhoneViews,
   pickViewsHub,
   VIEW_ICON_GLYPHS,
-  VIEW_SHOW_LABELS,
-  VIEW_SHOWS,
+  VIEW_TASK_FILTER_LABELS,
   viewsOnPhone
 } from './phone-views'
+import { VIEW_TASK_FILTERS } from '@slayzone/tabs-state/views'
 
 jest.mock('@slayzone/ui', () => {
   throw new Error('@slayzone/ui (desktop UI kit) loaded')
@@ -35,15 +35,22 @@ describe('parsePhoneViews', () => {
           id: 'v1',
           name: 'Needs me',
           icon: 'inbox',
-          scope: null,
+          projectIds: [],
           preset: 'inbox',
           layout: null,
-          show: 'needs',
+          taskFilters: ['needs', 'bugs'],
           badge: 'all',
           notify: 'asks',
           phone: true
         },
-        { id: 'v2', name: 'Fleet', icon: 'grid', scope: 'p1', preset: 'blank', phone: false }
+        {
+          id: 'v2',
+          name: 'Fleet',
+          icon: 'grid',
+          projectIds: ['p1', 'p2'],
+          preset: 'blank',
+          phone: false
+        }
       ])
     )
     expect(views).toEqual([
@@ -51,8 +58,8 @@ describe('parsePhoneViews', () => {
         id: 'v1',
         name: 'Needs me',
         icon: 'inbox',
-        scope: null,
-        show: 'needs',
+        projectIds: [],
+        taskFilters: ['needs', 'bugs'],
         badge: 'all',
         phone: true
       },
@@ -60,12 +67,17 @@ describe('parsePhoneViews', () => {
         id: 'v2',
         name: 'Fleet',
         icon: 'grid',
-        scope: 'p1',
-        show: 'all',
+        projectIds: ['p1', 'p2'],
+        taskFilters: [],
         badge: 'asks',
         phone: false
       }
     ])
+  })
+
+  it('reads a view saved before multi-select: its one project and its Show', () => {
+    const [view] = parsePhoneViews(saved([{ id: 'v', name: 'Old', scope: 'p1', show: 'review' }]))
+    expect([view.projectIds, view.taskFilters]).toEqual([['p1'], ['review']])
   })
 
   it('shows a view on the phone unless it is hidden (an older desktop saves no setting)', () => {
@@ -75,9 +87,9 @@ describe('parsePhoneViews', () => {
         { id: 'odd', name: 'Odd', phone: 'nope', show: 'later', badge: 7 }
       ])
     )
-    expect(views.map((v) => [v.id, v.phone, v.show, v.badge])).toEqual([
-      ['old', true, 'all', 'asks'],
-      ['odd', true, 'all', 'asks']
+    expect(views.map((v) => [v.id, v.phone, v.taskFilters, v.badge])).toEqual([
+      ['old', true, [], 'asks'],
+      ['odd', true, [], 'asks']
     ])
   })
 
@@ -85,9 +97,9 @@ describe('parsePhoneViews', () => {
     for (const value of [null, undefined, '', JSON.stringify({ tabs: [] })]) {
       const views = parsePhoneViews(value)
       // Needs me shows what needs you; Overview everything (desktop's defaults).
-      expect(views.map((v) => [v.name, v.phone, v.show])).toEqual([
-        ['Needs me', true, 'needs'],
-        ['Overview', true, 'all']
+      expect(views.map((v) => [v.name, v.phone, v.taskFilters])).toEqual([
+        ['Needs me', true, ['needs']],
+        ['Overview', true, []]
       ])
     }
   })
@@ -121,8 +133,8 @@ describe('viewsOnPhone', () => {
   })
 })
 
-it('has a label for every Show choice and a glyph for every icon', () => {
-  for (const show of VIEW_SHOWS) expect(VIEW_SHOW_LABELS[show]).toBeTruthy()
+it('has a label for every task filter and a glyph for every icon', () => {
+  for (const f of VIEW_TASK_FILTERS) expect(VIEW_TASK_FILTER_LABELS[f]).toBeTruthy()
   for (const glyph of Object.values(VIEW_ICON_GLYPHS)) expect(glyph).toBeTruthy()
 })
 

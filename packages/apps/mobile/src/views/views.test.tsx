@@ -73,7 +73,7 @@ const view = (id: string, fields: Record<string, unknown> = {}) => ({
   id,
   name: id,
   icon: 'inbox',
-  scope: null,
+  projectIds: [],
   preset: 'inbox',
   layout: null,
   ...fields
@@ -209,7 +209,7 @@ describe('Views: the list', () => {
       viewState: viewState([
         view('Everything'),
         view('Hidden', { phone: false }),
-        view('API bugs', { scope: 'api', show: 'bugs', icon: 'bug' }),
+        view('API bugs', { projectIds: ['api'], taskFilters: ['bugs'], icon: 'bug' }),
         view('Quiet', { badge: 'off' })
       ]),
       open: [askOf('a1'), askOf('a2', { taskId: 'h2' })],
@@ -318,9 +318,9 @@ describe('Views: one view, one card at a time', () => {
   }
   const VIEWS = viewState([
     view('All'),
-    view('Bugs', { show: 'bugs' }),
-    view('API', { scope: 'api' }),
-    view('Needs me', { show: 'needs' })
+    view('Bugs', { taskFilters: ['bugs'] }),
+    view('API', { projectIds: ['api'] }),
+    view('Needs me', { taskFilters: ['needs'] })
   ])
   const options = [
     { title: 'Re-record', description: 'Accept the new rendering as the baseline.' },

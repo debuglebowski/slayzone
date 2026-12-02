@@ -44,7 +44,7 @@ import { type Task } from '@slayzone/task-contracts'
 import {
   dashboardProjectOf,
   useTabStore,
-  viewScopeOf,
+  viewProjectOf,
   type ProjectsBlock as ProjectsBlockDef
 } from '@slayzone/tabs-state'
 import { useDialogStore } from '@slayzone/dialogs'
@@ -407,9 +407,9 @@ export function ProjectsBlock({
   const activeTabType = useTabStore((s) => s.tabs[s.activeTabIndex]?.type)
   const activeView = useTabStore((s) => s.activeView)
   // Which project the Home tab shows: the shown view's (a dashboard's, or a view filtered
-  // to one; none for a view of every project), else the selected project's board.
+  // to one; none for a view of several or every project), else the selected project's board.
   const shownProjectId = useTabStore((s) =>
-    s.activeViewId ? viewScopeOf(s.views, s.activeViewId) : selectedProjectId
+    s.activeViewId ? viewProjectOf(s.views, s.activeViewId) : selectedProjectId
   )
   // Whose 🏠 is pressed: the project whose dashboard (or board) the Home tab shows.
   const homeProjectId = useTabStore((s) =>

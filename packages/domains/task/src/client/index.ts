@@ -123,11 +123,11 @@ export {
   useViewTaskFilter,
   type ViewBoard,
   type ViewPanelContext,
-  type ViewTaskFilter
+  type ViewRowFilter
 } from './views/ViewContext'
 export { ConfigureViewDialog, configureView } from './views/ConfigureViewDialog'
 export { ViewNotifier } from './views/ViewNotifier'
-export { VIEW_ICON, VIEW_SHOW_LABEL } from './views/viewIcons'
+export { VIEW_ICON, VIEW_TASK_FILTER_LABEL } from './views/viewIcons'
 export { useHubReports, type HubAsk, type HubReport } from './views/hubReports'
 export { useBoardReports, type BoardAsk, type BoardReports } from './views/useBoardReports'
 export { useOpenInInbox } from './views/openInInbox'

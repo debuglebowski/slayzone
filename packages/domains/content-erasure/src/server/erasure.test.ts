@@ -410,6 +410,29 @@ test("a space's project filter narrows when a project is erased; the space and i
   })
 })
 
+test("a view's projects lose an erased one; the view and its task filters stay", async () => {
+  const { h, root } = await fixture()
+  const view = (id: string, projectIds: string[]) => ({
+    id,
+    name: id,
+    projectIds,
+    taskFilters: ['needs', 'bugs']
+  })
+  h.db.prepare("INSERT INTO user_settings(user_id,key,value) VALUES('bob','viewState',?)").run(
+    JSON.stringify({
+      views: [view('both', ['project-alice', 'project-bob']), view('alice', ['project-alice'])]
+    })
+  )
+  await eraseContent(h.slayDb, root, { kind: 'user', userId: 'alice' })
+  const saved = h.db
+    .prepare("SELECT value FROM user_settings WHERE user_id='bob' AND key='viewState'")
+    .get() as { value: string }
+  // No projects left: the view shows every project, as a view of one did before.
+  expect(JSON.parse(saved.value)).toEqual({
+    views: [view('both', ['project-bob']), view('alice', [])]
+  })
+})
+
 test('erasing a project narrows the project lists in this computer’s spaces and changes nothing else in them', async () => {
   const { h, root } = await fixture()
   // The desktop's own `settings` row (no user): every kind of block, as tabs-state saves it.

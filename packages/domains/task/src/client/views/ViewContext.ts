@@ -5,17 +5,17 @@ import {
   viewShowsRow,
   viewTaskFacts,
   type ViewRowHints,
-  type ViewShow,
+  type ViewTaskFilter,
   type ViewTaskSource
 } from '@slayzone/tabs-state'
 
 /** What a view's panels know of their view (ViewPage provides it). */
 export interface ViewPanelContext {
   viewId: string
-  /** The view's project, or null for all projects. */
-  scope: string | null
-  /** Which of those projects' tasks the view shows (Configure view › Show). */
-  show: ViewShow
+  /** The view's projects; empty: all projects. */
+  projectIds: string[]
+  /** Which of those projects' tasks the view shows (Configure view › Tasks); empty: all. */
+  taskFilters: ViewTaskFilter[]
   /** A column or divider drag is live: native views hide meanwhile. */
   isResizing: boolean
   /**
@@ -51,14 +51,14 @@ export interface ViewBoard extends ViewTaskSource {
 export const ViewBoardContext = createContext<ViewBoard | null>(null)
 
 /**
- * Whether a task's row belongs in the current view: the task is in the view's project
- * (when it has one) and passes its Show (Everything · Needs me · Running · In review ·
- * Bugs). Pass what the row itself knows (`projectId`, `asking` for an open ask): it
- * decides for a task the board has not loaded (yet).
+ * Whether a task's row belongs in the current view: the task is in one of the view's
+ * projects (when it has any) and passes any of its task filters (Needs me · Running · In
+ * review · Bugs; none: all tasks). Pass what the row itself knows (`projectId`, `asking`
+ * for an open ask): it decides for a task the board has not loaded (yet).
  */
-export type ViewTaskFilter = (taskId: string, row?: ViewRowHints) => boolean
+export type ViewRowFilter = (taskId: string, row?: ViewRowHints) => boolean
 
-const PASS_ALL: ViewTaskFilter = () => true
+const PASS_ALL: ViewRowFilter = () => true
 const NO_STATES: Record<string, TerminalState> = {}
 
 /**
@@ -73,16 +73,18 @@ const NO_STATES: Record<string, TerminalState> = {}
  * Outside a view (a panel shown elsewhere) it lets everything through. Rules:
  * `@slayzone/tabs-state` `view-tasks.ts` (`viewShowsTask`).
  */
-export function useViewTaskFilter(): ViewTaskFilter {
+export function useViewTaskFilter(): ViewRowFilter {
   const view = use(ViewContext)
   const source = use(ViewBoardContext)
-  // Agent states only matter to Show › Running; otherwise a stable empty map, so agent
+  // Agent states only matter to the Running filter; otherwise a stable empty map, so agent
   // state changes don't re-render every panel.
-  const states = useTerminalStateStore((s) => (view?.show === 'running' ? s.byId : NO_STATES))
-  if (!view || (view.scope === null && view.show === 'all')) return PASS_ALL
+  const states = useTerminalStateStore((s) =>
+    view?.taskFilters.includes('running') ? s.byId : NO_STATES
+  )
+  if (!view || (view.projectIds.length === 0 && view.taskFilters.length === 0)) return PASS_ALL
   const facts = source
     ? viewTaskFacts(source, (taskId) => states[`${taskId}:${taskId}`])
     : new Map<string, never>()
-  const settings = { scope: view.scope, show: view.show }
+  const settings = { projectIds: view.projectIds, taskFilters: view.taskFilters }
   return (taskId, row) => viewShowsRow(settings, facts.get(taskId), row)
 }

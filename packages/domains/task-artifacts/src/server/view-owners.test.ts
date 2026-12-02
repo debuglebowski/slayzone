@@ -212,7 +212,7 @@ describe('listing and naming views', () => {
     ])
     saveViews(h, [
       { id: 'view-cmd', name: 'Command center', icon: 'grid', preset: 'blank' },
-      { id: 'view-brief', name: 'Daily', icon: 'star', scope: 'p', preset: 'blank' }
+      { id: 'view-brief', name: 'Daily', icon: 'star', scope: 'p', preset: 'blank' } // saved before multi-project
     ])
     const owner = await ensureViewArtifactOwner(db, null, 'view-brief')
     await store.createArtifact(db, { taskId: owner, title: 'a.md', content: 'a' })
@@ -221,7 +221,7 @@ describe('listing and naming views', () => {
         id: 'view-cmd',
         name: 'Command center',
         icon: 'grid',
-        scope: null,
+        projectIds: [],
         artifactOwnerId: null,
         artifactCount: 0
       },
@@ -229,7 +229,7 @@ describe('listing and naming views', () => {
         id: 'view-brief',
         name: 'Daily',
         icon: 'star',
-        scope: 'p',
+        projectIds: ['p'],
         artifactOwnerId: owner,
         artifactCount: 1
       }
@@ -254,7 +254,7 @@ describe('listing and naming views', () => {
     ].map((v) => ({
       ...v,
       icon: 'grid' as const,
-      scope: null,
+      projectIds: [],
       artifactOwnerId: null,
       artifactCount: 0
     }))

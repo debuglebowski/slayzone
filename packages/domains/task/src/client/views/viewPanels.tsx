@@ -18,6 +18,7 @@ import {
   type ProjectViewPanelKind,
   type ViewPanelKind
 } from '@slayzone/task-contracts'
+import { soleProjectOf } from '@slayzone/tabs-state'
 import type {
   LayoutPanelKindDef,
   LayoutPanelProps,
@@ -197,10 +198,10 @@ function Missing({ panelId, kind }: { panelId: string; kind: ViewPanelKind }): R
 }
 
 function TasksKind(props: LayoutPanelProps): React.JSX.Element {
-  const { scope } = useViewContext()
+  const { projectIds } = useViewContext()
   const Tasks = injectedViewPanels()?.tasks
   return Tasks ? (
-    <Tasks {...props} projectId={scope} />
+    <Tasks {...props} projectIds={projectIds} />
   ) : (
     <Missing panelId={props.panelId} kind="tasks" />
   )
@@ -216,13 +217,16 @@ function ArtifactViewKind(props: LayoutPanelProps): React.JSX.Element {
   return Artifact ? <Artifact {...props} /> : <Missing panelId={props.panelId} kind="artifact" />
 }
 
-/** One of the view's project's own panels; it asks for a project when the view has none. */
+/**
+ * One of the view's project's own panels; it asks for one project when the view shows
+ * several, or all.
+ */
 function projectKind(kind: ProjectViewPanelKind) {
   return function ProjectViewKind(props: LayoutPanelProps): React.JSX.Element {
-    const { scope } = useViewContext()
+    const project = soleProjectOf(useViewContext())
     const Project = injectedViewPanels()?.project
     if (!Project) return <Missing panelId={props.panelId} kind={kind} />
-    if (!scope)
+    if (!project)
       return (
         <PanelFrame
           kind={kind}
@@ -230,11 +234,11 @@ function projectKind(kind: ProjectViewPanelKind) {
           className="flex items-center justify-center"
         >
           <span className="px-4 text-center text-xs text-muted-foreground">
-            {VIEW_KIND_DEFS[kind].label} shows one project: choose it in Configure view.
+            {VIEW_KIND_DEFS[kind].label} shows one project: pick just that one in Configure view.
           </span>
         </PanelFrame>
       )
-    return <Project {...props} kind={kind} projectId={scope} />
+    return <Project {...props} kind={kind} projectId={project} />
   }
 }
 

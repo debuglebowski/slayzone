@@ -14,15 +14,15 @@ import {
 import { addViewPanel, configureViewFromMenu } from '../fixtures/views'
 
 // View settings (docs/plans/spaces-and-views.md, "Views"): Configure view sets a view's
-// name, icon, project, Show, sidebar badge, notifications and phone listing, live. The
-// Show narrows every panel; the badge counts the view's tasks in the sidebar; a new ask
+// name, icon, projects, task filters, sidebar badge, notifications and phone listing,
+// live. The task filters narrow every panel; the badge counts the view's tasks in the sidebar; a new ask
 // notifies through a view that wants it; a project's home button opens its dashboard.
 
 interface ViewLike {
   id: string
   name: string
-  scope: string | null
-  show: string
+  projectIds: string[]
+  taskFilters: string[]
   badge: string
   notify: string
   phone: boolean
@@ -55,6 +55,29 @@ const viewPage = (page: Page, id: string) =>
   page.locator(`[data-testid="view-page"][data-view-id="${id}"]`)
 const radio = (dialog: Locator, group: string, option: string) =>
   dialog.getByRole('radiogroup', { name: group }).getByRole('radio', { name: option })
+/** Configure view's pickers: icon (a popover), projects and tasks (lists to tick). */
+const pickIcon = async (dialog: Locator, icon: string) => {
+  await dialog.getByTestId('view-config-icon').click()
+  await dialog
+    .page()
+    .getByRole('radiogroup', { name: 'Icon' })
+    .getByRole('radio', { name: icon })
+    .click()
+  await expect(dialog.page().locator('[data-slot="popover-content"]')).toHaveCount(0)
+}
+/** Tick (or untick) each option of a list by id (`all` clears it), then close the list. */
+const pick = async (dialog: Locator, list: 'projects' | 'tasks', ids: string[]) => {
+  const page = dialog.page()
+  await dialog.getByTestId(`view-config-${list}`).click()
+  const item = list === 'projects' ? 'view-config-project' : 'view-config-task-filter'
+  for (const id of ids) await page.locator(`[data-testid="${item}"][data-pick="${id}"]`).click()
+  // The list stays open while ticking; Escape closes it, not the dialog. Gone, not just
+  // closing: a popover still animating out is the top layer, so it would take the
+  // Escape meant for the dialog.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+}
 
 test.describe('View settings', () => {
   test.describe.configure({ timeout: 90_000 })
@@ -122,7 +145,7 @@ test.describe('View settings', () => {
       author: { type: 'agent', id: 'claude-code' }
     })
 
-  test('configure a view: name, project and Show narrow its panels; the badge counts them', async ({
+  test('configure a view: name, projects and task filters narrow its panels; the badge counts them', async ({
     mainWindow: page
   }) => {
     // ＋ makes a view and opens its settings, name ready to type.
@@ -136,8 +159,13 @@ test.describe('View settings', () => {
     // Live: the view page and the sidebar follow while typing.
     await expect(viewPage(page, id).getByTestId('view-title')).toHaveText('Triage')
     await expect(sidebarRow(page, id)).toContainText('Triage')
-    await radio(dialog, 'Icon', 'bug').click()
-    expect(await viewOf(page, id)).toMatchObject({ name: 'Triage', show: 'all', badge: 'asks' })
+    await pickIcon(dialog, 'bug')
+    expect(await viewOf(page, id)).toMatchObject({
+      name: 'Triage',
+      projectIds: [],
+      taskFilters: [],
+      badge: 'asks'
+    })
     await dialog.getByTestId('view-config-done').click()
     await expect(dialog).toHaveCount(0)
 
@@ -156,32 +184,46 @@ test.describe('View settings', () => {
     // One project: its questions only, in every panel and in the badge.
     await configureViewFromMenu(view)
     await expect(dialog).toBeVisible()
-    await dialog.locator(`[data-testid="view-config-scope"][data-scope="${alpha}"]`).click()
+    await pick(dialog, 'projects', [alpha])
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('Alpha: ship it?')
     await expect(activity.filter({ hasText: 'Beta asks' })).toHaveCount(0)
     await expect(activity.filter({ hasText: 'Alpha asks' })).toHaveCount(1)
     await expect(badge).toHaveText('1')
+    await expect(dialog.getByTestId('view-config-projects')).toHaveText('Alpha')
+    // Several projects: both their questions; then one again.
+    await pick(dialog, 'projects', [beta])
+    await expect(rows).toHaveCount(2)
+    await expect(badge).toHaveText('2')
+    await expect(dialog.getByTestId('view-config-projects')).toHaveText('Alpha, Beta')
+    expect((await viewOf(page, id))?.projectIds).toEqual([alpha, beta])
+    await pick(dialog, 'projects', [beta])
+    await expect(rows).toHaveCount(1)
+    await expect(badge).toHaveText('1')
 
-    // Show › Bugs: no bug asks anything; the header says what the view shows.
-    await radio(dialog, 'Show', 'Bugs').click()
+    // Tasks › Bugs: no bug asks anything; the header says what the view shows.
+    await pick(dialog, 'tasks', ['bugs'])
     await expect(rows).toHaveCount(0)
     await expect(view.getByTestId('view-show-chip')).toHaveText('Bugs')
     await expect(badge).toHaveCount(0)
     // All tasks counts the view's open tasks: the one bug.
     await radio(dialog, 'Sidebar badge', 'All tasks').click()
     await expect(badge).toHaveText('1')
-    await radio(dialog, 'Show', 'In review').click()
-    await expect(badge).toHaveText('1')
-    await radio(dialog, 'Show', 'Everything').click()
+    // Several filters: a task that passes any one (the bug, the one in review).
+    await pick(dialog, 'tasks', ['review'])
+    await expect(badge).toHaveText('2')
+    await expect(view.getByTestId('view-show-chip')).toHaveText('In review · Bugs')
+    await expect(dialog.getByTestId('view-config-tasks')).toHaveText('In review, Bugs')
+    // All tasks clears them.
+    await pick(dialog, 'tasks', ['all'])
     await expect(badge).toHaveText('3')
     await expect(view.getByTestId('view-show-chip')).toHaveCount(0)
     // Needs me: the asking task's question again.
-    await radio(dialog, 'Show', 'Needs me').click()
+    await pick(dialog, 'tasks', ['needs'])
     await expect(rows).toHaveCount(1)
     await expect(badge).toHaveText('1')
     // Every project again.
-    await dialog.locator('[data-testid="view-config-scope"][data-scope="all"]').click()
+    await pick(dialog, 'projects', ['all'])
     await expect(rows).toHaveCount(2)
     await expect(badge).toHaveText('2')
     await radio(dialog, 'Sidebar badge', 'Off').click()
@@ -189,11 +231,11 @@ test.describe('View settings', () => {
 
     // Notifications and the phone are stored for their readers.
     await radio(dialog, 'Notify me', 'Everything').click()
-    await radio(dialog, 'On the phone', 'Show').click()
+    await dialog.getByRole('switch', { name: 'On the phone' }).click()
     expect(await viewOf(page, id)).toMatchObject({
       name: 'Triage',
-      scope: null,
-      show: 'needs',
+      projectIds: [],
+      taskFilters: ['needs'],
       badge: 'off',
       notify: 'all',
       phone: true
@@ -209,7 +251,7 @@ test.describe('View settings', () => {
     const id = await page.evaluate(() => {
       const s = (window as unknown as Store).__slayzone_tabStore.getState()
       const v = s.createView('Copied')
-      s.updateView(v, { show: 'bugs', badge: 'all', notify: 'all', phone: true })
+      s.updateView(v, { taskFilters: ['bugs'], badge: 'all', notify: 'all', phone: true })
       return v
     })
     // ⋯ on the row shows the view and opens its settings.
@@ -225,21 +267,23 @@ test.describe('View settings', () => {
 
     // Duplicate: the copy, next to it, with the same settings, is shown and configured.
     const before = (await state(page)).views.length
-    await dialog.getByTestId('view-config-duplicate').click()
+    await dialog.getByTestId('view-config-more').click()
+    await page.getByTestId('view-config-duplicate').click()
     await expect.poll(async () => (await state(page)).views.length).toBe(before + 1)
     const after = await state(page)
     const at = after.views.findIndex((v) => v.id === id)
     const copy = after.views[at + 1]
     expect(copy.name).toBe('Copied copy')
     expect(after.activeViewId).toBe(copy.id)
-    expect(copy).toMatchObject({ show: 'bugs', badge: 'all', notify: 'all', phone: true })
+    expect(copy).toMatchObject({ taskFilters: ['bugs'], badge: 'all', notify: 'all', phone: true })
     await expect(viewPage(page, copy.id)).toBeVisible()
     // The view it came from is gone from the Home tab: one view page at a time.
     await expect(page.getByTestId('view-page')).toHaveCount(1)
     await expect(dialog.getByTestId('view-config-name')).toHaveValue('Copied copy')
 
     // Delete: gone from the sidebar and the Home tab.
-    await dialog.getByTestId('view-config-delete').click()
+    await dialog.getByTestId('view-config-more').click()
+    await page.getByTestId('view-config-delete').click()
     // It owns artifacts on the hub, so deleting it asks first.
     await page.getByTestId('view-delete-confirm').click()
     await expect(dialog).toHaveCount(0)
@@ -253,6 +297,14 @@ test.describe('View settings', () => {
   test("a project's home button opens its dashboard, kept on the project, never a view", async ({
     mainWindow: page
   }) => {
+    const dashboardId = `dashboard:${beta}`
+    const viewsBefore = (await state(page)).views.map((v) => v.id)
+    const savedLayout = () =>
+      page.evaluate(async (id) => {
+        const projects = await window.getTrpcVanillaClient().projects.list.query()
+        const config = projects.find((p) => p.id === id)?.dashboard_config ?? null
+        return config ? JSON.stringify(config.layout) : null
+      }, beta)
     const home = page.getByRole('button', { name: 'Open Beta home' })
     await expect(home).toBeVisible()
     await home.click()
@@ -262,6 +314,7 @@ test.describe('View settings', () => {
     await expect(sidebarRow(page, dashboardId)).toHaveCount(0)
     const view = viewPage(page, dashboardId)
     await expect(view).toBeVisible()
+    await expect(view.getByTestId('view-title')).toHaveText('Beta')
     await expect(home).toHaveAttribute('aria-pressed', 'true')
     // Like a task: the board alone, and a header toggle per panel (Editor, Git,
     // Processes, Automations hidden until toggled on, each in a column of its own).
@@ -274,14 +327,6 @@ test.describe('View settings', () => {
     await expect(board).toBeVisible()
     await expect(view.getByTestId('view-inbox-panel')).toHaveCount(0)
     // The board alone is the page, as the project Home showed it: no card around it.
-    const dashboardId = `dashboard:${beta}`
-    const viewsBefore = (await state(page)).views.map((v) => v.id)
-    const savedLayout = () =>
-      page.evaluate(async (id) => {
-        const projects = await window.getTrpcVanillaClient().projects.list.query()
-        const config = projects.find((p) => p.id === id)?.dashboard_config ?? null
-        return config ? JSON.stringify(config.layout) : null
-      }, beta)
     const border = (): Promise<string> =>
       board.evaluate((el) => getComputedStyle(el).borderTopWidth)
     await expect.poll(border).toBe('0px')
@@ -293,7 +338,6 @@ test.describe('View settings', () => {
     await expect(board.locator('[data-panel-header]')).toHaveCount(0)
     await expect(view.getByTestId('view-toolbar-dot')).toBeVisible()
     // Its columns on a panel's surface (alone, nothing to stand out from).
-    await expect(view.getByTestId('view-title')).toHaveText('Beta')
     const columnBg = (): Promise<string> =>
       board
         .locator('[data-kanban-column-body]')
@@ -311,6 +355,8 @@ test.describe('View settings', () => {
     await expect(view.getByTestId('view-project-git')).toHaveCount(0)
     await view.locator('[data-panel-toggle="git:00000001"]').click()
     await expect(view.getByTestId('view-project-git')).toBeVisible()
+    // Saved on the project (shared by its members), not in this user's views.
+    await expect.poll(savedLayout).not.toBeNull()
     // Beside the board, not instead of it; the board is a panel in its card again.
     await expect(board).toBeVisible()
     await expect.poll(border).toBe('1px')
@@ -334,8 +380,6 @@ test.describe('View settings', () => {
     // ⌘⇧G: Git on its Diff (changes) tab; ⌘G switches it to General, then hides it.
     const gitPanel = view.getByTestId('view-project-git')
     await page.keyboard.press('Meta+Shift+g')
-    // Saved on the project (shared by its members), not in this user's views.
-    await expect.poll(savedLayout).not.toBeNull()
     await expect(gitPanel.getByRole('button', { name: /^Diff/ })).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -384,7 +428,7 @@ test.describe('View settings', () => {
     const filtered = await page.evaluate((projectId) => {
       const s = (window as unknown as Store).__slayzone_tabStore.getState()
       const id = s.createView('Beta only')
-      s.updateView(id, { scope: projectId })
+      s.updateView(id, { projectIds: [projectId] })
       return id
     }, beta)
     await expect(viewPage(page, filtered)).toBeVisible()
@@ -428,7 +472,7 @@ test.describe('View settings', () => {
           if (v.id !== 'view-needs-me' && v.id !== 'view-overview')
             s.updateView(v.id, { notify: 'off' })
         const feed = s.createView('Alpha feed')
-        s.updateView(feed, { notify: 'all', scope: alpha })
+        s.updateView(feed, { notify: 'all', projectIds: [alpha] })
         s.openView('view-needs-me')
       },
       { alpha }

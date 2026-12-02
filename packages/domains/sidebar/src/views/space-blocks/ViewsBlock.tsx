@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { MoreHorizontal, Plus } from 'lucide-react'
 import { cn } from '@slayzone/ui'
-import { configureView, VIEW_ICON, VIEW_SHOW_LABEL } from '@slayzone/task/client'
+import { configureView, VIEW_ICON, VIEW_TASK_FILTER_LABEL } from '@slayzone/task/client'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useTerminalStateStore } from '@slayzone/terminal'
 import {
@@ -150,13 +150,13 @@ function ViewRow({
 function summaryOf(
   view: ViewDef,
   counts: { asking: number; running: number },
-  projectName: string | undefined
+  projects: string | undefined
 ): string {
   const parts = [
     counts.asking > 0 ? `${counts.asking} need you` : '',
     counts.running > 0 ? `${counts.running} running` : '',
-    projectName ?? '',
-    view.show !== 'all' ? VIEW_SHOW_LABEL[view.show] : ''
+    projects ?? '',
+    view.taskFilters.map((f) => VIEW_TASK_FILTER_LABEL[f]).join(', ')
   ].filter(Boolean)
   return parts.length > 0 ? parts.join(' · ') : 'Nothing waiting'
 }
@@ -269,7 +269,7 @@ export function ViewsBlock({
   // Agent states matter to a running count (a badge of a Running view, a card's
   // summary); otherwise a stable empty map, so agent changes don't re-render the block.
   const needsStates =
-    cards || (counts && views.some((v) => v.show === 'running' && v.badge !== 'off'))
+    cards || (counts && views.some((v) => v.taskFilters.includes('running') && v.badge !== 'off'))
   const liveStates = useTerminalStateStore((s) =>
     needsStates && !agentStates ? s.byId : NO_STATES
   )
@@ -289,8 +289,13 @@ export function ViewsBlock({
         ]
       : NO_FACTS
   const countOf = (v: ViewDef): number => (counts ? viewBadgeCount(v, facts) : 0)
-  const projectName = (v: ViewDef): string | undefined =>
-    v.scope ? ctx.projects.find((p) => p.id === v.scope)?.name : undefined
+  // Its projects: one or two by name, more by count; none for all projects.
+  const projectsOf = (v: ViewDef): string | undefined => {
+    if (v.projectIds.length === 0) return undefined
+    if (v.projectIds.length > 2) return `${v.projectIds.length} projects`
+    const names = v.projectIds.flatMap((id) => ctx.projects.find((p) => p.id === id)?.name ?? [])
+    return names.join(', ') || undefined
+  }
   const isActive = (v: ViewDef): boolean => homeShown && activeViewId === v.id
 
   const add = (): void => {
@@ -337,7 +342,7 @@ export function ViewsBlock({
               key={v.id}
               view={v}
               count={countOf(v)}
-              summary={summaryOf(v, viewSummaryCounts(v, facts), projectName(v))}
+              summary={summaryOf(v, viewSummaryCounts(v, facts), projectsOf(v))}
               active={isActive(v)}
               preview={host.preview}
             />

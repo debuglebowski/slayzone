@@ -136,8 +136,8 @@ export interface ViewSummary {
   id: string
   name: string
   icon: ViewDef['icon']
-  /** A project id, or null for all projects. */
-  scope: string | null
+  /** The projects it shows; none for all projects. */
+  projectIds: string[]
   /** Its owner id, once it owns artifacts (null before). */
   artifactOwnerId: string | null
   artifactCount: number
@@ -166,7 +166,7 @@ export async function listViewsOf(db: SlayzoneDb, userId: string | null): Promis
     id: v.id,
     name: v.name,
     icon: v.icon,
-    scope: v.scope,
+    projectIds: v.projectIds,
     artifactOwnerId: byView.get(v.id)?.id ?? null,
     artifactCount: byView.get(v.id)?.n ?? 0
   }))

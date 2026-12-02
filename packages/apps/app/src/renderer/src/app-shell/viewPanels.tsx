@@ -51,13 +51,13 @@ export const ViewProjectPathContext = createContext<ViewProjectPath | null>(null
 function ViewTasksPanel({
   panelId,
   instance,
-  projectId
-}: LayoutPanelProps & { projectId: string | null }): React.JSX.Element {
+  projectIds
+}: LayoutPanelProps & { projectIds: string[] }): React.JSX.Element {
   const board = use(BoardDataContext)
   const { isActive, panels } = useLayoutHost()
   const { toolbarSlot } = useViewContext()
   const openInInbox = useOpenInInbox(panelId)
-  // The view's project and Show (Configure view) narrow the board to its tasks.
+  // The view's projects and task filters (Configure view) narrow the board to its tasks.
   const inView = useViewTaskFilter()
   const data = board && {
     ...board,
@@ -76,7 +76,7 @@ function ViewTasksPanel({
       {data && (
         <ViewTasksBoard
           data={data}
-          scope={projectId}
+          projectIds={projectIds}
           panelId={panelId}
           settings={instance.settings}
           onSettings={(patch) => panels.updateInstanceSettings(panelId, patch)}

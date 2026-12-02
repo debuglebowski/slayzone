@@ -17,6 +17,7 @@ import {
   dashboardProjectOf,
   dashboardView,
   NEEDS_ME_VIEW_ID,
+  soleProjectOf,
   useTabStore,
   type ViewDef
 } from '@slayzone/tabs-state'
@@ -61,7 +62,7 @@ import { useProjectDashboard, ViewProjectControls, ViewProjectGate } from './vie
 import { requestInboxFocus } from './inboxFocus'
 import { registerViewCommands, sendViewPanelCommand, viewPanelGitTab } from './viewPanelCommands'
 import { ConfigureViewDialog, configureView } from './ConfigureViewDialog'
-import { VIEW_SHOW_LABEL } from './viewIcons'
+import { VIEW_TASK_FILTER_LABEL } from './viewIcons'
 
 /**
  * A view in the Home tab (docs/plans/spaces-and-views.md, phase 2): a workspace of panels
@@ -196,7 +197,10 @@ function ViewWorkspace({
   /** A project's dashboard: its layout started afresh (it has no settings to configure). */
   onResetLayout?: () => void
 }): React.JSX.Element {
-  const { id: viewId, name, scope, show } = def
+  const { id: viewId, name, projectIds, taskFilters } = def
+  // The one project its project panels, shortcuts and file palette act on: none when the
+  // view shows several projects, or all.
+  const project = soleProjectOf(def)
   const view = useViewLayout(stored, def.preset, (layout) =>
     save ? save(layout) : useTabStore.getState().setViewLayout(viewId, layout)
   )
@@ -243,7 +247,7 @@ function ViewWorkspace({
   // A group's shortcut: its project panel's (⌘E Editor, ⌘G Git…), as on the project's Home.
   const shortcutOverrides = useShortcutStore((s) => s.overrides)
   const kindShortcut = (kind: string): string | undefined =>
-    scope && isProjectViewPanelKind(kind)
+    project && isProjectViewPanelKind(kind)
       ? VIEW_KIND_DEFS[kind as ViewPanelKind].shortcutId
       : undefined
   const groupShortcut = (group: (typeof groups)[number]): string | null => {
@@ -326,7 +330,7 @@ function ViewWorkspace({
   // on another tab, they switch to theirs. Editor search (⌘⇧F) shows the Editor's search.
   const onShortcut = useEffectEvent((e: KeyboardEvent): void => {
     const { isRecording, getKeys } = useShortcutStore.getState()
-    if (isRecording || !scope) return
+    if (isRecording || !project) return
     const pressed = (id: string | undefined): boolean => !!id && matchesShortcut(e, getKeys(id))
     if (pressed('editor-search')) {
       e.preventDefault()
@@ -356,19 +360,19 @@ function ViewWorkspace({
     else showKind(kind)
   })
   useEffect(() => {
-    if (!isActive || !scope) return
+    if (!isActive || !project) return
     const onKeyDown = withModalGuard((e: KeyboardEvent): void => onShortcut(e))
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isActive, scope])
+  }, [isActive, project])
 
   // The search palette opens a file here: in the view's Editor, as on the project's Home.
   const openFile = useStableCallback((filePath: string): void => {
     sendViewPanelCommand(showKind('editor'), { type: 'open-file', filePath })
   })
   useEffect(
-    () => (scope ? registerViewCommands(viewId, { openFile }) : undefined),
-    [viewId, scope, openFile]
+    () => (project ? registerViewCommands(viewId, { openFile }) : undefined),
+    [viewId, project, openFile]
   )
 
   const host: LayoutHost<ViewPanelKind> = {
@@ -405,20 +409,20 @@ function ViewWorkspace({
           >
             {name}
           </span>
-          {show !== 'all' && (
+          {taskFilters.length > 0 && (
             <button
               type="button"
               data-testid="view-show-chip"
-              title="Show filter · click to configure"
+              title="Task filter · click to configure"
               onClick={() => configureView(viewId)}
               className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
             >
-              {VIEW_SHOW_LABEL[show]}
+              {taskFilters.map((f) => VIEW_TASK_FILTER_LABEL[f]).join(' · ')}
             </button>
           )}
         </div>
         <div className="flex min-w-0 items-center gap-1">
-          {scope && <ViewProjectControls projectId={scope} />}
+          {project && <ViewProjectControls projectId={project} />}
           <div
             ref={setToolbarSlot}
             data-testid="view-toolbar-slot"
@@ -464,7 +468,7 @@ function ViewWorkspace({
           <ViewMenu
             viewId={viewId}
             align={panelAlign === 'left' ? 'start' : 'end'}
-            scoped={scope !== null}
+            scoped={project !== null}
             files={files}
             onAdd={addPanel}
             onResetLayout={onResetLayout}
@@ -476,8 +480,10 @@ function ViewWorkspace({
 
   return (
     <div data-testid="view-page" data-view-id={viewId} className="flex h-full min-h-0 flex-col">
-      <ViewProjectGate projectId={scope} header={header}>
-        <ViewContext value={{ viewId, scope, show, isResizing, showInbox, toolbarSlot }}>
+      <ViewProjectGate projectId={project} header={header}>
+        <ViewContext
+          value={{ viewId, projectIds, taskFilters, isResizing, showInbox, toolbarSlot }}
+        >
           <LayoutHostProvider value={host}>
             {/* Padding outside the measured box: the strip gets exactly the width it fills. */}
             <div className="flex min-h-0 flex-1 p-4">

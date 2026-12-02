@@ -299,7 +299,7 @@ describe('deriveTimeline', () => {
     marks: [mark('note', iso(11, 30))]
   })
   const tasks = [done, running, waitingLess, waiting]
-  const view = { scope: null }
+  const view = { projectIds: [] }
 
   it('waiting first (longest wait first), then running, idle, done; totals over the lanes', () => {
     const t = deriveTimeline(tasks, { now: NOW, settings: settings(), view })
@@ -348,13 +348,13 @@ describe('deriveTimeline', () => {
   })
 
   it('a view shows its project only, and whatever else it filters (one place)', () => {
-    expect(timelineTasksInView(tasks, { scope: 'p2' }).map((t) => t.taskId)).toEqual([
+    expect(timelineTasksInView(tasks, { projectIds: ['p2'] }).map((t) => t.taskId)).toEqual([
       'waitingLess'
     ])
     const t = deriveTimeline(tasks, {
       now: NOW,
       settings: settings(),
-      view: { scope: 'p1', include: (task) => task.taskId !== 'done' }
+      view: { projectIds: ['p1'], include: (task) => task.taskId !== 'done' }
     })
     expect(t.lanes.map((l) => l.task.taskId)).toEqual(['waiting', 'running'])
     expect(t.projects.map((p) => p.id)).toEqual(['p1'])

@@ -21,6 +21,8 @@ interface ViewRow {
   id: string
   name: string
   icon: string
+  projectIds: string[]
+  /** Its one project, or null (all, or several). */
   scope: string | null
   artifactCount: number
 }

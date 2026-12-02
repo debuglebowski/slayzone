@@ -87,7 +87,7 @@ export {
   VIEW_NOTIFIES,
   VIEW_PRESETS,
   VIEW_SETTING_DEFAULTS,
-  VIEW_SHOWS,
+  VIEW_TASK_FILTERS,
   NEEDS_ME_VIEW_ID,
   OVERVIEW_VIEW_ID,
   cleanViewPatch,
@@ -100,7 +100,8 @@ export {
   newViewId,
   parseView,
   parseViews,
-  viewScopeOf,
+  soleProjectOf,
+  viewProjectOf,
   uniqueViewName,
   type ViewBadge,
   type LegacyDashboard,
@@ -109,13 +110,14 @@ export {
   type ViewNotify,
   type ViewPreset,
   type ViewSettingsPatch,
-  type ViewShow
+  type ViewTaskFilter
 } from './views'
 export {
   isAgentRunning,
   notifyingView,
   notifyWants,
-  showsTask,
+  passesTaskFilter,
+  viewHasProject,
   viewBadgeCount,
   reportNeeds,
   viewShowsRow,

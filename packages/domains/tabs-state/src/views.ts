@@ -32,11 +32,12 @@ export const VIEW_PRESETS = ['inbox', 'overview', 'activity', 'project', 'blank'
 export type ViewPreset = (typeof VIEW_PRESETS)[number]
 
 /**
- * Which of its project's tasks a view shows (`view-tasks.ts` decides): everything, the
- * ones that need you (an open ask), running agents, tasks in review, or bugs.
+ * A filter on a view's tasks (`view-tasks.ts` decides): the ones that need you (an open
+ * ask), running agents, tasks in review, or bugs. A view shows the tasks passing any of
+ * its filters; with none, all of them.
  */
-export const VIEW_SHOWS = ['all', 'needs', 'running', 'review', 'bugs'] as const
-export type ViewShow = (typeof VIEW_SHOWS)[number]
+export const VIEW_TASK_FILTERS = ['needs', 'running', 'review', 'bugs'] as const
+export type ViewTaskFilter = (typeof VIEW_TASK_FILTERS)[number]
 
 /** The count next to a view in the sidebar: its tasks with an open ask, its open tasks, or none. */
 export const VIEW_BADGES = ['asks', 'all', 'off'] as const
@@ -50,10 +51,10 @@ export interface ViewDef {
   id: string
   name: string
   icon: ViewIcon
-  /** A project id: every panel shows that project only. Null: all projects. */
-  scope: string | null
-  /** Which tasks every panel shows (after the scope). */
-  show: ViewShow
+  /** The projects every panel shows (ids, in no particular order); empty: all of them. */
+  projectIds: string[]
+  /** Which of those projects' tasks every panel shows: any filter's; empty: all of them. */
+  taskFilters: ViewTaskFilter[]
   /** The sidebar's count for this view. */
   badge: ViewBadge
   /** Desktop notifications for this view's tasks. */
@@ -65,16 +66,16 @@ export interface ViewDef {
 }
 
 /** What a view's settings are when nothing says otherwise (saved before they existed). */
-export const VIEW_SETTING_DEFAULTS: Pick<ViewDef, 'show' | 'badge' | 'notify' | 'phone'> = {
-  show: 'all',
+export const VIEW_SETTING_DEFAULTS: Pick<ViewDef, 'taskFilters' | 'badge' | 'notify' | 'phone'> = {
+  taskFilters: [],
   badge: 'asks',
   notify: 'asks',
   phone: true
 }
 
 /** The settings a view the user makes starts with: counted, quiet, off the phone. */
-const MADE_VIEW_SETTINGS: Pick<ViewDef, 'show' | 'badge' | 'notify' | 'phone'> = {
-  show: 'all',
+const MADE_VIEW_SETTINGS: Pick<ViewDef, 'taskFilters' | 'badge' | 'notify' | 'phone'> = {
+  taskFilters: [],
   badge: 'asks',
   notify: 'off',
   phone: false
@@ -90,9 +91,9 @@ export function defaultViews(): ViewDef[] {
       id: NEEDS_ME_VIEW_ID,
       name: 'Needs me',
       icon: 'inbox',
-      scope: null,
+      projectIds: [],
       ...VIEW_SETTING_DEFAULTS,
-      show: 'needs',
+      taskFilters: ['needs'],
       preset: 'inbox',
       layout: null
     },
@@ -100,7 +101,7 @@ export function defaultViews(): ViewDef[] {
       id: OVERVIEW_VIEW_ID,
       name: 'Overview',
       icon: 'grid',
-      scope: null,
+      projectIds: [],
       ...VIEW_SETTING_DEFAULTS,
       preset: 'overview',
       layout: null
@@ -114,7 +115,7 @@ export function newView(views: readonly ViewDef[], name?: string): ViewDef {
     id: newViewId(),
     name: name?.trim() || uniqueViewName(views, 'New view'),
     icon: 'grid',
-    scope: null,
+    projectIds: [],
     ...MADE_VIEW_SETTINGS,
     preset: 'blank',
     layout: null
@@ -147,8 +148,8 @@ export function dashboardView(
     id: dashboardViewId(project.id),
     name: project.name,
     icon: 'grid',
-    scope: project.id,
-    show: 'all',
+    projectIds: [project.id],
+    taskFilters: [],
     badge: 'off',
     notify: 'off',
     phone: false,
@@ -157,9 +158,17 @@ export function dashboardView(
   }
 }
 
-/** The project a view shows only (a dashboard's, or a view's filter); null: all. */
-export function viewScopeOf(views: readonly ViewDef[], viewId: string | null): string | null {
-  return dashboardProjectOf(viewId) ?? views.find((v) => v.id === viewId)?.scope ?? null
+/**
+ * The one project a view shows, when it shows exactly one (what its project panels,
+ * shortcuts and new tasks act on); null when it shows several or all.
+ */
+export function soleProjectOf(view: Pick<ViewDef, 'projectIds'> | undefined): string | null {
+  return view?.projectIds.length === 1 ? view.projectIds[0] : null
+}
+
+/** The one project view `viewId` shows (a dashboard's, or {@link soleProjectOf}); else null. */
+export function viewProjectOf(views: readonly ViewDef[], viewId: string | null): string | null {
+  return dashboardProjectOf(viewId) ?? soleProjectOf(views.find((v) => v.id === viewId))
 }
 
 /**
@@ -194,12 +203,13 @@ export function legacyDashboards(views: readonly ViewDef[]): LegacyDashboard[] {
   const seen = new Set<string>()
   const out: LegacyDashboard[] = []
   for (const view of views) {
-    if (view.scope === null || view.id === OVERVIEW_VIEW_ID || view.id === NEEDS_ME_VIEW_ID)
-      continue
-    if (seen.has(view.scope)) continue
-    seen.add(view.scope)
+    // Saved back then with one project (`scope`), read as `projectIds` of one.
+    const projectId = soleProjectOf(view)
+    if (projectId === null || view.id === OVERVIEW_VIEW_ID || view.id === NEEDS_ME_VIEW_ID) continue
+    if (seen.has(projectId)) continue
+    seen.add(projectId)
     const current = view.preset === 'project' && !isTabbedProjectLayout(view.layout)
-    out.push({ viewId: view.id, projectId: view.scope, layout: current ? view.layout : null })
+    out.push({ viewId: view.id, projectId, layout: current ? view.layout : null })
   }
   return out
 }
@@ -225,9 +235,19 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const oneOf = <T extends string>(list: readonly T[], v: unknown, fallback: T): T =>
   list.includes(v as T) ? (v as T) : fallback
 
+/** Each distinct non-empty string of `v` (an array); null when `v` is not an array. */
+const idsOf = (v: unknown): string[] | null =>
+  Array.isArray(v)
+    ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))]
+    : null
+
+/** Each distinct task filter of `v` (an array), in {@link VIEW_TASK_FILTERS}' order. */
+const filtersOf = (v: unknown): ViewTaskFilter[] | null =>
+  Array.isArray(v) ? VIEW_TASK_FILTERS.filter((f) => v.includes(f)) : null
+
 /** What Configure view changes. */
 export type ViewSettingsPatch = Partial<
-  Pick<ViewDef, 'name' | 'icon' | 'scope' | 'show' | 'badge' | 'notify' | 'phone'>
+  Pick<ViewDef, 'name' | 'icon' | 'projectIds' | 'taskFilters' | 'badge' | 'notify' | 'phone'>
 >
 
 /** A patch with only what it may set: unknown values and an empty name are left out. */
@@ -235,9 +255,10 @@ export function cleanViewPatch(patch: ViewSettingsPatch): ViewSettingsPatch {
   const out: ViewSettingsPatch = {}
   if (typeof patch.name === 'string' && patch.name.trim()) out.name = patch.name.trim()
   if ((VIEW_ICONS as readonly unknown[]).includes(patch.icon)) out.icon = patch.icon
-  if (patch.scope === null || (typeof patch.scope === 'string' && patch.scope))
-    out.scope = patch.scope
-  if ((VIEW_SHOWS as readonly unknown[]).includes(patch.show)) out.show = patch.show
+  const projectIds = idsOf(patch.projectIds)
+  if (projectIds) out.projectIds = projectIds
+  const taskFilters = filtersOf(patch.taskFilters)
+  if (taskFilters) out.taskFilters = taskFilters
   if ((VIEW_BADGES as readonly unknown[]).includes(patch.badge)) out.badge = patch.badge
   if ((VIEW_NOTIFIES as readonly unknown[]).includes(patch.notify)) out.notify = patch.notify
   if (typeof patch.phone === 'boolean') out.phone = patch.phone
@@ -246,7 +267,8 @@ export function cleanViewPatch(patch: ViewSettingsPatch): ViewSettingsPatch {
 
 /**
  * One saved view, or null when it cannot be read. Settings saved before they existed
- * (or unreadable) take {@link VIEW_SETTING_DEFAULTS}.
+ * (or unreadable) take {@link VIEW_SETTING_DEFAULTS}. Saved with one project (`scope`,
+ * null for all) and one Show (`show`, 'all' for everything) before both took several.
  */
 export function parseView(raw: unknown): ViewDef | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || raw.id === '') return null
@@ -261,8 +283,9 @@ export function parseView(raw: unknown): ViewDef | null {
     id: raw.id,
     name,
     icon,
-    scope: typeof raw.scope === 'string' && raw.scope ? raw.scope : null,
-    show: oneOf(VIEW_SHOWS, raw.show, VIEW_SETTING_DEFAULTS.show),
+    projectIds:
+      idsOf(raw.projectIds) ?? (typeof raw.scope === 'string' && raw.scope ? [raw.scope] : []),
+    taskFilters: filtersOf(raw.taskFilters) ?? VIEW_TASK_FILTERS.filter((f) => f === raw.show),
     badge: oneOf(VIEW_BADGES, raw.badge, VIEW_SETTING_DEFAULTS.badge),
     notify: oneOf(VIEW_NOTIFIES, raw.notify, VIEW_SETTING_DEFAULTS.notify),
     phone: typeof raw.phone === 'boolean' ? raw.phone : VIEW_SETTING_DEFAULTS.phone,

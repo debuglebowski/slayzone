@@ -13,7 +13,7 @@ import {
   navigateBack,
   navigateForward,
   useTabStore,
-  viewScopeOf,
+  viewProjectOf,
   type Tab
 } from '@slayzone/tabs-state'
 import { useDialogStore, type SearchFileContext } from '@slayzone/dialogs'
@@ -123,12 +123,12 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
   // Build a snapshot of the home file-open context for the unified palette.
   // Captured into the dialog payload at the moment the shortcut fires; cleared on close.
   const buildHomeFileContext = useCallback((): SearchFileContext | undefined => {
-    // The Home tab shows a view: a project dashboard's files open in its Editor; a view
-    // of every project has no editor, so no files.
+    // The Home tab shows a view: a project dashboard's (or a one-project view's) files open
+    // in its Editor; a view of several or every project has no editor, so no files.
     const { activeViewId, views } = useTabStore.getState()
     if (activeViewId) {
-      const scope = viewScopeOf(views, activeViewId)
-      const viewProject = scope ? projects.find((p) => p.id === scope) : undefined
+      const projectId = viewProjectOf(views, activeViewId)
+      const viewProject = projectId ? projects.find((p) => p.id === projectId) : undefined
       const viewPath = defaultProjectRoot(viewProject)
       if (!viewProject || !viewPath) return undefined
       return {

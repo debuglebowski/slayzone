@@ -40,7 +40,7 @@ interface ViewStore {
       }[]
       createView: (name?: string) => string
       openView: (id: string | null) => void
-      setViewScope: (id: string, scope: string | null) => void
+      updateView: (id: string, patch: { projectIds: string[] }) => void
     }
     setState: (s: object) => void
   }
@@ -61,7 +61,9 @@ const viewStore = (page: Page) => ({
   setScope: (id: string, scope: string | null) =>
     page.evaluate(
       ({ v, p }) =>
-        (window as unknown as ViewStore).__slayzone_tabStore.getState().setViewScope(v, p),
+        (window as unknown as ViewStore).__slayzone_tabStore
+          .getState()
+          .updateView(v, { projectIds: p ? [p] : [] }),
       { v: id, p: scope }
     ),
   selectProject: (projectId: string) =>

@@ -445,12 +445,12 @@ export function timelineLane(
 
 /**
  * Which tasks a view's Timeline considers: THE one place a view's own task filters
- * apply — its project scope, and `include` for any other the view has (its Show filter).
+ * apply — its projects, and `include` for any other the view has (its task filters).
  * The panel's Filter (projects, states) narrows what this returns.
  */
 export interface TimelineViewFilter {
-  /** The view's project, or null for all projects. */
-  scope: string | null
+  /** The view's projects; empty: all projects. */
+  projectIds: readonly string[]
   include?: (task: TimelineTask) => boolean
 }
 
@@ -460,7 +460,7 @@ export function timelineTasksInView(
 ): TimelineTask[] {
   return tasks.filter(
     (t) =>
-      (filter.scope === null || t.projectId === filter.scope) &&
+      (filter.projectIds.length === 0 || filter.projectIds.includes(t.projectId)) &&
       (!filter.include || filter.include(t))
   )
 }

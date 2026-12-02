@@ -259,8 +259,7 @@ export interface TabState {
   createView: (name?: string) => string
   renameView: (id: string, name: string) => void
   setViewIcon: (id: string, icon: ViewIcon) => void
-  setViewScope: (id: string, scope: string | null) => void
-  /** Change a view's settings (Configure view): scope, show, badge, notify, phone, icon. */
+  /** Change a view's settings (Configure view): projects, task filters, badge, notify, phone, icon. */
   updateView: (id: string, patch: ViewSettingsPatch) => void
   setViewLayout: (id: string, layout: TaskLayout) => void
   /** Show a project's dashboard (its 🏠), which lives on the project. */
@@ -671,8 +670,6 @@ export const useTabStore = create<TabState>()(
     },
     setViewIcon: (id, icon) =>
       set({ views: get().views.map((v) => (v.id === id ? { ...v, icon } : v)) }),
-    setViewScope: (id, scope) =>
-      set({ views: get().views.map((v) => (v.id === id ? { ...v, scope } : v)) }),
     updateView: (id, patch) =>
       set({
         views: get().views.map((v) => (v.id === id ? { ...v, ...cleanViewPatch(patch) } : v))

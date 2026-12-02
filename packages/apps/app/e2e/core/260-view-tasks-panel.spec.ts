@@ -28,7 +28,7 @@ interface TabStore {
       }[]
       createView: (name?: string) => string
       openView: (id: string | null) => void
-      setViewScope: (id: string, scope: string | null) => void
+      updateView: (id: string, patch: { projectIds: string[] }) => void
     }
     setState: (s: object) => void
   }
@@ -43,7 +43,9 @@ const tabStore = (page: Page) => ({
   setScope: (id: string, scope: string | null) =>
     page.evaluate(
       ({ v, p }) =>
-        (window as unknown as TabStore).__slayzone_tabStore.getState().setViewScope(v, p),
+        (window as unknown as TabStore).__slayzone_tabStore
+          .getState()
+          .updateView(v, { projectIds: p ? [p] : [] }),
       { v: id, p: scope }
     ),
   /** The saved settings of a view's Tasks panel. */

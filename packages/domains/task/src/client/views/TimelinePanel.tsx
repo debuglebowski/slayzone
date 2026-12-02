@@ -441,7 +441,7 @@ function Controls({
 
 export function TimelinePanel({ panelId, instance }: LayoutPanelProps): React.JSX.Element {
   const { panels } = useLayoutHost()
-  const { scope, showInbox } = useViewContext()
+  const { projectIds, showInbox } = useViewContext()
   const inView = useViewTaskFilter()
   const settings = timelineSettingsOf(instance.settings)
   const set = (patch: Partial<TimelineSettings>): void =>
@@ -449,8 +449,8 @@ export function TimelinePanel({ panelId, instance }: LayoutPanelProps): React.JS
   const now = useNow(30_000)
   const since = new Date(timelineSince(settings.range, now)).toISOString()
   // Every hub's lanes (a view shows every hub's tasks); a hub older than agent state
-  // history has none.
-  const lanesInput = { since, projectId: scope }
+  // history has none. A view of one project asks for that project's only.
+  const lanesInput = { since, projectId: projectIds.length === 1 ? projectIds[0] : null }
   const query = useAcrossHubs({
     name: 'timeline.lanes',
     input: lanesInput,
@@ -459,14 +459,14 @@ export function TimelinePanel({ panelId, instance }: LayoutPanelProps): React.JS
     keepPrevious: true
   })
   const tasks = (query.data ?? []) as TimelineTask[]
-  // Which tasks this view shows: its project scope and its Show (Configure view) —
+  // Which tasks this view shows: its projects and its task filters (Configure view) —
   // `timelineTasksInView`, inside `deriveTimeline`. A lane with an open ask is a question.
   const include = (task: TimelineTask): boolean =>
     inView(task.taskId, {
       projectId: task.projectId,
       asking: task.waits.some((w) => w.answeredAt === null)
     })
-  const t = deriveTimeline(tasks, { now, settings, view: { scope, include } })
+  const t = deriveTimeline(tasks, { now, settings, view: { projectIds, include } })
   const { from, to } = t.window
   const x = (at: number): string => pct((at - from) / (to - from))
   const nowLabel = t.ticks.every((tick) => Math.abs(now - tick.at) / (to - from) > 0.06)

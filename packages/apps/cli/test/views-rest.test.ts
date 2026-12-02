@@ -113,8 +113,15 @@ describe.skipIf(!HAS_SLAY_BIN)('slay views', () => {
     expect(table.stdout).toContain('view-ops')
     const json = await runCli(['views', 'list', '--json'])
     expect(JSON.parse(json.stdout)).toEqual([
-      { id: 'view-cmd', name: 'Command center', icon: 'grid', scope: null, artifactCount: 0 },
-      { id: 'view-ops', name: 'Ops', icon: 'list', scope: null, artifactCount: 0 }
+      {
+        id: 'view-cmd',
+        name: 'Command center',
+        icon: 'grid',
+        projectIds: [],
+        scope: null,
+        artifactCount: 0
+      },
+      { id: 'view-ops', name: 'Ops', icon: 'list', projectIds: [], scope: null, artifactCount: 0 }
     ])
   })
 

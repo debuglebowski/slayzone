@@ -58,8 +58,8 @@ function viewOf(fields: Partial<PhoneView> = {}): PhoneView {
     id: 'v',
     name: 'View',
     icon: 'inbox',
-    scope: null,
-    show: 'all',
+    projectIds: [],
+    taskFilters: [],
     badge: 'asks',
     phone: true,
     ...fields
@@ -200,22 +200,24 @@ describe('asksForView', () => {
   const ids = (view: Partial<PhoneView>, state: 'open' | 'answered' = 'open') =>
     asksForView(viewOf(view), open, feeds, state).map((r) => r.ask.id)
 
-  it('keeps the view’s project only', () => {
+  it('keeps the view’s projects only', () => {
     expect(ids({})).toEqual(['run', 'bug', 'unknown', 'rev'])
-    expect(ids({ scope: 'q' })).toEqual(['rev'])
-    expect(ids({ scope: 'p' })).toEqual(['run', 'bug', 'unknown'])
+    expect(ids({ projectIds: ['q'] })).toEqual(['rev'])
+    expect(ids({ projectIds: ['p'] })).toEqual(['run', 'bug', 'unknown'])
+    expect(ids({ projectIds: ['p', 'q'] })).toEqual(['run', 'bug', 'unknown', 'rev'])
   })
 
-  it('applies each Show choice', () => {
-    expect(ids({ show: 'needs' })).toEqual(['run', 'unknown', 'rev'])
-    expect(ids({ show: 'running' })).toEqual(['run'])
-    expect(ids({ show: 'review' })).toEqual(['run', 'rev'])
-    expect(ids({ show: 'bugs' })).toEqual(['bug'])
-    expect(ids({ show: 'bugs', scope: 'q' })).toEqual([])
+  it('applies each task filter, and any of several', () => {
+    expect(ids({ taskFilters: ['running', 'bugs'] })).toEqual(['run', 'bug'])
+    expect(ids({ taskFilters: ['needs'] })).toEqual(['run', 'unknown', 'rev'])
+    expect(ids({ taskFilters: ['running'] })).toEqual(['run'])
+    expect(ids({ taskFilters: ['review'] })).toEqual(['run', 'rev'])
+    expect(ids({ taskFilters: ['bugs'] })).toEqual(['bug'])
+    expect(ids({ taskFilters: ['bugs'], projectIds: ['q'] })).toEqual([])
   })
 
   it('keeps every answered question under Needs me (it is about open ones)', () => {
-    expect(ids({ show: 'needs' }, 'answered')).toEqual(['run', 'bug', 'unknown', 'rev'])
+    expect(ids({ taskFilters: ['needs'] }, 'answered')).toEqual(['run', 'bug', 'unknown', 'rev'])
   })
 })
 
@@ -231,18 +233,18 @@ describe('counts', () => {
 
   it('counts a view’s open questions, none when its badge is off', () => {
     expect(viewCount(viewOf(), open, feeds)).toBe(3)
-    expect(viewCount(viewOf({ show: 'bugs' }), open, feeds)).toBe(1)
+    expect(viewCount(viewOf({ taskFilters: ['bugs'] }), open, feeds)).toBe(1)
     expect(viewCount(viewOf({ badge: 'off' }), open, feeds)).toBeNull()
   })
 
   it('badges the tab with each question once, from the views on the phone with a badge', () => {
     const views = [
       viewOf({ id: 'all' }),
-      viewOf({ id: 'bugs', show: 'bugs' }),
+      viewOf({ id: 'bugs', taskFilters: ['bugs'] }),
       viewOf({ id: 'hidden', phone: false })
     ]
     expect(phoneBadgeCount(views, open, feeds)).toBe(3)
-    expect(phoneBadgeCount([viewOf({ show: 'bugs' })], open, feeds)).toBe(1)
+    expect(phoneBadgeCount([viewOf({ taskFilters: ['bugs'] })], open, feeds)).toBe(1)
     expect(phoneBadgeCount([viewOf({ phone: false }), viewOf({ badge: 'off' })], open, feeds)).toBe(
       0
     )

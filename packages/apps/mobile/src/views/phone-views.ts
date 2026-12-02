@@ -1,27 +1,27 @@
 /**
  * The user's views as the phone reads them (docs/plans/spaces-and-views.md, phase 2):
  * the `views` of the `viewState` setting desktop saves on the user's hub, each with what
- * its settings say about the phone — "On the phone: Show / Hide", "Show" (the view's
- * filter) and "Sidebar badge" — and which signed-in hub holds them (`pickViewsHub`).
+ * its settings say about the phone — "On the phone: Show / Hide", its projects and task
+ * filters, and "Sidebar badge" — and which signed-in hub holds them (`pickViewsHub`).
  *
  * The views themselves are parsed by desktop's own parser (`parseViews`, through the
  * DOM-free `@slayzone/tabs-state/views` subpath), so the phone lists exactly the views
  * desktop shows, the defaults included when none were ever saved. The phone's fields are
  * read from the parsed view when the parser keeps them, else from the saved record, each
- * with its default when missing or unreadable: shown on the phone, `all`, `asks`.
+ * with its default when missing or unreadable: shown on the phone, `asks`.
  *
  * Pure: no React, no hub.
  */
 import type { HubEntry } from '@slayzone/platform/hub-registry'
-import { parseViews, type ViewDef, type ViewIcon } from '@slayzone/tabs-state/views'
+import {
+  parseViews,
+  type ViewDef,
+  type ViewIcon,
+  type ViewTaskFilter
+} from '@slayzone/tabs-state/views'
 
-/** A view's "Show" setting: which of its tasks it shows. */
-export const VIEW_SHOWS = ['all', 'needs', 'running', 'review', 'bugs'] as const
-export type ViewShow = (typeof VIEW_SHOWS)[number]
-
-/** Desktop's words for each "Show" choice. */
-export const VIEW_SHOW_LABELS: Readonly<Record<ViewShow, string>> = {
-  all: 'Everything',
+/** Desktop's words for each task filter. */
+export const VIEW_TASK_FILTER_LABELS: Readonly<Record<ViewTaskFilter, string>> = {
   needs: 'Needs me',
   running: 'Running',
   review: 'In review',
@@ -41,9 +41,10 @@ export interface PhoneView {
   id: string
   name: string
   icon: ViewIcon
-  /** A project id: the view shows that project only. Null: every project. */
-  scope: string | null
-  show: ViewShow
+  /** The projects it shows; none: every project. */
+  projectIds: string[]
+  /** Its task filters (a task passes any one); none: every task. */
+  taskFilters: ViewTaskFilter[]
   badge: ViewBadge
   /** "On the phone": Show (true) or Hide. */
   phone: boolean
@@ -68,7 +69,7 @@ const oneOf = <T extends string>(choices: readonly T[], value: unknown, fallback
   (choices as readonly unknown[]).includes(value) ? (value as T) : fallback
 
 /** The phone's fields of a view, read wherever they are: the parsed view first, the record second. */
-type PhoneFields = { show?: unknown; badge?: unknown; phone?: unknown }
+type PhoneFields = { badge?: unknown; phone?: unknown }
 
 function phoneViewOf(view: ViewDef, saved: Record<string, unknown> | undefined): PhoneView {
   const parsed = view as ViewDef & PhoneFields
@@ -77,8 +78,8 @@ function phoneViewOf(view: ViewDef, saved: Record<string, unknown> | undefined):
     id: view.id,
     name: view.name,
     icon: view.icon,
-    scope: view.scope,
-    show: oneOf(VIEW_SHOWS, field('show'), 'all'),
+    projectIds: view.projectIds,
+    taskFilters: view.taskFilters,
     badge: oneOf(VIEW_BADGES, field('badge'), 'asks'),
     // Only an explicit Hide hides a view: missing (an older desktop) shows it.
     phone: field('phone') !== false

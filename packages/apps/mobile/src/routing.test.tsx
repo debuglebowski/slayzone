@@ -131,8 +131,8 @@ jest.mock('./views/PhoneViewsProvider', () => {
           id: 'v1',
           name: 'Needs me',
           icon: 'inbox',
-          scope: null,
-          show: 'all',
+          projectIds: [],
+          taskFilters: [],
           badge: 'asks',
           phone: true
         }

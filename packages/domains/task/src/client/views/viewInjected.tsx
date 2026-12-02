@@ -28,8 +28,8 @@ export interface ViewArtifactFile {
 }
 
 export interface InjectedViewPanels {
-  /** The Tasks panel: the Home board for `projectId` (the view's scope or the selected project). */
-  tasks: ComponentType<LayoutPanelProps & { projectId: string | null }>
+  /** The Tasks panel: the Home board for `projectIds` (the view's; empty: all projects). */
+  tasks: ComponentType<LayoutPanelProps & { projectIds: string[] }>
   /** All of the view's artifacts, the task's Artifacts panel on the view's own. */
   artifacts?: ComponentType<LayoutPanelProps>
   /** One of the view's artifacts (`settings.artifactId`). */

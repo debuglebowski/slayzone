@@ -82,7 +82,9 @@ export function registerViewRoutes(app: Express, deps: RestApiDeps): void {
           id: v.id,
           name: v.name,
           icon: v.icon,
-          scope: v.scope,
+          projectIds: v.projectIds,
+          // Its one project, or null (all, or several): what CLIs before multi-project read.
+          scope: v.projectIds.length === 1 ? v.projectIds[0] : null,
           artifactCount: v.artifactCount
         }))
       })

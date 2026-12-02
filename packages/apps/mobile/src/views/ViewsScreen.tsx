@@ -5,27 +5,42 @@ import { useHubFeeds } from '../hub-connections'
 import { Loading } from '../Screen'
 import { type ChromeColors, useTheme } from '../theme'
 import { CountBadge } from '../ui-kit/Chrome'
-import { type PhoneView, VIEW_ICON_GLYPHS, VIEW_SHOW_LABELS, viewsOnPhone } from './phone-views'
+import {
+  type PhoneView,
+  VIEW_ICON_GLYPHS,
+  VIEW_TASK_FILTER_LABELS,
+  viewsOnPhone
+} from './phone-views'
 import { usePhoneViews } from './PhoneViewsProvider'
 import { mergeAsks, viewCount } from './view-asks'
 
 /** The list stays a readable width on an iPad. */
 const MAX_CONTENT_WIDTH = 720
 
-/** The project a view is scoped to, by name, from whichever hub's board has it. */
-export function scopeName(scope: string | null, feeds: readonly HubFeed[]): string | null {
-  if (scope === null) return null
+/** A project by name, from whichever hub's board has it. */
+function projectName(id: string, feeds: readonly HubFeed[]): string {
   for (const feed of feeds) {
-    const project = feed.board.data?.projects.find((p) => p?.id === scope)
+    const project = feed.board.data?.projects.find((p) => p?.id === id)
     if (project) return project.name
   }
   return 'One project'
 }
 
-/** What a view shows, in a line: its project and its "Show" filter. */
+/** A view's projects, in a few words: their names (two at most), else how many; null for all. */
+export function projectsName(
+  projectIds: readonly string[],
+  feeds: readonly HubFeed[]
+): string | null {
+  if (projectIds.length === 0) return null
+  if (projectIds.length > 2) return `${projectIds.length} projects`
+  return projectIds.map((id) => projectName(id, feeds)).join(', ')
+}
+
+/** What a view shows, in a line: its projects and its task filters. */
 export function viewSubtitle(view: PhoneView, feeds: readonly HubFeed[]): string {
-  const parts = [scopeName(view.scope, feeds) ?? 'All projects']
-  if (view.show !== 'all') parts.push(VIEW_SHOW_LABELS[view.show])
+  const parts = [projectsName(view.projectIds, feeds) ?? 'All projects']
+  if (view.taskFilters.length > 0)
+    parts.push(view.taskFilters.map((f) => VIEW_TASK_FILTER_LABELS[f]).join(', '))
   return parts.join(' · ')
 }
 

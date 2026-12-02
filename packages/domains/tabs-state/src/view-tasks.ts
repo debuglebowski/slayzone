@@ -10,7 +10,7 @@
 import type { Task } from '@slayzone/task-contracts'
 import { resolveColumns, type ColumnConfig } from '@slayzone/projects-contracts'
 import type { Space } from './spaces'
-import type { ViewBadge, ViewDef, ViewNotify, ViewShow } from './views'
+import type { ViewBadge, ViewDef, ViewNotify, ViewTaskFilter } from './views'
 
 /** What a view's settings need to know about one task. */
 export interface ViewTaskFacts {
@@ -95,13 +95,11 @@ export function viewTaskFacts(
 }
 
 /** The view's settings this file reads. */
-export type ViewTaskSettings = Pick<ViewDef, 'scope' | 'show'>
+export type ViewTaskSettings = Pick<ViewDef, 'projectIds' | 'taskFilters'>
 
-/** Whether a task passes a Show (scope aside). */
-export function showsTask(show: ViewShow, facts: ViewTaskFacts): boolean {
-  switch (show) {
-    case 'all':
-      return true
+/** Whether a task passes one task filter (its project aside). */
+export function passesTaskFilter(filter: ViewTaskFilter, facts: ViewTaskFacts): boolean {
+  switch (filter) {
     case 'needs':
       return facts.asking
     case 'running':
@@ -113,10 +111,18 @@ export function showsTask(show: ViewShow, facts: ViewTaskFacts): boolean {
   }
 }
 
-/** Whether a task belongs in a view: in its project (if it has one) and through its Show. */
+/** Whether a project's tasks may be in a view: one of its projects, or it has none. */
+export function viewHasProject(
+  view: ViewTaskSettings,
+  projectId: string | null | undefined
+): boolean {
+  return view.projectIds.length === 0 || (!!projectId && view.projectIds.includes(projectId))
+}
+
+/** Whether a task belongs in a view: in one of its projects and through any of its filters. */
 export function viewShowsTask(view: ViewTaskSettings, facts: ViewTaskFacts): boolean {
-  if (view.scope !== null && facts.projectId !== view.scope) return false
-  return showsTask(view.show, facts)
+  if (!viewHasProject(view, facts.projectId)) return false
+  return view.taskFilters.length === 0 || view.taskFilters.some((f) => passesTaskFilter(f, facts))
 }
 
 /** What a row itself tells about its task: enough when the board doesn't know the task. */
@@ -130,8 +136,7 @@ export interface ViewRowHints {
 /**
  * Whether a row of some task belongs in a view. The task's facts may be unknown (a task
  * the board has not loaded, e.g. on a hub still connecting): then the row's own hints
- * decide — the scope from its project, and only Everything, or Needs me for an ask, let
- * it through. A row that is an open ask makes its task asking even before the board's
+ * decide — its project, and only no filter, or Needs me for an ask, let it through. A row that is an open ask makes its task asking even before the board's
  * list of open asks catches up.
  */
 export function viewShowsRow(
@@ -140,8 +145,10 @@ export function viewShowsRow(
   row: ViewRowHints = {}
 ): boolean {
   if (facts) return viewShowsTask(view, row.asking ? { ...facts, asking: true } : facts)
-  if (view.scope !== null && row.projectId !== view.scope) return false
-  return view.show === 'all' || (view.show === 'needs' && row.asking === true)
+  if (!viewHasProject(view, row.projectId)) return false
+  return (
+    view.taskFilters.length === 0 || (view.taskFilters.includes('needs') && row.asking === true)
+  )
 }
 
 /** The tasks of `facts` a view is about. */
@@ -200,7 +207,7 @@ export function notifyWants(notify: ViewNotify, type: string): boolean {
 
 /**
  * The view a new report notifies through, or null: the first view (sidebar order) whose
- * Notify me wants its type and whose scope and Show take its task. One report is one
+ * Notify me wants its type and whose projects and task filters take its task. One report is one
  * notification, however many views match.
  *
  * What people write themselves (answers, hand-offs, take-backs: author `user`) never
@@ -239,7 +246,7 @@ export interface ReportNeeds {
  * - the shown space's Tasks blocks: status lines (recent reports) and reasons (asks);
  * - its Views blocks: a badge counting questions, any count of a view showing what
  *   needs you, and the cards' "need you" summary (asks);
- * - the shown view, when its Show is Needs me (asks);
+ * - the shown view, when it filters on Needs me (asks);
  * - every view that notifies: on new questions or only for what needs you (asks), on
  *   everything (recent).
  */
@@ -261,14 +268,18 @@ export function reportNeeds(input: {
     for (const v of input.views) {
       if (picked && !picked.has(v.id)) continue
       if (block.config.style === 'cards') asks = true
-      if (block.config.counts && (v.badge === 'asks' || (v.badge === 'all' && v.show === 'needs')))
+      if (
+        block.config.counts &&
+        (v.badge === 'asks' || (v.badge === 'all' && v.taskFilters.includes('needs')))
+      )
         asks = true
     }
   }
   for (const v of input.views) {
-    if (v.id === input.activeViewId && v.show === 'needs') asks = true
+    const needs = v.taskFilters.includes('needs')
+    if (v.id === input.activeViewId && needs) asks = true
     if (v.notify === 'off') continue
-    if (v.notify === 'asks' || v.show === 'needs') asks = true
+    if (v.notify === 'asks' || needs) asks = true
     if (v.notify === 'all') recent = true
   }
   return { lines, asks, recent: recent || lines }

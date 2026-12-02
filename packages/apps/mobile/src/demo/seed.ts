@@ -675,16 +675,16 @@ function demoReports(now: number): TaskReport[] {
 
 /** The views desktop would have saved: four on the phone, one hidden from it. */
 const DEMO_VIEWS = [
-  { id: DEMO_IDS.needsMeView, name: 'Needs me', icon: 'inbox', show: 'needs' },
-  { id: DEMO_IDS.apiView, name: 'API v2', icon: 'grid', scope: DEMO_IDS.api },
-  { id: DEMO_IDS.reviewView, name: 'In review', icon: 'list', show: 'review' },
-  { id: DEMO_IDS.bugsView, name: 'Bugs', icon: 'bug', show: 'bugs', badge: 'all' },
+  { id: DEMO_IDS.needsMeView, name: 'Needs me', icon: 'inbox', taskFilters: ['needs'] },
+  { id: DEMO_IDS.apiView, name: 'API v2', icon: 'grid', projectIds: [DEMO_IDS.api] },
+  { id: DEMO_IDS.reviewView, name: 'In review', icon: 'list', taskFilters: ['review'] },
+  { id: DEMO_IDS.bugsView, name: 'Bugs', icon: 'bug', taskFilters: ['bugs'], badge: 'all' },
   { id: DEMO_IDS.fleetView, name: 'Fleet', icon: 'grid', badge: 'off', phone: false }
 ].map((v) => ({
-  scope: null,
+  projectIds: [] as string[],
   preset: 'inbox',
   layout: null,
-  show: 'all',
+  taskFilters: [] as string[],
   badge: 'asks',
   notify: 'off',
   phone: true,

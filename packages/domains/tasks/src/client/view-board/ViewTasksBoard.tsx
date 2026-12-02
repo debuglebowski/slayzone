@@ -39,8 +39,8 @@ import { useViewTasks } from './viewTasks'
 export interface ViewTasksBoardProps {
   /** The app's one board data (never a second load). */
   data: UseTasksDataReturn
-  /** The view's project, or null for every project. */
-  scope: string | null
+  /** The view's projects, or none for every project. */
+  projectIds: readonly string[]
   panelId: string
   /** The panel instance's settings, and how to change them. */
   settings: Record<string, unknown>
@@ -61,7 +61,7 @@ const byName = (a: { name: string }, b: { name: string }): number => a.name.loca
 
 export function ViewTasksBoard({
   data,
-  scope,
+  projectIds: viewProjectIds,
   panelId,
   settings,
   onSettings,
@@ -75,7 +75,9 @@ export function ViewTasksBoard({
   const vc = modeConfig(state)
 
   // ── The view's tasks: the one place they are chosen ──
-  const viewTasks = useViewTasks(data.tasks, scope)
+  const viewTasks = useViewTasks(data.tasks, viewProjectIds)
+  // The view's one project, when it picked exactly one: the board is that project's.
+  const scope = viewProjectIds.length === 1 ? viewProjectIds[0] : null
   const projectIds = new Set(viewTasks.map((t) => t.project_id))
   // The board's projects: the view's one, or every project with a task here.
   const projects: Project[] = scope
@@ -114,7 +116,9 @@ export function ViewTasksBoard({
   // Show archived: the board holds the view's projects' archived tasks beside it (every
   // project's for a view of all: one whose tasks are all archived has none shown yet).
   const showArchived = vc.showArchived
-  const projectKey = scope ?? data.projects.map((p) => p.id).join('|')
+  const projectKey = (viewProjectIds.length ? viewProjectIds : data.projects.map((p) => p.id)).join(
+    '|'
+  )
   const { loadArchived } = data
   useEffect(() => {
     if (!showArchived || !projectKey) return
@@ -325,7 +329,7 @@ export function ViewTasksBoard({
               onClearBlockers={data.clearBlockers}
               onBulkDeleteTasks={actions.bulkDelete}
               onArchiveAllTasks={actions.archiveTasks}
-              selectionResetKey={scope ?? 'all'}
+              selectionResetKey={viewProjectIds.join('|') || 'all'}
               // Alone, its columns sit on the page as panels do; in a card, a step above it.
               columnSurface={toolbarSlot ? 'panel' : 'raised'}
             />

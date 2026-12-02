@@ -130,8 +130,15 @@ describe('a hub without login: the operator’s views', () => {
     ])
     const after = await call<Ok<ViewRow[]>>('GET', '/api/views')
     expect(after.body.data).toEqual([
-      { id: 'view-cmd', name: 'Command center', icon: 'grid', scope: null, artifactCount: 0 },
-      { id: 'view-ops', name: 'Ops', icon: 'list', scope: null, artifactCount: 0 }
+      {
+        id: 'view-cmd',
+        name: 'Command center',
+        icon: 'grid',
+        projectIds: [],
+        scope: null,
+        artifactCount: 0
+      },
+      { id: 'view-ops', name: 'Ops', icon: 'list', projectIds: [], scope: null, artifactCount: 0 }
     ])
   })
 
@@ -286,7 +293,14 @@ describe('a hub with login: a view is its user’s alone', () => {
       const bobs = await call<Ok<Listing>>('GET', '/api/views/Daily/artifacts', { user: 'bob' })
       expect(bobs.body.data.artifacts).toEqual([])
       expect((await call<Ok<ViewRow[]>>('GET', '/api/views', { user: 'bob' })).body.data).toEqual([
-        { id: 'view-daily', name: 'Daily', icon: 'grid', scope: null, artifactCount: 0 }
+        {
+          id: 'view-daily',
+          name: 'Daily',
+          icon: 'grid',
+          projectIds: [],
+          scope: null,
+          artifactCount: 0
+        }
       ])
       // Alice's file is nobody else's: by id or by prefix, read or write.
       for (const [method, url] of [

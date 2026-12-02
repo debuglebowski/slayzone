@@ -31,7 +31,8 @@ import { taskAgentSessions } from '../agents/hub-agents'
 import { projectStatuses } from '../board/board-model'
 import type { BoardProject, BoardTask, HubFeed } from '../hub-board'
 import type { RouterOutputs } from '../trpc'
-import type { PhoneView, ViewShow } from './phone-views'
+import type { ViewTaskFilter } from '@slayzone/tabs-state/views'
+import type { PhoneView } from './phone-views'
 
 /** One question as a hub lists it (`reports.asks`): the ask, its task and who holds it. */
 export type HubAsk = RouterOutputs['reports']['asks'][number]
@@ -148,10 +149,8 @@ export function askTaskOf(feed: HubFeed | undefined, taskId: string): AskTask {
   return { task, project, running, inReview, bug }
 }
 
-function passesShow(show: ViewShow, row: ViewAsk, task: AskTask, open: boolean): boolean {
-  switch (show) {
-    case 'all':
-      return true
+function passesFilter(filter: ViewTaskFilter, row: ViewAsk, task: AskTask, open: boolean): boolean {
+  switch (filter) {
     case 'needs':
       return !open || holderOf(row.ask) === null
     case 'running':
@@ -163,19 +162,21 @@ function passesShow(show: ViewShow, row: ViewAsk, task: AskTask, open: boolean):
   }
 }
 
-/** The questions of `rows` a view shows: its project, then its "Show" filter. */
+/** The questions of `rows` a view shows: its projects, then any of its task filters. */
 export function asksForView(
-  view: Pick<PhoneView, 'scope' | 'show'>,
+  view: Pick<PhoneView, 'projectIds' | 'taskFilters'>,
   rows: readonly ViewAsk[],
   feeds: readonly HubFeed[],
   state: 'open' | 'answered' = 'open'
 ): ViewAsk[] {
   const feedOf = new Map(feeds.map((f) => [f.hub.id, f]))
-  return rows.filter(
-    (row) =>
-      (view.scope === null || row.ask.projectId === view.scope) &&
-      passesShow(view.show, row, askTaskOf(feedOf.get(row.hubId), row.ask.taskId), state === 'open')
-  )
+  const { projectIds, taskFilters } = view
+  return rows.filter((row) => {
+    if (projectIds.length > 0 && !projectIds.includes(row.ask.projectId)) return false
+    if (taskFilters.length === 0) return true
+    const task = askTaskOf(feedOf.get(row.hubId), row.ask.taskId)
+    return taskFilters.some((f) => passesFilter(f, row, task, state === 'open'))
+  })
 }
 
 /** A view's count in the list: its open questions; null when its badge is off. */

@@ -109,7 +109,7 @@ function TaskList({
 
 export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): React.JSX.Element {
   const host = useLayoutHost()
-  const { viewId, isResizing, scope } = useViewContext()
+  const { viewId, isResizing, projectIds } = useViewContext()
   const [picking, setPicking] = useState(false)
   const board = useBoardTasksAndProjects({ enabled: true })
   // Every hub's links (the board shows every hub's tasks); an older hub has none.
@@ -121,7 +121,9 @@ export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): Reac
   const taskId = typeof instance.settings.taskId === 'string' ? instance.settings.taskId : null
   const task = taskId ? (board?.tasks.find((t) => t.id === taskId) ?? null) : null
   // Any task of the view's project: an orchestrator is picked whatever the view's Show.
-  const inView = (board?.tasks ?? []).filter((t) => scope === null || t.project_id === scope)
+  const inView = (board?.tasks ?? []).filter(
+    (t) => projectIds.length === 0 || projectIds.includes(t.project_id)
+  )
   const candidates = orchestratorCandidates(inView, board?.projects ?? [], controls.data ?? [])
   const pick = (id: string): void => {
     setPicking(false)

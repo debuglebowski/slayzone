@@ -178,7 +178,8 @@ test.describe('View artifacts', () => {
     await expect(row).toBeVisible()
     await row.hover()
     await row.getByRole('button', { name: 'Configure Command center' }).click()
-    await page.getByTestId('view-config').getByTestId('view-config-delete').click()
+    await page.getByTestId('view-config').getByTestId('view-config-more').click()
+    await page.getByTestId('view-config-delete').click()
     await page.getByTestId('view-delete-confirm').click()
     await expect(row).toHaveCount(0)
 

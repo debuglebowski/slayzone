@@ -59,7 +59,7 @@ export function ViewNotifier({ board }: { board: ViewTaskSource | null }): null 
   const views = useTabStore((s) => s.views)
   const notifying = views.filter((v) => v.notify !== 'off')
   const reports = useHubReports({
-    asks: notifying.some((v) => v.notify === 'asks' || v.show === 'needs'),
+    asks: notifying.some((v) => v.notify === 'asks' || v.taskFilters.includes('needs')),
     recent: notifying.some((v) => v.notify === 'all')
   })
   const trpcClient = useTRPCClient()
