@@ -502,7 +502,7 @@ export function ChatArtifactCard({
   }
   return (
     <div
-      className="w-full max-w-2xl overflow-hidden rounded-lg border border-border bg-card shadow-sm"
+      className="w-full max-w-2xl overflow-hidden rounded-lg border-2 border-border bg-card shadow-sm"
       data-testid="chat-artifact-card"
       data-artifact-id={artifact?.id}
     >
