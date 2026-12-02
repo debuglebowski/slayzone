@@ -705,7 +705,7 @@ export async function initTerminalSession(
     // report, so a pattern that removes the reply also eats Shift/Ctrl/Alt+F3.
     // Stopping the reply from being generated leaves keystrokes untouched.
     const inputGate = createInputGate((data) => {
-      notifyOnPtyWriteFailure(sessionId, ptyWrite(trpcClient, sessionId, data))
+      notifyOnPtyWriteFailure(sessionId, data, ptyWrite(trpcClient, sessionId, data))
     })
     // An init abandoned mid-way (unmount) may leave this xterm cached and later
     // reattached: never leave it holding input.

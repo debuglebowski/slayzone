@@ -41,6 +41,7 @@ export function useLoopMode({ sessionId, onConfigChange }: UseLoopModeOptions) {
         send: (prompt) => {
           notifyOnPtyWriteFailure(
             sessionId,
+            prompt,
             trpcClient.pty.submit.mutate({ sessionId, text: prompt })
           )
         },

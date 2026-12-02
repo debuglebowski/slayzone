@@ -407,7 +407,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
         e.preventDefault()
         e.stopPropagation()
         if (e.type === 'keydown') {
-          notifyOnPtyWriteFailure(sessionId, ptyWrite(trpcClient, sessionId, KITTY_SHIFT_ENTER))
+          notifyOnPtyWriteFailure(sessionId, KITTY_SHIFT_ENTER, ptyWrite(trpcClient, sessionId, KITTY_SHIFT_ENTER))
         }
         return false
       }
@@ -444,11 +444,11 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
         e.type === 'keydown'
       ) {
         if (e.key === 'ArrowLeft') {
-          notifyOnPtyWriteFailure(sessionId, ptyWrite(trpcClient, sessionId, '\x1bb'))
+          notifyOnPtyWriteFailure(sessionId, '\x1bb', ptyWrite(trpcClient, sessionId, '\x1bb'))
           return false
         }
         if (e.key === 'ArrowRight') {
-          notifyOnPtyWriteFailure(sessionId, ptyWrite(trpcClient, sessionId, '\x1bf'))
+          notifyOnPtyWriteFailure(sessionId, '\x1bf', ptyWrite(trpcClient, sessionId, '\x1bf'))
           return false
         }
       }
@@ -1206,7 +1206,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
         e.preventDefault()
         e.stopPropagation()
         void safeClipboardReadText().then((text) => {
-          if (text) notifyOnPtyWriteFailure(sessionId, ptyWrite(trpcClient, sessionId, text))
+          if (text) notifyOnPtyWriteFailure(sessionId, text, ptyWrite(trpcClient, sessionId, text))
         })
       }
     }

@@ -28,6 +28,7 @@ import {
   type PtyWritePath
 } from '@slayzone/transport/direct-client'
 import { toast } from '@slayzone/ui'
+import { isTerminalReportsOnly } from '../shared/terminal-reports'
 import { taskIdFromSessionId } from './session-id'
 
 type DirectPtyClient = DirectLease['client']
@@ -284,18 +285,38 @@ export async function ptyBufferSince(
 }
 
 /**
- * Report a refusal or an uncertain delivery to the person typing.
+ * Tell the person typing when `data` did not reach the terminal (issue #190).
+ *
+ * Quiet when nothing they typed was lost or when something else already says why:
+ * - the write is only the terminal's own focus / mouse reports (agent TUIs turn
+ *   these on, so every window switch or hover writes one — to a session that may
+ *   be gone);
+ * - the hub connection is down (no tRPC code): the app-wide hub banner shows it;
+ * - the computer is offline (SERVICE_UNAVAILABLE): the terminal's overlay shows it.
  */
-export function notifyOnPtyWriteFailure(sessionId: string, write: Promise<boolean>): void {
-  const report = (error: unknown): void => {
-    console.warn('[terminal] input delivery could not be confirmed', error)
-    toast.error('Terminal input delivery could not be confirmed', {
-      id: `terminal-write-${sessionId}`
-    })
+export function notifyOnPtyWriteFailure(
+  sessionId: string,
+  data: string,
+  write: Promise<boolean>
+): void {
+  const quiet = isTerminalReportsOnly(data)
+  const report = (message: string, error: unknown): void => {
+    console.warn(`[terminal] ${message}`, error)
+    if (!quiet) toast.error(message, { id: `terminal-write-${sessionId}` })
   }
-  void write.then((accepted) => {
-    if (!accepted) report('The terminal declined the write')
-  }, report)
+  void write.then(
+    (accepted) => {
+      if (!accepted) report("Input not delivered: this terminal's session isn't running", null)
+    },
+    (error: unknown) => {
+      const code = (error as { data?: { code?: string } } | null)?.data?.code
+      if (code === undefined || code === 'SERVICE_UNAVAILABLE') {
+        console.warn('[terminal] input not delivered (hub or computer unreachable)', error)
+        return
+      }
+      report('Input not delivered to the terminal', error)
+    }
+  )
 }
 
 /** Test seam. */
