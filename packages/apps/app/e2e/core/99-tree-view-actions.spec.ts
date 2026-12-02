@@ -152,7 +152,7 @@ test.describe('TreeView actions', () => {
       treeShowSubtasks: true,
       treeShowAllSubtasks: false,
       treeShowOnlyActive: false,
-      treeShowTemporary: true,
+      treeShowClosedTemporary: true,
       treeCrossOutDone: false,
       treeShowStatus: false,
       treeShowPriority: false,

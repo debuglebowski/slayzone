@@ -181,7 +181,7 @@ export function LayoutSettingsTab() {
     treeShowAllUndoneSubtasks,
     treeCrossOutDone,
     treeShowOnlyActive,
-    treeShowTemporary,
+    treeShowClosedTemporary,
     treeShowWorktree,
     treeShowComputer,
     treeShowTags,
@@ -209,7 +209,7 @@ export function LayoutSettingsTab() {
   const setTreeShowAllUndoneSubtasks = (v: boolean) => setDisplay({ treeShowAllUndoneSubtasks: v })
   const setTreeCrossOutDone = (v: boolean) => setDisplay({ treeCrossOutDone: v })
   const setTreeShowOnlyActive = (v: boolean) => setDisplay({ treeShowOnlyActive: v })
-  const setTreeShowTemporary = (v: boolean) => setDisplay({ treeShowTemporary: v })
+  const setTreeShowClosedTemporary = (v: boolean) => setDisplay({ treeShowClosedTemporary: v })
   const setTreeShowWorktree = (v: boolean) => setDisplay({ treeShowWorktree: v })
   const setTreeShowComputer = (v: boolean) => setDisplay({ treeShowComputer: v })
   const setTreeShowTags = (v: boolean) => setDisplay({ treeShowTags: v })
@@ -395,10 +395,10 @@ export function LayoutSettingsTab() {
                 onChange={setTreeShowOnlyActive}
               />
               <ToggleRow
-                label="Show temporary"
-                tip="Include temporary tasks"
-                checked={treeShowTemporary}
-                onChange={setTreeShowTemporary}
+                label="Show closed temporary"
+                tip="Temporary tasks with no open tab or live agent"
+                checked={treeShowClosedTemporary}
+                onChange={setTreeShowClosedTemporary}
               />
               <ToggleRow
                 label="Show sub-tasks"

@@ -163,7 +163,7 @@ test.describe('TreeView setting combinations', () => {
       treeShowSubtasks: true,
       treeShowAllSubtasks: false,
       treeShowOnlyActive: false,
-      treeShowTemporary: true,
+      treeShowClosedTemporary: true,
       treeShowAllOpen: true,
       treeCrossOutDone: false,
       treeShowStatus: false,
@@ -277,7 +277,7 @@ test.describe('TreeView setting combinations', () => {
   })
 
   test('treeShowAllOpen on: open-tab temp task bypasses temp filter', async ({ mainWindow }) => {
-    await patchStore(mainWindow, { treeShowTemporary: false, treeShowSubtasks: false })
+    await patchStore(mainWindow, { treeShowClosedTemporary: false, treeShowSubtasks: false })
     await setTabs(mainWindow, [rootInProgress, tempInProgress])
     await expect(taskRow(mainWindow, tempInProgress)).toBeVisible()
   })
@@ -473,7 +473,7 @@ test.describe('TreeView setting combinations', () => {
 
   test('show-temporary off hides all temp tasks regardless of status', async ({ mainWindow }) => {
     await patchStore(mainWindow, {
-      treeShowTemporary: false,
+      treeShowClosedTemporary: false,
       treeStatusFilter: ['in_progress', 'todo', 'done'],
       treeShowSubtasks: false
     })
@@ -482,7 +482,7 @@ test.describe('TreeView setting combinations', () => {
   })
 
   test('show-temporary off does not affect persistent tasks', async ({ mainWindow }) => {
-    await patchStore(mainWindow, { treeShowTemporary: false, treeShowSubtasks: false })
+    await patchStore(mainWindow, { treeShowClosedTemporary: false, treeShowSubtasks: false })
     await expect(taskRow(mainWindow, rootInProgress)).toBeVisible()
   })
 
@@ -491,7 +491,7 @@ test.describe('TreeView setting combinations', () => {
     // archived + priority. So a pinned temp task shows even with temp hidden.
     await patchStore(mainWindow, {
       treeShowSubtasks: false,
-      treeShowTemporary: false
+      treeShowClosedTemporary: false
     })
     await setPinned(mainWindow, [tempInProgress])
     await expect(taskRow(mainWindow, tempInProgress)).toBeVisible()

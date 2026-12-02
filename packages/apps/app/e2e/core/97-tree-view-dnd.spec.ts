@@ -333,7 +333,7 @@ test.describe('TreeView drag and drop', () => {
       treeShowSubtasks: true,
       treeShowAllSubtasks: false,
       treeShowOnlyActive: false,
-      treeShowTemporary: true,
+      treeShowClosedTemporary: true,
       treeCrossOutDone: false,
       treeShowStatus: false,
       treeShowPriority: false,
@@ -671,7 +671,7 @@ test.describe('TreeView drag and drop', () => {
       projectId
     )
     try {
-      await patchStore(mainWindow, { treeGroupTemporary: false, treeShowTemporary: true })
+      await patchStore(mainWindow, { treeGroupTemporary: false, treeShowClosedTemporary: true })
       await seed(mainWindow).refreshData()
 
       // The temp task should appear in the in_progress group. Flat render →

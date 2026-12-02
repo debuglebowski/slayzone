@@ -170,10 +170,11 @@ describe('Tasks block', () => {
       'idle',
       'err',
       'unread',
-      'pin',
-      'tmp'
+      'pin'
     ])
     expect(ids(config(), input({ openTabTaskIds: [] }))).not.toContain('done')
+    // A closed temporary task stays out by default; an open one shows.
+    expect(ids(config(), input({ openTabTaskIds: ['tmp'] }))).toContain('tmp')
   })
 
   test('all: the status, priority and include filters work as in the tree', () => {
@@ -181,8 +182,8 @@ describe('Tasks block', () => {
     const c = config({ status: ['in_progress'] })
     expect(ids(c, input({ openTabTaskIds: [] }))).toEqual(['prog', 'run', 'pin'])
     expect(ids({ ...c, priority: [1] }, input({ openTabTaskIds: [] }))).toEqual(['prog'])
-    const noTemp = config({ display: { ...config().display, treeShowTemporary: false } })
-    expect(ids(noTemp)).not.toContain('tmp')
+    const withTemp = config({ display: { ...config().display, treeShowClosedTemporary: true } })
+    expect(ids(withTemp)).toContain('tmp')
   })
 
   test('needs: unread and errored first, then idle; filters narrow it', () => {
@@ -219,7 +220,9 @@ describe('Tasks block', () => {
         now: new Date()
       }).map((s) => [s.label, s.tasks.map((t) => t.id)])
     }
-    expect(run({ groupBy: 'status' })).toEqual([
+    expect(
+      run({ groupBy: 'status', display: { ...config().display, treeShowClosedTemporary: true } })
+    ).toEqual([
       ['__pinned__', ['pin']],
       ['todo', ['todo2', 'todo1', 'idle', 'err', 'unread']],
       ['in_progress', ['prog', 'run']],
@@ -516,7 +519,7 @@ describe('a lens migrated to a Tasks block lists what the lens listed', () => {
       {
         treeStatusFilter: OPEN,
         treeShowAllSubtasks: true,
-        treeShowTemporary: false,
+        treeShowClosedTemporary: false,
         treeShowBlocked: false,
         treeShowSnoozed: false,
         treeShowAllOpen: false

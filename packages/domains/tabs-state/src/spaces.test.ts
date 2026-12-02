@@ -279,7 +279,7 @@ describe('migration from lenses', () => {
         sort: lens.spec.display.treeOrderBy,
         sortDir: lens.spec.display.treeOrderDir
       })
-      expect(block.config.display.treeShowTemporary).toBe(lens.spec.display.treeShowTemporary)
+      expect(block.config.display.treeShowClosedTemporary).toBe(lens.spec.display.treeShowClosedTemporary)
     }
     expect(blockOf(spaceFromLens(builtinLens('recent')), 'tasks').config.sort).toBe(
       'last_interaction'

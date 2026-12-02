@@ -12,7 +12,7 @@ export interface TreeVisibilityInput {
     | 'treeShowAllSubtasks'
     | 'treeShowAllUndoneSubtasks'
     | 'treeShowOnlyActive'
-    | 'treeShowTemporary'
+    | 'treeShowClosedTemporary'
     | 'treeShowBlocked'
     | 'treeShowSnoozed'
     | 'treeShowAllOpen'
@@ -56,7 +56,7 @@ export function computeVisibleTaskIds({
     if (pinnedIds.has(t.id)) return true
     if (sessionTaskIds.has(t.id)) return true
     if (display.treeShowAllOpen && openTabTaskIds.has(t.id)) return true
-    if (!display.treeShowTemporary && t.is_temporary) return false
+    if (!display.treeShowClosedTemporary && t.is_temporary) return false
     if (!display.treeShowBlocked && t.is_blocked) return false
     if (!display.treeShowSnoozed && isSnoozed(t)) return false
     if (display.treeShowOnlyActive) return false
@@ -85,7 +85,7 @@ export function computeVisibleTaskIds({
     for (const t of tasks) {
       if (t.parent_id) continue
       if (t.archived_at) continue
-      if (!display.treeShowTemporary && t.is_temporary) continue
+      if (!display.treeShowClosedTemporary && t.is_temporary) continue
       if (!display.treeShowBlocked && t.is_blocked) continue
       if (!display.treeShowSnoozed && isSnoozed(t)) continue
       // Strict root check — must directly match status + priority. Bypasses

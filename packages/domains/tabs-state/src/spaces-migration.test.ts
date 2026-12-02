@@ -292,7 +292,7 @@ describe('an older release with lenses', () => {
           treePriorityFilter: [1, 2],
           treeOrderBy: 'priority',
           treeOrderDir: 'desc',
-          treeShowTemporary: false
+          treeShowClosedTemporary: false
         }
       }),
       custom('lens-status', { group: 'status', needsYou: true }),
@@ -321,7 +321,7 @@ describe('an older release with lenses', () => {
       sort: 'priority',
       sortDir: 'desc'
     })
-    expect(agents.config.display.treeShowTemporary).toBe(false)
+    expect(agents.config.display.treeShowClosedTemporary).toBe(false)
 
     expect(shape(spaceById(spaces, 'lens-status'))).toEqual(['tasks:needs', 'tasks:all'])
     expect(tasksBlock(spaceById(spaces, 'lens-status'), 1).config.groupBy).toBe('status')

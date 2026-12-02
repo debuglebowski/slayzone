@@ -96,7 +96,7 @@ export const TASK_LIST_DISPLAY_KEYS = [
   'treeShowAllSubtasks',
   'treeShowAllUndoneSubtasks',
   'treeShowOnlyActive',
-  'treeShowTemporary',
+  'treeShowClosedTemporary',
   'treeShowBlocked',
   'treeShowSnoozed',
   'treeShowAllOpen',

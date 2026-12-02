@@ -176,7 +176,7 @@ export function ProjectsBlock({
   const treeIncludeAllUndoneSubtasks = display.treeShowAllUndoneSubtasks
   const treeCrossOutDone = display.treeCrossOutDone
   const treeShowOnlyActive = display.treeShowOnlyActive
-  const treeShowTemporary = display.treeShowTemporary
+  const treeShowClosedTemporary = display.treeShowClosedTemporary
   const treeShowBlocked = display.treeShowBlocked
   const treeShowSnoozed = display.treeShowSnoozed
   const treeShowAllOpen = display.treeShowAllOpen
@@ -253,7 +253,7 @@ export function ProjectsBlock({
           treeShowAllSubtasks: treeIncludeAllSubtasks,
           treeShowAllUndoneSubtasks: treeIncludeAllUndoneSubtasks,
           treeShowOnlyActive,
-          treeShowTemporary,
+          treeShowClosedTemporary,
           treeShowBlocked,
           treeShowSnoozed,
           treeShowAllOpen
@@ -271,7 +271,7 @@ export function ProjectsBlock({
       treeIncludeAllSubtasks,
       treeIncludeAllUndoneSubtasks,
       treeShowOnlyActive,
-      treeShowTemporary,
+      treeShowClosedTemporary,
       treeShowBlocked,
       treeShowSnoozed,
       treeShowAllOpen,

@@ -317,10 +317,10 @@ export function IncludeFields({
       </Line>
       <Column label="Include">
         <Chip
-          label="Temporary"
-          aria="Show temporary"
-          on={display.treeShowTemporary}
-          onChange={(v) => onChange({ treeShowTemporary: v })}
+          label="Closed temporary"
+          aria="Show closed temporary"
+          on={display.treeShowClosedTemporary}
+          onChange={(v) => onChange({ treeShowClosedTemporary: v })}
         />
         <Chip
           label="Blocked"

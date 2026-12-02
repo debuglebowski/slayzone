@@ -44,7 +44,7 @@ export interface TreeDisplay {
   // Show only tasks with an active PTY/chat session (or pinned).
   treeShowOnlyActive: boolean
   // Include temporary tasks.
-  treeShowTemporary: boolean
+  treeShowClosedTemporary: boolean
   // Include tasks with the `is_blocked` flag set.
   treeShowBlocked: boolean
   // Include tasks whose `snoozed_until` is in the future.
@@ -82,7 +82,7 @@ export const TREE_DISPLAY_KEYS = [
   'treeShowAllUndoneSubtasks',
   'treeCrossOutDone',
   'treeShowOnlyActive',
-  'treeShowTemporary',
+  'treeShowClosedTemporary',
   'treeShowBlocked',
   'treeShowSnoozed',
   'treeShowAllOpen',
@@ -109,7 +109,7 @@ export const DEFAULT_TREE_DISPLAY: TreeDisplay = {
   treeShowAllUndoneSubtasks: false,
   treeCrossOutDone: false,
   treeShowOnlyActive: false,
-  treeShowTemporary: true,
+  treeShowClosedTemporary: false,
   treeShowBlocked: true,
   treeShowSnoozed: true,
   treeShowAllOpen: true,
@@ -192,7 +192,7 @@ export function parseTreeDisplay(raw: Record<string, unknown> | null | undefined
     treeShowAllUndoneSubtasks: bool(s.treeShowAllUndoneSubtasks, d.treeShowAllUndoneSubtasks),
     treeCrossOutDone: bool(s.treeCrossOutDone, d.treeCrossOutDone),
     treeShowOnlyActive: onlyActive,
-    treeShowTemporary: bool(s.treeShowTemporary, d.treeShowTemporary),
+    treeShowClosedTemporary: bool(s.treeShowClosedTemporary, d.treeShowClosedTemporary),
     treeShowBlocked: bool(s.treeShowBlocked, d.treeShowBlocked),
     treeShowSnoozed: bool(s.treeShowSnoozed, d.treeShowSnoozed),
     treeShowAllOpen: bool(s.treeShowAllOpen, d.treeShowAllOpen),

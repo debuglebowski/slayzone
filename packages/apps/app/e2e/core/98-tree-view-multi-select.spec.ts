@@ -160,7 +160,7 @@ test.describe('TreeView multi-select', () => {
       treeShowSubtasks: true,
       treeShowAllSubtasks: false,
       treeShowOnlyActive: false,
-      treeShowTemporary: true,
+      treeShowClosedTemporary: true,
       treeCrossOutDone: false,
       treeShowStatus: false,
       treeShowPriority: false,

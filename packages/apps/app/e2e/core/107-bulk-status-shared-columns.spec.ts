@@ -39,7 +39,7 @@ test.describe('Bulk menu: cross-project status options', () => {
       treeStatusFilter: ['todo', 'queued'],
       treeShowSubtasks: true,
       treeShowOnlyActive: false,
-      treeShowTemporary: true,
+      treeShowClosedTemporary: true,
       treeGroupBy: 'none',
       treeShowEmptyGroups: false,
       // The tree lists only projects that own an open task tab.
