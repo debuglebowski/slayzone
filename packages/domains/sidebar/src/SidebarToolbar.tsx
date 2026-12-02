@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import {
   BarChart3,
   Check,
@@ -14,7 +14,6 @@ import {
   Search,
   Settings,
   Trophy,
-  Eye,
   PanelLeftClose,
   Layers,
   SlidersHorizontal
@@ -33,7 +32,7 @@ import {
   useShortcutDisplay
 } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
-import { primaryProjectsBlock, useTabStore, type Space } from '@slayzone/tabs-state'
+import { useTabStore, type Space } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import { SpaceMenu, useActiveSpace } from './spaces/SpaceMenu'
 import { SpaceIconView } from './spaces/space-icons'
@@ -41,6 +40,13 @@ import { TreeViewSettings } from './spaces/TreeViewSettings'
 import { GettingStartedPopover } from './GettingStartedPopover'
 import { viewRegistry } from './views/registry'
 import type { OnboardingChecklistState, SidebarFooterSlot } from './types'
+import {
+  MenuActionItem,
+  PinToggle,
+  PinnedButtonMenu,
+  type SidebarMenuAction,
+  type SidebarMenuEntry
+} from './toolbar-menu'
 
 /**
  * The tree view's bottom toolbar: New, Search, Space (when spaces switch from a footer
@@ -49,7 +55,8 @@ import type { OnboardingChecklistState, SidebarFooterSlot } from './types'
  * Each button shows its label once the sidebar is wide enough (container query on
  * the footer). Everything the old footer icon row and its More menu offered lives
  * here; host-only entries (explode mode, agent panels, restart to update) come in
- * through `moreItems`.
+ * through `moreItems`. Any More entry can be pinned to the row as a button of its own
+ * (`sidebarFooterPins`); pinned ones sit before More, in menu order.
  */
 export function SidebarToolbar({
   projects,
@@ -72,7 +79,8 @@ export function SidebarToolbar({
   onLeaderboard: () => void
   onCreateProjectGroup?: (name?: string) => void
   convexConfigured?: boolean
-  moreItems?: ReactNode
+  /** Host entries, after the sidebar's own and before Send feedback. */
+  moreItems?: SidebarMenuEntry[]
   /** App-supplied "Shared" entry (files shared with the user on their own); nothing while nothing is shared. */
   sharedSlot?: SidebarFooterSlot
   /** Host-supplied control at the row's left (the usage meter). */
@@ -89,15 +97,157 @@ export function SidebarToolbar({
   const space = spaceOverride ?? activeSpace
   const spacesEnabled = useTabStore((s) => s.spacesEnabled)
   const switcher = useTabStore((s) => s.spaceSwitcher)
-  // More › Show all projects: the shown space's Projects block (none: no entry).
-  const projectsBlock = primaryProjectsBlock(space)
-  const showAll = projectsBlock?.config.projects === 'all'
+  const pins = useTabStore((s) => s.sidebarFooterPins)
   const openProjects = useTabStore((s) => s.treeOpenProjects)
   const anyOpen = projects.some((p) => openProjects[p.id])
   const setupPending =
     onboardingChecklist !== null &&
     onboardingChecklist.hasRemaining &&
     !onboardingChecklist.dismissed
+
+  const entries: SidebarMenuEntry[] = [
+    {
+      id: 'collapse-all',
+      section: 'tree',
+      label: anyOpen ? 'Collapse all' : 'Expand all',
+      icon: anyOpen ? ChevronsDownUp : ChevronsUpDown,
+      onSelect: () =>
+        useTabStore.getState().setTreeProjectsOpen(
+          projects.map((p) => p.id),
+          !anyOpen
+        )
+    },
+    {
+      id: 'layout',
+      kind: 'custom',
+      section: 'tree',
+      label: 'Layout',
+      menuItem: () => (
+        <SidebarLayoutSubmenu
+          current={sidebarView}
+          pin={<PinToggle id="layout" label="Layout" className="col-start-3" />}
+        />
+      ),
+      button: () => (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <ToolbarButton
+              icon={<LayoutIcon current={sidebarView} />}
+              label="Layout"
+              title="Layout"
+              data-testid="footer-pin-layout"
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="min-w-[200px]">
+            <SidebarLayoutItems current={sidebarView} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )
+    },
+    ...(onManageSpaces && spacesEnabled
+      ? [
+          {
+            id: 'spaces',
+            section: 'tree',
+            label: 'Spaces…',
+            icon: Layers,
+            onSelect: onManageSpaces
+          }
+        ]
+      : []),
+    {
+      id: 'settings',
+      section: 'app',
+      label: 'Settings',
+      icon: Settings,
+      shortcut: settingsShortcut,
+      onSelect: onSettings
+    },
+    {
+      id: 'keyboard-shortcuts',
+      section: 'app',
+      label: 'Keyboard Shortcuts',
+      icon: Keyboard,
+      onSelect: () => useDialogStore.getState().openShortcuts()
+    },
+    ...(onboardingChecklist && !setupPending
+      ? [
+          {
+            id: 'getting-started',
+            kind: 'custom' as const,
+            section: 'app',
+            label: 'Getting started',
+            menuItem: () => (
+              <GettingStartedPopover
+                layout="horizontal"
+                tooltipSide="top"
+                onboardingChecklist={onboardingChecklist}
+                trigger={
+                  <DropdownMenuItem className="group/item" onSelect={(e) => e.preventDefault()}>
+                    <Handshake className="size-4" />
+                    <span>Getting started</span>
+                    <PinToggle id="getting-started" label="Getting started" />
+                  </DropdownMenuItem>
+                }
+              />
+            ),
+            button: () => (
+              <GettingStartedPopover
+                layout="horizontal"
+                tooltipSide="top"
+                onboardingChecklist={onboardingChecklist}
+                trigger={
+                  <ToolbarButton
+                    icon={<Handshake />}
+                    label="Getting started"
+                    title="Getting started"
+                    data-testid="footer-pin-getting-started"
+                  />
+                }
+              />
+            )
+          }
+        ]
+      : []),
+    {
+      id: 'whats-new',
+      section: 'info',
+      label: "What's New",
+      icon: Megaphone,
+      onSelect: () => useDialogStore.getState().openChangelog()
+    },
+    {
+      id: 'usage-analytics',
+      section: 'info',
+      label: 'Usage Analytics',
+      icon: BarChart3,
+      onSelect: onUsageAnalytics
+    },
+    ...(convexConfigured
+      ? [
+          {
+            id: 'leaderboard',
+            section: 'info',
+            label: 'Leaderboard',
+            icon: Trophy,
+            onSelect: onLeaderboard
+          }
+        ]
+      : []),
+    ...(moreItems ?? []),
+    ...(convexConfigured
+      ? [
+          {
+            id: 'feedback',
+            section: 'feedback',
+            label: 'Send feedback',
+            icon: MessageSquare,
+            onSelect: () => useDialogStore.getState().openFeedback()
+          }
+        ]
+      : [])
+  ]
+  const pinned = entries.filter((e) => e.pinnable !== false && pins.includes(e.id))
 
   return (
     <div className="@container/toolbar w-full">
@@ -175,95 +325,27 @@ export function SidebarToolbar({
 
         {sharedSlot?.({ layout: 'horizontal', tooltipSide: 'top' })}
 
+        {pinned.map((entry) => (
+          <PinnedButtonMenu key={entry.id} id={entry.id}>
+            {entry.kind === 'custom' ? entry.button() : <PinnedActionButton entry={entry} />}
+          </PinnedButtonMenu>
+        ))}
+
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <ToolbarButton icon={<MoreHorizontal />} label="More" title="More" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="min-w-[250px]">
-            {projectsBlock && (
-              <DropdownMenuItem
-                onSelect={(e) => {
-                  e.preventDefault()
-                  useTabStore
-                    .getState()
-                    .updateActiveProjectsBlock({ projects: showAll ? 'active' : 'all' })
-                }}
-              >
-                <Eye className="size-4" />
-                <span>Show all projects</span>
-                {showAll && <Check className="size-4 col-start-3" />}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              onSelect={() =>
-                useTabStore.getState().setTreeProjectsOpen(
-                  projects.map((p) => p.id),
-                  !anyOpen
-                )
-              }
-            >
-              {anyOpen ? (
-                <ChevronsDownUp className="size-4" />
-              ) : (
-                <ChevronsUpDown className="size-4" />
-              )}
-              <span>{anyOpen ? 'Collapse all' : 'Expand all'}</span>
-            </DropdownMenuItem>
-            <SidebarLayoutSubmenu current={sidebarView} />
-            {onManageSpaces && spacesEnabled && (
-              <DropdownMenuItem onSelect={onManageSpaces}>
-                <Layers className="size-4" />
-                <span>Spaces…</span>
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onSettings}>
-              <Settings className="size-4" />
-              <span>Settings</span>
-              {settingsShortcut && <DropdownMenuShortcut>{settingsShortcut}</DropdownMenuShortcut>}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => useDialogStore.getState().openShortcuts()}>
-              <Keyboard className="size-4" />
-              <span>Keyboard Shortcuts</span>
-            </DropdownMenuItem>
-            {onboardingChecklist && !setupPending && (
-              <GettingStartedPopover
-                layout="horizontal"
-                tooltipSide="top"
-                onboardingChecklist={onboardingChecklist}
-                trigger={
-                  <DropdownMenuItem onSelect={(e) => e.preventDefault()}>
-                    <Handshake className="size-4" />
-                    <span>Getting started</span>
-                  </DropdownMenuItem>
-                }
-              />
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => useDialogStore.getState().openChangelog()}>
-              <Megaphone className="size-4" />
-              <span>What's New</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={onUsageAnalytics}>
-              <BarChart3 className="size-4" />
-              <span>Usage Analytics</span>
-            </DropdownMenuItem>
-            {convexConfigured && (
-              <DropdownMenuItem onSelect={onLeaderboard}>
-                <Trophy className="size-4" />
-                <span>Leaderboard</span>
-              </DropdownMenuItem>
-            )}
-            {moreItems}
-            {convexConfigured && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => useDialogStore.getState().openFeedback()}>
-                  <MessageSquare className="size-4" />
-                  <span>Send feedback</span>
-                </DropdownMenuItem>
-              </>
-            )}
+            {entries.map((entry, i) => (
+              <Fragment key={entry.id}>
+                {i > 0 && entries[i - 1].section !== entry.section && <DropdownMenuSeparator />}
+                {entry.kind === 'custom' ? (
+                  entry.menuItem()
+                ) : (
+                  <MenuActionItem entry={entry} />
+                )}
+              </Fragment>
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -272,43 +354,81 @@ export function SidebarToolbar({
 }
 
 /** "Layout ›" submenu: switch the sidebar between Tree and Tabs, plus auto-hide. */
-export function SidebarLayoutSubmenu({ current }: { current: string }): React.JSX.Element {
-  const autoHide = useTabStore((s) => s.sidebarAutoHide)
-  const autoHideShortcut = useShortcutDisplay('sidebar-auto-hide')
+export function SidebarLayoutSubmenu({
+  current,
+  pin
+}: {
+  current: string
+  /** The pin toggle (`PinToggle`), placed before the chevron. */
+  pin?: ReactNode
+}): React.JSX.Element {
   const currentLabel = viewRegistry.find((v) => v.id === current)?.label ?? ''
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
-        {(() => {
-          const Icon = viewRegistry.find((v) => v.id === current)?.icon
-          return Icon ? <Icon className="size-4" /> : null
-        })()}
+      <DropdownMenuSubTrigger className="group/item">
+        <LayoutIcon current={current} />
         <span>
           Layout <span className="text-muted-foreground">· {currentLabel}</span>
         </span>
+        {pin}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="min-w-[200px]">
-        {viewRegistry.map((v) => (
-          <DropdownMenuItem key={v.id} onSelect={() => useTabStore.getState().setSidebarView(v.id)}>
-            <v.icon className="size-4" />
-            <span>{v.label}</span>
-            {current === v.id && <Check className="size-4 col-start-3" />}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={(e) => {
-            e.preventDefault()
-            useTabStore.getState().setSidebarAutoHide(!autoHide)
-          }}
-        >
-          <PanelLeftClose className="size-4" />
-          <span>Auto-hide sidebar</span>
-          {autoHideShortcut && <DropdownMenuShortcut>{autoHideShortcut}</DropdownMenuShortcut>}
-          {autoHide && <Check className="size-4 col-start-3" />}
-        </DropdownMenuItem>
+        <SidebarLayoutItems current={current} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
+  )
+}
+
+/** The current layout's icon. */
+function LayoutIcon({ current }: { current: string }): React.JSX.Element | null {
+  const Icon = viewRegistry.find((v) => v.id === current)?.icon
+  return Icon ? <Icon className="size-4" /> : null
+}
+
+/** The layout choices and auto-hide: the submenu's content, and the pinned Layout button's. */
+function SidebarLayoutItems({ current }: { current: string }): React.JSX.Element {
+  const autoHide = useTabStore((s) => s.sidebarAutoHide)
+  const autoHideShortcut = useShortcutDisplay('sidebar-auto-hide')
+  return (
+    <>
+      {viewRegistry.map((v) => (
+        <DropdownMenuItem key={v.id} onSelect={() => useTabStore.getState().setSidebarView(v.id)}>
+          <v.icon className="size-4" />
+          <span>{v.label}</span>
+          {current === v.id && <Check className="size-4 col-start-3" />}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        onSelect={(e) => {
+          e.preventDefault()
+          useTabStore.getState().setSidebarAutoHide(!autoHide)
+        }}
+      >
+        <PanelLeftClose className="size-4" />
+        <span>Auto-hide sidebar</span>
+        {autoHideShortcut && <DropdownMenuShortcut>{autoHideShortcut}</DropdownMenuShortcut>}
+        {autoHide && <Check className="size-4 col-start-3" />}
+      </DropdownMenuItem>
+    </>
+  )
+}
+
+/** A pinned action entry as a footer button: pressed while its toggle is on. */
+function PinnedActionButton({ entry }: { entry: SidebarMenuAction }): React.JSX.Element {
+  const Icon = entry.icon
+  return (
+    <ToolbarButton
+      icon={<Icon />}
+      label={entry.label}
+      title={entry.shortcut ? `${entry.label} (${entry.shortcut})` : entry.label}
+      badge={entry.count}
+      pressed={entry.checked}
+      disabled={entry.disabled}
+      data-testid={`footer-pin-${entry.id}`}
+      className={entry.className}
+      onClick={entry.onSelect}
+    />
   )
 }
 
@@ -323,6 +443,7 @@ function ToolbarButton({
   ariaLabel,
   title,
   badge,
+  pressed,
   className,
   ...props
 }: {
@@ -331,14 +452,17 @@ function ToolbarButton({
   ariaLabel?: string
   title: string
   badge?: number
+  /** A toggle's state; undefined = not a toggle. */
+  pressed?: boolean
 } & React.ComponentProps<'button'>): React.JSX.Element {
   return (
     <button
       type="button"
       aria-label={ariaLabel ?? label}
+      aria-pressed={pressed}
       title={title}
       className={cn(
-        'relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground [&_svg]:size-4',
+        'relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-accent aria-pressed:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground [&_svg]:size-4',
         className
       )}
       {...props}

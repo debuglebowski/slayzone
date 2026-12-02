@@ -153,7 +153,7 @@ import {
   TemplatesSettingsTab,
   useLazyMounted,
   AppHeaderActions,
-  TreeToolbarMoreItems,
+  treeToolbarMoreItems,
   SidebarTaskContextMenu,
   HomeDetail,
   AppSidePanels,
@@ -1452,21 +1452,19 @@ function App(): React.JSX.Element {
       />
     </div>
   )
-  const treeToolbarMoreItems = (
-    <TreeToolbarMoreItems
-      explodeMode={explodeMode}
-      setExplodeMode={setExplodeMode}
-      openTaskIds={openTaskIds}
-      activePtyCount={activePtyCount}
-      globalAgentPanelState={globalAgentPanelState}
-      setGlobalAgentPanelState={setGlobalAgentPanelState}
-      selectedProjectId={selectedProjectId}
-      agentStatusState={agentStatusState}
-      setAgentStatusState={setAgentStatusState}
-      idleTasks={idleTasks}
-      updateVersion={updateVersion}
-    />
-  )
+  const toolbarMoreItems = treeToolbarMoreItems({
+    explodeMode,
+    setExplodeMode,
+    openTaskIds,
+    activePtyCount,
+    globalAgentPanelState,
+    setGlobalAgentPanelState,
+    selectedProjectId,
+    agentStatusState,
+    setAgentStatusState,
+    idleTasks,
+    updateVersion
+  })
 
   return (
     <AppearanceProvider settingsRevision={settingsRevision}>
@@ -1566,7 +1564,7 @@ function App(): React.JSX.Element {
             blockedTaskIds={blockedTaskIds}
             taskStatusLines={reportDigest.statusLines}
             taskOpenAsks={reportDigest.openAsks}
-            toolbarMoreItems={treeToolbarMoreItems}
+            toolbarMoreItems={toolbarMoreItems}
             usageSlot={<UsagePopover data={usageData} onRefresh={refreshUsage} compact />}
             statusSlot={<StartupProgressStatus />}
             updateState={

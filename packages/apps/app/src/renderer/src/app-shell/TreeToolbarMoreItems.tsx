@@ -1,15 +1,15 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { LayoutGrid, Check, Monitor, Bot, Bell, RotateCw } from 'lucide-react'
+import { LayoutGrid, Monitor, Bot, Bell, RotateCw } from 'lucide-react'
 import { getClientHost } from '@slayzone/transport/client'
-import { DropdownMenuItem, DropdownMenuSeparator } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
+import type { SidebarMenuEntry } from '@slayzone/sidebar'
 import {
   type AgentStatusState,
   type IdleTask,
   type GlobalAgentPanelState
 } from '@slayzone/agent-panels'
 
-interface TreeToolbarMoreItemsProps {
+interface TreeToolbarMoreItemsInput {
   explodeMode: boolean
   setExplodeMode: Dispatch<SetStateAction<boolean>>
   openTaskIds: string[]
@@ -25,9 +25,10 @@ interface TreeToolbarMoreItemsProps {
 
 /**
  * The app's own entries in the tree toolbar's More menu. In the tree view there is no
- * tab bar, so explode mode, the agent panels and active terminals live here.
+ * tab bar, so explode mode, the agent panels and active terminals live here. Each can
+ * be pinned to the footer row, except the one-off "Restart to install".
  */
-export function TreeToolbarMoreItems({
+export function treeToolbarMoreItems({
   explodeMode,
   setExplodeMode,
   openTaskIds,
@@ -39,63 +40,54 @@ export function TreeToolbarMoreItems({
   setAgentStatusState,
   idleTasks,
   updateVersion
-}: TreeToolbarMoreItemsProps): React.JSX.Element {
-  return (
-    <>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        onSelect={() => setExplodeMode((p) => !p)}
-        disabled={openTaskIds.length < 2}
-      >
-        <LayoutGrid className="size-4" />
-        <span>Explode mode</span>
-        {explodeMode && <Check className="size-4 col-start-3" />}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => useDialogStore.getState().openTerminals()}>
-        <Monitor className="size-4" />
-        <span className="flex items-center gap-2">
-          <span>Active terminals</span>
-          {activePtyCount > 0 && <Count n={activePtyCount} />}
-        </span>
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        onSelect={() => setGlobalAgentPanelState({ isOpen: !globalAgentPanelState.isOpen })}
-        disabled={!selectedProjectId}
-      >
-        <Bot className="size-4" />
-        <span>Global Agent panel</span>
-        {globalAgentPanelState.isOpen && <Check className="size-4 col-start-3" />}
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        onSelect={() => setAgentStatusState({ isLocked: !agentStatusState.isLocked })}
-      >
-        <Bell className="size-4" />
-        <span className="flex items-center gap-2">
-          <span>Agent status panel</span>
-          {idleTasks.length > 0 && <Count n={idleTasks.length} />}
-        </span>
-        {agentStatusState.isLocked && <Check className="size-4 col-start-3" />}
-      </DropdownMenuItem>
-      {updateVersion && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => void getClientHost().call('update.restart')}
-            className="text-green-500"
-          >
-            <RotateCw className="size-4 text-current" />
-            <span>Restart to install v{updateVersion}</span>
-          </DropdownMenuItem>
-        </>
-      )}
-    </>
-  )
-}
-
-function Count({ n }: { n: number }): React.JSX.Element {
-  return (
-    <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-foreground text-background text-[10px] font-medium tabular-nums">
-      {n}
-    </span>
-  )
+}: TreeToolbarMoreItemsInput): SidebarMenuEntry[] {
+  const entries: SidebarMenuEntry[] = [
+    {
+      id: 'explode-mode',
+      section: 'panels',
+      label: 'Explode mode',
+      icon: LayoutGrid,
+      checked: explodeMode,
+      disabled: openTaskIds.length < 2,
+      onSelect: () => setExplodeMode((p) => !p)
+    },
+    {
+      id: 'active-terminals',
+      section: 'panels',
+      label: 'Active terminals',
+      icon: Monitor,
+      count: activePtyCount,
+      onSelect: () => useDialogStore.getState().openTerminals()
+    },
+    {
+      id: 'global-agent-panel',
+      section: 'panels',
+      label: 'Global Agent panel',
+      icon: Bot,
+      checked: globalAgentPanelState.isOpen,
+      disabled: !selectedProjectId,
+      onSelect: () => setGlobalAgentPanelState({ isOpen: !globalAgentPanelState.isOpen })
+    },
+    {
+      id: 'agent-status-panel',
+      section: 'panels',
+      label: 'Agent status panel',
+      icon: Bell,
+      checked: agentStatusState.isLocked,
+      count: idleTasks.length,
+      onSelect: () => setAgentStatusState({ isLocked: !agentStatusState.isLocked })
+    }
+  ]
+  if (updateVersion) {
+    entries.push({
+      id: 'restart-to-update',
+      section: 'update',
+      label: `Restart to install v${updateVersion}`,
+      icon: RotateCw,
+      className: 'text-green-500',
+      pinnable: false,
+      onSelect: () => void getClientHost().call('update.restart')
+    })
+  }
+  return entries
 }

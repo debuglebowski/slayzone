@@ -171,6 +171,10 @@ export interface TabState {
   sidebarWidth: number | null
   // When true, the sidebar collapses to a hover-revealed floating panel.
   sidebarAutoHide: boolean
+  // Ids of the tree toolbar's More-menu entries pinned to the footer row as buttons.
+  // An id whose entry isn't offered right now (e.g. Leaderboard without Convex) just
+  // shows nothing; it comes back when the entry does.
+  sidebarFooterPins: string[]
   // Spaces (`spaces.ts`): the tree sidebar's setups, in switcher order, the one shown,
   // and where the sidebar switches them. Persisted in this same `viewState` slice
   // rather than a settings key of their own: the upgrade from lenses reads the lenses
@@ -231,6 +235,8 @@ export interface TabState {
   setSidebarView: (id: string) => void
   setSidebarWidth: (width: number | null) => void
   setSidebarAutoHide: (enabled: boolean) => void
+  /** Pin a More-menu entry to the tree toolbar's footer row, or unpin it. */
+  toggleSidebarFooterPin: (id: string) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
   setTaskSectionCollapsed: (blockId: string, sectionKey: string, collapsed: boolean) => void
   setTreeProjectsOpen: (projectIds: string[], open: boolean) => void
@@ -317,6 +323,7 @@ export interface TabState {
     sidebarView?: string
     sidebarWidth?: number | null
     sidebarAutoHide?: boolean
+    sidebarFooterPins?: unknown
     // Spaces, or — saved by an older release — lenses and `tree*` display settings:
     // read by `loadSpaces`, which validates every value.
     [key: `tree${string}`]: unknown
@@ -404,6 +411,7 @@ export const useTabStore = create<TabState>()(
     sidebarView: 'tree',
     sidebarWidth: null,
     sidebarAutoHide: false,
+    sidebarFooterPins: [],
     spaces: defaultSpaces(),
     activeSpaceId: TODAY_SPACE_ID,
     spaceSwitcher: 'top' as SpaceSwitcher,
@@ -458,6 +466,13 @@ export const useTabStore = create<TabState>()(
     setSidebarWidth: (width) => set({ sidebarWidth: width }),
 
     setSidebarAutoHide: (enabled) => set({ sidebarAutoHide: enabled }),
+
+    toggleSidebarFooterPin: (id) =>
+      set((s) => ({
+        sidebarFooterPins: s.sidebarFooterPins.includes(id)
+          ? s.sidebarFooterPins.filter((p) => p !== id)
+          : [...s.sidebarFooterPins, id]
+      })),
 
     setTreeProjectOpen: (projectId, open) =>
       set((s) => ({ treeOpenProjects: { ...s.treeOpenProjects, [projectId]: open } })),
@@ -837,6 +852,13 @@ export const useTabStore = create<TabState>()(
             ? state.sidebarWidth
             : null,
         sidebarAutoHide: !!state.sidebarAutoHide,
+        sidebarFooterPins: Array.isArray(state.sidebarFooterPins)
+          ? [
+              ...new Set(
+                state.sidebarFooterPins.filter((p: unknown): p is string => typeof p === 'string')
+              )
+            ]
+          : [],
         spaces,
         activeSpaceId,
         spaceSwitcher,
@@ -1097,6 +1119,7 @@ export function persistedViewState(state: TabState) {
     sidebarView: state.sidebarView,
     sidebarWidth: state.sidebarWidth,
     sidebarAutoHide: state.sidebarAutoHide,
+    sidebarFooterPins: state.sidebarFooterPins,
     treeOpenProjects: state.treeOpenProjects,
     taskSectionsCollapsed: state.taskSectionsCollapsed,
     spaces: state.spaces,

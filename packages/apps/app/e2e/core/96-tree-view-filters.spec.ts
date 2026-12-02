@@ -225,11 +225,44 @@ test.describe('TreeView setting combinations', () => {
     await expect(mainWindow.getByRole('menuitem', { name: 'New project…' })).toBeVisible()
     await mainWindow.keyboard.press('Escape')
     await footer.getByRole('button', { name: 'More', exact: true }).click()
-    for (const name of ['Show all projects', 'Settings', 'Keyboard Shortcuts', "What's New"]) {
+    for (const name of ['Settings', 'Keyboard Shortcuts', "What's New"]) {
       await expect(mainWindow.getByRole('menuitem', { name })).toBeVisible()
     }
+    // "Show all projects" lives on the Projects block, not in More.
+    await expect(mainWindow.getByRole('menuitem', { name: 'Show all projects' })).toHaveCount(0)
     await expect(mainWindow.getByRole('menuitem', { name: 'Spaces…' })).toHaveCount(0)
     await mainWindow.keyboard.press('Escape')
+  })
+
+  test('More items pin to the footer and unpin from it', async ({ mainWindow }) => {
+    const footer = mainWindow.locator('[data-sidebar="footer"]')
+    const pinned = footer.getByTestId('footer-pin-whats-new')
+    await expect(pinned).toHaveCount(0)
+    await footer.getByRole('button', { name: 'More', exact: true }).click()
+    const item = mainWindow.getByRole('menuitem', { name: "What's New" })
+    await item.hover()
+    await item.getByRole('button', { name: "Pin What's New to footer" }).click()
+    // Pinning keeps the menu open; the button shows in the footer at once.
+    await expect(item).toBeVisible()
+    await expect(pinned).toBeVisible()
+    await expect(
+      item.getByRole('button', { name: "Unpin What's New from footer" })
+    ).toBeVisible()
+    await mainWindow.keyboard.press('Escape')
+    // Persisted in the tab store.
+    const pins = await mainWindow.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __slayzone_tabStore: { getState: () => { sidebarFooterPins: string[] } }
+          }
+        ).__slayzone_tabStore.getState().sidebarFooterPins
+    )
+    expect(pins).toEqual(['whats-new'])
+    // Right-click the footer button → Unpin.
+    await pinned.click({ button: 'right' })
+    await mainWindow.getByRole('menuitem', { name: 'Unpin from footer' }).click()
+    await expect(pinned).toHaveCount(0)
   })
 
   test("the footer's View settings filter the tree", async ({ mainWindow }) => {

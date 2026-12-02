@@ -23,6 +23,7 @@ import { useDialogStore } from '@slayzone/dialogs'
 import { SidebarFooterIcons } from './SidebarFooterIcons'
 import { SidebarViewSwitcher } from './SidebarViewSwitcher'
 import { SidebarToolbar } from './SidebarToolbar'
+import type { SidebarMenuEntry } from './toolbar-menu'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { SidebarResizeHandle } from './SidebarResizeHandle'
 import { getView } from './views/registry'
@@ -105,7 +106,7 @@ interface AppSidebarProps {
   /** Tasks with an open ask, for Tasks blocks showing why a task needs you. */
   taskOpenAsks?: ReadonlySet<string>
   /** Host-only More-menu entries for the tree toolbar (explode mode, agent panels, …). */
-  toolbarMoreItems?: ReactNode
+  toolbarMoreItems?: SidebarMenuEntry[]
   /** Host-supplied usage meter, at the left of the footer toolbar. */
   usageSlot?: ReactNode
   updateState?: UpdateState | null
