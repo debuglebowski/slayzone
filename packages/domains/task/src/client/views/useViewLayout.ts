@@ -2,9 +2,13 @@ import { useState } from 'react'
 import {
   addInstance as addInstanceOp,
   closeTab as closeTabOp,
+  findSlot,
   findTab,
   hideTab as hideTabOp,
   joinTab as joinTabOp,
+  moveColumn as moveColumnOp,
+  renameSlot,
+  setSlotHidden,
   renameInstance,
   resizeColumns,
   resizeSlots as resizeSlotsOp,
@@ -49,6 +53,12 @@ export interface ViewLayoutApi {
     settings?: Record<string, unknown>
   ) => string
   updateInstanceSettings: (instanceId: string, patch: Record<string, unknown>) => void
+  /** Show or hide a group in place (the header's toggle); showing resets its column's size. */
+  setGroupVisible: (slotId: string, visible: boolean) => void
+  /** Name a group (blank: named from its tabs). */
+  renameGroup: (slotId: string, name: string) => void
+  /** Move a column (the header's toggles dragged). */
+  moveColumn: (columnId: string, toIndex: number) => void
 }
 
 export function useViewLayout(
@@ -133,6 +143,21 @@ export function useViewLayout(
     ),
     updateInstanceSettings: useStableCallback((id: string, patch: Record<string, unknown>) =>
       edit((c) => (c.instances[id] ? updateInstanceSettingsOp(c, id, patch) : null), true)
+    ),
+    setGroupVisible: useStableCallback((slotId: string, visible: boolean) =>
+      edit((c) => {
+        const column = c.columns.find((col) => col.slots.some((s) => s.id === slotId))
+        if (!column) return null
+        if (!visible) return setSlotHidden(c, slotId, true)
+        // Like a task's toggle: opening resets the column's size, even when already open.
+        return resizeColumns(setSlotHidden(c, slotId, false), { [column.id]: null })
+      }, true)
+    ),
+    renameGroup: useStableCallback((slotId: string, name: string) =>
+      edit((c) => (findSlot(c, slotId) ? renameSlot(c, slotId, name) : null), true)
+    ),
+    moveColumn: useStableCallback((columnId: string, toIndex: number) =>
+      edit((c) => moveColumnOp(c, columnId, toIndex), true)
     )
   }
 }

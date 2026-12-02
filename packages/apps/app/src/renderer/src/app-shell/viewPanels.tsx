@@ -1,11 +1,12 @@
-import { createContext, Suspense, use } from 'react'
+import { createContext, Suspense, use, type ReactNode } from 'react'
 import { ViewTasksBoard } from '@slayzone/tasks/client'
-import { ProjectViewPanel } from '@slayzone/home/client'
+import { ProjectViewControls, ProjectViewGate, ProjectViewPanel } from '@slayzone/home/client'
 import {
   PanelFrame,
   registerViewPanels,
   useLayoutHost,
   useOpenInInbox,
+  useViewContext,
   useViewTaskFilter,
   type TaskPageEmbed,
   type ViewTaskAgentProps
@@ -32,6 +33,18 @@ import { TaskDetailDataLoader } from './lazy'
  */
 export const BoardDataContext = createContext<UseTasksDataReturn | null>(null)
 
+/**
+ * The selected project's folder check (useProjectPathGuard), for the dashboard of that
+ * project: a missing folder shows there as on its Home. Other projects are not probed.
+ */
+export interface ViewProjectPath {
+  projectId: string
+  missing: boolean
+  refused: boolean
+  fix: () => void
+}
+export const ViewProjectPathContext = createContext<ViewProjectPath | null>(null)
+
 function ViewTasksPanel({
   panelId,
   instance,
@@ -39,6 +52,7 @@ function ViewTasksPanel({
 }: LayoutPanelProps & { projectId: string | null }): React.JSX.Element {
   const board = use(BoardDataContext)
   const { isActive, panels } = useLayoutHost()
+  const { toolbarSlot } = useViewContext()
   const openInInbox = useOpenInInbox(panelId)
   // The view's project and Show (Configure view) narrow the board to its tasks.
   const inView = useViewTaskFilter()
@@ -52,6 +66,9 @@ function ViewTasksPanel({
       panelId={panelId}
       testId="view-tasks-panel"
       className="flex flex-col overflow-hidden"
+      // The board alone is the page, as the project Home showed it: no card around it.
+      // Beside other panels it is one of them, in its card.
+      chrome={panels.multipleVisiblePanels}
     >
       {data && (
         <ViewTasksBoard
@@ -65,6 +82,8 @@ function ViewTasksPanel({
           isActive={
             !!isActive && (!panels.multipleVisiblePanels || panels.focusedPanel === panelId)
           }
+          // Alone, its Filter and Display sit in the title row, as on the project Home.
+          toolbarSlot={panels.multipleVisiblePanels ? null : toolbarSlot}
         />
       )}
     </PanelFrame>
@@ -93,6 +112,63 @@ function ViewProjectPanel({
     />
   )
   return hubId ? <HubScope hubId={hubId}>{panel}</HubScope> : panel
+}
+
+/** A project dashboard's Home controls in its title row (refresh, temporary tasks, lock). */
+function ViewProjectControls({
+  projectId,
+  place
+}: {
+  projectId: string
+  place: 'start' | 'end'
+}): React.JSX.Element | null {
+  const board = use(BoardDataContext)
+  const project = board?.projects.find((p) => p.id === projectId)
+  if (!board || !project) return null
+  const hubId = board.hubIdByProject.get(projectId) ?? null
+  const controls = (
+    <ProjectViewControls
+      project={project}
+      place={place}
+      tasks={board.tasks}
+      isRefreshing={board.isRefreshing}
+      onRefresh={() => void board.refreshData()}
+      onOpenTask={(task) => useTabStore.getState().openTask(task.id)}
+      onUpdateTask={board.updateTask}
+      onDeleteTask={board.deleteTask}
+      onUpdateProject={board.updateProject}
+    />
+  )
+  return hubId ? <HubScope hubId={hubId}>{controls}</HubScope> : controls
+}
+
+/** A project dashboard behind its project's lock screen or missing folder, as on Home. */
+function ViewProjectGate({
+  projectId,
+  header,
+  children
+}: {
+  projectId: string
+  header: ReactNode
+  children: ReactNode
+}): React.JSX.Element {
+  const board = use(BoardDataContext)
+  const path = use(ViewProjectPathContext)
+  const project = board?.projects.find((p) => p.id === projectId) ?? null
+  const pathOf = path?.projectId === projectId ? path : null
+  return (
+    <ProjectViewGate
+      project={project}
+      header={header}
+      pathMissing={pathOf?.missing ?? false}
+      pathRefused={pathOf?.refused ?? false}
+      onFixPath={pathOf?.fix ?? noop}
+      refreshErrors={board?.refreshErrors ?? []}
+      onUpdateProject={(p) => board?.updateProject(p)}
+    >
+      {children}
+    </ProjectViewGate>
+  )
 }
 
 const noop = (): void => undefined
@@ -149,5 +225,7 @@ registerViewPanels({
   tasks: ViewTasksPanel,
   ...viewArtifactPanels,
   taskAgent: ViewTaskAgent,
-  project: ViewProjectPanel
+  project: ViewProjectPanel,
+  projectControls: ViewProjectControls,
+  projectGate: ViewProjectGate
 })

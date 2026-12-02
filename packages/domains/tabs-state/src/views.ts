@@ -137,11 +137,26 @@ export function newProjectView(projectId: string, name: string): ViewDef {
 }
 
 /**
+ * A `project` layout from before its panels got columns of their own: the board and
+ * the project's panels as tabs of one group (it never shipped in a release).
+ */
+function isTabbedProjectLayout(layout: TaskLayout | null): boolean {
+  return (
+    layout?.layoutId === 'view:project' &&
+    layout.columns.some((c) =>
+      c.slots.some(
+        (s) => s.tabs.some((t) => t.instanceId === 'editor:00000001') && s.tabs.length > 1
+      )
+    )
+  )
+}
+
+/**
  * Every project's dashboard (the view its 🏠 opens: the first one scoped to it) not yet
- * on the `project` preset moves to it, its layout started afresh: the board with the
- * project's Editor, Git, Processes and Automations as tabs. Once on the preset it is
- * the user's again (this never touches it twice). The built-in views are never a
- * project's dashboard, even scoped to one.
+ * on the `project` preset, or still on its tabbed first version, moves to it, its
+ * layout started afresh: the board, with the project's Editor, Git, Processes and
+ * Automations toggled from the header. Once on the preset it is the user's again.
+ * The built-in views are never a project's dashboard, even scoped to one.
  */
 function upgradeProjectViews(views: ViewDef[]): ViewDef[] {
   const seen = new Set<string>()
@@ -150,7 +165,9 @@ function upgradeProjectViews(views: ViewDef[]): ViewDef[] {
       return view
     if (seen.has(view.scope)) return view
     seen.add(view.scope)
-    return view.preset === 'project' ? view : { ...view, preset: 'project', layout: null }
+    return view.preset === 'project' && !isTabbedProjectLayout(view.layout)
+      ? view
+      : { ...view, preset: 'project', layout: null }
   })
 }
 

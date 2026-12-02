@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Plus, SlidersHorizontal } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { EllipsisVertical, Plus, SlidersHorizontal } from 'lucide-react'
 import {
   findTab,
   isColumnVisible,
@@ -7,25 +7,33 @@ import {
   VIEW_PANEL_KINDS,
   viewPresetLayout,
   webPageSettings,
+  type PanelInstance,
   type TaskLayout,
   type ViewPanelKind
 } from '@slayzone/task-contracts'
 import { NEEDS_ME_VIEW_ID, useTabStore, type ViewDef } from '@slayzone/tabs-state'
 import {
-  Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuPortal,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   useStableCallback
 } from '@slayzone/ui'
 import { TaskLayoutView } from '../layout/TaskLayoutView'
+import { GroupToggles } from '../layout/header/GroupToggles'
+import { HEADER_BUTTON_CLASS } from '../layout/header/headerButton'
+import { columnMoveOf, layoutGroups } from '../layout/header/groups'
 import { LayoutHostProvider, type LayoutHost } from '../layout/LayoutHostContext'
 import { resolveLayoutStrip } from '../layout/strip'
 import { useViewLayout } from './useViewLayout'
@@ -36,6 +44,7 @@ import {
   VIEW_PANEL_REGISTRY
 } from './viewPanels'
 import { ViewContext } from './ViewContext'
+import { ViewProjectControls, ViewProjectGate } from './viewInjected'
 import { requestInboxFocus } from './inboxFocus'
 import { ConfigureViewDialog, configureView } from './ConfigureViewDialog'
 import { VIEW_ICON, VIEW_SHOW_LABEL } from './viewIcons'
@@ -108,6 +117,8 @@ function ViewWorkspace({
   const [width, setWidth] = useState(0)
   const [isResizing, setIsResizing] = useState(false)
   const [focusedPanel, setFocusedPanel] = useState<string | null>(null)
+  // Where a lone Tasks board puts its Filter and Display: the title row, as on Home.
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null)
   // Measured with a callback ref: the container exists from the first render.
   const measure = useStableCallback((node: HTMLDivElement | null) => {
     if (!node) return
@@ -121,6 +132,24 @@ function ViewWorkspace({
   const visibleTabs = visible.flatMap((c) =>
     c.slots.filter((s) => !s.hidden).flatMap((s) => s.tabs.filter((t) => !t.hidden))
   )
+
+  const panelMode = useTabStore((s) => s.taskHeaderPanelMode)
+  const panelAlign = useTabStore((s) => s.taskHeaderPanelAlign)
+  const tabNames = { webPanels: [], artifacts: files }
+  const metaOf = (instance: PanelInstance) => {
+    const kind = instance.kind as ViewPanelKind
+    return {
+      ...VIEW_PANEL_REGISTRY.tabMeta(instance, tabNames),
+      iconClassName: VIEW_KIND_DEFS[kind]?.iconClassName
+    }
+  }
+  // The header's toggles: one per group, as in a task's title row.
+  const groups = layoutGroups(layout, {
+    webPanels: [],
+    artifacts: files,
+    isTabListed: (instance) => instance.kind in VIEW_KIND_DEFS,
+    tabMeta: metaOf
+  })
 
   const addPanel = (
     kind: ViewPanelKind,
@@ -176,167 +205,282 @@ function ViewWorkspace({
     registry: VIEW_PANEL_REGISTRY
   }
 
+  // Like a task's title row: the view's name, then its panels' toggles.
+  const header = (
+    <header className="mx-4 mt-4 shrink-0">
+      <div
+        className={cn(
+          'flex items-center gap-3 window-no-drag',
+          panelAlign === 'left' ? 'justify-start' : 'justify-between'
+        )}
+      >
+        <div className="flex h-7 min-w-0 items-center gap-1.5">
+          <ViewIconView className="mr-1.5 size-4 shrink-0 text-muted-foreground" />
+          <span
+            data-testid="view-title"
+            className="truncate text-[17px] leading-6 font-semibold text-foreground"
+          >
+            {name}
+          </span>
+          {show !== 'all' && (
+            <button
+              type="button"
+              data-testid="view-show-chip"
+              title="Show filter · click to configure"
+              onClick={() => configureView(viewId)}
+              className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              {VIEW_SHOW_LABEL[show]}
+            </button>
+          )}
+          {scope && <ViewProjectControls projectId={scope} place="start" />}
+        </div>
+        <div className="flex min-w-0 items-center gap-1">
+          {scope && <ViewProjectControls projectId={scope} place="end" />}
+          <div
+            ref={setToolbarSlot}
+            data-testid="view-toolbar-slot"
+            className="flex items-center empty:hidden"
+          />
+          <GroupToggles
+            groups={groups}
+            webPanels={[]}
+            mode={panelMode === 'menu' ? 'menu' : 'toggles'}
+            align={panelAlign === 'left' ? 'start' : 'end'}
+            onToggle={(group, active) => {
+              view.setGroupVisible(group.slotId, active)
+              if (active) setFocusedPanel(group.iconInstance.id)
+            }}
+            shortcutOf={() => null}
+            onReorder={(_ordered, move) => {
+              const m = columnMoveOf(layout, groups, move.id, move.overId)
+              if (m) view.moveColumn(m.columnId, m.toIndex)
+            }}
+            onRename={view.renameGroup}
+            onClose={(group) => {
+              for (const id of group.instanceIds) view.closeTab(id)
+            }}
+            instanceOf={(id) => layout.instances[id]}
+            artifacts={files}
+            metaOf={metaOf}
+            onRenameTab={view.renameTab}
+            onCloseTab={view.closeTab}
+            onMoveToOwnGroup={(id) => view.splitTab(id, 'right')}
+          />
+          {groups.length > 0 && (
+            <span
+              aria-hidden
+              className="mx-1.5 size-1 shrink-0 rounded-full bg-muted-foreground/6"
+            />
+          )}
+          <ViewMenu
+            viewId={viewId}
+            align={panelAlign === 'left' ? 'start' : 'end'}
+            scoped={scope !== null}
+            files={files}
+            onAdd={addPanel}
+          />
+        </div>
+      </div>
+    </header>
+  )
+
   return (
     <div data-testid="view-page" data-view-id={viewId} className="flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
-        <ViewIconView className="size-4 shrink-0 text-muted-foreground" />
-        <span data-testid="view-title" className="truncate text-sm font-semibold text-foreground">
-          {name}
-        </span>
-        {show !== 'all' && (
-          <button
-            type="button"
-            data-testid="view-show-chip"
-            title="Show filter · click to configure"
-            onClick={() => configureView(viewId)}
-            className="shrink-0 rounded-md border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground"
-          >
-            {VIEW_SHOW_LABEL[show]}
-          </button>
-        )}
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-7 shrink-0"
-          aria-label="Configure view"
-          title="Configure this view"
-          data-testid="view-configure"
-          onClick={() => configureView(viewId)}
-        >
-          <SlidersHorizontal className="size-3.5" />
-        </Button>
-        <span className="flex-1" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="ghost" data-testid="view-add-panel">
-              <Plus className="size-3.5" />
-              Add panel
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-60">
-            {VIEW_PANEL_GROUPS.map((group) => {
-              // One file at a time: Artifact is a submenu of the view's files, below.
-              // A project's own panels need the view to show one project.
-              const kinds = VIEW_PANEL_KINDS.filter(
-                (k) =>
-                  k !== 'artifact' &&
-                  VIEW_KIND_DEFS[k].group === group &&
-                  (scope !== null || !isProjectViewPanelKind(k))
-              )
-              if (kinds.length === 0 && VIEW_KIND_DEFS.artifact.group !== group) return null
-              return (
-                <DropdownMenuGroup key={group}>
-                  <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
-                    {group}
-                  </DropdownMenuLabel>
-                  {kinds.map((kind) => (
-                    <AddPanelItem key={kind} kind={kind} onAdd={() => addPanel(kind)} />
-                  ))}
-                  {VIEW_KIND_DEFS.artifact.group === group &&
-                    (files.length === 0 ? (
-                      // No file yet: the panel asks for one once there is.
-                      <AddPanelItem
-                        kind="artifact"
-                        hint="one file"
-                        onAdd={() => addPanel('artifact')}
-                      />
-                    ) : (
-                      <DropdownMenuSub>
-                        <DropdownMenuSubTrigger data-testid="view-add-artifact">
-                          <KindIcon kind="artifact" />
-                          <span className="flex-1">{VIEW_KIND_DEFS.artifact.label}</span>
-                          <span className="text-[11px] text-muted-foreground">one file</span>
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuPortal>
-                          <DropdownMenuSubContent className="w-max min-w-48 max-w-80 max-h-80 overflow-y-auto">
-                            {files.map((file) => (
-                              <DropdownMenuItem
-                                key={file.id}
-                                data-testid={`view-add-artifact-${file.id}`}
-                                onSelect={() =>
-                                  addPanel('artifact', undefined, { artifactId: file.id })
-                                }
-                              >
-                                <KindIcon kind="artifact" />
-                                <span className="truncate">{file.title}</span>
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuSubContent>
-                        </DropdownMenuPortal>
-                      </DropdownMenuSub>
-                    ))}
-                </DropdownMenuGroup>
-              )
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      <ViewContext value={{ viewId, scope, show, isResizing, showInbox }}>
-        <LayoutHostProvider value={host}>
-          {/* Padding outside the measured box: the strip gets exactly the width it fills. */}
-          <div className="flex min-h-0 flex-1 p-4">
-            <div
-              ref={measure}
-              data-testid="view-strip"
-              className="flex min-h-0 min-w-0 flex-1 overflow-x-auto"
-            >
-              <TaskLayoutView
-                layout={layout}
-                strip={strip}
-                containerWidth={width}
-                webPanelIds={[]}
-                empty={visibleTabs.length === 0}
-                onResize={view.resizeColumnsLive}
-                onResizeStart={() => setIsResizing(true)}
-                onResizeEnd={() => {
-                  setIsResizing(false)
-                  view.commitSizes()
-                }}
-                onResetSizes={view.resetAllSizes}
-                actions={{
-                  activateTab: (id) => {
-                    setFocusedPanel(id)
-                    view.activateTab(id)
-                  },
-                  requestCloseTab: view.closeTab,
-                  hideTab: view.hideTab,
-                  renameTab: view.renameTab,
-                  splitTab: view.splitTab,
-                  joinTab: view.joinTab,
-                  unjoinTab: view.unjoinTab,
-                  resizeSlots: view.resizeSlots
-                }}
-                onDrop={view.dropPanel}
-                onDraggingChange={setIsResizing}
-              />
+      <ViewProjectGate projectId={scope} header={header}>
+        <ViewContext value={{ viewId, scope, show, isResizing, showInbox, toolbarSlot }}>
+          <LayoutHostProvider value={host}>
+            {/* Padding outside the measured box: the strip gets exactly the width it fills. */}
+            <div className="flex min-h-0 flex-1 p-4">
+              <div
+                ref={measure}
+                data-testid="view-strip"
+                className="flex min-h-0 min-w-0 flex-1 overflow-x-auto"
+              >
+                <TaskLayoutView
+                  layout={layout}
+                  strip={strip}
+                  containerWidth={width}
+                  webPanelIds={[]}
+                  empty={visibleTabs.length === 0}
+                  onResize={view.resizeColumnsLive}
+                  onResizeStart={() => setIsResizing(true)}
+                  onResizeEnd={() => {
+                    setIsResizing(false)
+                    view.commitSizes()
+                  }}
+                  onResetSizes={view.resetAllSizes}
+                  actions={{
+                    activateTab: (id) => {
+                      setFocusedPanel(id)
+                      view.activateTab(id)
+                    },
+                    requestCloseTab: view.closeTab,
+                    hideTab: view.hideTab,
+                    renameTab: view.renameTab,
+                    splitTab: view.splitTab,
+                    joinTab: view.joinTab,
+                    unjoinTab: view.unjoinTab,
+                    resizeSlots: view.resizeSlots
+                  }}
+                  onDrop={view.dropPanel}
+                  onDraggingChange={setIsResizing}
+                />
+              </div>
             </div>
-          </div>
-        </LayoutHostProvider>
-      </ViewContext>
+          </LayoutHostProvider>
+        </ViewContext>
+      </ViewProjectGate>
     </div>
   )
 }
 
 function KindIcon({ kind }: { kind: ViewPanelKind }): React.JSX.Element {
   const def = VIEW_KIND_DEFS[kind]
-  const Icon = def.icon
-  return <Icon className={`size-3.5 ${def.iconClassName}`} />
+  return <def.icon className={cn('size-4', def.iconClassName)} />
 }
 
-function AddPanelItem({
-  kind,
-  hint = VIEW_KIND_DEFS[kind].hint,
+/**
+ * The title row's ⋮ view menu, like a task's: Add panel › (the view's panel kinds in
+ * sections, as a task's Add panel ›), then Configure view….
+ */
+function ViewMenu({
+  viewId,
+  align,
+  scoped,
+  files,
   onAdd
 }: {
-  kind: ViewPanelKind
-  hint?: string
-  onAdd: () => void
+  viewId: string
+  align: 'start' | 'end'
+  /** The view shows one project: its own panels (Editor, Git…) are offered. */
+  scoped: boolean
+  files: readonly { id: string; title: string }[]
+  onAdd: (kind: ViewPanelKind, nextTo?: string, settings?: Record<string, unknown>) => void
 }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  // A pick moves on to what it opened (the new panel, the settings dialog): focus must
+  // not come back to ⋮, whose tooltip would then sit over the new panel.
+  const picked = useRef(false)
+  const add = (kind: ViewPanelKind, settings?: Record<string, unknown>): void => {
+    picked.current = true
+    onAdd(kind, undefined, settings)
+  }
+  // Artifact is one file: offered per file, under Artifacts (as in a task).
+  const sections = VIEW_PANEL_GROUPS.map((group) => ({
+    group,
+    kinds: VIEW_PANEL_KINDS.filter(
+      (k) =>
+        k !== 'artifact' &&
+        VIEW_KIND_DEFS[k].group === group &&
+        (scoped || !isProjectViewPanelKind(k))
+    )
+  })).filter((s) => s.kinds.length > 0)
+  const item = (kind: ViewPanelKind): React.ReactNode =>
+    kind === 'artifacts' && files.length > 0 ? (
+      <DropdownMenuSub key={kind}>
+        <DropdownMenuSubTrigger
+          data-testid="view-add-artifacts"
+          // A click on Artifacts itself adds the panel of every file; hover (or →)
+          // opens the submenu for one.
+          onClick={(e) => {
+            e.preventDefault()
+            add('artifacts')
+            setOpen(false)
+          }}
+        >
+          <KindIcon kind="artifacts" />
+          <span className="truncate">{VIEW_KIND_DEFS.artifacts.label}</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuSubContent className="w-max min-w-48 max-w-80 max-h-80 overflow-y-auto">
+            <DropdownMenuItem
+              data-testid="view-add-artifacts-all"
+              onSelect={() => add('artifacts')}
+            >
+              <KindIcon kind="artifacts" />
+              <span className="truncate">All files</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {files.map((file) => (
+              <DropdownMenuItem
+                key={file.id}
+                data-testid={`view-add-artifact-${file.id}`}
+                onSelect={() => add('artifact', { artifactId: file.id })}
+              >
+                <KindIcon kind="artifact" />
+                <span className="truncate">{file.title}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuPortal>
+      </DropdownMenuSub>
+    ) : (
+      <DropdownMenuItem key={kind} data-testid={`view-add-${kind}`} onSelect={() => add(kind)}>
+        <KindIcon kind={kind} />
+        <span className="truncate">{VIEW_KIND_DEFS[kind].label}</span>
+      </DropdownMenuItem>
+    )
   return (
-    <DropdownMenuItem data-testid={`view-add-${kind}`} onSelect={onAdd}>
-      <KindIcon kind={kind} />
-      <span className="flex-1">{VIEW_KIND_DEFS[kind].label}</span>
-      {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
-    </DropdownMenuItem>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="View menu"
+              data-testid="view-menu"
+              className={HEADER_BUTTON_CLASS}
+            >
+              <EllipsisVertical className="size-4" />
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">View menu</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        align={align}
+        data-testid="view-menu-content"
+        className="w-max min-w-56"
+        onCloseAutoFocus={(e) => {
+          if (picked.current) e.preventDefault()
+          picked.current = false
+        }}
+      >
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger data-testid="view-add-panel">
+            <Plus className="size-4" />
+            <span>Add panel</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuSubContent
+              data-testid="view-add-panel-content"
+              className="w-max min-w-60 max-w-80 max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto"
+            >
+              {sections.map((section, i) => (
+                <DropdownMenuGroup key={section.group} aria-label={section.group}>
+                  {i > 0 && <DropdownMenuSeparator />}
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">
+                    {section.group}
+                  </DropdownMenuLabel>
+                  {section.kinds.map(item)}
+                </DropdownMenuGroup>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuPortal>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          data-testid="view-configure"
+          onSelect={() => {
+            picked.current = true
+            configureView(viewId)
+          }}
+        >
+          <SlidersHorizontal className="size-4" />
+          <span>Configure view…</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

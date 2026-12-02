@@ -9,7 +9,7 @@ import {
   cliEnv,
   createIsolatedGitRepo
 } from '../fixtures/electron'
-import { addViewPanel } from '../fixtures/views'
+import { addViewPanel, configureViewFromMenu } from '../fixtures/views'
 
 // View settings (docs/plans/spaces-and-views.md, "Views"): Configure view sets a view's
 // name, icon, project, Show, sidebar badge, notifications and phone listing, live. The
@@ -151,7 +151,7 @@ test.describe('View settings', () => {
     await expect(badge).toHaveText('2', { timeout: 20_000 })
 
     // One project: its questions only, in every panel and in the badge.
-    await view.getByTestId('view-configure').click()
+    await configureViewFromMenu(view)
     await expect(dialog).toBeVisible()
     await dialog.locator(`[data-testid="view-config-scope"][data-scope="${alpha}"]`).click()
     await expect(rows).toHaveCount(1)
@@ -262,17 +262,40 @@ test.describe('View settings', () => {
     const view = viewPage(page, made[0].id)
     await expect(view).toBeVisible()
     await expect(home).toHaveAttribute('aria-pressed', 'true')
-    // The project's board, with its Editor, Git, Processes and Automations as tabs.
-    const tabs = view.getByRole('tab')
-    await expect(tabs).toHaveText(['Kanban', 'Editor', 'Git', 'Processes', 'Automations'])
-    await expect(tabs.first()).toHaveAttribute('aria-selected', 'true')
-    await expect(view.getByTestId('view-tasks-panel')).toBeVisible()
+    // Like a task: the board alone, and a header toggle per panel (Editor, Git,
+    // Processes, Automations hidden until toggled on, each in a column of its own).
+    const toggles = view.getByTestId('panel-toggles').locator('[data-panel-toggle]')
+    await expect(toggles).toHaveCount(5)
+    await expect(toggles.nth(0)).toHaveAttribute('aria-pressed', 'true')
+    for (const i of [1, 2, 3, 4])
+      await expect(toggles.nth(i)).toHaveAttribute('aria-pressed', 'false')
+    const board = view.getByTestId('view-tasks-panel')
+    await expect(board).toBeVisible()
     await expect(view.getByTestId('view-inbox-panel')).toHaveCount(0)
-    await view.getByRole('tab', { name: 'Git' }).click()
+    // The board alone is the page, as the project Home showed it: no card around it.
+    const border = (): Promise<string> =>
+      board.evaluate((el) => getComputedStyle(el).borderTopWidth)
+    await expect.poll(border).toBe('0px')
+    // Its Filter and Display in the title row, beside the project's Home controls; no
+    // header row of its own.
+    const slot = view.getByTestId('view-toolbar-slot')
+    await expect(slot.getByRole('button', { name: 'Filter' })).toBeVisible()
+    await expect(slot.getByRole('button', { name: 'Display' })).toBeVisible()
+    await expect(board.locator('[data-panel-header]')).toHaveCount(0)
+    await expect(view.getByRole('button', { name: 'Refresh projects and tasks' })).toBeVisible()
+    await expect(view.getByRole('button', { name: 'Lock' })).toBeVisible()
+    await expect(view.getByTestId('view-project-git')).toHaveCount(0)
+    await view.locator('[data-panel-toggle="git:00000001"]').click()
     await expect(view.getByTestId('view-project-git')).toBeVisible()
-    await expect(view.getByTestId('view-tasks-panel')).toBeHidden()
-    await view.getByRole('tab', { name: 'Automations' }).click()
-    await expect(view.getByTestId('view-project-automations')).toBeVisible()
+    // Beside the board, not instead of it; the board is a panel in its card again.
+    await expect(board).toBeVisible()
+    await expect.poll(border).toBe('1px')
+    await expect(slot.getByRole('button')).toHaveCount(0)
+    await expect(board.locator('[data-panel-header]')).toBeVisible()
+    await view.locator('[data-panel-toggle="git:00000001"]').click()
+    await expect(view.getByTestId('view-project-git')).toBeHidden()
+    await expect.poll(border).toBe('0px')
+    await expect(slot.getByRole('button', { name: 'Filter' })).toBeVisible()
     // In the sidebar, with its badge.
     await expect(sidebarRow(page, made[0].id).getByTestId('sidebar-view-badge')).toHaveText('1')
 

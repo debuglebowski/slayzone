@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ListFilter, SlidersHorizontal, UserRound } from 'lucide-react'
+import { ListFilter, SlidersHorizontal } from 'lucide-react'
 import type { Tag } from '@slayzone/tags/shared'
 import { resolveColumns, type ColumnConfig } from '@slayzone/projects-contracts'
 import { useProjectPeople, useSharingStatus } from '@slayzone/projects/client'
@@ -109,8 +109,8 @@ export function FilterSection({
 }
 
 /**
- * Assigned to me and the Filter popover: priority, due date, tags and (a hub with
- * login) assignee, then `extra` sections. `extraCount` adds to the count on the button;
+ * The Filter popover: priority, due date, tags and (a hub with login) assignee, Me
+ * first, then `extra` sections. `extraCount` adds to the count on the button;
  * Reset also calls `onResetExtra`.
  */
 export function BoardFilterControls({
@@ -155,25 +155,9 @@ export function BoardFilterControls({
     track('filter_applied', { type: 'assignee' })
     onChange({ assignee: next })
   }
-  const mineOnly = sharing.enabled && assignee === 'me'
 
   return (
     <>
-      {/* ──────── Assigned to me ──────── */}
-      {sharing.enabled && (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-pressed={mineOnly}
-          data-testid="filter-assigned-to-me"
-          className={`h-7 gap-1.5 px-2 text-xs font-medium ${mineOnly ? 'bg-accent text-foreground' : 'text-muted-foreground'}`}
-          onClick={() => setAssignee(mineOnly ? 'all' : 'me')}
-        >
-          <UserRound className="size-3.5" />
-          Assigned to me
-        </Button>
-      )}
-
       {/* ──────── Filter Popover ──────── */}
       <Popover>
         <PopoverTrigger asChild>

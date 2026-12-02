@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Columns2, Eye, EyeOff, Pencil, PanelsTopLeft, SlidersHorizontal, X } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import type { PanelInstance } from '@slayzone/task-contracts'
 import {
   Button,
@@ -62,6 +63,18 @@ export interface GroupTogglesProps {
   onCloseTab?: (instanceId: string) => void
   /** Give a tab of a group a group of its own. Absent: no "Move to its own group". */
   onMoveToOwnGroup?: (instanceId: string) => void
+  /**
+   * A tab's label, icon and icon colour (a layout host's registry: a view's panels).
+   * Absent: the task's panel kinds.
+   */
+  metaOf?: (instance: PanelInstance) => TabMeta
+}
+
+/** What a toggle and a group's menu show of a tab. */
+export interface TabMeta {
+  label: string
+  icon: LucideIcon
+  iconClassName?: string
 }
 
 /** What the rename dialog names: a group (the toggle), or one tab of a group. */
@@ -69,13 +82,17 @@ type RenameTarget =
   | { type: 'group'; group: LayoutGroup }
   | { type: 'tab'; instanceId: string; name: string; placeholder: string }
 
-function iconOf(group: LayoutGroup, webPanels: GroupTogglesProps['webPanels']) {
-  return panelTabMeta(group.iconInstance, webPanels).icon
-}
-
-function iconClassOf(group: LayoutGroup): string | undefined {
-  const kind = group.iconInstance.kind
-  return isRenderableKind(kind) ? PANEL_KINDS[kind].iconClassName : undefined
+/** A task panel's label, icon and icon colour: the default `metaOf`. */
+function taskTabMeta(
+  instance: PanelInstance,
+  webPanels: GroupTogglesProps['webPanels'],
+  artifacts?: GroupTogglesProps['artifacts']
+): TabMeta {
+  const kind = instance.kind
+  return {
+    ...panelTabMeta(instance, webPanels, artifacts),
+    iconClassName: isRenderableKind(kind) ? PANEL_KINDS[kind].iconClassName : undefined
+  }
 }
 
 /**
@@ -102,9 +119,15 @@ export function GroupToggles({
   onOpenSettings,
   onRenameTab,
   onCloseTab,
-  onMoveToOwnGroup
+  onMoveToOwnGroup,
+  metaOf: metaOfProp
 }: GroupTogglesProps): React.JSX.Element | null {
   const [renaming, setRenaming] = useState<RenameTarget | null>(null)
+  const metaOf = (instance: PanelInstance): TabMeta =>
+    metaOfProp ? metaOfProp(instance) : taskTabMeta(instance, webPanels, artifacts)
+  const iconOf = (group: LayoutGroup): LucideIcon => metaOf(group.iconInstance).icon
+  const iconClassOf = (group: LayoutGroup): string | undefined =>
+    metaOf(group.iconInstance).iconClassName
   if (groups.length === 0) return null
   const bySlot = new Map(groups.map((g) => [g.slotId, g]))
 
@@ -180,7 +203,7 @@ export function GroupToggles({
         </Tooltip>
         <DropdownMenuContent align={align} className="w-max min-w-48 max-w-80">
           {groups.map((g) => {
-            const Icon = iconOf(g, webPanels)
+            const Icon = iconOf(g)
             const shortcut = shortcutOf(g)
             return (
               <DropdownMenuItem
@@ -247,17 +270,11 @@ export function GroupToggles({
 
   /** One tab of a group: a row whose submenu holds the tab's own items. */
   const tabRow = (instance: PanelInstance): React.ReactNode => {
-    const meta = panelTabMeta(instance, webPanels, artifacts)
-    const kind = instance.kind
+    const meta = metaOf(instance)
     return (
       <ContextMenuSub key={instance.id}>
         <ContextMenuSubTrigger>
-          <meta.icon
-            className={cn(
-              'size-3.5',
-              isRenderableKind(kind) ? PANEL_KINDS[kind].iconClassName : undefined
-            )}
-          />
+          <meta.icon className={cn('size-3.5', meta.iconClassName)} />
           <span className="truncate">{meta.label}</span>
         </ContextMenuSubTrigger>
         <ContextMenuSubContent className="min-w-44">
@@ -269,8 +286,7 @@ export function GroupToggles({
                   type: 'tab',
                   instanceId: instance.id,
                   name: instance.name ?? '',
-                  placeholder: panelTabMeta({ ...instance, name: undefined }, webPanels, artifacts)
-                    .label
+                  placeholder: metaOf({ ...instance, name: undefined }).label
                 })
               }
             >
@@ -340,7 +356,7 @@ export function GroupToggles({
         data-testid="panel-toggles"
         panels={groups.map((g) => ({
           id: g.slotId,
-          icon: iconOf(g, webPanels),
+          icon: iconOf(g),
           iconClassName: iconClassOf(g),
           label: g.name,
           active: g.active,

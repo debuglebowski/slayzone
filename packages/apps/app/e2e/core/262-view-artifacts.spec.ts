@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { test, expect, resetApp, cliRoot, cliEnv } from '../fixtures/electron'
-import { addViewPanel } from '../fixtures/views'
+import { addViewPanel, openViewAddPanel } from '../fixtures/views'
 import { openChoiceSubmenu } from '../fixtures/task-layout'
 
 // Views own artifacts like tasks do (docs/plans/spaces-and-views.md, phase 2): an agent
@@ -145,9 +145,9 @@ test.describe('View artifacts', () => {
     mainWindow: page
   }) => {
     const viewPage = page.locator(`[data-testid="view-page"][data-view-id="${viewId}"]`)
-    await viewPage.getByTestId('view-add-panel').click()
+    const menu = await openViewAddPanel(page, viewPage)
     const file = page.getByTestId(`view-add-artifact-${briefId}`)
-    await openChoiceSubmenu(page, page.getByTestId('view-add-artifact'), file)
+    await openChoiceSubmenu(page, menu.getByTestId('view-add-artifacts'), file)
     await file.click()
 
     const one = viewPage.getByTestId('view-artifact-panel')

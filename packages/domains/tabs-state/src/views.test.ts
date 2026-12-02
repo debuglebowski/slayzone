@@ -75,6 +75,29 @@ describe('views model', () => {
 
   it("every project's dashboard not on the project preset is reset to it, once", () => {
     const custom = viewPresetLayout('inbox')
+    const ids = ['tasks', 'editor', 'git', 'processes', 'automations'].map((k) => `${k}:00000001`)
+    const tabbed = {
+      v: 1,
+      rev: 3,
+      layoutId: 'view:project',
+      columns: [
+        {
+          id: ids[0],
+          size: { unit: 'fr', value: 1 },
+          slots: [
+            {
+              id: ids[0],
+              weight: 1,
+              activeInstanceId: ids[0],
+              tabs: ids.map((instanceId) => ({ instanceId }))
+            }
+          ]
+        }
+      ],
+      instances: Object.fromEntries(
+        ids.map((id) => [id, { id, kind: id.split(':')[0], settings: {} }])
+      )
+    }
     const base = { name: 'Site', icon: 'grid', scope: 'p1' }
     const views = parseViews([
       { ...base, id: 'old', preset: 'overview', layout: viewPresetLayout('overview') },
@@ -84,6 +107,8 @@ describe('views model', () => {
       { ...base, id: 'made', scope: 'p2', preset: 'blank', layout: custom },
       // Already on the preset and customized since: the user's.
       { ...base, id: 'done', scope: 'p3', preset: 'project', layout: custom },
+      // On the preset's first, tabbed version: reset.
+      { ...base, id: 'tabbed', scope: 'p5', preset: 'project', layout: tabbed },
       // The built-in Overview scoped to a project, and unscoped views: never.
       { ...base, id: 'view-overview', scope: 'p4', preset: 'overview', layout: null },
       { ...base, id: 'all', scope: null, preset: 'overview', layout: null }
@@ -91,6 +116,7 @@ describe('views model', () => {
     const by = Object.fromEntries(views.map((v) => [v.id, v]))
     expect(by.old).toMatchObject({ preset: 'project', layout: null })
     expect(by.made).toMatchObject({ preset: 'project', layout: null })
+    expect(by.tabbed).toMatchObject({ preset: 'project', layout: null })
     expect(by.second).toMatchObject({ preset: 'blank' })
     expect(by.second.layout).not.toBeNull()
     expect(by.done).toMatchObject({ preset: 'project' })
@@ -99,20 +125,19 @@ describe('views model', () => {
     expect(by.all).toMatchObject({ preset: 'overview' })
   })
 
-  it('the project preset: the board as Kanban, then Editor, Git, Processes, Automations, as tabs of one group', () => {
+  it("the project preset: the board as Kanban, then the project's panels in columns of their own, hidden", () => {
     const layout = viewPresetLayout('project')
-    expect(layout.columns).toHaveLength(1)
-    expect(layout.columns[0].slots).toHaveLength(1)
-    const slot = layout.columns[0].slots[0]
-    expect(slot.tabs.map((t) => layout.instances[t.instanceId].kind)).toEqual([
+    const slots = layout.columns.map((c) => c.slots[0])
+    expect(slots.map((s) => layout.instances[s.tabs[0].instanceId].kind)).toEqual([
       'tasks',
       'editor',
       'git',
       'processes',
       'automations'
     ])
-    expect(slot.activeInstanceId).toBe(slot.tabs[0].instanceId)
-    expect(layout.instances[slot.tabs[0].instanceId].name).toBe('Kanban')
+    expect(slots.map((s) => s.tabs.length)).toEqual([1, 1, 1, 1, 1])
+    expect(slots.map((s) => !!s.hidden)).toEqual([false, true, true, true, true])
+    expect(layout.instances[slots[0].tabs[0].instanceId].name).toBe('Kanban')
   })
 
   it('names new views uniquely', () => {

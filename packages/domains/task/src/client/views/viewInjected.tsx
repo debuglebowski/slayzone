@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { ProjectViewPanelKind } from '@slayzone/task-contracts'
 import { useTabStore } from '@slayzone/tabs-state'
 import type { LayoutPanelProps } from '../layout/LayoutHostContext'
@@ -48,6 +48,17 @@ export interface InjectedViewPanels {
    * that project: what the project's Home showed beside its board.
    */
   project?: ComponentType<LayoutPanelProps & { kind: ProjectViewPanelKind; projectId: string }>
+  /**
+   * A scoped view's project controls in its title row, as the project's Home had them:
+   * `start` beside the title (refresh, temporary tasks), `end` before the panel toggles
+   * (lock).
+   */
+  projectControls?: ComponentType<{ projectId: string; place: 'start' | 'end' }>
+  /**
+   * What stands in for a scoped view's page while its project cannot be worked in: the
+   * lock screen (in place of everything), or a missing folder (under the title row).
+   */
+  projectGate?: ComponentType<{ projectId: string; header: ReactNode; children: ReactNode }>
 }
 
 let injected: InjectedViewPanels | null = null
@@ -67,6 +78,38 @@ export function ViewTaskAgent(props: ViewTaskAgentProps): React.JSX.Element {
     <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
       The agent is not available here.
     </div>
+  )
+}
+
+/** A scoped view's project controls; nothing where the app supplies none. */
+export function ViewProjectControls(props: {
+  projectId: string
+  place: 'start' | 'end'
+}): React.JSX.Element | null {
+  const Controls = injected?.projectControls
+  return Controls ? <Controls {...props} /> : null
+}
+
+/** A scoped view's page behind its project's gate; the page itself where there is none. */
+export function ViewProjectGate({
+  projectId,
+  header,
+  children
+}: {
+  projectId: string | null
+  header: ReactNode
+  children: ReactNode
+}): React.JSX.Element {
+  const Gate = injected?.projectGate
+  return Gate && projectId ? (
+    <Gate projectId={projectId} header={header}>
+      {children}
+    </Gate>
+  ) : (
+    <>
+      {header}
+      {children}
+    </>
   )
 }
 

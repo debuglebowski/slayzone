@@ -7,7 +7,7 @@ import { isKnownStatus, isTerminalStatus, resolveColumns } from '@slayzone/workf
 import { useBoardReports } from '@slayzone/task/client'
 import { useActiveTaskIds } from '@slayzone/terminal'
 import { useDialogStore } from '@slayzone/dialogs'
-import { toast, useUndo } from '@slayzone/ui'
+import { cn, SlotPortal, toast, useUndo } from '@slayzone/ui'
 import { KanbanBoard } from '../KanbanBoard'
 import { KanbanListView } from '../KanbanListView'
 import { applyFilters, type Column, columnToCreateTaskDraft } from '../kanban'
@@ -50,6 +50,11 @@ export interface ViewTasksBoardProps {
   onOpenAsk: (askId: string) => void
   /** The board's keyboard (arrows, pickers) answers: the panel is the one in use. */
   isActive: boolean
+  /**
+   * The board is the page alone, as the project Home showed it: its Filter and Display
+   * go here (the view's title row), with no header row of its own and no inset.
+   */
+  toolbarSlot?: HTMLElement | null
 }
 
 const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name)
@@ -62,7 +67,8 @@ export function ViewTasksBoard({
   onSettings,
   onOpenTask,
   onOpenAsk,
-  isActive
+  isActive,
+  toolbarSlot = null
 }: ViewTasksBoardProps): React.JSX.Element {
   const state = parseViewBoardState(settings.board)
   const setState = (next: ViewBoardState): void => onSettings({ board: next })
@@ -258,28 +264,34 @@ export function ViewTasksBoard({
     onCreateTask: createTask
   }
 
+  const filterBar = (
+    <ViewBoardFilterBar
+      state={state}
+      onChange={setState}
+      tags={tagPills}
+      projects={multiProject ? projects : []}
+      columns={columns}
+      projectId={scope}
+      idPrefix={`view-display-${panelId}`}
+    />
+  )
+
   return (
     <div className="flex h-full min-h-0 flex-col" data-view-board-mode={state.viewMode}>
-      <div
-        data-panel-header
-        className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border px-3 text-xs font-medium text-muted-foreground"
-      >
-        <LayoutList className="size-3.5 shrink-0" />
-        <span className="truncate">Tasks</span>
-        <div className="ml-auto flex items-center">
-          <ViewBoardFilterBar
-            state={state}
-            onChange={setState}
-            tags={tagPills}
-            projects={multiProject ? projects : []}
-            columns={columns}
-            projectId={scope}
-            idPrefix={`view-display-${panelId}`}
-          />
+      {toolbarSlot ? (
+        <SlotPortal slot={toolbarSlot}>{filterBar}</SlotPortal>
+      ) : (
+        <div
+          data-panel-header
+          className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border px-3 text-xs font-medium text-muted-foreground"
+        >
+          <LayoutList className="size-3.5 shrink-0" />
+          <span className="truncate">Tasks</span>
+          <div className="ml-auto flex items-center">{filterBar}</div>
         </div>
-      </div>
+      )}
       <CardExtrasContext value={extras}>
-        <div className="min-h-0 flex-1 p-3">
+        <div className={cn('min-h-0 flex-1', !toolbarSlot && 'p-3')}>
           {isMap ? (
             <TaskMap
               tasks={displayTasks}

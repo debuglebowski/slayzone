@@ -23,6 +23,11 @@ export interface ViewPanelContext {
    * me first), else a new Inbox panel here beside `nextTo`.
    */
   showInbox: (askId: string, nextTo?: string) => void
+  /**
+   * The title row's place for the Tasks board's Filter and Display when the board is
+   * the page alone (as the project Home showed them); null until mounted.
+   */
+  toolbarSlot: HTMLElement | null
 }
 
 export const ViewContext = createContext<ViewPanelContext | null>(null)

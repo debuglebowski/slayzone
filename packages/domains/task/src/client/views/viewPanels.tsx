@@ -54,8 +54,6 @@ export {
 export interface ViewPanelKindDef extends LayoutPanelKindDef {
   /** Add panel's section. */
   group: 'Attention' | 'Tasks' | 'Project' | 'Orchestration' | 'Pages & files'
-  /** A word on what it shows, beside its name in Add panel. */
-  hint?: string
 }
 
 /** Add panel's sections, in order. */
@@ -75,8 +73,7 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'activity',
     suspense: false,
     multiInstance: true,
-    group: 'Attention',
-    hint: 'questions + updates'
+    group: 'Attention'
   },
   tasks: {
     label: 'Tasks',
@@ -85,8 +82,7 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'activity',
     suspense: false,
     multiInstance: true,
-    group: 'Tasks',
-    hint: 'list · board · map'
+    group: 'Tasks'
   },
   activity: {
     label: 'Activity',
@@ -105,8 +101,7 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'mounted',
     suspense: false,
     multiInstance: true,
-    group: 'Orchestration',
-    hint: 'chat'
+    group: 'Orchestration'
   },
   timeline: {
     label: 'Timeline',
@@ -115,8 +110,7 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'activity',
     suspense: false,
     multiInstance: true,
-    group: 'Attention',
-    hint: 'waiting on you'
+    group: 'Attention'
   },
   web: {
     label: 'Web page',
@@ -135,8 +129,7 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     // The artifact panels are code-split (task-artifacts), as in a task.
     suspense: true,
     multiInstance: true,
-    group: 'Pages & files',
-    hint: 'all on this view'
+    group: 'Pages & files'
   },
   artifact: {
     label: 'Artifact',

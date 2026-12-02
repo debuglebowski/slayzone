@@ -44,7 +44,8 @@ export const isViewPanelKind = (kind: string): kind is ViewPanelKind =>
 /** `[instanceId, kind, name?]` per tab, tabs per slot, slots per column. */
 type Spec = [string, ViewPanelKind, string?][][][]
 
-function layoutOf(spec: Spec, layoutId: string): TaskLayout {
+/** `hidden`: slot ids (a slot's id is its first tab's) that start hidden, toggled on from the header. */
+function layoutOf(spec: Spec, layoutId: string, hidden: readonly string[] = []): TaskLayout {
   const instances: Record<string, PanelInstance> = {}
   const columns: LayoutColumn[] = spec.map((slots) => ({
     id: slots[0][0][0],
@@ -56,7 +57,8 @@ function layoutOf(spec: Spec, layoutId: string): TaskLayout {
         id: tabs[0][0],
         weight: 1,
         activeInstanceId: tabs[0][0],
-        tabs: tabs.map(([instanceId]) => ({ instanceId }))
+        tabs: tabs.map(([instanceId]) => ({ instanceId })),
+        ...(hidden.includes(tabs[0][0]) ? { hidden: true } : {})
       }
     })
   }))
@@ -79,21 +81,19 @@ export function viewPresetLayout(preset: string): TaskLayout {
     case 'activity':
       return layoutOf([[[['activity:00000001', 'activity']]]], 'view:activity')
     case 'project':
-      // A project's own view: its board, with its Editor, Git, Processes and
-      // Automations as tabs beside it (what the project's Home showed).
+      // A project's own view, like a task: its board, and the project's Editor, Git,
+      // Processes and Automations as panels of their own, toggled from the header
+      // (hidden until then), like the project's Home showed them.
       return layoutOf(
         [
-          [
-            [
-              ['tasks:00000001', 'tasks', 'Kanban'],
-              ['editor:00000001', 'editor'],
-              ['git:00000001', 'git'],
-              ['processes:00000001', 'processes'],
-              ['automations:00000001', 'automations']
-            ]
-          ]
+          [[['tasks:00000001', 'tasks', 'Kanban']]],
+          [[['editor:00000001', 'editor']]],
+          [[['git:00000001', 'git']]],
+          [[['processes:00000001', 'processes']]],
+          [[['automations:00000001', 'automations']]]
         ],
-        'view:project'
+        'view:project',
+        ['editor:00000001', 'git:00000001', 'processes:00000001', 'automations:00000001']
       )
     default:
       return layoutOf([], 'view:blank')

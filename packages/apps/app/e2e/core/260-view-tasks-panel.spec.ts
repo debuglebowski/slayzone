@@ -146,7 +146,7 @@ test.describe('View Tasks panel', () => {
     await expect(soloCard.getByTestId('card-project')).toHaveText('Beta')
 
     // The Project filter keeps one project's tasks.
-    await board.getByTestId('board-filter').click()
+    await viewPage.getByTestId('board-filter').click()
     await page.getByTestId(`board-filter-project-${ids.beta}`).click()
     await expect(board.getByText('Alpha worker', { exact: true })).toHaveCount(0)
     await expect(board.getByText('Beta solo', { exact: true })).toBeVisible()
@@ -187,7 +187,7 @@ test.describe('View Tasks panel', () => {
     ).toHaveText('2')
 
     // Display › Card properties: Latest note and Asks off.
-    await board.getByTestId('board-display').click()
+    await viewPage.getByTestId('board-display').click()
     await page.getByTestId('card-prop-note').click()
     await page.getByTestId('card-prop-asks').click()
     await expect(card.getByTestId('card-note')).toHaveCount(0)
@@ -221,7 +221,7 @@ test.describe('View Tasks panel', () => {
     })
 
     // Board grouped by Orchestrator: the orchestrator's column holds what it controls.
-    await board.getByTestId('board-display').click()
+    await viewPage.getByTestId('board-display').click()
     await page.getByTestId('board-grouping').click()
     await page.getByRole('option', { name: 'Orchestrator' }).click()
     await page.keyboard.press('Escape')
@@ -237,7 +237,7 @@ test.describe('View Tasks panel', () => {
     await expect(free.getByText('Alpha orchestrator', { exact: true })).toBeVisible()
 
     // Map, by orchestrator: You in the middle, the workers linked to the orchestrator.
-    await board.getByTestId('board-display').click()
+    await viewPage.getByTestId('board-display').click()
     await page.getByTestId('board-mode-map').click()
     await page.keyboard.press('Escape')
     const map = board.getByTestId('task-map')
@@ -259,7 +259,7 @@ test.describe('View Tasks panel', () => {
     await expect(map.getByTestId('map-you')).toContainText('1 question for you')
 
     // Another grouping: one zone per project.
-    await board.getByTestId('board-display').click()
+    await viewPage.getByTestId('board-display').click()
     await page.getByTestId('board-grouping').click()
     await page.getByRole('option', { name: 'Project' }).click()
     await page.keyboard.press('Escape')

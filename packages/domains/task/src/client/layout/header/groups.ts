@@ -36,6 +36,11 @@ export interface LayoutGroupsOptions {
    * the agent (PERMANENT, see TaskDetailPage).
    */
   excludesGroup?: (instance: PanelInstance) => boolean
+  /**
+   * A tab's label and icon (a layout host's `registry.tabMeta`). Absent: the task's
+   * panel kinds (`panelTabMeta`).
+   */
+  tabMeta?: (instance: PanelInstance) => { label: string }
 }
 
 /** A group's name from its tabs' labels, in tab order. */
@@ -75,9 +80,9 @@ function groupOf(
   const shown = listed.filter((t) => !t.tab.hidden)
   const named = shown.length > 0 ? shown : listed
   const icon = shown.find((t) => t.instance.id === slot.activeInstanceId) ?? shown[0] ?? listed[0]
-  const autoName = groupNameOf(
-    named.map((t) => panelTabMeta(t.instance, opts.webPanels, opts.artifacts).label)
-  )
+  const labelOf = (instance: PanelInstance): string =>
+    (opts.tabMeta?.(instance) ?? panelTabMeta(instance, opts.webPanels, opts.artifacts)).label
+  const autoName = groupNameOf(named.map((t) => labelOf(t.instance)))
   return {
     slotId: slot.id,
     columnId,

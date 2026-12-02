@@ -9,7 +9,7 @@ import {
   cliEnv,
   createIsolatedGitRepo
 } from '../fixtures/electron'
-import { addViewPanel } from '../fixtures/views'
+import { addViewPanel, openViewAddPanel } from '../fixtures/views'
 
 // Views, phase 4 (docs/plans/spaces-and-views.md): the Orchestrator panel shows the agent
 // of a task you pick (orchestrators first) and opens it; one place shows a task's agent
@@ -138,13 +138,16 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
     return r.body.data.report.id
   }
 
-  test('Add panel lists the Orchestrator with its hint', async ({ mainWindow: page }) => {
+  test('⋮ → Add panel lists the Orchestrator under Orchestration', async ({ mainWindow: page }) => {
     const id = await views(page).create('Menu view')
     const viewPage = page.locator(`[data-testid="view-page"][data-view-id="${id}"]`)
-    await viewPage.getByTestId('view-add-panel').click()
-    await expect(page.getByTestId('view-add-orchestrator')).toContainText('Orchestrator')
-    await expect(page.getByTestId('view-add-orchestrator')).toContainText('chat')
-    await expect(page.getByTestId('view-add-inbox')).toContainText('questions + updates')
+    const menu = await openViewAddPanel(page, viewPage)
+    await expect(
+      menu.getByRole('group', { name: 'Orchestration' }).getByTestId('view-add-orchestrator')
+    ).toHaveText('Orchestrator')
+    await expect(menu.getByTestId('view-add-inbox')).toHaveText('Inbox')
+    // A view of every project offers no project panels.
+    await expect(menu.getByTestId('view-add-git')).toHaveCount(0)
     await page.keyboard.press('Escape')
   })
 

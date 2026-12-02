@@ -10,6 +10,7 @@
 import type { Page } from '@playwright/test'
 import { goHome, seed } from '../fixtures/electron'
 import { echoTurn, expect, test } from '../fixtures/chat'
+import { addViewPanel } from '../fixtures/views'
 
 interface ViewStore {
   __slayzone_tabStore: {
@@ -59,8 +60,7 @@ test.describe('Orchestrator panel chat and task chips', () => {
     )
     const viewPage = page.locator(`[data-testid="view-page"][data-view-id="${viewId}"]`)
     await expect(viewPage).toBeVisible()
-    await viewPage.getByTestId('view-add-panel').click()
-    await page.getByTestId('view-add-orchestrator').click()
+    await addViewPanel(page, viewPage, 'orchestrator')
     const panel = viewPage.getByTestId('view-orchestrator-panel')
     await panel.getByTestId(`orchestrator-pick-${lead.taskId}`).click()
 

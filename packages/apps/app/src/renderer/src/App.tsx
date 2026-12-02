@@ -135,7 +135,7 @@ import {
   configureView,
   type ViewBoard
 } from '@slayzone/task/client'
-import { BoardDataContext } from './app-shell/viewPanels'
+import { BoardDataContext, ViewProjectPathContext } from './app-shell/viewPanels'
 import { useTabLifecycle } from '@/hooks/useTabLifecycle'
 import { useTabColors } from '@/hooks/useTabColors'
 import { useVisibleTabs } from '@/hooks/useVisibleTabs'
@@ -1346,7 +1346,17 @@ function App(): React.JSX.Element {
     activeViewId ? (
       <BoardDataContext value={tasksData}>
         <ViewBoardContext value={viewBoard}>
-          <ViewPage viewId={activeViewId} isActive={isViewActive && isHomeTabActive} />
+          <ViewProjectPathContext
+            value={{
+              projectId: selectedProjectId,
+              // Only a confirmed answer about the selected project's current folder.
+              missing: selectedProjectPathMissing === true,
+              refused: selectedProjectPathMissing === true && projectPathRefused,
+              fix: handleFixProjectPath
+            }}
+          >
+            <ViewPage viewId={activeViewId} isActive={isViewActive && isHomeTabActive} />
+          </ViewProjectPathContext>
         </ViewBoardContext>
       </BoardDataContext>
     ) : (
