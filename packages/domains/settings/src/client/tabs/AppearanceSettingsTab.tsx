@@ -17,7 +17,10 @@ import {
   TooltipTrigger,
   TooltipContent,
   unifiedThemes,
-  getThemeVariant
+  getThemeVariant,
+  appearanceDefaults,
+  VIEW_SWITCH_ANIMATIONS,
+  type ViewSwitchAnimation
 } from '@slayzone/ui'
 import { useTheme } from '../ThemeContext'
 import { useTabStore } from '@slayzone/tabs-state'
@@ -93,6 +96,9 @@ export function AppearanceSettingsTab({
   const [terminalFontSize, setTerminalFontSize] = useState('13')
   const [editorFontSize, setEditorFontSize] = useState('13')
   const [reduceMotion, setReduceMotion] = useState(false)
+  const [viewSwitchAnimation, setViewSwitchAnimation] = useState<ViewSwitchAnimation>(
+    appearanceDefaults.viewSwitchAnimation
+  )
   const [notesFontFamily, setNotesFontFamily] = useState<'sans' | 'mono'>('sans')
   const [notesReadability, setNotesReadability] = useState<'compact' | 'normal'>('normal')
   const [notesWidth, setNotesWidth] = useState<'narrow' | 'wide'>('narrow')
@@ -114,6 +120,12 @@ export function AppearanceSettingsTab({
       setTerminalFontSize(all['terminal_font_size'] ?? '13')
       setEditorFontSize(all['editor_font_size'] ?? '13')
       setReduceMotion(all['reduce_motion'] === '1')
+      const viewSwitch = all['view_switch_animation'] as ViewSwitchAnimation | undefined
+      setViewSwitchAnimation(
+        viewSwitch && VIEW_SWITCH_ANIMATIONS.includes(viewSwitch)
+          ? viewSwitch
+          : appearanceDefaults.viewSwitchAnimation
+      )
       setNotesFontFamily(all['notes_font_family'] === 'mono' ? 'mono' : 'sans')
       const readabilityValue = all['notes_readability'] || all['notes_line_spacing']
       setNotesReadability(readabilityValue === 'compact' ? 'compact' : 'normal')
@@ -448,6 +460,28 @@ export function AppearanceSettingsTab({
                 setSettingMutation.mutate({ key: 'reduce_motion', value: checked ? '1' : '0' })
               }}
             />
+          </div>
+          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
+            <SettingLabel tip="How the main view animates in when you switch tabs or go back/forward. Off while Reduce motion is on">
+              View switch animation
+            </SettingLabel>
+            <Select
+              value={viewSwitchAnimation}
+              onValueChange={(value) => {
+                setViewSwitchAnimation(value as ViewSwitchAnimation)
+                setSettingMutation.mutate({ key: 'view_switch_animation', value })
+              }}
+            >
+              <SelectTrigger className="w-48" data-testid="view-switch-animation-select">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" side="bottom" className="max-h-none">
+                <SelectItem value="off">Off</SelectItem>
+                <SelectItem value="slide">Slide</SelectItem>
+                <SelectItem value="settle">Settle</SelectItem>
+                <SelectItem value="crossfade">Crossfade</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
             <SettingLabel tip="Only show tabs from the active project in the tab bar">

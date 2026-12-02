@@ -67,6 +67,17 @@ function reachable(loc: NavLocation, s: TabState): boolean {
 
 // True while back/forward moves the tab store, so that move isn't recorded as a new step.
 let applying = false
+// The direction of the last move, until any other move replaces it (null).
+let lastDirection: 'back' | 'forward' | null = null
+
+/**
+ * Whether the window's last move was a back/forward step, and which: the view
+ * switch animation slides in from the side you came from. Null for any other move
+ * (a click, a shortcut, a link).
+ */
+export function lastNavDirection(): 'back' | 'forward' | null {
+  return lastDirection
+}
 
 function show(loc: NavLocation): void {
   const tabs = useTabStore.getState()
@@ -104,7 +115,10 @@ function step(direction: 'back' | 'forward'): void {
   if (target) to = push(to, here)
   if (direction === 'back') setStacks(from, to)
   else setStacks(to, from)
-  if (target) show(target)
+  if (target) {
+    lastDirection = direction
+    show(target)
+  }
 }
 
 export function navigateBack(): void {
@@ -118,11 +132,13 @@ export function navigateForward(): void {
 /** Start recording this window's steps; returns the stop. Starts from an empty history. */
 export function startNavHistory(): () => void {
   setStacks([], [])
+  lastDirection = null
   return useTabStore.subscribe((s, prev) => {
     // Restoring saved tabs at boot is where the window starts, not a step.
     if (!s.isLoaded || !prev.isLoaded || applying) return
     const from = currentLocation(prev)
     if (sameLocation(from, currentLocation(s))) return
+    lastDirection = null
     setStacks(push(useNavHistory.getState().back, from), [])
   })
 }

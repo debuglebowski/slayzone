@@ -351,6 +351,78 @@
   animation: shimmer 2s infinite linear;
 }
 
+/* View switch animation (Settings › Appearance; `useViewSwitchAnimation` puts these on
+   the pane coming in, and on the one going out for a crossfade). Back/forward slide in
+   from the side you came from. */
+:root {
+  --view-switch-duration: 220ms;
+  --view-switch-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --view-switch-from: 0.15;
+  --view-switch-move: 28px;
+  --view-switch-scale: 0.96;
+}
+.view-enter-fade {
+  animation: view-enter-fade var(--view-switch-duration) var(--view-switch-ease);
+}
+.view-enter-slide-back,
+.view-enter-slide-forward {
+  animation: view-enter-slide var(--view-switch-duration) var(--view-switch-ease);
+}
+.view-enter-slide-back {
+  --view-switch-dx: calc(-1 * var(--view-switch-move));
+}
+.view-enter-slide-forward {
+  --view-switch-dx: var(--view-switch-move);
+}
+.view-enter-settle {
+  animation: view-enter-settle var(--view-switch-duration) var(--view-switch-ease);
+  transform-origin: 50% 30%;
+}
+.view-enter-crossfade {
+  animation: view-enter-crossfade var(--view-switch-duration) var(--view-switch-ease);
+}
+.view-leave-crossfade {
+  animation: view-leave-crossfade var(--view-switch-duration) var(--view-switch-ease) forwards;
+  pointer-events: none;
+}
+@keyframes view-enter-fade {
+  from {
+    opacity: var(--view-switch-from);
+  }
+}
+@keyframes view-enter-slide {
+  from {
+    opacity: var(--view-switch-from);
+    transform: translateX(var(--view-switch-dx));
+  }
+}
+@keyframes view-enter-settle {
+  from {
+    opacity: var(--view-switch-from);
+    transform: scale(var(--view-switch-scale));
+  }
+}
+@keyframes view-enter-crossfade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes view-leave-crossfade {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-enter-fade,
+  .view-enter-slide-back,
+  .view-enter-slide-forward,
+  .view-enter-settle,
+  .view-enter-crossfade,
+  .view-leave-crossfade {
+    animation: none;
+  }
+}
+
 /* PulseGrid loader (@slayzone/ui loading-pulse-grid.tsx). Kept here, not in a
    <style> the component renders: a stylesheet that registers a property or
    declares keyframes restyles the whole document whenever it is inserted or

@@ -23,6 +23,7 @@ import { GripVertical, Minimize2 } from 'lucide-react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TaskDetailDataLoader } from './lazy'
 import { paneHydrator } from './pane-hydration'
+import { useViewSwitchAnimation } from './useViewSwitchAnimation'
 
 /** Handlers every task pane shares. Each must be stable, or every pane re-renders. */
 export interface TaskPaneHandlers {
@@ -213,6 +214,9 @@ function PaneFrame({
   children
 }: PaneFrameProps): React.JSX.Element {
   const hidden = explodeMode ? !explodeRect : !isViewActive
+  // Settings › Appearance › View switch animation. A crossfade keeps the pane going
+  // out painted (under the one coming in, inert) until it has faded.
+  const viewSwitch = useViewSwitchAnimation(hidden, !explodeMode)
   return (
     <div
       data-explode-task-id={explodeMode && explodeRect ? taskId : undefined}
@@ -223,7 +227,11 @@ function PaneFrame({
               'group absolute rounded overflow-hidden border min-h-0',
               isExplodeFocused ? 'border-primary/60 ring-2 ring-primary/40 z-10' : 'border-border'
             )
-          : `absolute inset-0 ${hidden ? HIDDEN_PANE_CLASS : 'z-10'}`
+          : cn(
+              'absolute inset-0',
+              viewSwitch.leaving ? 'z-0' : hidden ? HIDDEN_PANE_CLASS : 'z-10',
+              viewSwitch.className
+            )
       }
       style={
         explodeMode && explodeRect

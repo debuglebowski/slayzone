@@ -30,10 +30,20 @@ export function clampChatThreadsWidth(value: number): number {
   return Math.round(Math.min(CHAT_THREADS_MAX_WIDTH, Math.max(CHAT_THREADS_MIN_WIDTH, value)))
 }
 
+/** How the main view animates in when you switch tabs or step back/forward. */
+export type ViewSwitchAnimation = 'off' | 'slide' | 'settle' | 'crossfade'
+export const VIEW_SWITCH_ANIMATIONS: readonly ViewSwitchAnimation[] = [
+  'off',
+  'slide',
+  'settle',
+  'crossfade'
+]
+
 export interface AppearanceSettings {
   terminalFontSize: number
   editorFontSize: number
   reduceMotion: boolean
+  viewSwitchAnimation: ViewSwitchAnimation
   colorTintsEnabled: boolean
   // Editor
   editorWordWrap: 'on' | 'off'
@@ -108,6 +118,7 @@ export const appearanceDefaults: AppearanceSettings = {
   terminalFontSize: 13,
   editorFontSize: 13,
   reduceMotion: false,
+  viewSwitchAnimation: 'slide',
   colorTintsEnabled: true,
   editorWordWrap: 'off',
   editorTabSize: 2,

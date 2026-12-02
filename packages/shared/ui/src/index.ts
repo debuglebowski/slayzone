@@ -44,6 +44,8 @@ export {
   CHAT_THREADS_DEFAULT_WIDTH,
   CHAT_THREADS_MIN_WIDTH,
   CHAT_THREADS_MAX_WIDTH,
+  VIEW_SWITCH_ANIMATIONS,
+  type ViewSwitchAnimation,
   type AppearanceSettings,
   type TerminalOptionAsMeta,
   type BrowserDeviceDefaults

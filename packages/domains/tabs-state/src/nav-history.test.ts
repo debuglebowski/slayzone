@@ -3,6 +3,7 @@ import { _setTrpcClientSingleton } from '@slayzone/transport/client'
 import { useTabStore, type TaskLookupTask } from './useTabStore.js'
 import {
   NAV_HISTORY_LIMIT,
+  lastNavDirection,
   navigateBack,
   navigateForward,
   startNavHistory,
@@ -123,6 +124,18 @@ describe('nav history', () => {
     store.getState().deleteView(viewId)
     navigateBack()
     expect(where()).toBe('home:board')
+  })
+
+  test('remembers whether the last move was back, forward or neither', () => {
+    store.getState().openTask('a')
+    store.getState().openTask('b')
+    expect(lastNavDirection()).toBe(null)
+    navigateBack()
+    expect(lastNavDirection()).toBe('back')
+    navigateForward()
+    expect(lastNavDirection()).toBe('forward')
+    store.getState().openTask('c')
+    expect(lastNavDirection()).toBe(null)
   })
 
   test('restoring saved tabs is not a step', () => {
