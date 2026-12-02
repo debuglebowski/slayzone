@@ -135,6 +135,10 @@ const then = (rule: HttpOwnerRule, output: HttpOutputFilter): HttpOwnerRule => (
   output
 })
 
+/** A view named by a route (`:view`, `viewId`) is resolved among the CALLER's own. */
+const OWN_VIEW =
+  "`:view` / `viewId` is looked up among the caller's own views only (their `viewState` and `view_artifact_owners` rows, keyed by their user id): another user's view cannot be named; a folder is refused unless it is the view's"
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -292,11 +296,26 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   'GET /api/artifacts/search': {
     ...checked(taskPrefix('query.taskId'), folderPrefix('query.folderId', ['root'])),
     scopedInHandler:
-      '`allTasks` scans only the caller’s projects (searchArtifacts `projectIds`), so neither the results, the scanned count nor the skipped-large titles name anyone else’s'
+      '`allTasks` scans only the caller’s projects (searchArtifacts `projectIds`), so neither the results, the scanned count nor the skipped-large titles name anyone else’s',
+    checkedInHandler: OWN_VIEW
   },
   'POST /api/open-artifact/:id': checked(artifact('params.id')),
   'GET /api/tasks/:id/artifacts': checked(taskPrefix('params.id')),
   'POST /api/tasks/:id/artifacts': checked(taskPrefix('params.id')),
+
+  // ── views (docs/plans/spaces-and-views.md): the caller's own, and their artifacts ──
+  'GET /api/views': none(
+    "the caller's own views (their `viewState`, per user, T-16): read for their user id only"
+  ),
+  'GET /api/views/:view/artifacts': { mark: 'id-checked', checkedInHandler: OWN_VIEW },
+  'POST /api/views/:view/artifacts': {
+    ...checked(folderPrefix('query.folderId', ['root'])),
+    checkedInHandler: OWN_VIEW
+  },
+  'POST /api/views/:view/artifact-folders': {
+    ...checked(folderPrefix('body.parentId', ['root'])),
+    checkedInHandler: OWN_VIEW
+  },
 
   // ── auth ──
   'POST /api/auth/deep-link': none(DEEP_LINK),
@@ -472,6 +491,14 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
     checked(taskPrefix('params.id')),
     nestedRows(['blockers'], 'id', 'task')
   ),
+  'GET /api/tasks/:id/reports': checked(taskPrefix('params.id')),
+  'POST /api/tasks/:id/reports': checked(taskPrefix('params.id')),
+  'GET /api/tasks/:id/controller': checked(taskPrefix('params.id')),
+  'PUT /api/tasks/:id/controller': checked(
+    taskPrefix('params.id'),
+    taskPrefix('body.controllerId')
+  ),
+  'GET /api/tasks/:id/controlled/reports': checked(taskPrefix('params.id')),
   'DELETE /api/tasks/:id/blockers': then(
     checked(taskPrefix('params.id'), taskPrefix('body.remove[]')),
     taskRowsById
@@ -483,6 +510,14 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   ),
   'GET /api/tasks/:id/blocking': then(checked(taskPrefix('params.id')), taskRowsById),
   'POST /api/tasks/:id/done': checked(taskPrefix('params.id')),
+  // The layout: reading and hiding/renaming like a task update; switching and opening
+  // panels may start terminals (terminal_tabs rows), so the task's owner only, like
+  // POST /api/tabs/create.
+  'GET /api/tasks/:id/layout': checked(taskPrefix('params.id')),
+  'PUT /api/tasks/:id/layout': checked(taskOwnerPrefix('params.id')),
+  'POST /api/tasks/:id/panels': checked(taskOwnerPrefix('params.id')),
+  'PATCH /api/tasks/:id/panels/:instanceId': checked(taskPrefix('params.id')),
+  'DELETE /api/tasks/:id/panels/:instanceId': checked(taskPrefix('params.id')),
   'GET /api/tasks/:id/progress': checked(taskPrefix('params.id')),
   'POST /api/tasks/:id/reset-conversation': checked(taskOwnerPrefix('params.id')),
   'GET /api/tasks/:id/subtasks': then(checked(taskPrefix('params.id')), taskRowsById),

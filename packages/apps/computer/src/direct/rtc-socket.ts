@@ -56,9 +56,21 @@ export class RtcServerSocket extends EventEmitter {
 
   readonly OPEN = OPEN
 
+  /**
+   * Never throws, as `ws` never does on a dead socket. libdatachannel can report
+   * 'open' and still throw "DataChannel is closed" (peer gone, or the channel closes
+   * between pieces); tRPC sends from inside promise callbacks, so a throw here is an
+   * unhandled rejection that takes the whole computer down. A failed send means the
+   * channel is gone: close the socket (the half-sent message is dropped with it).
+   */
   send(data: string | Buffer): void {
     if (this.readyState !== OPEN) return
-    for (const piece of splitMessage(data.toString())) this.channel.send(piece)
+    try {
+      for (const piece of splitMessage(data.toString())) this.channel.send(piece)
+    } catch (err) {
+      this.close(1006, 'send failed')
+      this.report(err)
+    }
   }
 
   close(_code?: number, _reason?: string): void {

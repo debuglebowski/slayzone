@@ -7,9 +7,15 @@ import {
   SetAppearanceSettingContext,
   appearanceDefaults,
   clampChatThreadsWidth,
-  parseTerminalOptionAsMeta
+  parseTerminalOptionAsMeta,
+  VIEW_SWITCH_ANIMATIONS
 } from '@slayzone/ui'
-import type { AppearanceSettings, BrowserDeviceDefaults, SetAppearanceSetting } from '@slayzone/ui'
+import type {
+  AppearanceSettings,
+  BrowserDeviceDefaults,
+  SetAppearanceSetting,
+  ViewSwitchAnimation
+} from '@slayzone/ui'
 
 function tryParseJson<T>(value: string | null | undefined, fallback: T): T {
   if (!value) return fallback
@@ -79,10 +85,14 @@ function parseAppearance(all: Record<string, string>): AppearanceSettings {
   const d = appearanceDefaults
   const terminalFontSize = termSize ? parseInt(termSize, 10) : d.terminalFontSize
   const chatSize = get('chat_font_size')
+  const viewSwitch = get('view_switch_animation')
   const settings: AppearanceSettings = {
     terminalFontSize,
     editorFontSize: editorSize ? parseInt(editorSize, 10) : d.editorFontSize,
     reduceMotion: reduceMotion === '1',
+    viewSwitchAnimation: VIEW_SWITCH_ANIMATIONS.includes(viewSwitch as ViewSwitchAnimation)
+      ? (viewSwitch as ViewSwitchAnimation)
+      : d.viewSwitchAnimation,
     colorTintsEnabled: colorTints !== '0',
     editorWordWrap: wordWrap === 'on' ? 'on' : 'off',
     editorTabSize: tabSize === '4' ? 4 : 2,
@@ -147,6 +157,8 @@ function parseAppearance(all: Record<string, string>): AppearanceSettings {
     chatAutoScroll: get('chat_auto_scroll') !== '0',
     chatFileEditsOpenByDefault: chatFileEditsOpenByDefault !== '0',
     chatShowMessageMeta: chatShowMessageMeta !== '0',
+    chatExpandArtifacts: get('chat_expand_artifacts') !== '0',
+    chatOpenArtifactPanel: get('chat_open_artifact_panel') === '1',
     editorMarkdownViewMode: mdViewMode === 'split' || mdViewMode === 'code' ? mdViewMode : 'rich',
     editorMinimapEnabled: minimapEnabled === '1',
     editorTocEnabled: tocEnabled === '1'

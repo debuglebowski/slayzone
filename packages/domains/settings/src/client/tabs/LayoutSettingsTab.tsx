@@ -26,14 +26,21 @@ import {
   buildStatusOptions,
   cn
 } from '@slayzone/ui'
-import { useTabStore } from '@slayzone/tabs-state'
+import {
+  DEFAULT_TREE_DISPLAY,
+  primaryProjectsBlock,
+  shownSpace,
+  useTabStore
+} from '@slayzone/tabs-state'
 import type {
+  TreeDisplay,
   TreeGroupBy,
   TreeOrderBy,
   TreeOrderDir,
   TaskHeaderPanelMode,
   TaskHeaderAlign
 } from '@slayzone/tabs-state'
+import type { LayoutLeftoversPreference } from '@slayzone/task-contracts'
 import { SettingsTabIntro } from './SettingsTabIntro'
 
 const SIDEBAR_VIEWS: ReadonlyArray<{ value: string; label: string }> = [
@@ -160,47 +167,57 @@ export function LayoutSettingsTab() {
   const setTaskHeaderPanelAlign = useTabStore((s) => s.setTaskHeaderPanelAlign)
   const taskHeaderTitleAlign = useTabStore((s) => s.taskHeaderTitleAlign)
   const setTaskHeaderTitleAlign = useTabStore((s) => s.setTaskHeaderTitleAlign)
+  const layoutSwitchLeftovers = useTabStore((s) => s.layoutSwitchLeftovers)
+  const setLayoutSwitchLeftovers = useTabStore((s) => s.setLayoutSwitchLeftovers)
 
-  const treeShowStatus = useTabStore((s) => s.treeShowStatus)
-  const treeShowPriority = useTabStore((s) => s.treeShowPriority)
-  const treeShowSubtasks = useTabStore((s) => s.treeShowSubtasks)
-  const treeShowAllSubtasks = useTabStore((s) => s.treeShowAllSubtasks)
-  const treeShowAllUndoneSubtasks = useTabStore((s) => s.treeShowAllUndoneSubtasks)
-  const treeCrossOutDone = useTabStore((s) => s.treeCrossOutDone)
-  const treeShowOnlyActive = useTabStore((s) => s.treeShowOnlyActive)
-  const treeShowTemporary = useTabStore((s) => s.treeShowTemporary)
-  const treeShowWorktree = useTabStore((s) => s.treeShowWorktree)
-  const treeShowComputer = useTabStore((s) => s.treeShowComputer)
-  const treeShowTags = useTabStore((s) => s.treeShowTags)
-  const treeShowBlockedBadge = useTabStore((s) => s.treeShowBlockedBadge)
-  const treeStatusFilter = useTabStore((s) => s.treeStatusFilter)
-  const treeGroupBy = useTabStore((s) => s.treeGroupBy)
-  const treeOrderBy = useTabStore((s) => s.treeOrderBy)
-  const treeOrderDir = useTabStore((s) => s.treeOrderDir)
-  const treeGroupTemporary = useTabStore((s) => s.treeGroupTemporary)
-  const treeGroupBlocked = useTabStore((s) => s.treeGroupBlocked)
-  const treeGroupPinned = useTabStore((s) => s.treeGroupPinned)
-  const treeShowEmptyGroups = useTabStore((s) => s.treeShowEmptyGroups)
-  const setTreeGroupBy = useTabStore((s) => s.setTreeGroupBy)
-  const setTreeOrderBy = useTabStore((s) => s.setTreeOrderBy)
-  const setTreeOrderDir = useTabStore((s) => s.setTreeOrderDir)
-  const setTreeGroupTemporary = useTabStore((s) => s.setTreeGroupTemporary)
-  const setTreeGroupBlocked = useTabStore((s) => s.setTreeGroupBlocked)
-  const setTreeGroupPinned = useTabStore((s) => s.setTreeGroupPinned)
-  const setTreeShowEmptyGroups = useTabStore((s) => s.setTreeShowEmptyGroups)
-  const setTreeShowStatus = useTabStore((s) => s.setTreeShowStatus)
-  const setTreeShowPriority = useTabStore((s) => s.setTreeShowPriority)
-  const setTreeShowSubtasks = useTabStore((s) => s.setTreeShowSubtasks)
-  const setTreeShowAllSubtasks = useTabStore((s) => s.setTreeShowAllSubtasks)
-  const setTreeShowAllUndoneSubtasks = useTabStore((s) => s.setTreeShowAllUndoneSubtasks)
-  const setTreeCrossOutDone = useTabStore((s) => s.setTreeCrossOutDone)
-  const setTreeShowOnlyActive = useTabStore((s) => s.setTreeShowOnlyActive)
-  const setTreeShowTemporary = useTabStore((s) => s.setTreeShowTemporary)
-  const setTreeShowWorktree = useTabStore((s) => s.setTreeShowWorktree)
-  const setTreeShowComputer = useTabStore((s) => s.setTreeShowComputer)
-  const setTreeShowTags = useTabStore((s) => s.setTreeShowTags)
-  const setTreeShowBlockedBadge = useTabStore((s) => s.setTreeShowBlockedBadge)
-  const setTreeStatusFilter = useTabStore((s) => s.setTreeStatusFilter)
+  // The tree's settings are the shown space's Projects block's (none: no tree settings).
+  const activeSpace = useTabStore(shownSpace)
+  const projectsBlock = primaryProjectsBlock(activeSpace)
+  const display = projectsBlock?.config.display ?? DEFAULT_TREE_DISPLAY
+  const setDisplay = (patch: Partial<TreeDisplay>): void =>
+    useTabStore.getState().updateActiveProjectsBlock({ display: patch })
+  const {
+    treeShowStatus,
+    treeShowPriority,
+    treeShowSubtasks,
+    treeShowAllSubtasks,
+    treeShowAllUndoneSubtasks,
+    treeCrossOutDone,
+    treeShowOnlyActive,
+    treeShowClosedTemporary,
+    treeShowWorktree,
+    treeShowComputer,
+    treeShowTags,
+    treeShowBlockedBadge,
+    treeStatusFilter,
+    treeGroupBy,
+    treeOrderBy,
+    treeOrderDir,
+    treeGroupTemporary,
+    treeGroupBlocked,
+    treeGroupPinned,
+    treeShowEmptyGroups
+  } = display
+  const setTreeGroupBy = (v: TreeGroupBy) => setDisplay({ treeGroupBy: v })
+  const setTreeOrderBy = (v: TreeOrderBy) => setDisplay({ treeOrderBy: v })
+  const setTreeOrderDir = (v: TreeOrderDir) => setDisplay({ treeOrderDir: v })
+  const setTreeGroupTemporary = (v: boolean) => setDisplay({ treeGroupTemporary: v })
+  const setTreeGroupBlocked = (v: boolean) => setDisplay({ treeGroupBlocked: v })
+  const setTreeGroupPinned = (v: boolean) => setDisplay({ treeGroupPinned: v })
+  const setTreeShowEmptyGroups = (v: boolean) => setDisplay({ treeShowEmptyGroups: v })
+  const setTreeShowStatus = (v: boolean) => setDisplay({ treeShowStatus: v })
+  const setTreeShowPriority = (v: boolean) => setDisplay({ treeShowPriority: v })
+  const setTreeShowSubtasks = (v: boolean) => setDisplay({ treeShowSubtasks: v })
+  const setTreeShowAllSubtasks = (v: boolean) => setDisplay({ treeShowAllSubtasks: v })
+  const setTreeShowAllUndoneSubtasks = (v: boolean) => setDisplay({ treeShowAllUndoneSubtasks: v })
+  const setTreeCrossOutDone = (v: boolean) => setDisplay({ treeCrossOutDone: v })
+  const setTreeShowOnlyActive = (v: boolean) => setDisplay({ treeShowOnlyActive: v })
+  const setTreeShowClosedTemporary = (v: boolean) => setDisplay({ treeShowClosedTemporary: v })
+  const setTreeShowWorktree = (v: boolean) => setDisplay({ treeShowWorktree: v })
+  const setTreeShowComputer = (v: boolean) => setDisplay({ treeShowComputer: v })
+  const setTreeShowTags = (v: boolean) => setDisplay({ treeShowTags: v })
+  const setTreeShowBlockedBadge = (v: boolean) => setDisplay({ treeShowBlockedBadge: v })
+  const setTreeStatusFilter = (v: string[]) => setDisplay({ treeStatusFilter: v })
 
   const statusOptions = useMemo(() => buildStatusOptions(null), [])
   const selectedStatusSet = useMemo(() => new Set(treeStatusFilter), [treeStatusFilter])
@@ -212,7 +229,8 @@ export function LayoutSettingsTab() {
     )
   }
 
-  const isTree = sidebarView === 'tree'
+  // Tree settings: the shown space's Projects block (Settings › Spaces has every block's).
+  const isTree = sidebarView === 'tree' && projectsBlock !== null
 
   return (
     <>
@@ -275,12 +293,30 @@ export function LayoutSettingsTab() {
               ]}
             />
           </Row>
+          <Row
+            label="Switching layout"
+            tip="Panels with live state (sessions, pages, open files) the new layout has no place for"
+          >
+            <SelectChoice
+              value={layoutSwitchLeftovers}
+              onChange={(v) => setLayoutSwitchLeftovers(v as LayoutLeftoversPreference)}
+              options={[
+                { value: 'ask', label: 'Ask each time' },
+                { value: 'tabs', label: 'Keep as tabs' },
+                { value: 'close', label: 'Close them' }
+              ]}
+            />
+          </Row>
         </CardContent>
       </Card>
 
-      {/* Tree view */}
+      {/* Tree view: the shown space's Projects block */}
       {isTree && (
         <>
+          <p className="text-sm text-muted-foreground" data-testid="layout-tree-space-note">
+            The project tree of the “{activeSpace.name}” space. Settings › Spaces sets up every
+            space and block.
+          </p>
           <Card>
             <CardHeader>
               <CardTitle>Groups</CardTitle>
@@ -362,10 +398,10 @@ export function LayoutSettingsTab() {
                 onChange={setTreeShowOnlyActive}
               />
               <ToggleRow
-                label="Show temporary"
-                tip="Include temporary tasks"
-                checked={treeShowTemporary}
-                onChange={setTreeShowTemporary}
+                label="Show closed temporary"
+                tip="Temporary tasks with no open tab or live agent"
+                checked={treeShowClosedTemporary}
+                onChange={setTreeShowClosedTemporary}
               />
               <ToggleRow
                 label="Show sub-tasks"

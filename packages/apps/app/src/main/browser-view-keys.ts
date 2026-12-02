@@ -12,7 +12,7 @@ export function setBrowserViewScreenshotKeysResolver(resolve: () => string | nul
   getScreenshotKeys = resolve
 }
 
-/** Primary+key combos that always pass through to the webpage (clipboard, undo, scroll). */
+/** Primary+key combos that always pass through to the webpage (clipboard, undo, scroll, caret). */
 const BROWSER_DEFAULT_PASSTHROUGH = new Set([
   'c',
   'v',
@@ -20,7 +20,9 @@ const BROWSER_DEFAULT_PASSTHROUGH = new Set([
   'a',
   'z', // clipboard + undo
   'arrowup',
-  'arrowdown' // scroll to top/bottom
+  'arrowdown', // scroll to top/bottom
+  'arrowleft',
+  'arrowright' // caret to line start/end (and the app's back/forward stays out of the page)
 ])
 
 export type BrowserViewKeyInput = Pick<

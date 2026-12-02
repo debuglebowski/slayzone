@@ -76,7 +76,9 @@ test.describe('Cmd+W / Cmd+Shift+W context-sensitive close', () => {
 
   /** Browser tab entries (excludes the + button) */
   const browserTabEntries = (page: Page) =>
-    page.locator('.h-10.overflow-x-auto:visible [role="button"]:not(:has(.lucide-plus))')
+    page.locator(
+      '[data-testid="browser-tab-strip"]:visible [role="button"]:not(:has(.lucide-plus))'
+    )
 
   /**
    * Focus the xterm textarea in the currently visible terminal.
@@ -211,6 +213,8 @@ test.describe('Cmd+W / Cmd+Shift+W context-sensitive close', () => {
       .locator('[data-testid="terminal-tabbar"]:visible [data-testid="terminal-tab-add"]')
       .first()
       .click({ force: true })
+    // + opens its quick menu: a new terminal.
+    await mainWindow.getByTestId('terminal-new-terminal').click()
     let hasSecondGroup = false
     for (let attempt = 0; attempt < 12; attempt += 1) {
       if ((await terminalGroupTabs(mainWindow).count()) >= 2) {
@@ -357,7 +361,7 @@ test.describe('Cmd+W / Cmd+Shift+W context-sensitive close', () => {
 
     // Add a new browser tab via the + button
     await mainWindow
-      .locator('.h-10.overflow-x-auto:visible button:has(.lucide-plus)')
+      .locator('[data-testid="browser-tab-strip"]:visible button:has(.lucide-plus)')
       .first()
       .click()
     await expect(browserTabEntries(mainWindow)).toHaveCount(initial + 1, { timeout: 3_000 })

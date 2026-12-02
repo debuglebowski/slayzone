@@ -46,7 +46,9 @@ export async function testEmit(page: Page, channel: string, data: unknown): Prom
 export const urlInput = (page: Page) =>
   page.locator('input[placeholder="Enter URL..."]:visible').first()
 
-export const tabBar = (page: Page) => page.locator('.h-10.overflow-x-auto:visible').first()
+/** The browser panel's tabs and + (its ⋯ sits outside, at the far right). */
+export const tabBar = (page: Page) =>
+  page.locator('[data-testid="browser-tab-strip"]:visible').first()
 
 export const tabEntries = (page: Page) =>
   tabBar(page).locator('[role="button"]:not(:has(.lucide-plus))')

@@ -226,6 +226,9 @@ export interface Owned {
   readonly session: string
   readonly artifact: string
   readonly artifactFolder: string
+  /** A view of the owner's that owns artifacts: its owner id, where a task id goes
+   *  in an artifact operation (docs/plans/spaces-and-views.md). */
+  readonly artifactOwner: string
   readonly process: string
   readonly tag: string
   readonly template: string
@@ -265,6 +268,7 @@ export function ownedBy(mark: string, userId: string | null, root: string): Owne
     session: `${id('task')}:${id('tab')}`,
     artifact: id('artifact'),
     artifactFolder: id('folder'),
+    artifactOwner: id('viewOwner'),
     process: id('process'),
     tag: id('tag'),
     template: id('template'),
@@ -350,6 +354,18 @@ export function seedOwned(dbPath: string, o: Owned): void {
       o.artifact,
       o.task,
       o.mark
+    )
+    // A view of theirs with a file in it (views are per user; the id is the same for both).
+    run(
+      `INSERT INTO view_artifact_owners (id, user_id, view_id) VALUES (?, ?, 'view-shared-id')`,
+      o.artifactOwner,
+      o.userId
+    )
+    run(
+      `INSERT INTO task_artifacts (id, task_id, title, owner_kind) VALUES (?, ?, ?, 'view')`,
+      `${o.mark}_viewArtifact`,
+      o.artifactOwner,
+      `${o.mark}_VIEW_FILE`
     )
     run(
       `INSERT INTO processes (id, task_id, label, command) VALUES (?, ?, ?, 'true')`,
@@ -559,6 +575,14 @@ export const EMIT: Record<string, (o: Owned) => void> = {
   'pty.onAgentStarts': (o) => agentStarts.mark(o.session, 'queued'),
   'taskTerminals.onChanged': (o) => tabsEvents.emit('tabs:changed', { taskId: o.task }),
   'task.onPathsChanged': (o) => taskEvents.emit('task:paths-changed', { taskId: o.task }),
+  'task.onLayoutChanged': (o) =>
+    taskEvents.emit('task:layout-changed', {
+      taskId: o.task,
+      rev: 1,
+      origin: 'agent',
+      before: { v: 1, rev: 0, layoutId: 'classic', columns: [], instances: {} },
+      removed: []
+    }),
   'worktrees.onDiffChanged': (o) =>
     getGitWatcher().emit('git:diff-changed', {
       worktreePath: o.path,

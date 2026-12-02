@@ -31,14 +31,19 @@ export function scratchTaskInput(
   }
 }
 
-/** The `task.update` input that keeps a temporary task as a regular, started one. */
+/**
+ * The `task.update` input that keeps a temporary task as a regular, started one.
+ * `title`: the name typed into it (naming a temporary task keeps it); without one
+ * it becomes "Untitled task", for the user to rename.
+ */
 export function keepScratchTaskInput(
   taskId: string,
-  columns: ColumnConfig[] | null | undefined
+  columns: ColumnConfig[] | null | undefined,
+  title = 'Untitled task'
 ): UpdateTaskInput {
   return {
     id: taskId,
-    title: 'Untitled task',
+    title,
     status: getStatusByCategory('started', columns) ?? getDefaultStatus(columns),
     isTemporary: false
   }

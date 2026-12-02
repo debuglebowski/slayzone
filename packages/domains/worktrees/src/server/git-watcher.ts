@@ -4,8 +4,9 @@
  * changes. Replaces the renderer's 5s polling with push-based invalidation.
  *
  * Implementation notes:
- *   - Uses Node's built-in `fs.watch(dir, { recursive: true })` — no chokidar
- *     dep needed (matches the existing file-editor watcher pattern).
+ *   - Uses `watchTree` (@slayzone/platform/tree-watch): Node's recursive `fs.watch`,
+ *     except on Linux, where it watches each directory and never enters an excluded
+ *     one (Node's own there walks the whole tree synchronously at start).
  *   - Watches the worktree tree AND the `.git` dir (index / HEAD / refs/heads).
  *     Note: when `.git` is a file (worktree linked dir), we watch the real
  *     `gitdir` path that the file points at.
@@ -37,6 +38,7 @@ import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { assertHubLocalExecEnabled } from '@slayzone/platform/hub-switch-refusal'
+import { watchTree, type TreeWatcher } from '@slayzone/platform/tree-watch'
 
 const DEBOUNCE_MS = 200
 /** Marker files `ready()` writes into the gitdir; their events are never reported. */
@@ -112,7 +114,7 @@ interface WatchEntry {
   worktreePath: string
   refCount: number
   /** Active fs.FSWatcher instances — one per watched root (worktree + .git gitdir). */
-  watchers: fs.FSWatcher[]
+  watchers: TreeWatcher[]
   debounceTimer: NodeJS.Timeout | null
   closed: boolean
   /** Some event in the pending debounce window moved a ref. */
@@ -141,6 +143,18 @@ function isExcludedPath(relPath: string): boolean {
     if (EXCLUDED_TOP_DIRS.has(p)) return true
   }
   return false
+}
+
+/** A gitdir-relative directory whose events are dropped: objects, logs, other worktrees. */
+function isExcludedGitDir(relDir: string): boolean {
+  const top = relDir.split('/')[0]
+  return EXCLUDED_GIT_SUBDIRS.has(top) || top === 'worktrees'
+}
+
+/** A worktree-relative directory whose events are dropped (incl. its `.git`'s, as above). */
+function isExcludedWorktreeDir(relDir: string): boolean {
+  if (relDir.startsWith('.git/') && isExcludedGitDir(relDir.slice(5))) return true
+  return isExcludedPath(relDir)
 }
 
 /** Submodule paths declared in `<worktree>/.gitmodules` (normalized to `/`). */
@@ -284,15 +298,10 @@ export function createGitWatcher(options: GitWatcherOptions = {}): GitWatcher {
 
   function openWatcher(entry: WatchEntry, root: string, isGitDir: boolean): void {
     try {
-      // `recursive: true` is safe on all three target platforms:
-      //   - macOS: supported since Node 7 (FSEvents backend)
-      //   - Windows: supported since Node 7 (ReadDirectoryChangesW)
-      //   - Linux: supported natively since Node 20 (inotify walk)
-      // Electron 44 bundles Node 24.x, so we never hit the pre-Node-20 Linux
-      // silent-no-op path. If the Electron baseline ever drops below Node 20,
-      // add a Linux guard here that falls back to watching .git/{index,HEAD,refs/heads}
-      // non-recursively.
-      const watcher = fs.watch(root, { recursive: true }, (_eventType, filename) => {
+      // Never inside a directory whose events are dropped below (Linux's per-directory
+      // watch reads it; the native recursive one is cheap either way).
+      const skipDir = isGitDir ? isExcludedGitDir : isExcludedWorktreeDir
+      const watcher = watchTree(root, { skipDir }, (_eventType, filename) => {
         if (entry.closed) return
         if (!filename) {
           // Filename is unavailable on some platforms for coalesced events —

@@ -59,7 +59,7 @@ import {
   type BrowserLinkContextMenuAction
 } from './browser-link-context-menu'
 import { classifyBrowserViewKey } from './browser-view-keys'
-import { NavFocusGuard } from './browser-view-nav-focus-guard'
+import { focusRestoreTarget, NavFocusGuard } from './browser-view-nav-focus-guard'
 import { isOutsideWindow, planNativeBounds, type Size } from './browser-view-park'
 import {
   BROWSER_CREATE_TASK_FROM_LINK_BRIDGE_KEY,
@@ -1598,7 +1598,7 @@ export class BrowserViewManager {
 
     wc.on('did-start-navigation', (details) => {
       if (!details.isMainFrame || details.isSameDocument) return
-      navFocusGuard.navigationStarted(webContents.getFocusedWebContents())
+      navFocusGuard.navigationStarted(focusRestoreTarget(webContents.getFocusedWebContents()))
     })
 
     wc.on('focus', () => navFocusGuard.focused())

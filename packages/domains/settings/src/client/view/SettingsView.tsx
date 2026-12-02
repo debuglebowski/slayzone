@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Search } from 'lucide-react'
-import { settingsPageKey, type SettingsRoute } from '../settings-route'
+import { isFullBleedRoute, settingsPageKey, type SettingsRoute } from '../settings-route'
 import { closeSettings, useSettingsViewStore } from '../settings-view-store'
 import { SettingsNav } from './SettingsNav'
 import { SettingsPage, type SettingsPagesProps } from './SettingsPages'
@@ -70,12 +70,22 @@ export function SettingsView(pageProps: SettingsPagesProps) {
         <SettingsNav />
         <SettingsSearchBox />
       </aside>
-      <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="window-drag-region h-11" />
-        <div className="mx-auto w-full max-w-4xl space-y-8 px-10 pb-12">
-          <SettingsPage key={settingsPageKey(route)} route={route} {...pageProps} />
-        </div>
-      </main>
+      {isFullBleedRoute(route) ? (
+        // The space builder: a canvas the size of the view, not a column of settings.
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div className="window-drag-region h-11 shrink-0" />
+          <div className="min-h-0 flex-1 px-6 pb-6">
+            <SettingsPage key={settingsPageKey(route)} route={route} {...pageProps} />
+          </div>
+        </main>
+      ) : (
+        <main className="min-w-0 flex-1 overflow-y-auto">
+          <div className="window-drag-region h-11" />
+          <div className="mx-auto w-full max-w-4xl space-y-8 px-10 pb-12">
+            <SettingsPage key={settingsPageKey(route)} route={route} {...pageProps} />
+          </div>
+        </main>
+      )}
     </div>
   )
 }

@@ -14,6 +14,7 @@ import {
   type TaskLookupTask
 } from './useTabStore.js'
 import { _setTrpcClientSingleton } from '@slayzone/transport/client'
+import { primaryProjectsBlock } from './spaces.js'
 
 // The store persists its view-state slice through tRPC on a 500ms debounce. Once
 // `isLoaded` flips true (which `_loadState` does), any slice change schedules that
@@ -459,5 +460,60 @@ describe('resolveTaskTabHubs: the hub each task tab belongs to (for the shared o
       { taskId: 't-recorded', hubId: 'other' },
       { taskId: 't-unseen', hubId: undefined }
     ])
+  })
+
+  test('the task’s owner (hub ownership map) wins over a stale recorded hub: it moved', () => {
+    const owner = (taskId: string) => (taskId === 't-moved' ? 'remote' : undefined)
+    expect(
+      resolveTaskTabHubs(
+        [
+          { type: 'task', taskId: 't-moved', title: 'M', hubId: 'local' },
+          { type: 'task', taskId: 't-recorded', title: 'X', hubId: 'other' }
+        ],
+        lookup,
+        'local',
+        owner
+      )
+    ).toEqual([
+      { taskId: 't-moved', hubId: 'remote' },
+      { taskId: 't-recorded', hubId: 'other' }
+    ])
+  })
+})
+
+describe('tree sidebar state', () => {
+  test('a view state without a sidebar view opens the tree', () => {
+    store.getState()._loadState({ tabs: [], activeTabIndex: 0, selectedProjectId: '' })
+    expect(store.getState().sidebarView).toBe('tree')
+  })
+
+  test('setTreeProjectsOpen collapses or expands every listed project at once', () => {
+    store.setState({ treeOpenProjects: { a: true, b: false, other: true } })
+    store.getState().setTreeProjectsOpen(['a', 'b'], false)
+    expect(JSON.stringify(store.getState().treeOpenProjects)).toBe(
+      '{"a":false,"b":false,"other":true}'
+    )
+    store.getState().setTreeProjectsOpen(['a', 'b'], true)
+    const open = store.getState().treeOpenProjects
+    expect(open.a && open.b, 'both expanded').toBe(true)
+  })
+
+  test("an older release's show-all-projects carries into Today's Projects block only when true", () => {
+    const projectsOf = () =>
+      primaryProjectsBlock(store.getState().spaces.find((s) => s.id === 'today'))?.config.projects
+    store.getState()._loadState({
+      tabs: [],
+      activeTabIndex: 0,
+      selectedProjectId: '',
+      treeShowAllProjects: true
+    })
+    expect(projectsOf()).toBe('all')
+    store.getState()._loadState({
+      tabs: [],
+      activeTabIndex: 0,
+      selectedProjectId: '',
+      treeShowAllProjects: 'yes' as unknown as boolean
+    })
+    expect(projectsOf()).toBe('active')
   })
 })

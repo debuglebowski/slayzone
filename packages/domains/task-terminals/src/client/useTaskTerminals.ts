@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { useHubReopen, useSubscription } from '@slayzone/transport/client'
+import { hubFeatureOrThrow, useHubReopen, useSubscription } from '@slayzone/transport/client'
+import { toast } from '@slayzone/ui'
 import { useTRPC, useTRPCClient } from './trpc'
 import type { TerminalTab, TerminalGroup } from '../shared/types'
 import type { AgentId } from '@slayzone/terminal-contracts'
 import { usePty } from '@slayzone/terminal'
+import { isModeSwitchExit } from './mode-switch'
 
 /**
  * A task's tabs, opened read-only — including while the task is migrating: the main
@@ -46,7 +48,8 @@ interface UseTaskTerminalsResult {
   activeGroupId: string
   setActiveGroupId: (id: string) => void
   createTab: (mode?: AgentId) => Promise<TerminalTab>
-  splitTab: (tabId: string) => Promise<TerminalTab | null>
+  /** A new pane beside the tab: a terminal, or `mode` (an agent). */
+  splitTab: (tabId: string, mode?: AgentId) => Promise<TerminalTab | null>
   closeTab: (tabId: string) => Promise<boolean>
   movePane: (tabId: string, targetGroupId: string | null) => Promise<void>
   renameTab: (tabId: string, label: string | null) => Promise<void>
@@ -180,14 +183,28 @@ export function useTaskTerminals(taskId: string, defaultMode: AgentId): UseTaskT
 
   // Split: add a new pane to the same group as the target tab
   const splitTab = useCallback(
-    async (tabId: string): Promise<TerminalTab | null> => {
-      const newTab = await splitTerminal({ tabId })
+    async (tabId: string, mode?: AgentId): Promise<TerminalTab | null> => {
+      const agent = !!mode && mode !== 'terminal'
+      // An older hub drops `mode` and would open a terminal instead of the agent.
+      if (agent) {
+        const supported = await hubFeatureOrThrow(
+          trpcClient as unknown as Parameters<typeof hubFeatureOrThrow>[0],
+          'split-agent-pane'
+        ).catch(() => null)
+        if (supported !== true) {
+          toast.error(
+            supported === null ? "Couldn't reach the hub" : 'Update the hub to split with an agent'
+          )
+          return null
+        }
+      }
+      const newTab = await splitTerminal(agent ? { tabId, mode } : { tabId })
       if (newTab) {
         setTabs((prev) => [...prev, newTab])
       }
       return newTab
     },
-    [splitTerminal]
+    [splitTerminal, trpcClient]
   )
 
   const closeTabInternal = useCallback(
@@ -247,6 +264,8 @@ export function useTaskTerminals(taskId: string, defaultMode: AgentId): UseTaskT
       if (tab.isMain) continue
       const sessionId = `${taskId}:${tab.id}`
       const unsub = subscribeExit(sessionId, () => {
+        // Killed to restart in another mode (an agent panel's provider): keep the tab.
+        if (isModeSwitchExit(sessionId)) return
         void closeTabInternal(tab.id, true)
       })
       unsubs.push(unsub)

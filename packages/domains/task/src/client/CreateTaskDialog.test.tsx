@@ -142,7 +142,19 @@ vi.mock('@slayzone/ui', async () => {
     PopoverTrigger: pass,
     PopoverContent: pass,
     Calendar: () => null,
-    Checkbox: () => null,
+    Checkbox: ({
+      checked,
+      onCheckedChange
+    }: {
+      checked?: boolean
+      onCheckedChange?: (checked: boolean) => void
+    }) => (
+      <input
+        type="checkbox"
+        checked={!!checked}
+        onChange={(e) => onCheckedChange?.(e.target.checked)}
+      />
+    ),
     buildStatusOptions: () => [{ value: 'inbox', label: 'Inbox' }],
     cn: (...a: unknown[]) => a.filter(Boolean).join(' '),
     toast: { success: vi.fn(), error: vi.fn() }
@@ -150,6 +162,7 @@ vi.mock('@slayzone/ui', async () => {
 })
 
 const { CreateTaskDialog } = await import('./CreateTaskDialog')
+const { toast } = await import('@slayzone/ui')
 
 function renderDialog(projectId: string, onCreatedAndOpen?: (task: unknown) => void) {
   return render(
@@ -292,5 +305,61 @@ describe('CreateTaskDialog — assignee', () => {
     submit()
     await waitFor(() => expect(ambient.task.create.mutate).toHaveBeenCalledTimes(1))
     expect(ambient.task.create.mutate.mock.calls[0][0].assigneeUserId).toBeUndefined()
+  })
+})
+
+describe('CreateTaskDialog — a failed create is shown, never swallowed', () => {
+  // Before: the rejection escaped as an unhandled promise rejection, so "Create"
+  // did nothing visible (hub SQL error "30 values for 31 columns", 2026-11-29).
+  beforeEach(() => vi.clearAllMocks())
+  afterEach(cleanup)
+
+  it('the hub refusing the create shows its error and keeps the dialog', async () => {
+    ambient.task.create.mutate.mockRejectedValue(new Error('30 values for 31 columns'))
+    const created = vi.fn()
+    const opened = vi.fn()
+    render(
+      <CreateTaskDialog
+        open
+        onOpenChange={() => {}}
+        onCreated={created}
+        onCreatedAndOpen={opened}
+        draft={{ projectId: 'p-local', title: 'Task on the VPS hub' }}
+        tags={[]}
+      />
+    )
+    const createAndOpen = screen
+      .getAllByRole('button')
+      .find((b) => b.textContent?.startsWith('Create + open'))
+    fireEvent.click(createAndOpen as HTMLElement)
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('30 values for 31 columns'))
+    )
+    expect(created).not.toHaveBeenCalled()
+    expect(opened).not.toHaveBeenCalled()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it('tags failing after the create still opens the task, and says so', async () => {
+    ambient.task.create.mutate.mockResolvedValue({ id: 't-1', title: 'Task on the VPS hub' })
+    ambient.tags.setForTask.mutate.mockRejectedValueOnce(new Error('tag write refused'))
+    const opened = vi.fn()
+    render(
+      <CreateTaskDialog
+        open
+        onOpenChange={() => {}}
+        onCreated={() => {}}
+        onCreatedAndOpen={opened}
+        draft={{ projectId: 'p-local', title: 'Task on the VPS hub' }}
+        tags={[{ id: 'tag-1', name: 'Urgent', color: '#000' } as never]}
+      />
+    )
+    fireEvent.click(screen.getByLabelText('Urgent'))
+    const createAndOpen = screen
+      .getAllByRole('button')
+      .find((b) => b.textContent?.startsWith('Create + open'))
+    fireEvent.click(createAndOpen as HTMLElement)
+    await waitFor(() => expect(opened).toHaveBeenCalled())
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('tag write refused'))
   })
 })

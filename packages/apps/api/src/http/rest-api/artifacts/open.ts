@@ -12,9 +12,14 @@ export function registerOpenArtifactRoute(app: Express, deps: RestApiDeps): void
       return
     }
     const taskId = row.task_id
+    // A chat agent's default open (no `--open`): each app window decides by its
+    // user's "Open new artifacts in panel".
+    const fromChatAgent =
+      (req.body as { fromChatAgent?: unknown } | undefined)?.fromChatAgent === true
+    const payload = fromChatAgent ? { taskId, artifactId, fromChatAgent } : { taskId, artifactId }
     deps.notifyRenderer({ taskIds: [taskId] })
-    deps.menu?.emit('open-artifact', { taskId, artifactId })
-    deps.legacyBroadcast?.('app:open-artifact', { taskId, artifactId }) // slice 5: drop legacy send
+    deps.menu?.emit('open-artifact', payload)
+    deps.legacyBroadcast?.('app:open-artifact', payload) // slice 5: drop legacy send
     res.json({ ok: true })
   })
 }

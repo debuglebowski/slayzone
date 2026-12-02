@@ -55,6 +55,11 @@ vi.mock('@slayzone/task/server', async () => {
     agentSessionsRouter: router({}),
     templateRouter: router({}),
     taskMovesRouter: router({}),
+    reportsRouter: router({}),
+    controlsRouter: router({}),
+    timelineRouter: router({}),
+    // api follows assignee changes (access.ts) at load.
+    taskEvents: new (await import('node:events')).EventEmitter(),
     // The automation engine builds its not-moving filter from this at load.
     projectMovingSql: (await import('@slayzone/projects/server')).projectMovingSql,
     // api wires `task.startMainAgent`'s repo-discovery seam at load.

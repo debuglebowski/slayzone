@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useMemo, useRef, useState } from 'react'
 import { useTaskWorktreePaths } from '@slayzone/task/client/useTaskPath'
-import { cn } from '@slayzone/ui'
+import { cn, PanelMenuButton } from '@slayzone/ui'
 import { WorkspaceTargetProvider } from '@slayzone/file-editor/client/workspace-target'
 import type { Task, UpdateTaskInput, GitTabId } from '@slayzone/task-contracts'
 import type { FilterState } from '@slayzone/tasks'
@@ -16,7 +16,7 @@ import { StashTab, type StashTabHandle } from './StashTab'
 import { GitPanelContext } from './git-panel-context'
 import { useGitPanelTabs } from './useGitPanelTabs'
 import { useGitMergeActions } from './useGitMergeActions'
-import { GitPanelTabBar } from './git-panel-tabs'
+import { GitPanelTabBar, GitPanelTitle } from './git-panel-tabs'
 import { GitPanelToolbar } from './git-panel-toolbar'
 import { ConflictPhaseContent } from './ConflictPhaseContent'
 import type { ConflictToolbarData, UnifiedGitPanelHandle } from './UnifiedGitPanel.types'
@@ -33,6 +33,8 @@ type UnifiedGitPanelProps = {
   pollIntervalMs?: number
   defaultTab?: GitTabId
   onTabChange?: (tab: GitTabId) => void
+  /** The tabs this panel shows (its own pick), or null/absent: every tab the Git settings show. */
+  tabs?: readonly GitTabId[] | null
   tasks?: Task[]
   filter?: FilterState
   projects?: Project[]
@@ -74,6 +76,7 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
       pollIntervalMs,
       defaultTab = 'general',
       onTabChange,
+      tabs = null,
       onUpdateTask,
       onTaskUpdated,
       tasks = [],
@@ -92,11 +95,21 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
       setActiveTab,
       isTabVisible,
       tabOrder,
+      shownTabs,
       hasConflicts,
       isRebase,
       hasGithubRemote,
       taskPrNumber
-    } = useGitPanelTabs(ref, { task, defaultTab, onTabChange, projectPath, visible })
+    } = useGitPanelTabs(ref, {
+      task,
+      defaultTab,
+      onTabChange,
+      projectPath,
+      visible,
+      panelTabs: tabs
+    })
+    // A panel that picked one tab names it instead of showing a tab bar of one.
+    const singleTab = tabs !== null && shownTabs.length <= 1
 
     const { handleCommitAndContinueMerge, handleAbortMerge } = useGitMergeActions({
       task,
@@ -139,15 +152,22 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
       >
         <div className="h-full flex flex-col">
           {/* Unified header: tabs left, actions right */}
-          <div className="shrink-0 h-10 px-2 border-b border-border bg-surface-1 flex items-center gap-1">
-            <GitPanelTabBar
-              tabOrder={tabOrder}
-              activeTab={activeTab}
-              isTabVisible={isTabVisible}
-              setActiveTab={setActiveTab}
-              task={task}
-              taskPrNumber={taskPrNumber}
-            />
+          <div
+            data-panel-header
+            className="shrink-0 h-10 px-2 border-b border-border bg-surface-1 flex items-center gap-1"
+          >
+            {singleTab ? (
+              <GitPanelTitle tab={activeTab} task={task} taskPrNumber={taskPrNumber} />
+            ) : (
+              <GitPanelTabBar
+                tabOrder={tabOrder}
+                activeTab={activeTab}
+                isTabVisible={isTabVisible}
+                setActiveTab={setActiveTab}
+                task={task}
+                taskPrNumber={taskPrNumber}
+              />
+            )}
 
             {/* Right-aligned actions */}
             <div className="flex-1" />
@@ -164,6 +184,7 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
               setStashShowAll={setStashShowAll}
               conflictToolbar={conflictToolbar}
             />
+            <PanelMenuButton />
           </div>
 
           {/* Tab content */}
@@ -225,6 +246,11 @@ const UnifiedGitPanelInner = forwardRef<UnifiedGitPanelHandle, UnifiedGitPanelPr
                   onTaskUpdated={onTaskUpdated!}
                   onToolbarChange={setConflictToolbar}
                 />
+              </div>
+            )}
+            {!hasGithubRemote && activeTab === 'pr' && (
+              <div className="absolute inset-0 grid place-items-center p-6 text-center text-xs text-muted-foreground">
+                Pull requests need a GitHub remote for this repository.
               </div>
             )}
             {hasGithubRemote && (

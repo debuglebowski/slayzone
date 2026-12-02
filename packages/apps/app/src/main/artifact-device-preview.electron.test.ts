@@ -36,6 +36,10 @@ interface RunResult {
   hostAfterGuestGone: Events
   zoomedDesktop: [number, number, number]
   zoomedMobile: [number, number, number]
+  /** Host app zoomed to 125%: guest [innerWidth, innerHeight, devicePixelRatio]. */
+  hostZoomed: [number, number, number]
+  /** Configured at 100%, then the host zooms to 125% and the previews are told. */
+  hostZoomedLater: [number, number, number]
   outOfRangeZoom: boolean
   /** How long after load the guest started taking input (diagnostic). */
   routedAfterMs: number
@@ -153,6 +157,24 @@ app.whenReady().then(async () => {
   await sleep(200)
   out.zoomedMobile = await metrics()
   out.outOfRangeZoom = await previews.configure(wc, guest.id, ARTIFACT_URL, MOBILE, 50)
+  // The app's own zoom (⌘+) zooms the host page, and Electron hands it on to the
+  // guest: the device must still lay out its own CSS viewport (else it fills only
+  // 1/zoom of its screen, leaving a gap right and bottom).
+  wc.zoomFactor = 1.25
+  await sleep(200)
+  await previews.configure(wc, guest.id, ARTIFACT_URL, DESKTOP, 1)
+  await sleep(300)
+  out.hostZoomed = await metrics()
+  wc.zoomFactor = 1
+  await sleep(200)
+  await previews.configure(wc, guest.id, ARTIFACT_URL, DESKTOP, 1)
+  await sleep(200)
+  wc.zoomFactor = 1.25
+  await previews.hostZoomChanged()
+  await sleep(300)
+  out.hostZoomedLater = await metrics()
+  wc.zoomFactor = 1
+  await previews.hostZoomChanged()
   await previews.configure(wc, guest.id, ARTIFACT_URL, MOBILE, 1)
   await sleep(200)
   await wc.executeJavaScript("document.querySelector('webview').remove()")
@@ -303,5 +325,14 @@ describe.skipIf(CANT_RUN)('artifact device preview in a real Electron', () => {
     expect(r.zoomedDesktop, detail).toEqual([200, 333, 1.5])
     expect(r.zoomedMobile, detail).toEqual([200, 333, 4.5])
     expect(r.outOfRangeZoom, detail).toBe(false)
+  }, 120_000)
+
+  test('the app zoom leaves the device its own viewport, filling its screen', async () => {
+    const r = await driverRun()
+    const detail = JSON.stringify(r)
+    expect(r.hostZoomed.slice(0, 2), detail).toEqual([300, 500])
+    expect(r.hostZoomed[2], detail).toBeCloseTo(1, 5)
+    expect(r.hostZoomedLater.slice(0, 2), detail).toEqual([300, 500])
+    expect(r.hostZoomedLater[2], detail).toBeCloseTo(1, 5)
   }, 120_000)
 })

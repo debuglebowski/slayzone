@@ -17,7 +17,11 @@ export type HubMenuEventMap = {
    *  receiving renderer raises it: the hub that emits may not be this desktop's. */
   'open-task': [payload: { taskId: string; background?: boolean; raise?: boolean }]
   'close-task': [taskId: string]
-  'open-artifact': [payload: { taskId: string; artifactId: string }]
+  'open-artifact': [
+    /** `fromChatAgent`: a chat agent's default open — the app opens it only if the user's
+     * "Open new artifacts in panel" is on. */
+    payload: { taskId: string; artifactId: string; fromChatAgent?: boolean }
+  ]
   /** `origin`: where the `slay browser` caller runs as the hub sees it (task-browser
    *  `BrowserRequestOrigin`); the client decides what a URL from it may load.
    *  `principal`: the requesting user (null on a login-off hub) — only that user's

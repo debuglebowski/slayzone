@@ -24,10 +24,17 @@ export async function hasUnattributedFiles(db: SlayzoneDb, root: string): Promis
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
+  // Artifact owners: tasks, and on a hub views (`view_artifact_owners`), whose owner
+  // ids name `artifacts/<owner id>/` the same way.
+  const viewOwners = (await db.get(
+    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='view_artifact_owners'"
+  ))
+    ? ' UNION SELECT id FROM view_artifact_owners'
+    : ''
   const tasks = new Set(
     (
       await db.all<{ id: string }>(
-        'SELECT id FROM tasks UNION SELECT task_id AS id FROM content_erasure_tasks'
+        `SELECT id FROM tasks UNION SELECT task_id AS id FROM content_erasure_tasks${viewOwners}`
       )
     ).map((r) => r.id)
   )
@@ -53,6 +60,7 @@ export async function hasUnattributedFiles(db: SlayzoneDb, root: string): Promis
       continue
     }
     for (const id of m.projectIds) projects.add(id)
+    for (const id of m.viewOwnerIds ?? []) tasks.add(id)
     for (const hash of m.blobHashes) hashes.add(hash)
   }
   for (const directory of ['artifacts', 'assets']) {

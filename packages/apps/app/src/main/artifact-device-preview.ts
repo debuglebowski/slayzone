@@ -49,15 +49,24 @@ const touchInputSchema = z.object({
   y: z.number().min(-MAX_DEVICE_VIEWPORT_SIZE).max(MAX_DEVICE_VIEWPORT_SIZE)
 }) satisfies z.ZodType<ArtifactDeviceTouchInput>
 
-async function applyDeviceViewport(guest: WebContents, viewport: DeviceViewport) {
+/**
+ * The metrics override is in the guest's DIPs, but the guest inherits the app's
+ * own zoom (⌘+) from its embedder, so one CSS pixel of the page is `hostZoom`
+ * DIPs — the same as one of the embedder's, whose box the screen is. Scaling the
+ * metrics by it keeps the page's layout viewport, pixel ratio and hinge at the
+ * device's, and the guest view exactly as large as its screen box.
+ */
+async function applyDeviceViewport(guest: WebContents, viewport: DeviceViewport, hostZoom: number) {
   const { debugger: cdp } = guest
   if (!cdp.isAttached()) cdp.attach()
+  const dip = (px: number) => Math.max(1, Math.round(px * hostZoom))
+  const { displayFeature } = viewport
   await cdp.sendCommand('Emulation.setDeviceMetricsOverride', {
-    width: viewport.width,
-    height: viewport.height,
-    screenWidth: viewport.width,
-    screenHeight: viewport.height,
-    deviceScaleFactor: viewport.deviceScaleFactor,
+    width: dip(viewport.width),
+    height: dip(viewport.height),
+    screenWidth: dip(viewport.width),
+    screenHeight: dip(viewport.height),
+    deviceScaleFactor: viewport.deviceScaleFactor / hostZoom,
     mobile: viewport.mobile,
     screenOrientation: {
       type: viewport.width >= viewport.height ? 'landscapePrimary' : 'portraitPrimary',
@@ -65,7 +74,11 @@ async function applyDeviceViewport(guest: WebContents, viewport: DeviceViewport)
     },
     // Apply the hinge and posture with the metrics. Omitting the hinge on the
     // next metrics update removes it when switching back to a single screen.
-    displayFeature: viewport.displayFeature,
+    displayFeature: displayFeature && {
+      ...displayFeature,
+      offset: Math.round(displayFeature.offset * hostZoom),
+      maskLength: Math.round(displayFeature.maskLength * hostZoom)
+    },
     devicePosture: { type: viewport.posture ?? 'continuous' }
   })
   // Touch support only (maxTouchPoints, pointer: coarse). Never
@@ -87,6 +100,8 @@ interface PreviewGuest {
   pending: Promise<boolean>
   /** Mouse input becomes touch: the applied viewport is mobile. */
   touch: boolean
+  /** The viewport last applied (display zoom included): re-applied when the app zoom changes. */
+  viewport?: DeviceViewport
   /** A forwarded touch is down. */
   touching: boolean
   /** Touch events replay in order. */
@@ -227,7 +242,8 @@ export function createArtifactDevicePreviews(
           if (guest.url ? guest.url !== url : !(await parseHtmlArtifactPreviewUrl(new URL(url)))) {
             return false
           }
-          await applyDeviceViewport(contents, zoomDeviceViewport(viewport.data, zoom.data))
+          guest.viewport = zoomDeviceViewport(viewport.data, zoom.data)
+          await applyDeviceViewport(contents, guest.viewport, owner.zoomFactor)
           setTouchMode(guest, viewport.data.mobile)
           if (!guest.url) {
             guest.url = url
@@ -239,6 +255,25 @@ export function createArtifactDevicePreviews(
         })
         .catch(() => false)
       return guest.pending
+    },
+
+    /**
+     * The app zoom changed: re-fit every preview to its window's zoom (see
+     * {@link applyDeviceViewport}). Zoom is per origin, so every app window changes.
+     */
+    hostZoomChanged(): Promise<void> {
+      const updates = [...guests.values()].map((guest) => {
+        guest.pending = guest.pending
+          .then(async () => {
+            const { contents, viewport, owner } = guest
+            if (contents.isDestroyed() || owner.isDestroyed() || !viewport) return false
+            await applyDeviceViewport(contents, viewport, owner.zoomFactor)
+            return true
+          })
+          .catch(() => false)
+        return guest.pending
+      })
+      return Promise.all(updates).then(() => undefined)
     }
   }
 }

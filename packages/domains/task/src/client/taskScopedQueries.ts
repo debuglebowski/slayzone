@@ -29,7 +29,9 @@ const TASK_SCOPED_INPUT: Record<string, string> = {
   'tags.getForTask': 'taskId',
   'task.getSubTasks': 'parentId',
   'artifacts.getByTask': 'taskId',
-  'artifacts.foldersGetByTask': 'taskId'
+  'artifacts.foldersGetByTask': 'taskId',
+  // The task's agent reports (Activity panel).
+  'reports.listForTask': 'taskId'
 }
 
 /** The task a per-task query belongs to, or null for any other query. */

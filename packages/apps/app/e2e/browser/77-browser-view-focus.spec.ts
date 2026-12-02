@@ -143,7 +143,7 @@ test.describe('Browser view focus (WebContentsView)', () => {
       placeholder.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
     })
 
-    // Glow should show on the browser panel
-    await expect(browserPanel).toHaveClass(/shadow-\[0_0_18px/, { timeout: 3_000 })
+    // The browser panel is marked focused (its border takes the accent)
+    await expect(browserPanel).toHaveAttribute('data-panel-focused', '', { timeout: 3_000 })
   })
 })

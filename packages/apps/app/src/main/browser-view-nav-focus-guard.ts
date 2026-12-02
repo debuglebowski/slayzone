@@ -30,6 +30,27 @@ export interface FocusOwner {
   isDestroyed(): boolean
 }
 
+/** A webContents as far as focus restore cares: a `<webview>` guest has a host. */
+export interface HostedFocusOwner {
+  hostWebContents?: HostedFocusOwner | null
+}
+
+/**
+ * The webContents whose focus() restores keyboard focus for `focused` — the
+ * top-level one (window or browser view) that hosts it. Electron's
+ * getFocusedWebContents() returns a `<webview>` guest (an HTML artifact preview)
+ * when one holds frame focus, and keeps returning it after the user moves on
+ * inside the host page. A guest's focus() cannot make its host the window's key
+ * responder, so handing focus back to it left nothing focused: keys (Cmd+B
+ * included) went nowhere until a click. Focusing the host restores the window,
+ * and the host page's own DOM focus (the guest element included) comes with it.
+ */
+export function focusRestoreTarget<O extends HostedFocusOwner>(focused: O | null): O | null {
+  let owner = focused
+  while (owner?.hostWebContents) owner = owner.hostWebContents as O
+  return owner
+}
+
 export interface NavFocusGuardDeps<O extends FocusOwner> {
   now(): number
   /** The view's own webContents id. */

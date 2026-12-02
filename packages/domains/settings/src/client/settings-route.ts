@@ -29,7 +29,9 @@ export type SettingsRoute =
 
 export const DEFAULT_SETTINGS_ROUTE: SettingsRoute = { kind: 'prefs', page: 'appearance' }
 
-const PREFS_PAGES = new Set(['appearance', 'layout', 'panels', 'voice', 'telemetry'])
+const PREFS_PAGES = new Set(['appearance', 'layout', 'spaces', 'panels', 'voice', 'telemetry'])
+/** Pages renamed since a link to them was made: old key → page. */
+const PREFS_ALIASES: Record<string, string> = { lenses: 'spaces' }
 const APP_PAGES = new Set(['labs', 'about', 'cli'])
 /** Old dialog tab keys whose content is hub-wide. */
 const HUB_TABS: Record<string, string> = {
@@ -54,7 +56,8 @@ export function routeFromLegacyTab(tab: string | null | undefined): SettingsRout
   if (!tab) return DEFAULT_SETTINGS_ROUTE
   if (tab === 'appearance/layout') return { kind: 'prefs', page: 'layout' }
   if (tab === 'panels' || tab.startsWith('panels/')) return { kind: 'prefs', page: tab }
-  if (PREFS_PAGES.has(tab)) return { kind: 'prefs', page: tab }
+  if (PREFS_PAGES.has(tab) || PREFS_ALIASES[tab])
+    return normalizeRoute({ kind: 'prefs', page: tab })
   if (APP_PAGES.has(tab)) return { kind: 'app', page: tab }
   // Diagnostics moved into About.
   if (tab === 'diagnostics') return { kind: 'app', page: 'about' }
@@ -65,6 +68,21 @@ export function routeFromLegacyTab(tab: string | null | undefined): SettingsRout
   const hubTab = HUB_TABS[tab]
   if (hubTab) return { kind: 'hub', hubId: null, tab: hubTab }
   return DEFAULT_SETTINGS_ROUTE
+}
+
+/**
+ * A route as it is shown: a page renamed since (Settings › Lenses is Settings › Spaces)
+ * goes to its new page.
+ */
+export function normalizeRoute(route: SettingsRoute): SettingsRoute {
+  if (route.kind === 'prefs' && PREFS_ALIASES[route.page])
+    return { kind: 'prefs', page: PREFS_ALIASES[route.page] }
+  return route
+}
+
+/** Pages that use the whole width and height of the Settings view (the space builder). */
+export function isFullBleedRoute(route: SettingsRoute): boolean {
+  return route.kind === 'prefs' && route.page === 'spaces'
 }
 
 /** The retired project-settings dialog's `initialTab` → the project's route. */

@@ -16,12 +16,27 @@ export interface ArtifactsPanelProps {
   initialSidebarState?: ArtifactsSidebarState | null
   /** A user change to the sidebar (toggle, resize end, reset) — the parent saves it. */
   onSidebarStateChange?: (state: Required<ArtifactsSidebarState>) => void
+  /**
+   * Fill: the file takes over this panel (no file tree, the header out of the way
+   * until the pointer nears the top edge), whichever file it shows. The panel's own
+   * setting, saved by the parent with its other state; with no `onFillChange` it is
+   * this panel's alone, for this session (a View member).
+   */
+  fill?: boolean
+  onFillChange?: (fill: boolean) => void
   /** Open a URL in the task's in-app browser (⌘-clicked links). */
   onOpenUrl?: (url: string) => void
   /** Share one file with people (T-100). Absent: no Share entry (a hub without login). */
   onShareArtifact?: (artifact: { id: string; title: string }) => void
   /** A View member's panel (T-100): files open and download, nothing changes them. */
   readOnly?: boolean
+  /**
+   * Show this one artifact only (a task's Artifact panel): no sidebar and no
+   * selection of its own — the panel is about this file. Read at mount.
+   */
+  pinnedArtifactId?: string
+  /** "Open in its own panel" on a file (the task opens an Artifact panel). Absent: no entry. */
+  onOpenInOwnPanel?: (artifact: { id: string; title: string }) => void
 }
 
 export type ArtifactViewMode = 'preview' | 'split' | 'raw'

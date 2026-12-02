@@ -20,7 +20,9 @@ const DISPLAY_MAP_MAC: Record<string, string> = {
   period: '.',
   comma: ',',
   slash: '/',
-  backslash: '\\'
+  backslash: '\\',
+  bracketleft: '[',
+  bracketright: ']'
 }
 const DISPLAY_MAP_OTHER: Record<string, string> = {
   ...KEYCAP_LABELS,
@@ -31,7 +33,9 @@ const DISPLAY_MAP_OTHER: Record<string, string> = {
   period: '.',
   comma: ',',
   slash: '/',
-  backslash: '\\'
+  backslash: '\\',
+  bracketleft: '[',
+  bracketright: ']'
 }
 
 /** Punctuation key names react-hotkeys-hook expects (matches e.code lowercased).
@@ -40,7 +44,9 @@ const PUNCT_TO_NAME: Record<string, string> = {
   '.': 'period',
   ',': 'comma',
   '/': 'slash',
-  '\\': 'backslash'
+  '\\': 'backslash',
+  '[': 'bracketleft',
+  ']': 'bracketright'
 }
 /** Reverse: name → literal char, for raw keydown matching against e.key. */
 const NAME_TO_PUNCT: Record<string, string> = Object.fromEntries(
@@ -86,7 +92,9 @@ const VERBOSE_MAP_MAC: Record<string, string> = {
   period: '.',
   comma: ',',
   slash: '/',
-  backslash: '\\'
+  backslash: '\\',
+  bracketleft: '[',
+  bracketright: ']'
 }
 const VERBOSE_MAP_OTHER: Record<string, string> = {
   ...KEYCAP_LABELS,
@@ -97,7 +105,9 @@ const VERBOSE_MAP_OTHER: Record<string, string> = {
   period: '.',
   comma: ',',
   slash: '/',
-  backslash: '\\'
+  backslash: '\\',
+  bracketleft: '[',
+  bracketright: ']'
 }
 
 /** Verbose display: spelled-out modifiers joined with `+` (e.g. "Ctrl+.", "Cmd+Shift+."). */
@@ -130,6 +140,29 @@ export function toElectronAccelerator(keys: string | null): string | null {
     .join('+')
 }
 
+/** Keys that move the caret in a text field, whatever modifiers come with them. */
+const CARET_KEYS = new Set([
+  'arrowleft',
+  'arrowright',
+  'arrowup',
+  'arrowdown',
+  'home',
+  'end',
+  'pageup',
+  'pagedown'
+])
+
+/**
+ * Whether `keys` (e.g. "mod+arrowleft") is a combo a focused text field, the editor or
+ * the terminal uses to move the caret. A shortcut bound to one must leave those alone —
+ * fire only when no text has focus, as a browser's ⌘← back does.
+ */
+export function movesTextCaret(keys: string | null): boolean {
+  if (!keys) return false
+  const parts = keys.split('+')
+  return CARET_KEYS.has(parts[parts.length - 1] ?? '')
+}
+
 /**
  * Check if a KeyboardEvent matches a shortcut string like "mod+g" or "mod+shift+g".
  * Used by raw keydown handlers that can't use react-hotkeys-hook.
@@ -159,7 +192,7 @@ export function matchesShortcut(e: KeyboardEvent, keys: string | null): boolean 
   // On macOS, Alt produces special characters (e.g. Alt+R → ®), so e.key won't
   // match the shortcut letter. Fall back to e.code (e.g. "KeyR" → "r") when Alt is held.
   if (wantAlt && isMac && e.code && key.length === 1) {
-    return e.code.replace(/^Key/, '').toLowerCase() === key
+    return e.code.replace(/^(Key|Digit)/, '').toLowerCase() === key
   }
   const expectedKey = NAME_TO_PUNCT[key] ?? key
   return e.key.toLowerCase() === expectedKey

@@ -7,6 +7,7 @@ import type {
   ColumnConfig,
   CreateProjectInput,
   Project,
+  ProjectDashboardConfig,
   ProjectRecord,
   UpdateProjectInput
 } from '@slayzone/projects-contracts'
@@ -52,6 +53,21 @@ export function unlinkProjectIconFiles(iconsDir: string, projectId: string): voi
   }
 }
 
+/** A stored (JSON text) or sent dashboard config; anything else is none. */
+export function parseDashboardConfig(raw: unknown): ProjectDashboardConfig | null {
+  let value = raw
+  if (typeof raw === 'string') {
+    try {
+      value = JSON.parse(raw)
+    } catch {
+      return null
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const layout = (value as { layout?: unknown }).layout
+  return { layout: layout && typeof layout === 'object' && !Array.isArray(layout) ? layout : null }
+}
+
 export function parseProject(row: Record<string, unknown> | undefined): ProjectRecord | null {
   if (!row) return null
   return {
@@ -84,7 +100,8 @@ export function parseProject(row: Record<string, unknown> | undefined): ProjectR
             return null
           }
         })()
-      : null
+      : null,
+    dashboard_config: parseDashboardConfig(row.dashboard_config)
     // Row shape (Record<string,unknown>) can't be statically proven to satisfy
     // ProjectRecord — this is the single Record→ProjectRecord boundary; callers get
     // a typed ProjectRecord|null and use `!` since the row provably exists. A Project
@@ -301,6 +318,11 @@ export async function updateProject(
   if (data.lockConfig !== undefined) {
     fields.push('lock_config = ?')
     values.push(data.lockConfig ? JSON.stringify(data.lockConfig) : null)
+  }
+  if (data.dashboardConfig !== undefined) {
+    fields.push('dashboard_config = ?')
+    const config = data.dashboardConfig === null ? null : parseDashboardConfig(data.dashboardConfig)
+    values.push(config ? JSON.stringify(config) : null)
   }
   if (data.columnsConfig !== undefined) {
     fields.push('columns_config = ?')

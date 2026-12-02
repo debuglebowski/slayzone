@@ -41,17 +41,22 @@ export const taskTerminalsRouter = router({
     .input(createInput)
     .mutation(({ ctx, input }) => createTabRow(ctx.db, input)),
 
+  /** A new pane beside the tab: a terminal, or `mode` (an agent). */
   split: publicProcedure
-    .input(z.object({ tabId: z.string() }))
-    .mutation(({ ctx, input }) => splitTabRow(ctx.db, input.tabId)),
+    .input(z.object({ tabId: z.string(), mode: z.string().min(1).optional() }))
+    .mutation(({ ctx, input }) => splitTabRow(ctx.db, input.tabId, input.mode)),
 
   moveToGroup: publicProcedure
     .input(z.object({ tabId: z.string(), targetGroupId: z.string().nullable() }))
     .mutation(({ ctx, input }) => moveTabToGroup(ctx.db, input.tabId, input.targetGroupId)),
 
-  update: publicProcedure
-    .input(updateInput)
-    .mutation(({ ctx, input }) => updateTabRow(ctx.db, input)),
+  update: publicProcedure.input(updateInput).mutation(async ({ ctx, input }) => {
+    const tab = await updateTabRow(ctx.db, input)
+    // A mode change restarts the tab's agent in every window showing it (an agent
+    // panel's provider): they re-read the tabs, and the pane remounts in the new mode.
+    if (tab && input.mode !== undefined) tabsEvents.emit('tabs:changed', { taskId: tab.taskId })
+    return tab
+  }),
 
   delete: publicProcedure
     .input(z.object({ tabId: z.string() }))

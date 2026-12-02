@@ -11,7 +11,9 @@ describe('tabPathOfLink', () => {
     [
       'slayzone:///artifacts/home.example/t0/a1?version=3',
       '/(tabs)/(board)/artifacts/home.example/t0/a1?version=3'
-    ]
+    ],
+    ['slayzone://views', '/(tabs)/(views)/views'],
+    ['slayzone://views/view-1', '/(tabs)/(views)/views/view-1']
   ])('opens %s in its tab', (link, path) => {
     expect(tabPathOfLink(link)).toBe(path)
   })

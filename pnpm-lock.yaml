@@ -1077,6 +1077,9 @@ importers:
       '@slayzone/push':
         specifier: workspace:*
         version: link:../../domains/push
+      '@slayzone/tabs-state':
+        specifier: workspace:*
+        version: link:../../domains/tabs-state
       '@slayzone/tags':
         specifier: workspace:*
         version: link:../../domains/tags
@@ -1107,6 +1110,9 @@ importers:
       '@slayzone/transport':
         specifier: workspace:*
         version: link:../../shared/transport
+      '@slayzone/trpc-server':
+        specifier: workspace:*
+        version: link:../../shared/trpc-server
       '@slayzone/voice':
         specifier: workspace:*
         version: link:../../domains/voice
@@ -2537,6 +2543,9 @@ importers:
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
+      '@slayzone/sidebar':
+        specifier: workspace:*
+        version: link:../sidebar
       '@slayzone/tabs-state':
         specifier: workspace:*
         version: link:../tabs-state
@@ -2643,6 +2652,9 @@ importers:
       '@slayzone/terminal':
         specifier: workspace:*
         version: link:../terminal
+      '@slayzone/terminal-contracts':
+        specifier: workspace:*
+        version: link:../terminal-contracts
       '@slayzone/transport':
         specifier: workspace:*
         version: link:../../shared/transport
@@ -2942,6 +2954,9 @@ importers:
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
+      '@slayzone/tabs-state':
+        specifier: workspace:*
+        version: link:../tabs-state
       '@slayzone/task':
         specifier: workspace:*
         version: link:../task

@@ -10,6 +10,7 @@ import {
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { profileScenario, defaultResultsDir, type ScenarioDefinition } from './harness'
+import { showProjectsTreeOnly } from '../fixtures/tree-store'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 void __dirname
@@ -49,6 +50,7 @@ interface PerfStoreWindow extends Window {
       openTaskInBackground(taskId: string): void
       closeTabByTaskId(taskId: string): void
       setActiveTabIndex(index: number): void
+      updateActiveProjectsBlock(update: { display?: Record<string, unknown> }): void
     }
     setState(partial: Record<string, unknown>): void
   }
@@ -70,6 +72,8 @@ test.describe
     test.beforeAll(async ({ mainWindow }) => {
       test.setTimeout(120_000)
       await resetApp(mainWindow)
+      // The project tree alone, so each task row shows once.
+      await showProjectsTreeOnly(mainWindow)
       const s = seed(mainWindow)
       const p = await s.createProject({
         name: 'PerfRun',
@@ -216,9 +220,11 @@ test.describe
               storeApi.setState({
                 sidebarView: 'tree',
                 selectedProjectId: pid,
-                treeStatusFilter: ['in_progress'],
-                treeShowAllOpen: true,
                 treeOpenProjects: { [pid]: true }
+              })
+              // The tree's display settings are the shown space's Projects block's.
+              store.updateActiveProjectsBlock({
+                display: { treeStatusFilter: ['in_progress'], treeShowAllOpen: true }
               })
               store.openTaskInBackground(anchorId)
               store.closeTabByTaskId(targetId)

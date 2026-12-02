@@ -4,6 +4,7 @@ export {
   resolveShortcutKeys,
   toElectronAccelerator,
   matchesShortcut,
+  yieldsToText,
   formatKeysForDisplay,
   formatKeysVerbose,
   withShortcut,

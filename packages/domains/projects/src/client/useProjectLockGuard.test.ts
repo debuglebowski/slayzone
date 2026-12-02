@@ -32,6 +32,7 @@ function makeProject(id: string, lock_config: ProjectLockConfig | null): Project
     selected_repo: null,
     task_automation_config: null,
     lock_config,
+    dashboard_config: null,
     icon_letters: null,
     icon_image_path: null,
     owner_user_id: null,

@@ -70,6 +70,7 @@ run_harness packages/domains/task/src/server/conversation-healer.test.ts
 run_harness packages/domains/task/src/server/ops/permanent-delete.test.ts
 run_harness packages/domains/content-erasure/src/server/erasure.test.ts
 run_harness packages/domains/task-artifacts/src/server/permanent-delete.test.ts
+run_harness packages/domains/task-artifacts/src/server/view-owners.test.ts
 # Backup pins stay rebuildable for erased tasks; a failed re-pin keeps the old pins.
 run_harness packages/domains/task-artifacts/src/server/backup-pins.test.ts
 run_harness packages/domains/content-erasure/src/server/admin.test.ts
@@ -295,6 +296,7 @@ run_harness packages/apps/hub/src/session-retention-boot.test.ts
 # Owner checks (T-17): the one access function over a real DB, then two users on a real
 # hub with login (ids, lists, live streams, admin) and the desktop's hub with login off.
 run_harness packages/apps/api/src/access.test.ts
+run_harness packages/apps/api/src/move-lock.test.ts
 run_harness packages/apps/api/src/task-file-confinement.test.ts
 run_harness packages/apps/hub/src/owner-checks.test.ts
 run_harness packages/apps/hub/src/owner-checks-login-off.test.ts
@@ -376,6 +378,10 @@ run_harness packages/domains/task/src/client/terminal-on-this-device.test.ts
 run_harness packages/shared/workflow/src/columns.test.ts
 # Tab store — Home-icon nav forces home/kanban tab across project switch.
 run_harness packages/domains/tabs-state/src/useTabStore.test.ts
+run_harness packages/domains/tabs-state/src/spaces.test.ts
+run_harness packages/domains/tabs-state/src/spaces-migration.test.ts
+run_harness packages/domains/tabs-state/src/views.test.ts
+run_harness packages/domains/tabs-state/src/view-tasks.test.ts
 run_harness packages/domains/tabs-state/src/open-tabs-sync.test.ts
 run_harness packages/domains/tabs-state/src/server/router.test.ts
 run_harness packages/domains/push/src/server/router.test.ts
@@ -389,9 +395,18 @@ run_harness packages/domains/terminal/src/client/catch-up-controller.test.ts
 run_harness packages/domains/sidebar/src/views/projectGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/treeGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/projectDrop.test.ts
+run_harness packages/domains/sidebar/src/views/taskLists.test.ts
+run_vitest_files 'spaces: builder undo / redo; a block hidden when empty, folded' \
+  packages/domains/sidebar/src/spaces/useSpacesHistory.test.tsx \
+  packages/domains/sidebar/src/views/space-blocks/BlockFrame.test.tsx
 run_harness packages/domains/tasks/src/client/sidebar-order.test.ts
 run_harness packages/domains/tasks/src/client/insert-created-row.test.ts
 run_harness packages/domains/tasks/src/client/scratch-task.test.ts
+# A view's Tasks panel: its saved settings, groupings across projects and by
+# orchestrator, and the Map's layout.
+run_harness packages/domains/tasks/src/client/view-board/boardState.test.ts
+run_harness packages/domains/tasks/src/client/view-board/groups.test.ts
+run_harness packages/domains/tasks/src/client/view-board/mapLayout.test.ts
 # listForTask scoping — null taskId (Home/project view) must not leak other projects' processes.
 run_harness packages/domains/processes/src/server/process-manager.test.ts
 # Background processes on a computer: async resolve per spawn, no hub pid work, timer errors become status.
@@ -636,6 +651,10 @@ run_harness packages/shared/db-migrations/src/v228-push-devices-migration.test.t
 run_harness packages/shared/db-migrations/src/v230-push-device-style-migration.test.ts
 run_harness packages/shared/db-migrations/src/v229-one-active-chat-per-tab-migration.test.ts
 run_harness packages/shared/db-migrations/src/v227-sharing-members-only-migration.test.ts
+# v230: panel model columns (tasks.panel_layout / panel_instance_state, task_templates.panel_layout), no backfill.
+run_harness packages/shared/db-migrations/src/v230-panel-layout-migration.test.ts
+run_harness packages/shared/db-migrations/src/v231-panel-layout-migration.test.ts
+run_harness packages/shared/db-migrations/src/v235-artifact-owners-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
 run_harness packages/shared/db-migrations/src/v213-drop-chat-session-tab-recovery-migration.test.ts
 run_harness packages/apps/api/src/owner-policy-path-ratchet.test.ts
@@ -1261,6 +1280,7 @@ run_harness packages/apps/api/src/http/rest-api/tasks/create.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/delete.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/unarchive.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/update.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/layout.test.ts
 # `slay tasks done [--close]`: the done INTENT (project completed column) — not
 # PATCH's status-alias resolution. See tasks/done.ts.
 run_harness packages/apps/api/src/http/rest-api/tasks/done.test.ts
@@ -1272,6 +1292,15 @@ run_harness packages/apps/api/src/http/rest-api/tasks/subtasks.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/blockers.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/blocking.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/blocked.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/reports.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/controls.test.ts
+run_harness packages/domains/task/src/server/reports.test.ts
+run_harness packages/domains/task/src/server/reports-router.test.ts
+run_harness packages/apps/computer/src/handlers/agent-reports.test.ts
+run_harness packages/apps/hub/src/agent-reports-relay-consumer.test.ts
+# Agent state history (the Timeline): spans per tab, boot close, prune, the hub's wiring.
+run_harness packages/domains/task/src/server/agent-states.test.ts
+run_harness packages/apps/hub/src/agent-state-history.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/tags.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/progress.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/reset-conversation.test.ts
@@ -1297,6 +1326,7 @@ run_harness packages/apps/api/src/http/rest-api/computer-frame-limit.test.ts
 run_harness packages/apps/api/src/http/rest-api/computer-frame-limit-routes.test.ts
 run_harness packages/apps/api/src/http/rest-api/request-abort.test.ts
 run_harness packages/apps/api/src/http/rest-api/artifacts/list.test.ts
+run_harness packages/apps/api/src/http/rest-api/views/artifacts.test.ts
 run_harness packages/apps/api/src/http/rest-api/artifacts/crud.test.ts
 # Artifact CONTENT transfer — byte-exactness of the streamed create/upload/read
 # paths (fixtures are deliberately not valid utf-8, so any string hop shows up).
@@ -1326,6 +1356,8 @@ run_harness packages/apps/api/src/http/mcp-tools/create-subtask.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/open.test.ts
 run_harness packages/apps/api/src/http/rest-api/auth-deep-link.test.ts
 run_harness packages/apps/cli/test/tasks-rest.test.ts
+run_harness packages/apps/cli/test/report-rest.test.ts
+run_harness packages/apps/cli/test/views-rest.test.ts
 
 # CLI command tests (better-sqlite3 + ESM interop). @dagrejs/dagre (pulled transitively
 # via the ai-config barrel) is mocked by the harness config — the real ESM build trips
@@ -1338,6 +1370,7 @@ run_harness packages/apps/cli/test/tasks-ext.test.ts
 run_harness packages/apps/cli/test/projects-update.test.ts
 # Wave-3 CLI read commands routed through REST (hub-aware cutover).
 run_harness packages/apps/cli/test/cli-read-rest.test.ts
+run_harness packages/apps/cli/test/panels-layout.test.ts
 # slay chat / slay agent → /api/chat + /api/agent over a scripted chat runtime: exit codes, answers, self-wait guard.
 run_harness packages/apps/cli/test/chat-rest.test.ts
 # Shell completions are generated from the command tree (nothing to keep in sync by hand).
@@ -1428,6 +1461,8 @@ run_harness packages/domains/task/src/server/ops/chat-flag-seeding.test.ts
 run_harness packages/domains/task/src/server/ops/chat-starting-values.test.ts
 run_harness packages/domains/task/src/server/ops/task-paths-delegate.test.ts
 run_harness packages/domains/task/src/server/ops/artifacts-sidebar.test.ts
+# Panel layout dual-write: panelLayout ↔ panel_visibility/panel_sizes, templates copy it.
+run_harness packages/domains/task/src/server/ops/panel-layout-dual-write.test.ts
 run_harness packages/domains/task/src/server/ops/browser-tab-isolated.test.ts
 run_harness packages/domains/task/src/server/ops/load-board-rows-position.test.ts
 run_harness packages/domains/task/src/server/ops/mutation-scope.test.ts
@@ -1448,9 +1483,23 @@ run_harness packages/domains/task-contracts/src/handoff.test.ts
 run_harness packages/domains/task-contracts/src/card-row.test.ts
 run_harness packages/domains/task-contracts/src/task-columns.test.ts
 run_harness packages/domains/task-contracts/src/panel-config.test.ts
+run_harness packages/domains/task-contracts/src/reports.test.ts
+run_harness packages/domains/task-contracts/src/timeline.test.ts
 # Render modes: video is inferred from its extension and stays binary (never read as text).
 run_harness packages/domains/task-contracts/src/render-modes.test.ts
 run_harness packages/domains/task-contracts/src/reparent-validation.test.ts
+# Task panel layout (columns of tab groups): pure ops, legacy panel_visibility/panel_sizes
+# adapters (derive ∘ project round-trip), parsing from disk, built-in layouts.
+run_harness packages/domains/task-contracts/src/layout/ops.test.ts
+run_harness packages/domains/task-contracts/src/layout/legacy.test.ts
+run_harness packages/domains/task-contracts/src/layout/settings.test.ts
+run_harness packages/domains/task-contracts/src/layout/classic.test.ts
+run_harness packages/domains/task-contracts/src/layout/instances.test.ts
+# Step 12 kinds: web page URLs, Artifact panels, one-per-task kinds (settings parse, adding).
+run_harness packages/domains/task-contracts/src/layout/kinds.test.ts
+# Layout definitions: switching (match by kind, park live leftovers), dirty detection, task_layouts.
+run_harness packages/domains/task-contracts/src/layout/definitions.test.ts
+run_harness packages/domains/task-contracts/src/layout/remote.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline.test.ts
 run_harness packages/domains/terminal/src/shared/chat-transcript.test.ts
 run_harness packages/domains/terminal/src/shared/codex-plan-review.test.ts
@@ -1685,11 +1734,13 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/apps/app/src/renderer/src/hooks/useTabLifecycle.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatPanelKeyboard.test.tsx \
   packages/domains/task-terminals/src/client/chat/AgentProblemCard.test.tsx \
+  packages/domains/task-terminals/src/client/chat/ChatMovingNotice.test.tsx \
   packages/domains/task-terminals/src/client/chat/files-changed/files-changed.test.tsx \
   packages/domains/task-terminals/src/client/chat/files-changed/WorkspaceChangesRow.test.tsx \
   packages/shared/diff-view/src/DiffView.line-action.test.tsx \
   packages/shared/diff-view/src/DiffView.scroll.test.ts \
   packages/domains/task-artifacts/src/client/DiffPreview.viewport.test.tsx \
+  packages/domains/task-artifacts/src/client/ArtifactToolbarMenu.test.tsx \
   packages/domains/task-terminals/src/client/chat/diff-comments/diff-comments.test.tsx \
   packages/domains/task-terminals/src/client/chat/RewindPicker.test.tsx \
   packages/domains/task-terminals/src/client/chat/ComposerSubAgents.test.tsx \
@@ -1711,6 +1762,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/shared/editor/src/ArtifactPicker.test.tsx \
   packages/shared/editor/src/rich-text-editor.mention.test.tsx \
   packages/shared/editor/src/rich-text-editor.tab-switch.test.tsx \
+  packages/shared/editor/src/rich-text-editor.blur.test.tsx \
   packages/domains/projects/src/client/ProjectSettingsPanel.test.tsx \
   packages/domains/projects/src/client/project-settings-reseed.test.tsx \
   packages/domains/projects/src/client/ProjectComputerFolders.test.tsx \
@@ -1726,6 +1778,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task-terminals/src/client/chat/AssistantAnswer.test.tsx \
   packages/domains/task-terminals/src/client/chat/codex-file-citations.test.tsx \
   packages/domains/task-terminals/src/client/chat/chat-link.test.ts \
+  packages/domains/task-terminals/src/client/chat/task-refs.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatSearch.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatDisplay.test.tsx \
   packages/domains/task-terminals/src/client/chat/tool-activity.test.ts \
@@ -1870,6 +1923,34 @@ run_vitest_files "vitest (swept-in suites)" \
   packages/domains/task/src/client/TaskSettingsPanel.test.tsx \
   packages/domains/task/src/client/createTaskFormDefaults.test.ts \
   packages/domains/task/src/client/usePanelSizes.test.ts \
+  packages/domains/task/src/client/layout/strip.test.ts \
+  packages/domains/task/src/client/layout/useTaskLayout.test.tsx \
+  packages/domains/task/src/client/layout/useLayoutSwitch.test.tsx \
+  packages/domains/task/src/client/views/useViewLayout.test.tsx \
+  packages/domains/task/src/client/views/viewPanels.test.tsx \
+  packages/domains/task/src/client/views/activityFeed.test.ts \
+  packages/domains/task/src/client/task-computer-place.test.ts \
+  packages/domains/task/src/client/DescriptionDialog.test.tsx \
+  packages/domains/task/src/client/task-detail/useDescriptionDraft.test.tsx \
+  packages/domains/task/src/client/views/askArtifacts.test.ts \
+  packages/domains/task/src/client/agentPlace.test.tsx \
+  packages/domains/task/src/client/TaskRefChip.test.ts \
+  packages/domains/task/src/client/views/OrchestratorPanel.test.ts \
+  packages/domains/task/src/client/views/hubReports.test.tsx \
+  packages/domains/task/src/client/views/useBoardReports.test.tsx \
+  packages/domains/task/src/client/views/ViewNotifier.test.tsx \
+  packages/domains/task/src/client/layout/layoutDnd.test.ts \
+  packages/domains/task/src/client/layout/panelHeaderDrag.test.ts \
+  packages/domains/task/src/client/layout/LayoutFlip.test.tsx \
+  packages/domains/task/src/client/layout/usePanelCloseRequest.test.tsx \
+  packages/domains/task/src/client/layout/PanelHosts.test.tsx \
+  packages/domains/task/src/client/layout/usePanelInstanceState.test.tsx \
+  packages/domains/task/src/client/layout/header/NewPanelMenu.test.ts \
+  packages/domains/task/src/client/layout/header/groups.test.ts \
+  packages/domains/task/src/client/layout/header/GroupToggles.test.tsx \
+  packages/domains/task/src/client/layout/header/LayoutMenu.test.tsx \
+  packages/domains/task/src/client/TaskActionsMenuItems.test.tsx \
+  packages/domains/task/src/client/panels/instanceHandles.test.ts \
   packages/domains/task-contracts/src/create-task-draft.test.ts \
   packages/domains/worktrees/src/client/git-diff-store.test.ts \
   packages/domains/worktrees/src/client/git-diff-store.scope.test.tsx \

@@ -42,6 +42,16 @@ export interface ProjectLockConfig {
 }
 
 /**
+ * The project's dashboard (the view its 🏠 opens), one per project and shared by its
+ * members. `layout` is a `TaskLayout` over the view panel kinds, kept opaque here
+ * (this package cannot depend on task-contracts): readers parse it with
+ * `parseTaskLayout`. Null = not laid out yet (the `project` preset seeds it).
+ */
+export interface ProjectDashboardConfig {
+  layout: unknown
+}
+
+/**
  * A `projects` row as stored. What the hub returns to clients is {@link Project},
  * which adds where the project's folder is on each computer — a row alone does
  * not know that, so a bare row must never be handed out as a Project.
@@ -69,6 +79,7 @@ export interface ProjectRecord {
   selected_repo: string | null
   task_automation_config: TaskAutomationConfig | null
   lock_config: ProjectLockConfig | null
+  dashboard_config: ProjectDashboardConfig | null
   /** Custom 1–5 char override for the avatar. Null = derive from name. */
   icon_letters: string | null
   /** Absolute path to icon image on disk. Overrides letters when set. */
@@ -183,5 +194,6 @@ export interface UpdateProjectInput {
   iconLetters?: string | null
   iconImagePath?: string | null
   lockConfig?: ProjectLockConfig | null
+  dashboardConfig?: ProjectDashboardConfig | null
   starred?: boolean
 }

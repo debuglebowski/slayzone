@@ -9,6 +9,7 @@
  * group keeps the shared app without the override.
  */
 import fs from 'node:fs'
+import type { ElectronApplication } from '@playwright/test'
 import {
   createFakeClaude,
   type FakeClaude,
@@ -118,6 +119,43 @@ export function savedTurnResult(text: string): Record<string, unknown> {
       cacheCreationInputTokens: 0
     },
     permissionDenials: []
+  }
+}
+
+/**
+ * Run the TERMINAL agent as the fake too (a `{ tui: true }` process of the scenario).
+ * A terminal starts `claude` through the user's login shell, whose rc files put the
+ * real CLI first on PATH again, so the bin override cannot reach it: point the
+ * claude-code mode's commands at the fake by absolute path instead. Returns the undo.
+ */
+export async function fakeTerminalAgent(
+  electronApp: ElectronApplication,
+  claudeBin: string
+): Promise<() => Promise<void>> {
+  const before = await electronApp.evaluate(async ({}, bin) => {
+    const db = (globalThis as Record<string, unknown>).__db as {
+      get: (sql: string, params?: unknown[]) => Promise<{ i: string; r: string } | undefined>
+      run: (sql: string, params?: unknown[]) => Promise<unknown>
+    }
+    const prev = await db.get(
+      `SELECT initial_command AS i, resume_command AS r FROM agents WHERE id = 'claude-code'`
+    )
+    await db.run(
+      `UPDATE agents SET initial_command = ?, resume_command = ? WHERE id = 'claude-code'`,
+      [`${bin} --session-id {id} {flags}`, `${bin} --resume {id} {flags}`]
+    )
+    return prev
+  }, claudeBin)
+  return async () => {
+    await electronApp.evaluate(async ({}, b) => {
+      const db = (globalThis as Record<string, unknown>).__db as {
+        run: (sql: string, params?: unknown[]) => Promise<unknown>
+      }
+      await db.run(
+        `UPDATE agents SET initial_command = ?, resume_command = ? WHERE id = 'claude-code'`,
+        [b?.i ?? null, b?.r ?? null]
+      )
+    }, before)
   }
 }
 

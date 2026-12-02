@@ -631,3 +631,86 @@ test('one task whose legacy diagnostics cannot be cleaned does not stop the idle
     await f.close()
   }
 })
+
+type Fixture = Awaited<ReturnType<typeof fixture>>
+
+const legacyMigrationFaults = (f: Fixture) =>
+  f.db
+    .prepare(
+      "SELECT computer_id,item_key FROM item_faults WHERE origin='hub' AND pass='hub-legacy-chat-migration' ORDER BY computer_id,item_key"
+    )
+    .all()
+
+const seedStaleMigrationFault = (f: Fixture, computerId: string, taskId: string) =>
+  f.db
+    .prepare(
+      `INSERT INTO item_faults(origin,computer_id,pass,item_key,task_id,kind,message,attempts,first_at,last_at,next_retry_at)
+      VALUES('hub',?,'hub-legacy-chat-migration',?,?,'transient','old failure',7,1,1,0)`
+    )
+    .run(computerId, taskId, taskId)
+
+test('a task still arriving by a move is not a legacy-migration fault: its chats come with the move', async () => {
+  const f = await fixture()
+  try {
+    f.db
+      .prepare(
+        "INSERT INTO terminal_tabs(id,task_id,mode,position) VALUES('chat','task','claude-chat',0)"
+      )
+      .run()
+    f.db.exec(`INSERT INTO task_moves(id,direction,peer_hub_id,target_project_id,root_task_ids,include_subtasks,step,status,created_at,updated_at)
+        VALUES('move','in','peer','p','["task"]',0,'import','running',1,1);
+      INSERT INTO task_move_tasks(move_id,task_id) VALUES('move','task')`)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const s = f.services()
+    await s.migrateIdleComputer('pc')
+    expect(legacyMigrationFaults(f)).toEqual([])
+    expect(await s.ownership.forTab('chat')).toBeNull()
+    // The move commits: the next pass migrates whatever is still legacy.
+    f.db.exec("UPDATE task_moves SET status='done' WHERE id='move'")
+    await s.migrateIdleComputer('pc')
+    expect((await s.ownership.forTab('chat'))?.state).toBe('active')
+    expect(legacyMigrationFaults(f)).toEqual([])
+  } finally {
+    await f.close()
+  }
+})
+
+test('a legacy-migration fault clears once its task has nothing left to migrate', async () => {
+  const f = await fixture()
+  try {
+    f.db
+      .prepare(
+        "INSERT INTO terminal_tabs(id,task_id,mode,position) VALUES('chat','task','claude-chat',0)"
+      )
+      .run()
+    const s = f.services()
+    await s.migrateIdleComputer('pc')
+    expect((await s.ownership.forTab('chat'))?.state).toBe('active')
+    // Left by an earlier pass that failed before the chat became active some other way.
+    seedStaleMigrationFault(f, 'pc', 'task')
+    seedStaleMigrationFault(f, 'pc2', 'task')
+    await s.migrateIdleComputer('pc')
+    // Only this computer's pass speaks for this computer's faults.
+    expect(legacyMigrationFaults(f)).toEqual([{ computer_id: 'pc2', item_key: 'task' }])
+  } finally {
+    await f.close()
+  }
+})
+
+test('a legacy-migration fault clears once its task migrates to another computer', async () => {
+  const f = await fixture()
+  try {
+    f.db
+      .prepare(
+        "INSERT INTO terminal_tabs(id,task_id,mode,position) VALUES('chat','task','claude-chat',0)"
+      )
+      .run()
+    seedStaleMigrationFault(f, 'pc', 'task')
+    const s = f.services({ resolveComputer: async () => 'pc2' })
+    await s.migrateIdleComputer('pc')
+    expect(await s.ownership.forTab('chat')).toBeNull()
+    expect(legacyMigrationFaults(f)).toEqual([])
+  } finally {
+    await f.close()
+  }
+})

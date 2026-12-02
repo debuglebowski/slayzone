@@ -554,6 +554,15 @@ export type ComputerEventParams = z.infer<typeof computerEventParamsSchema>
 export const AGENT_HOOK_EVENT_NAME = 'agent-hook'
 
 /**
+ * `ComputerEventParams.name` for agent reports the computer derived from a hook
+ * (docs/plans/spaces-and-views.md, phase 1): Claude's TodoWrite becomes todos, its
+ * AskUserQuestion an ask (answered when the tool returns). Tool inputs never leave the
+ * computer as hooks (`sanitizeAgentHook`); only these reports do. Payload:
+ * `{ taskId, agentId, reports }`, each report a `ReportInput` the hub validates.
+ */
+export const AGENT_REPORTS_EVENT_NAME = 'agent-reports'
+
+/**
  * The computer's own statement on a relayed `agent-hook` event's payload: the hook
  * came from a WARM (pre-booted, not yet adopted) agent this computer holds or held,
  * keyed by its `warmId`. The hub may have forgotten that agent — it drops its handle

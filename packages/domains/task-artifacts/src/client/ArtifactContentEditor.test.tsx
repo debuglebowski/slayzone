@@ -3,7 +3,7 @@
 // <Activity>, which tears effects down on hide and re-runs them on show):
 // - hiding flushes an unsaved edit to disk at once (the debounced save is dropped);
 // - showing reloads the file from disk;
-// - an image's preview is cache-busted on show, so it re-reads the file.
+// - a preview (HTML, image) re-reads the file on show only when it changed on disk.
 import { Activity } from 'react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -376,7 +376,14 @@ it('puts the display zoom control on the device canvas only', async () => {
 
   view.rerender(<Tab {...props} deviceViewport={deviceViewport(device, 0)} displayZoomPct={125} />)
   const control = screen.getByRole('group', { name: 'Display zoom' })
-  expect(screen.getByTestId('artifact-device-canvas').parentElement?.contains(control)).toBe(true)
+  // A small tab on the middle of the artifact's bottom edge, outside the scrolling canvas,
+  // with no text label (the group and its tooltip still name it).
+  const tab = screen.getByTestId('artifact-display-zoom-tab')
+  const canvas = screen.getByTestId('artifact-device-canvas')
+  expect(tab.contains(control)).toBe(true)
+  expect(canvas.contains(tab)).toBe(false)
+  expect(canvas.nextElementSibling).toBe(screen.getByTestId('artifact-display-zoom-strip'))
+  expect(screen.queryByText('Display zoom')).toBeNull()
   expect(screen.getByTestId('artifact-display-zoom-value').textContent).toBe('125%')
   fireEvent.click(screen.getByRole('button', { name: 'Display zoom in' }))
   expect(onDisplayZoomPctChange).toHaveBeenLastCalledWith(150)
@@ -455,6 +462,28 @@ const dock = (position: string) => screen.queryByTitle(`Artifact controls — ${
 /** A message from a frame, as the window sees it. */
 const fromFrame = (frame: HTMLIFrameElement, data: unknown) =>
   fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data }))
+
+it('keeps the display zoom at the bottom, under a controls dock docked there', async () => {
+  vi.useRealTimers()
+  disk.content.page = CONTROLS_HTML
+  const device = PREVIEW_DEVICES.find(({ id }) => id === 'iphone-duo')!
+  render(
+    <Tab
+      mode="visible"
+      art={artifact('page', 'page.html')}
+      viewMode="preview"
+      deviceViewport={deviceViewport(device, 0)}
+      onDisplayZoomPctChange={vi.fn()}
+    />
+  )
+  const controls = await screen.findByTitle('Artifact controls — bottom')
+  const canvas = screen.getByTestId('artifact-device-canvas')
+  const strip = screen.getByTestId('artifact-display-zoom-strip')
+  // The dock lives in the canvas; the tab's own strip comes after it, in flow.
+  expect(canvas.contains(controls)).toBe(true)
+  expect(canvas.nextElementSibling).toBe(strip)
+  expect(strip.contains(screen.getByTestId('artifact-display-zoom-tab'))).toBe(true)
+})
 
 it.each(['preview', 'split'] as const)(
   'relays actions from the controls dock to the screen in %s mode',
@@ -638,7 +667,7 @@ describe('ArtifactContentEditor across a tab switch', () => {
     expect(disk.content.a1).toBe('kept')
   })
 
-  it("showing cache-busts an image's preview, so it re-reads the file", async () => {
+  it("showing re-reads an image's preview only when the file changed", async () => {
     const view = render(<Tab mode="visible" art={IMAGE} />)
     await flush()
     const src = () => screen.getByTestId('media').getAttribute('src')
@@ -647,7 +676,38 @@ describe('ArtifactContentEditor across a tab switch', () => {
     view.rerender(<Tab mode="hidden" art={IMAGE} />)
     view.rerender(<Tab mode="visible" art={IMAGE} />)
     await flush()
+    expect(src()).toBe(toSlzFileUrl('/data/img', 1))
+
+    view.rerender(<Tab mode="hidden" art={IMAGE} />)
+    disk.mtime.img = 2
+    view.rerender(<Tab mode="visible" art={IMAGE} />)
+    await flush()
     expect(src()).toBe(toSlzFileUrl('/data/img', 2))
+  })
+
+  it('showing keeps an unchanged HTML preview loaded; a change on disk reloads it', async () => {
+    const html = artifact('page', 'page.html')
+    disk.content.page = '<p>Hello</p>'
+    disk.mtime.page = 1
+    const view = render(<Tab mode="visible" art={html} viewMode="preview" />)
+    await flush()
+    const frame = () => screen.getByTitle('HTML preview') as HTMLIFrameElement
+    const before = frame()
+    const firstSrc = before.src
+
+    // A remount (new element or new URL) reloads the page: blank, then content.
+    view.rerender(<Tab mode="hidden" art={html} viewMode="preview" />)
+    view.rerender(<Tab mode="visible" art={html} viewMode="preview" />)
+    await flush()
+    expect(frame()).toBe(before)
+    expect(frame().src).toBe(firstSrc)
+
+    view.rerender(<Tab mode="hidden" art={html} viewMode="preview" />)
+    disk.content.page = '<p>Changed</p>'
+    disk.mtime.page = 2
+    view.rerender(<Tab mode="visible" art={html} viewMode="preview" />)
+    await flush()
+    expect(frame().src).not.toBe(firstSrc)
   })
 
   it('shows preview status during path lookup and reports a failed lookup', async () => {

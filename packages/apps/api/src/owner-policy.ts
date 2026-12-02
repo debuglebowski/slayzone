@@ -115,6 +115,9 @@ const tree = ref('pathTree')
 const owned = ref('ownedPath')
 const artifact = ref('artifact')
 const folder = ref('artifactFolder')
+/** The owner an artifact operation names as its `taskId`: a task, or one of the caller's
+ *  views (its artifact owner id, `artifacts.viewOwner`). */
+const artOwner = ref('artifactOwner')
 const proc = ref('process')
 const tag = ref('tag')
 const template = ref('template')
@@ -532,7 +535,9 @@ const tasksChangedEvents: EventFilter = async (event, state) => {
     // the acting user is still on the async context.
     const named = Array.isArray(event.parts) && event.parts.length > 0
     const partsReach = named && byActor(event, state) !== DROP
-    const taskIds = (await ids('task')(event.taskIds, state.scope)) as unknown[]
+    // `artifactOwner`: a task as `task`, or one of the subscriber's views (a write to a
+    // view's artifacts names its owner id, so its panels refresh like a task's).
+    const taskIds = (await ids('artifactOwner')(event.taskIds, state.scope)) as unknown[]
     if (partsReach) return { ...event, taskIds }
     if (taskIds.length === 0) return DROP
     const { parts: _parts, ...rows } = event
@@ -568,6 +573,8 @@ const BACKUP =
 const IMPORT = 'creates projects owned by the caller from a bundle the hub opens; reads nothing'
 const OWN_PHONES =
   "the caller's own phones (`push_devices`, keyed by their user id): another user's device id reads and changes nothing"
+const OWN_VIEWS =
+  "the caller's own views (`viewState`, per user, T-16): the view id is looked up among theirs only (`view_artifact_owners` keyed by their user id)"
 const OWN_TABS =
   "the caller's own open-tab rows (`open_task_tabs`, keyed by their user id): an id that is not one of them changes nothing"
 
@@ -794,9 +801,9 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'app.taskWindows.onPanelCloseRequest': streamed(on('taskId', 'task')),
 
   // ── artifacts ──
-  'artifacts.getByTask': checked(task('taskId')),
+  'artifacts.getByTask': checked(artOwner('taskId')),
   'artifacts.get': checked(artifact('id')),
-  'artifacts.create': checked(task('taskId'), folder('folderId')),
+  'artifacts.create': checked(artOwner('taskId'), folder('folderId')),
   'artifacts.update': checked(artifact('id'), folder('folderId')),
   'artifacts.delete': checked(artifact('id')),
   'artifacts.reorder': checked(artifact('[]'), artifact('artifactIds[]'), folder('folderId')),
@@ -807,23 +814,27 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'artifacts.getMtime': checked(artifact('id')),
   'artifacts.listArchive': checked(artifact('id')),
   'artifacts.readBase64': checked(artifact('id')),
-  'artifacts.upload': checked(task('taskId'), owned('sourcePath')),
-  'artifacts.uploadBlob': checked(task('taskId'), folder('folderId')),
-  'artifacts.copy': checked(artifact('artifactIds[]'), task('destTaskId'), folder('destFolderId')),
+  'artifacts.upload': checked(artOwner('taskId'), owned('sourcePath')),
+  'artifacts.uploadBlob': checked(artOwner('taskId'), folder('folderId')),
+  'artifacts.copy': checked(
+    artifact('artifactIds[]'),
+    artOwner('destTaskId'),
+    folder('destFolderId')
+  ),
   'artifacts.move': checked(
     artifact('artifactIds[]'),
     folder('folderIds[]'),
-    task('sourceTaskId'),
-    task('destTaskId'),
+    artOwner('sourceTaskId'),
+    artOwner('destTaskId'),
     folder('destFolderId')
   ),
   'artifacts.pasteFiles': checked(
-    task('destTaskId'),
+    artOwner('destTaskId'),
     folder('destFolderId'),
     owned('sourcePaths[]')
   ),
   // A directory upload walks the whole tree: every root under it must be the caller's.
-  'artifacts.uploadDir': checked(task('taskId'), tree('dirPath'), folder('parentFolderId')),
+  'artifacts.uploadDir': checked(artOwner('taskId'), tree('dirPath'), folder('parentFolderId')),
   'artifacts.cleanupTask': checked(task('taskId')),
   'artifacts.versionsList': checked(artifact('artifactId')),
   'artifacts.versionsRead': checked(artifact('artifactId')),
@@ -832,13 +843,17 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'artifacts.versionsDiff': checked(artifact('artifactId')),
   'artifacts.versionsPrune': checked(artifact('artifactId')),
   'artifacts.versionsSetCurrent': checked(artifact('artifactId')),
-  'artifacts.foldersGetByTask': checked(task('taskId')),
-  'artifacts.foldersGetOrCreateByName': checked(task('taskId')),
-  'artifacts.foldersCreate': checked(task('taskId'), folder('parentId')),
+  'artifacts.foldersGetByTask': checked(artOwner('taskId')),
+  'artifacts.foldersGetOrCreateByName': checked(artOwner('taskId')),
+  'artifacts.foldersCreate': checked(artOwner('taskId'), folder('parentId')),
   'artifacts.foldersUpdate': checked(folder('id'), folder('parentId')),
   'artifacts.foldersDelete': checked(folder('id')),
   'artifacts.foldersReorder': checked(folder('parentId'), folder('folderIds[]')),
   'artifacts.onContentChanged': streamed(onValue('artifact')),
+  // One of the CALLER's views, by its id among their own (keyed by their user id in the
+  // handler): no other user's view can be named.
+  'artifacts.viewOwner': none(OWN_VIEWS),
+  'artifacts.deleteView': none(OWN_VIEWS),
 
   // ── chat ──
   'chat.backups.list': checked(computer('computerId')),
@@ -1121,6 +1136,18 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
 
   // ── history, usage ──
   'history.listForTask': checked(task('taskId')),
+  'reports.listForTask': checked(task('taskId')),
+  'reports.add': checked(task('taskId')),
+  // Across tasks: only the rows of tasks the caller may see.
+  'reports.asks': listed(rows('taskId', 'task')),
+  'reports.recent': listed(rows('taskId', 'task')),
+  'reports.digest': listed(rows('taskId', 'task')),
+  'reports.handoff': checked(task('taskId'), task('toTaskId')),
+  // Links between tasks the caller may see, and only those.
+  'controls.list': listed(rows('taskId', 'task')),
+  'controls.set': checked(task('taskId'), task('controllerId')),
+  // One row per task: the caller's tasks only.
+  'timeline.lanes': listed(rows('taskId', 'task')),
   'history.getAutomationActionRuns': checked(ref('automationRun')('runId')),
   // Records with no task have no owner and are left out of the caller's sums.
   'usageAnalytics.query': listed(SCOPED_IN_HANDLER),
@@ -1531,6 +1558,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.loadArchivedRows': then(checked(project('projectId')), board),
   'task.onChanged': streamed(on('taskId', 'task')),
   'task.onPathsChanged': streamed(on('taskId', 'taskRunner')),
+  'task.onLayoutChanged': streamed(on('taskId', 'task')),
 
   // ── templates, terminal tabs ──
   'template.getByProject': checked(project('projectId')),

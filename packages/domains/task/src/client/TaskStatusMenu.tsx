@@ -95,9 +95,9 @@ export function TaskStatusMenu({
           <button
             type="button"
             data-testid="task-status-menu-trigger"
-            className="shrink-0 cursor-pointer transition-opacity hover:opacity-70"
+            className="grid size-4 shrink-0 cursor-pointer place-items-center transition-opacity hover:opacity-70"
           >
-            <StatusIcon className={cn('size-5', statusStyle.iconClass)} strokeWidth={3} />
+            <StatusIcon className={cn('size-4', statusStyle.iconClass)} strokeWidth={3} />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-48">

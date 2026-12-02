@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 import { CONTENT_ERASURE_SCHEMA, CONTENT_ERASURE_ARTIFACT_FENCES } from './content-erasure-schema'
 import { installContentErasureFences } from './content-erasure-fences'
+import { migrateArtifactOwners } from './v235-artifact-owners'
 // eslint-disable-next-line no-restricted-imports -- boot-time DB migration, finishes before the hub serves anything.
 import { spawnSync } from 'node:child_process'
 import { gitCommand } from '@slayzone/platform/resolve-command'
@@ -16,6 +17,13 @@ import {
 interface Migration {
   version: number
   up: (db: Database.Database) => void
+  /**
+   * Run with foreign keys OFF (restored after): a table rebuild (CREATE new, copy, DROP
+   * old, RENAME) of a table other tables reference. With them on, the DROP deletes the
+   * old rows first and cascades into every dependent. `PRAGMA foreign_keys` is a no-op
+   * inside a transaction, so `runMigrations` sets it around the migration's own one.
+   */
+  foreignKeysOff?: true
 }
 
 function parseJsonObject(raw: string): Record<string, unknown> {
@@ -6138,6 +6146,108 @@ export const migrations: Migration[] = [
           CHECK (style IN ('each', 'summary'));
       `)
     }
+  },
+  {
+    // Panel model (docs/plans/panel-model.md §1.2): a task's applied panel layout,
+    // the heavy state of its non-primary panel instances, and a template's layout.
+    // No backfill: NULL = derived on read from panel_visibility / panel_sizes and the
+    // reader's own panel_config (per user on a multi-user hub), so a stored copy
+    // would be wrong. The hub dual-writes the legacy columns on every layout write.
+    version: 231,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tasks ADD COLUMN panel_layout TEXT;
+        ALTER TABLE tasks ADD COLUMN panel_instance_state TEXT;
+        ALTER TABLE task_templates ADD COLUMN panel_layout TEXT;
+      `)
+    }
+  },
+  {
+    // Agent-reported events (docs/plans/spaces-and-views.md, phase 1): `slay report
+    // note|ask|todo|answer|forward`. SlayZone stores them and derives every list from
+    // them. `ref_id` points an answer/forward at its ask (`_id`: a task copy re-keys it);
+    // `item` is a todo's own id.
+    version: 232,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE task_reports (
+          id          TEXT PRIMARY KEY,
+          task_id     TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          type        TEXT NOT NULL,
+          text        TEXT,
+          ref_id      TEXT,
+          item        TEXT,
+          payload     TEXT,
+          author_type TEXT NOT NULL,
+          author_id   TEXT,
+          created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE INDEX idx_task_reports_task ON task_reports(task_id, created_at);
+        CREATE INDEX idx_task_reports_ref ON task_reports(ref_id) WHERE ref_id IS NOT NULL;
+        CREATE UNIQUE INDEX idx_task_reports_one_answer ON task_reports(ref_id) WHERE type = 'answer';
+      `)
+      // task_reports carries a task_id: fenced like every such table.
+      installContentErasureFences(db)
+    }
+  },
+  {
+    // Orchestration (docs/plans/spaces-and-views.md, phase 4): a task may be controlled
+    // by another task (its orchestrator), which may itself be controlled. SlayZone only
+    // stores the link and shows it; orchestration lives in the agents' instructions.
+    version: 233,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE task_controls (
+          task_id       TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+          controller_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          CHECK (task_id <> controller_id)
+        );
+        CREATE INDEX idx_task_controls_controller ON task_controls(controller_id);
+      `)
+      // task_controls carries a task_id: fenced like every such table.
+      installContentErasureFences(db)
+    }
+  },
+  {
+    // Agent state history (docs/plans/spaces-and-views.md, Timeline): each state an
+    // agent tab held (running, idle, …) from `started_at` until `ended_at` (null: it
+    // still holds it). Written on every state change; rows that ended over 30 days ago
+    // are pruned. `tab_id` is the agent's tab (`<taskId>:<tabId>` sessions).
+    version: 234,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE task_agent_states (
+          id         TEXT PRIMARY KEY,
+          task_id    TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          tab_id     TEXT NOT NULL,
+          state      TEXT NOT NULL,
+          started_at TEXT NOT NULL,
+          ended_at   TEXT
+        );
+        CREATE INDEX idx_task_agent_states_task ON task_agent_states(task_id, started_at);
+        CREATE INDEX idx_task_agent_states_ended ON task_agent_states(ended_at);
+        CREATE INDEX idx_task_agent_states_open ON task_agent_states(task_id, tab_id)
+          WHERE ended_at IS NULL;
+      `)
+      // task_agent_states carries a task_id and a tab_id: fenced like every such table.
+      installContentErasureFences(db)
+    }
+  },
+  {
+    // Views own artifacts like tasks do (docs/plans/spaces-and-views.md, phase 2): an
+    // artifact's or folder's owner is a task or a view (v235-artifact-owners.ts).
+    version: 235,
+    foreignKeysOff: true,
+    up: (db) => migrateArtifactOwners(db)
+  },
+  {
+    // A project's dashboard (the view its 🏠 opens) lives on the project, shared by
+    // its members: `{ layout }` (ProjectDashboardConfig). Null = not laid out yet.
+    version: 236,
+    up: (db) => {
+      db.exec(`ALTER TABLE projects ADD COLUMN dashboard_config TEXT DEFAULT NULL;`)
+    }
   }
 ]
 
@@ -6169,10 +6279,24 @@ export function runMigrations(db: Database.Database): void {
 
   for (const migration of migrations) {
     if (migration.version > currentVersion) {
-      db.transaction(() => {
-        migration.up(db)
-        db.pragma(`user_version = ${migration.version}`)
-      })()
+      const foreignKeys = migration.foreignKeysOff
+        ? (db.pragma('foreign_keys', { simple: true }) as number)
+        : null
+      if (foreignKeys) {
+        db.pragma('foreign_keys = OFF')
+        // Inside a caller's transaction the pragma is silently ignored, and the
+        // rebuild would cascade: refuse rather than lose rows.
+        if (db.pragma('foreign_keys', { simple: true }) !== 0)
+          throw new Error(`Migration ${migration.version} needs foreign keys off`)
+      }
+      try {
+        db.transaction(() => {
+          migration.up(db)
+          db.pragma(`user_version = ${migration.version}`)
+        })()
+      } finally {
+        if (foreignKeys) db.pragma('foreign_keys = ON')
+      }
       console.log(`Migration ${migration.version} applied`)
     }
   }

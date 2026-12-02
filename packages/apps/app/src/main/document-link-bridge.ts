@@ -1,5 +1,11 @@
 import type { WebContents, WebFrameMain } from 'electron'
-import { matchesElectronInput } from '@slayzone/shortcuts'
+import {
+  MENU_SHORTCUT_DEFAULTS,
+  matchesElectronInput,
+  resolveShortcutKeys,
+  shortcutDefinitions,
+  yieldsToText
+} from '@slayzone/shortcuts'
 import {
   PDF_VIEWER_EXTENSION_ORIGIN,
   buildPdfViewerLinkBridgeScript
@@ -8,15 +14,51 @@ import {
   buildHtmlPreviewLinkBridgeScript,
   isHtmlPreviewFrameUrl
 } from '@slayzone/platform/html-preview-links'
+import { buildHtmlPreviewSizeReporterScript } from '@slayzone/platform/html-preview-size'
 
 const PDF_BRIDGE_SCRIPT = buildPdfViewerLinkBridgeScript()
-const HTML_BRIDGE_SCRIPT = buildHtmlPreviewLinkBridgeScript()
+// An HTML preview frame gets the link bridge and the size reporter (both idempotent).
+const HTML_BRIDGE_SCRIPT = `${buildHtmlPreviewLinkBridgeScript()};\n${buildHtmlPreviewSizeReporterScript()}`
 
 let getDocumentShortcutKeys: () => (string | null)[] = () => []
 
 /** The host supplies live keys so open previews follow shortcut customization. */
 export function setDocumentShortcutKeysResolver(resolve: () => (string | null)[]): void {
   getDocumentShortcutKeys = resolve
+}
+
+/**
+ * Shortcuts main's own window `before-input-event` handler acts on (index.ts).
+ * They already fire whichever frame has focus, so relaying them would run them twice.
+ */
+export const MAIN_PROCESS_SHORTCUT_IDS: ReadonlySet<string> = new Set([
+  'go-home',
+  'project-settings',
+  'global-settings',
+  'terminal-screenshot',
+  'reload-browser',
+  'reload-app',
+  'global-agent-panel',
+  'agent-status-panel'
+])
+
+/**
+ * The app shortcuts to relay out of a focused document preview: every task and
+ * global shortcut the renderer handles. Not the native menu's (relaying would
+ * cancel the accelerator) nor main's, and not component-scoped ones (terminal,
+ * editor, browser find): those belong to a component the preview is not.
+ */
+export function documentPreviewShortcutKeys(overrides: Record<string, string | null>): string[] {
+  const keys: string[] = []
+  for (const def of shortcutDefinitions) {
+    if (def.scope !== 'global' && def.scope !== 'task') continue
+    if (def.id in MENU_SHORTCUT_DEFAULTS || MAIN_PROCESS_SHORTCUT_IDS.has(def.id)) continue
+    const resolved = resolveShortcutKeys(overrides, def.id)
+    // The preview may have a text field focused, and nothing here can tell: a
+    // caret-moving binding stays with the page (⌘← back is only a browser's outside text).
+    if (resolved && !yieldsToText(def.id, resolved)) keys.push(resolved)
+  }
+  return keys
 }
 
 /**
@@ -32,6 +74,8 @@ export function attachDocumentPreviewShortcuts(wc: WebContents, renderer = wc): 
     const frame = wc.focusedFrame
     if (!frame || (renderer === wc && frame === wc.mainFrame)) return
     if (frame.origin !== PDF_VIEWER_EXTENSION_ORIGIN && !isHtmlPreviewFrameUrl(frame.url)) return
+    // Bare keys (typing, Escape) and Alt/Shift-only combos always stay with the page.
+    if (!input.meta && !input.control) return
     if (!getDocumentShortcutKeys().some((keys) => matchesElectronInput(input, keys))) return
     event.preventDefault()
     const init = {
@@ -55,7 +99,8 @@ export function attachDocumentPreviewShortcuts(wc: WebContents, renderer = wc): 
 }
 
 /**
- * Make links in PDF and HTML artifact iframes clickable. App windows only:
+ * Make links in PDF and HTML artifact iframes clickable, and have HTML ones
+ * report their content size (`html-preview-size`). App windows only:
  * a browser-panel view must never learn what the user clicked in a document.
  */
 export function attachDocumentLinkBridges(wc: WebContents): void {

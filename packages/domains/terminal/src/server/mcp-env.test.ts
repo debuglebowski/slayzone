@@ -235,6 +235,20 @@ describe.each(['claude-chat', 'codex-chat'])('1f. built-in chat mode %s', (mode)
   test(`${mode} must NOT set SLAYZONE_AGENT_ID`, () => {
     expect(env).not.toHaveProperty(['SLAYZONE_AGENT_ID'])
   })
+  // Tells `slay` it runs under a chat (e.g. a created artifact is shown inline in
+  // the chat, so it does not also open the artifact panel).
+  test(`${mode} must set SLAYZONE_AGENT_SURFACE=chat, local and remote`, async () => {
+    expect(env.SLAYZONE_AGENT_SURFACE).toBe('chat')
+    const remote = await buildMcpEnv(MODES, 'task-chat', mode, undefined, REMOTE)
+    expect(remote.SLAYZONE_AGENT_SURFACE).toBe('chat')
+  })
+})
+
+test.each([
+  ['terminal agent', () => buildMcpEnv(null, 'task-s', 'claude-code')],
+  ['plain shell', () => buildMcpEnv(null, undefined, undefined)]
+] as const)('1f2. %s must NOT set SLAYZONE_AGENT_SURFACE', async (_label, make) => {
+  expect(await make()).not.toHaveProperty(['SLAYZONE_AGENT_SURFACE'])
 })
 
 // 1g. User-defined provider whose `type` is not a hook-capable agent → no hook env.

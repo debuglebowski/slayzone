@@ -3,11 +3,19 @@ import { useMutation } from '@tanstack/react-query'
 import { useSubscription } from '@slayzone/transport/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { Plus, Cpu, Info, Loader2 } from 'lucide-react'
-import { Tooltip, TooltipTrigger, TooltipContent, toast, useDepsChanged } from '@slayzone/ui'
+import {
+  PanelMenuButton,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  toast,
+  useDepsChanged
+} from '@slayzone/ui'
 import { ProcessDialog } from './ProcessDialog'
 import type { ProcessEntry, ProcessStatus } from './ProcessesPanel.types'
 import { extractUrlFromLine } from './ProcessesPanel.utils'
 import { ProcessRow } from './ProcessRow'
+import { PanelHeaderTitle } from './panels/PanelHeaderTitle'
 
 export type { ProcessEntry } from './ProcessesPanel.types'
 
@@ -260,8 +268,13 @@ export function ProcessesPanel({
   return (
     <div className="flex flex-col h-full min-h-0 bg-surface-1">
       {/* Header */}
-      <div className="shrink-0 h-10 px-4 border-b border-border bg-surface-1 flex items-center gap-2">
-        <span className="text-sm font-medium">Processes</span>
+      <div
+        data-panel-header
+        className="shrink-0 h-10 pl-4 pr-2 has-[[data-tabstrip]]:pl-2 border-b border-border bg-surface-1 flex items-center gap-2"
+      >
+        <PanelHeaderTitle>
+          <span className="text-sm font-medium">Processes</span>
+        </PanelHeaderTitle>
         <Tooltip>
           <TooltipTrigger asChild>
             <Info className="size-3 text-muted-foreground/50 hover:text-muted-foreground transition-colors cursor-default shrink-0" />
@@ -280,6 +293,7 @@ export function ProcessesPanel({
           <Plus className="size-3.5" />
           New process
         </button>
+        <PanelMenuButton />
       </div>
 
       {/* A failed reload after a dialog save/spawn: the list below misses that change. */}

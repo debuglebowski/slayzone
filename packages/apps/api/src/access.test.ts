@@ -30,6 +30,7 @@ import {
   hubStateRoots,
   invalidateAccessCache,
   resource,
+  roleOn,
   setHubDiskComputer,
   setHubDiskTaskRoots,
   type AccessRequest,
@@ -142,6 +143,8 @@ const OF_A: Record<ResourceKind, string> = {
   session: 'tA:tabA',
   artifact: 'arA',
   artifactFolder: 'fA',
+  // An artifact operation's owner: a task (a view's is below).
+  artifactOwner: 'tA',
   process: 'prcTask',
   tag: 'tagA',
   template: 'tmA',
@@ -685,6 +688,60 @@ describe('sharing (T-100): members, private tasks, grants', () => {
     expect(await createAccessScope(db, req(null, false)).roleOf(resource('task', 'tPriv'))).toBe(
       'manage'
     )
+  })
+})
+
+// Views own artifacts (docs/plans/spaces-and-views.md): a view is one user's, so its
+// artifacts, folders and files are that user's alone — never shared, not even by a grant.
+describe("a view's artifacts: its user's alone", () => {
+  sql(`INSERT INTO view_artifact_owners (id, user_id, view_id) VALUES ('voA', ?, 'view-a')`, A)
+  sql(`INSERT INTO view_artifact_owners (id, user_id, view_id) VALUES ('voB', ?, 'view-a')`, B)
+  sql(
+    `INSERT INTO artifact_folders (id, task_id, name, owner_kind) VALUES ('vfA', 'voA', 'f', 'view')`
+  )
+  sql(
+    `INSERT INTO task_artifacts (id, task_id, title, folder_id, owner_kind)
+     VALUES ('varA', 'voA', 'daily.md', 'vfA', 'view')`
+  )
+  // A stray grant (the sharing router refuses one: a view is in no project) opens nothing.
+  sql(`INSERT INTO artifact_grants (artifact_id, user_id, role) VALUES ('varA', ?, 'edit')`, B)
+  const viewThings: Array<[ResourceKind, string]> = [
+    ['artifact', 'varA'],
+    ['artifactFolder', 'vfA'],
+    ['artifactOwner', 'voA'],
+    ['path', join(hubRoot, 'artifacts', 'voA', 'varA.md')]
+  ]
+
+  for (const [kind, id] of viewThings) {
+    test(`${kind}: its user manages it; B, an admin and no principal nothing`, async () => {
+      expect(await roleOn(db, req(A), resource(kind, id))).toBe('manage')
+      expect(await can(B, kind, id)).toBe(false)
+      expect(await can(ADMIN, kind, id)).toBe(false)
+      expect(await can(null, kind, id)).toBe(false)
+    })
+  }
+
+  test("the same view id of another user is theirs, not A's", async () => {
+    expect(await can(B, 'artifactOwner', 'voB')).toBe(true)
+    expect(await can(A, 'artifactOwner', 'voB')).toBe(false)
+  })
+
+  test('an owner id that is neither a task nor a view owner is nobody’s', async () => {
+    expect(await can(A, 'artifactOwner', 'no-such-owner')).toBe(false)
+  })
+
+  test('while its view is being deleted, nothing of it is reachable', async () => {
+    sql(`UPDATE view_artifact_owners SET erasing = 1 WHERE id = 'voA'`)
+    invalidateAccessCache()
+    try {
+      for (const [kind, id] of viewThings) expect(await can(A, kind, id)).toBe(false)
+    } finally {
+      sql(`UPDATE view_artifact_owners SET erasing = 0 WHERE id = 'voA'`)
+    }
+  })
+
+  test('without login: everything, as before', async () => {
+    for (const [kind, id] of viewThings) expect(await can(B, kind, id, false)).toBe(true)
   })
 })
 

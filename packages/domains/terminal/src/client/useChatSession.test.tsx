@@ -5,9 +5,10 @@
 // fresh open of the tab shows — never the old timeline with the history replayed on top.
 import { createElement, useLayoutEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { CHAT_HISTORY_DISPLAY_VERSION } from '@slayzone/terminal-contracts'
+import { TASK_MOVING_HUB } from '@slayzone/platform/task-moving'
 import type { AgentEvent } from '@slayzone/terminal-contracts'
 import type { TimelineItem } from '../shared/chat-timeline'
 
@@ -182,7 +183,7 @@ vi.mock('../shared/chat-timeline', async (importOriginal) => {
   }
 })
 
-const { useChatSession } = await import('./useChatSession')
+const { useChatSession, MOVING_PROBE_MS } = await import('./useChatSession')
 const {
   liveBlockOf,
   streamKeyOf,
@@ -231,6 +232,7 @@ interface Props {
   mode?: string
   flags?: string | null
   hideThinking?: boolean
+  taskMoving?: 'hub' | 'computer' | null
 }
 
 function setup(hideThinking?: boolean) {
@@ -238,13 +240,14 @@ function setup(hideThinking?: boolean) {
   // reaches the screen.
   const frames: Array<{ cwd: string; hydrating: boolean }> = []
   const hook = renderHook(
-    ({ cwd, mode = 'claude-chat', flags = null, hideThinking }: Props) => {
+    ({ cwd, mode = 'claude-chat', flags = null, hideThinking, taskMoving = null }: Props) => {
       const r = useChatSession({
         tabId: 'tab-1',
         taskId: 't1',
         mode,
         cwd,
         providerFlagsOverride: flags,
+        taskMoving,
         display: hideThinking ? { hideThinking: true } : undefined
       })
       const hydrating = r.hydrating
@@ -592,6 +595,153 @@ describe('useChatSession — hydrate failure', () => {
     rerender({ cwd: '/wt' })
     await finishLoad(1, HISTORY)
     expect(result.current.hydrateError).toBeNull()
+  })
+})
+
+describe('useChatSession — the task is moving (another hub or computer)', () => {
+  // The hub's move lock refuses the open, with the stable code a client reads.
+  const movingRefusal = () =>
+    Object.assign(
+      new Error(
+        'This task is being moved to another hub. Wait for the move to finish, or cancel it.'
+      ),
+      { data: { code: 'PRECONDITION_FAILED', appCode: TASK_MOVING_HUB } }
+    )
+  const tick = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  /** Load `i` refused as moving; its history still loads. */
+  async function refuseMoving(i: number) {
+    await act(async () => {
+      bufferLoad = i
+      loads[i].hydrate.reject(movingRefusal())
+      await Promise.resolve()
+    })
+    await act(async () => {
+      loads[i].buffer.resolve(HISTORY)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+  /** Probe `i` (a hydrate on its own, no history read) answers. */
+  const answerProbe = (i: number, error?: Error) =>
+    act(async () => {
+      if (error) loads[i].hydrate.reject(error)
+      else loads[i].hydrate.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  async function finish(i: number) {
+    await act(async () => {
+      bufferLoad = i
+      loads[i].hydrate.resolve()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      loads[i].buffer.resolve(HISTORY)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('says where the task is going, beside the loaded history', async () => {
+    const { result } = setup()
+    await refuseMoving(0)
+    expect(result.current.moving).toBe('hub')
+    expect(result.current.hydrateError).toMatch(/being moved to another hub/)
+    expect(texts(result)).toEqual(['one', 'two'])
+  })
+
+  it('asks again while the move runs, and reopens once it is over', async () => {
+    const { result } = setup()
+    await refuseMoving(0)
+    await tick(MOVING_PROBE_MS)
+    expect(loads).toHaveLength(2)
+    // Still moving: no reopen, the next probe follows.
+    await answerProbe(1, movingRefusal())
+    expect(loads).toHaveLength(2)
+    expect(result.current.moving).toBe('hub')
+    await tick(MOVING_PROBE_MS)
+    expect(loads).toHaveLength(3)
+    // The move is over: the chat reopens (hydrate + history).
+    await answerProbe(2)
+    expect(loads).toHaveLength(4)
+    await finish(3)
+    expect(result.current.moving).toBeNull()
+    expect(result.current.hydrateError).toBeNull()
+    expect(texts(result)).toEqual(['one', 'two'])
+  })
+
+  it('a probe refused for another reason reopens, so that reason shows', async () => {
+    const { result } = setup()
+    await refuseMoving(0)
+    await tick(MOVING_PROBE_MS)
+    await answerProbe(1, new Error('Task not found'))
+    expect(loads).toHaveLength(3)
+    await act(async () => {
+      bufferLoad = 2
+      loads[2].hydrate.reject(new Error('Task not found'))
+      await Promise.resolve()
+    })
+    await act(async () => {
+      loads[2].buffer.resolve(HISTORY)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.moving).toBeNull()
+    expect(result.current.hydrateError).toBe('Task not found')
+    await tick(MOVING_PROBE_MS * 3)
+    expect(loads).toHaveLength(3)
+  })
+
+  it('a hub without the move codes: reopens when the move the app knows of ends', async () => {
+    const { result, rerender } = setup()
+    rerender({ cwd: '/repo', taskMoving: 'computer' })
+    // An older hub's refusal: no appCode, so no probing.
+    await act(async () => {
+      bufferLoad = 0
+      loads[0].hydrate.reject(new Error('This task is being moved to another computer.'))
+      await Promise.resolve()
+    })
+    await act(async () => {
+      loads[0].buffer.resolve(HISTORY)
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.moving).toBeNull()
+    await tick(MOVING_PROBE_MS * 3)
+    expect(loads).toHaveLength(1)
+    // The move ends: the chat reopens.
+    rerender({ cwd: '/repo', taskMoving: null })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(loads).toHaveLength(2)
+    await finish(1)
+    expect(result.current.hydrateError).toBeNull()
+    expect(texts(result)).toEqual(['one', 'two'])
+  })
+
+  it('a move that ends while the chat is open changes nothing', async () => {
+    const { rerender } = setup()
+    rerender({ cwd: '/repo', taskMoving: 'computer' })
+    await finish(0)
+    rerender({ cwd: '/repo', taskMoving: null })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(loads).toHaveLength(1)
+  })
+
+  it('stops asking once the panel is gone', async () => {
+    const { unmount } = setup()
+    await refuseMoving(0)
+    unmount()
+    await tick(MOVING_PROBE_MS * 3)
+    expect(loads).toHaveLength(1)
   })
 })
 

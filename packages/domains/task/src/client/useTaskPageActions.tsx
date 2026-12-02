@@ -1,0 +1,175 @@
+import { useState, type ReactNode } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
+import type { Task } from '@slayzone/task-contracts'
+import type { ColumnConfig } from '@slayzone/projects-contracts'
+import type { Tag } from '@slayzone/tags/shared'
+import { CreateTagDialog } from '@slayzone/tags/client'
+import { useTrack } from '@slayzone/telemetry/client'
+import { useTRPC } from './trpc'
+import { TaskActionsMenuItems } from './TaskActionsMenuItems'
+import { BlockerDialog } from './BlockerDialog'
+import { BlockedCommentDialog } from './BlockedCommentDialog'
+import { useProjectsOnTaskHub } from './MoveTaskDialog'
+
+export interface TaskPageActionsInput {
+  task: Task | null
+  /** The user may only view the task (T-100): only copying is offered. */
+  readOnly: boolean
+  columns: ColumnConfig[] | null | undefined
+  /** The task's project's tags, and the task's own. */
+  tags: Tag[]
+  taskTagIds: string[]
+  onTagsChange: (tagIds: string[]) => void
+  onTagCreated: (tag: Tag) => void
+  /** The task as the hub saved it. */
+  onTaskUpdated: (task: Task) => void
+  /** The page's own dialogs (the palette opens the same ones). */
+  onMoveToProject: (projectId: string, mode: 'move' | 'copy') => void
+  onDuplicate: () => void
+  onCustomSnooze: () => void
+  onArchive: () => void
+  onUnarchive: () => void
+  onDelete: () => void
+  /** Absent: no Pin item (the host keeps no pinned list). */
+  onSetPinned?: (taskId: string, pinned: boolean) => void
+}
+
+/**
+ * The task page's ⋮ task actions: the list a task's right-click menu offers
+ * (`TaskActionsMenuItems`), for the dropdown, wired to the page. Archive, Delete,
+ * Move/Copy, Duplicate and a custom snooze open the page's own dialogs — the ones
+ * Cmd+K opens; the dialogs only this menu opens (blocking task, blocked comment,
+ * new tag) come back as `dialogs`, to render outside the menu.
+ */
+export function useTaskPageActions(input: TaskPageActionsInput): {
+  items: ReactNode
+  dialogs: ReactNode
+} {
+  const { task } = input
+  const trpc = useTRPC()
+  const { trackTask } = useTrack()
+  const { data: projects = [] } = useQuery(trpc.projects.list.queryOptions())
+  // A task moves only between projects of its own hub.
+  const moveTargets = useProjectsOnTaskHub(projects, task ? [task.id] : [])
+  const { mutateAsync: updateTask } = useMutation(trpc.task.update.mutationOptions())
+  const { mutateAsync: setTagsForTask } = useMutation(trpc.tags.setForTask.mutationOptions())
+  const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
+  const [commentDialogOpen, setCommentDialogOpen] = useState(false)
+  const [tagDialogOpen, setTagDialogOpen] = useState(false)
+
+  if (!task) return { items: null, dialogs: null }
+
+  const update = (patch: Omit<Parameters<typeof updateTask>[0], 'id'>): void => {
+    updateTask({ id: task.id, ...patch })
+      .then(input.onTaskUpdated)
+      .catch(() => toast.error("Couldn't update the task"))
+  }
+
+  const toggleTag = (tagId: string, checked: boolean): void => {
+    if (checked) trackTask(task.id, 'tag_assigned')
+    const next = checked
+      ? [...input.taskTagIds, tagId]
+      : input.taskTagIds.filter((id) => id !== tagId)
+    setTagsForTask({ taskId: task.id, tagIds: next })
+      .then(() => input.onTagsChange(next))
+      .catch(() => toast.error("Couldn't change the task's tags"))
+  }
+
+  const items = (
+    <TaskActionsMenuItems
+      kit={dropdownMenuKit}
+      task={task}
+      columns={input.columns}
+      moveTargets={moveTargets}
+      tags={input.tags}
+      taskTagIds={input.taskTagIds}
+      isPinned={task.pinned}
+      readOnly={input.readOnly}
+      onStatusChange={(status) => {
+        trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
+        update({ status })
+      }}
+      onPriorityChange={(priority) => {
+        trackTask(task.id, 'task_priority_changed', { priority: String(priority) })
+        update({ priority })
+      }}
+      onTagToggle={toggleTag}
+      onNewTag={() => setTagDialogOpen(true)}
+      onToggleBlocked={() => {
+        if (task.is_blocked) {
+          trackTask(task.id, 'task_unblocked')
+          update({ isBlocked: false, blockedComment: null })
+        } else {
+          trackTask(task.id, 'task_blocked', {})
+          update({ isBlocked: true })
+        }
+      }}
+      onSetBlocker={() => setBlockerDialogOpen(true)}
+      onBlockedComment={() => setCommentDialogOpen(true)}
+      onSnooze={(until) => {
+        trackTask(task.id, 'task_snoozed')
+        update({ snoozedUntil: until.toISOString() })
+      }}
+      onUnsnooze={() => {
+        trackTask(task.id, 'task_unsnoozed')
+        update({ snoozedUntil: null })
+      }}
+      onCustomSnooze={input.onCustomSnooze}
+      onTogglePin={input.onSetPinned ? () => input.onSetPinned?.(task.id, !task.pinned) : undefined}
+      onCopyToProject={() => input.onMoveToProject(task.project_id, 'copy')}
+      onMoveToProject={(projectId) => input.onMoveToProject(projectId, 'move')}
+      onDuplicate={input.onDuplicate}
+      onCopyTitle={() => {
+        trackTask(task.id, 'copy_title')
+        void safeClipboardWriteText(task.title)
+      }}
+      onCopyLink={() => {
+        trackTask(task.id, 'copy_link')
+        void safeClipboardWriteText(`slayzone://task/${task.id}`)
+      }}
+      onArchive={input.onArchive}
+      onUnarchive={input.onUnarchive}
+      onDelete={input.onDelete}
+    />
+  )
+
+  const dialogs = (
+    <>
+      <MountWhenOpened open={blockerDialogOpen}>
+        <BlockerDialog
+          taskId={blockerDialogOpen ? task.id : null}
+          projects={projects}
+          onClose={() => setBlockerDialogOpen(false)}
+        />
+      </MountWhenOpened>
+      {/* Each opening starts from the task's comment */}
+      {commentDialogOpen && (
+        <BlockedCommentDialog
+          open
+          onOpenChange={setCommentDialogOpen}
+          initialComment={task.blocked_comment}
+          onSubmit={(comment) => {
+            trackTask(task.id, 'task_blocked', { hasComment: 'true' })
+            update({ isBlocked: true, blockedComment: comment })
+          }}
+        />
+      )}
+      <MountWhenOpened open={tagDialogOpen}>
+        <CreateTagDialog
+          open={tagDialogOpen}
+          onOpenChange={setTagDialogOpen}
+          projectId={task.project_id}
+          tag={null}
+          existingTags={input.tags}
+          onCreated={(tag) => {
+            input.onTagCreated(tag)
+            toggleTag(tag.id, true)
+          }}
+        />
+      </MountWhenOpened>
+    </>
+  )
+
+  return { items, dialogs }
+}

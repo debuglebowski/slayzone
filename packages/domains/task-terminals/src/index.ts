@@ -10,6 +10,19 @@ export {
   requestAgentStart,
   chatsLoadingCount,
   subscribeChatsLoading,
-  resolveIdRef
+  resolveIdRef,
+  TaskRefRendererContext,
+  ChatArtifactHostContext,
+  useTerminalGroupsApi,
+  useTerminalGroupMode,
+  filterTerminalGroups,
+  ChatTaskMoveContext
 } from './client'
-export type { TerminalContainerHandle } from './client'
+export type {
+  TerminalContainerHandle,
+  ChatTaskMove,
+  TaskRefRenderer,
+  TaskRefRendererProps,
+  ChatArtifactCardProps,
+  ChatArtifactHost
+} from './client'

@@ -31,7 +31,8 @@ import {
   useAppearance,
   useStableCallback,
   useTheme,
-  safeClipboardWriteText
+  safeClipboardWriteText,
+  PanelMenuButton
 } from '@slayzone/ui'
 import { usePdfViewerLinks, type LinkOpenTarget } from '@slayzone/editor'
 import { useMutation } from '@tanstack/react-query'
@@ -400,7 +401,10 @@ const FileEditorViewBody = forwardRef<FileEditorViewHandle, FileEditorViewProps>
           >
             {/* Sidebar tab header */}
             <TooltipProvider delayDuration={400}>
-              <div className="flex items-center gap-1 px-2 h-10 border-b border-border shrink-0 bg-surface-1">
+              <div
+                data-panel-header
+                className="flex items-center gap-1 px-2 h-10 border-b border-border shrink-0 bg-surface-1"
+              >
                 <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide mr-auto">
                   {sidebarMode === 'search' ? 'Search' : 'Files'}
                 </span>
@@ -466,7 +470,10 @@ const FileEditorViewBody = forwardRef<FileEditorViewHandle, FileEditorViewProps>
             />
           )}
           <TooltipProvider delayDuration={400}>
-            <div className="flex items-center shrink-0 h-10 border-b border-border bg-surface-1">
+            <div
+              data-panel-header
+              className="flex items-center shrink-0 h-10 border-b border-border bg-surface-1"
+            >
               <EditorTabBar
                 files={openFiles}
                 activeFilePath={activeFilePath}
@@ -496,6 +503,7 @@ const FileEditorViewBody = forwardRef<FileEditorViewHandle, FileEditorViewProps>
                   notesFontFamily={notesFontFamily}
                 />
               )}
+              <PanelMenuButton className="mr-2" />
             </div>
           </TooltipProvider>
 

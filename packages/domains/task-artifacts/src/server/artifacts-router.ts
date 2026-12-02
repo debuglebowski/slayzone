@@ -20,6 +20,7 @@ import { type ArtifactStore } from './artifact-store'
 import { getArtifactStorage } from './artifact-storage'
 import { signalTasksChanged } from './artifacts-router-deps'
 import { listZipBytes, listZipFile } from './zip-listing'
+import { ensureViewArtifactOwner, eraseViewArtifacts, ViewBeingDeletedError } from './view-owners'
 import type { ArchiveListing } from '../shared/types'
 
 /** The largest piece `readBytesChunk` serves (bytes before base64): the shared cap. */
@@ -490,6 +491,33 @@ export const artifactsRouter = router({
       (r) => [...r.folders.map((f) => f.task_id), ...r.artifacts.map((a) => a.task_id)]
     )
   ),
+
+  // --- A view's artifacts (view-owners.ts) ---
+  /**
+   * The owner id of one of the CALLER's views, made on first use: what the view's
+   * Artifacts panels pass as `taskId` to every procedure above. Get-or-create, so a
+   * mutation; idempotent.
+   */
+  viewOwner: publicProcedure
+    .input(z.object({ viewId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => ({
+      ownerId: await ensureViewArtifactOwner(
+        ctx.db,
+        ctx.principal?.userId ?? null,
+        input.viewId
+      ).catch((err: unknown) => {
+        if (err instanceof ViewBeingDeletedError)
+          throw new TRPCError({ code: 'CONFLICT', message: err.message, cause: err })
+        throw err
+      })
+    })),
+
+  /** Delete every artifact of one of the caller's views for good (the view is being deleted). */
+  deleteView: publicProcedure
+    .input(z.object({ viewId: z.string().min(1) }))
+    .mutation(({ ctx, input }) =>
+      eraseViewArtifacts(ctx.db, ctx.dataRoot, ctx.principal?.userId ?? null, input.viewId)
+    ),
 
   cleanupTask: publicProcedure
     .input(z.object({ taskId: z.string() }))

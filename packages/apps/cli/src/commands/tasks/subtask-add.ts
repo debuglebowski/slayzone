@@ -1,4 +1,4 @@
-import { apiPost } from '../../api'
+import { apiPost, apiPut } from '../../api'
 import { resolveId } from './_shared'
 
 export interface SubtaskAddOpts {
@@ -10,6 +10,8 @@ export interface SubtaskAddOpts {
   assignee?: string
   externalId?: string
   externalProvider?: string
+  /** false (`--no-control`): do not link the subtask to the agent creating it. */
+  control?: boolean
 }
 
 export async function subtaskAddAction(title: string, opts: SubtaskAddOpts): Promise<void> {
@@ -46,4 +48,9 @@ export async function subtaskAddAction(title: string, opts: SubtaskAddOpts): Pro
     return
   }
   console.log(`Created subtask: ${data.id.slice(0, 8)}  ${title}`)
+  // An agent splitting its own task orchestrates the parts: it controls them
+  // (docs/plans/spaces-and-views.md, phase 4). A human shell, or --no-control: no link.
+  const own = process.env.SLAYZONE_TASK_ID
+  if (opts.control !== false && process.env.SLAYZONE_AGENT_ID && own && own.startsWith(parentId))
+    await apiPut(`/api/tasks/${encodeURIComponent(data.id)}/controller`, { controllerId: own })
 }

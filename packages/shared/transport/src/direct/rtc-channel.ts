@@ -180,8 +180,18 @@ export function channelWebSocket(
       }
     }
 
+    /**
+     * Never throws once closing/closed, as WebSocket's send never does. A channel can
+     * still report 'open' and throw from send (peer gone, or closed between pieces):
+     * that means it is dead, so close the socket and drop the half-sent message.
+     */
     send(data: string): void {
-      for (const piece of splitMessage(String(data))) channel.send(piece)
+      if (this.readyState === Socket.CLOSING || this.readyState === Socket.CLOSED) return
+      try {
+        for (const piece of splitMessage(String(data))) channel.send(piece)
+      } catch {
+        this.close()
+      }
     }
 
     close(): void {

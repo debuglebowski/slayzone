@@ -7,12 +7,20 @@
 import type { ChatHistoryDisplay } from '@slayzone/terminal-contracts'
 import type { TimelineItem } from './chat-timeline'
 import { turnChangeSources, unifiedChangeRows, workspaceChangesShows } from './chat-turn-changes'
+import { artifactRefsOf, type ArtifactCreatedRef } from './turn-artifacts'
 
 export type ActivityItem = Extract<TimelineItem, { kind: 'text' | 'thinking' | 'tool' | 'stderr' }>
 export type SubAgentItem = Extract<TimelineItem, { kind: 'sub-agent' }>
 export type TurnTriggerItem = Extract<TimelineItem, { kind: 'turn-trigger' }>
+/** An artifact the turn created, and the call that created it. */
+export interface TurnArtifact extends ArtifactCreatedRef {
+  toolUseId: string
+}
+
 export interface ActivityTurn {
   items: ActivityItem[]
+  /** The artifacts the turn's calls created, in order, each once: shown under the turn. */
+  artifacts: TurnArtifact[]
   /** The turn's sub-agents: their own rows beside the Activities, never inside them. */
   subAgents: SubAgentItem[]
   files: Array<Extract<TimelineItem, { kind: 'files-changed' | 'workspace-changes' }>>
@@ -118,6 +126,14 @@ export function activityView(
         item.kind !== 'workspace-changes' || workspaceChangesShows(item, sources.get(item), cwd)
     )
     const subAgents = segment.filter((item): item is SubAgentItem => item.kind === 'sub-agent')
+    const artifacts: TurnArtifact[] = []
+    for (const item of segment) {
+      if (item.kind !== 'tool') continue
+      for (const ref of artifactRefsOf(item.invocation)) {
+        if (!artifacts.some((known) => known.ref === ref.ref))
+          artifacts.push({ ...ref, toolUseId: item.invocation.id })
+      }
+    }
     const trigger = segment.find((item): item is TurnTriggerItem => item.kind === 'turn-trigger')
     const hidden = new Set<TimelineItem>([...entries, ...allFiles, ...subAgents, ...empty])
     if (final && result) hidden.add(result)
@@ -140,6 +156,7 @@ export function activityView(
       if (hostIsActivity) kept.push(host)
       turns.set(host, {
         items: entries,
+        artifacts,
         subAgents,
         files,
         final,

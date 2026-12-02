@@ -77,6 +77,22 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
     DropdownMenuItem: Stub,
     DropdownMenuSeparator: () => null,
     DropdownMenuTrigger: StubTrigger,
+    DropdownMenuLabel: Stub,
+    DropdownMenuSub: Stub,
+    DropdownMenuSubContent: Stub,
+    DropdownMenuSubTrigger: StubTrigger,
+    // The ⋮ menu's task actions render through the kit (built from the real parts).
+    dropdownMenuKit: {
+      Item: Stub,
+      CheckboxItem: Stub,
+      RadioGroup: Stub,
+      RadioItem: Stub,
+      Label: Stub,
+      Separator: () => null,
+      Sub: Stub,
+      SubTrigger: StubTrigger,
+      SubContent: Stub
+    },
     Select: Stub,
     SelectContent: Stub,
     SelectItem: Stub,
@@ -146,7 +162,9 @@ vi.mock('@slayzone/projects-contracts', () => ({
   workComputerId: () => null
 }))
 
-vi.mock('@slayzone/task-contracts', () => ({
+// The real contracts (the panel layout model is pure) with a few fixed values.
+vi.mock('@slayzone/task-contracts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@slayzone/task-contracts')>()),
   BUILTIN_PANEL_IDS: ['terminal', 'browser', 'diff', 'settings', 'editor', 'processes'],
   getProviderConversationId: () => null,
   getProviderFlags: () => '',
@@ -179,7 +197,17 @@ vi.mock('@slayzone/task-terminals', () => ({
       terminalMounts.count++
     }, [])
     return <div data-testid="terminal" />
-  })
+  }),
+  useTerminalGroupsApi: () => ({
+    createGroup: vi.fn(),
+    tabsOf: vi.fn(async () => []),
+    anyLive: vi.fn(async () => false),
+    closeGroups: vi.fn(async () => undefined)
+  }),
+  // The page provides the chat's task-reference chips and its move state.
+  TaskRefRendererContext: React.createContext(null),
+  ChatArtifactHostContext: React.createContext(null),
+  ChatTaskMoveContext: React.createContext(null)
 }))
 // The task's paths as its computer answers them (per test). The page's own
 // first-load gate (useHeldTaskPath) stays real.
@@ -232,20 +260,10 @@ vi.mock('./useTaskTagIds', () => ({
   useTaskTagIds: () => ({ tagIds: [], setTagIds: vi.fn() })
 }))
 
-vi.mock('./usePanelSizes', () => ({
-  usePanelSizes: () => [{}, vi.fn(), vi.fn(), vi.fn(), vi.fn()],
-  resolvePanels: () => ({ widths: {}, gapPx: 0, overflow: false, leftKeys: [], rightKeys: [] }),
-  planPanelStrip: () => ({
-    renderOrder: [],
-    rightStart: 0,
-    order: {},
-    spacerOrder: null,
-    leftNeighbor: {},
-    gapPx: 0
-  }),
-  effectiveLayout: () => ({ unit: 'fr', value: 1, min: 200, align: 'left' }),
-  minWidthFor: () => 200,
-  applyBoundaryResize: () => ({})
+// The real resolver (pure): the layout strip resolves through it.
+vi.mock('./usePanelSizes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./usePanelSizes')>()),
+  usePanelSizes: () => [{}, vi.fn(), vi.fn(), vi.fn(), vi.fn()]
 }))
 
 // Per-test web panels. One array instance, mutated in place, so the page's
@@ -256,13 +274,22 @@ const panelConfigMock = vi.hoisted(() => ({
 
 vi.mock('./usePanelConfig', () => ({
   usePanelConfig: () => ({
-    config: { order: [], webPanels: [] },
+    // Like the real store: every configured web panel has a place in the order.
+    config: { order: [], webPanels: panelConfigMock.enabledWebPanels },
     updateConfig: vi.fn().mockResolvedValue(undefined),
     enabledWebPanels: panelConfigMock.enabledWebPanels,
     isBuiltinEnabled: () => true,
     getOrderedTaskIds: () => []
   })
 }))
+
+// The task_layouts store reads the settings client; the page only needs its value.
+vi.mock('./layouts/useTaskLayouts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./layouts/useTaskLayouts')>()
+  const { defaultTaskLayoutsSetting } = await import('@slayzone/task-contracts')
+  const value = { setting: defaultTaskLayoutsSetting(), loaded: true, update: vi.fn() }
+  return { ...real, useTaskLayouts: () => value }
+})
 
 // useDevServerDetection reads the pty buffer as a string (`buf.match(...)`). The
 // transport proxy resolves every call to [] (universal-safe for list consumers),
@@ -316,6 +343,10 @@ vi.mock('@slayzone/transport/client', () => {
     useFederationOrNull: () => null,
     useHubRegistryStore: (sel: (s: { hubs: unknown[]; defaultHubId: string }) => unknown) =>
       sel({ hubs: [], defaultHubId: 'local' }),
+    // Hub ownership unknown: the ⋮ menu's Move to lists every project.
+    useHubOwnershipStore: (
+      sel: (s: { hubIdByTask: Map<string, string>; hubIdByProject: Map<string, string> }) => unknown
+    ) => sel({ hubIdByTask: new Map(), hubIdByProject: new Map() }),
     useSubscription: () => undefined,
     // This device's client host (menu events, labs): inert here.
     useClientHostEvent: () => undefined,
@@ -358,7 +389,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 // --- Import component after mocks ---
 import { TaskDetailPage } from './TaskDetailPage'
-import { registerTaskPanels } from './task-detail/TaskPanels'
+import { registerTaskPanels } from './panels/registry'
 import { registerArtifactUploader } from '@slayzone/editor/hooks'
 import { detectPlatform } from '@slayzone/ui'
 
@@ -374,7 +405,8 @@ registerTaskPanels({
   useArtifacts: () => NO_ARTIFACTS,
   useProjectRepos: () => NO_REPOS,
   useDetectedRepos: () => NO_DETECTED_REPOS,
-  ExternalSyncCard: () => null
+  ExternalSyncCard: () => null,
+  ChatArtifactCard: () => null
 })
 // The app injects the editor's artifact uploader (image paste/drop); stub it.
 const NO_UPLOADER = {
@@ -484,6 +516,44 @@ describe('TaskDetailPage — subtask race condition', () => {
     // BUG: current code checks only props.task, ignoring initialData.task
     expect(screen.queryByText('Task not found')).toBeNull()
     expect(screen.getByText('My Subtask')).toBeDefined()
+  })
+})
+
+describe('TaskDetailPage — a temporary task becomes real when you name it', () => {
+  function renderTemporary(onConvertTask: ComponentProps<typeof TaskDetailPage>['onConvertTask']) {
+    const data = makeTaskDetailData()
+    render(
+      <TaskDetailPage
+        {...requiredProps}
+        isActive
+        task={null}
+        project={null}
+        onConvertTask={onConvertTask}
+        initialData={{
+          ...data,
+          task: { ...data.task, title: 'Temporary 29', is_temporary: true, parent_id: null }
+        }}
+      />
+    )
+    return screen.getByDisplayValue('Temporary 29') as HTMLInputElement
+  }
+
+  it('the first keystroke keeps it, with what was typed as its title', () => {
+    const onConvertTask = vi.fn(async () => undefined)
+    const title = renderTemporary(onConvertTask)
+    fireEvent.click(title)
+    fireEvent.change(title, { target: { value: 'F' } })
+    expect(onConvertTask).toHaveBeenCalledTimes(1)
+    expect(onConvertTask).toHaveBeenCalledWith(expect.objectContaining({ id: 'sub-1' }), 'F')
+  })
+
+  it('later keystrokes while it is being kept do not keep it again', () => {
+    const onConvertTask = vi.fn(() => new Promise<undefined>(() => {}))
+    const title = renderTemporary(onConvertTask)
+    fireEvent.click(title)
+    fireEvent.change(title, { target: { value: 'F' } })
+    fireEvent.change(title, { target: { value: 'Fi' } })
+    expect(onConvertTask).toHaveBeenCalledTimes(1)
   })
 })
 

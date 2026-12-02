@@ -66,17 +66,22 @@ export function createAdminContentErasure(options: {
     await disabledUser(input.userId)
     const projects = 'SELECT id FROM projects WHERE owner_user_id=?'
     const tasks = `SELECT id FROM tasks WHERE project_id IN (${projects})`
-    const artifacts = `SELECT id FROM task_artifacts WHERE task_id IN (${tasks})`
-    const count = async (sql: string) => (await db.get<{ n: number }>(sql, [input.userId]))?.n ?? 0
+    // Their views' artifacts go too (owner ids of `view_artifact_owners`).
+    const owners = `${tasks} UNION SELECT id FROM view_artifact_owners WHERE user_id=?`
+    const artifacts = `SELECT id FROM task_artifacts WHERE task_id IN (${owners})`
+    const count = async (sql: string, uses = 1) =>
+      (await db.get<{ n: number }>(sql, Array(uses).fill(input.userId)))?.n ?? 0
     return {
       counts: {
         projects: await count(`SELECT count(*) AS n FROM projects WHERE owner_user_id=?`),
         tasks: await count(`SELECT count(*) AS n FROM tasks WHERE project_id IN (${projects})`),
         artifacts: await count(
-          `SELECT count(*) AS n FROM task_artifacts WHERE task_id IN (${tasks})`
+          `SELECT count(*) AS n FROM task_artifacts WHERE task_id IN (${owners})`,
+          2
         ),
         versions: await count(
-          `SELECT count(*) AS n FROM artifact_versions WHERE artifact_id IN (${artifacts})`
+          `SELECT count(*) AS n FROM artifact_versions WHERE artifact_id IN (${artifacts})`,
+          2
         )
       }
     }

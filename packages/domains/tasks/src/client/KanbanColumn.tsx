@@ -11,6 +11,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import type { Column } from './kanban'
 import type { CardProperties } from './FilterState'
 import { KanbanCard } from './KanbanCard'
+import { GroupMark } from './KanbanGroupMark'
 import { TaskContextMenu } from './TaskContextMenu'
 import { BulkTaskContextMenu } from './BulkTaskContextMenu'
 import { IconButton } from '@slayzone/ui'
@@ -221,7 +222,14 @@ interface KanbanColumnProps {
   onArchiveAllTasks?: (taskIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  /**
+   * The columns' surface: `raised` (a step above what holds the board: a panel's card,
+   * the page) or `panel` (a panel's own, for a board that is the page alone).
+   */
+  columnSurface?: KanbanColumnSurface
 }
+
+export type KanbanColumnSurface = 'raised' | 'panel'
 
 export function KanbanColumn({
   column,
@@ -251,7 +259,8 @@ export function KanbanColumn({
   onBulkDeleteTasks,
   onArchiveAllTasks,
   activeAgentTaskIds,
-  onShutdownAgent
+  onShutdownAgent,
+  columnSurface = 'raised'
 }: KanbanColumnProps): React.JSX.Element {
   const columnConfig = getColumnById(column.id, columns)
   const isCompletedColumn = columnConfig ? isCompletedCategory(columnConfig.category) : false
@@ -268,6 +277,9 @@ export function KanbanColumn({
       <div className="mb-2 flex items-center justify-between px-2 select-none">
         <div className="flex items-center gap-2">
           {(() => {
+            // A group the board made itself (a view's): its colour, or the orchestrator.
+            if (column.kind === 'orchestrator') return <GroupMark column={column} />
+            if (column.color) return <GroupMark column={column} />
             if (column.id === '__blocked__')
               return <ShieldAlert className="size-4 text-red-500" strokeWidth={2.5} />
             if (column.id === '__snoozed__')
@@ -277,7 +289,15 @@ export function KanbanColumn({
             const Icon = style.icon
             return <Icon className={cn('size-4', style.iconClass)} strokeWidth={2.5} />
           })()}
-          <h3 className="text-sm font-semibold text-muted-foreground">{column.title}</h3>
+          <h3
+            className={cn(
+              'text-sm font-semibold text-muted-foreground',
+              column.kind && 'max-w-44 truncate'
+            )}
+            title={column.kind ? column.title : undefined}
+          >
+            {column.title}
+          </h3>
           <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
             {column.tasks.length}
           </span>
@@ -312,8 +332,10 @@ export function KanbanColumn({
       </div>
       <div
         ref={setNodeRef}
+        data-kanban-column-body
         className={cn(
-          'flex-1 min-h-0 overflow-y-auto rounded-lg bg-surface-2 p-2 scrollbar-thin',
+          'flex-1 min-h-0 overflow-y-auto rounded-lg p-2 scrollbar-thin',
+          columnSurface === 'panel' ? 'bg-surface-1' : 'bg-surface-2',
           showDropHighlight && 'bg-surface-3 ring-2 ring-primary/20'
         )}
       >

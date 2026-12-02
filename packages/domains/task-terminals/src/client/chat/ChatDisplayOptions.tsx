@@ -5,6 +5,8 @@ import {
   FileText,
   Maximize2,
   MessageSquare,
+  PanelRight,
+  Paperclip,
   Rows3,
   ScrollText,
   WrapText
@@ -56,6 +58,18 @@ export function ChatDisplayOptions({ appearance }: { appearance: AppearanceSetti
           label="Message details"
           checked={appearance.chatShowMessageMeta}
           onChange={toggle('chat_show_message_meta')}
+        />
+        <Option
+          icon={Paperclip}
+          label="Expand artifacts in chat"
+          checked={appearance.chatExpandArtifacts}
+          onChange={toggle('chat_expand_artifacts')}
+        />
+        <Option
+          icon={PanelRight}
+          label="Open new artifacts in panel"
+          checked={appearance.chatOpenArtifactPanel}
+          onChange={toggle('chat_open_artifact_panel')}
         />
       </section>
       <section aria-label="Activity">

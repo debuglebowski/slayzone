@@ -54,9 +54,9 @@ describe('chrome CSS variables', () => {
   })
 
   it('slay: dark stays hex, light stays oklch()', () => {
-    expect(getChromeStyleOverrides(getThemeChrome('slay', 'dark'))['--background']).toBe('#282c34')
+    expect(getChromeStyleOverrides(getThemeChrome('slay', 'dark'))['--background']).toBe('#181a20')
     expect(getChromeStyleOverrides(getThemeChrome('slay', 'light'))['--background']).toBe(
-      'oklch(0.94 0 0)'
+      'oklch(0.985 0.002 270)'
     )
     expect(getChromeStyleOverrides(getThemeChrome('slay', 'light'))['--chart-1']).toBe(
       'oklch(0.646 0.222 41.116)'

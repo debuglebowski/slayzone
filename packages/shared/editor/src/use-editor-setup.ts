@@ -1,5 +1,5 @@
 import { useEffect, useInsertionEffect, useRef, useState, type MutableRefObject } from 'react'
-import { Editor, rootCtx, defaultValueCtx, editorViewCtx } from '@milkdown/core'
+import { Editor, rootCtx, defaultValueCtx, editorViewCtx, serializerCtx } from '@milkdown/core'
 import { commonmark } from '@milkdown/preset-commonmark'
 import { gfm } from '@milkdown/preset-gfm'
 import { history } from '@milkdown/plugin-history'
@@ -40,7 +40,7 @@ interface UseEditorSetupArgs {
   frontmatter?: boolean
   editorRef?: MutableRefObject<Editor | null>
   onChange: (markdown: string) => void
-  onBlur?: () => void
+  onBlur?: (markdown: string) => void
   onReady?: (editor: Editor) => void
   onSave?: () => void
   htmlResolveSrc?: (src: string) => string
@@ -183,14 +183,21 @@ export function useEditorSetup({
         })
     )
 
+    // Blur: report an edit the listener has not yet (it debounces), so a save on
+    // blur sees it, then blur with the markdown the editor holds.
     const blurHandlerPlugin = $prose(
-      () =>
+      (ctx) =>
         new Plugin({
           key: new PluginKey('blurHandler'),
           props: {
             handleDOMEvents: {
-              blur: () => {
-                onBlurRef.current?.()
+              blur: (view) => {
+                const markdown = ctx.get(serializerCtx)(view.state.doc)
+                if (!suppressOnChange.current && markdown !== contentRef.current) {
+                  contentRef.current = markdown
+                  onChangeRef.current(markdown)
+                }
+                onBlurRef.current?.(contentRef.current)
                 return false
               }
             }
@@ -267,6 +274,8 @@ export function useEditorSetup({
         ctx.get(listenerCtx).markdownUpdated((_ctx, markdown, prevMarkdown) => {
           if (suppressOnChange.current) return
           if (markdown === prevMarkdown) return
+          // Reported already (on blur).
+          if (markdown === contentRef.current) return
           contentRef.current = markdown
           onChangeRef.current(markdown)
         })
@@ -350,6 +359,13 @@ export function useEditorSetup({
       scroller.removeEventListener('scroll', onScroll)
       const current = editorInstanceRef.current
       if (current) {
+        // Report an edit the listener has not yet (it debounces): an editor torn
+        // down right after typing (tab closed or hidden) must not drop it.
+        const markdown = current.ctx.get(serializerCtx)(current.ctx.get(editorViewCtx).state.doc)
+        if (!suppressOnChange.current && markdown !== contentRef.current) {
+          contentRef.current = markdown
+          onChangeRef.current(markdown)
+        }
         const { anchor, head } = current.ctx.get(editorViewCtx).state.selection
         savedRef.current = { markdown: contentRef.current, anchor, head }
       }

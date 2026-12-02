@@ -1,5 +1,7 @@
 export { TreeGroupHeader, ContextStaleDot, HeaderRow } from './headers'
 export { TaskRow } from './rows'
+export { TaskSections } from './task-lists'
+export { TG_ROW_HEIGHT } from './tree-guides'
 export { TaskDragPreview, ProjectDragPreview } from './drag-previews'
 export { SortableProject } from './sortable-project'
 export {

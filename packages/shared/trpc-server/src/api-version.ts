@@ -58,7 +58,23 @@ export const HUB_FEATURES = [
    *  `task.loadArchivedRows` loads a project's archived tasks on demand. */
   'board-archived-scope',
   /** `taskMoves.onChanged`: a push when a task move changes (no need to poll `list`). */
-  'task-moves-push'
+  'task-moves-push',
+  /** Task panel layouts (`tasks.panel_layout`) and `task.onLayoutChanged`, the event
+   *  for layout changes made outside the task view (REST / `slay panels layout`). */
+  'task-layout',
+  /** Views own artifacts: `artifacts.viewOwner` / `artifacts.deleteView`, and every
+   *  artifact procedure takes a view's owner id where it takes a task id. */
+  'view-artifacts',
+  /** Agents' reports and orchestration (docs/plans/spaces-and-views.md): `reports.*`
+   *  (notes, asks, answers, todos, handoffs, the board's digest) and `controls.*`
+   *  (Controlled by). An older hub stores none: the Inbox, Activity and the board's
+   *  report properties say to update it. */
+  'task-reports',
+  /** `timeline.lanes`: agent state history for a view's Timeline. */
+  'agent-timeline',
+  /** `taskTerminals.split` takes `mode`: a split pane may be an agent, not only a
+   *  terminal. An older hub drops `mode` and would open a terminal. */
+  'split-agent-pane'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

@@ -567,14 +567,16 @@ describe('ChatComposer pills', () => {
 
 describe('ChatComposer Display options', () => {
   it.each([
-    ['Full-width messages', 'chat_width'],
-    ['Expand file edits', 'chat_file_edits_open_by_default'],
-    ['Message details', 'chat_show_message_meta']
-  ])('"%s" writes %s through the appearance writer', (label, key) => {
+    ['Full-width messages', 'chat_width', 'wide'],
+    ['Expand file edits', 'chat_file_edits_open_by_default', '0'],
+    ['Message details', 'chat_show_message_meta', '0'],
+    ['Expand artifacts in chat', 'chat_expand_artifacts', '0'],
+    ['Open new artifacts in panel', 'chat_open_artifact_panel', '1']
+  ])('"%s" writes %s through the appearance writer', (label, key, value) => {
     setup()
     openDisplay()
     fireEvent.click(switchFor(label))
-    expect(setAppearanceSetting).toHaveBeenCalledWith(key, key === 'chat_width' ? 'wide' : '0')
+    expect(setAppearanceSetting).toHaveBeenCalledWith(key, value)
   })
 
   it('toggles when clicking the option label', () => {
@@ -598,7 +600,7 @@ describe('ChatComposer Display options', () => {
     for (const name of ['Layout', 'Conversation', 'Activity', 'Scrolling']) {
       expect(screen.getByRole('region', { name })).toBeDefined()
     }
-    expect(screen.getAllByRole('switch')).toHaveLength(11)
+    expect(screen.getAllByRole('switch')).toHaveLength(13)
     fireEvent.click(switchFor('Wrap code lines'))
     expect(mutate).toHaveBeenCalledWith({ key: 'chat_wrap_code', value: '1' })
     expect(screen.getByRole('switch', { name: 'Auto-scroll' })).toBeDefined()

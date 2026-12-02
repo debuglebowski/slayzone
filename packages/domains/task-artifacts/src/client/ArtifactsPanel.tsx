@@ -43,7 +43,7 @@ import {
   getEffectiveRenderMode,
   isBinaryRenderMode
 } from '@slayzone/task-contracts'
-import { useAppearance, safeClipboardWriteText, toast } from '@slayzone/ui'
+import { PanelMenuButton, useAppearance, safeClipboardWriteText, toast } from '@slayzone/ui'
 import { useArtifacts } from './useArtifacts'
 import { ArtifactFindBar } from './ArtifactFindBar'
 import { ArtifactSearchPanel } from './ArtifactSearchPanel'
@@ -56,7 +56,11 @@ import { TreeSidebar } from './TreeSidebar'
 import { useArtifactTree } from './useArtifactTree'
 import { useArtifactClipboard } from './useArtifactClipboard'
 import { useArtifactVersions } from './useArtifactVersions'
-import type { ArtifactsPanelHandle, ArtifactsPanelProps } from './ArtifactsPanel.types'
+import type {
+  ArtifactsPanelHandle,
+  ArtifactsPanelProps,
+  ArtifactViewMode
+} from './ArtifactsPanel.types'
 import { DEFAULT_SIDEBAR_WIDTH } from './ArtifactsPanel.constants'
 
 export type { ArtifactsPanelHandle } from './ArtifactsPanel.types'
@@ -102,12 +106,18 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       onActiveArtifactIdChange,
       initialSidebarState,
       onSidebarStateChange,
+      fill: savedFill = false,
+      onFillChange,
       onOpenUrl,
       onShareArtifact,
-      readOnly = false
+      readOnly = false,
+      pinnedArtifactId,
+      onOpenInOwnPanel
     },
     ref
   ) {
+    // An Artifact panel: this one file, no sidebar (see ArtifactsPanelProps).
+    const pinned = pinnedArtifactId !== undefined
     const trpc = useTRPC()
     const { mutateAsync: showOpenDialog } = useMutation(
       trpc.app.dialog.showOpenDialog.mutationOptions()
@@ -153,7 +163,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       renameFolder,
       getArtifactPath,
       folderPathMap
-    } = useArtifacts(taskId, initialActiveArtifactId)
+    } = useArtifacts(taskId, pinnedArtifactId ?? initialActiveArtifactId)
 
     const {
       expandedFolders,
@@ -229,7 +239,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
         : editorMarkdownViewMode === 'split'
           ? 'split'
           : 'preview'
-    const [viewMode, setViewMode] = useState<'preview' | 'split' | 'raw'>('preview')
+    const [viewMode, setViewMode] = useState<ArtifactViewMode>('preview')
     const [dragOver, setDragOver] = useState(false)
     const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null)
     const dragArtifactIdsRef = useRef<string[]>([])
@@ -238,25 +248,25 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     const [sidebarMode, setSidebarMode] = useState<'tree' | 'search'>('tree')
     // Sidebar visibility + width: seeded from the task's saved state, every user
     // change reported to the parent (which saves it per task).
-    const [sidebarVisible, setSidebarVisible] = useState(initialSidebarState?.visible ?? true)
+    const [sidebarShown, setSidebarShown] = useState(initialSidebarState?.visible ?? true)
     const [sidebarWidth, setSidebarWidth] = useState(
       initialSidebarState?.width ?? DEFAULT_SIDEBAR_WIDTH
     )
     const commitSidebar = useStableCallback((next: { visible?: boolean; width?: number }) => {
       const state = {
-        visible: next.visible ?? sidebarVisible,
+        visible: next.visible ?? sidebarShown,
         width: next.width ?? sidebarWidth
       }
-      setSidebarVisible(state.visible)
+      setSidebarShown(state.visible)
       setSidebarWidth(state.width)
       onSidebarStateChange?.(state)
     })
-    const toggleSidebar = useStableCallback(() => commitSidebar({ visible: !sidebarVisible }))
+    const toggleSidebar = useStableCallback(() => commitSidebar({ visible: !sidebarShown }))
     const sidebarKeys = useShortcutStore((s) => s.getKeys('artifacts-toggle-sidebar'))
     const isRecordingShortcut = useShortcutStore((s) => s.isRecording)
     const sidebarShortcut = useShortcutDisplay('artifacts-toggle-sidebar')
     useEffect(() => {
-      if (!sidebarKeys || isRecordingShortcut) return
+      if (!sidebarKeys || isRecordingShortcut || pinned) return
       const handleKeyDown = withModalGuard((event: KeyboardEvent) => {
         if (event.defaultPrevented || !matchesShortcut(event, sidebarKeys)) return
         event.preventDefault()
@@ -264,7 +274,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       })
       window.addEventListener('keydown', handleKeyDown)
       return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [sidebarKeys, isRecordingShortcut, toggleSidebar])
+    }, [sidebarKeys, isRecordingShortcut, pinned, toggleSidebar])
     const [findOpen, setFindOpen] = useState(false)
     const [findQuery, setFindQuery] = useState('')
     const [findActiveIndex, setFindActiveIndex] = useState(0)
@@ -307,10 +317,18 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       return () => cancelAnimationFrame(frame)
     }, [renaming])
 
-    const selectedArtifact = artifacts.find((a) => a.id === selectedId) ?? null
+    const shownId = pinnedArtifactId ?? selectedId
+    const selectedArtifact = artifacts.find((a) => a.id === shownId) ?? null
     const selectedRenderMode = selectedArtifact
       ? getEffectiveRenderMode(selectedArtifact.title, selectedArtifact.render_mode)
       : null
+    // Fill: the artifact takes the whole panel (no file tree), its header floating
+    // over it while the pointer is near the top edge. Any file, any view mode.
+    const [localFill, setLocalFill] = useState(savedFill)
+    const fillOn = onFillChange ? savedFill : localFill
+    const setFill = onFillChange ?? setLocalFill
+    const fill = fillOn && selectedArtifact?.storage?.available !== false
+    const sidebarVisible = sidebarShown && !pinned && !fill
     const effectiveReadability: 'compact' | 'normal' =
       selectedArtifact?.readability_override ?? notesReadability
     const effectiveWidth: 'narrow' | 'wide' = selectedArtifact?.width_override ?? notesWidth
@@ -690,6 +708,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       <div
         className={cn(
           'relative flex flex-col h-full',
+          fill && 'overflow-hidden',
           dragOver && 'ring-2 ring-primary/50 ring-inset'
         )}
         onDragOver={(e) => {
@@ -715,16 +734,32 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
         )}
         {/* Panel header */}
         <TooltipProvider delayDuration={400}>
+          {/* Fill: a strip along the top edge (over the page, which takes the pointer
+              otherwise) brings the header in; it stays while hovered, keyboard-focused or one
+              of its menus is open. */}
+          {fill && (
+            <div
+              data-testid="artifacts-fill-reveal"
+              aria-hidden
+              className="peer/fill absolute inset-x-0 top-0 z-30 h-2"
+            />
+          )}
           <div
+            data-panel-header
+            data-testid="artifacts-header"
+            data-fill={fill || undefined}
             className={cn(
-              'flex items-center border-b border-border shrink-0',
-              sidebarVisible && 'grid grid-cols-[auto_minmax(0,1fr)]'
+              // h-10 like every panel header (TerminalTabBar, Git, Browser …).
+              'flex items-center h-10 border-b border-border shrink-0',
+              sidebarVisible && 'grid grid-cols-[auto_minmax(0,1fr)]',
+              fill &&
+                'absolute inset-x-0 top-0 z-30 bg-background shadow-md -translate-y-full opacity-0 transition-[translate,opacity] duration-150 delay-300 hover:translate-y-0 hover:opacity-100 hover:delay-0 has-[:focus-visible]:translate-y-0 has-[:focus-visible]:opacity-100 has-[:focus-visible]:delay-0 peer-hover/fill:translate-y-0 peer-hover/fill:opacity-100 peer-hover/fill:delay-0 has-[[data-state=open]]:translate-y-0 has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:delay-0'
             )}
           >
             {/* Top-left: label + mode toggles */}
             {sidebarVisible && (
               <div
-                className="flex items-center gap-1 px-2 h-10 border-r border-border bg-surface-1"
+                className="flex items-center gap-1 px-2 self-stretch border-r border-border bg-surface-1"
                 style={{ width: sidebarWidth }}
               >
                 <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide mr-auto">
@@ -751,25 +786,30 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
               </div>
             )}
             {/* Top-right: action buttons + artifact controls */}
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 px-3 py-1.5">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    className="flex items-center justify-center size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
-                    onClick={toggleSidebar}
-                    aria-label={sidebarVisible ? 'Hide sidebar' : 'Show sidebar'}
-                  >
-                    {sidebarVisible ? (
-                      <PanelLeftClose className="size-4" />
-                    ) : (
-                      <PanelLeft className="size-4" />
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 pl-3 pr-2">
+              {!pinned && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      className="flex items-center justify-center size-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
+                      onClick={toggleSidebar}
+                      aria-label={sidebarVisible ? 'Hide sidebar' : 'Show sidebar'}
+                    >
+                      {sidebarVisible ? (
+                        <PanelLeftClose className="size-4" />
+                      ) : (
+                        <PanelLeft className="size-4" />
+                      )}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    {withShortcut(
+                      sidebarVisible ? 'Hide sidebar' : 'Show sidebar',
+                      sidebarShortcut
                     )}
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom">
-                  {withShortcut(sidebarVisible ? 'Hide sidebar' : 'Show sidebar', sidebarShortcut)}
-                </TooltipContent>
-              </Tooltip>
+                  </TooltipContent>
+                </Tooltip>
+              )}
               {!sidebarVisible && selectedArtifact ? (
                 <span
                   data-testid="artifacts-header-title"
@@ -788,6 +828,8 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
                   mode={selectedRenderMode}
                   viewMode={viewMode}
                   onViewModeChange={applyViewMode}
+                  fill={fill}
+                  onFillChange={setFill}
                   device={{
                     selection: deviceSelection,
                     onChange: setDeviceSelection,
@@ -808,6 +850,8 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
                   }}
                 />
               )}
+              {/* No file open: the panel's ⋯ alone (the toolbar's carries it otherwise). */}
+              {!(selectedArtifact && selectedRenderMode) && <PanelMenuButton />}
             </div>
           </div>
         </TooltipProvider>
@@ -843,6 +887,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
                 <TreeSidebar
                   readOnly={readOnly}
                   onShareArtifact={onShareArtifact}
+                  onOpenInOwnPanel={onOpenInOwnPanel}
                   artifacts={artifacts}
                   folders={folders}
                   selectedId={selectedId}
@@ -1027,7 +1072,13 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
               </>
             ) : (
               <div className="flex-1 flex items-center justify-center text-xs text-muted-foreground/60">
-                {artifacts.length > 0 ? 'Select an artifact' : 'Create an artifact to get started'}
+                {pinned
+                  ? isLoading
+                    ? null
+                    : 'This artifact no longer exists'
+                  : artifacts.length > 0
+                    ? 'Select an artifact'
+                    : 'Create an artifact to get started'}
               </div>
             )}
           </div>

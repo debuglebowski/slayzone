@@ -119,6 +119,10 @@ export function createChatOwnershipStore(db: SlayzoneDb) {
   }
   const api = {
     get,
+    /** The task is still arriving by a move: its chats come with it, none may be minted meanwhile. */
+    async arriving(taskId: string) {
+      return Boolean(await db.get(`SELECT 1 WHERE ${arrivingSql('?')}`, [taskId]))
+    },
     /** Why this chat's history cannot be had, while it can't (a reason code). */
     async unavailable(id: string) {
       return db.get<{ reason: ChatUnavailableReason }>(

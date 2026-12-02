@@ -76,10 +76,11 @@ test.describe('Agent switching', () => {
         if (getComputedStyle(el).pointerEvents === 'none') el.style.pointerEvents = ''
       }
     })
-    await page.locator('.lucide-ellipsis:visible, .lucide-more-horizontal:visible').first().click()
-    // Prior ContextMenu (mode switcher) may still be open — scope to Terminal
+    // The agent's ⋯ (every panel now has one: pick the agent's).
+    await page.locator('[data-testid="terminal-menu-trigger"]:visible').first().click()
+    // Prior ContextMenu (mode switcher) may still be open — scope to the agent's
     // menu specifically via its aria-label.
-    await expect(page.getByRole('menu', { name: 'Terminal menu' })).toBeVisible()
+    await expect(page.getByRole('menu', { name: 'Panel menu' })).toBeVisible()
   }
 
   // Note: 'Sync name' menu item was removed from the terminal header dropdown.

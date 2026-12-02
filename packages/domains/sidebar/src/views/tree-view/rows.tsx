@@ -1,22 +1,14 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { useIsTaskMoving } from '@slayzone/tasks/hooks'
-import {
-  Ban,
-  ChevronDown,
-  ChevronRight,
-  Cloud,
-  CloudOff,
-  GitBranch,
-  Laptop,
-  Pin,
-  Power,
-  X
-} from 'lucide-react'
+import { Ban, ChevronDown, ChevronRight, GitBranch, Pin, Power, X } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { DraggableSyntheticListeners } from '@dnd-kit/core'
 import { useSessionBackgroundJobs, useSessionStateRaw } from '@slayzone/terminal'
 import {
+  CloudOffIcon,
+  CloudSolidIcon,
+  LaptopSolidIcon,
   cn,
   TerminalProgressDot,
   PriorityIcon,
@@ -104,6 +96,9 @@ interface TaskRowProps {
   // Set for every row in the temporary group (temp roots AND their subtasks),
   // not just tasks whose own `is_temporary` is set. Drives the DnD dispatch.
   inTempGroup: boolean
+  // Row sits in the Pinned group — the group header already says so, so the
+  // per-row pin icon is redundant and hidden.
+  inPinnedGroup?: boolean
   ctx: TaskBranchCtx
 }
 
@@ -132,6 +127,7 @@ function TaskRowView({
   task,
   depth,
   ancestorFlags,
+  inPinnedGroup,
   ctx,
   sortable
 }: TaskRowProps & { sortable: RowSortable }): ReactNode {
@@ -160,6 +156,9 @@ function TaskRowView({
     pointerEvents: effectivelyHidden ? 'none' : undefined
   }
 
+  const rowHeight = ctx.rowHeight ?? TG_ROW_HEIGHT
+  const dense = rowHeight < TG_ROW_HEIGHT
+  const project = ctx.projectsById?.get(task.project_id)
   const isActive = ctx.activeTaskId === task.id
   const isOpenTab = ctx.openTabTaskIds.has(task.id)
   const isSelected = ctx.selectedTaskIds.has(task.id)
@@ -169,6 +168,8 @@ function TaskRowView({
   const isDone = ctx.doneTaskIds?.has(task.id) ?? false
   const cols = ctx.columnsByProjectId?.get(task.project_id) ?? null
   const statusStyle = getColumnStatusStyle(task.status, cols)
+  const statusLine = ctx.statusLines?.get(task.id)
+  const reason = ctx.reasons?.get(task.id)
   const StatusIcon = statusStyle?.icon
   // ⌘ held + a shutdown handler wired → close the tab AND shut down its agent.
   const closeTab = (withShutdown: boolean): void => {
@@ -195,12 +196,15 @@ function TaskRowView({
       onMouseDown={(e) => {
         if (e.button === 1) e.preventDefault()
       }}
-      style={{ ...style, paddingLeft: tgPaddingLeft(depth), minHeight: TG_ROW_HEIGHT }}
-      className="group/treerow relative flex w-full items-center pr-1 text-sm text-left touch-none"
+      style={{ ...style, paddingLeft: tgPaddingLeft(depth), minHeight: rowHeight }}
+      className={cn(
+        'group/treerow relative flex w-full items-center pr-1 text-left touch-none',
+        dense ? 'text-xs' : 'text-sm'
+      )}
       {...attributes}
       {...listeners}
     >
-      <TreeGuides depth={depth} ancestorFlags={ancestorFlags} />
+      <TreeGuides depth={depth} ancestorFlags={ancestorFlags} height={rowHeight} />
       {ctx.tasksWithChildren.has(task.id) && (
         <span
           role="button"
@@ -224,7 +228,7 @@ function TaskRowView({
             // ancestor guide curves to meet the row content. That's the
             // visual "path split". Centered on (parentX, mid).
             left: tgGuideX(depth - 1) - 6,
-            top: TG_ROW_HEIGHT / 2 - 6
+            top: rowHeight / 2 - 6
           }}
           className={cn(
             'absolute z-20 inline-flex size-3 items-center justify-center rounded-sm bg-background text-foreground ring-1 ring-border transition-opacity',
@@ -241,7 +245,8 @@ function TaskRowView({
       )}
       <span
         className={cn(
-          'relative flex flex-1 items-center gap-2 px-1.5 py-1 min-w-0 transition-colors',
+          'relative flex flex-1 items-center gap-2 px-1.5 min-w-0 transition-colors',
+          dense ? 'py-0' : 'py-1',
           // Selection = a self-contained border on every selected row (same for
           // any count, rows NOT aware of neighbors). Background + text stay
           // driven purely by active/open state — selecting never changes them.
@@ -272,12 +277,43 @@ function TaskRowView({
           size={8}
           activeSize={12}
         />
+        {project && (
+          <span
+            data-testid="task-row-project-dot"
+            title={project.name}
+            aria-label={project.name}
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: project.color }}
+          />
+        )}
         {isEditing ? (
           <RenameInput
             initialValue={task.title || ''}
             onCommit={(v) => ctx.onCommitEdit(task.id, v)}
             onCancel={ctx.onCancelEdit}
           />
+        ) : statusLine ? (
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span
+              onDoubleClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                ctx.onStartEdit(task.id)
+              }}
+              className={cn(
+                'truncate',
+                ctx.treeCrossOutDone && isDone && 'line-through text-muted-foreground/60'
+              )}
+            >
+              {task.title || 'Untitled'}
+            </span>
+            <span
+              data-testid="task-row-status-line"
+              className="truncate text-[11px] leading-tight text-muted-foreground"
+            >
+              {statusLine}
+            </span>
+          </span>
         ) : (
           <span
             onDoubleClick={(e) => {
@@ -291,6 +327,14 @@ function TaskRowView({
             )}
           >
             {task.title || 'Untitled'}
+          </span>
+        )}
+        {reason && (
+          <span
+            data-testid="task-row-reason"
+            className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning-foreground"
+          >
+            {reason}
           </span>
         )}
         <TagChips tags={ctx.tagsByTaskId.get(task.id)} />
@@ -318,7 +362,7 @@ function TaskRowView({
           />
         )}
         <ComputerMark place={ctx.computerPlaces.get(task.id)} />
-        {ctx.pinnedSet.has(task.id) && (
+        {ctx.pinnedSet.has(task.id) && !inPinnedGroup && (
           <Pin
             aria-label="Pinned"
             className="size-3 shrink-0 text-muted-foreground/60 -rotate-45 fill-current"
@@ -470,14 +514,15 @@ function MovingMark({ taskId }: { taskId: string }): React.JSX.Element | null {
   )
 }
 
-/** Where the task's work runs: a dim laptop on this device, a cloud on a remote computer. */
+/** Where the task's work runs: a laptop on this device, a cloud on a remote computer. */
 function ComputerMark({ place }: { place: TaskComputerPlace | undefined }): ReactNode {
   if (!place) return null
   const label =
     place.where === 'local'
       ? 'On this computer'
       : `Remote${place.name ? ` · ${place.name}` : ''}${place.offline ? ' · offline' : ''}`
-  const Icon = place.where === 'local' ? Laptop : place.offline ? CloudOff : Cloud
+  const Icon =
+    place.where === 'local' ? LaptopSolidIcon : place.offline ? CloudOffIcon : CloudSolidIcon
   return (
     <Tooltip delayDuration={500}>
       <TooltipTrigger asChild>
@@ -485,14 +530,7 @@ function ComputerMark({ place }: { place: TaskComputerPlace | undefined }): Reac
           aria-label={label}
           data-testid="task-computer-mark"
           data-place={place.where}
-          className={cn(
-            'size-3.5 shrink-0',
-            place.where === 'local'
-              ? 'text-muted-foreground/40'
-              : place.offline
-                ? 'text-warning-foreground'
-                : 'text-muted-foreground'
-          )}
+          className="size-3.5 shrink-0 text-muted-foreground"
         />
       </TooltipTrigger>
       <TooltipContent side="right">{label}</TooltipContent>

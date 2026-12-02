@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import {
   DEFAULT_SETTINGS_ROUTE,
+  normalizeRoute,
   routeFromLegacyTab,
   routeFromProjectTab,
   type SettingsRoute
@@ -31,12 +32,12 @@ export const useSettingsViewStore = create<SettingsViewState>((set) => ({
   route: DEFAULT_SETTINGS_ROUTE,
   revision: 0,
   folds: {},
-  navigate: (route) => set({ route }),
+  navigate: (route) => set({ route: normalizeRoute(route) }),
   setFold: (group, open) => set((s) => ({ folds: { ...s.folds, [group]: open } }))
 }))
 
 function toRoute(target: SettingsRoute | string | null | undefined): SettingsRoute {
-  return typeof target === 'object' && target ? target : routeFromLegacyTab(target)
+  return typeof target === 'object' && target ? normalizeRoute(target) : routeFromLegacyTab(target)
 }
 
 export function openSettings(target?: SettingsRoute | string | null): void {

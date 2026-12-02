@@ -17,6 +17,8 @@ vi.mock('@slayzone/ui', async (importOriginal) => ({
   TooltipTrigger: ({ children }: Children) => <>{children}</>,
   TooltipContent: () => null,
   useDepsChanged: (await importOriginal<typeof import('@slayzone/ui')>()).useDepsChanged,
+  // The panel's ⋯ (nothing outside a task panel's frame).
+  PanelMenuButton: () => null,
   toast: {
     error: (message: string, opts?: { action?: { label: string; onClick: () => void } }) => {
       toastErrors.push(message)

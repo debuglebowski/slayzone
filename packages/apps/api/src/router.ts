@@ -76,10 +76,16 @@ import { pushRouter, type PushMounts } from '@slayzone/push/server'
 import { tagsRouter, type TagsMounts } from '@slayzone/tags/server'
 import {
   taskRouter,
+  reportsRouter,
+  controlsRouter,
+  timelineRouter,
   taskMovesRouter,
   agentSessionsRouter,
   templateRouter,
   type AgentSessionsMounts,
+  type ReportsMounts,
+  type ControlsMounts,
+  type TimelineMounts,
   type TemplateMounts,
   type TaskMounts
 } from '@slayzone/task/server'
@@ -121,6 +127,12 @@ export const appRouter = router({
   workspace: workspaceRouter,
   tags: tagsRouter,
   task: taskRouter,
+  // Agent reports (`slay report`): notes, asks, todos, answers (docs/plans/spaces-and-views.md).
+  reports: reportsRouter,
+  // Who controls which task (orchestrators, phase 4).
+  controls: controlsRouter,
+  // Agents over time: the Timeline view panel's lanes (state history, asks, reports).
+  timeline: timelineRouter,
   // Moving tasks to another hub: this hub's journal of its tasks' moves.
   taskMoves: taskMovesRouter,
   telemetry: telemetryRouter,
@@ -187,6 +199,9 @@ export type DomainRouterSlices = [
   AssertAppSlice<IsAppSlice<ProjectsMounts>>,
   AssertAppSlice<IsAppSlice<PtyMounts>>,
   AssertAppSlice<IsAppSlice<PushMounts>>,
+  AssertAppSlice<IsAppSlice<ReportsMounts>>,
+  AssertAppSlice<IsAppSlice<ControlsMounts>>,
+  AssertAppSlice<IsAppSlice<TimelineMounts>>,
   AssertAppSlice<IsAppSlice<SettingsMounts>>,
   AssertAppSlice<IsAppSlice<TagsMounts>>,
   AssertAppSlice<IsAppSlice<TaskMounts>>,

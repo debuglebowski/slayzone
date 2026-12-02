@@ -2,19 +2,29 @@ import type React from 'react'
 import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Copy, Check } from 'lucide-react'
-import { Tooltip, TooltipTrigger, TooltipContent, safeClipboardWriteText } from '@slayzone/ui'
+import {
+  PanelMenuButton,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  safeClipboardWriteText
+} from '@slayzone/ui'
 import { TaskHistoryPanel } from './TaskHistoryPanel'
+import { PanelHeaderTitle } from './panels/PanelHeaderTitle'
 
 interface TaskSettingsPanelProps {
   taskId: string
   renderDefaultContent: () => ReactNode
   renderHistoryContent?: () => ReactNode
+  /** At the header's end (the panel's Cards menu). */
+  headerAccessory?: ReactNode
 }
 
 export function TaskSettingsPanel({
   taskId,
   renderDefaultContent,
-  renderHistoryContent
+  renderHistoryContent,
+  headerAccessory
 }: TaskSettingsPanelProps): React.JSX.Element {
   // The view belongs to the task it was chosen on: another task starts on 'default'.
   // Derived, not reset from an effect — task tabs hide this panel in <Activity>, and a
@@ -35,8 +45,15 @@ export function TaskSettingsPanel({
 
   return (
     <>
-      <div className="shrink-0 h-10 px-4 -mx-3 -mt-3 border-b border-border bg-surface-1 flex items-center gap-2">
-        <span className="text-sm font-medium">{view === 'history' ? 'Activity' : 'Settings'}</span>
+      <div
+        data-panel-header
+        className="shrink-0 h-10 pl-4 pr-2 has-[[data-tabstrip]]:pl-2 -mx-3 -mt-3 border-b border-border bg-surface-1 flex items-center gap-2"
+      >
+        <PanelHeaderTitle>
+          <span className="text-sm font-medium">
+            {view === 'history' ? 'Activity' : 'Settings'}
+          </span>
+        </PanelHeaderTitle>
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -61,6 +78,8 @@ export function TaskSettingsPanel({
         >
           {view === 'history' ? 'Back to settings' : 'View activity'}
         </button>
+        {headerAccessory}
+        <PanelMenuButton />
       </div>
 
       {view === 'history' ? (

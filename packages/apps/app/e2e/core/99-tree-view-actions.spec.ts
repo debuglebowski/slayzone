@@ -1,17 +1,9 @@
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
+import { patchTreeStore, showProjectsTreeOnly } from '../fixtures/tree-store'
 import type { Page } from '@playwright/test'
 
-type TreePatch = Record<string, unknown>
-
-async function patchStore(page: Page, patch: TreePatch) {
-  await page.evaluate((p) => {
-    const store = (
-      window as unknown as { __slayzone_tabStore?: { setState: (s: unknown) => void } }
-    ).__slayzone_tabStore
-    if (!store) throw new Error('__slayzone_tabStore not exposed')
-    store.setState(p)
-  }, patch)
-}
+// `tree*` display settings go to the shown space's Projects block; the rest to the store.
+const patchStore = patchTreeStore
 
 async function setTabs(page: Page, taskIds: string[]) {
   await page.evaluate((ids) => {
@@ -104,6 +96,8 @@ test.describe('TreeView actions', () => {
 
   test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
+    // The project tree alone, so each task row shows once.
+    await showProjectsTreeOnly(mainWindow)
     const s = seed(mainWindow)
     const p = await s.createProject({
       name: projectName,
@@ -158,7 +152,7 @@ test.describe('TreeView actions', () => {
       treeShowSubtasks: true,
       treeShowAllSubtasks: false,
       treeShowOnlyActive: false,
-      treeShowTemporary: true,
+      treeShowClosedTemporary: true,
       treeCrossOutDone: false,
       treeShowStatus: false,
       treeShowPriority: false,

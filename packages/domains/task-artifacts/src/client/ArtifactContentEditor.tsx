@@ -370,6 +370,8 @@ export function ArtifactContentEditor({
   const [controls, setControls] = useState<readonly ArtifactControlsPosition[]>([])
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const baselineMtimeRef = useRef<number | null>(null)
+  // The binary file version the preview shows (what its cache-bust version stands for).
+  const binaryShownRef = useRef<{ id: string; mtime: number | null } | null>(null)
   // Saves in flight, and whether a change event arrived during one. The watcher
   // reports the editor's OWN writes too: read before the save has its new mtime,
   // that echo looked like an outside write (false conflict, or a reload over keys
@@ -378,6 +380,7 @@ export function ArtifactContentEditor({
   const recheckAfterSaveRef = useRef(false)
   const contentRef = useRef(content)
   const isDirtyRef = useRef(false)
+  const loadedIdRef = useRef<string | null>(null)
   const splitCodeRef = useRef<SearchableCodeViewHandle>(null)
   const cmViewRef = useRef<CMEditorView | null>(null)
   const contentAreaRef = useRef<HTMLDivElement>(null)
@@ -388,6 +391,7 @@ export function ArtifactContentEditor({
   useInsertionEffect(() => {
     contentRef.current = content
     isDirtyRef.current = isDirty
+    loadedIdRef.current = loadedId
   })
   const fileExt = getExtensionFromTitle(artifact.title) || undefined
 
@@ -443,21 +447,30 @@ export function ArtifactContentEditor({
   // hide (with mtime guard). A read that lands after the artifact changed or the
   // tab hid is dropped: it would show (and the next autosave would write) the
   // previous artifact's text under the new one.
+  //
+  // A tab show finding the file as shown changes nothing: applying it anyway
+  // bumped the preview version, which remounts an HTML/PDF preview's iframe, so
+  // every show reloaded the page (blank, then content: a flicker).
   useEffect(() => {
     const id = artifact.id
     let cancelled = false
     if (isBinary) {
-      // Cache-bust the preview once the baseline is in (or failed), so it
-      // re-reads the file on every show.
+      // Cache-bust the preview once the baseline is in (or failed), so it re-reads
+      // the file on a show that finds it changed (or can't tell).
       getMtime(id)
         .then(
           (m) => {
             if (!cancelled) baselineMtimeRef.current = m
+            return m
           },
-          () => undefined
+          () => null
         )
-        .then(() => {
-          if (!cancelled) setPreviewVersion((v) => v + 1)
+        .then((m) => {
+          if (cancelled) return
+          const shown = binaryShownRef.current
+          if (m != null && shown?.id === id && shown.mtime === m) return
+          binaryShownRef.current = { id, mtime: m }
+          setPreviewVersion((v) => v + 1)
         })
       return () => {
         cancelled = true
@@ -465,7 +478,16 @@ export function ArtifactContentEditor({
     }
     readFromDisk()
       .then((disk) => {
-        if (!cancelled) applyDisk(disk)
+        if (cancelled) return
+        const [read, mtime] = disk
+        const unchanged =
+          loadedIdRef.current === id &&
+          !isDirtyRef.current &&
+          mtime != null &&
+          mtime === baselineMtimeRef.current &&
+          read?.kind === 'text' &&
+          read.content === contentRef.current
+        if (!unchanged) applyDisk(disk)
       })
       .catch((e: unknown) => {
         // Never an empty editor in place of text that failed to load: its first

@@ -12,6 +12,9 @@ import { Button, cn } from '@slayzone/ui'
  * `reconnecting`: the failure is on its way out, so it waits instead of failing —
  * `hub`: the hub socket is down (sleep/wake, a hub freeze) and the chat reopens by
  * itself once it is back; `reopen`: that reopen (or a Retry) is running.
+ *
+ * A task on its way to another hub or computer is not a failure either: the panel
+ * shows `ChatMovingNotice` instead of this.
  */
 export function ChatOpenFailure({
   status,
@@ -33,6 +36,21 @@ export function ChatOpenFailure({
     placement === 'center'
       ? 'absolute inset-0 z-20 justify-center bg-background'
       : 'shrink-0 border-t py-5'
+  )
+  const detailsToggle = (
+    <button
+      type="button"
+      aria-expanded={detailsOpen}
+      className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+      onClick={() => setDetailsOpen(!detailsOpen)}
+    >
+      {detailsOpen ? 'Hide details' : 'Details'}
+    </button>
+  )
+  const details = detailsOpen && (
+    <p className="max-w-sm select-text break-words rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-2xs text-muted-foreground">
+      {error}
+    </p>
   )
   if (reconnecting) {
     return (
@@ -87,20 +105,9 @@ export function ChatOpenFailure({
             Retry
           </Button>
         )}
-        <button
-          type="button"
-          aria-expanded={detailsOpen}
-          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-          onClick={() => setDetailsOpen(!detailsOpen)}
-        >
-          {detailsOpen ? 'Hide details' : 'Details'}
-        </button>
+        {detailsToggle}
       </div>
-      {detailsOpen && (
-        <p className="max-w-sm select-text break-words rounded-md border bg-muted/40 px-2.5 py-1.5 font-mono text-2xs text-muted-foreground">
-          {error}
-        </p>
-      )}
+      {details}
     </div>
   )
 }

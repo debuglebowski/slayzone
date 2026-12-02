@@ -1,4 +1,4 @@
-import { Markdown } from '@slayzone/markdown/client'
+import { Markdown, type MarkdownExtensions } from '@slayzone/markdown/client'
 
 const PROSE_CLASSES = `prose prose-sm [font-size:var(--text-sm)] dark:prose-invert max-w-none
   [&>*:first-child]:mt-0 [&>*:last-child]:mb-0
@@ -22,10 +22,16 @@ const PROSE_CLASSES = `prose prose-sm [font-size:var(--text-sm)] dark:prose-inve
   [&_th:last-child]:border-r-0 [&_td:last-child]:border-r-0
   [&_tr:last-child_td]:border-b-0`
 
-export function GhMarkdown({ children }: { children: string }) {
+export function GhMarkdown({
+  children,
+  remarkPlugins,
+  components
+}: { children: string } & MarkdownExtensions) {
   return (
     <div className={PROSE_CLASSES}>
-      <Markdown>{children}</Markdown>
+      <Markdown remarkPlugins={remarkPlugins} components={components}>
+        {children}
+      </Markdown>
     </div>
   )
 }

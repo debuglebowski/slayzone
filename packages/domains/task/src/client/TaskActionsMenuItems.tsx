@@ -1,0 +1,387 @@
+import { Fragment } from 'react'
+import { format } from 'date-fns'
+import {
+  AlarmClock,
+  Archive,
+  ArchiveRestore,
+  Bell,
+  Check,
+  CircleDot,
+  Copy,
+  CopyPlus,
+  FolderInput,
+  FolderPlus,
+  ListChecks,
+  MessageSquare,
+  Pin,
+  PinOff,
+  Plus,
+  Power,
+  ShieldAlert,
+  Signal,
+  Tag as TagIcon,
+  Trash2,
+  X
+} from 'lucide-react'
+import { buildStatusOptions, getColumnStatusStyle, PriorityIcon, type MenuKit } from '@slayzone/ui'
+import type { Task } from '@slayzone/task-contracts'
+import type { ColumnConfig } from '@slayzone/projects-contracts'
+import type { Tag } from '@slayzone/tags/shared'
+import { getSnoozePresets } from './SnoozePicker'
+import type { OtherHubProjects } from './MoveTaskDialog'
+
+const PRIORITY_LABELS: Record<number, string> = {
+  1: 'Urgent',
+  2: 'High',
+  3: 'Medium',
+  4: 'Low',
+  5: 'Someday'
+}
+
+/** A project "Move to" lists. */
+export interface TaskMoveTarget {
+  id: string
+  name: string
+  color: string
+}
+
+export interface TaskActionsMenuItemsProps {
+  /** The menu the items render in: a context menu or a dropdown. */
+  kit: MenuKit
+  task: Task
+  columns?: ColumnConfig[] | null
+  /** The task's own hub's projects ("Move to"). */
+  moveTargets: readonly TaskMoveTarget[]
+  /** Other hubs' projects: a move there copies the task over. */
+  otherHubProjects?: readonly OtherHubProjects[]
+  /** Absent: no Tags submenu. */
+  tags?: Tag[]
+  taskTagIds?: string[]
+  isBlocked?: boolean
+  isPinned?: boolean
+  /** The user may only view this task (T-100): only copying is offered. */
+  readOnly?: boolean
+  onStatusChange: (status: string) => void
+  onPriorityChange: (priority: number) => void
+  /** Absent: no Tags submenu. */
+  onTagToggle?: (tagId: string, checked: boolean) => void
+  onNewTag?: () => void
+  onToggleBlocked: () => void
+  onSetBlocker: () => void
+  onBlockedComment: () => void
+  onSnooze: (until: Date) => void
+  onUnsnooze: () => void
+  onCustomSnooze: () => void
+  /** Absent: no Pin item. */
+  onTogglePin?: () => void
+  /** Absent: no "Mark as unread" item. */
+  onMarkUnread?: () => void
+  /** Absent: no "Shut down agent" item. */
+  onShutdownAgent?: () => void
+  onCopyToProject: () => void
+  /** A project other than the task's own was picked in "Move to". */
+  onMoveToProject: (projectId: string) => void
+  onDuplicate: () => void
+  onCopyTitle: () => void
+  onCopyLink: () => void
+  onArchive: () => void
+  /** Present: an archived task offers Unarchive in Archive's place. */
+  onUnarchive?: () => void
+  onDelete: () => void
+}
+
+/**
+ * A task's actions, in whichever menu holds them (`kit`): the right-click menu of a
+ * card, row or tree item, and the task page's ⋮ menu. One list, so both offer the
+ * same actions in the same order; each host owns the dialogs its callbacks open.
+ */
+export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JSX.Element {
+  const { kit: M, task, columns } = props
+  const copyMenu = (
+    <M.Sub>
+      <M.SubTrigger data-testid="task-actions-copy">
+        <Copy className="mr-2 size-3.5" />
+        Copy
+      </M.SubTrigger>
+      <M.SubContent>
+        <M.Item onSelect={props.onCopyTitle}>Title</M.Item>
+        <M.Item onSelect={props.onCopyLink}>Link</M.Item>
+      </M.SubContent>
+    </M.Sub>
+  )
+
+  // A task the user may only view (T-100): nothing here changes it.
+  if (props.readOnly) {
+    return (
+      <>
+        <M.Label className="text-xs text-muted-foreground">View only</M.Label>
+        {copyMenu}
+      </>
+    )
+  }
+
+  const statusOptions = buildStatusOptions(columns)
+  const isSnoozed = !!task.snoozed_until && new Date(task.snoozed_until) > new Date()
+  const snoozePresets = getSnoozePresets()
+  const isArchived = !!task.archived_at
+  const { tags, onTagToggle, onNewTag } = props
+
+  return (
+    <>
+      {/* Status submenu */}
+      <M.Sub>
+        <M.SubTrigger data-testid="task-actions-status">
+          <CircleDot className="mr-2 size-3.5" />
+          <span className="flex-1">Status</span>
+          <span className="text-muted-foreground text-xs mr-1.5">S</span>
+        </M.SubTrigger>
+        <M.SubContent>
+          <M.RadioGroup value={task.status} onValueChange={props.onStatusChange}>
+            {statusOptions.map((s) => {
+              const style = getColumnStatusStyle(s.value, columns)
+              const Icon = style?.icon
+              return (
+                <M.RadioItem key={s.value} value={s.value}>
+                  {Icon && <Icon className={`mr-1.5 size-3.5 ${style?.iconClass ?? ''}`} />}
+                  {s.label}
+                </M.RadioItem>
+              )
+            })}
+          </M.RadioGroup>
+        </M.SubContent>
+      </M.Sub>
+
+      {/* Priority submenu */}
+      <M.Sub>
+        <M.SubTrigger data-testid="task-actions-priority">
+          <Signal className="mr-2 size-3.5" />
+          <span className="flex-1">Priority</span>
+          <span className="text-muted-foreground text-xs mr-1.5">P</span>
+        </M.SubTrigger>
+        <M.SubContent>
+          <M.RadioGroup
+            value={String(task.priority)}
+            onValueChange={(v) => props.onPriorityChange(parseInt(v, 10))}
+          >
+            {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
+              <M.RadioItem key={value} value={value}>
+                <PriorityIcon priority={Number(value)} className="mr-1.5 size-3.5" />
+                {label}
+              </M.RadioItem>
+            ))}
+          </M.RadioGroup>
+        </M.SubContent>
+      </M.Sub>
+
+      {/* Tags submenu */}
+      {tags && onTagToggle && (
+        <M.Sub>
+          <M.SubTrigger data-testid="task-actions-tags">
+            <TagIcon className="mr-2 size-3.5" />
+            Tags
+          </M.SubTrigger>
+          <M.SubContent>
+            {tags.map((tag) => (
+              <M.CheckboxItem
+                key={tag.id}
+                checked={props.taskTagIds?.includes(tag.id) ?? false}
+                onCheckedChange={(checked) => onTagToggle(tag.id, checked === true)}
+                onSelect={(e) => e.preventDefault()}
+              >
+                <span
+                  className="rounded px-1.5 py-0.5 text-xs font-medium"
+                  style={{ backgroundColor: tag.color, color: tag.text_color }}
+                >
+                  {tag.name}
+                </span>
+              </M.CheckboxItem>
+            ))}
+            {onNewTag && (
+              <>
+                {tags.length > 0 && <M.Separator />}
+                <M.Item onSelect={onNewTag}>
+                  <Plus className="h-3.5 w-3.5 mr-1.5" />
+                  New tag
+                </M.Item>
+              </>
+            )}
+          </M.SubContent>
+        </M.Sub>
+      )}
+
+      {/* Blocked toggle */}
+      <M.Item onSelect={props.onToggleBlocked} data-testid="task-actions-blocked">
+        <ShieldAlert className="mr-2 size-3.5" />
+        <span className="flex items-center gap-2">
+          Blocked
+          {(props.isBlocked ?? task.is_blocked) && <Check className="size-3.5" />}
+        </span>
+        <span className="text-muted-foreground text-xs mr-1.5">B</span>
+      </M.Item>
+
+      {/* Blocked by submenu */}
+      <M.Sub>
+        <M.SubTrigger data-testid="task-actions-blocked-by">
+          <ShieldAlert className="mr-2 size-3.5" />
+          <span className="flex-1">Blocked by</span>
+          <span className="text-muted-foreground text-xs mr-1.5">&#8679;B</span>
+        </M.SubTrigger>
+        <M.SubContent>
+          <M.Item onSelect={props.onSetBlocker}>
+            <ListChecks className="mr-2 size-3.5" />
+            Set blocking task
+          </M.Item>
+          <M.Item onSelect={props.onBlockedComment}>
+            <MessageSquare className="mr-2 size-3.5" />
+            Set blocked with comment
+          </M.Item>
+        </M.SubContent>
+      </M.Sub>
+
+      {/* Snooze submenu */}
+      <M.Sub>
+        <M.SubTrigger data-testid="task-actions-snooze">
+          <AlarmClock className="mr-2 size-3.5" />
+          {isSnoozed ? 'Snoozed' : 'Snooze'}
+        </M.SubTrigger>
+        <M.SubContent>
+          {isSnoozed && (
+            <>
+              <M.Item onSelect={props.onUnsnooze}>
+                <X className="mr-2 size-3.5" />
+                Unsnooze
+              </M.Item>
+              <M.Separator />
+            </>
+          )}
+          {snoozePresets.map((preset) => {
+            const Icon = preset.icon
+            const date = preset.getDate()
+            return (
+              <M.Item key={preset.label} onSelect={() => props.onSnooze(date)}>
+                <Icon className="mr-2 size-3.5" />
+                <span className="flex-1">{preset.label}</span>
+                <span className="ml-4 text-xs text-muted-foreground">
+                  {format(date, 'EEE, MMM d')}
+                </span>
+              </M.Item>
+            )
+          })}
+          <M.Separator />
+          <M.Item onSelect={props.onCustomSnooze}>
+            <AlarmClock className="mr-2 size-3.5" />
+            Custom...
+          </M.Item>
+        </M.SubContent>
+      </M.Sub>
+
+      {(props.onTogglePin || props.onMarkUnread) && (
+        <>
+          <M.Separator />
+          {props.onTogglePin && (
+            <M.Item onSelect={props.onTogglePin} data-testid="task-actions-pin">
+              {props.isPinned ? (
+                <PinOff className="mr-2 size-3.5" />
+              ) : (
+                <Pin className="mr-2 size-3.5" />
+              )}
+              {props.isPinned ? 'Unpin' : 'Pin'}
+            </M.Item>
+          )}
+          {/* Mark as unread — re-arms the attention dot. No manual "mark read":
+              it clears automatically next time the user navigates into the task. */}
+          {props.onMarkUnread && (
+            <M.Item onSelect={props.onMarkUnread}>
+              <Bell className="mr-2 size-3.5" />
+              Mark as unread
+            </M.Item>
+          )}
+        </>
+      )}
+
+      {props.onShutdownAgent && (
+        <>
+          <M.Separator />
+          <M.Item onSelect={props.onShutdownAgent}>
+            <Power className="mr-2 size-3.5" />
+            Shut down agent
+          </M.Item>
+        </>
+      )}
+
+      <M.Separator />
+
+      <M.Item onSelect={props.onCopyToProject} data-testid="task-actions-copy-to-project">
+        <FolderPlus className="mr-2 size-3.5" />
+        Copy to project…
+      </M.Item>
+      {/* Move to project */}
+      <M.Sub>
+        <M.SubTrigger data-testid="task-actions-move-to">
+          <FolderInput className="mr-2 size-3.5" />
+          Move to
+        </M.SubTrigger>
+        <M.SubContent>
+          <M.RadioGroup
+            value={task.project_id}
+            onValueChange={(projectId) => {
+              if (projectId !== task.project_id) props.onMoveToProject(projectId)
+            }}
+          >
+            {props.moveTargets.map((p) => (
+              <M.RadioItem key={p.id} value={p.id}>
+                <span
+                  className="inline-block w-2 h-2 rounded-full mr-2"
+                  style={{ backgroundColor: p.color }}
+                />
+                {p.name}
+              </M.RadioItem>
+            ))}
+            {(props.otherHubProjects ?? []).map((h) => (
+              <Fragment key={h.hubId}>
+                <M.Separator />
+                <M.Label className="text-xs text-muted-foreground">{h.hubLabel}</M.Label>
+                {h.projects.map((p) => (
+                  <M.RadioItem key={p.id} value={p.id}>
+                    <span
+                      className="inline-block w-2 h-2 rounded-full mr-2"
+                      style={{ backgroundColor: p.color }}
+                    />
+                    {p.name}
+                  </M.RadioItem>
+                ))}
+              </Fragment>
+            ))}
+          </M.RadioGroup>
+        </M.SubContent>
+      </M.Sub>
+
+      {/* Duplicate as a fresh follow-up */}
+      <M.Item onSelect={props.onDuplicate} data-testid="task-actions-duplicate">
+        <CopyPlus className="mr-2 size-3.5" />
+        Duplicate…
+      </M.Item>
+
+      {copyMenu}
+
+      <M.Separator />
+
+      {isArchived && props.onUnarchive ? (
+        <M.Item onSelect={props.onUnarchive} data-testid="task-actions-unarchive">
+          <ArchiveRestore className="size-3.5" />
+          Unarchive
+        </M.Item>
+      ) : (
+        <M.Item onSelect={props.onArchive} data-testid="task-actions-archive">
+          <Archive className="size-3.5" />
+          Archive
+        </M.Item>
+      )}
+
+      <M.Item variant="destructive" onSelect={props.onDelete} data-testid="task-actions-delete">
+        <Trash2 className="size-3.5" />
+        Delete
+      </M.Item>
+    </>
+  )
+}

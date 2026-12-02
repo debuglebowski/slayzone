@@ -1,6 +1,6 @@
 /**
  * The move lock (move-lock.ts) for REST routes and MCP tools: a write to a task that
- * is being moved to another hub is refused — REST with 409, MCP with a tool error —
+ * is being moved to another hub is refused — REST with 409 `{ error, code }`, MCP with a tool error —
  * before its handler runs. Login or not: the lock is about the data, not the caller.
  *
  * Its own layer, stacked on the owner gates (`withOwnerGate`, `withMcpOwnerGate`),
@@ -33,7 +33,7 @@ function moveLockGuard(
       })
     } catch (err) {
       if (!(err instanceof TaskMovingError)) return next(err)
-      res.status(409).json({ ok: false, error: err.message })
+      res.status(409).json({ ok: false, error: err.message, code: err.code })
       return
     }
     next()

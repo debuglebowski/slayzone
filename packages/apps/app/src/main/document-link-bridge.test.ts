@@ -3,7 +3,11 @@ import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detectPlatform, type ElectronInput } from '@slayzone/shortcuts'
 import { PDF_VIEWER_EXTENSION_ORIGIN } from '@slayzone/platform/pdf-viewer-links'
-import { attachDocumentLinkBridges, setDocumentShortcutKeysResolver } from './document-link-bridge'
+import {
+  attachDocumentLinkBridges,
+  documentPreviewShortcutKeys,
+  setDocumentShortcutKeysResolver
+} from './document-link-bridge'
 
 afterEach(() => setDocumentShortcutKeysResolver(() => []))
 
@@ -32,7 +36,8 @@ function fixture() {
     listeners.get('before-input-event')?.(event, { ...input, ...overrides })
     return event
   }
-  return { wc, mainFrame, press, executeJavaScript }
+  const didFrameFinishLoad = () => listeners.get('did-frame-finish-load')?.()
+  return { wc, mainFrame, press, executeJavaScript, didFrameFinishLoad }
 }
 
 describe('document preview shortcut forwarding', () => {
@@ -91,6 +96,74 @@ describe('document preview shortcut forwarding', () => {
     expect(f.press().preventDefault).not.toHaveBeenCalled()
     f.wc.focusedFrame = { url: 'https://example.com/', origin: 'https://example.com' }
     expect(f.press().preventDefault).not.toHaveBeenCalled()
+    expect(f.executeJavaScript).not.toHaveBeenCalled()
+  })
+})
+
+describe('documentPreviewShortcutKeys', () => {
+  it('relays the task and global shortcuts the renderer handles', () => {
+    const keys = documentPreviewShortcutKeys({})
+    expect(keys).toContain('mod+shift+a') // panel-artifacts
+    expect(keys).toContain('mod+shift+s') // artifacts-toggle-sidebar
+    expect(keys).toContain('mod+k') // search
+  })
+
+  it('leaves caret keys with the page: back/forward on ⌘←/→ is not relayed', () => {
+    const keys = documentPreviewShortcutKeys({
+      'nav-back': 'mod+arrowleft',
+      'nav-forward': 'mod+bracketright'
+    })
+    expect(keys).not.toContain('mod+arrowleft')
+    expect(keys).toContain('mod+bracketright')
+  })
+
+  it('follows overrides and drops cleared bindings', () => {
+    const keys = documentPreviewShortcutKeys({ 'panel-artifacts': 'mod+alt+a', search: null })
+    expect(keys).toContain('mod+alt+a')
+    expect(keys).not.toContain('mod+shift+a')
+    expect(keys).not.toContain('mod+k')
+  })
+
+  it('leaves out keys main or the native menu own, and component-scoped keys', () => {
+    const keys = documentPreviewShortcutKeys({})
+    expect(keys).not.toContain('mod+w') // close-tab: menu accelerator
+    expect(keys).not.toContain('mod+,') // global-settings: menu accelerator
+    expect(keys).not.toContain('mod+shift+y') // terminal-screenshot: main
+    expect(keys).not.toContain('mod+f') // terminal/browser find
+  })
+})
+
+describe('document preview shortcut modifiers', () => {
+  it('never relays a shortcut without Cmd/Ctrl, so the page keeps typing and Escape', () => {
+    setDocumentShortcutKeysResolver(() => ['escape', 'shift+j', 'mod+shift+y'])
+    const f = fixture()
+    const bare = { meta: false, control: false }
+    expect(
+      f.press({ key: 'Escape', code: 'Escape', shift: false, ...bare }).preventDefault
+    ).not.toHaveBeenCalled()
+    expect(f.press({ key: 'J', code: 'KeyJ', ...bare }).preventDefault).not.toHaveBeenCalled()
+    expect(f.press().preventDefault).toHaveBeenCalledOnce()
+    expect(f.executeJavaScript).toHaveBeenCalledOnce()
+  })
+})
+
+describe('document preview scripts', () => {
+  it('gives an HTML preview frame the link bridge and the size reporter', () => {
+    const f = fixture()
+    const frameScript = vi.fn(async (_script: string) => undefined)
+    const frame: Partial<WebFrameMain> = {
+      url: 'slz-file://app/tmp/report.html',
+      origin: 'null',
+      isDestroyed: () => false,
+      executeJavaScript: frameScript
+    }
+    Object.assign(f.mainFrame, { isDestroyed: () => false, framesInSubtree: [f.mainFrame, frame] })
+    // did-frame-finish-load rescans every frame below the window's own.
+    f.didFrameFinishLoad()
+    expect(frameScript).toHaveBeenCalledOnce()
+    const script = frameScript.mock.calls[0][0]
+    expect(script).toContain('__slzHtmlPreviewLinkBridge')
+    expect(script).toContain('__slzHtmlPreviewSizeReporter')
     expect(f.executeJavaScript).not.toHaveBeenCalled()
   })
 })

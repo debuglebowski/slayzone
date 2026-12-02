@@ -438,6 +438,8 @@ export interface ToolInvocation {
       deletions: number | null
       created: boolean
     }>
+    /** The artifacts a shell call created, read before its output was compacted (`artifactRefsOf`). */
+    artifacts?: Array<{ ref: string; title: string }>
   }
   result?: { rawContent: unknown; structured: unknown; isError: boolean }
   /** The background shell this poll or kill call addressed. */
@@ -1970,8 +1972,15 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
       if (target.kind !== 'tool') return baseState
       const nextInvocation: ToolInvocation = {
         ...target.invocation,
-        ...(target.invocation.toolPreview?.files
-          ? { toolPreview: { ...target.invocation.toolPreview, files: undefined } }
+        // A new result: what a preview read from the old one no longer holds.
+        ...(target.invocation.toolPreview?.files || target.invocation.toolPreview?.artifacts
+          ? {
+              toolPreview: {
+                ...target.invocation.toolPreview,
+                files: undefined,
+                artifacts: undefined
+              }
+            }
           : {}),
         status: event.isError ? 'error' : 'done',
         result: {

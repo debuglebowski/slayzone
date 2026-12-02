@@ -35,6 +35,7 @@ import {
   type ChatToolDetailReader
 } from './chat-tool-details'
 import { useQueryClient } from '@tanstack/react-query'
+import { taskMovingOf, type TaskMovingTo } from '@slayzone/platform/task-moving'
 import { useTRPC, useTRPCClient } from './trpc'
 import { safeRandomUUID, useStableCallback } from '@slayzone/ui'
 import type {
@@ -77,6 +78,13 @@ import {
 
 export type { ChatPaging } from './chat-direct'
 
+/**
+ * How often a chat whose task is moving asks its hub again (a refused open costs one
+ * indexed read on the hub). A move takes seconds to minutes, so this is the worst
+ * extra wait after it ends.
+ */
+export const MOVING_PROBE_MS = 3_000
+
 export interface UseChatSessionResult {
   state: ChatTimelineState
   /**
@@ -104,6 +112,12 @@ export interface UseChatSessionResult {
    * may still have loaded; this is shown beside it, never as a timeline row.
    */
   hydrateError: string | null
+  /**
+   * `hydrateError` is the hub's move lock: the task is on its way to another hub or
+   * computer. Not a failure — the hook asks again every {@link MOVING_PROBE_MS} and
+   * reopens the chat once the move is over.
+   */
+  moving: TaskMovingTo | null
   /** Retry loading history without dropping locally unsent messages. */
   reload: () => void
   /** Paged history (null: the whole history was replayed — every row is here). */
@@ -228,6 +242,12 @@ export interface UseChatSessionOpts {
   cwd: string
   /** Optional override. Defaults to falling back to task mode defaults on the main side. */
   providerFlagsOverride?: string | null
+  /**
+   * The task's move as the app knows it (the task domain watches it), so a chat that
+   * failed to open mid-move reopens when the move ends — also against a hub older
+   * than the `TASK_MOVING_*` codes, whose refusal reads as any failure.
+   */
+  taskMoving?: TaskMovingTo | null
 }
 
 type ChatIo = ReturnType<typeof chatViaDirect<ReturnType<typeof useTRPCClient>>>
@@ -272,7 +292,8 @@ interface HydrateChatCtx {
   viaDirect: () => boolean
   report: () => void
   onError: (message: string | null) => void
-  onHydrateError: (message: string | null) => void
+  /** `moving`: the refusal is the move lock's (`taskMovingOf`). */
+  onHydrateError: (message: string | null, moving?: TaskMovingTo | null) => void
 }
 
 /**
@@ -326,7 +347,8 @@ async function hydrateAndReplay({
     // timeline row: the panel's notice owns load failures, so one cause is
     // shown once, and a reload's reset cannot erase it.
     timer.set('hydrateFailed', true)
-    if (gen === genRef.current) onHydrateError(e instanceof Error ? e.message : String(e))
+    if (gen === genRef.current)
+      onHydrateError(e instanceof Error ? e.message : String(e), taskMovingOf(e))
   }
   if (gen !== genRef.current) return
   try {
@@ -464,10 +486,17 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     loadFailedRef.current.load = message !== null
     setLoadError(message)
   })
-  const noteHydrateError = useStableCallback((message: string | null) => {
-    loadFailedRef.current.hydrate = message !== null
-    setHydrateError(message)
-  })
+  const [moving, setMoving] = useState<TaskMovingTo | null>(null)
+  // Bumped by every move-lock refusal: each one schedules the next probe.
+  const [movingRefusals, setMovingRefusals] = useState(0)
+  const noteHydrateError = useStableCallback(
+    (message: string | null, to: TaskMovingTo | null = null) => {
+      loadFailedRef.current.hydrate = message !== null
+      setHydrateError(message)
+      setMoving(to)
+      if (to) setMovingRefusals((n) => n + 1)
+    }
+  )
   // Where this panel stands in the tab's stream: newest saved event, live counter,
   // server instance (`ChatStreamPosition`, the rule mobile shares).
   const positionRef = useRef(new ChatStreamPosition())
@@ -899,6 +928,61 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     if (failed.load || failed.hydrate) reload()
   })
   const hubReconnecting = useScopedHubConnection()?.status === 'connecting'
+  // The move the app knows of ended: a load it refused can succeed now. Nothing
+  // failed: the chat stays as it is.
+  const knownMoving = opts.taskMoving ?? null
+  const knownMovingRef = useRef(knownMoving)
+  useEffect(() => {
+    const was = knownMovingRef.current
+    knownMovingRef.current = knownMoving
+    if (!was || knownMoving) return
+    const failed = loadFailedRef.current
+    if (failed.load || failed.hydrate) reload()
+  }, [knownMoving, reload])
+  // The task is moving (to another hub or computer): its hub refuses the open until
+  // the move ends, and nothing tells this panel when it does (another device, the CLI
+  // or the hub's runner may drive it). Ask again with the open's first step alone —
+  // no history read — and reopen once the answer changes: the move is over, or it
+  // failed for another reason, which the reopen then shows. A hub move this app ran
+  // also switches the tab's client (ownership), which reopens by itself.
+  useEffect(() => {
+    if (!moving || !opts.tabId) return
+    let stopped = false
+    const target = {
+      tabId: opts.tabId,
+      taskId: opts.taskId,
+      mode: opts.mode,
+      cwd: opts.cwd,
+      providerFlagsOverride: opts.providerFlagsOverride ?? null
+    }
+    const timer = setTimeout(() => {
+      trpcClient.chat.hydrate
+        .mutate(target)
+        .then(
+          () => false,
+          (error: unknown) => taskMovingOf(error) !== null
+        )
+        .then((stillMoving) => {
+          if (stopped) return
+          if (stillMoving) setMovingRefusals((n) => n + 1)
+          else reload()
+        })
+    }, MOVING_PROBE_MS)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [
+    moving,
+    movingRefusals,
+    trpcClient,
+    reload,
+    opts.tabId,
+    opts.taskId,
+    opts.mode,
+    opts.cwd,
+    opts.providerFlagsOverride
+  ])
   // Read what this panel missed — the saved events after its newest and what
   // streams now, the server's current turn status with it — without a reload:
   // on every (re)start of the hub stream (a reconnect) and when a live event
@@ -1262,6 +1346,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     hubReconnecting,
     loadError,
     hydrateError,
+    moving,
     reload,
     paging,
     loadPages,

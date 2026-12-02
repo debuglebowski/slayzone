@@ -14,6 +14,40 @@ export {
 // `task.*` tRPC router + the host-injected deps it calls. Composed by `@slayzone/api`;
 // the deps are injected by the composition roots (hub, Electron main).
 export { taskRouter } from './task-router'
+export { reportsRouter, setReportsRouterDeps } from './reports-router'
+export { controlsRouter, setControlsRouterDeps } from './controls-router'
+export type { ControlsRouter, ControlsMounts } from './controls-router'
+export { timelineRouter } from './timeline-router'
+export type { TimelineRouter, TimelineMounts } from './timeline-router'
+export { readTimeline } from './timeline'
+export {
+  AGENT_STATE_RETENTION_DAYS,
+  agentStateSessionParts,
+  closeOpenAgentStates,
+  listAgentStates,
+  pruneAgentStates,
+  recordAgentState
+} from './agent-states'
+export {
+  ControlError,
+  controlledBy,
+  controllerOf,
+  listControls,
+  reportsOfControlled,
+  setController
+} from './controls'
+export type { TaskControl } from './controls'
+export type { ReportsRouter, ReportsRouterDeps, ReportsMounts } from './reports-router'
+export {
+  addReport,
+  askIdByHookKey,
+  closeHookAsksOfTab,
+  listReports,
+  readTaskReports,
+  getReport,
+  ReportError
+} from './reports'
+export type { AddedReport } from './reports'
 export { taskMovesRouter } from './task-moves-router'
 export { anyTaskMoveLocking, lockedProjectIds, lockedTaskIds } from './ops/task-moves'
 // For project-scoped jobs (the automation engine) that do not depend on @slayzone/projects.
@@ -97,6 +131,17 @@ export {
   whyTaskAgentsEnded,
   type TaskAgentsEndedReason
 } from './ops'
+// Layout changes from outside the task view (`/api/tasks/:id/layout`, `/panels`).
+export {
+  changeTaskLayoutOp,
+  readTaskLayoutOp,
+  readTaskLayoutSettings,
+  TaskLayoutChangeError,
+  type TaskLayoutChange,
+  type TaskLayoutChangeResult,
+  type TaskLayoutSettings,
+  type TaskLayoutView
+} from './ops/task-layout'
 export type {
   CreateImportedTaskInput,
   LedgerSessionRow,

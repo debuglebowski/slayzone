@@ -20,6 +20,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import crypto from 'node:crypto'
 import { beforeEach, describe, expect, test } from 'vitest'
+import type { TRPCError } from '@trpc/server'
+import { TASK_MOVING_HUB } from '@slayzone/platform/task-moving'
 import type { CreateTaskInput, Task, TaskMove, UpdateTaskInput } from '@slayzone/task-contracts'
 import { configureTaskRuntimeAdapters, setTaskDeps, taskOps } from '@slayzone/task/server'
 import {
@@ -186,6 +188,27 @@ describe('the lock', () => {
       title: 'Writable again'
     } as unknown as UpdateTaskInput)
   })
+
+  test('a refused chat open tells the client the task is moving (data.appCode)', async () => {
+    const task = await create('Chat moving')
+    await begin([task.id])
+    const refused = await caller.chat
+      .hydrate({ tabId: task.id, taskId: task.id, mode: 'claude-chat', cwd: dataRoot })
+      .then(
+        () => null,
+        (e: unknown) => e as TRPCError
+      )
+    expect(refused?.code).toBe('PRECONDITION_FAILED')
+    const shape = appRouter._def._config.errorFormatter({
+      error: refused,
+      type: 'mutation',
+      path: 'chat.hydrate',
+      input: undefined,
+      ctx: undefined,
+      shape: { message: refused?.message, code: -32012, data: { code: 'PRECONDITION_FAILED' } }
+    } as never) as { data: { appCode?: string } }
+    expect(shape.data.appCode).toBe(TASK_MOVING_HUB)
+  })
 })
 
 describe('the journal', () => {
@@ -323,7 +346,7 @@ describe('the lock over REST and MCP (the CLI and agents)', () => {
       const t = await create('Rest locked')
       const move = await begin([t.id])
       for (const id of [t.id, t.id.slice(0, 8)]) {
-        const res = await rest.request<{ ok: boolean; error: string }>(
+        const res = await rest.request<{ ok: boolean; error: string; code?: string }>(
           'PATCH',
           `/api/tasks/${id}`,
           {
@@ -332,6 +355,7 @@ describe('the lock over REST and MCP (the CLI and agents)', () => {
         )
         expect(res.status).toBe(409)
         expect(res.body.error).toMatch(/being moved to another hub/i)
+        expect(res.body.code).toBe(TASK_MOVING_HUB)
       }
       await caller.taskMoves.cancel({ id: move.id })
       const ok = await rest.request('PATCH', `/api/tasks/${t.id}`, { title: 'fine' })

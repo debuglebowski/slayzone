@@ -11,6 +11,12 @@
  * @module api/move-lock
  */
 import type { SlayzoneDb } from '@slayzone/platform'
+import {
+  TASK_MOVING_COMPUTER,
+  TASK_MOVING_HUB,
+  type TaskMovingCode
+} from '@slayzone/platform/task-moving'
+import { registerAppCode } from '@slayzone/trpc-server'
 import { anyTaskMoveLocking, lockedProjectIds, lockedTaskIds } from '@slayzone/task/server'
 import type { OwnedResource } from './access'
 import type { HttpIdRef } from './http-owner-policy'
@@ -26,9 +32,14 @@ export const MOVE_LOCK_EXEMPT: ReadonlySet<string> = new Set([
   'task.cancelComputerMove'
 ])
 
-/** A write to a task, or to a project, that is being moved to another hub. */
+/**
+ * A write to a task, or to a project, that is being moved to another hub (or to
+ * another computer). Its `code` reaches a client as `data.appCode`, so a client can
+ * say "moving" instead of "failed" (a chat opening mid-move waits for the move).
+ */
 export class TaskMovingError extends Error {
   override name = 'TaskMovingError'
+  readonly code: TaskMovingCode
   constructor(
     readonly taskIds: readonly string[],
     readonly projectIds: readonly string[] = [],
@@ -43,8 +54,11 @@ export class TaskMovingError extends Error {
           ? 'This task is being moved to another computer. Wait for the move to finish, or cancel it.'
           : 'This task is being moved to another hub. Wait for the move to finish, or cancel it.'
     )
+    this.code = computerMove ? TASK_MOVING_COMPUTER : TASK_MOVING_HUB
   }
 }
+
+registerAppCode((cause) => (cause instanceof TaskMovingError ? cause.code : undefined))
 
 /**
  * The project each kind belongs to, for a project move's lock (the project's own id

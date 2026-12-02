@@ -378,7 +378,7 @@ test.describe('web shell sharing — two people, one login hub', () => {
     }
   })
 
-  test('cards show who is assigned; "Assigned to me" shows each person their own tasks', async () => {
+  test('cards show who is assigned; Filter › Assignee › Me shows each person their own tasks', async () => {
     test.setTimeout(120_000)
     await devSql(
       hub,
@@ -444,10 +444,11 @@ test.describe('web shell sharing — two people, one login hub', () => {
         0
       )
 
-      // "Assigned to me": only the owner's own task stays; off again, all are back.
-      const mine = ownerPage.getByTestId('filter-assigned-to-me')
+      // Filter › Assignee › Me: only the owner's own task stays; off again, all are back.
+      await ownerPage.getByRole('button', { name: /^Filter/ }).click()
+      const assignee = ownerPage.getByTestId('filter-assignee')
+      const mine = assignee.getByRole('button', { name: 'Me', exact: true })
       await mine.click()
-      await expect(mine).toHaveAttribute('aria-pressed', 'true')
       await expect(ownerPage.getByText('Owner Errand').first()).toBeVisible()
       await expect(ownerPage.getByText('Editor Errand')).toHaveCount(0)
       await expect(ownerPage.getByText('Loose Errand')).toHaveCount(0)
@@ -455,9 +456,7 @@ test.describe('web shell sharing — two people, one login hub', () => {
       await expect(ownerPage.getByText('Editor Errand').first()).toBeVisible()
       await expect(ownerPage.getByText('Loose Errand').first()).toBeVisible()
 
-      // The Filter popover lists the project's people; picking one filters to them.
-      await ownerPage.getByRole('button', { name: /^Filter/ }).click()
-      const assignee = ownerPage.getByTestId('filter-assignee')
+      // It lists the project's people too; picking one filters to them.
       await assignee.getByRole('button', { name: 'Unassigned' }).click()
       await expect(ownerPage.getByText('Loose Errand').first()).toBeVisible()
       await expect(ownerPage.getByText('Owner Errand')).toHaveCount(0)
@@ -468,11 +467,15 @@ test.describe('web shell sharing — two people, one login hub', () => {
       await ownerPage.keyboard.press('Escape')
       await expect(ownerPage.getByText('Owner Errand').first()).toBeVisible()
 
-      // The editor's "Assigned to me" is theirs, not the owner's.
+      // The editor's Me is theirs, not the owner's.
       const editorPage = await editorContext.newPage()
       await signIn(editorPage, hub, 'editor@example.com', editor.password)
       await openBoard(editorPage)
-      await editorPage.getByTestId('filter-assigned-to-me').click()
+      await editorPage.getByRole('button', { name: /^Filter/ }).click()
+      await editorPage
+        .getByTestId('filter-assignee')
+        .getByRole('button', { name: 'Me', exact: true })
+        .click()
       await expect(editorPage.getByText('Editor Errand').first()).toBeVisible()
       await expect(editorPage.getByText('Owner Errand')).toHaveCount(0)
       await expect(editorPage.getByText('Loose Errand')).toHaveCount(0)

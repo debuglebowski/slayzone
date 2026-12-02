@@ -1,30 +1,63 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { shallow } from 'zustand/shallow'
-import { hubAllows, useHubRegistryStore } from '@slayzone/transport/client'
+import { getHubIdForTask, hubAllows, useHubRegistryStore } from '@slayzone/transport/client'
 import { getHubClient, getTrpcClient, type TabsStateTrpcClient } from './trpc'
 import { startOpenTabsSync } from './open-tabs-sync'
-import type { TaskStatus } from '@slayzone/task-contracts'
+import type { LayoutLeftoversPreference, TaskStatus } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
+import type { TreeGroupBy, TreeOrderBy, TreeOrderDir } from './tree-display'
+import {
+  CLASSIC_SPACE_ID,
+  classicSpace,
+  copySpace,
+  defaultSpaces,
+  ensureVisibleSpace,
+  loadClassicSpace,
+  loadSpaces,
+  moveBlockTo,
+  newBlock,
+  newSpaceId,
+  patchBlock,
+  primaryProjectsBlock,
+  resetSpace,
+  shownSpace,
+  cloneBlock,
+  TODAY_SPACE_ID,
+  uniqueSpaceName,
+  validActiveSpaceId,
+  visibleSpaces,
+  type BlockPatch,
+  type ProjectsBlockConfig,
+  type Space,
+  type SpaceBlock,
+  type SpaceBlockType,
+  type SpaceIcon,
+  type SpaceSwitcher
+} from './spaces'
+import { DEFAULT_SPACES_STUDIO, parseSpacesStudio, type SpacesStudioState } from './spaces-studio'
+import type { TreeDisplay } from './tree-display'
+import {
+  cleanViewPatch,
+  dashboardProjectOf,
+  dashboardViewId,
+  newView,
+  newViewId,
+  parseViews,
+  uniqueViewName,
+  defaultViews,
+  type ViewDef,
+  type ViewIcon,
+  type ViewSettingsPatch
+} from './views'
+import type { TaskLayout } from '@slayzone/task-contracts'
 
 export type ActiveView = 'tabs' | 'leaderboard' | 'usage-analytics' | 'context'
 
-export type TreeGroupBy = 'none' | 'status' | 'priority'
-export type TreeOrderBy =
-  | 'manual'
-  | 'priority'
-  | 'due_date'
-  | 'title'
-  | 'created'
-  | 'last_interaction'
-export type TreeOrderDir = 'asc' | 'desc'
+export type { TreeGroupBy, TreeOrderBy, TreeOrderDir }
 
 export type TaskHeaderPanelMode = 'tabs' | 'menu'
 export type TaskHeaderAlign = 'left' | 'right'
-
-// Legacy — kept for one-time read in `_loadState` migrations. New code uses
-// the boolean pair `treeShowSubtasks` + `treeShowAllSubtasks`.
-type LegacyTreeSubtaskMode = 'hide' | 'match' | 'all'
 
 // Tab type (matches TabBar.tsx in app)
 export type Tab =
@@ -106,7 +139,26 @@ export interface TaskLookup {
   projects: TaskLookupProject[]
 }
 
-interface TabState {
+/**
+ * A change to the active space's Projects block (`primaryProjectsBlock`): what "the
+ * project tree" settings outside the space builder edit (More › Show all projects,
+ * Settings › Layout). `display` merges into the block's own.
+ */
+export interface ProjectsBlockUpdate {
+  look?: ProjectsBlockConfig['look']
+  projects?: ProjectsBlockConfig['projects']
+  display?: Partial<TreeDisplay>
+}
+
+/** The More entries pinned to the tree toolbar's footer until the user changes them. */
+const DEFAULT_SIDEBAR_FOOTER_PINS: readonly string[] = [
+  'new',
+  'search',
+  'usage-analytics',
+  'leaderboard'
+]
+
+export interface TabState {
   // State
   tabs: Tab[]
   activeTabIndex: number
@@ -127,61 +179,43 @@ interface TabState {
   sidebarWidth: number | null
   // When true, the sidebar collapses to a hover-revealed floating panel.
   sidebarAutoHide: boolean
-  // Tree-view status filter — task statuses to include.
-  treeStatusFilter: string[]
-  // Tree-view priority filter — priorities to include. Empty = no priority
-  // constraint (all priorities pass).
-  treePriorityFilter: number[]
-  // Tree-view display options — show indicators on each task row.
-  treeShowStatus: boolean
-  treeShowPriority: boolean
-  // Tree-view: render sub-tasks at all (off → roots only).
-  treeShowSubtasks: boolean
-  // Tree-view: when sub-tasks shown, include every descendant of a matching
-  // root (off → only descendants that themselves pass the filter).
-  treeShowAllSubtasks: boolean
-  // Tree-view: when sub-tasks shown, include every undone (non-completed)
-  // descendant of a matching root. Ignored when `treeShowAllSubtasks` is on.
-  treeShowAllUndoneSubtasks: boolean
-  // Tree-view: strikethrough completed (done) task rows.
-  treeCrossOutDone: boolean
-  // Tree-view: show only tasks with an active PTY/chat session (or pinned).
-  treeShowOnlyActive: boolean
-  // Tree-view: include temporary tasks in the tree.
-  treeShowTemporary: boolean
-  // Tree-view: include tasks with `is_blocked` flag set.
-  treeShowBlocked: boolean
-  // Tree-view: include tasks whose `snoozed_until` is in the future.
-  treeShowSnoozed: boolean
-  // Tree-view: bypass status filter — include every task that is not in a
-  // terminal (done/canceled) status.
-  treeShowAllOpen: boolean
-  // Tree-view: show worktree pill on tasks that have a worktree.
-  treeShowWorktree: boolean
-  // Tree-view: laptop (this device) / cloud (remote computer) icon on each task.
-  treeShowComputer: boolean
-  treeShowTags: boolean
-  // Tree-view: "Blocked" icon on tasks that are flagged blocked or have open blockers.
-  treeShowBlockedBadge: boolean
-  // Tree-view: group root tasks by status within each project.
-  // Tree-view layout — decoupled from kanban filter.
-  treeGroupBy: TreeGroupBy
-  treeOrderBy: TreeOrderBy
-  treeOrderDir: TreeOrderDir
-  // When true, temporary tasks render in their own "Temporary" group at the top.
-  // When false, they mix into their natural status/priority bucket.
-  treeGroupTemporary: boolean
-  // When true, pinned tasks render in their own "Pinned" group at the top.
-  // When false, they mix into their natural status/priority bucket.
-  treeGroupPinned: boolean
-  // Split visible blocked tasks into their own group, including dependency blockers.
-  treeGroupBlocked: boolean
-  // Show group headers for groups with zero tasks (respecting treeStatusFilter).
-  treeShowEmptyGroups: boolean
+  // Ids of the tree toolbar's More-menu entries pinned to the footer row as buttons,
+  // in footer order (`DEFAULT_SIDEBAR_FOOTER_PINS` until changed).
+  // An id whose entry isn't offered right now (e.g. Leaderboard without Convex) just
+  // shows nothing; it comes back when the entry does.
+  sidebarFooterPins: string[]
+  // Spaces (`spaces.ts`): the tree sidebar's setups, in switcher order, the one shown,
+  // and where the sidebar switches them. Persisted in this same `viewState` slice
+  // rather than a settings key of their own: the upgrade from lenses reads the lenses
+  // and the `tree*` settings saved here, and one record means one write, one read and
+  // one retry path (`loadTabStoreState`).
+  spaces: Space[]
+  activeSpaceId: string
+  spaceSwitcher: SpaceSwitcher
+  // Spaces are experimental and off until turned on (Settings › Spaces). Off, the
+  // sidebar shows `classicSpace` — the project tree as before spaces — and no switcher;
+  // the spaces above stay as they are for when they are turned on again.
+  spacesEnabled: boolean
+  classicSpace: Space
+  // The Spaces studio as it was left (Settings › Spaces): its preview data, zoom and
+  // where its canvas was scrolled. Persisted so reopening it finds it unchanged.
+  spacesStudio: SpacesStudioState
+  // A block to pick in the Spaces studio when it next shows (a Views block's Edit…),
+  // used up by the studio. Not persisted.
+  studioFocus: { spaceId: string; blockId: string } | null
+  // Views (`views.ts`): user-made workspaces the Home tab shows, in sidebar order, and
+  // the one it shows (null: today's Home board). Same record as the spaces.
+  views: ViewDef[]
+  activeViewId: string | null
+  // The dashboards saved as views were moved to their projects (once).
+  dashboardsMoved: boolean
   // projectId → whether that project's row is expanded in the tree view. Lives
   // here rather than in TreeView component state so a remount (renderer reload,
   // wake from sleep) doesn't silently reset every project to collapsed.
   treeOpenProjects: Record<string, boolean>
+  // Tasks block id → the keys of its folded sections. Persisted like
+  // `treeOpenProjects`: switching spaces or reloading keeps what was folded.
+  taskSectionsCollapsed: Record<string, string[]>
   // Each slot is a hub ID; rows within a hub retain server order.
   sidebarHubOrder: string[]
   // Explode-mode arrangement. Task ids in the order the user dragged them into,
@@ -195,6 +229,8 @@ interface TabState {
   taskHeaderPanelMode: TaskHeaderPanelMode
   taskHeaderPanelAlign: TaskHeaderAlign
   taskHeaderTitleAlign: TaskHeaderAlign
+  /** Switching layout with live panels it has no place for: ask, or always keep as tabs / close. */
+  layoutSwitchLeftovers: LayoutLeftoversPreference
   // projectId → taskId of last active task tab, or 'home' if home tab was last active
   projectLastActiveTab: Record<string, string>
 
@@ -213,36 +249,76 @@ interface TabState {
   setSidebarView: (id: string) => void
   setSidebarWidth: (width: number | null) => void
   setSidebarAutoHide: (enabled: boolean) => void
-  setTreeStatusFilter: (statuses: string[]) => void
-  setTreePriorityFilter: (priorities: number[]) => void
-  setTreeShowStatus: (show: boolean) => void
-  setTreeShowPriority: (show: boolean) => void
-  setTreeShowSubtasks: (show: boolean) => void
-  setTreeShowAllSubtasks: (show: boolean) => void
-  setTreeShowAllUndoneSubtasks: (show: boolean) => void
-  setTreeCrossOutDone: (cross: boolean) => void
-  setTreeShowOnlyActive: (only: boolean) => void
-  setTreeShowTemporary: (show: boolean) => void
-  setTreeShowBlocked: (show: boolean) => void
-  setTreeShowSnoozed: (show: boolean) => void
-  setTreeShowAllOpen: (show: boolean) => void
-  setTreeShowWorktree: (show: boolean) => void
-  setTreeShowComputer: (show: boolean) => void
-  setTreeShowTags: (show: boolean) => void
-  setTreeShowBlockedBadge: (show: boolean) => void
-  setTreeGroupBy: (groupBy: TreeGroupBy) => void
-  setTreeOrderBy: (orderBy: TreeOrderBy) => void
-  setTreeOrderDir: (dir: TreeOrderDir) => void
-  setTreeGroupTemporary: (group: boolean) => void
-  setTreeGroupBlocked: (group: boolean) => void
-  setTreeGroupPinned: (group: boolean) => void
-  setTreeShowEmptyGroups: (show: boolean) => void
+  /** Pin a More-menu entry to the tree toolbar's footer row, or unpin it. */
+  toggleSidebarFooterPin: (id: string) => void
+  /** Move a pinned entry to where `overId` is (footer drag and drop). */
+  moveSidebarFooterPin: (id: string, overId: string) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
+  setTaskSectionCollapsed: (blockId: string, sectionKey: string, collapsed: boolean) => void
+  setTreeProjectsOpen: (projectIds: string[], open: boolean) => void
+  // Views. `openView` shows one in the Home tab (null: the Home board).
+  openView: (id: string | null) => void
+  /** Add a view (named after `name`, or "New view"), shown at once. Returns its id. */
+  createView: (name?: string) => string
+  renameView: (id: string, name: string) => void
+  setViewIcon: (id: string, icon: ViewIcon) => void
+  /** Change a view's settings (Configure view): projects, task filters, badge, notify, phone, icon. */
+  updateView: (id: string, patch: ViewSettingsPatch) => void
+  setViewLayout: (id: string, layout: TaskLayout) => void
+  /** Show a project's dashboard (its 🏠), which lives on the project. */
+  openProjectView: (projectId: string) => void
+  /**
+   * The dashboards saved as views (`legacyDashboards`) are now on their projects: these
+   * leave the views list (one shown is shown as its project's dashboard), and the move
+   * is done; any other stays a view filtered to its project.
+   */
+  finishDashboardMove: (moved: readonly { viewId: string; projectId: string }[]) => void
+  /** Copy a view next to it ("<name> copy"). Returns the copy's id (null: no such view). */
+  duplicateView: (id: string) => string | null
+  deleteView: (id: string) => void
+  moveView: (id: string, toIndex: number) => void
+  // Spaces. Every edit applies at once: the sidebar always shows the active space.
+  /** Show a space in the sidebar. */
+  applySpace: (id: string) => void
+  /** Show the `index`-th visible space (⌃1–9). Out of range, or spaces off = nothing. */
+  applySpaceAt: (index: number) => void
+  /** Replace every space (the builder's undo/redo); the active one stays when it can. */
+  setSpaces: (spaces: Space[]) => void
+  setSpaceSwitcher: (switcher: SpaceSwitcher) => void
+  setSpacesEnabled: (enabled: boolean) => void
+  setSpacesStudio: (patch: Partial<SpacesStudioState>) => void
+  /** Ask the Spaces studio to pick this block (it does as it opens, or at once if open). */
+  focusStudioBlock: (spaceId: string, blockId: string) => void
+  clearStudioFocus: () => void
+  /** A new space ("New space") with one heading, shown. Returns its id. */
+  createSpace: (name?: string) => string
+  /** A copy of a space right after it, shown. Returns its id. */
+  duplicateSpace: (id: string) => string
+  /** Delete a space; the last one stays. Deleting the shown one shows the first visible. */
+  deleteSpace: (id: string) => void
+  renameSpace: (id: string, name: string) => void
+  setSpaceIcon: (id: string, icon: SpaceIcon) => void
+  /** Hide or show a space in the switcher; the last visible one stays. */
+  setSpaceHidden: (id: string, hidden: boolean) => void
+  moveSpace: (id: string, toIndex: number) => void
+  /** A built-in back as it ships. */
+  resetSpaceToDefault: (id: string) => void
+  /** Add a new block of `type` to a space (at `index`, default the end). Returns its id. */
+  addBlock: (spaceId: string, type: SpaceBlockType, index?: number) => string | null
+  updateBlock: (spaceId: string, blockId: string, patch: BlockPatch) => void
+  /** Move a block to `toIndex` in `toSpaceId` (the same space or another). */
+  moveBlock: (blockId: string, toSpaceId: string, toIndex: number) => void
+  /** A copy of a block right after it. Returns its id. */
+  duplicateBlock: (spaceId: string, blockId: string) => string | null
+  removeBlock: (spaceId: string, blockId: string) => void
+  /** Change the shown space's Projects block (`shownSpace`); nothing when it has none. */
+  updateActiveProjectsBlock: (update: ProjectsBlockUpdate) => void
   setSidebarHubOrder: (hubOrder: string[]) => void
   setExplodeArrangement: (arrangement: { order?: string[]; minimized?: string[] }) => void
   setTaskHeaderPanelMode: (mode: TaskHeaderPanelMode) => void
   setTaskHeaderPanelAlign: (align: TaskHeaderAlign) => void
   setTaskHeaderTitleAlign: (align: TaskHeaderAlign) => void
+  setLayoutSwitchLeftovers: (pref: LayoutLeftoversPreference) => void
   setTabs: (tabs: Tab[]) => void
   reorderTabs: (from: number, to: number) => void
   openTask: (taskId: string) => void
@@ -268,41 +344,30 @@ interface TabState {
     sidebarView?: string
     sidebarWidth?: number | null
     sidebarAutoHide?: boolean
-    treeStatusFilter?: string[]
-    treePriorityFilter?: number[]
-    treeShowStatus?: boolean
-    treeShowPriority?: boolean
-    treeShowSubtasks?: boolean
-    treeShowAllSubtasks?: boolean
-    treeShowAllUndoneSubtasks?: boolean
-    treeSubtaskMode?: LegacyTreeSubtaskMode
-    treeIncludeAllSubtasks?: boolean
-    treeCrossOutDone?: boolean
-    treeShowOnlyActive?: boolean
-    treeShowTemporary?: boolean
-    treeShowBlocked?: boolean
-    treeShowSnoozed?: boolean
-    treeShowAllOpen?: boolean
-    treeHideInactive?: boolean
-    treeHideClosed?: boolean
-    treeShowWorktree?: boolean
-    treeShowComputer?: boolean
-    treeShowTags?: boolean
-    treeShowBlockedBadge?: boolean
-    treeGroupBy?: TreeGroupBy
-    treeOrderBy?: TreeOrderBy
-    treeOrderDir?: TreeOrderDir
-    treeGroupTemporary?: boolean
-    treeGroupBlocked?: boolean
-    treeGroupPinned?: boolean
-    treeShowEmptyGroups?: boolean
+    sidebarFooterPins?: unknown
+    // Spaces, or — saved by an older release — lenses and `tree*` display settings:
+    // read by `loadSpaces`, which validates every value.
+    [key: `tree${string}`]: unknown
+    spaces?: unknown
+    activeSpaceId?: unknown
+    spaceSwitcher?: unknown
+    spacesEnabled?: unknown
+    classicTree?: unknown
+    spacesStudio?: unknown
+    lenses?: unknown
+    activeLensId?: unknown
+    views?: unknown
+    activeViewId?: unknown
+    dashboardsMoved?: unknown
     treeOpenProjects?: Record<string, boolean>
+    taskSectionsCollapsed?: unknown
     sidebarHubOrder?: string[]
     explodeOrder?: string[]
     explodeMinimized?: string[]
     taskHeaderPanelMode?: TaskHeaderPanelMode
     taskHeaderPanelAlign?: TaskHeaderAlign
     taskHeaderTitleAlign?: TaskHeaderAlign
+    layoutSwitchLeftovers?: LayoutLeftoversPreference
     projectLastActiveTab?: Record<string, string>
     closedTabs?: ClosedTab[]
     openTabsSync?: Record<string, unknown>
@@ -365,40 +430,29 @@ export const useTabStore = create<TabState>()(
     openTabsSync: {},
     projectScopedTabs: false,
     isLoaded: false,
-    sidebarView: 'projects',
+    sidebarView: 'tree',
     sidebarWidth: null,
     sidebarAutoHide: false,
-    treeStatusFilter: ['in_progress'],
-    treePriorityFilter: [1, 2, 3, 4, 5],
-    treeShowStatus: false,
-    treeShowPriority: true,
-    treeShowSubtasks: true,
-    treeShowAllSubtasks: false,
-    treeShowAllUndoneSubtasks: false,
-    treeCrossOutDone: false,
-    treeShowOnlyActive: false,
-    treeShowTemporary: true,
-    treeShowBlocked: true,
-    treeShowSnoozed: true,
-    treeShowAllOpen: true,
-    treeShowWorktree: true,
-    treeShowComputer: true,
-    treeShowTags: false,
-    treeShowBlockedBadge: true,
-    treeGroupBy: 'status',
-    treeOrderBy: 'manual',
-    treeOrderDir: 'asc',
-    treeGroupTemporary: true,
-    treeGroupBlocked: false,
-    treeGroupPinned: true,
-    treeShowEmptyGroups: false,
+    sidebarFooterPins: [...DEFAULT_SIDEBAR_FOOTER_PINS],
+    spaces: defaultSpaces(),
+    activeSpaceId: TODAY_SPACE_ID,
+    spaceSwitcher: 'top' as SpaceSwitcher,
+    spacesEnabled: false,
+    classicSpace: classicSpace(),
+    spacesStudio: DEFAULT_SPACES_STUDIO,
+    studioFocus: null,
+    views: defaultViews(),
+    activeViewId: null,
+    dashboardsMoved: false,
     treeOpenProjects: {},
+    taskSectionsCollapsed: {},
     sidebarHubOrder: [],
     explodeOrder: [],
     explodeMinimized: [],
     taskHeaderPanelMode: 'tabs',
     taskHeaderPanelAlign: 'right',
     taskHeaderTitleAlign: 'left',
+    layoutSwitchLeftovers: 'ask',
     projectLastActiveTab: {},
     _taskLookup: { tasks: [], projects: [] },
 
@@ -437,40 +491,238 @@ export const useTabStore = create<TabState>()(
 
     setSidebarAutoHide: (enabled) => set({ sidebarAutoHide: enabled }),
 
-    setTreeStatusFilter: (statuses) => set({ treeStatusFilter: statuses }),
-    setTreePriorityFilter: (priorities) => set({ treePriorityFilter: priorities }),
+    toggleSidebarFooterPin: (id) =>
+      set((s) => ({
+        sidebarFooterPins: s.sidebarFooterPins.includes(id)
+          ? s.sidebarFooterPins.filter((p) => p !== id)
+          : [...s.sidebarFooterPins, id]
+      })),
 
-    setTreeShowStatus: (show) => set({ treeShowStatus: show }),
-
-    setTreeShowPriority: (show) => set({ treeShowPriority: show }),
-
-    setTreeShowSubtasks: (show) => set({ treeShowSubtasks: show }),
-    setTreeShowAllSubtasks: (show) => set({ treeShowAllSubtasks: show }),
-    setTreeShowAllUndoneSubtasks: (show) => set({ treeShowAllUndoneSubtasks: show }),
-
-    setTreeCrossOutDone: (cross) => set({ treeCrossOutDone: cross }),
-
-    setTreeShowOnlyActive: (only) => set({ treeShowOnlyActive: only }),
-    setTreeShowTemporary: (show) => set({ treeShowTemporary: show }),
-    setTreeShowBlocked: (show) => set({ treeShowBlocked: show }),
-    setTreeShowSnoozed: (show) => set({ treeShowSnoozed: show }),
-    setTreeShowAllOpen: (show) => set({ treeShowAllOpen: show }),
-
-    setTreeShowWorktree: (show) => set({ treeShowWorktree: show }),
-    setTreeShowComputer: (show) => set({ treeShowComputer: show }),
-    setTreeShowTags: (show) => set({ treeShowTags: show }),
-    setTreeShowBlockedBadge: (show) => set({ treeShowBlockedBadge: show }),
-
-    setTreeGroupBy: (groupBy) => set({ treeGroupBy: groupBy }),
-    setTreeOrderBy: (orderBy) => set({ treeOrderBy: orderBy }),
-    setTreeOrderDir: (dir) => set({ treeOrderDir: dir }),
-    setTreeGroupTemporary: (group) => set({ treeGroupTemporary: group }),
-    setTreeGroupBlocked: (group) => set({ treeGroupBlocked: group }),
-    setTreeGroupPinned: (group) => set({ treeGroupPinned: group }),
-    setTreeShowEmptyGroups: (show) => set({ treeShowEmptyGroups: show }),
+    moveSidebarFooterPin: (id, overId) =>
+      set((s) => {
+        const from = s.sidebarFooterPins.indexOf(id)
+        const to = s.sidebarFooterPins.indexOf(overId)
+        if (from < 0 || to < 0 || from === to) return {}
+        const next = [...s.sidebarFooterPins]
+        next.splice(to, 0, ...next.splice(from, 1))
+        return { sidebarFooterPins: next }
+      }),
 
     setTreeProjectOpen: (projectId, open) =>
       set((s) => ({ treeOpenProjects: { ...s.treeOpenProjects, [projectId]: open } })),
+    setTaskSectionCollapsed: (blockId, sectionKey, collapsed) =>
+      set((s) => {
+        const keys = (s.taskSectionsCollapsed[blockId] ?? []).filter((k) => k !== sectionKey)
+        if (collapsed) keys.push(sectionKey)
+        const next = { ...s.taskSectionsCollapsed }
+        if (keys.length > 0) next[blockId] = keys
+        else delete next[blockId]
+        return { taskSectionsCollapsed: next }
+      }),
+    setTreeProjectsOpen: (projectIds, open) =>
+      set((s) => ({
+        treeOpenProjects: {
+          ...s.treeOpenProjects,
+          ...Object.fromEntries(projectIds.map((id) => [id, open]))
+        }
+      })),
+
+    applySpace: (id) => {
+      if (get().spaces.some((s) => s.id === id)) set({ activeSpaceId: id })
+    },
+    applySpaceAt: (index) => {
+      if (!get().spacesEnabled) return
+      const space = visibleSpaces(get().spaces)[index]
+      if (space) get().applySpace(space.id)
+    },
+    setSpaces: (next) => {
+      const spaces = ensureVisibleSpace(next)
+      set({ spaces, activeSpaceId: validActiveSpaceId(get().activeSpaceId, spaces) })
+    },
+    setSpaceSwitcher: (spaceSwitcher) => set({ spaceSwitcher }),
+    setSpacesEnabled: (spacesEnabled) => set({ spacesEnabled }),
+    setSpacesStudio: (patch) => set((s) => ({ spacesStudio: { ...s.spacesStudio, ...patch } })),
+    focusStudioBlock: (spaceId, blockId) => set({ studioFocus: { spaceId, blockId } }),
+    clearStudioFocus: () => set({ studioFocus: null }),
+    createSpace: (name) => {
+      const { spaces } = get()
+      const space: Space = {
+        id: newSpaceId(),
+        name: name?.trim() || uniqueSpaceName(spaces, 'New space'),
+        icon: 'layers',
+        builtin: null,
+        hidden: false,
+        blocks: [newBlock('heading', { config: { text: 'Start here' } })]
+      }
+      set({ spaces: [...spaces, space], activeSpaceId: space.id })
+      return space.id
+    },
+    duplicateSpace: (id) => {
+      const { spaces } = get()
+      const index = spaces.findIndex((s) => s.id === id)
+      if (index < 0) return id
+      const copy = copySpace(spaces[index], spaces)
+      set({
+        spaces: [...spaces.slice(0, index + 1), copy, ...spaces.slice(index + 1)],
+        activeSpaceId: copy.id
+      })
+      return copy.id
+    },
+    deleteSpace: (id) => {
+      const { spaces, activeSpaceId } = get()
+      const rest = spaces.filter((s) => s.id !== id)
+      if (rest.length === spaces.length || rest.length === 0) return
+      const next = ensureVisibleSpace(rest)
+      set({
+        spaces: next,
+        activeSpaceId: activeSpaceId === id ? validActiveSpaceId(null, next) : activeSpaceId
+      })
+    },
+    renameSpace: (id, name) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      set({ spaces: get().spaces.map((s) => (s.id === id ? { ...s, name: trimmed } : s)) })
+    },
+    setSpaceIcon: (id, icon) =>
+      set({ spaces: get().spaces.map((s) => (s.id === id ? { ...s, icon } : s)) }),
+    setSpaceHidden: (id, hidden) => {
+      const { spaces } = get()
+      if (hidden && visibleSpaces(spaces).every((s) => s.id === id)) return
+      set({ spaces: spaces.map((s) => (s.id === id ? { ...s, hidden } : s)) })
+    },
+    moveSpace: (id, toIndex) => {
+      const spaces = [...get().spaces]
+      const from = spaces.findIndex((s) => s.id === id)
+      if (from < 0) return
+      const [space] = spaces.splice(from, 1)
+      spaces.splice(Math.max(0, Math.min(toIndex, spaces.length)), 0, space)
+      set({ spaces })
+    },
+    resetSpaceToDefault: (id) => {
+      const { spaces } = get()
+      set({ spaces: spaces.map((s) => (s.id === id ? resetSpace(s, spaces) : s)) })
+    },
+    addBlock: (spaceId, type, index) => {
+      const { spaces } = get()
+      if (!spaces.some((s) => s.id === spaceId)) return null
+      const block: SpaceBlock = newBlock(type)
+      set({
+        spaces: spaces.map((s) => {
+          if (s.id !== spaceId) return s
+          const blocks = [...s.blocks]
+          blocks.splice(index ?? blocks.length, 0, block)
+          return { ...s, blocks }
+        })
+      })
+      return block.id
+    },
+    updateBlock: (spaceId, blockId, patch) => {
+      const patched = (s: Space): Space => ({
+        ...s,
+        blocks: s.blocks.map((b) => (b.id === blockId ? patchBlock(b, patch) : b))
+      })
+      if (spaceId === CLASSIC_SPACE_ID) set({ classicSpace: patched(get().classicSpace) })
+      else set({ spaces: get().spaces.map((s) => (s.id === spaceId ? patched(s) : s)) })
+    },
+    moveBlock: (blockId, toSpaceId, toIndex) =>
+      set({ spaces: moveBlockTo(get().spaces, blockId, toSpaceId, toIndex) }),
+    duplicateBlock: (spaceId, blockId) => {
+      const space = get().spaces.find((s) => s.id === spaceId)
+      const index = space?.blocks.findIndex((b) => b.id === blockId) ?? -1
+      if (!space || index < 0) return null
+      const copy = cloneBlock(space.blocks[index])
+      set({
+        spaces: get().spaces.map((s) =>
+          s.id === spaceId
+            ? {
+                ...s,
+                blocks: [...s.blocks.slice(0, index + 1), copy, ...s.blocks.slice(index + 1)]
+              }
+            : s
+        )
+      })
+      return copy.id
+    },
+    removeBlock: (spaceId, blockId) =>
+      set({
+        spaces: get().spaces.map((s) =>
+          s.id === spaceId ? { ...s, blocks: s.blocks.filter((b) => b.id !== blockId) } : s
+        )
+      }),
+    updateActiveProjectsBlock: (update) => {
+      const space = shownSpace(get())
+      const block = primaryProjectsBlock(space)
+      if (block) get().updateBlock(space.id, block.id, { config: { ...update } })
+    },
+    openView: (id) => {
+      const known =
+        id === null || dashboardProjectOf(id) !== null || get().views.some((v) => v.id === id)
+      if (!known) return
+      // The Home tab shows views: switching one in brings Home to the front.
+      const homeIndex = get().tabs.findIndex((t) => t.type === 'home')
+      set({
+        activeViewId: id,
+        ...(homeIndex >= 0 ? { activeTabIndex: homeIndex, activeView: 'tabs' as ActiveView } : {})
+      })
+    },
+    createView: (name) => {
+      const { views } = get()
+      const view = newView(views, name)
+      set({ views: [...views, view] })
+      get().openView(view.id)
+      return view.id
+    },
+    renameView: (id, name) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      set({ views: get().views.map((v) => (v.id === id ? { ...v, name: trimmed } : v)) })
+    },
+    setViewIcon: (id, icon) =>
+      set({ views: get().views.map((v) => (v.id === id ? { ...v, icon } : v)) }),
+    updateView: (id, patch) =>
+      set({
+        views: get().views.map((v) => (v.id === id ? { ...v, ...cleanViewPatch(patch) } : v))
+      }),
+    setViewLayout: (id, layout) =>
+      set({ views: get().views.map((v) => (v.id === id ? { ...v, layout } : v)) }),
+    openProjectView: (projectId) => get().openView(dashboardViewId(projectId)),
+    finishDashboardMove: (moved) => {
+      const { views, activeViewId } = get()
+      const gone = new Map(moved.map((d) => [d.viewId, d.projectId]))
+      const shown = activeViewId === null ? undefined : gone.get(activeViewId)
+      set({
+        views: views.filter((v) => !gone.has(v.id)),
+        activeViewId: shown ? dashboardViewId(shown) : activeViewId,
+        dashboardsMoved: true
+      })
+    },
+    duplicateView: (id) => {
+      const { views } = get()
+      const index = views.findIndex((v) => v.id === id)
+      if (index < 0) return null
+      const copy: ViewDef = {
+        ...views[index],
+        id: newViewId(),
+        name: uniqueViewName(views, `${views[index].name} copy`)
+      }
+      set({ views: [...views.slice(0, index + 1), copy, ...views.slice(index + 1)] })
+      return copy.id
+    },
+    deleteView: (id) => {
+      const { views, activeViewId } = get()
+      set({
+        views: views.filter((v) => v.id !== id),
+        activeViewId: activeViewId === id ? null : activeViewId
+      })
+    },
+    moveView: (id, toIndex) => {
+      const views = [...get().views]
+      const from = views.findIndex((v) => v.id === id)
+      if (from < 0) return
+      const [view] = views.splice(from, 1)
+      views.splice(Math.max(0, Math.min(toIndex, views.length)), 0, view)
+      set({ views })
+    },
     setSidebarHubOrder: (sidebarHubOrder) => set({ sidebarHubOrder }),
     // Partial on purpose: a drag changes only the order and a minimize changes only
     // the tray, so neither has to restate the other and race it.
@@ -482,6 +734,7 @@ export const useTabStore = create<TabState>()(
     setTaskHeaderPanelMode: (mode) => set({ taskHeaderPanelMode: mode }),
     setTaskHeaderPanelAlign: (align) => set({ taskHeaderPanelAlign: align }),
     setTaskHeaderTitleAlign: (align) => set({ taskHeaderTitleAlign: align }),
+    setLayoutSwitchLeftovers: (pref) => set({ layoutSwitchLeftovers: pref }),
 
     setTabs: (tabs) => set({ tabs }),
 
@@ -619,6 +872,8 @@ export const useTabStore = create<TabState>()(
           ? state.activeView
           : 'tabs'
         : 'tabs'
+      // Saved spaces, or the lenses of an older release turned into spaces.
+      const { spaces, activeSpaceId, spaceSwitcher } = loadSpaces(state)
       set({
         tabs: validTabs,
         activeTabIndex: clampedIndex,
@@ -626,85 +881,40 @@ export const useTabStore = create<TabState>()(
         selectedProjectId:
           typeof state.selectedProjectId === 'string' ? state.selectedProjectId : '',
         projectScopedTabs: !!state.projectScopedTabs,
-        sidebarView: typeof state.sidebarView === 'string' ? state.sidebarView : 'projects',
+        sidebarView: typeof state.sidebarView === 'string' ? state.sidebarView : 'tree',
         sidebarWidth:
           typeof state.sidebarWidth === 'number' && state.sidebarWidth > 0
             ? state.sidebarWidth
             : null,
         sidebarAutoHide: !!state.sidebarAutoHide,
-        treeStatusFilter:
-          Array.isArray(state.treeStatusFilter) &&
-          state.treeStatusFilter.every((s) => typeof s === 'string')
-            ? state.treeStatusFilter
-            : ['in_progress'],
-        treePriorityFilter:
-          Array.isArray(state.treePriorityFilter) &&
-          state.treePriorityFilter.every((p) => typeof p === 'number')
-            ? state.treePriorityFilter
-            : [1, 2, 3, 4, 5],
-        treeShowStatus: typeof state.treeShowStatus === 'boolean' ? state.treeShowStatus : false,
-        treeShowPriority:
-          typeof state.treeShowPriority === 'boolean' ? state.treeShowPriority : true,
-        treeShowSubtasks:
-          typeof state.treeShowSubtasks === 'boolean'
-            ? state.treeShowSubtasks
-            : state.treeSubtaskMode === 'hide'
-              ? false
-              : true,
-        treeShowAllSubtasks:
-          typeof state.treeShowAllSubtasks === 'boolean'
-            ? state.treeShowAllSubtasks
-            : state.treeSubtaskMode === 'all' || state.treeIncludeAllSubtasks === true,
-        treeShowAllUndoneSubtasks:
-          typeof state.treeShowAllUndoneSubtasks === 'boolean'
-            ? state.treeShowAllUndoneSubtasks
-            : false,
-        treeCrossOutDone:
-          typeof state.treeCrossOutDone === 'boolean' ? state.treeCrossOutDone : false,
-        treeShowOnlyActive:
-          typeof state.treeShowOnlyActive === 'boolean'
-            ? state.treeShowOnlyActive
-            : typeof state.treeHideInactive === 'boolean'
-              ? state.treeHideInactive
-              : typeof state.treeHideClosed === 'boolean'
-                ? state.treeHideClosed
-                : false,
-        treeShowTemporary:
-          typeof state.treeShowTemporary === 'boolean' ? state.treeShowTemporary : true,
-        treeShowBlocked: typeof state.treeShowBlocked === 'boolean' ? state.treeShowBlocked : true,
-        treeShowSnoozed: typeof state.treeShowSnoozed === 'boolean' ? state.treeShowSnoozed : true,
-        treeShowAllOpen: typeof state.treeShowAllOpen === 'boolean' ? state.treeShowAllOpen : true,
-        treeShowWorktree:
-          typeof state.treeShowWorktree === 'boolean' ? state.treeShowWorktree : true,
-        treeShowComputer:
-          typeof state.treeShowComputer === 'boolean' ? state.treeShowComputer : true,
-        treeShowTags: typeof state.treeShowTags === 'boolean' ? state.treeShowTags : false,
-        treeShowBlockedBadge:
-          typeof state.treeShowBlockedBadge === 'boolean' ? state.treeShowBlockedBadge : true,
-        treeGroupBy:
-          state.treeGroupBy === 'priority' || state.treeGroupBy === 'none'
-            ? state.treeGroupBy
-            : 'status',
-        treeOrderBy:
-          state.treeOrderBy === 'priority' ||
-          state.treeOrderBy === 'due_date' ||
-          state.treeOrderBy === 'title' ||
-          state.treeOrderBy === 'created' ||
-          state.treeOrderBy === 'last_interaction'
-            ? state.treeOrderBy
-            : 'manual',
-        treeOrderDir: state.treeOrderDir === 'desc' ? 'desc' : 'asc',
-        treeGroupTemporary:
-          typeof state.treeGroupTemporary === 'boolean' ? state.treeGroupTemporary : true,
-        treeGroupBlocked:
-          typeof state.treeGroupBlocked === 'boolean' ? state.treeGroupBlocked : false,
-        treeGroupPinned: typeof state.treeGroupPinned === 'boolean' ? state.treeGroupPinned : true,
-        treeShowEmptyGroups:
-          typeof state.treeShowEmptyGroups === 'boolean' ? state.treeShowEmptyGroups : false,
+        sidebarFooterPins: Array.isArray(state.sidebarFooterPins)
+          ? [
+              ...new Set(
+                state.sidebarFooterPins.filter((p: unknown): p is string => typeof p === 'string')
+              )
+            ]
+          : [...DEFAULT_SIDEBAR_FOOTER_PINS],
+        spaces,
+        activeSpaceId,
+        spaceSwitcher,
+        spacesEnabled: state.spacesEnabled === true,
+        classicSpace: loadClassicSpace(state, spaces),
+        spacesStudio: parseSpacesStudio(state.spacesStudio),
+        ...(() => {
+          const views = parseViews(state.views)
+          const activeViewId =
+            typeof state.activeViewId === 'string' &&
+            (dashboardProjectOf(state.activeViewId) !== null ||
+              views.some((v) => v.id === state.activeViewId))
+              ? state.activeViewId
+              : null
+          return { views, activeViewId, dashboardsMoved: state.dashboardsMoved === true }
+        })(),
         treeOpenProjects:
           state.treeOpenProjects && typeof state.treeOpenProjects === 'object'
             ? state.treeOpenProjects
             : {},
+        taskSectionsCollapsed: parseTaskSectionsCollapsed(state.taskSectionsCollapsed, spaces),
         // Element-level validation: this JSON is on disk and a malformed entry
         // would flow straight into layout as an undefined task id.
         sidebarHubOrder: Array.isArray(state.sidebarHubOrder)
@@ -719,6 +929,10 @@ export const useTabStore = create<TabState>()(
         taskHeaderPanelMode: state.taskHeaderPanelMode === 'menu' ? 'menu' : 'tabs',
         taskHeaderPanelAlign: state.taskHeaderPanelAlign === 'left' ? 'left' : 'right',
         taskHeaderTitleAlign: state.taskHeaderTitleAlign === 'right' ? 'right' : 'left',
+        layoutSwitchLeftovers:
+          state.layoutSwitchLeftovers === 'tabs' || state.layoutSwitchLeftovers === 'close'
+            ? state.layoutSwitchLeftovers
+            : 'ask',
         projectLastActiveTab:
           state.projectLastActiveTab && typeof state.projectLastActiveTab === 'object'
             ? state.projectLastActiveTab
@@ -766,14 +980,17 @@ let _stopTabSync: (() => void) | null = null
 export function resolveTaskTabHubs(
   tabs: readonly Tab[],
   lookup: TaskLookup,
-  defaultHubId: string
+  defaultHubId: string,
+  /** The hub that owns a task now (the hub ownership map): it wins — a task moves. */
+  ownerOf: (taskId: string) => string | undefined = () => undefined
 ): { taskId: string; hubId: string | undefined }[] {
   const projectOf = new Map(lookup.tasks.map((t) => [t.id, t.project_id]))
   const hubOfProject = new Map(lookup.projects.map((p) => [p.id, p.hubId ?? defaultHubId]))
   return tabs.flatMap((t) => {
     if (t.type !== 'task') return []
     const projectId = projectOf.get(t.taskId)
-    const hubId = t.hubId ?? (projectId ? hubOfProject.get(projectId) : undefined)
+    const hubId =
+      ownerOf(t.taskId) ?? t.hubId ?? (projectId ? hubOfProject.get(projectId) : undefined)
     return [{ taskId: t.taskId, hubId }]
   })
 }
@@ -786,7 +1003,12 @@ export function resolveTaskTabHubs(
 function startTabSync(): void {
   if (_stopTabSync || _persistenceStopped) return
   const taskTabs = (state: TabState) =>
-    resolveTaskTabHubs(state.tabs, state._taskLookup, useHubRegistryStore.getState().defaultHubId)
+    resolveTaskTabHubs(
+      state.tabs,
+      state._taskLookup,
+      useHubRegistryStore.getState().defaultHubId,
+      getHubIdForTask
+    )
   // Only a change to which task tabs are open, their order or their hub reaches the
   // sync — not a title or status update.
   const taskTabsKey = (state: TabState): string =>
@@ -903,8 +1125,29 @@ export async function stopViewStatePersistence(): Promise<void> {
   })
 }
 
-useTabStore.subscribe(
-  (state) => ({
+/** Saved folded Tasks sections, for blocks that still exist (a deleted block's go). */
+function parseTaskSectionsCollapsed(
+  raw: unknown,
+  spaces: readonly Space[]
+): Record<string, string[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const blockIds = new Set(spaces.flatMap((s) => s.blocks.map((b) => b.id)))
+  const out: Record<string, string[]> = {}
+  for (const [id, keys] of Object.entries(raw as Record<string, unknown>)) {
+    if (!blockIds.has(id) || !Array.isArray(keys)) continue
+    const valid = keys.filter((k): k is string => typeof k === 'string')
+    if (valid.length > 0) out[id] = valid
+  }
+  return out
+}
+
+/**
+ * What `viewState` saves: the tabs, the sidebar's layout and its spaces, the views and
+ * the task-header settings. Older releases also saved lenses and the `tree*` display
+ * settings here; `_loadState` still reads them (`loadSpaces`), nothing writes them.
+ */
+export function persistedViewState(state: TabState) {
+  return {
     tabs: state.tabs,
     activeTabIndex: state.activeTabIndex,
     activeView: state.activeView,
@@ -913,41 +1156,33 @@ useTabStore.subscribe(
     sidebarView: state.sidebarView,
     sidebarWidth: state.sidebarWidth,
     sidebarAutoHide: state.sidebarAutoHide,
-    treeStatusFilter: state.treeStatusFilter,
-    treePriorityFilter: state.treePriorityFilter,
-    treeShowStatus: state.treeShowStatus,
-    treeShowPriority: state.treeShowPriority,
-    treeShowSubtasks: state.treeShowSubtasks,
-    treeShowAllSubtasks: state.treeShowAllSubtasks,
-    treeShowAllUndoneSubtasks: state.treeShowAllUndoneSubtasks,
-    treeCrossOutDone: state.treeCrossOutDone,
-    treeShowOnlyActive: state.treeShowOnlyActive,
-    treeShowTemporary: state.treeShowTemporary,
-    treeShowBlocked: state.treeShowBlocked,
-    treeShowSnoozed: state.treeShowSnoozed,
-    treeShowAllOpen: state.treeShowAllOpen,
-    treeShowWorktree: state.treeShowWorktree,
-    treeShowComputer: state.treeShowComputer,
-    treeShowTags: state.treeShowTags,
-    treeShowBlockedBadge: state.treeShowBlockedBadge,
-    treeGroupBy: state.treeGroupBy,
-    treeOrderBy: state.treeOrderBy,
-    treeOrderDir: state.treeOrderDir,
-    treeGroupTemporary: state.treeGroupTemporary,
-    treeGroupBlocked: state.treeGroupBlocked,
-    treeGroupPinned: state.treeGroupPinned,
-    treeShowEmptyGroups: state.treeShowEmptyGroups,
+    sidebarFooterPins: state.sidebarFooterPins,
     treeOpenProjects: state.treeOpenProjects,
+    taskSectionsCollapsed: state.taskSectionsCollapsed,
+    spaces: state.spaces,
+    activeSpaceId: state.activeSpaceId,
+    spaceSwitcher: state.spaceSwitcher,
+    spacesEnabled: state.spacesEnabled,
+    classicTree: primaryProjectsBlock(state.classicSpace)?.config,
+    spacesStudio: state.spacesStudio,
+    views: state.views,
+    activeViewId: state.activeViewId,
+    dashboardsMoved: state.dashboardsMoved,
     sidebarHubOrder: state.sidebarHubOrder,
     explodeOrder: state.explodeOrder,
     explodeMinimized: state.explodeMinimized,
     taskHeaderPanelMode: state.taskHeaderPanelMode,
     taskHeaderPanelAlign: state.taskHeaderPanelAlign,
     taskHeaderTitleAlign: state.taskHeaderTitleAlign,
+    layoutSwitchLeftovers: state.layoutSwitchLeftovers,
     projectLastActiveTab: state.projectLastActiveTab,
     closedTabs: state.closedTabs,
     openTabsSync: state.openTabsSync
-  }),
+  }
+}
+
+useTabStore.subscribe(
+  persistedViewState,
   (slice) => {
     if (!useTabStore.getState().isLoaded || _persistenceStopped || _persistenceBlocked) return
     if (_debounceTimer) clearTimeout(_debounceTimer)

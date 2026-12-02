@@ -4,11 +4,18 @@ import {
   matchesShortcut,
   useShortcutStore,
   resolveShortcutKeys,
+  yieldsToText,
   withModalGuard,
   toast
 } from '@slayzone/ui'
 import { useUndo, focusOwnsUndoKey } from '@slayzone/ui'
-import { useTabStore, type Tab } from '@slayzone/tabs-state'
+import {
+  navigateBack,
+  navigateForward,
+  useTabStore,
+  viewProjectOf,
+  type Tab
+} from '@slayzone/tabs-state'
 import { useDialogStore, type SearchFileContext } from '@slayzone/dialogs'
 import { useTrack } from '@slayzone/telemetry/client'
 import type { Project } from '@slayzone/projects-contracts'
@@ -16,6 +23,7 @@ import { defaultProjectRoot } from '@slayzone/projects-contracts'
 import { useHomePanel } from '@slayzone/home/client'
 import { useVisibleTabs } from '@/hooks/useVisibleTabs'
 import { usePanelConfig } from '@slayzone/task/client/usePanelConfig'
+import { viewCommands } from '@slayzone/task/client'
 import { type GlobalAgentPanelState, type AgentStatusState } from '@slayzone/agent-panels'
 
 /** The active tab, read when a key fires — the shell does not re-render on a tab switch. */
@@ -115,6 +123,20 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
   // Build a snapshot of the home file-open context for the unified palette.
   // Captured into the dialog payload at the moment the shortcut fires; cleared on close.
   const buildHomeFileContext = useCallback((): SearchFileContext | undefined => {
+    // The Home tab shows a view: a project dashboard's (or a one-project view's) files open
+    // in its Editor; a view of several or every project has no editor, so no files.
+    const { activeViewId, views } = useTabStore.getState()
+    if (activeViewId) {
+      const projectId = viewProjectOf(views, activeViewId)
+      const viewProject = projectId ? projects.find((p) => p.id === projectId) : undefined
+      const viewPath = defaultProjectRoot(viewProject)
+      if (!viewProject || !viewPath) return undefined
+      return {
+        target: { projectId: viewProject.id },
+        projectPath: viewPath,
+        openFile: (filePath) => viewCommands(activeViewId)?.openFile(filePath)
+      }
+    }
     const project = projects.find((p) => p.id === selectedProjectId)
     const projectPath = defaultProjectRoot(project)
     if (!project || !projectPath) return undefined
@@ -196,6 +218,23 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       }
     },
     { enableOnFormTags: true, enabled: !isRecording }
+  )
+
+  // Sidebar spaces 1–9, in switcher order (⌃1–9 on macOS, Alt+1–9 elsewhere). With
+  // spaces off the keys are left alone.
+  const spacesEnabled = useTabStore((s) => s.spacesEnabled)
+  const spaceKeyPrefix = getKeys('switch-space-1-9').replace(/1-9$/, '')
+  useGuardedHotkeys(
+    spaceKeyPrefix
+      ? Array.from({ length: 9 }, (_, i) => `${spaceKeyPrefix}${i + 1}`).join(',')
+      : '',
+    (e) => {
+      const num = parseInt(e.code.replace('Digit', ''), 10)
+      if (!(num >= 1 && num <= 9)) return
+      e.preventDefault()
+      useTabStore.getState().applySpaceAt(num - 1)
+    },
+    { enableOnFormTags: true, enabled: !isRecording && spacesEnabled && spaceKeyPrefix !== '' }
   )
 
   const navigateCycle = useCallback(
@@ -290,6 +329,31 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       navigateTaskTabs(-1)
     },
     { enableOnFormTags: true, enabled: !isRecording }
+  )
+
+  useGuardedHotkeys(
+    getKeys('nav-back'),
+    (e) => {
+      e.preventDefault()
+      navigateBack()
+    },
+    // On ⌘←/→ (the default), text fields keep the keys: react-hotkeys-hook skips form
+    // fields, the xterm textarea and contenteditable (the editor) unless enabled there.
+    { enableOnFormTags: !yieldsToText('nav-back', getKeys('nav-back')), enabled: !isRecording }
+  )
+
+  useGuardedHotkeys(
+    getKeys('nav-forward'),
+    (e) => {
+      e.preventDefault()
+      navigateForward()
+    },
+    // On ⌘←/→ (the default), text fields keep the keys: react-hotkeys-hook skips form
+    // fields, the xterm textarea and contenteditable (the editor) unless enabled there.
+    {
+      enableOnFormTags: !yieldsToText('nav-forward', getKeys('nav-forward')),
+      enabled: !isRecording
+    }
   )
 
   useGuardedHotkeys(
@@ -389,6 +453,8 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
   const { pendingHomeSearchToggleRef } = homePanel
   const onHomeKeyDown = useEffectEvent((e: KeyboardEvent): void => {
     if (activeTabType() !== 'home') return
+    // The Home tab shows a view: its own panels answer these keys (ViewPage).
+    if (useTabStore.getState().activeViewId) return
     if (!selectedProjectId) return
     if (isRecording) return
 

@@ -631,6 +631,7 @@ import { extensionIdFromManifestKey } from './extension-id'
 import {
   attachDocumentLinkBridges,
   attachDocumentPreviewShortcuts,
+  documentPreviewShortcutKeys,
   setDocumentShortcutKeysResolver
 } from './document-link-bridge'
 import { setBrowserViewScreenshotKeysResolver } from './browser-view-keys'
@@ -663,9 +664,7 @@ import { shellOpenExternal, shellOpenPath } from './shell-open'
 import { initAutoUpdater, checkForUpdates, restartForUpdate } from './auto-updater'
 import { WEBVIEW_DESKTOP_HANDOFF_SCRIPT } from '../shared/webview-desktop-handoff-script'
 
-setDocumentShortcutKeysResolver(() => [
-  resolveShortcutKeys(currentOverrides, 'artifacts-toggle-sidebar')
-])
+setDocumentShortcutKeysResolver(() => documentPreviewShortcutKeys(currentOverrides))
 setBrowserViewScreenshotKeysResolver(() =>
   resolveShortcutKeys(currentOverrides, 'terminal-screenshot')
 )
@@ -1517,6 +1516,7 @@ function applyAppZoom(command: AppZoomCommand): number {
         )
 
   wc.zoomLevel = nextLevel
+  void artifactDevicePreviews?.hostZoomChanged()
   const zoomFactor = wc.zoomFactor
   clientEvents.emit('zoom-factor-changed', zoomFactor)
   return zoomFactor
@@ -1876,6 +1876,14 @@ function createMainWindow(): void {
     console.log('[renderer] responsive again')
   })
 
+  // A trackpad swipe between pages (macOS: three fingers, or two-or-three, in Trackpad
+  // settings) steps the window's back/forward history. 'left' is back, like VS Code.
+  mainWindow.on('swipe', (_event, direction) => {
+    if (direction === 'left') clientEvents.emit('navigate-back')
+    else if (direction === 'right') clientEvents.emit('navigate-forward')
+  })
+
+  // Keep MAIN_PROCESS_SHORTCUT_IDS (document-link-bridge.ts) in step with the ids here.
   mainWindow.webContents.on('before-input-event', (event, input) => {
     const ei = input as unknown as ElectronInput
 
@@ -4554,6 +4562,7 @@ app
         browserViewManager.reset()
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.zoomLevel = 0
+          void artifactDevicePreviews?.hostZoomChanged()
           clientEvents.emit('zoom-factor-changed', mainWindow.webContents.zoomFactor)
         }
 

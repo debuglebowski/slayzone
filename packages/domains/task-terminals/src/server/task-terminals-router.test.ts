@@ -166,3 +166,13 @@ test('task-terminals router: listAutoRestoreTasks — running agents only', asyn
   expect(await caller.listAutoRestoreTasks()).toEqual([])
   h.db.prepare("DELETE FROM settings WHERE key = 'terminal_agent_startup'").run()
 })
+
+test('task-terminals router: split adds a pane to the group, a terminal unless a mode is given', async () => {
+  const main = await caller.ensureMain({ taskId, mode: 'claude-code' })
+  const term = await caller.split({ tabId: main.id })
+  expect(term).toMatchObject({ groupId: main.groupId, mode: 'terminal', isMain: false })
+  const agent = await caller.split({ tabId: main.id, mode: 'claude-code' })
+  expect(agent).toMatchObject({ groupId: main.groupId, mode: 'claude-code', isMain: false })
+  const rows = await caller.list({ taskId })
+  expect(rows.find((t) => t.id === agent?.id)?.mode).toBe('claude-code')
+})

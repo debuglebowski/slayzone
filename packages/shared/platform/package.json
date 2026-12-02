@@ -12,6 +12,7 @@
     "./mime-types": "./src/mime-types.ts",
     "./pdf-viewer-links": "./src/pdf-viewer-links.ts",
     "./html-preview-links": "./src/html-preview-links.ts",
+    "./html-preview-size": "./src/html-preview-size.ts",
     "./html-prototype-actions": "./src/html-prototype-actions.ts",
     "./artifact-controls": "./src/artifact-controls.ts",
     "./preview-devices": "./src/preview-devices.ts",
@@ -47,6 +48,7 @@
     "./security-log": "./src/security-log.ts",
     "./path-scope": "./src/path-scope.ts",
     "./computer-frame-limit": "./src/computer-frame-limit.ts",
+    "./task-moving": "./src/task-moving.ts",
     "./bounded-reads": "./src/bounded-reads.ts",
     "./agent-hooks": "./src/agent-hooks/index.ts",
     "./client-address": "./src/client-address.ts",
@@ -66,7 +68,8 @@
     "./isolation": "./src/isolation.ts",
     "./quarantine": "./src/quarantine.ts",
     "./legacy-chat-tables": "./src/legacy-chat-tables.ts",
-    "./hub-boot-signal": "./src/hub-boot-signal.ts"
+    "./hub-boot-signal": "./src/hub-boot-signal.ts",
+    "./tree-watch": "./src/tree-watch.ts"
   },
   "scripts": {
     "test": "vitest run",

@@ -1,6 +1,6 @@
 import { AlertTriangle } from 'lucide-react'
 import { cn, useShortcutDisplay } from '@slayzone/ui'
-import type { Task, GitTabId } from '@slayzone/task-contracts'
+import { GIT_TAB_LABELS, type Task, type GitTabId } from '@slayzone/task-contracts'
 
 export function GitPanelTabBar({
   tabOrder,
@@ -124,6 +124,7 @@ function TabButton({
           ? 'bg-muted text-foreground border-border shadow-sm'
           : 'bg-muted/40 text-muted-foreground border-transparent hover:bg-muted/70 hover:text-foreground'
       )}
+      aria-pressed={active}
       onClick={onClick}
     >
       {children}
@@ -139,5 +140,28 @@ function TabButton({
       )}
       {badge && <AlertTriangle className="h-3 w-3 text-yellow-500" />}
     </button>
+  )
+}
+
+// --- One tab: a title instead of the tab bar ---
+
+/** A panel showing one tab names it in its header (no tab bar of one). */
+export function GitPanelTitle({
+  tab,
+  task,
+  taskPrNumber
+}: {
+  tab: GitTabId
+  task?: Task | null
+  taskPrNumber?: string | null
+}) {
+  const label = tab === 'pr' && !task ? 'Pull requests' : GIT_TAB_LABELS[tab]
+  return (
+    <span data-testid="git-panel-title" className="px-1 text-xs font-medium text-foreground">
+      {label}
+      {tab === 'pr' && taskPrNumber && (
+        <span className="ml-1 text-muted-foreground">#{taskPrNumber}</span>
+      )}
+    </span>
   )
 }

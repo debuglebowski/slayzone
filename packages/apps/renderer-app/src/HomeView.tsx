@@ -44,7 +44,8 @@ import {
   useUndo,
   focusOwnsUndoKey,
   toast,
-  cn
+  cn,
+  HIDDEN_PANE_CLASS
 } from '@slayzone/ui'
 import { useExplodeMode, AppHeaderActions } from '@slayzone/app-shell/client'
 import {
@@ -60,6 +61,7 @@ import { useDialogStore, type SearchFileContext } from '@slayzone/dialogs'
 import { TabBar } from '@slayzone/tabs'
 import { HomeContainer, type HomeContainerHandle } from '@slayzone/home/client'
 import { taskDetailCache } from '@slayzone/task/client/taskDetailCache'
+import { useTaskReportDigest } from '@slayzone/task/client/taskReportDigest'
 import { ResizeHandle } from '@slayzone/task/client/ResizeHandle'
 import {
   getHubIdForProject,
@@ -134,6 +136,8 @@ export function HomeView({
   onboarding: boolean
 }): React.JSX.Element {
   const rawData = useTasksData()
+  // Status lines and open asks, for the sidebar's Tasks blocks that show them.
+  const reportDigest = useTaskReportDigest()
   const settingsViewOpen = useSettingsViewStore((s) => s.open)
   useEffect(() => installSettingsEventBridge({ projects: true }), [])
   const trpcClient = useTRPCClient()
@@ -203,6 +207,7 @@ export function HomeView({
   // Tree sidebar mode hides the top tab-bar header (mirrors the Electron App.tsx
   // `headerHidden = sidebarView === 'tree'`); the tree sidebar owns navigation.
   const sidebarView = useTabStore((s) => s.sidebarView)
+  const feedbackOpen = useDialogStore((s) => s.feedbackOpen)
   const storeProjectId = useTabStore((s) => s.selectedProjectId)
   const selectedProjectId = storeProjectId || projects[0]?.id || ''
 
@@ -760,6 +765,7 @@ export function HomeView({
           // onProjectSettings is routed through here.
           onProjectSettings={(project) => openProjectSettings(project.id)}
           onSettings={() => openSettings()}
+          onManageSpaces={() => openSettings({ kind: 'prefs', page: 'spaces' })}
           onUsageAnalytics={() => useTabStore.getState().setActiveView('usage-analytics')}
           onLeaderboard={() => useTabStore.getState().setActiveView('leaderboard')}
           onTaskClick={openTask}
@@ -772,7 +778,16 @@ export function HomeView({
           convexConfigured={convexConfigured}
           feedbackSlot={
             <ConvexScope>
-              <FeedbackDialog />
+              <FeedbackDialog
+                open={feedbackOpen}
+                onOpenChange={(open) =>
+                  open
+                    ? useDialogStore.getState().openFeedback()
+                    : useDialogStore.getState().closeFeedback()
+                }
+                // The tree toolbar's More menu opens it; only the rail shows the icon.
+                showTrigger={sidebarView !== 'tree'}
+              />
             </ConvexScope>
           }
           sharedSlot={(placement) => (
@@ -801,6 +816,8 @@ export function HomeView({
           tags={data.tags}
           taskTags={data.taskTags}
           blockedTaskIds={data.blockedTaskIds}
+          taskStatusLines={reportDigest.statusLines}
+          taskOpenAsks={reportDigest.openAsks}
         />
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {sidebarView !== 'tree' && (
@@ -866,7 +883,7 @@ export function HomeView({
                             ? 'border-primary/60 ring-2 ring-primary/40'
                             : 'border-border'
                         )
-                      : `absolute inset-0 ${!isViewActive ? 'invisible [&_*]:transition-none!' : 'z-10'}`
+                      : `absolute inset-0 ${!isViewActive ? HIDDEN_PANE_CLASS : 'z-10'}`
                   }
                   inert={!explodeMode && !isViewActive ? true : undefined}
                 >

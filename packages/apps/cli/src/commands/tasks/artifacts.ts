@@ -282,8 +282,19 @@ async function streamToStdout(body: ReadableStream<Uint8Array>): Promise<void> {
  * `notifyRenderer()` themselves (as does this one), which is why the other
  * converted commands dropped it too.
  */
-async function openArtifactInApp(artifactId: string): Promise<void> {
-  await apiFetch(`/api/open-artifact/${encodeURIComponent(artifactId)}`, { method: 'POST' })
+async function openArtifactInApp(artifactId: string, open: boolean | undefined): Promise<void> {
+  // `--open` / `--no-open` decide. Without either, under a chat agent
+  // (`SLAYZONE_AGENT_SURFACE=chat`) the app decides: a chat already shows the new
+  // artifact inline, so it opens the panel too only if the user's "Open new
+  // artifacts in panel" is on. Anywhere else: open.
+  if (open === false) return
+  const fromChatAgent = open === undefined && process.env.SLAYZONE_AGENT_SURFACE === 'chat'
+  await apiFetch(`/api/open-artifact/${encodeURIComponent(artifactId)}`, {
+    method: 'POST',
+    ...(fromChatAgent
+      ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fromChatAgent }) }
+      : {})
+  })
 }
 
 /**
@@ -381,34 +392,75 @@ function printSearchResultsJson(results: SearchResult[]): void {
   console.log(JSON.stringify(results, null, 2))
 }
 
-export function artifactsSubcommand(): Command {
+/**
+ * What the owner-addressed subcommands (list, search, create, upload, mkdir, download
+ * --type zip) work on: a task's artifacts (`slay tasks artifacts`, the task from
+ * `--task` or `$SLAYZONE_TASK_ID`) or a view's (`slay views artifacts`, the view from
+ * `--view`: one of the caller's views by id or name). Every other subcommand names an
+ * artifact or folder by id, and a view's are artifacts like any other.
+ */
+export type ArtifactsOwner = 'task' | 'view'
+
+/** The owner routes of `owner` (docs: api/http/rest-api/views/artifacts.ts). */
+function ownerRoutes(owner: ArtifactsOwner, ref: string) {
+  const id = encodeURIComponent(ref)
+  return owner === 'task'
+    ? {
+        list: `/api/tasks/${id}/artifacts`,
+        create: (q: URLSearchParams) => {
+          q.set('taskId', ref)
+          return `/api/artifacts?${q}`
+        },
+        upload: (title: string) => `/api/tasks/${id}/artifacts?title=${encodeURIComponent(title)}`,
+        mkdir: { path: '/api/artifact-folders', body: { taskId: ref } as Record<string, unknown> }
+      }
+    : {
+        list: `/api/views/${id}/artifacts`,
+        create: (q: URLSearchParams) => `/api/views/${id}/artifacts?${q}`,
+        upload: (title: string) => `/api/views/${id}/artifacts?title=${encodeURIComponent(title)}`,
+        mkdir: { path: `/api/views/${id}/artifact-folders`, body: {} as Record<string, unknown> }
+      }
+}
+
+export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
+  const isTask = owner === 'task'
   // Deprecated alias: `slay tasks assets` still works for one release.
-  if (process.argv[3] === 'assets') {
+  if (isTask && process.argv[3] === 'assets') {
     console.error(
       '[deprecated] `slay tasks assets` is deprecated. Use `slay tasks artifacts`. Will be removed next release.'
     )
   }
 
   const cmd = new Command('artifacts')
-    .alias('assets')
-    .description('Manage task artifacts')
+    .description(isTask ? 'Manage task artifacts' : "Manage a view's artifacts")
     .showSuggestionAfterError(true)
     .showHelpAfterError(true)
+  if (isTask) cmd.alias('assets')
 
-  // slay tasks artifacts list <taskId>
+  /** `--task <id>` (optional: `$SLAYZONE_TASK_ID`), or `--view <view>` (required). */
+  const withOwner = (c: Command, purpose = ''): Command =>
+    isTask
+      ? c.option('--task <id>', `Task ID${purpose} (or $SLAYZONE_TASK_ID)`)
+      : c.requiredOption('--view <view>', `View${purpose}: its id or name (slay views list)`)
+  /** The owner a subcommand works on: the task (env fallback) or the view as named. */
+  const ownerOf = async (opts: { task?: string; view?: string }): Promise<string> =>
+    isTask ? resolveId(opts.task) : (opts.view as string)
+
+  // slay tasks artifacts list <taskId> · slay views artifacts list <view>
   cmd
-    .command('list <taskId>')
-    .description('List artifacts for a task')
+    .command(isTask ? 'list <taskId>' : 'list <view>')
+    .description(isTask ? 'List artifacts for a task' : "List a view's artifacts")
     .option('--json', 'Output as JSON')
     .option('--tree', 'Show as indented tree')
-    .action(async (taskId: string, opts) => {
+    .action(async (ref: string, opts) => {
       // GET /api/tasks/:id/artifacts resolves the task by id prefix and returns
       // both lists ordered by "order", created_at — same rows/shape the direct
       // sqlite read produced (SELECT *), so JSON/tree/table output is unchanged.
+      // A view's listing (GET /api/views/:view/artifacts) has the same two lists.
       const { data } = await apiGet<{
         ok: true
         data: { folders: ArtifactFolderRow[]; artifacts: ArtifactRow[] }
-      }>(`/api/tasks/${encodeURIComponent(taskId)}/artifacts`)
+      }>(ownerRoutes(owner, ref).list)
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2))
       } else if (opts.tree) {
@@ -441,12 +493,17 @@ export function artifactsSubcommand(): Command {
     })
 
   // slay tasks artifacts search <query>
-  cmd
+  const search = cmd
     .command('search <query>')
-    .description('Search artifact titles and contents')
-    .option('--task <id>', 'Task ID (or $SLAYZONE_TASK_ID)')
-    .option('--all-tasks', 'Search across every task (overrides --task / env)')
-    .option('--folder <id>', 'Filter by folder (requires --task)')
+    .description(
+      isTask
+        ? 'Search artifact titles and contents'
+        : "Search a view's artifact titles and contents"
+    )
+  withOwner(search)
+  if (isTask) search.option('--all-tasks', 'Search across every task (overrides --task / env)')
+  search
+    .option('--folder <id>', isTask ? 'Filter by folder (requires --task)' : 'Filter by folder')
     .option('--titles-only', 'Match titles only, skip content scan')
     .option('--content-only', 'Match content only, skip title scan')
     .option('--regex', 'Treat <query> as a JS RegExp')
@@ -475,7 +532,9 @@ export function artifactsSubcommand(): Command {
       // above stay here so they still fail BEFORE any request, and the route
       // re-asserts them with identical wording for direct callers.
       const query$ = new URLSearchParams({ q: query })
-      if (opts.allTasks) {
+      if (!isTask) {
+        query$.set('viewId', opts.view)
+      } else if (opts.allTasks) {
         query$.set('allTasks', '1')
       } else {
         query$.set('taskId', await resolveId(opts.task))
@@ -508,13 +567,12 @@ export function artifactsSubcommand(): Command {
     })
 
   // slay tasks artifacts create <title>
-  cmd
-    .command('create <title>')
-    .description('Create a new artifact')
-    .option('--task <id>', 'Task ID (or $SLAYZONE_TASK_ID)')
+  withOwner(cmd.command('create <title>').description('Create a new artifact'))
     .option('--folder <id>', 'Folder ID to create artifact in')
     .option('--copy-from <path>', 'Copy content from file')
     .option('--render-mode <mode>', 'Override render mode')
+    .option('--open', "Open it in the app (default; under a chat agent, per the user's setting)")
+    .option('--no-open', 'Do not open it in the app')
     .option('--json', 'Output as JSON')
     .action(async (title: string, opts) => {
       // POST /api/artifacts with a RAW body: the artifact's bytes ARE the request
@@ -527,8 +585,9 @@ export function artifactsSubcommand(): Command {
       // `--copy-from` still short-circuits on a missing file BEFORE any request,
       // so its wording/exit code are unchanged; without it, stdin is required and
       // is now piped straight through rather than buffered.
-      const taskRef = await resolveId(opts.task)
-      const query = new URLSearchParams({ taskId: taskRef, title })
+      // A view's create is the same raw-body create on the view's own route.
+      const ownerRef = await ownerOf(opts)
+      const query = new URLSearchParams({ title })
       if (opts.folder) query.set('folderId', opts.folder)
       if (opts.renderMode) query.set('renderMode', opts.renderMode)
 
@@ -544,10 +603,10 @@ export function artifactsSubcommand(): Command {
       }
 
       const { data: artifact } = await apiPostStream<{ ok: true; data: ArtifactRow }>(
-        `/api/artifacts?${query}`,
+        ownerRoutes(owner, ownerRef).create(query),
         source
       )
-      await openArtifactInApp(artifact.id)
+      await openArtifactInApp(artifact.id, opts.open)
 
       if (opts.json) {
         console.log(JSON.stringify(artifact, null, 2))
@@ -557,11 +616,10 @@ export function artifactsSubcommand(): Command {
     })
 
   // slay tasks artifacts upload <sourcePath>
-  cmd
-    .command('upload <sourcePath>')
-    .description('Upload a file as an artifact')
-    .option('--task <id>', 'Task ID (or $SLAYZONE_TASK_ID)')
+  withOwner(cmd.command('upload <sourcePath>').description('Upload a file as an artifact'))
     .option('--title <name>', 'Artifact title (defaults to filename)')
+    .option('--open', "Open it in the app (default; under a chat agent, per the user's setting)")
+    .option('--no-open', 'Do not open it in the app')
     .option('--json', 'Output as JSON')
     .action(async (sourcePath: string, opts) => {
       // POST /api/tasks/:id/artifacts?title= streams the file as the request body
@@ -572,13 +630,13 @@ export function artifactsSubcommand(): Command {
         console.error(`File not found: ${sourcePath}`)
         process.exit(1)
       }
-      const taskRef = await resolveId(opts.task)
+      const ownerRef = await ownerOf(opts)
       const title = opts.title ?? path.basename(sourcePath)
       const { data: artifact } = await apiPostStream<{ ok: true; data: ArtifactRow }>(
-        `/api/tasks/${encodeURIComponent(taskRef)}/artifacts?title=${encodeURIComponent(title)}`,
+        ownerRoutes(owner, ownerRef).upload(title),
         fileStream(sourcePath)
       )
-      await openArtifactInApp(artifact.id)
+      await openArtifactInApp(artifact.id, opts.open)
 
       if (opts.json) {
         console.log(JSON.stringify(artifact, null, 2))
@@ -713,7 +771,7 @@ export function artifactsSubcommand(): Command {
       if (!local) {
         console.error(
           `Refusing to print a path for a hub on another machine — ${data.filePath} exists there, not here.\n` +
-            `Use \`slay tasks artifacts read ${artifactId}\` to get the content, or ` +
+            `Use \`slay ${owner}s artifacts read ${artifactId}\` to get the content, or ` +
             `\`download\` to write it locally.`
         )
         process.exit(1)
@@ -722,10 +780,7 @@ export function artifactsSubcommand(): Command {
     })
 
   // slay tasks artifacts mkdir <name>
-  cmd
-    .command('mkdir <name>')
-    .description('Create a folder')
-    .option('--task <id>', 'Task ID (or $SLAYZONE_TASK_ID)')
+  withOwner(cmd.command('mkdir <name>').description('Create a folder'))
     .option('--parent <id>', 'Parent folder ID')
     .option('--json', 'Output as JSON')
     .action(async (name: string, opts) => {
@@ -733,11 +788,12 @@ export function artifactsSubcommand(): Command {
       // prefix, allocates the next "order", and returns the created folder row
       // (parseFolder shape) — same fields the direct insert echoed in --json.
       // resolveId keeps the $SLAYZONE_TASK_ID / session-id env fallback.
-      const taskRef = await resolveId(opts.task)
-      const { data: folder } = await apiPost<{ ok: true; data: ArtifactFolderRow }>(
-        '/api/artifact-folders',
-        { taskId: taskRef, name, parentId: opts.parent }
-      )
+      const { mkdir } = ownerRoutes(owner, await ownerOf(opts))
+      const { data: folder } = await apiPost<{ ok: true; data: ArtifactFolderRow }>(mkdir.path, {
+        ...mkdir.body,
+        name,
+        parentId: opts.parent
+      })
       if (opts.json) {
         console.log(JSON.stringify(folder, null, 2))
       } else {
@@ -808,61 +864,62 @@ export function artifactsSubcommand(): Command {
       }
     })
 
-  // slay tasks artifacts move-to-task <destTaskId> [entryIds...]
-  cmd
-    .command('move-to-task <destTaskId> [entryIds...]')
-    .addHelpText(
-      'after',
-      `
+  // slay tasks artifacts move-to-task <destTaskId> [entryIds...] (a task's only)
+  if (isTask)
+    cmd
+      .command('move-to-task <destTaskId> [entryIds...]')
+      .addHelpText(
+        'after',
+        `
 Entry IDs are artifact or folder IDs (prefixes ok); a folder moves with everything in it.
 Examples:
   slay tasks artifacts move-to-task <dest> --all --from <src>
   slay tasks artifacts move-to-task <dest> <artifactId> <folderId> --into <destFolderId>`
-    )
-    .description(
-      'Move artifacts and folders (with their contents) to another task, keeping ids, versions and artifact: links'
-    )
-    .option('--all', 'Move every top-level artifact and folder of the source task')
-    .option(
-      '--from <taskId>',
-      "Source task (default: the entries' task, or $SLAYZONE_TASK_ID with --all)"
-    )
-    .option('--into <folderId>', 'Destination folder in the target task (default: top level)')
-    .option('--json', 'Output as JSON')
-    .action(async (destTaskId: string, entryIds: string[], opts) => {
-      const sourceTaskId: string | undefined =
-        opts.from ?? (opts.all ? process.env.SLAYZONE_TASK_ID : undefined)
-      if (opts.all && !sourceTaskId) {
-        console.error('--all needs --from <taskId> (or $SLAYZONE_TASK_ID)')
-        process.exit(1)
-      }
-      if (!opts.all && entryIds.length === 0) {
-        console.error('Name artifact/folder IDs to move, or pass --all')
-        process.exit(1)
-      }
-      const { data } = await apiPost<{
-        ok: true
-        data: {
-          artifacts: ArtifactRow[]
-          folders: ArtifactFolderRow[]
-          destTaskId: string
-          destTaskTitle: string
+      )
+      .description(
+        'Move artifacts and folders (with their contents) to another task, keeping ids, versions and artifact: links'
+      )
+      .option('--all', 'Move every top-level artifact and folder of the source task')
+      .option(
+        '--from <taskId>',
+        "Source task (default: the entries' task, or $SLAYZONE_TASK_ID with --all)"
+      )
+      .option('--into <folderId>', 'Destination folder in the target task (default: top level)')
+      .option('--json', 'Output as JSON')
+      .action(async (destTaskId: string, entryIds: string[], opts) => {
+        const sourceTaskId: string | undefined =
+          opts.from ?? (opts.all ? process.env.SLAYZONE_TASK_ID : undefined)
+        if (opts.all && !sourceTaskId) {
+          console.error('--all needs --from <taskId> (or $SLAYZONE_TASK_ID)')
+          process.exit(1)
         }
-      }>('/api/artifacts/move', {
-        destTaskId,
-        ...(sourceTaskId ? { sourceTaskId } : {}),
-        entryIds,
-        destFolderId: opts.into ?? null,
-        all: opts.all === true
+        if (!opts.all && entryIds.length === 0) {
+          console.error('Name artifact/folder IDs to move, or pass --all')
+          process.exit(1)
+        }
+        const { data } = await apiPost<{
+          ok: true
+          data: {
+            artifacts: ArtifactRow[]
+            folders: ArtifactFolderRow[]
+            destTaskId: string
+            destTaskTitle: string
+          }
+        }>('/api/artifacts/move', {
+          destTaskId,
+          ...(sourceTaskId ? { sourceTaskId } : {}),
+          entryIds,
+          destFolderId: opts.into ?? null,
+          all: opts.all === true
+        })
+        if (opts.json) {
+          console.log(JSON.stringify(data))
+        } else {
+          console.log(
+            `Moved ${data.artifacts.length} artifact(s), ${data.folders.length} folder(s) -> ${data.destTaskId.slice(0, 8)}  ${data.destTaskTitle}`
+          )
+        }
       })
-      if (opts.json) {
-        console.log(JSON.stringify(data))
-      } else {
-        console.log(
-          `Moved ${data.artifacts.length} artifact(s), ${data.folders.length} folder(s) -> ${data.destTaskId.slice(0, 8)}  ${data.destTaskTitle}`
-        )
-      }
-    })
 
   // slay tasks artifacts download [artifactId]
   cmd
@@ -873,7 +930,10 @@ Examples:
       '--output <path>',
       'Output file path, replaced if it exists (default: ./<filename>, numbered "<name> (2).<ext>" if taken)'
     )
-    .option('--task <id>', 'Task ID for zip (or $SLAYZONE_TASK_ID)')
+    .option(
+      isTask ? '--task <id>' : '--view <view>',
+      isTask ? 'Task ID for zip (or $SLAYZONE_TASK_ID)' : 'View for zip: its id or name'
+    )
     .option('--browser <path>', 'pdf/png: Chrome/Chromium/Edge executable to render with')
     .option(
       '--install-browser',
@@ -888,7 +948,7 @@ Download Types by Render Mode:
   pdf   — markdown, code, html, svg, mermaid
   png   — svg, mermaid
   html  — markdown, code, mermaid
-  zip   — all artifacts in task (no artifactId needed)
+  zip   — all artifacts in ${isTask ? 'the task' : 'the view'} (no artifactId needed)
 
 pdf/png/html are rendered on this machine. html needs nothing else; pdf/png use a
 local headless browser: --browser <path>, else an installed Chrome, Chromium, Edge
@@ -910,11 +970,14 @@ or Brave, else Chromium from an earlier --install-browser (kept in the user cach
         // is still assembled locally — a hub-side zip route would be a new
         // capability, out of this slice's scope — but nothing reads the hub's disk
         // or DB any more, so a remote hub works.
-        const taskRef = await resolveId(opts.task)
+        if (!isTask && !opts.view) {
+          console.error('--type zip needs --view <view>')
+          process.exit(1)
+        }
         const { data } = await apiGet<{
           ok: true
           data: { folders: ArtifactFolderRow[]; artifacts: ArtifactRow[] }
-        }>(`/api/tasks/${encodeURIComponent(taskRef)}/artifacts`)
+        }>(ownerRoutes(owner, await ownerOf(opts)).list)
         const { artifacts, folders } = data
 
         if (artifacts.length === 0) {
@@ -989,7 +1052,11 @@ or Brave, else Chromium from an earlier --install-browser (kept in the user cach
 
         if (opts.json) {
           console.log(
-            JSON.stringify({ path: outputPath, type: 'zip', taskId: artifacts[0].task_id })
+            JSON.stringify(
+              isTask
+                ? { path: outputPath, type: 'zip', taskId: artifacts[0].task_id }
+                : { path: outputPath, type: 'zip', view: opts.view }
+            )
           )
         } else {
           console.log(outputPath)
@@ -1000,7 +1067,7 @@ or Brave, else Chromium from an earlier --install-browser (kept in the user cach
       // --- Non-zip: artifactId required ---
       if (!artifactId) {
         console.error(
-          `Artifact ID required for --type ${opts.type}. Use --type zip for task-level download.`
+          `Artifact ID required for --type ${opts.type}. Use --type zip for ${owner}-level download.`
         )
         process.exit(1)
       }

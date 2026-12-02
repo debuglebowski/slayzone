@@ -39,6 +39,32 @@ describe('settings view store', () => {
   })
 })
 
+describe('the old Lenses page is Settings › Spaces', () => {
+  const spaces = { kind: 'prefs', page: 'spaces' }
+
+  it('opened by its old key, by an old route, or navigated to', () => {
+    openSettings('lenses')
+    expect(useSettingsViewStore.getState().route).toEqual(spaces)
+    openSettings({ kind: 'prefs', page: 'lenses' })
+    expect(useSettingsViewStore.getState().route).toEqual(spaces)
+    useSettingsViewStore.getState().navigate({ kind: 'prefs', page: 'appearance' })
+    useSettingsViewStore.getState().navigate({ kind: 'prefs', page: 'lenses' })
+    expect(useSettingsViewStore.getState().route).toEqual(spaces)
+  })
+
+  it('from an open-settings event, as a key or a route', () => {
+    const off = installSettingsEventBridge()
+    window.dispatchEvent(new CustomEvent('open-settings', { detail: 'lenses' }))
+    expect(useSettingsViewStore.getState()).toMatchObject({ open: true, route: spaces })
+    closeSettings()
+    window.dispatchEvent(
+      new CustomEvent('open-settings', { detail: { kind: 'prefs', page: 'lenses' } })
+    )
+    expect(useSettingsViewStore.getState()).toMatchObject({ open: true, route: spaces })
+    off()
+  })
+})
+
 describe('close', () => {
   it('bumps the revision only when it actually closes', () => {
     const r0 = useSettingsViewStore.getState().revision

@@ -109,6 +109,11 @@ export function tasksCommand(): Command {
     .option('--no-assignee', 'Unassign the hub user')
     .option('--parent <id>', 'Reparent task under <id> (prefix supported, must be in same project)')
     .option('--no-parent', 'Detach task (make top-level)')
+    .option(
+      '--controlled-by <id>',
+      "Set the task's orchestrator: the task that controls it (prefix supported)"
+    )
+    .option('--no-controlled-by', 'No orchestrator: its questions go straight to you')
     .option('--permanent', 'Convert temporary task to a real task')
     .option(
       '--agent <mode>',
@@ -168,6 +173,10 @@ export function tasksCommand(): Command {
     .command('subtask-add <title>')
     .description('Add a subtask (parent defaults to $SLAYZONE_TASK_ID)')
     .option('--parent <id>', 'Parent task ID (defaults to $SLAYZONE_TASK_ID)')
+    .option(
+      '--no-control',
+      "Do not make the agent creating it (in its own task) the subtask's orchestrator"
+    )
     .option('--description <text>', 'Subtask description')
     .option('--status <status>', 'Initial status key')
     .option('--priority <n>', 'Priority 1-5', '3')

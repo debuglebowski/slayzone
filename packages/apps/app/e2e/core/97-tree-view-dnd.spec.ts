@@ -1,17 +1,9 @@
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
+import { patchTreeStore, showProjectsTreeOnly } from '../fixtures/tree-store'
 import type { Page } from '@playwright/test'
 
-type TreePatch = Record<string, unknown>
-
-async function patchStore(page: Page, patch: TreePatch) {
-  await page.evaluate((p) => {
-    const store = (
-      window as unknown as { __slayzone_tabStore?: { setState: (s: unknown) => void } }
-    ).__slayzone_tabStore
-    if (!store) throw new Error('__slayzone_tabStore not exposed')
-    store.setState(p)
-  }, patch)
-}
+// `tree*` display settings go to the shown space's Projects block; the rest to the store.
+const patchStore = patchTreeStore
 
 // Pin state is a task-intrinsic column (`tasks.pinned` / `pin_order`), not
 // view-store state — drive it through the DB. Passing `[]` unpins everything.
@@ -72,6 +64,25 @@ async function killAllPtys(page: Page) {
     const list = await c.pty.list.query()
     for (const p of list) await c.pty.kill.mutate({ sessionId: p.sessionId }).catch(() => {})
   })
+}
+
+/**
+ * The footer's View settings (spaces are off by default: the plain tree's settings) →
+ * the multi-select `select` → flip its option `name` → close.
+ */
+async function toggleProjectsBlockSwitch(page: Page, select: string, name: string) {
+  await page
+    .locator('[data-sidebar="footer"]')
+    .getByRole('button', { name: 'View', exact: true })
+    .click()
+  const settings = page.getByTestId('tree-view-settings')
+  await settings.getByRole('button', { name: select, exact: true }).click()
+  await page.getByRole('menuitemcheckbox', { name, exact: true }).click()
+  // Escape closes the menu, then the View settings.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(settings).toHaveCount(0)
 }
 
 function taskRow(page: Page, taskId: string) {
@@ -263,6 +274,8 @@ test.describe('TreeView drag and drop', () => {
 
   test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
+    // The project tree alone, so each task row shows once.
+    await showProjectsTreeOnly(mainWindow)
     const s = seed(mainWindow)
     const p = await s.createProject({
       name: projectName,
@@ -321,7 +334,7 @@ test.describe('TreeView drag and drop', () => {
       treeShowSubtasks: true,
       treeShowAllSubtasks: false,
       treeShowOnlyActive: false,
-      treeShowTemporary: true,
+      treeShowClosedTemporary: true,
       treeCrossOutDone: false,
       treeShowStatus: false,
       treeShowPriority: false,
@@ -373,7 +386,7 @@ test.describe('TreeView drag and drop', () => {
       await expect
         .poll(() => scroller.evaluate((el) => el.scrollHeight > el.clientHeight))
         .toBe(true)
-      const toolbar = mainWindow.getByRole('button', { name: 'View settings', exact: true })
+      const toolbar = mainWindow.getByRole('button', { name: 'More', exact: true })
       const before = await toolbar.boundingBox()
       const projectBefore = await taskRow(mainWindow, rootA).boundingBox()
       const box = await scroller.boundingBox()
@@ -405,9 +418,7 @@ test.describe('TreeView drag and drop', () => {
     try {
       await patchStore(mainWindow, { treeShowBlocked: true })
       await seed(mainWindow).refreshData()
-      await mainWindow.getByRole('button', { name: 'View settings', exact: true }).click()
-      await mainWindow.getByRole('switch', { name: 'Group blocked tasks', exact: true }).click()
-      await mainWindow.keyboard.press('Escape')
+      await toggleProjectsBlockSwitch(mainWindow, 'Separate groups', 'Group blocked tasks')
       const header = mainWindow.locator(
         `[data-sidebar-tree-item="header"][data-project-id="${projectId}"][data-group-key="__blocked__"]`
       )
@@ -432,9 +443,7 @@ test.describe('TreeView drag and drop', () => {
         expect(task?.status).toBe('in_progress')
         expect(task?.priority).toBe(3)
       }
-      await mainWindow.getByRole('button', { name: 'View settings', exact: true }).click()
-      await mainWindow.getByRole('switch', { name: 'Group blocked tasks', exact: true }).click()
-      await mainWindow.keyboard.press('Escape')
+      await toggleProjectsBlockSwitch(mainWindow, 'Separate groups', 'Group blocked tasks')
       await expect(header).toHaveCount(0)
       await expect(taskRow(mainWindow, rootB)).toBeVisible()
     } finally {
@@ -663,7 +672,7 @@ test.describe('TreeView drag and drop', () => {
       projectId
     )
     try {
-      await patchStore(mainWindow, { treeGroupTemporary: false, treeShowTemporary: true })
+      await patchStore(mainWindow, { treeGroupTemporary: false, treeShowClosedTemporary: true })
       await seed(mainWindow).refreshData()
 
       // The temp task should appear in the in_progress group. Flat render →

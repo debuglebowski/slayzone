@@ -15,6 +15,7 @@ import type {
 import {
   DEFAULT_PANEL_CONFIG,
   DEFAULT_GIT_TAB_ORDER,
+  editWebPanel,
   inferHostScopeFromUrl,
   inferProtocolFromUrl,
   mergePanelOrder,
@@ -361,43 +362,20 @@ export function usePanelSettings(activeTab: string, navigateTo: (tab: string) =>
 
   const handleSaveEditPanel = async (panelId: string) => {
     if (!panelId || !editPanelName.trim() || !editPanelUrl.trim()) return
-    const shortcutErr = editPanelShortcut ? validateShortcut(editPanelShortcut, panelId) : null
-    if (shortcutErr) {
-      setEditShortcutError(shortcutErr)
-      return
-    }
-
-    let url = editPanelUrl.trim()
-    if (!url.startsWith('http://') && !url.startsWith('https://')) url = `https://${url}`
-    const handoffProtocol = editPanelBlockDesktopHandoff
-      ? (normalizeDesktopProtocol(editPanelHandoffProtocol) ?? inferProtocolFromUrl(url))
-      : null
-    if (editPanelBlockDesktopHandoff && !handoffProtocol) {
-      setEditPanelProtocolError('Enter a valid protocol')
+    const result = editWebPanel(panelConfig, panelId, {
+      name: editPanelName,
+      url: editPanelUrl,
+      shortcut: editPanelShortcut,
+      blockDesktopHandoff: editPanelBlockDesktopHandoff,
+      handoffProtocol: editPanelHandoffProtocol
+    })
+    if (!result.ok) {
+      if (result.field === 'shortcut') setEditShortcutError(result.error)
+      if (result.field === 'protocol') setEditPanelProtocolError(result.error)
       return
     }
     setEditPanelProtocolError('')
-
-    await savePanelConfig({
-      ...panelConfig,
-      webPanels: panelConfig.webPanels.map((wp) =>
-        wp.id === panelId
-          ? {
-              ...wp,
-              name: editPanelName.trim(),
-              baseUrl: url,
-              shortcut: editPanelShortcut.trim().toLowerCase() || undefined,
-              blockDesktopHandoff: editPanelBlockDesktopHandoff,
-              handoffProtocol: editPanelBlockDesktopHandoff
-                ? (handoffProtocol ?? wp.handoffProtocol)
-                : wp.handoffProtocol,
-              handoffHostScope: editPanelBlockDesktopHandoff
-                ? (inferHostScopeFromUrl(url) ?? wp.handoffHostScope)
-                : wp.handoffHostScope
-            }
-          : wp
-      )
-    })
+    await savePanelConfig(result.config)
   }
 
   const updateBrowserDevice = (

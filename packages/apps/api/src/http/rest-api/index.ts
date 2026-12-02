@@ -9,6 +9,7 @@ import { registerAgentHookRoute } from './agent-hook'
 // envelope (arriving over the ws `event` channel) through the SAME authority as
 // the loopback HTTP route.
 export { processAgentHook, evictAgentTree, resetAgentHookStateForTest } from './agent-hook'
+export { sendToTaskAgent } from './agent'
 import { registerAuthDeepLinkRoute } from './auth-deep-link'
 import { registerProcessesListRoute } from './processes/list'
 import { registerProcessesLogsRoute } from './processes/logs'
@@ -31,9 +32,12 @@ import { registerTaskSubtasksRoutes } from './tasks/subtasks'
 import { registerTaskBlockersRoutes } from './tasks/blockers'
 import { registerTaskBlockingRoute } from './tasks/blocking'
 import { registerTaskBlockedRoutes } from './tasks/blocked'
+import { registerTaskReportRoutes } from './tasks/reports'
+import { registerTaskControlRoutes } from './tasks/controls'
 import { registerTaskTagsRoutes } from './tasks/tags'
 import { registerTaskResetConversationRoute } from './tasks/reset-conversation'
 import { registerTaskProgressRoute } from './tasks/progress'
+import { registerTaskLayoutRoutes } from './tasks/layout'
 import { registerTagsCrudRoutes } from './tags/crud'
 import { registerProjectsListRoute } from './projects/list'
 import { registerProjectsResolveByPathRoute } from './projects/resolve-by-path'
@@ -49,6 +53,7 @@ import { registerArtifactsCrudRoutes } from './artifacts/crud'
 import { registerArtifactsSearchRoute } from './artifacts/search'
 import { registerArtifactsVersionsRoutes } from './artifacts/versions'
 import { registerOpenArtifactRoute } from './artifacts/open'
+import { registerViewRoutes } from './views/artifacts'
 import { registerAutomationsRunRoute } from './automations/run'
 import { registerPtyListRoute } from './pty/list'
 import { registerPtyBufferRoute } from './pty/buffer'
@@ -134,9 +139,13 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   registerTaskBlockersRoutes(app, deps)
   registerTaskBlockingRoute(app, deps)
   registerTaskBlockedRoutes(app, deps)
+  registerTaskReportRoutes(app, deps)
+  registerTaskControlRoutes(app, deps)
   registerTaskTagsRoutes(app, deps)
   registerTaskResetConversationRoute(app, deps)
   registerTaskProgressRoute(app, deps)
+  // `slay panels layout …`: the task's panel layout (docs/plans/panel-model.md step 13)
+  registerTaskLayoutRoutes(app, deps)
 
   // Tags
   registerTagsCrudRoutes(app, deps)
@@ -165,6 +174,8 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   registerArtifactsContentRoutes(app, deps)
   registerArtifactsVersionsRoutes(app, deps)
   registerArtifactsCrudRoutes(app, deps)
+  // Views (`slay views`): the caller's views and their artifacts.
+  registerViewRoutes(app, deps)
 
   // Workspace files: raw bytes from the computer that owns the workspace (previews
   // the desktop's slz-file:// handler cannot read from its own disk).

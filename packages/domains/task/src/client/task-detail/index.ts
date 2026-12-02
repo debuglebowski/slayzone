@@ -8,6 +8,7 @@ export {
 export { useTaskTemplates } from './useTaskTemplates'
 export { useTaskDoctor } from './useTaskDoctor'
 export { useTaskTitleEditing } from './useTaskTitleEditing'
+export { useDescriptionDraft } from './useDescriptionDraft'
 export { usePersistenceSaves } from './usePersistenceSaves'
 export { useDevServerDetection } from './useDevServerDetection'
 export { useTaskTerminalSession } from './useTaskTerminalSession'
@@ -15,14 +16,9 @@ export { useWorkspacePathProbe } from './useWorkspacePathProbe'
 export { TaskCompletedScreen } from './TaskCompletedScreen'
 export { gitViewPath } from './gitViewPath'
 export {
-  registerTaskPanels,
-  getTaskPanels,
   useTaskArtifacts,
   useTaskProjectRepos,
   useTaskDetectedRepos,
-  type TaskPanels,
   type ArtifactsPanelHandle,
-  type ArtifactsPanelProps,
-  type UnifiedGitPanelHandle,
-  type UnifiedGitPanelProps
-} from './TaskPanels'
+  type UnifiedGitPanelHandle
+} from '../panels/registry'

@@ -15,7 +15,11 @@ export interface FormatState {
 export interface RichTextEditorProps {
   value: string
   onChange: (markdown: string) => void
-  onBlur?: () => void
+  /**
+   * Focus left the editor, with the markdown it holds. An edit not yet reported
+   * through `onChange` (Milkdown reports edits late) is reported first.
+   */
+  onBlur?: (markdown: string) => void
   placeholder?: string
   className?: string
   minHeight?: string

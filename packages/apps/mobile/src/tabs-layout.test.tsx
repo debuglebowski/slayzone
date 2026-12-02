@@ -2,7 +2,7 @@
  * The signed-in tabs (`app/(tabs)/_layout.tsx`): on iPad the board has its own projects
  * rail, so iOS's tab bar must never turn into a sidebar beside it — `sidebarAdaptable`
  * is `false` explicitly (left unset, expo-router picks the `automatic` mode, which
- * iPadOS may still show as a sidebar).
+ * iPadOS may still show as a sidebar). The Views tab carries the open questions' count.
  */
 import { render } from '@testing-library/react-native'
 import type { ReactNode } from 'react'
@@ -10,6 +10,9 @@ import type { ReactNode } from 'react'
 const tabsProps: Record<string, unknown>[] = []
 /** Whether a screen inside the tabs asks to hide the tab bar (the phone's task page). */
 const mockScreen = { hidesTabBar: false }
+/** The Views tab's badge: the open questions of the views on the phone. */
+const mockViews = { badge: 0 }
+const mockBadges: Array<{ hidden?: boolean; children?: string }> = []
 
 jest.mock('expo-router/native-tabs', () => {
   const { useHideTabBar } = jest.requireActual('./tab-bar')
@@ -19,11 +22,20 @@ jest.mock('expo-router/native-tabs', () => {
   }
   const NativeTabs = (props: Record<string, unknown> & { children?: ReactNode }) => {
     tabsProps.push(props)
-    return <Screen />
+    return (
+      <>
+        <Screen />
+        {props.children}
+      </>
+    )
   }
-  const Trigger = () => null
+  const Trigger = ({ children }: { children?: ReactNode }) => children ?? null
   Trigger.Icon = () => null
   Trigger.Label = () => null
+  Trigger.Badge = (props: { hidden?: boolean; children?: string }) => {
+    mockBadges.push(props)
+    return null
+  }
   NativeTabs.Trigger = Trigger
   return { NativeTabs }
 })
@@ -40,6 +52,10 @@ jest.mock('./home/OpenTasksProvider', () => ({
 }))
 jest.mock('./push/PushProvider', () => ({
   PushProvider: ({ children }: { children: ReactNode }) => children
+}))
+jest.mock('./views/PhoneViewsProvider', () => ({
+  PhoneViewsProvider: ({ children }: { children: ReactNode }) => children,
+  useViewsBadge: () => mockViews.badge
 }))
 
 import TabsLayout from './app/(tabs)/_layout'
@@ -59,5 +75,15 @@ describe('signed-in tabs', () => {
     mockScreen.hidesTabBar = true
     await render(<TabsLayout />)
     expect(tabsProps.at(-1)?.hidden).toBe(true)
+  })
+
+  it('badges the Views tab with the open questions of the views on the phone', async () => {
+    mockScreen.hidesTabBar = false
+    mockViews.badge = 3
+    await render(<TabsLayout />)
+    expect(mockBadges.at(-1)).toEqual({ hidden: false, children: '3' })
+    mockViews.badge = 0
+    await render(<TabsLayout />)
+    expect(mockBadges.at(-1)?.hidden).toBe(true)
   })
 })

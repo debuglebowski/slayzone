@@ -30,10 +30,20 @@ export function clampChatThreadsWidth(value: number): number {
   return Math.round(Math.min(CHAT_THREADS_MAX_WIDTH, Math.max(CHAT_THREADS_MIN_WIDTH, value)))
 }
 
+/** How the main view animates in when you switch tabs or step back/forward. */
+export type ViewSwitchAnimation = 'off' | 'slide' | 'settle' | 'crossfade'
+export const VIEW_SWITCH_ANIMATIONS: readonly ViewSwitchAnimation[] = [
+  'off',
+  'slide',
+  'settle',
+  'crossfade'
+]
+
 export interface AppearanceSettings {
   terminalFontSize: number
   editorFontSize: number
   reduceMotion: boolean
+  viewSwitchAnimation: ViewSwitchAnimation
   colorTintsEnabled: boolean
   // Editor
   editorWordWrap: 'on' | 'off'
@@ -94,6 +104,10 @@ export interface AppearanceSettings {
   chatShowActivityTools: boolean
   chatFileEditsOpenByDefault: boolean
   chatShowMessageMeta: boolean
+  /** A chat turn's Artifacts (the cards of what it created) start open (`chat_expand_artifacts`). */
+  chatExpandArtifacts: boolean
+  /** An artifact a chat agent creates also opens in the artifact panel (`chat_open_artifact_panel`). */
+  chatOpenArtifactPanel: boolean
   // Markdown
   editorMarkdownViewMode: 'rich' | 'split' | 'code'
   editorMinimapEnabled: boolean
@@ -104,6 +118,7 @@ export const appearanceDefaults: AppearanceSettings = {
   terminalFontSize: 13,
   editorFontSize: 13,
   reduceMotion: false,
+  viewSwitchAnimation: 'crossfade',
   colorTintsEnabled: true,
   editorWordWrap: 'off',
   editorTabSize: 2,
@@ -147,6 +162,8 @@ export const appearanceDefaults: AppearanceSettings = {
   chatShowActivityTools: true,
   chatFileEditsOpenByDefault: true,
   chatShowMessageMeta: true,
+  chatExpandArtifacts: true,
+  chatOpenArtifactPanel: false,
   editorMarkdownViewMode: 'rich',
   editorMinimapEnabled: false,
   editorTocEnabled: false

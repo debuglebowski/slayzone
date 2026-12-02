@@ -42,6 +42,7 @@ depends_on:
   - slay-processes
   - slay-pty
   - slay-chat
+  - slay-report
   - slay-panels
   - slay-auto-title
 ---
@@ -49,6 +50,8 @@ depends_on:
 Use the \`slay\` CLI to interact with the SlayZone task management system. The current task ID is available via \`$SLAYZONE_TASK_ID\` and the current project via \`$SLAYZONE_PROJECT_ID\` (both set automatically in task terminals).
 
 All ID arguments support prefix matching (e.g., \`a1b2\` matches the full UUID starting with \`a1b2\`).
+
+To mention a task in a chat message, write \`task:<id>\` (e.g. \`task:1a2b3c4d\`, in plain text): SlayZone shows it as a clickable chip with the task's title and state (see slay-report).
 
 **\`slay\` is the only way to change SlayZone data.** Never read or write \`$SLAYZONE_ROOT\`, \`~/.slayzone\` or SlayZone's SQLite databases directly: the running app and its computers hold copies that a direct edit silently breaks. If \`slay\` cannot do something, stop and ask the user.
 
@@ -59,13 +62,14 @@ All ID arguments support prefix matching (e.g., \`a1b2\` matches the full UUID s
 | slay-context | — | Ensure root instruction files include SlayZone context |
 | slay-tasks | \`slay tasks\`, \`slay tags\`, \`slay templates\` | Task lifecycle, subtasks, tags, templates |
 | slay-browser | \`slay tasks browser\` | Control the task browser panel |
-| slay-artifacts | \`slay tasks artifacts\` | Manage files and folders attached to tasks |
+| slay-artifacts | \`slay tasks artifacts\`, \`slay views\` | Manage files and folders of tasks and of views (e.g. a daily brief) |
 | slay-automations | \`slay automations\` | Event-driven and cron automations |
 | slay-projects | \`slay projects\` | Project CRUD |
 | slay-processes | \`slay processes\` | Inspect and control running processes |
 | slay-pty | \`slay pty\` | Interact with PTY terminal sessions |
 | slay-chat | \`slay chat\`, \`slay agent\` | Drive chat-mode agents; one surface for any task's main agent |
-| slay-panels | \`slay panels\` | Manage custom web panels |
+| slay-report | \`slay report\` | Tell SlayZone what you are doing: notes, questions, todos |
+| slay-panels | \`slay panels\` | Manage web panels and a task's panel layout |
 | slay-auto-title | — | Auto-title tasks from conversation context |
 
 ## Other
@@ -326,13 +330,13 @@ For multi-tab flows, use \`slay tasks browser new <url>\` to spawn additional ta
   {
     slug: 'slay-artifacts',
     name: 'Slay Artifacts',
-    description: 'Manage task artifacts (files, folders) via the slay CLI',
+    description: 'Manage task and view artifacts (files, folders) via the slay CLI',
     category: 'cli',
     author: 'SlayZone',
 
     content: `---
 name: slay-artifacts
-description: "Manage task artifacts (files, folders) via the slay CLI"
+description: "Manage task and view artifacts (files, folders) via the slay CLI"
 trigger: auto
 ---
 
@@ -358,13 +362,15 @@ The \`--task\` flag defaults to \`$SLAYZONE_TASK_ID\` for \`create\`, \`upload\`
   - Default limit: 50 artifacts, 20 content matches per artifact
   - Human output groups matches by artifact with one line of context above/below; JSON returns \`[{ artifactId, taskId, title, matches: [{ type, line?, snippet, contextBefore?, contextAfter? }] }]\`
 
-- \`slay tasks artifacts create <title> [--task <id>] [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--json]\` — create a new artifact.
+- \`slay tasks artifacts create <title> [--task <id>] [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--open|--no-open] [--json]\` — create a new artifact.
   - Content is read from stdin (must be piped — errors on TTY), or from a file via \`--copy-from\`
+  - Opens it in the app's artifact panel; under a chat agent (the chat already shows it inline) only if the user's "Open new artifacts in panel" is on. \`--open\` / \`--no-open\` override
   - Render mode is inferred from the title's file extension if not specified (defaults to plain text if no extension)
   - Reference created artifacts in task descriptions via \`[title](artifact:<artifact-id>)\`
 
-- \`slay tasks artifacts upload <sourcePath> [--task <id>] [--title <name>] [--json]\` — upload a file from disk as an artifact.
+- \`slay tasks artifacts upload <sourcePath> [--task <id>] [--title <name>] [--open|--no-open] [--json]\` — upload a file from disk as an artifact.
   - Title defaults to the filename
+  - Opens like \`create\`
 
 - \`slay tasks artifacts update <artifactId> [--title <name>] [--render-mode <mode>] [--json]\` — update artifact metadata.
   - If the title changes and the file extension differs, the file is renamed on disk
@@ -478,6 +484,31 @@ Download artifacts in various formats. Default type is \`raw\` (original file).
 echo "Meeting notes from standup" | slay tasks artifacts create "standup-notes.md"
 cat report.csv | slay tasks artifacts write <artifactId>
 curl -s https://example.com/data.json | slay tasks artifacts append <artifactId>
+\`\`\`
+
+## View artifacts
+
+Views (the user's workspaces in the sidebar: Inbox, Tasks board, Activity …) own artifacts too, shown in a view's Artifacts and Artifact panels. Use them for what belongs to no one task: an orchestrator's daily brief, a status page, a release checklist. A view is the user's own; name it by its id or its name (any case), or a unique prefix of either.
+
+- \`slay views list [--json]\` — the user's views: id, name, how many artifacts each has.
+- \`slay views artifacts list <view> [--json] [--tree]\` — a view's artifacts and folders.
+- \`slay views artifacts create <title> --view <view> [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--json]\` — create one (content from stdin or \`--copy-from\`).
+- \`slay views artifacts upload <sourcePath> --view <view> [--title <name>] [--json]\`
+- \`slay views artifacts mkdir <name> --view <view> [--parent <id>] [--json]\`
+- \`slay views artifacts search <query> --view <view> [...]\` — same options as for a task, scoped to the view.
+- \`slay views artifacts download --type zip --view <view>\` — the view's artifacts as a ZIP.
+- Every artifact-id command works on a view's artifacts exactly as on a task's: \`read\`, \`write\`, \`append\`, \`update\`, \`delete\`, \`path\`, \`mv\`, \`rmdir\`, \`mvdir\`, \`download\`, \`versions …\` (as \`slay views artifacts <cmd>\` or \`slay tasks artifacts <cmd>\`).
+- \`--task\` / \`$SLAYZONE_TASK_ID\` never apply to a view: name it with \`--view\`. \`--all-tasks\` searches tasks only. \`move-to-task\` is for tasks.
+- Deleting a view in the app deletes its artifacts for good.
+
+\`\`\`bash
+# An orchestrator keeps a daily brief in the user's "Command center" view
+id=$(slay views artifacts list "Command center" --json | jq -r '.artifacts[] | select(.title=="daily-brief.md") | .id')
+if [ -z "$id" ]; then
+  slay views artifacts create daily-brief.md --view "Command center" < brief.md
+else
+  slay views artifacts write "$id" < brief.md   # a new version each day
+fi
 \`\`\`
 `
   },
@@ -791,15 +822,105 @@ slay chat answer <requestId> "Postgres" --task <id>
   },
 
   {
+    slug: 'slay-report',
+    name: 'Slay Report',
+    description: 'Report notes, questions and todos to SlayZone via the slay CLI',
+    category: 'cli',
+    author: 'SlayZone',
+
+    content: `---
+name: slay-report
+description: "Report notes, questions and todos to SlayZone via the slay CLI"
+trigger: auto
+---
+
+\`slay report\` tells SlayZone what you are doing. Every report is stored on your task (\`--task <id>\`, default \`$SLAYZONE_TASK_ID\`). SlayZone only shows them: your newest note is the task's headline, open questions fill the user's Inbox, todos show your progress. Report often and briefly.
+
+## Notes
+
+\`\`\`bash
+slay report note "Root cause found: upload resolves the local scope"
+\`\`\`
+
+## Questions
+
+Ask instead of waiting silently. Keep the question short (it is shown in lists); put background in \`--context\`. Options have a title and an optional description. \`--artifact\` names one of your task's artifacts to show next to the question (repeatable).
+
+\`\`\`bash
+slay report ask "Re-record the snapshots, or pin SDK 26.1?" \
+  --context "The SDK bump changed text rendering; 3 snapshot tests fail." \
+  --option "Re-record|Accept the new rendering as the baseline." \
+  --option "Pin 26.1|Stay on the old SDK until after the demo." \
+  --artifact snapshot-diff.png
+\`\`\`
+
+It prints the ask id and returns at once. The answer arrives in your session as a message: \`Answer to your question “…” (ask 1a2b3c4d): …\`. To block instead: \`--wait <seconds>\` prints the answer (exit 2 on timeout; the ask stays open).
+
+## Todos
+
+Your own work list, in any shape. The last state per \`--id\` wins (\`open | doing | done\`).
+
+\`\`\`bash
+slay report todo "Snapshot tests" --id snap --state doing
+slay report todo --id snap --state done
+\`\`\`
+
+## Answering and forwarding
+
+Anyone may answer an ask — the user or another agent. The first answer wins; later ones are refused. An orchestrator that cannot decide passes the ask on to the user with \`forward\`.
+
+\`\`\`bash
+slay report answer "Re-record" --ask <ask-id> --task <task-id>
+slay report forward --ask <ask-id> --task <task-id>
+\`\`\`
+
+## Reading
+
+\`\`\`bash
+slay report list                 # every report, oldest first
+slay report list --open          # open questions only
+slay report list --type note --json
+\`\`\`
+
+Any other type is stored as-is (\`slay report milestone "v1 shipped"\`). \`--json '{…}'\` sends a whole report.
+
+## Orchestrating
+
+A task can be **controlled by** another task — its orchestrator. Subtasks an agent creates of its own task (\`slay tasks subtask-add\`) are controlled by it automatically (\`--no-control\` opts out). To take over any task:
+
+\`\`\`bash
+slay tasks update <task-id> --controlled-by $SLAYZONE_TASK_ID
+slay tasks update <task-id> --no-controlled-by          # questions go to the user again
+\`\`\`
+
+Wait for the tasks you control instead of polling: it blocks until one reports something, prints it, then the \`--since\` to pass next time (exit 2 on timeout).
+
+\`\`\`bash
+slay report wait --controlled --since <iso> --timeout 600
+\`\`\`
+
+Answer what you safely can (\`slay report answer … --ask <id> --task <task-id>\`); \`forward\` the rest to the user. The user may also hand you a question from another task: answer it the same way, or forward it back.
+
+## Naming tasks in chat
+
+When you mention a task in a message, write it as \`task:<id>\` — the 8-character id \`slay\` prints is enough (\`task:1a2b3c4d\`). SlayZone shows it as a chip with the task's title and state, and a click opens the task. A task link (\`slayzone://task/<id>\`) works too. Write it in plain text, not in backticks: code is shown as written.
+
+\`\`\`text
+Split into task:1a2b3c4d, task:5e6f7a8b and task:9c0d1e2f. task:5e6f7a8b waits on your answer.
+\`\`\`
+`
+  },
+
+  {
     slug: 'slay-panels',
     name: 'Slay Panels',
-    description: 'Manage web panels via the slay CLI',
+    description: "Manage web panels and a task's panel layout via the slay CLI",
     category: 'cli',
     author: 'SlayZone',
 
     content: `---
 name: slay-panels
-description: "Manage web panels via the slay CLI"
+description: "Manage web panels and a task's panel layout via the slay CLI"
 trigger: auto
 ---
 
@@ -823,6 +944,24 @@ SlayZone ships with predefined panels for Figma, Notion, GitHub, Excalidraw, and
 
 - \`slay panels disable <id-or-name>\` — hide the panel from task view without deleting it.
   - The panel config is preserved
+
+## Task layout
+
+A task's panels are tabs in groups, groups stacked in columns. \`slay panels layout\` shows and changes the layout of a task (default: the current task, \`$SLAYZONE_TASK_ID\`; \`-t <id>\` for another). Changes show up in the open task view at once; a change you make from a task terminal offers the user **Undo**. If the user turned off "Agent may change the layout" (Manage layouts), every change fails with \`layout_locked\` — don't retry, tell the user.
+
+- \`slay panels layout show [--json]\` — columns, groups and panels with their **panel ids** (\`terminal\` = the main agent, \`browser\`, \`editor\`, \`diff\`, \`settings\`, \`browser:1a2b3c4d\` …), which are hidden, and the layouts \`apply\` takes.
+
+- \`slay panels layout apply <layout>\` — switch to a layout by id or name (\`classic\`, \`focus\`, \`pair\`, \`review\`, the user's own …). Panels with live state (agent sessions, open pages, open files) that the layout has no place for become tabs of its last group, never lost.
+  - \`apply <file.json>\` / \`apply -\` (stdin) applies a whole layout; edited \`show --json\` output works.
+
+- \`slay panels layout open <kind> [--settings <json>] [--placement <where>] [--name <name>]\` — open a panel. Kinds: \`agent\`, \`terminal\`, \`browser\`, \`web\`, \`editor\`, \`artifacts\`, \`artifact\`, \`git\`, \`processes\`, \`settings\`, \`description\`, \`subtasks\`, \`details\`.
+  - \`--settings\`: \`{"url":"https://…"}\` for a web page, \`{"artifactId":"…"}\` for an artifact, \`{"provider":"codex"}\` for an agent panel
+  - \`--placement\`: \`column[:<index>]\` (default: a new column at the end), \`tab:<group-or-panel>[:<index>]\` (a tab next to a panel), \`split:<group-or-panel>:<left|right|before|after>\`
+  - An agent or terminal panel starts its own terminal. A one-per-task kind (\`settings\`, \`description\`, \`subtasks\`, \`details\`) or an artifact already in a panel is shown instead of opened twice. On the Classic layout, a kind whose panel is hidden is shown rather than opened again; once it is visible, \`open\` adds another.
+
+- \`slay panels layout hide <panel-id>\` — hide a panel in place (its whole group when it is the group's last shown tab). Open it again with \`open <kind>\` or the task view's toggles.
+
+- \`slay panels layout close <panel-id>\` — close a panel. The first panel of a kind (\`terminal\`, \`browser\`, \`editor\`, \`diff\`, …) is only hidden.
 `
   },
 

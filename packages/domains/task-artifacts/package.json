@@ -15,6 +15,7 @@
     "./db": "./src/server/worker-db.ts",
     "./client": "./src/client/index.ts",
     "./task-panels": "./src/client/task-panels.ts",
+    "./view-panels": "./src/client/view-panels.tsx",
     "./artifact-uploader": "./src/client/artifact-uploader.ts",
     "./storage": "./src/server/storage.ts",
     "./publication-files": "./src/server/artifact-publication-files.ts"
@@ -34,6 +35,7 @@
     "@slayzone/markdown": "workspace:*",
     "@slayzone/platform": "workspace:*",
     "@slayzone/settings-core": "workspace:*",
+    "@slayzone/tabs-state": "workspace:*",
     "@slayzone/task": "workspace:*",
     "@slayzone/task-contracts": "workspace:*",
     "@slayzone/telemetry": "workspace:*",

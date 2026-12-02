@@ -1,5 +1,6 @@
 // Utilities
 export { cn } from './utils'
+export { HIDDEN_PANE_CLASS } from './hidden-pane'
 export { safeRandomUUID, safeClipboardWriteText, safeClipboardReadText } from './secure-context'
 export { isModalDialogOpen } from './is-modal-dialog-open'
 export { withModalGuard } from './with-modal-guard'
@@ -11,6 +12,7 @@ export {
   withShortcut,
   toElectronAccelerator,
   matchesShortcut,
+  yieldsToText,
   isPrimaryModifier,
   detectPlatform,
   SCOPE_PRIORITY,
@@ -42,6 +44,8 @@ export {
   CHAT_THREADS_DEFAULT_WIDTH,
   CHAT_THREADS_MIN_WIDTH,
   CHAT_THREADS_MAX_WIDTH,
+  VIEW_SWITCH_ANIMATIONS,
+  type ViewSwitchAnimation,
   type AppearanceSettings,
   type TerminalOptionAsMeta,
   type BrowserDeviceDefaults
@@ -109,12 +113,14 @@ export { MountWhenOpened } from './mount-when-opened'
 export { lazyWithPreload, preloadOnIdle, type PreloadableLazy } from './lazy-with-preload'
 export * from './diff-view'
 export * from './dropdown-menu'
+export * from './menu-kit'
 export * from './form'
 export * from './input'
 export * from './label'
 export * from './popover'
 export * from './progress-ring'
 export * from './select'
+export * from './slot-portal'
 export * from './separator'
 export * from './slider'
 export * from './split-button'
@@ -125,6 +131,9 @@ export * from './switch'
 export * from './settings-layout'
 export * from './tabs'
 export * from './panel-toggle'
+export * from './panel-menu'
+export * from './experimental-note'
+export * from './multi-select'
 export * from './file-tree'
 export * from './textarea'
 export * from './tooltip'
@@ -159,6 +168,7 @@ export * from './UpdateButton'
 export * from './UpdateToast'
 export { usePresence } from './use-presence'
 export * from './priority-icon'
+export * from './computer-place-icons'
 export * from './loading-pulse-grid'
 export * from './loading-dots'
 export * from './status-dot'

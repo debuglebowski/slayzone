@@ -1,6 +1,11 @@
 import type { PanelConfig, WebPanelDefinition } from './types'
-import { PREDEFINED_WEB_PANELS, DEFAULT_PANEL_ORDER, PANEL_ORDER_IDS } from './types'
-import { inferHostScopeFromUrl, inferProtocolFromUrl } from './handoff'
+import {
+  DEFAULT_PANEL_CONFIG,
+  PREDEFINED_WEB_PANELS,
+  DEFAULT_PANEL_ORDER,
+  PANEL_ORDER_IDS
+} from './types'
+import { inferHostScopeFromUrl, inferProtocolFromUrl, normalizeDesktopProtocol } from './handoff'
 
 /** Migrate legacy IDs to current names (e.g. 'assets' → 'artifacts').
  *  Applied before validation so renamed panels keep their saved position. */
@@ -118,4 +123,87 @@ export function validatePanelShortcut(
   const existing = existingPanels.find((wp) => wp.shortcut === l && wp.id !== excludeId)
   if (existing) return `Cmd+${l.toUpperCase()} is already used by ${existing.name}`
   return null
+}
+
+/** A web panel's editable fields, as a form holds them. */
+export interface WebPanelEdit {
+  name: string
+  /** A bare host gets `https://`. */
+  url: string
+  /** One letter, or '' for none. */
+  shortcut: string
+  blockDesktopHandoff: boolean
+  /** The desktop protocol to keep in the panel ('' = inferred from the URL). */
+  handoffProtocol: string
+}
+
+export type WebPanelEditResult =
+  | { ok: true; config: PanelConfig }
+  | { ok: false; field: 'name' | 'url' | 'shortcut' | 'protocol'; error: string }
+
+/**
+ * Apply an edit to web panel `panelId` (Settings → Panels, and a panel's Settings…):
+ * the new config, or the field that is wrong and why.
+ */
+export function editWebPanel(
+  config: PanelConfig,
+  panelId: string,
+  edit: WebPanelEdit
+): WebPanelEditResult {
+  const name = edit.name.trim()
+  if (!name) return { ok: false, field: 'name', error: 'Enter a name' }
+  let url = edit.url.trim()
+  if (!url) return { ok: false, field: 'url', error: 'Enter a URL' }
+  if (!url.startsWith('http://') && !url.startsWith('https://')) url = `https://${url}`
+  const shortcutError = edit.shortcut
+    ? validatePanelShortcut(edit.shortcut, config.webPanels, panelId)
+    : null
+  if (shortcutError) return { ok: false, field: 'shortcut', error: shortcutError }
+  const handoffProtocol = edit.blockDesktopHandoff
+    ? (normalizeDesktopProtocol(edit.handoffProtocol) ?? inferProtocolFromUrl(url))
+    : null
+  if (edit.blockDesktopHandoff && !handoffProtocol)
+    return { ok: false, field: 'protocol', error: 'Enter a valid protocol' }
+  return {
+    ok: true,
+    config: {
+      ...config,
+      webPanels: config.webPanels.map((wp) =>
+        wp.id === panelId
+          ? {
+              ...wp,
+              name,
+              baseUrl: url,
+              shortcut: edit.shortcut.trim().toLowerCase() || undefined,
+              blockDesktopHandoff: edit.blockDesktopHandoff,
+              handoffProtocol: edit.blockDesktopHandoff
+                ? (handoffProtocol ?? wp.handoffProtocol)
+                : wp.handoffProtocol,
+              handoffHostScope: edit.blockDesktopHandoff
+                ? (inferHostScopeFromUrl(url) ?? wp.handoffHostScope)
+                : wp.handoffHostScope
+            }
+          : wp
+      )
+    }
+  }
+}
+
+/**
+ * The per-user `panel_config` setting as stored (JSON) → a full PanelConfig:
+ * predefined web panels merged, order completed. Anything unreadable is the
+ * default config. A config missing `webPanels` is tolerated (the merge helpers
+ * index it, and throwing would silently reset the user's whole panel setup).
+ */
+export function parsePanelConfig(raw: string | null | undefined): PanelConfig {
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as PanelConfig
+      if (!Array.isArray(parsed.webPanels)) parsed.webPanels = []
+      return mergePanelOrder(mergePredefinedWebPanels(parsed))
+    } catch {
+      /* ignore */
+    }
+  }
+  return DEFAULT_PANEL_CONFIG
 }

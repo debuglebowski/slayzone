@@ -9,3 +9,4 @@ export type {
   SidebarFooterSlot,
   StartupProgress
 } from './types'
+export type { SidebarMenuEntry, SidebarMenuAction, SidebarMenuCustom } from './toolbar-menu'

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   NAV_FOCUS_RECLAIM_MS,
   NavFocusGuard,
+  focusRestoreTarget,
   type FocusOwner
 } from './browser-view-nav-focus-guard'
 
@@ -110,5 +111,28 @@ describe('NavFocusGuard', () => {
     guard.navigationStarted({ id: VIEW_ID, isDestroyed: () => false })
     guard.focused()
     expect(calls).toEqual(['genuine'])
+  })
+})
+
+describe('focusRestoreTarget', () => {
+  // A <webview> guest (an HTML artifact preview) stays Electron's "focused
+  // webContents" after the user moves on; its focus() cannot give the window
+  // keyboard focus back, so keys went nowhere until a click.
+  it('maps a <webview> guest to the window that hosts it', () => {
+    const host = { id: 2, hostWebContents: null }
+    const guest = { id: 218, hostWebContents: host }
+    expect(focusRestoreTarget(guest)).toBe(host)
+  })
+
+  it('walks nested guests to the top-level webContents', () => {
+    const host = { id: 2, hostWebContents: null }
+    const mid = { id: 5, hostWebContents: host }
+    expect(focusRestoreTarget({ id: 9, hostWebContents: mid })).toBe(host)
+  })
+
+  it('keeps a top-level webContents (window, browser view) as is', () => {
+    const top = { id: 2, hostWebContents: null }
+    expect(focusRestoreTarget(top)).toBe(top)
+    expect(focusRestoreTarget(null)).toBeNull()
   })
 })

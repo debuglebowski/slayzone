@@ -31,6 +31,8 @@ export interface ChatViewState {
   fileEditsOpenByDefault: boolean
   /** When true, the per-turn meta footer (duration, cost, turn count) is shown. */
   showMessageMeta: boolean
+  /** False: a turn's Artifacts toggle starts closed (open by default). */
+  expandArtifacts?: boolean
   /**
    * Search highlight metadata. When `query` is non-empty, plain-text renderers
    * (UserMessage, ThinkingBlock, StderrBlock, ResultFooter expanded text, tool
@@ -130,6 +132,8 @@ export interface ChatViewState {
    */
   onOpenFile?: (filePath: string, line?: number, col?: number) => void
   onOpenArtifact?: (artifactId: string) => void
+  /** The task the chat belongs to (its artifacts show inline under the turns that made them). */
+  taskId?: string
   /** Edit / rewind on user messages, fork on assistant answers (absent: the provider can't). */
   conversation?: ConversationActionsView
   /** Folds of `conversation-branch` items: open (shown) or not. */
