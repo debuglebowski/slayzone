@@ -3051,7 +3051,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   {templates.length > 0 ? (
                     <SplitButton
                       className={cn(KEEP_BUTTON, 'px-2')}
-                      triggerClassName={cn(KEEP_BUTTON, 'px-1')}
+                      triggerClassName={cn(KEEP_BUTTON, 'has-[>svg]:px-1')}
                       menuAlign="start"
                       onClick={keepTemporaryTask}
                       menu={(close) => (

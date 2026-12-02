@@ -51,7 +51,8 @@ function SplitButton({
             size={size}
             disabled={disabled}
             className={cn(
-              'rounded-l-none px-1.5 active:scale-100 focus-visible:z-10',
+              // has-[>svg] too: the sm size's icon padding (px-2.5) would otherwise win.
+              'rounded-l-none px-1.5 has-[>svg]:px-1.5 active:scale-100 focus-visible:z-10',
               // One seam between the halves: outline reuses the main button's
               // right border; borderless variants get a translucent divider.
               variant === 'outline' ? 'border-l-0' : 'border-l border-l-current/25',
