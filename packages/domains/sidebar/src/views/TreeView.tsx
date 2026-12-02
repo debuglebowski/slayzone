@@ -149,16 +149,12 @@ export function TreeView(props: TreeViewProps) {
             />
             {footer}
           </div>
-          {/* More rows below the fold: a shade at the cut, edge to edge across the
-              sidebar (past this column's px-1 and the sidebar group's p-2: 12px). */}
+          {/* More rows below the fold: a shade at the cut, as wide as the tree. */}
           {moreBelow && (
             <div
               aria-hidden
               data-testid="tree-scroll-shade"
-              className={cn(
-                'pointer-events-none absolute bottom-0 h-8 bg-gradient-to-t from-black/50 to-transparent',
-                preview ? 'inset-x-0' : '-inset-x-3'
-              )}
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/50 to-transparent"
             />
           )}
         </div>
