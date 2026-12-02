@@ -20,7 +20,6 @@ import type { LinkOpenTarget } from '@slayzone/editor'
 import type { buildStatusOptions, EditorThemeColors, useAppearance } from '@slayzone/ui'
 import type { mainTerminalProps } from '../../shared/main-terminal'
 import type { NewPanelChoice } from '../layout/header/NewPanelMenu'
-import type { usePanelOwnership } from '../usePanelOwnership'
 import type { usePanelConfig } from '../usePanelConfig'
 import type { UseSubTasksReturn } from '../useSubTasks'
 import type { useHeldTaskPath } from '../useTaskPath'
@@ -49,13 +48,14 @@ type TaskUpdater = (data: {
   status?: Task['status']
 }) => Promise<Task>
 
-/** The panel strip: visibility, ownership across windows, focus glow, sizes. */
+/**
+ * The panel strip as the task's panels see it: visibility, sizes, instances. What
+ * the layout engine itself reads (ownership across windows, focus, adding a panel
+ * like another) it reads from its layout host (layout/LayoutHostContext), which
+ * the page provides alongside.
+ */
 export interface TaskPanelStripContext {
   handlePanelToggle: (panelId: string, active: boolean) => Promise<void>
-  ownership: ReturnType<typeof usePanelOwnership>
-  /** The panel holding focus (glow), by panel id. */
-  focusedPanel: string | null
-  multipleVisiblePanels: boolean
   containerWidth: number
   resolvedWidths: Record<string, number>
   panelOrderIdx: Record<string, number>
@@ -124,6 +124,12 @@ export interface AgentPanelContext {
   handleQuickOpenFile: (filePath: string, options?: OpenFileOptions) => void
   handleChatOpenArtifact: (artifactRef: string) => void
   handleChatOpenTask: (taskRef: string) => void
+  /**
+   * Another place in this window shows the task's main agent (agentPlace.ts): the
+   * primary agent panel shows where (`label`; null: not known yet, show nothing) and
+   * `take` brings it here. Null: the agent shows here.
+   */
+  agentElsewhere: { label: string | null; take: () => void } | null
   session: ReturnType<typeof useTaskTerminalSession>
   loop: ReturnType<typeof useLoopMode>
   loopConfigured: boolean

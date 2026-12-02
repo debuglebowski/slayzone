@@ -62,6 +62,10 @@ export interface SidebarViewContext {
   taskTags?: Map<string, string[]>
   /** Task ids that are blocked — flagged `is_blocked` or the target of a dependency. */
   blockedTaskIds?: Set<string>
+  /** Task id → its agent's latest note (the Tasks block's status line). Absent: none shown. */
+  taskStatusLines?: ReadonlyMap<string, string>
+  /** Tasks with an open ask (a Tasks block's reason says "asks"). */
+  taskOpenAsks?: ReadonlySet<string>
   /** Reorder a flat list of task ids (writes "order" col). */
   onTaskReorder?: (taskIds: string[]) => void
   /**

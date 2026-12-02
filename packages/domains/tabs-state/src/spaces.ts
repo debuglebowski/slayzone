@@ -1,0 +1,823 @@
+/**
+ * Spaces (docs/plans/spaces-and-views.md, phase 3): named setups of the tree sidebar.
+ * Only the sidebar's header and footer are fixed; between them a space shows its
+ * ordered list of BLOCKS:
+ *
+ * - **Tasks**: any list of tasks. What it shows (all / needs me / running / pinned /
+ *   open tabs), filters (status, priority, tag, project), grouping, order, a limit,
+ *   and what each row shows. The "Needs you" strip and the agent / status / recent
+ *   lists of the old lenses are all Tasks blocks.
+ * - **Projects**: the project tree, with its look and the full tree display settings.
+ * - **Views**: the user's views (`views.ts`).
+ * - **Heading** and **Divider**.
+ *
+ * Every block also has a title, can be collapsible, and can hide itself when empty.
+ * Spaces replace lenses: `loadSpaces` reads saved spaces, or turns the lenses and live
+ * `tree*` settings of an older release into spaces (`legacy-lenses.ts`).
+ *
+ * Saved in the `viewState` slice (`useTabStore`), next to the views. Block configs hold
+ * project and tag ids; content erasure scrubs erased project ids out of `viewState`
+ * (removes them from arrays), so a Tasks block's project filter is an explicit list
+ * that an erasure can only narrow, never widen into "all projects".
+ *
+ * Pure functions only; the tab store wires them to state.
+ */
+import {
+  DEFAULT_TREE_DISPLAY,
+  parseTreeDisplay,
+  pickTreeDisplay,
+  TREE_ORDER_BYS,
+  type TreeDisplay,
+  type TreeOrderBy,
+  type TreeOrderDir
+} from './tree-display'
+import {
+  hasLegacyLensState,
+  liveSpec,
+  migrateLenses,
+  parseLiveLensFields,
+  TODAY_LENS_ID,
+  type Lens,
+  type LensIcon,
+  type LensSpec
+} from './legacy-lenses'
+
+// ── Types ───────────────────────────────────────────────────────────────────────
+
+/** Icon key, mapped to an icon by the sidebar. */
+export const SPACE_ICONS = [
+  'sun',
+  'tree',
+  'sparkles',
+  'status',
+  'clock',
+  'rows',
+  'grid',
+  'bot',
+  'target',
+  'list',
+  'inbox',
+  'star',
+  'layers'
+] as const
+export type SpaceIcon = (typeof SPACE_ICONS)[number]
+
+export const SPACE_BLOCK_TYPES = ['tasks', 'projects', 'views', 'heading', 'divider'] as const
+export type SpaceBlockType = (typeof SPACE_BLOCK_TYPES)[number]
+
+/** How the project tree draws a project: tinted cards, one card open at a time, plain, compact. */
+export const PROJECTS_LOOKS = ['cards', 'flat', 'accordion', 'dense'] as const
+export type ProjectsLook = (typeof PROJECTS_LOOKS)[number]
+
+export interface ProjectsBlockConfig {
+  look: ProjectsLook
+  /** Active (an open tab or a live agent) and starred projects, or every project. */
+  projects: 'active' | 'all'
+  display: TreeDisplay
+}
+
+/**
+ * Which tasks a Tasks block lists. `all`: the tasks its display settings let through
+ * (like the project tree: status/priority filters, what to include, open tabs and live
+ * agents always). The others are defined by the show itself: tasks that need you (the
+ * agent finished, asked or errored, or waits at its prompt), running agents, pinned
+ * tasks, or open tabs; the filters then narrow them.
+ */
+export const TASKS_SHOWS = ['all', 'needs', 'running', 'pinned', 'open'] as const
+export type TasksShow = (typeof TASKS_SHOWS)[number]
+
+/** `recent`: by the day of the last interaction (Today, Yesterday, This week, …). */
+export const TASKS_GROUPS = ['none', 'status', 'agent', 'project', 'priority', 'recent'] as const
+export type TasksGroupBy = (typeof TASKS_GROUPS)[number]
+
+/** The tree display settings a flat task list uses (everything but the in-project grouping). */
+export const TASK_LIST_DISPLAY_KEYS = [
+  'treeShowSubtasks',
+  'treeShowAllSubtasks',
+  'treeShowAllUndoneSubtasks',
+  'treeShowOnlyActive',
+  'treeShowTemporary',
+  'treeShowBlocked',
+  'treeShowSnoozed',
+  'treeShowAllOpen',
+  'treeShowStatus',
+  'treeShowPriority',
+  'treeShowWorktree',
+  'treeShowComputer',
+  'treeShowTags',
+  'treeShowBlockedBadge',
+  'treeCrossOutDone',
+  'treeGroupTemporary',
+  'treeGroupPinned',
+  'treeGroupBlocked',
+  'treeShowEmptyGroups'
+] as const satisfies ReadonlyArray<keyof TreeDisplay>
+export type TaskListDisplay = Pick<TreeDisplay, (typeof TASK_LIST_DISPLAY_KEYS)[number]>
+
+export interface TasksBlockConfig {
+  show: TasksShow
+  /** Statuses to list; empty = any (for `all`: any but done). */
+  status: string[]
+  /** Priorities to list; empty = any. */
+  priority: number[]
+  /** Tag ids; a task with any of them passes. Empty = any. */
+  tagIds: string[]
+  /** Every project, the active and starred ones, or only these project ids. */
+  projects: 'all' | 'active' | string[]
+  groupBy: TasksGroupBy
+  /** `manual`: the show's own order (needs: longest waiting first; open: tab order). */
+  sort: TreeOrderBy
+  sortDir: TreeOrderDir
+  /** At most this many rows; 0 = no limit. */
+  limit: number
+  /** The agent's latest note under each row's title. */
+  statusLine: boolean
+  /** Why a task needs you (asks, unread, error, waiting) at the end of its row. */
+  reason: boolean
+  display: TaskListDisplay
+}
+
+/** How a Views block draws its views: rows, cards with a summary line, or chips. */
+export const VIEWS_STYLES = ['list', 'cards', 'chips'] as const
+export type ViewsStyle = (typeof VIEWS_STYLES)[number]
+
+export interface ViewsBlockConfig {
+  /** Only these views, in the views' own order; null = every view. */
+  viewIds: string[] | null
+  style: ViewsStyle
+  /** Each view's sidebar badge (its own `badge` setting says what it counts). */
+  counts: boolean
+}
+
+export interface HeadingBlockConfig {
+  text: string
+}
+
+export type DividerBlockConfig = Record<string, never>
+
+interface BlockCommon {
+  id: string
+  /** The title row's text; null = the block's own title (`blockTitle`). */
+  title: string | null
+  showTitle: boolean
+  /** The title row folds the block (`collapsed`, saved). */
+  collapsible: boolean
+  collapsed: boolean
+  /** Nothing to show → the block is left out (else it says so). */
+  hideWhenEmpty: boolean
+}
+
+export type TasksBlock = BlockCommon & { type: 'tasks'; config: TasksBlockConfig }
+export type ProjectsBlock = BlockCommon & { type: 'projects'; config: ProjectsBlockConfig }
+export type ViewsBlock = BlockCommon & { type: 'views'; config: ViewsBlockConfig }
+export type HeadingBlock = BlockCommon & { type: 'heading'; config: HeadingBlockConfig }
+export type DividerBlock = BlockCommon & { type: 'divider'; config: DividerBlockConfig }
+export type SpaceBlock = TasksBlock | ProjectsBlock | ViewsBlock | HeadingBlock | DividerBlock
+
+export type BlockOfType<T extends SpaceBlockType> = Extract<SpaceBlock, { type: T }>
+
+/**
+ * A change to one block: its common fields, and part of its config (a Projects or
+ * Tasks block's `display` merges one level deeper).
+ */
+export type BlockPatch = Partial<Omit<BlockCommon, 'id'>> & {
+  config?: Record<string, unknown>
+}
+
+export type BuiltinSpaceId = 'today' | 'projects' | 'views' | 'agents' | 'planning'
+
+export interface Space {
+  id: string
+  name: string
+  icon: SpaceIcon
+  /** Which built-in this is (it can be reset to how it ships). */
+  builtin: BuiltinSpaceId | null
+  /** Left out of the switcher and the ⌃1–9 order. */
+  hidden: boolean
+  blocks: SpaceBlock[]
+}
+
+/** Where the sidebar switches spaces: a segmented control at the top or bottom, or a footer menu. */
+export const SPACE_SWITCHERS = ['top', 'bottom', 'footer'] as const
+export type SpaceSwitcher = (typeof SPACE_SWITCHERS)[number]
+
+export interface SpacesState {
+  spaces: Space[]
+  activeSpaceId: string
+  spaceSwitcher: SpaceSwitcher
+}
+
+export const TODAY_SPACE_ID = 'today'
+
+// ── Blocks ──────────────────────────────────────────────────────────────────────
+
+function randomId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  return `${prefix}-${rand}`
+}
+
+export const newSpaceId = (): string => randomId('space')
+export const newBlockId = (): string => randomId('block')
+
+export function pickTaskListDisplay(source: TaskListDisplay): TaskListDisplay {
+  const out = {} as Record<string, unknown>
+  for (const key of TASK_LIST_DISPLAY_KEYS) out[key] = source[key]
+  return out as TaskListDisplay
+}
+
+export function defaultTasksConfig(): TasksBlockConfig {
+  return {
+    show: 'all',
+    status: [],
+    priority: [],
+    tagIds: [],
+    projects: 'all',
+    groupBy: 'none',
+    sort: 'manual',
+    sortDir: 'asc',
+    limit: 0,
+    statusLine: false,
+    reason: false,
+    display: pickTaskListDisplay(DEFAULT_TREE_DISPLAY)
+  }
+}
+
+export function defaultProjectsConfig(): ProjectsBlockConfig {
+  return { look: 'cards', projects: 'active', display: pickTreeDisplay(DEFAULT_TREE_DISPLAY) }
+}
+
+const DEFAULT_CONFIG: { [T in SpaceBlockType]: () => BlockOfType<T>['config'] } = {
+  tasks: defaultTasksConfig,
+  projects: defaultProjectsConfig,
+  views: () => ({ viewIds: null, style: 'list', counts: true }),
+  heading: () => ({ text: 'Section' }),
+  divider: () => ({})
+}
+
+type BlockInit<T extends SpaceBlockType> = Partial<Omit<BlockCommon, 'id'>> & {
+  id?: string
+  config?: Partial<BlockOfType<T>['config']>
+}
+
+/**
+ * A block of `type` with its defaults: Projects, Heading and Divider have no title row;
+ * everything is collapsible, and all but Views hide when empty.
+ */
+export function newBlock<T extends SpaceBlockType>(
+  type: T,
+  init: BlockInit<T> = {}
+): BlockOfType<T> {
+  const { id, config, ...common } = init
+  const base = DEFAULT_CONFIG[type]() as Record<string, unknown>
+  const merged = mergeConfig(base, (config ?? {}) as Record<string, unknown>)
+  return {
+    id: id ?? newBlockId(),
+    type,
+    title: null,
+    showTitle: type !== 'projects' && type !== 'heading' && type !== 'divider',
+    collapsible: true,
+    collapsed: false,
+    // Views stays: its title row holds ＋ New view.
+    hideWhenEmpty: type !== 'views',
+    ...common,
+    config: merged
+  } as unknown as BlockOfType<T>
+}
+
+/** `patch` over `config`; a `display` merges into the config's own. */
+function mergeConfig(
+  config: Record<string, unknown>,
+  patch: Record<string, unknown>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...config }
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue
+    out[k] =
+      k === 'display' && v && typeof v === 'object' && config.display
+        ? { ...(config.display as object), ...(v as object) }
+        : v
+  }
+  return out
+}
+
+export function patchBlock<B extends SpaceBlock>(block: B, patch: BlockPatch): B {
+  const { config, ...common } = patch
+  return {
+    ...block,
+    ...common,
+    config: config
+      ? mergeConfig(block.config as unknown as Record<string, unknown>, config)
+      : block.config
+  } as B
+}
+
+/** A copy with a new id (for duplicating). */
+export function cloneBlock<B extends SpaceBlock>(block: B): B {
+  return { ...structuredCloneSafe(block), id: newBlockId() }
+}
+
+function structuredCloneSafe<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+const SHOW_TITLES: Record<TasksShow, string | null> = {
+  all: null,
+  needs: 'Needs you',
+  running: 'Running agents',
+  pinned: 'Pinned',
+  open: 'Open tabs'
+}
+const GROUP_TITLES: Record<TasksGroupBy, string> = {
+  none: 'Tasks',
+  status: 'By status',
+  agent: 'By agent',
+  project: 'By project',
+  priority: 'By priority',
+  recent: 'Recent'
+}
+
+/** What a block's title row says: its own title, or one from what it shows. */
+export function blockTitle(block: SpaceBlock): string {
+  if (block.title?.trim()) return block.title.trim()
+  switch (block.type) {
+    case 'tasks':
+      return SHOW_TITLES[block.config.show] ?? GROUP_TITLES[block.config.groupBy]
+    case 'projects':
+      return 'Projects'
+    case 'views':
+      return 'Views'
+    case 'heading':
+      return block.config.text
+    case 'divider':
+      return 'Divider'
+  }
+}
+
+export const BLOCK_NAMES: Record<SpaceBlockType, string> = {
+  tasks: 'Tasks',
+  projects: 'Projects',
+  views: 'Views',
+  heading: 'Heading',
+  divider: 'Divider'
+}
+
+// ── Built-in spaces ─────────────────────────────────────────────────────────────
+
+const needsBlock = (id: string, limit: number): TasksBlock =>
+  newBlock('tasks', { id, config: { show: 'needs', limit, reason: true } })
+
+const BUILTINS: ReadonlyArray<{
+  id: BuiltinSpaceId
+  name: string
+  icon: SpaceIcon
+  blocks: () => SpaceBlock[]
+}> = [
+  {
+    id: 'today',
+    name: 'Today',
+    icon: 'sun',
+    blocks: () => [
+      needsBlock('today:needs', 5),
+      newBlock('views', { id: 'today:views' }),
+      newBlock('projects', { id: 'today:projects' })
+    ]
+  },
+  {
+    id: 'projects',
+    name: 'Projects',
+    icon: 'tree',
+    blocks: () => [newBlock('projects', { id: 'projects:projects', config: { projects: 'all' } })]
+  },
+  {
+    id: 'views',
+    name: 'Views',
+    icon: 'grid',
+    blocks: () => [newBlock('views', { id: 'views:views', config: { style: 'cards' } })]
+  },
+  {
+    id: 'agents',
+    name: 'Agents',
+    icon: 'bot',
+    blocks: () => [
+      needsBlock('agents:needs', 3),
+      newBlock('tasks', { id: 'agents:running', config: { show: 'running', statusLine: true } }),
+      newBlock('tasks', { id: 'agents:by-agent', config: { groupBy: 'agent' } })
+    ]
+  },
+  {
+    id: 'planning',
+    name: 'Planning',
+    icon: 'target',
+    blocks: () => [
+      newBlock('tasks', { id: 'planning:pinned', config: { show: 'pinned' } }),
+      newBlock('tasks', {
+        id: 'planning:in-flight',
+        title: 'In flight',
+        config: { status: ['in_progress', 'review'], groupBy: 'project' }
+      }),
+      newBlock('divider', { id: 'planning:divider' }),
+      newBlock('tasks', {
+        id: 'planning:up-next',
+        title: 'Up next',
+        config: { status: ['inbox', 'backlog', 'todo'], groupBy: 'priority', sort: 'priority' }
+      })
+    ]
+  }
+]
+
+const BUILTIN_IDS = new Set<string>(BUILTINS.map((b) => b.id))
+
+/** A built-in's block as it ships, by its id (`views:views`), or null. */
+function shippedBlock(id: string): SpaceBlock | null {
+  for (const b of BUILTINS) {
+    const block = b.blocks().find((x) => x.id === id)
+    if (block) return block
+  }
+  return null
+}
+
+/** A built-in space as it ships. Its id is its built-in id. */
+export function builtinSpace(id: BuiltinSpaceId): Space {
+  const b = BUILTINS.find((x) => x.id === id)
+  if (!b) throw new Error(`Unknown built-in space: ${id}`)
+  return { id: b.id, name: b.name, icon: b.icon, builtin: b.id, hidden: false, blocks: b.blocks() }
+}
+
+/** The spaces a new user starts with: Today, Projects, Views, Agents, Planning. */
+export function defaultSpaces(): Space[] {
+  return BUILTINS.map((b) => builtinSpace(b.id))
+}
+
+/** A block without its id, primitive lists sorted: what "the same block" compares. */
+function comparable(block: SpaceBlock): unknown {
+  const sortLists = (v: unknown): unknown => {
+    if (Array.isArray(v)) return [...v].map(sortLists).sort()
+    if (v && typeof v === 'object')
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, x]) => [k, sortLists(x)])
+      )
+    return v
+  }
+  const { id: _id, ...rest } = block
+  return sortLists(rest)
+}
+
+export function blocksEqual(a: readonly SpaceBlock[], b: readonly SpaceBlock[]): boolean {
+  return JSON.stringify(a.map(comparable)) === JSON.stringify(b.map(comparable))
+}
+
+/** A built-in whose name, icon or blocks differ from how it ships. Never true for others. */
+export function isSpaceEdited(space: Space): boolean {
+  if (!space.builtin) return false
+  const shipped = builtinSpace(space.builtin)
+  return (
+    space.name !== shipped.name ||
+    space.icon !== shipped.icon ||
+    !blocksEqual(space.blocks, shipped.blocks)
+  )
+}
+
+/**
+ * A built-in back as it ships, keeping whether it is hidden. Its block ids are the
+ * shipped ones unless another space already uses them (a duplicate keeps fresh ids, but
+ * a hand-edited saved state may not).
+ */
+export function resetSpace(space: Space, others: readonly Space[] = []): Space {
+  if (!space.builtin) return space
+  const taken = new Set(
+    others.filter((s) => s.id !== space.id).flatMap((s) => s.blocks.map((b) => b.id))
+  )
+  const shipped = builtinSpace(space.builtin)
+  return {
+    ...shipped,
+    hidden: space.hidden,
+    blocks: shipped.blocks.map((b) => (taken.has(b.id) ? { ...b, id: newBlockId() } : b))
+  }
+}
+
+// ── Space lists ─────────────────────────────────────────────────────────────────
+
+/** The spaces in the switcher, in order — index i is ⌃(i+1). */
+export function visibleSpaces(spaces: readonly Space[]): Space[] {
+  return spaces.filter((s) => !s.hidden)
+}
+
+/** The first Projects block of a space (the one "the tree" settings elsewhere edit). */
+export function primaryProjectsBlock(space: Space | undefined): ProjectsBlock | null {
+  return (space?.blocks.find((b) => b.type === 'projects') as ProjectsBlock | undefined) ?? null
+}
+
+/** A name not taken yet: "New space", "New space 2", … */
+export function uniqueSpaceName(spaces: readonly Space[], base: string): string {
+  const taken = new Set(spaces.map((s) => s.name))
+  if (!taken.has(base)) return base
+  for (let n = 2; ; n++) if (!taken.has(`${base} ${n}`)) return `${base} ${n}`
+}
+
+/** A copy of a space with fresh ids, named "<name> copy". */
+export function copySpace(space: Space, spaces: readonly Space[]): Space {
+  return {
+    ...space,
+    id: newSpaceId(),
+    name: uniqueSpaceName(spaces, `${space.name} copy`),
+    builtin: null,
+    hidden: false,
+    blocks: space.blocks.map(cloneBlock)
+  }
+}
+
+/** At least one space, at least one of them visible. */
+export function ensureVisibleSpace(spaces: Space[]): Space[] {
+  if (spaces.length === 0) return defaultSpaces()
+  if (visibleSpaces(spaces).length > 0) return spaces
+  return [{ ...spaces[0], hidden: false }, ...spaces.slice(1)]
+}
+
+/** `id` when a space has it, else the first visible space. */
+export function validActiveSpaceId(id: unknown, spaces: readonly Space[]): string {
+  if (typeof id === 'string' && spaces.some((s) => s.id === id)) return id
+  return (visibleSpaces(spaces)[0] ?? spaces[0]).id
+}
+
+/** Move block `blockId` (from whichever space has it) into `toSpaceId` at `toIndex`. */
+export function moveBlockTo(
+  spaces: readonly Space[],
+  blockId: string,
+  toSpaceId: string,
+  toIndex: number
+): Space[] {
+  const from = spaces.find((s) => s.blocks.some((b) => b.id === blockId))
+  if (!from || !spaces.some((s) => s.id === toSpaceId)) return [...spaces]
+  const block = from.blocks.find((b) => b.id === blockId) as SpaceBlock
+  const fromIndex = from.blocks.indexOf(block)
+  // Moving down inside one list: the target index counted the block itself.
+  const index = from.id === toSpaceId && fromIndex < toIndex ? toIndex - 1 : toIndex
+  return spaces.map((s) => {
+    let blocks = s.blocks
+    if (s.id === from.id) blocks = blocks.filter((b) => b.id !== blockId)
+    if (s.id === toSpaceId) {
+      blocks = [...blocks]
+      blocks.splice(Math.max(0, Math.min(index, blocks.length)), 0, block)
+    }
+    return blocks === s.blocks ? s : { ...s, blocks }
+  })
+}
+
+// ── Reading saved state ─────────────────────────────────────────────────────────
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+const oneOf = <T extends string>(list: readonly T[], v: unknown, fallback: T): T =>
+  list.includes(v as T) ? (v as T) : fallback
+const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback)
+
+function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
+  const d = defaultTasksConfig()
+  const projects = Array.isArray(raw.projects)
+    ? strings(raw.projects)
+    : raw.projects === 'active'
+      ? 'active'
+      : 'all'
+  const limit = typeof raw.limit === 'number' && Number.isFinite(raw.limit) ? raw.limit : 0
+  return {
+    show: oneOf(TASKS_SHOWS, raw.show, d.show),
+    status: strings(raw.status),
+    // Whole priorities 1–5 only, each once: a hand-edited 2.5 or "3" is dropped.
+    priority: Array.isArray(raw.priority)
+      ? [
+          ...new Set(
+            raw.priority.filter(
+              (p): p is number => typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 5
+            )
+          )
+        ]
+      : [],
+    tagIds: strings(raw.tagIds),
+    projects,
+    groupBy: oneOf(TASKS_GROUPS, raw.groupBy, d.groupBy),
+    sort: oneOf(TREE_ORDER_BYS, raw.sort, d.sort),
+    sortDir: raw.sortDir === 'desc' ? 'desc' : 'asc',
+    limit: Math.max(0, Math.min(999, Math.round(limit))),
+    statusLine: raw.statusLine === true,
+    reason: raw.reason === true,
+    display: pickTaskListDisplay(parseTreeDisplay(isRecord(raw.display) ? raw.display : null))
+  }
+}
+
+function parseProjectsConfig(raw: Record<string, unknown>): ProjectsBlockConfig {
+  return {
+    look: oneOf(PROJECTS_LOOKS, raw.look, 'cards'),
+    projects: raw.projects === 'all' ? 'all' : 'active',
+    display: parseTreeDisplay(isRecord(raw.display) ? raw.display : null)
+  }
+}
+
+/**
+ * A Views block's config. One saved before styles existed takes the style its built-in
+ * ships with (the Views space's cards), else a list.
+ */
+function parseViewsConfig(id: string, raw: Record<string, unknown>): ViewsBlockConfig {
+  const shipped = shippedBlock(id)
+  const fallback = shipped?.type === 'views' ? shipped.config.style : 'list'
+  return {
+    viewIds: Array.isArray(raw.viewIds) ? strings(raw.viewIds) : null,
+    style: oneOf(VIEWS_STYLES, raw.style, fallback),
+    counts: bool(raw.counts, true)
+  }
+}
+
+/** One saved block, or null when it cannot be read. */
+export function parseBlock(raw: unknown): SpaceBlock | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id) return null
+  const type = raw.type as SpaceBlockType
+  if (!SPACE_BLOCK_TYPES.includes(type)) return null
+  const config = isRecord(raw.config) ? raw.config : {}
+  const defaults = newBlock(type, { id: raw.id })
+  const common = {
+    id: raw.id,
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : null,
+    showTitle: bool(raw.showTitle, defaults.showTitle),
+    collapsible: bool(raw.collapsible, defaults.collapsible),
+    collapsed: raw.collapsed === true,
+    hideWhenEmpty: bool(raw.hideWhenEmpty, defaults.hideWhenEmpty)
+  }
+  switch (type) {
+    case 'tasks':
+      return { ...common, type, config: parseTasksConfig(config) }
+    case 'projects':
+      return { ...common, type, config: parseProjectsConfig(config) }
+    case 'views':
+      return { ...common, type, config: parseViewsConfig(raw.id, config) }
+    case 'heading':
+      return {
+        ...common,
+        type,
+        config: { text: typeof config.text === 'string' ? config.text : 'Section' }
+      }
+    case 'divider':
+      return { ...common, type, config: {} }
+  }
+}
+
+/** One saved space, or null when it cannot be read. */
+export function parseSpace(raw: unknown): Space | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id) return null
+  const builtin =
+    typeof raw.builtin === 'string' && BUILTIN_IDS.has(raw.builtin)
+      ? (raw.builtin as BuiltinSpaceId)
+      : null
+  const fallback = builtin ? builtinSpace(builtin) : null
+  return {
+    id: raw.id,
+    name:
+      typeof raw.name === 'string' && raw.name.trim()
+        ? raw.name.trim()
+        : (fallback?.name ?? 'Space'),
+    icon: oneOf(SPACE_ICONS, raw.icon, fallback?.icon ?? 'layers'),
+    builtin,
+    hidden: raw.hidden === true,
+    blocks: Array.isArray(raw.blocks)
+      ? raw.blocks.map(parseBlock).filter((b): b is SpaceBlock => b !== null)
+      : []
+  }
+}
+
+/**
+ * Saved spaces: malformed entries and duplicate spaces dropped, a block id used twice
+ * re-issued (blocks are addressed by id across spaces), and at least one visible space.
+ */
+export function parseSpaces(raw: unknown): Space[] {
+  if (!Array.isArray(raw)) return defaultSpaces()
+  const seenSpaces = new Set<string>()
+  const seenBlocks = new Set<string>()
+  const spaces: Space[] = []
+  for (const item of raw) {
+    const space = parseSpace(item)
+    if (!space || seenSpaces.has(space.id)) continue
+    seenSpaces.add(space.id)
+    spaces.push({
+      ...space,
+      blocks: space.blocks.map((b) => {
+        const block = seenBlocks.has(b.id) ? { ...b, id: newBlockId() } : b
+        seenBlocks.add(block.id)
+        return block
+      })
+    })
+  }
+  return ensureVisibleSpace(spaces)
+}
+
+// ── Migration from lenses ───────────────────────────────────────────────────────
+
+const LENS_ICON: Record<LensIcon, SpaceIcon> = {
+  today: 'tree',
+  agent: 'sparkles',
+  status: 'status',
+  recent: 'clock',
+  accordion: 'rows',
+  lens: 'layers'
+}
+
+/** The "Needs you" strip: every project's tasks waiting for you, collapsible, gone when empty. */
+function needsYouStrip(id: string, spec: LensSpec): TasksBlock {
+  return newBlock('tasks', {
+    id,
+    config: { show: 'needs', display: pickTaskListDisplay(spec.display) }
+  })
+}
+
+/**
+ * The lens's cross-project list (by agent, status or recency) as a Tasks block, with
+ * the same tasks: its filters, what to include, its projects and its order. An empty
+ * status filter let only open tabs, pinned tasks and live agents through, which is
+ * "only active" now that an empty list means any status.
+ */
+function lensList(id: string, spec: LensSpec): TasksBlock {
+  const d = spec.display
+  const noStatus = d.treeStatusFilter.length === 0
+  return newBlock('tasks', {
+    id,
+    showTitle: false,
+    hideWhenEmpty: false,
+    config: {
+      show: 'all',
+      status: [...d.treeStatusFilter],
+      priority: [...d.treePriorityFilter],
+      projects: spec.projects,
+      groupBy: spec.group === 'project' ? 'none' : spec.group,
+      sort: d.treeOrderBy,
+      sortDir: d.treeOrderDir,
+      display: { ...pickTaskListDisplay(d), ...(noStatus ? { treeShowOnlyActive: true } : {}) }
+    }
+  })
+}
+
+/**
+ * One lens as a space with the same sidebar: the "Needs you" strip when it was on, the
+ * project tree (look, projects, every display setting) or the cross-project list.
+ * Today also gets the Views block, the sidebar section views had before blocks.
+ */
+export function spaceFromLens(lens: Lens): Space {
+  const { spec } = lens
+  const blocks: SpaceBlock[] = []
+  if (spec.needsYou) blocks.push(needsYouStrip(`${lens.id}:needs`, spec))
+  if (lens.id === TODAY_LENS_ID) blocks.push(newBlock('views', { id: `${lens.id}:views` }))
+  if (spec.group === 'project')
+    blocks.push(
+      newBlock('projects', {
+        id: `${lens.id}:projects`,
+        config: {
+          look: spec.look,
+          projects: spec.projects,
+          display: pickTreeDisplay(spec.display)
+        }
+      })
+    )
+  else blocks.push(lensList(`${lens.id}:tasks`, spec))
+  return {
+    id: lens.id,
+    name: lens.name,
+    icon: LENS_ICON[lens.icon] ?? 'layers',
+    builtin: lens.id === TODAY_LENS_ID ? 'today' : null,
+    hidden: lens.hidden,
+    blocks
+  }
+}
+
+/**
+ * Spaces from saved view state:
+ * - saved spaces (`spaces`, `activeSpaceId`, `spaceSwitcher`) as they are;
+ * - else the lenses and `tree*` settings of an older release, each lens a space. The
+ *   active lens takes the live settings (what the sidebar showed, unsaved edits
+ *   included), and the switcher stays a menu in the footer, where the lens button was;
+ * - else (a new user) the default spaces with the switcher at the top.
+ */
+export function loadSpaces(saved: Record<string, unknown>): SpacesState {
+  if (Array.isArray(saved.spaces)) {
+    const spaces = parseSpaces(saved.spaces)
+    return {
+      spaces,
+      activeSpaceId: validActiveSpaceId(saved.activeSpaceId, spaces),
+      spaceSwitcher: oneOf(SPACE_SWITCHERS, saved.spaceSwitcher, 'top')
+    }
+  }
+  if (hasLegacyLensState(saved)) {
+    const live = parseLiveLensFields(saved)
+    const { lenses, activeLensId } = migrateLenses(saved, live)
+    const shown = lenses.map((l) => (l.id === activeLensId ? { ...l, spec: liveSpec(live) } : l))
+    const spaces = parseSpaces(shown.map(spaceFromLens))
+    return {
+      spaces,
+      activeSpaceId: validActiveSpaceId(activeLensId, spaces),
+      spaceSwitcher: 'footer'
+    }
+  }
+  return { spaces: defaultSpaces(), activeSpaceId: TODAY_SPACE_ID, spaceSwitcher: 'top' }
+}

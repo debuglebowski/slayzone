@@ -1,7 +1,7 @@
 import type { LayoutSlot, TaskLayout } from '@slayzone/task-contracts'
 import { cn } from '@slayzone/ui'
 import { PanelTarget } from './PanelHosts'
-import { isRenderableKind } from './panelTabMeta'
+import { hasPanelKind, useLayoutHost } from './LayoutHostContext'
 import { TabStrip } from './TabStrip'
 import { groupTabsOf, renderedTabs, shownRunOf, shownTabOf, showsTabStrip } from './strip'
 
@@ -31,6 +31,7 @@ export function TabGroup({
   slot,
   compact = false
 }: TabGroupProps): React.JSX.Element | null {
+  const { registry } = useLayoutHost()
   const active = shownTabOf(layout, slot)
   if (!active) return null
   if (compact || !showsTabStrip(slot)) return <PanelTarget instanceId={active} />
@@ -38,7 +39,7 @@ export function TabGroup({
   const group = groupTabsOf(layout, slot)
   const run = shownRunOf(layout, slot)
   const ownRow =
-    !!group && (run.length > 1 || !isRenderableKind(layout.instances[active]?.kind ?? ''))
+    !!group && (run.length > 1 || !hasPanelKind(registry, layout.instances[active]?.kind ?? ''))
 
   return (
     <div

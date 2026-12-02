@@ -158,7 +158,10 @@ export const TASK_MOVE_TABLES = [
   'task_artifacts',
   'artifact_versions',
   'activity_events',
-  'usage_records'
+  'usage_records',
+  'task_reports',
+  // Agent state history (the Timeline). A copy starts without it: its agent never ran.
+  'task_agent_states'
 ] as const
 export type TaskMoveTable = (typeof TASK_MOVE_TABLES)[number]
 
@@ -201,6 +204,8 @@ export const MOVE_DROPPED_TABLES: Readonly<Record<string, string>> = {
   project_members: "sharing with the source hub's accounts: users are per hub",
   task_grants: "sharing with the source hub's accounts: users are per hub",
   artifact_grants: "sharing with the source hub's accounts: users are per hub",
+  task_controls:
+    'orchestration links: the controller may stay behind; an orchestrator links its tasks again on the target',
   open_task_tabs:
     "open tabs of the source hub's accounts: users are per hub; a client re-keys its tab to the moved task and opens it on the target",
   task_workspaces:

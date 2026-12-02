@@ -168,6 +168,8 @@ function TaskRowView({
   const isDone = ctx.doneTaskIds?.has(task.id) ?? false
   const cols = ctx.columnsByProjectId?.get(task.project_id) ?? null
   const statusStyle = getColumnStatusStyle(task.status, cols)
+  const statusLine = ctx.statusLines?.get(task.id)
+  const reason = ctx.reasons?.get(task.id)
   const StatusIcon = statusStyle?.icon
   // ⌘ held + a shutdown handler wired → close the tab AND shut down its agent.
   const closeTab = (withShutdown: boolean): void => {
@@ -290,6 +292,28 @@ function TaskRowView({
             onCommit={(v) => ctx.onCommitEdit(task.id, v)}
             onCancel={ctx.onCancelEdit}
           />
+        ) : statusLine ? (
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span
+              onDoubleClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                ctx.onStartEdit(task.id)
+              }}
+              className={cn(
+                'truncate',
+                ctx.treeCrossOutDone && isDone && 'line-through text-muted-foreground/60'
+              )}
+            >
+              {task.title || 'Untitled'}
+            </span>
+            <span
+              data-testid="task-row-status-line"
+              className="truncate text-[11px] leading-tight text-muted-foreground"
+            >
+              {statusLine}
+            </span>
+          </span>
         ) : (
           <span
             onDoubleClick={(e) => {
@@ -303,6 +327,14 @@ function TaskRowView({
             )}
           >
             {task.title || 'Untitled'}
+          </span>
+        )}
+        {reason && (
+          <span
+            data-testid="task-row-reason"
+            className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning-foreground"
+          >
+            {reason}
           </span>
         )}
         <TagChips tags={ctx.tagsByTaskId.get(task.id)} />

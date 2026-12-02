@@ -930,7 +930,17 @@ function restoreDatabase(db: import('better-sqlite3').Database, file: string) {
       for (const t of triggers) db.exec(`DROP TRIGGER ${q(t.name)}`)
       for (const { name } of tables) {
         db.exec(`DELETE FROM main.${q(name)}`)
-        db.exec(`INSERT INTO main.${q(name)} SELECT * FROM snap.${q(name)}`)
+        // Stored columns only: generated ones (the artifact owner columns) take no values.
+        const cols = (
+          db.prepare(`PRAGMA main.table_xinfo(${q(name)})`).all() as Array<{
+            name: string
+            hidden: number
+          }>
+        )
+          .filter((c) => c.hidden === 0)
+          .map((c) => q(c.name))
+          .join(', ')
+        db.exec(`INSERT INTO main.${q(name)} (${cols}) SELECT ${cols} FROM snap.${q(name)}`)
       }
       for (const t of triggers) db.exec(t.sql)
     })()

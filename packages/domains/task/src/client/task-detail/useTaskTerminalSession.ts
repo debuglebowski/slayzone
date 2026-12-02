@@ -28,6 +28,12 @@ export interface UseTaskTerminalSessionParams {
   resetTaskState: (sessionId: string) => void
   subscribeSessionDetected: (sessionId: string, cb: (sessionId: string) => void) => () => void
   setTerminalKey: React.Dispatch<React.SetStateAction<number>>
+  /**
+   * Answer the hub's revive and ensure-alive requests for this task's agent (default
+   * true). Off where the agent is not shown: another place in this window has it
+   * (agentPlace.ts), and only one may restart it.
+   */
+  listen?: boolean
 }
 
 export interface UseTaskTerminalSessionResult {
@@ -76,7 +82,8 @@ export function useTaskTerminalSession({
   getMainSessionId,
   resetTaskState,
   subscribeSessionDetected,
-  setTerminalKey
+  setTerminalKey,
+  listen = true
 }: UseTaskTerminalSessionParams): UseTaskTerminalSessionResult {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
@@ -442,7 +449,7 @@ export function useTaskTerminalSession({
   })
   useSubscription(
     trpc.pty.onRespawnSuggested.subscriptionOptions(undefined, {
-      enabled: !!task,
+      enabled: !!task && listen,
       onData: handleRespawnSuggested
     })
   )
@@ -450,11 +457,11 @@ export function useTaskTerminalSession({
   // taskPaneEvents.ts) — act on it now.
   const respawnTaskId = task?.id
   useEffect(() => {
-    if (!respawnTaskId) return
+    if (!respawnTaskId || !listen) return
     for (const ev of takeTaskPaneEvents(respawnTaskId, ['respawn-suggested'])) {
       if (ev.kind === 'respawn-suggested') void handleRespawnSuggested(ev.payload)
     }
-  }, [respawnTaskId, handleRespawnSuggested])
+  }, [respawnTaskId, listen, handleRespawnSuggested])
 
   // Ensure-alive: CLI-triggered (`slay pty respawn` w/ force=true, or
   // `slay pty start` / `slay tasks open --start` / auto-start w/ force=false).
@@ -542,7 +549,7 @@ export function useTaskTerminalSession({
   )
   useSubscription(
     trpc.pty.onEnsureAlive.subscriptionOptions(undefined, {
-      enabled: !!task,
+      enabled: !!task && listen,
       onData: handleEnsureAlive
     })
   )

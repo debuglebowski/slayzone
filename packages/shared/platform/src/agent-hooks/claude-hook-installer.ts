@@ -5,8 +5,11 @@ import { formatHookCommand } from './hook-paths'
 const MARKER_KEY = '_slayzoneManaged'
 
 /**
- * Claude Code hook event names we install on. Matches the 9 events documented
- * in Claude Code 2.x. Each maps to one entry in `settings.hooks[event]`.
+ * Claude Code hook event names we install on. Each maps to one entry in
+ * `settings.hooks[event]`. The last four turn Claude's own prompts into asks (the
+ * computer's `agent-reports.ts`): a permission prompt, an MCP elicitation and its
+ * result, and a tool that failed (the agent moved on). All exist in every Claude Code
+ * this app supports (`MIN_TESTED_CLAUDE_CLI_VERSION`).
  */
 export const CLAUDE_HOOK_EVENTS = [
   'SessionStart',
@@ -17,10 +20,20 @@ export const CLAUDE_HOOK_EVENTS = [
   'Stop',
   'SubagentStop',
   'Notification',
-  'PreCompact'
+  'PreCompact',
+  'PermissionRequest',
+  'PostToolUseFailure',
+  'Elicitation',
+  'ElicitationResult'
 ] as const
 
-const TOOL_MATCHED_EVENTS = new Set<string>(['PreToolUse', 'PostToolUse', 'Notification'])
+const TOOL_MATCHED_EVENTS = new Set<string>([
+  'PreToolUse',
+  'PostToolUse',
+  'Notification',
+  'PermissionRequest',
+  'PostToolUseFailure'
+])
 
 interface ClaudeHookCommand {
   type: 'command'

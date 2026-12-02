@@ -35,8 +35,8 @@ interface AppSidebarProps {
   onSelectProject: (id: string, opts?: { home?: boolean }) => void
   onProjectSettings: (project: Project) => void
   onSettings: () => void
-  /** Open Settings › Lenses (the lens menu's "Manage lenses…"). Omitted = no entry. */
-  onManageLenses?: () => void
+  /** Open Settings › Spaces (the space builder). Omitted = no "Manage spaces…" entries. */
+  onManageSpaces?: () => void
   onUsageAnalytics: () => void
   onLeaderboard: () => void
   // Task navigation is required, not optional: every host must wire it. An
@@ -100,6 +100,10 @@ interface AppSidebarProps {
   tags?: Tag[]
   taskTags?: Map<string, string[]>
   blockedTaskIds?: Set<string>
+  /** Task id → its agent's latest note, for Tasks blocks showing a status line. */
+  taskStatusLines?: ReadonlyMap<string, string>
+  /** Tasks with an open ask, for Tasks blocks showing why a task needs you. */
+  taskOpenAsks?: ReadonlySet<string>
   /** Host-only More-menu entries for the tree toolbar (explode mode, agent panels, …). */
   toolbarMoreItems?: ReactNode
   /** Host-supplied controls at the right of the tree header (the usage meter). */
@@ -180,7 +184,7 @@ export function AppSidebar({
   onSelectProject,
   onProjectSettings,
   onSettings,
-  onManageLenses,
+  onManageSpaces,
   onUsageAnalytics,
   onLeaderboard,
   onTaskClick,
@@ -224,6 +228,8 @@ export function AppSidebar({
   tags,
   taskTags,
   blockedTaskIds,
+  taskStatusLines,
+  taskOpenAsks,
   toolbarMoreItems,
   headerSlot,
   updateState,
@@ -337,6 +343,8 @@ export function AppSidebar({
               tags,
               taskTags,
               blockedTaskIds,
+              taskStatusLines,
+              taskOpenAsks,
               headerSlot
             })}
           </SidebarGroupContent>
@@ -361,7 +369,7 @@ export function AppSidebar({
               convexConfigured={convexConfigured}
               moreItems={toolbarMoreItems}
               sharedSlot={sharedSlot}
-              onManageLenses={onManageLenses}
+              onManageSpaces={onManageSpaces}
             />
             {/* The toolbar's "Send feedback" opens it; the slot shows no button of its own here. */}
             {convexConfigured && feedbackSlot}

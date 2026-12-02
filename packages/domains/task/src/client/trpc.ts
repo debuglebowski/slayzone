@@ -18,6 +18,9 @@ import type { SettingsMounts } from '@slayzone/settings-core/server'
 import type { TagsMounts } from '@slayzone/tags/server'
 import type { ChatMounts, PtyMounts } from '@slayzone/terminal/server'
 import type { TaskMounts } from '../server/router-mounts'
+import type { ReportsMounts } from '../server/reports-router'
+import type { ControlsMounts } from '../server/controls-router'
+import type { TimelineMounts } from '../server/timeline-router'
 
 /**
  * Every router task's UI calls: its own `task`, `agentSessions` and `template`, plus
@@ -26,6 +29,9 @@ import type { TaskMounts } from '../server/router-mounts'
  * `app.{meta,screenshot,shell,taskWindows,window}`.
  */
 type TaskClientMounts = TaskMounts &
+  ReportsMounts &
+  ControlsMounts &
+  TimelineMounts &
   AgentPromptsMounts &
   TagsMounts &
   HistoryMounts &

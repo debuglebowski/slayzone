@@ -69,8 +69,12 @@ test('relay binds current computer owner internally; forbids administrative and 
   // `slay chat` drives chat agents from task terminals through the relay.
   for (const path of ['/api/chat/t1/status', '/api/chat/t1/wait?until=idle'])
     expect(await (await request(path)).json(), path).toEqual({ user: 'bob', computer: 'c' })
+  // `slay views`: the computer owner's own views and their artifacts.
+  for (const path of ['/api/views', '/api/views/Daily/artifacts?x=1'])
+    expect(await (await request(path)).json(), path).toEqual({ user: 'bob', computer: 'c' })
   for (const path of [
     '/api/auth/get-session',
+    '/api/viewsx',
     '/api/hub/users',
     '/api/computers/join-token',
     '/mcp',

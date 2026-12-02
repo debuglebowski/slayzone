@@ -72,7 +72,8 @@ const PALETTE_KINDS: readonly PanelKind[] = [
   'git',
   'artifacts',
   'processes',
-  'settings'
+  'settings',
+  'activity'
 ]
 
 /** A new layout's start: one agent panel. */

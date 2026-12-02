@@ -91,6 +91,10 @@ const vocabulary = new Set([
   'SubagentStop',
   'PreCompact',
   'Notification',
+  'PermissionRequest',
+  'PostToolUseFailure',
+  'Elicitation',
+  'ElicitationResult',
   // Chat open timings (`chat.open_hydrate`, `chat.open_timeline`): why a stored
   // timeline checkpoint was rebuilt, why a client opened from the whole history.
   'checkpoint-none',

@@ -66,3 +66,63 @@ export {
 
 export { withBoardDecoding } from './boardQuery'
 export { withDefaultPanelLayout } from './layouts/newTaskLayout'
+
+// The layout engine: tab groups, strips, panel frames and drag and drop over a
+// layout tree, for any host with its own panel kinds (the task page; a view,
+// docs/plans/spaces-and-views.md). Layout ops live in @slayzone/task-contracts.
+export { TaskLayoutView } from './layout/TaskLayoutView'
+export {
+  LayoutHostProvider,
+  useLayoutHost,
+  hasPanelKind,
+  panelKindDef,
+  type LayoutHost,
+  type LayoutHostPanels,
+  type LayoutNewPanel,
+  type LayoutPanelKindDef,
+  type LayoutPanelOwnership,
+  type LayoutPanelProps,
+  type LayoutPanelRegistry,
+  type LayoutPanelScopeProps,
+  type PanelKeepAlive,
+  type PanelTabAccessoryProps,
+  type PanelTabNames
+} from './layout/LayoutHostContext'
+export {
+  PanelFrame,
+  PanelCellContext,
+  PanelStripContext,
+  type PanelFrameProps
+} from './layout/PanelFrame'
+export type { LayoutActions } from './layout/LayoutContext'
+export { resolveLayoutStrip, type LayoutStrip } from './layout/strip'
+export { applyDrop, type DragItem, type DropTarget } from './layout/layoutDnd'
+// Views (docs/plans/spaces-and-views.md, phase 2): workspaces of panels across tasks.
+export { ViewPage } from './views/ViewPage'
+export {
+  registerViewPanels,
+  useDeleteView,
+  useViewArtifactFiles,
+  type InjectedViewPanels,
+  type ViewArtifactFile,
+  type ViewTaskAgentProps
+} from './views/viewInjected'
+// A view's settings (Configure view) and the one filter its panels apply.
+export {
+  useViewContext,
+  ViewBoardContext,
+  useViewTaskFilter,
+  type ViewBoard,
+  type ViewPanelContext,
+  type ViewTaskFilter
+} from './views/ViewContext'
+export { ConfigureViewDialog, configureView } from './views/ConfigureViewDialog'
+export { ViewNotifier } from './views/ViewNotifier'
+export { VIEW_ICON, VIEW_SHOW_LABEL } from './views/viewIcons'
+export { useHubReports, type HubAsk, type HubReport } from './views/hubReports'
+export { useBoardReports, type BoardAsk, type BoardReports } from './views/useBoardReports'
+export { useOpenInInbox } from './views/openInInbox'
+export { acrossHubsTasksChanged } from './views/acrossHubs'
+export { askHolder } from './views/askHolder'
+export { TASK_TAB_PLACE, type AgentPlace } from './agentPlace'
+export type { TaskPageEmbed } from './TaskDetailPage'

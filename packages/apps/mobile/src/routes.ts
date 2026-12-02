@@ -4,9 +4,11 @@
  * the row's id in that hub, so a deep link — `slayzone://task/<hub>/<task id>` —
  * opens the same row on any device signed in to that hub.
  *
- * Signed in, the app is three tabs (`app/(tabs)/_layout.tsx`), each its own stack:
+ * Signed in, the app is four tabs (`app/(tabs)/_layout.tsx`), each its own stack:
  *
  *   /                      Board tab (the app opens here): the last project's board
+ *   /views                 Views tab: the views on the phone, one's questions as cards
+ *                          (`/views/<id>`, `views/routes.ts`)
  *   /artifacts             Search tab: search every hub's tasks and artifacts
  *   /settings              Settings tab: hubs (add, sign out, computers), theme, about
  *   /add-hub               sign in to another hub (in the Settings tab)

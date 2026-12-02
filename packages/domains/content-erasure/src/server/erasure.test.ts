@@ -88,6 +88,59 @@ test('erases projects, archived tasks, originals, legacy files and every named v
   expect(metadata).not.toContain('alice.txt')
 })
 
+test("erasing a user erases their views' artifacts; another user's view of the same id stays", async () => {
+  const { h, root } = await fixture()
+  // Views own artifacts (docs/plans/spaces-and-views.md): an owner row per (user, view),
+  // its id in the artifacts' task_id, its files under artifacts/<owner id>/.
+  const blobs: Record<string, string> = {}
+  for (const owner of ['alice', 'bob']) {
+    h.db
+      .prepare("INSERT INTO view_artifact_owners(id,user_id,view_id) VALUES(?,?,'view-daily')")
+      .run(`vo-${owner}`, owner)
+    h.db
+      .prepare(
+        "INSERT INTO artifact_folders(id,task_id,name,owner_kind) VALUES(?,?,'notes','view')"
+      )
+      .run(`vf-${owner}`, `vo-${owner}`)
+    h.db
+      .prepare(
+        "INSERT INTO task_artifacts(id,task_id,title,folder_id,owner_kind) VALUES(?,?,'brief.md',?,'view')"
+      )
+      .run(`va-${owner}`, `vo-${owner}`, `vf-${owner}`)
+    const bytes = `${owner} daily brief`
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    const path = join(root, 'blobs', hash.slice(0, 2), hash.slice(2))
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, bytes)
+    blobs[owner] = path
+    h.db
+      .prepare(
+        'INSERT INTO artifact_versions(id,artifact_id,version_num,content_hash,size) VALUES(?,?,1,?,?)'
+      )
+      .run(`vv-${owner}`, `va-${owner}`, hash, bytes.length)
+    const dir = join(root, 'artifacts', `vo-${owner}`)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, `va-${owner}.md`), bytes)
+  }
+  const report = await eraseContent(h.slayDb, root, { kind: 'user', userId: 'alice' })
+  expect(report.state).toBe('complete')
+  expect(report.counts.artifacts).toBe(2) // their task's and their view's
+  expect(
+    h.db.prepare("SELECT 1 FROM view_artifact_owners WHERE id='vo-alice'").get()
+  ).toBeUndefined()
+  expect(h.db.prepare("SELECT 1 FROM task_artifacts WHERE id='va-alice'").get()).toBeUndefined()
+  expect(h.db.prepare("SELECT 1 FROM artifact_folders WHERE id='vf-alice'").get()).toBeUndefined()
+  expect(existsSync(join(root, 'artifacts', 'vo-alice'))).toBe(false)
+  expect(existsSync(blobs.alice)).toBe(false)
+  // Bob's view of the same id is his, and stays.
+  expect(h.db.prepare("SELECT 1 FROM task_artifacts WHERE id='va-bob'").get()).toBeDefined()
+  expect(readFileSync(join(root, 'artifacts', 'vo-bob', 'va-bob.md'), 'utf8')).toBe(
+    'bob daily brief'
+  )
+  expect(readFileSync(blobs.bob, 'utf8')).toBe('bob daily brief')
+  expect(h.db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+})
+
 test('shared hashes and independently owned backup pins survive source erasure', async () => {
   const { h, root, version } = await fixture()
   const shared = version('alice', 'shared bytes')
@@ -319,6 +372,117 @@ test('cached references lose deleted titles without deleting another user’s la
   expect(
     h.db.prepare("SELECT value FROM settings WHERE key='ai_providers:project-alice'").get()
   ).toBeUndefined()
+})
+
+test("a space's project filter narrows when a project is erased; the space and its blocks stay", async () => {
+  const { h, root } = await fixture()
+  // Tasks blocks filter by project ids (tabs-state `spaces.ts`): an erased project
+  // leaves the list, so a filter on it alone lists nothing rather than every project.
+  const tasks = (id: string, projects: string[]) => ({ id, type: 'tasks', config: { projects } })
+  h.db.prepare("INSERT INTO user_settings(user_id,key,value) VALUES('bob','viewState',?)").run(
+    JSON.stringify({
+      spaces: [
+        {
+          id: 'space-1',
+          name: 'Mine',
+          blocks: [
+            tasks('both', ['project-alice', 'project-bob']),
+            tasks('alice-only', ['project-alice'])
+          ]
+        }
+      ],
+      activeSpaceId: 'space-1'
+    })
+  )
+  await eraseContent(h.slayDb, root, { kind: 'user', userId: 'alice' })
+  const saved = h.db
+    .prepare("SELECT value FROM user_settings WHERE user_id='bob' AND key='viewState'")
+    .get() as { value: string }
+  expect(JSON.parse(saved.value)).toEqual({
+    spaces: [
+      {
+        id: 'space-1',
+        name: 'Mine',
+        blocks: [tasks('both', ['project-bob']), tasks('alice-only', [])]
+      }
+    ],
+    activeSpaceId: 'space-1'
+  })
+})
+
+test('erasing a project narrows the project lists in this computer’s spaces and changes nothing else in them', async () => {
+  const { h, root } = await fixture()
+  // The desktop's own `settings` row (no user): every kind of block, as tabs-state saves it.
+  const display = { treeStatusFilter: ['todo'], treePriorityFilter: [1, 2], treeShowTags: true }
+  const tasks = (id: string, projects: unknown) => ({
+    id,
+    type: 'tasks',
+    title: null,
+    showTitle: true,
+    collapsible: true,
+    collapsed: false,
+    hideWhenEmpty: true,
+    config: {
+      show: 'all',
+      status: ['todo'],
+      priority: [1],
+      tagIds: ['tag-1'],
+      projects,
+      groupBy: 'project',
+      sort: 'manual',
+      sortDir: 'asc',
+      limit: 0,
+      statusLine: false,
+      reason: false,
+      display
+    }
+  })
+  const viewState = (picked: { both: string[]; alice: string[] }) => ({
+    spaces: [
+      {
+        id: 'space-1',
+        name: 'Mine',
+        icon: 'star',
+        builtin: null,
+        hidden: false,
+        blocks: [
+          tasks('both', picked.both),
+          tasks('alice-only', picked.alice),
+          tasks('every', 'all'),
+          tasks('active', 'active'),
+          {
+            id: 'tree',
+            type: 'projects',
+            title: null,
+            showTitle: false,
+            collapsible: true,
+            collapsed: false,
+            hideWhenEmpty: true,
+            config: { look: 'cards', projects: 'active', display }
+          },
+          { id: 'views', type: 'views', config: { viewIds: ['view-1'] } },
+          { id: 'h', type: 'heading', config: { text: 'Later' } }
+        ]
+      },
+      { id: 'today', name: 'Today', icon: 'sun', builtin: 'today', hidden: true, blocks: [] }
+    ],
+    activeSpaceId: 'space-1',
+    spaceSwitcher: 'bottom'
+  })
+  h.db
+    .prepare("INSERT INTO settings(key,value) VALUES('viewState',?)")
+    .run(
+      JSON.stringify(
+        viewState({ both: ['project-alice', 'project-bob'], alice: ['project-alice'] })
+      )
+    )
+  await eraseContent(h.slayDb, root, { kind: 'projects', ids: ['project-alice'] })
+  const saved = h.db.prepare("SELECT value FROM settings WHERE key='viewState'").get() as {
+    value: string
+  }
+  // Still a list (empty when every picked project is gone): read back as no project,
+  // never as every project. 'all' and 'active' are not ids and stay.
+  expect(JSON.parse(saved.value)).toEqual(viewState({ both: ['project-bob'], alice: [] }))
 })
 
 test('a diagnostic cleanup failure does not prevent erasing known task files', async () => {

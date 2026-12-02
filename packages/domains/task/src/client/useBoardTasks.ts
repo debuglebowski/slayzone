@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useFederationOrNull, useHubId } from '@slayzone/transport/client'
 import type { Task } from '@slayzone/task-contracts'
+import type { Project } from '@slayzone/projects-contracts'
 import { CARD_BOARD_INPUT } from '@slayzone/task-contracts'
 import { withBoardDecoding } from './boardQuery'
 import { useTRPC } from './trpc'
@@ -22,6 +23,19 @@ import { useTRPC } from './trpc'
  *   identity on its own.
  */
 export function useBoardTasks({ enabled }: { enabled: boolean }): Task[] | undefined {
+  return useBoard(enabled)?.tasks
+}
+
+/** The board's tasks and projects (a task's project says what its statuses mean). */
+export function useBoardTasksAndProjects({
+  enabled
+}: {
+  enabled: boolean
+}): { tasks: Task[]; projects: Project[] } | undefined {
+  return useBoard(enabled)
+}
+
+function useBoard(enabled: boolean): { tasks: Task[]; projects: Project[] } | undefined {
   const trpc = useTRPC()
   // The default hub's board is kept fresh by `tasks-changed` patches (`useTasksData`):
   // never stale, so a reader mounting (each task page, the active tab's palette) does
@@ -40,5 +54,5 @@ export function useBoardTasks({ enabled }: { enabled: boolean }): Task[] | undef
       })
     )
   )
-  return data?.tasks
+  return data
 }

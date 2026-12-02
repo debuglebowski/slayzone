@@ -15,7 +15,8 @@ import {
   Settings,
   Trophy,
   Eye,
-  PanelLeftClose
+  PanelLeftClose,
+  Layers
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -31,17 +32,17 @@ import {
   useShortcutDisplay
 } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
-import { useTabStore } from '@slayzone/tabs-state'
+import { primaryProjectsBlock, useTabStore } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
-import { LensMenu, useActiveLens } from './lenses/LensMenu'
-import { LensEditDialog } from './lenses/LensEditDialog'
-import { LensIconView } from './lenses/lens-icons'
+import { SpaceMenu, useActiveSpace } from './spaces/SpaceMenu'
+import { SpaceIconView } from './spaces/space-icons'
 import { GettingStartedPopover } from './GettingStartedPopover'
 import { viewRegistry } from './views/registry'
 import type { OnboardingChecklistState, SidebarFooterSlot } from './types'
 
 /**
- * The tree view's bottom toolbar: New, Search, Lens, Setup and More, evenly spaced.
+ * The tree view's bottom toolbar: New, Search, Space (when spaces switch from a footer
+ * menu), Setup and More, evenly spaced.
  * Each button shows its label once the sidebar is wide enough (container query on
  * the footer). Everything the old footer icon row and its More menu offered lives
  * here; host-only entries (explode mode, agent panels, restart to update) come in
@@ -57,7 +58,7 @@ export function SidebarToolbar({
   convexConfigured,
   moreItems,
   sharedSlot,
-  onManageLenses
+  onManageSpaces
 }: {
   projects: Project[]
   onboardingChecklist: OnboardingChecklistState | null
@@ -69,16 +70,19 @@ export function SidebarToolbar({
   moreItems?: ReactNode
   /** App-supplied "Shared" entry (files shared with the user on their own); nothing while nothing is shared. */
   sharedSlot?: SidebarFooterSlot
-  /** Open Settings › Lenses; absent = no "Manage lenses…" entry. */
-  onManageLenses?: () => void
+  /** Open Settings › Spaces; absent = no "Manage spaces…" entries. */
+  onManageSpaces?: () => void
 }): React.JSX.Element {
   const searchShortcut = useShortcutDisplay('search')
   const settingsShortcut = useShortcutDisplay('global-settings')
   const sidebarView = useTabStore((s) => s.sidebarView)
-  const showAll = useTabStore((s) => s.treeShowAllProjects)
+  const space = useActiveSpace()
+  const switcher = useTabStore((s) => s.spaceSwitcher)
+  // More › Show all projects: the shown space's Projects block (none: no entry).
+  const projectsBlock = primaryProjectsBlock(space)
+  const showAll = projectsBlock?.config.projects === 'all'
   const openProjects = useTabStore((s) => s.treeOpenProjects)
   const anyOpen = projects.some((p) => openProjects[p.id])
-  const { lens, dirty } = useActiveLens()
   const setupPending =
     onboardingChecklist !== null &&
     onboardingChecklist.hasRemaining &&
@@ -112,21 +116,21 @@ export function SidebarToolbar({
           onClick={() => useDialogStore.getState().openSearch()}
         />
 
-        <LensMenu
-          onManageLenses={onManageLenses}
-          trigger={
-            <ToolbarButton
-              icon={<LensIconView icon={lens.icon} />}
-              label={lens.name}
-              ariaLabel="Lens"
-              title={`Lens: ${lens.name}${dirty ? ' (unsaved changes)' : ''}`}
-              dot={dirty}
-              data-testid="lens-button"
-              data-lens-id={lens.id}
-            />
-          }
-        />
-        <LensEditDialog />
+        {switcher === 'footer' && (
+          <SpaceMenu
+            onManageSpaces={onManageSpaces}
+            trigger={
+              <ToolbarButton
+                icon={<SpaceIconView icon={space.icon} />}
+                label={space.name}
+                ariaLabel="Space"
+                title={`Space: ${space.name}`}
+                data-testid="space-button"
+                data-space-id={space.id}
+              />
+            }
+          />
+        )}
 
         {onboardingChecklist && setupPending && (
           <GettingStartedPopover
@@ -151,16 +155,20 @@ export function SidebarToolbar({
             <ToolbarButton icon={<MoreHorizontal />} label="More" title="More" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="min-w-[250px]">
-            <DropdownMenuItem
-              onSelect={(e) => {
-                e.preventDefault()
-                useTabStore.getState().setTreeShowAllProjects(!showAll)
-              }}
-            >
-              <Eye className="size-4" />
-              <span>Show all projects</span>
-              {showAll && <Check className="size-4 col-start-3" />}
-            </DropdownMenuItem>
+            {projectsBlock && (
+              <DropdownMenuItem
+                onSelect={(e) => {
+                  e.preventDefault()
+                  useTabStore
+                    .getState()
+                    .updateActiveProjectsBlock({ projects: showAll ? 'active' : 'all' })
+                }}
+              >
+                <Eye className="size-4" />
+                <span>Show all projects</span>
+                {showAll && <Check className="size-4 col-start-3" />}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               onSelect={() =>
                 useTabStore.getState().setTreeProjectsOpen(
@@ -177,6 +185,12 @@ export function SidebarToolbar({
               <span>{anyOpen ? 'Collapse all' : 'Expand all'}</span>
             </DropdownMenuItem>
             <SidebarLayoutSubmenu current={sidebarView} />
+            {onManageSpaces && (
+              <DropdownMenuItem onSelect={onManageSpaces}>
+                <Layers className="size-4" />
+                <span>Spaces…</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onSettings}>
               <Settings className="size-4" />
@@ -276,7 +290,7 @@ export function SidebarLayoutSubmenu({ current }: { current: string }): React.JS
 /**
  * One toolbar button: an icon, plus its label when the toolbar is at least 420px wide.
  * Forwards props so it can be a Radix trigger (`asChild`). `ariaLabel` names it when the
- * visible label varies (the Lens button shows the lens name); `dot` marks unsaved edits.
+ * visible label varies (the Space button shows the space's name).
  */
 function ToolbarButton({
   icon,
@@ -284,7 +298,6 @@ function ToolbarButton({
   ariaLabel,
   title,
   badge,
-  dot,
   className,
   ...props
 }: {
@@ -293,7 +306,6 @@ function ToolbarButton({
   ariaLabel?: string
   title: string
   badge?: number
-  dot?: boolean
 } & React.ComponentProps<'button'>): React.JSX.Element {
   return (
     <button
@@ -308,13 +320,6 @@ function ToolbarButton({
     >
       {icon}
       <span className="hidden max-w-[120px] truncate @[420px]/toolbar:inline">{label}</span>
-      {dot && (
-        <span
-          aria-hidden
-          data-testid="toolbar-button-dot"
-          className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
-        />
-      )}
       {badge != null && badge > 0 && (
         <span className="absolute -top-0.5 right-0 min-w-4 rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
           {badge}

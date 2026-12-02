@@ -95,6 +95,7 @@ export function parseArtifact(row: Record<string, unknown> | undefined): TaskArt
   return {
     id: row.id as string,
     task_id: row.task_id as string,
+    owner_kind: row.owner_kind === 'view' ? 'view' : 'task',
     folder_id: (row.folder_id as string) ?? null,
     title: row.title as string,
     render_mode: (row.render_mode as RenderMode) ?? null,
@@ -116,6 +117,7 @@ export function parseFolder(row: Record<string, unknown> | undefined): ArtifactF
   return {
     id: row.id as string,
     task_id: row.task_id as string,
+    owner_kind: row.owner_kind === 'view' ? 'view' : 'task',
     parent_id: (row.parent_id as string) ?? null,
     name: row.name as string,
     order: row.order as number,

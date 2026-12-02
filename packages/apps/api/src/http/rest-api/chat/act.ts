@@ -16,6 +16,10 @@ import {
 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v !== ''
 
+/** The tab's agent runs (starting counts): a start would be a no-op. */
+const agentRunning = (status: ChatTurnStatus | null): boolean =>
+  !!status && status.state !== 'dead' && status.state !== 'not-spawned'
+
 /** Make sure the tab has a running agent: the main one starts as `task.startMainAgent` does. */
 export async function ensureStarted(
   chat: ChatAccess,
@@ -23,7 +27,7 @@ export async function ensureStarted(
   known?: { status: ChatTurnStatus | null }
 ): Promise<boolean> {
   const status = known ? known.status : await turnStatus(chat, target)
-  if (status && status.state !== 'dead' && status.state !== 'not-spawned') return false
+  if (agentRunning(status)) return false
   if (target.isMain) await chat.startMain(target.taskId)
   else await chat.deps().ops.start({ ...(await chatOpts(chat, target)), reason: 'user' })
   return true
@@ -49,11 +53,20 @@ export function parseDelivery(body: {
   throw new ChatRouteError(400, 'deliver must be "queue" or "steer"')
 }
 
-/** Queue a message the way the composer does (it waits for the turn), or steer it in. */
+/**
+ * Queue a message the way the composer does (it waits for the turn), or steer it in.
+ * A stopped agent is started first, unless `ifNotRunning` is given: then it is left
+ * alone and the send fails (409) with that message.
+ */
 export async function sendChatMessage(
   chat: ChatAccess,
   target: ChatTarget,
-  input: { text: string; messageId?: string; deliver: ChatDelivery | undefined }
+  input: {
+    text: string
+    messageId?: string
+    deliver: ChatDelivery | undefined
+    ifNotRunning?: string
+  }
 ): Promise<{ messageId: string; started: boolean; steered: boolean | null; steerError?: string }> {
   const status = await turnStatus(chat, target)
   if (input.deliver === undefined && status?.turnOpen)
@@ -61,6 +74,8 @@ export async function sendChatMessage(
       409,
       'The agent is mid-turn: choose how to deliver — `--deliver queue|steer` (queue = after this turn, steer = into it now)'
     )
+  if (input.ifNotRunning !== undefined && !agentRunning(status))
+    throw new ChatRouteError(409, input.ifNotRunning)
   const started = await ensureStarted(chat, target, { status })
   const queue = chat.deps().queueOps
   const item = await queue.push(target.tabId, input.text, input.text, {

@@ -9,7 +9,9 @@
  *   - unowned projects → the first admin (`findFirstAdmin`: the oldest enabled
  *     admin, i.e. the person who ran the hub before it had users);
  *   - `user`-scoped rows of the global `settings` table (that person's open tabs,
- *     layout, filters) → the same admin's `user_settings`.
+ *     layout, filters, views) → the same admin's `user_settings`;
+ *   - that person's views' artifacts (`view_artifact_owners` with no user) → the
+ *     same admin's, so their views keep their files.
  *
  * Nothing is deleted or hidden: every project stays, now with an owner, and the
  * settings move rather than vanish. Idempotent — after the first run there is
@@ -33,6 +35,7 @@ import { assignUnownedProjects } from '@slayzone/projects/server'
 import { adoptLegacyUserSettings } from '@slayzone/settings-core/server'
 import { adoptLegacyPushDevices } from '@slayzone/push/server'
 import { adoptLegacyOpenTabs } from '@slayzone/tabs-state/server'
+import { adoptLegacyViewArtifacts } from '@slayzone/task-artifacts/server'
 
 export interface OwnershipBackfillResult {
   /** Who received the data, or null when the hub has no admin yet. */
@@ -45,6 +48,8 @@ export interface OwnershipBackfillResult {
   openTabs: number
   /** Phones registered for push without login ('') moved to the owner. */
   pushDevices: number
+  /** Views whose artifacts moved from no user to the owner. */
+  viewArtifacts: number
 }
 
 export async function backfillOwnership(opts: {
@@ -86,14 +91,28 @@ export async function backfillOwnership(opts: {
           'they go to the first admin at the next boot that has one'
       )
     }
-    return { ownerUserId: null, projects: 0, settings: 0, openTabs: 0, pushDevices: 0 }
+    return {
+      ownerUserId: null,
+      projects: 0,
+      settings: 0,
+      openTabs: 0,
+      pushDevices: 0,
+      viewArtifacts: 0
+    }
   }
 
   const projects = await assignUnownedProjects(db, owner)
   const settings = await adoptLegacyUserSettings(db, owner)
   const openTabs = await adoptLegacyOpenTabs(db, owner)
   const pushDevices = await adoptLegacyPushDevices(db, owner)
-  if (projects > 0 || settings > 0 || openTabs > 0 || pushDevices > 0) {
+  const views = await adoptLegacyViewArtifacts(db, owner)
+  const viewArtifacts = views.moved
+  if (views.kept > 0)
+    log?.(
+      `[ownership] ${views.kept} view(s) of the hub without login kept their artifacts unassigned: ` +
+        'the first admin already has artifacts in a view of the same id'
+    )
+  if (projects > 0 || settings > 0 || openTabs > 0 || pushDevices > 0 || viewArtifacts > 0) {
     securityEvent({
       event: 'project.owner.backfill',
       outcome: 'success',
@@ -104,12 +123,13 @@ export async function backfillOwnership(opts: {
         projectCount: projects,
         settingCount: settings,
         openTabCount: openTabs,
-        pushDeviceCount: pushDevices
+        pushDeviceCount: pushDevices,
+        viewArtifactOwnerCount: viewArtifacts
       }
     })
     log?.(
-      `[ownership] assigned ${projects} unowned project(s), ${settings} setting(s), ${openTabs} open tab(s) and ${pushDevices} phone(s) to the first admin`
+      `[ownership] assigned ${projects} unowned project(s), ${settings} setting(s), ${openTabs} open tab(s), ${pushDevices} phone(s) and ${viewArtifacts} view(s) with artifacts to the first admin`
     )
   }
-  return { ownerUserId: owner, projects, settings, openTabs, pushDevices }
+  return { ownerUserId: owner, projects, settings, openTabs, pushDevices, viewArtifacts }
 }

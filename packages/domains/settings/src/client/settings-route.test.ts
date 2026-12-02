@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isFullBleedRoute,
+  normalizeRoute,
   routeFromLegacyTab,
   routeFromProjectTab,
   sameRoute,
@@ -16,6 +18,9 @@ describe('routeFromLegacyTab', () => {
     ['panels/terminal', { kind: 'prefs', page: 'panels/terminal' }],
     ['panels/web:figma', { kind: 'prefs', page: 'panels/web:figma' }],
     ['telemetry', { kind: 'prefs', page: 'telemetry' }],
+    ['spaces', { kind: 'prefs', page: 'spaces' }],
+    // Settings › Lenses became Settings › Spaces.
+    ['lenses', { kind: 'prefs', page: 'spaces' }],
     ['labs', { kind: 'app', page: 'labs' }],
     ['about', { kind: 'app', page: 'about' }],
     ['diagnostics', { kind: 'app', page: 'about' }],
@@ -82,5 +87,42 @@ describe('settingsPageKey', () => {
     expect(settingsPageKey({ kind: 'prefs', page: 'appearance' })).not.toBe(
       settingsPageKey({ kind: 'prefs', page: 'layout' })
     )
+  })
+})
+
+describe('normalizeRoute', () => {
+  it('sends the old lenses page to spaces and leaves other routes alone', () => {
+    expect(normalizeRoute({ kind: 'prefs', page: 'lenses' })).toEqual({
+      kind: 'prefs',
+      page: 'spaces'
+    })
+    const layout: SettingsRoute = { kind: 'prefs', page: 'layout' }
+    expect(normalizeRoute(layout)).toBe(layout)
+  })
+
+  it('only renames a preferences page: another scope keeps a page called lenses', () => {
+    const app: SettingsRoute = { kind: 'app', page: 'lenses' }
+    expect(normalizeRoute(app)).toBe(app)
+    const hub: SettingsRoute = { kind: 'hub', hubId: null, tab: 'lenses' }
+    expect(normalizeRoute(hub)).toBe(hub)
+  })
+
+  it('the renamed page is the same page: one key, so it does not remount', () => {
+    expect(settingsPageKey(normalizeRoute({ kind: 'prefs', page: 'lenses' }))).toBe(
+      settingsPageKey({ kind: 'prefs', page: 'spaces' })
+    )
+  })
+})
+
+describe('isFullBleedRoute', () => {
+  it('the space builder uses the whole view; other pages are a column', () => {
+    expect(isFullBleedRoute({ kind: 'prefs', page: 'spaces' })).toBe(true)
+    expect(isFullBleedRoute(routeFromLegacyTab('lenses'))).toBe(true)
+    for (const route of [
+      { kind: 'prefs', page: 'layout' },
+      { kind: 'app', page: 'spaces' },
+      { kind: 'hubs' }
+    ] satisfies SettingsRoute[])
+      expect(isFullBleedRoute(route)).toBe(false)
   })
 })

@@ -18,6 +18,8 @@ import { initCommand } from './commands/init'
 import { ptyCommand } from './commands/pty'
 import { chatCommand } from './commands/chat'
 import { agentCommand } from './commands/agent'
+import { reportCommand } from './commands/report'
+import { viewsCommand } from './commands/views'
 import { tagsCommand } from './commands/tags'
 import { templatesCommand } from './commands/templates'
 import { automationsCommand } from './commands/automations'
@@ -102,6 +104,8 @@ program.addCommand(initCommand())
 program.addCommand(ptyCommand())
 program.addCommand(chatCommand())
 program.addCommand(agentCommand())
+program.addCommand(reportCommand())
+program.addCommand(viewsCommand())
 program.addCommand(hubCommand())
 program.addCommand(computerCommand())
 program.addCommand(updateCommand())

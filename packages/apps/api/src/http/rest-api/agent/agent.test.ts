@@ -9,7 +9,7 @@ import type { ChatTurnStatus, TerminalState } from '@slayzone/terminal-contracts
 import { createTestHarness } from '../../../../../../shared/test-utils/ipc-harness.js'
 import { mountRestApp } from '../../../../../../shared/test-utils/rest-harness.js'
 import type { ChatAccess, PtyAccess } from '../types'
-import { registerAgentRoutes } from './index.js'
+import { registerAgentRoutes, sendToTaskAgent } from './index.js'
 
 const h = await createTestHarness()
 const projectId = crypto.randomUUID()
@@ -83,9 +83,10 @@ const pty = {
   onSessionChange: () => () => {}
 } as unknown as PtyAccess
 
+const deps = { db: h.slayDb, notifyRenderer: () => {}, chat, pty }
 const app = express()
 app.use(express.json())
-registerAgentRoutes(app, { db: h.slayDb, notifyRenderer: () => {}, chat, pty })
+registerAgentRoutes(app, deps)
 const rest = await mountRestApp(app)
 afterAll(async () => {
   await rest.close()
@@ -234,5 +235,58 @@ describe('a terminal task', () => {
     )
     await rest.request('POST', `/api/agent/${ptyTask}/interrupt`, {})
     expect(calls).toContainEqual(['pty.write', ptySession, '\x03'])
+  })
+})
+
+// A report (an answered ask, a handoff) goes to the agent only while it runs: it never
+// starts one (`startIfCold: false`), chat or terminal.
+describe('sendToTaskAgent without a cold start', () => {
+  const deliver = (taskId: string) =>
+    sendToTaskAgent(deps, taskId, 'Answer to your question', { startIfCold: false })
+
+  test('a running chat gets it queued', async () => {
+    await deliver(chatTask)
+    expect(calls).toEqual([['chat.push', chatTask, 'Answer to your question']])
+  })
+
+  test('a running chat mid-turn gets it queued after the turn', async () => {
+    chatStatus = { state: 'running', turnOpen: true, pendingRequestIds: [], outboxInFlight: 0 }
+    await deliver(chatTask)
+    expect(calls).toEqual([['chat.push', chatTask, 'Answer to your question']])
+  })
+
+  test.each([
+    ['never started', null],
+    ['dead', { state: 'dead', turnOpen: false, pendingRequestIds: [], outboxInFlight: 0 }]
+  ] as const)('a chat that is %s is left alone: 409, nothing started or queued', async (_, s) => {
+    chatStatus = s as ChatTurnStatus | null
+    await expect(deliver(chatTask)).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(/not running/)
+    })
+    expect(calls).toEqual([])
+  })
+
+  test('a live terminal gets it submitted', async () => {
+    await deliver(ptyTask)
+    expect(calls).toEqual([['pty.submit', ptySession, 'Answer to your question']])
+  })
+
+  test('a terminal that is not running is left alone: 409, nothing started', async () => {
+    ptyLive = false
+    await expect(deliver(ptyTask)).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(/not running/)
+    })
+    expect(calls).toEqual([])
+  })
+
+  test('without the flag a cold chat is started first (slay agent send)', async () => {
+    chatStatus = null
+    await sendToTaskAgent(deps, chatTask, 'go')
+    expect(calls).toEqual([
+      ['chat.startMain', chatTask],
+      ['chat.push', chatTask, 'go']
+    ])
   })
 })

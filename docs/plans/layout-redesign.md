@@ -28,7 +28,7 @@ Status: done.
 
 ## Phase 2: Lenses
 
-Status: done.
+Status: done. Replaced by spaces (docs/plans/spaces-and-views.md, phase 3): every lens became a space on upgrade.
 
 - A lens is a saved sidebar preset: grouping (project / agent status / task status / recent), row look (cards / flat / accordion / dense), which projects, the "Needs you" strip, and the tree display settings.
 - The built-in lenses are Today, Agent status, Task status, Recent and Accordion.

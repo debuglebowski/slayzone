@@ -131,6 +131,15 @@ export function PushProvider({
     return Boolean(task?.needs_attention)
   }
   const tidying = useRef<{ running: boolean; again: boolean }>({ running: false, again: false })
+  // One pass, with the boards as they are when it runs (a stable callback).
+  const tidyOnce = useStableCallback(
+    (): Promise<void> =>
+      device
+        .presented()
+        .then((presented) => device.apply(planTray(presented, keep)))
+        .catch(() => undefined)
+  )
+  // One pass at a time; a change meanwhile runs one more after it.
   const tidy = useStableCallback((): void => {
     const state = tidying.current
     if (state.running) {
@@ -138,17 +147,16 @@ export function PushProvider({
       return
     }
     state.running = true
-    void device
-      .presented()
-      .then((presented) => device.apply(planTray(presented, keep)))
-      .catch(() => undefined)
-      .then(() => {
-        state.running = false
-        if (state.again) {
-          state.again = false
-          tidy()
+    const run = (): Promise<void> =>
+      tidyOnce().then(() => {
+        if (!state.again) {
+          state.running = false
+          return
         }
+        state.again = false
+        return run()
       })
+    void run()
   })
   // Every board change (and the first load) re-reads the tray.
   useEffect(() => {

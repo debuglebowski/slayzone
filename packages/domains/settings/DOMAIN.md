@@ -19,8 +19,8 @@ type ThemePreference = 'light' | 'dark' | 'system'
 - `LabsSettingsTab` - the labs flags, this device's own (client host `labs.set`)
 - `UserSettingsDialog` - Settings panel
 - `useViewState` - View preferences (sidebar collapsed, etc.)
-- Preferences › Lenses renders `LensSettingsPage` from `@slayzone/sidebar/lenses`: lenses are the sidebar's, the page only hosts them
+- Preferences › Spaces renders the space builder (`SpacesSettingsPage`) from `@slayzone/sidebar/spaces`, full width: spaces are the sidebar's, the page only hosts them. The old `lenses` route opens it (`normalizeRoute`). Preferences › Layout's tree settings edit the shown space's Projects block
 
 ## Dependencies
 
-- `@slayzone/sidebar` — the Lenses page (`@slayzone/sidebar/lenses`).
+- `@slayzone/sidebar` — the Spaces page (`@slayzone/sidebar/spaces`).

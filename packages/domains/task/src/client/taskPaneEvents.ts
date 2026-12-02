@@ -14,6 +14,7 @@
  * uses. Pages mark themselves live, so a mounted page is never double-served.
  */
 
+import type { OpenFileOptions } from '@slayzone/file-editor/shared'
 import type { TaskLayoutChangedEvent } from '@slayzone/task-contracts'
 
 export interface TaskPaneEventPayloads {
@@ -33,6 +34,10 @@ export interface TaskPaneEventPayloads {
     isolated?: boolean
   }
   'open-artifact': { taskId: string; artifactId: string }
+  /** Open a file in the task's editor (a chat's file link, shown outside the tab). */
+  'open-file': { taskId: string; filePath: string; options?: OpenFileOptions }
+  /** Open a URL in the task's browser (a ⌘-clicked chat link, shown outside the tab). */
+  'open-url': { taskId: string; url: string }
   'respawn-suggested': { taskId: string }
   /** `slay panels layout …` changed the layout (Undo toast, release removed panels). */
   'layout-changed': TaskLayoutChangedEvent
@@ -102,8 +107,39 @@ export function takeTaskPaneEvents(
   return taken
 }
 
+const receivers = new Map<string, Set<(event: TaskPaneEvent) => void>>()
+
+/**
+ * A live page takes events sent from inside this window (`sendTaskPaneEvent`) here.
+ * Returns the unsubscribe.
+ */
+export function receiveTaskPaneEvents(
+  taskId: string,
+  receive: (event: TaskPaneEvent) => void
+): () => void {
+  const set = receivers.get(taskId) ?? new Set()
+  set.add(receive)
+  receivers.set(taskId, set)
+  return () => {
+    set.delete(receive)
+    if (set.size === 0) receivers.delete(taskId)
+  }
+}
+
+/**
+ * Send an event to the task's page from inside this window (a view showing the task's
+ * agent opens a file, an artifact, a link in the task's tab). Its page takes it now if
+ * it is live, else when it mounts (open its tab first).
+ */
+export function sendTaskPaneEvent(event: TaskPaneEvent, now: number = Date.now()): void {
+  const set = receivers.get(event.payload.taskId)
+  if (set?.size) for (const receive of set) receive(event)
+  else holdTaskPaneEvent(event, now)
+}
+
 /** Test seam. */
 export function __resetTaskPaneEventsForTest(): void {
   live.clear()
   held.clear()
+  receivers.clear()
 }

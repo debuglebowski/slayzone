@@ -663,11 +663,21 @@ export function getEffectiveRenderMode(title: string, override: RenderMode | nul
   return EXTENSION_RENDER_MODES[getExtensionFromTitle(title)] ?? 'markdown'
 }
 
+/**
+ * What owns an artifact or folder (docs/plans/spaces-and-views.md, phase 2): a task, or
+ * a view (one user's workspace). A view's artifacts hang off its owner row on the hub
+ * (`view_artifact_owners`), whose id stands where a task id would.
+ */
+export type ArtifactOwnerKind = 'task' | 'view'
+
 export interface TaskArtifact {
   storage?: { computerId: string; available: boolean }
 
   id: string
+  /** The owner's id: the task's, or for a view's artifact its view owner id (`owner_kind`). */
   task_id: string
+  /** Absent on a row from a hub older than view artifacts: a task's. */
+  owner_kind?: ArtifactOwnerKind
   folder_id: string | null
   title: string
   render_mode: RenderMode | null
@@ -715,7 +725,9 @@ export interface ArtifactFolder {
   storage?: { computerId: string | null; available: boolean }
 
   id: string
+  /** The owner's id, as {@link TaskArtifact.task_id}. */
   task_id: string
+  owner_kind?: ArtifactOwnerKind
   parent_id: string | null
   name: string
   order: number

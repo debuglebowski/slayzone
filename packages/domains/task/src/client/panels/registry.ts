@@ -1,5 +1,6 @@
 import type { ComponentType, RefAttributes } from 'react'
 import {
+  Activity as ActivityIcon,
   AlignLeft,
   Cpu,
   FileCode,
@@ -23,6 +24,7 @@ import type {
   TaskArtifact,
   UpdateTaskInput
 } from '@slayzone/task-contracts'
+import type { LayoutPanelKindDef } from '../layout/LayoutHostContext'
 
 /**
  * The task page's panel kinds: what each kind of panel is (label, icon, shortcut,
@@ -46,15 +48,7 @@ export type PanelKind =
   | 'git'
   | 'settings'
   | 'processes'
-
-/**
- * What a panel does while its task tab is not the one in view.
- * - `activity`: wrapped in React <Activity>, hidden (effects unmounted, state kept).
- * - `mounted`: stays mounted and rendered; the kind parks itself. Browser and web
- *   keep their WebContentsView painting off-screen (Activity's cleanup would destroy
- *   the view and reset playback); the agent's terminal takes `isActive` itself.
- */
-export type PanelKeepAlive = 'activity' | 'mounted'
+  | 'activity'
 
 /** What closing a panel tab may need to know about the instance being closed. */
 export interface PanelCloseContext {
@@ -72,7 +66,11 @@ export interface PanelCloseConfirm {
   confirmLabel: string
 }
 
-export interface PanelKindDef {
+/**
+ * A task panel kind: what the layout engine needs of it (label, icon, keep-alive,
+ * suspense, multi-instance; `LayoutPanelKindDef`) plus the task page's own.
+ */
+export interface PanelKindDef extends LayoutPanelKindDef {
   kind: PanelKind
   /**
    * The panel id of the kind's first instance — what `panel_visibility`,
@@ -80,18 +78,8 @@ export interface PanelKindDef {
    * Null for `web`: each configured web panel has its own id (`web:*`).
    */
   primaryPanelId: string | null
-  label: string
-  icon: LucideIcon
-  /**
-   * Theme-token text colour of the kind's icon where kinds are told apart at a
-   * glance (the title row's group toggles, the Add panel menu).
-   */
-  iconClassName: string
   /** Shortcut that toggles the panel. Web panels carry theirs in panel_config. */
   shortcutId: string | null
-  keepAlive: PanelKeepAlive
-  /** Wrapped in Suspense with the panel skeleton (its content is code-split). */
-  suspense: boolean
   /** May show in a secondary "Open in new window" frame. The agent never does. */
   secondaryWindow: boolean
   /**
@@ -269,6 +257,18 @@ export const PANEL_KINDS = {
     secondaryWindow: true,
     multiInstance: true,
     groupTabsInHeader: true
+  },
+  activity: {
+    kind: 'activity',
+    primaryPanelId: 'activity',
+    label: 'Activity',
+    icon: ActivityIcon,
+    iconClassName: 'text-muted-foreground',
+    shortcutId: null,
+    keepAlive: 'activity',
+    suspense: false,
+    secondaryWindow: true,
+    multiInstance: true
   }
 } as const satisfies { [K in PanelKind]: PanelKindDef & { kind: K } } as {
   readonly [K in PanelKind]: PanelKindDef & { kind: K }

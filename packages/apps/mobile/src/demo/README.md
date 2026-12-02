@@ -21,21 +21,24 @@ is the app's own and runs unchanged:
   hub pushes (`notify.onTasksChanged`, `pty.onStateChange`, `chat.onEvent`, …).
 - `seed.ts`: three projects, tasks in every column, subtasks, tags, a blocker, four
   agents (Codex terminal running, Claude chat finished + unread, Claude chat idle,
-  Claude Code asleep 💤), artifacts (markdown with mermaid diagrams, a PNG, a folder).
-  Times are relative to the moment the demo opens.
+  Claude Code asleep 💤), artifacts (markdown with mermaid diagrams, a PNG, a folder),
+  the agents' questions (three open, one answered: `reports`) and the user's views
+  (`viewState`: four on the phone, one hidden from it). Times are relative to the moment
+  the demo opens.
 - `transcripts.ts`: the chat agents' conversations (`AgentEvent`s, the shapes the
   recorded hub fixture `../chat/__fixtures__/hub-chat-session.json` has).
 - `terminal-recording.ts`: the terminal agent's output (ANSI chunks).
 - `demo-image.ts`: the PNG (a SlayZone desktop screenshot), base64 in the JS bundle.
 - `DemoBanner.tsx`: "DEMO · Sample data — changes reset when you exit · Exit demo",
-  above every tab (`TabStack`): Board, Search, Settings.
+  above every tab (`TabStack`): Board, Views, Search, Settings.
 
 ## Writes: in memory, reset on exit
 
 Writes work, like on a hub, and are kept in memory only: creating projects, creating / editing / moving /
 archiving (one or a whole column) / deleting tasks and subtasks, tags, blockers, uploading artifacts, sending a
 chat message (the demo answers itself: no agent runs), typing into the terminal (echoed,
-with a note), start / stop / interrupt / restart / reset of agents. Exit demo (the
+with a note), start / stop / interrupt / restart / reset of agents, answering an agent's
+question from a view (kept, by the hub's rule: the first answer wins). Exit demo (the
 banner, or Settings → Hubs → Exit demo) drops the demo hub; the next "Try demo" starts from the
 sample data again. Signing in to a real hub from inside the demo (Settings → Add a hub) also
 ends it.
@@ -70,6 +73,6 @@ App Store) carries:
 
 > SlayZone is the mobile client for a self-hosted SlayZone hub. To review without a hub,
 > tap "Try demo" on the sign-in screen: it opens the full app on sample data (no account,
-> no network). Every tab works — Board, Search, Settings — including task details,
+> no network). Every tab works — Board, Views, Search, Settings — including task details,
 > artifacts, an agent chat and a terminal. Changes stay on the device and reset when you
 > tap "Exit demo".

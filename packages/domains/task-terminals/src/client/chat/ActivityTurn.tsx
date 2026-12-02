@@ -3,6 +3,7 @@ import { Brain, ChevronRight, MessageSquare, Wrench } from 'lucide-react'
 import { cn, useNow } from '@slayzone/ui'
 import { GhMarkdown } from '@slayzone/markdown/client'
 import { renderCodexFileCitations } from './codex-file-citations'
+import { TASK_REF_MARKDOWN } from './TaskRefs'
 import { streamKeyOf, useLiveBlock } from '@slayzone/terminal/client'
 import {
   activityTurnDisplay,
@@ -116,7 +117,7 @@ function ActivityNarrative({
             (thinking ? (
               <HighlightedText text={text || 'Thinking…'} />
             ) : (
-              <GhMarkdown>{renderCodexFileCitations(text)}</GhMarkdown>
+              <GhMarkdown {...TASK_REF_MARKDOWN}>{renderCodexFileCitations(text)}</GhMarkdown>
             ))}
         </div>
       </div>
@@ -137,7 +138,7 @@ function ActivityNarrative({
         </div>
       ) : (
         <div className="min-w-0 [&_.prose]:text-xs [&_p]:my-1 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
-          <GhMarkdown>{renderCodexFileCitations(text)}</GhMarkdown>
+          <GhMarkdown {...TASK_REF_MARKDOWN}>{renderCodexFileCitations(text)}</GhMarkdown>
         </div>
       )}
     </div>

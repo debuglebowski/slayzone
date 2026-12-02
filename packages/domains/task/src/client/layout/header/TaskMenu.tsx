@@ -43,12 +43,15 @@ export function useCloseTaskMenu(): () => void {
 export function TaskMenu({
   newPanel,
   layout,
+  controlledBy,
   layoutDirty = false,
   windowAction,
   align = 'end'
 }: {
   newPanel?: ReactNode
   layout?: ReactNode
+  /** "Controlled by ›": the task's orchestrator (absent: not offered). */
+  controlledBy?: ReactNode
   layoutDirty?: boolean
   windowAction?: WindowAction
   align?: 'start' | 'end'
@@ -94,6 +97,7 @@ export function TaskMenu({
         <CloseTaskMenu value={() => setOpen(false)}>
           {newPanel}
           {layout}
+          {controlledBy}
         </CloseTaskMenu>
         {windowAction && (
           <>

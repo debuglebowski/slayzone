@@ -126,7 +126,8 @@ test('login on, no account yet: nothing assigned, nothing lost, logged', async (
     projects: 0,
     settings: 0,
     openTabs: 0,
-    pushDevices: 0
+    pushDevices: 0,
+    viewArtifacts: 0
   })
   expect(owners(h)['p-legacy-1'], 'still unowned').toBe(null)
   expect(settingKeys(h), 'global viewState kept').toContain('viewState')
@@ -152,7 +153,8 @@ test('login on: unowned projects + pre-login user settings → first admin, once
     projects: 2,
     settings: 2,
     openTabs: 1,
-    pushDevices: 0
+    pushDevices: 0,
+    viewArtifacts: 0
   })
   expect(owners(h), 'unowned → admin; an owned project keeps its owner').toEqual({
     'p-legacy-1': admin.id,
@@ -190,7 +192,8 @@ test('login on: unowned projects + pre-login user settings → first admin, once
     projectCount: 2,
     settingCount: 2,
     openTabCount: 1,
-    pushDeviceCount: 0
+    pushDeviceCount: 0,
+    viewArtifactOwnerCount: 0
   })
 
   // Second boot: nothing left, nothing logged.
@@ -202,7 +205,8 @@ test('login on: unowned projects + pre-login user settings → first admin, once
     projects: 0,
     settings: 0,
     openTabs: 0,
-    pushDevices: 0
+    pushDevices: 0,
+    viewArtifacts: 0
   })
   expect(again.lines.length, 'no audit line when nothing changed').toBe(0)
 })
@@ -229,6 +233,46 @@ test("a key the admin already has keeps the admin's value (never clobbered)", as
   const vs = userSettings(h).find((r) => r.key === 'viewState')
   expect(vs?.value, "admin's own row kept").toBe('mine')
   expect(settingKeys(h), 'global copy gone (no stale purge input)').not.toContain('viewState')
+})
+
+test("the operator's views keep their artifacts: they become the admin's, never clobbering", async () => {
+  const auth = await newAuth()
+  const admin = await createHubUser(auth, { email: 'views@example.com' })
+  assert(!('error' in admin), 'created')
+  const h = await seededHarness()
+  // Views own artifacts (docs/plans/spaces-and-views.md): the operator's (no user) two
+  // views, one of which the admin already has artifacts in.
+  const owner = h.db.prepare(
+    'INSERT INTO view_artifact_owners (id, user_id, view_id) VALUES (?, ?, ?)'
+  )
+  owner.run('vo-daily', null, 'view-daily')
+  owner.run('vo-ops', null, 'view-ops')
+  owner.run('vo-admin-ops', admin.id, 'view-ops')
+  h.db
+    .prepare(
+      "INSERT INTO task_artifacts (id, task_id, title, owner_kind) VALUES ('va', 'vo-daily', 'brief.md', 'view')"
+    )
+    .run()
+  const logs: string[] = []
+  const { result, lines } = await captureAudit(() =>
+    backfillOwnership({ db: h.slayDb, hubAuth: auth, requireLogin: true, log: (m) => logs.push(m) })
+  )
+  expect(result?.viewArtifacts).toBe(1)
+  expect(lines[0]?.detail).toMatchObject({ viewArtifactOwnerCount: 1 })
+  expect(
+    h.db.prepare('SELECT id, user_id FROM view_artifact_owners ORDER BY id').all(),
+    "the free one moved; the admin's own and the clashing one stay"
+  ).toEqual([
+    { id: 'vo-admin-ops', user_id: admin.id },
+    { id: 'vo-daily', user_id: admin.id },
+    { id: 'vo-ops', user_id: null }
+  ])
+  expect(h.db.prepare("SELECT task_id FROM task_artifacts WHERE id = 'va'").get()).toEqual({
+    task_id: 'vo-daily'
+  })
+  expect(logs.some((l) => l.includes('1 view(s) of the hub without login kept'))).toBe(true)
+  const again = await backfillOwnership({ db: h.slayDb, hubAuth: auth, requireLogin: true })
+  expect(again?.viewArtifacts, 'idempotent').toBe(0)
 })
 
 afterAll(() => {

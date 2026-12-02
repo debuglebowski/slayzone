@@ -401,7 +401,9 @@ function cleanupFiles(root: string, m: ErasureManifest, remove: (path: string) =
   }
   const paths: string[] = []
   // isolation: fatal — collecting this one job's files: an unreadable one leaves the job incomplete (retried)
-  for (const taskId of m.taskIds) {
+  // A task's files, and an erased account's views' (their owner ids name directories
+  // the same way, `artifacts/<owner id>/`).
+  for (const taskId of [...m.taskIds, ...(m.viewOwnerIds ?? [])]) {
     assertPathSafeId(taskId, 'taskId')
     for (const directory of ['artifacts', 'assets'])
       paths.push(containedPath(join(root, directory), taskId))

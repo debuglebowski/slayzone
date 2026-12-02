@@ -8,6 +8,12 @@ export { markForceStart, requestAgentStart } from './TerminalStarter'
 export { chatsLoadingCount, subscribeChatsLoading } from './chat/chat-loading'
 export { resolveIdRef } from './chat/chat-link'
 export { ChatTaskMoveContext, type ChatTaskMove } from './chat/task-move-context'
+export {
+  TaskRefRendererContext,
+  type TaskRefRenderer,
+  type TaskRefRendererProps
+} from './chat/TaskRefs'
+export { findTaskRefs, splitTaskRefs, type TaskRefMatch } from './chat/task-refs'
 export { useTaskTerminals } from './useTaskTerminals'
 export {
   useTerminalGroupMode,

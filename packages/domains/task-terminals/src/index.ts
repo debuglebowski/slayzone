@@ -11,9 +11,15 @@ export {
   chatsLoadingCount,
   subscribeChatsLoading,
   resolveIdRef,
+  TaskRefRendererContext,
   useTerminalGroupsApi,
   useTerminalGroupMode,
   filterTerminalGroups,
   ChatTaskMoveContext
 } from './client'
-export type { TerminalContainerHandle, ChatTaskMove } from './client'
+export type {
+  TerminalContainerHandle,
+  ChatTaskMove,
+  TaskRefRenderer,
+  TaskRefRendererProps
+} from './client'

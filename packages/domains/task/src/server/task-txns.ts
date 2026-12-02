@@ -289,7 +289,9 @@ const IMPORT_ORDER = [
   'task_tags',
   'task_dependencies',
   'activity_events',
-  'usage_records'
+  'usage_records',
+  'task_reports',
+  'task_agent_states'
 ] as const
 
 /**

@@ -1,6 +1,6 @@
 import path from 'path'
 import { existsSync } from 'fs'
-import { apiGet, apiPatch } from '../../api'
+import { apiGet, apiPatch, apiPut } from '../../api'
 import { findSourceRepo, getCurrentBranch, isGitRepo } from '../../git'
 import { resolveId } from './_shared'
 
@@ -20,10 +20,27 @@ export interface UpdateOpts {
   worktreePath?: string
   /** With a terminal --status: complete even while an agent is mid-reply. */
   force?: boolean
+  /** The task's orchestrator (id or prefix); false (`--no-controlled-by`) clears it. */
+  controlledBy?: string | false
 }
 
 export async function updateAction(idPrefix: string | undefined, opts: UpdateOpts): Promise<void> {
   idPrefix = await resolveId(idPrefix)
+  // Who controls the task is a link of its own (PUT /api/tasks/:id/controller).
+  if (opts.controlledBy !== undefined) {
+    const { controlledBy, ...rest } = opts
+    const { data } = await apiPut<{ ok: true; data: { controllerId: string | null } }>(
+      `/api/tasks/${encodeURIComponent(idPrefix)}/controller`,
+      { controllerId: controlledBy === false ? null : controlledBy }
+    )
+    console.log(
+      data.controllerId
+        ? `Controlled by ${data.controllerId.slice(0, 8)}`
+        : 'Controlled by nobody: its questions go to you'
+    )
+    if (Object.values(rest).every((v) => v === undefined)) return
+    opts = rest
+  }
   if (opts.description !== undefined && opts.appendDescription !== undefined) {
     console.error('Cannot use both --description and --append-description.')
     process.exit(1)

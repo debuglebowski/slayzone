@@ -13,6 +13,7 @@ import {
   SETTINGS_CARD_ICONS,
   type PanelKind as RenderableKind
 } from '../panels/registry'
+import type { PanelTabNames } from './LayoutHostContext'
 
 /** A kind this app has a component for (a newer app's kind renders nothing here). */
 export function isRenderableKind(kind: string): kind is RenderableKind {
@@ -33,7 +34,9 @@ const ENABLE_IDS: Partial<Record<RenderableKind, string>> = {
   artifacts: 'artifacts',
   artifact: 'artifacts',
   processes: 'processes',
-  settings: 'settings'
+  settings: 'settings',
+  // The task's reports: on wherever Settings is.
+  activity: 'settings'
 }
 
 export function panelEnableId(kind: string): string | null {
@@ -42,12 +45,6 @@ export function panelEnableId(kind: string): string | null {
 
 /** Kinds that show the task's own fields (Settings, any of its cards): none on a temporary task. */
 export const TASK_FIELD_KINDS: ReadonlySet<string> = new Set(['settings'])
-
-/** What a panel tab may name besides the instance: the task's web panels and artifacts. */
-export interface PanelTabNames {
-  webPanels: readonly { id: string; name: string }[]
-  artifacts?: readonly { id: string; title: string }[]
-}
 
 /**
  * A panel tab's label and icon: the instance's own name, else what it shows (a web

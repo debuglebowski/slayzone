@@ -1,7 +1,7 @@
 /**
  * Which tab a link from outside the app opens in (`app/+native-intent.tsx`).
  *
- * The detail screens live in several tabs (`app/(tabs)/(board,search)/`): inside
+ * The detail screens live in several tabs (`app/(tabs)/(board,search,views)/`): inside
  * the app a push opens the copy in the tab it starts from, but a link has no tab to
  * start from, and Expo Router would pick the first copy whatever the screen. So a link
  * names its tab itself, as group segments (`/(tabs)/(tasks)/task/<hub>/<id>`; the
@@ -9,6 +9,7 @@
  *
  *   task, agent, projects, artifacts/<hub>   the Board tab, above the board (a task,
  *                                           its agent and its artifacts live there)
+ *   views                                   the Views tab (the views, one view)
  *
  * Anything else stays as it is: a tab's own root (`/`, `/artifacts`, `/settings`,
  * `/add-hub`, older ones that redirect), a screen outside the tabs (`/sign-in`,
@@ -18,7 +19,8 @@
 const TAB_OF_FIRST_SEGMENT: Readonly<Record<string, string>> = {
   task: 'board',
   projects: 'board',
-  agent: 'board'
+  agent: 'board',
+  views: 'views'
 }
 
 /** `slayzone://task/<hub>/<id>` or `/task/<hub>/<id>` → the path that opens it in its tab. */

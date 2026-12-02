@@ -203,11 +203,11 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     scope: 'global',
     customizable: false
   },
-  // Tree sidebar lenses, in menu order. macOS: ⌃1–9 (⌘1–9 is tab switching).
+  // Sidebar spaces, in switcher order. macOS: ⌃1–9 (⌘1–9 is tab switching).
   // Windows/Linux: Alt+1–9 — there `mod` IS Ctrl, so Ctrl+1–9 is taken by tab switching.
   {
-    id: 'switch-lens-1-9',
-    label: 'Switch Sidebar Lens 1–9',
+    id: 'switch-space-1-9',
+    label: 'Switch Sidebar Space 1–9',
     group: 'General',
     defaultKeys: perPlatform({ mac: 'ctrl+1-9', other: 'alt+1-9' }),
     scope: 'global',
@@ -295,7 +295,7 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     scope: 'task'
   },
   // Task layouts 1–9, in Layout-menu order (the enabled ones). ⌃⌥ everywhere: ⌃ / Alt
-  // + digit switches sidebar lenses, mod + digit switches tabs, and ⌥ + digit types
+  // + digit switches sidebar spaces, mod + digit switches tabs, and ⌥ + digit types
   // characters in a terminal on macOS (docs/plans/panel-model.md open question 3).
   ...Array.from(
     { length: 9 },

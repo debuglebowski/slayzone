@@ -11,12 +11,9 @@ import {
   ContextMenuTrigger,
   cn
 } from '@slayzone/ui'
-import { PANEL_TAB_ACCESSORIES } from '../panels/kinds'
 import { WebPageUrlDialog } from '../panels/kinds/WebPageUrl'
-import { useTaskPageContext } from '../panels/TaskPageContext'
 import { LayoutActionsContext, LayoutDragItemContext } from './LayoutContext'
-import { newPanelChoiceLike } from './header/NewPanelMenu'
-import { isRenderableKind, panelTabMeta } from './panelTabMeta'
+import { hasPanelKind, useLayoutHost } from './LayoutHostContext'
 import type { DragItem } from './layoutDnd'
 import type { PanelGroupTabs } from './strip'
 
@@ -135,15 +132,15 @@ function PanelTab({
   dimmed
 }: PanelTabProps): React.JSX.Element {
   const actions = use(LayoutActionsContext)
-  const { web, panels, settings, canEdit } = useTaskPageContext()
-  const { label, icon: Icon } = panelTabMeta(instance, web.enabledWebPanels, settings.artifacts)
-  const Accessory = isRenderableKind(instance.kind)
-    ? PANEL_TAB_ACCESSORIES[instance.kind]
+  const { panels, canEdit, tabNames, registry } = useLayoutHost()
+  const { label, icon: Icon } = registry.tabMeta(instance, tabNames)
+  const Accessory = hasPanelKind(registry, instance.kind)
+    ? registry.tabAccessories[instance.kind]
     : undefined
   const webPage = isWebPageInstance(instance)
   const [editingUrl, setEditingUrl] = useState(false)
   // Another panel like this one, as a tab of this group (the title row ⋮ → Add panel adds a column).
-  const another = panels.canAddPanels ? newPanelChoiceLike(instance, web.enabledWebPanels) : null
+  const another = panels.canAddPanels ? (registry.newPanelLike?.(instance, tabNames) ?? null) : null
   const [renaming, setRenaming] = useState(false)
   // Set by the menu's Rename; the menu's close must then leave focus to the name field.
   const renameRequestedRef = useRef(false)

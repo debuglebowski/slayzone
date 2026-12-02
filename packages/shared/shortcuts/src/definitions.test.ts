@@ -17,16 +17,59 @@ afterEach(() => {
   vi.resetModules()
 })
 
-describe('lens switching never collides with tab switching', () => {
+describe('space switching never collides with tab switching', () => {
   it('macOS: ⌃1–9 (⌘1–9 switches tabs)', async () => {
     const d = await defaultsOn('mac')
-    expect(d['switch-lens-1-9']).toBe('ctrl+1-9')
+    expect(d['switch-space-1-9']).toBe('ctrl+1-9')
   })
 
   it('Windows/Linux: Alt+1–9 (mod is Ctrl there)', async () => {
     const d = await defaultsOn('other')
-    expect(d['switch-lens-1-9']).toBe('alt+1-9')
+    expect(d['switch-space-1-9']).toBe('alt+1-9')
     expect(d['switch-tab-1-9']).toBe('mod+1-9')
+  })
+})
+
+describe('space switching (⌃1–9 / Alt+1–9) collides with no other default', () => {
+  /** Every key a default binds: `1-9` ranges expanded, `mod` as the platform's key. */
+  async function boundKeys(platform: Platform): Promise<Array<[string, string]>> {
+    vi.resetModules()
+    vi.doMock('./platform', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('./platform')>()),
+      detectPlatform: () => platform
+    }))
+    const { shortcutDefinitions } = await import('./definitions')
+    const canonical = (keys: string): string => {
+      const parts = keys
+        .split('+')
+        .map((p) => (p === 'mod' ? (platform === 'mac' ? 'meta' : 'ctrl') : p))
+      const key = parts.pop() as string
+      return [...parts.sort(), key].join('+')
+    }
+    return shortcutDefinitions.flatMap((d) => {
+      if (!d.defaultKeys) return []
+      const range = d.defaultKeys.match(/^(.*)1-9$/)
+      const all = range
+        ? Array.from({ length: 9 }, (_, i) => `${range[1]}${i + 1}`)
+        : [d.defaultKeys]
+      return all.map((k): [string, string] => [d.id, canonical(k)])
+    })
+  }
+
+  for (const platform of ['mac', 'other'] as const) {
+    it(`${platform}: none of the nine keys is bound to anything else`, async () => {
+      const bound = await boundKeys(platform)
+      const spaceKeys = new Set(bound.filter(([id]) => id === 'switch-space-1-9').map(([, k]) => k))
+      expect(spaceKeys.size).toBe(9)
+      expect(bound.filter(([id, k]) => id !== 'switch-space-1-9' && spaceKeys.has(k))).toEqual([])
+    })
+  }
+
+  it('not customizable, so renaming it from switch-lens-1-9 left no saved binding behind', async () => {
+    // Were it customizable, a binding saved under the old id would need a
+    // SHORTCUT_ID_RENAMES entry `{ from: 'switch-lens-1-9', to: 'switch-space-1-9' }`.
+    const { shortcutDefinitions } = await import('./definitions')
+    expect(shortcutDefinitions.find((d) => d.id === 'switch-space-1-9')?.customizable).toBe(false)
   })
 })
 
@@ -38,7 +81,7 @@ describe('layout switching (⌃⌥1–9) collides with nothing', () => {
       const layoutKeys = new Set(Array.from({ length: 9 }, (_, i) => `ctrl+alt+${i + 1}`))
       const others = Object.entries(d).filter(([id]) => !id.startsWith('switch-layout-'))
       expect(others.filter(([, keys]) => keys && layoutKeys.has(keys))).toEqual([])
-      expect(d['switch-lens-1-9']?.startsWith('ctrl+alt')).toBe(false)
+      expect(d['switch-space-1-9']?.startsWith('ctrl+alt')).toBe(false)
     })
   }
 })

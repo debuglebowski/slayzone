@@ -128,6 +128,7 @@ import type { LoopConfig } from '@slayzone/terminal-contracts'
 import {
   type TerminalContainerHandle,
   resolveIdRef,
+  TaskRefRendererContext,
   useTerminalGroupsApi
 } from '@slayzone/task-terminals'
 import {
@@ -154,6 +155,7 @@ import { useTaskLayout } from './layout/useTaskLayout'
 import { isInTabStrip } from './layout/strip'
 import { resolveLayoutStrip } from './layout/strip'
 import { TaskLayoutView } from './layout/TaskLayoutView'
+import { LayoutHostProvider, type LayoutHost } from './layout/LayoutHostContext'
 import { usePanelCloseRequest } from './layout/usePanelCloseRequest'
 import { usePanelInstanceState } from './layout/usePanelInstanceState'
 import { NewPanelSubmenu, newPanelChoices } from './layout/header/NewPanelMenu'
@@ -162,6 +164,7 @@ import { panelDetail } from './layout/header/panelDetail'
 import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsDialog'
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
+import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
 import { layoutDialogs } from './layouts/manageLayoutsStore'
@@ -176,6 +179,7 @@ import {
 } from './layout/panelTabMeta'
 import { InstanceHandles } from './panels/instanceHandles'
 import { PANEL_KINDS, type PanelKind } from './panels/registry'
+import { TASK_PANEL_REGISTRY } from './panels/taskPanelRegistry'
 import { usePanelConfig } from './usePanelConfig'
 import { useSubTasks } from './useSubTasks'
 import { usePanelOwnership } from './usePanelOwnership'
@@ -184,7 +188,15 @@ import { useTaskTagIds } from './useTaskTagIds'
 import { useTaskPaletteCommands, type PalettePanel } from './useTaskPaletteCommands'
 import { CustomSnoozeDialog } from './SnoozePicker'
 import { useTaskScopedQueriesFreshOnReveal } from './taskScopedQueries'
-import { markTaskPaneLive, takeTaskPaneEvents } from './taskPaneEvents'
+import {
+  markTaskPaneLive,
+  receiveTaskPaneEvents,
+  sendTaskPaneEvent,
+  takeTaskPaneEvents,
+  type TaskPaneEvent
+} from './taskPaneEvents'
+import { TASK_TAB_PLACE, useAgentPlace, type AgentPlace } from './agentPlace'
+import { renderTaskRefChip } from './TaskRefChip'
 import {
   useCanEdit,
   useMyRole,
@@ -244,6 +256,19 @@ export interface TaskDetailPageProps {
   /** When provided, called on every panelVisibility change. Lifts state to parent so it
    *  survives remounts triggered by Follow-current-tab swaps. */
   onPanelVisibilityChange?: (visibility: PanelVisibility) => void
+  /**
+   * The page hosted outside its task tab (docs/plans/spaces-and-views.md, phase 4): a
+   * view's Orchestrator panel, the chat beside an Inbox question. It shows the task's
+   * agent only — the compact cell without its header — and leaves everything that is
+   * the tab's to the tab: shortcuts, palette, CLI-sent panel events, window ownership,
+   * the layout. Files, artifacts and links its chat opens open in the task's tab.
+   */
+  embed?: TaskPageEmbed
+}
+
+export interface TaskPageEmbed {
+  /** Where its agent shows (`useAgentPlace`): unique per host in this window. */
+  place: AgentPlace
 }
 
 /** 24px "Keep" split button after a temporary task's title. */
@@ -277,7 +302,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   project: projectProp,
   isActive,
   hasShortcutFocus,
-  compact,
+  compact: compactProp,
   zenMode,
   onBack,
   onTaskUpdated: onTaskUpdatedProp,
@@ -292,8 +317,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   isSidePanelResizing,
   initialData,
   isSecondaryWindow = false,
-  onPanelVisibilityChange
+  onPanelVisibilityChange,
+  embed
 }: TaskDetailPageProps): React.JSX.Element {
+  // Hosted outside its tab: the compact cell (the agent alone), no header of its own.
+  const embedded = !!embed
+  const compact = compactProp || embedded
   const { track, trackTask } = useTrack()
   // The live board row (patched on every change, where optimistic edits land) for the
   // fields it carries; the task's own full row for the rest — the board may carry only
@@ -309,7 +338,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const [computerMenuOpen, setComputerMenuOpen] = useState(false)
 
   // Owns keyboard shortcuts; falls back to isActive so non-explode callers need not set it.
-  const shortcutActive = hasShortcutFocus ?? isActive
+  // A page hosted outside its tab never does: they are the tab's (⌘W would close it).
+  const shortcutActive = embed ? false : (hasShortcutFocus ?? isActive)
+  // The one place in this window that mounts the task's agent (agentPlace.ts).
+  const agentPlace = useAgentPlace(taskId, embed?.place ?? TASK_TAB_PLACE, !!isActive)
 
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
@@ -757,13 +789,14 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // stub w/ Take over buttons until user explicitly takes over.
   const claimingTaskId = task?.id
   useEffect(() => {
-    if (!claimingTaskId || ownership.windowId == null) return
+    // A page hosted outside its tab claims nothing: the tab's panels are the tab's.
+    if (embedded || !claimingTaskId || ownership.windowId == null) return
     // Every shown panel instance, by its own id (a primary's id is its legacy one).
     for (const id of Object.keys(taskLayout.layout.instances)) {
       if (isInstanceVisible(taskLayout.layout, id) && ownership.ownerOf(id) == null)
         ownership.claim(id)
     }
-  }, [claimingTaskId, ownership, taskLayout.layout])
+  }, [embedded, claimingTaskId, ownership, taskLayout.layout])
 
   // When a secondary window closes, primary's renderer flips local visibility off for the
   // panels it owned — they must NOT auto-pop back open here. User clicks toggle to reopen.
@@ -776,6 +809,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // "Take over and close" from another window: flip local visibility false (no DB write)
   useSubscription(
     trpc.app.taskWindows.onPanelCloseRequest.subscriptionOptions(undefined, {
+      enabled: !embedded,
       onData: (payload) => {
         if (!task || payload.taskId !== task.id) return
         hidePanelsLocally([payload.panelId])
@@ -993,7 +1027,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     getMainSessionId,
     resetTaskState,
     subscribeSessionDetected,
-    setTerminalKey
+    setTerminalKey,
+    // Revive / CLI ensure-alive: answered by the one place showing the agent.
+    listen: agentPlace.holds
   })
   const {
     getConversationIdForMode,
@@ -1716,7 +1752,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onNavigateToTask?.(taskRef)
   })
   useSubscription(
-    trpc.menu.onOpenArtifact.subscriptionOptions(undefined, { onData: handleOpenArtifact })
+    trpc.menu.onOpenArtifact.subscriptionOptions(undefined, {
+      enabled: !embedded,
+      onData: handleOpenArtifact
+    })
   )
 
   // Opens in the target editor (the one focused last, else the primary), showing it.
@@ -2055,8 +2094,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   )
 
   useEffect(() => {
-    devServerAutoOpenCallbackRef.current = openDevServerInBrowser
-  }, [openDevServerInBrowser, devServerAutoOpenCallbackRef])
+    // Auto-open is the tab's: a page hosted outside it opens no browser.
+    devServerAutoOpenCallbackRef.current = embedded ? null : openDevServerInBrowser
+  }, [embedded, openDevServerInBrowser, devServerAutoOpenCallbackRef])
 
   // ⌘-clicked markdown links in the description: in-app browser / external.
   const handleDescriptionOpenLink = useStableCallback((href: string, target: LinkOpenTarget) => {
@@ -2137,7 +2177,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   )
   useSubscription(
     trpc.menu.onBrowserEnsurePanelOpen.subscriptionOptions(undefined, {
-      enabled: !!task,
+      enabled: !!task && !embedded,
       onData: handleBrowserEnsurePanelOpen
     })
   )
@@ -2180,7 +2220,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   )
   useSubscription(
     trpc.menu.onBrowserCreateTab.subscriptionOptions(undefined, {
-      enabled: !!task,
+      enabled: !!task && !embedded,
       onData: handleBrowserCreateTab
     })
   )
@@ -2225,7 +2265,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   })
   useSubscription(
     trpc.task.onLayoutChanged.subscriptionOptions(undefined, {
-      enabled: !!task && hubHasTaskLayout,
+      enabled: !!task && hubHasTaskLayout && !embedded,
       onData: handleLayoutChanged
     })
   )
@@ -2234,28 +2274,56 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // still waiting for its idle hydration, or a tab opened a beat ago) were held
   // for it by TaskPaneEventCatcher: run them through the same handlers now, then
   // mark the page live so the catcher stops holding on its behalf.
+  // Events sent from inside this window (a view showing this task's agent: a file, an
+  // artifact or a link its chat opens) come straight in while the page is live. A page
+  // hosted outside its tab takes none of them: they are its tab's.
+  const runTaskPaneEvent = useStableCallback((ev: TaskPaneEvent): void => {
+    if (ev.kind === 'browser-ensure-panel-open') handleBrowserEnsurePanelOpen(ev.payload)
+    else if (ev.kind === 'browser-create-tab') handleBrowserCreateTab(ev.payload)
+    else if (ev.kind === 'open-artifact') handleOpenArtifact(ev.payload)
+    else if (ev.kind === 'layout-changed') handleLayoutChanged(ev.payload)
+    else if (ev.kind === 'open-file') handleQuickOpenFile(ev.payload.filePath, ev.payload.options)
+    else if (ev.kind === 'open-url') openDevServerInBrowser(ev.payload.url)
+  })
   const liveTaskId = task?.id
   useEffect(() => {
-    if (!liveTaskId) return
+    if (!liveTaskId || embedded) return
     for (const ev of takeTaskPaneEvents(liveTaskId, [
       'browser-ensure-panel-open',
       'browser-create-tab',
       'open-artifact',
-      'layout-changed'
-    ])) {
-      if (ev.kind === 'browser-ensure-panel-open') handleBrowserEnsurePanelOpen(ev.payload)
-      else if (ev.kind === 'browser-create-tab') handleBrowserCreateTab(ev.payload)
-      else if (ev.kind === 'open-artifact') handleOpenArtifact(ev.payload)
-      else if (ev.kind === 'layout-changed') handleLayoutChanged(ev.payload)
+      'layout-changed',
+      'open-file',
+      'open-url'
+    ]))
+      runTaskPaneEvent(ev)
+    const unreceive = receiveTaskPaneEvents(liveTaskId, runTaskPaneEvent)
+    const unmark = markTaskPaneLive(liveTaskId)
+    return () => {
+      unreceive()
+      unmark()
     }
-    return markTaskPaneLive(liveTaskId)
-  }, [
-    liveTaskId,
-    handleBrowserEnsurePanelOpen,
-    handleBrowserCreateTab,
-    handleOpenArtifact,
-    handleLayoutChanged
-  ])
+  }, [liveTaskId, embedded, runTaskPaneEvent])
+
+  // Hosted outside its tab: what its chat opens opens in the task's tab (opened first).
+  const openInTaskTab = useStableCallback((event: TaskPaneEvent): void => {
+    onNavigateToTask?.(event.payload.taskId)
+    sendTaskPaneEvent(event)
+  })
+  const embedOpenUrl = useStableCallback((url: string): void =>
+    openInTaskTab({ kind: 'open-url', payload: { taskId, url } })
+  )
+  const embedOpenFile = useStableCallback((filePath: string, options?: OpenFileOptions): void =>
+    openInTaskTab({ kind: 'open-file', payload: { taskId, filePath, options } })
+  )
+  const embedOpenArtifact = useStableCallback((artifactRef: string): void => {
+    const artifactId =
+      resolveIdRef(
+        artifactRef,
+        artifacts.map((a) => a.id)
+      ) ?? artifactRef
+    openInTaskTab({ kind: 'open-artifact', payload: { taskId, artifactId } })
+  })
 
   const handleTagsChange = (newTagIds: string[]): void => {
     setTaskTagIds(newTagIds)
@@ -2551,6 +2619,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           ) : undefined
         }
         layoutDirty={taskLayout.supportsInstances && layoutDirty}
+        controlledBy={
+          task.is_temporary ? undefined : (
+            <ControlledBySubmenu taskId={task.id} projectId={task.project_id} />
+          )
+        }
         windowAction={taskWindowAction}
         align={headerAlign}
       />
@@ -2578,15 +2651,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     canEdit,
     effectiveRepoPath,
     mainAgentCwd,
-    openDevServerInBrowser,
+    openDevServerInBrowser: embedded ? embedOpenUrl : openDevServerInBrowser,
     handleTaskUpdate,
     updateTaskAndNotify,
     getMainSessionId,
     panels: {
       handlePanelToggle,
-      ownership,
-      focusedPanel,
-      multipleVisiblePanels,
       containerWidth,
       resolvedWidths,
       panelOrderIdx,
@@ -2622,9 +2692,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       handleTerminalFocusRequestHandled,
       isMainTabActive,
       setIsMainTabActive,
-      handleQuickOpenFile,
-      handleChatOpenArtifact,
+      handleQuickOpenFile: embedded ? embedOpenFile : handleQuickOpenFile,
+      handleChatOpenArtifact: embedded ? embedOpenArtifact : handleChatOpenArtifact,
       handleChatOpenTask,
+      agentElsewhere: agentPlace.holds
+        ? null
+        : { label: agentPlace.elsewhere?.label ?? null, take: agentPlace.take },
       session: terminalSession,
       loop,
       loopConfigured,
@@ -2731,13 +2804,33 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     processes: { processesCwdUnavailable }
   }
 
+  // What the layout engine (TaskLayoutView, its strips, PanelFrame) reads from this
+  // page (see layout/LayoutHostContext): the same state, in sections like `taskPage`.
+  const layoutHost: LayoutHost<PanelKind> = {
+    isActive,
+    shortcutActive,
+    canEdit,
+    panels: {
+      ownership,
+      focusedPanel,
+      multipleVisiblePanels,
+      resolvedWidths,
+      panelOrderIdx,
+      canAddPanels,
+      addPanel,
+      updateInstanceSettings
+    },
+    tabNames: { webPanels: enabledWebPanels, artifacts },
+    registry: TASK_PANEL_REGISTRY
+  }
+
   return (
     <div
       id="task-detail"
       ref={taskRootRef}
       className={cn('h-full flex flex-col', compact && 'p-0')}
     >
-      {compact && (
+      {compact && !embedded && (
         <div className="shrink-0 flex items-center gap-1.5 px-2 h-10 bg-surface-1 border-b border-border min-w-0">
           {!task.is_temporary &&
             (() => {
@@ -3100,51 +3193,55 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           (excludes padding) → panel sizing unchanged. */}
       <TaskChatMoveProvider taskId={task.id}>
         <TaskPageProvider value={taskPage}>
-          <div
-            id="task-panels"
-            ref={splitContainerRef}
-            className={cn('flex-1 flex min-h-0 overflow-x-auto', !compact && 'p-4')}
-          >
-            {isTaskCompleted && !openCompletedAnyway ? (
-              <TaskCompletedScreen
-                task={task}
-                project={project}
-                completedVariant={completedVariant}
-                setCompletedVariant={setCompletedVariant}
-                onCloseTab={onCloseTab}
-                onShowDetails={() => setOpenCompletedAnyway(true)}
-                onTaskUpdate={handleTaskUpdate}
-              />
-            ) : (
-              <TaskLayoutView
-                layout={taskLayout.layout}
-                strip={layoutStrip}
-                compact={!!compact}
-                containerWidth={containerWidth}
-                webPanelIds={webPanelIds}
-                empty={!hasVisiblePanels}
-                onResize={resizeColumns}
-                onResizeStart={() => setIsResizing(true)}
-                onResizeEnd={() => {
-                  setIsResizing(false)
-                  commitSizes()
-                }}
-                onResetSizes={resetAllSizes}
-                actions={{
-                  activateTab,
-                  requestCloseTab: requestClosePanelTab,
-                  hideTab,
-                  renameTab,
-                  splitTab,
-                  joinTab: taskLayout.joinTab,
-                  unjoinTab: taskLayout.unjoinTab,
-                  resizeSlots: taskLayout.resizeSlots
-                }}
-                onDrop={dropPanel}
-                onDraggingChange={setIsPanelDragging}
-              />
-            )}
-          </div>
+          <LayoutHostProvider value={layoutHost}>
+            <TaskRefRendererContext value={renderTaskRefChip}>
+              <div
+                id="task-panels"
+                ref={splitContainerRef}
+                className={cn('flex-1 flex min-h-0 overflow-x-auto', !compact && 'p-4')}
+              >
+                {isTaskCompleted && !openCompletedAnyway && !embedded ? (
+                  <TaskCompletedScreen
+                    task={task}
+                    project={project}
+                    completedVariant={completedVariant}
+                    setCompletedVariant={setCompletedVariant}
+                    onCloseTab={onCloseTab}
+                    onShowDetails={() => setOpenCompletedAnyway(true)}
+                    onTaskUpdate={handleTaskUpdate}
+                  />
+                ) : (
+                  <TaskLayoutView
+                    layout={taskLayout.layout}
+                    strip={layoutStrip}
+                    compact={!!compact}
+                    containerWidth={containerWidth}
+                    webPanelIds={webPanelIds}
+                    empty={!hasVisiblePanels}
+                    onResize={resizeColumns}
+                    onResizeStart={() => setIsResizing(true)}
+                    onResizeEnd={() => {
+                      setIsResizing(false)
+                      commitSizes()
+                    }}
+                    onResetSizes={resetAllSizes}
+                    actions={{
+                      activateTab,
+                      requestCloseTab: requestClosePanelTab,
+                      hideTab,
+                      renameTab,
+                      splitTab,
+                      joinTab: taskLayout.joinTab,
+                      unjoinTab: taskLayout.unjoinTab,
+                      resizeSlots: taskLayout.resizeSlots
+                    }}
+                    onDrop={dropPanel}
+                    onDraggingChange={setIsPanelDragging}
+                  />
+                )}
+              </div>
+            </TaskRefRendererContext>
+          </LayoutHostProvider>
           {/* A panel's Settings… (its title-row toggle's menu): a modal of its own settings. */}
           <PanelSettingsDialog
             instance={

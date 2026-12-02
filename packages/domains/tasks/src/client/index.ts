@@ -26,3 +26,6 @@ export { TaskContextMenu } from './TaskContextMenu'
 export { BulkTaskContextMenu } from './BulkTaskContextMenu'
 export { FaultedTasksProvider, useTaskNeedsAttention } from './faulted-tasks'
 export { useIsTaskMoving } from './cross-hub-moves'
+// A view's Tasks panel (docs/plans/spaces-and-views.md): the board across projects.
+export { ViewTasksBoard, type ViewTasksBoardProps } from './view-board/ViewTasksBoard'
+export { viewTasksOf, useViewTasks } from './view-board/viewTasks'

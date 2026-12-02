@@ -13,10 +13,8 @@ import {
 import { LayoutDndProvider } from './LayoutDndProvider'
 import { LayoutFlip } from './LayoutFlip'
 import type { DragItem, DropTarget } from './layoutDnd'
-import { PANEL_KIND_COMPONENTS } from '../panels/kinds'
-import { PanelCellContext, PanelSplitContext, PanelStripContext } from '../panels/PanelFrame'
-import { TaskPageProvider, useTaskPageContext } from '../panels/TaskPageContext'
-import { isRenderableKind } from './panelTabMeta'
+import { hasPanelKind, LayoutHostProvider, useLayoutHost } from './LayoutHostContext'
+import { PanelCellContext, PanelSplitContext, PanelStripContext } from './PanelFrame'
 import { PanelHosts, PanelNodePool, PanelNodePoolContext, PanelTarget } from './PanelHosts'
 import { TabStrip } from './TabStrip'
 import {
@@ -32,18 +30,20 @@ import {
 const FALLBACK_COMPACT_AGENT: PanelInstance = { id: 'terminal', kind: 'agent', settings: {} }
 
 /**
- * One placed panel: its kind's component (a kind this app cannot render shows
- * nothing). An inactive tab sees its task page as inactive — the keep-alive a task
- * tab in the background gets (PANEL_KINDS[kind].keepAlive): browser, web and the
- * agent stay mounted and park themselves; every other kind goes into
- * <Activity hidden> in its PanelFrame.
+ * One placed panel: its kind's component from the layout host's registry (a kind
+ * the host cannot render shows nothing), inside the registry's `PanelScope`. An
+ * inactive tab sees its host as inactive — the keep-alive a tab in the background
+ * gets (`registry.defs[kind].keepAlive`): `mounted` kinds stay mounted and park
+ * themselves; `activity` kinds go into <Activity hidden> in their PanelFrame.
  */
 function PlacedPanel({ placement }: { placement: PanelPlacement }): React.JSX.Element | null {
-  const page = useTaskPageContext()
+  const host = useLayoutHost()
   const { instance, active, inCell, inStrip, group, split } = placement
-  if (!isRenderableKind(instance.kind)) return null
-  const Kind = PANEL_KIND_COMPONENTS[instance.kind]
-  const value = active ? page : { ...page, isActive: false, shortcutActive: false }
+  const { registry } = host
+  if (!hasPanelKind(registry, instance.kind)) return null
+  const Kind = registry.components[instance.kind]
+  const Scope = registry.PanelScope
+  const value = active ? host : { ...host, isActive: false, shortcutActive: false }
   // The shown tab of a group holds the group's tabs (its frame places them).
   const groupTabs = group
     ? {
@@ -51,18 +51,21 @@ function PlacedPanel({ placement }: { placement: PanelPlacement }): React.JSX.El
         inline: <TabStrip group={group} variant="inline" />
       }
     : null
+  const panel = (
+    <PanelCellContext value={inCell}>
+      <PanelStripContext value={inStrip}>
+        <GroupTabsContext value={groupTabs}>
+          <PanelSplitContext value={split?.index ?? null}>
+            <Kind panelId={instance.id} instance={instance} />
+          </PanelSplitContext>
+        </GroupTabsContext>
+      </PanelStripContext>
+    </PanelCellContext>
+  )
   return (
-    <TaskPageProvider value={value}>
-      <PanelCellContext value={inCell}>
-        <PanelStripContext value={inStrip}>
-          <GroupTabsContext value={groupTabs}>
-            <PanelSplitContext value={split?.index ?? null}>
-              <Kind panelId={instance.id} instance={instance} />
-            </PanelSplitContext>
-          </GroupTabsContext>
-        </PanelStripContext>
-      </PanelCellContext>
-    </TaskPageProvider>
+    <LayoutHostProvider value={value}>
+      {Scope ? <Scope active={active}>{panel}</Scope> : panel}
+    </LayoutHostProvider>
   )
 }
 
@@ -96,11 +99,13 @@ interface TaskLayoutViewProps {
 }
 
 /**
- * The task's panels as a horizontal strip of layout columns (the inside of
- * `#task-panels`). Columns are resolved like the legacy strip — px/pct/fr widths,
- * left and right clusters with the anchor gap between them, a resize handle at
- * every boundary that transfers width between its two neighbours — and laid out
- * by flex `order`, while the DOM keeps a stable order (see `domOrderedColumns`).
+ * A layout's panels as a horizontal strip of layout columns (the task page's: the
+ * inside of `#task-panels`). Render it inside a `LayoutHostProvider`: the host's
+ * registry says what each panel kind renders. Columns are resolved like the legacy
+ * strip — px/pct/fr widths, left and right clusters with the anchor gap between
+ * them, a resize handle at every boundary that transfers width between its two
+ * neighbours — and laid out by flex `order`, while the DOM keeps a stable order
+ * (see `domOrderedColumns`).
  * Compact mode renders the agent alone through the same element path, so
  * entering/leaving explode mode keeps its terminal mounted.
  */

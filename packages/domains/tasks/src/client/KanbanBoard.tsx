@@ -58,6 +58,15 @@ interface KanbanBoardProps {
   onShutdownAgent?: (taskId: string) => void
   // Reset selection when this key changes (e.g. project id)
   selectionResetKey?: string | null
+  /**
+   * Columns the caller grouped itself (a view's board: by project, by orchestrator),
+   * used as they are instead of grouping by `viewConfig.groupBy`.
+   */
+  groups?: Column[]
+  /** No dragging at all (a grouping a drop cannot change). */
+  disableDrag?: boolean
+  /** A column's + : the caller's own create, or null for none. Default: a task with the column's draft. */
+  onCreateTask?: ((column: Column) => void) | null
 }
 
 export function KanbanBoard({
@@ -84,16 +93,21 @@ export function KanbanBoard({
   onArchiveAllTasks,
   activeAgentTaskIds,
   onShutdownAgent,
-  selectionResetKey
+  selectionResetKey,
+  groups,
+  disableDrag: disableDragProp = false,
+  onCreateTask
 }: KanbanBoardProps): React.JSX.Element {
   const { trackTask } = useTrack()
   const { groupBy, sortBy, showEmptyColumns } = viewConfig
-  const disableDrag = groupBy === 'due_date'
+  const disableDrag = disableDragProp || groupBy === 'due_date'
 
-  const handleCreateTask = useMemo(() => {
+  const defaultCreateTask = useMemo(() => {
     return (column: Column) =>
       useDialogStore.getState().openCreateTask(columnToCreateTaskDraft(column, groupBy))
   }, [groupBy])
+  const handleCreateTask =
+    onCreateTask === undefined ? defaultCreateTask : (onCreateTask ?? undefined)
   const { reduceMotion } = useAppearance()
   const [activeId, setActiveId] = useState<string | null>(null)
   const [activeColumnId, setActiveColumnId] = useState<string | null>(null)
@@ -107,10 +121,12 @@ export function KanbanBoard({
     useSensor(KeyboardSensor)
   )
 
-  const allColumns = groupTasksBy(tasks, groupBy, sortBy, projectColumns, {
-    blockedTaskIds,
-    viewConfig
-  })
+  const allColumns =
+    groups ??
+    groupTasksBy(tasks, groupBy, sortBy, projectColumns, {
+      blockedTaskIds,
+      viewConfig
+    })
   const visibleColumns = showEmptyColumns
     ? allColumns
     : allColumns.filter((c) => c.tasks.length > 0)

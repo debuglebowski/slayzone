@@ -94,7 +94,12 @@ const KIND_SIZE_IDS: Record<PanelKind, string> = {
   artifact: 'artifacts',
   git: 'git',
   processes: 'processes',
-  settings: 'settings'
+  settings: 'settings',
+  activity: 'settings',
+  inbox: 'settings',
+  tasks: 'settings',
+  timeline: 'settings',
+  orchestrator: 'terminal'
 }
 
 /**

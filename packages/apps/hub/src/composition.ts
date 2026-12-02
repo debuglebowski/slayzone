@@ -25,7 +25,7 @@ function reportDirectRevokeFailures(outcome: DirectRevokeOutcome | undefined): v
 }
 import { createTaskWorktreeRouting } from './task-worktree-routing'
 import { installComputerMoves } from './computer-move-host'
-import { taskEvents } from '@slayzone/task/server'
+import { taskEvents, setControlsRouterDeps, setReportsRouterDeps } from '@slayzone/task/server'
 import { notifyComputerBindingChanged } from '@slayzone/computers/server'
 import { eraseTasksOnComputer, type ErasureReply } from './erasure-fanout'
 import {
@@ -177,7 +177,8 @@ import {
   type HubMenuEventMap,
   type AuthEventMap,
   type RestApiDeps,
-  type FloatingAgentState
+  type FloatingAgentState,
+  sendToTaskAgent
 } from '@slayzone/api'
 import { createChatAttachmentReader } from './chat-attachment-reader'
 import { createHostBridge, type HostBridge } from './host-bridge.js'
@@ -417,6 +418,7 @@ import {
   webSessionCookieSecure
 } from './web-sessions.js'
 import { attachAgentHookRelayConsumer, computerOwnerOf } from './agent-hook-relay-consumer.js'
+import { attachAgentReportsRelayConsumer } from './agent-reports-relay-consumer.js'
 import { attachComputerStallConsumer } from './computer-stall-consumer.js'
 import { countRunningWork, createNewWorkGuard } from './computer-new-work.js'
 import {
@@ -432,6 +434,7 @@ import { createComputerAuthAdapters } from './computer-auth.js'
 import { createComputerPlacement, BindComputerError } from './computer-placement.js'
 import { createRemoteMcpEnvProvider } from './remote-mcp-env-provider.js'
 import { wireTabFlagRecorders } from './tab-flag-recorders.js'
+import { wireAgentStateHistory } from './agent-state-history.js'
 import { wireIdleClose } from './idle-close.js'
 import { chatIdleCloseAllows, idleCloseWindowMs } from './chat-idle-close.js'
 import { startIntegrationPollers } from './integrations-pollers.js'
@@ -936,6 +939,22 @@ export function composeServer(opts: {
         message: (err as Error).message
       })
     }
+  })
+
+  // Agent state history (the Timeline): every transition above, recorded per tab;
+  // spans left open by the last run end at boot; old ones pruned daily.
+  wireAgentStateHistory({
+    db,
+    onGlobalStateChange,
+    notifyRenderer: notifyTasksChanged,
+    record: (e) =>
+      recordDiagnosticEvent({
+        level: 'warn',
+        source: 'task',
+        event: e.event,
+        taskId: e.taskId ?? null,
+        message: e.message
+      })
   })
 
   // Startup purge (stale soft-deleted + orphaned temp tasks) + artifact file
@@ -2392,6 +2411,15 @@ export function composeServer(opts: {
     }
   }
 
+  // The app's side of agent reports (`reports.add`): an answer goes back into the
+  // asking agent's live session the same way the REST route delivers one.
+  setReportsRouterDeps({
+    deliver: (taskId, text) => sendToTaskAgent(restDeps, taskId, text, { startIfCold: false }),
+    changed: (taskId) => notifyRenderer({ taskIds: [taskId] })
+  })
+  // Who controls which task (orchestrators): a change refreshes those tasks.
+  setControlsRouterDeps({ changed: (taskIds) => notifyRenderer({ taskIds }) })
+
   // Open the host event stream + prime the browser snapshot cache. Done last so
   // the local emitters (set via setAppDeps above) exist before frames arrive.
   bridge?.connect()
@@ -2698,6 +2726,7 @@ export function composeServer(opts: {
     // the local loopback HTTP route uses. Extracted + unit-tested in
     // agent-hook-relay-consumer.ts.
     attachAgentHookRelayConsumer(computerGateway, restDeps, terminalStateBridge)
+    attachAgentReportsRelayConsumer(computerGateway, restDeps)
 
     // A computer's own main-thread stalls (computer/stall-report.ts) → the hub
     // diagnostic `computer.event_loop_stall`, beside this hub's own.

@@ -17,9 +17,19 @@
  * Never on the network: its address is under `.invalid` (RFC 2606, never resolves), and
  * its session is never kept (`HubSession.inProcess`).
  */
+import { HUB_API_VERSION, HUB_FEATURES, MIN_CLIENT_API } from '@slayzone/trpc-server/api-version'
 import { hubUrlFromAddr } from '@slayzone/platform/hub-addr'
 import type { ArtifactSearchReport, ArtifactSearchResult } from '@slayzone/task-artifacts/shared'
-import type { CreateTaskInput, Task, TaskArtifact, UpdateTaskInput } from '@slayzone/task-contracts'
+import {
+  type CreateTaskInput,
+  checkReportInput,
+  deriveReports,
+  reportPayload,
+  type Task,
+  type TaskArtifact,
+  type TaskReport,
+  type UpdateTaskInput
+} from '@slayzone/task-contracts'
 import type { AgentEvent, TerminalState } from '@slayzone/terminal-contracts'
 import { isChatSupported } from '@slayzone/terminal-contracts'
 import { type InProcessBackend, inProcessLink } from '@slayzone/transport/client'
@@ -46,7 +56,13 @@ import {
   terminalNote
 } from './terminal-recording'
 import { authConversation, darkModeConversation, demoReply } from './transcripts'
-import { type ProcOut, procedures, type SubscriptionEvent, subscriptions } from './typed'
+import {
+  type ProcIn,
+  type ProcOut,
+  procedures,
+  type SubscriptionEvent,
+  subscriptions
+} from './typed'
 
 /** The demo hub's address: never resolves (RFC 2606 `.invalid`). */
 export const DEMO_HUB_ADDRESS = 'demo.invalid'
@@ -58,6 +74,20 @@ export const DEMO_ACCOUNT_EMAIL = 'demo@slay.zone'
 
 /** What a demo write that needs a real hub answers. */
 export const DEMO_UNAVAILABLE = 'Not available in the demo — sign in to your own hub for this.'
+
+/** JSON-RPC codes of the tRPC errors the demo refuses with (`TRPC_ERROR_CODES_BY_KEY`). */
+const RPC_CODES = { BAD_REQUEST: -32600, NOT_FOUND: -32004, CONFLICT: -32009 } as const
+const HTTP_STATUS = { BAD_REQUEST: 400, NOT_FOUND: 404, CONFLICT: 409 } as const
+
+/**
+ * A refusal the client reads like a hub's (`TRPCClientError.data.code`): an error that
+ * carries the tRPC error response a hub would have sent.
+ */
+function refusal(code: keyof typeof RPC_CODES, message: string): Error {
+  return Object.assign(new Error(message), {
+    error: { code: RPC_CODES[code], message, data: { code, httpStatus: HTTP_STATUS[code] } }
+  })
+}
 
 export interface DemoHub {
   /** The session the app opens the demo with (never kept). */
@@ -125,6 +155,7 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
   const folders = seed.folders
   const content = new Map(Object.entries(seed.content))
   const files = new Map<string, Uint8Array>([[I.screenshotArtifact, demoImageBytes()]])
+  const reports: TaskReport[] = [...seed.reports]
 
   const folderOf = (taskId: string): string => {
     const task = tasks.get(taskId)
@@ -347,6 +378,68 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     } as ProcOut<'task.loadBoardData'>
   }
 
+  // ---- agent reports (questions) ------------------------------------------------------
+  const liveTask = (id: string): Task | undefined => {
+    const task = tasks.get(id)
+    return task && !task.deleted_at && !task.archived_at ? task : undefined
+  }
+  const taskReports = (taskId: string) => {
+    const own = reports.filter((r) => r.taskId === taskId)
+    return { reports: own, ...deriveReports(own) }
+  }
+  /** `reports.asks`: open ones the longest waiting first, answered the newest answer first. */
+  const listAsks = (state: 'open' | 'answered', limit = 200): ProcOut<'reports.asks'> => {
+    const asks = deriveReports(reports.filter((r) => liveTask(r.taskId)))
+      .asks.filter((a) => (state === 'open' ? a.answer === null : a.answer !== null))
+      .map((a) => ({
+        ...a,
+        taskTitle: liveTask(a.taskId)?.title ?? '',
+        projectId: liveTask(a.taskId)?.project_id ?? '',
+        controllerId: null,
+        controllerTitle: null,
+        handedToTitle: null
+      }))
+    if (state === 'answered') {
+      asks.sort((a, b) => (b.answer?.createdAt ?? '').localeCompare(a.answer?.createdAt ?? ''))
+    }
+    return asks.slice(0, limit)
+  }
+  /** `reports.add`, by the hub's rules: an answer names an open ask of the task; the first wins. */
+  const addReport = (input: ProcIn<'reports.add'>): ProcOut<'reports.add'> => {
+    const { taskId, report: body } = input
+    if (!tasks.get(taskId) || tasks.get(taskId)?.deleted_at) {
+      throw refusal('NOT_FOUND', `No task ${taskId}`)
+    }
+    const bad = checkReportInput(body)
+    if (bad) throw refusal('BAD_REQUEST', bad)
+    let ref: string | null = null
+    if (body.ref && ['answer', 'forward', 'handoff'].includes(body.type)) {
+      const ask = reports.find(
+        (r) => r.taskId === taskId && r.type === 'ask' && r.id.startsWith(body.ref ?? '')
+      )
+      if (!ask) throw refusal('NOT_FOUND', `No ask ${body.ref} on this task`)
+      if (reports.some((r) => r.type === 'answer' && r.ref === ask.id)) {
+        throw refusal('CONFLICT', 'This ask is already answered')
+      }
+      ref = ask.id
+    }
+    const report: TaskReport = {
+      id: newId('report'),
+      taskId,
+      type: body.type,
+      text: body.text ?? null,
+      ref,
+      item: body.type === 'todo' ? (body.item ?? null) : null,
+      payload: reportPayload(body),
+      author: { type: 'user', id: null },
+      createdAt: new Date().toISOString()
+    }
+    reports.push(report)
+    tasksChanged([taskId])
+    // The demo's agents run nowhere: an answer is kept, not delivered into a session.
+    return { report, delivered: false, deliveryError: null }
+  }
+
   // ---- tRPC: queries + mutations ------------------------------------------------------
   const unavailable = (): never => {
     throw new Error(DEMO_UNAVAILABLE)
@@ -510,9 +603,28 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     'workspace.forgetProjectPath': unavailable,
     'worktrees.detectChildRepos': () => [],
 
-    // Settings: the defaults (the app's default theme, following the device)
-    'settings.get': () => null,
+    // Who it is: this release's API and every feature, so the app gates nothing away
+    // (agents' questions, `task-reports`, included)
+    'hub.describe': () =>
+      ({
+        label: 'Demo',
+        version: null,
+        authRequired: false,
+        scopes: null,
+        api: { version: HUB_API_VERSION, minClient: MIN_CLIENT_API },
+        features: [...HUB_FEATURES],
+        dataGeneration: null
+      }) as unknown as ProcOut<'hub.describe'>,
+
+    // Settings: the sample views; else the defaults (the app's default theme, following
+    // the device)
+    'settings.get': ({ key }) => (key === 'viewState' ? seed.viewState : null),
     'settings.getThemeSource': () => 'system',
+
+    // Agent reports: the agents' questions, answered here
+    'reports.asks': ({ state, limit }) => listAsks(state, limit),
+    'reports.listForTask': ({ taskId }) => taskReports(taskId),
+    'reports.add': (input) => addReport(input),
 
     // Terminals + agents
     'taskTerminals.list': ({ taskId }) => tabs.filter((t) => t.taskId === taskId),

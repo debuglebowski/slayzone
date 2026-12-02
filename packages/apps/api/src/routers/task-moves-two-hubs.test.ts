@@ -306,6 +306,36 @@ describe('a move from hub A to hub B', () => {
                 VALUES (?, 'claude', 'm', ?, 1, 2, '2026-11-12T00:00:00Z', 'f.jsonl')`)
       .run(crypto.randomUUID(), parent.id)
 
+    // Agent reports (an answered ask) and control links (docs/plans/spaces-and-views.md).
+    const askId = crypto.randomUUID()
+    const answerId = crypto.randomUUID()
+    A.db
+      .prepare(
+        `INSERT INTO task_reports (id, task_id, type, text, author_type) VALUES (?, ?, 'ask', 'Ship?', 'agent')`
+      )
+      .run(askId, parent.id)
+    A.db
+      .prepare(
+        `INSERT INTO task_reports (id, task_id, type, text, ref_id, author_type) VALUES (?, ?, 'answer', 'Yes', ?, 'user')`
+      )
+      .run(answerId, parent.id, askId)
+    A.db
+      .prepare('INSERT INTO task_controls (task_id, controller_id) VALUES (?, ?)')
+      .run(child.id, parent.id)
+    A.db
+      .prepare('INSERT INTO task_controls (task_id, controller_id) VALUES (?, ?)')
+      .run(parent.id, stays.id)
+    // Agent state history (the Timeline): one finished span, one still open.
+    const doneSpan = crypto.randomUUID()
+    const openSpan = crypto.randomUUID()
+    A.db
+      .prepare(
+        `INSERT INTO task_agent_states (id, task_id, tab_id, state, started_at, ended_at)
+         VALUES (?, ?, ?, 'running', '2026-11-30T09:00:00.000Z', '2026-11-30T09:30:00.000Z'),
+                (?, ?, ?, 'idle', '2026-11-30T09:30:00.000Z', NULL)`
+      )
+      .run(doneSpan, parent.id, parent.id, openSpan, parent.id, parent.id)
+
     // A chat of the task, owned by A's computer.
     const conversation = crypto.randomUUID()
     A.db
@@ -402,6 +432,26 @@ describe('a move from hub A to hub B', () => {
     expect(versions.length).toBeGreaterThanOrEqual(1)
     expect(existsSync(join(rootA, 'artifacts', parent.id))).toBe(false)
     expect(count(B, 'SELECT COUNT(*) AS n FROM usage_records WHERE task_id = ?', parent.id)).toBe(1)
+    // Its reports came along with their ids: the answer still names its ask.
+    expect(B.db.prepare('SELECT ref_id FROM task_reports WHERE id = ?').get(answerId)).toEqual({
+      ref_id: askId
+    })
+    // Its agent state history came along; what was open ended with the move.
+    expect(
+      B.db
+        .prepare('SELECT id, ended_at FROM task_agent_states WHERE task_id = ? ORDER BY started_at')
+        .all(parent.id)
+    ).toEqual([
+      { id: doneSpan, ended_at: '2026-11-30T09:30:00.000Z' },
+      { id: openSpan, ended_at: expect.any(String) }
+    ])
+    expect(
+      count(A, 'SELECT COUNT(*) AS n FROM task_agent_states WHERE task_id = ?', parent.id)
+    ).toBe(0)
+    // Control links stay behind (MOVE_DROPPED_TABLES): the controller may not move; an
+    // orchestrator links again on the target. A's went with its rows.
+    expect(count(B, 'SELECT COUNT(*) AS n FROM task_controls')).toBe(0)
+    expect(count(A, 'SELECT COUNT(*) AS n FROM task_controls WHERE task_id = ?', parent.id)).toBe(0)
     // Its history came along, plus the move itself.
     expect(
       count(
@@ -926,12 +976,29 @@ describe('copy transfers', () => {
         content: 'copied bytes'
       })
       const outside = await createOn(hubA, projectA, 'Outside copy')
+      const askId = crypto.randomUUID()
+      A.db
+        .prepare(
+          `INSERT INTO task_reports (id, task_id, type, text, author_type) VALUES (?, ?, 'ask', 'Copy?', 'agent')`
+        )
+        .run(askId, parent.id)
+      A.db
+        .prepare(
+          `INSERT INTO task_reports (id, task_id, type, text, ref_id, author_type) VALUES (?, ?, 'answer', 'Yes', ?, 'user')`
+        )
+        .run(crypto.randomUUID(), parent.id, askId)
       A.db
         .prepare('INSERT INTO task_dependencies (task_id, blocks_task_id) VALUES (?, ?)')
         .run(child.id, parent.id)
       A.db
         .prepare('INSERT INTO task_dependencies (task_id, blocks_task_id) VALUES (?, ?)')
         .run(outside.id, parent.id)
+      A.db
+        .prepare(
+          `INSERT INTO task_agent_states (id, task_id, tab_id, state, started_at, ended_at)
+           VALUES (?, ?, ?, 'running', '2026-11-30T09:00:00.000Z', '2026-11-30T09:30:00.000Z')`
+        )
+        .run(crypto.randomUUID(), parent.id, parent.id)
       const target = sameHub
         ? { hub: hubA, id: 'a', projectId: projectA }
         : { hub: hubB, id: 'b', projectId: projectB }
@@ -968,6 +1035,20 @@ describe('copy transfers', () => {
         )
       ).toBe(true)
       expect(await target.hub.artifacts.readContent({ id: copyArtifact.id })).toBe('copied bytes')
+      // The copy's reports are its own: new ids, and its answer names its own ask.
+      const copiedReports = dest.db
+        .prepare('SELECT id, type, ref_id FROM task_reports WHERE task_id = ? ORDER BY type')
+        .all(copied.id) as { id: string; type: string; ref_id: string | null }[]
+      const copiedAsk = copiedReports.find((r) => r.type === 'ask')!
+      expect(copiedAsk.id).not.toBe(askId)
+      expect(copiedReports.find((r) => r.type === 'answer')?.ref_id).toBe(copiedAsk.id)
+      // The copy's agent never ran: no history; the original keeps its own.
+      expect(
+        count(dest, 'SELECT COUNT(*) AS n FROM task_agent_states WHERE task_id = ?', copied.id)
+      ).toBe(0)
+      expect(
+        count(A, 'SELECT COUNT(*) AS n FROM task_agent_states WHERE task_id = ?', parent.id)
+      ).toBe(1)
       expect(
         dest.db
           .prepare('SELECT task_id FROM task_dependencies WHERE blocks_task_id = ?')

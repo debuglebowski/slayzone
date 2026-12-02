@@ -83,8 +83,12 @@ export interface TaskBranchCtx {
   tasksWithChildren: Set<string>
   collapsedTaskIds: Set<string>
   onToggleCollapse: (taskId: string) => void
-  /** Row height in px (default `TG_ROW_HEIGHT`); the dense lens look passes a shorter one. */
+  /** Row height in px (default `TG_ROW_HEIGHT`); the dense look passes a shorter one. */
   rowHeight?: number
   /** Cross-project lists: each row leads with its project's color dot. */
   projectsById?: ReadonlyMap<string, { name: string; color: string }>
+  /** Tasks blocks: the agent's latest note, under the title. */
+  statusLines?: ReadonlyMap<string, string>
+  /** Tasks blocks: why the task needs you ("asks", "unread", …), at the row's end. */
+  reasons?: ReadonlyMap<string, string>
 }

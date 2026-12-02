@@ -5,7 +5,10 @@ import {
   holdTaskPaneEvent,
   isTaskPaneLive,
   markTaskPaneLive,
-  takeTaskPaneEvents
+  receiveTaskPaneEvents,
+  sendTaskPaneEvent,
+  takeTaskPaneEvents,
+  type TaskPaneEvent
 } from './taskPaneEvents'
 
 describe('task pane held events', () => {
@@ -39,5 +42,27 @@ describe('task pane held events', () => {
   it('drops expired events (their tab never mounted)', () => {
     holdTaskPaneEvent({ kind: 'open-artifact', payload: { taskId: 't', artifactId: 'a' } }, 0)
     expect(takeTaskPaneEvents('t', ['open-artifact'], HELD_EVENT_TTL_MS + 1)).toEqual([])
+  })
+
+  it('an event sent in this window reaches the live page, else waits for it', () => {
+    const open: TaskPaneEvent = {
+      kind: 'open-file',
+      payload: { taskId: 't', filePath: '/repo/a.ts', options: { position: { line: 3 } } }
+    }
+    // Nobody receives yet (the tab is opening): held for its page.
+    sendTaskPaneEvent(open, 0)
+    expect(takeTaskPaneEvents('t', ['open-file'], 1)).toEqual([open])
+
+    const got: TaskPaneEvent[] = []
+    const stop = receiveTaskPaneEvents('t', (e) => got.push(e))
+    const url: TaskPaneEvent = { kind: 'open-url', payload: { taskId: 't', url: 'https://x.dev' } }
+    sendTaskPaneEvent(url, 2)
+    sendTaskPaneEvent({ kind: 'open-url', payload: { taskId: 'u', url: 'https://y.dev' } }, 2)
+    expect(got).toEqual([url])
+    expect(takeTaskPaneEvents('t', ['open-url'], 3)).toEqual([])
+    stop()
+    sendTaskPaneEvent(url, 4)
+    expect(got).toHaveLength(1)
+    expect(takeTaskPaneEvents('t', ['open-url'], 5)).toEqual([url])
   })
 })

@@ -13,8 +13,8 @@ import {
 import type { TaskLayout } from '@slayzone/task-contracts'
 import { findSlot, findTab } from '@slayzone/task-contracts'
 import { useStableCallback } from '@slayzone/ui'
-import { useTaskPageContext } from '../panels/TaskPageContext'
 import { LayoutDragItemContext } from './LayoutContext'
+import { useLayoutHost } from './LayoutHostContext'
 import {
   dropPreview,
   pillZoneAt,
@@ -27,7 +27,6 @@ import {
   type DropTarget
 } from './layoutDnd'
 import { DROP_SETTLE_MS, measurePanels, settlePanels } from './LayoutFlip'
-import { panelTabMeta } from './panelTabMeta'
 
 interface Hit {
   target: DropTarget
@@ -356,7 +355,7 @@ function DragChip({
   layout: TaskLayout
   item: DragItem
 }): React.JSX.Element | null {
-  const { web, settings } = useTaskPageContext()
+  const { tabNames, registry } = useLayoutHost()
   let instanceId: string | null = null
   let more = 0
   if (item.type === 'tab') instanceId = item.instanceId
@@ -368,7 +367,7 @@ function DragChip({
   }
   const instance = instanceId ? layout.instances[instanceId] : undefined
   if (!instance) return null
-  const { label, icon: Icon } = panelTabMeta(instance, web.enabledWebPanels, settings.artifacts)
+  const { label, icon: Icon } = registry.tabMeta(instance, tabNames)
   return (
     <div
       data-testid="layout-drag-chip"

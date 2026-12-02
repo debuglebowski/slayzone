@@ -13,6 +13,13 @@ import {
   type PanelSizeOverride,
   type PanelSizes
 } from '../types'
+import {
+  TIMELINE_GROUPS,
+  TIMELINE_LANE_STATES,
+  TIMELINE_MARK_TYPES,
+  TIMELINE_ORDERS,
+  TIMELINE_RANGES
+} from '../timeline'
 import { appendTabsToLastGroup } from './leftovers'
 import {
   BUILTIN_LAYOUT_IDS,
@@ -83,6 +90,49 @@ const settingsSettings = z.looseObject({
     .optional()
 })
 
+/** A Timeline panel's own range, filter and display (`timelineSettingsOf` reads them). */
+const timelineSettings = z.looseObject({
+  range: z.enum(TIMELINE_RANGES).optional(),
+  projectIds: optStringList,
+  states: z.array(z.enum(TIMELINE_LANE_STATES)).optional(),
+  order: z.enum(TIMELINE_ORDERS).optional(),
+  group: z.enum(TIMELINE_GROUPS).optional(),
+  marks: z.array(z.enum(TIMELINE_MARK_TYPES)).optional()
+})
+
+/** Distinct non-empty strings, or the key is dropped. */
+const optStringSet = z
+  .preprocess(
+    (v) =>
+      Array.isArray(v)
+        ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))]
+        : v,
+    z.array(z.string())
+  )
+  .optional()
+
+export const ACTIVITY_GROUP_BYS = ['none', 'task', 'project'] as const
+export type ActivityGroupBy = (typeof ACTIVITY_GROUP_BYS)[number]
+const activitySettings = z.looseObject({
+  /**
+   * A view's Activity panel (docs/plans/spaces-and-views.md, Activity v2): what it
+   * shows — report types, projects, who wrote it (empty or absent = all) — and how
+   * it groups. A task's Activity panel ignores them.
+   */
+  filterTypes: optStringSet,
+  filterProjects: optStringSet,
+  filterWho: optStringSet,
+  groupBy: z.enum(ACTIVITY_GROUP_BYS).optional()
+})
+const inboxSettings = z.looseObject({
+  /** The asking task's chat shows beside the question. */
+  showChat: z.boolean().optional()
+})
+const orchestratorSettings = z.looseObject({
+  /** The task whose agent the panel shows (absent: none picked yet). */
+  taskId: optString
+})
+
 export const PANEL_KIND_SETTINGS_SCHEMAS = {
   agent: agentSettings,
   terminal: terminalSettings,
@@ -93,7 +143,12 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   artifact: artifactSettings,
   git: gitSettings,
   processes: noSettings,
-  settings: settingsSettings
+  settings: settingsSettings,
+  activity: activitySettings,
+  inbox: inboxSettings,
+  tasks: noSettings,
+  timeline: timelineSettings,
+  orchestrator: orchestratorSettings
 } satisfies Record<PanelKind, z.ZodType<Record<string, unknown>>>
 
 export type AgentPanelSettings = z.infer<typeof agentSettings>
@@ -102,6 +157,9 @@ export type WebPanelSettings = z.infer<typeof webSettings>
 export type ArtifactPanelSettings = z.infer<typeof artifactSettings>
 export type GitPanelSettings = z.infer<typeof gitSettings>
 export type SettingsPanelSettings = z.infer<typeof settingsSettings>
+export type ActivityPanelSettings = z.infer<typeof activitySettings>
+export type InboxPanelSettings = z.infer<typeof inboxSettings>
+export type OrchestratorPanelSettings = z.infer<typeof orchestratorSettings>
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v)

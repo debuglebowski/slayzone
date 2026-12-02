@@ -97,6 +97,39 @@ async function ensurePty(
   return true
 }
 
+const NOT_RUNNING = 'The agent is not running: it reads the report when it next starts'
+
+/**
+ * Deliver text into a task's main agent, the way `POST /api/agent/:id/send` does: queued
+ * as a chat message, or submitted to the terminal (started first when cold). Used to
+ * hand an answered ask back to the agent that asked (`slay report answer`, the app).
+ * `startIfCold: false` (reports): an agent that is not running, chat or terminal, is
+ * left alone (409) — starting a terminal one opens its task in the app, which must not
+ * pull the user away from the Inbox, and a report must not start an agent the user
+ * stopped. The report is kept; the agent reads it with `slay report list`.
+ */
+export async function sendToTaskAgent(
+  deps: RestApiDeps,
+  taskId: string,
+  text: string,
+  opts: { startIfCold?: boolean } = {}
+): Promise<void> {
+  const agent = await resolveAgent(deps, taskId)
+  if (agent.kind === 'chat') {
+    await sendChatMessage(agent.chat, agent.target, {
+      text,
+      deliver: 'queue',
+      ...(opts.startIfCold === false ? { ifNotRunning: NOT_RUNNING } : {})
+    })
+    return
+  }
+  if (opts.startIfCold === false && !agent.pty.hasLivePty(agent.sessionId))
+    throw new ChatRouteError(409, NOT_RUNNING)
+  await ensurePty(deps, agent)
+  if (!(await agent.pty.submitPty(agent.sessionId, text)))
+    throw new ChatRouteError(404, 'PTY session could not accept input')
+}
+
 export function registerAgentRoutes(app: Express, deps: RestApiDeps): void {
   app.get(
     '/api/agent/:id/status',
