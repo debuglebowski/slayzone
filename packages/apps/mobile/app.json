@@ -8,12 +8,16 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "platforms": ["ios"],
-    "runtimeVersion": { "policy": "fingerprint" },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
     "updates": {
       "url": "https://u.expo.dev/9403c354-cafa-494d-aa5b-4e9e0a83b192",
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
-      "requestHeaders": { "expo-channel-name": "production" }
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
     },
     "ios": {
       "bundleIdentifier": "zone.slay.app",
@@ -33,17 +37,35 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      ["expo-notifications", { "enableBackgroundRemoteNotifications": true }],
+      [
+        "expo-notifications",
+        {
+          "enableBackgroundRemoteNotifications": true
+        }
+      ],
       "@bacons/apple-targets",
       [
         "expo-image-picker",
         {
           "photosPermission": "SlayZone uploads the photos you pick to a task's artifacts.",
           "cameraPermission": "SlayZone uploads the photos you take to a task's artifacts.",
-          "microphonePermission": false
+          "microphonePermission": "SlayZone listens in conversation mode, turning what you say into text on this device for the task's agent."
         }
       ],
-      "./plugins/with-artifact-page-assets"
+      "./plugins/with-artifact-page-assets",
+      [
+        "react-native-audio-api",
+        {
+          "iosMicrophonePermission": "SlayZone listens in conversation mode, turning what you say into text on this device for the task's agent.",
+          "iosBackgroundMode": true,
+          "androidPermissions": [],
+          "androidForegroundService": false,
+          "androidFSTypes": [],
+          "androidFSStopWithTask": true,
+          "enableFFmpeg": false
+        }
+      ],
+      "./plugins/with-sherpa-onnx"
     ],
     "extra": {
       "eas": {

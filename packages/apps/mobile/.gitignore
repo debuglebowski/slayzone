@@ -1,6 +1,6 @@
 # Continuous Native Generation: `expo run:ios` / `expo prebuild` regenerate these from app.json.
-ios/
-android/
+/ios/
+/android/
 .expo/
 # Local archives and exports (`ios:exec xcodebuild archive`, ExportOptions.plist).
 build/

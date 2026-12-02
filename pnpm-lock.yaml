@@ -1107,6 +1107,9 @@ importers:
       '@slayzone/transport':
         specifier: workspace:*
         version: link:../../shared/transport
+      '@slayzone/voice':
+        specifier: workspace:*
+        version: link:../../domains/voice
       '@slayzone/workflow':
         specifier: workspace:*
         version: link:../../shared/workflow
@@ -1191,6 +1194,9 @@ importers:
       react-native:
         specifier: 0.88.1
         version: 0.88.1(@babel/core@7.29.7(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0)
+      react-native-audio-api:
+        specifier: 1.0.1
+        version: 1.0.1(react-native@0.88.1(@babel/core@7.29.7(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0))(react@19.3.1)
       react-native-safe-area-context:
         specifier: ~5.11.1
         version: 5.11.1(react-native@0.88.1(@babel/core@7.29.7(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0))(react@19.3.1)
@@ -13492,6 +13498,14 @@ packages:
       '@types/react': '>=18'
       react: '>=18'
 
+  react-native-audio-api@1.0.1:
+    resolution: {integrity: sha512-/yywxzYTndzJEVDmAfcdFlpVaolzDLdJ/DfymBu0DiGxpA5tdckxbFy6yMyLeDoIwbFf0jQlstXGgjzdNspTnQ==}
+    engines: {node: '>=22.0.0'}
+    hasBin: true
+    peerDependencies:
+      react: '*'
+      react-native: '*'
+
   react-native-drawer-layout@4.2.12:
     resolution: {integrity: sha512-qYmntEctkMSodN7pnC2llV21nswImLFPHJeT3PJXSJqZdU4jzDATR8iVi66sXkrtoOLJ2+EvXxgd7sMMpV4ViA==}
     peerDependencies:
@@ -25754,6 +25768,12 @@ snapshots:
       vfile: 6.0.3
     transitivePeerDependencies:
       - supports-color
+
+  react-native-audio-api@1.0.1(react-native@0.88.1(@babel/core@7.29.7(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0))(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      react-native: 0.88.1(@babel/core@7.29.7(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0)
+      semver: 7.8.5
 
   react-native-drawer-layout@4.2.12(react-native@0.88.1(@babel/core@7.29.7(supports-color@7.2.0))(@types/react@19.3.0)(bufferutil@4.2.0)(react@19.3.1)(supports-color@7.2.0))(react@19.3.1):
     dependencies:
