@@ -24,6 +24,11 @@ const PREFS: Array<[string, string, string]> = [
     'space use spaces experimental lens sidebar blocks builder tasks projects views heading divider switcher tree preset group agent status recent dense filter display needs you'
   ],
   [
+    'views',
+    'Views',
+    'view views configure projects tasks filters needs me running review bugs badge count notify notifications phone mobile duplicate delete new icon'
+  ],
+  [
     'panels',
     'Panels',
     'panel web panels browser editor git terminal font family scrollback option meta diff word wrap whitespace commit graph shortcut'

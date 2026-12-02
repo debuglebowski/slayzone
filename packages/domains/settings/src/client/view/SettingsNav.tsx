@@ -188,6 +188,9 @@ export function SettingsNav() {
         <NavItem route={prefs('spaces')} testId="settings-nav-spaces">
           Spaces
         </NavItem>
+        <NavItem route={prefs('views')} testId="settings-nav-views">
+          Views
+        </NavItem>
         <NavItem route={prefs('voice')} testId="settings-nav-voice">
           Voice
         </NavItem>

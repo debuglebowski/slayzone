@@ -29,7 +29,15 @@ export type SettingsRoute =
 
 export const DEFAULT_SETTINGS_ROUTE: SettingsRoute = { kind: 'prefs', page: 'appearance' }
 
-const PREFS_PAGES = new Set(['appearance', 'layout', 'spaces', 'panels', 'voice', 'telemetry'])
+const PREFS_PAGES = new Set([
+  'appearance',
+  'layout',
+  'spaces',
+  'views',
+  'panels',
+  'voice',
+  'telemetry'
+])
 /** Pages renamed since a link to them was made: old key → page. */
 const PREFS_ALIASES: Record<string, string> = { lenses: 'spaces' }
 const APP_PAGES = new Set(['labs', 'about', 'cli'])

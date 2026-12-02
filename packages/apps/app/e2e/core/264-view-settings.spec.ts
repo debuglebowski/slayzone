@@ -9,7 +9,9 @@ import {
   TEST_PROJECT_PATH,
   cliRoot,
   cliEnv,
-  createIsolatedGitRepo
+  createIsolatedGitRepo,
+  openSettingsRoute,
+  closeSettingsView
 } from '../fixtures/electron'
 import { addViewPanel, configureViewFromMenu } from '../fixtures/views'
 
@@ -292,6 +294,35 @@ test.describe('View settings', () => {
     expect(end.views.map((v) => v.id)).not.toContain(copy.id)
     expect(end.views.map((v) => v.id)).toContain(id)
     expect(end.activeViewId).toBeNull()
+  })
+
+  test('Settings › Views: every view; one opens its settings in place', async ({
+    mainWindow: page
+  }) => {
+    const id = await page.evaluate(() =>
+      (window as unknown as Store).__slayzone_tabStore.getState().createView('From settings')
+    )
+    await openSettingsRoute(page, 'views')
+    await expect(page.getByTestId('settings-nav-views')).toBeVisible()
+    const row = page.locator(`[data-testid="settings-view-row"][data-view-id="${id}"]`)
+    await expect(row.getByTestId('settings-view-name')).toHaveText('From settings')
+    await expect(row).toContainText('All projects · All tasks')
+    // Its settings open in the row, the Configure view form; changes apply at once.
+    await row.getByTestId('settings-view-open').click()
+    await row.getByTestId('view-config-name').fill('Triage desk')
+    await pick(row, 'projects', [alpha, beta])
+    await pick(row, 'tasks', ['bugs'])
+    expect(await viewOf(page, id)).toMatchObject({
+      name: 'Triage desk',
+      projectIds: [alpha, beta],
+      taskFilters: ['bugs']
+    })
+    await row.getByTestId('view-config-done').click()
+    await expect(row.getByTestId('view-config-name')).toHaveCount(0)
+    await expect(row.getByTestId('settings-view-name')).toHaveText('Triage desk')
+    await expect(row).toContainText('Alpha, Beta · Bugs')
+    await closeSettingsView(page)
+    await expect(sidebarRow(page, id)).toContainText('Triage desk')
   })
 
   test("a project's home button opens its dashboard, kept on the project, never a view", async ({

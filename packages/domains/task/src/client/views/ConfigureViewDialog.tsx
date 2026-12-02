@@ -325,7 +325,8 @@ function MultiPicker({
       <PopoverContent align="end" className="w-60 p-0">
         <Command label={label}>
           {search && <CommandInput placeholder={search} className="h-9 py-0 text-sm" />}
-          <CommandList className="max-h-64 p-1">
+          {/* Up to 80vh, never past the screen edge (less the search field above it). */}
+          <CommandList className="max-h-[min(80vh,calc(var(--radix-popover-content-available-height)-3rem))] p-1">
             <CommandEmpty>Nothing matches.</CommandEmpty>
             {row('all', value.length === 0, () => onChange([]), allLabel, [allLabel])}
             {options.map((o) =>
@@ -372,18 +373,26 @@ export function ConfigureViewDialog({ view }: { view: ViewDef }): React.JSX.Elem
             The view&apos;s name, icon, projects, what it shows, its badge and notifications.
           </DialogDescription>
         </DialogHeader>
-        <ConfigureViewBody view={view} onClose={close} />
+        <ViewSettingsForm view={view} onClose={close} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function ConfigureViewBody({
+/**
+ * A view's settings, each applied at once: the Configure view dialog's body, and a view's
+ * row opened in Settings › Views. Done (and Enter in the name) calls `onClose`, as does
+ * deleting it; a copy made with Duplicate goes to `onDuplicated` (by default: shown, its
+ * settings open over it).
+ */
+export function ViewSettingsForm({
   view,
-  onClose
+  onClose,
+  onDuplicated = configureView
 }: {
   view: ViewDef
   onClose: () => void
+  onDuplicated?: (copyId: string) => void
 }): React.JSX.Element {
   const board = use(ViewBoardContext)
   const [name, setName] = useState(view.name)
@@ -494,7 +503,7 @@ function ConfigureViewBody({
               data-testid="view-config-duplicate"
               onSelect={() => {
                 const copy = useTabStore.getState().duplicateView(view.id)
-                if (copy) configureView(copy)
+                if (copy) onDuplicated(copy)
               }}
             >
               <Copy className="size-4" />

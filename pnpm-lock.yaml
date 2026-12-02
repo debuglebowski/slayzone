@@ -2552,6 +2552,9 @@ importers:
       '@slayzone/tags':
         specifier: workspace:*
         version: link:../tags
+      '@slayzone/task':
+        specifier: workspace:*
+        version: link:../task
       '@slayzone/task-contracts':
         specifier: workspace:*
         version: link:../task-contracts

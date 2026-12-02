@@ -1899,16 +1899,21 @@ function App(): React.JSX.Element {
           {/* Full-window Settings: covers sidebar + tab bar, panes stay mounted below. */}
           {settingsViewOpen && (
             <Suspense fallback={null}>
-              <SettingsView
-                appBadgeProjects={projects}
-                projects={projects}
-                projectHost={{
-                  onUpdated: handleProjectUpdated,
-                  groupBy: testGroupBy,
-                  onGroupByChange: setTestGroupBy,
-                  renderTemplatesTab: (projectId) => <TemplatesSettingsTab projectId={projectId} />
-                }}
-              />
+              {/* Settings › Views names the views' projects and picks from them. */}
+              <ViewBoardContext value={viewBoard}>
+                <SettingsView
+                  appBadgeProjects={projects}
+                  projects={projects}
+                  projectHost={{
+                    onUpdated: handleProjectUpdated,
+                    groupBy: testGroupBy,
+                    onGroupByChange: setTestGroupBy,
+                    renderTemplatesTab: (projectId) => (
+                      <TemplatesSettingsTab projectId={projectId} />
+                    )
+                  }}
+                />
+              </ViewBoardContext>
             </Suspense>
           )}
 

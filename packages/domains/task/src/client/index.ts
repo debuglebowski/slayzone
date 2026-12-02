@@ -125,7 +125,8 @@ export {
   type ViewPanelContext,
   type ViewRowFilter
 } from './views/ViewContext'
-export { ConfigureViewDialog, configureView } from './views/ConfigureViewDialog'
+export { ConfigureViewDialog, configureView, ViewSettingsForm } from './views/ConfigureViewDialog'
+export { ViewsSettingsPage } from './views/ViewsSettingsPage'
 export { ViewNotifier } from './views/ViewNotifier'
 export { VIEW_ICON, VIEW_TASK_FILTER_LABEL } from './views/viewIcons'
 export { useHubReports, type HubAsk, type HubReport } from './views/hubReports'
