@@ -46,15 +46,19 @@ import { viewDropIndex } from './viewDrop'
 const NO_STATES: Record<string, TerminalState> = {}
 const NO_FACTS: ViewTaskFacts[] = []
 
-/** A view's badge: questions in the attention colour, all tasks muted. */
-function Badge({ view, n }: { view: ViewDef; n: number }): React.JSX.Element | null {
-  if (n <= 0) return null
+/**
+ * A view's badge, always there while it counts (0 too): questions in the attention
+ * colour, all tasks and nothing to count muted. Null: the block or the view shows none.
+ */
+function Badge({ view, n }: { view: ViewDef; n: number | null }): React.JSX.Element | null {
+  if (n === null) return null
   return (
     <span
       data-testid="sidebar-view-badge"
+      data-count={n}
       className={cn(
         'shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold tabular-nums',
-        view.badge === 'asks'
+        view.badge === 'asks' && n > 0
           ? 'bg-warning/15 text-warning-foreground'
           : 'bg-muted text-muted-foreground'
       )}
@@ -160,7 +164,8 @@ function ViewRow({
   preview
 }: {
   view: ViewDef
-  count: number
+  /** Its badge's count; null: no badge. */
+  count: number | null
   active: boolean
   preview: boolean
 }): React.JSX.Element {
@@ -187,8 +192,9 @@ function ViewRow({
     >
       <Icon className="size-3.5 shrink-0 text-muted-foreground" />
       <ViewName view={view} preview={preview} />
-      <Badge view={view} n={count} />
       {!preview && <ConfigureButton view={view} />}
+      {/* The count at the far right, past ⋯. */}
+      <Badge view={view} n={count} />
     </div>
   )
 }
@@ -216,7 +222,8 @@ function ViewCard({
   preview
 }: {
   view: ViewDef
-  count: number
+  /** Its badge's count; null: no badge. */
+  count: number | null
   summary: string
   active: boolean
   preview: boolean
@@ -245,8 +252,9 @@ function ViewCard({
       <div className="flex items-center gap-2">
         <Icon className="size-3.5 shrink-0 text-muted-foreground" />
         <ViewName view={view} preview={preview} className="font-medium text-foreground" />
-        <Badge view={view} n={count} />
         {!preview && <ConfigureButton view={view} />}
+        {/* The count at the far right, past ⋯. */}
+        <Badge view={view} n={count} />
       </div>
       <div
         data-testid="sidebar-view-summary"
@@ -265,7 +273,8 @@ function ViewChip({
   preview
 }: {
   view: ViewDef
-  count: number
+  /** Its badge's count; null: no badge. */
+  count: number | null
   active: boolean
   preview: boolean
 }): React.JSX.Element {
@@ -385,7 +394,8 @@ export function ViewsBlock({
           ).values()
         ]
       : NO_FACTS
-  const countOf = (v: ViewDef): number => (counts ? viewBadgeCount(v, facts) : 0)
+  const countOf = (v: ViewDef): number | null =>
+    counts && v.badge !== 'off' ? viewBadgeCount(v, facts) : null
   // Its projects: one or two by name, more by count; none for all projects.
   const projectsOf = (v: ViewDef): string | undefined => {
     if (v.projectIds.length === 0) return undefined

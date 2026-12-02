@@ -31,7 +31,15 @@ beforeEach(() => {
 afterEach(cleanup)
 
 const live = { spaceId: 'today', preview: false }
-const ctx = { projects: [], onManageSpaces } as unknown as SidebarViewContext
+const ctx = {
+  projects: [],
+  tasks: [],
+  columnsByProjectId: new Map(),
+  tags: [],
+  taskTags: new Map(),
+  taskOpenAsks: new Set(),
+  onManageSpaces
+} as unknown as SidebarViewContext
 const untitled = (style: 'list' | 'chips' = 'list'): ViewsBlockDef =>
   newBlock('views', { id: 'b1', showTitle: false, config: { counts: false, style } })
 const show = (block: ViewsBlockDef, host = live) =>
@@ -53,5 +61,17 @@ describe('ViewsBlock', () => {
     fireEvent.click(screen.getByTestId('sidebar-edit-views'))
     expect(onManageSpaces).toHaveBeenCalledOnce()
     expect(store.getState().studioFocus).toEqual({ spaceId: 'today', blockId: 'b2' })
+  })
+
+  it('a badge is always there while it counts, 0 too; none when the view or block counts nothing', () => {
+    const [one, two] = store.getState().views.map((v) => v.id)
+    store.getState().updateView(one, { badge: 'asks' })
+    store.getState().updateView(two, { badge: 'off' })
+    show(newBlock('views', { id: 'b3', showTitle: false, config: { counts: true } }))
+    const badges = screen.getAllByTestId('sidebar-view-badge')
+    expect(badges.map((b) => b.textContent)).toEqual(['0'])
+    cleanup()
+    show(untitled())
+    expect(screen.queryByTestId('sidebar-view-badge')).toBeNull()
   })
 })

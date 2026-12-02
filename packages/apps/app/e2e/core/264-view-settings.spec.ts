@@ -205,7 +205,7 @@ test.describe('View settings', () => {
     await pick(dialog, 'tasks', ['bugs'])
     await expect(rows).toHaveCount(0)
     await expect(view.getByTestId('view-show-chip')).toHaveText('Bugs')
-    await expect(badge).toHaveCount(0)
+    await expect(badge).toHaveText('0')
     // All tasks counts the view's open tasks: the one bug.
     await radio(dialog, 'Sidebar badge', 'All tasks').click()
     await expect(badge).toHaveText('1')
