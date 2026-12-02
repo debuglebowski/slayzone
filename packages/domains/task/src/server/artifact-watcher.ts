@@ -1,7 +1,8 @@
 import * as fs from 'node:fs'
 import { EventEmitter } from 'node:events'
+import { watchTree, type TreeWatcher } from '@slayzone/platform/tree-watch'
 
-// Global fs.watch on the artifacts directory. Emits `content-changed` with the
+// Global watch (`watchTree`) on the artifacts directory. Emits `content-changed` with the
 // artifactId whenever any artifact file is created/modified/removed.
 //
 // Drives editor re-read, image/pdf cache-bust, and any other content consumer.
@@ -34,7 +35,7 @@ class TypedEmitter<M> extends EventEmitter {
 
 export const artifactWatcherEvents = new TypedEmitter<ArtifactWatcherEventMap>()
 
-let watcher: fs.FSWatcher | null = null
+let watcher: TreeWatcher | null = null
 const debounceMap = new Map<string, NodeJS.Timeout>()
 const DEBOUNCE_MS = 100
 
@@ -58,9 +59,12 @@ export function startArtifactWatcher(artifactsDir: string): void {
     /* ignore */
   }
   try {
-    watcher = fs.watch(artifactsDir, { recursive: true }, (_eventType, filename) => {
+    // Only `<taskId>/<artifactId><ext>` is read: never inside a folder artifact (on
+    // Linux the watch is per directory, so that is the root and one per task).
+    const skipDir = (relDir: string): boolean => relDir.includes('/')
+    watcher = watchTree(artifactsDir, { skipDir }, (_eventType, filename) => {
       if (!filename) return
-      const artifactId = extractArtifactId(filename.toString())
+      const artifactId = extractArtifactId(filename)
       if (!artifactId) return
       const prev = debounceMap.get(artifactId)
       if (prev) clearTimeout(prev)
