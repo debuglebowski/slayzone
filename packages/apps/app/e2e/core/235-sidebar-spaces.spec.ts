@@ -137,6 +137,57 @@ test.describe('Sidebar spaces', () => {
     await expect(shownSpace(mainWindow)).toHaveAttribute('data-space-id', 'today')
   })
 
+  test('switcher segments reorder by drag', async ({ mainWindow }) => {
+    const switcher = mainWindow.locator('[data-testid="space-switcher"][data-position="top"]')
+    const order = () =>
+      switcher
+        .getByTestId('space-switcher-item')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-space-id')))
+    const saved = await mainWindow.evaluate(
+      () =>
+        (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore.getState()
+          .spaces
+    )
+    try {
+      const before = await order()
+      expect(before.length).toBeGreaterThan(2)
+      const last = before.at(-1)!
+      const from = (await segment(mainWindow, last).boundingBox())!
+      const to = (await segment(mainWindow, before[0]!).boundingBox())!
+      const y = from.y + from.height / 2
+      await mainWindow.mouse.move(from.x + from.width / 2, y)
+      await mainWindow.mouse.down()
+      for (let i = 1; i <= 12; i++) {
+        await mainWindow.mouse.move(
+          from.x + from.width / 2 + ((to.x + 4 - (from.x + from.width / 2)) * i) / 12,
+          y
+        )
+      }
+      await mainWindow.mouse.up()
+      // The dragged space leads; the rest keep their order. Persisted in the store.
+      await expect.poll(order).toEqual([last, ...before.slice(0, -1)])
+      const stored = await mainWindow.evaluate(() =>
+        (
+          (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore.getState()
+            .spaces as Array<{ id: string; hidden?: boolean }>
+        )
+          .filter((sp) => !sp.hidden)
+          .map((sp) => sp.id)
+      )
+      expect(stored).toEqual([last, ...before.slice(0, -1)])
+      // A drag is not a click: the shown space didn't change.
+      await expect(shownSpace(mainWindow)).toHaveAttribute('data-space-id', 'today')
+    } finally {
+      await mainWindow.evaluate(
+        (spaces) =>
+          (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore.setState({
+            spaces
+          }),
+        saved
+      )
+    }
+  })
+
   test('the switcher can sit at the bottom or be a menu in the footer', async ({ mainWindow }) => {
     await store(mainWindow, 'setSpaceSwitcher', 'bottom')
     await expect(

@@ -8,7 +8,7 @@ import {
 } from '../fixtures/electron'
 import { TEST_PROJECT_PATH } from '../fixtures/electron'
 import { patchTreeStore, showProjectsTreeOnly } from '../fixtures/tree-store'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 // `tree*` display settings go to the shown space's Projects block; the rest to the store.
 const patchStore = patchTreeStore
@@ -383,20 +383,32 @@ test.describe('TreeView setting combinations', () => {
       await setPins(DEFAULT_PINS)
       const usage = footer.getByTestId('footer-pin-usage-analytics')
       const newButton = footer.getByTestId('footer-pin-new')
-      const from = (await usage.boundingBox())!
-      const to = (await newButton.boundingBox())!
-      // Drag Usage Analytics onto New: it lands first.
-      await mainWindow.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
-      await mainWindow.mouse.down()
-      for (let i = 1; i <= 10; i++) {
-        await mainWindow.mouse.move(
-          from.x + from.width / 2 + ((to.x - from.x) * i) / 10,
-          from.y + from.height / 2
-        )
+      const drag = async (source: Locator, target: Locator) => {
+        const from = (await source.boundingBox())!
+        const to = (await target.boundingBox())!
+        await mainWindow.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+        await mainWindow.mouse.down()
+        for (let i = 1; i <= 10; i++) {
+          await mainWindow.mouse.move(
+            from.x + from.width / 2 + ((to.x + to.width / 2 - (from.x + from.width / 2)) * i) / 10,
+            from.y + from.height / 2
+          )
+        }
+        await mainWindow.mouse.up()
       }
-      await mainWindow.mouse.up()
-      await expect.poll(footerOrder).toEqual(['usage-analytics', 'new', 'search'])
-      expect(await getPins()).toEqual(['usage-analytics', 'new', 'search', 'leaderboard'])
+      // New (a menu button) drags too: onto Usage Analytics, past Search.
+      await drag(newButton, usage)
+      await expect.poll(footerOrder).toEqual(['search', 'usage-analytics', 'new'])
+      // Its menu didn't open on the press.
+      await expect(mainWindow.getByRole('menuitem', { name: 'New folder' })).toHaveCount(0)
+      // dnd-kit blocks a drop's click for 50ms with one shared document listener, which
+      // the previous drag's cleanup removes if a new drag starts within those 50ms.
+      // Nobody drags again that fast; the test would.
+      await mainWindow.waitForTimeout(100)
+      // Usage Analytics onto Search: it lands first.
+      await drag(usage, footer.getByTestId('footer-pin-search'))
+      await expect.poll(footerOrder).toEqual(['usage-analytics', 'search', 'new'])
+      expect(await getPins()).toEqual(['usage-analytics', 'search', 'new', 'leaderboard'])
       // A drag is not a click: Usage Analytics didn't open.
       const activeView = await mainWindow.evaluate(
         () =>
@@ -415,7 +427,7 @@ test.describe('TreeView setting combinations', () => {
       await mainWindow.keyboard.press('Escape')
       // Newly pinned items go last.
       await setPins([...(await getPins()), 'whats-new'])
-      await expect.poll(footerOrder).toEqual(['usage-analytics', 'new', 'search', 'whats-new'])
+      await expect.poll(footerOrder).toEqual(['usage-analytics', 'search', 'new', 'whats-new'])
     } finally {
       await setPins(DEFAULT_PINS)
     }

@@ -1,30 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react'
-import {
-  DndContext,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type Modifier
-} from '@dnd-kit/core'
-import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  cn
-} from '@slayzone/ui'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, cn } from '@slayzone/ui'
 import { useTabStore } from '@slayzone/tabs-state'
+import { HorizontalSortable, useHorizontalSortableItem } from './horizontal-sortable'
 
-/** Pinned buttons only ever move sideways. */
-const horizontalOnly: Modifier = ({ transform }) => ({ ...transform, y: 0 })
-
-/**
- * The footer's pinned buttons, in pin order, reordered by dragging. A press becomes a
- * drag after 5px; dnd-kit swallows the click that ends a drag, so dropping a button
- * never also fires it.
- */
+/** The footer's pinned buttons, in pin order, reordered by dragging. */
 export function SortableFooterPins({
   ids,
   render
@@ -33,37 +12,30 @@ export function SortableFooterPins({
   ids: string[]
   render: (id: string) => ReactNode
 }): React.JSX.Element {
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={[horizontalOnly]}
-      onDragEnd={({ active, over }) => {
-        if (over && active.id !== over.id) {
-          useTabStore.getState().moveSidebarFooterPin(String(active.id), String(over.id))
-        }
-      }}
+    <HorizontalSortable
+      ids={ids}
+      onMove={(id, overId) => useTabStore.getState().moveSidebarFooterPin(id, overId)}
     >
-      <SortableContext items={ids} strategy={horizontalListSortingStrategy}>
-        {ids.map((id) => (
-          <SortablePin key={id} id={id}>
-            {render(id)}
-          </SortablePin>
-        ))}
-      </SortableContext>
-    </DndContext>
+      {ids.map((id) => (
+        <SortablePin key={id} id={id}>
+          {render(id)}
+        </SortablePin>
+      ))}
+    </HorizontalSortable>
   )
 }
 
 function SortablePin({ id, children }: { id: string; children: ReactNode }): React.JSX.Element {
-  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id })
+  // Capture: the pinned button may cancel its pointerdown (`PinnedDropdown` does, to
+  // open on click).
+  const { ref, handlers, style, isDragging } = useHorizontalSortableItem(id, { capture: true })
   return (
     <div
-      ref={setNodeRef}
-      {...listeners}
+      ref={ref}
+      {...handlers}
       data-footer-pin={id}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
+      style={style}
       className={cn('shrink-0', isDragging && 'relative z-10 cursor-grabbing')}
     >
       {children}
