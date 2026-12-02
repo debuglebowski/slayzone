@@ -107,6 +107,14 @@ const disk: {
   mtime: {},
   notText: {}
 }
+/** CSS serializes numbers to 6 significant digits (browsers, and jsdom since 31). */
+function expectScale(transform: string, x: number, y: number): void {
+  const m = /^scale\(([-\d.e]+), ([-\d.e]+)\)$/.exec(transform)
+  expect(m, transform).not.toBeNull()
+  expect(Number(m![1])).toBeCloseTo(x, 5)
+  expect(Number(m![2])).toBeCloseTo(y, 5)
+}
+
 const textRead = (id: string): ArtifactTextRead | null =>
   disk.notText[id] ??
   (disk.content[id] == null
@@ -347,8 +355,8 @@ it('artifact zoom scales the device; display zoom changes its resolution', async
   // 466×678 at 150%: the page lays out in 311×452 CSS pixels, painted over the whole screen.
   expect(frame.style.width).toBe('311px')
   expect(frame.style.height).toBe('452px')
-  expect(frame.style.transform).toBe(`scale(${466 / 311}, ${678 / 452})`)
-  expect(frame.style.transformOrigin).toBe('0 0')
+  expectScale(frame.style.transform, 466 / 311, 678 / 452)
+  expect(frame.style.transformOrigin).toBe('0px 0px')
 })
 
 it('puts the display zoom control on the device canvas only', async () => {
@@ -406,7 +414,7 @@ it('zooms an emulated device guest through its viewport', async () => {
   expect(screen.getByLabelText('HTML device preview')).toBe(guest)
   expect(guest.style.width).toBe('311px')
   expect(guest.style.height).toBe('452px')
-  expect(guest.style.transform).toBe(`scale(${466 / 311}, ${678 / 452})`)
+  expectScale(guest.style.transform, 466 / 311, 678 / 452)
 })
 
 it('shows both Duo displays and keeps the original preview mounted', async () => {

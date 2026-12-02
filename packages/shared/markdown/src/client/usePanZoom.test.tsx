@@ -61,7 +61,8 @@ function flushRaf() {
 
 function parseTransform(el: HTMLElement | null): { x: number; y: number; scale: number } {
   if (!el) return { x: 0, y: 0, scale: 1 }
-  const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px,\s*0\)\s*scale\(([-\d.]+)\)/.exec(
+  // Browsers (and jsdom 31) serialize the written `0` z as `0px`.
+  const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px,\s*0(?:px)?\)\s*scale\(([-\d.]+)\)/.exec(
     el.style.transform
   )
   if (!m) return { x: 0, y: 0, scale: 1 }
