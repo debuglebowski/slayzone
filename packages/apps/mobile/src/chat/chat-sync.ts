@@ -63,6 +63,12 @@ export interface ChatReplay {
 
 export interface ChatSyncSink {
   dispatch: (action: Action) => void
+  /**
+   * Each event applied once the first load is done — live ones and a catch-up's (what
+   * happened while disconnected), never a full load's history. Desktop's
+   * `subscribeEvents` tap: conversation mode reads replies from it.
+   */
+  tap?: (event: AgentEvent) => void
   /** Call `flush()` on the next frame. */
   requestFrame: () => void
   cancelFrame: () => void
@@ -160,6 +166,7 @@ export class ChatSync {
     }
     if (events.length > 0) {
       this.flush()
+      if (ticket.kind === 'catch-up') for (const e of events) this.sink.tap?.(e)
       this.sink.dispatch({ type: 'events', events, at, seq })
     }
     // A reply mid-stream: its fragments are live-only (never saved) — redraw them.
@@ -256,6 +263,7 @@ export class ChatSync {
     const verdict = this.position.live(event, msg.seq, msg.live)
     if (verdict === 'resync') return 'resync'
     if (verdict === 'drop') return false
+    if (this.hasLoaded) this.sink.tap?.(event)
     this.pendingLive.push(event)
     if (!this.framePending) {
       this.framePending = true
@@ -267,6 +275,7 @@ export class ChatSync {
   private applySaved(event: AgentEvent, seq: number, at?: number): boolean {
     if (this.position.saved(seq) === 'duplicate') return false
     this.flush()
+    if (this.hasLoaded) this.sink.tap?.(event)
     this.sink.dispatch({ type: 'event', event, seq, at })
     return true
   }

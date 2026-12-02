@@ -10,6 +10,7 @@
  *   /artifacts             Search tab: search every hub's tasks and artifacts
  *   /settings              Settings tab: hubs (add, sign out, computers), theme, about
  *   /add-hub               sign in to another hub (in the Settings tab)
+ *   /voice                 Settings → Voice: conversation mode's models and voice
  *   /new-task?…            create a task (in the Board tab; `task-edit/routes.ts`)
  *
  * Older addresses still open: `/tasks` and `/agents` (the board), `/hubs` (Settings),
@@ -34,6 +35,7 @@ import { hubEntryOf } from './hub-session'
 export const HOME = '/'
 export const SETTINGS = '/settings'
 export const ADD_HUB = '/add-hub'
+export const VOICE_SETTINGS = '/voice'
 
 const segment = (value: string): string => encodeURIComponent(value)
 

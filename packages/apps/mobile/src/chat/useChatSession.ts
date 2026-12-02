@@ -21,6 +21,7 @@
  * 4. Unmount: unsubscribe only. The session lives on in the hub.
  */
 import {
+  type AgentEvent,
   type ChatAttachment,
   chatCapabilitiesForMode,
   type PermissionDecision,
@@ -106,8 +107,20 @@ export interface ChatSessionApi {
   readToolDetail: ChatToolDetailReader
   /** Request ids whose answer is on its way (their buttons are disabled). */
   submittingPrompts: ReadonlySet<string>
-  /** Shows at once, tracked to delivery; a failure stays on screen with Retry. */
-  sendMessage: (text: string, files?: readonly ChatAttachment[]) => Promise<void>
+  /**
+   * Shows at once, tracked to delivery; a failure stays on screen with Retry. `id`: the
+   * caller mints the message id (conversation mode attributes the reply by it).
+   */
+  sendMessage: (
+    text: string,
+    files?: readonly ChatAttachment[],
+    opts?: { id?: string }
+  ) => Promise<void>
+  /**
+   * Every agent event as it applies, once loaded (live and caught up, never history).
+   * Returns the unsubscribe.
+   */
+  subscribeEvents: (listener: (event: AgentEvent) => void) => () => void
   /** Send a failed message again (same id: never delivered twice). */
   retryMessage: (id: string) => Promise<void>
   /** False when the request is no longer pending (or its answer is already on its way). */
@@ -181,11 +194,26 @@ export function useChatSession(target: ChatTarget): ChatSessionApi {
     loadingPages.current.clear()
   }, [])
 
+  // Event-tap listeners (`subscribeEvents`): a stable set, read by the engine's sink.
+  const [taps] = useState(() => new Set<(event: AgentEvent) => void>())
+  const subscribeEvents = useCallback(
+    (listener: (event: AgentEvent) => void) => {
+      taps.add(listener)
+      return () => {
+        taps.delete(listener)
+      }
+    },
+    [taps]
+  )
+
   // One engine per mounted tab (the caller keys this hook's component by tab + folder).
   const [sync] = useState(() => {
     let frame: number | null = null
     const engine: ChatSync = new ChatSync(target.tabId, {
       dispatch,
+      tap: (event) => {
+        for (const listener of taps) listener(event)
+      },
       requestFrame: () => {
         frame = requestFrame(() => {
           frame = null
@@ -370,10 +398,14 @@ export function useChatSession(target: ChatTarget): ChatSessionApi {
   useSubscription(trpc.chat.onExit.subscriptionOptions(undefined, { onData: onExit }))
 
   const sendMessage = useCallback(
-    async (text: string, files: readonly ChatAttachment[] = []): Promise<void> => {
+    async (
+      text: string,
+      files: readonly ChatAttachment[] = [],
+      opts: { id?: string } = {}
+    ): Promise<void> => {
       // The client mints the id: the bubble, the hub's `user-message`, its delivery
       // states and the CLI's message all carry it — a resend can never deliver twice.
-      const id = newMessageId()
+      const id = opts.id ?? newMessageId()
       const content = messageContent(text, files)
       dispatch({ type: 'user-sent', id, text, content })
       try {
@@ -550,6 +582,7 @@ export function useChatSession(target: ChatTarget): ChatSessionApi {
     readToolDetail,
     submittingPrompts,
     sendMessage,
+    subscribeEvents,
     retryMessage,
     respondPermission,
     interrupt,

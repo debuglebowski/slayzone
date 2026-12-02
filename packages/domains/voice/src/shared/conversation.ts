@@ -1,9 +1,24 @@
 import type { AgentEvent } from '@slayzone/terminal-contracts'
 import type { VoiceEngineConnection } from './engine-connection'
+import type { VoiceEngineInfo } from './engine-protocol'
 import type { TurnLatency } from './latency'
 import type { VoiceSettings } from './settings'
 import type { AudioSink } from './speech-queue'
 import { VoiceLoop, type VoiceLoopStatus } from './voice-loop'
+
+export type VoiceSessionPhase = 'starting' | 'running' | 'error'
+
+/** A conversation-mode session's state, as its mic button shows it (desktop and phone). */
+export interface VoiceSessionStatus {
+  phase: VoiceSessionPhase
+  error: string | null
+  loop: VoiceLoopStatus | null
+  engine: VoiceEngineInfo | null
+}
+
+/** A start that found models missing: what to tell the user. */
+export const VOICE_NOT_DOWNLOADED =
+  'This voice is not downloaded yet: download it in the voice settings, or pick another.'
 
 export interface ConversationDeps {
   /** A started engine session. */

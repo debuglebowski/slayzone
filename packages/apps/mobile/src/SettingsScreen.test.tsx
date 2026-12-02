@@ -89,6 +89,18 @@ describe('SettingsScreen', () => {
     expect(hubCard(workHub).getByText("Can't reach")).toBeOnTheScreen()
   })
 
+  it('opens Settings → Voice where the app has a voice engine, and has no row where not', async () => {
+    const { handlers, feeds } = setup()
+    const onVoice = jest.fn()
+    const view = await render(
+      <SettingsScreen feeds={feeds} sessions={sessions} {...handlers} onVoice={onVoice} />
+    )
+    await userEvent.setup().press(screen.getByTestId('settings-voice'))
+    expect(onVoice).toHaveBeenCalledTimes(1)
+    await view.rerender(<SettingsScreen feeds={feeds} sessions={sessions} {...handlers} />)
+    expect(screen.queryByTestId('settings-voice')).toBeNull()
+  })
+
   it('shows who is signed in on each hub', async () => {
     const { handlers, feeds } = setup()
     await render(<SettingsScreen feeds={feeds} sessions={sessions} {...handlers} />)

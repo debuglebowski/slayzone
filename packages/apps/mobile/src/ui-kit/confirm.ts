@@ -42,3 +42,13 @@ export function confirmExitDemo(onConfirm: () => void): void {
     onConfirm
   })
 }
+
+/** Delete a downloaded voice model, once the user says so (it can be downloaded again). */
+export function confirmDeleteVoiceModel(label: string, onConfirm: () => void): void {
+  confirmDestructive({
+    title: `Delete ${label}?`,
+    message: 'It is removed from this phone. Conversation mode needs it downloaded again.',
+    action: 'Delete',
+    onConfirm
+  })
+}

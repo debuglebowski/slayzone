@@ -24,6 +24,8 @@ const MAX_CONTENT_WIDTH = 720
  *   which closes the demo for its hub).
  * - Notifications (`notifications`, given by the route: `push/NotificationSettings`):
  *   iOS permission, one per agent or a summary, and per hub which kinds it sends.
+ * - Voice (`onVoice`): conversation mode on this phone — its downloadable models and
+ *   the voice replies are read in (`voice/VoiceSettingsScreen`).
  * - Appearance: the theme is the first hub's (desktop's Appearance settings there); the
  *   demo's is the default.
  * - About: the app's version, the over-the-air update it runs, and Restart to update
@@ -37,7 +39,8 @@ export function SettingsScreen({
   onAdd,
   onSignOut,
   onRetry,
-  notifications
+  notifications,
+  onVoice
 }: {
   feeds: readonly HubFeed[]
   sessions: readonly HubSession[]
@@ -47,6 +50,8 @@ export function SettingsScreen({
   onRetry: (hubId: string) => void
   /** Settings → Notifications; absent in screens without push (tests). */
   notifications?: ReactNode
+  /** Opens Settings → Voice; absent where the app has no voice engine. */
+  onVoice?: () => void
 }) {
   const theme = useTheme()
   const variant = useThemeVariant()
@@ -133,6 +138,30 @@ export function SettingsScreen({
           </>
         ) : null}
 
+        {onVoice ? (
+          <>
+            <View style={styles.sectionHead}>
+              <Caption>Voice</Caption>
+            </View>
+            <Pressable
+              onPress={onVoice}
+              style={styles.card}
+              accessibilityRole="button"
+              testID="settings-voice"
+            >
+              <View style={styles.row}>
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle}>Conversation mode</Text>
+                  <Text style={styles.rowMeta}>
+                    Talk to an agent hands-free. Speech models download on demand.
+                  </Text>
+                </View>
+                <Text style={styles.chevron}>›</Text>
+              </View>
+            </Pressable>
+          </>
+        ) : null}
+
         <View style={styles.sectionHead}>
           <Caption>Appearance</Caption>
         </View>
@@ -206,5 +235,6 @@ const makeStyles = (t: ChromeColors) =>
     row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     rowText: { flex: 1 },
     rowTitle: { fontSize: 16, color: t.foreground },
-    rowMeta: { fontSize: 12, color: t.mutedForeground, marginTop: 2 }
+    rowMeta: { fontSize: 12, color: t.mutedForeground, marginTop: 2 },
+    chevron: { fontSize: 22, color: t.mutedForeground }
   })

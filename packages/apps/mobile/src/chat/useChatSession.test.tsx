@@ -48,6 +48,43 @@ describe('useChatSession', () => {
     expect(result.current.submittingPrompts.has('r1')).toBe(false)
   })
 
+  it("conversation mode: sends with the caller's message id and hears each event once loaded", async () => {
+    const hub = fakeHub({ tabId: target.tabId, taskId: target.taskId })
+    hub.on('chat.send', (input) => ({ id: input.message.id, state: 'queued' }))
+    hub.on('chat.getReplay', () => ({
+      events: [{ seq: 0, event: { kind: 'assistant-text', messageId: 'old', text: 'history' } }],
+      live: { afterSeq: 0, liveSeq: 0, events: [] }
+    }))
+    const { wrapper } = trpcTest(hub.backend)
+    const { result } = await renderHook(() => useChatSession(target), { wrapper })
+    const heard: string[] = []
+    const off = result.current.subscribeEvents((e) => {
+      if (e.kind === 'assistant-text') heard.push(e.text)
+    })
+    await waitFor(() => expect(result.current.hydrating).toBe(false))
+
+    await act(async () => result.current.sendMessage('spoken turn', [], { id: 'voice-1' }))
+    expect(hub.callsTo('chat.send').map((c) => c.message.id)).toEqual(['voice-1'])
+
+    await act(async () =>
+      hub.emit('chat.onEvent', {
+        tabId: target.tabId,
+        seq: 1,
+        event: { kind: 'assistant-text', messageId: 'm1', text: 'the reply' }
+      })
+    )
+    expect(heard).toEqual(['the reply'])
+    off()
+    await act(async () =>
+      hub.emit('chat.onEvent', {
+        tabId: target.tabId,
+        seq: 2,
+        event: { kind: 'assistant-text', messageId: 'm2', text: 'after off' }
+      })
+    )
+    expect(heard).toEqual(['the reply'])
+  })
+
   it('loads the history after its subscription started, hydrating first', async () => {
     const hub = fakeHub({ tabId: target.tabId, taskId: target.taskId })
     const order: string[] = []

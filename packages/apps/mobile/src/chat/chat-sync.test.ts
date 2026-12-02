@@ -22,7 +22,9 @@ function harness() {
   const actions: Action[] = []
   let state = initialState()
   let frames = 0
+  const tapped: AgentEvent[] = []
   const sink: ChatSyncSink = {
+    tap: (event) => tapped.push(event),
     dispatch: (action) => {
       actions.push(action)
       state = reducer(state, action)
@@ -36,6 +38,7 @@ function harness() {
   return {
     sync,
     actions,
+    tapped,
     state: () => state,
     frames: () => frames,
     texts: () =>
@@ -341,5 +344,46 @@ describe('ChatSync', () => {
     h.sync.resetLocal()
     expect(h.state().timeline).toHaveLength(0)
     expect(h.sync.receive({ tabId: TAB, seq: 0, event: userMessage('u2', 'new') })).toBe('applied')
+  })
+
+  describe('tap (conversation mode hears replies through it)', () => {
+    const tappedTexts = (h: ReturnType<typeof harness>) =>
+      h.tapped.flatMap((e) => (e.kind === 'assistant-text' ? [e.text] : []))
+
+    it("never gets a full load's history", () => {
+      const h = harness()
+      h.sync.completeLoad(
+        h.sync.beginLoad('full'),
+        replay([
+          [0, userMessage('u1', 'hi')],
+          [1, text('m1', 'old reply')]
+        ])
+      )
+      expect(h.tapped).toEqual([])
+    })
+
+    it('gets saved and live events once loaded, live fragments as they arrive', () => {
+      const h = harness()
+      h.sync.completeLoad(h.sync.beginLoad('full'), replay([[0, userMessage('u1', 'hi')]]))
+      h.sync.receive({ tabId: TAB, seq: 1, event: text('m1', 'reply') })
+      h.sync.receive({ tabId: TAB, seq: 1, live: 1, event: delta('Hel') })
+      expect(tappedTexts(h)).toEqual(['reply'])
+      expect(h.tapped.at(-1)).toEqual(delta('Hel'))
+      // Stale fragments are dropped before the tap.
+      h.sync.receive({ tabId: TAB, seq: 1, live: 1, event: delta('X') })
+      expect(h.tapped).toHaveLength(2)
+    })
+
+    it("gets a catch-up's events (what happened while disconnected)", () => {
+      const h = harness()
+      h.sync.completeLoad(h.sync.beginLoad('full'), replay([[0, userMessage('u1', 'hi')]]))
+      const ticket = h.sync.beginLoad('catch-up')
+      h.sync.receive({ tabId: TAB, seq: 2, event: text('m2', 'two') })
+      h.sync.completeLoad(ticket, {
+        events: [{ seq: 1, event: text('m1', 'one') }],
+        live: { afterSeq: 1, liveSeq: 0, events: [] }
+      })
+      expect(tappedTexts(h)).toEqual(['one', 'two'])
+    })
   })
 })

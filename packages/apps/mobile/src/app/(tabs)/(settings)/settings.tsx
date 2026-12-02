@@ -3,10 +3,11 @@ import { useHubFeeds } from '../../../hub-connections'
 import { useHubSessions } from '../../../hub-sessions'
 import { NotificationSettings } from '../../../push/NotificationSettings'
 import { useSignOutHub } from '../../../push/PushProvider'
-import { ADD_HUB } from '../../../routes'
+import { ADD_HUB, VOICE_SETTINGS } from '../../../routes'
 import { SettingsScreen } from '../../../SettingsScreen'
+import { SlayzoneVoice } from '../../../../modules/slayzone-voice'
 
-/** `/settings` (the Settings tab): hubs (add, retry, sign out, computers), theme, about. */
+/** `/settings` (the Settings tab): hubs (add, retry, sign out, computers), voice, theme, about. */
 export default function SettingsRoute() {
   const { feeds, retry } = useHubFeeds()
   const { sessions = [] } = useHubSessions()
@@ -20,6 +21,7 @@ export default function SettingsRoute() {
       onSignOut={signOut}
       onRetry={retry}
       notifications={<NotificationSettings sessions={sessions} />}
+      onVoice={SlayzoneVoice ? () => router.push(VOICE_SETTINGS) : undefined}
     />
   )
 }

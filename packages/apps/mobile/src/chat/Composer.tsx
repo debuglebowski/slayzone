@@ -59,6 +59,8 @@ export function Composer({
   placeholder,
   cliLabel = 'Claude Code',
   attach = null,
+  voice = null,
+  voiceStatus = null,
   floating = null
 }: {
   composer: ChatComposer
@@ -79,6 +81,10 @@ export function Composer({
   cliLabel?: string
   /** ＋: attach a photo; null = not offered. */
   attach?: ChatAttach | null
+  /** Conversation mode's mic, after ＋; null = not offered. */
+  voice?: ReactNode
+  /** What conversation mode is doing, above the input row; null = off. */
+  voiceStatus?: ReactNode
   /**
    * The input row as a floating glass capsule between these insets (pt); `keyboardUp`:
    * it sits on the keyboard (a gap under it). Null = a bar across the screen.
@@ -281,6 +287,7 @@ export function Composer({
           ))}
         </View>
       )}
+      {voiceStatus}
       <InputRow floating={floating !== null} s={s}>
         {attach ? (
           <Pressable
@@ -299,6 +306,7 @@ export function Composer({
             )}
           </Pressable>
         ) : null}
+        {voice}
         <TextInput
           testID="chat-input"
           value={composer.draft}

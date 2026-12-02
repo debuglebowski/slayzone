@@ -4,23 +4,16 @@ import {
   runConversation,
   VOICE_SAMPLE_RATE,
   voiceNow,
+  VOICE_NOT_DOWNLOADED,
   type TurnLatency,
-  type VoiceEngineInfo,
-  type VoiceLoopStatus,
+  type VoiceSessionStatus,
   type VoiceSettings
 } from '../shared'
 import { VoiceEngineClient } from './engine-client'
 import { WebAudioSink } from './web-audio-sink'
 import captureWorkletUrl from './mic-capture.worklet.ts?worker&url'
 
-export type VoiceSessionPhase = 'starting' | 'running' | 'error'
-
-export interface VoiceSessionStatus {
-  phase: VoiceSessionPhase
-  error: string | null
-  loop: VoiceLoopStatus | null
-  engine: VoiceEngineInfo | null
-}
+export type { VoiceSessionPhase, VoiceSessionStatus } from '../shared'
 
 export interface VoiceSessionDeps {
   settings: VoiceSettings
@@ -92,11 +85,7 @@ export class VoiceSession {
     )
     if (this.stopped) return
     if (!started.ok) {
-      return this.fail(
-        started.reason === 'models-missing'
-          ? 'This voice is not downloaded yet: download it in the voice settings, or pick another.'
-          : started.message
-      )
+      return this.fail(started.reason === 'models-missing' ? VOICE_NOT_DOWNLOADED : started.message)
     }
 
     // The worklet's health report: logged when it starts and whenever it is unhealthy.

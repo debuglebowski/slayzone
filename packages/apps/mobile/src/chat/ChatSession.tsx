@@ -70,6 +70,10 @@ export interface ChatChrome {
 }
 import { useSlashCommands } from './useSlashCommands'
 import { useStableCallback } from './useStableCallback'
+import { useRouter } from 'expo-router'
+import { VOICE_SETTINGS } from '../routes'
+import { useVoiceMode } from '../voice/hooks'
+import { VoiceModeButton, VoiceStatusBanner } from '../voice/VoiceModeButton'
 
 export function ChatSession({
   hubId,
@@ -252,6 +256,14 @@ function ChatView({
   })
 
   const { respondPermission, sendMessage, retryMessage } = session
+  // Conversation mode: a spoken turn goes out as a message (its id minted by the loop,
+  // to attribute the reply); the agent's events come back to be read aloud.
+  const voice = useVoiceMode({
+    tabId: target.tabId,
+    sendMessage: (text, id) => sendMessage(text, [], { id }),
+    subscribeEvents: session.subscribeEvents
+  })
+  const router = useRouter()
   const answer = useCallback(
     (requestId: string, optionId: string, decision: PermissionDecision) =>
       respondPermission({ requestId, decision, optionId }).then(
@@ -454,6 +466,19 @@ function ChatView({
             withdrawSteered={caps.withdrawSteered}
             cliLabel={provider.product}
             attach={attach}
+            {...(voice.supported
+              ? {
+                  voice: (
+                    <VoiceModeButton
+                      voice={voice}
+                      endKeyword={voice.endKeyword}
+                      floating={chrome !== null}
+                      onOpenSettings={() => router.push(VOICE_SETTINGS)}
+                    />
+                  ),
+                  voiceStatus: <VoiceStatusBanner voice={voice} endKeyword={voice.endKeyword} />
+                }
+              : {})}
             inFlight={session.inFlight}
             disabled={session.hydrating || ended}
             placeholder={placeholder}
