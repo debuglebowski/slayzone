@@ -126,37 +126,29 @@ export function TreeView(props: TreeViewProps) {
         </div>
       )}
       {switcher === 'top' && <SpaceSwitcher activeId={space.id} position="top" preview={preview} />}
-      {/* The tree, and below it the bottom switcher with no gap between them: the shade
-          meets the bar (the tree's own bottom padding keeps the room the gap gave). */}
+      {/* The tree, and below it the bottom switcher with no gap between them: the
+          tree's fade meets the bar (its own bottom padding keeps the room the gap gave). */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            ref={watchScroll}
-            data-testid={preview ? 'space-preview-scroll' : 'tree-projects-scroll'}
-            data-space-id={space.id}
-            className={cn(
-              'min-h-0 flex-1 overflow-y-auto scrollbar-hide',
-              switcher === 'bottom' ? 'pb-7' : 'pb-4'
-            )}
-          >
-            <SpaceBlocks
-              space={space}
-              ctx={props}
-              data={data}
-              preview={preview}
-              agentStates={agentStates}
-              wrap={wrapBlock}
-            />
-            {footer}
-          </div>
-          {/* More rows below the fold: a shade at the cut, as wide as the tree. */}
-          {moreBelow && (
-            <div
-              aria-hidden
-              data-testid="tree-scroll-shade"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/50 to-transparent"
-            />
+        <div
+          ref={watchScroll}
+          data-testid={preview ? 'space-preview-scroll' : 'tree-projects-scroll'}
+          data-space-id={space.id}
+          className={cn(
+            'min-h-0 flex-1 overflow-y-auto scrollbar-hide',
+            switcher === 'bottom' ? 'pb-7' : 'pb-4',
+            // More rows below the fold: the last ones fade into the sidebar.
+            moreBelow && '[mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]'
           )}
+        >
+          <SpaceBlocks
+            space={space}
+            ctx={props}
+            data={data}
+            preview={preview}
+            agentStates={agentStates}
+            wrap={wrapBlock}
+          />
+          {footer}
         </div>
         {switcher === 'bottom' && (
           <SpaceSwitcher activeId={space.id} position="bottom" preview={preview} />

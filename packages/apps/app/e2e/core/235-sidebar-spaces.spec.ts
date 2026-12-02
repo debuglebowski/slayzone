@@ -171,7 +171,7 @@ test.describe('Sidebar spaces', () => {
     await expect(mainWindow.getByTestId('spaces-studio')).toHaveCount(0)
   })
 
-  test('the bottom switcher: a full-width segmented bar above the footer; the tree above shades its bottom edge while more is below', async ({
+  test('the bottom switcher: a full-width segmented bar above the footer; the tree above fades out at its bottom while more is below', async ({
     mainWindow
   }) => {
     await store(mainWindow, 'setSpaceSwitcher', 'bottom')
@@ -201,8 +201,8 @@ test.describe('Sidebar spaces', () => {
     expect(geometry.bar.right - geometry.last.right).toBeLessThanOrEqual(4)
     expect(geometry.column.bottom - geometry.bar.bottom).toBeGreaterThanOrEqual(8)
 
-    // Enough rows that the tree scrolls: a shade at its bottom edge until it is
-    // scrolled to the end.
+    // Enough rows that the tree scrolls: its last rows fade out (no band laid over
+    // them) until it is scrolled to the end.
     const s = seed(mainWindow)
     for (let i = 0; i < 40; i++)
       await s.createTask({ projectId: alphaId, title: `Scroll ${i}`, status: 'in_progress' })
@@ -212,25 +212,13 @@ test.describe('Sidebar spaces', () => {
     await expect
       .poll(() => scroll.evaluate((el) => el.scrollHeight > el.clientHeight + 40))
       .toBe(true)
-    const shade = mainWindow.getByTestId('tree-scroll-shade')
-    await expect(shade).toBeVisible()
-    // The shade is as wide as the tree, and runs right down to the bar.
-    const edges = await shade.evaluate((el) => {
-      const tree = document.querySelector('[data-testid="tree-projects-scroll"]') as Element
-      const bar = document.querySelector('[data-testid="space-switcher"][data-position="bottom"]')
-      return {
-        shade: el.getBoundingClientRect().toJSON(),
-        tree: tree.getBoundingClientRect().toJSON(),
-        barTop: (bar as Element).getBoundingClientRect().top
-      }
-    })
-    expect(Math.abs(edges.shade.bottom - edges.barTop)).toBeLessThanOrEqual(1)
-    expect(Math.abs(edges.shade.left - edges.tree.left)).toBeLessThanOrEqual(1)
-    expect(Math.abs(edges.shade.right - edges.tree.right)).toBeLessThanOrEqual(1)
+    const fades = () => scroll.evaluate((el) => getComputedStyle(el).maskImage !== 'none')
+    await expect.poll(fades).toBe(true)
+    await expect(mainWindow.getByTestId('tree-scroll-shade')).toHaveCount(0)
     await scroll.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
-    await expect(shade).toBeHidden()
+    await expect.poll(fades).toBe(false)
     await scroll.evaluate((el) => el.scrollTo({ top: 0 }))
-    await expect(shade).toBeVisible()
+    await expect.poll(fades).toBe(true)
     await store(mainWindow, 'setSpaceSwitcher', 'top')
   })
 
