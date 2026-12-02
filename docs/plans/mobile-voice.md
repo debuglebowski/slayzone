@@ -46,12 +46,12 @@ Branch `feat/mobile-voice` (worktree `.claude/worktrees/mobile-voice`), from `ma
 
 | # | What | Status |
 |---|------|--------|
-| 1 | Shared: manifest hashes, install-state types, shared engine session + Silero segmenter + client wiring, cloud TTS to shared | |
-| 2 | Desktop: Node installer, main IPC + progress, Settings → Voice page, mic offer when models missing, dev script on the installer | |
-| 3 | Phone native: Expo module (Swift) + xcframework config plugin + TS wrapper + jest mock | |
-| 4 | Phone models: installer (download, sha256, extract, rename) + Settings → Voice | |
-| 5 | Phone conversation mode: providers, audio I/O, session, composer mic, permissions/background | |
-| 6 | Docs (DOMAIN.md), checks | |
+| 1 | Shared: manifest hashes, install-state types, shared engine session + Silero segmenter + client wiring, cloud TTS to shared | Done |
+| 2 | Desktop: Node installer, main IPC + progress, Settings → Voice page, mic offer when models missing, dev script on the installer | Done |
+| 3 | Phone native: Expo module (Swift) + xcframework config plugin + TS wrapper + jest mock | Done |
+| 4 | Phone models: installer (download, sha256, extract, rename) + Settings → Voice | Done |
+| 5 | Phone conversation mode: providers, audio I/O, session, composer mic, permissions/background | Done |
+| 6 | Docs (DOMAIN.md), checks | Done — Swift/native unverified until a Mac build |
 
 ## Not verifiable on the Linux dev box
 

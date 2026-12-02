@@ -16,9 +16,10 @@ chat's agent events → reply text (live deltas) → no-speak gate → sentences
 
 | Folder | What | Runs on |
 |---|---|---|
-| `src/shared/` | Provider interfaces (`SttProvider`, `TtsProvider`, `VadProvider`), `TurnDetector` (keyword, "scratch that", tone + timeout fallback), `SentenceChunker`, `NoSpeakGate`, `ReplyPlaybackTracker` + interruption note, `ReplyStreamReader` (AgentEvent → reply text), `SpeechQueue`, `SpeechInput` (VAD+STT), `VoiceLoop`, model manifest, engine protocol | anywhere — no DOM/Node/Electron imports; the React Native client reuses it |
-| `src/engine/` | sherpa-onnx providers (`SileroVad`, `ParakeetStt`, `PocketTts` (default), `KokoroTts`) and the engine host | the voice utility process (desktop) |
-| `src/client/` | `useVoiceMode`, `VoiceModeButton`, `VoiceSession`, mic AudioWorklet, Web Audio sink, engine client | renderer |
+| `src/shared/` | Provider interfaces (`SttProvider`, `TtsProvider`, `VadProvider`), `TurnDetector` (keyword, "scratch that", tone + timeout fallback), `SentenceChunker`, `NoSpeakGate`, `ReplyPlaybackTracker` + interruption note, `ReplyStreamReader` (AgentEvent → reply text), `SpeechQueue`, `SpeechInput` (VAD+STT), `VoiceLoop`, model manifest (size + sha256 per file), `VoiceModelManager` (install state over a `VoiceModelStorage`), `SileroVad` segmenter (over a `SileroVadBackend`), `VoiceEngineSession` / `VoiceEngineConnection` (engine protocol, both ends), `runConversation` (loop wiring), cloud TTS | anywhere — no DOM/Node/Electron imports; the phone runs the engine side in-process |
+| `src/engine/` | sherpa-onnx providers (`ParakeetStt`, `PocketTts` (default), `SupertonicTts`, `KokoroTts`, `createSileroVad`), the engine host, `NodeModelStorage` (installer) | the voice utility process / main (desktop) |
+| `src/client/` | `useVoiceMode`, `useVoiceModels`, `VoiceModeButton` (offers the download while models are missing), `VoiceSettingsSections` (Settings → Voice), `VoiceSession`, mic AudioWorklet, Web Audio sink, engine client | renderer |
+| `packages/apps/mobile/src/voice/` + `modules/slayzone-voice/` | Phone: Expo module (Swift over sherpa-onnx's iOS xcframework, tar.bz2 extractor in C), `PhoneModelStorage`, in-process engine, mic/playback (react-native-audio-api), `PhoneVoiceSession`, composer mic, Settings → Voice | iOS app |
 | `scripts/` | `models` (fetch pinned models), `bench` (offline keyword + latency bench) | dev |
 
 ## Desktop process model
@@ -50,9 +51,29 @@ to 1 Hz but port messages are not.
 - **Settings**: `voice` settings key (JSON, `parseVoiceSettings`): `endKeyword`
   (default "over"), `discardKeyword` ("scratch that"), `keywordSilenceMs` (300),
   `fallbackToneMs` (8000), `fallbackEndMs` (2000).
-- **Models**: `<client root>/voice-models` (`~/.slayzone/<dev|stable>/client/`),
-  the future downloadable module's location; never bundled.
-  `pnpm --filter @slayzone/voice models` fetches them meanwhile.
+- **Models**: an optional download, never bundled. Desktop:
+  `<client root>/voice-models` (`~/.slayzone/<dev|stable>/client/`), managed in
+  Settings → Voice or from the mic (main's `voice-host:*-model` IPC over
+  `NodeModelStorage`; `pnpm --filter @slayzone/voice models` uses the same installer).
+  Phone: `<documents>/voice-models`, Settings → Voice or the composer mic. Every
+  install: download → size + sha256 check → extract to staging → rename into place,
+  so a model directory exists only when complete. Cancel aborts and leaves nothing.
+  Deleting a model ends a running session first.
+
+## Phone
+
+The phone runs the same engine session in-process (`VoiceEngineSession` +
+`VoiceEngineConnection` with a microtask transport); only compute is native. The
+`slayzone-voice` Expo module wraps sherpa-onnx's C API (`VadObject`,
+`RecognizerObject`, `TtsObject`; decode/generate off the JS thread, PCM as `Data`)
+and extracts `.tar.bz2` archives natively. The xcframework is fetched and
+sha256-verified at prebuild (`plugins/with-sherpa-onnx.js`), never committed.
+Mic and playback: `react-native-audio-api` (play-and-record session, Bluetooth
+headphones, background audio mode). Settings are device-local
+(`<documents>/voice-settings.json`), the ElevenLabs key in the keychain. The
+chat's `useChatSession` gives `sendMessage(text, files, { id })` and
+`subscribeEvents` (the `ChatSync` tap: live and catch-up events, never history).
+A build without the module (`SlayzoneVoice` null) shows no voice UI.
 
 ## Dependencies
 
@@ -87,3 +108,13 @@ decrypted per session for the engine only; renderers can set/clear it and see wh
 one is set, never read it. `eleven_flash_v2_5`, raw PCM 24 kHz, voice id configurable
 (premade voices end 2026-12-31). OpenAI left out: `/v1/audio/speech` models retire
 2027-01-06 and the replacement is Realtime-API only. Not yet run against the live API.
+
+**2026-12-02: Models are an optional, in-app download on both platforms**
+Hashes pinned in the shared manifest; one `VoiceModelManager` drives desktop
+(Node streaming + system `tar`) and phone (background `URLSession` download +
+native extractor). Archives stay as released by k2-fsa (no repackaging).
+
+**2026-12-02: Phone engine over sherpa-onnx's own xcframework, not react-native-sherpa-onnx**
+The wrapper lacked the VAD, pinned sherpa-onnx 1.12 and pulled heavy peers. A thin
+Swift module over the official 2.0.1 xcframework keeps one sherpa version on both
+platforms and lets the shared engine session, segmenter and loop run unchanged.
