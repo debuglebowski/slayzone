@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { differenceInMinutes, formatDistanceToNowStrict, parseISO } from 'date-fns'
 import {
   AlertTriangle,
+  Bot,
   CheckCheck,
   ExternalLink,
   FileText,
@@ -430,38 +431,79 @@ const TABS: { id: InboxTab; label: string }[] = [
   { id: 'answered', label: 'Answered' }
 ]
 
-/** The list's empty state: an icon, what it means, and what fills it. */
+/**
+ * The list column when its tab holds nothing: faded empty slots, so it still reads as
+ * the list. What it means lives once, in the pane beside it (`InboxEmpty`).
+ */
+function InboxEmptySlots(): React.JSX.Element {
+  return (
+    <div data-testid="inbox-empty-slots" aria-hidden className="flex flex-col gap-1.5 px-1.5 pt-1">
+      {[1, 0.6, 0.3].map((opacity) => (
+        <div
+          key={opacity}
+          style={{ opacity }}
+          className="flex flex-col gap-1.5 rounded-md border border-dashed border-border px-2.5 py-2.5"
+        >
+          <span className="h-2 w-4/5 rounded-full bg-muted" />
+          <span className="h-1.5 w-2/5 rounded-full bg-muted/70" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** The pane's empty state: what the empty tab means, and the tab that holds something. */
 function InboxEmpty({
   tab,
-  withAgents
+  withAgents,
+  openCount,
+  onTab
 }: {
   tab: InboxTab
   /** Open questions agents hold (Me hides them). */
   withAgents: number
+  /** Open questions in the view (All's count). */
+  openCount: number
+  onTab: (tab: InboxTab) => void
 }): React.JSX.Element {
-  const Icon = tab === 'answered' ? History : CheckCheck
+  const delegated = tab === 'me' && withAgents > 0
+  const Icon = tab === 'answered' ? History : delegated ? Bot : CheckCheck
   const title =
-    tab === 'answered'
-      ? 'Nothing answered yet'
-      : tab === 'me' && withAgents > 0
-        ? 'Nothing needs you'
-        : 'All caught up'
+    tab === 'answered' ? 'Nothing answered yet' : delegated ? 'Nothing needs you' : 'All caught up'
   const sub =
     tab === 'answered'
-      ? 'Answered questions are kept here.'
-      : tab === 'me' && withAgents > 0
-        ? `Agents have the other ${withAgents}: see All.`
-        : 'Questions agents ask show up here.'
+      ? 'Answers you give show up here.'
+      : delegated
+        ? 'Agents have the rest.'
+        : 'No agent is waiting on you.'
   return (
     <div
       data-testid="inbox-empty"
-      className="flex flex-col items-center gap-2 px-4 py-10 text-center"
+      className="flex h-full flex-col items-center justify-center gap-5 px-6 py-10 text-center"
     >
-      <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Icon className="size-4" />
+      <div className="relative flex size-24 items-center justify-center">
+        <div className="absolute inset-2 rounded-full bg-primary/10 blur-xl" />
+        <div className="absolute inset-0 rounded-full border border-dashed border-border" />
+        <div className="absolute inset-3 rounded-full border border-border/60" />
+        <div className="relative flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/25">
+          <Icon className="size-5" />
+        </div>
       </div>
-      <div className="text-sm font-medium text-foreground">{title}</div>
-      <div className="text-xs text-muted-foreground">{sub}</div>
+      <div className="flex max-w-sm flex-col gap-1.5">
+        <div className="text-base font-semibold text-foreground">{title}</div>
+        <div className="text-sm text-balance text-muted-foreground">{sub}</div>
+      </div>
+      {delegated ? (
+        <Button size="sm" variant="outline" onClick={() => onTab('all')}>
+          Show all {withAgents}
+        </Button>
+      ) : tab === 'answered' ? (
+        openCount > 0 && (
+          <Button size="sm" variant="outline" onClick={() => onTab('all')}>
+            Back to {openCount} open
+          </Button>
+        )
+      ) : null}
     </div>
   )
 }
@@ -707,7 +749,7 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
             </div>
           </div>
           <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-            {list.length === 0 && <InboxEmpty tab={tab} withAgents={withAgents.length} />}
+            {list.length === 0 && <InboxEmptySlots />}
             {tab === 'all' ? (
               <>
                 {mine.length > 0 && (
@@ -755,10 +797,12 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
               />
             </OnHub>
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-              <CheckCheck className="size-5" />
-              Nothing waiting on you.
-            </div>
+            <InboxEmpty
+              tab={tab}
+              withAgents={withAgents.length}
+              openCount={openAsks.length}
+              onTab={setTab}
+            />
           )}
         </div>
       </div>
