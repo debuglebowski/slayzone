@@ -1,5 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { rescanTree, watchTree, type TreeWatcher } from '@slayzone/platform/tree-watch'
 import { invalidateIgnoreCache, isIgnored, clearIgnoreCache } from './file-ops'
 
 export type FileWatchEvent = {
@@ -11,7 +12,7 @@ export type FileWatchEvent = {
 type Listener = (e: FileWatchEvent) => void
 
 type WatcherEntry = {
-  watcher: fs.FSWatcher | undefined
+  watcher: TreeWatcher | undefined
   listeners: Map<Listener, Set<symbol>>
   debounceMap: Map<string, NodeJS.Timeout>
 }
@@ -40,34 +41,40 @@ export function subscribeFileWatcher(rootPath: string, listener: Listener): () =
 function openWatcher(root: string, entry: WatcherEntry): void {
   const { debounceMap, listeners } = entry
   try {
-    const watcher = fs.watch(root, { recursive: true }, (_eventType, filename) => {
-      if (entry.watcher !== watcher) return
-      if (!filename) return
-      const relPath = filename.replace(/\\/g, '/')
-      if (ignoredSafely(root, relPath)) return
+    const watcher = watchTree(
+      root,
+      { skipDir: (rel) => unwatchedDir(root, rel) },
+      (_eventType, filename) => {
+        if (entry.watcher !== watcher) return
+        if (!filename) return
+        const relPath = filename.replace(/\\/g, '/')
+        if (ignoredSafely(root, relPath)) return
 
-      if (path.basename(relPath) === '.gitignore') {
-        invalidateIgnoreCache(root)
+        if (path.basename(relPath) === '.gitignore') {
+          invalidateIgnoreCache(root)
+          // A directory it no longer ignores is watched from now on.
+          rescanTree(watcher)
+        }
+
+        const prev = debounceMap.get(relPath)
+        if (prev) clearTimeout(prev)
+        debounceMap.set(
+          relPath,
+          setTimeout(() => {
+            if (entry.watcher !== watcher) return
+            debounceMap.delete(relPath)
+            const abs = path.join(root, relPath)
+            const exists = fs.existsSync(abs)
+            const event: FileWatchEvent = {
+              type: exists ? 'changed' : 'deleted',
+              root,
+              relPath
+            }
+            for (const l of listeners.keys()) l(event)
+          }, 100)
+        )
       }
-
-      const prev = debounceMap.get(relPath)
-      if (prev) clearTimeout(prev)
-      debounceMap.set(
-        relPath,
-        setTimeout(() => {
-          if (entry.watcher !== watcher) return
-          debounceMap.delete(relPath)
-          const abs = path.join(root, relPath)
-          const exists = fs.existsSync(abs)
-          const event: FileWatchEvent = {
-            type: exists ? 'changed' : 'deleted',
-            root,
-            relPath
-          }
-          for (const l of listeners.keys()) l(event)
-        }, 100)
-      )
-    })
+    )
 
     entry.watcher = watcher
     // Node can close the native handle on error without emitting 'close'. Keep
@@ -95,6 +102,24 @@ function openWatcher(root: string, entry: WatcherEntry): void {
 function ignoredSafely(root: string, relPath: string): boolean {
   try {
     return isIgnored(root, relPath, false)
+  } catch {
+    return false
+  }
+}
+
+/** Busy git internals: their changes are never wanted (index, HEAD and refs are). */
+const GIT_NOISE_DIRS = new Set(['.git/objects', '.git/logs'])
+
+/**
+ * A directory whose changes are never reported, so never watched inside (Linux's
+ * per-directory watch): an ignored one (`node_modules`), git's busy internals. `.git`
+ * itself is watched — a commit or stage refreshes the tree's git status.
+ */
+function unwatchedDir(root: string, relDir: string): boolean {
+  if (relDir === '.git') return false
+  if (GIT_NOISE_DIRS.has(relDir)) return true
+  try {
+    return isIgnored(root, relDir, true)
   } catch {
     return false
   }

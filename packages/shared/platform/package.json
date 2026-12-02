@@ -68,7 +68,8 @@
     "./isolation": "./src/isolation.ts",
     "./quarantine": "./src/quarantine.ts",
     "./legacy-chat-tables": "./src/legacy-chat-tables.ts",
-    "./hub-boot-signal": "./src/hub-boot-signal.ts"
+    "./hub-boot-signal": "./src/hub-boot-signal.ts",
+    "./tree-watch": "./src/tree-watch.ts"
   },
   "scripts": {
     "test": "vitest run",
