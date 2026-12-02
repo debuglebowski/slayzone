@@ -11,6 +11,7 @@ vi.mock('@slayzone/diff-view', () => ({ DiffView: () => null }))
 import { ChatViewContext, defaultChatView } from './ChatViewContext'
 import { AssistantAnswer } from './AssistantAnswer'
 import { MessageDetails } from './MessageDetails'
+import { UserMessage } from './renderers'
 import { activityView } from '@slayzone/terminal/chat-activity'
 import type { ConversationActionsView } from './useConversationActions'
 
@@ -45,6 +46,42 @@ const result: Extract<TimelineItem, { kind: 'result' }> = {
 }
 
 describe('assistant answer presentation', () => {
+  it('keeps the time one hover away when Message details is off', () => {
+    const view = { ...defaultChatView, showMessageMeta: false }
+    const turn = activityView([reply, result], false).turns.get(reply)!
+    render(
+      <ui.AppearanceContext.Provider value={{ ...ui.appearanceDefaults, chatShowMessageMeta: false }}>
+        <ChatViewContext.Provider value={view}>
+          <UserMessage item={{ kind: 'user-text', id: 'q', text: 'Hi', timestamp: 500 }} />
+          <AssistantAnswer item={reply} turn={turn} />
+        </ChatViewContext.Provider>
+      </ui.AppearanceContext.Provider>
+    )
+    const times = document.querySelectorAll('time')
+    expect([...times].map((time) => time.dateTime)).toEqual([
+      new Date(500).toISOString(),
+      new Date(2000).toISOString()
+    ])
+    const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
+    const answerTime = toolbar.querySelector('time')!
+    expect(answerTime.title).toContain('gpt-6.1 · 2.4k tokens · 12.8s · 3 turns · $0.0100')
+    expect(screen.queryByRole('button', { name: 'Message details' })).toBeNull()
+  })
+
+  it('shows the answer time in the toolbar when the turn has no details footer', () => {
+    render(<AssistantAnswer item={reply} />)
+    const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
+    expect(toolbar.querySelector('time')?.dateTime).toBe(new Date(1000).toISOString())
+  })
+
+  it('keeps the answer time in the footer, not the toolbar, when Message details is on', () => {
+    const turn = activityView([reply, result], false).turns.get(reply)!
+    render(<AssistantAnswer item={reply} turn={turn} />)
+    const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
+    expect(toolbar.querySelector('time')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Message details' }).querySelector('time')).not.toBeNull()
+  })
+
   it('offers Copy directly in the hover toolbar for short and long answers', () => {
     for (const text of ['Yes.', 'A longer answer. '.repeat(100)]) {
       const mounted = render(<AssistantAnswer item={{ ...reply, text }} />)

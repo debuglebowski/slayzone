@@ -21,6 +21,20 @@ function Detail({ children, first = false }: { children: ReactNode; first?: bool
   )
 }
 
+/** One-line summary of a finished turn: model · tokens · duration · turns · cost. */
+export function messageDetailsSummary(item: Extract<TimelineItem, { kind: 'result' }>): string {
+  const parts: string[] = []
+  if (item.model) parts.push(item.model)
+  if (item.tokenUsage) {
+    parts.push(`${formatTokens(item.tokenUsage.inputTokens + item.tokenUsage.outputTokens)} tokens`)
+  }
+  parts.push(`${(item.durationMs / 1000).toFixed(1)}s`)
+  parts.push(`${item.numTurns} turn${item.numTurns === 1 ? '' : 's'}`)
+  if (item.turnCostUsd !== undefined) parts.push(`$${item.turnCostUsd.toFixed(4)}`)
+  if (item.isError) parts.push(item.subtype)
+  return parts.join(' · ')
+}
+
 export function MessageDetails({
   item,
   standalone = false

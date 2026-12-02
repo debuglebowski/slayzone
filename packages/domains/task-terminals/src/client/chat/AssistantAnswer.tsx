@@ -24,7 +24,8 @@ import { AssistantMessageBody, InterruptedBlock } from './renderers'
 import { ActivityTurn } from './ActivityTurn'
 import { TurnTriggerRow } from './TurnTriggerRow'
 import type { ActivityTurn as ActivityTurnData } from '@slayzone/terminal/chat-activity'
-import { MessageDetails } from './MessageDetails'
+import { MessageDetails, messageDetailsSummary } from './MessageDetails'
+import { Timestamp } from './tool-cards/card-shell'
 import { TurnFooter } from './turn-footer'
 import { turnBlockClass } from './chat-layout'
 import { useChatView } from './ChatViewContext'
@@ -48,7 +49,7 @@ export function AssistantAnswer({
   >
   rowOf?: (item: TimelineItem) => number | undefined
 }) {
-  const { quoteReply, threads, conversation } = useChatView()
+  const { quoteReply, threads, conversation, showMessageMeta } = useChatView()
   const liveStore = useContext(LiveBlockStoreContext)
   const answer = item.kind === 'text' ? item : null
   const hasResponse =
@@ -111,6 +112,14 @@ export function AssistantAnswer({
         role="toolbar"
         aria-label="Answer actions"
       >
+        {/* The time is always one hover away: here whenever the footer's details don't show it. */}
+        {(!showMessageMeta || !turn?.result) && (
+          <Timestamp
+            className="px-1.5"
+            timestamp={turn?.result?.timestamp ?? item.timestamp}
+            title={turn?.result ? messageDetailsSummary(turn.result) : undefined}
+          />
+        )}
         {hasResponse && (
           <button
             type="button"

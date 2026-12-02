@@ -56,7 +56,6 @@ import { WorkspaceChangesRow } from './files-changed/WorkspaceChangesRow'
 import { HistoryGapRow } from './HistoryGapRow'
 import {
   CHAT_CARD_INDENT,
-  formatTime,
   HoverTimestamp,
   LinkText,
   ToolShell,
@@ -113,9 +112,7 @@ export function UserMessage({ item }: { item: Extract<TimelineItem, { kind: 'use
     >
       <UserMessageActions item={item} />
       <PinToggleButton item={item} reveal />
-      <span className="shrink-0 text-2xs text-muted-foreground/70 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
-        {appearance.chatShowMessageMeta && formatTime(item.timestamp)}
-      </span>
+      <HoverTimestamp timestamp={item.timestamp} />
       <UserMessageContent text={displayText} attachments={item.attachments}>
         {thread && (
           <button
@@ -178,11 +175,7 @@ export function AssistantText({ item }: { item: Extract<TimelineItem, { kind: 't
       <div className="group flex gap-3 items-start">
         <AssistantMessageBody item={item} />
         <PinToggleButton item={item} reveal className="self-center" />
-        {appearance.chatShowMessageMeta && (
-          <span className="shrink-0 self-center text-2xs text-muted-foreground/70 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
-            {formatTime(item.timestamp)}
-          </span>
-        )}
+        <HoverTimestamp timestamp={item.timestamp} />
       </div>
     </div>
   )
@@ -942,7 +935,7 @@ function CodexFinalPlan({ item }: { item: Extract<TimelineItem, { kind: 'codex-p
       )}
     >
       <FinalPlanCard text={text} streaming={item.phase === 'streaming'} />
-      {appearance.chatShowMessageMeta && <HoverTimestamp timestamp={item.timestamp} />}
+      <HoverTimestamp timestamp={item.timestamp} />
     </div>
   )
 }

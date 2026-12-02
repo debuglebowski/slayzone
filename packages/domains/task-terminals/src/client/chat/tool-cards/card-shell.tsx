@@ -56,12 +56,41 @@ interface ToolProps {
 }
 
 /** Hover-revealed timestamp, sits beside left-aligned cards (tool, sub-agent, etc.). */
-function HoverTimestamp({ timestamp }: { timestamp?: number }) {
+/** A time of day, with the full date (plus any `title` lines) in its tooltip. */
+function Timestamp({
+  timestamp,
+  title,
+  className
+}: {
+  timestamp: number
+  title?: string
+  className?: string
+}) {
+  const date = new Date(timestamp)
+  const full = Number.isNaN(date.getTime()) ? undefined : date.toLocaleString()
+  return (
+    <time
+      dateTime={full ? date.toISOString() : undefined}
+      title={[full, title].filter(Boolean).join('\n') || undefined}
+      className={cn('shrink-0 text-2xs text-muted-foreground/70 tabular-nums', className)}
+    >
+      {formatTime(timestamp)}
+    </time>
+  )
+}
+
+/**
+ * A row's time, revealed on hover/focus of its `group`. Always available —
+ * independent of the "Message details" display option.
+ */
+function HoverTimestamp({ timestamp, title }: { timestamp?: number; title?: string }) {
   if (timestamp == null) return null
   return (
-    <span className="shrink-0 self-center text-2xs text-muted-foreground/70 opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
-      {formatTime(timestamp)}
-    </span>
+    <Timestamp
+      timestamp={timestamp}
+      title={title}
+      className="self-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+    />
   )
 }
 
@@ -311,6 +340,7 @@ export {
   CHAT_CARD_INDENT,
   formatTime,
   HoverTimestamp,
+  Timestamp,
   extractRawText,
   resultTextOf,
   ToolShell,
