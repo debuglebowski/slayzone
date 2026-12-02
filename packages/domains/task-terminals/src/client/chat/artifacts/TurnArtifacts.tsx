@@ -87,7 +87,7 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
         <div
           id={id}
           hidden={!expanded}
-          className="order-3 flex min-w-0 basis-full flex-col gap-2"
+          className="order-3 flex min-w-0 basis-full flex-col items-center gap-2"
           data-testid="chat-turn-artifacts"
         >
           {expanded &&
