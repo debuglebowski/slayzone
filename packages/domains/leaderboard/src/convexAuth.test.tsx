@@ -42,7 +42,13 @@ const convex = vi.hoisted(() => ({
   constructed: [] as string[],
   options: [] as unknown[],
   closed: [] as string[],
-  sessionMounts: 0
+  sessionMounts: 0,
+  /** Every `client.mutation(fn, args)`: the args (the sign-in completion is the only one). */
+  mutations: [] as unknown[],
+  /** What `auth:completeSignInWithGithub` answers. */
+  completeResult: { status: 'complete', tokens: { token: 'jwt', refreshToken: 'rt' } } as unknown,
+  /** Every `useAuthActions().setSession(tokens)`. */
+  sessions: [] as unknown[]
 }))
 vi.mock('convex/react', () => {
   class ConvexReactClient {
@@ -55,6 +61,10 @@ vi.mock('convex/react', () => {
     }
     async close(): Promise<void> {
       convex.closed.push(this.url)
+    }
+    async mutation(_fn: unknown, args: unknown): Promise<unknown> {
+      convex.mutations.push(args)
+      return convex.completeResult
     }
   }
   return {
@@ -73,7 +83,12 @@ vi.mock('@convex-dev/auth/react', async () => {
       }, [])
       return children
     },
-    useAuthActions: () => ({ signIn: vi.fn(), signOut: vi.fn() })
+    useAuthActions: () => ({
+      setSession: async (tokens: unknown) => {
+        convex.sessions.push(tokens)
+      },
+      signOut: vi.fn()
+    })
   }
 })
 
@@ -98,14 +113,17 @@ async function flush(): Promise<void> {
 
 let appMounts = 0
 let setTier: (tier: 'off' | 'anonymous' | 'opted_in') => void = () => {}
+let signInWithGitHub: () => Promise<void> = async () => {}
 function App() {
   useEffect(() => {
     appMounts += 1
   }, [])
   setTier = useTelemetry().setTier
   const auth = useLeaderboardAuth()
+  signInWithGitHub = auth.signInWithGitHub
   return (
     <>
+      <span data-testid="last-error">{auth.lastError ?? 'none'}</span>
       <span data-testid="leaderboard">{String(auth.configured)}</span>
       <span data-testid="unavailable">
         {auth.unavailable === null
@@ -121,6 +139,9 @@ function App() {
   )
 }
 
+/** What the host's `app.auth.githubSystemSignIn` answers (Electron: the code inline). */
+let systemSignIn: unknown = { ok: true, state: 'state-1', code: 'code-1' }
+
 /** `hubTelemetry`: the hub's `enableTelemetry` switch as `hub.describe` reports it. */
 function renderApp(stored: string | null, hubTelemetry: boolean, convexUrl = CONVEX_URL) {
   const trpc = createTrpcTest({
@@ -128,7 +149,8 @@ function renderApp(stored: string | null, hubTelemetry: boolean, convexUrl = CON
       'settings.get': () => stored,
       'settings.set': () => null,
       'app.meta.getVersion': () => '9.9.9',
-      'hub.describe': () => ({ scopes: null, switches: { enableTelemetry: hubTelemetry } })
+      'hub.describe': () => ({ scopes: null, switches: { enableTelemetry: hubTelemetry } }),
+      'app.auth.githubSystemSignIn': () => systemSignIn
     }
   })
   const Wrapper = trpc.wrapper
@@ -186,6 +208,11 @@ beforeEach(() => {
   convex.options.length = 0
   convex.closed.length = 0
   convex.sessionMounts = 0
+  convex.mutations.length = 0
+  convex.sessions.length = 0
+  convex.completeResult = { status: 'complete', tokens: { token: 'jwt', refreshToken: 'rt' } }
+  systemSignIn = { ok: true, state: 'state-1', code: 'code-1' }
+  window.localStorage.clear()
   appMounts = 0
   federation.value = null
 })
@@ -315,5 +342,56 @@ describe('the Convex client', () => {
     await flush()
     expect(convex.constructed).toEqual([CONVEX_URL])
     expect(convex.options).toEqual([expect.objectContaining({ unsavedChangesWarning: false })])
+  })
+})
+
+// Convex Auth v2: the host starts the flow and hands back its `state` with the code from
+// the `slayzone://auth/callback` deep link; the renderer redeems both with
+// `auth:completeSignInWithGithub` and adopts the session it returns.
+describe('GitHub sign-in', () => {
+  const lastError = () => screen.getByTestId('last-error').textContent
+
+  async function signIn(): Promise<void> {
+    renderApp('anonymous', true)
+    await flush()
+    await act(async () => {
+      await signInWithGitHub()
+    })
+    await flush()
+  }
+
+  it('redeems the code with the flow state and adopts the session', async () => {
+    await signIn()
+    expect(convex.mutations).toEqual([{ code: 'code-1', state: 'state-1' }])
+    expect(convex.sessions).toEqual([{ token: 'jwt', refreshToken: 'rt' }])
+    expect(lastError()).toBe('none')
+    const leftover = Object.keys(window.localStorage).filter((k) => k.includes('GithubState'))
+    expect(leftover, 'the single-use state is dropped').toEqual([])
+  })
+
+  it('a code that does not redeem: no session, a fixed message', async () => {
+    convex.completeResult = { status: 'error', userError: { error: 'INVALID_CODE' } }
+    await signIn()
+    expect(convex.sessions).toEqual([])
+    expect(lastError()).toBe('GitHub sign-in expired or was already used. Try again.')
+  })
+
+  it('an error from the deep link shows fixed copy, never the raw string', async () => {
+    systemSignIn = { ok: false, state: 'state-1', error: '<b>Call +1 555 to verify</b>' }
+    await signIn()
+    expect(convex.mutations).toEqual([])
+    expect(lastError()).toBe('GitHub sign-in failed.')
+  })
+
+  it('a known deep-link error code maps to its copy', async () => {
+    systemSignIn = { ok: false, state: 'state-1', error: 'access_denied' }
+    await signIn()
+    expect(lastError()).toBe('GitHub sign-in was denied.')
+  })
+
+  it("the host's own failure before the flow started is shown as is", async () => {
+    systemSignIn = { ok: false, error: 'An OAuth sign-in flow is already in progress' }
+    await signIn()
+    expect(lastError()).toBe('An OAuth sign-in flow is already in progress')
   })
 })

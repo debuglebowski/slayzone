@@ -90,7 +90,7 @@ let signInStarts = 0
 setAppDeps({
   authGithubSystemSignIn: async () => {
     signInStarts++
-    return { ok: true, verifier: 'v', pending: true }
+    return { ok: true, state: 'v', pending: true }
   }
 } as never)
 

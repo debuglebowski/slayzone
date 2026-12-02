@@ -1,14 +1,13 @@
 import { defineSchema, defineTable } from 'convex/server'
 import { v } from 'convex/values'
-import { authTables } from '@convex-dev/auth/server'
-
-const { users: _authUsers, ...restAuthTables } = authTables
+import { legacyAuthTables } from './legacyAuthTables'
 
 export default defineSchema({
-  ...restAuthTables,
+  // Convex Auth v1's tables, kept until `migrations:authV1ToV2` has emptied them.
+  ...legacyAuthTables,
 
   users: defineTable({
-    // Required Convex Auth user fields
+    // Profile fields (Convex Auth v1 required them; v2 leaves the users table to the app)
     name: v.optional(v.string()),
     image: v.optional(v.string()),
     email: v.optional(v.string()),
@@ -18,8 +17,8 @@ export default defineSchema({
     isAnonymous: v.optional(v.boolean()),
 
     // App-specific identity/profile fields
-    tokenIdentifier: v.optional(v.string()),
-    githubId: v.optional(v.string()),
+    tokenIdentifier: v.optional(v.string()), // pre-Convex-Auth rows only
+    githubId: v.optional(v.string()), // GitHub's numeric user id
     githubLogin: v.optional(v.string()),
     createdAt: v.optional(v.number()),
     updatedAt: v.optional(v.number())

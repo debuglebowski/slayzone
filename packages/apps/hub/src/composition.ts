@@ -1872,10 +1872,10 @@ export function composeServer(opts: {
       // waiting for the deep-link and returns the code inline), the fork CANNOT
       // receive the callback here — slayzone:// routes to the C++ shell → the
       // sidecar socket (sidecar-socket.ts) → the `app.auth.onCallback` sub. So we
-      // only START the flow: fetch the GitHub authorize URL + PKCE verifier, open
-      // the browser, and return `pending`. The renderer stashes the verifier and
+      // only START the flow: fetch the GitHub authorize URL + the flow's state, open
+      // the browser, and return `pending`. The renderer stashes the state and
       // completes the code when the sub delivers it. Reuses the shared
-      // requestGithubSignInStart — same PKCE handshake as the Electron host.
+      // requestGithubSignInStart — same handshake as the Electron host.
       authGithubSystemSignIn: async (input: { convexUrl: string; redirectTo: string }) => {
         // Backstop for the router's check: no Convex POST, no browser open.
         assertHubIntegrationsEnabled({ op: 'sign_in', detail: { provider: 'github' } })
@@ -1890,18 +1890,17 @@ export function composeServer(opts: {
           const start = await requestGithubSignInStart(
             // T-99 backstop: only this hub's own Convex, never a client-named host.
             hubGithubSignInConvexUrl(input.convexUrl),
-            input.redirectTo,
-            'chromium-sidecar'
+            input.redirectTo
           )
           const openErr = await nativeOpenExternal(start.redirect)
           if (openErr) {
             return {
               ok: false as const,
-              verifier: start.verifier,
+              state: start.state,
               error: `Failed to open browser for GitHub sign-in: ${openErr}`
             }
           }
-          return { ok: true as const, verifier: start.verifier, pending: true as const }
+          return { ok: true as const, state: start.state, pending: true as const }
         } catch (error) {
           return {
             ok: false as const,

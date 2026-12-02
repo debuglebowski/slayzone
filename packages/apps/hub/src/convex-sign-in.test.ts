@@ -11,9 +11,9 @@
  *   - no Convex deployment configured → FORBIDDEN `HUB_CONVEX_NOT_CONFIGURED`, same;
  *   - integrations off → FORBIDDEN `HUB_INTEGRATIONS_DISABLED`, same;
  *   - the desktop app's path — the hub handed `convexAddressFromUrl(VITE_CONVEX_URL)`,
- *     the renderer sending that same `VITE_CONVEX_URL` — POSTs to
- *     `<that origin>/api/action` exactly as before, and the host receives the hub's own
- *     origin.
+ *     the renderer sending that same `VITE_CONVEX_URL` — POSTs to `<that origin>`
+ *     only (`/api/query` for the desktop hop, then `/api/mutation` to start the flow),
+ *     and the host receives the hub's own origin.
  *
  * Run with: vitest (packages/shared/test-utils/vitest.harness.config.ts)
  */
@@ -41,14 +41,16 @@ const BUILD_CONVEX_URL = 'https://happy-animal-123.convex.cloud'
 // Every request the hub process sends goes through here and nowhere else.
 const outbound: string[] = []
 globalThis.fetch = (async (input: RequestInfo | URL) => {
-  outbound.push(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
-  return new Response(
-    JSON.stringify({
-      status: 'success',
-      value: { redirect: 'https://github.com/login/oauth/authorize?client_id=x', verifier: 'v1' }
-    }),
-    { status: 200, headers: { 'content-type': 'application/json' } }
-  )
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  outbound.push(url)
+  // `auth:desktopSignInRedirectTo` (query), then `auth:startSignInWithGithub` (mutation).
+  const value = url.endsWith('/api/query')
+    ? 'https://happy-animal-123.convex.site/auth/desktop-callback'
+    : { redirect: 'https://github.com/login/oauth/authorize?client_id=x', state: 'v1' }
+  return new Response(JSON.stringify({ status: 'success', value }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' }
+  })
 }) as typeof fetch
 
 // The host, as composition.ts builds it for a standalone hub (the Electron host runs
@@ -59,10 +61,9 @@ setAppDeps({
     hostCalls.push(input)
     const start = await requestGithubSignInStart(
       hubGithubSignInConvexUrl(input.convexUrl),
-      input.redirectTo,
-      'chromium-sidecar'
+      input.redirectTo
     )
-    return { ok: true, verifier: start.verifier, pending: true }
+    return { ok: true, state: start.state, pending: true }
   }
 } as never)
 
@@ -125,13 +126,16 @@ describe('desktop app hub: the deployment its renderer was built for', () => {
     expect(convexAddressFromUrl(BUILD_CONVEX_URL)).toBe('happy-animal-123.convex.cloud')
   })
 
-  test('sign-in starts: one POST to <build origin>/api/action, the host gets the hub’s origin', async () => {
+  test('sign-in starts: POSTs to <build origin> only, the host gets the hub’s origin', async () => {
     process.env[CONVEX_ENV] = convexAddressFromUrl(BUILD_CONVEX_URL)
     const before = { lines: lines.length, outbound: outbound.length }
     const res = await signIn(BUILD_CONVEX_URL)
     expect(res.status).toBe(200)
-    expect(res.data).toEqual({ ok: true, verifier: 'v1', pending: true })
-    expect(outbound.slice(before.outbound)).toEqual([`${BUILD_CONVEX_URL}/api/action`])
+    expect(res.data).toEqual({ ok: true, state: 'v1', pending: true })
+    expect(outbound.slice(before.outbound)).toEqual([
+      `${BUILD_CONVEX_URL}/api/query`,
+      `${BUILD_CONVEX_URL}/api/mutation`
+    ])
     expect(hostCalls[hostCalls.length - 1]).toEqual({
       convexUrl: BUILD_CONVEX_URL,
       redirectTo: REDIRECT
@@ -144,7 +148,10 @@ describe('desktop app hub: the deployment its renderer was built for', () => {
     const before = outbound.length
     const res = await signIn('http://127.0.0.1:3210')
     expect(res.status).toBe(200)
-    expect(outbound.slice(before)).toEqual(['http://127.0.0.1:3210/api/action'])
+    expect(outbound.slice(before)).toEqual([
+      'http://127.0.0.1:3210/api/query',
+      'http://127.0.0.1:3210/api/mutation'
+    ])
   })
 })
 

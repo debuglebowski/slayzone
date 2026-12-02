@@ -1,35 +1,33 @@
-import GitHub from '@auth/core/providers/github'
-import { convexAuth } from '@convex-dev/auth/server'
+import { setupConvexAuth } from '@convex-dev/auth/server'
+import { setupGithub } from '@convex-dev/auth/methods/github/server'
+import { v } from 'convex/values'
+import { components, internal } from './_generated/api'
+import { query } from './_generated/server'
+import { desktopRedirectTo, siteOrigin } from './desktopAuth'
 
-export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
-  providers: [GitHub],
-  callbacks: {
-    async redirect({ redirectTo }) {
-      const allowedDesktopRedirect = 'slayzone://auth/callback'
-      if (
-        redirectTo === allowedDesktopRedirect ||
-        redirectTo.startsWith(`${allowedDesktopRedirect}?`)
-      ) {
-        return redirectTo
-      }
+const core = setupConvexAuth({ component: components.auth })
 
-      const baseUrl = process.env.SITE_URL?.replace(/\/$/, '')
-      if (!baseUrl) {
-        throw new Error('SITE_URL is required for OAuth redirects')
-      }
+/** Session functions the client's `ConvexAuthProvider` calls (its `api` prop). */
+export const { signOut, refreshSession, isAuthenticated } = core
 
-      if (redirectTo.startsWith('?') || redirectTo.startsWith('/')) {
-        return `${baseUrl}${redirectTo}`
-      }
+/**
+ * GitHub sign-in. The flow may only return to this deployment's own site: the desktop
+ * hop there forwards it to `slayzone://auth/callback` (desktopAuth.ts).
+ */
+export const { startSignInWithGithub, completeSignInWithGithub } = setupGithub(core, {
+  component: components.authGithub,
+  allowedRedirectOrigins: [siteOrigin()]
+}).attachUserCallbacks({
+  createUser: internal.users.createGithubUser,
+  onSignIn: internal.users.onGithubSignIn
+})
 
-      if (redirectTo.startsWith(baseUrl)) {
-        const after = redirectTo[baseUrl.length]
-        if (after === undefined || after === '?' || after === '/') {
-          return redirectTo
-        }
-      }
-
-      throw new Error(`Invalid redirectTo: ${redirectTo}`)
-    }
-  }
+/**
+ * The `redirectTo` a desktop host passes to `startSignInWithGithub`: this deployment's
+ * hop to the deep link. Asked of the server so no client derives a site URL.
+ */
+export const desktopSignInRedirectTo = query({
+  args: {},
+  returns: v.string(),
+  handler: async () => desktopRedirectTo()
 })
