@@ -136,23 +136,22 @@ export function newProjectView(projectId: string, name: string): ViewDef {
   }
 }
 
-/** The panels the `overview` preset placed (viewPresetLayout): a layout of just those is untouched. */
-const OVERVIEW_PRESET_INSTANCES = ['tasks:00000001', 'inbox:00000001', 'activity:00000001']
-
 /**
- * A project's view made before the `project` preset (a 🏠 view on `overview`) moves to
- * it, but only while its layout still holds exactly the panels the overview placed
- * (sizes and tab order aside): one the user added or removed panels in is theirs and
- * stays. The built-in Overview is never one, even scoped to a project.
+ * Every project's dashboard (the view its 🏠 opens: the first one scoped to it) not yet
+ * on the `project` preset moves to it, its layout started afresh: the board with the
+ * project's Editor, Git, Processes and Automations as tabs. Once on the preset it is
+ * the user's again (this never touches it twice). The built-in views are never a
+ * project's dashboard, even scoped to one.
  */
-function upgradeProjectView(view: ViewDef): ViewDef {
-  if (view.scope === null || view.preset !== 'overview' || view.id === OVERVIEW_VIEW_ID) return view
-  const ids = view.layout ? Object.keys(view.layout.instances).sort() : null
-  const untouched =
-    ids === null ||
-    (ids.length === OVERVIEW_PRESET_INSTANCES.length &&
-      [...OVERVIEW_PRESET_INSTANCES].sort().every((id, i) => ids[i] === id))
-  return untouched ? { ...view, preset: 'project', layout: null } : view
+function upgradeProjectViews(views: ViewDef[]): ViewDef[] {
+  const seen = new Set<string>()
+  return views.map((view) => {
+    if (view.scope === null || view.id === OVERVIEW_VIEW_ID || view.id === NEEDS_ME_VIEW_ID)
+      return view
+    if (seen.has(view.scope)) return view
+    seen.add(view.scope)
+    return view.preset === 'project' ? view : { ...view, preset: 'project', layout: null }
+  })
 }
 
 /** The view a project's 🏠 opens: the first one scoped to it. */
@@ -213,7 +212,7 @@ export function parseView(raw: unknown): ViewDef | null {
   const preset = (VIEW_PRESETS as readonly unknown[]).includes(raw.preset)
     ? (raw.preset as ViewPreset)
     : 'blank'
-  return upgradeProjectView({
+  return {
     id: raw.id,
     name,
     icon,
@@ -224,7 +223,7 @@ export function parseView(raw: unknown): ViewDef | null {
     phone: typeof raw.phone === 'boolean' ? raw.phone : VIEW_SETTING_DEFAULTS.phone,
     preset,
     layout: raw.layout == null ? null : parseTaskLayout(raw.layout)
-  })
+  }
 }
 
 /**
@@ -235,10 +234,12 @@ export function parseViews(raw: unknown): ViewDef[] {
   if (raw === undefined) return defaultViews()
   if (!Array.isArray(raw)) return defaultViews()
   const seen = new Set<string>()
-  return raw.flatMap((v) => {
-    const view = parseView(v)
-    if (!view || seen.has(view.id)) return []
-    seen.add(view.id)
-    return [view]
-  })
+  return upgradeProjectViews(
+    raw.flatMap((v) => {
+      const view = parseView(v)
+      if (!view || seen.has(view.id)) return []
+      seen.add(view.id)
+      return [view]
+    })
+  )
 }

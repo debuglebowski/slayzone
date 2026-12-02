@@ -26,7 +26,8 @@ describe('views model', () => {
         icon: 'bug',
         scope: 'p1',
         ...VIEW_SETTING_DEFAULTS,
-        preset: 'inbox',
+        // p1's only view: its dashboard, on the project preset.
+        preset: 'project',
         layout: null
       },
       {
@@ -72,26 +73,30 @@ describe('views model', () => {
     expect(overview).toMatchObject({ show: 'all', badge: 'asks', notify: 'asks', phone: true })
   })
 
-  it("a project's view saved on the overview moves to the project preset while untouched", () => {
-    const overview = viewPresetLayout('overview')
-    const base = { id: 'p-view', name: 'Site', icon: 'grid', scope: 'p1', preset: 'overview' }
-    // Never shown, or shown and only resized: the project preset from now on.
-    expect(parseView({ ...base, layout: null })).toMatchObject({ preset: 'project', layout: null })
-    expect(parseView({ ...base, layout: { ...overview, rev: 4 } })).toMatchObject({
-      preset: 'project',
-      layout: null
-    })
-    // Panels added or removed: the user's layout, left as it is.
-    const custom = parseView({ ...base, layout: viewPresetLayout('inbox') })
-    expect(custom).toMatchObject({ preset: 'overview' })
-    expect(custom?.layout).not.toBeNull()
-    // The built-in Overview scoped to a project, and unscoped views, keep their overview.
-    expect(parseView({ ...base, id: 'view-overview', layout: null })).toMatchObject({
-      preset: 'overview'
-    })
-    expect(parseView({ ...base, scope: null, layout: null })).toMatchObject({
-      preset: 'overview'
-    })
+  it("every project's dashboard not on the project preset is reset to it, once", () => {
+    const custom = viewPresetLayout('inbox')
+    const base = { name: 'Site', icon: 'grid', scope: 'p1' }
+    const views = parseViews([
+      { ...base, id: 'old', preset: 'overview', layout: viewPresetLayout('overview') },
+      // A second view of the same project is not its dashboard: left alone.
+      { ...base, id: 'second', preset: 'blank', layout: custom },
+      // A user-made view that is another project's dashboard, customized: reset too.
+      { ...base, id: 'made', scope: 'p2', preset: 'blank', layout: custom },
+      // Already on the preset and customized since: the user's.
+      { ...base, id: 'done', scope: 'p3', preset: 'project', layout: custom },
+      // The built-in Overview scoped to a project, and unscoped views: never.
+      { ...base, id: 'view-overview', scope: 'p4', preset: 'overview', layout: null },
+      { ...base, id: 'all', scope: null, preset: 'overview', layout: null }
+    ])
+    const by = Object.fromEntries(views.map((v) => [v.id, v]))
+    expect(by.old).toMatchObject({ preset: 'project', layout: null })
+    expect(by.made).toMatchObject({ preset: 'project', layout: null })
+    expect(by.second).toMatchObject({ preset: 'blank' })
+    expect(by.second.layout).not.toBeNull()
+    expect(by.done).toMatchObject({ preset: 'project' })
+    expect(by.done.layout).not.toBeNull()
+    expect(by['view-overview']).toMatchObject({ preset: 'overview' })
+    expect(by.all).toMatchObject({ preset: 'overview' })
   })
 
   it('the project preset: the board as Kanban, then Editor, Git, Processes, Automations, as tabs of one group', () => {
