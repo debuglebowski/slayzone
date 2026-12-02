@@ -1567,7 +1567,7 @@ function App(): React.JSX.Element {
             taskStatusLines={reportDigest.statusLines}
             taskOpenAsks={reportDigest.openAsks}
             toolbarMoreItems={treeToolbarMoreItems}
-            headerSlot={<UsagePopover data={usageData} onRefresh={refreshUsage} compact />}
+            usageSlot={<UsagePopover data={usageData} onRefresh={refreshUsage} compact />}
             statusSlot={<StartupProgressStatus />}
             updateState={
               updateDownloadPercent != null

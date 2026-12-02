@@ -99,8 +99,9 @@ export interface SidebarViewContext {
   onPinnedReorder?: (taskIds: string[]) => void
   /** Star / unstar a project — starred projects stay visible when inactive projects are hidden. */
   onSetProjectStarred?: (projectId: string, starred: boolean) => void
-  /** Host-supplied controls at the right of the view's header (the usage meter). */
-  headerSlot?: ReactNode
+  /** Host-supplied usage meter, at the left of the footer toolbar. In the view's context
+   *  only so the Spaces studio's footer preview can draw it too. */
+  usageSlot?: ReactNode
 }
 
 export interface SidebarView {

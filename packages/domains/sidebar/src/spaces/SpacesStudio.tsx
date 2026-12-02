@@ -594,8 +594,6 @@ function Artboard({
           {ctx ? (
             <TreeView
               {...ctx}
-              // The app's own header controls (the usage meter), whichever data is shown.
-              headerSlot={ctx.headerSlot ?? data?.headerSlot}
               preview
               space={space}
               agentStates={agentStates}
@@ -616,6 +614,8 @@ function Artboard({
         {/* The footer as the sidebar draws it, inert. */}
         <div inert className="pointer-events-none shrink-0 border-t border-border/60 py-2">
           <SidebarToolbar
+            // The app's usage meter, whichever data is shown.
+            leadingSlot={ctx?.usageSlot ?? data?.usageSlot}
             projects={ctx?.projects ?? NO_PROJECTS}
             onboardingChecklist={null}
             onSettings={noop}

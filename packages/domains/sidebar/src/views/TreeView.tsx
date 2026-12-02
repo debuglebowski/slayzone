@@ -89,7 +89,7 @@ function useMoreBelow(): [
  * Every block draws from the same sidebar data.
  */
 export function TreeView(props: TreeViewProps) {
-  const { preview = false, agentStates, wrapBlock, footer, headerSlot } = props
+  const { preview = false, agentStates, wrapBlock, footer } = props
   const activeSpace = useTabStore(shownSpace)
   const space = props.space ?? activeSpace
   // Spaces off: no switcher (the footer has View settings instead).
@@ -118,7 +118,6 @@ export function TreeView(props: TreeViewProps) {
       >
         {/* A preview draws the window's macOS buttons where the real ones sit. */}
         {preview && IS_MAC && <WindowButtons />}
-        <NavHistoryButtons />
         <div
           aria-hidden
           className="pointer-events-none absolute left-1/2 -translate-x-1/2 flex items-center gap-1 select-none text-xs font-medium tracking-wide text-foreground @max-[300px]:hidden"
@@ -129,7 +128,7 @@ export function TreeView(props: TreeViewProps) {
         </div>
         {/* Search, the Space menu and New are in the bottom toolbar (SidebarToolbar). */}
         <div className="flex items-center gap-1 ml-auto">
-          {headerSlot && <div className="window-no-drag flex items-center">{headerSlot}</div>}
+          <NavHistoryButtons />
           <Tooltip delayDuration={500}>
             <TooltipTrigger asChild>
               <button

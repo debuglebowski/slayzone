@@ -61,6 +61,7 @@ export function SidebarToolbar({
   convexConfigured,
   moreItems,
   sharedSlot,
+  leadingSlot,
   onManageSpaces,
   space: spaceOverride
 }: {
@@ -74,6 +75,8 @@ export function SidebarToolbar({
   moreItems?: ReactNode
   /** App-supplied "Shared" entry (files shared with the user on their own); nothing while nothing is shared. */
   sharedSlot?: SidebarFooterSlot
+  /** Host-supplied control at the row's left (the usage meter). */
+  leadingSlot?: ReactNode
   /** Open Settings › Spaces; absent = no "Manage spaces…" entries. */
   onManageSpaces?: () => void
   /** The space to show instead of the shown one (a builder artboard's). */
@@ -99,6 +102,7 @@ export function SidebarToolbar({
   return (
     <div className="@container/toolbar w-full">
       <div className="flex items-center justify-around gap-1 px-1">
+        {leadingSlot}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <ToolbarButton icon={<Plus />} label="New" title="New project or folder" />

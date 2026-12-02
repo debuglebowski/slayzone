@@ -17,7 +17,7 @@ type PinnedBars = Record<string, string[]>
 interface UsagePopoverProps {
   data: ProviderUsage[]
   onRefresh: (force?: boolean) => void
-  /** Stacked mini bars without labels (the tree sidebar header); the names show on hover. */
+  /** Stacked mini bars without labels (the sidebar footer, opening upward); the names show on hover. */
   compact?: boolean
 }
 
@@ -268,7 +268,7 @@ export function UsagePopover({ data, onRefresh, compact = false }: UsagePopoverP
               <TooltipTrigger asChild>
                 <AlertTriangle className="size-3 text-yellow-500 shrink-0" />
               </TooltipTrigger>
-              <TooltipContent side="bottom" className="text-xs max-w-64">
+              <TooltipContent side={compact ? 'top' : 'bottom'} className="text-xs max-w-64">
                 {data
                   .filter((p) => p.error)
                   .map((p) => `${p.label}: ${p.error}`)
@@ -293,8 +293,8 @@ export function UsagePopover({ data, onRefresh, compact = false }: UsagePopoverP
         </button>
       </PopoverTrigger>
       <PopoverContent
-        side="bottom"
-        align="end"
+        side={compact ? 'top' : 'bottom'}
+        align={compact ? 'start' : 'end'}
         className="w-72 p-3 space-y-3"
         onMouseEnter={handleEnter}
         onMouseLeave={handleLeave}

@@ -106,8 +106,8 @@ interface AppSidebarProps {
   taskOpenAsks?: ReadonlySet<string>
   /** Host-only More-menu entries for the tree toolbar (explode mode, agent panels, …). */
   toolbarMoreItems?: ReactNode
-  /** Host-supplied controls at the right of the tree header (the usage meter). */
-  headerSlot?: ReactNode
+  /** Host-supplied usage meter, at the left of the footer toolbar. */
+  usageSlot?: ReactNode
   updateState?: UpdateState | null
   /**
    * Host-supplied status card at the top of the footer, above its icon row — the
@@ -231,7 +231,7 @@ export function AppSidebar({
   taskStatusLines,
   taskOpenAsks,
   toolbarMoreItems,
-  headerSlot,
+  usageSlot,
   updateState,
   statusSlot
 }: AppSidebarProps) {
@@ -345,7 +345,7 @@ export function AppSidebar({
               blockedTaskIds,
               taskStatusLines,
               taskOpenAsks,
-              headerSlot
+              usageSlot
             })}
           </SidebarGroupContent>
         </SidebarGroup>
@@ -360,6 +360,7 @@ export function AppSidebar({
         {view.footerLayout === 'horizontal' ? (
           <>
             <SidebarToolbar
+              leadingSlot={usageSlot}
               projects={projects}
               onboardingChecklist={onboardingChecklist}
               onSettings={onSettings}
