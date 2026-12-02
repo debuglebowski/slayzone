@@ -53,6 +53,33 @@ describe('RtcServerSocket', () => {
     expect(closes).toBe(1)
   })
 
+  it('a send onto a channel that closed under it never throws, and closes the socket once', async () => {
+    // libdatachannel still reports 'open' while the peer is gone, then throws
+    // "DataChannel is closed" from send. tRPC calls send inside a promise .catch, so a
+    // throw here was an unhandled rejection that killed the whole computer.
+    const [client, server] = fakeChannelPair()
+    const socket = new RtcServerSocket(server, { maxMessageChars: 2 << 20 })
+    let closes = 0
+    socket.on('close', () => closes++)
+    const errors: unknown[] = []
+    socket.on('error', (e) => errors.push(e))
+    client.open()
+    server.open()
+    let sends = 0
+    server.send = () => {
+      sends++
+      throw new Error('libdatachannel error while sending data channel message: DataChannel is closed')
+    }
+    expect(() => socket.send('b'.repeat(1 << 20))).not.toThrow()
+    expect(sends).toBe(1)
+    expect(socket.readyState).toBe(3)
+    expect(closes).toBe(1)
+    expect(errors.length).toBe(1)
+    expect(() => socket.send('again')).not.toThrow()
+    expect(sends).toBe(1)
+    expect(closes).toBe(1)
+  })
+
   it('a peer closing the channel closes the socket', async () => {
     const [client, server] = fakeChannelPair()
     const socket = new RtcServerSocket(server, { maxMessageChars: 100 })

@@ -67,6 +67,27 @@ describe('channelWebSocket (client side, for tRPC)', () => {
     expect(theirs.readyState).toBe('closed')
   })
 
+  it('a send onto a dead channel never throws, as WebSocket never does once closed', () => {
+    const [mine, theirs] = fakeChannelPair()
+    const WS = channelWebSocket(mine, { maxMessageChars: 2 << 20 })
+    const ws = new WS('rtc://unused')
+    let closes = 0
+    ws.addEventListener('close', () => closes++)
+    mine.open()
+    theirs.open()
+    let sends = 0
+    mine.send = () => {
+      sends++
+      throw new Error('DataChannel is closed')
+    }
+    expect(() => ws.send('a'.repeat(1 << 20))).not.toThrow()
+    expect(sends).toBe(1)
+    expect(ws.readyState).toBe(WS.CLOSED)
+    expect(closes).toBe(1)
+    expect(() => ws.send('again')).not.toThrow()
+    expect(sends).toBe(1)
+  })
+
   it('opens at once on a channel that is already open', async () => {
     const [mine] = fakeChannelPair()
     mine.open()
