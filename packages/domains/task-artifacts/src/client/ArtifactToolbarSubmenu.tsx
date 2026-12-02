@@ -26,13 +26,17 @@ export function ArtifactToolbarActionButton({
         MENU_ITEM_FOCUS,
         className
       )}
+      title={label}
       {...props}
     >
-      <Icon className="size-4 text-muted-foreground" />
-      {label}
-      {opensOptions && <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />}
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      {/* Long labels ("Set as default for Mermaid Preview") end in … inside the row. */}
+      <span className="min-w-0 truncate">{label}</span>
+      {opensOptions && (
+        <ChevronRight className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+      )}
       {props['aria-pressed'] === true && (
-        <Check aria-hidden="true" className="ml-auto size-4 text-primary" />
+        <Check aria-hidden="true" className="ml-auto size-4 shrink-0 text-primary" />
       )}
     </Button>
   )
