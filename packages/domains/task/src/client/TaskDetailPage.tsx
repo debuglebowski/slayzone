@@ -129,6 +129,7 @@ import {
   type TerminalContainerHandle,
   resolveIdRef,
   TaskRefRendererContext,
+  ChatArtifactCardContext,
   useTerminalGroupsApi
 } from '@slayzone/task-terminals'
 import {
@@ -178,7 +179,7 @@ import {
   TASK_FIELD_KINDS
 } from './layout/panelTabMeta'
 import { InstanceHandles } from './panels/instanceHandles'
-import { PANEL_KINDS, type PanelKind } from './panels/registry'
+import { getTaskPanels, PANEL_KINDS, type PanelKind } from './panels/registry'
 import { TASK_PANEL_REGISTRY } from './panels/taskPanelRegistry'
 import { usePanelConfig } from './usePanelConfig'
 import { useSubTasks } from './useSubTasks'
@@ -3226,51 +3227,53 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         <TaskPageProvider value={taskPage}>
           <LayoutHostProvider value={layoutHost}>
             <TaskRefRendererContext value={renderTaskRefChip}>
-              <div
-                id="task-panels"
-                ref={splitContainerRef}
-                className={cn('flex-1 flex min-h-0 overflow-x-auto', !compact && 'p-4')}
-              >
-                {isTaskCompleted && !openCompletedAnyway && !embedded ? (
-                  <TaskCompletedScreen
-                    task={task}
-                    project={project}
-                    completedVariant={completedVariant}
-                    setCompletedVariant={setCompletedVariant}
-                    onCloseTab={onCloseTab}
-                    onShowDetails={() => setOpenCompletedAnyway(true)}
-                    onTaskUpdate={handleTaskUpdate}
-                  />
-                ) : (
-                  <TaskLayoutView
-                    layout={taskLayout.layout}
-                    strip={layoutStrip}
-                    compact={!!compact}
-                    containerWidth={containerWidth}
-                    webPanelIds={webPanelIds}
-                    empty={!hasVisiblePanels}
-                    onResize={resizeColumns}
-                    onResizeStart={() => setIsResizing(true)}
-                    onResizeEnd={() => {
-                      setIsResizing(false)
-                      commitSizes()
-                    }}
-                    onResetSizes={resetAllSizes}
-                    actions={{
-                      activateTab,
-                      requestCloseTab: requestClosePanelTab,
-                      hideTab,
-                      renameTab,
-                      splitTab,
-                      joinTab: taskLayout.joinTab,
-                      unjoinTab: taskLayout.unjoinTab,
-                      resizeSlots: taskLayout.resizeSlots
-                    }}
-                    onDrop={dropPanel}
-                    onDraggingChange={setIsPanelDragging}
-                  />
-                )}
-              </div>
+              <ChatArtifactCardContext value={getTaskPanels().ChatArtifactCard}>
+                <div
+                  id="task-panels"
+                  ref={splitContainerRef}
+                  className={cn('flex-1 flex min-h-0 overflow-x-auto', !compact && 'p-4')}
+                >
+                  {isTaskCompleted && !openCompletedAnyway && !embedded ? (
+                    <TaskCompletedScreen
+                      task={task}
+                      project={project}
+                      completedVariant={completedVariant}
+                      setCompletedVariant={setCompletedVariant}
+                      onCloseTab={onCloseTab}
+                      onShowDetails={() => setOpenCompletedAnyway(true)}
+                      onTaskUpdate={handleTaskUpdate}
+                    />
+                  ) : (
+                    <TaskLayoutView
+                      layout={taskLayout.layout}
+                      strip={layoutStrip}
+                      compact={!!compact}
+                      containerWidth={containerWidth}
+                      webPanelIds={webPanelIds}
+                      empty={!hasVisiblePanels}
+                      onResize={resizeColumns}
+                      onResizeStart={() => setIsResizing(true)}
+                      onResizeEnd={() => {
+                        setIsResizing(false)
+                        commitSizes()
+                      }}
+                      onResetSizes={resetAllSizes}
+                      actions={{
+                        activateTab,
+                        requestCloseTab: requestClosePanelTab,
+                        hideTab,
+                        renameTab,
+                        splitTab,
+                        joinTab: taskLayout.joinTab,
+                        unjoinTab: taskLayout.unjoinTab,
+                        resizeSlots: taskLayout.resizeSlots
+                      }}
+                      onDrop={dropPanel}
+                      onDraggingChange={setIsPanelDragging}
+                    />
+                  )}
+                </div>
+              </ChatArtifactCardContext>
             </TaskRefRendererContext>
           </LayoutHostProvider>
           {/* A panel's Settings… (its title-row toggle's menu): a modal of its own settings. */}

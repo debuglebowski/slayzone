@@ -1248,6 +1248,84 @@ test('hidden activities keep final answers and file counts while leaving bodies 
   }
 })
 
+test('compacted shell rows keep the artifacts they created', async () => {
+  const long = 'noise '.repeat(4_000) + '\nCreated: 3f9a12c4  long.md\n'
+  const history = buffered([
+    { kind: 'user-message', id: 'start', text: 'Write a report' },
+    {
+      kind: 'tool-call',
+      id: 'short',
+      name: 'Bash',
+      input: { command: 'slay tasks artifacts create report.md < r.md' }
+    },
+    {
+      kind: 'tool-result',
+      toolUseId: 'short',
+      rawContent: 'Created: aaaaaaaa  report.md',
+      structured: null,
+      isError: false
+    },
+    {
+      kind: 'tool-call',
+      id: 'long',
+      name: 'Bash',
+      input: { command: 'build && slay tasks artifacts create long.md < l.md' }
+    },
+    { kind: 'tool-result', toolUseId: 'long', rawContent: long, structured: null, isError: false },
+    { kind: 'assistant-text', messageId: 'final', text: 'Done.' },
+    {
+      kind: 'result',
+      subtype: 'success',
+      isError: false,
+      durationMs: 1,
+      durationApiMs: 1,
+      totalCostUsd: 0,
+      numTurns: 1,
+      text: null,
+      usage: {
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0
+      },
+      modelUsage: {},
+      stopReason: null,
+      terminalReason: null,
+      permissionDenials: []
+    }
+  ])
+  const projection = await TimelineProjection.open({
+    store: memoryStore().store,
+    history,
+    agentStartedTurns: false
+  })
+  try {
+    const toolOf = (timeline: ReturnType<typeof decodeTimelineState>['timeline'], id: string) => {
+      const row = timeline.find((item) => item?.kind === 'tool' && item.invocation.id === id)
+      if (row?.kind !== 'tool') throw new Error(`Expected tool ${id}`)
+      return row.invocation
+    }
+    // Shown activities: a long output is cut, its artifact is kept.
+    const shown = decodeTimelineState((await projection.openSnapshot('instance')).state).timeline
+    expect(toolOf(shown, 'long').toolPreview?.artifacts).toEqual([
+      { ref: '3f9a12c4', title: 'long.md' }
+    ])
+    // Hidden activities: no output at all, both artifacts kept.
+    const hidden = decodeTimelineState(
+      (await projection.openSnapshot('instance', { hideActivities: true })).state
+    ).timeline
+    expect(toolOf(hidden, 'short').toolPreview).toMatchObject({
+      hidden: true,
+      artifacts: [{ ref: 'aaaaaaaa', title: 'report.md' }]
+    })
+    expect(toolOf(hidden, 'long').toolPreview?.artifacts).toEqual([
+      { ref: '3f9a12c4', title: 'long.md' }
+    ])
+  } finally {
+    await projection.close()
+  }
+})
+
 test('completed background polls leave no open index and late replies update the original shell from sealed rows', async () => {
   const events = buffered([
     {

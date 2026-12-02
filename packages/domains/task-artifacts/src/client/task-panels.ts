@@ -11,7 +11,13 @@ export const ArtifactsPanel = lazyWithPreload(() =>
   import('./index').then((m) => ({ default: m.ArtifactsPanel }))
 )
 
+/** The chat's inline artifact card: a lazy chunk too, loaded once a turn made an artifact. */
+export const ChatArtifactCard = lazyWithPreload(() =>
+  import('./ChatArtifactCard').then((m) => ({ default: m.ChatArtifactCard }))
+)
+
 export const artifactsTaskPanels = {
   ArtifactsPanel,
-  useArtifacts
-} satisfies Pick<TaskPanels, 'ArtifactsPanel' | 'useArtifacts'>
+  useArtifacts,
+  ChatArtifactCard
+} satisfies Pick<TaskPanels, 'ArtifactsPanel' | 'useArtifacts' | 'ChatArtifactCard'>

@@ -206,6 +206,7 @@ vi.mock('@slayzone/task-terminals', () => ({
   }),
   // The page provides the chat's task-reference chips and its move state.
   TaskRefRendererContext: React.createContext(null),
+  ChatArtifactCardContext: React.createContext(null),
   ChatTaskMoveContext: React.createContext(null)
 }))
 // The task's paths as its computer answers them (per test). The page's own
@@ -404,7 +405,8 @@ registerTaskPanels({
   useArtifacts: () => NO_ARTIFACTS,
   useProjectRepos: () => NO_REPOS,
   useDetectedRepos: () => NO_DETECTED_REPOS,
-  ExternalSyncCard: () => null
+  ExternalSyncCard: () => null,
+  ChatArtifactCard: () => null
 })
 // The app injects the editor's artifact uploader (image paste/drop); stub it.
 const NO_UPLOADER = {

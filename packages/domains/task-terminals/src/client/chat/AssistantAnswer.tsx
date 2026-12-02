@@ -22,6 +22,7 @@ import type { TimelineItem } from '@slayzone/terminal/client'
 import { LiveBlockStoreContext, streamKeyOf } from '@slayzone/terminal/client'
 import { AssistantMessageBody, InterruptedBlock } from './renderers'
 import { ActivityTurn } from './ActivityTurn'
+import { TurnArtifacts } from './artifacts/TurnArtifacts'
 import { TurnTriggerRow } from './TurnTriggerRow'
 import type { ActivityTurn as ActivityTurnData } from '@slayzone/terminal/chat-activity'
 import { MessageDetails } from './MessageDetails'
@@ -205,6 +206,7 @@ export function AssistantAnswer({
               <AssistantMessageBody item={item} />
             )}
           </div>
+          {turn && <TurnArtifacts artifacts={turn.artifacts} />}
           {turn && (
             <TurnFooter
               className={cn(

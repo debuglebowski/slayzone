@@ -386,3 +386,42 @@ describe('activity turn display', () => {
     })
   })
 })
+
+describe('activity view artifacts', () => {
+  const user = { kind: 'user-text', id: 'u1', text: 'Make a report', timestamp: 0 } as TimelineItem
+  const create = (id: string, output: string) =>
+    ({
+      kind: 'tool',
+      timestamp: 1,
+      invocation: {
+        id,
+        name: 'Bash',
+        input: { command: 'slay tasks artifacts create r.md < r.md' },
+        status: 'done',
+        result: { rawContent: output, structured: null, isError: false }
+      }
+    }) as TimelineItem
+
+  it('lists the artifacts a turn created, in order, once each, with the call that made them', () => {
+    const a = create('t1', 'Created: aaaaaaaa  one.md')
+    const b = create('t2', 'Created: bbbbbbbb  two.md\nCreated: aaaaaaaa  one.md')
+    const view = activityView([user, a, b, reply, result], false)
+    expect(view.turns.get(reply)?.artifacts).toEqual([
+      { ref: 'aaaaaaaa', title: 'one.md', toolUseId: 't1' },
+      { ref: 'bbbbbbbb', title: 'two.md', toolUseId: 't2' }
+    ])
+  })
+
+  it('shows them while the turn still runs', () => {
+    const a = create('t1', 'Created: aaaaaaaa  one.md')
+    const view = activityView([user, a], true)
+    const turn = [...view.turns.values()][0]
+    expect(turn?.active).toBe(true)
+    expect(turn?.artifacts).toEqual([{ ref: 'aaaaaaaa', title: 'one.md', toolUseId: 't1' }])
+  })
+
+  it('is empty for a turn that created none', () => {
+    const view = activityView([user, reply, result], false)
+    expect(view.turns.get(reply)?.artifacts).toEqual([])
+  })
+})

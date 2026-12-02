@@ -84,6 +84,7 @@ describe('assistant answer presentation', () => {
           item={reply}
           turn={{
             items: [],
+            artifacts: [],
             files: [],
             final: reply,
             result,
@@ -205,6 +206,7 @@ describe('assistant answer presentation', () => {
           item={reply}
           turn={{
             items: [],
+            artifacts: [],
             files: [],
             final: reply,
             result,

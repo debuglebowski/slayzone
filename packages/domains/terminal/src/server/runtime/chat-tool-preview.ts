@@ -3,6 +3,7 @@ import { isAgentLauncherToolName } from '../../shared/chat-presentation'
 import type { TimelineItem, TimelineRows, ToolInvocation } from '../../shared/chat-timeline'
 import { CODEX_FILE_CHANGE_TOOL } from '../../shared/codex-file-changes'
 import { FILE_TOOL_NAMES, SHELL_TOOL_NAMES, fileChangesOf } from '../../shared/turn-file-changes'
+import { artifactRefsOf } from '../../shared/turn-artifacts'
 
 const INLINE_BYTES = 4_096
 const WINDOW_INLINE_BYTES = 1_024
@@ -182,6 +183,9 @@ function previewToolRow(
     FILE_TOOL_NAMES.has(invocation.name) || invocation.name === CODEX_FILE_CHANGE_TOOL
   const args = record(invocation.input)
   const toolDetail = { instance, epoch, row, toolUseId: invocation.id }
+  // Read from the full output, before it is cut: the chat shows them under the turn.
+  const artifacts = SHELL_TOOL_NAMES.has(invocation.name) ? artifactRefsOf(invocation) : []
+  const artifactPreview = artifacts.length ? { artifacts } : {}
   // A completed root tool may still be revealed by search or file history.
   // Keep the fields a late event needs for workspace changes and background jobs.
   if (
@@ -210,7 +214,8 @@ function previewToolRow(
         toolPreview: {
           hidden: true,
           input: true,
-          ...(fileTool ? { files: fileChangesOf(invocation) } : {})
+          ...(fileTool ? { files: fileChangesOf(invocation) } : {}),
+          ...artifactPreview
         },
         toolDetail
       }
@@ -240,9 +245,10 @@ function previewToolRow(
     input,
     result,
     task,
-    ...(inputChanged || fileDetailChanged
+    ...(inputChanged || fileDetailChanged || artifacts.length
       ? {
           toolPreview: {
+            ...artifactPreview,
             ...(inputChanged ? { input: true as const } : {}),
             ...(inputChanged && invocation.name === 'MultiEdit' && Array.isArray(args?.edits)
               ? { editCount: args.edits.length }

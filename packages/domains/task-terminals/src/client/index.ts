@@ -13,6 +13,10 @@ export {
   type TaskRefRenderer,
   type TaskRefRendererProps
 } from './chat/TaskRefs'
+export {
+  ChatArtifactCardContext,
+  type ChatArtifactCardProps
+} from './chat/artifacts/TurnArtifacts'
 export { findTaskRefs, splitTaskRefs, type TaskRefMatch } from './chat/task-refs'
 export { useTaskTerminals } from './useTaskTerminals'
 export {

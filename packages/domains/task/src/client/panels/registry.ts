@@ -24,7 +24,10 @@ import type {
   TaskArtifact,
   UpdateTaskInput
 } from '@slayzone/task-contracts'
+import type { ChatArtifactCardProps } from '@slayzone/task-terminals/client'
 import type { LayoutPanelKindDef } from '../layout/LayoutHostContext'
+
+export type { ChatArtifactCardProps }
 
 /**
  * The task page's panel kinds: what each kind of panel is (label, icon, shortcut,
@@ -371,6 +374,11 @@ export interface TaskPanels {
   useDetectedRepos: (projectPath: string | null, projectId?: string) => DetectedRepo[]
   /** External sync links (Linear/GitHub/Jira) pinned above the settings cards. */
   ExternalSyncCard: ComponentType<ExternalSyncCardProps>
+  /**
+   * An artifact the agent created, inline in the task's chat under the turn that made it
+   * (`ChatArtifactCardContext`). Lazy component — keep it code-split on the app side.
+   */
+  ChatArtifactCard: ComponentType<ChatArtifactCardProps>
 }
 
 let registered: TaskPanels | null = null
