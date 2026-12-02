@@ -3,7 +3,7 @@
 // <Activity>, which tears effects down on hide and re-runs them on show):
 // - hiding flushes an unsaved edit to disk at once (the debounced save is dropped);
 // - showing reloads the file from disk;
-// - an image's preview is cache-busted on show, so it re-reads the file.
+// - a preview (HTML, image) re-reads the file on show only when it changed on disk.
 import { Activity } from 'react'
 import type React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -659,7 +659,7 @@ describe('ArtifactContentEditor across a tab switch', () => {
     expect(disk.content.a1).toBe('kept')
   })
 
-  it("showing cache-busts an image's preview, so it re-reads the file", async () => {
+  it("showing re-reads an image's preview only when the file changed", async () => {
     const view = render(<Tab mode="visible" art={IMAGE} />)
     await flush()
     const src = () => screen.getByTestId('media').getAttribute('src')
@@ -668,7 +668,38 @@ describe('ArtifactContentEditor across a tab switch', () => {
     view.rerender(<Tab mode="hidden" art={IMAGE} />)
     view.rerender(<Tab mode="visible" art={IMAGE} />)
     await flush()
+    expect(src()).toBe(toSlzFileUrl('/data/img', 1))
+
+    view.rerender(<Tab mode="hidden" art={IMAGE} />)
+    disk.mtime.img = 2
+    view.rerender(<Tab mode="visible" art={IMAGE} />)
+    await flush()
     expect(src()).toBe(toSlzFileUrl('/data/img', 2))
+  })
+
+  it('showing keeps an unchanged HTML preview loaded; a change on disk reloads it', async () => {
+    const html = artifact('page', 'page.html')
+    disk.content.page = '<p>Hello</p>'
+    disk.mtime.page = 1
+    const view = render(<Tab mode="visible" art={html} viewMode="preview" />)
+    await flush()
+    const frame = () => screen.getByTitle('HTML preview') as HTMLIFrameElement
+    const before = frame()
+    const firstSrc = before.src
+
+    // A remount (new element or new URL) reloads the page: blank, then content.
+    view.rerender(<Tab mode="hidden" art={html} viewMode="preview" />)
+    view.rerender(<Tab mode="visible" art={html} viewMode="preview" />)
+    await flush()
+    expect(frame()).toBe(before)
+    expect(frame().src).toBe(firstSrc)
+
+    view.rerender(<Tab mode="hidden" art={html} viewMode="preview" />)
+    disk.content.page = '<p>Changed</p>'
+    disk.mtime.page = 2
+    view.rerender(<Tab mode="visible" art={html} viewMode="preview" />)
+    await flush()
+    expect(frame().src).not.toBe(firstSrc)
   })
 
   it('shows preview status during path lookup and reports a failed lookup', async () => {
