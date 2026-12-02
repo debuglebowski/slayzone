@@ -33,8 +33,10 @@ export function useCloseTaskMenu(): () => void {
 
 /**
  * The title row's ⋮ task menu, after the group toggles: Add panel ›, Layout ›, then
- * the task's window action. The submenus come in as `newPanel` / `layout` (absent:
- * not offered). An orange dot marks a layout with unsaved changes.
+ * the task's window action, then the task's own actions (`taskActions`: the same
+ * list its right-click menu offers — Status ›, Priority ›, … Archive, Delete). The
+ * submenus come in as `newPanel` / `layout` (absent: not offered). An orange dot
+ * marks a layout with unsaved changes.
  *
  * A press on the button never counts as "outside" the menu: the button toggles it.
  * Otherwise the previous menu, still animating closed (Escape, then ⋮ again), took
@@ -46,6 +48,7 @@ export function TaskMenu({
   controlledBy,
   layoutDirty = false,
   windowAction,
+  taskActions,
   align = 'end'
 }: {
   newPanel?: ReactNode
@@ -54,11 +57,14 @@ export function TaskMenu({
   controlledBy?: ReactNode
   layoutDirty?: boolean
   windowAction?: WindowAction
+  /** The task's actions, rendered with the dropdown kit (absent: not offered). */
+  taskActions?: ReactNode
   align?: 'start' | 'end'
 }): React.JSX.Element | null {
   const buttonRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
-  if (!newPanel && !layout && !windowAction) return null
+  if (!newPanel && !layout && !windowAction && !taskActions) return null
+  const hasPanelSection = !!(newPanel || layout || controlledBy)
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <Tooltip>
@@ -83,7 +89,7 @@ export function TaskMenu({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="bottom">
-          {layoutDirty ? 'Panels and layout (layout changed)' : 'Panels and layout'}
+          {layoutDirty ? 'Task menu (layout changed)' : 'Task menu'}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
@@ -106,6 +112,12 @@ export function TaskMenu({
               <windowAction.icon className="size-4" />
               <span className="truncate">{windowAction.label}</span>
             </DropdownMenuItem>
+          </>
+        )}
+        {taskActions && (
+          <>
+            {(hasPanelSection || windowAction) && <DropdownMenuSeparator />}
+            {taskActions}
           </>
         )}
       </DropdownMenuContent>

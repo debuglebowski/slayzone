@@ -81,6 +81,18 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
     DropdownMenuSub: Stub,
     DropdownMenuSubContent: Stub,
     DropdownMenuSubTrigger: StubTrigger,
+    // The ⋮ menu's task actions render through the kit (built from the real parts).
+    dropdownMenuKit: {
+      Item: Stub,
+      CheckboxItem: Stub,
+      RadioGroup: Stub,
+      RadioItem: Stub,
+      Label: Stub,
+      Separator: () => null,
+      Sub: Stub,
+      SubTrigger: StubTrigger,
+      SubContent: Stub
+    },
     Select: Stub,
     SelectContent: Stub,
     SelectItem: Stub,
@@ -330,6 +342,10 @@ vi.mock('@slayzone/transport/client', () => {
     useFederationOrNull: () => null,
     useHubRegistryStore: (sel: (s: { hubs: unknown[]; defaultHubId: string }) => unknown) =>
       sel({ hubs: [], defaultHubId: 'local' }),
+    // Hub ownership unknown: the ⋮ menu's Move to lists every project.
+    useHubOwnershipStore: (
+      sel: (s: { hubIdByTask: Map<string, string>; hubIdByProject: Map<string, string> }) => unknown
+    ) => sel({ hubIdByTask: new Map(), hubIdByProject: new Map() }),
     useSubscription: () => undefined,
     // This device's client host (menu events, labs): inert here.
     useClientHostEvent: () => undefined,

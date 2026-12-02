@@ -207,6 +207,7 @@ import { useSharedCardHeights } from './useSharedCardHeights'
 import { useHubHasTaskLayout } from './layout/useHubHasTaskLayout'
 import { TaskPageProvider, type TaskPageContextValue } from './panels/TaskPageContext'
 import { TaskChatMoveProvider } from './TaskChatMoveProvider'
+import { useTaskPageActions } from './useTaskPageActions'
 import {
   DescriptionDialog,
   useTaskTemplates,
@@ -241,6 +242,8 @@ export interface TaskDetailPageProps {
   onTaskUpdated: (task: Task) => void
   onArchiveTask?: (taskId: string) => Promise<void>
   onDeleteTask?: (taskId: string) => Promise<void>
+  /** Pins / unpins the task in the sidebar tree (absent: the ⋮ menu offers no Pin). */
+  onSetTaskPinned?: (taskId: string, pinned: boolean) => void
   onNavigateToTask?: (taskId: string) => void
   /** Keeps a temporary task as a real one; `title` = the name typed into it, if any. */
   onConvertTask?: (task: Task, title?: string) => Promise<Task | void>
@@ -308,6 +311,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   onTaskUpdated: onTaskUpdatedProp,
   onArchiveTask,
   onDeleteTask,
+  onSetTaskPinned,
   onNavigateToTask,
   onConvertTask,
   onCloseTab,
@@ -2459,6 +2463,31 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
   })
 
+  // The ⋮ menu's task actions: the list the task's right-click menu offers.
+  const taskActions = useTaskPageActions({
+    task,
+    readOnly: !canEdit,
+    columns: project?.columns_config,
+    tags,
+    taskTagIds,
+    onTagsChange: handleTagsChange,
+    onTagCreated: (tag) => {
+      setTags((prev) => [...prev, tag])
+      window.dispatchEvent(new CustomEvent('slayzone:tag-created', { detail: tag }))
+    },
+    onTaskUpdated: handleTaskUpdate,
+    onMoveToProject: (id, mode) => {
+      setMoveMode(mode)
+      setMoveTargetId(id)
+    },
+    onDuplicate: () => setDuplicateDialogOpen(true),
+    onCustomSnooze: () => setSnoozeDialogOpen(true),
+    onArchive: () => setArchiveDialogOpen(true),
+    onUnarchive: () => void handleUnarchive(),
+    onDelete: () => setDeleteDialogOpen(true),
+    onSetPinned: onSetTaskPinned
+  })
+
   if (!task) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -2625,8 +2654,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           )
         }
         windowAction={taskWindowAction}
+        taskActions={embedded ? undefined : taskActions.items}
         align={headerAlign}
       />
+      {taskActions.dialogs}
       {layoutSwitchDialog}
       <SaveLayoutAsDialog
         open={saveLayoutAsOpen}

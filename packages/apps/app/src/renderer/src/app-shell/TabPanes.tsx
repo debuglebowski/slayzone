@@ -30,6 +30,7 @@ export interface TaskPaneHandlers {
   onTaskUpdated: (task: Task) => void
   onArchiveTask: (taskId: string) => Promise<void>
   onDeleteTask: (taskId: string) => Promise<void>
+  onSetTaskPinned: (taskId: string, pinned: boolean) => void
   onNavigateToTask: (taskId: string) => void
   onConvertTask: (task: Task, title?: string) => Promise<Task>
   onCloseTab: (taskId: string) => void
@@ -340,6 +341,7 @@ const TaskPane = memo(function TaskPane({
   onTaskUpdated,
   onArchiveTask,
   onDeleteTask,
+  onSetTaskPinned,
   onNavigateToTask,
   onConvertTask,
   onCloseTab,
@@ -387,6 +389,7 @@ const TaskPane = memo(function TaskPane({
                 onTaskUpdated={onTaskUpdated}
                 onArchiveTask={onArchiveTask}
                 onDeleteTask={onDeleteTask}
+                onSetTaskPinned={onSetTaskPinned}
                 onNavigateToTask={onNavigateToTask}
                 onConvertTask={onConvertTask}
                 onCloseTab={onCloseTab}

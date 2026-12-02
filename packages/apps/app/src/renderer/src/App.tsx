@@ -1824,6 +1824,7 @@ function App(): React.JSX.Element {
                         onTaskUpdated={updateTask}
                         onArchiveTask={archiveTask}
                         onDeleteTask={deleteTask}
+                        onSetTaskPinned={setTaskPinned}
                         onNavigateToTask={openTaskRef}
                         onConvertTask={handleConvertTask}
                         onCloseTab={closeTabByTaskId}

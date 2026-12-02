@@ -126,3 +126,9 @@ export { acrossHubsTasksChanged } from './views/acrossHubs'
 export { askHolder } from './views/askHolder'
 export { TASK_TAB_PLACE, type AgentPlace } from './agentPlace'
 export type { TaskPageEmbed } from './TaskDetailPage'
+export {
+  TaskActionsMenuItems,
+  type TaskActionsMenuItemsProps,
+  type TaskMoveTarget
+} from './TaskActionsMenuItems'
+export { BlockedCommentDialog } from './BlockedCommentDialog'

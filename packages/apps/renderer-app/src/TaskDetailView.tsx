@@ -93,6 +93,7 @@ export function TaskDetailView({
         onNavigateToTask={onNavigateToTask}
         onArchiveTask={data.archiveTask}
         onDeleteTask={data.deleteTask}
+        onSetTaskPinned={data.setTaskPinned}
         onConvertTask={handleConvertTask}
       />
     </Suspense>
