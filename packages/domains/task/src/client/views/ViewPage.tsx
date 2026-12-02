@@ -3,6 +3,7 @@ import { Plus, SlidersHorizontal } from 'lucide-react'
 import {
   findTab,
   isColumnVisible,
+  isProjectViewPanelKind,
   VIEW_PANEL_KINDS,
   viewPresetLayout,
   webPageSettings,
@@ -215,9 +216,14 @@ function ViewWorkspace({
           <DropdownMenuContent align="end" className="w-60">
             {VIEW_PANEL_GROUPS.map((group) => {
               // One file at a time: Artifact is a submenu of the view's files, below.
+              // A project's own panels need the view to show one project.
               const kinds = VIEW_PANEL_KINDS.filter(
-                (k) => k !== 'artifact' && VIEW_KIND_DEFS[k].group === group
+                (k) =>
+                  k !== 'artifact' &&
+                  VIEW_KIND_DEFS[k].group === group &&
+                  (scope !== null || !isProjectViewPanelKind(k))
               )
+              if (kinds.length === 0 && VIEW_KIND_DEFS.artifact.group !== group) return null
               return (
                 <DropdownMenuGroup key={group}>
                   <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">

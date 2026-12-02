@@ -27,7 +27,7 @@ export const VIEW_ICONS = [
 export type ViewIcon = (typeof VIEW_ICONS)[number]
 
 /** What an empty view starts with (`layout` null). */
-export const VIEW_PRESETS = ['inbox', 'overview', 'activity', 'blank'] as const
+export const VIEW_PRESETS = ['inbox', 'overview', 'activity', 'project', 'blank'] as const
 export type ViewPreset = (typeof VIEW_PRESETS)[number]
 
 /**
@@ -121,8 +121,8 @@ export function newView(views: readonly ViewDef[], name?: string): ViewDef {
 }
 
 /**
- * A project's own view (its 🏠): scoped to it, named after it, the overview of its
- * board, questions and activity.
+ * A project's own view (its 🏠): scoped to it, named after it, its board with its
+ * Editor, Git, Processes and Automations as tabs beside it (preset `project`).
  */
 export function newProjectView(projectId: string, name: string): ViewDef {
   return {
@@ -131,9 +131,27 @@ export function newProjectView(projectId: string, name: string): ViewDef {
     icon: 'grid',
     scope: projectId,
     ...MADE_VIEW_SETTINGS,
-    preset: 'overview',
+    preset: 'project',
     layout: null
   }
+}
+
+/**
+ * Every project's dashboard (the view its 🏠 opens: the first one scoped to it) not yet
+ * on the `project` preset moves to it, its layout started afresh: the board with the
+ * project's Editor, Git, Processes and Automations as tabs. Once on the preset it is
+ * the user's again (this never touches it twice). The built-in views are never a
+ * project's dashboard, even scoped to one.
+ */
+function upgradeProjectViews(views: ViewDef[]): ViewDef[] {
+  const seen = new Set<string>()
+  return views.map((view) => {
+    if (view.scope === null || view.id === OVERVIEW_VIEW_ID || view.id === NEEDS_ME_VIEW_ID)
+      return view
+    if (seen.has(view.scope)) return view
+    seen.add(view.scope)
+    return view.preset === 'project' ? view : { ...view, preset: 'project', layout: null }
+  })
 }
 
 /** The view a project's 🏠 opens: the first one scoped to it. */
@@ -216,10 +234,12 @@ export function parseViews(raw: unknown): ViewDef[] {
   if (raw === undefined) return defaultViews()
   if (!Array.isArray(raw)) return defaultViews()
   const seen = new Set<string>()
-  return raw.flatMap((v) => {
-    const view = parseView(v)
-    if (!view || seen.has(view.id)) return []
-    seen.add(view.id)
-    return [view]
-  })
+  return upgradeProjectViews(
+    raw.flatMap((v) => {
+      const view = parseView(v)
+      if (!view || seen.has(view.id)) return []
+      seen.add(view.id)
+      return [view]
+    })
+  )
 }

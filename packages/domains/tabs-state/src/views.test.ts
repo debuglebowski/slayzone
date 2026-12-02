@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defaultViews, parseView, parseViews, uniqueViewName, VIEW_SETTING_DEFAULTS } from './views'
 import { useTabStore } from './useTabStore'
+import { viewPresetLayout } from '@slayzone/task-contracts'
 
 describe('views model', () => {
   it('a new user gets the defaults; a saved empty list stays empty', () => {
@@ -25,7 +26,8 @@ describe('views model', () => {
         icon: 'bug',
         scope: 'p1',
         ...VIEW_SETTING_DEFAULTS,
-        preset: 'inbox',
+        // p1's only view: its dashboard, on the project preset.
+        preset: 'project',
         layout: null
       },
       {
@@ -69,6 +71,48 @@ describe('views model', () => {
     const [needs, overview] = defaultViews()
     expect(needs).toMatchObject({ show: 'needs', badge: 'asks', notify: 'asks', phone: true })
     expect(overview).toMatchObject({ show: 'all', badge: 'asks', notify: 'asks', phone: true })
+  })
+
+  it("every project's dashboard not on the project preset is reset to it, once", () => {
+    const custom = viewPresetLayout('inbox')
+    const base = { name: 'Site', icon: 'grid', scope: 'p1' }
+    const views = parseViews([
+      { ...base, id: 'old', preset: 'overview', layout: viewPresetLayout('overview') },
+      // A second view of the same project is not its dashboard: left alone.
+      { ...base, id: 'second', preset: 'blank', layout: custom },
+      // A user-made view that is another project's dashboard, customized: reset too.
+      { ...base, id: 'made', scope: 'p2', preset: 'blank', layout: custom },
+      // Already on the preset and customized since: the user's.
+      { ...base, id: 'done', scope: 'p3', preset: 'project', layout: custom },
+      // The built-in Overview scoped to a project, and unscoped views: never.
+      { ...base, id: 'view-overview', scope: 'p4', preset: 'overview', layout: null },
+      { ...base, id: 'all', scope: null, preset: 'overview', layout: null }
+    ])
+    const by = Object.fromEntries(views.map((v) => [v.id, v]))
+    expect(by.old).toMatchObject({ preset: 'project', layout: null })
+    expect(by.made).toMatchObject({ preset: 'project', layout: null })
+    expect(by.second).toMatchObject({ preset: 'blank' })
+    expect(by.second.layout).not.toBeNull()
+    expect(by.done).toMatchObject({ preset: 'project' })
+    expect(by.done.layout).not.toBeNull()
+    expect(by['view-overview']).toMatchObject({ preset: 'overview' })
+    expect(by.all).toMatchObject({ preset: 'overview' })
+  })
+
+  it('the project preset: the board as Kanban, then Editor, Git, Processes, Automations, as tabs of one group', () => {
+    const layout = viewPresetLayout('project')
+    expect(layout.columns).toHaveLength(1)
+    expect(layout.columns[0].slots).toHaveLength(1)
+    const slot = layout.columns[0].slots[0]
+    expect(slot.tabs.map((t) => layout.instances[t.instanceId].kind)).toEqual([
+      'tasks',
+      'editor',
+      'git',
+      'processes',
+      'automations'
+    ])
+    expect(slot.activeInstanceId).toBe(slot.tabs[0].instanceId)
+    expect(layout.instances[slot.tabs[0].instanceId].name).toBe('Kanban')
   })
 
   it('names new views uniquely', () => {
@@ -152,7 +196,7 @@ describe('view actions', () => {
     expect(s().views[1]).toMatchObject({ name: 'Fleet', show: 'running', scope: null })
   })
 
-  it("a project's 🏠 opens its view, made the first time: scoped, overview, quiet", () => {
+  it("a project's 🏠 opens its view, made the first time: scoped, project, quiet", () => {
     const s = () => useTabStore.getState()
     const first = s().openProjectView('p1', 'Website')
     expect(first.created).toBe(true)
@@ -161,7 +205,7 @@ describe('view actions', () => {
     expect(s().views.find((v) => v.id === first.id)).toMatchObject({
       name: 'Website',
       scope: 'p1',
-      preset: 'overview',
+      preset: 'project',
       badge: 'asks',
       notify: 'off',
       phone: false

@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import type { ProjectViewPanelKind } from '@slayzone/task-contracts'
 import { useTabStore } from '@slayzone/tabs-state'
 import type { LayoutPanelProps } from '../layout/LayoutHostContext'
 import type { AgentPlace } from '../agentPlace'
@@ -42,6 +43,11 @@ export interface InjectedViewPanels {
   useEraseView?: () => (viewId: string) => Promise<void>
   /** A task's agent: the Orchestrator panel, the chat beside an Inbox question. */
   taskAgent?: ComponentType<ViewTaskAgentProps>
+  /**
+   * A project's own panel (Editor, Git, Processes, Automations) in a view scoped to
+   * that project: what the project's Home showed beside its board.
+   */
+  project?: ComponentType<LayoutPanelProps & { kind: ProjectViewPanelKind; projectId: string }>
 }
 
 let injected: InjectedViewPanels | null = null

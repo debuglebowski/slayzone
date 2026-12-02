@@ -11,3 +11,4 @@ export {
   type HomeContainerProps,
   type HomeContainerHandle
 } from './HomeContainer'
+export { ProjectViewPanel, type ProjectViewPanelProps } from './ProjectViewPanel'
