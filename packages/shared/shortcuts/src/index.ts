@@ -5,6 +5,7 @@ export {
   MENU_SHORTCUT_DEFAULTS,
   SHORTCUT_DEFAULT_MIGRATIONS,
   SHORTCUT_ID_RENAMES,
+  yieldsToText,
   type ShortcutDefinition
 } from './definitions'
 export { resolveShortcutKeys } from './resolve'
@@ -13,6 +14,7 @@ export { adoptShortcutsFromHub, parseHubShortcuts, type AdoptShortcutsDeps } fro
 export {
   toElectronAccelerator,
   matchesShortcut,
+  movesTextCaret,
   matchesElectronInput,
   formatKeysForDisplay,
   formatKeysVerbose,

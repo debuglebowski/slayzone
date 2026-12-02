@@ -1,5 +1,6 @@
 import type { ShortcutScope } from './scope'
 import { detectPlatform } from './platform'
+import { movesTextCaret } from './accelerator'
 
 export type ShortcutDefinition = {
   id: string
@@ -10,6 +11,12 @@ export type ShortcutDefinition = {
   scope: ShortcutScope
   platform?: 'mac'
   customizable?: boolean // defaults to true
+  /**
+   * Bound to a key that moves the caret (`movesTextCaret`), it does not fire while a
+   * text field, the editor or the terminal has focus — like a browser's ⌘← back.
+   * See `yieldsToText`.
+   */
+  yieldsToText?: boolean
 }
 
 export type { ShortcutScope }
@@ -174,20 +181,23 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     defaultKeys: perPlatform({ mac: 'mod+alt+arrowleft', other: 'mod+pageup' }),
     scope: 'global'
   },
-  // Back / forward through the places the window showed. macOS: ⌘[ / ⌘] (Safari, Xcode,
-  // VS Code). Windows/Linux: Alt+←/→ (every browser) — Ctrl+[ is the terminal's Escape.
+  // Back / forward through the places the window showed, like a browser: ⌘←/→ on macOS,
+  // Alt+←/→ elsewhere. Arrows move the caret in text, so like a browser these don't fire
+  // while a text field, the editor or the terminal has focus (`movesTextCaret`).
   {
     id: 'nav-back',
     label: 'Go Back',
     group: 'Tabs',
-    defaultKeys: perPlatform({ mac: 'mod+bracketleft', other: 'alt+arrowleft' }),
+    yieldsToText: true,
+    defaultKeys: perPlatform({ mac: 'mod+arrowleft', other: 'alt+arrowleft' }),
     scope: 'global'
   },
   {
     id: 'nav-forward',
     label: 'Go Forward',
     group: 'Tabs',
-    defaultKeys: perPlatform({ mac: 'mod+bracketright', other: 'alt+arrowright' }),
+    yieldsToText: true,
+    defaultKeys: perPlatform({ mac: 'mod+arrowright', other: 'alt+arrowright' }),
     scope: 'global'
   },
   {
@@ -469,6 +479,17 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     scope: 'terminal'
   }
 ]
+
+/**
+ * Whether shortcut `id`, bound to `keys`, leaves the keys to a focused text field, the
+ * editor or the terminal (`ShortcutDefinition.yieldsToText`). Only when the binding moves
+ * the caret: back/forward rebound to ⌘[ fires everywhere again.
+ */
+export function yieldsToText(id: string, keys: string | null): boolean {
+  return (
+    shortcutDefinitions.some((d) => d.id === id && d.yieldsToText === true) && movesTextCaret(keys)
+  )
+}
 
 /** Legacy shortcut IDs renamed; user overrides under the old id should be
  *  rewritten to the new id on load so customizations are preserved. */

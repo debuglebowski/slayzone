@@ -3,7 +3,8 @@ import {
   MENU_SHORTCUT_DEFAULTS,
   matchesElectronInput,
   resolveShortcutKeys,
-  shortcutDefinitions
+  shortcutDefinitions,
+  yieldsToText
 } from '@slayzone/shortcuts'
 import {
   PDF_VIEWER_EXTENSION_ORIGIN,
@@ -53,7 +54,9 @@ export function documentPreviewShortcutKeys(overrides: Record<string, string | n
     if (def.scope !== 'global' && def.scope !== 'task') continue
     if (def.id in MENU_SHORTCUT_DEFAULTS || MAIN_PROCESS_SHORTCUT_IDS.has(def.id)) continue
     const resolved = resolveShortcutKeys(overrides, def.id)
-    if (resolved) keys.push(resolved)
+    // The preview may have a text field focused, and nothing here can tell: a
+    // caret-moving binding stays with the page (⌘← back is only a browser's outside text).
+    if (resolved && !yieldsToText(def.id, resolved)) keys.push(resolved)
   }
   return keys
 }

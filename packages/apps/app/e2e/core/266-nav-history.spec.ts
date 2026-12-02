@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect, seed, resetApp, openTaskById, TEST_PROJECT_PATH } from '../fixtures/electron'
 
-// Back/forward history: the sidebar header's chevrons and ⌘[ / ⌘] step through the
+// Back/forward history: the sidebar header's chevrons and ⌘← / ⌘→ step through the
 // places the window showed, and going back to a closed task reopens it.
 
 interface Store {
@@ -67,7 +67,7 @@ test.describe('Navigation history', () => {
     await expectActive(mainWindow, b)
   })
 
-  test('⌘[ goes back to a closed task and reopens it, ⌘] returns', async ({ mainWindow }) => {
+  test('⌘← goes back to a closed task and reopens it, ⌘→ returns', async ({ mainWindow }) => {
     const c = ids[2]
     await openTaskById(mainWindow, c)
     await mainWindow.evaluate(
@@ -78,9 +78,38 @@ test.describe('Navigation history', () => {
     const afterClose = await activeTaskId(mainWindow)
     expect(afterClose).not.toBeNull()
 
-    await mainWindow.keyboard.press('Meta+BracketLeft')
+    // No text field focused, as on a click into the board or sidebar.
+    await mainWindow.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await mainWindow.keyboard.press('Meta+ArrowLeft')
     await expectActive(mainWindow, c)
-    await mainWindow.keyboard.press('Meta+BracketRight')
+    await mainWindow.keyboard.press('Meta+ArrowRight')
     await expectActive(mainWindow, afterClose as string)
+  })
+
+  test('⌘← in a text field moves the caret, not the window', async ({ mainWindow }) => {
+    const [a, b] = ids
+    await openTaskById(mainWindow, a)
+    await openTaskById(mainWindow, b)
+    await mainWindow.evaluate(() => {
+      const input = document.createElement('input')
+      input.dataset.testid = 'nav-probe-input'
+      input.value = 'some text'
+      document.body.append(input)
+      input.focus()
+    })
+    await mainWindow.keyboard.press('Meta+ArrowLeft')
+    // Give a (wrong) navigation the time it would take, then check nothing moved.
+    await mainWindow.waitForTimeout(300)
+    expect(await activeTaskId(mainWindow)).toBe(b)
+    expect(
+      await mainWindow.evaluate(
+        () =>
+          (document.querySelector('[data-testid="nav-probe-input"]') as HTMLInputElement)
+            .selectionStart
+      )
+    ).toBe(0)
+    await mainWindow.evaluate(() =>
+      document.querySelector('[data-testid="nav-probe-input"]')?.remove()
+    )
   })
 })

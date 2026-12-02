@@ -108,6 +108,15 @@ describe('documentPreviewShortcutKeys', () => {
     expect(keys).toContain('mod+k') // search
   })
 
+  it('leaves caret keys with the page: back/forward on ⌘←/→ is not relayed', () => {
+    const keys = documentPreviewShortcutKeys({
+      'nav-back': 'mod+arrowleft',
+      'nav-forward': 'mod+bracketright'
+    })
+    expect(keys).not.toContain('mod+arrowleft')
+    expect(keys).toContain('mod+bracketright')
+  })
+
   it('follows overrides and drops cleared bindings', () => {
     const keys = documentPreviewShortcutKeys({ 'panel-artifacts': 'mod+alt+a', search: null })
     expect(keys).toContain('mod+alt+a')

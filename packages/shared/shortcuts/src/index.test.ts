@@ -12,6 +12,8 @@ import {
   isPrimaryModifier,
   getBlockedWebPanelKeys,
   webPanelShortcutKeys,
+  movesTextCaret,
+  yieldsToText,
   type ElectronInput
 } from './index'
 
@@ -408,5 +410,37 @@ describe('webPanelShortcutKeys', () => {
     expect(matchesShortcut(key({}), keys)).toBe(false)
     expect(matchesShortcut(key({ ctrlKey: true }), keys)).toBe(false)
     expect(matchesShortcut(key({ key: 'Y', shiftKey: true }), keys)).toBe(false)
+  })
+})
+
+describe('movesTextCaret', () => {
+  it('arrows, Home/End and PgUp/PgDn move the caret in a text field, whatever the modifiers', () => {
+    for (const keys of [
+      'mod+arrowleft',
+      'alt+arrowright',
+      'mod+arrowup',
+      'shift+home',
+      'end',
+      'mod+pagedown'
+    ])
+      expect(movesTextCaret(keys)).toBe(true)
+  })
+
+  it('other keys do not', () => {
+    for (const keys of ['mod+bracketleft', 'mod+alt+k', 'mod+period', 'escape'])
+      expect(movesTextCaret(keys)).toBe(false)
+    expect(movesTextCaret(null)).toBe(false)
+  })
+})
+
+describe('yieldsToText', () => {
+  it('back/forward on caret keys yield to a focused text field', () => {
+    expect(yieldsToText('nav-back', 'mod+arrowleft')).toBe(true)
+    expect(yieldsToText('nav-forward', 'alt+arrowright')).toBe(true)
+  })
+
+  it('back/forward rebound off the caret keys, and other shortcuts, do not', () => {
+    expect(yieldsToText('nav-back', 'mod+bracketleft')).toBe(false)
+    expect(yieldsToText('prev-task-tab', 'mod+alt+arrowleft')).toBe(false)
   })
 })

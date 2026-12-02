@@ -23,7 +23,7 @@ describe('classifyBrowserViewKey — macOS (primary = Cmd)', () => {
   })
 
   it('passes native edit/scroll combos through to the page', () => {
-    for (const k of ['c', 'v', 'x', 'a', 'z', 'ArrowUp', 'ArrowDown']) {
+    for (const k of ['c', 'v', 'x', 'a', 'z', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
       expect(classifyBrowserViewKey(key(k, { meta: true }), 'mac')).toEqual({ kind: 'passthrough' })
     }
     expect(classifyBrowserViewKey(key('z', { meta: true, shift: true }), 'mac')).toEqual({

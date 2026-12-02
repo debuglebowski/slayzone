@@ -140,6 +140,29 @@ export function toElectronAccelerator(keys: string | null): string | null {
     .join('+')
 }
 
+/** Keys that move the caret in a text field, whatever modifiers come with them. */
+const CARET_KEYS = new Set([
+  'arrowleft',
+  'arrowright',
+  'arrowup',
+  'arrowdown',
+  'home',
+  'end',
+  'pageup',
+  'pagedown'
+])
+
+/**
+ * Whether `keys` (e.g. "mod+arrowleft") is a combo a focused text field, the editor or
+ * the terminal uses to move the caret. A shortcut bound to one must leave those alone —
+ * fire only when no text has focus, as a browser's ⌘← back does.
+ */
+export function movesTextCaret(keys: string | null): boolean {
+  if (!keys) return false
+  const parts = keys.split('+')
+  return CARET_KEYS.has(parts[parts.length - 1] ?? '')
+}
+
 /**
  * Check if a KeyboardEvent matches a shortcut string like "mod+g" or "mod+shift+g".
  * Used by raw keydown handlers that can't use react-hotkeys-hook.

@@ -101,13 +101,13 @@ describe('task-tab shortcut defaults follow the platform convention', () => {
 })
 
 describe('back/forward shortcut defaults follow the platform convention', () => {
-  it('macOS: ⌘[ / ⌘]', async () => {
+  it('macOS: ⌘← / ⌘→, like a browser', async () => {
     const d = await defaultsOn('mac')
-    expect(d['nav-back']).toBe('mod+bracketleft')
-    expect(d['nav-forward']).toBe('mod+bracketright')
+    expect(d['nav-back']).toBe('mod+arrowleft')
+    expect(d['nav-forward']).toBe('mod+arrowright')
   })
 
-  it('Windows/Linux: Alt+← / Alt+→ (Ctrl+[ is the terminal Escape)', async () => {
+  it('Windows/Linux: Alt+← / Alt+→, like a browser', async () => {
     const d = await defaultsOn('other')
     expect(d['nav-back']).toBe('alt+arrowleft')
     expect(d['nav-forward']).toBe('alt+arrowright')

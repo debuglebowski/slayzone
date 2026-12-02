@@ -4,6 +4,7 @@ import {
   matchesShortcut,
   useShortcutStore,
   resolveShortcutKeys,
+  yieldsToText,
   withModalGuard,
   toast
 } from '@slayzone/ui'
@@ -315,7 +316,9 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       e.preventDefault()
       navigateBack()
     },
-    { enableOnFormTags: true, enabled: !isRecording }
+    // On ⌘←/→ (the default), text fields keep the keys: react-hotkeys-hook skips form
+    // fields, the xterm textarea and contenteditable (the editor) unless enabled there.
+    { enableOnFormTags: !yieldsToText('nav-back', getKeys('nav-back')), enabled: !isRecording }
   )
 
   useGuardedHotkeys(
@@ -324,7 +327,12 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       e.preventDefault()
       navigateForward()
     },
-    { enableOnFormTags: true, enabled: !isRecording }
+    // On ⌘←/→ (the default), text fields keep the keys: react-hotkeys-hook skips form
+    // fields, the xterm textarea and contenteditable (the editor) unless enabled there.
+    {
+      enableOnFormTags: !yieldsToText('nav-forward', getKeys('nav-forward')),
+      enabled: !isRecording
+    }
   )
 
   useGuardedHotkeys(

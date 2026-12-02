@@ -12,6 +12,7 @@ export {
   withShortcut,
   toElectronAccelerator,
   matchesShortcut,
+  yieldsToText,
   isPrimaryModifier,
   detectPlatform,
   SCOPE_PRIORITY,
