@@ -112,14 +112,8 @@ export function AssistantAnswer({
         role="toolbar"
         aria-label="Answer actions"
       >
-        {/* The time is always one hover away: here whenever the footer's details don't show it. */}
-        {(!showMessageMeta || !turn?.result) && (
-          <Timestamp
-            className="px-1.5"
-            timestamp={turn?.result?.timestamp ?? item.timestamp}
-            title={turn?.result ? messageDetailsSummary(turn.result) : undefined}
-          />
-        )}
+        {/* No footer to sit beside: the time rides the toolbar instead. */}
+        {!turn && <Timestamp className="px-1.5" timestamp={item.timestamp} />}
         {hasResponse && (
           <button
             type="button"
@@ -245,6 +239,15 @@ export function AssistantAnswer({
                 </button>
               )}
               {turn.result && <MessageDetails item={turn.result} />}
+              {/* The time is always one hover away, beside the footer cards,
+                  whenever the details above don't already show it. */}
+              {(!showMessageMeta || !turn.result) && (
+                <Timestamp
+                  className="opacity-0 transition-opacity group-hover/turn:opacity-100 group-focus-within/turn:opacity-100"
+                  timestamp={turn.result?.timestamp ?? item.timestamp}
+                  title={turn.result ? messageDetailsSummary(turn.result) : undefined}
+                />
+              )}
             </TurnFooter>
           )}
         </div>

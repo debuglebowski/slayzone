@@ -62,23 +62,33 @@ describe('assistant answer presentation', () => {
       new Date(500).toISOString(),
       new Date(2000).toISOString()
     ])
-    const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
-    const answerTime = toolbar.querySelector('time')!
+    const footer = screen.getByTestId('chat-answer-footer')
+    const answerTime = footer.querySelector('time')!
     expect(answerTime.title).toContain('gpt-6.1 · 2.4k tokens · 12.8s · 3 turns · $0.0100')
     expect(screen.queryByRole('button', { name: 'Message details' })).toBeNull()
   })
 
-  it('shows the answer time in the toolbar when the turn has no details footer', () => {
+  it('puts the time beside the footer cards when the turn has no details', () => {
+    const turn = activityView([reply], false).turns.get(reply)!
+    render(<AssistantAnswer item={reply} turn={turn} />)
+    const footer = screen.getByTestId('chat-answer-footer')
+    expect(footer.querySelector('time')?.dateTime).toBe(new Date(1000).toISOString())
+    const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
+    expect(toolbar.querySelector('time')).toBeNull()
+  })
+
+  it('shows the answer time in the toolbar when the answer has no footer', () => {
     render(<AssistantAnswer item={reply} />)
     const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
     expect(toolbar.querySelector('time')?.dateTime).toBe(new Date(1000).toISOString())
   })
 
-  it('keeps the answer time in the footer, not the toolbar, when Message details is on', () => {
+  it('shows the answer time only once, in the details, when Message details is on', () => {
     const turn = activityView([reply, result], false).turns.get(reply)!
     render(<AssistantAnswer item={reply} turn={turn} />)
     const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
     expect(toolbar.querySelector('time')).toBeNull()
+    expect(document.querySelectorAll('time')).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Message details' }).querySelector('time')).not.toBeNull()
   })
 
