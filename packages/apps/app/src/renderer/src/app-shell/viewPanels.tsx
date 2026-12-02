@@ -9,6 +9,7 @@ import {
   useViewContext,
   useViewTaskFilter,
   type TaskPageEmbed,
+  type ViewProjectControlsProps,
   type ViewTaskAgentProps
 } from '@slayzone/task/client'
 import type { LayoutPanelProps } from '@slayzone/task/client'
@@ -114,31 +115,13 @@ function ViewProjectPanel({
   return hubId ? <HubScope hubId={hubId}>{panel}</HubScope> : panel
 }
 
-/** A project dashboard's Home controls in its title row (refresh, temporary tasks, lock). */
-function ViewProjectControls({
-  projectId,
-  place
-}: {
-  projectId: string
-  place: 'start' | 'end'
-}): React.JSX.Element | null {
+/** A project dashboard's Home controls in its title row (lock). */
+function ViewProjectControls({ projectId }: ViewProjectControlsProps): React.JSX.Element | null {
   const board = use(BoardDataContext)
   const project = board?.projects.find((p) => p.id === projectId)
   if (!board || !project) return null
   const hubId = board.hubIdByProject.get(projectId) ?? null
-  const controls = (
-    <ProjectViewControls
-      project={project}
-      place={place}
-      tasks={board.tasks}
-      isRefreshing={board.isRefreshing}
-      onRefresh={() => void board.refreshData()}
-      onOpenTask={(task) => useTabStore.getState().openTask(task.id)}
-      onUpdateTask={board.updateTask}
-      onDeleteTask={board.deleteTask}
-      onUpdateProject={board.updateProject}
-    />
-  )
+  const controls = <ProjectViewControls project={project} onUpdateProject={board.updateProject} />
   return hubId ? <HubScope hubId={hubId}>{controls}</HubScope> : controls
 }
 

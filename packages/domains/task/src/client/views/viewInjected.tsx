@@ -49,11 +49,10 @@ export interface InjectedViewPanels {
    */
   project?: ComponentType<LayoutPanelProps & { kind: ProjectViewPanelKind; projectId: string }>
   /**
-   * A scoped view's project controls in its title row, as the project's Home had them:
-   * `start` beside the title (refresh, temporary tasks), `end` before the panel toggles
+   * A scoped view's project controls in its title row, as the project's Home had them
    * (lock).
    */
-  projectControls?: ComponentType<{ projectId: string; place: 'start' | 'end' }>
+  projectControls?: ComponentType<ViewProjectControlsProps>
   /**
    * What stands in for a scoped view's page while its project cannot be worked in: the
    * lock screen (in place of everything), or a missing folder (under the title row).
@@ -81,11 +80,12 @@ export function ViewTaskAgent(props: ViewTaskAgentProps): React.JSX.Element {
   )
 }
 
-/** A scoped view's project controls; nothing where the app supplies none. */
-export function ViewProjectControls(props: {
+export interface ViewProjectControlsProps {
   projectId: string
-  place: 'start' | 'end'
-}): React.JSX.Element | null {
+}
+
+/** A scoped view's project controls; nothing where the app supplies none. */
+export function ViewProjectControls(props: ViewProjectControlsProps): React.JSX.Element | null {
   const Controls = injected?.projectControls
   return Controls ? <Controls {...props} /> : null
 }

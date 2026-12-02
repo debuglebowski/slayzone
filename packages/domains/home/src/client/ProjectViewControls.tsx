@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
-import { AlertTriangle, Lock, RefreshCw } from 'lucide-react'
-import { Button, cn } from '@slayzone/ui'
-import type { Task } from '@slayzone/task-contracts'
+import { AlertTriangle, Lock } from 'lucide-react'
+import { Button } from '@slayzone/ui'
 import type { Project } from '@slayzone/projects-contracts'
 import { placementOn } from '@slayzone/projects-contracts'
 import {
@@ -10,62 +9,21 @@ import {
   clearLockOverrides,
   useProjectLockState
 } from '@slayzone/projects'
-import { ProjectTaskLibrary } from '@slayzone/tasks/client'
 
 /**
  * A project's Home controls in the title row of a view scoped to it (the project
- * dashboard): what the project's Home header had besides its board's Filter and Display.
+ * dashboard): its lock.
  */
 export interface ProjectViewControlsProps {
   project: Project
-  /** `start` beside the title (refresh, temporary tasks); `end` before the toggles (lock). */
-  place: 'start' | 'end'
-  /** Every task the app has loaded (the temporary ones of `project` are listed). */
-  tasks: Task[]
-  isRefreshing: boolean
-  onRefresh: () => void
-  onOpenTask: (task: Task) => void
-  onUpdateTask: (task: Task) => void
-  onDeleteTask: (taskId: string) => Promise<void>
   onUpdateProject: (project: Project) => void
 }
 
 export function ProjectViewControls({
   project,
-  place,
-  tasks,
-  isRefreshing,
-  onRefresh,
-  onOpenTask,
-  onUpdateTask,
-  onDeleteTask,
   onUpdateProject
 }: ProjectViewControlsProps): React.JSX.Element {
   const { overrideActive } = useProjectLockState(project)
-  if (place === 'start')
-    return (
-      <div className="ml-2 flex shrink-0 items-center gap-2">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0"
-          aria-label="Refresh projects and tasks"
-          title="Refresh projects and tasks from all hubs"
-          disabled={isRefreshing}
-          onClick={onRefresh}
-        >
-          <RefreshCw className={cn('size-3.5', isRefreshing && 'animate-spin')} />
-        </Button>
-        <ProjectTaskLibrary
-          key={project.id}
-          project={project}
-          tasks={tasks}
-          onOpen={onOpenTask}
-          onUpdate={onUpdateTask}
-          onDelete={onDeleteTask}
-        />
-      </div>
-    )
   return (
     <div className="flex shrink-0 items-center gap-1">
       {overrideActive && (

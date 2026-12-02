@@ -105,6 +105,7 @@ export {
   useViewArtifactFiles,
   type InjectedViewPanels,
   type ViewArtifactFile,
+  type ViewProjectControlsProps,
   type ViewTaskAgentProps
 } from './views/viewInjected'
 // A view's settings (Configure view) and the one filter its panels apply.

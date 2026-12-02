@@ -47,7 +47,7 @@ import { ViewContext } from './ViewContext'
 import { ViewProjectControls, ViewProjectGate } from './viewInjected'
 import { requestInboxFocus } from './inboxFocus'
 import { ConfigureViewDialog, configureView } from './ConfigureViewDialog'
-import { VIEW_ICON, VIEW_SHOW_LABEL } from './viewIcons'
+import { VIEW_SHOW_LABEL } from './viewIcons'
 
 /**
  * A view in the Home tab (docs/plans/spaces-and-views.md, phase 2): a workspace of panels
@@ -107,7 +107,6 @@ function ViewWorkspace({
   isActive: boolean
 }): React.JSX.Element {
   const { id: viewId, name, scope, show } = def
-  const ViewIconView = VIEW_ICON[def.icon]
   const view = useViewLayout(stored, def.preset, (layout) =>
     useTabStore.getState().setViewLayout(viewId, layout)
   )
@@ -214,11 +213,10 @@ function ViewWorkspace({
           panelAlign === 'left' ? 'justify-start' : 'justify-between'
         )}
       >
-        <div className="flex h-7 min-w-0 items-center gap-1.5">
-          <ViewIconView className="mr-1.5 size-4 shrink-0 text-muted-foreground" />
+        <div className="flex h-8 min-w-0 items-center gap-2">
           <span
             data-testid="view-title"
-            className="truncate text-[17px] leading-6 font-semibold text-foreground"
+            className="truncate text-2xl leading-8 font-bold text-foreground"
           >
             {name}
           </span>
@@ -233,14 +231,19 @@ function ViewWorkspace({
               {VIEW_SHOW_LABEL[show]}
             </button>
           )}
-          {scope && <ViewProjectControls projectId={scope} place="start" />}
         </div>
         <div className="flex min-w-0 items-center gap-1">
-          {scope && <ViewProjectControls projectId={scope} place="end" />}
+          {scope && <ViewProjectControls projectId={scope} />}
           <div
             ref={setToolbarSlot}
             data-testid="view-toolbar-slot"
-            className="flex items-center empty:hidden"
+            className="peer flex items-center empty:hidden"
+          />
+          {/* Between the board's Filter and Display and the panel toggles (none: no dot). */}
+          <span
+            aria-hidden
+            data-testid="view-toolbar-dot"
+            className="mx-1.5 size-1 shrink-0 rounded-full bg-muted-foreground/6 peer-empty:hidden"
           />
           <GroupToggles
             groups={groups}
