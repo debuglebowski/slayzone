@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { TaskArtifact } from '@slayzone/task-contracts'
+import { TooltipProvider } from '@slayzone/ui'
 
 /** The task's artifacts (`artifacts.getByTask`) and each file's bytes. */
 const hub: {
@@ -103,6 +104,7 @@ beforeEach(() => {
         resizeCallbacks.push(cb)
       }
       observe() {}
+      unobserve() {}
       disconnect() {}
     }
   )
@@ -141,7 +143,9 @@ function renderCard(props: Partial<Omit<CardProps, HostState>> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
-      <Host taskId="task-1" artifactRef="3f9a12c4" title="report.md" onOpen={onOpen} {...props} />
+      <TooltipProvider>
+        <Host taskId="task-1" artifactRef="3f9a12c4" title="report.md" onOpen={onOpen} {...props} />
+      </TooltipProvider>
     </QueryClientProvider>
   )
   return { onOpen }
@@ -207,6 +211,24 @@ describe('ChatArtifactCard', () => {
     expect(screen.getByRole('button', { name: /report\.md/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     expect(screen.getByTestId('chat-artifact-body')).toBeTruthy()
+  })
+
+  it('every header control has a tooltip', async () => {
+    contentHeight = CHAT_ARTIFACT_MAX_HEIGHT + 1
+    renderCard({ onOpenInNewPanel: vi.fn() })
+    await screen.findByRole('button', { name: 'Expand' })
+    for (const [name, tip] of [
+      [/report\.md/, 'Open in artifact panel'],
+      ['Expand', 'Expand'],
+      ['Open in artifact panel', 'Open in artifact panel'],
+      ['Open in new panel', 'Open in new panel'],
+      ['Minimize', 'Minimize']
+    ] as const) {
+      fireEvent.focus(screen.getByRole('button', { name }))
+      expect((await screen.findByRole('tooltip')).textContent).toBe(tip)
+      fireEvent.blur(screen.getByRole('button', { name }))
+      await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
+    }
   })
 
   it('has no new-panel action when the host can’t add panels', async () => {

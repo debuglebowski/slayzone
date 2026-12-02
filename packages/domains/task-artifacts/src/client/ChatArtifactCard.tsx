@@ -17,7 +17,14 @@ import {
   Plus
 } from 'lucide-react'
 import { useHubId, useSubscription } from '@slayzone/transport/client'
-import { cn, IconButton, useStableCallback } from '@slayzone/ui'
+import {
+  cn,
+  IconButton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useStableCallback
+} from '@slayzone/ui'
 import { useHtmlPreviewLinks } from '@slayzone/editor'
 import { Markdown, MermaidBlock } from '@slayzone/markdown/client'
 import {
@@ -564,15 +571,25 @@ function HeaderAction({
   onClick: () => void
 }) {
   return (
-    <IconButton
-      variant="ghost"
-      className="size-6 text-muted-foreground hover:text-foreground"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-    >
-      <Icon className="size-3.5" />
-    </IconButton>
+    <HeaderTooltip label={label}>
+      <IconButton
+        variant="ghost"
+        className="size-6 text-muted-foreground hover:text-foreground"
+        aria-label={label}
+        onClick={onClick}
+      >
+        <Icon className="size-3.5" />
+      </IconButton>
+    </HeaderTooltip>
+  )
+}
+
+function HeaderTooltip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -611,26 +628,27 @@ export function ChatArtifactCard({
           !minimized && artifact && 'border-b border-border/60'
         )}
       >
-        <button
-          type="button"
-          onClick={open}
-          disabled={!artifact}
-          className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-3 pr-1 text-left"
-          title="Open in the artifact panel"
-        >
-          {artifact ? (
-            // The icon component is a constant per render mode (no component made here).
-            createElement(getArtifactIcon(artifact), {
-              className: 'size-3.5 shrink-0 text-muted-foreground'
-            })
-          ) : (
-            <Loader2 className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
-          )}
-          <span className="min-w-0 truncate text-xs font-medium text-foreground hover:underline">
-            {artifact?.title ?? title}
-          </span>
-          <span className="shrink-0 text-2xs text-muted-foreground">Artifact</span>
-        </button>
+        <HeaderTooltip label="Open in artifact panel">
+          <button
+            type="button"
+            onClick={open}
+            disabled={!artifact}
+            className="flex min-w-0 flex-1 items-center gap-2 py-2 pl-3 pr-1 text-left"
+          >
+            {artifact ? (
+              // The icon component is a constant per render mode (no component made here).
+              createElement(getArtifactIcon(artifact), {
+                className: 'size-3.5 shrink-0 text-muted-foreground'
+              })
+            ) : (
+              <Loader2 className="size-3.5 shrink-0 text-muted-foreground motion-safe:animate-spin" />
+            )}
+            <span className="min-w-0 truncate text-xs font-medium text-foreground hover:underline">
+              {artifact?.title ?? title}
+            </span>
+            <span className="shrink-0 text-2xs text-muted-foreground">Artifact</span>
+          </button>
+        </HeaderTooltip>
         {artifact && !minimized && (clipped || expanded) && (
           <HeaderAction
             label={expanded ? 'Collapse' : 'Expand'}
