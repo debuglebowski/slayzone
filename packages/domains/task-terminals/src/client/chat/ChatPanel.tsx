@@ -1207,12 +1207,13 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                                   unpin={pinned.unpin}
                                   inBranchOf={pinned.inBranchOf}
                                 />
-                                {voice.available && (
+                                {voice.supported && (
                                   <>
                                     <VoiceModeButton
                                       enabled={voice.enabled}
                                       status={voice.status}
                                       onToggle={voice.toggle}
+                                      models={voice.models}
                                     />
                                     <VoiceSettingsPopover />
                                   </>

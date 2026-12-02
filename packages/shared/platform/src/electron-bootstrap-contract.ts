@@ -247,7 +247,25 @@ export interface ElectronVoiceHost {
   available: () => Promise<boolean>
   /** Which cloud voice providers have a key stored here (never the keys). */
   keyStatus: () => Promise<Record<string, boolean>>
+  /** Every voice model's state on this device (`@slayzone/voice`'s `VoiceModelsSnapshot`). */
+  models: () => Promise<VoiceModelsSnapshotWire>
+  /** Every change of `models()` (first: the current state). Returns the unsubscribe. */
+  onModelsChanged: (listener: (snapshot: VoiceModelsSnapshotWire) => void) => () => void
+  /** Start downloading a model; progress and the outcome arrive via `onModelsChanged`. */
+  installModel: (id: string) => Promise<void>
+  cancelModel: (id: string) => Promise<void>
+  /** Delete an installed model (ends a running voice session). */
+  removeModel: (id: string) => Promise<void>
 }
+
+/** A voice model's state as it crosses the bridge (structural copy of `VoiceModelState`). */
+export type VoiceModelStateWire =
+  | { state: 'absent' }
+  | { state: 'downloading'; received: number; total: number }
+  | { state: 'installed' }
+  | { state: 'failed'; error: string }
+
+export type VoiceModelsSnapshotWire = Record<string, VoiceModelStateWire>
 
 /** `data.type` of the window message that carries a voice session's ports. */
 export const VOICE_HOST_PORTS_MESSAGE = 'slayzone:voice-host-ports'

@@ -23,6 +23,11 @@ const PREFS: Array<[string, string, string]> = [
     'Panels',
     'panel web panels browser editor git terminal font family scrollback option meta diff word wrap whitespace commit graph shortcut'
   ],
+  [
+    'voice',
+    'Voice',
+    'voice conversation mode speech microphone mic talk models download stt tts parakeet pocket kokoro supertonic elevenlabs key'
+  ],
   ['telemetry', 'Privacy & telemetry', 'telemetry privacy analytics usage data']
 ]
 const APP: Array<[string, string, string]> = [

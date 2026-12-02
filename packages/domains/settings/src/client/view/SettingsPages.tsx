@@ -10,6 +10,7 @@ import { routeFromLegacyTab, type SettingsRoute } from '../settings-route'
 import { closeSettings, useSettingsViewStore } from '../settings-view-store'
 import { AppearanceSettingsTab } from '../tabs/AppearanceSettingsTab'
 import { LayoutSettingsTab } from '../tabs/LayoutSettingsTab'
+import { VoiceSettingsTab } from '../tabs/VoiceSettingsTab'
 import { PanelsSettingsTab } from '../tabs/PanelsSettingsTab'
 import { AiProvidersSettingsTab } from '../tabs/AiProvidersSettingsTab'
 import { WorktreesSettingsTab } from '../tabs/WorktreesSettingsTab'
@@ -63,6 +64,7 @@ export function SettingsPage({
         )
       if (route.page === 'layout') return <LayoutSettingsTab />
       if (route.page === 'telemetry') return <TelemetryPage />
+      if (route.page === 'voice') return <VoiceSettingsTab />
       return (
         <PanelsSettingsTab
           activeTab={route.page}

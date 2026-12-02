@@ -8,7 +8,8 @@
   "exports": {
     "./shared": "./src/shared/index.ts",
     "./client": "./src/client/index.ts",
-    "./engine-host": "./src/engine/engine-host.ts"
+    "./engine-host": "./src/engine/engine-host.ts",
+    "./model-installer": "./src/engine/model-installer.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit",

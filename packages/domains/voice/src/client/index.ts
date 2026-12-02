@@ -2,3 +2,5 @@ export { useVoiceMode, type UseVoiceModeOpts, type UseVoiceModeResult } from './
 export { VoiceModeButton } from './VoiceModeButton'
 export { VoiceSettingsPopover } from './VoiceSettingsPopover'
 export type { VoiceSessionStatus, VoiceSessionPhase } from './voice-session'
+export { VoiceSettingsSections } from './VoiceSettingsSections'
+export { useVoiceModels, type VoiceModelsApi } from './voice-models'

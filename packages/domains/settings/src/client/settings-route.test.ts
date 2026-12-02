@@ -16,6 +16,7 @@ describe('routeFromLegacyTab', () => {
     ['panels/terminal', { kind: 'prefs', page: 'panels/terminal' }],
     ['panels/web:figma', { kind: 'prefs', page: 'panels/web:figma' }],
     ['telemetry', { kind: 'prefs', page: 'telemetry' }],
+    ['voice', { kind: 'prefs', page: 'voice' }],
     ['labs', { kind: 'app', page: 'labs' }],
     ['about', { kind: 'app', page: 'about' }],
     ['diagnostics', { kind: 'app', page: 'about' }],

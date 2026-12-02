@@ -1057,6 +1057,7 @@ run_harness packages/apps/hub/src/chat-idle-close.test.ts
 run_harness packages/apps/app/src/main/voice-keys.test.ts
 run_harness packages/domains/voice/src/shared/cloud-tts.test.ts
 run_harness packages/domains/voice/src/shared/model-manager.test.ts
+run_harness packages/domains/voice/src/engine/model-installer.test.ts
 run_harness packages/domains/voice/src/shared/silero-vad.test.ts
 run_harness packages/domains/voice/src/shared/engine-session.test.ts
 run_harness packages/domains/voice/src/shared/sentence-chunker.test.ts

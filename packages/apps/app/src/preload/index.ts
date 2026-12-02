@@ -6,7 +6,8 @@ import {
   type ArtifactExportResult,
   type HostSaveResult,
   type SaveTargetOpenResult,
-  type SaveTargetRequest
+  type SaveTargetRequest,
+  type VoiceModelsSnapshotWire
 } from '@slayzone/platform/electron-bootstrap-contract'
 
 // Intentional bootstrap + client-local host surface (ARCHITECTURE.md). Do not add domain
@@ -20,6 +21,13 @@ const browserHostListeners = new Set<(event: string, payload: unknown) => void>(
 let browserHostSubscribed = false
 const clientHostListeners = new Set<(event: string, payload: unknown) => void>()
 let clientHostSubscribed = false
+// Voice models (Settings → Voice): one main subscription for every listener here.
+const voiceModelListeners = new Set<(snapshot: VoiceModelsSnapshotWire) => void>()
+let lastVoiceModels: VoiceModelsSnapshotWire | null = null
+ipcRenderer.on('voice-host:models-changed', (_e, snapshot: VoiceModelsSnapshotWire) => {
+  lastVoiceModels = snapshot
+  for (const listener of voiceModelListeners) listener(snapshot)
+})
 
 window.addEventListener('dragover', (event) => event.preventDefault(), true)
 window.addEventListener(
@@ -183,7 +191,25 @@ const api: ElectronAPI = {
     setKey: (provider: string, key: string) =>
       ipcRenderer.invoke('voice-host:set-key', provider, key) as Promise<void>,
     available: () => ipcRenderer.invoke('voice-host:available') as Promise<boolean>,
-    keyStatus: () => ipcRenderer.invoke('voice-host:key-status') as Promise<Record<string, boolean>>
+    keyStatus: () =>
+      ipcRenderer.invoke('voice-host:key-status') as Promise<Record<string, boolean>>,
+    models: () => ipcRenderer.invoke('voice-host:models') as Promise<VoiceModelsSnapshotWire>,
+    onModelsChanged: (listener: (snapshot: VoiceModelsSnapshotWire) => void) => {
+      voiceModelListeners.add(listener)
+      if (voiceModelListeners.size === 1) ipcRenderer.send('voice-host:models-subscribe')
+      else if (lastVoiceModels) listener(lastVoiceModels)
+      return () => {
+        voiceModelListeners.delete(listener)
+        if (voiceModelListeners.size === 0) {
+          lastVoiceModels = null
+          ipcRenderer.send('voice-host:models-unsubscribe')
+        }
+      }
+    },
+    installModel: (id: string) =>
+      ipcRenderer.invoke('voice-host:install-model', id) as Promise<void>,
+    cancelModel: (id: string) => ipcRenderer.invoke('voice-host:cancel-model', id) as Promise<void>,
+    removeModel: (id: string) => ipcRenderer.invoke('voice-host:remove-model', id) as Promise<void>
   },
   files: {
     getDropPaths: () => {

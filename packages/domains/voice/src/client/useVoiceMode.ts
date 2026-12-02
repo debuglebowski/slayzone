@@ -2,8 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useStableCallback } from '@slayzone/ui'
 import { useTRPCClient } from './trpc'
 import type { AgentEvent } from '@slayzone/terminal-contracts'
-import { parseVoiceSettings, VOICE_SETTINGS_KEY } from '../shared'
-import { VoiceEngineClient } from './engine-client'
+import { coreModelsInstalled, parseVoiceSettings, VOICE_SETTINGS_KEY } from '../shared'
+import { useVoiceModels, type VoiceModelsApi } from './voice-models'
 import { VoiceSession, type VoiceSessionStatus } from './voice-session'
 
 /**
@@ -39,8 +39,12 @@ export interface UseVoiceModeOpts {
 }
 
 export interface UseVoiceModeResult {
-  /** The speech models are installed here (false until known): show no voice UI otherwise. */
+  /** This device can run voice (the desktop app): show the voice UI. */
+  supported: boolean
+  /** The speech models (VAD + STT) are installed here; false until known. */
   available: boolean
+  /** This device's models, for the download offer when they are missing. */
+  models: VoiceModelsApi
   enabled: boolean
   toggle: () => void
   status: VoiceSessionStatus | null
@@ -54,16 +58,8 @@ export function useVoiceMode({
   const enabled = useSyncExternalStore(subscribe, () => activeTab === tabId)
   const revision = useSyncExternalStore(subscribe, () => settingsRevision)
   const [status, setStatus] = useState<VoiceSessionStatus | null>(null)
-  const [available, setAvailable] = useState(false)
-  useEffect(() => {
-    let cancelled = false
-    void VoiceEngineClient.available().then((ok) => {
-      if (!cancelled) setAvailable(ok)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const models = useVoiceModels()
+  const available = models.snapshot !== null && coreModelsInstalled(models.snapshot)
   const trpc = useTRPCClient()
   const sendTurn = useStableCallback((text: string, id: string) => sendMessage(text, { id }))
   const onEvents = useStableCallback((listener: (event: AgentEvent) => void) =>
@@ -103,5 +99,5 @@ export function useVoiceMode({
   )
 
   const toggle = useStableCallback(() => setActiveTab(activeTab === tabId ? null : tabId))
-  return { available, enabled, toggle, status }
+  return { supported: models.supported, available, models, enabled, toggle, status }
 }

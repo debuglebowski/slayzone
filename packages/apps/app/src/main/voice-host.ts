@@ -1,14 +1,21 @@
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { ipcMain, MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
+import {
+  ipcMain,
+  MessageChannelMain,
+  net,
+  utilityProcess,
+  type UtilityProcess,
+  type WebContents
+} from 'electron'
 import { getClientRoot } from '@slayzone/platform'
 import {
+  coreModelsInstalled,
   isTtsChoice,
-  PARAKEET_TDT_V3,
-  SILERO_VAD,
   VOICE_MODELS_DIRNAME,
+  VoiceModelManager,
   type CloudTtsProvider
 } from '@slayzone/voice/shared'
+import { NodeModelStorage } from '@slayzone/voice/model-installer'
 import { isAppRenderer } from './browser-host-ipc'
 import type { TokenCipher } from './hub-tokens'
 import { readVoiceKeys, setVoiceKey, voiceKeyStatus } from './voice-keys'
@@ -21,8 +28,9 @@ import { readVoiceKeys, setVoiceKey, voiceKeyStatus } from './voice-keys'
  * From then on PCM and speech events flow renderer ⇄ engine directly.
  *
  * Started on first use (most sessions never talk), restarted on the next connect if
- * it died. Models live in `<client root>/voice-models` (the future downloadable
- * module's location). Bring-your-own-key cloud voice keys (voice-keys.ts) are
+ * it died. Models live in `<client root>/voice-models`, an optional download the user
+ * manages in Settings → Voice: main installs them (`VoiceModelManager` over
+ * `NodeModelStorage`) and pushes every state change to subscribed renderers. Bring-your-own-key cloud voice keys (voice-keys.ts) are
  * decrypted here and handed to the engine with each session — never to a renderer.
  */
 
@@ -44,6 +52,20 @@ function ensureEngine(): UtilityProcess {
   })
   engine = child
   return child
+}
+
+let models: VoiceModelManager | null = null
+
+/** This computer's voice models (created on first use; stale staging cleaned then). */
+function modelManager(): VoiceModelManager {
+  if (models) return models
+  // net.fetch: the system proxy and certificates, like the rest of the app.
+  const storage = new NodeModelStorage(voiceModelsDir(), (input, init) =>
+    net.fetch(input as string, init)
+  )
+  void storage.cleanStaging()
+  models = new VoiceModelManager(storage)
+  return models
 }
 
 function isCloudProvider(value: unknown): value is CloudTtsProvider {
@@ -72,14 +94,52 @@ export function registerVoiceHostIpc(cipher: TokenCipher | null): void {
       throw new Error('voice host: bad key')
     await setVoiceKey(keysDir, cipher, provider, key)
   })
-  // Voice needs the speech models on this device (the downloadable module); without
-  // them the UI offers no conversation mode at all.
-  ipcMain.handle('voice-host:available', (e) => {
+  // Listening needs the VAD and STT models on this device (an optional download).
+  ipcMain.handle('voice-host:available', async (e) => {
     if (!isAppRenderer(e.sender)) throw new Error('voice host: not an app renderer')
-    const dir = voiceModelsDir()
-    return [SILERO_VAD, PARAKEET_TDT_V3].every((spec) =>
-      spec.files.every((f) => existsSync(join(dir, f.installed)))
-    )
+    return coreModelsInstalled(await modelManager().refresh())
+  })
+
+  // ---- models (Settings → Voice) ----
+  const subscribers = new Set<WebContents>()
+  let relaying = false
+  ipcMain.handle('voice-host:models', (e) => {
+    if (!isAppRenderer(e.sender)) throw new Error('voice host: not an app renderer')
+    return modelManager().refresh()
+  })
+  ipcMain.on('voice-host:models-subscribe', (e) => {
+    if (!isAppRenderer(e.sender)) return
+    const manager = modelManager()
+    if (!relaying) {
+      relaying = true
+      manager.subscribe((snapshot) => {
+        for (const wc of subscribers) {
+          if (wc.isDestroyed()) subscribers.delete(wc)
+          else wc.send('voice-host:models-changed', snapshot)
+        }
+      })
+    }
+    subscribers.add(e.sender)
+    e.sender.send('voice-host:models-changed', manager.current())
+  })
+  ipcMain.on('voice-host:models-unsubscribe', (e) => {
+    subscribers.delete(e.sender)
+  })
+  ipcMain.handle('voice-host:install-model', (e, id: unknown) => {
+    if (!isAppRenderer(e.sender) || typeof id !== 'string') throw new Error('voice host: bad model')
+    // Not awaited: progress and the outcome arrive as `models-changed`.
+    void modelManager().install(id)
+  })
+  ipcMain.handle('voice-host:cancel-model', (e, id: unknown) => {
+    if (!isAppRenderer(e.sender) || typeof id !== 'string') throw new Error('voice host: bad model')
+    modelManager().cancel(id)
+  })
+  ipcMain.handle('voice-host:remove-model', async (e, id: unknown) => {
+    if (!isAppRenderer(e.sender) || typeof id !== 'string') throw new Error('voice host: bad model')
+    // A running engine may hold the files open (Windows cannot delete them then);
+    // its sessions end, the next one starts a fresh engine.
+    stopVoiceEngine()
+    await modelManager().remove(id)
   })
   ipcMain.handle('voice-host:key-status', (e) => {
     if (!isAppRenderer(e.sender)) throw new Error('voice host: not an app renderer')

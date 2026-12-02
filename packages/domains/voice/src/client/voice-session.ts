@@ -91,7 +91,13 @@ export class VoiceSession {
       tts === 'elevenlabs' ? elevenLabsVoiceId || undefined : undefined
     )
     if (this.stopped) return
-    if (!started.ok) return this.fail(started.message)
+    if (!started.ok) {
+      return this.fail(
+        started.reason === 'models-missing'
+          ? 'This voice is not downloaded yet: download it in the voice settings, or pick another.'
+          : started.message
+      )
+    }
 
     // The worklet's health report: logged when it starts and whenever it is unhealthy.
     const mic = await openMic(engine, (stats) => {
