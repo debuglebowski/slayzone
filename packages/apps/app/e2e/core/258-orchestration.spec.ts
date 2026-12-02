@@ -76,19 +76,29 @@ test.describe('Orchestration', () => {
     )
     const inbox = page.getByTestId('view-inbox-panel')
     const row = inbox.getByTestId('inbox-row').filter({ hasText: 'Which SDK?' })
-    await expect(row.getByTestId('inbox-row-holder')).toContainText('The orchestrator', {
-      timeout: 20_000
-    })
-    await inbox.getByTestId('inbox-only-mine').check()
+    // All: the orchestrator has it, so it sits under With agents.
+    const withAgents = inbox.getByTestId('inbox-group-agents').getByTestId('inbox-row')
+    await expect(
+      withAgents.filter({ hasText: 'Which SDK?' }).getByTestId('inbox-row-holder')
+    ).toContainText('The orchestrator', { timeout: 20_000 })
+    // Me: only what waits on the user.
+    await inbox.getByTestId('inbox-tab-me').click()
     await expect(row).toHaveCount(0)
-    await inbox.getByTestId('inbox-only-mine').uncheck()
+    await inbox.getByTestId('inbox-tab-all').click()
 
     // The orchestrator passes it on: now it is the user's.
     await api('POST', `/api/tasks/${worker}/reports`, {
       type: 'forward',
       ref: ask.body.data.report.id
     })
-    await expect(row.getByTestId('inbox-row-holder')).toHaveCount(0, { timeout: 20_000 })
+    await expect(
+      inbox.getByTestId('inbox-group-you').getByTestId('inbox-row').filter({ hasText: 'Which SDK?' })
+    ).toBeVisible({ timeout: 20_000 })
+    await expect(row.getByTestId('inbox-row-holder')).toHaveCount(0)
+    await inbox.getByTestId('inbox-tab-me').click()
+    await expect(row).toHaveCount(1)
+    // Sent to an agent it leaves Me: the handoff is followed in All.
+    await inbox.getByTestId('inbox-tab-all').click()
 
     // ✦ hands it to the helper; Take back returns it.
     await row.click()

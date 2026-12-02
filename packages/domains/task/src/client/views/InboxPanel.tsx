@@ -1,7 +1,17 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { differenceInMinutes, formatDistanceToNowStrict, parseISO } from 'date-fns'
-import { ExternalLink, FileText, MessageSquare, Send, Sparkles, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  CheckCheck,
+  ExternalLink,
+  FileText,
+  History,
+  MessageSquare,
+  Send,
+  Sparkles,
+  X
+} from 'lucide-react'
 import type { DerivedAsk } from '@slayzone/task-contracts'
 import { useTabStore } from '@slayzone/tabs-state'
 import {
@@ -16,7 +26,7 @@ import {
   isTextEntryElement
 } from '@slayzone/ui'
 import { useTRPC, type TaskTrpcClient } from '../trpc'
-import { HubScope } from '@slayzone/transport/client'
+import { HubScope, useFederationOrNull } from '@slayzone/transport/client'
 import { PanelFrame } from '../layout/PanelFrame'
 import { useLayoutHost, type LayoutPanelProps } from '../layout/LayoutHostContext'
 import { PanelLoadingSkeleton } from '../PanelLoadingSkeleton'
@@ -413,21 +423,114 @@ function AskChat({
   )
 }
 
+type InboxTab = 'all' | 'me' | 'answered'
+const TABS: { id: InboxTab; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'me', label: 'Me' },
+  { id: 'answered', label: 'Answered' }
+]
+
+/** The list's empty state: an icon, what it means, and what fills it. */
+function InboxEmpty({
+  tab,
+  withAgents
+}: {
+  tab: InboxTab
+  /** Open questions agents hold (Me hides them). */
+  withAgents: number
+}): React.JSX.Element {
+  const Icon = tab === 'answered' ? History : CheckCheck
+  const title =
+    tab === 'answered'
+      ? 'Nothing answered yet'
+      : tab === 'me' && withAgents > 0
+        ? 'Nothing needs you'
+        : 'All caught up'
+  const sub =
+    tab === 'answered'
+      ? 'Answered questions are kept here.'
+      : tab === 'me' && withAgents > 0
+        ? `Agents have the other ${withAgents}: see All.`
+        : 'Questions agents ask show up here.'
+  return (
+    <div
+      data-testid="inbox-empty"
+      className="flex flex-col items-center gap-2 px-4 py-10 text-center"
+    >
+      <div className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <Icon className="size-4" />
+      </div>
+      <div className="text-sm font-medium text-foreground">{title}</div>
+      <div className="text-xs text-muted-foreground">{sub}</div>
+    </div>
+  )
+}
+
+/** A group's header in All: what it holds and how many. */
+function GroupHeader({
+  label,
+  count,
+  hot
+}: {
+  label: string
+  count: number
+  hot?: boolean
+}): React.JSX.Element {
+  return (
+    <div className="flex items-center gap-1.5 px-2.5 pt-3 pb-1 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
+      {label}
+      <CountBadge count={count} hot={hot} />
+    </div>
+  )
+}
+
+function CountBadge({ count, hot }: { count: number; hot?: boolean }): React.JSX.Element {
+  return (
+    <span
+      className={cn(
+        'min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-medium tracking-normal tabular-nums',
+        hot && count > 0
+          ? 'bg-primary text-primary-foreground'
+          : 'bg-muted-foreground/15 text-muted-foreground'
+      )}
+    >
+      {count}
+    </span>
+  )
+}
+
+/** Hubs too old to have questions: named, so the user knows which one to update. */
+function HubsTooOld({ hubIds }: { hubIds: string[] }): React.JSX.Element {
+  const fed = useFederationOrNull()
+  const names = hubIds.map((id) => fed?.hubs.find((h) => h.id === id)?.label ?? 'This hub')
+  const one = names.length === 1
+  return (
+    <div
+      data-testid="hub-too-old"
+      className="m-2 flex gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-2 text-[11px] text-muted-foreground"
+    >
+      <AlertTriangle className="mt-px size-3.5 shrink-0" />
+      <span>
+        <span className="font-medium text-foreground">{names.join(', ')}</span>{' '}
+        {one ? 'needs' : 'need'} an update to show {one ? 'its' : 'their'} questions.
+      </span>
+    </div>
+  )
+}
+
 export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.Element {
   const host = useLayoutHost()
   const { viewId } = useViewContext()
   const inView = useViewTaskFilter()
-  const [tab, setTab] = useState<'open' | 'answered'>('open')
+  const [tab, setTab] = useState<InboxTab>('all')
   const [picked, setPicked] = useState<string | null>(null)
-  const [onlyMine, setOnlyMine] = useState(false)
   // An ask opened from elsewhere (the Timeline's Answer, the Tasks panel's Asks, a Map
   // dot): show it.
   const focus = useInboxFocusRequest(viewId)
   const [shownFocus, setShownFocus] = useState(0)
   if (focus && focus.seq !== shownFocus) {
     setShownFocus(focus.seq)
-    setTab('open')
-    setOnlyMine(false)
+    setTab('all')
     setPicked(focus.askId)
   }
   useEffect(() => {
@@ -465,11 +568,19 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
     asks.filter((a) => inView(a.taskId, { projectId: a.projectId, asking: true }))
   const openAsks = inAsks((open.data ?? []) as InboxAsk[])
   const tooOld = open.tooOld.length
-  const all = tab === 'open' ? openAsks : inAsks((answered.data ?? []) as InboxAsk[])
-  // Only mine: hide what an orchestrator or an agent still has.
-  const list = tab === 'open' && onlyMine ? all.filter((a) => !holderOf(a)) : all
+  // Open ones split by who has them: you, or an agent (an orchestrator, or one you
+  // sent it to). All lists yours first, so the keys walk the list as it reads.
+  const mine = openAsks.filter((a) => !holderOf(a))
+  const withAgents = openAsks.filter((a) => holderOf(a))
+  const isOpen = tab !== 'answered'
+  const list =
+    tab === 'all'
+      ? [...mine, ...withAgents]
+      : tab === 'me'
+        ? mine
+        : inAsks((answered.data ?? []) as InboxAsk[])
   const current = list.find((a) => a.id === picked) ?? list[0] ?? null
-  const answerable = tab === 'open' && !!current && current.source !== 'hook'
+  const answerable = isOpen && !!current && current.source !== 'hook'
 
   const pick = (id: string): void => {
     setPicked(id)
@@ -481,6 +592,41 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
       taskId: ask.taskId,
       report: { type: 'answer', ref: ask.id, text }
     })
+
+  const row = (a: InboxAsk): React.JSX.Element => {
+    const holder = isOpen ? holderOf(a) : null
+    return (
+      <button
+        key={a.id}
+        type="button"
+        data-testid="inbox-row"
+        data-ask-id={a.id}
+        data-selected={current?.id === a.id ? 'true' : undefined}
+        onClick={() => pick(a.id)}
+        className={cn(
+          'flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left',
+          current?.id === a.id ? 'bg-accent' : 'hover:bg-accent/50'
+        )}
+      >
+        <span className="line-clamp-2 text-sm text-foreground">{a.question}</span>
+        <span className="flex gap-2 text-[11px] text-muted-foreground">
+          <span className="truncate">{a.taskTitle}</span>
+          {holder && (
+            <span data-testid="inbox-row-holder" className="shrink-0 rounded bg-muted px-1">
+              with {holder}
+            </span>
+          )}
+          <span className="ml-auto shrink-0">
+            {isOpen
+              ? waited(a.createdAt)
+              : a.answer
+                ? formatDistanceToNowStrict(parseISO(a.answer.createdAt))
+                : ''}
+          </span>
+        </span>
+      </button>
+    )
+  }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
@@ -530,83 +676,58 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
         className="flex min-w-0 flex-1 outline-none"
       >
         <div className="flex w-72 shrink-0 flex-col border-r border-border">
-          <div className="flex gap-1 p-2">
-            {(['open', 'answered'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTab(t)}
-                className={cn(
-                  'flex-1 rounded-md px-2 py-1 text-xs capitalize',
-                  tab === t
-                    ? 'bg-accent text-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {t}
-                {t === 'open' && open.data ? ` ${openAsks.length}` : ''}
-              </button>
-            ))}
-          </div>
-          {tab === 'open' && (
-            <label className="flex items-center gap-2 px-3 pb-1 text-[11px] text-muted-foreground">
-              <input
-                type="checkbox"
-                data-testid="inbox-only-mine"
-                checked={onlyMine}
-                onChange={(e) => setOnlyMine(e.target.checked)}
-              />
-              Only questions for me
-            </label>
-          )}
-          <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
-            {list.length === 0 && (
-              <div className="p-4 text-center text-xs text-muted-foreground">
-                {tab === 'open' ? 'Nothing to answer.' : 'Nothing answered yet.'}
-              </div>
-            )}
-            {tooOld > 0 && (
-              <div
-                data-testid="hub-too-old"
-                className="px-3 py-2 text-center text-[11px] text-muted-foreground"
-              >
-                {tooOld === hubs.length
-                  ? 'Questions need a newer hub. Update the hub to see them here.'
-                  : `${tooOld === 1 ? 'A hub needs' : `${tooOld} hubs need`} an update to show ${tooOld === 1 ? 'its' : 'their'} questions.`}
-              </div>
-            )}
-            {list.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                data-testid="inbox-row"
-                data-ask-id={a.id}
-                data-selected={current?.id === a.id ? 'true' : undefined}
-                onClick={() => pick(a.id)}
-                className={cn(
-                  'flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left',
-                  current?.id === a.id ? 'bg-accent' : 'hover:bg-accent/50'
-                )}
-              >
-                <span className="line-clamp-2 text-sm text-foreground">{a.question}</span>
-                <span className="flex gap-2 text-[11px] text-muted-foreground">
-                  <span className="truncate">{a.taskTitle}</span>
-                  {tab === 'open' && holderOf(a) && (
-                    <span data-testid="inbox-row-holder" className="shrink-0 rounded bg-muted px-1">
-                      with {holderOf(a)}
+          <div className="p-2">
+            <div role="tablist" className="flex rounded-lg bg-muted p-[3px]">
+              {TABS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  data-testid={`inbox-tab-${t.id}`}
+                  onClick={() => setTab(t.id)}
+                  className={cn(
+                    'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors',
+                    tab === t.id
+                      ? 'bg-background text-foreground shadow-sm dark:bg-input/30'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {t.label}
+                  {open.data && t.id !== 'answered' && (
+                    <span data-testid={`inbox-count-${t.id}`} className="contents">
+                      <CountBadge
+                        count={t.id === 'all' ? openAsks.length : mine.length}
+                        hot={t.id === 'me'}
+                      />
                     </span>
                   )}
-                  <span className="ml-auto shrink-0">
-                    {tab === 'open'
-                      ? waited(a.createdAt)
-                      : a.answer
-                        ? formatDistanceToNowStrict(parseISO(a.answer.createdAt))
-                        : ''}
-                  </span>
-                </span>
-              </button>
-            ))}
+                </button>
+              ))}
+            </div>
           </div>
+          <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+            {list.length === 0 && <InboxEmpty tab={tab} withAgents={withAgents.length} />}
+            {tab === 'all' ? (
+              <>
+                {mine.length > 0 && (
+                  <div data-testid="inbox-group-you">
+                    <GroupHeader label="Needs you" count={mine.length} hot />
+                    {mine.map(row)}
+                  </div>
+                )}
+                {withAgents.length > 0 && (
+                  <div data-testid="inbox-group-agents">
+                    <GroupHeader label="With agents" count={withAgents.length} />
+                    {withAgents.map(row)}
+                  </div>
+                )}
+              </>
+            ) : (
+              list.map(row)
+            )}
+          </div>
+          {tooOld > 0 && <HubsTooOld hubIds={open.tooOld} />}
         </div>
         <div className="min-w-0 flex-1 overflow-y-auto">
           {current ? (
@@ -615,7 +736,7 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
               <AskCard
                 key={current.id}
                 ask={current}
-                answered={tab === 'answered'}
+                answered={!isOpen}
                 pending={add.isPending}
                 onAnswer={(text) => answer(current, text)}
                 onTakeBack={() =>
@@ -634,8 +755,9 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
               />
             </OnHub>
           ) : (
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              ☕ Nothing waiting on you.
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+              <CheckCheck className="size-5" />
+              Nothing waiting on you.
             </div>
           )}
         </div>
