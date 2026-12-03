@@ -1,6 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as rtlRender,
+  renderHook,
+  screen,
+  type RenderOptions
+} from '@testing-library/react'
+import { TooltipProvider } from '@slayzone/ui'
+// Chat icon controls carry app tooltips, which need the window root's provider.
+const render = (ui: React.ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options })
 import type { TimelineItem } from '@slayzone/terminal/client'
 import { ChatViewContext, type ChatViewState } from './ChatViewContext'
 import { RewindDialog } from './RewindDialog'

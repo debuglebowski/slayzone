@@ -46,7 +46,9 @@ test.describe('Answer threads', () => {
     await resetApp(mainWindow)
   })
 
-  test('a finished answer shows its hover toolbar on the top-right edge', async ({ chat }) => {
+  test('answer actions: end of the footer row, shown on the newest, on hover for older', async ({
+    chat
+  }) => {
     const t = await chat.openTask({
       title: 'Answer toolbar',
       scenario: { processes: [{ defaultTurn: echoTurn() }] }
@@ -61,26 +63,36 @@ test.describe('Answer threads', () => {
     await expectIdle(main)
     await expect(answer).toHaveCSS('padding-top', '20px')
     await expect(answer).toHaveCSS('padding-bottom', '20px')
-    const toolbar = answer.getByRole('toolbar', { name: 'Answer actions' })
-    await expect(toolbar).toHaveCSS('opacity', '0')
-    await answer.hover()
-    await expect(toolbar).toHaveCSS('opacity', '1')
-    await expect(toolbar.getByRole('button', { name: 'Copy response', exact: true })).toBeVisible()
-    // Both rects from ONE layout snapshot: 10px above the row, 20px in from its right edge.
-    const offsets = () =>
+    const toolbar = answer.getByTestId('chat-answer-footer').getByRole('toolbar', {
+      name: 'Answer actions'
+    })
+    const copy = toolbar.getByRole('button', { name: 'Copy response', exact: true })
+    // The newest answer: actions on screen with the pointer and focus elsewhere.
+    await t.composer.click()
+    await expect(copy).toHaveCSS('opacity', '1')
+    // Last in the footer's row, below the text (their line and gap after the
+    // cards: 202-chat-sticky-answer-footer).
+    const placement = () =>
       answer.evaluate((row) => {
-        const bar = row.querySelector('[role="toolbar"][aria-label="Answer actions"]')
-        const r = row.getBoundingClientRect()
-        const b = bar!.getBoundingClientRect()
+        const bar = row.querySelector('[role="toolbar"][aria-label="Answer actions"]')!
+        const text = row.querySelector('[data-chat-text]')!.getBoundingClientRect()
+        const footer = row.querySelector('[data-testid="chat-answer-footer"]')!
         return {
-          top: Math.abs(b.y - (r.y - 10)),
-          right: Math.abs(b.x + b.width - (r.x + r.width - 20))
+          last: footer.lastElementChild === bar.parentElement,
+          below: bar.getBoundingClientRect().y >= text.y + text.height
         }
       })
-    await expect.poll(async () => Math.max(...Object.values(await offsets()))).toBeLessThan(1)
-    const settled = await offsets()
-    expect(settled.top).toBeLessThan(1)
-    expect(settled.right).toBeLessThan(1)
+    await expect.poll(placement).toEqual({ last: true, below: true })
+    // A newer answer takes over: this one's actions show on hover only.
+    await t.send('second question')
+    await expect(
+      main.getByTestId('chat-assistant-answer').filter({ hasText: 'echo: second question' })
+    ).toBeVisible()
+    await expectIdle(main)
+    await t.composer.click()
+    await expect(copy).toHaveCSS('opacity', '0')
+    await answer.hover()
+    await expect(copy).toHaveCSS('opacity', '1')
     await test.info().attach('answer-toolbar', {
       body: await t.page.screenshot(),
       contentType: 'image/png'

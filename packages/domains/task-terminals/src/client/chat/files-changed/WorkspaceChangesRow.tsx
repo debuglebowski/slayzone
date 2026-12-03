@@ -166,7 +166,7 @@ export function WorkspaceChangesRow({ item, embedded = false }: { item: Row; emb
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => (filesPanel ? filesPanel.open(undefined, item.captureId) : setOpen(!open))}
-        className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 text-left text-xs shadow-sm hover:bg-muted/40"
+        className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-1.5 text-left text-xs shadow-sm hover:bg-muted/40"
       >
         <FileDiff className="size-3 shrink-0 text-muted-foreground" />
         <span className="font-medium">{label}</span>

@@ -7,6 +7,7 @@
  * they ship), counting which components actually ran per commit through a fake
  * React DevTools hook (`PerformedWork` on each fiber).
  */
+import type { RenderOptions } from '@testing-library/react'
 import type React from 'react'
 import { vi } from 'vitest'
 
@@ -102,7 +103,11 @@ vi.mock('../trpc', () => ({ useTRPC: () => fakeTrpc, useTRPCClient: () => fakeCl
 vi.mock('../../trpc', () => ({ useTRPC: () => fakeTrpc, useTRPCClient: () => fakeClient }))
 
 const { useCallback, useLayoutEffect, useMemo, useReducer, useState } = await import('react')
-const { act, cleanup, render, screen } = await import('@testing-library/react')
+const { act, cleanup, render: rtlRender, screen } = await import('@testing-library/react')
+const { TooltipProvider } = await import('@slayzone/ui')
+// Chat icon controls carry app tooltips, which need the window root's provider.
+const render = (ui: React.ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options })
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
 const { afterEach, describe, expect, it } = await import('vitest')
 const terminal = await import('@slayzone/terminal/client')

@@ -1,6 +1,7 @@
 import { useRef, type ReactNode, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { ArrowUp, Square, Filter, Paperclip, Loader2, Eraser } from 'lucide-react'
 import { ChatDisplayOptions } from './ChatDisplayOptions'
+import { IconTip } from './IconTip'
 import {
   cn,
   AgentModelPill,
@@ -9,9 +10,6 @@ import {
   Popover,
   PopoverTrigger,
   PopoverContent,
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
   type AppearanceSettings
 } from '@slayzone/ui'
 import {
@@ -462,7 +460,7 @@ export function ChatComposer({
           {footerTools}
           <ContextMeter summary={usage} />
           <Popover>
-            <FooterTip label="Display options">
+            <IconTip label="Display options">
               <PopoverTrigger asChild>
                 <button
                   className={cn(
@@ -476,7 +474,7 @@ export function ChatComposer({
                   <Filter className="size-3" />
                 </button>
               </PopoverTrigger>
-            </FooterTip>
+            </IconTip>
             <PopoverContent
               align="end"
               className="w-[320px] max-w-[calc(100vw-2rem)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-2"
@@ -484,7 +482,7 @@ export function ChatComposer({
               <ChatDisplayOptions appearance={appearance} />
             </PopoverContent>
           </Popover>
-          <FooterTip label="Reset chat (kill session and start fresh)">
+          <IconTip label="Reset chat (kill session and start fresh)">
             <button
               onClick={() => {
                 void handleReset()
@@ -495,24 +493,9 @@ export function ChatComposer({
             >
               <Eraser className={cn('size-3', resetting && 'animate-pulse')} />
             </button>
-          </FooterTip>
+          </IconTip>
         </div>
       </div>
     </div>
-  )
-}
-
-/**
- * Tooltip for an icon-only footer control. The trigger is a wrapping span, not the
- * control: a disabled button gets no pointer events, and its tooltip must still show.
- */
-function FooterTip({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex">{children}</span>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
   )
 }

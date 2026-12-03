@@ -2,6 +2,7 @@ import { Pencil, Undo2 } from 'lucide-react'
 import { IconButton } from '@slayzone/ui'
 import type { TimelineItem } from '@slayzone/terminal/client'
 import { useChatView } from './ChatViewContext'
+import { IconTip } from './IconTip'
 
 /**
  * Hover / focus actions on a past user message (chat A, plan 3.3): edit &
@@ -35,29 +36,31 @@ export function UserMessageActions({
   return (
     <div
       data-testid="user-message-actions"
-      className={`flex shrink-0 items-center gap-0.5 ${reveal}`}
+      className={`flex shrink-0 items-center gap-1 ${reveal}`}
     >
-      <IconButton
-        variant="ghost"
-        className="size-6"
-        aria-label="Edit & resend"
-        title="Edit & resend"
-        disabled={disabled}
-        onClick={() => conversation.begin('edit', message)}
-      >
-        <Pencil className="size-3.5" />
-      </IconButton>
-      {conversation.lastActiveId !== id && (
+      <IconTip label="Edit & resend">
         <IconButton
           variant="ghost"
-          className="size-6"
-          aria-label="Rewind to here"
-          title="Rewind to here"
+          className="size-7 text-muted-foreground hover:text-foreground"
+          aria-label="Edit & resend"
           disabled={disabled}
-          onClick={() => conversation.begin('rewind', message)}
+          onClick={() => conversation.begin('edit', message)}
         >
-          <Undo2 className="size-3.5" />
+          <Pencil className="size-4" />
         </IconButton>
+      </IconTip>
+      {conversation.lastActiveId !== id && (
+        <IconTip label="Rewind to here">
+          <IconButton
+            variant="ghost"
+            className="size-7 text-muted-foreground hover:text-foreground"
+            aria-label="Rewind to here"
+            disabled={disabled}
+            onClick={() => conversation.begin('rewind', message)}
+          >
+            <Undo2 className="size-4" />
+          </IconButton>
+        </IconTip>
       )}
     </div>
   )

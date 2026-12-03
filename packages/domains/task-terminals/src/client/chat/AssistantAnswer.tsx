@@ -29,13 +29,15 @@ import { Timestamp } from './tool-cards/card-shell'
 import { TurnFooter } from './turn-footer'
 import { turnBlockClass } from './chat-layout'
 import { useChatView } from './ChatViewContext'
-import { PinnedMark, PinToggleButton, usePinnedRow } from './PinnedMessageControls'
+import { PinToggleButton, usePinnedRow } from './PinnedMessageControls'
+import { IconTip } from './IconTip'
 
 export function AssistantAnswer({
   item,
   turn,
   appearance,
-  rowOf
+  rowOf,
+  latest = false
 }: {
   item: Extract<TimelineItem, { kind: 'text' | 'interrupted' }>
   turn?: ActivityTurnData
@@ -48,6 +50,8 @@ export function AssistantAnswer({
     | 'chatShowActivityTools'
   >
   rowOf?: (item: TimelineItem) => number | undefined
+  /** The conversation's newest answer: its actions and time always show. */
+  latest?: boolean
 }) {
   const { quoteReply, threads, conversation, showMessageMeta } = useChatView()
   const liveStore = useContext(LiveBlockStoreContext)
@@ -87,117 +91,115 @@ export function AssistantAnswer({
   // Only a finished answer pins (`pinnableRow`); an interrupted turn has none.
   const pin = usePinnedRow(item)
   const bodyRef = useRef<HTMLDivElement | null>(null)
-  const actionClass =
-    'flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring'
-  return (
-    <div
-      className={cn(turnBlockClass(compact), menuOpen && 'bg-muted/50')}
-      data-testid="chat-assistant-answer"
-    >
-      {/* The pin's mark where the toolbar shows on hover (the toolbar has its toggle). */}
-      <PinnedMark
-        item={item}
-        className={cn(
-          'absolute -top-2.5 z-10 bg-card transition-opacity group-hover/turn:opacity-0 group-focus-within/turn:opacity-0',
-          compact ? 'right-0.5' : 'right-5',
-          menuOpen && 'opacity-0'
-        )}
-      />
-      <div
-        className={cn(
-          'absolute -top-2.5 z-10 flex items-center gap-0.5 rounded-md border border-border bg-card p-0.5 shadow-sm opacity-0 pointer-events-none transition-opacity group-hover/turn:opacity-100 group-hover/turn:pointer-events-auto group-focus-within/turn:opacity-100 group-focus-within/turn:pointer-events-auto',
-          compact ? 'right-0.5' : 'right-5',
-          menuOpen && 'opacity-100 pointer-events-auto'
-        )}
-        role="toolbar"
-        aria-label="Answer actions"
-      >
-        {/* No footer to sit beside: the time rides the toolbar instead. */}
-        {!turn && <Timestamp className="px-1.5" timestamp={item.timestamp} />}
-        {hasResponse && (
+  // Hover / focus reveal, per control: a pinned answer's pin stays as its mark.
+  const hoverReveal = (shown: boolean) =>
+    cn(
+      'transition-opacity',
+      !shown &&
+        'opacity-0 pointer-events-none group-hover/turn:opacity-100 group-hover/turn:pointer-events-auto group-focus-within/turn:opacity-100 group-focus-within/turn:pointer-events-auto'
+    )
+  // The newest answer's actions always show; any answer's time only on hover.
+  const reveal = hoverReveal(latest || menuOpen)
+  const timeReveal = hoverReveal(menuOpen)
+  const timeClass = 'text-xs text-muted-foreground'
+  const actionClass = cn(
+    'flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+    reveal
+  )
+  // Icons, then the time, at the end of the footer's row (after the cards). The
+  // row is sticky, so on a long answer they stay in reach.
+  const actions = (
+    <div className="flex items-center gap-1" role="toolbar" aria-label="Answer actions">
+      {hasResponse && (
+        <IconTip label="Copy response">
           <button
             type="button"
             className={actionClass}
             aria-label="Copy response"
-            title="Copy response"
             onClick={() => {
               void safeClipboardWriteText(copyResponse())
             }}
           >
-            <Copy className="size-3.5" />
+            <Copy className="size-4" />
           </button>
-        )}
-        <PinToggleButton item={item} className="size-7" />
-        {threads && answerId && turn?.userMessageId && answer?.stream !== 'open' && (
+        </IconTip>
+      )}
+      <PinToggleButton item={item} className={cn(!pin?.pinned && reveal)} />
+      {threads && answerId && turn?.userMessageId && answer?.stream !== 'open' && (
+        <IconTip label="Start thread">
           <button
             type="button"
             className={actionClass}
             aria-label="Start thread"
-            title="Start thread"
             onClick={() => threads.start(answerId, turn.userMessageId!)}
           >
-            <MessageSquare className="size-3.5" />
+            <MessageSquare className="size-4" />
           </button>
-        )}
-        {forkMessageId && conversation && (
+        </IconTip>
+      )}
+      {forkMessageId && conversation && (
+        <IconTip label="Fork from here">
           <button
             type="button"
             className={actionClass}
             aria-label="Fork from here"
-            title="Fork from here"
             disabled={conversation.busy}
             onClick={() =>
               conversation.begin('fork', { id: forkMessageId, text: answerMarkdown() })
             }
           >
-            <GitBranch className="size-3.5" />
+            <GitBranch className="size-4" />
           </button>
-        )}
-        {hasResponse && (
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        </IconTip>
+      )}
+      {hasResponse && (
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <IconTip label="More answer actions">
             <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className={actionClass}
-                aria-label="More answer actions"
-                title="More answer actions"
-              >
-                <MoreHorizontal className="size-3.5" />
+              <button type="button" className={actionClass} aria-label="More answer actions">
+                <MoreHorizontal className="size-4" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="bottom">
-              <DropdownMenuItem
-                onSelect={() => {
-                  void safeClipboardWriteText(copyResponse())
-                }}
-              >
-                <Copy className="size-3.5" />
-                Copy response
+          </IconTip>
+          <DropdownMenuContent align="end" side="bottom">
+            <DropdownMenuItem
+              onSelect={() => {
+                void safeClipboardWriteText(copyResponse())
+              }}
+            >
+              <Copy className="size-3.5" />
+              Copy response
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => {
+                void safeClipboardWriteText(answerMarkdown())
+              }}
+            >
+              <Copy className="size-3.5" />
+              Copy as Markdown
+            </DropdownMenuItem>
+            {pin && (
+              <DropdownMenuItem onSelect={pin.toggle}>
+                <Pin className="size-3.5" />
+                {pin.pinned ? 'Unpin message' : 'Pin message'}
               </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => {
-                  void safeClipboardWriteText(answerMarkdown())
-                }}
-              >
-                <Copy className="size-3.5" />
-                Copy as Markdown
+            )}
+            {quoteReply && (
+              <DropdownMenuItem onSelect={() => quoteReply(answerMarkdown())}>
+                <Quote className="size-3.5" />
+                Quote in main chat
               </DropdownMenuItem>
-              {pin && (
-                <DropdownMenuItem onSelect={pin.toggle}>
-                  <Pin className="size-3.5" />
-                  {pin.pinned ? 'Unpin message' : 'Pin message'}
-                </DropdownMenuItem>
-              )}
-              {quoteReply && (
-                <DropdownMenuItem onSelect={() => quoteReply(answerMarkdown())}>
-                  <Quote className="size-3.5" />
-                  Quote in main chat
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  )
+  return (
+    <div
+      className={cn(turnBlockClass(compact), menuOpen && 'bg-muted/50')}
+      data-testid="chat-assistant-answer"
+    >
       {turn?.trigger && <TurnTriggerRow item={turn.trigger} />}
       <div className="flex items-start gap-3">
         <div className="min-w-0 max-w-full">
@@ -211,7 +213,7 @@ export function AssistantAnswer({
           {turn && (
             <TurnFooter
               className={cn(
-                'items-center gap-x-3 gap-y-2 py-2 -mb-2',
+                'items-center gap-x-2 gap-y-2 py-2 -mb-2',
                 menuOpen && 'before:bg-muted/50'
               )}
               panelsClassName="gap-y-2 pt-2"
@@ -230,7 +232,7 @@ export function AssistantAnswer({
                     if (first) void threads?.open(first)
                     else threads?.start(discussions[0].answerId, discussions[0].sourceMessageId)
                   }}
-                  className="inline-flex items-center gap-2 rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 text-xs text-muted-foreground shadow-sm hover:bg-muted/50"
+                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-1.5 text-xs text-muted-foreground shadow-sm hover:bg-muted/50"
                 >
                   <MessageSquare className="size-3" />
                   <span className="font-medium text-foreground">Threads</span>
@@ -239,16 +241,32 @@ export function AssistantAnswer({
                 </button>
               )}
               {turn.result && <MessageDetails item={turn.result} />}
-              {/* The time is always one hover away, beside the footer cards,
-                  whenever the details above don't already show it. */}
-              {(!showMessageMeta || !turn.result) && (
-                <Timestamp
-                  className="opacity-0 transition-opacity group-hover/turn:opacity-100 group-focus-within/turn:opacity-100"
-                  timestamp={turn.result?.timestamp ?? item.timestamp}
-                  title={turn.result ? messageDetailsSummary(turn.result) : undefined}
-                />
-              )}
+              {/* Last in the row, set apart from the cards (extra space only after a
+                  card: ActivityTurn's wrapper is an empty `contents` div when it has
+                  none). Hidden, they leave only trailing space. */}
+              <div className="flex items-center gap-6 [:not(.contents:empty)~&]:ml-5">
+                {actions}
+                {/* The time, whenever the details above don't already show it. */}
+                {(!showMessageMeta || !turn.result) && (
+                  <Timestamp
+                    relative
+                    className={cn(timeClass, timeReveal)}
+                    timestamp={turn.result?.timestamp ?? item.timestamp}
+                    title={turn.result ? messageDetailsSummary(turn.result) : undefined}
+                  />
+                )}
+              </div>
             </TurnFooter>
+          )}
+          {!turn && (
+            <div className="flex items-center gap-6 pt-2">
+              {actions}
+              <Timestamp
+                relative
+                className={cn(timeClass, timeReveal)}
+                timestamp={item.timestamp}
+              />
+            </div>
           )}
         </div>
       </div>

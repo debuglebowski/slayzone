@@ -2,7 +2,18 @@
 import type React from 'react'
 import * as ui from '@slayzone/ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render as rtlRender,
+  screen,
+  within,
+  type RenderOptions
+} from '@testing-library/react'
+import { TooltipProvider } from '@slayzone/ui'
+// Chat icon controls carry app tooltips, which need the window root's provider.
+const render = (ui: React.ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options })
 import type { TimelineItem } from '@slayzone/terminal/client'
 vi.mock('@slayzone/markdown/client', () => ({
   GhMarkdown: ({ children }: { children?: React.ReactNode }) => <>{children}</>
@@ -77,10 +88,36 @@ describe('assistant answer presentation', () => {
     expect(toolbar.querySelector('time')).toBeNull()
   })
 
-  it('shows the answer time in the toolbar when the answer has no footer', () => {
+  it('puts the actions and then the time in a row under the answer when it has no footer', () => {
     render(<AssistantAnswer item={reply} />)
+    expect(screen.queryByTestId('chat-answer-footer')).toBeNull()
     const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
-    expect(toolbar.querySelector('time')?.dateTime).toBe(new Date(1000).toISOString())
+    const time = toolbar.nextElementSibling as HTMLTimeElement | null
+    expect(time?.dateTime).toBe(new Date(1000).toISOString())
+  })
+
+  it('ends the footer row with the actions, then the time', () => {
+    const turn = activityView([reply], false).turns.get(reply)!
+    render(<AssistantAnswer item={reply} turn={turn} />)
+    const footer = screen.getByTestId('chat-answer-footer')
+    const toolbar = within(footer).getByRole('toolbar', { name: 'Answer actions' })
+    expect(footer.lastElementChild).toBe(toolbar.parentElement)
+    expect(toolbar.nextElementSibling?.tagName).toBe('TIME')
+    // Relative (formatTimeAgo): from a week on, the date with its year when not this year.
+    expect(toolbar.nextElementSibling?.textContent).toContain('1970')
+  })
+
+  it('shows the latest answer’s actions without hover; its time and other answers’ on hover', () => {
+    const turn = activityView([reply], false).turns.get(reply)!
+    const hidden = () =>
+      [
+        screen.getByRole('button', { name: 'Copy response' }),
+        screen.getByTestId('chat-answer-footer').querySelector('time')!
+      ].map((el) => el.classList.contains('opacity-0'))
+    const view = render(<AssistantAnswer item={reply} turn={turn} />)
+    expect(hidden()).toEqual([true, true])
+    view.rerender(<AssistantAnswer item={reply} turn={turn} latest />)
+    expect(hidden()).toEqual([false, true])
   })
 
   it('shows the answer time only once, in the details, when Message details is on', () => {

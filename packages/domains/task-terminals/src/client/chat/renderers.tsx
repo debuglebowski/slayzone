@@ -107,13 +107,11 @@ export function UserMessage({ item }: { item: Extract<TimelineItem, { kind: 'use
   return (
     <div
       className={cn(
-        'group px-0 flex justify-end items-center gap-2',
-        appearance.chatCompactSpacing ? 'mb-6 py-0.5' : 'mb-12 py-2'
+        'group px-0 flex flex-col items-end',
+        // Action row: 8px under the bubble, like the answer footer (py-2).
+        appearance.chatCompactSpacing ? 'mb-0 pt-0.5' : 'mb-5 pt-2'
       )}
     >
-      <UserMessageActions item={item} />
-      <PinToggleButton item={item} reveal />
-      <HoverTimestamp timestamp={item.timestamp} />
       <UserMessageContent text={displayText} attachments={item.attachments}>
         {thread && (
           <button
@@ -125,6 +123,17 @@ export function UserMessage({ item }: { item: Extract<TimelineItem, { kind: 'use
           </button>
         )}
       </UserMessageContent>
+      <div className="mt-2 flex h-7 items-center gap-2">
+        <HoverTimestamp
+          timestamp={item.timestamp}
+          relative
+          className="text-xs text-muted-foreground"
+        />
+        <div className="flex items-center gap-1">
+          <PinToggleButton item={item} reveal />
+          <UserMessageActions item={item} />
+        </div>
+      </div>
     </div>
   )
 }
@@ -175,7 +184,10 @@ export function AssistantText({ item }: { item: Extract<TimelineItem, { kind: 't
     <div className={cn('px-0', appearance.chatCompactSpacing ? 'mb-4 py-0.5' : 'mb-8 py-2')}>
       <div className="group flex gap-3 items-start">
         <AssistantMessageBody item={item} />
-        <PinToggleButton item={item} reveal className="self-center" />
+        {/* The pin sits in its tooltip trigger span: centre that, not the button. */}
+        <div className="flex self-center">
+          <PinToggleButton item={item} reveal />
+        </div>
         <HoverTimestamp timestamp={item.timestamp} />
       </div>
     </div>

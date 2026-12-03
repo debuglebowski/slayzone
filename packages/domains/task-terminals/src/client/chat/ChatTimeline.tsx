@@ -185,18 +185,26 @@ export function ChatTimeline({
     [hiddenTools, items, folded]
   )
   const compactSpacing = appearance.chatCompactSpacing
+  // The newest answer keeps its actions and time on screen, without hover.
+  const latestAnswer = useMemo(() => {
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (isAnswerRow(items[i], activityTurns?.get(items[i]))) return items[i]
+    }
+    return undefined
+  }, [items, activityTurns])
   const renderRow = useCallback(
     (item: TimelineItem, index: number) => {
       const turn = activityTurns?.get(item)
       if (turn) {
         const showWorking = turn.active && !awaitingUser && !reconnecting
-        if ((turn.final && item.kind === 'text') || item.kind === 'interrupted') {
+        if (isAnswerRow(item, turn)) {
           return (
             <AssistantAnswer
               item={item}
               turn={turn}
               appearance={activityAppearance}
               rowOf={rowOf}
+              latest={item === latestAnswer}
             />
           )
         }
@@ -247,6 +255,7 @@ export function ChatTimeline({
     },
     [
       activityTurns,
+      latestAnswer,
       awaitingUser,
       reconnecting,
       loadingLabel,
@@ -413,6 +422,14 @@ export function ChatTimeline({
   )
 }
 
+/** A turn's row that renders as its answer (`AssistantAnswer`). */
+function isAnswerRow(
+  item: TimelineItem,
+  turn: ActivityTurnData | undefined
+): item is Extract<TimelineItem, { kind: 'text' | 'interrupted' }> {
+  return !!turn && ((turn.final && item.kind === 'text') || item.kind === 'interrupted')
+}
+
 function HydratingState() {
   return (
     <div role="status" aria-label="Loading chat" className="absolute inset-0">
@@ -496,7 +513,7 @@ function ToolActivityDisclosure({
           aria-expanded={expanded}
           aria-controls={id}
           onClick={() => setExpanded(!expanded)}
-          className="my-1 flex w-fit max-w-full items-center gap-2 rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 text-left shadow-sm hover:bg-muted/50"
+          className="my-1 flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-1.5 text-left shadow-sm hover:bg-muted/50"
         >
           <Wrench className="size-3 shrink-0" />
           <span className="shrink-0 font-medium text-foreground">

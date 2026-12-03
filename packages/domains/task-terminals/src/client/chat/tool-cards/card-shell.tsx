@@ -11,7 +11,8 @@ import {
   ShieldX,
   TimerOff
 } from 'lucide-react'
-import { cn } from '@slayzone/ui'
+import { cn, useNow } from '@slayzone/ui'
+import { formatTimeAgo } from '../relative-time'
 import type { ToolInvocation } from '@slayzone/terminal/client'
 import { useChatProvider, useChatView } from '../ChatViewContext'
 import { LinkifiedText } from '../LinkifiedText'
@@ -56,16 +57,22 @@ interface ToolProps {
 }
 
 /** Hover-revealed timestamp, sits beside left-aligned cards (tool, sub-agent, etc.). */
-/** A time of day, with the full date (plus any `title` lines) in its tooltip. */
+/**
+ * A time of day — or, `relative`, how long ago ("13 hours ago", re-rendered each
+ * minute) — with the full date (plus any `title` lines) in its tooltip.
+ */
 function Timestamp({
   timestamp,
   title,
-  className
+  className,
+  relative = false
 }: {
   timestamp: number
   title?: string
   className?: string
+  relative?: boolean
 }) {
+  const now = useNow(60_000, { enabled: relative })
   const date = new Date(timestamp)
   const full = Number.isNaN(date.getTime()) ? undefined : date.toLocaleString()
   return (
@@ -74,7 +81,7 @@ function Timestamp({
       title={[full, title].filter(Boolean).join('\n') || undefined}
       className={cn('shrink-0 text-2xs text-muted-foreground/70 tabular-nums', className)}
     >
-      {formatTime(timestamp)}
+      {relative ? formatTimeAgo(timestamp, now) : formatTime(timestamp)}
     </time>
   )
 }
@@ -83,13 +90,27 @@ function Timestamp({
  * A row's time, revealed on hover/focus of its `group`. Always available —
  * independent of the "Message details" display option.
  */
-function HoverTimestamp({ timestamp, title }: { timestamp?: number; title?: string }) {
+function HoverTimestamp({
+  timestamp,
+  title,
+  className,
+  relative
+}: {
+  timestamp?: number
+  title?: string
+  className?: string
+  relative?: boolean
+}) {
   if (timestamp == null) return null
   return (
     <Timestamp
       timestamp={timestamp}
       title={title}
-      className="self-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+      relative={relative}
+      className={cn(
+        'self-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity',
+        className
+      )}
     />
   )
 }
@@ -261,7 +282,7 @@ function ToolShell({
         'py-1 group flex items-start gap-2'
       )}
     >
-      <div className="w-fit max-w-full rounded-lg border border-border/50 bg-card/40 overflow-hidden shadow-sm">
+      <div className="w-fit max-w-full rounded-lg border border-border bg-card/40 overflow-hidden shadow-sm">
         <button
           onClick={() => canOpen && setOpen(!open)}
           disabled={!canOpen}

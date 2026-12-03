@@ -31,7 +31,7 @@ export function SubAgentsPill({
       aria-controls={controls}
       onClick={onToggle}
       data-testid={testId}
-      className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 text-left text-xs text-muted-foreground shadow-sm hover:bg-muted/50"
+      className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-1.5 text-left text-xs text-muted-foreground shadow-sm hover:bg-muted/50"
     >
       {running ? (
         <Loader2 className="size-3 shrink-0 animate-spin text-agent" />

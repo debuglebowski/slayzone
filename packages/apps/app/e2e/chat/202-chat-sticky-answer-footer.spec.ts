@@ -134,6 +134,24 @@ test.describe('Claude chat: sticky answer footer', () => {
 
     const activities = t.panel.getByRole('button', { name: /Activities/ })
     await expect(activities).toBeInViewport()
+    // The answer's actions ride the same row: on the cards' line, set 28px apart
+    // after the last card (cards: 8px apart).
+    const actions = t.panel.getByRole('toolbar', { name: 'Answer actions' })
+    await expect(actions).toBeInViewport()
+    const layout = await actions.evaluate((bar) => {
+      const footer = bar.closest('[data-testid="chat-answer-footer"]')!
+      const cards = [...footer.querySelectorAll('button')]
+        .filter((b) => !bar.parentElement!.contains(b) && b.getBoundingClientRect().width > 0)
+        .map((b) => b.getBoundingClientRect())
+      const b = bar.getBoundingClientRect()
+      const last = cards[cards.length - 1]
+      return {
+        sameLine: Math.abs(b.y + b.height / 2 - (last.y + last.height / 2)) < 2,
+        afterCards: Math.round(b.x - last.right),
+        betweenCards: cards.length > 1 ? Math.round(cards[1].x - cards[0].right) : 8
+      }
+    })
+    expect(layout).toEqual({ sameLine: true, afterCards: 28, betweenCards: 8 })
     await activities.click()
     await expect(activities).toHaveAttribute('aria-expanded', 'true')
 

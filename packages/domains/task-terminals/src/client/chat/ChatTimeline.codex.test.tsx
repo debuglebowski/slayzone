@@ -9,6 +9,7 @@
  * Codex item), `codex/commandExecution` / `codex/fileChange` tool calls with
  * the item as `structured`, `agent-plan`, and a `result` with no text.
  */
+import type { RenderOptions } from '@testing-library/react'
 import type React from 'react'
 import { vi } from 'vitest'
 import type { AgentEvent } from '@slayzone/terminal-contracts'
@@ -40,7 +41,7 @@ vi.mock('../trpc', () => ({ useTRPC: () => fakeTrpc, useTRPCClient: () => fakeCl
 vi.mock('../../trpc', () => ({ useTRPC: () => fakeTrpc, useTRPCClient: () => fakeClient }))
 
 const { useMemo, useState } = await import('react')
-const { act, cleanup, fireEvent, render } = await import('@testing-library/react')
+const { act, cleanup, fireEvent, render: rtlRender } = await import('@testing-library/react')
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
 const { afterEach, beforeEach, describe, expect, it } = await import('vitest')
 const terminal = await import('@slayzone/terminal/client')
@@ -49,7 +50,10 @@ const { ChatTimeline } = await import('./ChatTimeline')
 const { ChatViewContext } = await import('./ChatViewContext')
 const { CommandTaskContext } = await import('./tool-cards')
 const { ToolFocusContext, ToolFocusStore } = await import('./tool-cards/tool-focus')
-const { appearanceDefaults } = await import('@slayzone/ui')
+const { appearanceDefaults, TooltipProvider } = await import('@slayzone/ui')
+// Chat icon controls carry app tooltips, which need the window root's provider.
+const render = (ui: React.ReactElement, options?: RenderOptions) =>
+  rtlRender(ui, { wrapper: TooltipProvider, ...options })
 const { useFollowBottom } = await import('./useFollowBottom')
 const { useChatDisplay } = await import('./useChatDisplay')
 const { installTimelineLayout } = await import('./__tests__/timeline-layout')

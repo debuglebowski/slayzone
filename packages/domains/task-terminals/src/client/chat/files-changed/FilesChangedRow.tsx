@@ -120,13 +120,13 @@ export function FilesChangedRow({
         className={
           embedded
             ? 'contents'
-            : 'w-fit max-w-full rounded-lg border border-border/50 bg-card/40 text-xs overflow-hidden shadow-sm'
+            : 'w-fit max-w-full rounded-lg border border-border bg-card/40 text-xs overflow-hidden shadow-sm'
         }
       >
         <div
           className={cn(
             'flex items-center gap-2 px-3 py-1.5',
-            embedded && 'max-w-full rounded-lg border border-border/50 bg-card/40 text-xs shadow-sm'
+            embedded && 'max-w-full rounded-lg border border-border bg-card/40 text-xs shadow-sm'
           )}
         >
           <button

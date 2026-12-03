@@ -288,7 +288,7 @@ export function ActivityTurn({
               setExpanded(!expanded)
               if (expanded) setForced(false)
             }}
-            className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 text-left text-xs text-muted-foreground shadow-sm hover:bg-muted/50"
+            className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-1.5 text-left text-xs text-muted-foreground shadow-sm hover:bg-muted/50"
           >
             <Wrench className="size-3 shrink-0" />
             <span className="font-medium text-foreground">Activities</span>

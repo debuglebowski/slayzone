@@ -70,7 +70,7 @@ export function TurnArtifacts({ artifacts }: { artifacts: readonly TurnArtifact[
         aria-expanded={expanded}
         aria-controls={id}
         onClick={() => setExpanded(!expanded)}
-        className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border/50 bg-card/40 px-3 py-1.5 text-left text-xs text-muted-foreground shadow-sm hover:bg-muted/50"
+        className="flex w-fit max-w-full items-center gap-2 rounded-lg border border-border bg-card/40 px-3 py-1.5 text-left text-xs text-muted-foreground shadow-sm hover:bg-muted/50"
         data-testid="chat-turn-artifacts-toggle"
       >
         <Paperclip className="size-3 shrink-0" />

@@ -25,16 +25,12 @@ test.describe('Claude chat: pinned messages', () => {
       .filter({ hasText: 'echo: first question' })
     await expect(answer).toBeVisible()
 
-    // Pin the answer from its toolbar: its mark stays once the toolbar hides.
+    // Pin the answer from its actions: its pin stays as the mark when the others hide.
+    const actions = answer.getByRole('toolbar', { name: 'Answer actions' })
     await answer.hover()
-    await answer
-      .getByRole('toolbar', { name: 'Answer actions' })
-      .getByRole('button', { name: 'Pin message', exact: true })
-      .click()
+    await actions.getByRole('button', { name: 'Pin message', exact: true }).click()
     const footer = t.panel.getByTestId('chat-pinned-messages')
     await expect(footer).toHaveAccessibleName('Pinned messages (1)')
-    await t.composer.hover()
-    await expect(answer.getByTestId('chat-pinned-mark')).toBeVisible()
 
     // Pin the user message from its row.
     const userRow = t.panel
@@ -49,6 +45,16 @@ test.describe('Claude chat: pinned messages', () => {
     const long = Array.from({ length: 80 }, (_, i) => `filler line ${i}`).join('\n')
     await t.send(long)
     await expect(t.panel.getByText('filler line 79').last()).toBeVisible()
+    // No longer the newest answer: its other actions hide, its pin stays.
+    await t.composer.click()
+    await expect(actions.getByRole('button', { name: 'Copy response', exact: true })).toHaveCSS(
+      'opacity',
+      '0'
+    )
+    await expect(actions.getByRole('button', { name: 'Unpin message', exact: true })).toHaveCSS(
+      'opacity',
+      '1'
+    )
     await expect(answer).not.toBeInViewport()
 
     // Durable: a reload lists both, newest first.

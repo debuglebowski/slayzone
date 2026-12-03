@@ -45,7 +45,7 @@ export function CommandOutputBlock({
         <div className="shrink-0 size-7 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
           <SquareTerminal className="size-3.5" />
         </div>
-        <div className="min-w-0 rounded-lg border border-border/50 bg-card/40 px-3 py-2">
+        <div className="min-w-0 rounded-lg border border-border bg-card/40 px-3 py-2">
           {item.command && (
             <div className="mb-1 font-mono text-2xs text-muted-foreground">/{item.command}</div>
           )}

@@ -3,6 +3,7 @@ import { cn } from '@slayzone/ui'
 import type { TimelineItem } from '@slayzone/terminal/client'
 import { useChatView } from './ChatViewContext'
 import { pinnableRow } from './pinned-messages'
+import { IconTip } from './IconTip'
 
 /** The row's pin state (null: it can't be pinned, or nothing can be yet). */
 export function usePinnedRow(item: TimelineItem): { pinned: boolean; toggle: () => void } | null {
@@ -29,50 +30,24 @@ export function PinToggleButton({
   if (!state) return null
   const label = state.pinned ? 'Unpin message' : 'Pin message'
   return (
-    <button
-      type="button"
-      data-testid="chat-pin-toggle"
-      aria-label={label}
-      aria-pressed={state.pinned}
-      title={label}
-      onClick={state.toggle}
-      className={cn(
-        'flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
-        state.pinned && 'text-primary',
-        reveal &&
-          !state.pinned &&
-          'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100',
-        className
-      )}
-    >
-      <Pin className={cn('size-3.5', state.pinned && 'fill-current')} aria-hidden="true" />
-    </button>
-  )
-}
-
-/** A pinned row's mark while its actions are hidden (clicking it unpins). */
-export function PinnedMark({
-  item,
-  className
-}: {
-  item: TimelineItem
-  className?: string
-}): React.JSX.Element | null {
-  const state = usePinnedRow(item)
-  if (!state?.pinned) return null
-  return (
-    <button
-      type="button"
-      data-testid="chat-pinned-mark"
-      aria-label="Pinned — unpin message"
-      title="Pinned — click to unpin"
-      onClick={state.toggle}
-      className={cn(
-        'flex size-6 items-center justify-center rounded text-primary hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring',
-        className
-      )}
-    >
-      <Pin className="size-3.5 fill-current" aria-hidden="true" />
-    </button>
+    <IconTip label={label}>
+      <button
+        type="button"
+        data-testid="chat-pin-toggle"
+        aria-label={label}
+        aria-pressed={state.pinned}
+        onClick={state.toggle}
+        className={cn(
+          'flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+          state.pinned && 'text-primary',
+          reveal &&
+            !state.pinned &&
+            'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100',
+          className
+        )}
+      >
+        <Pin className={cn('size-4', state.pinned && 'fill-current')} aria-hidden="true" />
+      </button>
+    </IconTip>
   )
 }
