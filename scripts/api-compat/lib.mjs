@@ -24,6 +24,24 @@ export function pickBaseTag(tags, headSha) {
   return stable[0]?.tag ?? null
 }
 
+/** Version suffix of the base release's own workspace packages (see markBaseManifest). */
+export const BASE_VERSION_SUFFIX = '-api-compat-base'
+
+/**
+ * A base-release `package.json` (its text) with a version HEAD never has. TypeScript
+ * treats two packages with the same name and version as ONE and reuses the copy it
+ * loaded first, so between releases (HEAD and the base both at e.g. 0.46.0) the base
+ * router's workspace types silently became HEAD's and every break through them went
+ * unseen. Only the base's workspace manifests are marked: a third-party dependency at
+ * the same version is the same code, and sharing it is right.
+ */
+export function markBaseManifest(text) {
+  const manifest = JSON.parse(text)
+  if (typeof manifest.name !== 'string' || typeof manifest.version !== 'string') return text
+  if (manifest.version.endsWith(BASE_VERSION_SUFFIX)) return text
+  return `${JSON.stringify({ ...manifest, version: `${manifest.version}${BASE_VERSION_SUFFIX}` }, null, 2)}\n`
+}
+
 /**
  * The contract constants of an `api-version.ts` source. A release from before the
  * contract has no such file: `null` source = API 0, both minimums 0.

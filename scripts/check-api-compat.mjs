@@ -35,6 +35,7 @@ import {
   checkSource,
   evaluate,
   explainSource,
+  markBaseManifest,
   parseContract,
   parseVerdict,
   pickBaseTag,
@@ -83,7 +84,8 @@ function resolveBase() {
 function prepareBase(ref) {
   const sha = git('rev-parse', `${ref}^{commit}`)
   const dir = join(CACHE, sha)
-  const ready = join(dir, '.api-compat-ready')
+  // v2: a base unpacked before its manifests were marked must be unpacked again.
+  const ready = join(dir, '.api-compat-ready-v2')
   if (!existsSync(ready)) {
     rmSync(dir, { recursive: true, force: true })
     mkdirSync(dir, { recursive: true })
@@ -97,6 +99,15 @@ function prepareBase(ref) {
       stdio: ['ignore', 'ignore', 'inherit'],
       env: { ...process.env, CI_SKIP_POSTINSTALL: '1' }
     })
+    // After the install (its lockfile has the real versions): the base's own packages
+    // get a version HEAD never has, or TypeScript merges them with HEAD's (markBaseManifest).
+    const manifests = git('ls-tree', '-r', '--name-only', sha)
+      .split('\n')
+      .filter((p) => p === 'package.json' || p.endsWith('/package.json'))
+    for (const p of manifests) {
+      const file = join(dir, p)
+      writeFileSync(file, markBaseManifest(readFileSync(file, 'utf8')))
+    }
     writeFileSync(ready, `${ref}\n`)
   }
   if (!existsSync(join(dir, ROUTER))) {

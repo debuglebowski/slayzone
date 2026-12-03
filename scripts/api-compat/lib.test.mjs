@@ -17,6 +17,7 @@ import {
   explainSource,
   parseContract,
   parseVerdict,
+  markBaseManifest,
   pickBaseTag,
   pruneAcks
 } from './lib.mjs'
@@ -220,5 +221,88 @@ export type AppRouter = typeof appRouter
       'oldClient: widenedOut output',
       'newClient: newOutField output'
     ])
+  }, 120_000)
+})
+
+describe('markBaseManifest', () => {
+  test('gives the base copy of a package a version HEAD never has', () => {
+    const marked = JSON.parse(
+      markBaseManifest(JSON.stringify({ name: '@slayzone/x', version: '0.46.0', private: true }))
+    )
+    expect(marked).toEqual({
+      name: '@slayzone/x',
+      version: '0.46.0-api-compat-base',
+      private: true
+    })
+  })
+
+  test('leaves a manifest without a name or version alone', () => {
+    const src = JSON.stringify({ private: true })
+    expect(markBaseManifest(src)).toBe(src)
+  })
+})
+
+// The base release's workspace packages and HEAD's have the same names, and between
+// releases the same version. TypeScript treats two packages with the same name and
+// version as one and reuses whichever copy it loaded first, so the "old" router's types
+// silently became HEAD's: every break through a workspace package went unseen until a
+// release bumped the version (v0.46.0's own commit found 21).
+describe('two copies of one package, through tsgo', () => {
+  const dir = join(root, 'packages/apps/api/node_modules/.cache', `api-compat-dup-${process.pid}`)
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  const pkg = (side, shape, manifest) => {
+    const at = join(dir, side, 'node_modules/@fx/shape')
+    mkdirSync(at, { recursive: true })
+    writeFileSync(join(at, 'package.json'), manifest)
+    writeFileSync(join(at, 'index.d.ts'), `export type Shape = ${shape}\n`)
+    writeFileSync(
+      join(dir, side, 'router.ts'),
+      `import { initTRPC } from '@trpc/server'
+import type { Shape } from '@fx/shape'
+const t = initTRPC.create()
+export const appRouter = t.router({ shape: t.procedure.query(() => null as unknown as Shape) })
+export type AppRouter = typeof appRouter
+`
+    )
+  }
+
+  const run = (oldManifest) => {
+    rmSync(dir, { recursive: true, force: true })
+    const manifest = JSON.stringify({ name: '@fx/shape', version: '1.0.0', types: 'index.d.ts' })
+    pkg('old', '{ a: string }', oldManifest(manifest))
+    pkg('new', '{ a: string; b: string }', manifest)
+    const check = checkSource({ newRouter: './new/router', oldRouter: './old/router' })
+    writeFileSync(join(dir, 'check.ts'), check.source)
+    writeFileSync(
+      join(dir, 'tsconfig.json'),
+      JSON.stringify({
+        extends: '../../../tsconfig.json',
+        compilerOptions: { noErrorTruncation: true },
+        include: ['check.ts']
+      })
+    )
+    const res = spawnSync(
+      'pnpm',
+      ['exec', 'tsgo', '-p', join(dir, 'tsconfig.json'), '--pretty', 'false'],
+      {
+        cwd: join(root, 'packages/apps/api'),
+        encoding: 'utf8'
+      }
+    )
+    const file = `node_modules/.cache/api-compat-dup-${process.pid}/check.ts`
+    return parseVerdict(`${res.stdout}${res.stderr}`, file, check.lineOf)
+  }
+
+  test('a same-version copy hides the break (why the base is marked)', () => {
+    const { found, unexpected } = run((m) => m)
+    expect(unexpected).toEqual([])
+    expect(found.newClient).toEqual([])
+  }, 120_000)
+
+  test('the marked base copy is its own package: the break is found', () => {
+    const { found, unexpected } = run(markBaseManifest)
+    expect(unexpected).toEqual([])
+    expect(found.newClient).toEqual(['shape output'])
   }, 120_000)
 })
