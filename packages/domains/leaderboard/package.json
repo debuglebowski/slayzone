@@ -13,7 +13,7 @@
     "typecheck": "tsgo --noEmit"
   },
   "dependencies": {
-    "@convex-dev/auth": "^0.0.96",
+    "@convex-dev/auth": "^2.1.0",
     "@slayzone/host-capabilities": "workspace:*",
     "@slayzone/telemetry": "workspace:*",
     "@slayzone/transport": "workspace:*",

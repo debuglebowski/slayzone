@@ -16,6 +16,8 @@ minimumReleaseAgeExclude:
   - react
   - react-dom
   - scheduler
+  # 2.1.0 (2026-11-19) for the v2 component rewrite; clears the gate 2026-12-03, remove then.
+  - '@convex-dev/auth'
 
 # Electron's ABI and electron-builder need a flat node_modules (no symlinked tree).
 nodeLinker: hoisted
@@ -68,7 +70,6 @@ packageExtensions:
         optional: true
 
 patchedDependencies:
-  '@convex-dev/auth@0.0.96': patches/@convex-dev__auth@0.0.96.patch
   # Release CI: memoizes readdir in electron-builder's node-module BFS (Windows spent
   # ~165 s/arch re-walking node_modules for uninstalled optional platform packages).
   # Re-create on an electron-builder bump; drop once upstream caches it.

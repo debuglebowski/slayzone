@@ -26,9 +26,10 @@ import {
 //   • subscription (fork): `slayzone://` deep-links route to the chromium C++
 //     shell → sidecar `auth:deep-link` socket RPC → `app.auth.onCallback` tRPC
 //     subscription. The mutation only STARTS the flow (opens the browser, returns
-//     the PKCE verifier + `pending`); the code arrives later over the sub.
-// Either way the code is finished with `actions.signIn('github', { code })`,
-// which reads the stashed verifier from localStorage to complete PKCE.
+//     the flow's `state` + `pending`); the code arrives later over the sub.
+// Either way the code is finished with `auth:completeSignInWithGithub({ code, state })`
+// — the `state` the start returned, stashed in localStorage — and the session it
+// returns is adopted with `useAuthActions().setSession` (Convex Auth v2).
 //
 // Which deployment: the host hands it to <ConvexAuthBootstrap convexUrl>; omitted,
 // it is this bundle's build-time `VITE_CONVEX_URL`. '' = Convex off for this host
@@ -55,7 +56,14 @@ const ConvexClientContext = createContext<ConvexReactClient | null>(null)
 /** This bundle's own Convex deployment — the default when the host names none. */
 const BUILD_CONVEX_URL = import.meta.env.VITE_CONVEX_URL?.trim() ?? ''
 const OAUTH_REDIRECT_URI = 'slayzone://auth/callback'
-const VERIFIER_STORAGE_KEY = '__convexAuthOAuthVerifier'
+/** The pending GitHub flow's `state` (per deployment); `__convexAuth*` so sign-out clears it. */
+const STATE_STORAGE_KEY = '__convexAuthGithubState'
+/** The session functions `ConvexAuthProvider` calls (convex/auth.ts). */
+const CONVEX_AUTH_API = {
+  refreshSession: api.auth.refreshSession,
+  signOut: api.auth.signOut,
+  isAuthenticated: api.auth.isAuthenticated
+}
 
 interface ConvexDeployment {
   url: string
@@ -119,9 +127,9 @@ function useConvexDeployment(url: string): ConvexDeployment | null {
   return deployment
 }
 
-function namespacedVerifierKey(namespace: string): string {
+function namespacedStateKey(namespace: string): string {
   const escapedNamespace = namespace.replace(/[^a-zA-Z0-9]/g, '')
-  return `${VERIFIER_STORAGE_KEY}_${escapedNamespace}`
+  return `${STATE_STORAGE_KEY}_${escapedNamespace}`
 }
 
 function clearConvexAuthStorage(): void {
@@ -138,12 +146,13 @@ function clearConvexAuthStorage(): void {
 
 // The OAuth `error` arrives in the deep-link callback URL — i.e. it is
 // attacker-influenceable — and gets rendered in the trusted app chrome. Map the
-// known OAuth error codes to fixed copy and never surface a raw string, so a
-// forged callback can't plant phishing text in the UI.
+// known error codes to fixed copy and never surface a raw string, so a forged
+// callback can't plant phishing text in the UI. Convex Auth's callback sends
+// `access_denied`, `expired` or `oauth_error`.
 const KNOWN_OAUTH_ERRORS: Record<string, string> = {
   access_denied: 'GitHub sign-in was denied.',
-  server_error: 'GitHub reported a server error during sign-in.',
-  temporarily_unavailable: 'GitHub sign-in is temporarily unavailable. Try again.'
+  expired: 'GitHub sign-in took too long. Try again.',
+  oauth_error: 'GitHub sign-in failed. Try again.'
 }
 function sanitizeAuthError(raw: string | undefined): string {
   if (raw && Object.prototype.hasOwnProperty.call(KNOWN_OAUTH_ERRORS, raw)) {
@@ -155,7 +164,8 @@ function sanitizeAuthError(raw: string | undefined): string {
 interface GithubSystemSignInResult {
   ok?: boolean
   code?: string
-  verifier?: string
+  /** The flow's state: the code redeems only with it. */
+  state?: string
   /** Fork: the flow started; the code arrives later via app.auth.onCallback. */
   pending?: boolean
   cancelled?: boolean
@@ -189,28 +199,38 @@ function ConvexAuthBridge({
   const handledOAuthCodesRef = useRef<Set<string>>(new Set())
   // True between starting a GitHub sign-in and consuming its callback. The
   // always-on onCallback subscription ignores callbacks when this is false, so a
-  // deep-link we didn't initiate can't drive a sign-in (defense-in-depth atop
-  // PKCE, which already rejects a code mispaired with this renderer's verifier).
+  // deep-link we didn't initiate can't drive a sign-in (defense-in-depth atop the
+  // flow's state, without which a code redeems nothing).
   const flowPendingRef = useRef(false)
 
   const completeOAuthCode = useCallback(
     async (code: string) => {
       if (handledOAuthCodesRef.current.has(code)) return
       handledOAuthCodesRef.current.add(code)
+      const stateKey = namespacedStateKey(deployment.storageNamespace)
       try {
-        const result = await actions.signIn('github', { code, redirectTo: OAUTH_REDIRECT_URI })
-        if (!result.signingIn) {
-          setLastError('GitHub callback received, but session activation did not complete.')
-        } else {
-          setLastError(null)
+        const state = window.localStorage.getItem(stateKey)
+        if (!state) {
+          setLastError('GitHub callback received, but no sign-in was in progress.')
+          return
         }
+        const result = await deployment.client.mutation(api.auth.completeSignInWithGithub, {
+          code,
+          state
+        })
+        if (result.status !== 'complete') {
+          setLastError('GitHub sign-in expired or was already used. Try again.')
+          return
+        }
+        await actions.setSession(result.tokens)
+        setLastError(null)
       } catch (e) {
         setLastError(e instanceof Error ? e.message : 'Sign-in completion failed')
       } finally {
-        // PKCE verifier is single-use — drop it once the exchange has been
-        // attempted so a stale verifier can't widen a replay window.
+        // The state is single-use — drop it once the exchange has been attempted
+        // so a stale one can't widen a replay window.
         try {
-          window.localStorage.removeItem(namespacedVerifierKey(deployment.storageNamespace))
+          window.localStorage.removeItem(stateKey)
         } catch {
           /* ignore */
         }
@@ -260,43 +280,39 @@ function ConvexAuthBridge({
       signInWithGitHub: async () => {
         try {
           setLastError(null)
-          if (deployment.url) {
-            // Arm the callback subscription before opening the browser so a fast
-            // (fork) callback isn't dropped; the onCallback handler disarms it.
-            flowPendingRef.current = true
-            const signInResult = (await trpcClient.app.auth.githubSystemSignIn.mutate({
-              convexUrl: deployment.url,
-              redirectTo: OAUTH_REDIRECT_URI
-            })) as GithubSystemSignInResult
+          // Arm the callback subscription before opening the browser so a fast
+          // (fork) callback isn't dropped; the onCallback handler disarms it.
+          flowPendingRef.current = true
+          const signInResult = (await trpcClient.app.auth.githubSystemSignIn.mutate({
+            convexUrl: deployment.url,
+            redirectTo: OAUTH_REDIRECT_URI
+          })) as GithubSystemSignInResult
 
-            if (signInResult.ok && signInResult.verifier) {
-              // Stash the PKCE verifier so actions.signIn('github', { code })
-              // can complete the exchange once the code arrives.
-              window.localStorage.setItem(
-                namespacedVerifierKey(deployment.storageNamespace),
-                signInResult.verifier
-              )
-              if (signInResult.code) {
-                // Electron inline path: main returned the code synchronously.
-                await completeOAuthCode(signInResult.code)
-                return
-              }
-              if (signInResult.pending) {
-                // Fork path: browser opened; await app.auth.onCallback.
-                return
-              }
-            }
-            if (signInResult.cancelled) return
-            setLastError(signInResult.error ?? 'GitHub sign-in failed before callback.')
-            return
-          }
-
-          const result = await actions.signIn('github', { redirectTo: OAUTH_REDIRECT_URI })
-          if (!result.signingIn && !result.redirect) {
-            setLastError(
-              'GitHub sign-in returned no redirect URL. Check Convex auth env vars and provider setup.'
+          if (signInResult.ok && signInResult.state) {
+            // Stash the flow's state so completeOAuthCode can redeem the code
+            // once it arrives.
+            window.localStorage.setItem(
+              namespacedStateKey(deployment.storageNamespace),
+              signInResult.state
             )
+            if (signInResult.code) {
+              // Electron inline path: main returned the code synchronously.
+              await completeOAuthCode(signInResult.code)
+              return
+            }
+            if (signInResult.pending) {
+              // Fork path: browser opened; await app.auth.onCallback.
+              return
+            }
           }
+          if (signInResult.cancelled) return
+          // An error after the flow started (it carries the state) came from the deep
+          // link — attacker-influenceable, so fixed copy only. Earlier ones are the host's.
+          setLastError(
+            signInResult.state && signInResult.error
+              ? sanitizeAuthError(signInResult.error)
+              : (signInResult.error ?? 'GitHub sign-in failed before callback.')
+          )
         } catch (error) {
           setLastError(error instanceof Error ? error.message : 'Sign-in failed')
         }
@@ -404,7 +420,11 @@ export function ConvexAuthBootstrap({
       {deployment && (
         <ConvexAuthProvider
           client={deployment.client}
+          api={CONVEX_AUTH_API}
           storageNamespace={deployment.storageNamespace}
+          // No ambient sign-ins: the OAuth code reaches this renderer over the host
+          // (deep link), never in this window's URL.
+          ambientSignIns={[]}
         >
           <ConvexAuthBridge
             deployment={deployment}

@@ -1581,7 +1581,7 @@ async function githubSystemSignIn(input: {
   convexUrl: string
   redirectTo: string
 }): Promise<
-  { ok: false; error: string; verifier?: string } | { ok: true; verifier: string; code: string }
+  { ok: false; error: string; state?: string } | { ok: true; state: string; code: string }
 > {
   try {
     if (!input?.convexUrl) {
@@ -1597,26 +1597,26 @@ async function githubSystemSignIn(input: {
     // Ignore stale callbacks from prior sign-in attempts.
     oauthCallbackQueue.length = 0
 
-    // Shared with the chromium-fork sidecar — single PKCE-handshake impl. The
+    // Shared with the chromium-fork sidecar — single sign-in-start impl. The
     // @slayzone/api barrel is already loaded by boot, so this resolves the
     // cached module instantly.
     const { requestGithubSignInStart } = await import('@slayzone/api')
-    const start = await requestGithubSignInStart(input.convexUrl, input.redirectTo, 'electron-main')
+    const start = await requestGithubSignInStart(input.convexUrl, input.redirectTo)
     await shell.openExternal(start.redirect)
 
     const callback = await waitForOAuthCallback(OAUTH_CALLBACK_TIMEOUT_MS)
     if (callback.error) {
-      return { ok: false, verifier: start.verifier, error: callback.error }
+      return { ok: false, state: start.state, error: callback.error }
     }
     if (!callback.code) {
       return {
         ok: false,
-        verifier: start.verifier,
+        state: start.state,
         error:
           'GitHub sign-in failed — no authorization code returned. Try again or use a different browser.'
       }
     }
-    return { ok: true, verifier: start.verifier, code: callback.code }
+    return { ok: true, state: start.state, code: callback.code }
   } catch (error) {
     return {
       ok: false,

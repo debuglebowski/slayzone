@@ -572,7 +572,8 @@ export interface _LegacyElectronAPI {
     githubSystemSignIn: (input: { convexUrl: string; redirectTo: string }) => Promise<{
       ok: boolean
       code?: string
-      verifier?: string
+      /** The flow's state: `auth:completeSignInWithGithub` redeems the code only with it. */
+      state?: string
       error?: string
       cancelled?: boolean
     }>
