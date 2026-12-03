@@ -11,7 +11,7 @@ import {
   cliEnv,
   createIsolatedGitRepo
 } from '../fixtures/electron'
-import { addViewPanel } from '../fixtures/views'
+import { addViewPanel, enableViews } from '../fixtures/views'
 import {
   getViewState,
   getViewsForTask,
@@ -102,6 +102,7 @@ test.describe('Views', () => {
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
+    await enableViews(mainWindow)
     hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     expect(hub).toBeTruthy()
     const s = seed(mainWindow)

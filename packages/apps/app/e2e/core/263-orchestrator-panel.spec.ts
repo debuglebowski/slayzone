@@ -9,7 +9,7 @@ import {
   cliEnv,
   createIsolatedGitRepo
 } from '../fixtures/electron'
-import { addViewPanel, openViewAddPanel } from '../fixtures/views'
+import { addViewPanel, openViewAddPanel, enableViews } from '../fixtures/views'
 
 // Views, phase 4 (docs/plans/spaces-and-views.md): the Orchestrator panel shows the agent
 // of a task you pick (orchestrators first) and opens it; one place shows a task's agent
@@ -93,6 +93,7 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
+    await enableViews(mainWindow)
     hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     const s = seed(mainWindow)
     projectA = (

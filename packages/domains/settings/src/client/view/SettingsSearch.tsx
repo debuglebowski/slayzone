@@ -26,7 +26,7 @@ const PREFS: Array<[string, string, string]> = [
   [
     'views',
     'Views',
-    'view views configure projects tasks filters needs me running review bugs badge count notify notifications phone mobile duplicate delete new icon'
+    'view views use views enable turn on off experimental configure projects tasks filters needs me running review bugs badge count notify notifications phone mobile duplicate delete new icon'
   ],
   [
     'panels',

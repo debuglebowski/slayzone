@@ -23,7 +23,7 @@ const store = useTabStore
 const onManageSpaces = vi.fn()
 beforeEach(() => {
   store.setState(store.getInitialState())
-  store.setState({ views: [] })
+  store.setState({ views: [], viewsEnabled: true })
   store.getState().createView('One')
   store.getState().createView('Two')
   onManageSpaces.mockReset()
@@ -73,5 +73,27 @@ describe('ViewsBlock', () => {
     cleanup()
     show(untitled())
     expect(screen.queryByTestId('sidebar-view-badge')).toBeNull()
+  })
+
+  it('tabs: one segmented row of the views, icon over name, the active one marked', () => {
+    const [one] = store.getState().views.map((v) => v.id)
+    store.getState().updateView(one, { badge: 'asks' })
+    show(newBlock('views', { id: 'b4', showTitle: false, config: { style: 'tabs', counts: true } }))
+    expect(screen.getByTestId('sidebar-views').dataset.style).toBe('tabs')
+    const tabs = screen.getAllByTestId('sidebar-view-row')
+    expect(tabs.map((t) => t.dataset.style)).toEqual(['tabs', 'tabs'])
+    expect(tabs.map((t) => t.textContent)).toEqual(['0One', '0Two'])
+    fireEvent.click(tabs[1])
+    expect(store.getState().activeViewId).toBe(store.getState().views[1].id)
+  })
+
+  it('views off: nothing in the sidebar; the builder preview says they are off', () => {
+    store.getState().setViewsEnabled(false)
+    show(untitled())
+    expect(screen.queryByTestId('sidebar-views')).toBeNull()
+    expect(screen.queryByTestId('space-block')).toBeNull()
+    cleanup()
+    show(untitled(), { spaceId: 'today', preview: true })
+    expect(screen.getByTestId('space-block-empty').textContent).toMatch(/Views are off/)
   })
 })

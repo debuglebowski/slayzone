@@ -19,7 +19,7 @@ const board = {
 const store = useTabStore
 beforeEach(() => {
   store.setState(store.getInitialState())
-  store.setState({ views: [] })
+  store.setState({ views: [], viewsEnabled: true })
   const one = store.getState().createView('Daily')
   store.getState().updateView(one, { projectIds: ['p1', 'p2'], taskFilters: ['bugs'] })
   store.getState().createView('Ops')
@@ -67,5 +67,17 @@ describe('ViewsSettingsPage', () => {
     expect((screen.getByTestId('view-config-name') as HTMLInputElement).value).toBe(
       store.getState().views[2].name
     )
+  })
+
+  it('Use views: off, only the switch (the views kept); on again, the list', () => {
+    store.getState().setViewsEnabled(false)
+    show()
+    const toggle = screen.getByRole('switch', { name: 'Use views' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(screen.queryAllByTestId('settings-view-row')).toHaveLength(0)
+    expect(screen.queryByTestId('settings-new-view')).toBeNull()
+    fireEvent.click(toggle)
+    expect(store.getState().viewsEnabled).toBe(true)
+    expect(rows()).toHaveLength(2)
   })
 })

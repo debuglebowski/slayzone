@@ -11,6 +11,7 @@ import type { Page } from '@playwright/test'
 import { goHome, seed } from '../fixtures/electron'
 import { echoTurn, expect, test } from '../fixtures/chat'
 import { addViewPanel } from '../fixtures/views'
+import { enableViews } from '../fixtures/views'
 
 interface ViewStore {
   __slayzone_tabStore: {
@@ -41,6 +42,7 @@ test.describe('Orchestrator panel chat and task chips', () => {
       scenario: { processes: [{ defaultTurn: echoTurn() }] }
     })
     const page = lead.page
+    await enableViews(page)
     const s = seed(page)
     const projectId =
       (await s.getTasks()).find((t: { id: string }) => t.id === lead.taskId)?.project_id ?? ''

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { test, expect, resetApp, cliRoot, cliEnv } from '../fixtures/electron'
-import { addViewPanel, openViewAddPanel } from '../fixtures/views'
+import { addViewPanel, openViewAddPanel, enableViews } from '../fixtures/views'
 import { openChoiceSubmenu } from '../fixtures/task-layout'
 
 // Views own artifacts like tasks do (docs/plans/spaces-and-views.md, phase 2): an agent
@@ -71,6 +71,7 @@ test.describe('View artifacts', () => {
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
+    await enableViews(mainWindow)
     root = await cliRoot(electronApp)
     hub = cliEnv(root).SLAYZONE_HUB_ADDRESS!
     expect(hub).toBeTruthy()

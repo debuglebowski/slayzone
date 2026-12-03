@@ -13,7 +13,7 @@ import {
   openSettingsRoute,
   closeSettingsView
 } from '../fixtures/electron'
-import { addViewPanel, configureViewFromMenu } from '../fixtures/views'
+import { addViewPanel, configureViewFromMenu, enableViews } from '../fixtures/views'
 
 // View settings (docs/plans/spaces-and-views.md, "Views"): Configure view sets a view's
 // name, icon, projects, task filters, sidebar badge, notifications and phone listing,
@@ -93,6 +93,7 @@ test.describe('View settings', () => {
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
+    await enableViews(mainWindow)
     hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     expect(hub).toBeTruthy()
     const s = seed(mainWindow)
@@ -471,6 +472,38 @@ test.describe('View settings', () => {
       s.deleteView(id)
     }, filtered)
     expect((await state(page)).views.map((v) => v.id)).toEqual(viewsBefore)
+  })
+
+  test('Use views off: no view anywhere, the views kept; on again, back', async ({
+    mainWindow: page
+  }) => {
+    const before = (await state(page)).views.map((v) => v.id)
+    await page.evaluate(() =>
+      (window as unknown as Store).__slayzone_tabStore.getState().openView('view-needs-me')
+    )
+    await expect(viewPage(page, 'view-needs-me')).toBeVisible()
+    await openSettingsRoute(page, 'views')
+    const toggle = page.getByRole('switch', { name: 'Use views' })
+    await expect(toggle).toHaveAttribute('aria-checked', 'true')
+    await toggle.click()
+    await expect(page.getByTestId('settings-view-row')).toHaveCount(0)
+    await closeSettingsView(page)
+    // Off: Home is the board, the sidebar lists no views, none opens, the home button
+    // shows the project's board.
+    await expect(page.getByTestId('view-page')).toHaveCount(0)
+    await expect(page.getByTestId('sidebar-views')).toHaveCount(0)
+    await page.evaluate(() =>
+      (window as unknown as Store).__slayzone_tabStore.getState().openView('view-overview')
+    )
+    await page.getByRole('button', { name: 'Open Beta home' }).click()
+    await expect(page.getByTestId('view-page')).toHaveCount(0)
+    expect((await state(page)).activeViewId).toBeNull()
+    expect((await state(page)).views.map((v) => v.id)).toEqual(before)
+    // On again: the sidebar's views are back.
+    await openSettingsRoute(page, 'views')
+    await page.getByRole('switch', { name: 'Use views' }).click()
+    await closeSettingsView(page)
+    await expect(page.getByTestId('sidebar-views')).toBeVisible()
   })
 
   test('Notify me: a new question notifies once through a view that wants it', async ({

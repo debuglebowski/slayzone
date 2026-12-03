@@ -7,6 +7,7 @@ import {
   cliRoot,
   cliEnv
 } from '../fixtures/electron'
+import { enableViews } from '../fixtures/views'
 
 // Orchestration (docs/plans/spaces-and-views.md, phase 4): a question of a task an
 // orchestrator controls says "with <orchestrator>" in the Inbox until it is forwarded;
@@ -30,6 +31,7 @@ test.describe('Orchestration', () => {
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
+    await enableViews(mainWindow)
     hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     const s = seed(mainWindow)
     const p = await s.createProject({ name: 'Orch', color: '#f59e0b', path: TEST_PROJECT_PATH })
@@ -92,7 +94,10 @@ test.describe('Orchestration', () => {
       ref: ask.body.data.report.id
     })
     await expect(
-      inbox.getByTestId('inbox-group-you').getByTestId('inbox-row').filter({ hasText: 'Which SDK?' })
+      inbox
+        .getByTestId('inbox-group-you')
+        .getByTestId('inbox-row')
+        .filter({ hasText: 'Which SDK?' })
     ).toBeVisible({ timeout: 20_000 })
     await expect(row.getByTestId('inbox-row-holder')).toHaveCount(0)
     await inbox.getByTestId('inbox-tab-me').click()

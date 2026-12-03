@@ -20,6 +20,7 @@ function seed(taskIds: string[]): void {
   store.setState(store.getInitialState())
   store.setState({
     isLoaded: true,
+    viewsEnabled: true,
     _taskLookup: { tasks: taskIds.map(task) as never, projects: [] }
   })
 }

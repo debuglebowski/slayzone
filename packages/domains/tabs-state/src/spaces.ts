@@ -138,7 +138,7 @@ export interface TasksBlockConfig {
 }
 
 /** How a Views block draws its views: rows, cards with a summary line, or chips. */
-export const VIEWS_STYLES = ['list', 'cards', 'chips'] as const
+export const VIEWS_STYLES = ['list', 'cards', 'chips', 'tabs'] as const
 export type ViewsStyle = (typeof VIEWS_STYLES)[number]
 
 export interface ViewsBlockConfig {

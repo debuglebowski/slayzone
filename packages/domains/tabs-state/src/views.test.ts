@@ -15,7 +15,7 @@ import {
   viewProjectOf,
   VIEW_SETTING_DEFAULTS
 } from './views'
-import { useTabStore } from './useTabStore'
+import { persistedViewState, useTabStore } from './useTabStore'
 import { viewPresetLayout } from '@slayzone/task-contracts'
 
 describe('views model', () => {
@@ -215,6 +215,7 @@ describe('views model', () => {
 describe('view actions', () => {
   beforeEach(() => {
     useTabStore.setState({
+      viewsEnabled: true,
       views: defaultViews(),
       activeViewId: null,
       tabs: [{ type: 'home' }, { type: 'task', taskId: 't1', title: 'T' }],
@@ -320,5 +321,46 @@ describe('view actions', () => {
     expect(s().views.map((v) => v.id)).toEqual(['view-needs-me', 'view-overview', 'f1', 'kept'])
     expect(s().activeViewId).toBe('dashboard:p1')
     expect(s().dashboardsMoved).toBe(true)
+  })
+})
+
+describe('views off (the default)', () => {
+  const load = (state: Record<string, unknown>) =>
+    useTabStore
+      .getState()
+      ._loadState({ tabs: [{ type: 'home' }], activeTabIndex: 0, selectedProjectId: '', ...state })
+  beforeEach(() => useTabStore.setState(useTabStore.getInitialState()))
+
+  it('a new user: views off, the same two default views kept', () => {
+    load({})
+    const s = useTabStore.getState()
+    expect(s.viewsEnabled).toBe(false)
+    expect(s.views.map((v) => v.name)).toEqual(['Needs me', 'Overview'])
+  })
+
+  it('off: no view opens (Home shows the board); a saved shown view is not shown', () => {
+    load({ activeViewId: 'view-needs-me' })
+    expect(useTabStore.getState().activeViewId).toBeNull()
+    useTabStore.getState().openView('view-overview')
+    expect(useTabStore.getState().activeViewId).toBeNull()
+    useTabStore.getState().openProjectView('p1')
+    expect(useTabStore.getState().activeViewId).toBeNull()
+  })
+
+  it('on: views open; turning them off leaves the views and shows the board', () => {
+    load({ viewsEnabled: true, activeViewId: 'view-needs-me' })
+    expect(useTabStore.getState().activeViewId).toBe('view-needs-me')
+    useTabStore.getState().setViewsEnabled(false)
+    const s = useTabStore.getState()
+    expect(s.activeViewId).toBeNull()
+    expect(s.views.map((v) => v.name)).toEqual(['Needs me', 'Overview'])
+    s.setViewsEnabled(true)
+    s.openView('view-overview')
+    expect(useTabStore.getState().activeViewId).toBe('view-overview')
+  })
+
+  it('the switch is saved', () => {
+    load({ viewsEnabled: true })
+    expect(persistedViewState(useTabStore.getState())).toMatchObject({ viewsEnabled: true })
   })
 })

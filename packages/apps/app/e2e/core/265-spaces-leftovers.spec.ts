@@ -8,6 +8,7 @@ import {
   cliRoot,
   cliEnv
 } from '../fixtures/electron'
+import { enableViews } from '../fixtures/views'
 
 // Spaces, what phase 3 left (docs/plans/spaces-and-views.md): the studio canvas zooms
 // (bottom right, next to Mock / Real data); the Views block draws its views as a list,
@@ -62,6 +63,7 @@ test.describe('Spaces leftovers', () => {
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
+    await enableViews(mainWindow)
     hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     const s = seed(mainWindow)
     const p = await s.createProject({

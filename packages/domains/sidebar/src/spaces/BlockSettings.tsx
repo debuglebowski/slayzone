@@ -456,7 +456,8 @@ function ViewsFields({
           options={[
             ['list', 'List'],
             ['cards', 'Cards'],
-            ['chips', 'Chips']
+            ['chips', 'Chips'],
+            ['tabs', 'Tabs']
           ]}
         />
       </Line>

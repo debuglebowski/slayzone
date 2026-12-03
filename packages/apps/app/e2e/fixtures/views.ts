@@ -31,3 +31,19 @@ export async function configureViewFromMenu(viewPage: Locator): Promise<void> {
   await viewPage.getByTestId('view-menu').click()
   await viewPage.page().getByTestId('view-configure').click()
 }
+
+/**
+ * Turn views on (Settings › Views › Use views): they are off by default, and off no
+ * view opens nor shows in the sidebar.
+ */
+export async function enableViews(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    (
+      window as unknown as {
+        __slayzone_tabStore: { getState: () => { setViewsEnabled: (on: boolean) => void } }
+      }
+    ).__slayzone_tabStore
+      .getState()
+      .setViewsEnabled(true)
+  )
+}

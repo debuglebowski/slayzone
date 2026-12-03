@@ -314,6 +314,74 @@ function ViewChip({
   )
 }
 
+/**
+ * One view as a tab of a segmented control (the Tabs style): its icon over its name, its
+ * count in the corner. Right-click configures it, as a chip.
+ */
+function ViewTab({
+  view,
+  count,
+  active,
+  preview
+}: {
+  view: ViewDef
+  /** Its badge's count; null: no badge. */
+  count: number | null
+  active: boolean
+  preview: boolean
+}): React.JSX.Element {
+  const Icon = VIEW_ICON[view.icon]
+  // Drag to reorder (none in the builder preview).
+  const { setNodeRef, transform, transition, isDragging, listeners } = useSortable({
+    id: view.id,
+    disabled: preview
+  })
+  return (
+    <button
+      ref={setNodeRef}
+      style={dragStyle(transform, transition)}
+      {...(preview ? {} : listeners)}
+      type="button"
+      data-testid="sidebar-view-row"
+      data-view-id={view.id}
+      data-active={active}
+      data-style="tabs"
+      title={`${view.name} · right-click to configure`}
+      onClick={() => !preview && useTabStore.getState().openView(view.id)}
+      onContextMenu={(e) => {
+        if (preview) return
+        e.preventDefault()
+        configureView(view.id)
+      }}
+      className={cn(
+        'flex min-w-0 flex-col items-center gap-[3px] rounded-md px-1.5 py-1.5 text-[11px] transition-colors',
+        active
+          ? 'bg-accent font-medium text-foreground shadow-sm'
+          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+        isDragging && 'z-10 shadow-lg'
+      )}
+    >
+      {/* The count sits on the icon's top-right corner, as a superscript. */}
+      <span className="relative shrink-0">
+        <Icon className="size-4" />
+        {count !== null && (
+          <span
+            data-testid="sidebar-view-badge"
+            data-count={count}
+            className={cn(
+              'absolute -top-1 left-full ml-0.5 text-[9.5px] leading-none font-bold tabular-nums',
+              view.badge === 'asks' && count > 0 ? 'text-warning' : 'text-muted-foreground'
+            )}
+          >
+            {count}
+          </span>
+        )}
+      </span>
+      <span className="max-w-full truncate">{view.name}</span>
+    </button>
+  )
+}
+
 /** ＋ New view and ✎ Edit (the block's settings) as small icon buttons: the title row's actions. */
 function TitleActions({
   onAdd,
@@ -350,19 +418,39 @@ function TitleActions({
   )
 }
 
-export function ViewsBlock({
-  block,
-  host,
-  ctx,
-  agentStates
-}: {
+interface ViewsBlockProps {
   block: ViewsBlockDef
   host: BlockHost
   /** The sidebar's data: what the badges and card summaries count. */
   ctx: SidebarViewContext
   /** Preview only: agent states (`taskId:taskId` → state) instead of the live ones. */
   agentStates?: Record<string, TerminalState>
-}): React.JSX.Element | null {
+}
+
+/**
+ * The block, while views are on (Settings › Views). Off, the sidebar shows nothing for
+ * it; the space builder's preview keeps it, saying so, so it can still be picked.
+ */
+export function ViewsBlock(props: ViewsBlockProps): React.JSX.Element | null {
+  const enabled = useTabStore((s) => s.viewsEnabled)
+  if (enabled) return <ViewsBlockOn {...props} />
+  if (!props.host.preview) return null
+  return (
+    <BlockFrame
+      block={props.block}
+      host={props.host}
+      count={0}
+      empty
+      emptyText="Views are off: turn them on in Settings › Views"
+      variant={props.block.config.card ? 'card' : 'plain'}
+      className="mb-3"
+    >
+      {null}
+    </BlockFrame>
+  )
+}
+
+function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React.JSX.Element {
   const allViews = useTabStore((s) => s.views)
   const activeViewId = useTabStore((s) => s.activeViewId)
   const homeShown = useTabStore(
@@ -439,7 +527,8 @@ export function ViewsBlock({
       count={views.length}
       empty={views.length === 0}
       emptyText="No views yet"
-      variant={card ? 'card' : 'plain'}
+      // Tabs are their own framed control (a segmented bar), never inside a second card.
+      variant={card && style !== 'tabs' ? 'card' : 'plain'}
       className="mb-3"
       actions={<TitleActions onAdd={add} onEdit={edit} />}
     >
@@ -457,7 +546,11 @@ export function ViewsBlock({
         >
           <SortableContext
             items={views.map((v) => v.id)}
-            strategy={style === 'chips' ? rectSortingStrategy : verticalListSortingStrategy}
+            strategy={
+              style === 'chips' || style === 'tabs'
+                ? rectSortingStrategy
+                : verticalListSortingStrategy
+            }
           >
             <div
               onClickCapture={(e) => {
@@ -466,11 +559,23 @@ export function ViewsBlock({
                 e.stopPropagation()
               }}
               className={cn(
-                style === 'chips' && views.length > 0 && 'flex flex-wrap gap-1.5 px-2 pt-0.5 pb-1'
+                style === 'chips' && views.length > 0 && 'flex flex-wrap gap-1.5 px-2 pt-0.5 pb-1',
+                // Tabs: one segmented row, wrapping to more rows when the views don't fit.
+                style === 'tabs' &&
+                  views.length > 0 &&
+                  'grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-0.5 rounded-lg border border-border bg-surface-1 p-[3px]'
               )}
             >
               {views.map((v) =>
-                style === 'chips' ? (
+                style === 'tabs' ? (
+                  <ViewTab
+                    key={v.id}
+                    view={v}
+                    count={countOf(v)}
+                    active={isActive(v)}
+                    preview={host.preview}
+                  />
+                ) : style === 'chips' ? (
                   <ViewChip
                     key={v.id}
                     view={v}

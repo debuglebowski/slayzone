@@ -9,7 +9,7 @@ import {
   cliEnv,
   createIsolatedGitRepo
 } from '../fixtures/electron'
-import { addViewPanel } from '../fixtures/views'
+import { addViewPanel, enableViews } from '../fixtures/views'
 
 // The Timeline view panel (docs/plans/spaces-and-views.md; design "TIMELINE v2"): one lane
 // per task with agent activity in the range — running bars from the agents' state history
@@ -103,6 +103,7 @@ test.describe('View: Timeline', () => {
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
+    await enableViews(mainWindow)
     hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     const s = seed(mainWindow)
     const p = await s.createProject({ name: 'Lanes', color: '#3b82f6', path: TEST_PROJECT_PATH })

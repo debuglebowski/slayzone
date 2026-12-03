@@ -1,7 +1,7 @@
 import { use, useState } from 'react'
-import { Bell, ChevronRight, Hash, Plus, Smartphone } from 'lucide-react'
+import { Bell, ChevronRight, FlaskConical, Hash, Plus, Smartphone } from 'lucide-react'
 import { useTabStore, type ViewDef } from '@slayzone/tabs-state'
-import { Button, cn } from '@slayzone/ui'
+import { Button, cn, Label, Switch } from '@slayzone/ui'
 import { ViewSettingsForm } from './ConfigureViewDialog'
 import { ViewBoardContext } from './ViewContext'
 import { VIEW_ICON, VIEW_TASK_FILTER_LABEL } from './viewIcons'
@@ -10,9 +10,12 @@ import { VIEW_ICON, VIEW_TASK_FILTER_LABEL } from './viewIcons'
  * Settings › Views (docs/plans/spaces-and-views.md, "Views"): every view, in the
  * sidebar's order, with what it shows and its signals. A click opens its settings in
  * place — the Configure view form, applied at once — and ＋ New view adds one, open.
+ * Views are off until turned on here (Use views), as spaces are: off, only the switch
+ * shows, and the views wait unchanged.
  */
 export function ViewsSettingsPage(): React.JSX.Element {
   const views = useTabStore((s) => s.views)
+  const enabled = useTabStore((s) => s.viewsEnabled)
   const board = use(ViewBoardContext)
   const [openId, setOpenId] = useState<string | null>(null)
   const nameOf = (id: string): string | undefined => board?.projects.find((p) => p.id === id)?.name
@@ -21,30 +24,54 @@ export function ViewsSettingsPage(): React.JSX.Element {
     <div className="space-y-4" data-testid="settings-views">
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1 space-y-1">
-          <h3 className="text-base font-semibold">Views</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-base font-semibold">Views</h3>
+            <span
+              title="Configuration and behavior might change in future releases"
+              className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning-foreground"
+            >
+              <FlaskConical className="size-3" />
+              Experimental
+            </span>
+          </div>
           <p className="text-sm text-muted-foreground" style={{ textWrap: 'balance' }}>
-            What each view shows — its projects and tasks — and how it gets your attention. The
-            sidebar lists them in this order.
+            Workspaces the Home tab shows: each picks its projects and tasks and how it gets your
+            attention. The sidebar lists them in this order.
           </p>
         </div>
-        <Button size="sm" variant="outline" data-testid="settings-new-view" onClick={add}>
-          <Plus className="size-3.5" />
-          New view
-        </Button>
-      </div>
-      <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-surface-0/30">
-        {views.map((view) => (
-          <ViewEntry
-            key={view.id}
-            view={view}
-            summary={summaryOf(view, nameOf)}
-            open={openId === view.id}
-            onToggle={() => setOpenId(openId === view.id ? null : view.id)}
-            onClose={() => setOpenId(null)}
-            onDuplicated={setOpenId}
+        <div data-testid="views-enabled" className="flex items-center gap-2">
+          <Label htmlFor="views-enabled" className="cursor-pointer text-sm font-normal">
+            Use views
+          </Label>
+          <Switch
+            id="views-enabled"
+            aria-label="Use views"
+            checked={enabled}
+            onCheckedChange={(on) => useTabStore.getState().setViewsEnabled(on)}
           />
-        ))}
+        </div>
+        {enabled && (
+          <Button size="sm" variant="outline" data-testid="settings-new-view" onClick={add}>
+            <Plus className="size-3.5" />
+            New view
+          </Button>
+        )}
       </div>
+      {enabled && (
+        <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-surface-0/30">
+          {views.map((view) => (
+            <ViewEntry
+              key={view.id}
+              view={view}
+              summary={summaryOf(view, nameOf)}
+              open={openId === view.id}
+              onToggle={() => setOpenId(openId === view.id ? null : view.id)}
+              onClose={() => setOpenId(null)}
+              onDuplicated={setOpenId}
+            />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

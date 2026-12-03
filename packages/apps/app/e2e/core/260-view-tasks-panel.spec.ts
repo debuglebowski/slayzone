@@ -9,7 +9,7 @@ import {
   cliEnv,
   createIsolatedGitRepo
 } from '../fixtures/electron'
-import { addViewPanel } from '../fixtures/views'
+import { addViewPanel, enableViews } from '../fixtures/views'
 
 // A view's Tasks panel (docs/plans/spaces-and-views.md): the Home board across every
 // project of a view on one board, as a List, a Board or a Map, with card properties
@@ -91,6 +91,7 @@ test.describe('View Tasks panel', () => {
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
+    await enableViews(mainWindow)
     hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     expect(hub).toBeTruthy()
     const s = seed(mainWindow)

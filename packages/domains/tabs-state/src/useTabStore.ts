@@ -205,6 +205,10 @@ export interface TabState {
   studioFocus: { spaceId: string; blockId: string } | null
   // Views (`views.ts`): user-made workspaces the Home tab shows, in sidebar order, and
   // the one it shows (null: today's Home board). Same record as the spaces.
+  // Off until turned on (Settings › Views), as spaces are: off, no view shows anywhere
+  // (no Views block, Home is the board, a project's 🏠 its board) and none opens; the
+  // views stay as they are for when they are turned on again.
+  viewsEnabled: boolean
   views: ViewDef[]
   activeViewId: string | null
   // The dashboards saved as views were moved to their projects (once).
@@ -286,6 +290,8 @@ export interface TabState {
   setSpaces: (spaces: Space[]) => void
   setSpaceSwitcher: (switcher: SpaceSwitcher) => void
   setSpacesEnabled: (enabled: boolean) => void
+  /** Views on or off (Settings › Views); off shows the Home board instead of a view. */
+  setViewsEnabled: (enabled: boolean) => void
   setSpacesStudio: (patch: Partial<SpacesStudioState>) => void
   /** Ask the Spaces studio to pick this block (it does as it opens, or at once if open). */
   focusStudioBlock: (spaceId: string, blockId: string) => void
@@ -356,6 +362,7 @@ export interface TabState {
     spacesStudio?: unknown
     lenses?: unknown
     activeLensId?: unknown
+    viewsEnabled?: unknown
     views?: unknown
     activeViewId?: unknown
     dashboardsMoved?: unknown
@@ -441,6 +448,7 @@ export const useTabStore = create<TabState>()(
     classicSpace: classicSpace(),
     spacesStudio: DEFAULT_SPACES_STUDIO,
     studioFocus: null,
+    viewsEnabled: false,
     views: defaultViews(),
     activeViewId: null,
     dashboardsMoved: false,
@@ -541,6 +549,8 @@ export const useTabStore = create<TabState>()(
     },
     setSpaceSwitcher: (spaceSwitcher) => set({ spaceSwitcher }),
     setSpacesEnabled: (spacesEnabled) => set({ spacesEnabled }),
+    setViewsEnabled: (viewsEnabled) =>
+      set(viewsEnabled ? { viewsEnabled } : { viewsEnabled, activeViewId: null }),
     setSpacesStudio: (patch) => set((s) => ({ spacesStudio: { ...s.spacesStudio, ...patch } })),
     focusStudioBlock: (spaceId, blockId) => set({ studioFocus: { spaceId, blockId } }),
     clearStudioFocus: () => set({ studioFocus: null }),
@@ -655,6 +665,8 @@ export const useTabStore = create<TabState>()(
       if (block) get().updateBlock(space.id, block.id, { config: { ...update } })
     },
     openView: (id) => {
+      // Views off: none shows (null, the board, still does).
+      if (id !== null && !get().viewsEnabled) return
       const known =
         id === null || dashboardProjectOf(id) !== null || get().views.some((v) => v.id === id)
       if (!known) return
@@ -902,13 +914,20 @@ export const useTabStore = create<TabState>()(
         spacesStudio: parseSpacesStudio(state.spacesStudio),
         ...(() => {
           const views = parseViews(state.views)
+          const viewsEnabled = state.viewsEnabled === true
           const activeViewId =
+            viewsEnabled &&
             typeof state.activeViewId === 'string' &&
             (dashboardProjectOf(state.activeViewId) !== null ||
               views.some((v) => v.id === state.activeViewId))
               ? state.activeViewId
               : null
-          return { views, activeViewId, dashboardsMoved: state.dashboardsMoved === true }
+          return {
+            viewsEnabled,
+            views,
+            activeViewId,
+            dashboardsMoved: state.dashboardsMoved === true
+          }
         })(),
         treeOpenProjects:
           state.treeOpenProjects && typeof state.treeOpenProjects === 'object'
@@ -1165,6 +1184,7 @@ export function persistedViewState(state: TabState) {
     spacesEnabled: state.spacesEnabled,
     classicTree: primaryProjectsBlock(state.classicSpace)?.config,
     spacesStudio: state.spacesStudio,
+    viewsEnabled: state.viewsEnabled,
     views: state.views,
     activeViewId: state.activeViewId,
     dashboardsMoved: state.dashboardsMoved,
