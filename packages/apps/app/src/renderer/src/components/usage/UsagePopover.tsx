@@ -21,11 +21,15 @@ interface UsagePopoverProps {
   compact?: boolean
 }
 
+/** Theme-token fills. Opaque: a translucent fill would blend with the grey track beneath it. */
 function barColor(pct: number) {
-  if (pct >= 85) return 'bg-red-500'
-  if (pct >= 60) return 'bg-yellow-500'
-  return 'bg-green-500'
+  if (pct >= 85) return 'bg-destructive'
+  if (pct >= 60) return 'bg-warning'
+  return 'bg-success'
 }
+
+/** Track in the toolbar icons' colour (text-muted-foreground) at low strength, so it reads beside them without competing with the fill. */
+const BAR_TRACK = 'rounded-full bg-muted-foreground/35 overflow-hidden'
 
 function formatDuration(ms: number): string {
   if (ms <= 0) return 'now'
@@ -49,7 +53,7 @@ function InlineBar({ pct, label }: { pct: number; label: string }) {
   return (
     <div className="flex flex-col items-start gap-0.5">
       <span className="text-[10px] text-muted-foreground leading-none">{label}</span>
-      <div className="w-12 h-1.5 rounded-full bg-muted overflow-hidden">
+      <div className={cn('w-12 h-1.5', BAR_TRACK)}>
         <div
           className={cn('h-full rounded-full transition-all', barColor(pct))}
           style={{ width: `${Math.min(pct, 100)}%` }}
@@ -61,7 +65,7 @@ function InlineBar({ pct, label }: { pct: number; label: string }) {
 
 function MiniBar({ pct }: { pct: number }) {
   return (
-    <div className="w-7 h-1 rounded-full bg-muted overflow-hidden">
+    <div className={cn('w-7 h-1', BAR_TRACK)}>
       <div
         className={cn('h-full rounded-full transition-all', barColor(pct))}
         style={{ width: `${Math.min(pct, 100)}%` }}
@@ -99,7 +103,7 @@ function WindowRow({
         </button>
       )}
       <span className="text-xs text-muted-foreground w-8 shrink-0">{label}</span>
-      <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
+      <div className={cn('flex-1 h-2', BAR_TRACK)}>
         <div
           className={cn('h-full rounded-full transition-all', barColor(w.utilization))}
           style={{ width: `${Math.min(w.utilization, 100)}%` }}
