@@ -1079,8 +1079,13 @@ base.describe('Multi-hub federation (2 hubs)', () => {
           window as unknown as { __slayzone_tabStore: { setState: (s: unknown) => void } }
         ).__slayzone_tabStore.setState({ sidebarView: 'tree' })
       )
-      // A project without tasks only shows with "Show all projects".
-      await page.getByRole('button', { name: 'Show all projects' }).click()
+      // A project without tasks only shows with More › Show all projects.
+      await page
+        .locator('[data-sidebar="footer"]')
+        .getByRole('button', { name: 'More', exact: true })
+        .click()
+      await page.getByRole('menuitem', { name: 'Show all projects' }).click()
+      await page.keyboard.press('Escape')
       const row = page.getByRole('button', { name: /^(Expand|Collapse) Wakeup-P$/ }).locator('..')
       await expect(row.locator('[data-hub-badge]')).toHaveAttribute('data-hub-badge', 'B')
       await expect(row).toHaveAttribute('data-hub-unreachable', '')

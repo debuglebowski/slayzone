@@ -4,6 +4,8 @@ import {
   Check,
   ChevronsDownUp,
   ChevronsUpDown,
+  Eye,
+  EyeOff,
   FolderPlus,
   Handshake,
   Keyboard,
@@ -32,7 +34,7 @@ import {
   useShortcutDisplay
 } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
-import { useTabStore, type Space } from '@slayzone/tabs-state'
+import { primaryProjectsBlock, useTabStore, type Space } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import { SpaceMenu, useActiveSpace } from './spaces/SpaceMenu'
 import { SpaceIconView } from './spaces/space-icons'
@@ -100,6 +102,9 @@ export function SidebarToolbar({
   const spacesEnabled = useTabStore((s) => s.spacesEnabled)
   const switcher = useTabStore((s) => s.spaceSwitcher)
   const pins = useTabStore((s) => s.sidebarFooterPins)
+  // Show all projects: the shown space's Projects block (none: no entry).
+  const projectsBlock = primaryProjectsBlock(space)
+  const showAll = projectsBlock?.config.projects === 'all'
   const openProjects = useTabStore((s) => s.treeOpenProjects)
   const anyOpen = projects.some((p) => openProjects[p.id])
   const setupPending =
@@ -157,17 +162,38 @@ export function SidebarToolbar({
       shortcut: searchShortcut,
       onSelect: () => useDialogStore.getState().openSearch()
     },
-    {
-      id: 'collapse-all',
-      section: 'tree',
-      label: anyOpen ? 'Collapse all' : 'Expand all',
-      icon: anyOpen ? ChevronsDownUp : ChevronsUpDown,
-      onSelect: () =>
-        useTabStore.getState().setTreeProjectsOpen(
-          projects.map((p) => p.id),
-          !anyOpen
-        )
-    },
+    // Expand/collapse and show-all act on the space's Projects block: none, no entries.
+    ...(projectsBlock
+      ? [
+          {
+            id: 'collapse-all',
+            section: 'tree',
+            label: anyOpen ? 'Collapse all projects' : 'Expand all projects',
+            icon: anyOpen ? ChevronsDownUp : ChevronsUpDown,
+            onSelect: () =>
+              useTabStore.getState().setTreeProjectsOpen(
+                projects.map((p) => p.id),
+                !anyOpen
+              )
+          }
+        ]
+      : []),
+    ...(space && projectsBlock
+      ? [
+          {
+            id: 'show-all-projects',
+            section: 'tree',
+            // The label says what selecting does, so no check mark.
+            label: showAll ? 'Hide inactive projects' : 'Show all projects',
+            icon: showAll ? EyeOff : Eye,
+            keepOpen: true,
+            onSelect: () =>
+              useTabStore.getState().updateBlock(space.id, projectsBlock.id, {
+                config: { projects: showAll ? 'active' : 'all' }
+              })
+          }
+        ]
+      : []),
     {
       id: 'layout',
       kind: 'custom',
@@ -399,11 +425,7 @@ export function SidebarToolbar({
             {entries.map((entry, i) => (
               <Fragment key={entry.id}>
                 {i > 0 && entries[i - 1].section !== entry.section && <DropdownMenuSeparator />}
-                {entry.kind === 'custom' ? (
-                  entry.menuItem()
-                ) : (
-                  <MenuActionItem entry={entry} />
-                )}
+                {entry.kind === 'custom' ? entry.menuItem() : <MenuActionItem entry={entry} />}
               </Fragment>
             ))}
           </DropdownMenuContent>

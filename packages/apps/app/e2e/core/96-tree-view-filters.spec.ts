@@ -231,8 +231,9 @@ test.describe('TreeView setting combinations', () => {
     for (const name of ['Settings', 'Keyboard Shortcuts', "What's New"]) {
       await expect(mainWindow.getByRole('menuitem', { name })).toBeVisible()
     }
-    // "Show all projects" lives on the Projects block, not in More.
-    await expect(mainWindow.getByRole('menuitem', { name: 'Show all projects' })).toHaveCount(0)
+    // "Show all projects" lives in More, unpinned by default.
+    await expect(mainWindow.getByRole('menuitem', { name: 'Show all projects' })).toBeVisible()
+    await expect(footer.getByTestId('footer-pin-show-all-projects')).toHaveCount(0)
     await expect(mainWindow.getByRole('menuitem', { name: 'Spaces…' })).toHaveCount(0)
     await mainWindow.keyboard.press('Escape')
   })

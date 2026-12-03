@@ -426,21 +426,11 @@ export function ProjectsBlock({
   const openProjects = useTabStore((s) => s.treeOpenProjects)
   const setTreeProjectOpen = useTabStore((s) => s.setTreeProjectOpen)
 
-  // The block's own setting; the toolbar's More › Show all projects toggles it too.
+  // The block's own setting; the toolbar's More › Show all projects toggles it.
   const showAll = block.config.projects === 'all'
-  const setShowAll = (all: boolean): void => {
-    if (preview) return
-    useTabStore
-      .getState()
-      .updateBlock(host.spaceId, block.id, { config: { projects: all ? 'all' : 'active' } })
-  }
 
   const activeProjects = useMemo(
     () => sortedProjects.filter((p) => activeProjectIds.has(p.id)),
-    [sortedProjects, activeProjectIds]
-  )
-  const hiddenProjects = useMemo(
-    () => sortedProjects.filter((p) => !activeProjectIds.has(p.id)),
     [sortedProjects, activeProjectIds]
   )
   const visibleProjects = showAll ? sortedProjects : activeProjects
@@ -1600,16 +1590,6 @@ export function ProjectsBlock({
                   : null}
           </DragOverlay>
         </DndContext>
-        {hiddenProjects.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowAll(!showAll)}
-            className="flex items-center justify-center gap-1 px-2 py-2 text-[11px] text-muted-foreground/60 hover:text-muted-foreground transition-colors"
-          >
-            <span>{showAll ? 'Hide inactive' : 'Show all projects'}</span>
-            <ChevronDown className={cn('size-3 transition-transform', showAll && 'rotate-180')} />
-          </button>
-        )}
       </div>
     </BlockFrame>
   )
