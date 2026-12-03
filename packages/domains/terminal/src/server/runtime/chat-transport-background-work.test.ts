@@ -235,7 +235,8 @@ test('a running background command is counted as a job until it ends', async () 
   emitLine(f, sj.toolUse('toolu_b', 'Bash', { command: 'loop', run_in_background: true }))
   emitLine(f, commandStarted('t1', 'toolu_b', true))
   emitLine(f, sj.success('STARTED'))
-  await until(() => jobs[jobs.length - 1] === 1)
+  // The job is counted at its start, before the turn's success is handled: wait for both.
+  await until(() => jobs[jobs.length - 1] === 1 && mgr.getChatSessionState(SESSION) !== 'running')
   // Jobs alone are the orbit, not a state (terminal-mode parity).
   expect(mgr.getChatSessionState(SESSION)).toBe('idle')
   expect(mgr.listChatSessions().find((s) => s.sessionId === SESSION)?.backgroundJobs).toBe(1)

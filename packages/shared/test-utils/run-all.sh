@@ -105,6 +105,9 @@ run_vitest_files 'task delete confirmation + result handling' \
   packages/domains/task/src/client/task-detail/TaskOverviewRow.test.tsx \
   packages/domains/tasks/src/client/TaskContextMenu.delete.test.tsx
 run_harness packages/domains/task/src/server/artifact-watcher.test.ts
+run_harness packages/domains/task/src/server/artifact-watcher.linux.test.ts
+run_harness packages/domains/task/src/client/views/viewPanelCommands.test.ts
+run_vitest_files 'views: Settings › Views page' packages/domains/task/src/client/views/ViewsSettingsPage.test.tsx
 # v147 first-class agent-session entity — new resolver parity vs the v145 ledger.
 # Entity-model B — one-row-per-spawn session lifecycle (spawn→confirm→dead→bind).
 # v151 `in-band-clear` origin — CHECK-widening table rebuild. Guards the data copy
@@ -381,6 +384,8 @@ run_harness packages/domains/tabs-state/src/useTabStore.test.ts
 run_harness packages/domains/tabs-state/src/spaces.test.ts
 run_harness packages/domains/tabs-state/src/spaces-migration.test.ts
 run_harness packages/domains/tabs-state/src/views.test.ts
+run_harness packages/domains/tabs-state/src/nav-history.test.ts
+run_harness packages/domains/tabs-state/src/tree-display.test.ts
 run_harness packages/domains/tabs-state/src/view-tasks.test.ts
 run_harness packages/domains/tabs-state/src/open-tabs-sync.test.ts
 run_harness packages/domains/tabs-state/src/server/router.test.ts
@@ -396,9 +401,14 @@ run_harness packages/domains/sidebar/src/views/projectGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/treeGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/projectDrop.test.ts
 run_harness packages/domains/sidebar/src/views/taskLists.test.ts
+run_harness packages/domains/sidebar/src/views/space-blocks/viewDrop.test.ts
 run_vitest_files 'spaces: builder undo / redo; a block hidden when empty, folded' \
   packages/domains/sidebar/src/spaces/useSpacesHistory.test.tsx \
   packages/domains/sidebar/src/views/space-blocks/BlockFrame.test.tsx
+run_vitest_files 'spaces: switcher, studio focus, Views block' \
+  packages/domains/sidebar/src/spaces/SpaceSwitcher.test.tsx \
+  packages/domains/sidebar/src/spaces/useStudioFocus.test.tsx \
+  packages/domains/sidebar/src/views/space-blocks/ViewsBlock.test.tsx
 run_harness packages/domains/tasks/src/client/sidebar-order.test.ts
 run_harness packages/domains/tasks/src/client/insert-created-row.test.ts
 run_harness packages/domains/tasks/src/client/scratch-task.test.ts
@@ -651,8 +661,7 @@ run_harness packages/shared/db-migrations/src/v228-push-devices-migration.test.t
 run_harness packages/shared/db-migrations/src/v230-push-device-style-migration.test.ts
 run_harness packages/shared/db-migrations/src/v229-one-active-chat-per-tab-migration.test.ts
 run_harness packages/shared/db-migrations/src/v227-sharing-members-only-migration.test.ts
-# v230: panel model columns (tasks.panel_layout / panel_instance_state, task_templates.panel_layout), no backfill.
-run_harness packages/shared/db-migrations/src/v230-panel-layout-migration.test.ts
+# v231: panel model columns (tasks.panel_layout / panel_instance_state, task_templates.panel_layout), no backfill.
 run_harness packages/shared/db-migrations/src/v231-panel-layout-migration.test.ts
 run_harness packages/shared/db-migrations/src/v235-artifact-owners-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
@@ -908,6 +917,7 @@ run_harness packages/domains/terminal/src/client/scramble-detector.test.ts
 run_harness packages/domains/terminal/src/client/paint-throttle.test.ts
 run_harness packages/domains/terminal/src/client/direct-pty.test.ts
 run_harness packages/domains/terminal/src/client/pty-delivery.test.ts
+run_harness packages/domains/terminal/src/client/pty-write-failure.test.ts
 run_harness packages/domains/terminal/src/client/relay-subscription.test.ts
 run_harness packages/domains/terminal/src/client/chat-direct.test.ts
 run_harness packages/domains/terminal/src/client/terminal-identity.test.ts
@@ -1172,6 +1182,8 @@ run_harness packages/domains/chat-runtime/src/server/queue-message-identities.te
 run_harness packages/domains/chat-runtime/src/server/tab-state-ownership.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/queued-submissions.test.ts
 run_harness packages/domains/task-terminals/src/client/chat/chat-type-scale.test.ts
+run_harness packages/domains/task-terminals/src/client/chat/relative-time.test.ts
+run_vitest_files 'chat: turn artifact cards' packages/domains/task-terminals/src/client/chat/artifacts/TurnArtifacts.test.tsx
 run_harness packages/domains/chat-runtime/src/shared/protocol.test.ts
 run_harness packages/apps/computer/src/handlers/chat-runtime.test.ts
 run_harness packages/apps/computer/src/handlers/chat-durable-ack.test.ts
@@ -1199,6 +1211,7 @@ run_harness packages/domains/terminal/src/server/runtime/chat-transport-agent-tu
 run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-contract.test.ts
 run_harness packages/domains/terminal/src/shared/chat-lifecycle.test.ts
 run_harness packages/domains/terminal/src/shared/chat-stream-position.test.ts
+run_harness packages/domains/terminal/src/shared/turn-artifacts.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-shadow.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-strict.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-fuzz.test.ts
