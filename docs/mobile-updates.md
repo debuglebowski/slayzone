@@ -4,7 +4,7 @@ Two ways to ship the iOS app:
 
 | What changed | How it ships |
 | --- | --- |
-| JS, styles, assets only | Over the air: `pnpm --filter @slayzone/mobile update --message "<what>"` |
+| JS, styles, assets only | Over the air: `pnpm --filter @slayzone/mobile run update --message "<what>"` (`run` is required: a bare `pnpm update` is pnpm's own dependency updater) |
 | Native code (a new or upgraded native module, a config plugin, `app.json` native keys) | New TestFlight build (bump `ios.buildNumber`, archive, upload with `ExportOptions.plist`) |
 
 ## Over the air (EAS Update)

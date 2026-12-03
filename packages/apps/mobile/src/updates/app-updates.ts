@@ -1,5 +1,5 @@
 /**
- * Over-the-air updates (EAS Update, `pnpm --filter @slayzone/mobile update`): new JS
+ * Over-the-air updates (EAS Update, `pnpm --filter @slayzone/mobile run update`): new JS
  * and assets for a binary with the same native code (`runtimeVersion` policy
  * `fingerprint`, so an update never reaches a binary it does not fit). Native changes
  * still need a new TestFlight build.

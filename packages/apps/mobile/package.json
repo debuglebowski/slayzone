@@ -7,7 +7,7 @@
     "start": "expo start --dev-client",
     "ios": "node ../../../scripts/ios-build.mjs run",
     "ios:exec": "node ../../../scripts/ios-build.mjs exec --",
-    "update": "eas update --channel production --platform ios",
+    "update": "eas update --channel production --environment production --platform ios",
     "fingerprint": "npx expo-updates fingerprint:generate --platform ios",
     "test": "jest",
     "typecheck": "tsgo --noEmit -p tsconfig.json && tsgo --noEmit -p tsconfig.test.json && tsgo --noEmit -p tsconfig.scripts.json"
