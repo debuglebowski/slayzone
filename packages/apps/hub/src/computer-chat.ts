@@ -1660,12 +1660,24 @@ export function createComputerChatServices(opts: {
       )
       // A fault on a task that no longer has chat to migrate (it became active another
       // way, e.g. a move brought its chats) is never revisited by the loop below: clear
-      // it here or it stays under Needs attention forever.
-      for (const { item_key } of await opts.db.all<{ item_key: string }>(
-        "SELECT item_key FROM item_faults WHERE origin='hub' AND computer_id=? AND pass='hub-legacy-chat-migration'",
-        [computerId]
-      ))
-        if (!tasks.has(item_key)) await ledger.clear('hub-legacy-chat-migration', item_key)
+      // it here or it stays under Needs attention forever. One fault that cannot be
+      // cleared is logged and retried next pass; the others are still cleared. No
+      // ledger here: a failure to clear a fault is not itself recorded as a fault.
+      await forEachIsolated(
+        await opts.db.all<{ item_key: string }>(
+          "SELECT item_key FROM item_faults WHERE origin='hub' AND computer_id=? AND pass='hub-legacy-chat-migration'",
+          [computerId]
+        ),
+        {
+          pass: 'hub-legacy-chat-migration-fault-sweep',
+          key: (row) => row.item_key,
+          taskId: (row) => row.item_key,
+          isFatal: isComputerUnreachable
+        },
+        async ({ item_key }) => {
+          if (!tasks.has(item_key)) await ledger.clear('hub-legacy-chat-migration', item_key)
+        }
+      )
       for (const taskId of tasks) {
         try {
           if (await opts.hasLiveTask(taskId)) continue
