@@ -569,12 +569,23 @@ it('opens one dock per position used, sized by what each dock reports', async ()
   expect(preview.compareDocumentPosition(right)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
   const size = { type: 'slayzone:artifact-controls-size' }
-  fromFrame(top, { ...size, width: 500, height: 80 })
-  fromFrame(right, { ...size, width: 140, height: 900 })
-  // A dock only listens to its own frame.
-  fromFrame(preview as HTMLIFrameElement, { ...size, width: 1, height: 1 })
-  expect(top.parentElement!.style.height).toBe('80px')
-  expect(right.parentElement!.style.width).toBe('140px')
+  // Re-found each try: a dock frame replaced after it was first found (CI, once) has a
+  // new window, and the old one's message is rightly ignored. In the app a replaced
+  // frame loads again and reports its size itself.
+  await vi.waitFor(() => {
+    const topNow = dock('top') as HTMLIFrameElement
+    const rightNow = dock('right') as HTMLIFrameElement
+    fromFrame(topNow, { ...size, width: 500, height: 80 })
+    fromFrame(rightNow, { ...size, width: 140, height: 900 })
+    // A dock only listens to its own frame.
+    fromFrame(screen.getByTitle('HTML preview') as HTMLIFrameElement, {
+      ...size,
+      width: 1,
+      height: 1
+    })
+    expect(topNow.parentElement!.style.height).toBe('80px')
+    expect(rightNow.parentElement!.style.width).toBe('140px')
+  })
 })
 
 it('keeps the docks aligned with the saved HTML in Split mode', async () => {
