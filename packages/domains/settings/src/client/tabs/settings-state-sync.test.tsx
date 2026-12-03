@@ -80,10 +80,13 @@ vi.mock('@slayzone/transport/client', () => ({
 }))
 
 type Kids = { children?: React.ReactNode }
-vi.mock('@slayzone/ui', () => {
+vi.mock('@slayzone/ui', async (importOriginal) => {
+  // Real defaults, so a new appearance setting never needs this mock touched.
+  const { appearanceDefaults } = await importOriginal<typeof import('@slayzone/ui')>()
   const Pass = ({ children }: Kids) => <>{children}</>
   const Div = ({ children }: Kids) => <div>{children}</div>
   return {
+    appearanceDefaults,
     cn: (...xs: unknown[]) => xs.filter(Boolean).join(' '),
     // The Direct link card's poll: inert here.
     useVisibleInterval: () => undefined,

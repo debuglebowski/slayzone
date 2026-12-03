@@ -81,15 +81,21 @@ test('never descends into a skipped directory', async () => {
   expect(seen).not.toContain('node_modules/pkg/index.js')
 })
 
-test('a removed directory stops being watched; one made again in its place is', async () => {
-  const root = tree(['gone/x.txt'])
-  const { seen } = watch(root)
-  await live(root, seen, 'gone/x.txt')
-  rmSync(join(root, 'gone'), { recursive: true })
-  await vi.waitFor(() => expect(seen).toContain('gone'), { timeout: 5000 })
-  mkdirSync(join(root, 'gone'))
-  await live(root, seen, 'gone/again.txt')
-})
+// Not on Windows: there a directory with an open watch handle is only delete-pending,
+// so the parent never reports it gone while this watcher holds it (CI timed out). The
+// per-directory watch never runs there: Windows uses the native recursive watch.
+test.skipIf(process.platform === 'win32')(
+  'a removed directory stops being watched; one made again in its place is',
+  async () => {
+    const root = tree(['gone/x.txt'])
+    const { seen } = watch(root)
+    await live(root, seen, 'gone/x.txt')
+    rmSync(join(root, 'gone'), { recursive: true })
+    await vi.waitFor(() => expect(seen).toContain('gone'), { timeout: 5000 })
+    mkdirSync(join(root, 'gone'))
+    await live(root, seen, 'gone/again.txt')
+  }
+)
 
 test('rescanTree watches a directory no longer skipped', async () => {
   const root = tree(['dist/out.js', 'src/a.ts'])
