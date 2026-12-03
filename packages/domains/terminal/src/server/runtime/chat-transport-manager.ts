@@ -545,6 +545,14 @@ interface ChatTab {
    * now (the CLI keeps it), whether or not its id reached the DB yet.
    */
   sessionConfirmed: boolean
+  /**
+   * `sessionId`'s conversation ran a turn (or was resumed, forked, switched to:
+   * one that already had). A CLI that mints the id (Codex) keeps a thread only
+   * once it ran one, so until then there is nothing to resume or to save.
+   */
+  sessionUsed: boolean
+  /** A minted id seen before its conversation ran a turn: saved when it does. */
+  pendingPersist: { conversationId: string; origin: ConversationOrigin } | null
   /** The next (resuming) spawn reads the conversation's past from the CLI (a switch, Codex). */
   pendingHistoryImport: boolean
   /**
@@ -1860,8 +1868,29 @@ export function createChatTransport(
               ? 'slay-spawned-resume'
               : 'slay-spawned-fresh'
           : 'foreign-observed'
-      tab.onPersistSessionId({ conversationId: extracted, origin })
+      // A thread the CLI minted is not kept until it runs a turn: saved then,
+      // or a later start would resume nothing (`markSessionUsed`).
+      if (origin === 'slay-spawned-fresh' && tab.backend.mintsConversationId && !tab.sessionUsed)
+        tab.pendingPersist = { conversationId: extracted, origin }
+      else tab.onPersistSessionId({ conversationId: extracted, origin })
     }
+  }
+
+  /** The tab's conversation runs a turn: from now on it is kept, and resumed. */
+  function markSessionUsed(tab: ChatTab): void {
+    if (tab.sessionUsed) return
+    tab.sessionUsed = true
+    const pending = tab.pendingPersist
+    tab.pendingPersist = null
+    if (pending && pending.conversationId === tab.sessionId) tab.onPersistSessionId?.(pending)
+  }
+
+  /**
+   * The tab's conversation can be resumed: a process confirmed it and — a CLI
+   * that mints the id (Codex) keeps a thread only once it ran a turn — it ran one.
+   */
+  function sessionResumable(tab: ChatTab): boolean {
+    return tab.sessionConfirmed && (tab.sessionUsed || !tab.backend.mintsConversationId)
   }
 
   /** Say so (once per tab) when the agent's CLI is older than the newest tested one. */
@@ -2356,6 +2385,7 @@ export function createChatTransport(
    * its stop flags stay.
    */
   function markTurnStarted(tab: ChatTab, messageId: string, interruptsAtWrite?: number): void {
+    markSessionUsed(tab)
     // A turn the CLI itself bounds (`command_lifecycle`) keeps running: a message
     // written meanwhile is queued by the CLI and starts at its own `started`
     // (`turn-started`), so the running turn's output stays its own.
@@ -2727,6 +2757,8 @@ export function createChatTransport(
       cliVersion: opts.cliVersion ?? null,
       optionalFlagsRefused: false,
       sessionConfirmed: Boolean(opts.conversationId),
+      sessionUsed: Boolean(opts.conversationId || opts.initialFork),
+      pendingPersist: null,
       pendingHistoryImport: false,
       pendingFork: opts.initialFork ?? null,
       closed: false,
@@ -3003,13 +3035,21 @@ export function createChatTransport(
     // A conversation a process already confirmed is resumed, also when the
     // caller never stored it (a restart of a dead tab): starting over would drop
     // its context (Codex: a new thread; Claude: `--session-id` of a used id).
-    if (!tab.respawnOpts.conversationId && tab.sessionConfirmed && !tab.pendingFork) {
+    // A minted thread that never ran a turn has none: a new one starts.
+    if (!tab.respawnOpts.conversationId && sessionResumable(tab) && !tab.pendingFork) {
       tab.respawnOpts = { ...tab.respawnOpts, conversationId: tab.sessionId }
     }
     const opts = tab.respawnOpts
     const backend = tab.backend
     const resume = Boolean(opts.conversationId)
     tab.usedResume = resume
+    // A new conversation has run nothing yet; a resumed or forked one has. A CLI
+    // that mints the id reports the new one: the unused one it replaces is gone.
+    tab.sessionUsed = resume || tab.pendingFork !== null
+    if (!tab.sessionUsed) {
+      tab.pendingPersist = null
+      if (backend.mintsConversationId) tab.sessionConfirmed = false
+    }
     const sessionId = tab.sessionId
     await flushEvents(tab)
     const gen = ++tab.gen
@@ -3305,7 +3345,7 @@ export function createChatTransport(
       conversationId = null
     } else if (conversationId) {
       tab.sessionId = conversationId
-    } else if (tab.sessionConfirmed) {
+    } else if (sessionResumable(tab)) {
       conversationId = tab.sessionId
     }
     tab.respawnOpts = {

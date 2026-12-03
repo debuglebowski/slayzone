@@ -679,6 +679,13 @@ export interface ChatTimelineState {
    */
   freshStartPending: boolean
   /**
+   * The current conversation has answered: output or a turn's end since it
+   * began (a shown fresh start, a reset), or its imported past. One that has
+   * not holds nothing to lose: its failed resume is no news (no notice), and a
+   * new session replacing it keeps the rows (Codex mints a new thread then).
+   */
+  conversationAnswered: boolean
+  /**
    * The provider starts turns by itself (Claude Code answering a finished
    * background task or a hook: init, output, result — no user message). Codex
    * never does; its handshake's synthetic turn-init must not read as work.
@@ -786,6 +793,7 @@ export function initialState(opts: { agentStartedTurns?: boolean } = {}): ChatTi
     idlessOptimistic: 0,
     blockOrdinals: EMPTY_ORDINALS,
     freshStartPending: false,
+    conversationAnswered: false,
     agentStartedTurns: opts.agentStartedTurns ?? false,
     agentTurnOpen: false,
     stopPending: false,
@@ -960,7 +968,7 @@ function reduceSingle(state: ChatTimelineState, action: SingleAction): ChatTimel
     const done = applyAgentTurn(
       applyPromptEvent(
         applyBgShellEvent(
-          applyContextUsage(next, action.event),
+          applyContextUsage(markAnswered(next, action.event), action.event),
           action.event,
           action.at ?? Date.now()
         ),
@@ -988,6 +996,40 @@ function reduceSingle(state: ChatTimelineState, action: SingleAction): ChatTimel
     return next
   }
   return next
+}
+
+/** The newest loaded session-start row now names `event`'s session (unloaded: as is). */
+function withSessionRow(
+  timeline: TimelineRows,
+  event: Extract<AgentEvent, { kind: 'turn-init' }>
+): TimelineRows {
+  for (let i = timeline.length - 1; i >= 0; i--) {
+    const it = timeline[i]
+    if (!it) return timeline
+    if (it.kind !== 'session-start') continue
+    const rows = writable(timeline)
+    rows[i] = {
+      ...it,
+      sessionId: event.sessionId,
+      model: event.model,
+      cwd: event.cwd,
+      tools: event.tools
+    }
+    return rows
+  }
+  return timeline
+}
+
+/** Output, a turn's end or an imported past: the conversation has answered. */
+function markAnswered(state: ChatTimelineState, event: AgentEvent): ChatTimelineState {
+  if (state.conversationAnswered) return state
+  const answered =
+    event.kind === 'assistant-text' ||
+    event.kind === 'assistant-thinking' ||
+    event.kind === 'tool-call' ||
+    event.kind === 'result' ||
+    (event.kind === 'user-message' && event.history === true)
+  return answered ? { ...state, conversationAnswered: true } : state
 }
 
 /** Events in order — the same as dispatching them one by one. */
@@ -1603,6 +1645,18 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
           sessionEnded: false,
           exitCode: null,
           exitSignal: null,
+          permissionMode: event.permissionMode ?? state.permissionMode,
+          cliCommands: nextCliCommands(state.cliCommands, event)
+        }
+      }
+      // The session it replaces never answered (Codex starts a new thread instead
+      // of resuming an unused one): nothing to clear, the rows stay as they are.
+      if (isRestart && !state.conversationAnswered) {
+        return {
+          ...state,
+          timeline: withSessionRow(state.timeline, event),
+          sessionId: event.sessionId,
+          model: event.model,
           permissionMode: event.permissionMode ?? state.permissionMode,
           cliCommands: nextCliCommands(state.cliCommands, event)
         }
@@ -2392,6 +2446,9 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
       }
     }
     case 'notice': {
+      const freshStart = event.code === 'resume-failed-fresh-start'
+      // The lost conversation never answered: nothing is forgotten, no news.
+      if (freshStart && !state.conversationAnswered) return state
       const item: TimelineItem = {
         kind: 'notice',
         id: event.id,
@@ -2404,8 +2461,8 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
         ...state,
         timeline: appended(state.timeline, item),
         // A failed resume: the next new session starts below the history.
-        freshStartPending:
-          event.code === 'resume-failed-fresh-start' ? true : state.freshStartPending
+        freshStartPending: freshStart ? true : state.freshStartPending,
+        conversationAnswered: freshStart ? false : state.conversationAnswered
       }
     }
     case 'stderr':

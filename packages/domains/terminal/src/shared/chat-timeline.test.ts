@@ -2682,6 +2682,80 @@ describe('transport notices', () => {
     expect(s.sessionId).toBe('new-sid')
   })
 
+  const freshStart = (id: string): AgentEvent => ({
+    kind: 'notice',
+    id,
+    level: 'warning',
+    code: 'resume-failed-fresh-start',
+    text: 'could not resume'
+  })
+  const stderr = (text: string): AgentEvent => ({ kind: 'stderr', text })
+  /** A Codex restart whose resume failed: exit, spawn, notice, spawn, new thread. */
+  const failedRestart = (n: number): AgentEvent[] => [
+    { kind: 'process-exit', code: 0, signal: null },
+    { kind: 'session-spawn', spawnId: `sp-${n}a` },
+    freshStart(`n-${n}`),
+    { kind: 'session-spawn', spawnId: `sp-${n}b` },
+    ev.turnInit(`thr-${n}`),
+    stderr(`noise ${n}`)
+  ]
+
+  test('a failed resume of a conversation that never answered: no notice, rows kept', () => {
+    const s = run([
+      { kind: 'session-spawn', spawnId: 'sp-0' },
+      ev.turnInit('thr-0'),
+      stderr('noise 0'),
+      ...failedRestart(1),
+      ...failedRestart(2),
+      ...failedRestart(3)
+    ])
+    expect(rowsOf(s).filter((i) => i.kind === 'notice')).toHaveLength(0)
+    expect(rowsOf(s).filter((i) => i.kind === 'stderr')).toHaveLength(4)
+    expect(s.sessionId).toBe('thr-3')
+  })
+
+  test('a failed resume after an answer: one notice, repeats without a new answer are not', () => {
+    const s = run([
+      ev.turnInit('thr-0'),
+      { kind: 'user-message', id: 'u0', text: 'earlier' },
+      ev.text('a0', 'earlier answer'),
+      ev.turnResult(),
+      ...failedRestart(1),
+      ...failedRestart(2)
+    ])
+    expect(rowsOf(s).filter((i) => i.kind === 'notice')).toHaveLength(1)
+    expect(rowsOf(s).some((i) => i.kind === 'text')).toBe(true)
+  })
+
+  test('a message sent into a conversation that never answered does not make its loss news', () => {
+    const s = run([
+      ev.turnInit('thr-0'),
+      { kind: 'user-message', id: 'u1', text: 'hello' },
+      freshStart('n-1'),
+      ev.turnInit('thr-1')
+    ])
+    expect(rowsOf(s).filter((i) => i.kind === 'notice')).toHaveLength(0)
+    expect(rowsOf(s).some((i) => i.kind === 'user-text' && i.text === 'hello')).toBe(true)
+  })
+
+  test('a new thread replacing one that never answered keeps the rows', () => {
+    const before = run([
+      ev.turnInit('thr-a'),
+      { kind: 'user-message', id: 'u0', text: 'earlier' },
+      ev.text('a0', 'earlier answer'),
+      ev.turnResult(),
+      freshStart('n-1'),
+      ev.turnInit('thr-b'),
+      { kind: 'process-exit', code: 0, signal: null },
+      { kind: 'session-spawn', spawnId: 'sp-1' }
+    ])
+    const s = run([ev.turnInit('thr-c')], before)
+    expect(s.rowsEpoch).toBe(before.rowsEpoch)
+    expect(rowsOf(s).some((i) => i.kind === 'text')).toBe(true)
+    expect(rowsOf(s).filter((i) => i.kind === 'notice')).toHaveLength(1)
+    expect(s.sessionId).toBe('thr-c')
+  })
+
   test('an agent start failure is a problem card with its code', () => {
     const s = run([
       {

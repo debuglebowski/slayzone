@@ -183,24 +183,51 @@ async function open(tabId: string, conversationId: string | null): Promise<void>
 const notices = (): Array<Extract<AgentEvent, { kind: 'notice' }>> =>
   h.events.filter((e): e is Extract<AgentEvent, { kind: 'notice' }> => e.kind === 'notice')
 
-test('a fresh thread: the id Codex minted is the tab’s own conversation (slay-spawned-fresh)', async () => {
-  setup([handshake('thr-minted')])
-  await open('tab-fresh', null)
+test('a fresh thread: the id Codex minted is the tab’s own conversation, saved once it ran a turn (slay-spawned-fresh)', async () => {
+  const server = turnServer()
+  await openWithServer(server, 'tab-fresh')
   expect(h.children[0].requests('thread/start')).toHaveLength(1)
-  expect(h.persisted).toEqual([{ conversationId: 'thr-minted', origin: 'slay-spawned-fresh' }])
-  expect(mgr.confirmedConversation('tab-fresh')).toBe('thr-minted')
+  expect(mgr.confirmedConversation('tab-fresh')).toBe('thr-stop')
+  // Codex keeps a thread only once it ran a turn: nothing to resume yet.
+  expect(h.persisted).toEqual([])
+  await mgr.dispatchUserMessage('tab-fresh', { id: 'm1', content: [{ type: 'text', text: 'go' }] })
+  await until(() => server.turns.length === 1)
+  await until(() => h.persisted.length > 0)
+  expect(h.persisted).toEqual([{ conversationId: 'thr-stop', origin: 'slay-spawned-fresh' }])
 })
 
-test('a restart after a fresh start resumes the minted thread', async () => {
-  setup([handshake('thr-minted')])
-  await open('tab-restart', null)
+test('a restart of a thread that never ran a turn starts a new one: no resume, no notice', async () => {
+  setup([handshake('thr-a'), handshake('thr-b')])
+  await open('tab-unused', null)
   h.children[0].exit(1)
+  await wait(30)
+  await mgr.ensureSpawned('tab-unused')
+  await wait(60)
+  expect(h.children).toHaveLength(2)
+  expect(h.children[1].requests('thread/resume')).toHaveLength(0)
+  expect(h.children[1].requests('thread/start')).toHaveLength(1)
+  expect(notices()).toEqual([])
+  expect(h.persisted).toEqual([])
+  expect(mgr.confirmedConversation('tab-unused')).toBe('thr-b')
+})
+
+test('a restart after a turn resumes the minted thread', async () => {
+  const server = turnServer()
+  const c = await openWithServer(server, 'tab-restart')
+  await mgr.dispatchUserMessage('tab-restart', {
+    id: 'm1',
+    content: [{ type: 'text', text: 'go' }]
+  })
+  await until(() => server.turns.length === 1)
+  c.send({ method: 'turn/completed', params: { turn: { id: 'turn-1', status: 'completed' } } })
+  await until(() => mgr.getSessionTerminalState('tab-restart') === 'idle')
+  c.exit(1)
   await wait(30)
   await mgr.ensureSpawned('tab-restart')
   await wait(60)
   expect(h.children).toHaveLength(2)
   expect(h.children[1].requests('thread/resume')).toEqual([
-    expect.objectContaining({ threadId: 'thr-minted' })
+    expect.objectContaining({ threadId: 'thr-stop' })
   ])
   expect(h.children[1].requests('thread/start')).toHaveLength(0)
 })
@@ -231,7 +258,9 @@ test('a thread the server does not have: a fresh one starts, and the notice name
   const notice = notices().find((n) => n.code === 'resume-failed-fresh-start')
   expect(notice?.text).toContain('Codex started a new one')
   expect(notice?.text).not.toContain('Claude')
-  expect(h.persisted.at(-1)).toEqual({ conversationId: 'thr-new', origin: 'slay-spawned-fresh' })
+  // The new thread is saved once it runs a turn, not before.
+  expect(h.persisted).toEqual([])
+  expect(mgr.confirmedConversation('tab-missing')).toBe('thr-new')
 })
 
 test('a resume that fails for another reason keeps the conversation; Retry resumes it again', async () => {
