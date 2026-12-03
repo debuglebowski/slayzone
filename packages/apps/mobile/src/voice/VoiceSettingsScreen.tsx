@@ -123,7 +123,14 @@ export function VoiceSettingsScreen({ onBack }: { onBack?: () => void }) {
                   accessibilityState={{ selected }}
                   testID={`voice-choice-${entry.id}`}
                 >
-                  <Text style={selected ? s.choiceTextSelected : s.choiceText}>{entry.label}</Text>
+                  <View style={s.choiceLabel}>
+                    <Text style={selected ? s.choiceTextSelected : s.choiceText}>
+                      {entry.label}
+                    </Text>
+                    <Text style={s.meta}>
+                      {entry.kind === 'local' ? 'On this phone' : 'Cloud'} · {entry.detail}
+                    </Text>
+                  </View>
                   <Text style={s.meta}>{selected ? '✓' : ''}</Text>
                 </Pressable>
                 {selected && entry.kind === 'local' ? (
@@ -235,8 +242,10 @@ const makeStyles = (t: ChromeColors) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       borderRadius: 8,
-      paddingHorizontal: 10
+      paddingHorizontal: 10,
+      paddingVertical: 6
     },
+    choiceLabel: { flexShrink: 1, gap: 2 },
     choiceSelected: { backgroundColor: t.accent },
     choiceText: { fontSize: 15, color: t.mutedForeground },
     choiceTextSelected: { fontSize: 15, color: t.accentForeground, fontWeight: '600' },

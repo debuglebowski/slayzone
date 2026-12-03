@@ -1,25 +1,29 @@
 import { useEffect, useState } from 'react'
+import { Download, KeyRound, Trash2, X } from 'lucide-react'
 import { Button, cn, Input } from '@slayzone/ui'
 import {
+  formatMegabytes,
+  modelBytes,
   parseVoiceSettings,
   TTS_CATALOG,
   ttsEntry,
   VOICE_SETTINGS_KEY,
   type TtsCatalogEntry,
   type TtsChoice,
+  type VoiceModelSpec,
+  type VoiceModelState,
   type VoiceSettings
 } from '../shared'
 import { VoiceEngineClient } from './engine-client'
 import { useTRPCClient } from './trpc'
 import { voiceSettingsChanged } from './useVoiceMode'
-import { VoiceModelRow } from './VoiceModelRow'
 import type { VoiceModelsApi } from './voice-models'
 
 /**
  * Which voice speaks the replies, and for a cloud voice this device's key (stored
  * encrypted by the desktop app, never shown again) and voice id. Changes restart a
  * running session. Shown in the composer's voice popover and in Settings → Voice; with
- * `models`, each local voice shows its model (download / delete) under it.
+ * `models`, each local voice shows its model's size and download / delete on its row.
  */
 export function VoiceOptions({
   active = true,
@@ -80,34 +84,41 @@ export function VoiceOptions({
   }
 
   const current = settings ? ttsEntry(settings.tts) : null
+  const local = TTS_CATALOG.filter((e) => e.kind === 'local')
+  const cloud = TTS_CATALOG.filter((e) => e.kind === 'cloud')
+  const row = (entry: TtsCatalogEntry) => (
+    <VoiceChoiceRow
+      key={entry.id}
+      entry={entry}
+      selected={settings?.tts === entry.id}
+      disabled={!settings}
+      keySet={!!keys[entry.id]}
+      models={models}
+      onSelect={() => save({ tts: entry.id as TtsChoice })}
+    />
+  )
+  const currentModel =
+    current?.kind === 'local' && models?.snapshot
+      ? (models.snapshot[current.model.id]?.state ?? 'absent')
+      : undefined
 
   return (
     <div className="space-y-3">
-      <div className="space-y-1">
-        {TTS_CATALOG.map((entry) => (
-          <div key={entry.id} className="space-y-1">
-            <button
-              type="button"
-              disabled={!settings}
-              data-testid={`voice-choice-${entry.id}`}
-              aria-pressed={settings?.tts === entry.id}
-              onClick={() => save({ tts: entry.id as TtsChoice })}
-              className={cn(
-                'flex w-full items-center justify-between rounded-md px-2 py-1 text-left transition-colors',
-                settings?.tts === entry.id
-                  ? 'bg-primary/15 text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-              )}
-            >
-              <span>{entry.label}</span>
-              <EntryNote entry={entry} keys={keys} models={models} />
-            </button>
-            {models && entry.kind === 'local' && settings?.tts === entry.id && (
-              <VoiceModelRow spec={entry.model} models={models} className="px-2 pb-1" />
-            )}
-          </div>
-        ))}
+      <div role="radiogroup" aria-label="Voice" className="space-y-2">
+        <div className="space-y-0.5">
+          <GroupLabel>On this device</GroupLabel>
+          {local.map(row)}
+        </div>
+        <div className="space-y-0.5">
+          <GroupLabel>Cloud</GroupLabel>
+          {cloud.map(row)}
+        </div>
       </div>
+      {current?.kind === 'local' && currentModel === 'absent' && (
+        <p className="px-2 text-3xs text-muted-foreground" data-testid="voice-choice-needs-model">
+          Download {current.label} to use it.
+        </p>
+      )}
       {current?.kind === 'cloud' && (
         <div className="space-y-2 border-t border-border pt-2">
           <div className="space-y-1">
@@ -167,23 +178,172 @@ export function VoiceOptions({
   )
 }
 
-function EntryNote({
+function GroupLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="px-2 pb-0.5 text-3xs uppercase tracking-wide text-muted-foreground">
+      {children}
+    </div>
+  )
+}
+
+/** One voice: radio + name + what sets it apart; on the right its model's size/state or key status. */
+function VoiceChoiceRow({
   entry,
-  keys,
-  models
+  selected,
+  disabled,
+  keySet,
+  models,
+  onSelect
 }: {
   entry: TtsCatalogEntry
-  keys: Record<string, boolean>
+  selected: boolean
+  disabled: boolean
+  keySet: boolean
   models?: VoiceModelsApi
+  onSelect: () => void
 }) {
-  if (entry.kind === 'cloud') {
-    return keys[entry.id] ? <span className="text-3xs text-muted-foreground">key set</span> : null
-  }
-  const state = models?.snapshot?.[entry.model.id]?.state
-  if (!state || state === 'installed') return null
+  const modelState = entry.kind === 'local' ? models?.snapshot?.[entry.model.id] : undefined
   return (
-    <span className="text-3xs text-muted-foreground">
-      {state === 'downloading' ? 'downloading…' : 'not downloaded'}
-    </span>
+    <div>
+      <div
+        className={cn(
+          'flex items-center gap-2 rounded-md pr-1 transition-colors',
+          selected ? 'bg-primary/10' : 'hover:bg-muted/60'
+        )}
+      >
+        <button
+          type="button"
+          role="radio"
+          aria-checked={selected}
+          disabled={disabled}
+          data-testid={`voice-choice-${entry.id}`}
+          onClick={onSelect}
+          className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-1.5 text-left"
+        >
+          <span
+            className={cn(
+              'grid size-3 shrink-0 place-items-center rounded-full border',
+              selected ? 'border-primary' : 'border-muted-foreground'
+            )}
+          >
+            {selected && <span className="size-1.5 rounded-full bg-primary" />}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-foreground">{entry.label}</span>
+            <span className="block truncate text-3xs text-muted-foreground">{entry.detail}</span>
+          </span>
+        </button>
+        {entry.kind === 'cloud' ? (
+          keySet ? (
+            <span className="mr-1 shrink-0 rounded-full border border-border px-1.5 text-3xs text-muted-foreground">
+              key set
+            </span>
+          ) : (
+            <KeyRound
+              className="mr-1.5 size-3.5 shrink-0 text-muted-foreground"
+              aria-label="No key"
+            />
+          )
+        ) : (
+          models && <ModelSlot spec={entry.model} state={modelState} models={models} />
+        )}
+      </div>
+      {modelState?.state === 'failed' && (
+        <p className="px-2 pb-1 pl-7.5 text-3xs text-destructive">{modelState.error}</p>
+      )}
+    </div>
+  )
+}
+
+/** A local voice's model, compact: download (size), progress + cancel, or size + delete. */
+function ModelSlot({
+  spec,
+  state = { state: 'absent' },
+  models
+}: {
+  spec: VoiceModelSpec
+  state?: VoiceModelState
+  models: VoiceModelsApi
+}) {
+  const size = formatMegabytes(modelBytes(spec))
+  const slot = (children: React.ReactNode) => (
+    <div
+      className="flex shrink-0 items-center gap-1"
+      data-testid={`voice-model-${spec.id}`}
+      data-state={state.state}
+    >
+      {children}
+    </div>
+  )
+  if (state.state === 'downloading') {
+    const frac = state.total > 0 ? state.received / state.total : 0
+    return slot(
+      <>
+        <span className="text-3xs tabular-nums text-muted-foreground">
+          {Math.floor(frac * 100)}%
+        </span>
+        <ProgressRing value={frac} />
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-6 text-muted-foreground"
+          onClick={() => models.cancel(spec.id)}
+          aria-label={`Cancel downloading ${spec.label}`}
+        >
+          <X className="size-3.5" />
+        </Button>
+      </>
+    )
+  }
+  if (state.state === 'installed') {
+    return slot(
+      <>
+        <span className="text-3xs text-muted-foreground">{size}</span>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-6 text-muted-foreground"
+          onClick={() => void models.remove(spec.id)}
+          aria-label={`Delete ${spec.label}`}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      </>
+    )
+  }
+  const failed = state.state === 'failed'
+  return slot(
+    <Button
+      size="sm"
+      variant="outline"
+      className={cn('h-6 px-2 text-xs', failed && 'text-destructive')}
+      disabled={!models.snapshot}
+      onClick={() => models.install(spec.id)}
+      aria-label={`${failed ? 'Retry downloading' : 'Download'} ${spec.label}`}
+      title={failed ? state.error : undefined}
+    >
+      <Download className="size-3" /> {failed ? 'Retry' : size}
+    </Button>
+  )
+}
+
+function ProgressRing({ value }: { value: number }) {
+  const r = 6
+  const c = 2 * Math.PI * r
+  return (
+    <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden>
+      <circle cx="8" cy="8" r={r} fill="none" strokeWidth="2" className="stroke-muted" />
+      <circle
+        cx="8"
+        cy="8"
+        r={r}
+        fill="none"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - value)}
+        className="stroke-primary transition-[stroke-dashoffset]"
+      />
+    </svg>
   )
 }

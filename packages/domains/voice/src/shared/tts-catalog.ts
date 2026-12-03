@@ -13,17 +13,44 @@ export type TtsChoice = 'pocket' | 'supertonic' | 'kokoro' | CloudTtsProvider
 export type TtsCatalogEntry =
   | {
       id: Exclude<TtsChoice, CloudTtsProvider>
+      /** Voice name, without where it runs (pickers group by `kind`). */
       label: string
+      /** One short line on what sets it apart. */
+      detail: string
       kind: 'local'
       model: VoiceModelSpec
     }
-  | { id: CloudTtsProvider; label: string; kind: 'cloud'; keyHint: string }
+  | { id: CloudTtsProvider; label: string; detail: string; kind: 'cloud'; keyHint: string }
 
 export const TTS_CATALOG: readonly TtsCatalogEntry[] = [
-  { id: 'pocket', label: 'Pocket TTS (local)', kind: 'local', model: POCKET_TTS_INT8 },
-  { id: 'supertonic', label: 'Supertonic 3 (local)', kind: 'local', model: SUPERTONIC_3_INT8 },
-  { id: 'kokoro', label: 'Kokoro (local, skips jargon)', kind: 'local', model: KOKORO_EN_V0_19 },
-  { id: 'elevenlabs', label: 'ElevenLabs (your key)', kind: 'cloud', keyHint: 'xi-api-key' }
+  {
+    id: 'pocket',
+    label: 'Pocket TTS',
+    detail: 'Kyutai · says code and jargon',
+    kind: 'local',
+    model: POCKET_TTS_INT8
+  },
+  {
+    id: 'supertonic',
+    label: 'Supertonic 3',
+    detail: 'Supertone · 31 languages',
+    kind: 'local',
+    model: SUPERTONIC_3_INT8
+  },
+  {
+    id: 'kokoro',
+    label: 'Kokoro',
+    detail: 'English · faster, skips jargon',
+    kind: 'local',
+    model: KOKORO_EN_V0_19
+  },
+  {
+    id: 'elevenlabs',
+    label: 'ElevenLabs',
+    detail: 'Bring your own API key',
+    kind: 'cloud',
+    keyHint: 'xi-api-key'
+  }
 ]
 
 export const DEFAULT_TTS: TtsChoice = 'pocket'
