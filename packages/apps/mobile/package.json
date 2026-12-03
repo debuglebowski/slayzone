@@ -94,5 +94,8 @@
         "react-dom"
       ]
     }
+  },
+  "react-native-audio-api": {
+    "enableFFmpeg": false
   }
 }
