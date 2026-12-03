@@ -1,5 +1,142 @@
 [
   {
+    "version": "0.46.0",
+    "date": "2026-12-03",
+    "tagline": "Everything, redesigned",
+    "items": [
+      {
+        "category": "feature",
+        "title": "A whole new SlayZone",
+        "description": "The app is redesigned end to end: a tree sidebar with a bottom toolbar, compact one-row task headers, panels in tab groups that animate into place, and a refreshed Slay theme with softer corners and tinted project cards, in dark and light."
+      },
+      {
+        "category": "feature",
+        "title": "Flexible task layouts",
+        "description": "Arrange task panels in columns of tab groups, drag them anywhere, open several of any kind, and save layouts you switch between with ⌃⌥1–9."
+      },
+      {
+        "category": "feature",
+        "title": "Agents can rearrange panels",
+        "description": "Agents can show, hide and rearrange a task's panels through slay panels layout, with an undo toast for every change."
+      },
+      {
+        "category": "feature",
+        "title": "Sidebar lenses",
+        "description": "The redesigned tree sidebar has lenses — saved ways to group and filter tasks — that you switch with ⌃1–9 and edit in Settings."
+      },
+      {
+        "category": "feature",
+        "title": "Task assignees",
+        "description": "Assign a hub user when creating a task, see assignees on board cards, and filter by assignee or \"Assigned to me\", on desktop and mobile."
+      },
+      {
+        "category": "feature",
+        "title": "Artifacts in chat",
+        "description": "Artifacts an agent creates show inline in chat, HTML as the live page, with controls to expand, open in a panel or minimize."
+      },
+      {
+        "category": "feature",
+        "title": "Back and forward",
+        "description": "Navigate back and forward through where you've been with ⌘← and ⌘→, or the chevrons in the sidebar header."
+      },
+      {
+        "category": "feature",
+        "title": "Project dashboard",
+        "description": "A project's page shows its board alongside Editor, Git, Processes and Automations tabs, reachable with ⌘E, ⌘G, ⌘P and ⌘Y."
+      },
+      {
+        "category": "feature",
+        "title": "Voice models in the app",
+        "description": "Download and manage voice models from the app, and talk to agents hands-free in conversation mode on the phone."
+      },
+      {
+        "category": "feature",
+        "title": "Mobile push from every hub",
+        "description": "The phone gets push notifications from every hub you're signed in to, with a summary style, clear-on-read and a redaction switch."
+      },
+      {
+        "category": "feature",
+        "title": "Restart in another mode",
+        "description": "Restart a terminal group's agent in a different mode without leaving the task."
+      },
+      {
+        "category": "feature",
+        "title": "Spaces and views (experimental)",
+        "description": "Spaces and views group projects and task filters into your own workspaces; both are off until you turn them on in Settings."
+      },
+      {
+        "category": "improvement",
+        "title": "Inbox tabs",
+        "description": "The inbox splits into All, Me and Answered, with grouped rows and clearer empty states."
+      },
+      {
+        "category": "improvement",
+        "title": "Richer artifact panels",
+        "description": "Pin an artifact to its own panel, let it fill the panel, and adjust zoom from a tab on its bottom edge."
+      },
+      {
+        "category": "improvement",
+        "title": "Sidebar footer pins",
+        "description": "Pin items to the sidebar footer and drag to reorder them; the usage meter moves there too."
+      },
+      {
+        "category": "improvement",
+        "title": "Local or remote at a glance",
+        "description": "Tasks show whether they run on your computer or a remote one, with a computer chip in the task header when you have more than one."
+      },
+      {
+        "category": "improvement",
+        "title": "Temporary tasks tidier",
+        "description": "Naming a temporary task keeps it, and closed temporary tasks are hidden from the sidebar by default."
+      },
+      {
+        "category": "improvement",
+        "title": "Chat message actions",
+        "description": "Message actions sit under each message, and hovering shows when it was sent."
+      },
+      {
+        "category": "improvement",
+        "title": "Faster with many tabs",
+        "description": "Hidden tabs no longer take part in layout, so switching and resizing stay quick with many tasks open."
+      },
+      {
+        "category": "fix",
+        "title": "Board shows only your tasks",
+        "description": "The hub's board no longer reveals other users' tasks in its column view."
+      },
+      {
+        "category": "fix",
+        "title": "Description edits kept",
+        "description": "Edits to a task description no longer get lost."
+      },
+      {
+        "category": "fix",
+        "title": "Smoother task moves",
+        "description": "Moving a task to another hub keeps its tab open, shows progress instead of an error, and no longer fails on existing usage records."
+      },
+      {
+        "category": "fix",
+        "title": "Terminal renderer fallback",
+        "description": "A terminal whose WebGL renderer fails to start falls back to the standard renderer instead of staying blank."
+      },
+      {
+        "category": "fix",
+        "title": "Artifact watching on Linux",
+        "description": "Artifact folders on Linux pick up changes reliably, and previews no longer reload when nothing changed."
+      },
+      {
+        "category": "fix",
+        "title": "Shortcuts over previews",
+        "description": "App shortcuts keep working while a document preview has focus."
+      },
+      {
+        "category": "fix",
+        "title": "Codex notice loop",
+        "description": "Codex no longer repeats a resume-failed notice on threads that were never used."
+      }
+    ]
+  },
+  {
     "version": "0.45.0",
     "date": "2026-11-29",
     "tagline": "Lighter board, safer restores",
