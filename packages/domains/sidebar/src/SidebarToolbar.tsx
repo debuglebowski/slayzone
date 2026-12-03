@@ -4,6 +4,7 @@ import {
   Check,
   ChevronsDownUp,
   ChevronsUpDown,
+  CirclePlus,
   Eye,
   EyeOff,
   FolderPlus,
@@ -122,7 +123,7 @@ export function SidebarToolbar({
           menuItem: () => (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
-                <Plus className="size-4" />
+                <CirclePlus className="size-4" />
                 <span>New</span>
                 <PinToggle id="new" label="New" />
               </DropdownMenuSubTrigger>
@@ -135,7 +136,7 @@ export function SidebarToolbar({
             <PinnedDropdown
               trigger={
                 <ToolbarButton
-                  icon={<Plus />}
+                  icon={<CirclePlus />}
                   label="New"
                   title="New project or folder"
                   data-testid="footer-pin-new"
@@ -151,7 +152,7 @@ export function SidebarToolbar({
           id: 'new',
           section: 'create',
           label: 'New project…',
-          icon: Plus,
+          icon: CirclePlus,
           onSelect: () => useDialogStore.getState().openCreateProject()
         },
     {
