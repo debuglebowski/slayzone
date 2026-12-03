@@ -1,16 +1,16 @@
 {
-  "version": "0.45.0",
-  "tag": "v0.45.0",
+  "version": "0.46.0",
+  "tag": "v0.46.0",
   "x86_64-linux": {
-    "url": "https://github.com/debuglebowski/slayzone/releases/download/v0.45.0/SlayZone-x86_64.AppImage",
-    "sha256": "833752cf672a9ca5c027973bb9422189e396239978609e423169bd371a95ae30"
+    "url": "https://github.com/debuglebowski/slayzone/releases/download/v0.46.0/SlayZone-x86_64.AppImage",
+    "sha256": "b33d07cb338d4db7c9bde02316b08a98b640ecb62889f93eb9f75612ccac2b56"
   },
   "aarch64-darwin": {
-    "url": "https://github.com/debuglebowski/slayzone/releases/download/v0.45.0/SlayZone-arm64.zip",
-    "sha256": "ae7814f3fa72653e901fa169a15280605f253dbcc13d6c1067ed8c20e2bb0a06"
+    "url": "https://github.com/debuglebowski/slayzone/releases/download/v0.46.0/SlayZone-arm64.zip",
+    "sha256": "a7dd27ec44a85afd88ec5714d8b63afb5c966184e7a5365db9cee8956d86cf97"
   },
   "x86_64-darwin": {
-    "url": "https://github.com/debuglebowski/slayzone/releases/download/v0.45.0/SlayZone-x64.zip",
-    "sha256": "e6bb91f01c155d470a4e3da578bbecfafb87964a3db7227e5cf6c4bd6a0fe817"
+    "url": "https://github.com/debuglebowski/slayzone/releases/download/v0.46.0/SlayZone-x64.zip",
+    "sha256": "212f635b321420571d103237b785c83f7cc02eb65c88fccee0fc6de331df9d35"
   }
 }
