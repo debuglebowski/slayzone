@@ -7,14 +7,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const toastError = vi.fn()
 vi.mock('@slayzone/ui', () => ({
-  toast: { error: (...a: unknown[]) => toastError(...a) },
+  toast: { error: (...a: unknown[]) => toastError(...a) }
 }))
 
 const { notifyOnPtyWriteFailure } = await import('./direct-pty')
 
 const settle = () => new Promise((r) => setTimeout(r, 0))
-const answered = (code: string) =>
-  Object.assign(new Error(code), { data: { code } })
+const answered = (code: string) => Object.assign(new Error(code), { data: { code } })
 
 beforeEach(() => {
   toastError.mockReset()
@@ -24,41 +23,25 @@ beforeEach(() => {
 describe('notifyOnPtyWriteFailure', () => {
   it('stays quiet for a focus report the session refused', async () => {
     notifyOnPtyWriteFailure('s1', '\x1b[I', Promise.resolve(false))
-    notifyOnPtyWriteFailure(
-      's1',
-      '\x1b[O',
-      Promise.reject(answered('INTERNAL_SERVER_ERROR')),
-    )
+    notifyOnPtyWriteFailure('s1', '\x1b[O', Promise.reject(answered('INTERNAL_SERVER_ERROR')))
     await settle()
     expect(toastError).not.toHaveBeenCalled()
   })
 
   it('stays quiet for mouse reports', async () => {
-    notifyOnPtyWriteFailure(
-      's1',
-      '\x1b[<35;10;4M\x1b[<35;11;4M',
-      Promise.resolve(false),
-    )
+    notifyOnPtyWriteFailure('s1', '\x1b[<35;10;4M\x1b[<35;11;4M', Promise.resolve(false))
     await settle()
     expect(toastError).not.toHaveBeenCalled()
   })
 
   it('stays quiet when the hub connection is down (the banner says so)', async () => {
-    notifyOnPtyWriteFailure(
-      's1',
-      'a',
-      Promise.reject(new Error('WebSocket closed')),
-    )
+    notifyOnPtyWriteFailure('s1', 'a', Promise.reject(new Error('WebSocket closed')))
     await settle()
     expect(toastError).not.toHaveBeenCalled()
   })
 
   it('stays quiet when the computer is offline (the terminal says so)', async () => {
-    notifyOnPtyWriteFailure(
-      's1',
-      'a',
-      Promise.reject(answered('SERVICE_UNAVAILABLE')),
-    )
+    notifyOnPtyWriteFailure('s1', 'a', Promise.reject(answered('SERVICE_UNAVAILABLE')))
     await settle()
     expect(toastError).not.toHaveBeenCalled()
   })
@@ -71,11 +54,7 @@ describe('notifyOnPtyWriteFailure', () => {
   })
 
   it('reports any other refusal of typed input', async () => {
-    notifyOnPtyWriteFailure(
-      's1',
-      'a',
-      Promise.reject(answered('INTERNAL_SERVER_ERROR')),
-    )
+    notifyOnPtyWriteFailure('s1', 'a', Promise.reject(answered('INTERNAL_SERVER_ERROR')))
     await settle()
     expect(toastError).toHaveBeenCalledTimes(1)
   })

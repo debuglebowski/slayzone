@@ -61,7 +61,9 @@ describe('assistant answer presentation', () => {
     const view = { ...defaultChatView, showMessageMeta: false }
     const turn = activityView([reply, result], false).turns.get(reply)!
     render(
-      <ui.AppearanceContext.Provider value={{ ...ui.appearanceDefaults, chatShowMessageMeta: false }}>
+      <ui.AppearanceContext.Provider
+        value={{ ...ui.appearanceDefaults, chatShowMessageMeta: false }}
+      >
         <ChatViewContext.Provider value={view}>
           <UserMessage item={{ kind: 'user-text', id: 'q', text: 'Hi', timestamp: 500 }} />
           <AssistantAnswer item={reply} turn={turn} />
@@ -126,7 +128,9 @@ describe('assistant answer presentation', () => {
     const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' })
     expect(toolbar.querySelector('time')).toBeNull()
     expect(document.querySelectorAll('time')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: 'Message details' }).querySelector('time')).not.toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Message details' }).querySelector('time')
+    ).not.toBeNull()
   })
 
   it('offers Copy directly in the hover toolbar for short and long answers', () => {

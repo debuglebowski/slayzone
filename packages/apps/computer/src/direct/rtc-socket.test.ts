@@ -68,7 +68,9 @@ describe('RtcServerSocket', () => {
     let sends = 0
     server.send = () => {
       sends++
-      throw new Error('libdatachannel error while sending data channel message: DataChannel is closed')
+      throw new Error(
+        'libdatachannel error while sending data channel message: DataChannel is closed'
+      )
     }
     expect(() => socket.send('b'.repeat(1 << 20))).not.toThrow()
     expect(sends).toBe(1)

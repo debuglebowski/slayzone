@@ -145,8 +145,7 @@ test.describe('Sidebar spaces', () => {
         .evaluateAll((els) => els.map((el) => el.getAttribute('data-space-id')))
     const saved = await mainWindow.evaluate(
       () =>
-        (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore.getState()
-          .spaces
+        (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore.getState().spaces
     )
     try {
       const before = await order()

@@ -25,10 +25,7 @@ const FOCUS_REPORT = /\x1b\[[IO]/g
  * (`CSI Cb ; Cx ; Cy M`) is ambiguous with ordinary CSI input.
  */
 export function stripTerminalReports(data: string): string {
-  return data
-    .replace(SGR_MOUSE, '')
-    .replace(X10_MOUSE, '')
-    .replace(FOCUS_REPORT, '')
+  return data.replace(SGR_MOUSE, '').replace(X10_MOUSE, '').replace(FOCUS_REPORT, '')
 }
 
 /** True when `data` is nothing but terminal reports (nothing the user typed). */

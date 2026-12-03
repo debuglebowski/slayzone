@@ -412,7 +412,11 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
         e.preventDefault()
         e.stopPropagation()
         if (e.type === 'keydown') {
-          notifyOnPtyWriteFailure(sessionId, KITTY_SHIFT_ENTER, ptyWrite(trpcClient, sessionId, KITTY_SHIFT_ENTER))
+          notifyOnPtyWriteFailure(
+            sessionId,
+            KITTY_SHIFT_ENTER,
+            ptyWrite(trpcClient, sessionId, KITTY_SHIFT_ENTER)
+          )
         }
         return false
       }

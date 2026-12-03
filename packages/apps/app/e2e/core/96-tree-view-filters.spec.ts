@@ -297,9 +297,7 @@ test.describe('TreeView setting combinations', () => {
         ]
       })
       const scroller = footer.getByTestId('sidebar-toolbar-scroller')
-      await expect
-        .poll(() => scroller.evaluate((el) => el.scrollWidth > el.clientWidth))
-        .toBe(true)
+      await expect.poll(() => scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
       const scrollerBox = await scroller.boundingBox()
       const firstBox = await row.locator('button').first().boundingBox()
       expect(firstBox!.x).toBeGreaterThanOrEqual(scrollerBox!.x)
@@ -342,9 +340,7 @@ test.describe('TreeView setting combinations', () => {
     // New and Search are More entries too, so they can be unpinned.
     await footer.getByRole('button', { name: 'More', exact: true }).click()
     await expect(mainWindow.getByRole('button', { name: 'Unpin New from footer' })).toBeVisible()
-    await expect(
-      mainWindow.getByRole('button', { name: 'Unpin Search from footer' })
-    ).toBeVisible()
+    await expect(mainWindow.getByRole('button', { name: 'Unpin Search from footer' })).toBeVisible()
     await mainWindow.keyboard.press('Escape')
     // The pinned New still offers project and folder.
     await footer.getByRole('button', { name: 'New', exact: true }).click()
@@ -460,9 +456,7 @@ test.describe('TreeView setting combinations', () => {
     // Pinning keeps the menu open; the button shows in the footer at once.
     await expect(item).toBeVisible()
     await expect(pinned).toBeVisible()
-    await expect(
-      item.getByRole('button', { name: "Unpin What's New from footer" })
-    ).toBeVisible()
+    await expect(item.getByRole('button', { name: "Unpin What's New from footer" })).toBeVisible()
     await mainWindow.keyboard.press('Escape')
     // Persisted in the tab store.
     const pins = await mainWindow.evaluate(
