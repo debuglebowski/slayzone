@@ -222,6 +222,8 @@ describe('setAppearanceSetting', () => {
       snapshot = { chat_compact_spacing: '1' }
       await done
     })
+    // React Query delivers the new data to components on a later tick: let it land.
+    await flush()
     window.removeEventListener('sz:settings-changed', changed)
 
     expect(mutations).toEqual([{ key: 'chat_compact_spacing', value: '1' }])
