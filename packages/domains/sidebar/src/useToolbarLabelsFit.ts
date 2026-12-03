@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useStableCallback } from '@slayzone/ui'
 
 /** Gap between a toolbar button's icon and its label (`gap-1.5`). */
 const ICON_LABEL_GAP = 6
@@ -24,11 +25,17 @@ export function useToolbarLabelsFit(): {
   const rowRef = useRef<HTMLDivElement>(null)
   const [fits, setFits] = useState(true)
 
-  // Every render may change the content (a pin, a count, the space's name).
-  useLayoutEffect(() => {
+  const measure = useStableCallback((): void => {
     const scroller = scrollerRef.current
     const row = rowRef.current
     if (scroller && row) setFits(labelledWidth(row) <= scroller.clientWidth)
+  })
+
+  // Every render may change the content (a pin, a count, the space's name): re-measure
+  // after each one, before paint. It cannot loop: the measured width is the same with
+  // labels shown or hidden, so `fits` settles in one pass.
+  useLayoutEffect(() => {
+    measure()
   })
 
   // Width changes, and content changes inside host slots, re-measure too.

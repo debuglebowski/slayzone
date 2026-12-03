@@ -77,7 +77,9 @@ const SWITCHERS: ReadonlyArray<readonly [SpaceSwitcher, string]> = [
 ]
 
 const NO_PROJECTS: Project[] = []
-const noop = (): void => {}
+const noop = (): void => {
+  // intentionally empty
+}
 
 const isTextEntry = (el: EventTarget | null): boolean => {
   const node = el as HTMLElement | null
