@@ -116,6 +116,8 @@ export {
   restoreTaskOp,
   unarchiveTaskOp,
   updateTaskOp,
+  createTaskWorktreeOp,
+  TaskWorktreeError,
   moveTasksToProjectOp,
   setTaskSessionLedger,
   taskSessionLedger,
@@ -144,6 +146,8 @@ export {
 } from './ops/task-layout'
 export type {
   CreateImportedTaskInput,
+  CreateTaskWorktreeInput,
+  CreateTaskWorktreeResult,
   LedgerSessionRow,
   SessionLedgerClient,
   TaskSessionSummary

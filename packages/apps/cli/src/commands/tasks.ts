@@ -8,6 +8,7 @@ import { doneAction } from './tasks/done'
 import { resetConversationAction } from './tasks/reset-conversation'
 import { updateAction } from './tasks/update'
 import { progressAction } from './tasks/progress'
+import { worktreeAction } from './tasks/worktree'
 import { archiveAction } from './tasks/archive'
 import { deleteAction } from './tasks/delete'
 import { openAction } from './tasks/open'
@@ -136,6 +137,17 @@ export function tasksCommand(): Command {
       'Set task progress 0-100. Use `<id> <value>` or `<value>` (id defaults to $SLAYZONE_TASK_ID).'
     )
     .action(progressAction)
+
+  // slay tasks worktree
+  cmd
+    .command('worktree [id]')
+    .description(
+      'Create a git worktree for a task and link it (id prefix supported; defaults to $SLAYZONE_TASK_ID)'
+    )
+    .option('--branch <name>', 'New branch to create (default: the task title, slugged)')
+    .option('--existing <branch>', 'Check out an existing branch instead of creating one')
+    .option('--json', 'Output as JSON')
+    .action(worktreeAction)
 
   // slay tasks archive
   cmd

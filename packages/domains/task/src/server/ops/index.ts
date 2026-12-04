@@ -13,10 +13,14 @@ export {
   getEnabledModeDefaults,
   getModeDefaultFlags,
   maybeAutoCreateWorktree,
+  createTaskWorktreeOp,
+  TaskWorktreeError,
   readTaskPaths,
   safeJsonParse
 } from './shared.js'
 export type {
+  CreateTaskWorktreeInput,
+  CreateTaskWorktreeResult,
   OpDeps,
   TaskRuntimeAdapters,
   DiagnosticEventPayload,

@@ -1117,6 +1117,7 @@ export const REST_ADMIN_POLICY: Record<string, AccessClass> = {
   'POST /api/tasks/:id/reports': 'user',
   'GET /api/tasks/:id/controller': 'user',
   'PUT /api/tasks/:id/controller': 'user',
+  'POST /api/tasks/:id/worktree': 'user',
   'GET /api/tasks/:id/controlled/reports': 'user',
   'DELETE /api/tasks/:id/blockers': 'user',
   'GET /api/tasks/:id/blockers': 'user',

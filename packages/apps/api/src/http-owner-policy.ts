@@ -494,6 +494,7 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   'GET /api/tasks/:id/reports': checked(taskPrefix('params.id')),
   'POST /api/tasks/:id/reports': checked(taskPrefix('params.id')),
   'GET /api/tasks/:id/controller': checked(taskPrefix('params.id')),
+  'POST /api/tasks/:id/worktree': checked(taskPrefix('params.id')),
   'PUT /api/tasks/:id/controller': checked(
     taskPrefix('params.id'),
     taskPrefix('body.controllerId')

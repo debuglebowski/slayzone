@@ -3188,6 +3188,33 @@ describe('createRemoteWorktreeAdapters', () => {
     expect(requireCall(gateway, 'git.removeWorktree').computerId).toBe('made-it')
   })
 
+  // An existing branch (`slay tasks worktree --existing`) has no `-b`: it goes as the
+  // git panel's own `addWorktree` op, which every computer answers; `git.createWorktree`
+  // keeps its required new branch.
+  it('create without a new branch checks out the existing one via the addWorktree git op', async () => {
+    const gateway = new FakeGateway()
+    gateway.onMethod('git.op', () => ({ result: null }))
+    const adapters = createRemoteWorktreeAdapters({
+      gateway,
+      local: makeLocalWorktrees(),
+      resolveComputerId: () => 'c1'
+    })
+    expect(await adapters.createWorktree(TASK, '/repo', '/wt', undefined, 'test/bogus-pr')).toEqual(
+      {
+        computerId: 'c1'
+      }
+    )
+    expect(gateway.calls.map((c) => c.method)).toEqual(['git.op'])
+    const call = requireCall(gateway, 'git.op')
+    expect(call.computerId).toBe('c1')
+    expect(call.params).toEqual({
+      op: 'addWorktree',
+      input: { repoPath: '/repo', targetPath: '/wt', sourceBranch: 'test/bogus-pr' },
+      mutates: true
+    })
+    expect(call.timeoutMs).toBeGreaterThan(5 * 60_000)
+  })
+
   it('forwards git/fs ops to the right frames and parses the computer replies', async () => {
     const gateway = new FakeGateway()
     gateway.onMethod('git.isGitRepo', () => ({ isGitRepo: true }))

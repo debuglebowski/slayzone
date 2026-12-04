@@ -49,6 +49,7 @@ import { registerOpenTaskRoute } from '../../../apps/api/src/http/rest-api/tasks
 // `tasks update --worktree-path` reads the project path from the task detail
 // route (it must not open the hub's DB file), so that route has to be mounted here.
 import { registerGetTaskRoute } from '../../../apps/api/src/http/rest-api/tasks/get.js'
+import { registerTaskWorktreeRoute } from '../../../apps/api/src/http/rest-api/tasks/worktree.js'
 import { BrowserWindow, ipcMain } from '../../../shared/test-utils/mock-electron.js'
 
 const SLAY_BIN = path.resolve(import.meta.dirname, '../dist/slay.js')
@@ -151,6 +152,13 @@ registerDeleteTaskRoute(app, {
   }
 })
 registerUnarchiveTaskRoute(app, {
+  db: slayDb,
+  taskBus,
+  notifyRenderer: () => {
+    notifyCount++
+  }
+})
+registerTaskWorktreeRoute(app, {
   db: slayDb,
   taskBus,
   notifyRenderer: () => {
@@ -549,6 +557,102 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks update --worktree-path', () => {
     git(`git worktree remove --force ${wtPath}`, foreignRepo)
     fs.rmSync(wtProjectDir, { recursive: true, force: true })
     fs.rmSync(foreignRepo, { recursive: true, force: true })
+  })
+})
+
+describe.skipIf(!HAS_SLAY_BIN)('CLI tasks worktree (create + link)', () => {
+  function git(cmd: string, cwd: string): string {
+    return execSync(cmd, {
+      cwd,
+      encoding: 'utf-8',
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Test',
+        GIT_AUTHOR_EMAIL: 't@t.com',
+        GIT_COMMITTER_NAME: 'Test',
+        GIT_COMMITTER_EMAIL: 't@t.com'
+      }
+    }).trim()
+  }
+
+  /** A one-commit repo on `main` as a project, plus a task in it. */
+  function seedRepoTask(title: string): { repo: string; taskId: string } {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'slay-wtc-'))
+    git('git init -q -b main', repo)
+    fs.writeFileSync(path.join(repo, 'README.md'), '#')
+    git('git add -A', repo)
+    git('git -c commit.gpgsign=false commit -qm init', repo)
+    const pid = crypto.randomUUID()
+    db.prepare('INSERT INTO projects (id, name, color, path) VALUES (?, ?, ?, ?)').run(
+      pid,
+      'WTC-' + pid.slice(0, 6),
+      '#000',
+      repo
+    )
+    const taskId = crypto.randomUUID()
+    db.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, priority, "order") VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(taskId, pid, title, 'todo', 3, 0)
+    return { repo, taskId }
+  }
+
+  const cleanup = (repo: string) => {
+    fs.rmSync(`${repo}-workspaces`, { recursive: true, force: true })
+    fs.rmSync(repo, { recursive: true, force: true })
+  }
+
+  test('--existing: checks the branch out in the worktree folder and links it', async () => {
+    const { repo, taskId } = seedRepoTask('Existing branch task')
+    git('git branch test/bogus-pr', repo)
+
+    const r = await runCli(['tasks', 'worktree', taskId.slice(0, 8), '--existing', 'test/bogus-pr'])
+    expect(r.stderr).toBe('')
+    expect(r.exitCode).toBe(0)
+
+    const wt = path.join(`${repo}-workspaces`, 'test-bogus-pr')
+    expect(git('git branch --show-current', wt)).toBe('test/bogus-pr')
+    const row = db
+      .prepare('SELECT has_worktree, worktree_parent_branch FROM tasks WHERE id = ?')
+      .get(taskId) as { has_worktree: number; worktree_parent_branch: string }
+    expect(row.has_worktree).toBe(1)
+    expect(row.worktree_parent_branch).toBe('main')
+    expect(folders.get(taskId).worktreePath).toBe(wt)
+    cleanup(repo)
+  })
+
+  test('no flags: new branch named after the task', async () => {
+    const { repo, taskId } = seedRepoTask('Fix The Panel')
+
+    const r = await runCli(['tasks', 'worktree', taskId, '--json'])
+    expect(r.exitCode).toBe(0)
+    const out = JSON.parse(r.stdout) as { branch: string; worktreePath: string }
+    expect(out.branch).toBe('fix-the-panel')
+    expect(git('git branch --show-current', out.worktreePath)).toBe('fix-the-panel')
+    cleanup(repo)
+  })
+
+  test('error: already linked → exits 1, nothing created', async () => {
+    const { repo, taskId } = seedRepoTask('Twice')
+    expect((await runCli(['tasks', 'worktree', taskId])).exitCode).toBe(0)
+
+    const r = await runCli(['tasks', 'worktree', taskId, '--branch', 'other'])
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr).toContain('already has a worktree')
+    expect(fs.existsSync(path.join(`${repo}-workspaces`, 'other'))).toBe(false)
+    cleanup(repo)
+  })
+
+  test('error: unknown existing branch → git message, not linked', async () => {
+    const { repo, taskId } = seedRepoTask('Missing branch')
+
+    const r = await runCli(['tasks', 'worktree', taskId, '--existing', 'nope'])
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr).toContain('git worktree add failed')
+    const row = db.prepare('SELECT has_worktree FROM tasks WHERE id = ?').get(taskId) as {
+      has_worktree: number
+    }
+    expect(row.has_worktree).toBe(0)
+    cleanup(repo)
   })
 })
 

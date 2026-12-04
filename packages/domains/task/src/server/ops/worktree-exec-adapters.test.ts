@@ -19,7 +19,9 @@ import { createTestHarness } from '../../../../../shared/test-utils/ipc-harness.
 import {
   cleanupTaskFull,
   configureTaskRuntimeAdapters,
+  createTaskWorktreeOp,
   maybeAutoCreateWorktree,
+  TaskWorktreeError,
   type WorktreeExecAdapters,
   type WorktreePolicyAdapters,
   setTaskPathsDelegate
@@ -361,5 +363,180 @@ test('maybeAutoCreateWorktree: git cannot start → skips with an error event, c
   const skip = events.find((e) => e.event === 'task.auto_worktree_skipped')
   expect(skip?.level).toBe('error')
   expect(/EMFILE/.test(skip?.message ?? '')).toBe(true)
+  h.cleanup()
+})
+
+// ── createTaskWorktreeOp: an explicit request (`slay tasks worktree`, REST) ────
+
+/** Records every createWorktree call's arguments (after taskId). */
+const recordCreates = (calls: string[], created: unknown[][]) =>
+  makeFakes(calls, {
+    createWorktree: async (_taskId, ...args) => {
+      created.push(args)
+      calls.push('create')
+      return { computerId: null }
+    }
+  })
+
+const projectPathOf = (pid: string) => '/tmp/wt-proj-' + pid.slice(0, 8)
+const basePathOf = (pid: string) => projectPathOf(pid) + '-workspaces'
+
+test('createTaskWorktreeOp: no branch → new branch named after the task, linked', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId, { autoCreate: 0, copyBehavior: 'all' })
+  seedTask(h, taskId, projectId, 'Fix The Panel')
+  const calls: string[] = []
+  const created: unknown[][] = []
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: recordCreates(calls, created),
+    worktreePolicy: makePolicy(h)
+  })
+
+  const result = await createTaskWorktreeOp(h.slayDb, taskId, {})
+
+  const wt = join(basePathOf(projectId), 'fix-the-panel')
+  expect(created).toEqual([[projectPathOf(projectId), wt, 'fix-the-panel', undefined]])
+  expect(result).toEqual({
+    worktreePath: wt,
+    branch: 'fix-the-panel',
+    existingBranch: false,
+    parentBranch: 'main',
+    recovered: false
+  })
+  expect(taskRow(h, taskId)).toEqual({ worktree_path: wt, worktree_parent_branch: 'main' })
+  expect(calls).toEqual(['create', 'copy', 'setup'])
+  h.cleanup()
+})
+
+test('createTaskWorktreeOp: --branch → that new branch, slashes flattened in the folder', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId, { autoCreate: 0 })
+  seedTask(h, taskId, projectId, 'Whatever')
+  const created: unknown[][] = []
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: recordCreates([], created),
+    worktreePolicy: makePolicy(h)
+  })
+
+  const result = await createTaskWorktreeOp(h.slayDb, taskId, { branch: 'feat/x-y' })
+
+  const wt = join(basePathOf(projectId), 'feat-x-y')
+  expect(created).toEqual([[projectPathOf(projectId), wt, 'feat/x-y', undefined]])
+  expect(result.branch).toBe('feat/x-y')
+  expect(result.existingBranch).toBe(false)
+  h.cleanup()
+})
+
+test('createTaskWorktreeOp: --existing → checks out that branch (no -b), linked', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId, { autoCreate: 0 })
+  seedTask(h, taskId, projectId, 'Whatever')
+  const created: unknown[][] = []
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: recordCreates([], created),
+    worktreePolicy: makePolicy(h)
+  })
+
+  const result = await createTaskWorktreeOp(h.slayDb, taskId, { existingBranch: 'test/bogus-pr' })
+
+  const wt = join(basePathOf(projectId), 'test-bogus-pr')
+  expect(created).toEqual([[projectPathOf(projectId), wt, undefined, 'test/bogus-pr']])
+  expect(result).toMatchObject({ worktreePath: wt, branch: 'test/bogus-pr', existingBranch: true })
+  expect(taskRow(h, taskId).worktree_path).toBe(wt)
+  h.cleanup()
+})
+
+test('createTaskWorktreeOp: both --branch and --existing → refused, nothing run', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId, { autoCreate: 0 })
+  seedTask(h, taskId, projectId, 'Whatever')
+  const calls: string[] = []
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: makeFakes(calls),
+    worktreePolicy: makePolicy(h)
+  })
+
+  await expect(
+    createTaskWorktreeOp(h.slayDb, taskId, { branch: 'a', existingBranch: 'b' })
+  ).rejects.toMatchObject({ name: 'TaskWorktreeError', status: 400 })
+  expect(calls).toEqual([])
+  h.cleanup()
+})
+
+test('createTaskWorktreeOp: task already has a worktree → refused, nothing run', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId, { autoCreate: 0 })
+  seedTask(h, taskId, projectId, 'Whatever')
+  h.db.prepare('UPDATE tasks SET has_worktree = 1 WHERE id = ?').run(taskId)
+  const calls: string[] = []
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: makeFakes(calls),
+    worktreePolicy: makePolicy(h)
+  })
+
+  const err = await createTaskWorktreeOp(h.slayDb, taskId, {}).catch((e: unknown) => e)
+  expect(err).toBeInstanceOf(TaskWorktreeError)
+  expect((err as TaskWorktreeError).status).toBe(409)
+  expect(calls).toEqual([])
+  h.cleanup()
+})
+
+test('createTaskWorktreeOp: git fails and no folder → git error surfaced, not linked', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId, { autoCreate: 0 })
+  seedTask(h, taskId, projectId, 'Whatever')
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: makeFakes([], {
+      createWorktree: async () => {
+        throw new Error('fatal: invalid reference: nope')
+      }
+    }),
+    worktreePolicy: makePolicy(h)
+  })
+
+  await expect(
+    createTaskWorktreeOp(h.slayDb, taskId, { existingBranch: 'nope' })
+  ).rejects.toMatchObject({ name: 'TaskWorktreeError', message: /invalid reference: nope/ })
+  expect(taskRow(h, taskId).worktree_path).toBeNull()
+  h.cleanup()
+})
+
+test('createTaskWorktreeOp: project folder not a git repo → refused', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId, { autoCreate: 0 })
+  seedTask(h, taskId, projectId, 'Whatever')
+  const calls: string[] = []
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: makeFakes(calls, { isGitRepo: async () => false }),
+    worktreePolicy: makePolicy(h)
+  })
+
+  await expect(createTaskWorktreeOp(h.slayDb, taskId, {})).rejects.toMatchObject({
+    name: 'TaskWorktreeError',
+    status: 400,
+    message: /not a git repository/
+  })
+  expect(calls).toEqual([])
   h.cleanup()
 })

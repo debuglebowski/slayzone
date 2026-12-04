@@ -129,7 +129,8 @@ export interface WorktreeExecAdapters {
     taskId: string,
     repoPath: string,
     worktreePath: string,
-    branch: string,
+    /** A new branch to create (`-b`). Absent: check `sourceBranch` out as is. */
+    branch: string | undefined,
     sourceBranch?: string
   ) => Promise<{ computerId: string | null }>
   /** `removeWorktree` from `worktrees/server` (no branch deletion). Runs on the
@@ -630,7 +631,14 @@ export async function maybeAutoCreateWorktree(
   // before any agent exists to need a workspace. The user can attach a worktree
   // later once a computer is connected.
   try {
-    await createWorktreeForTask(db, taskId, projectId, taskTitle, repoName)
+    await createAndLinkTaskWorktree(
+      db,
+      taskId,
+      projectId,
+      repoName,
+      { branch: taskBranchName(taskTitle, taskId), existingBranch: false },
+      'task.auto_worktree'
+    )
   } catch (err) {
     // A hub with processes switched off refuses the hub-local fallback the same way
     // (`NO_COMPUTER_CONNECTED`, T-06) — same skip, never a failed create.
@@ -652,15 +660,43 @@ export async function maybeAutoCreateWorktree(
   }
 }
 
-/** The actual auto-create flow. Split out so `maybeAutoCreateWorktree` can treat
- *  "no computer" as a skip without wrapping every internal step. */
-async function createWorktreeForTask(
+/** The branch a task's new worktree gets when none is named: its title, slugged. */
+function taskBranchName(taskTitle: string, taskId: string): string {
+  return slugify(taskTitle) || `task-${taskId.slice(0, 8)}`
+}
+
+/** Which branch a task's worktree checks out: a new one, or one that exists. */
+interface TaskWorktreeBranch {
+  branch: string
+  /** True: check `branch` out as is (`git worktree add <path> <branch>`). False:
+   *  create it (`-b <branch>`) from the project's worktree source branch. */
+  existingBranch: boolean
+}
+
+/** How one create-and-link attempt ended. Every end is also a diagnostic event. */
+type TaskWorktreeAttempt =
+  | { kind: 'skipped'; reason: 'no_project_path' | 'not_repo' | 'probe_failed'; message: string }
+  | { kind: 'failed'; message: string }
+  | {
+      kind: 'linked'
+      worktreePath: string
+      parentBranch: string | null
+      /** git failed, but the folder exists, so it was linked anyway. */
+      recovered: boolean
+    }
+
+/** The create-and-link flow, shared by auto-creation (`maybeAutoCreateWorktree`) and
+ *  an explicit request (`createTaskWorktreeOp`). Each caller decides what a skip or
+ *  failure means; "no computer" throws, so auto-creation can treat it as a skip
+ *  without wrapping every internal step. `events` prefixes the diagnostic events. */
+async function createAndLinkTaskWorktree(
   db: SlayzoneDb,
   taskId: string,
   projectId: string,
-  taskTitle: string,
-  repoName?: string | null
-): Promise<void> {
+  repoName: string | null | undefined,
+  target: TaskWorktreeBranch,
+  events: 'task.auto_worktree' | 'task.worktree'
+): Promise<TaskWorktreeAttempt> {
   const projectRow = await db.get<{ worktree_source_branch: string | null }>(
     'SELECT worktree_source_branch FROM projects WHERE id = ?',
     [projectId]
@@ -672,12 +708,12 @@ async function createWorktreeForTask(
     runtimeAdapters.recordDiagnosticEvent({
       level: 'info',
       source: 'task',
-      event: 'task.auto_worktree_skipped',
+      event: `${events}_skipped`,
       taskId,
       projectId,
       message: 'Project path is not set'
     })
-    return
+    return { kind: 'skipped', reason: 'no_project_path', message: 'Project path is not set' }
   }
 
   // Resolve effective repo path (child repo if multi-repo, otherwise the project folder)
@@ -700,37 +736,48 @@ async function createWorktreeForTask(
     runtimeAdapters.recordDiagnosticEvent({
       level: 'error',
       source: 'task',
-      event: 'task.auto_worktree_skipped',
+      event: `${events}_skipped`,
       taskId,
       projectId,
       message: `Git repo probe failed: ${err instanceof Error ? err.message : String(err)}`,
       payload: { projectPath: repoPath }
     })
-    return
+    return {
+      kind: 'skipped',
+      reason: 'probe_failed',
+      message: `Git repo probe failed: ${err instanceof Error ? err.message : String(err)}`
+    }
   }
 
   if (!isRepo) {
     runtimeAdapters.recordDiagnosticEvent({
       level: 'info',
       source: 'task',
-      event: 'task.auto_worktree_skipped',
+      event: `${events}_skipped`,
       taskId,
       projectId,
       message: 'Project path is not a git repository',
       payload: { projectPath: repoPath }
     })
-    return
+    return {
+      kind: 'skipped',
+      reason: 'not_repo',
+      message: `Project path is not a git repository: ${repoPath}`
+    }
   }
 
   const baseTemplate =
     (await db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'worktree_base_path'"))
       ?.value || runtimeAdapters.worktreePolicy.defaultBasePathTemplate
   const basePath = runtimeAdapters.worktreePolicy.resolveBasePathTemplate(baseTemplate, repoPath)
-  const branch = slugify(taskTitle) || `task-${taskId.slice(0, 8)}`
-  const worktreePath = path.join(basePath, branch)
+  const { branch, existingBranch } = target
+  // One folder per worktree: a branch's slashes flattened (an auto-created branch has none).
+  const worktreePath = path.join(basePath, branch.replace(/\//g, '-'))
   const parentBranch = await runtimeAdapters.worktrees.getCurrentBranch(taskId, repoPath)
 
-  const sourceBranch = projectRow.worktree_source_branch ?? undefined
+  // A new branch starts at the project's worktree source branch (unset = the checkout's
+  // HEAD); an existing one is checked out as is.
+  const sourceBranch = existingBranch ? branch : (projectRow.worktree_source_branch ?? undefined)
 
   // Block A: Create worktree and link to task immediately
   let made: { computerId: string | null }
@@ -739,7 +786,7 @@ async function createWorktreeForTask(
       taskId,
       repoPath,
       worktreePath,
-      branch,
+      existingBranch ? undefined : branch,
       sourceBranch
     )
   } catch (err) {
@@ -760,24 +807,25 @@ async function createWorktreeForTask(
       runtimeAdapters.recordDiagnosticEvent({
         level: 'warn',
         source: 'task',
-        event: 'task.auto_worktree_recovered',
+        event: `${events}_recovered`,
         taskId,
         projectId,
         message: err instanceof Error ? err.message : String(err),
         payload: { projectPath: projectPath, worktreePath, branch, parentBranch, sourceBranch }
       })
+      return { kind: 'linked', worktreePath, parentBranch, recovered: true }
     } else {
       runtimeAdapters.recordDiagnosticEvent({
         level: 'error',
         source: 'task',
-        event: 'task.auto_worktree_create_failed',
+        event: `${events}_create_failed`,
         taskId,
         projectId,
         message: err instanceof Error ? err.message : String(err),
         payload: { projectPath: projectPath, baseTemplate, basePath, branch, worktreePath }
       })
+      return { kind: 'failed', message: err instanceof Error ? err.message : String(err) }
     }
-    return
   }
 
   // Worktree created — link to task before any post-creation steps, with the computer
@@ -795,7 +843,7 @@ async function createWorktreeForTask(
   runtimeAdapters.recordDiagnosticEvent({
     level: 'info',
     source: 'task',
-    event: 'task.auto_worktree_created',
+    event: `${events}_created`,
     taskId,
     projectId,
     payload: { projectPath: projectPath, worktreePath, branch, parentBranch, sourceBranch }
@@ -820,7 +868,7 @@ async function createWorktreeForTask(
     runtimeAdapters.recordDiagnosticEvent({
       level: 'warn',
       source: 'task',
-      event: 'task.auto_worktree_copy_failed',
+      event: `${events}_copy_failed`,
       taskId,
       projectId,
       message: copyErr instanceof Error ? copyErr.message : String(copyErr),
@@ -837,13 +885,114 @@ async function createWorktreeForTask(
       runtimeAdapters.recordDiagnosticEvent({
         level: 'warn',
         source: 'task',
-        event: 'task.auto_worktree_setup_failed',
+        event: `${events}_setup_failed`,
         taskId,
         projectId,
         message: err instanceof Error ? err.message : String(err),
         payload: { worktreePath }
       })
     })
+
+  return { kind: 'linked', worktreePath, parentBranch, recovered: false }
+}
+
+/** An explicit worktree request the hub refuses; `status` is its HTTP status. */
+export class TaskWorktreeError extends Error {
+  override name = 'TaskWorktreeError'
+  constructor(
+    message: string,
+    readonly status: 400 | 404 | 409 | 500 | 503
+  ) {
+    super(message)
+  }
+}
+
+export interface CreateTaskWorktreeInput {
+  /** A new branch to create; default: the task's title, slugged. */
+  branch?: string
+  /** An existing branch to check out instead. Exclusive with `branch`. */
+  existingBranch?: string
+}
+
+export interface CreateTaskWorktreeResult {
+  worktreePath: string
+  branch: string
+  existingBranch: boolean
+  parentBranch: string | null
+  /** git reported an error, but the folder exists, so it was linked anyway. */
+  recovered: boolean
+}
+
+/**
+ * Create a worktree for a task and link it: the same flow as auto-creation
+ * (`slay tasks worktree`, the hub's REST). Runs on the computer holding the task's
+ * folders, in the configured worktree base folder, with the project's copy policy and
+ * setup script. Throws `TaskWorktreeError` for every refusal, git's message included.
+ */
+export async function createTaskWorktreeOp(
+  db: SlayzoneDb,
+  taskId: string,
+  input: CreateTaskWorktreeInput
+): Promise<CreateTaskWorktreeResult> {
+  if (input.branch !== undefined && input.existingBranch !== undefined) {
+    throw new TaskWorktreeError('Name a new branch or an existing branch, not both', 400)
+  }
+  const named = input.existingBranch ?? input.branch
+  if (named !== undefined && !named.trim()) {
+    throw new TaskWorktreeError('Branch name is empty', 400)
+  }
+  const task = await db.get<{
+    project_id: string
+    title: string
+    repo_name: string | null
+    has_worktree: number | null
+  }>('SELECT project_id, title, repo_name, has_worktree FROM tasks WHERE id = ?', [taskId])
+  if (!task) throw new TaskWorktreeError(`Task not found: ${taskId}`, 404)
+  if (task.has_worktree) {
+    throw new TaskWorktreeError(
+      'Task already has a worktree: remove or unlink it in the git panel first',
+      409
+    )
+  }
+  const target: TaskWorktreeBranch = input.existingBranch
+    ? { branch: input.existingBranch.trim(), existingBranch: true }
+    : { branch: input.branch?.trim() || taskBranchName(task.title, taskId), existingBranch: false }
+
+  let attempt: TaskWorktreeAttempt
+  try {
+    attempt = await createAndLinkTaskWorktree(
+      db,
+      taskId,
+      task.project_id,
+      task.repo_name,
+      target,
+      'task.worktree'
+    )
+  } catch (err) {
+    if (
+      (err instanceof Error && err.name === 'NoComputerAvailableError') ||
+      (isHubSwitchedOffError(err) && err.code === 'NO_COMPUTER_CONNECTED')
+    ) {
+      throw new TaskWorktreeError(
+        `No computer connected for this task: ${err instanceof Error ? err.message : String(err)}`,
+        503
+      )
+    }
+    throw err
+  }
+  if (attempt.kind === 'skipped') {
+    throw new TaskWorktreeError(attempt.message, attempt.reason === 'probe_failed' ? 500 : 400)
+  }
+  if (attempt.kind === 'failed') {
+    throw new TaskWorktreeError(`git worktree add failed: ${attempt.message}`, 400)
+  }
+  return {
+    worktreePath: attempt.worktreePath,
+    branch: target.branch,
+    existingBranch: target.existingBranch,
+    parentBranch: attempt.parentBranch,
+    recovered: attempt.recovered
+  }
 }
 
 /**

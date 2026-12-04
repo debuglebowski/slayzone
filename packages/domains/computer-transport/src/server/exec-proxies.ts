@@ -2719,6 +2719,22 @@ export function createRemoteWorktreeAdapters(
       const computerId = await resolveComputerId(taskId)
       if (computerId == null)
         throw new NoComputerAvailableError(`worktree create for task ${taskId}`)
+      if (!branch) {
+        // An existing branch, checked out as is: `git.createWorktree` requires a new
+        // branch, so this goes as the git panel's own `addWorktree` op ("Use existing
+        // branch"), which every computer answers.
+        await gateway.request(
+          computerId,
+          HubToComputerMethods.gitOp,
+          {
+            op: 'addWorktree',
+            input: { repoPath, targetPath: worktreePath, sourceBranch },
+            mutates: true
+          },
+          WORKTREE_LONG_STEP_TIMEOUT_MS
+        )
+        return { computerId }
+      }
       await gateway.request(
         computerId,
         HubToComputerMethods.gitCreateWorktree,
