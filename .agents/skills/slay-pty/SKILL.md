@@ -1,7 +1,6 @@
 ---
 name: slay-pty
 description: "Interact with PTY terminal sessions via the slay CLI"
-trigger: auto
 ---
 
 PTY commands interact with terminal sessions managed by the SlayZone app — the actual terminal tabs you see in each task. Use these to read output, send input, and orchestrate AI coding agents programmatically.

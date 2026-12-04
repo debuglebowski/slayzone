@@ -1,7 +1,6 @@
 ---
 name: slay-auto-title
 description: "Automatically title tasks based on conversation context"
-trigger: auto
 ---
 
 Once you have enough context to understand what the task is about, update its title to reflect the actual work being done. Always update — even if the task already has a title.

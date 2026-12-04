@@ -1,7 +1,6 @@
 ---
 name: slay-projects
 description: "Manage projects via the slay CLI"
-trigger: auto
 ---
 
 Projects group tasks, tags, templates, and automations. Each project runs on one computer of its hub (where its agents run), and can optionally be linked to a directory on that computer.

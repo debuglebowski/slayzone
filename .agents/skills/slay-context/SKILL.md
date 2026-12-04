@@ -1,10 +1,11 @@
 ---
 name: slay-context
 description: "Ensure root instruction files include SlayZone environment context"
-trigger: auto
 ---
 
 You are running inside **SlayZone** — a desktop task management app with integrated AI coding assistants (Claude Code, Codex, Gemini, Cursor, and more). Your terminal session, browser panel, and task metadata are all managed by the app. Use the `slay` CLI to interact with it (see the slay skill for full reference).
+
+Never read or write SlayZone's own data (`$SLAYZONE_ROOT`, `~/.slayzone`, its SQLite databases) directly; change it only through `slay`, and stop and ask if `slay` cannot do something.
 
 Prefer native file-editing tools for ordinary source changes. Use scripts when bulk transformations materially benefit from them. Formatters, generators, and package managers may write their normal outputs.
 

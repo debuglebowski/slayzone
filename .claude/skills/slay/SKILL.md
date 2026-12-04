@@ -11,14 +11,19 @@ depends_on:
   - slay-processes
   - slay-pty
   - slay-chat
+  - slay-report
   - slay-panels
   - slay-auto-title
-trigger: auto
+  - slay-orchestrate
 ---
 
 Use the `slay` CLI to interact with the SlayZone task management system. The current task ID is available via `$SLAYZONE_TASK_ID` and the current project via `$SLAYZONE_PROJECT_ID` (both set automatically in task terminals).
 
 All ID arguments support prefix matching (e.g., `a1b2` matches the full UUID starting with `a1b2`).
+
+To mention a task in a chat message, write `task:<id>` (e.g. `task:1a2b3c4d`, in plain text): SlayZone shows it as a clickable chip with the task's title and state (see slay-report).
+
+**`slay` is the only way to change SlayZone data.** Never read or write `$SLAYZONE_ROOT`, `~/.slayzone` or SlayZone's SQLite databases directly: the running app and its computers hold copies that a direct edit silently breaks. If `slay` cannot do something, stop and ask the user.
 
 ## Domains
 
@@ -27,14 +32,16 @@ All ID arguments support prefix matching (e.g., `a1b2` matches the full UUID sta
 | slay-context | — | Ensure root instruction files include SlayZone context |
 | slay-tasks | `slay tasks`, `slay tags`, `slay templates` | Task lifecycle, subtasks, tags, templates |
 | slay-browser | `slay tasks browser` | Control the task browser panel |
-| slay-artifacts | `slay tasks artifacts` | Manage files and folders attached to tasks |
+| slay-artifacts | `slay tasks artifacts`, `slay views` | Manage files and folders of tasks and of views (e.g. a daily brief) |
 | slay-automations | `slay automations` | Event-driven and cron automations |
 | slay-projects | `slay projects` | Project CRUD |
 | slay-processes | `slay processes` | Inspect and control running processes |
 | slay-pty | `slay pty` | Interact with PTY terminal sessions |
 | slay-chat | `slay chat`, `slay agent` | Drive chat-mode agents; one surface for any task's main agent |
+| slay-report | `slay report` | Tell SlayZone what you are doing: notes, questions, todos |
 | slay-panels | `slay panels` | Manage web panels and a task's panel layout |
 | slay-auto-title | — | Auto-title tasks from conversation context |
+| slay-orchestrate | — | Supervise several tasks' agents (only when the user asks) |
 
 ## Other
 

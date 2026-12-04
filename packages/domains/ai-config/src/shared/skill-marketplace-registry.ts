@@ -31,7 +31,6 @@ export const BUILTIN_SKILLS: BuiltinSkillEntry[] = [
     content: `---
 name: slay
 description: "Full CLI reference for slay — orchestrates all slay domain skills"
-trigger: auto
 depends_on:
   - slay-context
   - slay-tasks
@@ -45,6 +44,7 @@ depends_on:
   - slay-report
   - slay-panels
   - slay-auto-title
+  - slay-orchestrate
 ---
 
 Use the \`slay\` CLI to interact with the SlayZone task management system. The current task ID is available via \`$SLAYZONE_TASK_ID\` and the current project via \`$SLAYZONE_PROJECT_ID\` (both set automatically in task terminals).
@@ -71,6 +71,7 @@ To mention a task in a chat message, write \`task:<id>\` (e.g. \`task:1a2b3c4d\`
 | slay-report | \`slay report\` | Tell SlayZone what you are doing: notes, questions, todos |
 | slay-panels | \`slay panels\` | Manage web panels and a task's panel layout |
 | slay-auto-title | — | Auto-title tasks from conversation context |
+| slay-orchestrate | — | Supervise several tasks' agents (only when the user asks) |
 
 ## Other
 
@@ -92,7 +93,6 @@ To mention a task in a chat message, write \`task:<id>\` (e.g. \`task:1a2b3c4d\`
     content: `---
 name: slay-context
 description: "Ensure root instruction files include SlayZone environment context"
-trigger: auto
 ---
 
 You are running inside **SlayZone** — a desktop task management app with integrated AI coding assistants (Claude Code, Codex, Gemini, Cursor, and more). Your terminal session, browser panel, and task metadata are all managed by the app. Use the \`slay\` CLI to interact with it (see the slay skill for full reference).
@@ -141,7 +141,6 @@ Use the \\\`slay\\\` CLI to read and update your task, manage subtasks, control 
     content: `---
 name: slay-tasks
 description: "Manage tasks, subtasks, tags, and templates via the slay CLI"
-trigger: auto
 ---
 
 Task commands are the core of the slay CLI. Most commands accept an optional \`[id]\` argument identifying the task to act on. When omitted, it **auto-resolves** to your current task via \`$SLAYZONE_TASK_ID\` (**always** set in a task terminal). Trust the resolution: just run the command, don't check or echo the env vars, and pass an explicit task-id only when you deliberately target a different task. Commands that require a project (\`--project\`) default to \`$SLAYZONE_PROJECT_ID\` (also set automatically). All ID arguments support prefix matching — e.g. \`a1b2\` matches a full UUID starting with \`a1b2\`.
@@ -153,7 +152,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
   - \`--done\` shows completed tasks across all projects using each project's column config; overrides \`--status\` if both given
   - Default limit: 100
 
-- \`slay tasks create <title> [--project <name|id>] [--description <text>] [--status <status>] [--priority <1-5>] [--due <date>] [--assignee <me|email|user-id>] [--template <name|id>] [--external-id <id>] [--external-provider <provider>]\` — create a task.
+- \`slay tasks create <title> [--project <name|id>] [--description <text>] [--status <status>] [--priority <1-5>] [--due <date>] [--assignee <me|email|user-id>] [--template <name|id>] [--external-id <id>] [--external-provider <provider>]\` — create a task. \`--assignee\` takes a hub user in the project (hub with login): \`me\`, an email, or a user id.
   - \`--project\` defaults to \`$SLAYZONE_PROJECT_ID\`
   - If \`--template\` is omitted, the project's default template auto-applies (if one exists). Templates set agent, initial status, priority, and provider config
   - \`--external-id\` enables idempotent creation: if a task with the same \`(project, provider, external_id)\` exists, prints "Exists" and exits cleanly — useful for sync scripts
@@ -161,7 +160,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
 
 - \`slay tasks view [id]\` — show task details including status, priority, description, tags, and subtasks.
 
-- \`slay tasks update [id] [--title <title>] [--description <text>] [--append-description <text>] [--status <status>] [--priority <1-5>] [--due <date>] [--no-due] [--parent <id>] [--no-parent] [--assignee <me|email|user-id>] [--no-assignee] [--permanent] [--agent <mode>] [--force]\` — update a task. \`--agent\` switches the task's agent (e.g. \`claude-code\`, \`codex\`, \`claude-chat\`): stops the running one and starts a fresh conversation. A done/canceled \`--status\` stops every agent of the task and is refused while one is mid-reply unless \`--force\` (same as \`tasks done\`).
+- \`slay tasks update [id] [--project <name|id>] [--title <title>] [--description <text>] [--append-description <text>] [--status <status>] [--priority <1-5>] [--due <date>] [--no-due] [--parent <id>] [--no-parent] [--controlled-by <id>] [--no-controlled-by] [--assignee <me|email|user-id>] [--no-assignee] [--permanent] [--agent <mode>] [--force]\` — update a task. \`--controlled-by\` sets the task's orchestrator (the task that controls it; see slay-report). \`--agent\` switches the task's agent (e.g. \`claude-code\`, \`codex\`, \`claude-chat\`): stops the running one and starts a fresh conversation. A done/canceled \`--status\` stops every agent of the task and is refused while one is mid-reply unless \`--force\` (same as \`tasks done\`).
   - \`--append-description\` adds text after a newline separator (mutually exclusive with \`--description\`)
   - \`--no-due\` clears the due date
   - \`--parent <id>\` reparents under another task in the same project; \`--no-parent\` makes it top-level
@@ -190,7 +189,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
 
 - \`slay tasks subtasks [id] [--json]\` — list subtasks of a task.
 
-- \`slay tasks subtask-add <title> [--parent <id>] [--description <text>] [--status <status>] [--priority <1-5>] [--assignee <me|email|user-id>] [--external-id <id>] [--external-provider <provider>]\` — add a subtask.
+- \`slay tasks subtask-add <title> [--parent <id>] [--description <text>] [--status <status>] [--priority <1-5>] [--assignee <me|email|user-id>] [--external-id <id>] [--external-provider <provider>] [--no-control]\` — add a subtask. Added by an agent under its own task, the subtask is controlled by that task (its orchestrator); \`--no-control\` opts out.
   - \`--parent\` defaults to \`$SLAYZONE_TASK_ID\`
   - Subtask inherits the parent's agent
   - \`--external-id\` deduplication works the same as task creation
@@ -251,6 +250,19 @@ Templates define defaults for new tasks: agent, status, priority, provider confi
   - \`--no-default\` unsets only this template's default flag
 
 - \`slay templates delete <id>\` — delete a template.
+
+## Move and copy
+
+- \`slay tasks move [id] --project <name|id> [--hub <hub>] [--no-subtasks] [--no-sessions] [--no-wait] [--json]\`
+- \`slay tasks copy [id] --project <name|id> [--hub <hub>] [--title <title>] [--no-subtasks] [--no-wait] [--json]\`
+- \`slay projects move <project> --hub <hub> [--no-sessions] [--no-wait] [--json]\`
+- \`slay projects copy <project> [--hub <hub>] [--name <name>] [--no-wait] [--json]\`
+- \`slay tasks moves [list] [--json]\` — task and project transfer journals.
+- \`slay tasks moves pause|resume|cancel <id>\` — ask the app to control a transfer.
+
+Destination \`--hub\` is an app-connected hub's ID or exact label. To choose a source hub, put the root option first: \`slay --hub <source> tasks copy … --hub <destination>\`.
+Same-hub operations execute through REST. Cross-hub operations queue durably on the source; a running app connected to both hubs resolves the destination and drives the existing transfer engine. Commands wait for completion by default; \`--no-wait\` returns the journal ID. A queued command waits for an app to connect.
+Copies assign new project/task/tab/artifact IDs, carry subtasks and files, remap internal blockers, and drop blockers outside the copied set. Chats start fresh; originals keep their sessions and remain writable. Integration-linked projects/tasks must be unlinked first. Existing Duplicate task behavior stays available in the UI.
 `
   },
 
@@ -264,7 +276,6 @@ Templates define defaults for new tasks: agent, status, priority, provider confi
     content: `---
 name: slay-browser
 description: "Control the task browser panel via the slay CLI"
-trigger: auto
 ---
 
 Browser commands control the browser panel embedded in each task's detail view. All commands require \`$SLAYZONE_TASK_ID\` to be set (automatic in task terminals).
@@ -337,7 +348,6 @@ For multi-tab flows, use \`slay tasks browser new <url>\` to spawn additional ta
     content: `---
 name: slay-artifacts
 description: "Manage task and view artifacts (files, folders) via the slay CLI"
-trigger: auto
 ---
 
 Artifacts are files attached to tasks, owned by the app (some are kept on the computer that ran the chat). Change them ONLY through \`slay\`: never write their files or SlayZone's databases directly. They can be text files, images, or any binary content. Use artifacts to attach specifications, screenshots, logs, or any reference material to a task.
@@ -523,7 +533,6 @@ fi
     content: `---
 name: slay-automations
 description: "Create and manage automations via the slay CLI"
-trigger: auto
 ---
 
 Automations are project-scoped, event-driven actions. They fire shell commands in response to task events or on a cron schedule.
@@ -589,7 +598,6 @@ Automations are project-scoped, event-driven actions. They fire shell commands i
     content: `---
 name: slay-projects
 description: "Manage projects via the slay CLI"
-trigger: auto
 ---
 
 Projects group tasks, tags, templates, and automations. Each project runs on one computer of its hub (where its agents run), and can optionally be linked to a directory on that computer.
@@ -611,6 +619,19 @@ Project names are resolved via case-insensitive substring matching — \`slay ta
   - At least one option required
   - \`--computer\` moves the project to that computer; \`--path\` is then its folder there
   - Setting \`--path\` auto-creates the directory only when it is on this machine (same rule as create)
+
+## Move and copy
+
+- \`slay tasks move [id] --project <name|id> [--hub <hub>] [--no-subtasks] [--no-sessions] [--no-wait] [--json]\`
+- \`slay tasks copy [id] --project <name|id> [--hub <hub>] [--title <title>] [--no-subtasks] [--no-wait] [--json]\`
+- \`slay projects move <project> --hub <hub> [--no-sessions] [--no-wait] [--json]\`
+- \`slay projects copy <project> [--hub <hub>] [--name <name>] [--no-wait] [--json]\`
+- \`slay tasks moves [list] [--json]\` — task and project transfer journals.
+- \`slay tasks moves pause|resume|cancel <id>\` — ask the app to control a transfer.
+
+Destination \`--hub\` is an app-connected hub's ID or exact label. To choose a source hub, put the root option first: \`slay --hub <source> tasks copy … --hub <destination>\`.
+Same-hub operations execute through REST. Cross-hub operations queue durably on the source; a running app connected to both hubs resolves the destination and drives the existing transfer engine. Commands wait for completion by default; \`--no-wait\` returns the journal ID. A queued command waits for an app to connect.
+Copies assign new project/task/tab/artifact IDs, carry subtasks and files, remap internal blockers, and drop blockers outside the copied set. Chats start fresh; originals keep their sessions and remain writable. Integration-linked projects/tasks must be unlinked first. Existing Duplicate task behavior stays available in the UI.
 `
   },
 
@@ -624,7 +645,6 @@ Project names are resolved via case-insensitive substring matching — \`slay ta
     content: `---
 name: slay-processes
 description: "List and manage running processes via the slay CLI"
-trigger: auto
 ---
 
 Processes are background tasks managed by the SlayZone app — distinct from PTY terminal sessions (see slay-pty). These include automation computers, background jobs, and other managed child processes.
@@ -668,7 +688,6 @@ Never relaunch a managed process yourself (nohup, &, disown): it would be invisi
     content: `---
 name: slay-pty
 description: "Interact with PTY terminal sessions via the slay CLI"
-trigger: auto
 ---
 
 PTY commands interact with terminal sessions managed by the SlayZone app — the actual terminal tabs you see in each task. Use these to read output, send input, and orchestrate AI coding agents programmatically.
@@ -751,7 +770,6 @@ cat prompt.md | slay pty submit <id>
     content: `---
 name: slay-chat
 description: "Drive chat-mode agents (and any task main agent) via the slay CLI"
-trigger: auto
 ---
 
 A task in **chat mode** (\`claude-chat\`, \`codex-chat\`) runs its agent as a chat, not a terminal — it has no PTY, so \`slay pty\` cannot see it. \`slay chat\` drives it the way the chat panel does. \`slay agent\` drives a task's main agent whatever it runs in (chat or terminal) — the one to use when orchestrating subtasks.
@@ -831,7 +849,6 @@ slay chat answer <requestId> "Postgres" --task <id>
     content: `---
 name: slay-report
 description: "Report notes, questions and todos to SlayZone via the slay CLI"
-trigger: auto
 ---
 
 \`slay report\` tells SlayZone what you are doing. Every report is stored on your task (\`--task <id>\`, default \`$SLAYZONE_TASK_ID\`). SlayZone only shows them: your newest note is the task's headline, open questions fill the user's Inbox, todos show your progress. Report often and briefly.
@@ -921,7 +938,6 @@ Split into task:1a2b3c4d, task:5e6f7a8b and task:9c0d1e2f. task:5e6f7a8b waits o
     content: `---
 name: slay-panels
 description: "Manage web panels and a task's panel layout via the slay CLI"
-trigger: auto
 ---
 
 Web panels are custom browser views available in the task detail sidebar, alongside the built-in browser tab. Use them for dashboards, documentation, design tools, or any web app you want quick access to from every task.
@@ -977,7 +993,6 @@ A task's panels are tabs in groups, groups stacked in columns. \`slay panels lay
     content: `---
 name: slay-auto-title
 description: "Automatically title tasks based on conversation context"
-trigger: auto
 ---
 
 Once you have enough context to understand what the task is about, update its title to reflect the actual work being done. Always update — even if the task already has a title.
@@ -990,6 +1005,101 @@ Once you have enough context to understand what the task is about, update its ti
 - Update regardless of whether the task already has a title — overwrite freely
 - Update again if the scope shifts significantly during the conversation
 - Use: \`slay tasks update --permanent --title "<emoji> <title>"\`
+`
+  },
+
+  // ── Workflows ─────────────────────────────────────────────────
+
+  {
+    slug: 'slay-orchestrate',
+    name: 'Slay Orchestrate',
+    description:
+      'Supervise several slay tasks run by their own agents: dispatch, vet plans, answer or forward questions, verify. Use only when the user asks to orchestrate or supervise tasks',
+    category: 'workflow',
+    author: 'SlayZone',
+
+    content: `---
+name: slay-orchestrate
+description: "Supervise several slay tasks run by their own agents: dispatch, vet plans, answer or forward questions, verify. Use only when the user asks to orchestrate or supervise tasks"
+depends_on:
+  - slay-tasks
+  - slay-chat
+  - slay-report
+  - slay-artifacts
+---
+
+You run the set from your own task (the orchestrator): each task gets its own agent, you vet plans, answer what you can, pass the rest to the user, verify results and mark tasks done. You talk to the agents through \`slay agent\` and hear from them through \`slay report\` (see slay-report, slay-chat).
+
+**Never commit, never open PRs, never mark your own task done.** The user does that.
+
+## 1. Resolve the set
+
+1. Turn the user's selector (ids, tag, project, a description like "all refactor tasks in backlog") into task ids: \`slay tasks list --json\`, \`slay tasks search\`, \`slay tasks subtasks <parent>\`. New work: create it with \`slay tasks subtask-add\` under your task.
+2. Nothing matches: say so and stop. Never widen the scope.
+3. List the tasks (id + title) back to the user, then go on without waiting.
+
+## 2. Take control
+
+Subtasks you create of your own task are already controlled by you. For every other task:
+
+\`\`\`bash
+slay tasks update <id> --controlled-by $SLAYZONE_TASK_ID
+\`\`\`
+
+Their questions now come to you first (the user still sees them in the Inbox, "with" you), and \`slay report wait --controlled\` hears from all of them.
+
+## 3. Keep a status page
+
+One markdown artifact on your task, \`orchestration.md\`: a table with one row per task (task, state, last event, open question). Rewrite it on every change (\`slay tasks artifacts write <id>\`), so it is always the current picture, not a log. If the user names one of their views, keep it there instead (\`slay views artifacts create … --view <view>\`, then \`write\`): it then sits beside their Inbox.
+
+Post your own progress too: \`slay report note "3/5 done, 1 waiting on you"\` (your headline) and a \`slay report todo\` per task.
+
+## 4. Dispatch
+
+Parallel by default; serial if the user asks or tasks depend on each other. Per task:
+
+\`\`\`bash
+slay agent send --task <id> "Read your task with \\\`slay tasks view\\\`. Plan first and wait for approval before editing. Pick the most sustainable long-term solution; keep every requested behavior. Report as you go: \\\`slay report note\\\` at milestones, \\\`slay report todo\\\` for your steps, \\\`slay report ask\\\` when you need a decision (never wait silently)."
+\`\`\`
+
+\`agent send\` starts the agent if needed and works for chat and terminal agents alike.
+
+## 5. Supervise
+
+Loop until every task is done or waiting on the user:
+
+\`\`\`bash
+slay report wait --controlled --since "$since" --timeout 600 --json   # prints reports + the next --since
+\`\`\`
+
+Exit 2 (nothing reported): check each task with \`slay agent status --task <id>\`; an agent waiting on a prompt reports nothing.
+
+| What you see | Do |
+|---|---|
+| \`ask\` report | Answer it if the task, the code or the user's earlier answers settle it: \`slay report answer "…" --ask <id> --task <task>\`. Otherwise \`slay report forward --ask <id> --task <task>\` (the user answers in the Inbox; the answer goes straight to the agent). Never guess on the user's behalf. |
+| Plan waiting (\`slay agent status\`: prompt kind \`plan\`) | Review it against the bar below. Chat agent: \`slay chat allow <requestId> --task <id>\`, or \`slay chat deny <requestId> -m "<specific feedback>" --task <id>\` and review again. Terminal agent: read it with \`slay agent read --task <id>\` and answer the menu with \`slay pty submit\`. |
+| Other prompt (permission, question) | Chat: \`slay chat prompts\` then \`allow\` / \`answer\`. Edits inside an approved plan: allow. Anything outside the plan or destructive: forward the decision to the user (\`slay report ask\` on your own task). |
+| \`note\` / \`todo\` | Update the status page. |
+| No progress for a long time, or the same output again and again | \`slay agent read --task <id> --last 20\`; nudge with \`slay agent send\`, or \`slay report ask\` the user with what you saw. |
+| Agent says it is done | Verify (below), then \`slay tasks done <id>\`. |
+
+## 6. Plan bar
+
+Send the plan back with specific feedback ("reuse X instead of inlining", "keep the Y callback the task requires") if it:
+
+- takes a quick hack where a sustainable fix fits in scope,
+- drops, hides or defers requested behavior,
+- adds features or abstractions nobody asked for,
+- skips verification (tests, typecheck, build) the change needs,
+- assumes things about the code without reading it.
+
+## 7. Verify before done
+
+Read the changed files yourself; run the tests, typecheck or build the change calls for. Not right: send the agent what is wrong (\`slay agent send\`) and keep supervising.
+
+## 8. Finish
+
+When every task is done or waiting on the user: update the status page, \`slay report note\` the outcome, and tell the user in a few lines: done / waiting / failed counts, the questions still open for them, and the status page as \`task:<id>\` chips per task.
 `
   }
 ]

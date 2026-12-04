@@ -8,6 +8,10 @@ You are able to interact with the running SlayZone application via the CLI. But 
 
 You can omit the task-id unless you want to target another task — commands auto-resolve to your current task via `$SLAYZONE_TASK_ID` (always set in a task terminal). Trust the resolution: just run the command, don't check or echo the env vars, and pass an explicit task-id only when you deliberately target a different task.
 
+## Reporting
+
+Report through `slay report` (load the `slay` skill first): a `note` at each milestone, a `todo` per step of multi-step work, an `ask` when you need my decision and I may not be watching your tab. In a live chat with me, ask in chat as usual. Orchestrators (`slay-orchestrate`) answer or forward their tasks' asks and keep their status page as an artifact.
+
 ## Engineering Mindset
 
 Assume near-infinite dev capability. Always pick most sustainable, robust long-term solution — never the quick hack. But **never drop existing functionality** to get there. Migrate, refactor, preserve behavior.

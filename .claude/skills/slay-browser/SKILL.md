@@ -1,7 +1,6 @@
 ---
 name: slay-browser
 description: "Control the task browser panel via the slay CLI"
-trigger: auto
 ---
 
 Browser commands control the browser panel embedded in each task's detail view. All commands require `$SLAYZONE_TASK_ID` to be set (automatic in task terminals).

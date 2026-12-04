@@ -24,6 +24,10 @@ The toolbox is the \`slay\` CLI. When you omit the task-id, most \`slay\` comman
 Never read or write SlayZone's own data (\`$SLAYZONE_ROOT\`, \`~/.slayzone\`, its SQLite databases) directly: the running app and its computers hold copies that a direct edit silently breaks. If \`slay\` cannot do something, stop and ask.
 
 Prefer native file-editing tools for ordinary source changes. Use scripts when bulk transformations materially benefit from them. Formatters, generators, and package managers may write their normal outputs.
+
+## Report what you are doing
+
+Tell SlayZone how your work goes with \`slay report\` (see the slay-report skill): a \`note\` at each milestone (your newest note is the task's headline), a \`todo\` per step of multi-step work, and an \`ask\` when you need a decision instead of waiting silently (it lands in the user's Inbox; the answer comes back to you as a message).
 `
 
 type SkillStats = { installed: number; updated: number; skipped: number }

@@ -62,7 +62,7 @@ test('multiline frontmatter content remains valid', () => {
 test('repairSkillFrontmatter adds a valid default block to body-only content', () => {
   const repaired = repairSkillFrontmatter('release-skill', 'Create a new release.\n')
   expect(repaired.startsWith('---\nname: release-skill\n')).toBe(true)
-  expect(repaired.includes('trigger: auto')).toBe(true)
+  expect(repaired.includes('trigger')).toBe(false)
   expect(repaired.endsWith('\nCreate a new release.\n')).toBe(true)
 })
 
@@ -72,6 +72,6 @@ test('repairSkillFrontmatter preserves body while fixing malformed documents', (
     '---\ndescription: Keep this\ntags: [one, two\n---\nBody\n'
   )
   expect(repaired.includes('name: release-skill')).toBe(true)
-  expect(repaired.includes('trigger: auto')).toBe(true)
+  expect(repaired.includes('trigger')).toBe(false)
   expect(repaired.includes('\nBody\n')).toBe(true)
 })

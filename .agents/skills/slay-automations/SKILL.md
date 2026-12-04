@@ -1,7 +1,6 @@
 ---
 name: slay-automations
 description: "Create and manage automations via the slay CLI"
-trigger: auto
 ---
 
 Automations are project-scoped, event-driven actions. They fire shell commands in response to task events or on a cron schedule.

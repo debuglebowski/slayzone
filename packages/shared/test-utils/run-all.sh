@@ -1430,6 +1430,8 @@ run_harness packages/apps/cli/test/panels.test.ts
 run_harness packages/domains/agent-panels/src/agent-status/useIdleTasks.test.ts
 run_harness packages/domains/ai-config/src/client/skill-validation.test.ts
 run_harness packages/domains/ai-config/src/client/sync-view-model.test.ts
+# The repo's checked-in .claude/.agents skills equal the built-in library (dogfooding).
+run_harness packages/domains/ai-config/src/client/repo-skills-in-sync.test.ts
 run_harness packages/domains/automations/src/server/history.test.ts
 run_harness packages/domains/diagnostics/src/server/self-heal.test.ts
 run_harness packages/domains/integrations/src/server/credentials.test.ts

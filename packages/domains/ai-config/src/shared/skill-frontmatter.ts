@@ -218,8 +218,7 @@ export function buildDefaultSkillContent(slug: string, body = ''): string {
   const normalizedBody = body.replace(/\r\n/g, '\n').replace(/^\n+/, '')
   const rendered = renderSkillFrontmatter({
     name: slug,
-    description: slug,
-    trigger: 'auto'
+    description: slug
   })
   return normalizedBody ? `${rendered}\n${normalizedBody}` : `${rendered}\n`
 }
@@ -232,7 +231,6 @@ export function repairSkillFrontmatter(slug: string, content: string): string {
   }
   frontmatter.name = slug
   if (!frontmatter.description?.trim()) frontmatter.description = slug
-  if (!Object.hasOwn(frontmatter, 'trigger')) frontmatter.trigger = 'auto'
 
   const body = (() => {
     if (!parsed) return normalized.replace(/^\n+/, '')

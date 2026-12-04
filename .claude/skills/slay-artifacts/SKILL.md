@@ -1,10 +1,9 @@
 ---
 name: slay-artifacts
-description: "Manage task artifacts (files, folders) via the slay CLI"
-trigger: auto
+description: "Manage task and view artifacts (files, folders) via the slay CLI"
 ---
 
-Artifacts are files attached to tasks, stored on disk at `{data-dir}/artifacts/{taskId}/{artifactId}.ext`. They can be text files, images, or any binary content. Use artifacts to attach specifications, screenshots, logs, or any reference material to a task.
+Artifacts are files attached to tasks, owned by the app (some are kept on the computer that ran the chat). Change them ONLY through `slay`: never write their files or SlayZone's databases directly. They can be text files, images, or any binary content. Use artifacts to attach specifications, screenshots, logs, or any reference material to a task.
 
 The `--task` flag defaults to `$SLAYZONE_TASK_ID` for `create`, `upload`, and `mkdir`. Note: `list` requires an explicit task ID argument.
 
@@ -26,13 +25,15 @@ The `--task` flag defaults to `$SLAYZONE_TASK_ID` for `create`, `upload`, and `m
   - Default limit: 50 artifacts, 20 content matches per artifact
   - Human output groups matches by artifact with one line of context above/below; JSON returns `[{ artifactId, taskId, title, matches: [{ type, line?, snippet, contextBefore?, contextAfter? }] }]`
 
-- `slay tasks artifacts create <title> [--task <id>] [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--json]` — create a new artifact.
+- `slay tasks artifacts create <title> [--task <id>] [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--open|--no-open] [--json]` — create a new artifact.
   - Content is read from stdin (must be piped — errors on TTY), or from a file via `--copy-from`
+  - Opens it in the app's artifact panel; under a chat agent (the chat already shows it inline) only if the user's "Open new artifacts in panel" is on. `--open` / `--no-open` override
   - Render mode is inferred from the title's file extension if not specified (defaults to plain text if no extension)
   - Reference created artifacts in task descriptions via `[title](artifact:<artifact-id>)`
 
-- `slay tasks artifacts upload <sourcePath> [--task <id>] [--title <name>] [--json]` — upload a file from disk as an artifact.
+- `slay tasks artifacts upload <sourcePath> [--task <id>] [--title <name>] [--open|--no-open] [--json]` — upload a file from disk as an artifact.
   - Title defaults to the filename
+  - Opens like `create`
 
 - `slay tasks artifacts update <artifactId> [--title <name>] [--render-mode <mode>] [--json]` — update artifact metadata.
   - If the title changes and the file extension differs, the file is renamed on disk
@@ -49,6 +50,32 @@ The `--task` flag defaults to `$SLAYZONE_TASK_ID` for `create`, `upload`, and `m
 
 - `slay tasks artifacts path <artifactId>` — print the artifact's absolute file path on disk.
 
+## HTML prototype controls
+
+An HTML artifact can put controls beside its preview: buttons, sliders or toggles that drive the page while it renders inside a device frame. Wrap them in `<slay-artifact-controls>`; everything else in the document is the screen.
+
+```html
+<slay-artifact-controls position="bottom">
+  <button data-action="next">Next</button>
+  <button data-action="tab" data-value="2">Tab 2</button>
+  <label>Qty <input type="range" name="qty" min="1" max="9" value="3"></label>
+  <label><input type="checkbox" name="error"> Error state</label>
+</slay-artifact-controls>
+<script>
+  addEventListener('slay:action', (e) => {
+    const { action, value } = e.detail // e.g. { action: 'qty', value: 4 }
+  })
+</script>
+```
+
+- `position`: `top`, `bottom` (default), `left` or `right`. Use several elements for several docks; elements with the same position share one dock. They may sit anywhere in the markup.
+- Actions: a click on `[data-action]` sends `{ action, value: data-value }`; input on a named field sends `{ action: name, value }` (checkbox → boolean, number/range → number, else string). For custom widgets, dispatch it yourself from inside the controls: `el.dispatchEvent(new CustomEvent('slay:action', { bubbles: true, detail: { action, value } }))`.
+- Action names: letters, digits, `-`, `_` (max 64). Values: string, number, boolean or null.
+- The screen receives every action as a `slay:action` event on `window`, in every device shown at once.
+- The page runs once per screen and once per dock, and the dock copy keeps the screen elements (hidden), so scripts must not assume they run once.
+- Plain `<button>`, `<input>` and `<select>` get the app's look; your own CSS for them wins. The dock sizes itself to the controls.
+- Outside SlayZone the controls simply render in the page.
+
 ## Folders
 
 Artifacts can be organized into folders. Folder operations support cycle detection — you can't move a folder into its own child.
@@ -60,6 +87,13 @@ Artifacts can be organized into folders. Folder operations support cycle detecti
   - Use `"root"` to move to top level
 - `slay tasks artifacts mv <artifactId> --folder <id|"root"> [--json]` — move an artifact into a folder.
   - Use `"root"` for top level
+
+## Moving to another task
+
+- `slay tasks artifacts move-to-task <destTaskId> [entryIds...] [--all] [--from <taskId>] [--into <folderId>] [--json]` — move artifacts and folders (with everything in them) to another task.
+  - Keeps ids, version history and `artifact:<id>` links; files kept on a computer (chat uploads) move there too
+  - Entry ids are artifact or folder ids; `--all` moves every top-level entry of `--from` (default: your task)
+  - Safe to retry: a retry completes a partly applied move
 
 ## Versions
 
@@ -93,7 +127,7 @@ Every artifact has immutable, content-addressed version history. Writes via `wri
 
 Download artifacts in various formats. Default type is `raw` (original file).
 
-- `slay tasks artifacts download <artifactId> [--type raw|pdf|png|html] [--output <path>] [--json]` — download a single artifact.
+- `slay tasks artifacts download <artifactId> [--type raw|pdf|png|html] [--output <path>] [--browser <path>] [--install-browser] [--json]` — download a single artifact.
 - `slay tasks artifacts download --type zip [--task <id>] [--output <path>] [--json]` — download all task artifacts as a ZIP archive (no artifactId needed).
 
 **Available types by render mode:**
@@ -105,7 +139,7 @@ Download artifacts in various formats. Default type is `raw` (original file).
 | html | markdown, code, mermaid |
 | zip  | all (task-level) |
 
-`pdf`, `png`, and `html` exports require the SlayZone app to be running. `--output` defaults to the current directory with an auto-generated filename.
+`pdf`, `png` and `html` are rendered on the machine running `slay` (from the hub's copy of the artifact). `html` needs nothing else. `pdf` and `png` use a local headless browser: `--browser <path>`, else an installed Chrome, Chromium, Edge or Brave, else Chromium from an earlier `--install-browser`. With none found the command exits 1; rerun with `--install-browser` (downloads headless Chromium, ~100 MB, once, into the user cache) or use `--type html`. `--output` defaults to the current directory with an auto-generated filename.
 
 ## Piping examples
 
@@ -113,4 +147,29 @@ Download artifacts in various formats. Default type is `raw` (original file).
 echo "Meeting notes from standup" | slay tasks artifacts create "standup-notes.md"
 cat report.csv | slay tasks artifacts write <artifactId>
 curl -s https://example.com/data.json | slay tasks artifacts append <artifactId>
+```
+
+## View artifacts
+
+Views (the user's workspaces in the sidebar: Inbox, Tasks board, Activity …) own artifacts too, shown in a view's Artifacts and Artifact panels. Use them for what belongs to no one task: an orchestrator's daily brief, a status page, a release checklist. A view is the user's own; name it by its id or its name (any case), or a unique prefix of either.
+
+- `slay views list [--json]` — the user's views: id, name, how many artifacts each has.
+- `slay views artifacts list <view> [--json] [--tree]` — a view's artifacts and folders.
+- `slay views artifacts create <title> --view <view> [--folder <id>] [--copy-from <path>] [--render-mode <mode>] [--json]` — create one (content from stdin or `--copy-from`).
+- `slay views artifacts upload <sourcePath> --view <view> [--title <name>] [--json]`
+- `slay views artifacts mkdir <name> --view <view> [--parent <id>] [--json]`
+- `slay views artifacts search <query> --view <view> [...]` — same options as for a task, scoped to the view.
+- `slay views artifacts download --type zip --view <view>` — the view's artifacts as a ZIP.
+- Every artifact-id command works on a view's artifacts exactly as on a task's: `read`, `write`, `append`, `update`, `delete`, `path`, `mv`, `rmdir`, `mvdir`, `download`, `versions …` (as `slay views artifacts <cmd>` or `slay tasks artifacts <cmd>`).
+- `--task` / `$SLAYZONE_TASK_ID` never apply to a view: name it with `--view`. `--all-tasks` searches tasks only. `move-to-task` is for tasks.
+- Deleting a view in the app deletes its artifacts for good.
+
+```bash
+# An orchestrator keeps a daily brief in the user's "Command center" view
+id=$(slay views artifacts list "Command center" --json | jq -r '.artifacts[] | select(.title=="daily-brief.md") | .id')
+if [ -z "$id" ]; then
+  slay views artifacts create daily-brief.md --view "Command center" < brief.md
+else
+  slay views artifacts write "$id" < brief.md   # a new version each day
+fi
 ```

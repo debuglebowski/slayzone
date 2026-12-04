@@ -1,7 +1,6 @@
 ---
 name: slay-tasks
 description: "Manage tasks, subtasks, tags, and templates via the slay CLI"
-trigger: auto
 ---
 
 Task commands are the core of the slay CLI. Most commands accept an optional `[id]` argument identifying the task to act on. When omitted, it **auto-resolves** to your current task via `$SLAYZONE_TASK_ID` (**always** set in a task terminal). Trust the resolution: just run the command, don't check or echo the env vars, and pass an explicit task-id only when you deliberately target a different task. Commands that require a project (`--project`) default to `$SLAYZONE_PROJECT_ID` (also set automatically). All ID arguments support prefix matching — e.g. `a1b2` matches a full UUID starting with `a1b2`.
@@ -21,7 +20,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
 
 - `slay tasks view [id]` — show task details including status, priority, description, tags, and subtasks.
 
-- `slay tasks update [id] [--project <name|id>] [--title <title>] [--description <text>] [--append-description <text>] [--status <status>] [--priority <1-5>] [--due <date>] [--no-due] [--parent <id>] [--no-parent] [--assignee <me|email|user-id>] [--no-assignee] [--permanent] [--agent <mode>]` — update a task. `--agent` switches the task's agent (e.g. `claude-code`, `codex`, `claude-chat`): stops the running one and starts a fresh conversation.
+- `slay tasks update [id] [--project <name|id>] [--title <title>] [--description <text>] [--append-description <text>] [--status <status>] [--priority <1-5>] [--due <date>] [--no-due] [--parent <id>] [--no-parent] [--controlled-by <id>] [--no-controlled-by] [--assignee <me|email|user-id>] [--no-assignee] [--permanent] [--agent <mode>] [--force]` — update a task. `--controlled-by` sets the task's orchestrator (the task that controls it; see slay-report). `--agent` switches the task's agent (e.g. `claude-code`, `codex`, `claude-chat`): stops the running one and starts a fresh conversation. A done/canceled `--status` stops every agent of the task and is refused while one is mid-reply unless `--force` (same as `tasks done`).
   - `--append-description` adds text after a newline separator (mutually exclusive with `--description`)
   - `--no-due` clears the due date
   - `--parent <id>` reparents under another task in the same project; `--no-parent` makes it top-level
@@ -31,7 +30,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - Two-arg form: `slay tasks progress <id> <value>`
   - One-arg form: `slay tasks progress <value>` — id defaults to `$SLAYZONE_TASK_ID`
 
-- `slay tasks done [id] [--close]` — mark task complete using the project's configured "done" status.
+- `slay tasks done [id] [--close] [--force]` — mark task complete using the project's configured "done" status. Completing stops every agent of the task, so it is refused while any of them is mid-reply — including your own, when you complete your own task — unless `--force`. Completing your own task with `--force` ends your session immediately: make it your last action.
   - `--close` also closes the task tab in the app
 
 - `slay tasks archive <id>` — hide from kanban but keep in database.
@@ -50,7 +49,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
 
 - `slay tasks subtasks [id] [--json]` — list subtasks of a task.
 
-- `slay tasks subtask-add <title> [--parent <id>] [--description <text>] [--status <status>] [--priority <1-5>] [--assignee <me|email|user-id>] [--external-id <id>] [--external-provider <provider>]` — add a subtask.
+- `slay tasks subtask-add <title> [--parent <id>] [--description <text>] [--status <status>] [--priority <1-5>] [--assignee <me|email|user-id>] [--external-id <id>] [--external-provider <provider>] [--no-control]` — add a subtask. Added by an agent under its own task, the subtask is controlled by that task (its orchestrator); `--no-control` opts out.
   - `--parent` defaults to `$SLAYZONE_TASK_ID`
   - Subtask inherits the parent's agent
   - `--external-id` deduplication works the same as task creation
