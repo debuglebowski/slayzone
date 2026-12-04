@@ -300,3 +300,39 @@ export const topByCompletedTasks = query({
     return { entries: allEntries.slice(0, limit), viewer }
   }
 })
+
+/**
+ * The signed-in user's place on the all-time tokens board (the leaderboard's first
+ * table), for the sidebar's once-a-day rank card: their rank, how many people are
+ * ranked, and who is one place above with the token gap to pass them. Null when
+ * signed out or not on the board yet. Read once a day as a one-shot query, never
+ * subscribed: it scans every daily-stats row.
+ */
+export const getMyRankSummary = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getViewerUserId(ctx)
+    if (!userId) return null
+
+    const stats = await ctx.db.query('leaderboardDailyStats').collect()
+    const totals = new Map<Id<'users'>, number>()
+    for (const s of stats) totals.set(s.userId, (totals.get(s.userId) ?? 0) + s.totalTokens)
+
+    const ranked = Array.from(totals.entries()).sort((a, b) => b[1] - a[1])
+    const index = ranked.findIndex(([id]) => id === userId)
+    if (index === -1) return null
+
+    const aboveEntry = index > 0 ? ranked[index - 1] : null
+    const aboveUser = aboveEntry ? await ctx.db.get(aboveEntry[0]) : null
+    return {
+      rank: index + 1,
+      rankedUsers: ranked.length,
+      above: aboveEntry
+        ? {
+            displayName: aboveUser ? displayNameForUser(aboveUser) : 'Unknown',
+            tokenGap: aboveEntry[1] - ranked[index][1]
+          }
+        : null
+    }
+  }
+})

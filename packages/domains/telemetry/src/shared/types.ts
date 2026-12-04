@@ -139,6 +139,8 @@ export type TelemetryEventName =
   | 'notification_clicked'
   | 'changelog_viewed'
   | 'leaderboard_viewed'
+  | 'leaderboard_rank_card_shown'
+  | 'leaderboard_rank_card_clicked'
   | 'update_installed'
 
 /**
@@ -330,5 +332,7 @@ export interface TelemetryEventProps {
   notification_clicked: Record<string, never>
   changelog_viewed: Record<string, never>
   leaderboard_viewed: Record<string, never>
+  leaderboard_rank_card_shown: Record<string, never>
+  leaderboard_rank_card_clicked: Record<string, never>
   update_installed: Record<string, never>
 }

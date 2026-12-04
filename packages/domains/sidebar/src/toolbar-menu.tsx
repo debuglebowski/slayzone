@@ -42,6 +42,8 @@ export interface SidebarMenuAction extends SidebarMenuEntryBase {
   shortcut?: string | null
   disabled?: boolean
   className?: string
+  /** Wraps the pinned footer button (a host's decoration of it, e.g. a nudge popover). */
+  decorateButton?: (button: ReactNode) => ReactNode
 }
 
 /**

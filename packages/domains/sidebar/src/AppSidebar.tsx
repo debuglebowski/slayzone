@@ -40,6 +40,8 @@ interface AppSidebarProps {
   onManageSpaces?: () => void
   onUsageAnalytics: () => void
   onLeaderboard: () => void
+  /** Host decoration of the tree toolbar's pinned Leaderboard button (the rank nudge). */
+  leaderboardButtonSlot?: (button: ReactNode) => ReactNode
   // Task navigation is required, not optional: every host must wire it. An
   // unwired handler fails silently (the row still takes the selection outline
   // but nothing opens) — how the web shell once shipped with dead task rows.
@@ -188,6 +190,7 @@ export function AppSidebar({
   onManageSpaces,
   onUsageAnalytics,
   onLeaderboard,
+  leaderboardButtonSlot,
   onTaskClick,
   onCloseTab,
   onCloseTabAndShutdownAgent,
@@ -368,6 +371,7 @@ export function AppSidebar({
               onSettings={onSettings}
               onUsageAnalytics={onUsageAnalytics}
               onLeaderboard={onLeaderboard}
+              leaderboardButtonSlot={leaderboardButtonSlot}
               onCreateProjectGroup={onCreateProjectGroup}
               convexConfigured={convexConfigured}
               moreItems={toolbarMoreItems}

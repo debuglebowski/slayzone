@@ -1774,6 +1774,8 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/telemetry/src/client/useTrack.test.tsx \
   packages/domains/leaderboard/src/convexAuth.test.tsx \
   packages/domains/leaderboard/src/LeaderboardPage.test.tsx \
+  packages/domains/leaderboard/src/LeaderboardNudge.test.tsx \
+  packages/domains/leaderboard/src/rankCard.test.ts \
   packages/shared/editor/src/ArtifactPicker.test.tsx \
   packages/shared/editor/src/rich-text-editor.mention.test.tsx \
   packages/shared/editor/src/rich-text-editor.tab-switch.test.tsx \

@@ -152,6 +152,9 @@
   --color-agent-foreground: var(--agent-foreground);
   --color-agent-emphasis: var(--agent-emphasis);
   --color-agent-contrast: var(--agent-contrast);
+  /* Rewards (the leaderboard trophy): follows each theme's warning amber. */
+  --color-reward: var(--warning);
+  --color-reward-foreground: var(--warning-foreground);
   --color-diff-added: var(--diff-added);
   --color-diff-added-foreground: var(--diff-added-foreground);
   --color-diff-removed: var(--diff-removed);
@@ -160,6 +163,12 @@
   --animate-collapsible-down: collapsible-down 0.15s ease-out;
   --animate-collapsible-up: collapsible-up 0.15s ease-out;
   --animate-blink: blink 0.9s step-end infinite;
+  /* A popover that funnels out of / back into the control it is anchored to
+     (side="top"): pair with origin-(--radix-popover-content-transform-origin). */
+  --animate-genie-in: genie-in 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-genie-out: genie-out 0.4s cubic-bezier(0.6, 0, 0.8, 0.4) both;
+  /* One sparkle: pops in spinning, then fades. Run once per mount. */
+  --animate-twinkle: twinkle 1.2s ease-in-out both;
   @keyframes collapsible-down {
     from { height: 0; opacity: 0; }
     to { height: var(--radix-collapsible-content-height); opacity: 1; }
@@ -167,6 +176,24 @@
   @keyframes collapsible-up {
     from { height: var(--radix-collapsible-content-height); opacity: 1; }
     to { height: 0; opacity: 0; }
+  }
+  /* transform + opacity only, so the compositor runs it off the main thread: the
+     width trails the height, which reads as a funnel without a clip-path repaint. */
+  @keyframes genie-in {
+    0% { transform: translateY(32px) scale(0.08, 0.06); opacity: 0; }
+    35% { transform: translateY(14px) scale(0.3, 0.7); opacity: 1; }
+    70% { transform: translateY(-2px) scale(1.03, 1.02); }
+    100% { transform: none; opacity: 1; }
+  }
+  @keyframes genie-out {
+    0% { transform: none; opacity: 1; }
+    45% { transform: translateY(10px) scale(0.45, 0.8); opacity: 1; }
+    100% { transform: translateY(34px) scale(0.06, 0.05); opacity: 0; }
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0; transform: scale(0) rotate(0deg); }
+    40% { opacity: 1; transform: scale(1.15) rotate(90deg); }
+    80% { opacity: 0; transform: scale(0) rotate(180deg); }
   }
   @keyframes blink {
     0%, 49% { opacity: 1; }

@@ -122,7 +122,7 @@ import {
 import { UsagePopover } from '@/components/usage/UsagePopover'
 import { BoostPill } from '@/components/usage/BoostPill'
 import { useUsage } from '@/components/usage/useUsage'
-import { ConvexScope, useLeaderboardAuth } from '@/lib/convexAuth'
+import { ConvexScope, LeaderboardNudge, useLeaderboardAuth } from '@/lib/convexAuth'
 import { recordDiagnosticsTimeline } from '@/lib/diagnosticsClient'
 import { FeedbackDialog } from '@slayzone/feedback/client'
 import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPicker'
@@ -1498,6 +1498,11 @@ function App(): React.JSX.Element {
             onLeaderboard={() => {
               useTabStore.getState().setActiveView('leaderboard')
             }}
+            leaderboardButtonSlot={(button) => (
+              <LeaderboardNudge onOpen={() => useTabStore.getState().setActiveView('leaderboard')}>
+                {button}
+              </LeaderboardNudge>
+            )}
             onUsageAnalytics={() => {
               useTabStore.getState().setActiveView('usage-analytics')
             }}

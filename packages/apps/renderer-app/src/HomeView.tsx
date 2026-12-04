@@ -92,7 +92,7 @@ import { AppSidebar } from '@slayzone/sidebar'
 import { SharedArtifactsButton } from '@slayzone/projects/client'
 import { SharedArtifactDialog } from '@slayzone/task-artifacts/client'
 import { FeedbackDialog } from '@slayzone/feedback/client'
-import { ConvexScope, useLeaderboardAuth } from '@slayzone/leaderboard'
+import { ConvexScope, LeaderboardNudge, useLeaderboardAuth } from '@slayzone/leaderboard'
 import {
   useOnboardingChecklist,
   COMMUNITY_DISCORD_URL,
@@ -768,6 +768,11 @@ export function HomeView({
           onManageSpaces={() => openSettings({ kind: 'prefs', page: 'spaces' })}
           onUsageAnalytics={() => useTabStore.getState().setActiveView('usage-analytics')}
           onLeaderboard={() => useTabStore.getState().setActiveView('leaderboard')}
+          leaderboardButtonSlot={(button) => (
+            <LeaderboardNudge onOpen={() => useTabStore.getState().setActiveView('leaderboard')}>
+              {button}
+            </LeaderboardNudge>
+          )}
           onTaskClick={openTask}
           onCloseTab={closeTabByTaskId}
           onOpenTaskInBackground={(id) => useTabStore.getState().openTaskInBackground(id)}

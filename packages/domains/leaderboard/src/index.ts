@@ -7,3 +7,4 @@ export {
   useLeaderboardAuth,
   type OAuthDelivery
 } from './convexAuth'
+export { LeaderboardNudge } from './LeaderboardNudge'

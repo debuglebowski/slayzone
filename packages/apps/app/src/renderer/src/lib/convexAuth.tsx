@@ -4,4 +4,9 @@
 // `@/lib/convexAuth` import sites (App.tsx, main.tsx). The Electron renderer
 // mounts <ConvexAuthBootstrap> with no oauthDelivery prop → the 'inline'
 // (main-process mutation-return) path, identical to before the extraction.
-export { ConvexAuthBootstrap, ConvexScope, useLeaderboardAuth } from '@slayzone/leaderboard'
+export {
+  ConvexAuthBootstrap,
+  ConvexScope,
+  LeaderboardNudge,
+  useLeaderboardAuth
+} from '@slayzone/leaderboard'

@@ -69,6 +69,7 @@ export function SidebarToolbar({
   onSettings,
   onUsageAnalytics,
   onLeaderboard,
+  leaderboardButtonSlot,
   onCreateProjectGroup,
   convexConfigured,
   moreItems,
@@ -82,6 +83,8 @@ export function SidebarToolbar({
   onSettings: () => void
   onUsageAnalytics: () => void
   onLeaderboard: () => void
+  /** Host decoration of the pinned Leaderboard button (the rank nudge). */
+  leaderboardButtonSlot?: (button: ReactNode) => ReactNode
   onCreateProjectGroup?: (name?: string) => void
   convexConfigured?: boolean
   /** Host entries, after the sidebar's own and before Send feedback. */
@@ -292,7 +295,8 @@ export function SidebarToolbar({
             section: 'info',
             label: 'Leaderboard',
             icon: Trophy,
-            onSelect: onLeaderboard
+            onSelect: onLeaderboard,
+            decorateButton: leaderboardButtonSlot
           }
         ]
       : []),
@@ -520,7 +524,7 @@ function SidebarLayoutItems({ current }: { current: string }): React.JSX.Element
 /** A pinned action entry as a footer button: pressed while its toggle is on. */
 function PinnedActionButton({ entry }: { entry: SidebarMenuAction }): React.JSX.Element {
   const Icon = entry.icon
-  return (
+  const button = (
     <ToolbarButton
       icon={<Icon />}
       label={entry.label}
@@ -533,6 +537,7 @@ function PinnedActionButton({ entry }: { entry: SidebarMenuAction }): React.JSX.
       onClick={entry.onSelect}
     />
   )
+  return <>{entry.decorateButton ? entry.decorateButton(button) : button}</>
 }
 
 /**
