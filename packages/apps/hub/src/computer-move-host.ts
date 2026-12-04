@@ -336,8 +336,18 @@ export function installComputerMoves(opts: {
       await release(m, m.destinationComputerId)
       // Source may disconnect after the commit. Its durable local lock stays
       // until reconnect cleanup, while verified destination work can proceed.
-      for (const id of m.participants.filter((id) => id !== m.destinationComputerId))
+      for (const id of m.participants.filter((id) => id !== m.destinationComputerId)) {
+        // The task's sessions live on the destination now: the other computers let
+        // go of their copies (no tombstone, so the task can come back). One offline
+        // now keeps its chats until its next reconnect, when recovery has it forget
+        // them (superseded copies).
+        await taskMoveSessionsOrNull()
+          ?.forgetOn(m.taskId, id)
+          .catch((error: unknown) => {
+            console.warn(`[computer-move] sessions of ${m.taskId} not forgotten on ${id}:`, error)
+          })
         await release(m, id).catch(() => undefined)
+      }
     },
     changed: opts.changed
   }

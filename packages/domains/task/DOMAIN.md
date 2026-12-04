@@ -96,6 +96,8 @@ Staged, unstaged, ignored files and nested repositories travel. Claude terminal/
 and Codex chat sessions can resume; unsupported sessions require explicit consent
 to start fresh. Processes restart through the normal task controls. Source files
 stay intact; interrupted destination copies are preserved rather than overwritten.
+After the commit, the other computers forget the task's sessions (no tombstone, so
+it can move back); one offline then forgets its chats on its next reconnect.
 Failed moves expose retry/cancel; running moves recover when computers reconnect.
 The hub stores IDs and progress, while computer paths and workspace bytes stay on
 the computers. OS-specific dependencies and absolute symlinks can need adjustment.

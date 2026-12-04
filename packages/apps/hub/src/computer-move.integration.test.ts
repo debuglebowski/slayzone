@@ -175,10 +175,22 @@ test.each([false, true])(
         ready: true,
         requiresMigration: true
       })
+      const conversation = (await chat.ownership.forTab('tab'))!.id
+      /** Whether this computer still holds the task's chat. */
+      const holds = async (id: keyof typeof pcs) =>
+        (
+          (await pcs[id].chat.request({ kind: 'inventory' })) as Array<{
+            identity: { id: string }
+          }>
+        ).some((e) => e.identity.id === conversation)
+      expect(await holds('source')).toBe(true)
       await moves.begin({ taskId: 'task', computerId: 'target', allowFreshSessions: false })
       const result = await moves.run('task')
       expect(result, result.error ?? '').toMatchObject({ status: 'done' })
       expect(await resolveTaskComputerId(h.slayDb, 'task')).toBe('target')
+      // The chat lives on the destination now; the source let go of its copy.
+      expect(await holds('target')).toBe(true)
+      expect(await holds('source')).toBe(false)
       expect(await chat.relay.ops.getTabState('tab')).toMatchObject({
         draft: { text: 'draft to keep' }
       })
@@ -198,6 +210,9 @@ test.each([false, true])(
       const returned = await moves.run('task')
       expect(returned, returned.error ?? '').toMatchObject({ status: 'done' })
       expect(await resolveTaskComputerId(h.slayDb, 'task')).toBe('source')
+      // It moved back to a computer that had let go of it, and left the other.
+      expect(await holds('source')).toBe(true)
+      expect(await holds('target')).toBe(false)
       expect(await chat.relay.ops.getTabState('tab')).toMatchObject({
         draft: { text: 'updated on destination' }
       })
@@ -217,6 +232,8 @@ test.each([false, true])(
       const final = await moves.run('task')
       expect(final, final.error ?? '').toMatchObject({ status: 'done' })
       expect(await resolveTaskComputerId(h.slayDb, 'task')).toBe('third')
+      expect(await holds('third')).toBe(true)
+      expect(await holds('source')).toBe(false)
       expect(await chat.relay.ops.getTabState('tab')).toMatchObject({
         draft: { text: 'updated on destination' }
       })
