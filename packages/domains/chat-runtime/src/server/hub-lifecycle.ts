@@ -33,8 +33,9 @@ export function createChatLifecycle(opts: { db: SlayzoneDb; request: ChatCompute
       [computerId]
     )
     for (const target of await ownership.pendingDeletions(computerId))
-      await isolateItem(`deletion of conversation ${target.conversationId}`, () =>
-        deliverDeletion(computerId, target)
+      await isolateItem(
+        `deletion of conversation ${target.conversationId} on computer ${computerId}`,
+        () => deliverDeletion(computerId, target)
       )
   }
   async function deliverDeletion(
@@ -64,7 +65,7 @@ export function createChatLifecycle(opts: { db: SlayzoneDb; request: ChatCompute
     const failed = failures.get(computerId)!
     for (const row of rows)
       await isolateItem(
-        `lifecycle of task ${row.taskId}`,
+        `lifecycle of task ${row.taskId} on computer ${computerId}`,
         () => deliverOne(computerId, row),
         (error) => failed.set(row.taskId, { error, stop: row.state !== 'active' })
       )

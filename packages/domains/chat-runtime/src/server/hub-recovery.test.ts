@@ -463,3 +463,151 @@ test('a different conversation in the tab is a plain conflict, not a takeover ca
     h.cleanup()
   }
 })
+
+/**
+ * A chat moved to another computer (a computer move, or its project's computer
+ * changed): the hub owns it there at a newer epoch. The computer it left may still
+ * hold its older copy (it was offline when told to let go, or was never told). That
+ * copy is superseded: the hub tells the computer to forget it (no tombstone, so the
+ * chat can move back) instead of refusing it on every reconnect.
+ */
+async function movedChatFixture(opts: { tabId?: string } = {}) {
+  const h = await createTestHarness()
+  const tabId = opts.tabId ?? 'tab'
+  h.db.exec(
+    `INSERT INTO projects(id,name,color) VALUES('p','Project','#000'); INSERT INTO tasks(id,project_id,title) VALUES('t','p','Task');
+    INSERT INTO terminal_tabs(id,task_id,mode,position) VALUES('tab','t','claude-chat',0)`
+  )
+  const owners = createChatOwnershipStore(h.slayDb)
+  await owners.register({
+    id: 'conv',
+    taskId: 't',
+    tabId,
+    mode: 'claude-chat',
+    computerId: 'dev',
+    epoch: 2
+  })
+  const sent: Array<{ computerId: string; req: Record<string, unknown> }> = []
+  const failures: string[] = []
+  let forget: (() => Promise<unknown>) | null = null
+  const recovery = createChatRecovery({
+    db: h.slayDb,
+    request: async (computerId, req) => {
+      const r = req as Record<string, unknown>
+      sent.push({ computerId, req: r })
+      if (r.kind === 'conversation.forget') return forget ? forget() : { forgotten: true }
+      return [
+        {
+          identity: { id: 'conv', taskId: 't', tabId, mode: 'claude-chat', epoch: 1 },
+          state: 'active',
+          migrationId: null,
+          migrationHash: null,
+          bootstrapRevision: 0
+        }
+      ]
+    },
+    onConversationFailure: (pc, id, error) => failures.push(`${pc}:${id}:${error.message}`)
+  })
+  return {
+    h,
+    owners,
+    sent,
+    failures,
+    recovery,
+    failForget: (fn: () => Promise<unknown>) => {
+      forget = fn
+    }
+  }
+}
+
+test('a computer still holding the older copy of a chat that moved away is told to forget it', async () => {
+  const f = await movedChatFixture()
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await f.recovery.reconcile('prod')
+    expect(f.failures).toEqual([])
+    expect(errors).not.toHaveBeenCalled()
+    expect(f.sent.filter((s) => s.req.kind === 'conversation.forget')).toEqual([
+      {
+        computerId: 'prod',
+        req: {
+          kind: 'conversation.forget',
+          identity: { id: 'conv', taskId: 't', tabId: 'tab', mode: 'claude-chat', epoch: 1 },
+          supersededEpoch: 2
+        }
+      }
+    ])
+    // The hub's owner is untouched, and the old computer gains no hold on the task.
+    expect(await f.owners.get('conv')).toMatchObject({
+      computerId: 'dev',
+      epoch: 2,
+      state: 'active'
+    })
+    expect(
+      f.h.db.prepare("SELECT computer_id FROM chat_task_computers WHERE task_id='t'").all()
+    ).toEqual([{ computer_id: 'dev' }])
+  } finally {
+    errors.mockRestore()
+    f.h.cleanup()
+  }
+})
+
+test('a failed forget of a superseded copy fails only that conversation, naming why', async () => {
+  const f = await movedChatFixture()
+  f.failForget(async () => {
+    throw new Error('offline store')
+  })
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await f.recovery.reconcile('prod')
+    expect(f.failures).toEqual([expect.stringMatching(/^prod:conv:.*superseded.*offline store/i)])
+    expect(await f.owners.get('conv')).toMatchObject({ computerId: 'dev', epoch: 2 })
+  } finally {
+    errors.mockRestore()
+    f.h.cleanup()
+  }
+})
+
+test('the older copy is kept when the newer one sits on a computer removed for good', async () => {
+  // The removed computer's copy is gone: the older one may be all that is left.
+  const f = await movedChatFixture()
+  f.h.db.exec(
+    "INSERT INTO computer_retirements(computer_id,successor_id,reason,retired_at) VALUES('dev',NULL,'deleted',1)"
+  )
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await f.recovery.reconcile('prod')
+    expect(f.sent.some((s) => s.req.kind === 'conversation.forget')).toBe(false)
+    expect(f.failures).toHaveLength(1)
+  } finally {
+    errors.mockRestore()
+    f.h.cleanup()
+  }
+})
+
+test('the older copy is kept when its holder is the newer owner enrolled again', async () => {
+  const f = await movedChatFixture()
+  f.h.db.exec(
+    "INSERT INTO computer_retirements(computer_id,successor_id,reason,retired_at) VALUES('dev','prod','re-enrolled',1)"
+  )
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await f.recovery.reconcile('prod')
+    expect(f.sent.some((s) => s.req.kind === 'conversation.forget')).toBe(false)
+  } finally {
+    errors.mockRestore()
+    f.h.cleanup()
+  }
+})
+
+test('an artifact store is never forgotten as a superseded copy (artifacts move on their own)', async () => {
+  const f = await movedChatFixture({ tabId: 'artifact-store:t' })
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    await f.recovery.reconcile('prod')
+    expect(f.sent.some((s) => s.req.kind === 'conversation.forget')).toBe(false)
+  } finally {
+    errors.mockRestore()
+    f.h.cleanup()
+  }
+})

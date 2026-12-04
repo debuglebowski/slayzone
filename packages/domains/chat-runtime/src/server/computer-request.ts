@@ -48,6 +48,16 @@ export const computerRequestSchema = z.discriminatedUnion('kind', [
     days: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
   }),
   z.object({ kind: z.literal('conversation.delete'), identity: chatIdentitySchema }),
+  /**
+   * The hub owns this chat on another computer at `supersededEpoch` (it moved away):
+   * forget this computer's older copy, held at exactly `identity.epoch`. No
+   * tombstone, so it can move back. Answers `{ forgotten }`.
+   */
+  z.object({
+    kind: z.literal('conversation.forget'),
+    identity: chatIdentitySchema,
+    supersededEpoch: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+  }),
   z.object({ kind: z.literal('conversation.transition'), value: chatTabTransitionSchema }),
   z.object({
     kind: z.literal('hook.capture'),

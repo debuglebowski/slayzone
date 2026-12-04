@@ -39,7 +39,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { join } from 'node:path'
-import type { ChatTransferManifest } from '../shared'
+import type { ChatTransferManifest, ConversationIdentity } from '../shared'
 import type { DataImportKind } from './task-data'
 import type { ChatExportReader, ChatStorage } from './storage'
 import { writeExportTransfer } from './transfers'
@@ -283,6 +283,42 @@ export function createSessionMoves(store: ChatStorage) {
     /** Forget a move's export (its files). Idempotent. */
     discard(moveId: string): void {
       rmSync(dirOf(moveId), { recursive: true, force: true })
+    },
+
+    /**
+     * One chat is not kept on this computer any more: the hub owns it on another
+     * computer at `supersededEpoch` (it moved away; this copy was never let go). Its
+     * rows go with secure delete, NOT erased: no tombstone, so it can move back here.
+     * Only the very copy the hub saw goes: the same task and tab, held at exactly
+     * `identity.epoch`, below `supersededEpoch`. Artifact stores never go (their
+     * artifacts move by the artifact copy). Returns whether it went.
+     */
+    forgetConversation(identity: ConversationIdentity, supersededEpoch: number): boolean {
+      if (isArtifactStore(identity.tabId) || supersededEpoch <= identity.epoch) return false
+      store.compose((db) => db.pragma('secure_delete=ON'))
+      return store.transaction(() =>
+        store.compose((db) => {
+          const held = db
+            .prepare(
+              "SELECT 1 FROM conversations WHERE id = ? AND task_id = ? AND tab_id = ? AND mode = ? AND epoch = ? AND state <> 'deleted'"
+            )
+            .get(identity.id, identity.taskId, identity.tabId, identity.mode, identity.epoch)
+          if (!held) return false
+          for (const table of [
+            'events',
+            'records',
+            'receipts',
+            'queue_message_identities',
+            'session_turns'
+          ])
+            db.prepare(`DELETE FROM ${table} WHERE conversation_id = ?`).run(identity.id)
+          db.prepare(
+            "DELETE FROM migration_checkpoints WHERE json_extract(identity, '$.id') = ?"
+          ).run(identity.id)
+          db.prepare('DELETE FROM conversations WHERE id = ?').run(identity.id)
+          return true
+        })
+      )
     },
 
     /**

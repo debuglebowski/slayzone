@@ -82,7 +82,7 @@ export function createChatFolderDeletions(db: SlayzoneDb) {
         for (const taskId of tasks) {
           const part = rows.filter((r) => r.task_id === taskId)
           await isolateItem(
-            `folder deletions of task ${taskId}`,
+            `folder deletions of task ${taskId} on computer ${computerId}`,
             async () => {
               const result = (await request(computerId, {
                 kind: 'folders.delete',
@@ -124,10 +124,13 @@ export function createChatFolderDeletions(db: SlayzoneDb) {
           throw new Error('Invalid folder deletion inventory cursor')
         for (const row of page.rows) {
           if (!(await db.get('SELECT 1 FROM tasks WHERE id=?', [row.taskId]))) continue
-          await isolateItem(`deleted folder ${row.folderId}`, async () => {
-            await gate?.(computerId, row.taskId)
-            await record(row.taskId, [row.folderId])
-          })
+          await isolateItem(
+            `deleted folder ${row.folderId} reported by computer ${computerId}`,
+            async () => {
+              await gate?.(computerId, row.taskId)
+              await record(row.taskId, [row.folderId])
+            }
+          )
         }
         if (!page.hasMore) return
         if (page.nextCursor <= after) throw new Error('Folder deletion inventory did not advance')

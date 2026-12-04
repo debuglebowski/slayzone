@@ -144,6 +144,16 @@ export function createComputerStoreControl(s: ChatStoreServices, jobs: ChatStore
       storage.checkpoint()
       return parents
     },
+    /** See `sessionMoves.forgetConversation`: a superseded copy goes, no tombstone. */
+    forgetConversation(identity: ConversationIdentity, supersededEpoch: number) {
+      const forgotten = s.sessionMoves.forgetConversation(identity, supersededEpoch)
+      if (forgotten) {
+        s.transfers.removeConversation(identity.id)
+        s.attachments.collectGarbage()
+        storage.checkpoint()
+      }
+      return forgotten
+    },
     prepareErasure(taskId: string, revision: number) {
       jobs.compaction.abort('Content was erased during compaction; start again')
       storage.compose((db) => prepareStoredTaskErasure(db, taskId, storage.dir))

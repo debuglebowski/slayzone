@@ -269,4 +269,33 @@ describe('a task’s sessions leaving a computer', () => {
     // Repeating the forget changes nothing.
     expect(A.moves.forgetTask('nothing-here')).toEqual([])
   })
+
+  test('forgetting a superseded chat removes exactly that copy, leaves no tombstone, and it can come back', async () => {
+    const A = computer('hub-a')
+    const B = computer('hub-b')
+    chat(A, 'moved', ['one', 'two'])
+    chat(A, 'stays', ['mine'])
+    chat(A, 'files', ['store'], 1, 'artifact-store:task-1')
+    carry(A, B, 'm', await A.moves.exportTask('m', TASK))
+    // Not the copy the hub saw (another epoch, tab, task) or not superseded: kept.
+    expect(A.moves.forgetConversation(identity('moved', 2), 3)).toBe(false)
+    expect(A.moves.forgetConversation(identity('moved', 1, 'tab-x'), 2)).toBe(false)
+    expect(A.moves.forgetConversation({ ...identity('moved'), taskId: 'task-2' }, 2)).toBe(false)
+    expect(A.moves.forgetConversation(identity('moved'), 1)).toBe(false)
+    // An artifact store moves by the artifact copy: never forgotten here.
+    expect(A.moves.forgetConversation(identity('files', 1, 'artifact-store:task-1'), 2)).toBe(false)
+    expect(events(A, 'moved')).toEqual(['one', 'two'])
+
+    expect(A.moves.forgetConversation(identity('moved'), 2)).toBe(true)
+    expect(A.store.conversation('moved')).toBeNull()
+    expect(A.store.read('moved', -1)).toEqual([])
+    expect(events(A, 'stays')).toEqual(['mine'])
+    expect(A.store.conversation('files')).not.toBeNull()
+    // Repeating it changes nothing.
+    expect(A.moves.forgetConversation(identity('moved'), 2)).toBe(false)
+    // No tombstone: the chat can move back here.
+    expect(A.store.taskLifecycle(TASK).state).toBe('active')
+    carry(B, A, 'back', await B.moves.exportTask('back', TASK))
+    expect(events(A, 'moved')).toEqual(['one', 'two'])
+  })
 })

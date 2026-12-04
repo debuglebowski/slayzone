@@ -176,11 +176,16 @@ export async function openComputerChatRuntime(opts: OpenComputerChatRuntimeOptio
         if (
           (group === 'local' && method === 'bootstrap') ||
           (group === 'control' &&
-            ['applyLifecycle', 'deleteConversation', 'prepareErasure', 'relocateProject'].includes(
-              method
-            )) ||
+            [
+              'applyLifecycle',
+              'deleteConversation',
+              'forgetConversation',
+              'prepareErasure',
+              'relocateProject'
+            ].includes(method)) ||
           (group === 'transfers' && method === 'finish') ||
-          (group === 'sessionMoves' && ['exportTask', 'forgetTask'].includes(method)) ||
+          (group === 'sessionMoves' &&
+            ['exportTask', 'forgetTask', 'forgetConversation'].includes(method)) ||
           (group === 'requests' &&
             ['migration.activate', 'sessionMove.forget'].includes(
               (args[0] as { kind?: string })?.kind ?? ''
@@ -870,6 +875,40 @@ export async function openComputerChatRuntime(opts: OpenComputerChatRuntimeOptio
           await uploads.eraseConversation(identity.taskId, identity.id)
           bindings.delete(identity.tabId)
           for (const id of parents) transport.chatEvents.emit('threads-changed', id)
+        } finally {
+          block.release()
+        }
+      },
+      /**
+       * The hub owns this chat on another computer at `supersededEpoch`: this older
+       * copy goes (no tombstone), as a deletion stops its tab first. Answers whether
+       * it went; a copy not held at exactly that epoch stays.
+       */
+      async forgetConversation(identity: ConversationIdentity, supersededEpoch: number) {
+        const held = await storage.conversation(identity.id)
+        if (
+          held?.state !== 'active' ||
+          held.identity.epoch !== identity.epoch ||
+          held.identity.tabId !== identity.tabId ||
+          supersededEpoch <= identity.epoch
+        )
+          return { forgotten: false }
+        cancelPreparedControls(identity.taskId, false, identity.tabId)
+        uploads.revokeConversation(identity.id)
+        const block = taskAdmission.block(identity.taskId)
+        try {
+          const ending = transport.removeSession(identity.tabId)
+          await artifactPublication.cancelConversation(identity.id)
+          await block.ready
+          await ending
+          await queueRuntime.settleTab(identity.tabId)
+          await drainCalls(identity.taskId, identity.id)
+          const forgotten = await remote.control.forgetConversation(identity, supersededEpoch)
+          if (forgotten) {
+            await uploads.eraseConversation(identity.taskId, identity.id)
+            bindings.delete(identity.tabId)
+          }
+          return { forgotten }
         } finally {
           block.release()
         }

@@ -255,7 +255,14 @@ export const STORE_METHODS = {
     'progress',
     'close'
   ],
-  sessionMoves: ['exportTask', 'cliSessionIds', 'read', 'discard', 'forgetTask'],
+  sessionMoves: [
+    'exportTask',
+    'cliSessionIds',
+    'read',
+    'discard',
+    'forgetTask',
+    'forgetConversation'
+  ],
   attachments: [
     'reader.read',
     'readBlob',
@@ -325,6 +332,7 @@ export const STORE_METHODS = {
     'agentState',
     'applyLifecycle',
     'deleteConversation',
+    'forgetConversation',
     'prepareErasure',
     'finishErasure',
     'projectState',

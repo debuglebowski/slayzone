@@ -1267,7 +1267,7 @@ export function createHubChatRelay(opts: {
         // metadata the hub rejects must not fail the computer's recovery.
         if (
           await isolateItem(
-            `metadata recovery of conversation ${owner.id}`,
+            `metadata recovery of conversation ${owner.id} on computer ${computerId}`,
             () => recoverMetadata(computerId, owner.id),
             (error) => {
               failed.add(owner.id)
@@ -1292,7 +1292,7 @@ export function createHubChatRelay(opts: {
         if (failed.has(update.conversationId)) continue
         if (
           await isolateItem(
-            `metadata update of conversation ${update.conversationId}`,
+            `metadata update of conversation ${update.conversationId} from computer ${computerId}`,
             () => reconcileMetadata(computerId, update),
             (error) => {
               failed.add(update.conversationId)
@@ -1916,7 +1916,10 @@ export function createHubChatRelay(opts: {
       // An initialization that fails stays reserved: opening its chat retries it
       // and shows the error there.
       for (const owner of await ownership.pendingBootstraps(computerId))
-        await isolateItem(`initialization of conversation ${owner.id}`, () => initialize(owner))
+        await isolateItem(
+          `initialization of conversation ${owner.id} on computer ${computerId}`,
+          () => initialize(owner)
+        )
     },
     /**
      * Chats on this computer whose task still carries hub starting values for
@@ -1934,15 +1937,18 @@ export function createHubChatRelay(opts: {
         [computerId]
       )
       for (const { id } of owners)
-        await isolateItem(`chat starting values of conversation ${id}`, async () => {
-          const owner = await ownership.get(id)
-          if (
-            owner?.state === 'active' &&
-            owner.computerId === computerId &&
-            !isStorageOnlyChatOwner(owner)
-          )
-            await sync(owner)
-        })
+        await isolateItem(
+          `chat starting values of conversation ${id} on computer ${computerId}`,
+          async () => {
+            const owner = await ownership.get(id)
+            if (
+              owner?.state === 'active' &&
+              owner.computerId === computerId &&
+              !isStorageOnlyChatOwner(owner)
+            )
+              await sync(owner)
+          }
+        )
     },
     drainMetadata,
     reconcileMetadata,

@@ -155,6 +155,7 @@ const DURABLE_ACK_KINDS = new Set([
   'task.lifecycle',
   'task.erase',
   'conversation.delete',
+  'conversation.forget',
   'conversation.transition',
   'hook.capture',
   'migration.checkpoint',
@@ -536,6 +537,11 @@ export function createChatRuntimeHandlers(opts: {
         await r.deleteConversation(req.identity)
         directFanout.end(req.identity.tabId, 'deleted')
         return { ok: true }
+      case 'conversation.forget': {
+        const result = await r.forgetConversation(req.identity, req.supersededEpoch)
+        if (result.forgotten) directFanout.end(req.identity.tabId, 'epoch')
+        return result
+      }
       case 'conversation.transition':
         return r.transitionTab(req.value)
       case 'hook.capture':

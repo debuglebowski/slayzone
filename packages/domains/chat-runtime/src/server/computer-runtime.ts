@@ -405,6 +405,24 @@ export function assembleComputerChatRuntime(
       for (const parent of parents) if (parent) transport.chatEvents.emit('threads-changed', parent)
       storage.checkpoint()
     },
+    /** The hub owns this chat on another computer at `supersededEpoch`: this older copy goes (no tombstone). */
+    async forgetConversation(
+      identity: import('../shared').ConversationIdentity,
+      supersededEpoch: number
+    ) {
+      const held = storage.conversation(identity.id)
+      if (held?.state !== 'active' || held.identity.epoch !== identity.epoch)
+        return { forgotten: false }
+      await transport.removeSession(identity.tabId)
+      const forgotten = sessionMoves.forgetConversation(identity, supersededEpoch)
+      if (forgotten) {
+        await uploads.eraseConversation(identity.taskId, identity.id)
+        transfers.removeConversation(identity.id)
+        attachments.collectGarbage()
+        storage.checkpoint()
+      }
+      return { forgotten }
+    },
     async applyTaskLifecycle(
       taskId: string,
       state: 'active' | 'paused' | 'deleted',

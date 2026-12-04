@@ -4,6 +4,7 @@ import { legacyChatTables } from '@slayzone/platform/legacy-chat-tables'
 import type { ChatOwnership, ChatTabTransition, ConversationIdentity } from '../shared'
 import {
   createChatOwnershipStore,
+  type HubChatOwnership,
   isStaleLocator,
   retiredComputerSql,
   staleLocatorSql
@@ -11,7 +12,7 @@ import {
 import type { ChatComputerRequest } from './migration'
 import { legacyChatTabContentSql } from './legacy-census'
 import { isStorageOnlyChatOwner } from './storage-mode'
-import { isolateItem } from './hub-isolation'
+import { isComputerUnreachable, isolateItem } from './hub-isolation'
 
 export interface ComputerChatInventory extends ChatOwnership {
   inbox?: boolean
@@ -112,6 +113,61 @@ export function createChatRecovery(opts: {
   const { db } = opts,
     owners = createChatOwnershipStore(db),
     pending = new Map<string, Promise<ComputerChatInventory[]>>()
+  /**
+   * The computer holds an older copy of a chat the hub owns on another computer at
+   * a newer epoch: the chat moved away (a computer move, or its project's computer
+   * changed) and this computer never let go (offline then, or never asked). The hub
+   * can never use that copy (activation needs the same or a newer epoch), so it is
+   * dead weight that would be refused on every reconnect. Kept when the newer copy
+   * is on a computer removed for good (the older one may be all that is left), when
+   * the holder is that owner enrolled again, and for artifact stores (their
+   * artifacts move by the artifact copy, not with the chats).
+   */
+  async function superseded(
+    computerId: string,
+    i: ConversationIdentity,
+    known: HubChatOwnership
+  ): Promise<boolean> {
+    if (
+      known.state !== 'active' ||
+      known.computerId === null ||
+      known.computerId === computerId ||
+      known.taskId !== i.taskId ||
+      known.mode !== i.mode ||
+      known.epoch <= i.epoch ||
+      i.tabId.startsWith('artifact-store:')
+    )
+      return false
+    const standing = await computerStanding(db, known.computerId)
+    return standing.kind !== 'removed' && standing.id !== computerId
+  }
+  /**
+   * Tell the computer to forget its superseded copy: no tombstone, so the chat can
+   * move back to it later. The computer drops it only at exactly the reported epoch
+   * and below the hub's. Until it answers, the next recovery asks again.
+   */
+  async function forgetSuperseded(
+    computerId: string,
+    i: ConversationIdentity,
+    known: HubChatOwnership
+  ) {
+    const what = `a superseded copy of conversation ${i.id} (epoch ${i.epoch}; the hub's is epoch ${known.epoch} on computer ${known.computerId})`
+    let reply: { forgotten?: unknown }
+    try {
+      reply = (await opts.request(computerId, {
+        kind: 'conversation.forget',
+        identity: { id: i.id, taskId: i.taskId, tabId: i.tabId, mode: i.mode, epoch: i.epoch },
+        supersededEpoch: known.epoch
+      })) as { forgotten?: unknown }
+    } catch (error) {
+      if (isComputerUnreachable(error)) throw error
+      throw new Error(
+        `Computer ${computerId} holds ${what}; forgetting it failed: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error }
+      )
+    }
+    if (reply?.forgotten === true) console.info(`[chat] computer ${computerId} forgot ${what}`)
+  }
   async function run(computerId: string): Promise<ComputerChatInventory[]> {
     // Capture expectations before the inventory RPC. A bootstrap which commits
     // while inventory is in flight must not be mistaken for missing old data.
@@ -127,7 +183,7 @@ export function createChatRecovery(opts: {
       // One conversation the hub cannot reconcile is fenced on its own (its chat
       // reports the error); the computer's other conversations still recover.
       await isolateItem(
-        `recovery of conversation ${entry?.identity?.id ?? '(invalid)'}`,
+        `recovery of conversation ${entry?.identity?.id ?? '(invalid)'} reported by computer ${computerId}`,
         async () => {
           if (entry?.unreadable) throw new Error('Conversation cannot be read on its computer')
           const i = entry.identity
@@ -153,6 +209,10 @@ export function createChatRecovery(opts: {
           }
           if (i.id.startsWith('task-tombstone:')) {
             if (entry.state === 'deleted') await owners.deleteForTask(i.taskId)
+            return
+          }
+          if (entry.state === 'active' && known && (await superseded(computerId, i, known))) {
+            await forgetSuperseded(computerId, i, known)
             return
           }
           await db.run(
@@ -501,7 +561,7 @@ export function createChatRecovery(opts: {
       )
         continue
       await isolateItem(
-        `availability of conversation ${owner.id}`,
+        `availability of conversation ${owner.id} on computer ${computerId}`,
         async () => {
           await opts.gate?.(computerId, owner.taskId)
           await owners.markUnavailable(owner.id, computerId, owner.epoch)

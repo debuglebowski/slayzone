@@ -76,6 +76,13 @@ First creation reserves hub metadata before bootstrap and activates only after
 the computer acknowledges durable storage. Missing committed history is isolated
 as unavailable; recovery never fabricates empty replacement history.
 
+A chat that moved to another computer leaves its older copy behind when the source
+was offline or never told. Recovery recognises it (same id, older epoch, the hub's
+owner another live computer) and sends `conversation.forget`: the computer drops
+exactly that copy, without a tombstone, so the chat can move back. Kept when the
+newer copy's computer was removed for good, when the holder is that owner enrolled
+again, and for artifact stores.
+
 Legacy hub migration fails closed when timeline records exist without events or
 a checkpoint's sequence exceeds the newest stored event. Fixed-count indexed
 header probes select no page/checkpoint JSON. Unknown/expired residue (including
