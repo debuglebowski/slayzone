@@ -18,6 +18,7 @@ import { getClientRoot } from '@slayzone/platform'
 import {
   DEFAULT_TURN_DETECTOR_CONFIG,
   percentile,
+  resample,
   TurnDetector,
   VOICE_MODELS_DIRNAME,
   VOICE_SAMPLE_RATE,
@@ -170,20 +171,6 @@ async function render(
 
 function synthAt(tts: KokoroTts, u: Utterance, signal: AbortSignal) {
   return tts.synthesize(u.text, signal, { sid: u.sid, speed: u.speed })
-}
-
-function resample(pcm: Float32Array, from: number, to: number): Float32Array {
-  if (from === to) return pcm
-  const n = Math.floor((pcm.length * to) / from)
-  const out = new Float32Array(n)
-  const ratio = from / to
-  for (let i = 0; i < n; i++) {
-    const x = i * ratio
-    const a = Math.floor(x)
-    const b = Math.min(a + 1, pcm.length - 1)
-    out[i] = pcm[a] + (pcm[b] - pcm[a]) * (x - a)
-  }
-  return out
 }
 
 function trimSilence(pcm: Float32Array): Float32Array {

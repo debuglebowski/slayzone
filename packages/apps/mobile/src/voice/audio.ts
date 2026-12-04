@@ -6,7 +6,7 @@
  * the app's background audio mode keeps it running with the screen locked.
  */
 import { AudioContext, AudioManager, AudioRecorder } from 'react-native-audio-api'
-import { VOICE_SAMPLE_RATE, type AudioSink, type PcmAudio } from '@slayzone/voice/shared'
+import { VOICE_SAMPLE_RATE, resample, type AudioSink, type PcmAudio } from '@slayzone/voice/shared'
 
 /** Ask for the microphone (once; iOS remembers the answer). */
 export async function microphoneAllowed(): Promise<boolean> {
@@ -85,8 +85,13 @@ export class PhoneAudioSink implements AudioSink {
   play(audio: PcmAudio, onStart: () => void): Promise<boolean> {
     this.stop()
     return new Promise<boolean>((resolve) => {
-      const buffer = this.ctx.createBuffer(1, audio.pcm.length, audio.sampleRate)
-      buffer.copyToChannel(new Float32Array(audio.pcm), 0)
+      // At the context's rate: the library plays a buffer frame per output frame whatever
+      // the buffer's own rate (24 kHz speech on a 48 kHz context = double speed, octave up).
+      // Read per clip: a Bluetooth route change can move the hardware rate.
+      const rate = this.ctx.sampleRate
+      const pcm = resample(audio.pcm, audio.sampleRate, rate)
+      const buffer = this.ctx.createBuffer(1, pcm.length, rate)
+      buffer.copyToChannel(pcm, 0)
       const source = this.ctx.createBufferSource()
       source.buffer = buffer
       source.connect(this.volume)
