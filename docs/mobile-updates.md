@@ -14,6 +14,8 @@ Two ways to ship the iOS app:
 - `runtimeVersion` policy `fingerprint`: a hash of the native side. An update reaches
   only binaries with the same hash, so a JS update can never land on a binary missing a
   native module it needs. Build number and version bumps do not change it.
+  package.json scripts do not either (`fingerprint.config.js` skips them: they are never
+  native code).
 - `pnpm --filter @slayzone/mobile fingerprint` prints the current hash. If it differs
   from the one the TestFlight build was made with, an update will not reach that build:
   ship a new TestFlight build.
