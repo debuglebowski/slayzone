@@ -51,6 +51,10 @@ import {
   heartbeatParamsSchema,
   chatHibernateCheckParamsSchema,
   chatIdlePolicyResultSchema,
+  agentStopDecisionParamsSchema,
+  agentStopDecisionResultSchema,
+  type AgentStopDecisionParams,
+  type AgentStopDecisionResult,
   type ChatHibernateCheck,
   type ChatIdlePolicyResult,
   type ComputerHealth,
@@ -222,6 +226,15 @@ export interface HubComputerGatewayOptions {
    * when off. Absent or throwing → off.
    */
   chatIdlePolicy?: (computerId: string) => ChatIdlePolicyResult | Promise<ChatIdlePolicyResult>
+  /**
+   * `agentHook.stopDecision`: the report-before-you-stop gate for an agent's Stop hook
+   * this computer relays — the hook output to hand the agent, or `output: null`.
+   * Absent, throwing or answering anything but a block → no block.
+   */
+  agentStopDecision?: (
+    computerId: string,
+    params: AgentStopDecisionParams
+  ) => Promise<AgentStopDecisionResult>
   /** Drop sockets that never authenticate. Default 10s. */
   authTimeoutMs?: number
   /** Default timeout for hub→computer requests. Default 30s. */
@@ -1203,6 +1216,23 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
             },
             () => conn.rpc.respond(id, off)
           )
+        return
+      }
+      case ComputerToHubMethods.agentStopDecision: {
+        const none: AgentStopDecisionResult = { output: null }
+        const parsed = agentStopDecisionParamsSchema.safeParse(params)
+        const decide = options.agentStopDecision
+        if (!parsed.success || !decide) {
+          conn.rpc.respond(id, none)
+          return
+        }
+        void decide(conn.descriptor.computerId, parsed.data).then(
+          (result) => {
+            const checked = agentStopDecisionResultSchema.safeParse(result)
+            conn.rpc.respond(id, checked.success ? checked.data : none)
+          },
+          () => conn.rpc.respond(id, none)
+        )
         return
       }
       case ComputerToHubMethods.enroll:

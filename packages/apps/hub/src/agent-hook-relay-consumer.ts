@@ -1,6 +1,12 @@
 import type { HookOrigin, RestApiDeps, TerminalStateBridge } from '@slayzone/api'
-import { getAuthGate, processAgentHook } from '@slayzone/api'
-import { AGENT_HOOK_EVENT_NAME, agentHookFromWarmSchema } from '@slayzone/computer-transport/shared'
+import { decideAgentStop, getAuthGate, processAgentHook } from '@slayzone/api'
+import {
+  AGENT_HOOK_EVENT_NAME,
+  agentHookFromWarmSchema,
+  type AgentStopDecisionParams,
+  type AgentStopDecisionResult
+} from '@slayzone/computer-transport/shared'
+import { resolveAgentHook } from '@slayzone/terminal-contracts'
 import { runWithSecurityContext } from '@slayzone/platform/security-log'
 
 /**
@@ -96,4 +102,29 @@ export async function relayAgentHook(
   return runWithSecurityContext({ actor: owner, ip: null, route: 'computer agent-hook' }, () =>
     processAgentHook(payload, deps, bridge, { userId: owner, computerId }, origin)
   )
+}
+
+/**
+ * `agentHook.stopDecision` (computer-transport frames.ts): the report-before-you-stop
+ * gate for a Stop hook a computer relays, before its loopback answers the agent. Same
+ * hook shape and trust model as {@link relayAgentHook}: on a hub with login it is
+ * decided for the computer's owner, and the computer's `fromWarm` claim marks a
+ * warm agent's hook (never blocked). The turn is timed by the computer (`turnAgeMs`).
+ */
+export async function relayAgentStopDecision(
+  computerId: string,
+  params: AgentStopDecisionParams,
+  deps: Pick<RestApiDeps, 'db'>
+): Promise<AgentStopDecisionResult> {
+  const hook = resolveAgentHook(params.hook)
+  if (!hook) return { output: null }
+  const warmId = originOf(params.hook)?.warmId
+  const reporter = getAuthGate()
+    ? { userId: await computerOwnerOf(deps.db, computerId), computerId }
+    : undefined
+  const output = await decideAgentStop(hook, deps, params.turnAgeMs, {
+    ...(reporter ? { reporter } : {}),
+    ...(warmId ? { warmId } : {})
+  })
+  return { output }
 }

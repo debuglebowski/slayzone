@@ -91,6 +91,7 @@ export {
   registerRestApi,
   sendToTaskAgent,
   processAgentHook,
+  decideAgentStop,
   evictAgentTree,
   resetAgentHookStateForTest
 } from './http/rest-api'

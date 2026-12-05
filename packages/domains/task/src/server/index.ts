@@ -42,6 +42,7 @@ export {
   addReport,
   askIdByHookKey,
   closeHookAsksOfTab,
+  hasTurnClosingReportSince,
   listReports,
   readTaskReports,
   getReport,

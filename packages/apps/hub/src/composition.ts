@@ -417,7 +417,11 @@ import {
   webLogin,
   webSessionCookieSecure
 } from './web-sessions.js'
-import { attachAgentHookRelayConsumer, computerOwnerOf } from './agent-hook-relay-consumer.js'
+import {
+  attachAgentHookRelayConsumer,
+  computerOwnerOf,
+  relayAgentStopDecision
+} from './agent-hook-relay-consumer.js'
 import { attachAgentReportsRelayConsumer } from './agent-reports-relay-consumer.js'
 import { attachComputerStallConsumer } from './computer-stall-consumer.js'
 import { countRunningWork, createNewWorkGuard } from './computer-new-work.js'
@@ -2636,6 +2640,10 @@ export function composeServer(opts: {
         return task !== undefined && task !== null && !task.pinned
       },
       chatIdlePolicy: () => ({ idleCloseMs: idleCloseWindowMs(idleClose.config()) }),
+      // The report-before-you-stop gate for a Stop hook a computer relays: decided by
+      // the same authority as the local route (agent-stop-gate.ts).
+      agentStopDecision: (computerId, params) =>
+        relayAgentStopDecision(computerId, params, restDeps),
       diagnostic: (event, payload) =>
         recordDiagnosticEvent({
           // A refused oversized frame is a request that failed for the user.

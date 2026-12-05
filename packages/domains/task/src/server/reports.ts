@@ -7,6 +7,7 @@ import {
   STATUS_REPORT_TYPES,
   type DerivedAsk,
   reportPayload,
+  TURN_CLOSING_REPORT_TYPES,
   type DerivedReports,
   type ReportAuthor,
   type ReportInput,
@@ -108,6 +109,27 @@ export async function readTaskReports(
 ): Promise<{ reports: TaskReport[] } & DerivedReports> {
   const reports = await listReports(db, taskId)
   return { reports, ...deriveReports(reports) }
+}
+
+/**
+ * Whether the task's agent closed its turn: an agent-authored report of a
+ * {@link TURN_CLOSING_REPORT_TYPES} type created at or after `since` (ISO, this
+ * database's clock). Hook-derived reports (the agent's own tool prompts) and the
+ * user's do not count — the Stop gate asks for the agent's own `slay report`.
+ */
+export async function hasTurnClosingReportSince(
+  db: SlayzoneDb,
+  taskId: string,
+  since: string
+): Promise<boolean> {
+  const row = await db.get<{ id: string }>(
+    `SELECT id FROM task_reports
+      WHERE task_id = ? AND author_type = 'agent' AND created_at >= ?
+        AND type IN (${TURN_CLOSING_REPORT_TYPES.map(() => '?').join(', ')})
+      LIMIT 1`,
+    [taskId, since, ...TURN_CLOSING_REPORT_TYPES]
+  )
+  return row !== undefined && row !== null
 }
 
 /** The ask a hook created for one question of a tool call (`payload.hookKey`), if any. */

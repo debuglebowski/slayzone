@@ -46,8 +46,14 @@ export function statusLine(type: string, text: string): string {
   const label = isStatusReportType(type) ? STATUS_LABEL[type] : ''
   return label ? `${label}: ${text}` : text
 }
-/** What an agent ends each turn with: a status report, or an ask when it needs the user. */
+/**
+ * The report types that close an agent's turn: a status (`note`, and the `done` /
+ * `waiting` / `blocked` statuses) or a question for the user (`ask`). An agent that ends
+ * a turn in a task without one is told once, by its Stop hook, to report
+ * (`@slayzone/terminal-contracts` agent-stop-gate.ts).
+ */
 export const TURN_CLOSING_REPORT_TYPES = [...STATUS_REPORT_TYPES, 'ask'] as const
+export type TurnClosingReportType = (typeof TURN_CLOSING_REPORT_TYPES)[number]
 export const TODO_STATES = ['open', 'doing', 'done'] as const
 export type TodoState = (typeof TODO_STATES)[number]
 
