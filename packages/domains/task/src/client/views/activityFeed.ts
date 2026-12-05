@@ -67,6 +67,9 @@ export function filterActivity<R extends ActivityRow>(
 /** The report types every Activity offers, in this order; others it saw follow. */
 export const ACTIVITY_TYPES: readonly { type: string; label: string }[] = [
   { type: 'note', label: 'Note' },
+  { type: 'done', label: 'Done' },
+  { type: 'waiting', label: 'Waiting' },
+  { type: 'blocked', label: 'Blocked' },
   { type: 'ask', label: 'Ask' },
   { type: 'answer', label: 'Answer' },
   { type: 'todo', label: 'Todo' }

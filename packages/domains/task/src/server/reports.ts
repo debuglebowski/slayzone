@@ -3,6 +3,8 @@ import {
   answerMessage,
   checkReportInput,
   deriveReports,
+  isStatusReportType,
+  STATUS_REPORT_TYPES,
   type DerivedAsk,
   reportPayload,
   type DerivedReports,
@@ -332,20 +334,21 @@ export async function listAsks(
 
 /**
  * What a board's cards show of each live task's reports (the view's Tasks panel): its
- * newest note, how many asks wait for an answer, and its todos done of total, the
+ * newest status report (note, done, waiting or blocked), how many asks wait for an answer, and its todos done of total, the
  * last stated state of each todo winning as in `deriveReports`. One row per task with
  * any of them; a few grouped queries for every task at once, never one per task.
  */
 export async function listReportDigests(db: SlayzoneDb): Promise<TaskReportDigest[]> {
   const live = `JOIN tasks t ON t.id = r.task_id AND ${LIVE_TASK}`
   const [notes, asks, todos] = await Promise.all([
-    db.all<{ task_id: string; text: string | null; created_at: string }>(
-      `SELECT task_id, text, created_at FROM (
-         SELECT r.task_id, r.text, r.created_at,
+    db.all<{ task_id: string; type: string; text: string | null; created_at: string }>(
+      `SELECT task_id, type, text, created_at FROM (
+         SELECT r.task_id, r.type, r.text, r.created_at,
                 ROW_NUMBER() OVER (PARTITION BY r.task_id ORDER BY r.created_at DESC, r.id DESC) AS n
            FROM task_reports r ${live}
-          WHERE r.type = 'note'
-       ) WHERE n = 1`
+          WHERE r.type IN (${STATUS_REPORT_TYPES.map(() => '?').join(', ')})
+       ) WHERE n = 1`,
+      [...STATUS_REPORT_TYPES]
     ),
     db.all<{ task_id: string; n: number }>(
       `SELECT r.task_id, COUNT(*) AS n
@@ -378,12 +381,25 @@ export async function listReportDigests(db: SlayzoneDb): Promise<TaskReportDiges
   const of = (taskId: string): TaskReportDigest => {
     let d = byTask.get(taskId)
     if (!d) {
-      d = { taskId, note: null, noteAt: null, openAsks: 0, todosDone: 0, todosTotal: 0 }
+      d = {
+        taskId,
+        note: null,
+        noteAt: null,
+        noteType: null,
+        openAsks: 0,
+        todosDone: 0,
+        todosTotal: 0
+      }
       byTask.set(taskId, d)
     }
     return d
   }
-  for (const n of notes) Object.assign(of(n.task_id), { note: n.text, noteAt: n.created_at })
+  for (const n of notes)
+    Object.assign(of(n.task_id), {
+      note: n.text,
+      noteAt: n.created_at,
+      noteType: isStatusReportType(n.type) ? n.type : null
+    })
   for (const a of asks) of(a.task_id).openAsks = Number(a.n)
   for (const t of todos)
     Object.assign(of(t.task_id), { todosDone: Number(t.done), todosTotal: Number(t.total) })

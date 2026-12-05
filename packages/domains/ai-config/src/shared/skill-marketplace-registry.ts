@@ -68,7 +68,7 @@ To mention a task in a chat message, write \`task:<id>\` (e.g. \`task:1a2b3c4d\`
 | slay-processes | \`slay processes\` | Inspect and control running processes |
 | slay-pty | \`slay pty\` | Interact with PTY terminal sessions |
 | slay-chat | \`slay chat\`, \`slay agent\` | Drive chat-mode agents; one surface for any task's main agent |
-| slay-report | \`slay report\` | Tell SlayZone what you are doing: notes, questions, todos |
+| slay-report | \`slay report\` | Tell SlayZone what you are doing: status (note, done, waiting, blocked), questions, todos. End every turn with one |
 | slay-panels | \`slay panels\` | Manage web panels and a task's panel layout |
 | slay-auto-title | — | Auto-title tasks from conversation context |
 | slay-orchestrate | — | Supervise several tasks' agents (only when the user asks) |
@@ -853,21 +853,39 @@ slay chat answer <requestId> "Postgres" --task <id>
   {
     slug: 'slay-report',
     name: 'Slay Report',
-    description: 'Report notes, questions and todos to SlayZone via the slay CLI',
+    description:
+      'Report status (note, done, waiting, blocked), questions and todos to SlayZone via the slay CLI',
     category: 'cli',
     author: 'SlayZone',
 
     content: `---
 name: slay-report
-description: "Report notes, questions and todos to SlayZone via the slay CLI"
+description: "Report status (note, done, waiting, blocked), questions and todos to SlayZone via the slay CLI"
 ---
 
-\`slay report\` tells SlayZone what you are doing. Every report is stored on your task (\`--task <id>\`, default \`$SLAYZONE_TASK_ID\`). SlayZone only shows them: your newest note is the task's headline, open questions fill the user's Inbox, todos show your progress. Report often and briefly.
+\`slay report\` tells SlayZone what you are doing. Every report is stored on your task (\`--task <id>\`, default \`$SLAYZONE_TASK_ID\`). It is how the user follows your work: they read your reports in their views (Inbox, Tasks, Activity), often without opening your task. Your newest status report is the task's headline, open questions fill the Inbox, todos show your progress. Report often and briefly.
 
-## Notes
+## End every turn with a report
+
+Before you end a turn, report where it left off — exactly one of:
+
+| Report | When |
+|---|---|
+| \`slay report done "<what is ready to review>"\` | You finished what was asked. |
+| \`slay report note "<where you are>"\` | Progress; you are not finished. |
+| \`slay report waiting "<on what>"\` | Paused on something that clears up by itself: CI, a build, another task. |
+| \`slay report blocked "<on what>"\` | Stuck until someone steps in: missing access, a broken environment. |
+| \`slay report ask "<question>"\` | You need the user's decision (see Questions). |
+
+One line, written for someone who has not read the conversation. Your reply in the chat stays as it is; the report is what the views show.
+
+## Status
 
 \`\`\`bash
 slay report note "Root cause found: upload resolves the local scope"
+slay report done "Upload uses the task's scope; tests added"
+slay report waiting "CI running on #193"
+slay report blocked "No access to the staging hub"
 \`\`\`
 
 ## Questions
@@ -1070,7 +1088,7 @@ Post your own progress too: \`slay report note "3/5 done, 1 waiting on you"\` (y
 Parallel by default; serial if the user asks or tasks depend on each other. Per task:
 
 \`\`\`bash
-slay agent send --task <id> "Read your task with \\\`slay tasks view\\\`. Plan first and wait for approval before editing. Pick the most sustainable long-term solution; keep every requested behavior. Report as you go: \\\`slay report note\\\` at milestones, \\\`slay report todo\\\` for your steps, \\\`slay report ask\\\` when you need a decision (never wait silently)."
+slay agent send --task <id> "Read your task with \\\`slay tasks view\\\`. Plan first and wait for approval before editing. Pick the most sustainable long-term solution; keep every requested behavior. Report as you go (slay-report skill): \\\`slay report todo\\\` for your steps, and end every turn with \\\`slay report done|note|waiting|blocked\\\` or \\\`slay report ask\\\` when you need a decision (never wait silently)."
 \`\`\`
 
 \`agent send\` starts the agent if needed and works for chat and terminal agents alike.
@@ -1090,9 +1108,10 @@ Exit 2 (nothing reported): check each task with \`slay agent status --task <id>\
 | \`ask\` report | Answer it if the task, the code or the user's earlier answers settle it: \`slay report answer "…" --ask <id> --task <task>\`. Otherwise \`slay report forward --ask <id> --task <task>\` (the user answers in the Inbox; the answer goes straight to the agent). Never guess on the user's behalf. |
 | Plan waiting (\`slay agent status\`: prompt kind \`plan\`) | Review it against the bar below. Chat agent: \`slay chat allow <requestId> --task <id>\`, or \`slay chat deny <requestId> -m "<specific feedback>" --task <id>\` and review again. Terminal agent: read it with \`slay agent read --task <id>\` and answer the menu with \`slay pty submit\`. |
 | Other prompt (permission, question) | Chat: \`slay chat prompts\` then \`allow\` / \`answer\`. Edits inside an approved plan: allow. Anything outside the plan or destructive: forward the decision to the user (\`slay report ask\` on your own task). |
-| \`note\` / \`todo\` | Update the status page. |
+| \`note\` / \`todo\` / \`waiting\` | Update the status page. |
+| \`blocked\` | Unblock it if you can (\`slay agent send\`); otherwise \`slay report ask\` the user on your own task with what it needs. |
 | No progress for a long time, or the same output again and again | \`slay agent read --task <id> --last 20\`; nudge with \`slay agent send\`, or \`slay report ask\` the user with what you saw. |
-| Agent says it is done | Verify (below), then \`slay tasks done <id>\`. |
+| \`done\` report | Verify (below), then \`slay tasks done <id>\`. |
 
 ## 6. Plan bar
 
@@ -1110,7 +1129,7 @@ Read the changed files yourself; run the tests, typecheck or build the change ca
 
 ## 8. Finish
 
-When every task is done or waiting on the user: update the status page, \`slay report note\` the outcome, and tell the user in a few lines: done / waiting / failed counts, the questions still open for them, and the status page as \`task:<id>\` chips per task.
+When every task is done or waiting on the user: update the status page, \`slay report done\` the outcome (or \`waiting\` / \`blocked\`), and tell the user in a few lines: done / waiting / failed counts, the questions still open for them, and the status page as \`task:<id>\` chips per task.
 `
   }
 ]

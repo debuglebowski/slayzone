@@ -27,7 +27,7 @@ Prefer native file-editing tools for ordinary source changes. Use scripts when b
 
 ## Report what you are doing
 
-Tell SlayZone how your work goes with \`slay report\` (see the slay-report skill): a \`note\` at each milestone (your newest note is the task's headline), a \`todo\` per step of multi-step work, and an \`ask\` when you need a decision instead of waiting silently (it lands in the user's Inbox; the answer comes back to you as a message).
+The user follows your work through \`slay report\` (see the slay-report skill), often without opening your task. End every turn with exactly one report: \`done\` (finished, ready to review), \`note\` (progress), \`waiting\` (on CI, a build, another task), \`blocked\` (until someone steps in), or \`ask\` when you need the user's decision. Use \`todo\` for the steps of multi-step work.
 `
 
 type SkillStats = { installed: number; updated: number; skipped: number }

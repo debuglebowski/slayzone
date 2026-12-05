@@ -5,7 +5,11 @@ import { z } from 'zod'
  * on a task. SlayZone stays dumb: it keeps every report and derives the lists (open
  * asks, todos, the headline) from them. It never ranks, routes or decides.
  *
- * - `note`: a status line; the newest is the task's headline.
+ * - `note`: a status line while working.
+ * - `done`: finished, ready for the user to review. `waiting`: paused on something that
+ *   clears up by itself (CI, a build, another task). `blocked`: stuck until someone
+ *   steps in (access, a broken environment). With `note` these are the status reports:
+ *   the newest is the task's headline.
  * - `ask`: a short question with optional context, options and artifact references.
  *   It stays open until the first `answer` naming it (`ref`). Later answers are refused.
  * - `todo`: the agent's own work list; `item` is the todo's id, the last state wins.
@@ -14,8 +18,36 @@ import { z } from 'zod'
  * - `handoff`: the user hands an ask to an agent (`payload.to`: its task) to answer.
  * - Any other type is kept and shown as-is.
  */
-export const REPORT_TYPES = ['note', 'ask', 'todo', 'answer', 'forward', 'handoff'] as const
+export const REPORT_TYPES = [
+  'note',
+  'done',
+  'waiting',
+  'blocked',
+  'ask',
+  'todo',
+  'answer',
+  'forward',
+  'handoff'
+] as const
 export type KnownReportType = (typeof REPORT_TYPES)[number]
+/** The reports that set a task's headline (its newest one). */
+export const STATUS_REPORT_TYPES = ['note', 'done', 'waiting', 'blocked'] as const
+export type StatusReportType = (typeof STATUS_REPORT_TYPES)[number]
+export const isStatusReportType = (type: string): type is StatusReportType =>
+  (STATUS_REPORT_TYPES as readonly string[]).includes(type)
+const STATUS_LABEL: Record<StatusReportType, string> = {
+  note: '',
+  done: 'Done',
+  waiting: 'Waiting',
+  blocked: 'Blocked'
+}
+/** A status report as one line (a card, the sidebar): `Done: …`, a note as is. */
+export function statusLine(type: string, text: string): string {
+  const label = isStatusReportType(type) ? STATUS_LABEL[type] : ''
+  return label ? `${label}: ${text}` : text
+}
+/** What an agent ends each turn with: a status report, or an ask when it needs the user. */
+export const TURN_CLOSING_REPORT_TYPES = [...STATUS_REPORT_TYPES, 'ask'] as const
 export const TODO_STATES = ['open', 'doing', 'done'] as const
 export type TodoState = (typeof TODO_STATES)[number]
 
@@ -74,7 +106,10 @@ export type ReportInput = z.infer<typeof reportInput>
 export function checkReportInput(input: ReportInput): string | null {
   switch (input.type) {
     case 'note':
-      return input.text ? null : 'a note needs text'
+    case 'done':
+    case 'waiting':
+    case 'blocked':
+      return input.text ? null : `a ${input.type} report needs text`
     case 'ask':
       return input.text ? null : 'an ask needs a question (text)'
     case 'todo':
@@ -131,7 +166,7 @@ export interface DerivedTodo {
 }
 
 export interface DerivedReports {
-  /** The newest note. */
+  /** The newest status report (note, done, waiting or blocked). */
   headline: TaskReport | null
   /** Every ask, oldest first. Open ones have `answer: null`. */
   asks: DerivedAsk[]
@@ -145,9 +180,14 @@ export interface DerivedReports {
  */
 export interface TaskReportDigest {
   taskId: string
-  /** The newest note's text (the task's headline). */
+  /** The newest status report's text (the task's headline). */
   note: string | null
   noteAt: string | null
+  /**
+   * Its type: note, done, waiting or blocked (null with no headline). Absent from a
+   * hub older than v0.47: read it as a note.
+   */
+  noteType?: StatusReportType | null
   /** Asks with no answer yet. */
   openAsks: number
   todosDone: number
@@ -196,7 +236,7 @@ export function deriveReports(reports: readonly TaskReport[]): DerivedReports {
     }
   }
   for (const r of sorted) {
-    if (r.type === 'note') headline = r
+    if (isStatusReportType(r.type)) headline = r
     else if (r.type === 'answer' && r.ref) {
       const ask = asks.get(r.ref)
       if (ask && !ask.answer)

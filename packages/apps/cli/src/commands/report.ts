@@ -8,6 +8,9 @@ import { cliAuthor } from './tasks/cli-author'
  * SlayZone derives the lists (headline, open asks, todos) and shows them, nothing more.
  *
  *   slay report note "Root cause found"
+ *   slay report done "Fixed the upload scope; ready to review"
+ *   slay report waiting "CI running on #193"
+ *   slay report blocked "No access to the staging hub"
  *   slay report ask "Re-record or pin 26.1?" --context "…" --option "Re-record|Accept the new rendering" --artifact diff.png
  *   slay report todo "Snapshot tests" --id snap --state doing
  *   slay report answer "Re-record" --ask <id>        (first answer wins)
@@ -189,7 +192,9 @@ export async function reportAction(
     if (type && !body.type) body.type = type
   } else {
     if (!type) {
-      console.error('Usage: slay report <note|ask|todo|answer|forward|list|…> [text]')
+      console.error(
+        'Usage: slay report <note|done|waiting|blocked|ask|todo|answer|forward|list|…> [text]'
+      )
       process.exit(1)
     }
     body = bodyOf(type, words.join(' ').trim(), opts)
@@ -223,9 +228,14 @@ export async function reportAction(
 
 export function reportCommand(): Command {
   return new Command('report')
-    .description('Report to SlayZone: note, ask, todo, answer, forward (or list)')
-    .argument('[type]', 'note | ask | todo | answer | forward | list | wait | any other type')
-    .argument('[text...]', 'the note, question, todo or answer')
+    .description(
+      'Report to SlayZone: note, done, waiting, blocked, ask, todo, answer, forward (or list)'
+    )
+    .argument(
+      '[type]',
+      'note | done | waiting | blocked | ask | todo | answer | forward | list | wait | any other type'
+    )
+    .argument('[text...]', 'the status line, question, todo or answer')
     .option('--task <id>', 'task id (default: $SLAYZONE_TASK_ID)')
     .option('--context <text>', 'ask: background for the question')
     .option('--option <title|description>', 'ask: an option (repeatable)', collect)

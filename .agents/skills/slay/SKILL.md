@@ -38,7 +38,7 @@ To mention a task in a chat message, write `task:<id>` (e.g. `task:1a2b3c4d`, in
 | slay-processes | `slay processes` | Inspect and control running processes |
 | slay-pty | `slay pty` | Interact with PTY terminal sessions |
 | slay-chat | `slay chat`, `slay agent` | Drive chat-mode agents; one surface for any task's main agent |
-| slay-report | `slay report` | Tell SlayZone what you are doing: notes, questions, todos |
+| slay-report | `slay report` | Tell SlayZone what you are doing: status (note, done, waiting, blocked), questions, todos. End every turn with one |
 | slay-panels | `slay panels` | Manage web panels and a task's panel layout |
 | slay-auto-title | — | Auto-title tasks from conversation context |
 | slay-orchestrate | — | Supervise several tasks' agents (only when the user asks) |

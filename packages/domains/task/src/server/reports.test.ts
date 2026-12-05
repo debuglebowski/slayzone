@@ -82,6 +82,7 @@ describe('reports across tasks', () => {
     const mine = digests.find((x) => x.taskId === d)
     expect(mine).toMatchObject({
       note: 'Root cause found',
+      noteType: 'note',
       openAsks: 1,
       todosDone: 2,
       todosTotal: 3
@@ -89,5 +90,15 @@ describe('reports across tasks', () => {
     expect(mine?.noteAt).toBeTruthy()
     expect(digests.some((x) => x.taskId === quiet)).toBe(false)
     expect(digests.some((x) => x.taskId === gone)).toBe(false)
+  })
+
+  it('digest: the headline is the newest status report, whatever its type', async () => {
+    const d = task('Status')
+    await addReport(h.slayDb, d, { type: 'note', text: 'working' }, agent)
+    await new Promise((r) => setTimeout(r, 5))
+    await addReport(h.slayDb, d, { type: 'done', text: 'Ready to review' }, agent)
+    await addReport(h.slayDb, d, { type: 'todo', item: 'x', state: 'open' }, agent)
+    const mine = (await listReportDigests(h.slayDb)).find((x) => x.taskId === d)
+    expect(mine).toMatchObject({ note: 'Ready to review', noteType: 'done' })
   })
 })
