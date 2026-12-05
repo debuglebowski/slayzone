@@ -132,6 +132,19 @@ export async function hasTurnClosingReportSince(
   return row !== undefined && row !== null
 }
 
+/**
+ * When the task's agent last reported (any type, agent-authored), as the ISO
+ * `created_at` on this database's clock, or null when it never has. The mid-turn
+ * report nudge counts quiet time from it.
+ */
+export async function latestAgentReportAt(db: SlayzoneDb, taskId: string): Promise<string | null> {
+  const row = await db.get<{ at: string | null }>(
+    `SELECT MAX(created_at) AS at FROM task_reports WHERE task_id = ? AND author_type = 'agent'`,
+    [taskId]
+  )
+  return row?.at ?? null
+}
+
 /** The ask a hook created for one question of a tool call (`payload.hookKey`), if any. */
 export async function askIdByHookKey(
   db: SlayzoneDb,

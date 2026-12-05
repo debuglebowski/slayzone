@@ -13,33 +13,63 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
-import { afterAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeEach, describe, expect, test } from 'vitest'
 import { addReport } from '@slayzone/task/server'
 import {
   AGENT_HOOK_OUTPUT_CONTENT_TYPE,
+  AGENT_REPORT_ENFORCEMENT_SETTING,
+  REPORT_NUDGE_INTERVAL_MS,
+  reportNudgeOutput,
   resolveAgentHook,
   STOP_REPORT_REASON
 } from '@slayzone/terminal-contracts'
 import { createTestHarness } from '../../../../../shared/test-utils/ipc-harness.js'
 import { mountRestApp } from '../../../../../shared/test-utils/rest-harness.js'
-import { registerAgentHookRoute } from './agent-hook.js'
-import { decideAgentStop } from './agent-stop-gate.js'
+import { registerAgentHookRoute, resetAgentHookStateForTest } from './agent-hook.js'
+import { decideAgentNudge, decideAgentStop } from './agent-stop-gate.js'
 
 const h = await createTestHarness()
 const projectId = crypto.randomUUID()
-h.db
-  .prepare('INSERT INTO projects (id, name, color, path) VALUES (?, ?, ?, ?)')
-  .run(projectId, 'Proj', '#abc', '/tmp/stop-gate')
+const otherProjectId = crypto.randomUUID()
+for (const [id, path] of [
+  [projectId, '/tmp/stop-gate'],
+  [otherProjectId, '/tmp/stop-gate-2']
+])
+  h.db
+    .prepare('INSERT INTO projects (id, name, color, path) VALUES (?, ?, ?, ?)')
+    .run(id, 'Proj', '#abc', path)
 
-function seedTask(): string {
+function seedTask(project = projectId): string {
   const id = crypto.randomUUID()
   h.db
     .prepare(
       'INSERT INTO tasks (id, project_id, title, status, priority, agent_id, provider_config) VALUES (?, ?, ?, ?, 3, ?, ?)'
     )
-    .run(id, projectId, `gate-${id.slice(0, 6)}`, 'todo', 'claude-code', '{}')
+    .run(id, project, `gate-${id.slice(0, 6)}`, 'todo', 'claude-code', '{}')
   return id
 }
+
+/** The hub's `agent_report_enforcement` ('1' on, '0' off, null unset → the default, off). */
+function setHubEnforcement(value: string | null): void {
+  h.db.prepare('DELETE FROM settings WHERE key = ?').run(AGENT_REPORT_ENFORCEMENT_SETTING)
+  if (value !== null)
+    h.db
+      .prepare('INSERT INTO settings (key, value) VALUES (?, ?)')
+      .run(AGENT_REPORT_ENFORCEMENT_SETTING, value)
+}
+
+function setProjectEnforcement(project: string, value: string | null): void {
+  h.db
+    .prepare('DELETE FROM project_settings WHERE project_id = ? AND key = ?')
+    .run(project, AGENT_REPORT_ENFORCEMENT_SETTING)
+  if (value !== null)
+    h.db
+      .prepare('INSERT INTO project_settings (project_id, key, value) VALUES (?, ?, ?)')
+      .run(project, AGENT_REPORT_ENFORCEMENT_SETTING, value)
+}
+
+// Every test below that expects a block or a nudge turns enforcement on itself.
+beforeEach(() => setHubEnforcement('1'))
 
 const app = express()
 registerAgentHookRoute(app, { db: h.slayDb, notifyRenderer: () => {} })
@@ -126,6 +156,153 @@ describe('POST /api/agent-hook: the Stop gate', () => {
     const stop = await post(envelope(task, 'Stop', {}, 'codex'))
     expect(stop.body).toEqual({ decision: 'block', reason: STOP_REPORT_REASON })
   })
+
+  test('off by default: no setting, or the hub turning it off, never blocks', async () => {
+    for (const value of [null, '0']) {
+      setHubEnforcement(value)
+      const task = seedTask()
+      await post(envelope(task, 'UserPromptSubmit'))
+      const stop = await post(envelope(task, 'Stop'))
+      expect(isHookOutput(stop.type)).toBe(false)
+      expect(stop.body).toEqual({ ok: true })
+    }
+  })
+
+  test("a project's own value wins over the hub's", async () => {
+    setHubEnforcement('0')
+    setProjectEnforcement(otherProjectId, '1')
+    const on = seedTask(otherProjectId)
+    await post(envelope(on, 'UserPromptSubmit'))
+    expect(isHookOutput((await post(envelope(on, 'Stop'))).type)).toBe(true)
+    setHubEnforcement('1')
+    setProjectEnforcement(otherProjectId, '0')
+    const off = seedTask(otherProjectId)
+    await post(envelope(off, 'UserPromptSubmit'))
+    expect(isHookOutput((await post(envelope(off, 'Stop'))).type)).toBe(false)
+    setProjectEnforcement(otherProjectId, null)
+  })
+})
+
+describe('POST /api/agent-hook: the mid-turn nudge', () => {
+  const MIN = 60_000
+  let now = Date.now()
+  beforeEach(() => {
+    now = Date.now()
+    resetAgentHookStateForTest({ now: () => now })
+  })
+  afterAll(() => resetAgentHookStateForTest())
+
+  const nudged = (r: { type: string; body: unknown }) =>
+    isHookOutput(r.type) && JSON.stringify(r.body) === JSON.stringify(reportNudgeOutput())
+
+  /** Backdate the task's reports so they sit `ageMs` before the test clock's now. */
+  function ageReports(task: string, ageMs: number): void {
+    h.db
+      .prepare('UPDATE task_reports SET created_at = ? WHERE task_id = ?')
+      .run(new Date(now - ageMs).toISOString(), task)
+  }
+
+  test('nudges once a turn has gone 10 minutes without a report, then once per 10 minutes', async () => {
+    const task = seedTask()
+    await post(envelope(task, 'UserPromptSubmit'))
+    now += 9 * MIN
+    const early = await post(envelope(task, 'PostToolUse', { tool_name: 'Bash' }))
+    expect(isHookOutput(early.type)).toBe(false)
+    expect(early.body).toEqual({ ok: true })
+    now += 1 * MIN
+    expect(nudged(await post(envelope(task, 'PostToolUse', { tool_name: 'Bash' })))).toBe(true)
+    // Once per window per session.
+    now += 1 * MIN
+    expect(nudged(await post(envelope(task, 'PostToolUse')))).toBe(false)
+    now += 9 * MIN
+    expect(nudged(await post(envelope(task, 'PostToolUse')))).toBe(true)
+  })
+
+  test('codex is nudged with the same hook output', async () => {
+    const task = seedTask()
+    await post(envelope(task, 'UserPromptSubmit', {}, 'codex'))
+    now += 11 * MIN
+    expect(nudged(await post(envelope(task, 'PostToolUse', {}, 'codex')))).toBe(true)
+  })
+
+  test('a report within the last 10 minutes holds the nudge until 10 minutes after it', async () => {
+    const task = seedTask()
+    await post(envelope(task, 'UserPromptSubmit'))
+    now += 15 * MIN
+    await addReport(h.slayDb, task, { type: 'todo', text: 'Step' }, { type: 'agent', id: 'x' })
+    ageReports(task, 3 * MIN)
+    expect(nudged(await post(envelope(task, 'PostToolUse')))).toBe(false)
+    now += 6 * MIN
+    expect(nudged(await post(envelope(task, 'PostToolUse')))).toBe(false)
+    now += 1 * MIN
+    expect(nudged(await post(envelope(task, 'PostToolUse')))).toBe(true)
+  })
+
+  test('a user’s report does not count as the agent reporting', async () => {
+    const task = seedTask()
+    await post(envelope(task, 'UserPromptSubmit'))
+    now += 11 * MIN
+    await addReport(h.slayDb, task, { type: 'note', text: 'Hi' }, { type: 'user', id: null })
+    ageReports(task, 1 * MIN)
+    expect(nudged(await post(envelope(task, 'PostToolUse')))).toBe(true)
+  })
+
+  test('never nudges with the setting off, an unknown turn, or other agents', async () => {
+    setHubEnforcement(null)
+    const off = seedTask()
+    await post(envelope(off, 'UserPromptSubmit'))
+    now += 11 * MIN
+    expect(nudged(await post(envelope(off, 'PostToolUse')))).toBe(false)
+    setHubEnforcement('1')
+    // No UserPromptSubmit seen for this session.
+    const unknown = seedTask()
+    expect(nudged(await post(envelope(unknown, 'PostToolUse')))).toBe(false)
+    const agy = seedTask()
+    await post(envelope(agy, 'PreInvocation', {}, 'antigravity'))
+    now += 11 * MIN
+    expect(nudged(await post(envelope(agy, 'PostToolUse', {}, 'antigravity')))).toBe(false)
+  })
+})
+
+describe('decideAgentNudge', () => {
+  const MIN = 60_000
+
+  test('turn too young, unknown, warm or setting off: no nudge, with when to ask again', async () => {
+    const task = seedTask()
+    const hook = resolveAgentHook(envelope(task, 'PostToolUse'))!
+    expect(await decideAgentNudge(hook, { db: h.slayDb }, null)).toEqual({
+      output: null,
+      recheckInMs: REPORT_NUDGE_INTERVAL_MS
+    })
+    expect(await decideAgentNudge(hook, { db: h.slayDb }, 4 * MIN)).toEqual({
+      output: null,
+      recheckInMs: 6 * MIN
+    })
+    expect(
+      (await decideAgentNudge(hook, { db: h.slayDb }, 11 * MIN, { warmId: 'w1' })).output
+    ).toBeNull()
+    setHubEnforcement('0')
+    expect(await decideAgentNudge(hook, { db: h.slayDb }, 11 * MIN)).toEqual({
+      output: null,
+      recheckInMs: REPORT_NUDGE_INTERVAL_MS
+    })
+    setHubEnforcement('1')
+    expect(await decideAgentNudge(hook, { db: h.slayDb }, 11 * MIN)).toEqual({
+      output: reportNudgeOutput(),
+      recheckInMs: REPORT_NUDGE_INTERVAL_MS
+    })
+  })
+
+  test('a database failure never nudges', async () => {
+    const task = seedTask()
+    const hook = resolveAgentHook(envelope(task, 'PostToolUse'))!
+    const broken = {
+      get: async () => {
+        throw new Error('db down')
+      }
+    } as never
+    expect((await decideAgentNudge(hook, { db: broken }, 11 * MIN)).output).toBeNull()
+  })
 })
 
 describe('decideAgentStop', () => {
@@ -138,6 +315,8 @@ describe('decideAgentStop', () => {
       decision: 'block',
       reason: STOP_REPORT_REASON
     })
+    setHubEnforcement(null)
+    expect(await decideAgentStop(stop, { db: h.slayDb }, 1000)).toBeNull()
   })
 
   test('a database failure never blocks', async () => {

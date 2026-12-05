@@ -26,6 +26,7 @@
  */
 
 import type { WebSocket } from 'ws'
+import { REPORT_NUDGE_INTERVAL_MS } from '@slayzone/terminal-contracts'
 import { createSuspendClock } from '@slayzone/platform/suspend-clock'
 import {
   addressBucket,
@@ -53,6 +54,10 @@ import {
   chatIdlePolicyResultSchema,
   agentStopDecisionParamsSchema,
   agentStopDecisionResultSchema,
+  agentNudgeDecisionParamsSchema,
+  agentNudgeDecisionResultSchema,
+  type AgentNudgeDecisionParams,
+  type AgentNudgeDecisionResult,
   type AgentStopDecisionParams,
   type AgentStopDecisionResult,
   type ChatHibernateCheck,
@@ -235,6 +240,16 @@ export interface HubComputerGatewayOptions {
     computerId: string,
     params: AgentStopDecisionParams
   ) => Promise<AgentStopDecisionResult>
+  /**
+   * `agentHook.nudgeDecision`: the mid-turn report nudge for an agent's PostToolUse
+   * hook this computer relays — the hook output to hand the agent (or `output: null`)
+   * and when to ask again. Absent, throwing or answering anything but a nudge → no
+   * nudge, ask again in a full window.
+   */
+  agentNudgeDecision?: (
+    computerId: string,
+    params: AgentNudgeDecisionParams
+  ) => Promise<AgentNudgeDecisionResult>
   /** Drop sockets that never authenticate. Default 10s. */
   authTimeoutMs?: number
   /** Default timeout for hub→computer requests. Default 30s. */
@@ -1229,6 +1244,26 @@ export function createHubComputerGateway(options: HubComputerGatewayOptions): Hu
         void decide(conn.descriptor.computerId, parsed.data).then(
           (result) => {
             const checked = agentStopDecisionResultSchema.safeParse(result)
+            conn.rpc.respond(id, checked.success ? checked.data : none)
+          },
+          () => conn.rpc.respond(id, none)
+        )
+        return
+      }
+      case ComputerToHubMethods.agentNudgeDecision: {
+        const none: AgentNudgeDecisionResult = {
+          output: null,
+          recheckInMs: REPORT_NUDGE_INTERVAL_MS
+        }
+        const parsed = agentNudgeDecisionParamsSchema.safeParse(params)
+        const decide = options.agentNudgeDecision
+        if (!parsed.success || !decide) {
+          conn.rpc.respond(id, none)
+          return
+        }
+        void decide(conn.descriptor.computerId, parsed.data).then(
+          (result) => {
+            const checked = agentNudgeDecisionResultSchema.safeParse(result)
             conn.rpc.respond(id, checked.success ? checked.data : none)
           },
           () => conn.rpc.respond(id, none)

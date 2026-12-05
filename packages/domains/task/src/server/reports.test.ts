@@ -8,6 +8,7 @@ import { TURN_CLOSING_REPORT_TYPES } from '@slayzone/task-contracts'
 import {
   addReport,
   hasTurnClosingReportSince,
+  latestAgentReportAt,
   listAsks,
   listRecentReports,
   listReportDigests
@@ -129,5 +130,19 @@ describe('turn-closing reports (the Stop gate)', () => {
       const later = new Date(Date.now() + 1000).toISOString()
       expect(await hasTurnClosingReportSince(h.slayDb, u, later)).toBe(false)
     }
+  })
+
+  it('latestAgentReportAt: the newest agent-authored report of any type', async () => {
+    const t = task('Latest')
+    expect(await latestAgentReportAt(h.slayDb, t)).toBeNull()
+    // The user's and a hook's reports are not the agent's.
+    await addReport(h.slayDb, t, { type: 'note', text: 'From the user' }, you)
+    await addReport(h.slayDb, t, { type: 'ask', text: 'Tool ask?' }, { type: 'hook', id: null })
+    expect(await latestAgentReportAt(h.slayDb, t)).toBeNull()
+    const first = (await addReport(h.slayDb, t, { type: 'todo', text: 'Step' }, agent)).report
+    await new Promise((r) => setTimeout(r, 5))
+    const second = (await addReport(h.slayDb, t, { type: 'todo', text: 'Step 2' }, agent)).report
+    expect(await latestAgentReportAt(h.slayDb, t)).toBe(second.createdAt)
+    expect(second.createdAt > first.createdAt).toBe(true)
   })
 })

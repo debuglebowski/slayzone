@@ -1229,6 +1229,63 @@ describe('agent Stop gate (computer → hub)', () => {
   })
 })
 
+describe('agent report nudge (computer → hub)', () => {
+  const nudge = {
+    hookSpecificOutput: { hookEventName: 'PostToolUse' as const, additionalContext: 'Report.' }
+  }
+  const params = {
+    hook: { agentId: 'claude-code', hookEvent: 'PostToolUse', taskId: 't1', sessionId: 's1' },
+    turnAgeMs: 700_000
+  }
+
+  it('agentHook.nudgeDecision hands the hook and the turn age to the hub', async () => {
+    const seen: unknown[] = []
+    const hub = await startHub({
+      agentNudgeDecision: async (computerId, p) => {
+        seen.push({ computerId, p })
+        return { output: nudge, recheckInMs: 600_000 }
+      }
+    })
+    const dialer = makeDialer(hub.url)
+    dialer.start()
+    await dialer.events.once('connected')
+    await expect(dialer.request('agentHook.nudgeDecision', params)).resolves.toEqual({
+      output: nudge,
+      recheckInMs: 600_000
+    })
+    expect(seen).toEqual([{ computerId: 'computer-1', p: params }])
+  })
+
+  it('answers no nudge when unwired, failing, malformed or the answer is not a nudge', async () => {
+    const none = { output: null, recheckInMs: 600_000 }
+    const unwired = await startHub()
+    const a = makeDialer(unwired.url)
+    a.start()
+    await a.events.once('connected')
+    await expect(a.request('agentHook.nudgeDecision', params)).resolves.toEqual(none)
+
+    const failing = await startHub({
+      agentNudgeDecision: async () => {
+        throw new Error('db down')
+      }
+    })
+    const b = makeDialer(failing.url)
+    b.start()
+    await b.events.once('connected')
+    await expect(b.request('agentHook.nudgeDecision', params)).resolves.toEqual(none)
+    await expect(b.request('agentHook.nudgeDecision', { turnAgeMs: -1 })).resolves.toEqual(none)
+
+    const odd = await startHub({
+      agentNudgeDecision: async () =>
+        ({ output: { hookSpecificOutput: { hookEventName: 'Stop' } }, recheckInMs: 1 }) as never
+    })
+    const c = makeDialer(odd.url)
+    c.start()
+    await c.events.once('connected')
+    await expect(c.request('agentHook.nudgeDecision', params)).resolves.toEqual(none)
+  })
+})
+
 describe('chat idle-close policy (computer → hub)', () => {
   it('chat.idlePolicy answers the hub idle-close window for that computer', async () => {
     const asked: string[] = []
