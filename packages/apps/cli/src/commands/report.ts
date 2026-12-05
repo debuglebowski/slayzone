@@ -9,7 +9,6 @@ import { cliAuthor } from './tasks/cli-author'
  *
  *   slay report note "Root cause found"
  *   slay report done "Fixed the upload scope; ready to review"
- *   slay report waiting "CI running on #193"
  *   slay report blocked "No access to the staging hub"
  *   slay report ask "Re-record or pin 26.1?" --context "…" --option "Re-record|Accept the new rendering" --artifact diff.png
  *   slay report todo "Snapshot tests" --id snap --state doing
@@ -192,9 +191,7 @@ export async function reportAction(
     if (type && !body.type) body.type = type
   } else {
     if (!type) {
-      console.error(
-        'Usage: slay report <note|done|waiting|blocked|ask|todo|answer|forward|list|…> [text]'
-      )
+      console.error('Usage: slay report <note|done|blocked|ask|todo|answer|forward|list|…> [text]')
       process.exit(1)
     }
     body = bodyOf(type, words.join(' ').trim(), opts)
@@ -228,12 +225,10 @@ export async function reportAction(
 
 export function reportCommand(): Command {
   return new Command('report')
-    .description(
-      'Report to SlayZone: note, done, waiting, blocked, ask, todo, answer, forward (or list)'
-    )
+    .description('Report to SlayZone: note, done, blocked, ask, todo, answer, forward (or list)')
     .argument(
       '[type]',
-      'note | done | waiting | blocked | ask | todo | answer | forward | list | wait | any other type'
+      'note | done | blocked | ask | todo | answer | forward | list | wait | any other type'
     )
     .argument('[text...]', 'the status line, question, todo or answer')
     .option('--task <id>', 'task id (default: $SLAYZONE_TASK_ID)')

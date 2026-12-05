@@ -356,7 +356,7 @@ export async function listAsks(
 
 /**
  * What a board's cards show of each live task's reports (the view's Tasks panel): its
- * newest status report (note, done, waiting or blocked), how many asks wait for an answer, and its todos done of total, the
+ * newest status report (note, done or blocked), how many asks wait for an answer, and its todos done of total, the
  * last stated state of each todo winning as in `deriveReports`. One row per task with
  * any of them; a few grouped queries for every task at once, never one per task.
  */

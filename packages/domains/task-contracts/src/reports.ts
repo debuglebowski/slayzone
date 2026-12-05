@@ -6,10 +6,10 @@ import { z } from 'zod'
  * asks, todos, the headline) from them. It never ranks, routes or decides.
  *
  * - `note`: a status line while working.
- * - `done`: finished, ready for the user to review. `waiting`: paused on something that
- *   clears up by itself (CI, a build, another task). `blocked`: stuck until someone
- *   steps in (access, a broken environment). With `note` these are the status reports:
- *   the newest is the task's headline.
+ * - `done`: finished, ready for the user to review. `blocked`: stopped until someone
+ *   steps in — missing access, a broken environment, or CI / another task to come back
+ *   to (an agent that ended its turn is idle; nothing wakes it). With `note` these are
+ *   the status reports: the newest is the task's headline.
  * - `ask`: a short question with optional context, options and artifact references.
  *   It stays open until the first `answer` naming it (`ref`). Later answers are refused.
  * - `todo`: the agent's own work list; `item` is the todo's id, the last state wins.
@@ -21,7 +21,6 @@ import { z } from 'zod'
 export const REPORT_TYPES = [
   'note',
   'done',
-  'waiting',
   'blocked',
   'ask',
   'todo',
@@ -31,14 +30,13 @@ export const REPORT_TYPES = [
 ] as const
 export type KnownReportType = (typeof REPORT_TYPES)[number]
 /** The reports that set a task's headline (its newest one). */
-export const STATUS_REPORT_TYPES = ['note', 'done', 'waiting', 'blocked'] as const
+export const STATUS_REPORT_TYPES = ['note', 'done', 'blocked'] as const
 export type StatusReportType = (typeof STATUS_REPORT_TYPES)[number]
 export const isStatusReportType = (type: string): type is StatusReportType =>
   (STATUS_REPORT_TYPES as readonly string[]).includes(type)
 const STATUS_LABEL: Record<StatusReportType, string> = {
   note: '',
   done: 'Done',
-  waiting: 'Waiting',
   blocked: 'Blocked'
 }
 /** A status report as one line (a card, the sidebar): `Done: …`, a note as is. */
@@ -47,8 +45,7 @@ export function statusLine(type: string, text: string): string {
   return label ? `${label}: ${text}` : text
 }
 /**
- * The report types that close an agent's turn: a status (`note`, and the `done` /
- * `waiting` / `blocked` statuses) or a question for the user (`ask`). An agent that ends
+ * The report types that close an agent's turn: a status (`note`, `done` or `blocked`) or a question for the user (`ask`). An agent that ends
  * a turn in a task without one is told once, by its Stop hook, to report
  * (`@slayzone/terminal-contracts` agent-stop-gate.ts).
  */
@@ -113,7 +110,6 @@ export function checkReportInput(input: ReportInput): string | null {
   switch (input.type) {
     case 'note':
     case 'done':
-    case 'waiting':
     case 'blocked':
       return input.text ? null : `a ${input.type} report needs text`
     case 'ask':
@@ -172,7 +168,7 @@ export interface DerivedTodo {
 }
 
 export interface DerivedReports {
-  /** The newest status report (note, done, waiting or blocked). */
+  /** The newest status report (note, done or blocked). */
   headline: TaskReport | null
   /** Every ask, oldest first. Open ones have `answer: null`. */
   asks: DerivedAsk[]
@@ -190,7 +186,7 @@ export interface TaskReportDigest {
   note: string | null
   noteAt: string | null
   /**
-   * Its type: note, done, waiting or blocked (null with no headline). Absent from a
+   * Its type: note, done or blocked (null with no headline). Absent from a
    * hub older than v0.47: read it as a note.
    */
   noteType?: StatusReportType | null

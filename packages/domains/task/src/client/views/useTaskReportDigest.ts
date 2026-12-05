@@ -27,7 +27,7 @@ export function useTaskReportDigest(): {
   if (needs.lines && reports.recent) {
     statusLines = new Map()
     // Newest first per hub (a task is on one hub): the first status report per task
-    // (note, done, waiting, blocked) is its headline.
+    // (note, done, blocked) is its headline.
     for (const r of reports.recent) {
       if (isStatusReportType(r.type) && r.text && !statusLines.has(r.taskId))
         statusLines.set(r.taskId, statusLine(r.type, r.text))

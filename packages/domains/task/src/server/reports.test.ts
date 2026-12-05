@@ -111,7 +111,7 @@ describe('reports across tasks', () => {
 })
 
 describe('turn-closing reports (the Stop gate)', () => {
-  it('finds an agent’s note/done/waiting/blocked/ask since a time, nothing else', async () => {
+  it('finds an agent’s note/done/blocked/ask since a time, nothing else', async () => {
     const t = task('Turn')
     const before = new Date(Date.now() - 1000).toISOString()
     expect(await hasTurnClosingReportSince(h.slayDb, t, before)).toBe(false)
@@ -120,7 +120,7 @@ describe('turn-closing reports (the Stop gate)', () => {
     await addReport(h.slayDb, t, { type: 'note', text: 'From the user' }, you)
     await addReport(h.slayDb, t, { type: 'ask', text: 'Tool ask?' }, { type: 'hook', id: null })
     expect(await hasTurnClosingReportSince(h.slayDb, t, before)).toBe(false)
-    expect(TURN_CLOSING_REPORT_TYPES).toEqual(['note', 'done', 'waiting', 'blocked', 'ask'])
+    expect(TURN_CLOSING_REPORT_TYPES).toEqual(['note', 'done', 'blocked', 'ask'])
     for (const type of TURN_CLOSING_REPORT_TYPES) {
       const u = task(`Turn ${type}`)
       await addReport(h.slayDb, u, { type, text: 'Closing' }, agent)

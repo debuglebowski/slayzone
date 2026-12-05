@@ -39,7 +39,7 @@ describe('checkReportInput', () => {
     expect(checkReportInput({ type: 'answer', text: 'Yes' })).toMatch(/ref/)
     expect(checkReportInput({ type: 'answer', ref: 'a1' })).toMatch(/text/)
     expect(checkReportInput({ type: 'forward', ref: 'a1' })).toBeNull()
-    for (const type of ['done', 'waiting', 'blocked']) {
+    for (const type of ['done', 'blocked']) {
       expect(checkReportInput({ type })).toMatch(/text/)
       expect(checkReportInput({ type, text: 'x' })).toBeNull()
     }
@@ -80,7 +80,7 @@ describe('deriveReports', () => {
     expect(d.headline?.text).toBe('new')
   })
 
-  test('done, waiting and blocked are status reports: the newest one is the headline', () => {
+  test('done and blocked are status reports: the newest one is the headline', () => {
     const d = deriveReports([
       r('note', { text: 'working' }),
       r('blocked', { text: 'no staging access' }),
@@ -88,7 +88,7 @@ describe('deriveReports', () => {
     ])
     expect(d.headline?.type).toBe('blocked')
     expect(d.headline?.text).toBe('no staging access')
-    const later = deriveReports([r('waiting', { text: 'CI' }), r('done', { text: 'shipped' })])
+    const later = deriveReports([r('blocked', { text: 'CI' }), r('done', { text: 'shipped' })])
     expect(later.headline?.type).toBe('done')
   })
 
@@ -167,9 +167,8 @@ test('answerMessage names the question and the ask', () => {
   )
 })
 
-test('statusLine labels done, waiting and blocked; a note stays as written', () => {
+test('statusLine labels done and blocked; a note stays as written', () => {
   expect(statusLine('note', 'Root cause found')).toBe('Root cause found')
   expect(statusLine('done', 'Ready to review')).toBe('Done: Ready to review')
-  expect(statusLine('waiting', 'CI')).toBe('Waiting: CI')
   expect(statusLine('blocked', 'No access')).toBe('Blocked: No access')
 })

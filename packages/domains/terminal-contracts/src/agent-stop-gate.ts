@@ -30,7 +30,7 @@ const GATED_AGENTS: ReadonlySet<HookAgentId> = new Set<HookAgentId>(['claude-cod
 
 /** What the agent is told when it stops without reporting. */
 export const STOP_REPORT_REASON =
-  'Before you end this turn, report it: `slay report done|note|waiting|blocked "<one line>"`, ' +
+  'Before you end this turn, report it: `slay report done|note|blocked "<one line>"`, ' +
   'or `slay report ask "<question>"` if you need the user. Load the slay skill first.'
 
 export interface AgentStopBlock {
