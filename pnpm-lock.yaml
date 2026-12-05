@@ -1537,7 +1537,7 @@ importers:
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       electron:
-        specifier: ^45.0.0
+        specifier: ^45.2.3
         version: 45.3.4(supports-color@7.2.0)
       react:
         specifier: ^19.3.1
@@ -1891,7 +1891,7 @@ importers:
         specifier: workspace:*
         version: link:../../shared/trpc-server
       electron:
-        specifier: ^45.0.0
+        specifier: ^45.2.3
         version: 45.3.4(supports-color@7.2.0)
       zod:
         specifier: ^4.6.7
@@ -2230,7 +2230,7 @@ importers:
         specifier: ^5.108.0
         version: 5.108.0(@types/react@19.3.0)(react@19.3.1)
       electron:
-        specifier: ^45.0.0
+        specifier: ^45.2.3
         version: 45.3.4(supports-color@7.2.0)
       lucide-react:
         specifier: ^1.74.0
@@ -2588,7 +2588,7 @@ importers:
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261125.1)
       electron:
-        specifier: ^45.0.0
+        specifier: ^45.2.3
         version: 45.3.4(supports-color@7.2.0)
       lucide-react:
         specifier: ^1.74.0
@@ -2899,7 +2899,7 @@ importers:
         specifier: ^4.4.0
         version: 4.4.0
       electron:
-        specifier: ^45.0.0
+        specifier: ^45.2.3
         version: 45.3.4(supports-color@7.2.0)
       lucide-react:
         specifier: ^1.74.0
@@ -3154,7 +3154,7 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       electron:
-        specifier: ^45.0.0
+        specifier: ^45.2.3
         version: 45.3.4(supports-color@7.2.0)
       fzf:
         specifier: ^0.5.2
@@ -3367,7 +3367,7 @@ importers:
         specifier: 6.1.0-beta.315
         version: 6.1.0-beta.315
       electron:
-        specifier: ^45.0.0
+        specifier: ^45.2.3
         version: 45.3.4(supports-color@7.2.0)
       lucide-react:
         specifier: ^1.74.0

@@ -51,7 +51,7 @@
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "electron": "^45.0.0",
+    "electron": "^45.2.3",
     "react": "^19.3.1"
   },
   "devDependencies": {
