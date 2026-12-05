@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -10,7 +10,7 @@ import {
   type DragMoveEvent,
   type DragStartEvent
 } from '@dnd-kit/core'
-import { FlaskConical, Minus, Plus, Redo2, Undo2 } from 'lucide-react'
+import { FlaskConical, Minus, Plus, Redo2, SeparatorVertical, Undo2 } from 'lucide-react'
 import {
   Button,
   cn,
@@ -42,6 +42,8 @@ import type { SidebarViewContext } from '../views/types'
 import { BlockSettings } from './BlockSettings'
 import { Seg } from './fields'
 import { usePreviewData, type PreviewSource } from './preview-data'
+import { SpaceGap } from './SpaceGap'
+import { separatorGapAt, separatorHitAt } from './separator-drop'
 import { SpaceSettings } from './SpaceSettings'
 import { BLOCK_ICON, SpaceIconView, useSpaceShortcutLabel } from './space-icons'
 import { useSpacesHistory } from './useSpacesHistory'
@@ -60,6 +62,8 @@ interface DropTarget {
 type DragData =
   | { kind: 'new'; type: SpaceBlockType }
   | { kind: 'block'; blockId: string; spaceId: string }
+  /** The dock's Separator tile: lands in a gap between two artboards. */
+  | { kind: 'separator' }
 
 const AUTO_SCROLL = { threshold: { x: 0.08, y: 0.08 } }
 
@@ -130,8 +134,11 @@ function dropTargetAt(x: number, y: number, spaces: readonly Space[]): DropTarge
   return null
 }
 
-/** What a drag carries: a new block's type, or the dragged block's. */
-function draggedType(dragging: DragData, spaces: readonly Space[]): SpaceBlockType {
+/** What a block drag carries: a new block's type, or the dragged block's. */
+function draggedType(
+  dragging: Exclude<DragData, { kind: 'separator' }>,
+  spaces: readonly Space[]
+): SpaceBlockType {
   if (dragging.kind === 'new') return dragging.type
   for (const space of spaces) {
     if (space.id !== dragging.spaceId) continue
@@ -195,6 +202,8 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
   const history = useSpacesHistory()
   const [dragging, setDragging] = useState<DragData | null>(null)
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null)
+  // While a Separator is dragged: the gap it would land in (the space it goes after).
+  const [gapTarget, setGapTarget] = useState<string | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
 
   const select = (next: Selection | null): void => {
@@ -249,24 +258,47 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
     if (id) select({ kind: 'block', spaceId, blockId: id })
   }
 
-  const targetOf = (event: DragMoveEvent | DragEndEvent): DropTarget | null => {
+  // A separator after the shown space (the dock tile's click); none after the last.
+  const separatorAfterActive = spaces.findIndex((s) => s.id === activeSpaceId) < spaces.length - 1
+  const addSeparator = (afterId: string): void =>
+    useTabStore.getState().setSpaceSeparatorAfter(afterId, true, 'space')
+
+  const pointerOf = (event: DragMoveEvent | DragEndEvent): { x: number; y: number } | null => {
     const start = event.activatorEvent as PointerEvent | null
     if (!start) return null
-    return dropTargetAt(start.clientX + event.delta.x, start.clientY + event.delta.y, spaces)
+    return { x: start.clientX + event.delta.x, y: start.clientY + event.delta.y }
+  }
+  const targetOf = (event: DragMoveEvent | DragEndEvent): DropTarget | null => {
+    const at = pointerOf(event)
+    return at ? dropTargetAt(at.x, at.y, spaces) : null
+  }
+  const gapOf = (event: DragMoveEvent | DragEndEvent): string | null => {
+    const at = pointerOf(event)
+    return at ? separatorGapAt(separatorHitAt(at.x, at.y), spaces) : null
   }
   const onDragStart = (event: DragStartEvent): void => {
     setDragging((event.active.data.current as DragData | undefined) ?? null)
     setSelection(null)
   }
   const onDragMove = (event: DragMoveEvent): void => {
+    if ((event.active.data.current as DragData | undefined)?.kind === 'separator') {
+      setGapTarget(gapOf(event))
+      return
+    }
     const next = targetOf(event)
     setDropTarget((prev) => (sameTarget(prev, next) ? prev : next))
   }
   const onDragEnd = (event: DragEndEvent): void => {
     const data = event.active.data.current as DragData | undefined
-    const target = targetOf(event)
     setDragging(null)
     setDropTarget(null)
+    setGapTarget(null)
+    if (data?.kind === 'separator') {
+      const gap = gapOf(event)
+      if (gap) addSeparator(gap)
+      return
+    }
+    const target = targetOf(event)
     if (!data || !target) return
     if (data.kind === 'new') addBlock(data.type, target)
     else {
@@ -277,6 +309,7 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
   const onDragCancel = (): void => {
     setDragging(null)
     setDropTarget(null)
+    setGapTarget(null)
   }
 
   return (
@@ -371,30 +404,40 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
               >
                 <div
                   data-testid="spaces-board"
-                  className="flex w-max items-start gap-8 p-8 pb-24"
+                  // No gap: between two artboards a `SpaceGap` (the switcher's separator).
+                  className="flex w-max items-start p-8 pb-24"
                   // CSS zoom (not a transform): the artboards keep their layout and the canvas
                   // scrolls over their zoomed size; pointer hits and popovers follow it.
                   style={{ zoom }}
                 >
-                  {spaces.map((space) => (
-                    <Artboard
-                      key={space.id}
-                      space={space}
-                      active={space.id === activeSpaceId}
-                      selection={selection}
-                      onSelect={select}
-                      ctx={preview.ctx}
-                      agentStates={preview.agentStates}
-                      data={preview.real}
-                      dropTarget={dropTarget}
-                      dragging={dragging}
-                    />
+                  {spaces.map((space, i) => (
+                    <Fragment key={space.id}>
+                      {i > 0 && (
+                        <SpaceGap space={spaces[i - 1]} target={gapTarget === spaces[i - 1].id} />
+                      )}
+                      <Artboard
+                        space={space}
+                        active={space.id === activeSpaceId}
+                        selection={selection}
+                        onSelect={select}
+                        ctx={preview.ctx}
+                        agentStates={preview.agentStates}
+                        data={preview.real}
+                        dropTarget={dropTarget}
+                        dragging={dragging}
+                      />
+                    </Fragment>
                   ))}
+                  <div className="w-8 shrink-0" />
                   <NewSpaceArtboard onCreate={(spaceId) => select({ kind: 'space', spaceId })} />
                 </div>
               </div>
             </div>
-            <Dock onAdd={(type) => addBlock(type)} />
+            <Dock
+              onAdd={(type) => addBlock(type)}
+              canAddSeparator={separatorAfterActive}
+              onAddSeparator={() => addSeparator(activeSpaceId)}
+            />
             <div
               title={`Top or Bottom: a bar at that edge of the sidebar. Footer menu: a button in the footer.${spaceKeys ? ` ${spaceKeys} always works.` : ''}`}
               className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-border bg-popover p-1 pl-2.5 shadow-md"
@@ -456,7 +499,14 @@ export function SpacesStudio({ onDone }: { onDone?: () => void }): React.JSX.Ele
           <DragOverlay dropAnimation={null}>
             {dragging && (
               <div className="flex items-center gap-2 rounded-md border border-border bg-popover px-3 py-2 text-xs shadow-lg">
-                <DragLabel type={draggedType(dragging, spaces)} />
+                {dragging.kind === 'separator' ? (
+                  <>
+                    <SeparatorVertical className="size-3.5" />
+                    Separator
+                  </>
+                ) : (
+                  <DragLabel type={draggedType(dragging, spaces)} />
+                )}
               </div>
             )}
           </DragOverlay>
@@ -774,18 +824,75 @@ function NewSpaceArtboard({ onCreate }: { onCreate: (id: string) => void }): Rea
   )
 }
 
-/** The floating dock of block types: drag one onto a space, or click to add it to the shown one. */
-function Dock({ onAdd }: { onAdd: (type: SpaceBlockType) => void }): React.JSX.Element {
+/**
+ * The floating dock: a card of block types (drag one onto a space, or click to add it
+ * to the shown one), and next to it a card of what goes between spaces — the
+ * switcher's Separator (drag it between two artboards, or click to add it after the
+ * shown space).
+ */
+function Dock({
+  onAdd,
+  canAddSeparator,
+  onAddSeparator
+}: {
+  onAdd: (type: SpaceBlockType) => void
+  /** The shown space has a space after it. */
+  canAddSeparator: boolean
+  onAddSeparator: () => void
+}): React.JSX.Element {
   return (
-    <div
-      data-testid="spaces-dock"
-      aria-label="Blocks"
-      className="absolute bottom-3 left-3 flex items-center gap-1 rounded-xl border border-border bg-popover p-1 shadow-md"
-    >
-      {SPACE_BLOCK_TYPES.map((type) => (
-        <DockTile key={type} type={type} onAdd={onAdd} />
-      ))}
+    <div className="absolute bottom-3 left-3 flex items-center gap-2">
+      <div
+        data-testid="spaces-dock"
+        aria-label="Blocks"
+        className="flex items-center gap-1 rounded-xl border border-border bg-popover p-1 shadow-md"
+      >
+        {SPACE_BLOCK_TYPES.map((type) => (
+          <DockTile key={type} type={type} onAdd={onAdd} />
+        ))}
+      </div>
+      <div
+        data-testid="spaces-dock-spaces"
+        aria-label="Between spaces"
+        className="flex items-center gap-1 rounded-xl border border-border bg-popover p-1 shadow-md"
+      >
+        <SeparatorTile disabled={!canAddSeparator} onAdd={onAddSeparator} />
+      </div>
     </div>
+  )
+}
+
+/** The dock's Separator: drag it between two artboards, or click to add it after the shown space. */
+function SeparatorTile({
+  disabled,
+  onAdd
+}: {
+  disabled: boolean
+  onAdd: () => void
+}): React.JSX.Element {
+  const { setNodeRef, listeners, attributes } = useDraggable({
+    id: 'new:separator',
+    data: { kind: 'separator' } satisfies DragData
+  })
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      data-testid="spaces-dock-separator"
+      title={
+        disabled
+          ? 'Separator: a line between two spaces in the switcher. Drag it between two spaces.'
+          : 'Separator: a line between two spaces in the switcher. Drag it between two spaces, or click to add it after the shown one.'
+      }
+      // Dragging works even when a click has no space to add after.
+      onClick={() => !disabled && onAdd()}
+      {...listeners}
+      {...attributes}
+      className="flex w-16 cursor-grab flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+    >
+      <SeparatorVertical className="size-4" />
+      Separator
+    </button>
   )
 }
 

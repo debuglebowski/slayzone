@@ -13,7 +13,8 @@ import { SPACE_ICON } from './space-icons'
 
 /**
  * A space's own settings (the builder's popover on its name): name, icon, whether the
- * switcher shows it, Duplicate, Delete, and Reset for an edited built-in.
+ * switcher shows it, Duplicate, Delete, and Reset for an edited built-in. (Its separator
+ * in the switcher: the studio's gap after its artboard, `SpaceGap`.)
  */
 export function SpaceSettings({ space }: { space: Space }): React.JSX.Element {
   const st = useTabStore.getState

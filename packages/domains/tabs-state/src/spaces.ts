@@ -203,6 +203,11 @@ export interface Space {
   builtin: BuiltinSpaceId | null
   /** Left out of the switcher and the ⌃1–9 order. */
   hidden: boolean
+  /**
+   * A separator in the switcher between this space and the next visible one (absent =
+   * none). Kept while hidden: it then shows in the gap the space falls in.
+   */
+  separatorAfter?: boolean
   blocks: SpaceBlock[]
 }
 
@@ -520,6 +525,7 @@ export function resetSpace(space: Space, others: readonly Space[] = []): Space {
   return {
     ...shipped,
     hidden: space.hidden,
+    ...(space.separatorAfter && { separatorAfter: true }),
     blocks: shipped.blocks.map((b) => (taken.has(b.id) ? { ...b, id: newBlockId() } : b))
   }
 }
@@ -529,6 +535,53 @@ export function resetSpace(space: Space, others: readonly Space[] = []): Space {
 /** The spaces in the switcher, in order — index i is ⌃(i+1). */
 export function visibleSpaces(spaces: readonly Space[]): Space[] {
   return spaces.filter((s) => !s.hidden)
+}
+
+/**
+ * The visible spaces the switcher draws a separator before: those with a separator in
+ * the gap before them — on the previous visible space, or on a hidden one between the
+ * two. None before the first visible space, none after the last.
+ */
+export function spacesWithSeparatorBefore(spaces: readonly Space[]): Set<string> {
+  const before = new Set<string>()
+  let seenVisible = false
+  let pending = false
+  for (const space of spaces) {
+    if (!space.hidden) {
+      if (seenVisible && pending) before.add(space.id)
+      seenVisible = true
+      pending = false
+    }
+    if (seenVisible && space.separatorAfter) pending = true
+  }
+  return before
+}
+
+/**
+ * Where removing a separator reaches:
+ * - `gap` (the switcher, which shows only visible spaces): the space and the hidden ones
+ *   up to the next visible space, so a separator drawn there from a hidden space goes too;
+ * - `space` (the studio, which shows every space): only the space's own.
+ */
+export type SeparatorScope = 'gap' | 'space'
+
+/** Add or remove the separator after space `id`; removing reaches as far as `scope`. */
+export function setSeparatorAfter(
+  spaces: Space[],
+  id: string,
+  on: boolean,
+  scope: SeparatorScope = 'gap'
+): Space[] {
+  const at = spaces.findIndex((s) => s.id === id)
+  if (at < 0) return spaces
+  if (on) return spaces.map((s, i) => (i === at ? { ...s, separatorAfter: true } : s))
+  let end = at + 1
+  while (scope === 'gap' && end < spaces.length && spaces[end].hidden) end++
+  return spaces.map((s, i) => {
+    if (i < at || i >= end || !s.separatorAfter) return s
+    const { separatorAfter: _, ...rest } = s
+    return rest
+  })
 }
 
 /** The first Projects block of a space (the one "the tree" settings elsewhere edit). */
@@ -551,6 +604,7 @@ export function copySpace(space: Space, spaces: readonly Space[]): Space {
     name: uniqueSpaceName(spaces, `${space.name} copy`),
     builtin: null,
     hidden: false,
+    separatorAfter: undefined,
     blocks: space.blocks.map(cloneBlock)
   }
 }
@@ -713,6 +767,7 @@ export function parseSpace(raw: unknown): Space | null {
     icon: oneOf(SPACE_ICONS, raw.icon, fallback?.icon ?? 'layers'),
     builtin,
     hidden: raw.hidden === true,
+    ...(raw.separatorAfter === true && { separatorAfter: true }),
     blocks: Array.isArray(raw.blocks)
       ? raw.blocks.map(parseBlock).filter((b): b is SpaceBlock => b !== null)
       : []

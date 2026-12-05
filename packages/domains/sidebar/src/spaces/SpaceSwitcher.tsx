@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, EyeOff, Pencil } from 'lucide-react'
+import { Fragment, type ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, EyeOff, Pencil, SeparatorVertical } from 'lucide-react'
 import {
   cn,
   ContextMenu,
@@ -7,7 +7,12 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@slayzone/ui'
-import { useTabStore, visibleSpaces, type Space } from '@slayzone/tabs-state'
+import {
+  spacesWithSeparatorBefore,
+  useTabStore,
+  visibleSpaces,
+  type Space
+} from '@slayzone/tabs-state'
 import { SpaceIconView, useSpaceShortcutLabel } from './space-icons'
 import { HorizontalSortable, useHorizontalSortableItem } from '../horizontal-sortable'
 
@@ -15,6 +20,7 @@ import { HorizontalSortable, useHorizontalSortableItem } from '../horizontal-sor
  * The spaces as a segmented control, at the top or bottom of the tree sidebar (the
  * `spaceSwitcher` setting): one segment per visible space, the shown one with its name,
  * the segments sharing the bar's whole width on a recessed track.
+ * A space's `separatorAfter` draws a thin line between it and the next segment.
  * Right-click on a segment opens that space's menu (`SpaceSegmentMenu`); dragging a
  * segment reorders the spaces.
  * `activeId` overrides the shown space (a builder artboard); `preview` makes it inert.
@@ -34,6 +40,7 @@ export function SpaceSwitcher({
   const spaces = useTabStore((s) => s.spaces)
   const shortcutOf = useSpaceShortcutLabel()
   const shown = visibleSpaces(spaces)
+  const separated = spacesWithSeparatorBefore(spaces)
   if (shown.length < 2) return null
   return (
     <div
@@ -60,15 +67,25 @@ export function SpaceSwitcher({
         }}
       >
         {shown.map((space, i) => (
-          <SpaceSegment
-            key={space.id}
-            space={space}
-            active={space.id === activeId}
-            shortcut={shortcutOf(i)}
-            preview={preview}
-            visible={shown}
-            onManageSpaces={onManageSpaces}
-          />
+          <Fragment key={space.id}>
+            {separated.has(space.id) && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                data-testid="space-switcher-separator"
+                className="mx-0.5 h-4 w-px shrink-0 bg-border"
+              />
+            )}
+            <SpaceSegment
+              space={space}
+              active={space.id === activeId}
+              shortcut={shortcutOf(i)}
+              preview={preview}
+              visible={shown}
+              separatedAfter={!!shown[i + 1] && separated.has(shown[i + 1].id)}
+              onManageSpaces={onManageSpaces}
+            />
+          </Fragment>
         ))}
       </HorizontalSortable>
     </div>
@@ -82,6 +99,7 @@ function SpaceSegment({
   shortcut,
   preview,
   visible,
+  separatedAfter,
   onManageSpaces
 }: {
   space: Space
@@ -89,6 +107,8 @@ function SpaceSegment({
   shortcut: string | null | undefined
   preview: boolean
   visible: Space[]
+  /** A separator between it and the next segment. */
+  separatedAfter: boolean
   onManageSpaces?: () => void
 }): React.JSX.Element {
   const { ref, handlers, style, isDragging } = useHorizontalSortableItem(space.id, {
@@ -123,7 +143,12 @@ function SpaceSegment({
   return preview ? (
     button
   ) : (
-    <SpaceSegmentMenu space={space} visible={visible} onManageSpaces={onManageSpaces}>
+    <SpaceSegmentMenu
+      space={space}
+      visible={visible}
+      separatedAfter={separatedAfter}
+      onManageSpaces={onManageSpaces}
+    >
       {button}
     </SpaceSegmentMenu>
   )
@@ -131,16 +156,18 @@ function SpaceSegment({
 
 /**
  * One segment's right-click menu: Edit space (the builder, on it), Move right / left
- * among the visible spaces, Hide (from the switcher).
+ * among the visible spaces, Add / Remove separator (after it), Hide (from the switcher).
  */
 function SpaceSegmentMenu({
   space,
   visible,
+  separatedAfter,
   onManageSpaces,
   children
 }: {
   space: Space
   visible: Space[]
+  separatedAfter: boolean
   onManageSpaces?: () => void
   children: ReactNode
 }): React.JSX.Element {
@@ -180,6 +207,14 @@ function SpaceSegmentMenu({
         >
           <ArrowLeft className="size-4" />
           <span>Move left</span>
+        </ContextMenuItem>
+        <ContextMenuItem
+          // After the last segment a separator would separate nothing.
+          disabled={!next}
+          onSelect={() => st().setSpaceSeparatorAfter(space.id, !separatedAfter)}
+        >
+          <SeparatorVertical className="size-4" />
+          <span>{separatedAfter ? 'Remove separator' : 'Add separator'}</span>
         </ContextMenuItem>
         <ContextMenuItem
           disabled={visible.length <= 1}

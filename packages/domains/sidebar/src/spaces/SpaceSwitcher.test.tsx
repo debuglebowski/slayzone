@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Right-click on a switcher segment: that space's menu (Edit space, Move right, Move
- * left, Hide). The builder preview's switcher has none.
+ * left, Add / Remove separator, Hide). The builder preview's switcher has none.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -27,17 +27,18 @@ function openMenu(id: string, props: Partial<Parameters<typeof SpaceSwitcher>[0]
 const item = (name: string | RegExp) => screen.getByRole('menuitem', { name })
 
 describe('SpaceSwitcher context menu', () => {
-  it('exactly: Edit space, Move right, Move left, Hide — no label, no separators', () => {
+  it('exactly: Edit space, Move right, Move left, Add separator, Hide — no label, no separators', () => {
     openMenu('agents', { onManageSpaces: () => {} })
     const menu = screen.getByTestId('space-switcher-menu')
     expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual([
       'Edit space',
       'Move right',
       'Move left',
+      'Add separator',
       'Hide'
     ])
     expect(menu.querySelector('[role="separator"]')).toBeNull()
-    expect(menu.textContent).toBe('Edit spaceMove rightMove leftHide')
+    expect(menu.textContent).toBe('Edit spaceMove rightMove leftAdd separatorHide')
   })
 
   it('Edit space: shows it, then opens the builder', () => {
@@ -77,6 +78,23 @@ describe('SpaceSwitcher context menu', () => {
     openMenu('planning')
     fireEvent.click(item('Hide'))
     expect(store.getState().spaces.find((s) => s.id === 'planning')?.hidden).toBe(true)
+  })
+
+  it('Add separator: draws one before the next visible space; Remove takes it away', () => {
+    openMenu('projects')
+    fireEvent.click(item('Add separator'))
+    expect(store.getState().spaces.find((s) => s.id === 'projects')?.separatorAfter).toBe(true)
+    const sep = screen.getByTestId('space-switcher-separator')
+    expect(sep.nextElementSibling?.getAttribute('data-space-id')).toBe('views')
+    cleanup()
+    openMenu('projects')
+    fireEvent.click(item('Remove separator'))
+    expect(screen.queryByTestId('space-switcher-separator')).toBeNull()
+  })
+
+  it('Add separator: disabled on the last visible space', () => {
+    openMenu('planning')
+    expect(item('Add separator').getAttribute('aria-disabled')).toBe('true')
   })
 
   it('no menu in the builder preview', () => {

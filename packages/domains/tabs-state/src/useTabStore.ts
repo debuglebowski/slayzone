@@ -21,6 +21,8 @@ import {
   patchBlock,
   primaryProjectsBlock,
   resetSpace,
+  setSeparatorAfter,
+  type SeparatorScope,
   shownSpace,
   cloneBlock,
   TODAY_SPACE_ID,
@@ -317,6 +319,8 @@ export interface TabState {
   setSpaceIcon: (id: string, icon: SpaceIcon) => void
   /** Hide or show a space in the switcher; the last visible one stays. */
   setSpaceHidden: (id: string, hidden: boolean) => void
+  /** Add or remove the switcher's separator after a space (`setSeparatorAfter`). */
+  setSpaceSeparatorAfter: (id: string, on: boolean, scope?: SeparatorScope) => void
   moveSpace: (id: string, toIndex: number) => void
   /** A built-in back as it ships. */
   resetSpaceToDefault: (id: string) => void
@@ -634,6 +638,8 @@ export const useTabStore = create<TabState>()(
       if (hidden && visibleSpaces(spaces).every((s) => s.id === id)) return
       set({ spaces: spaces.map((s) => (s.id === id ? { ...s, hidden } : s)) })
     },
+    setSpaceSeparatorAfter: (id, on, scope) =>
+      set({ spaces: setSeparatorAfter(get().spaces, id, on, scope) }),
     moveSpace: (id, toIndex) => {
       const spaces = [...get().spaces]
       const from = spaces.findIndex((s) => s.id === id)
