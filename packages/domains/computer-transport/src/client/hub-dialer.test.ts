@@ -4,7 +4,8 @@
  * hostname, no pin).
  */
 import { createServer as createHttpsServer } from 'node:https'
-import type { AddressInfo } from 'node:net'
+import { createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net'
+import type { SuspendClock, SuspendResumeEvent } from '@slayzone/platform/suspend-clock'
 import { WebSocketServer } from 'ws'
 import {
   createTestCa,
@@ -43,6 +44,94 @@ function makeDialer(url: string, overrides: Partial<HubDialerOptions> = {}): Hub
   })
   cleanups.push(() => dialer.stop())
   return dialer
+}
+
+/** A host whose sleep the test decides: `resume()` is the wake. */
+function manualHost(): { clock: Pick<SuspendClock, 'onResume'>; resume: () => void } {
+  const listeners = new Set<(event: SuspendResumeEvent) => void>()
+  return {
+    clock: {
+      onResume: (listener) => {
+        listeners.add(listener)
+        return () => {
+          listeners.delete(listener)
+        }
+      }
+    },
+    resume: () => {
+      for (const listener of listeners) listener({ resumedAt: Date.now(), frozenMs: 10 * 60_000 })
+    }
+  }
+}
+
+/**
+ * Lets each retry fail for real (socket IO is not faked) until the wait reaches
+ * `capMs`; resolves with the dialer waiting out that capped retry. `first` is the
+ * retry scheduled when the hub went away.
+ */
+async function failRetriesUntilCapped(
+  dialer: HubDialer,
+  capMs: number,
+  first: { delayMs: number }
+): Promise<void> {
+  let { delayMs } = first
+  while (delayMs < capMs) {
+    const next = dialer.events.once('reconnect-scheduled')
+    await vi.advanceTimersByTimeAsync(delayMs)
+    ;({ delayMs } = await next)
+  }
+}
+
+/** A raw ws hub that authenticates, then answers heartbeats only while `answering`. */
+async function startQuietableHub(): Promise<{ url: string; setAnswering: (on: boolean) => void }> {
+  let answering = true
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  await new Promise<void>((resolve) => wss.once('listening', resolve))
+  cleanups.push(() => new Promise<void>((resolve) => wss.close(() => resolve())))
+  wss.on('connection', (ws) => {
+    ws.on('message', (data) => {
+      const frame = JSON.parse(data.toString()) as { id?: number; method?: string }
+      if (frame.method === 'enroll' || frame.method === 'hello') {
+        ws.send(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: frame.id,
+            result: {
+              computerId: 'computer-1',
+              apiKey: 'key-1',
+              protocolVersion: COMPUTER_PROTOCOL_VERSION
+            }
+          })
+        )
+      } else if (frame.method === 'heartbeat' && answering) {
+        ws.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result: { ts: Date.now() } }))
+      }
+    })
+  })
+  return {
+    url: `ws://127.0.0.1:${(wss.address() as AddressInfo).port}`,
+    setAnswering: (on) => {
+      answering = on
+    }
+  }
+}
+
+/** A TCP server that accepts and then never answers the websocket upgrade. */
+async function startSilentTcpServer(): Promise<string> {
+  const sockets = new Set<Socket>()
+  const server = createTcpServer((socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  cleanups.push(
+    () =>
+      new Promise<void>((resolve) => {
+        for (const socket of sockets) socket.destroy()
+        server.close(() => resolve())
+      })
+  )
+  return `ws://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
 
 async function startHub(...args: Parameters<typeof startLoopbackHub>): Promise<LoopbackHub> {
@@ -180,6 +269,158 @@ describe('heartbeat-loss detection (computer side)', () => {
     await vi.advanceTimersByTimeAsync(500) // heartbeat times out → terminate
     await disconnected
     expect((await retryScheduled).attempt).toBe(1)
+  })
+})
+
+describe('host resume (sleep/wake)', () => {
+  it('a resume during a long retry wait connects at once, with the backoff restarted', async () => {
+    vi.useFakeTimers()
+    const store = createMemoryCredentialStore()
+    const host = manualHost()
+    const hub = await startHub()
+    const port = hub.port
+    const dialer = makeDialer(hub.url, {
+      credentialStore: store,
+      suspendClock: host.clock,
+      backoff: { initialDelayMs: 100, maxDelayMs: 30_000, multiplier: 10, jitterRatio: 0 }
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    // The hub stays away long enough for the backoff to reach its cap (a closed lid).
+    const firstRetry = dialer.events.once('reconnect-scheduled')
+    await hub.close()
+    await failRetriesUntilCapped(dialer, 30_000, await firstRetry)
+    expect(dialer.state).toBe('waiting-retry')
+
+    const revived = await startLoopbackHub({}, { port })
+    cleanups.push(() => revived.close())
+    const saved = await store.load()
+    revived.auth.byApiKey.set(saved!.apiKey, {
+      computerId: saved!.computerId,
+      name: IDENTITY.name,
+      platform: IDENTITY.platform,
+      version: IDENTITY.version,
+      capabilities: IDENTITY.capabilities
+    })
+    const reconnected = dialer.events.once('connected')
+    host.resume()
+    // Far less than the 30s the pending retry would have waited.
+    await vi.advanceTimersByTimeAsync(50)
+    expect((await reconnected).mode).toBe('hello')
+  })
+
+  it('a resume while the hub is still unreachable restarts the backoff from its first step', async () => {
+    vi.useFakeTimers()
+    const host = manualHost()
+    const hub = await startHub()
+    const dialer = makeDialer(hub.url, {
+      suspendClock: host.clock,
+      backoff: { initialDelayMs: 100, maxDelayMs: 30_000, multiplier: 10, jitterRatio: 0 }
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    const firstRetry = dialer.events.once('reconnect-scheduled')
+    await hub.close()
+    await failRetriesUntilCapped(dialer, 30_000, await firstRetry)
+    const next = dialer.events.once('reconnect-scheduled')
+    host.resume()
+    // The immediate attempt fails (hub still down): the next wait is the first step.
+    expect(await next).toEqual({ attempt: 1, delayMs: 100 })
+  })
+
+  it('connected: a resume checks the hub at once and drops a socket that does not answer', async () => {
+    vi.useFakeTimers()
+    const host = manualHost()
+    const hub = await startQuietableHub()
+    const dialer = makeDialer(hub.url, {
+      suspendClock: host.clock,
+      heartbeatIntervalMs: 15_000,
+      heartbeatTimeoutMs: 10_000,
+      wakeProbeTimeoutMs: 1_000
+    })
+    dialer.start()
+    await dialer.events.once('connected')
+    hub.setAnswering(false)
+    const disconnected = dialer.events.once('disconnected')
+    const retry = dialer.events.once('reconnect-scheduled')
+    host.resume()
+    // Long before the next periodic heartbeat (15s) and its 10s window.
+    await vi.advanceTimersByTimeAsync(1_000)
+    await disconnected
+    expect(await retry).toEqual({ attempt: 1, delayMs: 100 })
+  })
+
+  it('connected: a hub that answers the check keeps its socket', async () => {
+    // Real time: the answer is real socket IO, which fake timers would outrun.
+    const host = manualHost()
+    const hub = await startQuietableHub()
+    const dialer = makeDialer(hub.url, { suspendClock: host.clock, wakeProbeTimeoutMs: 1_000 })
+    dialer.start()
+    await dialer.events.once('connected')
+    let dropped = false
+    dialer.events.on('disconnected', () => {
+      dropped = true
+    })
+    host.resume()
+    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    expect(dropped).toBe(false)
+    expect(dialer.state).toBe('connected')
+  })
+
+  it('a connect attempt in flight across the sleep is abandoned and made again', async () => {
+    vi.useFakeTimers()
+    const host = manualHost()
+    const url = await startSilentTcpServer()
+    const dialer = makeDialer(url, { suspendClock: host.clock, handshakeTimeoutMs: 60_000 })
+    dialer.start()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(dialer.state).toBe('connecting')
+    const retry = dialer.events.once('reconnect-scheduled')
+    host.resume()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(await retry).toEqual({ attempt: 1, delayMs: 100 })
+  })
+
+  it('stop() unsubscribes from the host', async () => {
+    const host = manualHost()
+    const hub = await startHub()
+    const dialer = makeDialer(hub.url, { suspendClock: host.clock })
+    dialer.start()
+    await dialer.events.once('connected')
+    await dialer.stop()
+    host.resume()
+    expect(dialer.state).toBe('stopped')
+  })
+})
+
+describe('connect timeout', () => {
+  it('gives up on a hub that accepts the connection but never answers the upgrade', async () => {
+    const url = await startSilentTcpServer()
+    const dialer = makeDialer(url, { handshakeTimeoutMs: 200 })
+    const started = Date.now()
+    dialer.start()
+    const retry = await dialer.events.once('reconnect-scheduled')
+    expect(retry.attempt).toBe(1)
+    expect(Date.now() - started).toBeLessThan(2_000)
+  })
+})
+
+describe('local network down (DNS fails)', () => {
+  it('keeps retrying every few seconds instead of backing off to the cap', async () => {
+    // A failure that never reached the hub costs the hub nothing: the cap that protects
+    // it does not apply, and the network coming back must be noticed quickly.
+    const dialer = makeDialer('ws://slayzone-dialer-test.invalid:9', {
+      backoff: { initialDelayMs: 10, maxDelayMs: 60_000, multiplier: 4, jitterRatio: 0 },
+      networkDownMaxDelayMs: 100
+    })
+    const scheduled: Array<{ attempt: number; delayMs: number }> = []
+    dialer.events.on('reconnect-scheduled', (event) => scheduled.push(event))
+    dialer.start()
+    await vi.waitFor(() => expect(scheduled.length).toBeGreaterThanOrEqual(6), { timeout: 10_000 })
+    expect(Math.max(...scheduled.map((event) => event.delayMs))).toBeLessThanOrEqual(100)
+    // The attempt count stops where the cap is reached, so a hub failure right after the
+    // network returns backs off from there, not from wherever the outage left it.
+    expect(scheduled.at(-1)!.attempt).toBe(scheduled.at(-2)!.attempt)
   })
 })
 

@@ -106,6 +106,14 @@ export interface ConnectPacer {
    * reachability or granting an off-schedule query permission to skip its probe.
    */
   noteHandshakeTimedOut: () => void
+  /**
+   * The host woke from sleep (or its network came back). A reconnect loop under way
+   * restarts its schedule from the first step: its count measured an outage the
+   * sleep may well have ended (a closed lid's dark wakes have no DNS), and a loop at
+   * the 30s cap would otherwise sit out up to 30s after the network returned. The
+   * runtime also wakes the loop's current wait. Nothing changes while connected.
+   */
+  noteHostResumed: () => void
 }
 
 export function createConnectPacer(
@@ -130,10 +138,21 @@ export function createConnectPacer(
   let retryNow = false
   /** `noteHubAnswered`: the next attempt skips the probe (consumed by `url`). */
   let hubAnswered = false
+  /** Subtracted from the loop's attempt index: where its schedule (re)started. */
+  let scheduleBase = 0
+  /** `noteHostResumed`: the loop's next delay restarts the schedule. */
+  let restartSchedule = false
 
   return {
     retryDelayMs: (attemptIndex) => {
-      const delay = retryNow ? 0 : exponentialBackoff(attemptIndex)
+      if (restartSchedule) {
+        restartSchedule = false
+        // Index 0 is a fresh loop, already on its first step. Otherwise this delay
+        // follows the attempt made at the wake: it is the schedule's first wait.
+        if (attemptIndex > 0) scheduleBase = attemptIndex - 1
+      }
+      const step = Math.max(0, attemptIndex - scheduleBase)
+      const delay = retryNow ? 0 : exponentialBackoff(step)
       retryNow = false
       nextScheduledAt = now() + delay
       return delay
@@ -170,6 +189,8 @@ export function createConnectPacer(
     onOpen: () => {
       opened = true
       failing = false
+      scheduleBase = 0
+      restartSchedule = false
     },
     onCloseOrError: () => {
       if (!opened) failing = true
@@ -180,6 +201,10 @@ export function createConnectPacer(
     },
     noteHandshakeTimedOut: () => {
       retryNow = true
+    },
+    noteHostResumed: () => {
+      if (opened) return
+      restartSchedule = true
     }
   }
 }

@@ -23,6 +23,22 @@ export interface SuspendClock {
    * seen. Compare two readings of the SAME clock; the origin means nothing.
    */
   awakeNow(): number
+  /**
+   * Call `listener` once per freeze, when this process notices it is running again
+   * (by its next tick, or by an ask that comes first). Told on a microtask, never
+   * inside the caller of `lastResumeAt`/`awakeNow`. Returns unsubscribe.
+   *
+   * What a connection wants on wake: a socket idle across a sleep may be dead without
+   * anything having said so, and a retry scheduled before it may wait for nothing.
+   */
+  onResume(listener: (event: SuspendResumeEvent) => void): () => void
+}
+
+export interface SuspendResumeEvent {
+  /** Wall-clock ms when the freeze was noticed. */
+  resumedAt: number
+  /** How long the process did not run. */
+  frozenMs: number
 }
 
 export type DisposableSuspendClock = SuspendClock & { dispose(): void }
@@ -45,6 +61,16 @@ export function createSuspendClock(
   let lastSampleAt = Date.now()
   let resumedAt = 0
   let frozenMs = 0
+  const listeners = new Set<(event: SuspendResumeEvent) => void>()
+  const notify = (event: SuspendResumeEvent): void => {
+    for (const listener of [...listeners]) {
+      try {
+        listener(event)
+      } catch (err) {
+        console.error('[suspend-clock] resume listener failed:', err)
+      }
+    }
+  }
   const sample = (): void => {
     const now = Date.now()
     const gap = now - lastSampleAt
@@ -52,6 +78,10 @@ export function createSuspendClock(
       resumedAt = now
       // The tick that was due counts as running; the rest of the gap did not run.
       frozenMs += gap - tickMs
+      if (listeners.size > 0) {
+        const event = { resumedAt: now, frozenMs: gap - tickMs }
+        queueMicrotask(() => notify(event))
+      }
     } else if (gap < 0) {
       // A backwards wall-clock step (NTP) must not rewind awake time.
       frozenMs += gap
@@ -69,7 +99,16 @@ export function createSuspendClock(
       sample()
       return Date.now() - frozenMs
     },
-    dispose: () => clearInterval(timer)
+    onResume: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    dispose: () => {
+      clearInterval(timer)
+      listeners.clear()
+    }
   }
 }
 

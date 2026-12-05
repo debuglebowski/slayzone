@@ -8,6 +8,8 @@
  *    with the join token (credentials are persisted via the injected store)
  *  - heartbeat loop — an unanswered heartbeat tears the socket down
  *  - reconnect with exponential backoff; a rejected join token is fatal
+ *  - host wake (sleep/resume): check the socket at once, retry at once, backoff
+ *    restarted — nothing else tells a socket idle across a sleep that it died
  *
  * Hub→computer requests are dispatched to `onHubRequest`; `ping` is answered
  * internally. The dialer knows nothing about pty/fs/git semantics.
@@ -32,7 +34,13 @@ import { COMPUTER_FRAME_MAX_BYTES } from '../shared/frame-limit'
 import { wsCompression } from '../shared/ws-compression'
 import { DuplexRpc, JSON_RPC_INTERNAL_ERROR, RpcError } from '../shared/rpc'
 import { isArtifactRangeRequest, isWsMessageTooLargeError, wsDataToText } from '../shared/ws-data'
-import { computeBackoffDelayMs, type BackoffOptions } from './backoff'
+import { processSuspendClock, type SuspendClock } from '@slayzone/platform/suspend-clock'
+import {
+  attemptReachingDelayMs,
+  computeBackoffDelayMs,
+  isLocalNetworkError,
+  type BackoffOptions
+} from './backoff'
 import type { ComputerCredentialStore } from './credential-store'
 
 export type HubDialerState =
@@ -149,6 +157,26 @@ export interface HubDialerOptions {
   requestTimeoutMs?: number
   backoff?: Partial<BackoffOptions>
   /**
+   * Longest wait between attempts while connects fail on THIS side (no DNS, no
+   * route — `isLocalNetworkError`). Default 5s. Nothing reaches the hub then, so the
+   * `backoff` cap that spares the hub does not apply, and a network that comes back
+   * (a laptop waking, a network switch) is noticed within this.
+   */
+  networkDownMaxDelayMs?: number
+  /**
+   * How long one connect may take to open the socket (TCP + TLS + upgrade) before it
+   * is given up and retried. Default 10s. Without it a connect started while the
+   * network was half up waits for the OS to give up (minutes).
+   */
+  handshakeTimeoutMs?: number
+  /**
+   * Tells the dialer the host woke from sleep. Default: this process's suspend clock.
+   * `null` disables wake handling.
+   */
+  suspendClock?: Pick<SuspendClock, 'onResume'> | null
+  /** Reply window for the heartbeat sent at wake. Default 3s. */
+  wakeProbeTimeoutMs?: number
+  /**
    * Override this process's epoch (see {@link PROCESS_EPOCH}). Only tests should
    * set it — two dialers in ONE process share the module-level epoch, so
    * simulating a computer RESTART (rather than a reconnect) requires saying so.
@@ -175,6 +203,14 @@ const PROCESS_EPOCH = randomUUID()
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000
 const DEFAULT_HEARTBEAT_TIMEOUT_MS = 10_000
+const DEFAULT_NETWORK_DOWN_MAX_DELAY_MS = 5_000
+const DEFAULT_HANDSHAKE_TIMEOUT_MS = 10_000
+/**
+ * The hub answers a heartbeat in one round trip; a socket that was idle across a
+ * sleep and stays silent this long is treated as dead. A live socket wrongly given
+ * up costs one reconnect; a dead one kept costs the full heartbeat cycle (≤ 25s).
+ */
+const DEFAULT_WAKE_PROBE_TIMEOUT_MS = 3_000
 
 interface Connection {
   ws: WebSocket
@@ -182,6 +218,8 @@ interface Connection {
   heartbeatTimer: ReturnType<typeof setInterval> | null
   heartbeatInFlight: boolean
   authenticated: boolean
+  /** The socket failed on this side (no DNS, no route): see `networkDownMaxDelayMs`. */
+  failedLocally: boolean
 }
 
 export class HubDialer {
@@ -202,6 +240,7 @@ export class HubDialer {
   /** One re-mint per connection attempt, so a hub that refuses every token cannot
    *  become a mint loop. Reset on each new connection. */
   private triedTokenRefresh = false
+  private stopWakeWatch: (() => void) | null = null
 
   constructor(opts: HubDialerOptions) {
     this.opts = opts
@@ -239,11 +278,19 @@ export class HubDialer {
     this.stopping = false
     this.fatalStop = false
     this.retryAttempt = 0
+    const clock =
+      this.opts.suspendClock === undefined ? processSuspendClock() : this.opts.suspendClock
+    // A fatal error leaves the dialer stopped with its watch in place; start() again
+    // must not add a second one.
+    this.stopWakeWatch?.()
+    this.stopWakeWatch = clock?.onResume(() => this.handleHostResume()) ?? null
     this.connect()
   }
 
   async stop(): Promise<void> {
     this.stopping = true
+    this.stopWakeWatch?.()
+    this.stopWakeWatch = null
     if (this.retryTimer) {
       clearTimeout(this.retryTimer)
       this.retryTimer = null
@@ -301,13 +348,15 @@ export class HubDialer {
     const maxFrameBytes = this.opts.maxFrameBytes ?? COMPUTER_FRAME_MAX_BYTES
     const ws = new WebSocket(this.opts.url, {
       maxPayload: maxFrameBytes,
-      perMessageDeflate: wsCompression
+      perMessageDeflate: wsCompression,
+      handshakeTimeout: this.opts.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS
     })
     const conn: Connection = {
       ws,
       rpc: null as unknown as DuplexRpc,
       heartbeatTimer: null,
       heartbeatInFlight: false,
+      failedLocally: false,
       authenticated: false
     }
     conn.rpc = new DuplexRpc({
@@ -348,6 +397,7 @@ export class HubDialer {
           pendingMethods: conn.rpc.pendingMethods()
         })
       }
+      if (isLocalNetworkError(err)) conn.failedLocally = true
       this.log('computer dialer socket error', { error: String(err) })
       this.events.emit('error', {
         error: err instanceof Error ? err : new Error(String(err)),
@@ -606,20 +656,10 @@ export class HubDialer {
     // so it is not callable here. The intent is also inverted: a heartbeat that
     // paused while the window is hidden would let the hub time the connection
     // out precisely when nobody is watching. This must run regardless.
-    const send = async () => {
-      let health: ComputerHealth | undefined
-      try {
-        health = await this.opts.computerHealth?.()
-      } catch {
-        // A slow or replaced session host cannot interrupt connector liveness.
-      }
-      if (conn.rpc.isDisposed) return
-      await conn.rpc.request(ComputerToHubMethods.heartbeat, { ts: Date.now(), health }, timeoutMs)
-    }
     const tick = () => {
       if (conn.heartbeatInFlight || conn.rpc.isDisposed) return
       conn.heartbeatInFlight = true
-      void send()
+      void this.sendHeartbeat(conn, timeoutMs)
         .then(() => {
           conn.heartbeatInFlight = false
         })
@@ -634,6 +674,51 @@ export class HubDialer {
     conn.heartbeatTimer = setInterval(tick, intervalMs)
     conn.heartbeatTimer.unref?.()
     if (this.opts.computerHealth) tick()
+  }
+
+  private async sendHeartbeat(conn: Connection, timeoutMs: number): Promise<void> {
+    let health: ComputerHealth | undefined
+    try {
+      health = await this.opts.computerHealth?.()
+    } catch {
+      // A slow or replaced session host cannot interrupt connector liveness.
+    }
+    if (conn.rpc.isDisposed) return
+    await conn.rpc.request(ComputerToHubMethods.heartbeat, { ts: Date.now(), health }, timeoutMs)
+  }
+
+  /**
+   * The host woke from sleep. Whatever the connection was doing began before the
+   * sleep: a socket idle across it may be dead with nothing having said so (the hub
+   * gave up on it long ago), a connect in flight was made on the network the host
+   * had then, and a scheduled retry may be up to the backoff cap away. So: check,
+   * redo, or retry now — with the backoff restarted, since its count measured an
+   * outage that may well be over.
+   */
+  private handleHostResume(): void {
+    if (this.stopping || this.fatalStop || this.stateValue === 'stopped') return
+    this.retryAttempt = 0
+    const conn = this.current
+    this.log('computer dialer: host resumed', { state: this.stateValue })
+    if (this.stateValue === 'waiting-retry') {
+      if (this.retryTimer) clearTimeout(this.retryTimer)
+      this.connect()
+      return
+    }
+    if (!conn) return
+    if (!conn.authenticated) {
+      // `handleClose` schedules the retry: attempt 1, the first (shortest) step.
+      conn.ws.terminate()
+      return
+    }
+    const timeoutMs = this.opts.wakeProbeTimeoutMs ?? DEFAULT_WAKE_PROBE_TIMEOUT_MS
+    void this.sendHeartbeat(conn, timeoutMs).catch((err: unknown) => {
+      if (this.current !== conn || conn.rpc.isDisposed) return
+      this.log('computer dialer: no answer after wake, dropping connection', {
+        error: String(err)
+      })
+      conn.ws.terminate()
+    })
   }
 
   private handleHubRequest(
@@ -697,12 +782,20 @@ export class HubDialer {
       this.setState('stopped')
       return
     }
-    this.scheduleReconnect()
+    this.scheduleReconnect(conn.failedLocally)
   }
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect(failedLocally: boolean): void {
     this.retryAttempt += 1
-    const delayMs = computeBackoffDelayMs(this.retryAttempt, this.opts.backoff, this.opts.random)
+    let delayMs = computeBackoffDelayMs(this.retryAttempt, this.opts.backoff, this.opts.random)
+    if (failedLocally) {
+      const boundMs = this.opts.networkDownMaxDelayMs ?? DEFAULT_NETWORK_DOWN_MAX_DELAY_MS
+      this.retryAttempt = Math.min(
+        this.retryAttempt,
+        attemptReachingDelayMs(boundMs, this.opts.backoff)
+      )
+      delayMs = Math.min(delayMs, boundMs)
+    }
     this.setState('waiting-retry')
     this.events.emit('reconnect-scheduled', { attempt: this.retryAttempt, delayMs })
     this.retryTimer = setTimeout(() => {

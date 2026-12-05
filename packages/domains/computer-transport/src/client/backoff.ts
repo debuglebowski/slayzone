@@ -51,3 +51,45 @@ export function computeBackoffDelayMs(
   const jitter = base * jitterRatio * (random() * 2 - 1)
   return Math.round(Math.min(maxDelayMs, Math.max(0, base + jitter)))
 }
+
+/**
+ * The first attempt whose (unjittered) delay reaches `boundMs`, or the attempt that
+ * reaches the cap when the bound is above it. A dialer clamps its attempt count here
+ * while failures cost the hub nothing (see {@link isLocalNetworkError}), so the
+ * schedule resumes from that step, not from wherever an outage left it.
+ */
+export function attemptReachingDelayMs(
+  boundMs: number,
+  options: Partial<BackoffOptions> = {}
+): number {
+  const opts = { ...options, jitterRatio: 0 }
+  const { maxDelayMs } = { ...DEFAULT_BACKOFF, ...options }
+  let attempt = 1
+  while (attempt < 64) {
+    const delay = computeBackoffDelayMs(attempt, opts)
+    if (delay >= boundMs || delay >= maxDelayMs) return attempt
+    attempt += 1
+  }
+  return attempt
+}
+
+/**
+ * Codes of a connect that failed on THIS side: no DNS answer, no route, no usable
+ * local address. Typical of a laptop waking (macOS dark wakes have no DNS) or
+ * switching networks. Nothing reached the hub, so the backoff cap that protects
+ * the hub from reconnect storms has nothing to protect.
+ */
+const LOCAL_NETWORK_ERROR_CODES = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'ENETDOWN',
+  'EHOSTUNREACH',
+  'EADDRNOTAVAIL'
+])
+
+export function isLocalNetworkError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false
+  const code = (err as Error & { code?: unknown }).code
+  return typeof code === 'string' && LOCAL_NETWORK_ERROR_CODES.has(code)
+}

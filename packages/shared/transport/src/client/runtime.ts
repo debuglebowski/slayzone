@@ -17,6 +17,8 @@ import { hubCompatLink } from './hubCompatLink'
 import { createConnectPacer, getHubConnectProbe } from './connectPacing'
 import { createWatchedWebSocket, type HandshakeTiming } from './connectHandshake'
 import { connectTraceFor } from './connectTrace'
+import { type HostResumeSource, watchHostResume } from './hostResume'
+import { createSocketLiveness } from './socketLiveness'
 
 /**
  * The ONE tRPC client runtime, ROUTER-AGNOSTIC: the React context (one
@@ -67,6 +69,8 @@ export type CreateTrpcClientOpts = {
   handshakeTiming?: HandshakeTiming
   /** Override the keepalive pings ({@link HUB_KEEPALIVE}). Tests pass short ones. */
   keepAlive?: { intervalMs: number; pongTimeoutMs: number }
+  /** What tells this client the host woke (or its network came back). Tests pass a manual one. */
+  hostResume?: HostResumeSource
 }
 
 /**
@@ -77,6 +81,13 @@ export type CreateTrpcClientOpts = {
  */
 export const HUB_KEEPALIVE = { intervalMs: 15_000, pongTimeoutMs: 10_000 }
 
+/**
+ * Reply window for the check made at a wake (see `socketLiveness.ts`). A hub answers
+ * a ping in one round trip; a live socket wrongly given up costs one reconnect, a
+ * dead one kept costs the keepalive cycle (up to 25s).
+ */
+export const HUB_WAKE_CHECK_MS = 3_000
+
 // Vanilla (non-React) client — used by the provider boot and by e2e via
 // window.getTrpcVanillaClient(). Shape: client.<router>.<proc>.query/mutate(input).
 export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
@@ -84,12 +95,16 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
   // installed probe it only reproduces @trpc/client's own defaults.
   const trace = connectTraceFor(opts.url)
   const pacer = createConnectPacer(opts.url, { trace })
+  // Open sockets: checked at a wake, and closed without waiting on the browser's
+  // closing handshake (see socketLiveness.ts).
+  const liveness = createSocketLiveness()
   // Every socket attempt is bounded: one stuck in its handshake is given up instead of
   // parking every operation on this hub (see connectHandshake.ts).
   const WatchedWebSocket = createWatchedWebSocket({
     wsUrl: opts.url,
     probe: getHubConnectProbe,
     trace,
+    onOpen: liveness.adopt,
     onAbort: (reason) => {
       if (reason === 'hedge') pacer.noteHubAnswered()
       else pacer.noteHandshakeTimedOut()
@@ -142,6 +157,20 @@ export function createTrpcWsClient(opts: CreateTrpcClientOpts) {
     ]
   })
   self = client
+  // A wake (or the network returning): check the open socket, and a reconnect loop
+  // under way tries now, on a restarted schedule. Without this nothing reacts until
+  // the keepalive's next ping or the loop's next tick (measured: 44s after a lid
+  // opened, see hostResume.test.ts).
+  const stopResumeWatch = (opts.hostResume ?? watchHostResume)(() => {
+    pacer.noteHostResumed()
+    liveness.check(HUB_WAKE_CHECK_MS)
+    wsClient.wakeReconnect()
+  })
+  const closeSocket = wsClient.close.bind(wsClient)
+  wsClient.close = () => {
+    stopResumeWatch()
+    return closeSocket()
+  }
   return { wsClient, client }
 }
 

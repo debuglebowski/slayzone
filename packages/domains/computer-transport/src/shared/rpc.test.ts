@@ -192,6 +192,7 @@ describe('DuplexRpc timeouts and disposal', () => {
       suspendClock: () => ({
         lastResumeAt: () => (Date.now() >= wake ? wake : 0),
         awakeNow: () => Date.now() - slept(),
+        onResume: () => () => undefined,
         dispose: () => undefined
       })
     })
@@ -212,6 +213,7 @@ describe('DuplexRpc timeouts and disposal', () => {
       suspendClock: () => ({
         lastResumeAt: () => (Date.now() >= wake ? wake : 0),
         awakeNow: () => Date.now() - slept(),
+        onResume: () => () => undefined,
         dispose: () => undefined
       })
     })

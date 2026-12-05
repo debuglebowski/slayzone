@@ -80,6 +80,71 @@ test('awake time: event-loop lag within the tolerance still counts', () => {
   clock.dispose()
 })
 
+describe('onResume', () => {
+  test('tells each listener once per freeze, with how long it lasted', async () => {
+    const clock = createSuspendClock({ tickMs: 1_000, toleranceMs: 2_000 })
+    const seen: Array<{ resumedAt: number; frozenMs: number }> = []
+    clock.onResume((event) => seen.push(event))
+    vi.advanceTimersByTime(5_000)
+    vi.setSystemTime(Date.now() + 17 * 60_000)
+    const wokeAt = Date.now()
+    vi.advanceTimersByTime(1_000)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(seen).toHaveLength(1)
+    expect(seen[0].resumedAt).toBeGreaterThanOrEqual(wokeAt)
+    expect(seen[0].frozenMs).toBeGreaterThanOrEqual(17 * 60_000 - 1_000)
+    // Ordinary ticks afterwards are not another resume.
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(seen).toHaveLength(1)
+    clock.dispose()
+  })
+
+  test('a freeze noticed by an ask (not the ticker) is told too, but after the ask returns', async () => {
+    const clock = createSuspendClock({ tickMs: 1_000, toleranceMs: 2_000 })
+    const listener = vi.fn()
+    clock.onResume(listener)
+    vi.advanceTimersByTime(5_000)
+    vi.setSystemTime(Date.now() + 17 * 60_000)
+    clock.lastResumeAt()
+    // Not inside the caller's stack: a watchdog asking the clock is never re-entered.
+    expect(listener).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(listener).toHaveBeenCalledTimes(1)
+    clock.dispose()
+  })
+
+  test('lag within the tolerance is not a resume', async () => {
+    const clock = createSuspendClock({ tickMs: 1_000, toleranceMs: 2_000 })
+    const listener = vi.fn()
+    clock.onResume(listener)
+    vi.advanceTimersByTime(1_000)
+    vi.setSystemTime(Date.now() + 1_500)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(listener).not.toHaveBeenCalled()
+    clock.dispose()
+  })
+
+  test('unsubscribe stops it; a throwing listener does not stop the others', async () => {
+    const clock = createSuspendClock({ tickMs: 1_000, toleranceMs: 2_000 })
+    const removed = vi.fn()
+    const kept = vi.fn()
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    clock.onResume(() => {
+      throw new Error('boom')
+    })
+    clock.onResume(removed)()
+    clock.onResume(kept)
+    vi.advanceTimersByTime(1_000)
+    vi.setSystemTime(Date.now() + 60_000)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(removed).not.toHaveBeenCalled()
+    expect(kept).toHaveBeenCalledTimes(1)
+    expect(errorSpy).toHaveBeenCalled()
+    errorSpy.mockRestore()
+    clock.dispose()
+  })
+})
+
 /**
  * A clock whose host sleeps over `[from, until)`. Timers run on wall time, as on
  * macOS under Electron's node (its clock counts system sleep): a deadline that
@@ -90,6 +155,7 @@ function sleepingClock(sleep: { from: number; until: number }) {
   return () => ({
     lastResumeAt: () => (Date.now() >= sleep.until ? sleep.until : 0),
     awakeNow: () => Date.now() - slept(),
+    onResume: () => () => undefined,
     dispose: () => undefined
   })
 }

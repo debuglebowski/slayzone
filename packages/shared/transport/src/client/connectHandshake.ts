@@ -97,6 +97,8 @@ export interface HandshakeWatchOpts extends HandshakeTiming {
   onAbort?: (reason: HandshakeAbortReason) => void
   /** Where each socket's outcome is recorded (connectTrace.ts). */
   trace?: ConnectTrace
+  /** A socket finished its handshake (socketLiveness.ts watches it from here). */
+  onOpen?: (ws: WebSocket) => void
 }
 
 /** Grace before the first hedge for `wsUrl`'s host. */
@@ -181,6 +183,7 @@ export function createWatchedWebSocket(opts: HandshakeWatchOpts): typeof WebSock
       consecutiveHedges = 0
       if (attempt) opts.trace?.settle(attempt, 'open')
       stop()
+      opts.onOpen?.(ws)
     })
     ws.addEventListener('close', failed)
     ws.addEventListener('error', failed)
