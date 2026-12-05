@@ -256,14 +256,15 @@ export function activityTurnDisplay(
   { expanded = false, forced = false }: { expanded?: boolean; forced?: boolean } = {}
 ): ActivityTurnDisplay {
   const shown = turn.items.filter((item) => activityShown(item, settings))
-  const showSummary = settings.showActivities || forced
+  const items = forced ? turn.items : shown
+  // A summary with nothing to list ("0 items") is noise: it shows only over what it lists.
+  const showSummary = (settings.showActivities || forced) && items.length > 0
   const latest =
     turn.active && settings.previewLatestActivity && !(showSummary && expanded)
       ? shown[shown.length - 1]
       : undefined
-  const empty =
-    (!showSummary || !turn.items.length) && !latest && !turn.files.length && !turn.subAgents.length
-  return { items: forced ? turn.items : shown, showSummary, latest, empty }
+  const empty = !showSummary && !latest && !turn.files.length && !turn.subAgents.length
+  return { items, showSummary, latest, empty }
 }
 
 /**

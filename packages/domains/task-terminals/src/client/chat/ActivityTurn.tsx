@@ -278,7 +278,7 @@ export function ActivityTurn({
   if (empty && !artifactsShown) return null
   const content = (
     <>
-      {showSummary && turn.items.length > 0 && (
+      {showSummary && (
         <>
           <button
             type="button"

@@ -354,6 +354,24 @@ describe('activity turn display', () => {
     expect(d.empty).toBe(false)
   })
 
+  it('no summary when the settings hide every activity the turn has', () => {
+    const quiet = {
+      items: [thinking, progress, tool] as ActivityItem[],
+      files: [],
+      subAgents: [],
+      active: false
+    }
+    const d = activityTurnDisplay(quiet, {
+      ...all,
+      showThinking: false,
+      showActivityMessages: false,
+      showActivityTools: false
+    })
+    expect(d.items).toEqual([])
+    expect(d.showSummary).toBe(false)
+    expect(d.empty).toBe(true)
+  })
+
   it('hidden activities leave no block; a running turn still previews its latest', () => {
     const hidden = { ...all, showActivities: false }
     expect(activityTurnDisplay(turnOf(false), hidden).empty).toBe(true)
