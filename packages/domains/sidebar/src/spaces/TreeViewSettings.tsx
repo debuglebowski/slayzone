@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { CLASSIC_SPACE_ID, primaryProjectsBlock, useTabStore } from '@slayzone/tabs-state'
+import type { Project } from '@slayzone/projects-contracts'
 import { ProjectsFields } from './BlockSettings'
 
 /**
@@ -8,7 +9,14 @@ import { ProjectsFields } from './BlockSettings'
  * projects, grouping, order, filters and row fields (the settings the sidebar header
  * held before spaces).
  */
-export function TreeViewSettings({ trigger }: { trigger: ReactNode }): React.JSX.Element | null {
+export function TreeViewSettings({
+  trigger,
+  projects
+}: {
+  trigger: ReactNode
+  /** Every project, for picking which ones the tree shows. */
+  projects: readonly Project[]
+}): React.JSX.Element | null {
   const block = useTabStore((s) => primaryProjectsBlock(s.classicSpace))
   if (!block) return null
   return (
@@ -23,6 +31,7 @@ export function TreeViewSettings({ trigger }: { trigger: ReactNode }): React.JSX
         <ProjectsFields
           block={block}
           update={(patch) => useTabStore.getState().updateBlock(CLASSIC_SPACE_ID, block.id, patch)}
+          projects={projects}
         />
       </PopoverContent>
     </Popover>

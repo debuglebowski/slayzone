@@ -582,6 +582,16 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
     for (const v of [undefined, 'all', 'p1', 42, {}]) expect(projects(v)).toBe('all')
   })
 
+  test("a Projects block's projects: a list stays a list (even empty), 'all' stays, anything else is active & starred", () => {
+    const projects = (v: unknown) =>
+      (block({ id: 'b', type: 'projects', config: { projects: v } }) as ProjectsBlock).config
+        .projects
+    expect(projects(['p1', 7, 'p2'])).toEqual(['p1', 'p2'])
+    expect(projects([])).toEqual([])
+    expect(projects('all')).toBe('all')
+    for (const v of [undefined, 'active', 'p1', 42, {}]) expect(projects(v)).toBe('active')
+  })
+
   test('Projects, Views, Heading and Divider blocks', () => {
     expect(
       block({ id: 'b', type: 'projects', config: { look: 'dense', projects: 'some' } })

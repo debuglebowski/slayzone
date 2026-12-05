@@ -17,8 +17,8 @@
  *
  * Saved in the `viewState` slice (`useTabStore`), next to the views. Block configs hold
  * project and tag ids; content erasure scrubs erased project ids out of `viewState`
- * (removes them from arrays), so a Tasks block's project filter is an explicit list
- * that an erasure can only narrow, never widen into "all projects".
+ * (removes them from arrays), so a Tasks or Projects block's project pick is an explicit
+ * list that an erasure can only narrow, never widen into "all projects".
  *
  * Pure functions only; the tab store wires them to state.
  */
@@ -71,8 +71,11 @@ export type ProjectsLook = (typeof PROJECTS_LOOKS)[number]
 
 export interface ProjectsBlockConfig {
   look: ProjectsLook
-  /** Active (an open tab or a live agent) and starred projects, or every project. */
-  projects: 'active' | 'all'
+  /**
+   * Active (an open tab or a live agent) and starred projects, every project, or only
+   * these project ids (drawn in the sidebar's own project order).
+   */
+  projects: 'active' | 'all' | string[]
   display: TreeDisplay
 }
 
@@ -625,7 +628,11 @@ function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
 function parseProjectsConfig(raw: Record<string, unknown>): ProjectsBlockConfig {
   return {
     look: oneOf(PROJECTS_LOOKS, raw.look, 'cards'),
-    projects: raw.projects === 'all' ? 'all' : 'active',
+    projects: Array.isArray(raw.projects)
+      ? strings(raw.projects)
+      : raw.projects === 'all'
+        ? 'all'
+        : 'active',
     display: parseTreeDisplay(isRecord(raw.display) ? raw.display : null)
   }
 }

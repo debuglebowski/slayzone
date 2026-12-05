@@ -427,13 +427,15 @@ export function ProjectsBlock({
   const setTreeProjectOpen = useTabStore((s) => s.setTreeProjectOpen)
 
   // The block's own setting; the toolbar's More › Show all projects toggles it.
-  const showAll = block.config.projects === 'all'
+  const shownProjects = block.config.projects
 
-  const activeProjects = useMemo(
-    () => sortedProjects.filter((p) => activeProjectIds.has(p.id)),
-    [sortedProjects, activeProjectIds]
-  )
-  const visibleProjects = showAll ? sortedProjects : activeProjects
+  // Active & starred, every project, or the picked ones — always in the sidebar's order.
+  const visibleProjects = useMemo(() => {
+    if (shownProjects === 'all') return sortedProjects
+    if (shownProjects === 'active') return sortedProjects.filter((p) => activeProjectIds.has(p.id))
+    const picked = new Set(shownProjects)
+    return sortedProjects.filter((p) => picked.has(p.id))
+  }, [sortedProjects, activeProjectIds, shownProjects])
 
   // Top-level entries (ungrouped projects + groups) for the visible set. Empty
   // groups (no visible member) fold away — they reappear via "Show all".

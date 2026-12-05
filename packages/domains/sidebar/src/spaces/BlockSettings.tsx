@@ -20,6 +20,7 @@ import {
   type ViewsBlock,
   type ViewsStyle
 } from '@slayzone/tabs-state'
+import type { Project } from '@slayzone/projects-contracts'
 import type { SidebarViewContext } from '../views/types'
 import {
   ChoiceSelect,
@@ -60,7 +61,7 @@ export function BlockSettings({
       content = <TasksFields block={block} update={update} data={data} />
       break
     case 'projects':
-      content = <ProjectsFields block={block} update={update} />
+      content = <ProjectsFields block={block} update={update} projects={data?.projects ?? []} />
       break
     case 'views':
       content = <ViewsFields block={block} update={update} />
@@ -257,12 +258,7 @@ function TasksFields({
               label="Only these projects"
               value={picked}
               onChange={(projects) => set({ projects })}
-              options={(data?.projects ?? []).map((p) => ({
-                value: p.id,
-                label: p.name,
-                ariaLabel: `Project ${p.name}`,
-                icon: <Dot color={p.color} />
-              }))}
+              options={projectOptions(data?.projects ?? [])}
             />
           </Line>
         )}
@@ -352,15 +348,20 @@ function TasksFields({
 /** A Projects block's settings; also the footer's View settings while spaces are off. */
 export function ProjectsFields({
   block,
-  update
+  update,
+  projects
 }: {
   block: ProjectsBlock
   update: (patch: BlockPatch) => void
+  /** Every project, for picking which ones the block shows. */
+  projects: readonly Project[]
 }): React.JSX.Element {
   const c = block.config
   const d = c.display
   const set = (config: Partial<ProjectsBlock['config']>): void => update({ config })
   const setDisplay = (display: Partial<TreeDisplay>): void => update({ config: { display } })
+  const projectMode = Array.isArray(c.projects) ? 'pick' : c.projects
+  const picked = Array.isArray(c.projects) ? c.projects : []
   return (
     <>
       <Section title="Appearance">
@@ -378,17 +379,29 @@ export function ProjectsFields({
           />
         </Line>
         <Line label="Which projects">
-          <Seg<'active' | 'all'>
+          <Seg<'active' | 'all' | 'pick'>
             fill
             label="Which projects"
-            value={c.projects}
-            onChange={(projects) => set({ projects })}
+            value={projectMode}
+            onChange={(v) => set({ projects: v === 'pick' ? picked : v })}
             options={[
               ['active', 'Active & starred'],
-              ['all', 'All']
+              ['all', 'All'],
+              ['pick', 'Pick…']
             ]}
           />
         </Line>
+        {projectMode === 'pick' && (
+          <Line label="Only these projects">
+            <MultiSelect
+              className="w-full max-w-none"
+              label="Only these projects"
+              value={picked}
+              onChange={(next) => set({ projects: next })}
+              options={projectOptions(projects)}
+            />
+          </Line>
+        )}
       </Section>
       <Section title="Tasks shown">
         <Line label="Status" hint="Pinned tasks and active sessions show regardless of status">
@@ -508,6 +521,18 @@ function HeadingFields({
       </Line>
     </Section>
   )
+}
+
+/** Projects as picker options, A–Z by name. */
+function projectOptions(projects: readonly Project[]) {
+  return [...projects]
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))
+    .map((p) => ({
+      value: p.id,
+      label: p.name,
+      ariaLabel: `Project ${p.name}`,
+      icon: <Dot color={p.color} />
+    }))
 }
 
 /** A project's or tag's colour, as a dot. */

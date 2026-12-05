@@ -370,6 +370,7 @@ export function SidebarToolbar({
 
         {!spacesEnabled && (
           <TreeViewSettings
+            projects={projects}
             trigger={
               <ToolbarButton
                 icon={<SlidersHorizontal />}
