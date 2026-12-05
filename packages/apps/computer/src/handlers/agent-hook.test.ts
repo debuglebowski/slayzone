@@ -333,3 +333,92 @@ describe('the Stop gate (report before you end a turn)', () => {
     }
   })
 })
+
+describe('the mid-turn report nudge', () => {
+  const HOOK_OUTPUT = 'application/vnd.slayzone.hook-output+json'
+  const MIN = 60_000
+  const envelope = (hookEvent: string, raw: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      ctx: { v: 1, taskId: 'task-n', agentId: 'claude-code' },
+      raw: { hook_event_name: hookEvent, session_id: 'sess-n', ...raw },
+      arg: null,
+      agentId: 'claude-code'
+    })
+  const nudge = {
+    hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: 'Report.' }
+  }
+
+  function nudgeCtx(answer: () => Promise<unknown>) {
+    const base = makeCtx()
+    const asked: Array<{ method: string; params: Record<string, unknown> }> = []
+    base.ctx.dialer.request = (async (method: string, params?: unknown) => {
+      asked.push({ method, params: params as Record<string, unknown> })
+      return answer()
+    }) as ComputerDialer['request']
+    return { ...base, asked }
+  }
+
+  it('asks the hub only once the turn is 10 minutes old, then as often as it says', async () => {
+    let now = 1_000_000
+    let answer: unknown = { output: nudge, recheckInMs: 10 * MIN }
+    const { ctx, asked } = nudgeCtx(async () => answer)
+    const server = await createAgentHookServer(ctx, undefined, undefined, { now: () => now })
+    try {
+      await post(server.url, envelope('UserPromptSubmit'))
+      now += 9 * MIN
+      const early = await post(server.url, envelope('PostToolUse', { tool_name: 'Bash' }))
+      expect(early).toMatchObject({ status: 200, body: '{}' })
+      expect(asked).toEqual([])
+      now += 1 * MIN
+      const due = await post(server.url, envelope('PostToolUse', { tool_name: 'Bash' }))
+      expect(due.type.startsWith(HOOK_OUTPUT)).toBe(true)
+      expect(JSON.parse(due.body)).toEqual(nudge)
+      expect(asked).toHaveLength(1)
+      expect(asked[0].method).toBe('agentHook.nudgeDecision')
+      expect(asked[0].params.hook).toMatchObject({ hookEvent: 'PostToolUse', taskId: 'task-n' })
+      expect(asked[0].params.turnAgeMs).toBe(10 * MIN)
+      // Deferred: the hot path does not ask again within the window.
+      now += 5 * MIN
+      expect((await post(server.url, envelope('PostToolUse'))).body).toBe('{}')
+      expect(asked).toHaveLength(1)
+      // A "not yet" defers by what the hub says.
+      now += 5 * MIN
+      answer = { output: null, recheckInMs: 2 * MIN }
+      expect((await post(server.url, envelope('PostToolUse'))).body).toBe('{}')
+      expect(asked).toHaveLength(2)
+      now += 1 * MIN
+      await post(server.url, envelope('PostToolUse'))
+      expect(asked).toHaveLength(2)
+      now += 1 * MIN
+      await post(server.url, envelope('PostToolUse'))
+      expect(asked).toHaveLength(3)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('an older or failing hub means no nudge, and no asking again for a window', async () => {
+    let now = 0
+    const { ctx, asked } = nudgeCtx(async () => {
+      throw Object.assign(new Error('method not found'), { code: -32601 })
+    })
+    const server = await createAgentHookServer(ctx, undefined, undefined, { now: () => now })
+    try {
+      // An unknown turn is never asked about.
+      now += 11 * MIN
+      expect((await post(server.url, envelope('PostToolUse'))).body).toBe('{}')
+      expect(asked).toEqual([])
+      await post(server.url, envelope('UserPromptSubmit'))
+      now += 11 * MIN
+      const refused = await post(server.url, envelope('PostToolUse'))
+      expect(refused.type.startsWith(HOOK_OUTPUT)).toBe(false)
+      expect(refused.body).toBe('{}')
+      expect(asked).toHaveLength(1)
+      now += 5 * MIN
+      await post(server.url, envelope('PostToolUse'))
+      expect(asked).toHaveLength(1)
+    } finally {
+      await server.close()
+    }
+  })
+})

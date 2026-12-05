@@ -2,8 +2,15 @@ import { describe, expect, it } from 'vitest'
 import type { ResolvedAgentHook } from './agent-hook'
 import {
   AGENT_HOOK_OUTPUT_CONTENT_TYPE,
+  AGENT_REPORT_ENFORCEMENT_SETTING,
+  DEFAULT_AGENT_REPORT_ENFORCEMENT,
+  REPORT_NUDGE_INTERVAL_MS,
+  REPORT_NUDGE_TEXT,
   createAgentTurnClock,
+  isGatedNudge,
   isGatedStop,
+  parseAgentReportEnforcement,
+  reportNudgeOutput,
   stopReportBlock
 } from './agent-stop-gate'
 
@@ -79,5 +86,88 @@ describe('stopReportBlock', () => {
     expect(out.reason).toContain('slay report')
     expect(Object.keys(out).sort()).toEqual(['decision', 'reason'])
     expect(AGENT_HOOK_OUTPUT_CONTENT_TYPE).toBe('application/vnd.slayzone.hook-output+json')
+  })
+})
+
+describe('report enforcement setting', () => {
+  it('is off by default and on only for "1"', () => {
+    expect(AGENT_REPORT_ENFORCEMENT_SETTING).toBe('agent_report_enforcement')
+    expect(DEFAULT_AGENT_REPORT_ENFORCEMENT).toBe(false)
+    expect(parseAgentReportEnforcement(null)).toBe(false)
+    expect(parseAgentReportEnforcement(undefined)).toBe(false)
+    expect(parseAgentReportEnforcement('')).toBe(false)
+    expect(parseAgentReportEnforcement('0')).toBe(false)
+    expect(parseAgentReportEnforcement('true')).toBe(false)
+    expect(parseAgentReportEnforcement('1')).toBe(true)
+  })
+})
+
+describe('isGatedNudge', () => {
+  it('gates a PostToolUse of claude-code and codex in a task session', () => {
+    expect(isGatedNudge(hook('PostToolUse'))).toBe(true)
+    expect(isGatedNudge(hook('PostToolUse', { agentId: 'codex', mode: 'codex' }))).toBe(true)
+  })
+
+  it('never gates other events, other agents, or an agent outside a task', () => {
+    expect(isGatedNudge(hook('PreToolUse'))).toBe(false)
+    expect(isGatedNudge(hook('Stop'))).toBe(false)
+    expect(isGatedNudge(hook('PostToolUse', { agentId: 'antigravity', mode: 'antigravity' }))).toBe(
+      false
+    )
+    expect(isGatedNudge(hook('PostToolUse', { taskId: undefined }))).toBe(false)
+    expect(isGatedNudge(hook('PostToolUse', { sessionId: undefined }))).toBe(false)
+  })
+})
+
+describe('reportNudgeOutput', () => {
+  it('is PostToolUse additionalContext naming slay report', () => {
+    expect(reportNudgeOutput()).toEqual({
+      hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: REPORT_NUDGE_TEXT }
+    })
+    expect(REPORT_NUDGE_TEXT).toContain('slay report note')
+    expect(REPORT_NUDGE_INTERVAL_MS).toBe(10 * 60_000)
+  })
+})
+
+describe('the turn clock’s nudge window', () => {
+  const MIN = 60_000
+
+  it('is never due for an unknown turn', () => {
+    const clock = createAgentTurnClock({ now: () => 0 })
+    expect(clock.nudgeDue(hook('PostToolUse'))).toBe(false)
+  })
+
+  it('is due 10 minutes after the turn began, then deferred as told', () => {
+    let now = 0
+    const clock = createAgentTurnClock({ now: () => now })
+    clock.observe(hook('UserPromptSubmit'))
+    now = 10 * MIN - 1
+    expect(clock.nudgeDue(hook('PostToolUse'))).toBe(false)
+    now = 10 * MIN
+    expect(clock.nudgeDue(hook('PostToolUse'))).toBe(true)
+    // Nudged (or told "not yet"): not due again until the deferral passes.
+    clock.deferNudge(hook('PostToolUse'), 10 * MIN)
+    now = 19 * MIN
+    expect(clock.nudgeDue(hook('PostToolUse'))).toBe(false)
+    now = 20 * MIN
+    expect(clock.nudgeDue(hook('PostToolUse'))).toBe(true)
+  })
+
+  it('a new turn restarts the window', () => {
+    let now = 0
+    const clock = createAgentTurnClock({ now: () => now })
+    clock.observe(hook('UserPromptSubmit'))
+    now = 9 * MIN
+    clock.observe(hook('UserPromptSubmit'))
+    now = 12 * MIN
+    expect(clock.nudgeDue(hook('PostToolUse'))).toBe(false)
+    now = 19 * MIN
+    expect(clock.nudgeDue(hook('PostToolUse'))).toBe(true)
+  })
+
+  it('deferring an unknown turn is a no-op', () => {
+    const clock = createAgentTurnClock({ now: () => 0 })
+    clock.deferNudge(hook('PostToolUse'), 1)
+    expect(clock.nudgeDue(hook('PostToolUse'))).toBe(false)
   })
 })

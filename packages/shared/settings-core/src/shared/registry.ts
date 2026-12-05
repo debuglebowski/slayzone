@@ -63,6 +63,9 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   // agent startup mode (warm pool in hub composition.ts, task create's warm reserve,
   // boot restore in task-terminals tab-flags.ts)
   terminal_agent_startup: overridable,
+  // report enforcement: Stop gate + mid-turn nudge (api agent-stop-gate.ts, decided
+  // by the sidecar route locally and the hub for relayed hooks)
+  agent_report_enforcement: overridable,
   // test panel (test-panel-store.ts)
   test_profiles: hub,
   // diagnostics config (diagnostics-store.ts)

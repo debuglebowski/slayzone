@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getModeLabel, useAgents } from '@slayzone/terminal'
-import { AGENT_STARTUP_SETTING } from '@slayzone/terminal-contracts'
+import {
+  AGENT_REPORT_ENFORCEMENT_SETTING,
+  AGENT_STARTUP_SETTING
+} from '@slayzone/terminal-contracts'
 import {
   Button,
   Input,
@@ -21,7 +24,8 @@ import { useNavHubs, type NavHub } from './SettingsNav'
 /** The hub settings the table compares (each a project may override). */
 const COLUMNS = [
   { key: 'default_agent_id', label: 'Default agent', fallback: 'claude-code' },
-  { key: AGENT_STARTUP_SETTING, label: 'Agent startup', fallback: 'auto' }
+  { key: AGENT_STARTUP_SETTING, label: 'Agent startup', fallback: 'auto' },
+  { key: AGENT_REPORT_ENFORCEMENT_SETTING, label: 'Report enforcement', fallback: '0' }
 ] as const
 
 const STARTUP_LABEL: Record<string, string> = { manual: 'Manual', auto: 'Auto', instant: 'Instant' }
@@ -100,10 +104,14 @@ function HubProjects({
   const label = (key: string, value: string) =>
     key === AGENT_STARTUP_SETTING
       ? (STARTUP_LABEL[value] ?? value)
-      : (() => {
-          const m = modes.find((x) => x.id === value)
-          return m ? getModeLabel(m) : value
-        })()
+      : key === AGENT_REPORT_ENFORCEMENT_SETTING
+        ? value === '1'
+          ? 'On'
+          : 'Off'
+        : (() => {
+            const m = modes.find((x) => x.id === value)
+            return m ? getModeLabel(m) : value
+          })()
   const ownOf = (i: number, projectId: string) =>
     overrides[i].data?.find((o) => o.projectId === projectId)?.value
   const rows = (projects.data ?? [])

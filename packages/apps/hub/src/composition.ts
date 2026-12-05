@@ -420,6 +420,7 @@ import {
 import {
   attachAgentHookRelayConsumer,
   computerOwnerOf,
+  relayAgentNudgeDecision,
   relayAgentStopDecision
 } from './agent-hook-relay-consumer.js'
 import { attachAgentReportsRelayConsumer } from './agent-reports-relay-consumer.js'
@@ -2644,6 +2645,9 @@ export function composeServer(opts: {
       // the same authority as the local route (agent-stop-gate.ts).
       agentStopDecision: (computerId, params) =>
         relayAgentStopDecision(computerId, params, restDeps),
+      // The mid-turn report nudge for a PostToolUse a computer relays (same authority).
+      agentNudgeDecision: (computerId, params) =>
+        relayAgentNudgeDecision(computerId, params, restDeps),
       diagnostic: (event, payload) =>
         recordDiagnosticEvent({
           // A refused oversized frame is a request that failed for the user.

@@ -3,7 +3,9 @@ import http from 'node:http'
 import {
   AGENT_HOOK_OUTPUT_CONTENT_TYPE,
   createAgentTurnClock,
+  isGatedNudge,
   isGatedStop,
+  REPORT_NUDGE_INTERVAL_MS,
   resolveAgentHook,
   sanitizeAgentHook,
   type ResolvedAgentHook
@@ -14,6 +16,7 @@ import {
   ComputerNotificationMethods,
   ComputerToHubMethods,
   agentStopDecisionResultSchema,
+  agentNudgeDecisionResultSchema,
   type AgentHookFromWarm
 } from '@slayzone/computer-transport/shared'
 import type { HandlerContext } from './types'
@@ -53,14 +56,16 @@ export function createAgentHookServer(
    * that agent (killed it, or restarted), and drops such a hook quietly. Computed here,
    * before the event is journaled, so a replay after reconnect still carries it.
    */
-  warmOriginOf?: (hook: ResolvedAgentHook) => string | null
+  warmOriginOf?: (hook: ResolvedAgentHook) => string | null,
+  /** `now`: the turn clock's time source (tests step through the nudge window). */
+  opts: { now?: () => number } = {}
 ): Promise<AgentHookServer> {
   // Each task's last todo list (a TodoWrite reports only what changed), and the
   // native prompts each agent still shows (closed when it moves on).
   const reportsMemory = createHookReportsMemory()
   // When each session's current turn began (its latest UserPromptSubmit), on THIS
   // computer's clock: the hub is sent the turn's age, so skew cannot matter.
-  const turnClock = createAgentTurnClock()
+  const turnClock = createAgentTurnClock(opts.now ? { now: opts.now } : {})
   /**
    * The hub's report-before-you-stop decision (terminal-contracts agent-stop-gate.ts)
    * as the hook output body to hand the agent, or null. Offline, slow, or a hub from
@@ -80,6 +85,39 @@ export function createAgentHookServer(
     } catch {
       return null
     }
+  }
+  /**
+   * The hub's mid-turn report nudge (terminal-contracts agent-stop-gate.ts) as the hook
+   * output body to hand the agent, or null; the turn clock is deferred by the hub's
+   * `recheckInMs` (a full window when the hub is offline, slow, or from before the
+   * nudge), so the per-tool hot path asks at most once per window.
+   */
+  const nudgeDecision = async (
+    hook: ResolvedAgentHook,
+    relayed: unknown,
+    turnAgeMs: number
+  ): Promise<string | null> => {
+    let recheckInMs = REPORT_NUDGE_INTERVAL_MS
+    let body: string | null = null
+    try {
+      if (ctx.dialer.request) {
+        const result = agentNudgeDecisionResultSchema.safeParse(
+          await ctx.dialer.request(
+            ComputerToHubMethods.agentNudgeDecision,
+            { hook: relayed, turnAgeMs },
+            STOP_DECISION_TIMEOUT_MS
+          )
+        )
+        if (result.success) {
+          recheckInMs = result.data.recheckInMs
+          body = result.data.output ? JSON.stringify(result.data.output) : null
+        }
+      }
+    } catch {
+      body = null
+    }
+    turnClock.deferNudge(hook, recheckInMs)
+    return body
   }
   const server = http.createServer((req, res) => {
     // Only the hook path + POST are meaningful; everything else is a fast 404.
@@ -129,9 +167,14 @@ export function createAgentHookServer(
             .end('{"error":"Local prompt storage unavailable"}')
         return
       }
-      // A Stop the gate may block, in a turn this computer saw begin: the agent waits
-      // for the hub's decision. Every other hook is answered at once, as always.
-      const turnAgeMs = isGatedStop(hook) ? turnClock.ageMs(hook) : null
+      // A Stop the gate may block, in a turn this computer saw begin, or a PostToolUse
+      // whose turn is due a report nudge: the agent waits for the hub's decision. Every
+      // other hook is answered at once, as always.
+      const gatedStop = isGatedStop(hook)
+      const nudge = !gatedStop && isGatedNudge(hook) && turnClock.nudgeDue(hook)
+      // Deferred now, so concurrent tool hooks of the same turn do not ask again.
+      if (nudge) turnClock.deferNudge(hook, STOP_DECISION_TIMEOUT_MS)
+      const turnAgeMs = gatedStop || nudge ? turnClock.ageMs(hook) : null
       const answer = (body: string | null): void => {
         if (res.writableEnded || res.destroyed) return
         if (body) res.writeHead(200, { 'content-type': AGENT_HOOK_OUTPUT_CONTENT_TYPE }).end(body)
@@ -161,7 +204,9 @@ export function createAgentHookServer(
       } catch {
         ctx.log('agent-reports relay failed')
       }
-      if (turnAgeMs !== null) answer(relayed ? await stopDecision(relayed, turnAgeMs) : null)
+      if (turnAgeMs !== null && nudge)
+        answer(relayed ? await nudgeDecision(hook, relayed, turnAgeMs) : null)
+      else if (turnAgeMs !== null) answer(relayed ? await stopDecision(relayed, turnAgeMs) : null)
     })
     req.on('error', () => {
       if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
