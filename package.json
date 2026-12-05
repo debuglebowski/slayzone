@@ -65,7 +65,7 @@
   },
   "devDependencies": {
     "@auth/core": "^0.41.3",
-    "@babel/core": "^7.29.7",
+    "@babel/core": "^7.29.13",
     "@biomejs/biome": "2.6.8",
     "@convex-dev/auth": "^2.1.0",
     "@slayzone/eslint-ts-parser": "workspace:*",
@@ -80,12 +80,12 @@
     "sharp": "^0.35.5",
     "tsx": "^4.23.15",
     "turbo": "^2.11.11",
-    "typescript": "7.1.0-dev.20261125.1"
+    "typescript": "7.1.0-dev.20261202.1"
   },
   "engines": {
-    "node": ">=24.22.1",
-    "pnpm": ">=12.15.0"
+    "node": ">=24.22.2",
+    "pnpm": ">=12.18.0"
   },
   "version": "0.46.0",
-  "packageManager": "pnpm@12.15.0+sha512.b3951d6d6ff4a9f13dc7cf56cd28d2b8eb37dbcc9c68e52e1e1191873ea9f82a017287ab50baadc5ccc494f036c67c0e47eb13608c2fa36f47711b61ea128e61"
+  "packageManager": "pnpm@12.18.0+sha512.9d7882d5dc82147ecfc4e062aa34834e0ad0296710a1837a1115ae012127d36b7109e321ac1598a1dd0a65597681b1e99917e12ed0d749eae91187943363beb3"
 }
