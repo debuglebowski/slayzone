@@ -3,6 +3,7 @@
  * `tree*` settings of releases before lenses), and the tab store's space and block
  * actions.
  */
+import { NO_PROJECT_FOLDERS } from './project-folders'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { _setTrpcClientSingleton } from '@slayzone/transport/client'
 import {
@@ -1072,7 +1073,8 @@ describe('store: spaces off (the default)', () => {
     expect(blockOf(shown, 'projects').config).toEqual({
       look: 'cards',
       projects: 'active',
-      display: DEFAULT_TREE_DISPLAY
+      display: DEFAULT_TREE_DISPLAY,
+      ...NO_PROJECT_FOLDERS
     })
     s.applySpaceAt(1)
     expect(store.getState().activeSpaceId).toBe('today')

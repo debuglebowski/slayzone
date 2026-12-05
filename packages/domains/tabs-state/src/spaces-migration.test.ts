@@ -4,6 +4,7 @@
  * must come back as spaces showing the same sidebar, in the same ⌃1–9 order, once, and
  * stay that way across reloads. Built from the exact shape the lens release wrote.
  */
+import { NO_PROJECT_FOLDERS } from './project-folders'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { _setTrpcClientSingleton } from '@slayzone/transport/client'
 import {
@@ -306,7 +307,8 @@ describe('an older release with lenses', () => {
     expect(tree.blocks[1].config).toEqual({
       look: 'dense',
       projects: 'all',
-      display: { ...DEFAULT_TREE_DISPLAY, treeGroupBy: 'priority', treeShowTags: true }
+      display: { ...DEFAULT_TREE_DISPLAY, treeGroupBy: 'priority', treeShowTags: true },
+      ...NO_PROJECT_FOLDERS
     })
     // The strip drew its rows like the lens's tree.
     expect(tasksBlock(tree).config.display.treeShowTags).toBe(true)
@@ -393,7 +395,8 @@ describe('an older release with lenses', () => {
     expect(twin.blocks[1].config).toEqual({
       look: 'dense',
       projects: 'active',
-      display: DEFAULT_TREE_DISPLAY
+      display: DEFAULT_TREE_DISPLAY,
+      ...NO_PROJECT_FOLDERS
     })
   })
 
@@ -460,7 +463,8 @@ describe('an older release with lenses', () => {
     expect(weird.blocks[0].config).toEqual({
       look: 'cards',
       projects: 'active',
-      display: DEFAULT_TREE_DISPLAY
+      display: DEFAULT_TREE_DISPLAY,
+      ...NO_PROJECT_FOLDERS
     })
     expect(loaded.activeSpaceId).toBe('recent')
   })
@@ -521,7 +525,12 @@ describe('a release from before lenses', () => {
     const loaded = loadSpaces({ ...display, treeNeedsYou: true })
     const today = spaceById(loaded.spaces, 'today')
     expect(shape(today)).toEqual(['tasks:needs', 'views', 'projects'])
-    expect(today.blocks[2].config).toEqual({ look: 'cards', projects: 'active', display })
+    expect(today.blocks[2].config).toEqual({
+      look: 'cards',
+      projects: 'active',
+      display,
+      ...NO_PROJECT_FOLDERS
+    })
     expect(loaded).toMatchObject({ activeSpaceId: 'today', spaceSwitcher: 'footer' })
   })
 
@@ -543,7 +552,8 @@ describe('a release from before lenses', () => {
     expect(today.blocks[1].config).toEqual({
       look: 'cards',
       projects: 'active',
-      display: DEFAULT_TREE_DISPLAY
+      display: DEFAULT_TREE_DISPLAY,
+      ...NO_PROJECT_FOLDERS
     })
   })
 

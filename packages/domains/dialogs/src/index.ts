@@ -1,1 +1,1 @@
-export { useDialogStore, type SearchFileContext } from './useDialogStore'
+export { useDialogStore, type ProjectFolderTarget, type SearchFileContext } from './useDialogStore'

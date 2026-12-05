@@ -1,6 +1,17 @@
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Copy, PanelTop, Trash2 } from 'lucide-react'
-import { Button, Input, MultiSelect, Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Input,
+  MultiSelect,
+  Popover,
+  PopoverContent,
+  PopoverTrigger
+} from '@slayzone/ui'
 import {
   BLOCK_NAMES,
   blockTitle,
@@ -403,6 +414,22 @@ export function ProjectsFields({
           </Line>
         )}
       </Section>
+      <Section title="Folders">
+        <Line
+          label={c.folders.length === 1 ? '1 folder' : `${c.folders.length} folders`}
+          hint="This block's own: drop a project on another to make one"
+        >
+          <CopyFoldersFrom
+            block={block}
+            onCopy={(source) =>
+              set({
+                folders: source.folders.map((f) => ({ ...f, projectIds: [...f.projectIds] })),
+                order: [...source.order]
+              })
+            }
+          />
+        </Line>
+      </Section>
       <Section title="Tasks shown">
         <Line label="Status" hint="Pinned tasks and active sessions show regardless of status">
           <StatusSelect
@@ -538,4 +565,60 @@ function projectOptions(projects: readonly Project[]) {
 /** A project's or tag's colour, as a dot. */
 function Dot({ color }: { color: string }): React.JSX.Element {
   return <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: color }} />
+}
+
+/**
+ * "Copy from…": every other Projects block with folders (each space's, and the plain
+ * tree's while spaces are off), named by its space. Copying replaces this block's
+ * folders and order with a copy of the other's; the two stay separate after.
+ */
+function CopyFoldersFrom({
+  block,
+  onCopy
+}: {
+  block: ProjectsBlock
+  onCopy: (source: ProjectsBlock['config']) => void
+}): React.JSX.Element {
+  const spaces = useTabStore((s) => s.spaces)
+  const classic = useTabStore((s) => s.classicSpace)
+  const spacesEnabled = useTabStore((s) => s.spacesEnabled)
+  const sources = [...spaces, ...(spacesEnabled ? [] : [classic])].flatMap((space) => {
+    const blocks = space.blocks.filter((b): b is ProjectsBlock => b.type === 'projects')
+    return blocks
+      .filter((b) => b.id !== block.id && b.config.folders.length > 0)
+      .map((b) => ({
+        block: b,
+        label:
+          space.id === classic.id
+            ? 'The plain tree'
+            : blocks.length > 1
+              ? `${space.name} · ${blockTitle(b)}`
+              : space.name
+      }))
+  })
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-full text-xs"
+          disabled={sources.length === 0}
+          title={sources.length === 0 ? 'No other Projects block has folders' : undefined}
+        >
+          {block.config.folders.length > 0 ? 'Replace with folders from…' : 'Copy folders from…'}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {sources.map((s) => (
+          <DropdownMenuItem key={s.block.id} onSelect={() => onCopy(s.block.config)}>
+            {s.label}
+            <span className="ml-auto pl-3 text-xs text-muted-foreground">
+              {s.block.config.folders.length}
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }

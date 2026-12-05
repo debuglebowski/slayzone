@@ -1,7 +1,14 @@
 import { create } from 'zustand'
 import type { CreateTaskDraft } from '@slayzone/task-contracts'
 import type { Task } from '@slayzone/task-contracts'
-import type { Project, ProjectGroup } from '@slayzone/projects-contracts'
+import type { Project } from '@slayzone/projects-contracts'
+
+/** A folder of a Projects block: the block (in its space) and the folder. */
+export interface ProjectFolderTarget {
+  spaceId: string
+  blockId: string
+  folder: { id: string; name: string }
+}
 
 export interface SearchFileContext {
   /**
@@ -57,9 +64,9 @@ interface DialogState {
   openConfigureView: (viewId: string) => void
   closeConfigureView: () => void
 
-  // Project-group (folder) settings
-  groupSettingsTarget: ProjectGroup | null
-  openGroupSettings: (group: ProjectGroup) => void
+  // Project folder settings: a folder of one Projects block (`project-folders.ts`)
+  groupSettingsTarget: ProjectFolderTarget | null
+  openGroupSettings: (target: ProjectFolderTarget) => void
   closeGroupSettings: () => void
 
   // Simple booleans
@@ -135,7 +142,7 @@ export const useDialogStore = create<DialogState>()((set) => ({
   closeConfigureView: () => set({ configuringViewId: null }),
 
   groupSettingsTarget: null,
-  openGroupSettings: (group) => set({ groupSettingsTarget: group }),
+  openGroupSettings: (target) => set({ groupSettingsTarget: target }),
   closeGroupSettings: () => set({ groupSettingsTarget: null }),
 
   onboardingOpen: false,

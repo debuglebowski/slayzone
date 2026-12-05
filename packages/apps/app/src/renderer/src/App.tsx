@@ -211,7 +211,6 @@ function App(): React.JSX.Element {
   const {
     tasks,
     projects,
-    projectGroups,
     tags,
     taskTags,
     blockedTaskIds,
@@ -246,14 +245,6 @@ function App(): React.JSX.Element {
     reorderProjects,
     setProjectStarred,
     deleteProject,
-    createProjectGroup,
-    createFolderWithProjects,
-    renameProjectGroup,
-    deleteProjectGroup,
-    setGroupCollapsed,
-    reorderTopLevel,
-    moveProjectToGroup,
-    reorderProjectsInGroup,
     refreshData,
     isRefreshing,
     refreshErrors
@@ -1488,7 +1479,6 @@ function App(): React.JSX.Element {
           />
           <AppSidebar
             projects={projects}
-            projectGroups={projectGroups}
             tasks={tasks}
             selectedProjectId={selectedProjectId}
             onSelectProject={handleSidebarSelectProject}
@@ -1543,14 +1533,6 @@ function App(): React.JSX.Element {
             sessionTaskIds={activeAgentTaskIds}
             idleByProject={idleByProject}
             onReorderProjects={reorderProjects}
-            onCreateProjectGroup={createProjectGroup}
-            onCreateFolderWithProjects={createFolderWithProjects}
-            onRenameProjectGroup={renameProjectGroup}
-            onDeleteProjectGroup={deleteProjectGroup}
-            onSetGroupCollapsed={setGroupCollapsed}
-            onReorderTopLevel={reorderTopLevel}
-            onMoveProjectToGroup={moveProjectToGroup}
-            onReorderProjectsInGroup={reorderProjectsInGroup}
             onTaskReorder={reorderTasks}
             onTaskMove={handleSidebarTaskMove}
             onTaskReparent={reparentTask}
@@ -1958,8 +1940,6 @@ function App(): React.JSX.Element {
             deletingProject={deletingProject}
             handleProjectDeleted={handleProjectDeleted}
             groupSettingsTarget={groupSettingsTarget}
-            renameProjectGroup={renameProjectGroup}
-            deleteProjectGroup={deleteProjectGroup}
             searchOpen={searchOpen}
             tasks={tasks}
             projects={projects}

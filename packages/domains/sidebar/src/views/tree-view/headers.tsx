@@ -16,7 +16,7 @@ import { PRIORITY_LABELS } from '@slayzone/tasks'
 import { useDialogStore } from '@slayzone/dialogs'
 import { type Task } from '@slayzone/task-contracts'
 import type { TreeGroup } from '../treeGrouping'
-import type { ProjectGroup } from '@slayzone/projects-contracts'
+import type { ProjectFolder } from '@slayzone/tabs-state'
 import type { GroupDropData, ProjectGroupDragData, ProjDropMode } from './tree-view.types'
 
 /**
@@ -30,7 +30,7 @@ export function TreeGroupHeader({
   onSettings,
   onDelete
 }: {
-  group: ProjectGroup
+  group: ProjectFolder
   line: ProjDropMode | null
   onSettings: () => void
   onDelete: () => void
@@ -71,7 +71,7 @@ export function TreeGroupHeader({
             <ChevronDown
               className={cn(
                 'size-3 shrink-0 transition-transform',
-                group.collapsed !== 0 && '-rotate-90'
+                group.collapsed && '-rotate-90'
               )}
             />
             {line === 'merge' && <FolderPlus className="ml-auto size-3.5" />}

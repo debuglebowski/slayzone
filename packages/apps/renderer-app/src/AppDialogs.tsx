@@ -46,7 +46,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@slayzone/ui'
-import { useTabStore, type Tab } from '@slayzone/tabs-state'
+import { deleteTargetFolder, renameTargetFolder, useTabStore, type Tab } from '@slayzone/tabs-state'
 import { useDialogStore } from '@slayzone/dialogs'
 import { getHubIdForProject, useHubOwnershipStore } from '@slayzone/transport/client'
 import { useTRPCClient, getClientForHub } from './trpc'
@@ -459,16 +459,16 @@ export function AppDialogs({
         </Suspense>
       )}
 
-      {/* Project-group (folder) settings. Sidebar → openGroupSettings(group).
-          Rename/delete write through the lifted board (optimistic group state). */}
+      {/* A Projects block's folder settings. Sidebar → openGroupSettings(target).
+          Rename/delete change that block's folders (view state). */}
       {groupSettingsTarget && (
         <Suspense fallback={null}>
           <GroupSettingsDialog
-            group={groupSettingsTarget}
+            group={groupSettingsTarget.folder}
             open={!!groupSettingsTarget}
             onClose={() => useDialogStore.getState().closeGroupSettings()}
-            onRename={(name) => data.renameProjectGroup(groupSettingsTarget.id, name)}
-            onDelete={() => data.deleteProjectGroup(groupSettingsTarget.id)}
+            onRename={(name) => renameTargetFolder(groupSettingsTarget, name)}
+            onDelete={() => deleteTargetFolder(groupSettingsTarget)}
           />
         </Suspense>
       )}

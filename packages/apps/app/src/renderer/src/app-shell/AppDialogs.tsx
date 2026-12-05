@@ -20,7 +20,7 @@ import {
   toast,
   UpdateToast
 } from '@slayzone/ui'
-import { useTabStore } from '@slayzone/tabs-state'
+import { renameTargetFolder, deleteTargetFolder, useTabStore } from '@slayzone/tabs-state'
 import {
   getClientHost,
   HubScope,
@@ -28,7 +28,7 @@ import {
   useHubIdForProject,
   useHubIdForTask
 } from '@slayzone/transport/client'
-import { useDialogStore } from '@slayzone/dialogs'
+import { useDialogStore, type ProjectFolderTarget } from '@slayzone/dialogs'
 import { OPEN_MANAGE_LAYOUTS_EVENT, type Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -56,7 +56,6 @@ type EditTaskProps = ComponentProps<typeof EditTaskDialog>
 type DeleteTaskProps = ComponentProps<typeof DeleteTaskDialog>
 type CreateProjectProps = ComponentProps<typeof CreateProjectDialog>
 type DeleteProjectProps = ComponentProps<typeof DeleteProjectDialog>
-type GroupSettingsProps = ComponentProps<typeof GroupSettingsDialog>
 type SearchDialogProps = ComponentProps<typeof SearchDialog>
 type ChangelogProps = ComponentProps<typeof ChangelogDialog>
 
@@ -81,9 +80,7 @@ interface AppDialogsProps {
   handleProjectUpdated: (project: Project) => void
   deletingProject: DeleteProjectProps['project']
   handleProjectDeleted: DeleteProjectProps['onDeleted']
-  groupSettingsTarget: GroupSettingsProps['group'] | null
-  renameProjectGroup: (id: string, name: string) => void
-  deleteProjectGroup: (id: string) => void
+  groupSettingsTarget: ProjectFolderTarget | null
   // User settings
   // Search
   searchOpen: boolean
@@ -153,8 +150,6 @@ export function AppDialogs({
   deletingProject,
   handleProjectDeleted,
   groupSettingsTarget,
-  renameProjectGroup,
-  deleteProjectGroup,
   searchOpen,
   tasks,
   projects,
@@ -297,11 +292,11 @@ export function AppDialogs({
       {groupSettingsTarget && (
         <Suspense fallback={null}>
           <GroupSettingsDialog
-            group={groupSettingsTarget}
+            group={groupSettingsTarget.folder}
             open={!!groupSettingsTarget}
             onClose={() => useDialogStore.getState().closeGroupSettings()}
-            onRename={(name) => renameProjectGroup(groupSettingsTarget.id, name)}
-            onDelete={() => deleteProjectGroup(groupSettingsTarget.id)}
+            onRename={(name) => renameTargetFolder(groupSettingsTarget, name)}
+            onDelete={() => deleteTargetFolder(groupSettingsTarget)}
           />
         </Suspense>
       )}

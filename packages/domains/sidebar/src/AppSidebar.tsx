@@ -12,12 +12,7 @@ import { useTabStore } from '@slayzone/tabs-state'
 import type { ReactNode } from 'react'
 import type { Task } from '@slayzone/task-contracts'
 import type { Tag } from '@slayzone/tags/shared'
-import type {
-  Project,
-  ProjectGroup,
-  ColumnConfig,
-  TopLevelEntryRef
-} from '@slayzone/projects-contracts'
+import type { Project, ColumnConfig } from '@slayzone/projects-contracts'
 import type { OnboardingChecklistState, KeyRecorderComponent, SidebarFooterSlot } from './types'
 import { useDialogStore } from '@slayzone/dialogs'
 import { SidebarFooterIcons } from './SidebarFooterIcons'
@@ -30,7 +25,6 @@ import { getView } from './views/registry'
 
 interface AppSidebarProps {
   projects: Project[]
-  projectGroups: ProjectGroup[]
   tasks: Task[]
   selectedProjectId: string
   onSelectProject: (id: string, opts?: { home?: boolean }) => void
@@ -68,14 +62,6 @@ interface AppSidebarProps {
   sessionTaskIds?: Set<string>
   idleByProject?: Map<string, number>
   onReorderProjects: (projectIds: string[]) => void
-  onCreateProjectGroup?: (name?: string) => void
-  onCreateFolderWithProjects?: (projectIds: string[]) => void
-  onRenameProjectGroup?: (id: string, name: string) => void
-  onDeleteProjectGroup?: (id: string) => void
-  onSetGroupCollapsed?: (id: string, collapsed: boolean) => void
-  onReorderTopLevel?: (entries: TopLevelEntryRef[]) => void
-  onMoveProjectToGroup?: (projectId: string, groupId: string | null, targetIndex: number) => void
-  onReorderProjectsInGroup?: (groupId: string, projectIds: string[]) => void
   onTaskReorder?: (taskIds: string[]) => void
   onTaskMove?: (
     taskId: string,
@@ -181,7 +167,6 @@ function UpdateStatusCard({ state }: { state: UpdateState }) {
 
 export function AppSidebar({
   projects,
-  projectGroups,
   tasks,
   selectedProjectId,
   onSelectProject,
@@ -206,14 +191,6 @@ export function AppSidebar({
   sessionTaskIds,
   idleByProject,
   onReorderProjects,
-  onCreateProjectGroup,
-  onCreateFolderWithProjects,
-  onRenameProjectGroup,
-  onDeleteProjectGroup,
-  onSetGroupCollapsed,
-  onReorderTopLevel,
-  onMoveProjectToGroup,
-  onReorderProjectsInGroup,
   onTaskReorder,
   onTaskMove,
   onTaskReparent,
@@ -308,7 +285,6 @@ export function AppSidebar({
           <SidebarGroupContent className={sidebarView === 'tree' ? 'h-full min-h-0' : undefined}>
             {view.render({
               projects,
-              projectGroups,
               tasks,
               selectedProjectId,
               onSelectProject,
@@ -319,14 +295,6 @@ export function AppSidebar({
               onOpenTaskInBackground,
               onCreateTemporaryTask,
               onReorderProjects,
-              onCreateProjectGroup,
-              onCreateFolderWithProjects,
-              onRenameProjectGroup,
-              onDeleteProjectGroup,
-              onSetGroupCollapsed,
-              onReorderTopLevel,
-              onMoveProjectToGroup,
-              onReorderProjectsInGroup,
               onTaskReorder,
               onTaskMove,
               onTaskReparent,
@@ -372,7 +340,6 @@ export function AppSidebar({
               onUsageAnalytics={onUsageAnalytics}
               onLeaderboard={onLeaderboard}
               leaderboardButtonSlot={leaderboardButtonSlot}
-              onCreateProjectGroup={onCreateProjectGroup}
               convexConfigured={convexConfigured}
               moreItems={toolbarMoreItems}
               sharedSlot={sharedSlot}

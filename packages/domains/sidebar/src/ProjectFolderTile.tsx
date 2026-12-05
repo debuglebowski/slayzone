@@ -13,8 +13,9 @@ import {
   TooltipTrigger,
   TooltipContent
 } from '@slayzone/ui'
-import type { Project, ProjectGroup } from '@slayzone/projects-contracts'
-import { useHubBadge, useHubIdForProject } from '@slayzone/transport/client'
+import type { Project } from '@slayzone/projects-contracts'
+import type { ProjectFolder } from '@slayzone/tabs-state'
+import { useHubBadge, useHubOwnershipStore } from '@slayzone/transport/client'
 import { HubDot, HubTooltipSuffix } from './HubDot'
 import { ProjectAvatar } from './ProjectAvatar'
 import { ProjectItem } from './ProjectItem'
@@ -50,7 +51,7 @@ export function FolderMiniGrid({ members, className }: { members: Project[]; cla
 }
 
 interface ProjectFolderTileProps {
-  group: ProjectGroup
+  group: ProjectFolder
   members: Project[]
   collapsed: boolean
   selectedProjectId: string
@@ -99,9 +100,13 @@ export function ProjectFolderTile({
   }
   const label = group.name.trim() || 'Folder'
   const idleTotal = members.reduce((n, m) => n + (idleByProject?.get(m.id) ?? 0), 0)
-  // A folder lives on one hub (folders are per hub), so any member names it. The
+  // The hub its members share; a folder of projects from several hubs names none. The
   // open folder leaves it to the member tiles.
-  const memberHubBadge = useHubBadge(useHubIdForProject(members[0]?.id))
+  const sharedHubId = useHubOwnershipStore((s) => {
+    const hubs = new Set(members.map((m) => s.hubIdByProject.get(m.id)))
+    return hubs.size === 1 ? [...hubs][0] : undefined
+  })
+  const memberHubBadge = useHubBadge(sharedHubId)
   const hubBadge = collapsed ? memberHubBadge : null
 
   if (isDragging) {

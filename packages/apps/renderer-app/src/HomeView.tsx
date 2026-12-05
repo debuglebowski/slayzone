@@ -753,7 +753,6 @@ export function HomeView({
         />
         <AppSidebar
           projects={projects}
-          projectGroups={data.projectGroups}
           tasks={data.tasks}
           selectedProjectId={selectedProjectId}
           onSelectProject={(id) => useTabStore.getState().selectProject(id)}
@@ -801,14 +800,6 @@ export function HomeView({
           keyRecorder={KeyRecorder}
           sessionTaskIds={EMPTY_SESSION_IDS}
           onReorderProjects={data.reorderProjects}
-          onCreateProjectGroup={data.createProjectGroup}
-          onCreateFolderWithProjects={data.createFolderWithProjects}
-          onRenameProjectGroup={data.renameProjectGroup}
-          onDeleteProjectGroup={data.deleteProjectGroup}
-          onSetGroupCollapsed={data.setGroupCollapsed}
-          onReorderTopLevel={data.reorderTopLevel}
-          onMoveProjectToGroup={data.moveProjectToGroup}
-          onReorderProjectsInGroup={data.reorderProjectsInGroup}
           onTaskReorder={data.reorderTasks}
           onTaskMove={data.moveTask}
           onTaskReparent={data.reparentTask}

@@ -51,6 +51,13 @@ import {
   type ViewSettingsPatch
 } from './views'
 import type { TaskLayout } from '@slayzone/task-contracts'
+import {
+  deleteFolder,
+  importHubGroups,
+  renameFolder,
+  type HubProjectGroups,
+  type ProjectFolders
+} from './project-folders'
 
 export type ActiveView = 'tabs' | 'leaderboard' | 'usage-analytics' | 'context'
 
@@ -319,6 +326,26 @@ export interface TabState {
   removeBlock: (spaceId: string, blockId: string) => void
   /** Change the shown space's Projects block (`shownSpace`); nothing when it has none. */
   updateActiveProjectsBlock: (update: ProjectsBlockUpdate) => void
+  /** Change a Projects block's folders (`project-folders.ts`); nothing when it is gone. */
+  updateProjectFolders: (
+    spaceId: string,
+    blockId: string,
+    change: (folders: ProjectFolders) => ProjectFolders
+  ) => void
+  /**
+   * Hubs whose hub-wide folders (older releases) every Projects block has taken in
+   * (`importHubProjectGroups`): each hub's are taken in once.
+   */
+  importedProjectGroupHubs: string[]
+  /**
+   * Add the old hub-wide folders of `hubIds` to every Projects block there is (each
+   * space's and the plain tree's), then remember those hubs as done.
+   */
+  importHubProjectGroups: (
+    hubIds: readonly string[],
+    hub: HubProjectGroups,
+    projectIds: readonly string[]
+  ) => void
   setSidebarHubOrder: (hubOrder: string[]) => void
   setExplodeArrangement: (arrangement: { order?: string[]; minimized?: string[] }) => void
   setTaskHeaderPanelMode: (mode: TaskHeaderPanelMode) => void
@@ -369,6 +396,7 @@ export interface TabState {
     treeOpenProjects?: Record<string, boolean>
     taskSectionsCollapsed?: unknown
     sidebarHubOrder?: string[]
+    importedProjectGroupHubs?: unknown[]
     explodeOrder?: string[]
     explodeMinimized?: string[]
     taskHeaderPanelMode?: TaskHeaderPanelMode
@@ -455,6 +483,7 @@ export const useTabStore = create<TabState>()(
     treeOpenProjects: {},
     taskSectionsCollapsed: {},
     sidebarHubOrder: [],
+    importedProjectGroupHubs: [],
     explodeOrder: [],
     explodeMinimized: [],
     taskHeaderPanelMode: 'tabs',
@@ -663,6 +692,47 @@ export const useTabStore = create<TabState>()(
       const space = shownSpace(get())
       const block = primaryProjectsBlock(space)
       if (block) get().updateBlock(space.id, block.id, { config: { ...update } })
+    },
+    updateProjectFolders: (spaceId, blockId, change) => {
+      const space =
+        spaceId === CLASSIC_SPACE_ID
+          ? get().classicSpace
+          : get().spaces.find((s) => s.id === spaceId)
+      const block = space?.blocks.find((b) => b.id === blockId)
+      if (!block || block.type !== 'projects') return
+      const { folders, order } = change({
+        folders: block.config.folders,
+        order: block.config.order
+      })
+      get().updateBlock(spaceId, blockId, { config: { folders, order } })
+    },
+    importHubProjectGroups: (hubIds, hub, projectIds) => {
+      const done = new Set(get().importedProjectGroupHubs)
+      const fresh = hubIds.filter((id) => !done.has(id))
+      if (fresh.length === 0) return
+      const importInto = (space: Space): Space => ({
+        ...space,
+        blocks: space.blocks.map((b) =>
+          b.type === 'projects'
+            ? {
+                ...b,
+                config: {
+                  ...b.config,
+                  ...importHubGroups(
+                    { folders: b.config.folders, order: b.config.order },
+                    projectIds,
+                    hub
+                  )
+                }
+              }
+            : b
+        )
+      })
+      set({
+        spaces: get().spaces.map(importInto),
+        classicSpace: importInto(get().classicSpace),
+        importedProjectGroupHubs: [...done, ...fresh]
+      })
     },
     openView: (id) => {
       // Views off: none shows (null, the board, still does).
@@ -939,6 +1009,9 @@ export const useTabStore = create<TabState>()(
         sidebarHubOrder: Array.isArray(state.sidebarHubOrder)
           ? state.sidebarHubOrder.filter((id): id is string => typeof id === 'string')
           : [],
+        importedProjectGroupHubs: Array.isArray(state.importedProjectGroupHubs)
+          ? state.importedProjectGroupHubs.filter((id): id is string => typeof id === 'string')
+          : [],
         explodeOrder: Array.isArray(state.explodeOrder)
           ? state.explodeOrder.filter((id): id is string => typeof id === 'string')
           : [],
@@ -1115,6 +1188,29 @@ async function restoreActiveSessionTabs(): Promise<void> {
   }
 }
 
+/** A folder of one Projects block, as the folder settings dialog holds it. */
+interface FolderRef {
+  spaceId: string
+  blockId: string
+  folder: { id: string }
+}
+
+/** Rename a Projects block's folder (empty = unnamed). */
+export function renameTargetFolder(target: FolderRef, name: string): void {
+  useTabStore
+    .getState()
+    .updateProjectFolders(target.spaceId, target.blockId, (f) =>
+      renameFolder(f, target.folder.id, name)
+    )
+}
+
+/** Delete a Projects block's folder; its projects stay, where it was. */
+export function deleteTargetFolder(target: FolderRef): void {
+  useTabStore
+    .getState()
+    .updateProjectFolders(target.spaceId, target.blockId, (f) => deleteFolder(f, target.folder.id))
+}
+
 export const tabStoreReady: Promise<void> = Promise.resolve()
 
 // Debounced persistence — subscribe to tab/index/project changes and save
@@ -1189,6 +1285,7 @@ export function persistedViewState(state: TabState) {
     activeViewId: state.activeViewId,
     dashboardsMoved: state.dashboardsMoved,
     sidebarHubOrder: state.sidebarHubOrder,
+    importedProjectGroupHubs: state.importedProjectGroupHubs,
     explodeOrder: state.explodeOrder,
     explodeMinimized: state.explodeMinimized,
     taskHeaderPanelMode: state.taskHeaderPanelMode,

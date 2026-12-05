@@ -8,10 +8,9 @@ import {
   Input,
   Label
 } from '@slayzone/ui'
-import type { ProjectGroup } from '@slayzone/projects-contracts'
-
 interface GroupSettingsDialogProps {
-  group: ProjectGroup
+  /** The folder: a Projects block's own (`project-folders.ts` in tabs-state). */
+  group: { id: string; name: string }
   open: boolean
   onClose: () => void
   onRename: (name: string) => void

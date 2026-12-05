@@ -38,6 +38,7 @@ import { useDialogStore } from '@slayzone/dialogs'
 import { primaryProjectsBlock, useTabStore, type Space } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import { SpaceMenu, useActiveSpace } from './spaces/SpaceMenu'
+import { folderActions, sidebarOrder } from './views/blockFolders'
 import { SpaceIconView } from './spaces/space-icons'
 import { TreeViewSettings } from './spaces/TreeViewSettings'
 import { GettingStartedPopover } from './GettingStartedPopover'
@@ -70,7 +71,6 @@ export function SidebarToolbar({
   onUsageAnalytics,
   onLeaderboard,
   leaderboardButtonSlot,
-  onCreateProjectGroup,
   convexConfigured,
   moreItems,
   sharedSlot,
@@ -85,7 +85,6 @@ export function SidebarToolbar({
   onLeaderboard: () => void
   /** Host decoration of the pinned Leaderboard button (the rank nudge). */
   leaderboardButtonSlot?: (button: ReactNode) => ReactNode
-  onCreateProjectGroup?: (name?: string) => void
   convexConfigured?: boolean
   /** Host entries, after the sidebar's own and before Send feedback. */
   moreItems?: SidebarMenuEntry[]
@@ -109,6 +108,16 @@ export function SidebarToolbar({
   // Show all projects: the shown space's Projects block (none: no entry).
   const projectsBlock = primaryProjectsBlock(space)
   const showAll = projectsBlock?.config.projects === 'all'
+  // New folder: in the shown space's Projects block (a builder artboard makes none).
+  const onCreateFolder =
+    !spaceOverride && projectsBlock
+      ? () =>
+          folderActions(
+            space.id,
+            projectsBlock.id,
+            sidebarOrder(projects).map((p) => p.id)
+          ).createFolder()
+      : null
   const openProjects = useTabStore((s) => s.treeOpenProjects)
   const anyOpen = projects.some((p) => openProjects[p.id])
   const setupPending =
@@ -117,7 +126,7 @@ export function SidebarToolbar({
     !onboardingChecklist.dismissed
 
   const entries: SidebarMenuEntry[] = [
-    onCreateProjectGroup
+    onCreateFolder
       ? {
           id: 'new',
           kind: 'custom',
@@ -131,7 +140,7 @@ export function SidebarToolbar({
                 <PinToggle id="new" label="New" />
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="min-w-[200px]">
-                <NewItems onCreateProjectGroup={onCreateProjectGroup} />
+                <NewItems onCreateFolder={onCreateFolder} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           ),
@@ -146,12 +155,12 @@ export function SidebarToolbar({
                 />
               }
             >
-              <NewItems onCreateProjectGroup={onCreateProjectGroup} />
+              <NewItems onCreateFolder={onCreateFolder} />
             </PinnedDropdown>
           )
         }
       : {
-          // No folders here: New is just a new project.
+          // No Projects block here (or an artboard): New is just a new project.
           id: 'new',
           section: 'create',
           label: 'New project…',
@@ -442,18 +451,14 @@ export function SidebarToolbar({
 }
 
 /** New project / New folder: the New submenu's content, and the New button's. */
-function NewItems({
-  onCreateProjectGroup
-}: {
-  onCreateProjectGroup: (name?: string) => void
-}): React.JSX.Element {
+function NewItems({ onCreateFolder }: { onCreateFolder: () => void }): React.JSX.Element {
   return (
     <>
       <DropdownMenuItem onSelect={() => useDialogStore.getState().openCreateProject()}>
         <Plus className="size-4" />
         <span>New project…</span>
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => onCreateProjectGroup()}>
+      <DropdownMenuItem onSelect={onCreateFolder}>
         <FolderPlus className="size-4" />
         <span>New folder</span>
       </DropdownMenuItem>

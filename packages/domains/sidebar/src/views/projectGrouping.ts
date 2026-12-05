@@ -1,66 +1,44 @@
-import type { Project, ProjectGroup, TopLevelEntryRef } from '@slayzone/projects-contracts'
+import type { Project, TopLevelEntryRef } from '@slayzone/projects-contracts'
+import {
+  folderMembers,
+  topLevelRefs,
+  type ProjectFolder,
+  type ProjectFolders
+} from '@slayzone/tabs-state'
 
 /**
- * One slot in the top-level sidebar list — either an ungrouped project or a
- * group with its (ordered) member projects. Shared by both the rail view
- * (Discord folders) and the tree view (labeled sections).
+ * One slot in a Projects block's top level — a loose project, or a folder with its
+ * (ordered) member projects. Shared by the rail view (Discord folders) and the tree
+ * view (labeled sections). Folders are the block's own (`project-folders.ts`).
  */
 export type TopLevelEntry =
   | { kind: 'project'; id: string; project: Project }
-  | { kind: 'group'; id: string; group: ProjectGroup; projects: Project[] }
+  | { kind: 'group'; id: string; group: ProjectFolder; projects: Project[] }
 
 /**
- * Merge ungrouped projects and groups into the ordered top-level list. Ordering
- * mirrors the server (`projects-txns.ts` topLevelEntries): by the shared
- * `sort_order` integer space, tie-broken by kind ('group' < 'project') then id,
- * so what the user sees matches what a reorder writes. A project whose
- * `group_id` points at a missing group falls back to top-level (defensive
- * against data drift — never drop a project from the sidebar).
+ * A block's top level for `projects` (in the sidebar's order): folders and loose
+ * projects in the block's order, unplaced loose projects after. A folder's members are
+ * the ones in `projects`, so a filtered list leaves a folder with only its shown members.
  */
-export function buildTopLevelEntries(projects: Project[], groups: ProjectGroup[]): TopLevelEntry[] {
-  const groupById = new Map(groups.map((g) => [g.id, g]))
-  const membersByGroup = new Map<string, Project[]>()
-  const ungrouped: Project[] = []
-  for (const p of projects) {
-    if (p.group_id && groupById.has(p.group_id)) {
-      const arr = membersByGroup.get(p.group_id) ?? []
-      arr.push(p)
-      membersByGroup.set(p.group_id, arr)
-    } else {
-      ungrouped.push(p)
+export function buildTopLevelEntries(
+  projects: readonly Project[],
+  folders: ProjectFolders
+): TopLevelEntry[] {
+  const byId = new Map(projects.map((p) => [p.id, p]))
+  const ids = projects.map((p) => p.id)
+  const folderById = new Map(folders.folders.map((f) => [f.id, f]))
+  return topLevelRefs(folders, ids).flatMap((ref): TopLevelEntry[] => {
+    if (ref.kind === 'project') {
+      const project = byId.get(ref.id)
+      return project ? [{ kind: 'project', id: ref.id, project }] : []
     }
-  }
-  for (const arr of membersByGroup.values()) {
-    arr.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.id.localeCompare(b.id))
-  }
-
-  const ranked: Array<TopLevelEntry & { sort_order: number }> = [
-    ...ungrouped.map((p) => ({
-      kind: 'project' as const,
-      id: p.id,
-      project: p,
-      sort_order: p.sort_order ?? 0
-    })),
-    ...groups.map((g) => ({
-      kind: 'group' as const,
-      id: g.id,
-      group: g,
-      projects: membersByGroup.get(g.id) ?? [],
-      sort_order: g.sort_order ?? 0
-    }))
-  ]
-  ranked.sort(
-    (a, b) =>
-      a.sort_order - b.sort_order || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id)
-  )
-  return ranked.map((e) =>
-    e.kind === 'project'
-      ? { kind: 'project', id: e.id, project: e.project }
-      : { kind: 'group', id: e.id, group: e.group, projects: e.projects }
-  )
+    const group = folderById.get(ref.id)!
+    const members = folderMembers(group, ids).map((id) => byId.get(id)!)
+    return [{ kind: 'group', id: ref.id, group, projects: members }]
+  })
 }
 
-/** Flatten entries into the `reorderTopLevel` payload shape. */
+/** Flatten entries into the top-level reorder payload shape. */
 export function entriesToRefs(entries: TopLevelEntry[]): TopLevelEntryRef[] {
   return entries.map((e) => ({ kind: e.kind, id: e.id }))
 }

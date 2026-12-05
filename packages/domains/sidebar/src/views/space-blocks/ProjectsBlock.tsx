@@ -47,7 +47,6 @@ import {
   viewProjectOf,
   type ProjectsBlock as ProjectsBlockDef
 } from '@slayzone/tabs-state'
-import { useDialogStore } from '@slayzone/dialogs'
 import {
   groupTreeRows,
   orderTreeRows,
@@ -59,6 +58,7 @@ import { useStaleSkillCounts } from '@slayzone/ai-config/client/hooks'
 import { buildTopLevelEntries, entriesToRefs } from '../projectGrouping'
 import { computeVisibleTaskIds } from '../treeVisibility'
 import { resolveProjectDrop, applyProjectDrop } from '../projectDrop'
+import { folderActions } from '../blockFolders'
 import type { SidebarViewContext } from '../types'
 import { useHubBadges, useHubOwnershipStore } from '@slayzone/transport/client'
 import { HubPill } from '../../HubDot'
@@ -155,19 +155,26 @@ export function ProjectsBlock({
     onTaskBulkReparent,
     onTaskFieldUpdate,
     onTaskBulkFieldUpdate,
-    onReorderTopLevel,
-    onCreateFolderWithProjects,
-    onMoveProjectToGroup,
-    onReorderProjectsInGroup,
-    onSetGroupCollapsed,
-    onDeleteProjectGroup,
-    projectGroups,
     onSetTasksPinned,
     onSetCollapsed,
     onPinnedReorder,
     onSetProjectStarred
   } = ctx
   const { sortedProjects, pinnedSet, collapsedSet, openTabTaskIds, activeTaskId } = data
+  // This block's own folders (`project-folders.ts`). A preview changes nothing.
+  const blockFolders = useMemo(
+    () => ({ folders: block.config.folders, order: block.config.order }),
+    [block.config.folders, block.config.order]
+  )
+  const sortedProjectIds = useMemo(() => sortedProjects.map((p) => p.id), [sortedProjects])
+  const folderOps = useMemo(
+    () => (preview ? null : folderActions(host.spaceId, block.id, sortedProjectIds)),
+    [preview, host.spaceId, block.id, sortedProjectIds]
+  )
+  const onReorderTopLevel = folderOps?.reorderTopLevel
+  const onCreateFolderWithProjects = folderOps?.createFolderWith
+  const onMoveProjectToGroup = folderOps?.moveProject
+  const onReorderProjectsInGroup = folderOps?.reorderFolder
   const look = block.config.look
   const display = block.config.display
   const treeStatusFilter = display.treeStatusFilter
@@ -441,16 +448,16 @@ export function ProjectsBlock({
   // groups (no visible member) fold away — they reappear via "Show all".
   const treeEntries = useMemo(
     () =>
-      buildTopLevelEntries(visibleProjects, projectGroups).filter(
+      buildTopLevelEntries(visibleProjects, blockFolders).filter(
         (e) => e.kind === 'project' || e.projects.length > 0
       ),
-    [visibleProjects, projectGroups]
+    [visibleProjects, blockFolders]
   )
   // FULL top-level set (ignores the active/visible filter) — drag/reorder needs
   // every slot so a move stays complete even when some projects are hidden.
   const fullEntries = useMemo(
-    () => buildTopLevelEntries(sortedProjects, projectGroups),
-    [sortedProjects, projectGroups]
+    () => buildTopLevelEntries(sortedProjects, blockFolders),
+    [sortedProjects, blockFolders]
   )
   const allTopLevelRefs = useMemo(() => entriesToRefs(fullEntries), [fullEntries])
   const fullGroupMembers = useCallback(
@@ -1514,8 +1521,8 @@ export function ProjectsBlock({
                   <Collapsible.Root
                     key={`group:${entry.id}`}
                     className="relative"
-                    open={entry.group.collapsed === 0}
-                    onOpenChange={(open) => onSetGroupCollapsed?.(entry.id, !open)}
+                    open={!entry.group.collapsed}
+                    onOpenChange={(open) => folderOps?.setCollapsed(entry.id, !open)}
                   >
                     {projectDrop?.overId === `group:${entry.id}` &&
                       projectDrop.mode === 'after' && (
@@ -1524,8 +1531,8 @@ export function ProjectsBlock({
                     <TreeGroupHeader
                       group={entry.group}
                       line={projectDrop?.overId === `group:${entry.id}` ? projectDrop.mode : null}
-                      onSettings={() => useDialogStore.getState().openGroupSettings(entry.group)}
-                      onDelete={() => onDeleteProjectGroup?.(entry.id)}
+                      onSettings={() => folderOps?.openSettings(entry.group)}
+                      onDelete={() => folderOps?.deleteFolder(entry.id)}
                     />
                     <Collapsible.Content className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
                       {/* Reference `projectDrop` DIRECTLY in JSX (no IIFE) so the
@@ -1562,7 +1569,7 @@ export function ProjectsBlock({
           <DragOverlay dropAnimation={null}>
             {activeDragGroupId
               ? (() => {
-                  const g = projectGroups.find((pg) => pg.id === activeDragGroupId)
+                  const g = blockFolders.folders.find((f) => f.id === activeDragGroupId)
                   return (
                     <div className="flex items-center gap-1 rounded-md bg-surface-2 px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-foreground shadow-lg">
                       <span className="truncate">{g?.name.trim() || 'Folder'}</span>

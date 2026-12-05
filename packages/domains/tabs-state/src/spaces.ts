@@ -41,6 +41,7 @@ import {
   type LensIcon,
   type LensSpec
 } from './legacy-lenses'
+import { parseProjectFolders, type ProjectFolder } from './project-folders'
 
 // ── Types ───────────────────────────────────────────────────────────────────────
 
@@ -77,6 +78,9 @@ export interface ProjectsBlockConfig {
    */
   projects: 'active' | 'all' | string[]
   display: TreeDisplay
+  /** This block's project folders and its top-level order (`project-folders.ts`). */
+  folders: ProjectFolder[]
+  order: string[]
 }
 
 /**
@@ -260,7 +264,13 @@ export function defaultTasksConfig(): TasksBlockConfig {
 }
 
 export function defaultProjectsConfig(): ProjectsBlockConfig {
-  return { look: 'cards', projects: 'active', display: pickTreeDisplay(DEFAULT_TREE_DISPLAY) }
+  return {
+    look: 'cards',
+    projects: 'active',
+    display: pickTreeDisplay(DEFAULT_TREE_DISPLAY),
+    folders: [],
+    order: []
+  }
 }
 
 const DEFAULT_CONFIG: { [T in SpaceBlockType]: () => BlockOfType<T>['config'] } = {
@@ -633,7 +643,8 @@ function parseProjectsConfig(raw: Record<string, unknown>): ProjectsBlockConfig 
       : raw.projects === 'all'
         ? 'all'
         : 'active',
-    display: parseTreeDisplay(isRecord(raw.display) ? raw.display : null)
+    display: parseTreeDisplay(isRecord(raw.display) ? raw.display : null),
+    ...parseProjectFolders(raw.folders, raw.order)
   }
 }
 

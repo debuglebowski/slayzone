@@ -1,5 +1,7 @@
 export {
   useTabStore,
+  renameTargetFolder,
+  deleteTargetFolder,
   tabStoreReady,
   loadTabStoreState,
   stopViewStatePersistence,
@@ -38,6 +40,26 @@ export {
   treeDisplayEqual,
   type TreeDisplay
 } from './tree-display'
+export {
+  NO_PROJECT_FOLDERS,
+  createFolder,
+  createFolderWith,
+  deleteFolder,
+  folderMembers,
+  folderOfProject,
+  importHubGroups,
+  moveProject,
+  newFolderId,
+  parseProjectFolders,
+  renameFolder,
+  reorderFolder,
+  reorderTopLevel,
+  setFolderCollapsed,
+  topLevelRefs,
+  type HubProjectGroups,
+  type ProjectFolder,
+  type ProjectFolders
+} from './project-folders'
 export {
   BLOCK_NAMES,
   PROJECTS_LOOKS,

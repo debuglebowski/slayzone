@@ -19,7 +19,6 @@ function mockContext(now: number): SidebarViewContext {
   const tasks = mockTasks(now)
   return {
     projects: MOCK_PROJECTS,
-    projectGroups: [],
     tasks,
     selectedProjectId: MOCK_PROJECTS[0].id,
     sessionTaskIds: new Set(['mock-a', 'mock-e']),
@@ -37,7 +36,6 @@ function mockContext(now: number): SidebarViewContext {
 function readOnly(ctx: SidebarViewContext): SidebarViewContext {
   return {
     projects: ctx.projects,
-    projectGroups: ctx.projectGroups,
     tasks: ctx.tasks,
     selectedProjectId: ctx.selectedProjectId,
     sessionTaskIds: ctx.sessionTaskIds,

@@ -29,10 +29,10 @@ import {
   refreshTaskScopedQueries,
   settleDeleteTaskResult
 } from '@slayzone/task/client'
-import type { Project, ProjectGroup, TopLevelEntryRef } from '@slayzone/projects-contracts'
+import type { Project, ProjectGroup } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { useTabStore } from '@slayzone/tabs-state'
-import { applySidebarHubOrder, partitionSidebarOrder, sidebarTopLevelRefs } from './sidebar-order'
+import { applySidebarHubOrder } from './sidebar-order'
 import { toast, useStableCallback } from '@slayzone/ui'
 import type { GroupKey } from './kanban'
 import { useBoardRefresh, type BoardRefreshTarget } from './useBoardRefresh'
@@ -180,7 +180,6 @@ export interface UseTasksDataReturn {
   // Data
   tasks: Task[]
   projects: Project[]
-  projectGroups: ProjectGroup[]
   tags: Tag[]
   taskTags: Map<string, string[]>
   blockedTaskIds: Set<string>
@@ -208,7 +207,6 @@ export interface UseTasksDataReturn {
   // Setters (for dialog callbacks)
   setTasks: React.Dispatch<React.SetStateAction<Task[]>>
   setProjects: React.Dispatch<React.SetStateAction<Project[]>>
-  setProjectGroups: React.Dispatch<React.SetStateAction<ProjectGroup[]>>
   setTags: React.Dispatch<React.SetStateAction<Tag[]>>
   setTaskTags: React.Dispatch<React.SetStateAction<Map<string, string[]>>>
 
@@ -247,16 +245,6 @@ export interface UseTasksDataReturn {
     selectedProjectId: string,
     setSelectedProjectId: (id: string) => void
   ) => void
-
-  // Project-group handlers (Discord folders / tree labels)
-  createProjectGroup: (name?: string) => void
-  createFolderWithProjects: (projectIds: string[]) => void
-  renameProjectGroup: (id: string, name: string) => void
-  deleteProjectGroup: (id: string) => void
-  setGroupCollapsed: (id: string, collapsed: boolean) => void
-  reorderTopLevel: (entries: TopLevelEntryRef[]) => void
-  moveProjectToGroup: (projectId: string, groupId: string | null, targetIndex: number) => void
-  reorderProjectsInGroup: (groupId: string, projectIds: string[]) => void
 }
 
 export function useTasksData(): UseTasksDataReturn {
@@ -297,9 +285,8 @@ export function useTasksData(): UseTasksDataReturn {
   // to route its write to the hub that owns the project — a create sent to the
   // wrong hub fails the `tasks.project_id` foreign key. This hook stays the
   // authoritative writer and subscribes for the reactive copies App re-derives
-  // the selected project's hub from. Groups never leave this hook, so their
-  // origin map stays a local ref.
-  const groupHubIdRef = useRef<Map<string, string>>(new Map())
+  // the selected project's hub from. The old hub-wide folders (groups) never
+  // leave this hook: they are only read to import them into the Projects blocks.
   const [hubIdByGroup, setHubIdByGroup] = useState<Map<string, string>>(new Map())
   const hubIdByProject = useHubOwnershipStore((s) => s.hubIdByProject)
   const hubIdByTask = useHubOwnershipStore((s) => s.hubIdByTask)
@@ -321,6 +308,9 @@ export function useTasksData(): UseTasksDataReturn {
   // board flows through `boardQ`; extra hubs through these refs.
   const extraBoardsRef = useRef<Map<string, BoardData>>(new Map())
   const defaultGroupsRef = useRef<ProjectGroup[]>([])
+  const defaultGroupsLoadedRef = useRef(false)
+  // Hubs whose old hub-wide folders have arrived (`importHubProjectGroups` waits for them).
+  const [groupsLoadedHubIds, setGroupsLoadedHubIds] = useState<ReadonlySet<string>>(new Set())
   const extraGroupsRef = useRef<Map<string, ProjectGroup[]>>(new Map())
 
   // Board data spine: declarative query is the source of truth for the DEFAULT
@@ -436,9 +426,13 @@ export function useTasksData(): UseTasksDataReturn {
     }
     absorb(defaultHubId, defaultGroupsRef.current)
     for (const [hubId, groups] of extraGroupsRef.current) absorb(hubId, groups)
-    groupHubIdRef.current = byHub
     setHubIdByGroup(byHub)
     setProjectGroups(all)
+    const loaded = new Set(extraGroupsRef.current.keys())
+    if (defaultGroupsLoadedRef.current) loaded.add(defaultHubId)
+    setGroupsLoadedHubIds((prev) =>
+      prev.size === loaded.size && [...loaded].every((id) => prev.has(id)) ? prev : loaded
+    )
   }, [defaultHubId])
 
   // Boot timing: mark the board-load start once on mount (the query auto-fires
@@ -450,14 +444,15 @@ export function useTasksData(): UseTasksDataReturn {
     reportBoardLoad(trpcClient, 'default', 'boot')
   }, [trpcClient])
 
-  // Project groups loaded imperatively via the `projectGroups` tRPC router and
-  // mirrored into `projectGroups` state (the many optimistic mutation handlers
-  // below keep reading a synchronous array). The `__slayzone_refreshData` bridge
+  // The hub's old project groups (folders before each Projects block had its own),
+  // read via the `projectGroups` tRPC router into `projectGroups` state: the sidebar
+  // order ranks with them, and they are imported once. The `__slayzone_refreshData` bridge
   // and the onTasksChanged subscription both re-run this loader alongside the
   // board query. Vanilla client (stable ref) — fire-and-forget, no hook deps churn.
   const loadGroups = useCallback(() => {
     return trpcClient.projectGroups.list.query().then((groups) => {
       defaultGroupsRef.current = groups as ProjectGroup[]
+      defaultGroupsLoadedRef.current = true
       recomposeGroups()
     })
   }, [trpcClient, recomposeGroups])
@@ -655,11 +650,6 @@ export function useTasksData(): UseTasksDataReturn {
   const clientForTask = useCallback(
     (taskId: string | undefined): TasksTrpcClient =>
       clientForHub(taskId ? ownedTasks().get(taskId) : undefined),
-    [clientForHub]
-  )
-  const clientForGroup = useCallback(
-    (groupId: string | undefined): TasksTrpcClient =>
-      clientForHub(groupId ? groupHubIdRef.current.get(groupId) : undefined),
     [clientForHub]
   )
   // True when the given ids span more than one hub — such an op (cross-hub
@@ -1566,196 +1556,48 @@ export function useTasksData(): UseTasksDataReturn {
     []
   )
 
-  // ── Project groups ───────────────────────────────────────────────────────
-  // On the `projectGroups` tRPC router (vanilla client — stable ref, fire-and-
-  // forget, safe in hook deps).
-  //
-  // Ordering mutations return an authoritative { projects, groups } snapshot
-  // for ONE hub (the server re-packs both scopes to contiguous 0..n-1). Under
-  // federation we splice only THAT hub's rows back into the merged arrays,
-  // keeping other hubs' projects/groups intact. With a single hub this is a
-  // wholesale replace — byte-identical to before.
-  const runGroupMutation = useCallback(
-    (hubId: string, fn: () => Promise<{ projects: Project[]; groups: ProjectGroup[] }>) => {
-      let projSnap: Project[] = []
-      let groupSnap: ProjectGroup[] = []
-      setProjects((p) => {
-        projSnap = p
-        return p
-      })
-      setProjectGroups((g) => {
-        groupSnap = g
-        return g
-      })
-      fn()
-        .then((snap) => {
-          // Cache this hub's authoritative slice, then recompose so the merged
-          // arrays reflect the new order for this hub while preserving others.
-          if (hubId === defaultHubId) {
-            defaultGroupsRef.current = snap.groups
-          } else {
-            extraGroupsRef.current.set(hubId, snap.groups)
-            const b = extraBoardsRef.current.get(hubId)
-            if (b) extraBoardsRef.current.set(hubId, { ...b, projects: snap.projects })
-          }
-          // Projects: replace this hub's rows in-place (origin map unchanged —
-          // same ids, new sort_order), then recompose groups.
-          setProjects((prev) => {
-            const others = prev.filter((p) => (ownedProjects().get(p.id) ?? defaultHubId) !== hubId)
-            return hubId === defaultHubId
-              ? [...snap.projects, ...others]
-              : [...others, ...snap.projects]
-          })
-          recomposeGroups()
-        })
-        .catch((error) => {
-          // Reorders may write several hubs independently. A failed hub must
-          // not roll back a different hub's successful mutation.
-          const projectHub = (p: Project) => ownedProjects().get(p.id) ?? defaultHubId
-          const groupHub = (g: ProjectGroup) => groupHubIdRef.current.get(g.id) ?? defaultHubId
-          setProjects((prev) => [
-            ...prev.filter((p) => projectHub(p) !== hubId),
-            ...projSnap.filter((p) => projectHub(p) === hubId)
-          ])
-          setProjectGroups((prev) => [
-            ...prev.filter((g) => groupHub(g) !== hubId),
-            ...groupSnap.filter((g) => groupHub(g) === hubId)
-          ])
-          toast.error(
-            `Couldn't update project order: ${error instanceof Error ? error.message : String(error)}`
-          )
-        })
-    },
-    [defaultHubId, recomposeGroups]
-  )
-
-  const createProjectGroup = useCallback(
-    (name?: string) =>
-      // A bare new group has no project → attribute it to the default hub.
-      runGroupMutation(defaultHubId, () => trpcClient.projectGroups.create.mutate({ name })),
-    [trpcClient, runGroupMutation, defaultHubId]
-  )
-  const createFolderWithProjects = useCallback(
-    (projectIds: string[]) => {
-      if (projectIds.length === 0) return
-      if (spansHubs(projectIds, ownedProjects())) return // cross-hub folder rejected
-      const hubId = ownedProjects().get(projectIds[0]) ?? defaultHubId
-      runGroupMutation(hubId, () =>
-        clientForProject(projectIds[0]).projectGroups.createFolderWithProjects.mutate({
-          projectIds
-        })
-      )
-    },
-    [clientForProject, runGroupMutation, spansHubs, defaultHubId]
-  )
-  const deleteProjectGroup = useCallback(
-    (id: string) => {
-      const hubId = groupHubIdRef.current.get(id) ?? defaultHubId
-      runGroupMutation(hubId, () => clientForGroup(id).projectGroups.delete.mutate({ id }))
-    },
-    [clientForGroup, runGroupMutation, defaultHubId]
-  )
-  const reorderTopLevel = useCallback(
-    (entries: TopLevelEntryRef[]) => {
-      const projectHubs = ownedProjects()
-      const groupHubs = groupHubIdRef.current
-      const byHub = partitionSidebarOrder(entries, projectHubs, groupHubs, defaultHubId)
-      const current = partitionSidebarOrder(
-        sidebarTopLevelRefs(projects, projectGroups),
-        projectHubs,
-        groupHubs,
-        defaultHubId
-      )
-      // Cross-hub placement is view state, so it also works with an offline hub.
-      useTabStore
-        .getState()
-        .setSidebarHubOrder(
-          entries.map(
-            (entry) =>
-              (entry.kind === 'group' ? groupHubs : projectHubs).get(entry.id) ?? defaultHubId
-          )
-        )
-      for (const [hubId, hubEntries] of byHub) {
-        const previous = current.get(hubId)
-        if (
-          previous?.length === hubEntries.length &&
-          previous.every((e, i) => e.kind === hubEntries[i].kind && e.id === hubEntries[i].id)
-        )
-          continue
-        runGroupMutation(hubId, () =>
-          clientForHub(hubId).projectGroups.reorderTopLevel.mutate({ entries: hubEntries })
-        )
-      }
-    },
-    [clientForHub, runGroupMutation, defaultHubId, projects, projectGroups]
-  )
-  const moveProjectToGroup = useCallback(
-    (projectId: string, groupId: string | null, targetIndex: number) => {
-      const projHub = ownedProjects().get(projectId) ?? defaultHubId
-      // Moving a project into a group that lives on a different hub is invalid.
-      if (groupId && (groupHubIdRef.current.get(groupId) ?? defaultHubId) !== projHub) return
-      runGroupMutation(projHub, () =>
-        clientForProject(projectId).projectGroups.moveProject.mutate({
-          projectId,
-          groupId,
-          targetIndex
-        })
-      )
-    },
-    [clientForProject, runGroupMutation, defaultHubId]
-  )
-  const reorderProjectsInGroup = useCallback(
-    (groupId: string, projectIds: string[]) => {
-      const hubId = groupHubIdRef.current.get(groupId) ?? defaultHubId
-      runGroupMutation(hubId, () =>
-        clientForGroup(groupId).projectGroups.reorderProjectsInGroup.mutate({ groupId, projectIds })
-      )
-    },
-    [clientForGroup, runGroupMutation, defaultHubId]
-  )
-
-  // Rename / collapse return a single group → optimistic patch (instant toggle).
-  const renameProjectGroup = useCallback(
-    (id: string, name: string) => {
-      let snap: ProjectGroup[] = []
-      setProjectGroups((prev) => {
-        snap = prev
-        return prev.map((g) => (g.id === id ? { ...g, name } : g))
-      })
-      clientForGroup(id)
-        .projectGroups.update.mutate({ id, name })
-        .catch(() => setProjectGroups(snap))
-    },
-    [clientForGroup]
-  )
-  const setGroupCollapsed = useCallback(
-    (id: string, collapsed: boolean) => {
-      let snap: ProjectGroup[] = []
-      setProjectGroups((prev) => {
-        snap = prev
-        return prev.map((g) => (g.id === id ? { ...g, collapsed: collapsed ? 1 : 0 } : g))
-      })
-      clientForGroup(id)
-        .projectGroups.update.mutate({ id, collapsed })
-        .catch((err) => {
-          // Silent rollback hid a real failure mode: the optimistic state stuck
-          // on screen looking correct until the next `loadGroups()` (mount /
-          // onTasksChanged / refreshData) re-read SQLite and snapped the folder
-          // back — e.g. after a sleep-wake WS reconnect. Surface it instead.
-          console.error('[projectGroups] collapse write failed', { id, collapsed, err })
-          toast(
-            `Couldn't save folder ${collapsed ? 'collapse' : 'expand'}: ${err instanceof Error ? err.message : String(err)}`
-          )
-          setProjectGroups(snap)
-        })
-    },
-    [clientForGroup]
-  )
+  // Folders were hub-wide rows before each Projects block had its own: every block takes
+  // a hub's in once (the hub keeps them for older releases). Waits for the saved view
+  // state and for the hub's folders and board, so the order and members are known.
+  const tabsLoaded = useTabStore((s) => s.isLoaded)
+  const importedGroupHubs = useTabStore((s) => s.importedProjectGroupHubs)
+  useEffect(() => {
+    if (!tabsLoaded) return
+    const ready = [...groupsLoadedHubIds].filter(
+      (id) => loadedHubIds.has(id) && !importedGroupHubs.includes(id)
+    )
+    if (ready.length === 0) return
+    const readySet = new Set(ready)
+    const hubOfProject = (id: string) => hubIdByProject.get(id) ?? defaultHubId
+    const groups = sidebarRows.groups.filter((g) =>
+      readySet.has(hubIdByGroup.get(g.id) ?? defaultHubId)
+    )
+    const sorted = [...sidebarRows.projects].sort(
+      (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
+    )
+    useTabStore.getState().importHubProjectGroups(
+      ready,
+      {
+        groups,
+        projects: sorted.filter((p) => readySet.has(hubOfProject(p.id))),
+        groupRanks: new Map(groups.map((g) => [g.id, g.sort_order ?? 0]))
+      },
+      sorted.map((p) => p.id)
+    )
+  }, [
+    tabsLoaded,
+    importedGroupHubs,
+    groupsLoadedHubIds,
+    loadedHubIds,
+    sidebarRows,
+    hubIdByProject,
+    hubIdByGroup,
+    defaultHubId
+  ])
 
   return {
     tasks,
     projects: sidebarRows.projects,
-    projectGroups: sidebarRows.groups,
     tags,
     taskTags,
     blockedTaskIds,
@@ -1770,7 +1612,6 @@ export function useTasksData(): UseTasksDataReturn {
     refreshErrors,
     setTasks,
     setProjects,
-    setProjectGroups,
     setTags,
     setTaskTags,
     updateTask,
@@ -1795,14 +1636,6 @@ export function useTasksData(): UseTasksDataReturn {
     updateProject,
     reorderProjects,
     setProjectStarred,
-    deleteProject,
-    createProjectGroup,
-    createFolderWithProjects,
-    renameProjectGroup,
-    deleteProjectGroup,
-    setGroupCollapsed,
-    reorderTopLevel,
-    moveProjectToGroup,
-    reorderProjectsInGroup
+    deleteProject
   }
 }

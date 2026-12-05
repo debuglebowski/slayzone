@@ -2,17 +2,10 @@ import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { Task } from '@slayzone/task-contracts'
 import type { Tag } from '@slayzone/tags/shared'
-import type {
-  Project,
-  ProjectGroup,
-  ColumnConfig,
-  TopLevelEntryRef
-} from '@slayzone/projects-contracts'
+import type { Project, ColumnConfig } from '@slayzone/projects-contracts'
 
 export interface SidebarViewContext {
   projects: Project[]
-  /** Project groups — Discord-style folders (rail) / collapsible labels (tree). */
-  projectGroups: ProjectGroup[]
   tasks: Task[]
   selectedProjectId: string
   /** `opts.home` forces the project's home/kanban tab (Home icon); omitted = restore last tab. */
@@ -30,21 +23,7 @@ export interface SidebarViewContext {
   /** Task ids with an active (non-idle) agent session — always pass the tree filter. App injects via `useActiveSessionTaskIds`; fork passes empty. */
   sessionTaskIds?: Set<string>
   onReorderProjects: (projectIds: string[]) => void
-  // ── Project-group handlers (Discord folders / tree labels) ────────────────
-  /** Create an empty group (appended to the top level). */
-  onCreateProjectGroup?: (name?: string) => void
-  /** Create a folder from dropped projects — Discord's drag-onto gesture. */
-  onCreateFolderWithProjects?: (projectIds: string[]) => void
-  onRenameProjectGroup?: (id: string, name: string) => void
-  onDeleteProjectGroup?: (id: string) => void
-  /** Persist a group's expand/collapse (shared across rail + tree). */
-  onSetGroupCollapsed?: (id: string, collapsed: boolean) => void
-  /** Reorder the full top-level list (ungrouped projects + groups interleaved). */
-  onReorderTopLevel?: (entries: TopLevelEntryRef[]) => void
-  /** Move a project into a group (or out to top level) at a target index. */
-  onMoveProjectToGroup?: (projectId: string, groupId: string | null, targetIndex: number) => void
-  /** Reorder projects within a single group. */
-  onReorderProjectsInGroup?: (groupId: string, projectIds: string[]) => void
+  // Project folders are each Projects block's own (`blockFolders.ts`), not the host's.
   idleByProject?: Map<string, number>
   /** Render a task-row context-menu wrapper. Caller wires update/archive/delete + tag handlers. */
   taskContextMenuRender?: (task: Task, child: ReactNode) => ReactNode

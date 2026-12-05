@@ -27,7 +27,9 @@ import type { Project } from '@slayzone/projects-contracts'
 import { ProjectItem } from '../ProjectItem'
 import { ProjectFolderTile, FolderMiniGrid } from '../ProjectFolderTile'
 import { ProjectAvatar } from '../ProjectAvatar'
+import { NO_PROJECT_FOLDERS } from '@slayzone/tabs-state'
 import { buildTopLevelEntries, entriesToRefs } from './projectGrouping'
+import { folderActions, sidebarOrder, useShownFoldersBlock } from './blockFolders'
 import {
   resolveProjectDrop,
   applyProjectDrop,
@@ -51,24 +53,34 @@ const noShift = () => null
 
 export function ProjectsRailView({
   projects,
-  projectGroups,
   selectedProjectId,
   onSelectProject,
   onProjectSettings,
-  onCreateProjectGroup,
-  onCreateFolderWithProjects,
-  onDeleteProjectGroup,
-  onSetGroupCollapsed,
-  onReorderTopLevel,
-  onMoveProjectToGroup,
-  onReorderProjectsInGroup,
   idleByProject
 }: SidebarViewContext) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
-  const entries = useMemo(
-    () => buildTopLevelEntries(projects, projectGroups),
-    [projects, projectGroups]
+  // The folders are the shown space's main Projects block's (`project-folders.ts`).
+  const shown = useShownFoldersBlock()
+  const sorted = useMemo(() => sidebarOrder(projects), [projects])
+  const blockFolders = useMemo(
+    () =>
+      shown
+        ? { folders: shown.block.config.folders, order: shown.block.config.order }
+        : NO_PROJECT_FOLDERS,
+    [shown]
   )
+  const folderOps = useMemo(
+    () =>
+      shown
+        ? folderActions(
+            shown.spaceId,
+            shown.block.id,
+            sorted.map((p) => p.id)
+          )
+        : null,
+    [shown, sorted]
+  )
+  const entries = useMemo(() => buildTopLevelEntries(sorted, blockFolders), [sorted, blockFolders])
 
   const [activeDrag, setActiveDrag] = useState<{
     kind: DragKind
@@ -198,10 +210,10 @@ export function ProjectsRailView({
       members: (gid) => groupMembers(gid).map((p) => p.id)
     })
     applyProjectDrop(action, {
-      onCreateFolderWithProjects,
-      onMoveProjectToGroup,
-      onReorderProjectsInGroup,
-      onReorderTopLevel
+      onCreateFolderWithProjects: folderOps?.createFolderWith,
+      onMoveProjectToGroup: folderOps?.moveProject,
+      onReorderProjectsInGroup: folderOps?.reorderFolder,
+      onReorderTopLevel: folderOps?.reorderTopLevel
     })
   }
 
@@ -265,19 +277,17 @@ export function ProjectsRailView({
                     <ProjectFolderTile
                       group={entry.group}
                       members={entry.projects}
-                      collapsed={entry.group.collapsed !== 0}
+                      collapsed={entry.group.collapsed}
                       selectedProjectId={selectedProjectId}
                       idleByProject={idleByProject}
                       mergeHighlight={line === 'merge'}
-                      onToggle={() =>
-                        onSetGroupCollapsed?.(entry.id, !(entry.group.collapsed !== 0))
-                      }
+                      onToggle={() => folderOps?.setCollapsed(entry.id, !entry.group.collapsed)}
                       onSelectProject={onSelectProject}
                       onProjectSettings={onProjectSettings}
                       onDeleteProject={(p) => useDialogStore.getState().openDeleteProject(p)}
-                      onSettings={() => useDialogStore.getState().openGroupSettings(entry.group)}
-                      onDelete={() => onDeleteProjectGroup?.(entry.id)}
-                      onRemoveProjectFromGroup={(pid) => onMoveProjectToGroup?.(pid, null, 0)}
+                      onSettings={() => folderOps?.openSettings(entry.group)}
+                      onDelete={() => folderOps?.deleteFolder(entry.id)}
+                      onRemoveProjectFromGroup={(pid) => folderOps?.moveProject(pid, null, 0)}
                     />
                   )}
                 </div>
@@ -328,7 +338,9 @@ export function ProjectsRailView({
             <ContextMenuItem onSelect={() => useDialogStore.getState().openCreateProject()}>
               New project
             </ContextMenuItem>
-            <ContextMenuItem onSelect={() => onCreateProjectGroup?.()}>New folder</ContextMenuItem>
+            <ContextMenuItem disabled={!folderOps} onSelect={() => folderOps?.createFolder()}>
+              New folder
+            </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>
       </SidebarMenuItem>
