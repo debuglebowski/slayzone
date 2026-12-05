@@ -4,7 +4,14 @@
  */
 import { describe, expect, it } from 'vitest'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
-import { addReport, listAsks, listRecentReports, listReportDigests } from './reports'
+import { TURN_CLOSING_REPORT_TYPES } from '@slayzone/task-contracts'
+import {
+  addReport,
+  hasTurnClosingReportSince,
+  listAsks,
+  listRecentReports,
+  listReportDigests
+} from './reports'
 
 const h = await createTestHarness()
 const projectId = crypto.randomUUID()
@@ -89,5 +96,27 @@ describe('reports across tasks', () => {
     expect(mine?.noteAt).toBeTruthy()
     expect(digests.some((x) => x.taskId === quiet)).toBe(false)
     expect(digests.some((x) => x.taskId === gone)).toBe(false)
+  })
+})
+
+describe('turn-closing reports (the Stop gate)', () => {
+  it('finds an agent’s note/done/waiting/blocked/ask since a time, nothing else', async () => {
+    const t = task('Turn')
+    const before = new Date(Date.now() - 1000).toISOString()
+    expect(await hasTurnClosingReportSince(h.slayDb, t, before)).toBe(false)
+    // Not turn-closing: a todo, a user's note, a hook's ask.
+    await addReport(h.slayDb, t, { type: 'todo', text: 'Step' }, agent)
+    await addReport(h.slayDb, t, { type: 'note', text: 'From the user' }, you)
+    await addReport(h.slayDb, t, { type: 'ask', text: 'Tool ask?' }, { type: 'hook', id: null })
+    expect(await hasTurnClosingReportSince(h.slayDb, t, before)).toBe(false)
+    expect(TURN_CLOSING_REPORT_TYPES).toEqual(['note', 'done', 'waiting', 'blocked', 'ask'])
+    for (const type of TURN_CLOSING_REPORT_TYPES) {
+      const u = task(`Turn ${type}`)
+      await addReport(h.slayDb, u, { type, text: 'Closing' }, agent)
+      expect(await hasTurnClosingReportSince(h.slayDb, u, before)).toBe(true)
+      // Reported before the turn began: does not close it.
+      const later = new Date(Date.now() + 1000).toISOString()
+      expect(await hasTurnClosingReportSince(h.slayDb, u, later)).toBe(false)
+    }
   })
 })

@@ -60,6 +60,15 @@ export {
   type ResolvedAgentHook,
   type HookAgentId
 } from './agent-hook'
+export {
+  AGENT_HOOK_OUTPUT_CONTENT_TYPE,
+  STOP_REPORT_REASON,
+  createAgentTurnClock,
+  isGatedStop,
+  stopReportBlock,
+  type AgentStopBlock,
+  type AgentTurnClock
+} from './agent-stop-gate'
 
 export type {
   ComputerChatBackup,

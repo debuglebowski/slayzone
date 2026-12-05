@@ -1094,6 +1094,7 @@ run_harness packages/domains/voice/src/shared/turn-detector.test.ts
 run_harness packages/domains/voice/src/shared/voice-loop.test.ts
 run_harness packages/apps/hub/src/store-rollback-recovery.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-hook.test.ts
+run_harness packages/domains/terminal-contracts/src/agent-stop-gate.test.ts
 run_harness packages/domains/chat-runtime/src/server/backups.test.ts
 run_harness packages/domains/chat-runtime/src/server/archive-privacy.test.ts
 run_harness packages/domains/chat-runtime/src/server/byte-ranges.test.ts
@@ -1357,6 +1358,7 @@ run_harness packages/apps/api/src/http/rest-api/artifacts/versions.test.ts
 # run host-side; asserts the CLI's exact result shape + flag semantics.
 run_harness packages/apps/api/src/http/rest-api/artifacts/search.test.ts
 run_harness packages/apps/api/src/http/rest-api/agent-hook-attention.test.ts
+run_harness packages/apps/api/src/http/rest-api/agent-stop-gate.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/archive-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/archive-many-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/create-task.test.ts
@@ -1903,6 +1905,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/apps/app/src/main/agent-hooks/hook-execution.test.ts \
   packages/apps/app/src/main/agent-hooks/hook-roundtrip.test.ts \
   packages/apps/app/src/main/agent-hooks/notify-script-gemini.test.ts \
+  packages/apps/app/src/main/agent-hooks/notify-script-output.test.ts \
   packages/apps/app/src/main/agent-hooks/opencode-plugin-behavior.test.ts \
   packages/domains/computer-transport/src/server/exec-proxies.test.ts \
   packages/domains/computer-transport/src/server/exec-proxies-chat.test.ts \

@@ -1176,6 +1176,59 @@ describe('the hub log explains every computer outage (it used to log only reconn
   })
 })
 
+describe('agent Stop gate (computer → hub)', () => {
+  const block = { decision: 'block' as const, reason: 'Report first.' }
+  const params = {
+    hook: { agentId: 'claude-code', hookEvent: 'Stop', taskId: 't1', sessionId: 's1' },
+    turnAgeMs: 4_000
+  }
+
+  it('agentHook.stopDecision hands the hook and the turn age to the hub', async () => {
+    const seen: unknown[] = []
+    const hub = await startHub({
+      agentStopDecision: async (computerId, p) => {
+        seen.push({ computerId, p })
+        return { output: block }
+      }
+    })
+    const dialer = makeDialer(hub.url)
+    dialer.start()
+    await dialer.events.once('connected')
+    await expect(dialer.request('agentHook.stopDecision', params)).resolves.toEqual({
+      output: block
+    })
+    expect(seen).toEqual([{ computerId: 'computer-1', p: params }])
+  })
+
+  it('answers no block when unwired, failing, malformed or the answer is not a block', async () => {
+    const none = { output: null }
+    const unwired = await startHub()
+    const a = makeDialer(unwired.url)
+    a.start()
+    await a.events.once('connected')
+    await expect(a.request('agentHook.stopDecision', params)).resolves.toEqual(none)
+
+    const failing = await startHub({
+      agentStopDecision: async () => {
+        throw new Error('db down')
+      }
+    })
+    const b = makeDialer(failing.url)
+    b.start()
+    await b.events.once('connected')
+    await expect(b.request('agentHook.stopDecision', params)).resolves.toEqual(none)
+    await expect(b.request('agentHook.stopDecision', { turnAgeMs: -1 })).resolves.toEqual(none)
+
+    const odd = await startHub({
+      agentStopDecision: async () => ({ output: { decision: 'allow' } }) as never
+    })
+    const c = makeDialer(odd.url)
+    c.start()
+    await c.events.once('connected')
+    await expect(c.request('agentHook.stopDecision', params)).resolves.toEqual(none)
+  })
+})
+
 describe('chat idle-close policy (computer → hub)', () => {
   it('chat.idlePolicy answers the hub idle-close window for that computer', async () => {
     const asked: string[] = []

@@ -1,7 +1,7 @@
 #!/bin/sh
 # SlayZone agent lifecycle hook — BENIGN DUMB FORWARDER.
 #
-# SLAYZONE_NOTIFY_VERSION=4
+# SLAYZONE_NOTIFY_VERSION=5
 # ^ Bump on EVERY change to this file. The installer (notify-script-installer.ts)
 #   refuses to overwrite an on-disk script with a strictly-lower version, so a
 #   stale/older release channel can never downgrade a newer script on the
@@ -49,6 +49,15 @@
 #
 # Contract: ALWAYS exit 0. Hook failures must NOT bubble into the agent TUI
 # (Claude renders red error walls otherwise). Silent on any failure.
+#
+# Stdout (v5): exactly ONE JSON object, the agent's hook output — `{}` (no-op)
+# unless the endpoint answered with content type
+# application/vnd.slayzone.hook-output+json AND a JSON-object body, in which case
+# that body (e.g. a Stop block decision the SERVER made: "report before you end
+# this turn", terminal-contracts agent-stop-gate.ts). The marker keeps this dumb
+# and safe: an older endpoint answers `{"ok":true}` as plain application/json,
+# which must never reach an agent (Codex refuses unknown fields). Still no field
+# parsing here — a content type and a first character. Any failure/timeout → `{}`.
 
 set -e
 
@@ -57,9 +66,11 @@ set -e
 [ -z "$SLAYZONE_AGENT_ID" ] && exit 0
 
 # Gemini blocks waiting for a JSON response on stdout; empty {} = no-op.
-# Claude/Codex/Mastra/Droid discard our stdout, so this is universal.
-# Emit before payload read so it fires even if downstream POST fails.
-printf '{}\n'
+# Claude/Codex read it as hook output. Printed ONCE, on exit (an EXIT trap), so it
+# is emitted on every path — a failed POST, a `set -e` abort — and only the
+# endpoint's hook output (below) can replace the `{}`.
+OUT='{}'
+trap 'printf "%s\n" "$OUT"' EXIT
 
 # The three opaque channels. NO grep/parse/named-field extraction here.
 #   ARG = argv $1 verbatim (may be an event name, a JSON payload, or empty).
@@ -130,21 +141,36 @@ AGENT_ID_FIELD=$(json_encode_string "$SLAYZONE_AGENT_ID")
 
 ENVELOPE="{\"ctx\":$CTX,\"raw\":$RAW_FIELD,\"arg\":$ARG_FIELD,\"agentId\":$AGENT_ID_FIELD}"
 
-# Fire-and-forget. Errors swallowed; never block the agent.
+# Errors swallowed; never block the agent beyond the timeouts below.
 # curl is the primary path — present on macOS, most Linux, and bundled with
 # Git for Windows (whose bash runs this script). wget is a fallback for minimal
-# environments; if neither exists the POST is skipped silently. NO auth header:
-# the target is always loopback (local sidecar, or the computer's own loopback),
-# so no per-agent bearer is ever attached.
+# environments (fire-and-forget: its answer is never read, stdout stays `{}`);
+# if neither exists the POST is skipped silently. NO auth header: the target is
+# always loopback (local sidecar, or the computer's own loopback), so no
+# per-agent bearer is ever attached.
 if command -v curl >/dev/null 2>&1; then
-  curl -s \
+  # `-w` appends the response's content type on its own last line; `--fail` turns
+  # an HTTP error into a curl failure, so its body is dropped with the rest.
+  RESP=$(curl -s --fail \
     --connect-timeout 2 \
     --max-time 5 \
     -X POST \
     -H 'Content-Type: application/json' \
     --data-binary "$ENVELOPE" \
+    -w '\n%{content_type}' \
     "$SLAYZONE_AGENT_HOOK_URL" \
-    >/dev/null 2>&1 || true
+    2>/dev/null) || RESP=''
+  RESP_TYPE="${RESP##*
+}"
+  RESP_BODY="${RESP%
+*}"
+  case "$RESP_TYPE" in
+    application/vnd.slayzone.hook-output+json*)
+      case "$RESP_BODY" in
+        '{'*) OUT="$RESP_BODY" ;;
+      esac
+      ;;
+  esac
 elif command -v wget >/dev/null 2>&1; then
   wget -q -O /dev/null \
     --timeout=5 \

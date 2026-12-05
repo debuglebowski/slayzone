@@ -16,6 +16,14 @@ import { z } from 'zod'
  */
 export const REPORT_TYPES = ['note', 'ask', 'todo', 'answer', 'forward', 'handoff'] as const
 export type KnownReportType = (typeof REPORT_TYPES)[number]
+/**
+ * The report types that close an agent's turn: a status (`note`, and the `done` /
+ * `waiting` / `blocked` statuses) or a question for the user (`ask`). An agent that ends
+ * a turn in a task without one is told once, by its Stop hook, to report
+ * (`@slayzone/terminal-contracts` agent-stop-gate.ts).
+ */
+export const TURN_CLOSING_REPORT_TYPES = ['note', 'done', 'waiting', 'blocked', 'ask'] as const
+export type TurnClosingReportType = (typeof TURN_CLOSING_REPORT_TYPES)[number]
 export const TODO_STATES = ['open', 'doing', 'done'] as const
 export type TodoState = (typeof TODO_STATES)[number]
 

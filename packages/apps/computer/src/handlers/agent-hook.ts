@@ -1,6 +1,9 @@
 /** Computer-local hook capture. Only lifecycle facts cross the authenticated hub link. */
 import http from 'node:http'
 import {
+  AGENT_HOOK_OUTPUT_CONTENT_TYPE,
+  createAgentTurnClock,
+  isGatedStop,
   resolveAgentHook,
   sanitizeAgentHook,
   type ResolvedAgentHook
@@ -9,6 +12,8 @@ import {
   AGENT_HOOK_EVENT_NAME,
   AGENT_REPORTS_EVENT_NAME,
   ComputerNotificationMethods,
+  ComputerToHubMethods,
+  agentStopDecisionResultSchema,
   type AgentHookFromWarm
 } from '@slayzone/computer-transport/shared'
 import type { HandlerContext } from './types'
@@ -21,6 +26,12 @@ const AGENT_HOOK_PATH = '/api/agent-hook'
  *  but anything past ~2 MiB is not a real hook and we drop it rather than buffer
  *  unbounded. Mirrors the server route's generous-but-bounded 1mb+ limit. */
 const MAX_BODY_BYTES = 2 * 1024 * 1024
+
+/**
+ * How long a Stop hook waits for the hub's report-before-you-stop decision. Inside
+ * notify.sh's 5 s curl budget; past it the agent simply stops (no block).
+ */
+const STOP_DECISION_TIMEOUT_MS = 3_000
 
 export interface AgentHookServer {
   /** `http://127.0.0.1:<port>/api/agent-hook` — inject as SLAYZONE_AGENT_HOOK_URL. */
@@ -47,6 +58,29 @@ export function createAgentHookServer(
   // Each task's last todo list (a TodoWrite reports only what changed), and the
   // native prompts each agent still shows (closed when it moves on).
   const reportsMemory = createHookReportsMemory()
+  // When each session's current turn began (its latest UserPromptSubmit), on THIS
+  // computer's clock: the hub is sent the turn's age, so skew cannot matter.
+  const turnClock = createAgentTurnClock()
+  /**
+   * The hub's report-before-you-stop decision (terminal-contracts agent-stop-gate.ts)
+   * as the hook output body to hand the agent, or null. Offline, slow, or a hub from
+   * before the gate (method not found): null — the agent stops as it always did.
+   */
+  const stopDecision = async (hook: unknown, turnAgeMs: number): Promise<string | null> => {
+    if (!ctx.dialer.request) return null
+    try {
+      const result = agentStopDecisionResultSchema.safeParse(
+        await ctx.dialer.request(
+          ComputerToHubMethods.agentStopDecision,
+          { hook, turnAgeMs },
+          STOP_DECISION_TIMEOUT_MS
+        )
+      )
+      return result.success && result.data.output ? JSON.stringify(result.data.output) : null
+    } catch {
+      return null
+    }
+  }
   const server = http.createServer((req, res) => {
     // Only the hook path + POST are meaningful; everything else is a fast 404.
     if (req.method !== 'POST' || (req.url ?? '').split('?')[0] !== AGENT_HOOK_PATH) {
@@ -85,6 +119,7 @@ export function createAgentHookServer(
         res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
         return
       }
+      turnClock.observe(hook)
       try {
         await onHook?.(hook)
       } catch {
@@ -94,14 +129,23 @@ export function createAgentHookServer(
             .end('{"error":"Local prompt storage unavailable"}')
         return
       }
-      if (!res.writableEnded && !res.destroyed)
-        res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      // A Stop the gate may block, in a turn this computer saw begin: the agent waits
+      // for the hub's decision. Every other hook is answered at once, as always.
+      const turnAgeMs = isGatedStop(hook) ? turnClock.ageMs(hook) : null
+      const answer = (body: string | null): void => {
+        if (res.writableEnded || res.destroyed) return
+        if (body) res.writeHead(200, { 'content-type': AGENT_HOOK_OUTPUT_CONTENT_TYPE }).end(body)
+        else res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
+      }
+      if (turnAgeMs === null) answer(null)
+      let relayed: Record<string, unknown> | null = null
       try {
         const warmId = warmOriginOf?.(hook) ?? null
         const fromWarm: AgentHookFromWarm | null = warmId ? { warmId } : null
+        relayed = { ...sanitizeAgentHook(hook), ...(fromWarm ? { fromWarm } : {}) }
         ctx.dialer.notify(ComputerNotificationMethods.event, {
           name: AGENT_HOOK_EVENT_NAME,
-          payload: { ...sanitizeAgentHook(hook), ...(fromWarm ? { fromWarm } : {}) }
+          payload: relayed
         })
       } catch {
         ctx.log('agent-hook relay failed')
@@ -117,6 +161,7 @@ export function createAgentHookServer(
       } catch {
         ctx.log('agent-reports relay failed')
       }
+      if (turnAgeMs !== null) answer(relayed ? await stopDecision(relayed, turnAgeMs) : null)
     })
     req.on('error', () => {
       if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/json' }).end('{}')

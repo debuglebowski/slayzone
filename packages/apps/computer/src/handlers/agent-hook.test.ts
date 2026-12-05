@@ -27,7 +27,7 @@ function makeCtx() {
   return { notifies, ctx: { dialer, config, log: () => {} } }
 }
 
-function post(url: string, body: string): Promise<{ status: number; body: string }> {
+function post(url: string, body: string): Promise<{ status: number; body: string; type: string }> {
   return new Promise((resolve, reject) => {
     const u = new URL(url)
     const req = http.request(
@@ -45,7 +45,11 @@ function post(url: string, body: string): Promise<{ status: number; body: string
         const chunks: Buffer[] = []
         res.on('data', (c) => chunks.push(c as Buffer))
         res.on('end', () =>
-          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') })
+          resolve({
+            status: res.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString('utf8'),
+            type: String(res.headers['content-type'] ?? '')
+          })
         )
       }
     )
@@ -238,4 +242,94 @@ it('hook ack and relay wait for local durable capture; failed capture returns 50
     release()
     await server.close()
   }
+})
+
+describe('the Stop gate (report before you end a turn)', () => {
+  const HOOK_OUTPUT = 'application/vnd.slayzone.hook-output+json'
+  const envelope = (hookEvent: string, raw: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      ctx: { v: 1, taskId: 'task-g', agentId: 'claude-code' },
+      raw: { hook_event_name: hookEvent, session_id: 'sess-g', ...raw },
+      arg: null,
+      agentId: 'claude-code'
+    })
+  const block = { decision: 'block', reason: 'Report first.' }
+
+  function gateCtx(answer: () => Promise<unknown>) {
+    const base = makeCtx()
+    const asked: Array<{ method: string; params: Record<string, unknown> }> = []
+    base.ctx.dialer.request = (async (method: string, params?: unknown) => {
+      asked.push({ method, params: params as Record<string, unknown> })
+      return answer()
+    }) as ComputerDialer['request']
+    return { ...base, asked }
+  }
+
+  it('asks the hub with the sanitized hook and the turn age, and hands its block to the agent', async () => {
+    const { ctx, asked, notifies } = gateCtx(async () => ({ output: block }))
+    const server = await createAgentHookServer(ctx)
+    try {
+      await post(server.url, envelope('UserPromptSubmit', { prompt: 'private' }))
+      expect(asked).toEqual([])
+      const stop = await post(server.url, envelope('Stop'))
+      expect(stop.status).toBe(200)
+      expect(stop.type.startsWith(HOOK_OUTPUT)).toBe(true)
+      expect(JSON.parse(stop.body)).toEqual(block)
+      expect(asked).toHaveLength(1)
+      expect(asked[0].method).toBe('agentHook.stopDecision')
+      expect(asked[0].params.hook).toMatchObject({
+        agentId: 'claude-code',
+        hookEvent: 'Stop',
+        taskId: 'task-g',
+        sessionId: 'sess-g'
+      })
+      expect(typeof asked[0].params.turnAgeMs).toBe('number')
+      expect(JSON.stringify(asked)).not.toContain('private')
+      // The Stop still reaches the hub as a lifecycle event.
+      expect(
+        notifies
+          .filter((n) => n.params.name === 'agent-hook')
+          .map((n) => (n.params.payload as { hookEvent: string }).hookEvent)
+      ).toEqual(['UserPromptSubmit', 'Stop'])
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('never asks for an unknown turn or a continued stop; a failing or older hub means no block', async () => {
+    const { ctx, asked } = gateCtx(async () => {
+      throw Object.assign(new Error('method not found'), { code: -32601 })
+    })
+    const server = await createAgentHookServer(ctx)
+    try {
+      const unknown = await post(server.url, envelope('Stop'))
+      expect(unknown).toMatchObject({ status: 200, body: '{}' })
+      expect(asked).toEqual([])
+      await post(server.url, envelope('UserPromptSubmit'))
+      const continued = await post(server.url, envelope('Stop', { stop_hook_active: true }))
+      expect(continued.body).toBe('{}')
+      expect(asked).toEqual([])
+      const refused = await post(server.url, envelope('Stop'))
+      expect(refused.status).toBe(200)
+      expect(refused.type.startsWith(HOOK_OUTPUT)).toBe(false)
+      expect(refused.body).toBe('{}')
+      expect(asked).toHaveLength(1)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('answers no block when the hub says so or answers something that is not a block', async () => {
+    let answer: unknown = { output: null }
+    const { ctx } = gateCtx(async () => answer)
+    const server = await createAgentHookServer(ctx)
+    try {
+      await post(server.url, envelope('UserPromptSubmit'))
+      expect((await post(server.url, envelope('Stop'))).body).toBe('{}')
+      answer = { output: { decision: 'allow', reason: 'x' } }
+      expect((await post(server.url, envelope('Stop'))).body).toBe('{}')
+    } finally {
+      await server.close()
+    }
+  })
 })

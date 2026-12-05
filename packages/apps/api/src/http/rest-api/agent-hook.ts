@@ -4,7 +4,10 @@ import type { AgentLifecycleEvent, TerminalState, AgentId } from '@slayzone/term
 import {
   resolveAgentHook as resolveHookIdentity,
   sanitizeAgentHook,
-  mapEventType
+  mapEventType,
+  createAgentTurnClock,
+  isGatedStop,
+  AGENT_HOOK_OUTPUT_CONTENT_TYPE
 } from '@slayzone/terminal-contracts'
 import {
   isHookDrivenMode,
@@ -23,6 +26,7 @@ import { getAuthGate } from '@slayzone/trpc-server'
 import { jsonBodyParser } from '../json-body'
 import { restPrincipalOf } from './principal'
 import { hookReporterMayTouch, type HookReporter } from './agent-hook-owner'
+import { decideAgentStop } from './agent-stop-gate'
 
 // The bridge interface lives in ./types (capability slot on RestApiDeps); the
 // Electron host injects the live `@slayzone/terminal/electron` impl, tests
@@ -249,6 +253,13 @@ const CONVERSATION_ID_CAPTURE_EVENT: Record<string, string> = {
 const firstTurnMarked = new Set<string>()
 
 /**
+ * When each session's current turn began, for the Stop gate (agent-stop-gate.ts) on
+ * hooks posted to THIS route. A computer-relayed hook is timed by the computer's own
+ * clock instead (it sends the turn's age with `agentHook.stopDecision`).
+ */
+let localTurnClock = createAgentTurnClock()
+
+/**
  * E2E reset: drop every agent tree, poll and first-turn mark. The e2e reset wipes
  * the DB in-process (no side-car restart), so without this a reused session id
  * inherits a stale tree and a reused conversation id skips its first-turn write.
@@ -258,6 +269,7 @@ export function resetAgentHookStateForTest(): void {
   backgroundJobPolls.clear()
   agentTrees.clear()
   firstTurnMarked.clear()
+  localTurnClock = createAgentTurnClock()
 }
 
 /**
@@ -726,10 +738,8 @@ export function registerAgentHookRoute(
     // On a hub with login the bearer gate bound the caller: the event is reported as
     // them (agent-hook-owner.ts). Absent on the desktop app's hub, where nothing checks.
     const principal = restPrincipalOf(req)
-    const result = await processAgentHook(req.body, deps, bridge, {
-      userId: principal?.userId ?? null,
-      computerId: null
-    })
+    const reporter: HookReporter = { userId: principal?.userId ?? null, computerId: null }
+    const result = await processAgentHook(req.body, deps, bridge, reporter)
     if (result === 'unavailable') {
       res.status(503).json({ ok: false, error: 'Prompt storage computer unavailable' })
       return
@@ -746,6 +756,24 @@ export function registerAgentHookRoute(
       // Unknown event → drop silently. Never default to Stop.
       res.status(204).end()
       return
+    }
+    // The report-before-you-stop gate (agent-stop-gate.ts). Its block is HOOK OUTPUT
+    // for the agent, marked by its content type: notify.sh (v5+) prints only that, so
+    // the plain `{ ok: true }` below stays what every other answer — and every older
+    // script — gets.
+    const hook = resolveHookIdentity(req.body)
+    if (hook) {
+      localTurnClock.observe(hook)
+      if (isGatedStop(hook)) {
+        const block = await decideAgentStop(hook, deps, localTurnClock.ageMs(hook), { reporter })
+        if (block) {
+          res
+            .status(200)
+            .set('Content-Type', AGENT_HOOK_OUTPUT_CONTENT_TYPE)
+            .send(JSON.stringify(block))
+          return
+        }
+      }
     }
     res.json({ ok: true })
   })

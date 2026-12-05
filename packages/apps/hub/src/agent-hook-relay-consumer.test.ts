@@ -4,6 +4,7 @@ import { setSecurityLogSink } from '@slayzone/platform/security-log'
 import {
   attachAgentHookRelayConsumer,
   relayAgentHook,
+  relayAgentStopDecision,
   type AgentHookRelayGateway
 } from './agent-hook-relay-consumer'
 
@@ -68,9 +69,12 @@ vi.mock('@slayzone/task/server', async () => {
     setTaskSearchScope: () => {},
     artifactsDirOf: (dataDir: string) => `${dataDir}/artifacts`,
     // The hook owner check's access scope invalidates on it (access.ts).
-    agentSessionsEvents: new (await import('node:events')).EventEmitter()
+    agentSessionsEvents: new (await import('node:events')).EventEmitter(),
+    // The Stop gate's report lookup (agent-stop-gate.ts).
+    hasTurnClosingReportSince: (...args: unknown[]) => hasTurnClosingReportSinceSpy(...args)
   }
 })
+const hasTurnClosingReportSinceSpy = vi.fn(async (..._args: unknown[]) => false)
 
 /** A fake gateway that lets the test emit `event` notifications synchronously. */
 function makeFakeGateway(): {
@@ -426,5 +430,82 @@ describe('computer restart: a warm hook journaled by the old process, replayed b
     } finally {
       rmSync(runtime, { recursive: true, force: true })
     }
+  })
+})
+
+describe('relayAgentStopDecision (agentHook.stopDecision on the hub)', () => {
+  const stopHook = (over: Record<string, unknown> = {}) => ({
+    agentId: 'claude-code',
+    hookEvent: 'Stop',
+    taskId: 'task-s',
+    sessionId: 'sess-s',
+    ctx: { mode: 'claude-code' },
+    raw: {},
+    ...over
+  })
+  const deps = () =>
+    ({
+      db: {
+        get: async (sql: string, args: unknown[]) =>
+          /FROM tasks/.test(sql) && args[0] === 'task-s' ? { id: 'task-s' } : undefined
+      } as never,
+      notifyRenderer: () => {}
+    }) as unknown as RestApiDeps
+
+  beforeEach(() => {
+    hasTurnClosingReportSinceSpy.mockReset().mockResolvedValue(false)
+    unadoptedWarmAgentSpy.mockReset().mockReturnValue(null)
+  })
+
+  test('blocks an unreported turn, timed by the computer’s turn age', async () => {
+    const before = Date.now()
+    const { output } = await relayAgentStopDecision(
+      'computer-a',
+      { hook: stopHook(), turnAgeMs: 60_000 },
+      deps()
+    )
+    expect(output?.decision).toBe('block')
+    const [, taskId, since] = hasTurnClosingReportSinceSpy.mock.calls[0] as [
+      unknown,
+      string,
+      string
+    ]
+    expect(taskId).toBe('task-s')
+    const sinceMs = Date.parse(since)
+    expect(sinceMs).toBeGreaterThanOrEqual(before - 60_000)
+    expect(sinceMs).toBeLessThanOrEqual(Date.now() - 60_000)
+  })
+
+  test('lets a reported turn, a continued stop, a warm agent or an unknown task stop', async () => {
+    hasTurnClosingReportSinceSpy.mockResolvedValueOnce(true)
+    const d = deps()
+    expect(
+      (await relayAgentStopDecision('c', { hook: stopHook(), turnAgeMs: 1 }, d)).output
+    ).toBeNull()
+    expect(
+      (
+        await relayAgentStopDecision(
+          'c',
+          { hook: stopHook({ raw: { stop_hook_active: true } }), turnAgeMs: 1 },
+          d
+        )
+      ).output
+    ).toBeNull()
+    expect(
+      (
+        await relayAgentStopDecision(
+          'c',
+          { hook: stopHook({ fromWarm: { warmId: 'w1' } }), turnAgeMs: 1 },
+          d
+        )
+      ).output
+    ).toBeNull()
+    expect(
+      (await relayAgentStopDecision('c', { hook: stopHook({ taskId: 'nope' }), turnAgeMs: 1 }, d))
+        .output
+    ).toBeNull()
+    expect(
+      (await relayAgentStopDecision('c', { hook: { junk: 1 }, turnAgeMs: 1 }, d)).output
+    ).toBeNull()
   })
 })
