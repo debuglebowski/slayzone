@@ -119,11 +119,13 @@ describe('the upgrade is a one-time, stable step', () => {
     expect(writes).toHaveLength(1)
     const written = JSON.parse(writes[0]) as Record<string, unknown>
     const leftovers = Object.keys(written).filter(
-      (k) => /lens/i.test(k) || (k.startsWith('tree') && k !== 'treeOpenProjects')
+      (k) =>
+        /lens/i.test(k) ||
+        (k.startsWith('tree') && k !== 'treeOpenProjects' && k !== 'treeGroupsCollapsed')
     )
     expect(leftovers).toEqual([])
     expect(written).toMatchObject({ activeSpaceId: 'lens-mine', spaceSwitcher: 'footer' })
-    // The tree's open projects are UI state, still kept.
+    // The tree's open projects and folded groups are UI state, still kept.
     expect(written.treeOpenProjects).toEqual({ p1: true })
 
     store.setState(store.getInitialState())

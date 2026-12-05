@@ -357,7 +357,7 @@ describe('migration from lenses', () => {
     expect(saved).toMatchObject({ activeSpaceId: 'today', spaceSwitcher: 'footer' })
     for (const key of Object.keys(saved)) {
       expect(key).not.toMatch(/lens/i)
-      if (key.startsWith('tree')) expect(key).toBe('treeOpenProjects')
+      if (key.startsWith('tree')) expect(['treeOpenProjects', 'treeGroupsCollapsed']).toContain(key)
     }
   })
 
@@ -1052,7 +1052,10 @@ describe('store: what viewState saves', () => {
       'spacesEnabled',
       'spacesStudio'
     ])
-    expect(Object.keys(saved).filter((k) => k.startsWith('tree'))).toEqual(['treeOpenProjects'])
+    expect(Object.keys(saved).filter((k) => k.startsWith('tree'))).toEqual([
+      'treeOpenProjects',
+      'treeGroupsCollapsed'
+    ])
     expect(Object.keys(saved).filter((k) => /lens/i.test(k))).toEqual([])
   })
 })
@@ -1188,6 +1191,30 @@ describe('store: folded Tasks sections', () => {
       taskSectionsCollapsed: { 'agents:needs': ['status:todo', 7], 'gone-block': ['x'] }
     })
     expect(store.getState().taskSectionsCollapsed).toEqual({ 'agents:needs': ['status:todo'] })
+  })
+})
+
+describe('store: folded tree groups', () => {
+  test('folding and unfolding a group is kept per project', () => {
+    load({})
+    const s = () => store.getState()
+    s().setTreeGroupCollapsed('proj-a', 'todo', true)
+    s().setTreeGroupCollapsed('proj-a', 'p1', true)
+    s().setTreeGroupCollapsed('proj-b', 'todo', true)
+    expect(s().treeGroupsCollapsed).toEqual({ 'proj-a': ['todo', 'p1'], 'proj-b': ['todo'] })
+    s().setTreeGroupCollapsed('proj-a', 'todo', false)
+    s().setTreeGroupCollapsed('proj-b', 'todo', false)
+    expect(s().treeGroupsCollapsed).toEqual({ 'proj-a': ['p1'] })
+  })
+
+  test('they are written and load back, malformed entries dropped', () => {
+    load({})
+    store.getState().setTreeGroupCollapsed('proj-a', 'todo', true)
+    const saved = persistedViewState(store.getState()) as Record<string, unknown>
+    expect(saved.treeGroupsCollapsed).toEqual({ 'proj-a': ['todo'] })
+    store.setState(store.getInitialState())
+    load({ ...saved, treeGroupsCollapsed: { 'proj-a': ['todo', 7], 'proj-b': 'x', 'proj-c': [] } })
+    expect(store.getState().treeGroupsCollapsed).toEqual({ 'proj-a': ['todo'] })
   })
 })
 

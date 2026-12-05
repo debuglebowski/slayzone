@@ -123,6 +123,10 @@ interface HeaderRowProps {
   cols: import('@slayzone/projects-contracts').ColumnConfig[] | null
   treeGroupBy: 'none' | 'status' | 'priority'
   onCreateTemporaryTask?: (projectId: string) => void
+  /** Folded: the group's tasks are hidden. */
+  collapsed: boolean
+  /** Folds / unfolds the group; absent (a preview) → the label is inert. */
+  onToggleCollapsed?: () => void
 }
 
 /** DnD wiring for a header row; the temporary header passes an inert object. */
@@ -140,6 +144,8 @@ function HeaderRowView({
   cols,
   treeGroupBy,
   onCreateTemporaryTask,
+  collapsed,
+  onToggleCollapsed,
   sortable
 }: HeaderRowProps & { sortable: HeaderSortable }): ReactNode {
   const { setNodeRef, transform, transition, isOver } = sortable
@@ -199,8 +205,27 @@ function HeaderRowView({
         isOver && isDroppable && 'bg-accent/15 rounded-md ring-1 ring-accent/30'
       )}
     >
-      {Icon && <Icon className={cn('size-3', iconClass)} />}
-      <span>{label}</span>
+      {/* The label folds the group; the chevron after it shows on hover, or while folded. */}
+      <button
+        type="button"
+        onClick={onToggleCollapsed}
+        disabled={!onToggleCollapsed}
+        aria-expanded={!collapsed}
+        aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${label}`}
+        data-testid="tree-group-toggle"
+        className="group/fold flex min-w-0 items-center gap-1.5 uppercase tracking-wider transition-colors enabled:hover:text-foreground"
+      >
+        {Icon && <Icon className={cn('size-3 shrink-0', iconClass)} />}
+        <span className="truncate">{label}</span>
+        {onToggleCollapsed && (
+          <ChevronDown
+            className={cn(
+              'size-3 shrink-0 transition-[transform,opacity]',
+              collapsed ? '-rotate-90 opacity-100' : 'opacity-0 group-hover/fold:opacity-100'
+            )}
+          />
+        )}
+      </button>
       {showAdd && (
         <button
           type="button"

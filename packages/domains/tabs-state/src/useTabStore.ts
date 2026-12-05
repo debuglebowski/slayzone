@@ -227,6 +227,9 @@ export interface TabState {
   // Tasks block id → the keys of its folded sections. Persisted like
   // `treeOpenProjects`: switching spaces or reloading keeps what was folded.
   taskSectionsCollapsed: Record<string, string[]>
+  // projectId → the keys of its folded tree groups (status column id, `p<n>`
+  // priority, pinned/blocked/temp/none). Persisted like `treeOpenProjects`.
+  treeGroupsCollapsed: Record<string, string[]>
   // Each slot is a hub ID; rows within a hub retain server order.
   sidebarHubOrder: string[]
   // Explode-mode arrangement. Task ids in the order the user dragged them into,
@@ -266,6 +269,7 @@ export interface TabState {
   moveSidebarFooterPin: (id: string, overId: string) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
   setTaskSectionCollapsed: (blockId: string, sectionKey: string, collapsed: boolean) => void
+  setTreeGroupCollapsed: (projectId: string, groupKey: string, collapsed: boolean) => void
   setTreeProjectsOpen: (projectIds: string[], open: boolean) => void
   // Views. `openView` shows one in the Home tab (null: the Home board).
   openView: (id: string | null) => void
@@ -395,6 +399,7 @@ export interface TabState {
     dashboardsMoved?: unknown
     treeOpenProjects?: Record<string, boolean>
     taskSectionsCollapsed?: unknown
+    treeGroupsCollapsed?: unknown
     sidebarHubOrder?: string[]
     importedProjectGroupHubs?: unknown[]
     explodeOrder?: string[]
@@ -482,6 +487,7 @@ export const useTabStore = create<TabState>()(
     dashboardsMoved: false,
     treeOpenProjects: {},
     taskSectionsCollapsed: {},
+    treeGroupsCollapsed: {},
     sidebarHubOrder: [],
     importedProjectGroupHubs: [],
     explodeOrder: [],
@@ -548,14 +554,13 @@ export const useTabStore = create<TabState>()(
     setTreeProjectOpen: (projectId, open) =>
       set((s) => ({ treeOpenProjects: { ...s.treeOpenProjects, [projectId]: open } })),
     setTaskSectionCollapsed: (blockId, sectionKey, collapsed) =>
-      set((s) => {
-        const keys = (s.taskSectionsCollapsed[blockId] ?? []).filter((k) => k !== sectionKey)
-        if (collapsed) keys.push(sectionKey)
-        const next = { ...s.taskSectionsCollapsed }
-        if (keys.length > 0) next[blockId] = keys
-        else delete next[blockId]
-        return { taskSectionsCollapsed: next }
-      }),
+      set((s) => ({
+        taskSectionsCollapsed: toggleKey(s.taskSectionsCollapsed, blockId, sectionKey, collapsed)
+      })),
+    setTreeGroupCollapsed: (projectId, groupKey, collapsed) =>
+      set((s) => ({
+        treeGroupsCollapsed: toggleKey(s.treeGroupsCollapsed, projectId, groupKey, collapsed)
+      })),
     setTreeProjectsOpen: (projectIds, open) =>
       set((s) => ({
         treeOpenProjects: {
@@ -1004,6 +1009,7 @@ export const useTabStore = create<TabState>()(
             ? state.treeOpenProjects
             : {},
         taskSectionsCollapsed: parseTaskSectionsCollapsed(state.taskSectionsCollapsed, spaces),
+        treeGroupsCollapsed: parseKeyLists(state.treeGroupsCollapsed),
         // Element-level validation: this JSON is on disk and a malformed entry
         // would flow straight into layout as an undefined task id.
         sidebarHubOrder: Array.isArray(state.sidebarHubOrder)
@@ -1240,20 +1246,40 @@ export async function stopViewStatePersistence(): Promise<void> {
   })
 }
 
+/** `owner → keys` with `key` added (`on`) or removed; an owner left with none is dropped. */
+function toggleKey(
+  map: Record<string, string[]>,
+  owner: string,
+  key: string,
+  on: boolean
+): Record<string, string[]> {
+  const keys = (map[owner] ?? []).filter((k) => k !== key)
+  if (on) keys.push(key)
+  const next = { ...map }
+  if (keys.length > 0) next[owner] = keys
+  else delete next[owner]
+  return next
+}
+
+/** A saved `owner → string keys` map; malformed or empty entries dropped. */
+function parseKeyLists(raw: unknown, keep?: (owner: string) => boolean): Record<string, string[]> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: Record<string, string[]> = {}
+  for (const [id, keys] of Object.entries(raw as Record<string, unknown>)) {
+    if ((keep && !keep(id)) || !Array.isArray(keys)) continue
+    const valid = keys.filter((k): k is string => typeof k === 'string')
+    if (valid.length > 0) out[id] = valid
+  }
+  return out
+}
+
 /** Saved folded Tasks sections, for blocks that still exist (a deleted block's go). */
 function parseTaskSectionsCollapsed(
   raw: unknown,
   spaces: readonly Space[]
 ): Record<string, string[]> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   const blockIds = new Set(spaces.flatMap((s) => s.blocks.map((b) => b.id)))
-  const out: Record<string, string[]> = {}
-  for (const [id, keys] of Object.entries(raw as Record<string, unknown>)) {
-    if (!blockIds.has(id) || !Array.isArray(keys)) continue
-    const valid = keys.filter((k): k is string => typeof k === 'string')
-    if (valid.length > 0) out[id] = valid
-  }
-  return out
+  return parseKeyLists(raw, (id) => blockIds.has(id))
 }
 
 /**
@@ -1274,6 +1300,7 @@ export function persistedViewState(state: TabState) {
     sidebarFooterPins: state.sidebarFooterPins,
     treeOpenProjects: state.treeOpenProjects,
     taskSectionsCollapsed: state.taskSectionsCollapsed,
+    treeGroupsCollapsed: state.treeGroupsCollapsed,
     spaces: state.spaces,
     activeSpaceId: state.activeSpaceId,
     spaceSwitcher: state.spaceSwitcher,

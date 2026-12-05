@@ -86,7 +86,13 @@ import { BlockFrame, type BlockHost } from './BlockFrame'
 import { useTagsByTaskId, type SpaceData } from './space-data'
 
 type RowItem =
-  | { kind: 'header'; rowId: string; group: TreeGroup; padTopClass: string }
+  | {
+      kind: 'header'
+      rowId: string
+      group: TreeGroup
+      padTopClass: string
+      collapsed: boolean
+    }
   | {
       kind: 'task'
       rowId: string
@@ -432,6 +438,9 @@ export function ProjectsBlock({
   // reload, wake from sleep — doesn't reset every project row to collapsed.
   const openProjects = useTabStore((s) => s.treeOpenProjects)
   const setTreeProjectOpen = useTabStore((s) => s.setTreeProjectOpen)
+  // Folded groups (status / priority / pinned …) per project, persisted the same way.
+  const foldedGroups = useTabStore((s) => s.treeGroupsCollapsed)
+  const setTreeGroupCollapsed = useTabStore((s) => s.setTreeGroupCollapsed)
 
   // The block's own setting; the toolbar's More › Show all projects toggles it.
   const shownProjects = block.config.projects
@@ -1136,20 +1145,25 @@ export function ProjectsBlock({
     // excluded wholesale — its rows render plain and never slide during a drag.
     const sortableRowIds: string[] = []
     const hasCompanions = groups.length > 1
+    const folded = foldedGroups[projectId]
     for (let gi = 0; gi < groups.length; gi++) {
       const g = groups[gi]
       const inDnd = !g.isTemp
       const showHeader = !g.isNone || hasCompanions
+      // Only a group with a header can be folded (its header unfolds it again).
+      const collapsed = showHeader && (folded?.includes(g.key) ?? false)
       if (showHeader) {
         const headerRowId = `header:${projectId}:${g.key}`
         rows.push({
           kind: 'header',
           rowId: headerRowId,
           group: g,
-          padTopClass: gi === 0 ? 'pt-2' : 'pt-4'
+          padTopClass: gi === 0 ? 'pt-2' : 'pt-4',
+          collapsed
         })
         if (inDnd) sortableRowIds.push(headerRowId)
       }
+      if (collapsed) continue
       const walk = (t: Task, depth: number, ancestorFlags: boolean[]): void => {
         rows.push({
           kind: 'task',
@@ -1445,6 +1459,12 @@ export function ProjectsBlock({
                           cols={cols}
                           treeGroupBy={treeGroupBy}
                           onCreateTemporaryTask={onCreateTemporaryTask}
+                          collapsed={r.collapsed}
+                          onToggleCollapsed={
+                            preview
+                              ? undefined
+                              : () => setTreeGroupCollapsed(project.id, r.group.key, !r.collapsed)
+                          }
                         />
                       ) : (
                         <TaskRow
