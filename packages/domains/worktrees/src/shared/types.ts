@@ -204,7 +204,10 @@ export interface GhPrCheck {
 
 /** A requested or reviewing reviewer; a reviewer who reviewed shows their latest review. */
 export interface GhPrReviewer {
+  /** Shown name: a user's login, a team's name. */
   login: string
+  /** What GitHub requests a review from: a user's login, a team's `org/slug`. */
+  requestAs: string
   isTeam: boolean
   state: 'REQUESTED' | 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED'
 }

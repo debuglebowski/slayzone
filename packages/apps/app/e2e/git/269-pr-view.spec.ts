@@ -118,6 +118,31 @@ test.describe('PR view', () => {
     await expect(v).not.toContainText('They were hard to read.')
     await v.getByRole('button', { name: 'Description', exact: true }).click()
     await expect(v).toContainText('They were hard to read.')
+
+    // Collapse all folds every card to its header; Expand all opens all,
+    // the resolved thread too. One card folds on its own chevron.
+    await v.getByRole('button', { name: 'Collapse all' }).click()
+    await expect(v.getByText('Looks close. One question inline.')).toBeHidden()
+    await v.getByRole('button', { name: 'Expand all' }).click()
+    await expect(v.getByText('Looks close. One question inline.')).toBeVisible()
+    await expect(thread).toContainText('Should this trim at all?')
+    await thread.getByRole('button', { name: 'Collapse', exact: true }).click()
+    await expect(v.getByText('Should this trim at all?')).toBeHidden()
+    await expect(v.getByText('Looks close. One question inline.')).toBeVisible()
+
+    // Re-request a review from someone who already reviewed.
+    const reRequest = side.getByRole('button', { name: 'Re-request review from maria' })
+    await expect(side).toContainText('approved')
+    await reRequest.click()
+    await expect
+      .poll(() =>
+        (
+          fakeGh.pr().reviewRequests as { nodes: { requestedReviewer: { login?: string } }[] }
+        ).nodes.map((n) => n.requestedReviewer.login)
+      )
+      .toContain('maria')
+    await expect(reRequest).toBeHidden({ timeout: 10_000 })
+    await shot(page, 'overview-folds-rerequest')
   })
 
   test('diff: stacked files, viewed, one commit', async ({ mainWindow: page }) => {

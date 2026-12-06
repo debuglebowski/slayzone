@@ -256,6 +256,26 @@ export function buildActivity(
   return out
 }
 
+/** Explicit fold state per activity entry key; missing = the entry's default. */
+export type ActivityFolds = Readonly<Record<string, boolean>>
+
+/** Entries with a body to hide: comments, reviews with text, line threads. */
+export function isFoldable(e: ActivityEntry): boolean {
+  return (
+    e.kind === 'comment' || e.kind === 'thread' || (e.kind === 'review' && !!e.event.body.trim())
+  )
+}
+
+/** Folded = header only. Resolved threads start folded, everything else open. */
+export function isFolded(e: ActivityEntry, folds: ActivityFolds): boolean {
+  return folds[e.key] ?? (e.kind === 'thread' && e.thread.isResolved)
+}
+
+/** Collapse all / Expand all: one explicit state for every foldable entry. */
+export function foldAll(entries: ActivityEntry[], folded: boolean): Record<string, boolean> {
+  return Object.fromEntries(entries.filter(isFoldable).map((e) => [e.key, folded]))
+}
+
 // --- Status ---
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'muted' | 'merged'

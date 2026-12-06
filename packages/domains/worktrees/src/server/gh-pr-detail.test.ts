@@ -141,8 +141,15 @@ function prNode(over: Record<string, unknown> = {}) {
     reviewRequests: {
       nodes: [
         { requestedReviewer: { __typename: 'User', login: 'bob' } },
-        { requestedReviewer: { __typename: 'Team', name: 'core', slug: 'core' } },
-        // Re-requested after reviewing: shows the latest review.
+        {
+          requestedReviewer: {
+            __typename: 'Team',
+            name: 'Core',
+            slug: 'core',
+            combinedSlug: 'acme/core'
+          }
+        },
+        // Re-requested after reviewing: awaiting their review again, as on GitHub.
         { requestedReviewer: { __typename: 'User', login: 'carol' } }
       ]
     },
@@ -239,10 +246,11 @@ describe('parseGhPrDetail', () => {
 
   it('merges latest reviews with requests: reviewed shows its review, else REQUESTED', () => {
     expect(d.reviewers).toEqual([
-      { login: 'carol', isTeam: false, state: 'APPROVED' },
-      { login: 'dave', isTeam: false, state: 'CHANGES_REQUESTED' },
-      { login: 'bob', isTeam: false, state: 'REQUESTED' },
-      { login: 'core', isTeam: true, state: 'REQUESTED' }
+      { login: 'carol', requestAs: 'carol', isTeam: false, state: 'REQUESTED' },
+      { login: 'dave', requestAs: 'dave', isTeam: false, state: 'CHANGES_REQUESTED' },
+      { login: 'bob', requestAs: 'bob', isTeam: false, state: 'REQUESTED' },
+      // A team shows its name; GitHub requests it as `org/slug`.
+      { login: 'Core', requestAs: 'acme/core', isTeam: true, state: 'REQUESTED' }
     ])
   })
 

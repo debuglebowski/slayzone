@@ -16,9 +16,16 @@ import { PrMarkdown } from './PrMarkdown'
 import type { GhPrComment, GhPrDetail, GhPrTimelineEvent } from '../../shared/types'
 import { AuthorAvatar } from '../pr-avatars'
 import { formatRelativeTime } from '../pr-utils'
-import { buildActivity, type ActivityEntry } from './pr-view-model'
+import {
+  buildActivity,
+  foldAll,
+  isFoldable,
+  isFolded,
+  type ActivityEntry,
+  type ActivityFolds
+} from './pr-view-model'
 import { SectionToggle } from './PrSection'
-import { PrThread, ThreadButton } from './PrThread'
+import { FoldToggle, PrThread, ThreadButton } from './PrThread'
 import type { PrViewActions } from './usePrView'
 
 const PAGE = 30
@@ -46,6 +53,9 @@ export function PrOverview({
   const entries = buildActivity(detail, timeline, detail.threads)
   const hidden = Math.max(0, entries.length - limit)
   const shown = hidden ? entries.slice(hidden) : entries
+  const [folds, setFolds] = useState<ActivityFolds>({})
+  const foldable = entries.filter(isFoldable)
+  const anyOpen = foldable.some((e) => !isFolded(e, folds))
 
   const quote = (c: GhPrComment) => {
     const quoted = c.body
@@ -89,6 +99,18 @@ export function PrOverview({
           label="Activity"
           open={prefs.activityOpen}
           onToggle={() => setPrefs({ activityOpen: !prefs.activityOpen })}
+          trailing={
+            prefs.activityOpen &&
+            foldable.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setFolds(foldAll(entries, anyOpen))}
+                className="text-[11px] text-muted-foreground hover:text-foreground"
+              >
+                {anyOpen ? 'Collapse all' : 'Expand all'}
+              </button>
+            )
+          }
         />
         {prefs.activityOpen && (
           <div className="mt-3">
@@ -106,6 +128,8 @@ export function PrOverview({
                 <li key={e.key}>
                   <Entry
                     entry={e}
+                    folded={isFolded(e, folds)}
+                    onFold={(f) => setFolds((prev) => ({ ...prev, [e.key]: f }))}
                     detail={detail}
                     actions={actions}
                     onQuote={quote}
@@ -179,12 +203,16 @@ const REVIEW_VERB: Record<string, string> = {
 
 function Entry({
   entry,
+  folded,
+  onFold,
   detail,
   actions,
   onQuote,
   onViewInDiff
 }: {
   entry: ActivityEntry
+  folded: boolean
+  onFold: (folded: boolean) => void
   detail: GhPrDetail
   actions: PrViewActions
   onQuote: (c: GhPrComment) => void
@@ -226,13 +254,19 @@ function Entry({
         ) : (
           <Eye className="h-3.5 w-3.5" />
         )
+      const hasBody = !!e.body.trim()
       return (
         <div>
-          <EventRow icon={icon} at={entry.at}>
-            <b className="font-medium text-foreground">{e.author}</b>{' '}
-            {REVIEW_VERB[e.reviewState ?? 'COMMENTED'] ?? 'reviewed'}
-          </EventRow>
-          {e.body.trim() && (
+          <div className="flex min-w-0 items-center gap-1.5">
+            <div className="min-w-0 flex-1">
+              <EventRow icon={icon} at={entry.at}>
+                <b className="font-medium text-foreground">{e.author}</b>{' '}
+                {REVIEW_VERB[e.reviewState ?? 'COMMENTED'] ?? 'reviewed'}
+              </EventRow>
+            </div>
+            {hasBody && <FoldToggle folded={folded} onToggle={() => onFold(!folded)} />}
+          </div>
+          {hasBody && !folded && (
             <div className="mt-1.5 ml-7 rounded-lg border border-border bg-surface-1 px-3 py-2 text-xs">
               <PrMarkdown>{e.body}</PrMarkdown>
             </div>
@@ -245,6 +279,8 @@ function Entry({
         <CommentCard
           comment={entry.event}
           own={entry.event.author === detail.viewerLogin}
+          folded={folded}
+          onFold={onFold}
           actions={actions}
           onQuote={onQuote}
         />
@@ -253,6 +289,8 @@ function Entry({
       return (
         <PrThread
           thread={entry.thread}
+          folded={folded}
+          onFold={onFold}
           actions={actions}
           onViewInDiff={() => onViewInDiff(entry.thread.path)}
         />
@@ -264,11 +302,15 @@ function Entry({
 function CommentCard({
   comment,
   own,
+  folded,
+  onFold,
   actions,
   onQuote
 }: {
   comment: GhPrComment
   own: boolean
+  folded: boolean
+  onFold: (folded: boolean) => void
   actions: PrViewActions
   onQuote: (c: GhPrComment) => void
 }) {
@@ -283,6 +325,7 @@ function CommentCard({
   return (
     <div className="rounded-lg border border-border bg-surface-1 px-3 py-2">
       <div className="flex min-w-0 items-center gap-1.5 text-xs">
+        {!editing && <FoldToggle folded={folded} onToggle={() => onFold(!folded)} />}
         <AuthorAvatar name={comment.author} size="sm" />
         <span className="font-medium">{comment.author}</span>
         <span className="text-muted-foreground">{formatRelativeTime(comment.createdAt)}</span>
@@ -296,6 +339,7 @@ function CommentCard({
               <ThreadButton
                 onClick={() => {
                   setDraft(comment.body)
+                  onFold(false)
                   setEditing(true)
                 }}
               >
@@ -337,7 +381,7 @@ function CommentCard({
             </Button>
           </div>
         </div>
-      ) : (
+      ) : folded ? null : (
         <div className={cn('mt-1 text-xs', !comment.body.trim() && 'italic text-muted-foreground')}>
           {comment.body.trim() ? <PrMarkdown>{comment.body}</PrMarkdown> : 'No content'}
         </div>

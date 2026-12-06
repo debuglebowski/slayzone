@@ -9,25 +9,31 @@ import type { PrViewActions } from './usePrView'
 
 /**
  * A line-anchored review thread: its comments, Reply (an inline input, only
- * while replying) and Resolve. Resolved threads fold to one row.
- * `inDiff` = shown under its line in the Diff tab (no file header there).
+ * while replying) and Resolve. A folded thread is one row; resolved threads
+ * start folded. `inDiff` = shown under its line in the Diff tab (no file
+ * header there). `folded` + `onFold` = the fold is owned by the caller.
  */
 export function PrThread({
   thread,
   actions,
   inDiff,
-  onViewInDiff
+  onViewInDiff,
+  folded: foldedProp,
+  onFold
 }: {
   thread: GhPrReviewThread
   actions: PrViewActions
   inDiff?: boolean
   onViewInDiff?: () => void
+  folded?: boolean
+  onFold?: (folded: boolean) => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const [replying, setReplying] = useState(false)
   const [reply, setReply] = useState('')
   const [busy, setBusy] = useState(false)
-  const folded = thread.isResolved && !expanded
+  const folded = foldedProp ?? (thread.isResolved && !expanded)
+  const setFolded = onFold ?? ((f: boolean) => setExpanded(!f))
   const where = `${thread.path}${thread.line ? `:${thread.line}` : ''}`
 
   const send = async () => {
@@ -49,15 +55,23 @@ export function PrThread({
     return (
       <button
         type="button"
-        onClick={() => setExpanded(true)}
+        onClick={() => setFolded(false)}
+        aria-expanded={false}
+        data-testid="pr-thread-folded"
         className={cn(
           'flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent/40',
           inDiff ? 'bg-surface-2' : 'bg-surface-1'
         )}
       >
         <ChevronRight className="h-3 w-3 shrink-0" />
-        <Check className="h-3 w-3 shrink-0 text-success" />
-        <span className="shrink-0">Resolved</span>
+        {thread.isResolved ? (
+          <>
+            <Check className="h-3 w-3 shrink-0 text-success" />
+            <span className="shrink-0">Resolved</span>
+          </>
+        ) : (
+          <FileCode className="h-3 w-3 shrink-0" />
+        )}
         {!inDiff && <span className="min-w-0 truncate font-mono">{where}</span>}
         <span className="ml-auto shrink-0">
           {thread.comments.length} comment{thread.comments.length === 1 ? '' : 's'}
@@ -75,15 +89,8 @@ export function PrThread({
       data-testid="pr-thread"
     >
       <div className="flex min-w-0 items-center gap-1.5 border-b border-border px-3 py-1.5 text-xs">
-        {thread.isResolved && (
-          <button
-            type="button"
-            onClick={() => setExpanded(false)}
-            title="Fold"
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <ChevronRight className="h-3 w-3 rotate-90" />
-          </button>
+        {(thread.isResolved || onFold) && (
+          <FoldToggle folded={false} onToggle={() => setFolded(true)} />
         )}
         {inDiff ? (
           <span className="text-muted-foreground">
@@ -174,6 +181,22 @@ export function PrThread({
         </div>
       )}
     </div>
+  )
+}
+
+/** Chevron that folds an activity card to its header (right = folded). */
+export function FoldToggle({ folded, onToggle }: { folded: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      title={folded ? 'Expand' : 'Collapse'}
+      aria-label={folded ? 'Expand' : 'Collapse'}
+      aria-expanded={!folded}
+      className="grid h-4 w-4 shrink-0 place-items-center rounded text-muted-foreground hover:text-foreground"
+    >
+      <ChevronRight className={cn('h-3 w-3 transition-transform', !folded && 'rotate-90')} />
+    </button>
   )
 }
 

@@ -123,7 +123,7 @@ function initialState() {
       reviewRequests: {
         nodes: [{ requestedReviewer: { __typename: 'User', login: 'philip' } }]
       },
-      latestReviews: { nodes: [] },
+      latestReviews: { nodes: [{ author: { login: 'maria' }, state: 'APPROVED' }] },
       headCommit: {
         nodes: [
           {
@@ -277,6 +277,16 @@ if (a === 'pr' && (b === 'review' || b === 'comment' || b === 'update-branch' ||
   if (b === 'merge' && argv.includes('--disable-auto')) pr.autoMergeRequest = null
   else if (b === 'merge' && argv.includes('--auto')) pr.autoMergeRequest = { mergeMethod: 'SQUASH', enabledBy: { login: st.viewer } }
   else if (b === 'merge') { pr.state = 'MERGED'; pr.mergedAt = new Date().toISOString() }
+  if (b === 'edit' && argv.includes('--add-reviewer')) {
+    for (const who of argv[argv.indexOf('--add-reviewer') + 1].split(',')) {
+      const [org, slug] = who.split('/')
+      pr.reviewRequests.nodes.push({
+        requestedReviewer: slug
+          ? { __typename: 'Team', name: slug, slug, combinedSlug: who }
+          : { __typename: 'User', login: org }
+      })
+    }
+  }
   if (b === 'comment') st.timeline.comments.push({ id: 'IC_' + Date.now(), author: { login: st.viewer }, body: argv[argv.indexOf('--body') + 1], createdAt: new Date().toISOString() })
   save(); out('')
 }

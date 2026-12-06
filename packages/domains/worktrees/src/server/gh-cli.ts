@@ -680,7 +680,7 @@ interface RawFile {
 }
 
 type RawRequestedReviewer =
-  | { __typename: 'Team'; name: string; slug?: string }
+  | { __typename: 'Team'; name: string; slug?: string; combinedSlug?: string }
   | { __typename: 'User' | 'Bot' | 'Mannequin'; login: string }
 
 interface RawPrDetailNode {
@@ -758,7 +758,7 @@ const PR_DETAIL_QUERY = `query PrDetail($owner: String!, $name: String!, $number
             ... on User { login }
             ... on Bot { login }
             ... on Mannequin { login }
-            ... on Team { name slug }
+            ... on Team { name slug combinedSlug }
           }
         }
       }
@@ -926,20 +926,29 @@ const REVIEW_STATES = new Set<string>(['APPROVED', 'CHANGES_REQUESTED', 'COMMENT
 
 /**
  * Reviewers: everyone with a submitted latest review (that review's state), then every
- * requested reviewer with none yet (REQUESTED). The PR author's own "review" is their
- * thread replies, not a review of their PR; a PENDING review is an unsent draft.
+ * requested reviewer with none yet (REQUESTED). A reviewer requested again after
+ * reviewing is awaited again: REQUESTED, in their place in the list (as on GitHub). The
+ * PR author's own "review" is their thread replies, not a review of their PR; a
+ * PENDING review is an unsent draft.
  */
 function parseReviewers(pr: RawPrDetailNode): GhPrReviewer[] {
   const out: GhPrReviewer[] = []
   const reviewed = new Set<string>()
   const requested = new Set<string>()
   const author = pr.author?.login
+  const requestedUsers = new Set(
+    (pr.reviewRequests?.nodes ?? []).flatMap((r) => {
+      const who = r?.requestedReviewer
+      return who && who.__typename !== 'Team' && who.login ? [who.login] : []
+    })
+  )
   for (const review of pr.latestReviews?.nodes ?? []) {
     const login = review?.author?.login
     if (!review || !login || login === author || !REVIEW_STATES.has(review.state)) continue
     if (reviewed.has(login)) continue
     reviewed.add(login)
-    out.push({ login, isTeam: false, state: review.state as GhPrReviewer['state'] })
+    const state = requestedUsers.has(login) ? 'REQUESTED' : (review.state as GhPrReviewer['state'])
+    out.push({ login, requestAs: login, isTeam: false, state })
   }
   for (const request of pr.reviewRequests?.nodes ?? []) {
     const who = request?.requestedReviewer
@@ -949,7 +958,8 @@ function parseReviewers(pr: RawPrDetailNode): GhPrReviewer[] {
     const key = `${isTeam ? 'team' : 'user'}:${login}`
     if (!login || (!isTeam && reviewed.has(login)) || requested.has(key)) continue
     requested.add(key)
-    out.push({ login, isTeam, state: 'REQUESTED' })
+    const requestAs = who.__typename === 'Team' ? (who.combinedSlug ?? who.slug ?? login) : login
+    out.push({ login, requestAs, isTeam, state: 'REQUESTED' })
   }
   return out
 }

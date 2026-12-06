@@ -8,6 +8,9 @@ import {
   classifyFile,
   commitRuns,
   fileListRows,
+  foldAll,
+  isFolded,
+  isFoldable,
   orderFiles,
   runLabel,
   startsMinimized,
@@ -206,6 +209,60 @@ describe('buildActivity', () => {
     expect(
       entries.map((e) => (e.kind === 'commits' ? `commits:${e.commits.length}` : e.key))
     ).toEqual(['opened', 'commits:2', 'c:c1', 't:t1', 'r:r2'])
+  })
+})
+
+describe('activity folding', () => {
+  const events: GhPrTimelineEvent[] = [
+    {
+      id: 'c1',
+      type: 'comment',
+      author: 'philip',
+      body: 'nice',
+      createdAt: '2026-12-01T03:00:00Z'
+    },
+    {
+      id: 'r1',
+      type: 'review',
+      author: 'philip',
+      body: '',
+      reviewState: 'APPROVED',
+      createdAt: '2026-12-02T00:00:00Z'
+    },
+    {
+      id: 'r2',
+      type: 'review',
+      author: 'maria',
+      body: 'ok',
+      reviewState: 'APPROVED',
+      createdAt: '2026-12-03T00:00:00Z'
+    }
+  ]
+  const entries = buildActivity({ author: 'kalle', createdAt: '2026-12-01T00:00:00Z' }, events, [
+    thread('t1'),
+    thread('t2', { isResolved: true })
+  ])
+  const byKey = (k: string) => entries.find((e) => e.key === k)!
+
+  it('folds comments, reviews with a body and threads; nothing else', () => {
+    expect(entries.filter(isFoldable).map((e) => e.key)).toEqual(['c:c1', 't:t1', 't:t2', 'r:r2'])
+  })
+  it('resolved threads start folded, the rest open; an explicit fold wins', () => {
+    expect(isFolded(byKey('t:t2'), {})).toBe(true)
+    expect(isFolded(byKey('t:t1'), {})).toBe(false)
+    expect(isFolded(byKey('c:c1'), {})).toBe(false)
+    expect(isFolded(byKey('t:t2'), { 't:t2': false })).toBe(false)
+    expect(isFolded(byKey('c:c1'), { 'c:c1': true })).toBe(true)
+  })
+  it('foldAll sets every foldable entry', () => {
+    expect(foldAll(entries, true)).toEqual({
+      'c:c1': true,
+      't:t1': true,
+      't:t2': true,
+      'r:r2': true
+    })
+    const open = foldAll(entries, false)
+    expect(entries.filter(isFoldable).some((e) => isFolded(e, open))).toBe(false)
   })
 })
 

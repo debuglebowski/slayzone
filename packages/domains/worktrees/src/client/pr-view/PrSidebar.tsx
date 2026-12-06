@@ -8,6 +8,7 @@ import {
   Loader2,
   MinusCircle,
   Plus,
+  RotateCcw,
   X
 } from 'lucide-react'
 import { Button, Input, Popover, PopoverContent, PopoverTrigger, cn } from '@slayzone/ui'
@@ -156,7 +157,7 @@ function Reviewers({ detail, actions }: { detail: GhPrDetail; actions: PrViewAct
     !detail.reviewers.some((r) => r.login === viewer && r.state === 'APPROVED')
   const rows = [...detail.reviewers]
   if (canApprove && !rows.some((r) => r.login === viewer)) {
-    rows.push({ login: viewer, isTeam: false, state: 'REQUESTED' })
+    rows.push({ login: viewer, requestAs: viewer, isTeam: false, state: 'REQUESTED' })
   }
   if (rows.length === 0) return <p className="text-xs text-muted-foreground">None</p>
   return (
@@ -165,7 +166,7 @@ function Reviewers({ detail, actions }: { detail: GhPrDetail; actions: PrViewAct
         const isViewer = r.login === viewer
         const unrequested = isViewer && !detail.reviewers.some((x) => x.login === viewer)
         return (
-          <div key={r.login} className="flex min-w-0 items-center gap-2 text-xs">
+          <div key={r.requestAs} className="flex min-w-0 items-center gap-2 text-xs">
             <AuthorAvatar name={r.login} size="sm" />
             <span className="min-w-0 flex-1 truncate">
               {r.login}
@@ -187,10 +188,40 @@ function Reviewers({ detail, actions }: { detail: GhPrDetail; actions: PrViewAct
                 </span>
               )
             )}
+            {detail.state === 'OPEN' && !isViewer && r.state !== 'REQUESTED' && (
+              <ReRequestReview reviewer={r} actions={actions} />
+            )}
           </div>
         )
       })}
     </div>
+  )
+}
+
+/** Ask a reviewer who already reviewed to review again (GitHub's re-request). */
+function ReRequestReview({
+  reviewer,
+  actions
+}: {
+  reviewer: GhPrReviewer
+  actions: PrViewActions
+}) {
+  const [pending, setPending] = useState(false)
+  const label = `Re-request review from ${reviewer.login}`
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      disabled={pending}
+      onClick={() => {
+        setPending(true)
+        void actions.requestReviewers([reviewer.requestAs]).then(() => setPending(false))
+      }}
+      className="grid h-5 w-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+    >
+      {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+    </button>
   )
 }
 
@@ -225,7 +256,7 @@ function RequestReviewer({ actions }: { actions: PrViewActions }) {
           autoFocus
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="GitHub usernames"
+          placeholder="Usernames or org/team"
           className="h-7 text-xs"
           onKeyDown={(e) => {
             if (e.key === 'Enter') void submit()
