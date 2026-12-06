@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronRight, FileCode, Loader2, Reply } from 'lucide-react'
 import { Button, Textarea, cn } from '@slayzone/ui'
-import { GhMarkdown } from '@slayzone/markdown/client'
+import { PrMarkdown } from './PrMarkdown'
 import type { GhPrReviewThread } from '../../shared/types'
 import { AuthorAvatar } from '../pr-avatars'
 import { formatRelativeTime } from '../pr-utils'
@@ -125,7 +125,7 @@ export function PrThread({
               <span className="text-muted-foreground">{formatRelativeTime(c.createdAt)}</span>
             </div>
             <div className="mt-1 text-xs">
-              <GhMarkdown>{c.body}</GhMarkdown>
+              <PrMarkdown>{c.body}</PrMarkdown>
             </div>
           </div>
         ))}

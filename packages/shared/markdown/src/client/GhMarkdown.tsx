@@ -25,10 +25,15 @@ const PROSE_CLASSES = `prose prose-sm [font-size:var(--text-sm)] dark:prose-inve
 export function GhMarkdown({
   children,
   remarkPlugins,
-  components
-}: { children: string } & MarkdownExtensions) {
+  components,
+  className
+}: {
+  children: string
+  /** More prose classes, after the defaults (e.g. a host's heading scale). */
+  className?: string
+} & MarkdownExtensions) {
   return (
-    <div className={PROSE_CLASSES}>
+    <div className={className ? `${PROSE_CLASSES} ${className}` : PROSE_CLASSES}>
       <Markdown remarkPlugins={remarkPlugins} components={components}>
         {children}
       </Markdown>

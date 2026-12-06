@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { Button, Textarea, cn } from '@slayzone/ui'
 import type { PrViewPrefs } from '@slayzone/ui'
-import { GhMarkdown } from '@slayzone/markdown/client'
+import { PrMarkdown } from './PrMarkdown'
 import type { GhPrComment, GhPrDetail, GhPrTimelineEvent } from '../../shared/types'
 import { AuthorAvatar } from '../pr-avatars'
 import { formatRelativeTime } from '../pr-utils'
@@ -76,7 +76,7 @@ export function PrOverview({
         {prefs.descriptionOpen && (
           <div className="mt-2 text-[13px]">
             {detail.body.trim() ? (
-              <GhMarkdown>{detail.body}</GhMarkdown>
+              <PrMarkdown>{detail.body}</PrMarkdown>
             ) : (
               <p className="text-xs italic text-muted-foreground">No description provided.</p>
             )}
@@ -234,7 +234,7 @@ function Entry({
           </EventRow>
           {e.body.trim() && (
             <div className="mt-1.5 ml-7 rounded-lg border border-border bg-surface-1 px-3 py-2 text-xs">
-              <GhMarkdown>{e.body}</GhMarkdown>
+              <PrMarkdown>{e.body}</PrMarkdown>
             </div>
           )}
         </div>
@@ -339,7 +339,7 @@ function CommentCard({
         </div>
       ) : (
         <div className={cn('mt-1 text-xs', !comment.body.trim() && 'italic text-muted-foreground')}>
-          {comment.body.trim() ? <GhMarkdown>{comment.body}</GhMarkdown> : 'No content'}
+          {comment.body.trim() ? <PrMarkdown>{comment.body}</PrMarkdown> : 'No content'}
         </div>
       )}
     </div>

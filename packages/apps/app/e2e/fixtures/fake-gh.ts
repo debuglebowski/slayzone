@@ -250,6 +250,7 @@ for (let i = 0; i < argv.length; i++) {
 const pr = st.pr
 const summary = () => ({
   number: pr.number, title: pr.title, body: pr.body, url: pr.url, state: pr.state,
+  mergedAt: pr.mergedAt ?? null,
   headRefName: pr.headRefName, baseRefName: pr.baseRefName, isCrossRepository: false,
   isDraft: pr.isDraft, author: pr.author, createdAt: pr.createdAt, reviewDecision: pr.reviewDecision,
   statusCheckRollup: pr.headCommit.nodes[0].commit.statusCheckRollup.contexts.nodes.map((c) => ({
@@ -269,7 +270,7 @@ if (a === 'pr' && b === 'diff') out(st.diffs.all)
 if (a === 'pr' && (b === 'review' || b === 'comment' || b === 'update-branch' || b === 'edit' || b === 'merge')) {
   if (b === 'merge' && argv.includes('--disable-auto')) pr.autoMergeRequest = null
   else if (b === 'merge' && argv.includes('--auto')) pr.autoMergeRequest = { mergeMethod: 'SQUASH', enabledBy: { login: st.viewer } }
-  else if (b === 'merge') pr.state = 'MERGED'
+  else if (b === 'merge') { pr.state = 'MERGED'; pr.mergedAt = new Date().toISOString() }
   if (b === 'comment') st.timeline.comments.push({ id: 'IC_' + Date.now(), author: { login: st.viewer }, body: argv[argv.indexOf('--body') + 1], createdAt: new Date().toISOString() })
   save(); out('')
 }

@@ -58,6 +58,7 @@ async function shot(page: Page, name: string) {
 test.describe('PR view', () => {
   test.describe.configure({ mode: 'serial', timeout: 90_000 })
   let projectId = ''
+  let narrowTaskId = ''
 
   test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
@@ -162,7 +163,7 @@ test.describe('PR view', () => {
   })
 
   test('narrow: details above the content, collapsible', async ({ mainWindow: page }) => {
-    await openTaskWithLayout(page, projectId, 'PR view narrow', NARROW, [PR], {
+    narrowTaskId = await openTaskWithLayout(page, projectId, 'PR view narrow', NARROW, [PR], {
       update: { prUrl: FAKE_PR_URL }
     })
     const v = view(page)
@@ -179,5 +180,33 @@ test.describe('PR view', () => {
     await shot(page, 'overview-narrow-collapsed')
     await details.click()
     await expect(side.getByText('Checks failing')).toBeVisible()
+  })
+
+  test('merging with "mark done when its PR merges" on moves the task to done', async ({
+    mainWindow: page,
+    electronApp
+  }) => {
+    // The e2e baseline has it off on the hub; this project watches from before the
+    // merge (the watcher otherwise records that on its first sweep, a minute in).
+    await seed(page).setSetting('pr_merge_marks_done', '1')
+    await electronApp.evaluate(async ({}, pid: string) => {
+      const db = (globalThis as Record<string, unknown>).__db as {
+        run: (sql: string, params?: unknown[]) => Promise<unknown>
+      }
+      await db.run(
+        'INSERT OR REPLACE INTO project_pr_merge_watch (project_id, since) VALUES (?, ?)',
+        [pid, '2026-01-01T00:00:00.000Z']
+      )
+    }, projectId)
+    const status = async () =>
+      (await seed(page).getTasks()).find((t: { id: string }) => t.id === narrowTaskId)?.status
+
+    expect(await status()).not.toBe('done')
+    await view(page).getByRole('button', { name: 'Merge' }).click()
+    await page.getByRole('menuitem', { name: 'Squash and merge' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Merge' }).click()
+    await expect.poll(() => fakeGh.pr().state).toBe('MERGED')
+    // An in-app merge checks its task at once.
+    await expect.poll(status, { timeout: 15_000 }).toBe('done')
   })
 })
