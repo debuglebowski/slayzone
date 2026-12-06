@@ -46,4 +46,11 @@ export {
   clearReviewRequest
 } from './selection'
 export { openReviewsView, findReviewsViewId, PRS_PANEL_KIND } from './open-view'
+export {
+  reviewNotices,
+  reviewNoticeViews,
+  reviewNoticeText,
+  NOTIFYING_REVIEW_SECTIONS
+} from './review-notices'
+export { ReviewNotifier } from './ReviewNotifier'
 export { PrStateIcon } from '../pr-state-icon'

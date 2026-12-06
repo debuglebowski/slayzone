@@ -9,6 +9,7 @@ import {
 } from '@slayzone/tabs-state'
 import { useStableCallback } from '@slayzone/ui'
 import { useTRPCClient } from '../trpc'
+import { showDesktopNotification } from './desktopNotification'
 import { useHubReports, type HubAsk, type HubReport } from './hubReports'
 
 /**
@@ -24,8 +25,9 @@ import { useHubReports, type HubAsk, type HubReport } from './hubReports'
  * only reports newer than that history do. A task on screen in a focused window stays
  * quiet: the person is looking at it.
  *
- * Same path as the app's other desktop notification (a snoozed task waking): the
- * renderer's `Notification`. A click raises the window and opens the task.
+ * Same path as the app's other desktop notifications (`showDesktopNotification`: a
+ * snoozed task waking, a new review request). A click raises the window and opens the
+ * task.
  */
 
 interface Seen {
@@ -114,7 +116,8 @@ export function ViewNotifier({ board }: { board: ViewTaskSource | null }): null 
       if (c.report.taskId === onScreen) continue
       const view = notifyingView(tabs.views, c.report, facts.get(c.report.taskId))
       if (!view) continue
-      showNotification(c, () => {
+      const notice = { title: c.title, body: c.body, tag: `${c.hubId}:${c.report.id}` }
+      showDesktopNotification(notice, () => {
         void trpcClient.app.window.raise.mutate().catch(() => undefined)
         useTabStore.getState().openTask(c.report.taskId)
       })
@@ -124,17 +127,4 @@ export function ViewNotifier({ board }: { board: ViewTaskSource | null }): null 
   // a few set lookups.
   useEffect(() => check())
   return null
-}
-
-function showNotification(c: Candidate, onClick: () => void): void {
-  if (typeof Notification === 'undefined') return
-  try {
-    const n = new Notification(c.title, { body: c.body, tag: `${c.hubId}:${c.report.id}` })
-    n.onclick = () => {
-      window.focus()
-      onClick()
-    }
-  } catch {
-    /* notifications may be blocked */
-  }
 }

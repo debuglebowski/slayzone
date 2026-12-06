@@ -85,6 +85,7 @@ const BADGES: ReadonlyArray<readonly [ViewBadge, string]> = [
 const NOTIFIES: ReadonlyArray<readonly [ViewNotify, string]> = [
   ['asks', 'New questions'],
   ['all', 'Everything'],
+  ['prs', 'Pull requests'],
   ['off', 'Off']
 ]
 

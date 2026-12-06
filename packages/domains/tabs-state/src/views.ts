@@ -55,8 +55,12 @@ export type ViewTaskFilter = (typeof VIEW_TASK_FILTERS)[number]
 export const VIEW_BADGES = ['asks', 'all', 'prs', 'off'] as const
 export type ViewBadge = (typeof VIEW_BADGES)[number]
 
-/** Desktop notifications for a view's tasks: new asks, every report, or none. */
-export const VIEW_NOTIFIES = ['asks', 'all', 'off'] as const
+/**
+ * Desktop notifications for a view: its tasks' new asks, every report, or none — or, for
+ * a view holding a Pull requests panel, a PR newly needing my review or returned to me
+ * (the review inbox's `ReviewNotifier`; task reports stay quiet).
+ */
+export const VIEW_NOTIFIES = ['asks', 'all', 'prs', 'off'] as const
 export type ViewNotify = (typeof VIEW_NOTIFIES)[number]
 
 export interface ViewDef {

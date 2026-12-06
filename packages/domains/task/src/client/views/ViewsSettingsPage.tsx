@@ -139,7 +139,11 @@ const BADGE_LABEL = {
   all: 'Counts all tasks',
   prs: 'Counts pull requests to act on'
 } as const
-const NOTIFY_LABEL = { asks: 'Notifies new questions', all: 'Notifies everything' } as const
+const NOTIFY_LABEL = {
+  asks: 'Notifies new questions',
+  all: 'Notifies everything',
+  prs: 'Notifies pull requests'
+} as const
 
 function ViewEntry({
   view,

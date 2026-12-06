@@ -203,7 +203,7 @@ export interface NotifiableReport {
   projectId?: string | null
 }
 
-/** Whether a view's Notify me wants a report of this type. */
+/** Whether a view's Notify me wants a report of this type (`prs`: none, PRs only). */
 export function notifyWants(notify: ViewNotify, type: string): boolean {
   return notify === 'all' || (notify === 'asks' && type === 'ask')
 }

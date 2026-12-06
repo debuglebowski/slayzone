@@ -129,6 +129,7 @@ import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPic
 // Extracted hooks (self-contained, clean interfaces)
 import { useHomePanel } from '@slayzone/home/client'
 import { ViewBoardContext, ViewNotifier, ViewPage, type ViewBoard } from '@slayzone/task/client'
+import { ReviewNotifier } from '@slayzone/worktrees/client/reviews'
 import {
   BoardDataContext,
   useMoveDashboardsToProjects,
@@ -1478,6 +1479,8 @@ function App(): React.JSX.Element {
           />
           {/* Views' Notify me: desktop notifications for their tasks' reports. */}
           <ViewNotifier board={viewBoard} />
+          {/* …and for a Pull requests view: a PR newly needing my review or returned to me. */}
+          <ReviewNotifier />
           {/* A file shared with the user on its own (T-100): opened from Shared. */}
           <SharedArtifactDialog
             artifactId={sharedArtifactId}

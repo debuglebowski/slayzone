@@ -851,6 +851,7 @@ run_harness packages/domains/worktrees/src/client/reviews/review-panel-model.tes
 # The Reviews space block's status word, and opening the Pull requests view at a PR.
 run_harness packages/domains/worktrees/src/shared/review-reason.test.ts
 run_harness packages/domains/worktrees/src/client/reviews/open-view.test.ts
+run_harness packages/domains/worktrees/src/client/reviews/review-notices.test.ts
 # agent-turns suite: async-DB rot fixed (awaits added; snapshotWorktree return adapted
 # to {snapshotSha,headSha}). A broken suite counts as FAIL; a known-red one is
 # skip_suite'd with a reason.

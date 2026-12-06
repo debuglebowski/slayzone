@@ -128,6 +128,7 @@ export {
 export { ConfigureViewDialog, configureView, ViewSettingsForm } from './views/ConfigureViewDialog'
 export { ViewsSettingsPage } from './views/ViewsSettingsPage'
 export { ViewNotifier } from './views/ViewNotifier'
+export { showDesktopNotification, type DesktopNotice } from './views/desktopNotification'
 export { VIEW_ICON, VIEW_TASK_FILTER_LABEL } from './views/viewIcons'
 export { useHubReports, type HubAsk, type HubReport } from './views/hubReports'
 export { useBoardReports, type BoardAsk, type BoardReports } from './views/useBoardReports'
