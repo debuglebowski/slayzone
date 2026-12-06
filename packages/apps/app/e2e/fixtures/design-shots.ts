@@ -27,5 +27,13 @@ export async function designShot(
     )
     if (win && !win.isVisible()) win.showInactive()
   }, url)
+  // A panel sliding in is not the design: let running animations finish (at most 3 s).
+  await ('page' in target ? target.page() : target)
+    .waitForFunction(
+      () => document.getAnimations().every((a) => a.playState !== 'running'),
+      undefined,
+      { timeout: 3_000 }
+    )
+    .catch(() => undefined)
   await target.screenshot({ path: path.join(dir, `${name}.png`) })
 }
