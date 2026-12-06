@@ -119,33 +119,40 @@ export function GeneralTabContent({
 
       {/* Header: branch + actions */}
       <div
-        className={`shrink-0 mx-3 mt-3 rounded-lg border ${data.hasWorktree ? 'border-blue-500/20 bg-blue-500/5' : 'border bg-muted/30'}`}
+        className={`@container/githeader shrink-0 mx-3 mt-3 rounded-lg border ${data.hasWorktree ? 'border-blue-500/20 bg-blue-500/5' : 'border bg-muted/30'}`}
       >
+        {/* One line at any width: the actions turn icon-only when the header is narrow
+            (HEADER_LABEL), and the branch name truncates. */}
         <div className="flex items-center gap-2 px-3 py-2">
-          <GitBranch
-            className={`h-3.5 w-3.5 shrink-0 ${data.hasWorktree ? 'text-blue-500' : 'text-muted-foreground'}`}
-          />
-          <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full bg-muted border truncate">
-            {activeBranch || 'detached HEAD'}
-          </span>
-          {data.hasWorktree && data.parentBranch && (
-            <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-              <ArrowLeft className="h-3 w-3" />
-              <span className="font-mono">{data.parentBranch}</span>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <GitBranch
+              className={`h-3.5 w-3.5 shrink-0 ${data.hasWorktree ? 'text-blue-500' : 'text-muted-foreground'}`}
+            />
+            <span
+              className="min-w-0 text-[10px] font-mono font-medium px-1.5 py-0.5 rounded-full bg-muted border truncate"
+              title={activeBranch || undefined}
+            >
+              {activeBranch || 'detached HEAD'}
             </span>
-          )}
-          {data.upstreamAB ? (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted border flex items-center gap-1 text-muted-foreground">
-              <Cloud className="h-3 w-3" />
-              tracked
-            </span>
-          ) : data.remoteUrl ? (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/10 border border-yellow-500/20 flex items-center gap-1 text-yellow-600 dark:text-yellow-400">
-              <CloudOff className="h-3 w-3" />
-              no upstream
-            </span>
-          ) : null}
-          <div className="ml-auto flex items-center gap-2">
+            {data.hasWorktree && data.parentBranch && (
+              <span className="shrink-0 text-[10px] text-muted-foreground flex items-center gap-1">
+                <ArrowLeft className="h-3 w-3" />
+                <span className="font-mono">{data.parentBranch}</span>
+              </span>
+            )}
+            {data.upstreamAB ? (
+              <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-muted border flex items-center gap-1 text-muted-foreground">
+                <Cloud className="h-3 w-3" />
+                tracked
+              </span>
+            ) : data.remoteUrl ? (
+              <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-yellow-500/10 border border-yellow-500/20 flex items-center gap-1 text-yellow-600 dark:text-yellow-400">
+                <CloudOff className="h-3 w-3" />
+                no upstream
+              </span>
+            ) : null}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {hasGithubRemote &&
               (data.pr ? (
                 <PrStatusChip pr={data.pr} onClick={() => onSwitchTab('pr')} />

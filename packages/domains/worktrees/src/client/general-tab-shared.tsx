@@ -44,6 +44,13 @@ import type { GhPullRequest } from '../shared/types'
 
 // --- Not a git repo / no project fallbacks ---
 
+/**
+ * A header action's label: hidden while the task's git header (the
+ * `@container/githeader` in GeneralTabContent) is under 48rem, leaving the icon.
+ * Outside that header no container matches, so the label always shows.
+ */
+const HEADER_LABEL = '@max-3xl/githeader:hidden'
+
 export function NoProjectFallback() {
   return (
     <div className="p-4 text-xs text-muted-foreground">Set a project path to use Git features</div>
@@ -187,9 +194,16 @@ export function WorktreeButton({ data }: { data: ConsolidatedGeneralData }) {
             onClick={data.handleAddWorktree}
             disabled={data.creating}
             className="gap-2 rounded-r-none border-r-0"
+            aria-label="Branch to worktree"
           >
-            <FolderTree className="h-3.5 w-3.5 shrink-0" />
-            {data.creating ? 'Creating...' : 'Branch to worktree'}
+            {data.creating ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            ) : (
+              <FolderTree className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className={HEADER_LABEL}>
+              {data.creating ? 'Creating...' : 'Branch to worktree'}
+            </span>
           </Button>
         </TooltipTrigger>
         <TooltipContent>Create branch "{data.sluggedBranch}"</TooltipContent>
@@ -404,13 +418,14 @@ export function WorktreeRemoveButton({ data }: { data: ConsolidatedGeneralData }
             onClick={() => setConfirmOpen(true)}
             disabled={data.removing}
             className="gap-1.5 text-destructive hover:text-destructive"
+            aria-label="Delete worktree"
           >
             {data.removing ? (
               <Loader2 className="h-3 w-3 animate-spin" />
             ) : (
               <Trash2 className="h-3 w-3" />
             )}
-            Delete worktree
+            <span className={HEADER_LABEL}>Delete worktree</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent>
@@ -483,8 +498,14 @@ export function PrStatusChip({ pr, onClick }: { pr: GhPullRequest; onClick: () =
           : 'bg-green-500/20 text-green-600 dark:text-green-400'
 
   return (
-    <Button variant="outline" size="sm" onClick={onClick} className="gap-4">
-      View PR
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={onClick}
+      className="gap-4"
+      aria-label={`View PR #${pr.number}`}
+    >
+      <span className={HEADER_LABEL}>View PR</span>
       <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${stateClass}`}>
         #{pr.number} · {stateLabel}
       </span>
@@ -511,8 +532,10 @@ export function PrButtons({
             size="sm"
             onClick={onCreatePr}
             className="gap-2 rounded-r-none border-r-0"
+            aria-label="Create PR"
           >
-            <GitPullRequest className="h-3.5 w-3.5 shrink-0" /> Create PR
+            <GitPullRequest className="h-3.5 w-3.5 shrink-0" />
+            <span className={HEADER_LABEL}>Create PR</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent>Create a pull request via GitHub CLI (gh)</TooltipContent>
@@ -638,13 +661,14 @@ export function MergeToParentButton({ data }: { data: ConsolidatedGeneralData })
                 onClick={() => handleMergeToParent(true)}
                 disabled={disabled}
                 className="gap-1.5 rounded-r-none border-r-0"
+                aria-label={`Merge to ${parentBranch}`}
               >
                 {actionLoading === 'mergeToParent' ? (
                   <Loader2 className="h-3 w-3 animate-spin" />
                 ) : (
                   <GitMerge className="h-3 w-3" />
                 )}
-                Merge to {parentBranch}
+                <span className={HEADER_LABEL}>Merge to {parentBranch}</span>
               </Button>
             </span>
           </TooltipTrigger>
