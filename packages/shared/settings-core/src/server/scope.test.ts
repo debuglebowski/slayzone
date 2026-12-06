@@ -37,6 +37,7 @@ describe('settingScope', () => {
       'terminal_idle_close_value',
       'terminal_idle_close_unit',
       'terminal_agent_startup',
+      'agent_report_enforcement',
       'test_profiles',
       'diagnostics_enabled',
       'diagnostics_retention_days',

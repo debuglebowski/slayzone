@@ -4,7 +4,11 @@ import type { AgentLifecycleEvent, TerminalState, AgentId } from '@slayzone/term
 import {
   resolveAgentHook as resolveHookIdentity,
   sanitizeAgentHook,
-  mapEventType
+  mapEventType,
+  createAgentTurnClock,
+  isGatedNudge,
+  isGatedStop,
+  AGENT_HOOK_OUTPUT_CONTENT_TYPE
 } from '@slayzone/terminal-contracts'
 import {
   isHookDrivenMode,
@@ -23,6 +27,7 @@ import { getAuthGate } from '@slayzone/trpc-server'
 import { jsonBodyParser } from '../json-body'
 import { restPrincipalOf } from './principal'
 import { hookReporterMayTouch, type HookReporter } from './agent-hook-owner'
+import { decideAgentNudge, decideAgentStop } from './agent-stop-gate'
 
 // The bridge interface lives in ./types (capability slot on RestApiDeps); the
 // Electron host injects the live `@slayzone/terminal/electron` impl, tests
@@ -249,15 +254,29 @@ const CONVERSATION_ID_CAPTURE_EVENT: Record<string, string> = {
 const firstTurnMarked = new Set<string>()
 
 /**
+ * When each session's current turn began (and may next be nudged), for report
+ * enforcement (agent-stop-gate.ts) on hooks posted to THIS route. A computer-relayed
+ * hook is timed by the computer's own clock instead (it sends the turn's age with
+ * `agentHook.stopDecision` / `agentHook.nudgeDecision`).
+ */
+let localNow: () => number = Date.now
+/** How long a nudge decision in flight holds off the session's other tool hooks. */
+const NUDGE_CLAIM_MS = 5_000
+let localTurnClock = createAgentTurnClock()
+
+/**
  * E2E reset: drop every agent tree, poll and first-turn mark. The e2e reset wipes
  * the DB in-process (no side-car restart), so without this a reused session id
  * inherits a stale tree and a reused conversation id skips its first-turn write.
+ * `now` (unit tests): the clock report enforcement reads, to step through its windows.
  */
-export function resetAgentHookStateForTest(): void {
+export function resetAgentHookStateForTest(opts: { now?: () => number } = {}): void {
   for (const timer of backgroundJobPolls.values()) clearTimeout(timer)
   backgroundJobPolls.clear()
   agentTrees.clear()
   firstTurnMarked.clear()
+  localNow = opts.now ?? Date.now
+  localTurnClock = createAgentTurnClock({ now: localNow })
 }
 
 /**
@@ -726,10 +745,8 @@ export function registerAgentHookRoute(
     // On a hub with login the bearer gate bound the caller: the event is reported as
     // them (agent-hook-owner.ts). Absent on the desktop app's hub, where nothing checks.
     const principal = restPrincipalOf(req)
-    const result = await processAgentHook(req.body, deps, bridge, {
-      userId: principal?.userId ?? null,
-      computerId: null
-    })
+    const reporter: HookReporter = { userId: principal?.userId ?? null, computerId: null }
+    const result = await processAgentHook(req.body, deps, bridge, reporter)
     if (result === 'unavailable') {
       res.status(503).json({ ok: false, error: 'Prompt storage computer unavailable' })
       return
@@ -745,6 +762,36 @@ export function registerAgentHookRoute(
     if (result === 'unknown') {
       // Unknown event → drop silently. Never default to Stop.
       res.status(204).end()
+      return
+    }
+    // Report enforcement (agent-stop-gate.ts): the report-before-you-stop block and the
+    // mid-turn nudge. Either is HOOK OUTPUT for the agent, marked by its content type:
+    // notify.sh (v5+) prints only that, so the plain `{ ok: true }` below stays what
+    // every other answer — and every older script — gets.
+    const hook = resolveHookIdentity(req.body)
+    let output: object | null = null
+    if (hook) {
+      localTurnClock.observe(hook)
+      const now = localNow()
+      if (isGatedStop(hook)) {
+        output = await decideAgentStop(hook, deps, localTurnClock.ageMs(hook), { reporter, now })
+      } else if (isGatedNudge(hook) && localTurnClock.nudgeDue(hook)) {
+        // Claimed before the await, so concurrent tool hooks of the turn do not ask too.
+        const turnAgeMs = localTurnClock.ageMs(hook)
+        localTurnClock.deferNudge(hook, NUDGE_CLAIM_MS)
+        const nudge = await decideAgentNudge(hook, deps, turnAgeMs, {
+          reporter,
+          now
+        })
+        localTurnClock.deferNudge(hook, nudge.recheckInMs)
+        output = nudge.output
+      }
+    }
+    if (output) {
+      res
+        .status(200)
+        .set('Content-Type', AGENT_HOOK_OUTPUT_CONTENT_TYPE)
+        .send(JSON.stringify(output))
       return
     }
     res.json({ ok: true })

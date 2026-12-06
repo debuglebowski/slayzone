@@ -1,14 +1,29 @@
 ---
 name: slay-report
-description: "Report notes, questions and todos to SlayZone via the slay CLI"
+description: "Report status (note, done, blocked), questions and todos to SlayZone via the slay CLI"
 ---
 
-`slay report` tells SlayZone what you are doing. Every report is stored on your task (`--task <id>`, default `$SLAYZONE_TASK_ID`). SlayZone only shows them: your newest note is the task's headline, open questions fill the user's Inbox, todos show your progress. Report often and briefly.
+`slay report` tells SlayZone what you are doing. Every report is stored on your task (`--task <id>`, default `$SLAYZONE_TASK_ID`). It is how the user follows your work: they read your reports in their views (Inbox, Tasks, Activity), often without opening your task. Your newest status report is the task's headline, open questions fill the Inbox, todos show your progress. Report often and briefly.
 
-## Notes
+## End every turn with a report
+
+Before you end a turn, report where it left off — exactly one of:
+
+| Report | When |
+|---|---|
+| `slay report done "<what is ready to review>"` | You finished what was asked. |
+| `slay report note "<where you are>"` | Progress; you are not finished. |
+| `slay report blocked "<on what>"` | Stopped until someone steps in: missing access, a broken environment, or CI / another task to come back to. Once your turn ends you are idle and nothing wakes you, so say what to come back for. |
+| `slay report ask "<question>"` | You need the user's decision (see Questions). |
+
+One line, written for someone who has not read the conversation. Your reply in the chat stays as it is; the report is what the views show.
+
+## Status
 
 ```bash
 slay report note "Root cause found: upload resolves the local scope"
+slay report done "Upload uses the task's scope; tests added"
+slay report blocked "No access to the staging hub"
 ```
 
 ## Questions

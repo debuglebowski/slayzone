@@ -3,8 +3,11 @@ import {
   answerMessage,
   checkReportInput,
   deriveReports,
+  isStatusReportType,
+  STATUS_REPORT_TYPES,
   type DerivedAsk,
   reportPayload,
+  TURN_CLOSING_REPORT_TYPES,
   type DerivedReports,
   type ReportAuthor,
   type ReportInput,
@@ -106,6 +109,40 @@ export async function readTaskReports(
 ): Promise<{ reports: TaskReport[] } & DerivedReports> {
   const reports = await listReports(db, taskId)
   return { reports, ...deriveReports(reports) }
+}
+
+/**
+ * Whether the task's agent closed its turn: an agent-authored report of a
+ * {@link TURN_CLOSING_REPORT_TYPES} type created at or after `since` (ISO, this
+ * database's clock). Hook-derived reports (the agent's own tool prompts) and the
+ * user's do not count — the Stop gate asks for the agent's own `slay report`.
+ */
+export async function hasTurnClosingReportSince(
+  db: SlayzoneDb,
+  taskId: string,
+  since: string
+): Promise<boolean> {
+  const row = await db.get<{ id: string }>(
+    `SELECT id FROM task_reports
+      WHERE task_id = ? AND author_type = 'agent' AND created_at >= ?
+        AND type IN (${TURN_CLOSING_REPORT_TYPES.map(() => '?').join(', ')})
+      LIMIT 1`,
+    [taskId, since, ...TURN_CLOSING_REPORT_TYPES]
+  )
+  return row !== undefined && row !== null
+}
+
+/**
+ * When the task's agent last reported (any type, agent-authored), as the ISO
+ * `created_at` on this database's clock, or null when it never has. The mid-turn
+ * report nudge counts quiet time from it.
+ */
+export async function latestAgentReportAt(db: SlayzoneDb, taskId: string): Promise<string | null> {
+  const row = await db.get<{ at: string | null }>(
+    `SELECT MAX(created_at) AS at FROM task_reports WHERE task_id = ? AND author_type = 'agent'`,
+    [taskId]
+  )
+  return row?.at ?? null
 }
 
 /** The ask a hook created for one question of a tool call (`payload.hookKey`), if any. */
@@ -332,20 +369,21 @@ export async function listAsks(
 
 /**
  * What a board's cards show of each live task's reports (the view's Tasks panel): its
- * newest note, how many asks wait for an answer, and its todos done of total, the
+ * newest status report (note, done or blocked), how many asks wait for an answer, and its todos done of total, the
  * last stated state of each todo winning as in `deriveReports`. One row per task with
  * any of them; a few grouped queries for every task at once, never one per task.
  */
 export async function listReportDigests(db: SlayzoneDb): Promise<TaskReportDigest[]> {
   const live = `JOIN tasks t ON t.id = r.task_id AND ${LIVE_TASK}`
   const [notes, asks, todos] = await Promise.all([
-    db.all<{ task_id: string; text: string | null; created_at: string }>(
-      `SELECT task_id, text, created_at FROM (
-         SELECT r.task_id, r.text, r.created_at,
+    db.all<{ task_id: string; type: string; text: string | null; created_at: string }>(
+      `SELECT task_id, type, text, created_at FROM (
+         SELECT r.task_id, r.type, r.text, r.created_at,
                 ROW_NUMBER() OVER (PARTITION BY r.task_id ORDER BY r.created_at DESC, r.id DESC) AS n
            FROM task_reports r ${live}
-          WHERE r.type = 'note'
-       ) WHERE n = 1`
+          WHERE r.type IN (${STATUS_REPORT_TYPES.map(() => '?').join(', ')})
+       ) WHERE n = 1`,
+      [...STATUS_REPORT_TYPES]
     ),
     db.all<{ task_id: string; n: number }>(
       `SELECT r.task_id, COUNT(*) AS n
@@ -378,12 +416,25 @@ export async function listReportDigests(db: SlayzoneDb): Promise<TaskReportDiges
   const of = (taskId: string): TaskReportDigest => {
     let d = byTask.get(taskId)
     if (!d) {
-      d = { taskId, note: null, noteAt: null, openAsks: 0, todosDone: 0, todosTotal: 0 }
+      d = {
+        taskId,
+        note: null,
+        noteAt: null,
+        noteType: null,
+        openAsks: 0,
+        todosDone: 0,
+        todosTotal: 0
+      }
       byTask.set(taskId, d)
     }
     return d
   }
-  for (const n of notes) Object.assign(of(n.task_id), { note: n.text, noteAt: n.created_at })
+  for (const n of notes)
+    Object.assign(of(n.task_id), {
+      note: n.text,
+      noteAt: n.created_at,
+      noteType: isStatusReportType(n.type) ? n.type : null
+    })
   for (const a of asks) of(a.task_id).openAsks = Number(a.n)
   for (const t of todos)
     Object.assign(of(t.task_id), { todosDone: Number(t.done), todosTotal: Number(t.total) })

@@ -50,7 +50,7 @@ export function TurnActivity({
   const count = `${items.length} ${items.length === 1 ? 'item' : 'items'}`
   return (
     <View style={s.turn} testID="chat-turn-activity">
-      {showSummary && turn.items.length > 0 ? (
+      {showSummary ? (
         <>
           <Pressable
             onPress={toggle}

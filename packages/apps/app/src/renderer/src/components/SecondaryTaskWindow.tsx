@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { Pin } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { useSubscription } from '@slayzone/transport/client'
 import { useBrowserEngagementForwarder } from '@slayzone/task-browser/client'
 import { useTRPC, useTRPCClient } from '../trpc'
@@ -128,6 +129,8 @@ export function SecondaryTaskWindow({ taskId: initialTaskId }: Props) {
   }, [trpcClient])
 
   const project = data?.project ?? null
+  // Its own window has no board: ask the hub how many projects there are.
+  const projectCount = useQuery(trpc.projects.list.queryOptions()).data?.length ?? 0
 
   if (error) {
     return (
@@ -192,6 +195,7 @@ export function SecondaryTaskWindow({ taskId: initialTaskId }: Props) {
                   taskId={taskId}
                   task={data.task}
                   project={project}
+                  showProjectName={projectCount > 1}
                   isActive={true}
                   hasShortcutFocus={true}
                   onBack={handleClose}

@@ -8,6 +8,7 @@ import {
   deriveReports,
   reportInput,
   reportPayload,
+  statusLine,
   type TaskReport
 } from './reports.js'
 
@@ -38,6 +39,10 @@ describe('checkReportInput', () => {
     expect(checkReportInput({ type: 'answer', text: 'Yes' })).toMatch(/ref/)
     expect(checkReportInput({ type: 'answer', ref: 'a1' })).toMatch(/text/)
     expect(checkReportInput({ type: 'forward', ref: 'a1' })).toBeNull()
+    for (const type of ['done', 'blocked']) {
+      expect(checkReportInput({ type })).toMatch(/text/)
+      expect(checkReportInput({ type, text: 'x' })).toBeNull()
+    }
   })
 
   test('unknown types are kept when they carry something', () => {
@@ -73,6 +78,18 @@ describe('deriveReports', () => {
   test('the newest note is the headline', () => {
     const d = deriveReports([r('note', { text: 'old' }), r('note', { text: 'new' })])
     expect(d.headline?.text).toBe('new')
+  })
+
+  test('done and blocked are status reports: the newest one is the headline', () => {
+    const d = deriveReports([
+      r('note', { text: 'working' }),
+      r('blocked', { text: 'no staging access' }),
+      r('todo', { item: 'x', text: 'x' })
+    ])
+    expect(d.headline?.type).toBe('blocked')
+    expect(d.headline?.text).toBe('no staging access')
+    const later = deriveReports([r('blocked', { text: 'CI' }), r('done', { text: 'shipped' })])
+    expect(later.headline?.type).toBe('done')
   })
 
   test('an ask stays open until its first answer; later answers are ignored', () => {
@@ -148,4 +165,10 @@ test('answerMessage names the question and the ask', () => {
   expect(answerMessage({ id: '1234567890ab', question: 'Ship it?' }, 'Yes')).toBe(
     'Answer to your question “Ship it?” (ask 12345678): Yes'
   )
+})
+
+test('statusLine labels done and blocked; a note stays as written', () => {
+  expect(statusLine('note', 'Root cause found')).toBe('Root cause found')
+  expect(statusLine('done', 'Ready to review')).toBe('Done: Ready to review')
+  expect(statusLine('blocked', 'No access')).toBe('Blocked: No access')
 })

@@ -10,7 +10,7 @@ You can omit the task-id unless you want to target another task — commands aut
 
 ## Reporting
 
-Report through `slay report` (load the `slay` skill first): a `note` at each milestone, a `todo` per step of multi-step work, an `ask` when you need my decision and I may not be watching your tab. In a live chat with me, ask in chat as usual. Orchestrators (`slay-orchestrate`) answer or forward their tasks' asks and keep their status page as an artifact.
+I follow your work through `slay report` in my views, so **end every turn with exactly one report** (load the `slay` skill first): `done` (finished, ready for me to review), `note` (progress), `blocked` (until someone steps in — also when waiting on CI or another task: once your turn ends nothing wakes you) or `ask` (you need my decision). Use `todo` for the steps of multi-step work. Your chat reply stays as usual. Orchestrators (`slay-orchestrate`) answer or forward their tasks' asks and keep their status page as an artifact.
 
 ## Engineering Mindset
 

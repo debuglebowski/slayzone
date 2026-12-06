@@ -4,6 +4,8 @@ import { setSecurityLogSink } from '@slayzone/platform/security-log'
 import {
   attachAgentHookRelayConsumer,
   relayAgentHook,
+  relayAgentNudgeDecision,
+  relayAgentStopDecision,
   type AgentHookRelayGateway
 } from './agent-hook-relay-consumer'
 
@@ -68,9 +70,15 @@ vi.mock('@slayzone/task/server', async () => {
     setTaskSearchScope: () => {},
     artifactsDirOf: (dataDir: string) => `${dataDir}/artifacts`,
     // The hook owner check's access scope invalidates on it (access.ts).
-    agentSessionsEvents: new (await import('node:events')).EventEmitter()
+    agentSessionsEvents: new (await import('node:events')).EventEmitter(),
+    // The Stop gate's report lookup (agent-stop-gate.ts).
+    hasTurnClosingReportSince: (...args: unknown[]) => hasTurnClosingReportSinceSpy(...args),
+    // The mid-turn nudge's report lookup.
+    latestAgentReportAt: (...args: unknown[]) => latestAgentReportAtSpy(...args)
   }
 })
+const hasTurnClosingReportSinceSpy = vi.fn(async (..._args: unknown[]) => false)
+const latestAgentReportAtSpy = vi.fn(async (..._args: unknown[]): Promise<string | null> => null)
 
 /** A fake gateway that lets the test emit `event` notifications synchronously. */
 function makeFakeGateway(): {
@@ -426,5 +434,166 @@ describe('computer restart: a warm hook journaled by the old process, replayed b
     } finally {
       rmSync(runtime, { recursive: true, force: true })
     }
+  })
+})
+
+describe('relayAgentStopDecision (agentHook.stopDecision on the hub)', () => {
+  const stopHook = (over: Record<string, unknown> = {}) => ({
+    agentId: 'claude-code',
+    hookEvent: 'Stop',
+    taskId: 'task-s',
+    sessionId: 'sess-s',
+    ctx: { mode: 'claude-code' },
+    raw: {},
+    ...over
+  })
+  const deps = (enforcement: string | null = '1') =>
+    ({
+      db: {
+        get: async (sql: string, args: unknown[]) =>
+          /FROM tasks/.test(sql) && args[0] === 'task-s'
+            ? { id: 'task-s', project_id: 'p-s' }
+            : /FROM settings/.test(sql) && args[0] === 'agent_report_enforcement' && enforcement
+              ? { value: enforcement }
+              : undefined
+      } as never,
+      notifyRenderer: () => {}
+    }) as unknown as RestApiDeps
+
+  beforeEach(() => {
+    hasTurnClosingReportSinceSpy.mockReset().mockResolvedValue(false)
+    unadoptedWarmAgentSpy.mockReset().mockReturnValue(null)
+  })
+
+  test('report enforcement off (the default): never a block', async () => {
+    for (const value of [null, '0'])
+      expect(
+        (await relayAgentStopDecision('c', { hook: stopHook(), turnAgeMs: 60_000 }, deps(value)))
+          .output
+      ).toBeNull()
+  })
+
+  test('blocks an unreported turn, timed by the computer’s turn age', async () => {
+    const before = Date.now()
+    const { output } = await relayAgentStopDecision(
+      'computer-a',
+      { hook: stopHook(), turnAgeMs: 60_000 },
+      deps()
+    )
+    expect(output?.decision).toBe('block')
+    const [, taskId, since] = hasTurnClosingReportSinceSpy.mock.calls[0] as [
+      unknown,
+      string,
+      string
+    ]
+    expect(taskId).toBe('task-s')
+    const sinceMs = Date.parse(since)
+    expect(sinceMs).toBeGreaterThanOrEqual(before - 60_000)
+    expect(sinceMs).toBeLessThanOrEqual(Date.now() - 60_000)
+  })
+
+  test('lets a reported turn, a continued stop, a warm agent or an unknown task stop', async () => {
+    hasTurnClosingReportSinceSpy.mockResolvedValueOnce(true)
+    const d = deps()
+    expect(
+      (await relayAgentStopDecision('c', { hook: stopHook(), turnAgeMs: 1 }, d)).output
+    ).toBeNull()
+    expect(
+      (
+        await relayAgentStopDecision(
+          'c',
+          { hook: stopHook({ raw: { stop_hook_active: true } }), turnAgeMs: 1 },
+          d
+        )
+      ).output
+    ).toBeNull()
+    expect(
+      (
+        await relayAgentStopDecision(
+          'c',
+          { hook: stopHook({ fromWarm: { warmId: 'w1' } }), turnAgeMs: 1 },
+          d
+        )
+      ).output
+    ).toBeNull()
+    expect(
+      (await relayAgentStopDecision('c', { hook: stopHook({ taskId: 'nope' }), turnAgeMs: 1 }, d))
+        .output
+    ).toBeNull()
+    expect(
+      (await relayAgentStopDecision('c', { hook: { junk: 1 }, turnAgeMs: 1 }, d)).output
+    ).toBeNull()
+  })
+})
+
+describe('relayAgentNudgeDecision (agentHook.nudgeDecision on the hub)', () => {
+  const MIN = 60_000
+  const toolHook = (over: Record<string, unknown> = {}) => ({
+    agentId: 'claude-code',
+    hookEvent: 'PostToolUse',
+    taskId: 'task-n',
+    sessionId: 'sess-n',
+    ctx: { mode: 'claude-code' },
+    raw: {},
+    ...over
+  })
+  const deps = (enforcement: string | null = '1') =>
+    ({
+      db: {
+        get: async (sql: string, args: unknown[]) =>
+          /FROM tasks/.test(sql) && args[0] === 'task-n'
+            ? { id: 'task-n', project_id: 'p-n' }
+            : /FROM settings/.test(sql) && args[0] === 'agent_report_enforcement' && enforcement
+              ? { value: enforcement }
+              : undefined
+      } as never,
+      notifyRenderer: () => {}
+    }) as unknown as RestApiDeps
+
+  beforeEach(() => {
+    latestAgentReportAtSpy.mockReset().mockResolvedValue(null)
+    unadoptedWarmAgentSpy.mockReset().mockReturnValue(null)
+  })
+
+  test('nudges a turn 10+ minutes old with no recent agent report', async () => {
+    const result = await relayAgentNudgeDecision(
+      'computer-a',
+      { hook: toolHook(), turnAgeMs: 11 * MIN },
+      deps()
+    )
+    expect(result.output?.hookSpecificOutput.hookEventName).toBe('PostToolUse')
+    expect(result.output?.hookSpecificOutput.additionalContext).toContain('slay report note')
+    expect(result.recheckInMs).toBe(10 * MIN)
+    expect(latestAgentReportAtSpy.mock.calls[0]?.[1]).toBe('task-n')
+  })
+
+  test('a recent report holds it, and says when to ask again', async () => {
+    latestAgentReportAtSpy.mockResolvedValue(new Date(Date.now() - 4 * MIN).toISOString())
+    const result = await relayAgentNudgeDecision(
+      'c',
+      { hook: toolHook(), turnAgeMs: 30 * MIN },
+      deps()
+    )
+    expect(result.output).toBeNull()
+    expect(result.recheckInMs).toBeGreaterThan(5 * MIN)
+    expect(result.recheckInMs).toBeLessThanOrEqual(6 * MIN)
+  })
+
+  test('no nudge: setting off, young turn, warm agent, unknown task, other events or junk', async () => {
+    const off = await relayAgentNudgeDecision(
+      'c',
+      { hook: toolHook(), turnAgeMs: 11 * MIN },
+      deps(null)
+    )
+    expect(off.output).toBeNull()
+    const d = deps()
+    for (const params of [
+      { hook: toolHook(), turnAgeMs: 2 * MIN },
+      { hook: toolHook({ fromWarm: { warmId: 'w1' } }), turnAgeMs: 11 * MIN },
+      { hook: toolHook({ taskId: 'nope' }), turnAgeMs: 11 * MIN },
+      { hook: toolHook({ hookEvent: 'PreToolUse' }), turnAgeMs: 11 * MIN },
+      { hook: { junk: 1 }, turnAgeMs: 11 * MIN }
+    ])
+      expect((await relayAgentNudgeDecision('c', params, d)).output).toBeNull()
   })
 })

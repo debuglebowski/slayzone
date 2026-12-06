@@ -147,6 +147,7 @@ export const TabPanes = memo(function TabPanes({
             taskId={tab.taskId}
             task={task}
             project={projectsMap.get(task?.project_id ?? '') ?? null}
+            showProjectName={projectsMap.size > 1}
             hubId={hubIdByTask.get(tab.taskId) ?? tab.hubId ?? defaultHubId}
             isViewActive={isViewActive}
             explodeMode={explodeMode}
@@ -319,6 +320,8 @@ interface TaskPaneProps extends TaskPaneHandlers {
   taskId: string
   task: Task | null
   project: Project | null
+  /** False when the user has a single project: the title row then omits its name. */
+  showProjectName: boolean
   hubId: string
   isViewActive: boolean
   explodeMode: boolean
@@ -335,6 +338,7 @@ const TaskPane = memo(function TaskPane({
   taskId,
   task,
   project,
+  showProjectName,
   hubId,
   isViewActive,
   explodeMode,
@@ -389,6 +393,7 @@ const TaskPane = memo(function TaskPane({
                 taskId={taskId}
                 task={task}
                 project={project}
+                showProjectName={showProjectName}
                 isActive={onScreen}
                 hasShortcutFocus={explodeMode ? isExplodeFocused : isViewActive}
                 compact={explodeMode}

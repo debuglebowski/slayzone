@@ -1,6 +1,6 @@
 import { createContext, use } from 'react'
 import { Compass, CornerDownRight } from 'lucide-react'
-import type { Task, TaskReportDigest } from '@slayzone/task-contracts'
+import { statusLine, type Task, type TaskReportDigest } from '@slayzone/task-contracts'
 import { cn } from '@slayzone/ui'
 import type { ExtraCardProperties } from './boardState'
 
@@ -37,7 +37,7 @@ export function cardExtrasOf(x: CardExtras | null, task: Task) {
   const controls = x.show.orchestrator ? (x.controlledCount.get(task.id) ?? 0) : 0
   const controller = x.show.orchestrator ? x.controllerOf.get(task.id) : undefined
   const extras = {
-    note: x.show.note ? (d?.note ?? null) : null,
+    note: x.show.note && d?.note ? statusLine(d.noteType ?? 'note', d.note) : null,
     asks: x.show.asks ? (d?.openAsks ?? 0) : 0,
     progress: x.show.progress && d && d.todosTotal > 0 ? d : null,
     project,

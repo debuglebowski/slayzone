@@ -39,7 +39,7 @@ Post your own progress too: `slay report note "3/5 done, 1 waiting on you"` (you
 Parallel by default; serial if the user asks or tasks depend on each other. Per task:
 
 ```bash
-slay agent send --task <id> "Read your task with \`slay tasks view\`. Plan first and wait for approval before editing. Pick the most sustainable long-term solution; keep every requested behavior. Report as you go: \`slay report note\` at milestones, \`slay report todo\` for your steps, \`slay report ask\` when you need a decision (never wait silently)."
+slay agent send --task <id> "Read your task with \`slay tasks view\`. Plan first and wait for approval before editing. Pick the most sustainable long-term solution; keep every requested behavior. Report as you go (slay-report skill): \`slay report todo\` for your steps, and end every turn with \`slay report done|note|blocked\` or \`slay report ask\` when you need a decision (never wait silently)."
 ```
 
 `agent send` starts the agent if needed and works for chat and terminal agents alike.
@@ -60,8 +60,9 @@ Exit 2 (nothing reported): check each task with `slay agent status --task <id>`;
 | Plan waiting (`slay agent status`: prompt kind `plan`) | Review it against the bar below. Chat agent: `slay chat allow <requestId> --task <id>`, or `slay chat deny <requestId> -m "<specific feedback>" --task <id>` and review again. Terminal agent: read it with `slay agent read --task <id>` and answer the menu with `slay pty submit`. |
 | Other prompt (permission, question) | Chat: `slay chat prompts` then `allow` / `answer`. Edits inside an approved plan: allow. Anything outside the plan or destructive: forward the decision to the user (`slay report ask` on your own task). |
 | `note` / `todo` | Update the status page. |
+| `blocked` | Unblock it if you can (`slay agent send`, e.g. once its CI or the task it waits on is done); otherwise `slay report ask` the user on your own task with what it needs. |
 | No progress for a long time, or the same output again and again | `slay agent read --task <id> --last 20`; nudge with `slay agent send`, or `slay report ask` the user with what you saw. |
-| Agent says it is done | Verify (below), then `slay tasks done <id>`. |
+| `done` report | Verify (below), then `slay tasks done <id>`. |
 
 ## 6. Plan bar
 
@@ -79,4 +80,4 @@ Read the changed files yourself; run the tests, typecheck or build the change ca
 
 ## 8. Finish
 
-When every task is done or waiting on the user: update the status page, `slay report note` the outcome, and tell the user in a few lines: done / waiting / failed counts, the questions still open for them, and the status page as `task:<id>` chips per task.
+When every task is done or waiting on the user: update the status page, `slay report done` the outcome (or `blocked`), and tell the user in a few lines: done / waiting / failed counts, the questions still open for them, and the status page as `task:<id>` chips per task.

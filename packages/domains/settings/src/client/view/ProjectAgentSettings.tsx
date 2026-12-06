@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   agentModeLabel,
@@ -12,17 +13,24 @@ import {
 } from '@slayzone/ui'
 import { getModeLabel, getVisibleModes, useAgents } from '@slayzone/terminal'
 import {
+  AGENT_REPORT_ENFORCEMENT_SETTING,
   AGENT_STARTUP_SETTING,
   chatModesForMode,
   defaultChatModeForMode,
   defaultChatModeSettingKey
 } from '@slayzone/terminal-contracts'
 import { useTRPC } from '../trpc'
+import { ReportEnforcementDescription } from '../tabs/panels-settings/AgentHubSettings'
 
 interface Option {
   value: string
   label: string
 }
+
+const ON_OFF_OPTIONS: Option[] = [
+  { value: '1', label: 'On' },
+  { value: '0', label: 'Off' }
+]
 
 const STARTUP_OPTIONS: Option[] = [
   { value: 'manual', label: 'Manual' },
@@ -66,6 +74,14 @@ export function ProjectAgentSettings({ projectId }: { projectId: string }) {
           options={STARTUP_OPTIONS}
           fallback="auto"
         />
+        <OverrideRow
+          projectId={projectId}
+          settingKey={AGENT_REPORT_ENFORCEMENT_SETTING}
+          label="Report enforcement"
+          help={<ReportEnforcementDescription />}
+          options={ON_OFF_OPTIONS}
+          fallback="0"
+        />
         {(['claude-chat', 'codex-chat'] as const).map((mode) => (
           <OverrideRow
             key={mode}
@@ -93,7 +109,7 @@ function OverrideRow({
   projectId: string
   settingKey: string
   label: string
-  help: string
+  help: ReactNode
   options: Option[]
   /** The reader's built-in default, shown when neither project nor hub sets one. */
   fallback: string
