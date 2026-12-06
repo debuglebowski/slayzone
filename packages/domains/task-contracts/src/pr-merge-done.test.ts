@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  PR_MERGE_MARKS_DONE_SETTING,
-  PR_MERGE_MARKS_DONE_SINCE_SETTING,
-  canonicalPrUrl,
-  parsePrMergeMarksDone
-} from './pr-merge-done'
+import { canonicalPrUrl, parsePrMergeMarksDone } from './pr-merge-done'
 
 describe('parsePrMergeMarksDone', () => {
   it('is on by default (unset or empty)', () => {
@@ -18,10 +13,6 @@ describe('parsePrMergeMarksDone', () => {
     expect(parsePrMergeMarksDone('false')).toBe(false)
     expect(parsePrMergeMarksDone('1')).toBe(true)
     expect(parsePrMergeMarksDone('true')).toBe(true)
-  })
-
-  it('has distinct keys for the switch and its internal start time', () => {
-    expect(PR_MERGE_MARKS_DONE_SETTING).not.toBe(PR_MERGE_MARKS_DONE_SINCE_SETTING)
   })
 })
 

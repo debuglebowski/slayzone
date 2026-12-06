@@ -19,6 +19,7 @@ import {
 } from '@slayzone/ui'
 import type { WorktreeCopyBehavior, WorktreeSubmoduleInit } from '@slayzone/projects-contracts'
 import { PR_MERGE_MARKS_DONE_SETTING, parsePrMergeMarksDone } from '@slayzone/task-contracts'
+import { OverrideCount } from '../view/OverrideCount'
 import { SettingsTabIntro } from './SettingsTabIntro'
 
 interface CopyPreset {
@@ -230,7 +231,7 @@ function WorktreeHubSettings() {
 /**
  * What a merged pull request does to its task — read by the hub's own merge watcher
  * (worktrees `pr-merge-done-watcher.ts`), so it edits the hub this page scopes to.
- * On by default (unset = on).
+ * On by default (unset = on); a project may set its own value (its Tasks tab).
  */
 function PullRequestHubSettings() {
   const trpc = useTRPC()
@@ -254,7 +255,10 @@ function PullRequestHubSettings() {
     <div className="space-y-3">
       <Label className="text-base font-semibold">Pull requests</Label>
       <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-        <span className="text-sm">Mark task done when its PR merges</span>
+        <span className="flex flex-col items-start gap-1">
+          <span className="text-sm">Mark task done when its PR merges</span>
+          <OverrideCount settingKey={PR_MERGE_MARKS_DONE_SETTING} />
+        </span>
         <div className="flex items-center gap-2">
           <Switch
             checked={marksDone}

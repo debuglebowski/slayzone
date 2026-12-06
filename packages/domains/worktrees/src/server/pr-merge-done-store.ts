@@ -1,6 +1,6 @@
 /**
  * The hub's records behind "mark a task done when its PR merges"
- * (pr-merge-done-watcher.ts): the switch, when watching started, which open tasks
+ * (pr-merge-done-watcher.ts): which projects have it on and since when, which open tasks
  * have a PR, when each was opened, and which (task, PR) merges already completed it
  * (`task_pr_merge_completions`, v237).
  */
@@ -14,7 +14,6 @@ import {
 import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import {
   PR_MERGE_MARKS_DONE_SETTING,
-  PR_MERGE_MARKS_DONE_SINCE_SETTING,
   canonicalPrUrl,
   parsePrMergeMarksDone
 } from '@slayzone/task-contracts'
@@ -29,10 +28,12 @@ import {
 export type PrCheckScope = { taskId: string } | { projectId: string }
 
 export interface PrMergeDoneStore {
-  isEnabled(): Promise<boolean>
-  /** When watching started (ms); `now` the first time. */
-  ensureWatchingSince(now: number): Promise<number>
-  clearWatchingSince(): Promise<void>
+  /**
+   * The projects that have the setting on (their own value, else the hub's), each with
+   * when it turned on (ms; `now` the first time seen on). A project seen off forgets
+   * its start, so switching it on again starts afresh.
+   */
+  syncWatching(now: number): Promise<Map<string, number>>
   /** Open tasks (not in a completed or canceled column, archived, deleted or temporary) with a PR. */
   listCandidates(scope?: PrCheckScope): Promise<PrWatchTask[]>
   /** When each task was created or last reopened from a terminal status (ms). */
@@ -55,23 +56,31 @@ export function createPrMergeDoneStore(db: SlayzoneDb): PrMergeDoneStore {
   }
 
   return {
-    async isEnabled() {
-      return parsePrMergeMarksDone(await readEffectiveSettingValue(db, PR_MERGE_MARKS_DONE_SETTING))
-    },
-
-    async ensureWatchingSince(now) {
-      await db.run('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', [
-        PR_MERGE_MARKS_DONE_SINCE_SETTING,
-        new Date(now).toISOString()
-      ])
-      const row = await db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', [
-        PR_MERGE_MARKS_DONE_SINCE_SETTING
-      ])
-      return parseHubTime(row?.value) ?? now
-    },
-
-    async clearWatchingSince() {
-      await db.run('DELETE FROM settings WHERE key = ?', [PR_MERGE_MARKS_DONE_SINCE_SETTING])
+    async syncWatching(now) {
+      const projects = await db.all<{ id: string }>('SELECT id FROM projects ORDER BY id')
+      const on: string[] = []
+      const off: string[] = []
+      for (const p of projects) {
+        const value = await readEffectiveSettingValue(db, PR_MERGE_MARKS_DONE_SETTING, p.id)
+        ;(parsePrMergeMarksDone(value) ? on : off).push(p.id)
+      }
+      if (off.length > 0)
+        await db.run(
+          `DELETE FROM project_pr_merge_watch WHERE project_id IN (${placeholders(off.length)})`,
+          off
+        )
+      const since = new Date(now).toISOString()
+      for (const id of on)
+        await db.run(
+          'INSERT OR IGNORE INTO project_pr_merge_watch (project_id, since) VALUES (?, ?)',
+          [id, since]
+        )
+      const rows = await db.all<{ project_id: string; since: string }>(
+        'SELECT project_id, since FROM project_pr_merge_watch'
+      )
+      const watching = new Map<string, number>()
+      for (const r of rows) watching.set(r.project_id, parseHubTime(r.since) ?? now)
+      return watching
     },
 
     async listCandidates(scope) {

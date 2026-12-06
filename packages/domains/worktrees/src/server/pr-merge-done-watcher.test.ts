@@ -37,7 +37,6 @@ function harness(over: Partial<PrMergeDoneWatcherDeps> = {}) {
     observe: [] as string[][],
     complete: [] as string[],
     recorded: [] as string[],
-    cleared: 0,
     events: [] as string[]
   }
   let candidates: PrWatchTask[] = [task('t1')]
@@ -54,11 +53,7 @@ function harness(over: Partial<PrMergeDoneWatcherDeps> = {}) {
     },
     paused: () => false,
     hasComputer: () => true,
-    isEnabled: async () => true,
-    ensureWatchingSince: async () => Date.parse('2026-12-01T00:00:00Z'),
-    clearWatchingSince: async () => {
-      calls.cleared++
-    },
+    syncWatching: async () => new Map([['p1', Date.parse('2026-12-01T00:00:00Z')]]),
     listCandidates: async (scope) => {
       calls.listCandidates.push(scope)
       return candidates
@@ -169,14 +164,27 @@ describe('pr-merge-done watcher: scheduling', () => {
 })
 
 describe('pr-merge-done watcher: skips', () => {
-  it('does no gh work when the setting is off, and forgets when it started watching', async () => {
-    const h = harness({ isEnabled: async () => false })
+  it('does no gh work when the setting is off for every project', async () => {
+    const h = harness({ syncWatching: async () => new Map() })
     h.watcher.start()
     await h.tick()
     expect(h.calls.listCandidates).toEqual([])
     expect(h.calls.observe).toEqual([])
-    expect(h.calls.cleared).toBe(1)
     expect(h.liveDelays()).toEqual([10_000])
+  })
+
+  it("checks only tasks of projects that have it on, each from its project's start", async () => {
+    const h = harness({
+      syncWatching: async () =>
+        new Map([
+          ['p1', Date.parse('2026-12-01T00:00:00Z')],
+          // Turned on after the merge: its task stays open.
+          ['p3', Date.parse('2026-12-03T12:00:00Z')]
+        ])
+    })
+    h.setCandidates([task('t1'), task('t2', { projectId: 'p2' }), task('t3', { projectId: 'p3' })])
+    expect(await h.watcher.checkNow()).toMatchObject({ kind: 'checked', completed: ['t1'] })
+    expect(h.calls.observe).toEqual([['t1', 't3']])
   })
 
   it('does no gh work while no computer is connected', async () => {

@@ -56,10 +56,10 @@ worktree_parent_branch TEXT DEFAULT NULL
 
 **2026-12-06: A merged PR marks its task done — a hub-side watcher (`pr-merge-done-*`)**
 Setting `pr_merge_marks_done` (hub key, on by default; Settings → hub → Worktrees →
-Pull requests). No PR-panel UI. Hub-side so it works with no panel open and for merges
+Pull requests), which a project may override (its Tasks tab). No PR-panel UI. Hub-side so it works with no panel open and for merges
 made anywhere (GitHub web, auto-merge, an agent's `gh pr merge`). Sweep 1 min after
 boot, then every 5 min ±20% jitter, doubling to 30 min while every check fails; no gh
-work while the setting is off, no computer is connected, or no open task has a PR.
+work while the setting is off for every project, no computer is connected, or no open task has a PR.
 A successful in-app `mergePr` (not `--auto`) checks its task/project at once.
 - **A task's PR**: its linked `pr_url`, else `gh pr view` in the task's own checkout
   (worktree or custom folder; never the shared project folder). One routed `gh pr view`
@@ -67,8 +67,8 @@ A successful in-app `mergePr` (not `--auto`) checks its task/project at once.
   that needs each task's branch first and loses gh's fork-aware resolution, and the
   sweep makes fewer calls than one open PR panel.
 - **When to act** (pure, `pr-merge-done.ts`): MERGED, and `mergedAt` after both when
-  the hub started watching (`pr_merge_marks_done.since`: switching on never completes
-  old tasks in bulk) and the task's creation or last reopen from a terminal status
+  the task's project started watching (`project_pr_merge_watch`: switching on, for
+  the hub or one project, never completes old tasks in bulk) and the task's creation or last reopen from a terminal status
   (activity history). The merge time is the transition, so a merge while the hub was
   down is still caught. A branch PR several tasks resolve to is ambiguous: skipped.
 - **Once**: each (task, PR) completed is recorded (`task_pr_merge_completions`, v237),

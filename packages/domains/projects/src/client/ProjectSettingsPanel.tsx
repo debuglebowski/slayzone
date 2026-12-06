@@ -58,6 +58,8 @@ export interface ProjectSettingsPanelProps extends ProjectSettingsHost {
   integrationOnboardingProvider?: IntegrationOnboardingProvider | null
   onIntegrationOnboardingHandled?: () => void
   extraTabs?: ProjectSettingsExtraTab[]
+  /** More of another feature's settings, shown under the Tasks tab's own. */
+  renderTasksTabExtra?: () => ReactNode
   project: Project
   tab: string
   onTabChange: (tab: string) => void
@@ -86,7 +88,8 @@ export function ProjectSettingsPanel({
   integrationOnboardingProvider = null,
   onIntegrationOnboardingHandled,
   renderTemplatesTab,
-  extraTabs = []
+  extraTabs = [],
+  renderTasksTabExtra
 }: ProjectSettingsPanelProps) {
   const { trackProject } = useTrack()
   const lookupStatusSyncLock = useStatusSyncLockLookup()
@@ -177,7 +180,12 @@ export function ProjectSettingsPanel({
       {tab === 'repos' && (
         <ReposTab project={project} repos={detectedRepos} onUpdated={onUpdated} />
       )}
-      {tab === 'tasks/general' && <TasksGeneralTab project={project} onUpdated={onUpdated} />}
+      {tab === 'tasks/general' && (
+        <div className="space-y-8">
+          <TasksGeneralTab project={project} onUpdated={onUpdated} />
+          {renderTasksTabExtra?.()}
+        </div>
+      )}
       {tab === 'tasks/statuses' && (
         <ColumnsTab project={project} onUpdated={onUpdated} lockedByProvider={lockedByProvider} />
       )}

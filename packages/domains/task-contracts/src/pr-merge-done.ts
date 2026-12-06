@@ -4,15 +4,11 @@
  * share.
  */
 
-/** Hub setting: '0' = off. Unset = on (the default). */
-export const PR_MERGE_MARKS_DONE_SETTING = 'pr_merge_marks_done'
-
 /**
- * Internal: when the hub started watching (ISO). A PR merged before it is never acted
- * on, so turning the switch on (or upgrading into it) never completes old tasks in
- * bulk. Cleared while the switch is off.
+ * Hub setting a project may override: '0' = off. Unset = on (the default). When each
+ * project's effective value turned on is kept per project (`project_pr_merge_watch`).
  */
-export const PR_MERGE_MARKS_DONE_SINCE_SETTING = 'pr_merge_marks_done.since'
+export const PR_MERGE_MARKS_DONE_SETTING = 'pr_merge_marks_done'
 
 /** The switch's value: on unless explicitly switched off. */
 export function parsePrMergeMarksDone(value: string | null | undefined): boolean {

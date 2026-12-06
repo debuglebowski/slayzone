@@ -74,4 +74,33 @@ test.describe('Project setting overrides', () => {
 
     await mainWindow.keyboard.press('Escape')
   })
+
+  test('the Tasks tab overrides "mark done when its PR merges" for this project', async ({
+    mainWindow
+  }) => {
+    const effective = () =>
+      mainWindow.evaluate(
+        (id) =>
+          window
+            .getTrpcVanillaClient()
+            .settings.effective.query({ key: 'pr_merge_marks_done', projectId: id }),
+        projectId
+      )
+    // The e2e baseline switches it off on the hub (the fake gh merges PRs).
+    expect(await effective()).toMatchObject({ value: '0', source: 'hub' })
+    const page = await openProjectSettings(mainWindow, 'OV', 'tasks/general')
+    const row = page.getByTestId('project-override-pr_merge_marks_done')
+    await expect(row.getByTestId('override-source')).toHaveText('From hub', { timeout: 10_000 })
+    await row.getByTestId('override-start').click()
+    await row.getByTestId('override-select').click()
+    await mainWindow.getByRole('option', { name: 'On', exact: true }).click()
+    await expect.poll(effective).toEqual({ value: '1', source: 'project' })
+    await expect(row.getByTestId('override-select')).toHaveText('On')
+    if (process.env.E2E_SHOT_DIR)
+      await page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/project-tasks-pr-override.png` })
+
+    await row.getByTestId('override-reset').click()
+    await expect.poll(effective).toMatchObject({ value: '0', source: 'hub' })
+    await mainWindow.keyboard.press('Escape')
+  })
 })

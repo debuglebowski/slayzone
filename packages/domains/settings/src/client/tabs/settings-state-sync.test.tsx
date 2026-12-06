@@ -100,15 +100,18 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
     Switch: ({
       checked,
       onCheckedChange,
-      id
+      id,
+      'data-testid': testId
     }: {
       checked?: boolean
       onCheckedChange?: (v: boolean) => void
       id?: string
+      'data-testid'?: string
     }) => (
       <button
         role="switch"
         id={id}
+        data-testid={testId}
         aria-checked={!!checked}
         onClick={() => onCheckedChange?.(!checked)}
       />
@@ -316,7 +319,7 @@ describe('WorktreesSettingsTab', () => {
     results['settings.get'] = () => null
     renderTab(<WorktreesSettingsTab />)
     await flush()
-    const prSwitch = screen.getByRole('switch')
+    const prSwitch = screen.getByTestId('pr-merge-marks-done')
     expect(prSwitch.getAttribute('aria-checked')).toBe('true')
     fireEvent.click(prSwitch)
     await flush()
@@ -332,7 +335,7 @@ describe('WorktreesSettingsTab', () => {
       (i as { key: string }).key === 'pr_merge_marks_done' ? '0' : null
     renderTab(<WorktreesSettingsTab />)
     await flush()
-    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByTestId('pr-merge-marks-done').getAttribute('aria-checked')).toBe('false')
   })
 
   it('falls back to the built-in presets for empty, invalid or failed preset data', async () => {

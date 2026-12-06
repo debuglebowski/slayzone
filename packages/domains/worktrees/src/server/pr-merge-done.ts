@@ -8,8 +8,8 @@
  * checked out in the task's own folder — the same precedence as the PR panel.
  *
  * The rule: complete a task when its PR is MERGED and the merge happened while
- * (a) the hub was watching (`watchingSince`: switching the setting on, or upgrading
- * into it, never completes old tasks in bulk) and (b) the task was open (after it was
+ * (a) the task's project was watching (`watchingSince`: switching the setting on, for
+ * the hub or one project, or upgrading into it, never completes old tasks in bulk) and (b) the task was open (after it was
  * created or last reopened: a branch reused from an old merged PR, or a task the user
  * reopened after the merge, stays open). Each (task, PR) is completed once, ever: a
  * task the user reopens after we completed it is never closed again for that PR.
@@ -52,9 +52,8 @@ export interface PrObservation {
 export type PrObservationResult = PrObservation | { taskId: string; error: unknown }
 
 export interface MergeDoneInput {
-  enabled: boolean
-  /** When the hub started watching (ms). */
-  watchingSince: number
+  /** Per task: when its project started watching (ms). Missing = not watching. */
+  watchingSince: ReadonlyMap<string, number>
   observations: readonly PrObservation[]
   /** When each task was created or last reopened (ms). Missing = unknown = not open. */
   openSince: ReadonlyMap<string, number>
@@ -71,6 +70,7 @@ export interface MergeDoneAction {
 }
 
 export type MergeDoneSkipReason =
+  | 'not-watching'
   | 'unknown-merge-time'
   | 'merged-before-watching'
   | 'merged-before-task-opened'
@@ -91,7 +91,6 @@ const prKey = (url: string): string => canonicalPrUrl(url) ?? url.trim().toLower
 
 export function decideMergedPrCompletions(input: MergeDoneInput): MergeDoneDecision {
   const decision: MergeDoneDecision = { complete: [], skipped: [] }
-  if (!input.enabled) return decision
   const merged = input.observations.filter(
     (o): o is PrObservation & { pr: ObservedPr } => o.pr?.state === 'MERGED'
   )
@@ -104,11 +103,13 @@ export function decideMergedPrCompletions(input: MergeDoneInput): MergeDoneDecis
     const skip = (reason: MergeDoneSkipReason) =>
       decision.skipped.push({ taskId, prUrl: pr.url, reason })
     const mergedAt = parseHubTime(pr.mergedAt)
-    if (mergedAt === null) skip('unknown-merge-time')
+    const watchingSince = input.watchingSince.get(taskId)
+    if (watchingSince === undefined) skip('not-watching')
+    else if (mergedAt === null) skip('unknown-merge-time')
     else if (source === 'branch' && (branchTasksPerPr.get(prKey(pr.url)) ?? 0) > 1)
       skip('ambiguous-branch-pr')
     else if (input.completed.has(completionKey(taskId, pr.url))) skip('already-completed')
-    else if (mergedAt <= input.watchingSince) skip('merged-before-watching')
+    else if (mergedAt <= watchingSince) skip('merged-before-watching')
     else if (mergedAt <= (input.openSince.get(taskId) ?? Number.POSITIVE_INFINITY))
       skip('merged-before-task-opened')
     else

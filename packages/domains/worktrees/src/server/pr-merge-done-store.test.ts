@@ -1,9 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
-import {
-  PR_MERGE_MARKS_DONE_SETTING,
-  PR_MERGE_MARKS_DONE_SINCE_SETTING
-} from '@slayzone/task-contracts'
+import { PR_MERGE_MARKS_DONE_SETTING } from '@slayzone/task-contracts'
 import { completeTaskForMergedPr, createPrMergeDoneStore } from './pr-merge-done-store'
 import { completionKey } from './pr-merge-done'
 
@@ -65,7 +62,8 @@ function statusEvent(taskId: string, from: string, to: string, at: string) {
 
 beforeEach(() => {
   raw.exec(
-    `DELETE FROM task_pr_merge_completions; DELETE FROM activity_events; DELETE FROM tasks;
+    `DELETE FROM task_pr_merge_completions; DELETE FROM project_pr_merge_watch;
+     DELETE FROM project_settings; DELETE FROM activity_events; DELETE FROM tasks;
      DELETE FROM projects; DELETE FROM settings WHERE key LIKE 'pr_merge_marks_done%';`
   )
   raw.prepare('INSERT INTO projects (id, name, color) VALUES (?, ?, ?)').run('p1', 'P', '#000')
@@ -74,26 +72,54 @@ beforeEach(() => {
     .run('p2', 'Q', '#000', CUSTOM_COLUMNS)
 })
 
-describe('setting + watch start', () => {
-  it('is on by default and off when switched off', async () => {
-    expect(await store.isEnabled()).toBe(true)
+describe('which projects watch, and since when', () => {
+  const T4 = Date.parse('2026-12-04T00:00:00Z')
+  const T9 = Date.parse('2026-12-09T00:00:00Z')
+  const hubSwitch = (value: string) =>
     raw
-      .prepare('INSERT INTO settings (key, value) VALUES (?, ?)')
-      .run(PR_MERGE_MARKS_DONE_SETTING, '0')
-    expect(await store.isEnabled()).toBe(false)
+      .prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
+      .run(PR_MERGE_MARKS_DONE_SETTING, value)
+  const projectSwitch = (projectId: string, value: string | null) =>
+    value === null
+      ? raw
+          .prepare('DELETE FROM project_settings WHERE project_id = ? AND key = ?')
+          .run(projectId, PR_MERGE_MARKS_DONE_SETTING)
+      : raw
+          .prepare(
+            'INSERT OR REPLACE INTO project_settings (project_id, key, value) VALUES (?, ?, ?)'
+          )
+          .run(projectId, PR_MERGE_MARKS_DONE_SETTING, value)
+  const watched = async (now: number) => [...(await store.syncWatching(now)).entries()].sort()
+
+  it('the hub switch is on by default: every project watches from its first sweep, once', async () => {
+    expect(await watched(T4)).toEqual([
+      ['p1', T4],
+      ['p2', T4]
+    ])
+    expect(await watched(T9)).toEqual([
+      ['p1', T4],
+      ['p2', T4]
+    ])
   })
 
-  it('records when watching started once, and forgets it when cleared', async () => {
-    const first = await store.ensureWatchingSince(Date.parse('2026-12-04T00:00:00Z'))
-    expect(first).toBe(Date.parse('2026-12-04T00:00:00Z'))
-    expect(await store.ensureWatchingSince(Date.parse('2026-12-09T00:00:00Z'))).toBe(first)
-    await store.clearWatchingSince()
-    expect(
-      raw.prepare('SELECT 1 FROM settings WHERE key = ?').get(PR_MERGE_MARKS_DONE_SINCE_SETTING)
-    ).toBeUndefined()
-    expect(await store.ensureWatchingSince(Date.parse('2026-12-09T00:00:00Z'))).toBe(
-      Date.parse('2026-12-09T00:00:00Z')
-    )
+  it("a project's own value wins over the hub switch, both ways", async () => {
+    hubSwitch('0')
+    projectSwitch('p2', '1')
+    expect(await watched(T4)).toEqual([['p2', T4]])
+    hubSwitch('1')
+    projectSwitch('p2', '0')
+    expect(await watched(T9)).toEqual([['p1', T9]])
+  })
+
+  it('off forgets when watching started, so on again starts afresh', async () => {
+    await watched(T4)
+    projectSwitch('p1', '0')
+    expect(await watched(T9)).toEqual([['p2', T4]])
+    projectSwitch('p1', null)
+    expect(await watched(T9)).toEqual([
+      ['p1', T9],
+      ['p2', T4]
+    ])
   })
 })
 

@@ -21,8 +21,7 @@ const merged = (url: string, mergedAt: string, number = 1): ObservedPr => ({
 
 function input(over: Partial<MergeDoneInput> & { observations: PrObservation[] }): MergeDoneInput {
   return {
-    enabled: true,
-    watchingSince: T('2026-12-01T00:00:00Z'),
+    watchingSince: new Map(over.observations.map((o) => [o.taskId, T('2026-12-01T00:00:00Z')])),
     openSince: new Map(over.observations.map((o) => [o.taskId, T('2026-12-02T00:00:00Z')])),
     completed: new Set(),
     ...over
@@ -48,14 +47,15 @@ describe('decideMergedPrCompletions', () => {
     expect(d.skipped).toEqual([])
   })
 
-  it('does nothing when the setting is off', () => {
+  it('skips a task whose project is not watching (the setting is off for it)', () => {
     const d = decideMergedPrCompletions(
       input({
-        enabled: false,
+        watchingSince: new Map(),
         observations: [{ taskId: 't1', source: 'linked', pr: merged(PR_A, '2026-12-03T10:00:00Z') }]
       })
     )
-    expect(d).toEqual({ complete: [], skipped: [] })
+    expect(d.complete).toEqual([])
+    expect(d.skipped).toEqual([{ taskId: 't1', prUrl: PR_A, reason: 'not-watching' }])
   })
 
   it('ignores open, closed-unmerged and absent PRs', () => {
@@ -78,7 +78,7 @@ describe('decideMergedPrCompletions', () => {
   it('skips a PR merged before the hub started watching (first enable: no mass completion)', () => {
     const d = decideMergedPrCompletions(
       input({
-        watchingSince: T('2026-12-05T00:00:00Z'),
+        watchingSince: new Map([['t1', T('2026-12-05T00:00:00Z')]]),
         observations: [{ taskId: 't1', source: 'linked', pr: merged(PR_A, '2026-12-03T10:00:00Z') }]
       })
     )

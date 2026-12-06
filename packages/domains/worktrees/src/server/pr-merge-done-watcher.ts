@@ -163,16 +163,12 @@ export function createPrMergeDoneWatcher(
 
   const sweep = async (scope: PrCheckScope | undefined): Promise<PrCheckOutcome> => {
     if (deps.paused()) return { kind: 'skipped', reason: 'paused' }
-    if (!(await deps.isEnabled())) {
-      // Off: forget when watching started, so switching it on again starts afresh.
-      await deps.clearWatchingSince()
-      return { kind: 'skipped', reason: 'disabled' }
-    }
     // Watching starts when the switch is on, computer or not: a merge while no
     // computer is connected is still found once one is.
-    const watchingSince = await deps.ensureWatchingSince(deps.now())
+    const watching = await deps.syncWatching(deps.now())
+    if (watching.size === 0) return { kind: 'skipped', reason: 'disabled' }
     if (!deps.hasComputer()) return { kind: 'skipped', reason: 'no-computer' }
-    const candidates = await deps.listCandidates(scope)
+    const candidates = (await deps.listCandidates(scope)).filter((c) => watching.has(c.projectId))
     if (candidates.length === 0) return { kind: 'skipped', reason: 'no-candidates' }
 
     const results = await deps.observe(candidates)
@@ -193,8 +189,9 @@ export function createPrMergeDoneWatcher(
       deps.completedPairs(merged)
     ])
     const decision = decideMergedPrCompletions({
-      enabled: true,
-      watchingSince,
+      watchingSince: new Map(
+        candidates.map((c) => [c.id, watching.get(c.projectId) as number] as const)
+      ),
       observations,
       openSince,
       completed
@@ -285,9 +282,7 @@ export function startPrMergeDoneWatcher(hub: PrMergeDoneHubDeps): PrMergeDoneWat
   const store = createPrMergeDoneStore(hub.db)
   const watcher = createPrMergeDoneWatcher(
     {
-      isEnabled: () => store.isEnabled(),
-      ensureWatchingSince: (now) => store.ensureWatchingSince(now),
-      clearWatchingSince: () => store.clearWatchingSince(),
+      syncWatching: (now) => store.syncWatching(now),
       listCandidates: (scope) => store.listCandidates(scope),
       openSince: (ids) => store.openSince(ids),
       completedPairs: (ids) => store.completedPairs(ids),

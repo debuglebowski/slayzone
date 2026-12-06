@@ -61,11 +61,6 @@ describe('settingScope', () => {
     expect(settingScope('integration:credential:abc')).toBe('internal')
   })
 
-  it('internal: when the hub started watching for merged PRs', () => {
-    expect(settingScope('pr_merge_marks_done.since')).toBe('internal')
-    expect(isMachineLocalSetting('pr_merge_marks_done.since')).toBe(false)
-  })
-
   it('internal + this machine only: when this database dropped its legacy chat tables', () => {
     // A user scope would move it out of `settings` (first-admin adoption) and the
     // hub would no longer know its own schema history; an import must not carry it.
