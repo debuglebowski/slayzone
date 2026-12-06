@@ -5264,7 +5264,21 @@ export function createChatTransport(
     return result
   }
 
+  /** Idle-close: an idle process whose conversation a process confirmed. */
   function canHibernate(tab: ChatTab): boolean {
+    return tab.sessionConfirmed && !tab.pendingFork && idleForHibernation(tab)
+  }
+
+  /**
+   * Pause: a conversation that ran a turn resumes on wake; one that never did has
+   * nothing to lose and wakes on a fresh one.
+   */
+  function pauseKeepsConversation(tab: ChatTab): boolean {
+    return !tab.pendingFork && (!tab.sessionUsed || sessionResumable(tab))
+  }
+
+  /** The process sits idle: nothing running, waiting, or about to be written. */
+  function idleForHibernation(tab: ChatTab): boolean {
     return (
       !isShuttingDown &&
       !tab.closing &&
@@ -5272,8 +5286,6 @@ export function createChatTransport(
       tab.proc?.ready === true &&
       !tab.proc.stopRequested &&
       !tab.proc.ended &&
-      tab.sessionConfirmed &&
-      !tab.pendingFork &&
       runtimeReadyForMessage(tab) &&
       !turnOpen(tab) &&
       tab.work.counts().jobs === 0 &&
@@ -5343,9 +5355,9 @@ export function createChatTransport(
       throw new ChatTransportError('No running agent to pause')
     if (tab.hibernated) return
     if (!tab.proc || tab.proc.ended) throw new ChatTransportError('No running agent to pause')
-    if (!tab.sessionConfirmed || tab.pendingFork)
+    if (!pauseKeepsConversation(tab))
       throw new ChatTransportError(
-        'The agent has no saved conversation yet, so it could not resume: not paused'
+        'This conversation is not saved yet, so it could not resume: not paused'
       )
     if (turnOpen(tab) && liveProcess(tabId)) {
       await stopTurn(tabId, {
@@ -5364,9 +5376,10 @@ export function createChatTransport(
           'Background commands or sub-agents are still running: stop them first, then pause'
         )
       const proc: ChatProcess | null = tab.proc
-      if (proc && canHibernate(tab)) {
+      const ready = (): boolean => pauseKeepsConversation(tab) && idleForHibernation(tab)
+      if (proc && ready()) {
         await flushEvents(tab)
-        if (tab.proc === proc && canHibernate(tab)) {
+        if (tab.proc === proc && ready()) {
           if (await hibernateProcess(tab, proc)) return
           throw new ChatTransportError('The agent could not be paused')
         }

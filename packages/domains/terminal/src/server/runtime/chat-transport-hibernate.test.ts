@@ -147,11 +147,25 @@ test('pause stops a running turn first, then hibernates', async () => {
   expect(host.states.at(-1)).toBe('hibernated')
 })
 
-test('pause refuses a chat without a saved conversation, and one that is not running', async () => {
-  transportHarness()
+test('pause stops a chat that never ran a turn: nothing to lose, it wakes on a fresh conversation', async () => {
+  const argv: string[][] = []
+  const host = transportHarness({ onSpawn: (args) => argv.push(args) })
   await startTab()
-  // No `init` yet: the session id is unconfirmed, so a resume could not find it.
-  await expect(chat.hibernateNow(tab)).rejects.toThrow(/no saved conversation/)
+  // No turn yet: the CLI has not even confirmed the session id.
+  await chat.hibernateNow(tab)
+  expect(host.states.at(-1)).toBe('hibernated')
+  await chat.dispatchUserMessage(tab, { id: 'first', content: [{ type: 'text', text: 'Hi' }] })
+  await expect.poll(() => argv.length).toBe(2)
+  expect(argv[1]).toContain('--session-id')
+  expect(argv[1]).not.toContain('--resume')
+})
+
+test('pause refuses a used conversation it could not resume, and one that is not running', async () => {
+  const host = transportHarness()
+  await startTab()
+  // A turn ran, but the CLI never confirmed the session id: a resume could not find it.
+  await sendAndStart(host.fakes[0], 'unconfirmed')
+  await expect(chat.hibernateNow(tab)).rejects.toThrow(/could not resume/)
   await expect(chat.hibernateNow('nope')).rejects.toThrow(/No running agent/)
 })
 
