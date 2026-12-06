@@ -190,6 +190,7 @@ function ViewTaskAgent({
           taskId={taskId}
           task={task}
           project={project}
+          showProjectName={(data?.projects.length ?? 0) > 1}
           isActive={isActive}
           hasShortcutFocus={false}
           embed={embed}

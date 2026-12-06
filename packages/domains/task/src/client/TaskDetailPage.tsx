@@ -184,7 +184,7 @@ import { TASK_PANEL_REGISTRY } from './panels/taskPanelRegistry'
 import { usePanelConfig } from './usePanelConfig'
 import { useSubTasks } from './useSubTasks'
 import { usePanelOwnership } from './usePanelOwnership'
-import { SquareArrowOutUpRight } from 'lucide-react'
+import { CornerDownRight, SquareArrowOutUpRight } from 'lucide-react'
 import { useTaskTagIds } from './useTaskTagIds'
 import { useTaskPaletteCommands, type PalettePanel } from './useTaskPaletteCommands'
 import { CustomSnoozeDialog } from './SnoozePicker'
@@ -248,6 +248,11 @@ export interface TaskDetailPageProps {
   /** Pins / unpins the task in the sidebar tree (absent: the ⋮ menu offers no Pin). */
   onSetTaskPinned?: (taskId: string, pinned: boolean) => void
   onNavigateToTask?: (taskId: string) => void
+  /**
+   * Show the project's name in the title row. The caller passes false when the user
+   * has only one project (the name says nothing then). Absent = shown.
+   */
+  showProjectName?: boolean
   /** Keeps a temporary task as a real one; `title` = the name typed into it, if any. */
   onConvertTask?: (task: Task, title?: string) => Promise<Task | void>
   onCloseTab: (taskId: string) => void
@@ -316,6 +321,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   onDeleteTask,
   onSetTaskPinned,
   onNavigateToTask,
+  showProjectName = true,
   onConvertTask,
   onCloseTab,
   settingsRevision = 0,
@@ -3001,7 +3007,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         </div>
       )}
       {/* Header: one 28px row (the controls' height), 16px from the top and 16px above
-          the panels. Left: status, parent crumb (parent / title), title, then a temporary
+          the panels. Left: status, title, parent + project chips, then a temporary
           task's Save split button, or the View only / Linear badges. Right: the controls. */}
       {!compact && !zenMode && (
         <header className={cn('shrink-0 relative', !compact && 'mx-4 mt-4')}>
@@ -3042,24 +3048,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   />
                 </fieldset>
               )}
-              {parentTask && (
-                <>
-                  <button
-                    type="button"
-                    title="Open parent task"
-                    onClick={() => onNavigateToTask?.(parentTask.id)}
-                    className="max-w-[35%] shrink truncate rounded px-0.5 -mx-0.5 text-[13px] leading-none text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
-                  >
-                    {parentTask.title}
-                  </button>
-                  <span
-                    aria-hidden
-                    className="shrink-0 text-[13px] leading-none text-muted-foreground/60"
-                  >
-                    /
-                  </span>
-                </>
-              )}
               {/* A temporary task's title is grey but editable: typing in it keeps the task. */}
               <div className="inline-grid min-w-[2ch] max-w-full items-center overflow-hidden">
                 <span className="invisible col-start-1 row-start-1 text-[17px] leading-6 font-semibold whitespace-pre">
@@ -3089,6 +3077,37 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   )}
                 />
               </div>
+              {/* After the title: quiet chips for the parent task (click = open it) and the
+                  project (only when the user has more than one). They shrink before the title. */}
+              {parentTask && (
+                <button
+                  type="button"
+                  title={`Parent task: ${parentTask.title}`}
+                  onClick={() => onNavigateToTask?.(parentTask.id)}
+                  data-testid="task-header-parent"
+                  className="ml-1.5 inline-flex min-w-7 max-w-[200px] shrink-[3] items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] leading-4 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <CornerDownRight aria-hidden className="size-3 shrink-0" />
+                  <span className="truncate">{parentTask.title}</span>
+                </button>
+              )}
+              {showProjectName && project && (
+                <span
+                  title={`Project: ${project.name}`}
+                  data-testid="task-header-project"
+                  className={cn(
+                    'inline-flex min-w-7 max-w-[180px] shrink-[3] items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[11px] leading-4 text-muted-foreground',
+                    !parentTask && 'ml-1.5'
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className="size-2 shrink-0 rounded-[2px]"
+                    style={{ backgroundColor: project.color }}
+                  />
+                  <span className="truncate">{project.name}</span>
+                </span>
+              )}
               {task.is_temporary && (
                 <>
                   {templates.length > 0 ? (
