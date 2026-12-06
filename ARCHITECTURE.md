@@ -160,6 +160,21 @@ placements. Hub administration still requires an explicit user login.
 `slay hub ls` shows local hubs and the task's hub target. `--json` retains the local
 discovery array; `--json-v2` adds task-hub metadata in a versioned envelope.
 
+### GitHub (`gh`) on a computer
+
+`gh` never runs on the hub: it runs on a computer, as that computer's GitHub account
+(`spawnGh`, `worktrees/src/server/gh-cli.ts`). Two routes:
+
+- **Repo-level** (`gh.exec`: PR list/view/create/merge/review, diffs, comments): needs a
+  path scope — a task or a project — and a `cwd` in its checkout; the hub sends it to the
+  computer holding that checkout, which jails the path (docs/exec-boundary.md).
+- **Account-level** (`gh.account`: the review inbox's `gh api graphql` search across
+  every repo, `reviews.list`): about the account, not a checkout, so no task or project.
+  The hub runs it on the caller's DEFAULT computer (the connected default a project
+  without its own uses), in that computer's home folder; the computer admits only
+  `gh api` there, never a repo command. None connected: "connect a computer". The
+  answer names the computer ("via golden-comet") and is cached 60 s per computer.
+
 ### Direct client ↔ computer link
 
 Desktop and mobile clients exchange terminal and chat data directly with the
