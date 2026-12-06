@@ -89,7 +89,7 @@ function ToggleRow({
 }) {
   return (
     <Row label={label} tip={tip}>
-      <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} />
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} disabled={disabled} />
     </Row>
   )
 }
@@ -172,6 +172,8 @@ export function LayoutSettingsTab() {
   const setLayoutSwitchLeftovers = useTabStore((s) => s.setLayoutSwitchLeftovers)
   const markReadMode = useTabStore((s) => s.markReadMode)
   const setMarkReadMode = useTabStore((s) => s.setMarkReadMode)
+  const taskHeaderShowPrChip = useTabStore((s) => s.taskHeaderShowPrChip)
+  const setTaskHeaderShowPrChip = useTabStore((s) => s.setTaskHeaderShowPrChip)
 
   // The tree's settings are the shown space's Projects block's (none: no tree settings).
   const activeSpace = useTabStore(shownSpace)
@@ -323,6 +325,12 @@ export function LayoutSettingsTab() {
               ]}
             />
           </Row>
+          <ToggleRow
+            label="Show pull request chip in task header"
+            tip="The task's PR (state, review, checks) beside its title; a click shows or hides its Pull request panel"
+            checked={taskHeaderShowPrChip}
+            onChange={setTaskHeaderShowPrChip}
+          />
         </CardContent>
       </Card>
 

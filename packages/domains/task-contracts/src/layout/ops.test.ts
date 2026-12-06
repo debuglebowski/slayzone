@@ -14,6 +14,7 @@ import {
   columnEffectiveLayout,
   findTab,
   isColumnVisible,
+  isInstanceOnScreen,
   isPrimaryInstance,
   legacyIdOf,
   mergeInto,
@@ -589,6 +590,19 @@ function pills(l: TaskLayout): string[][] {
     c.slots.map((s) => tabRuns(s.tabs).map((r) => r.map((t) => t.instanceId).join('+')))
   )
 }
+
+describe('isInstanceOnScreen: visible and its group shows it', () => {
+  test("the group's shown tab, or a tab of its split; not a background tab or a hidden group", () => {
+    const l = layout([[['editor', 'settings', 'processes']]])
+    expect(isInstanceOnScreen(l, 'editor')).toBe(true)
+    // A background tab is visible (one click away) but not on screen.
+    expect(isInstanceOnScreen(l, 'settings')).toBe(false)
+    expect(isInstanceOnScreen(joinTab(l, 'settings', 'editor'), 'settings')).toBe(true)
+    expect(isInstanceOnScreen(setActiveTab(l, 'processes'), 'processes')).toBe(true)
+    expect(isInstanceOnScreen(setSlotHidden(l, 's-editor', true), 'editor')).toBe(false)
+    expect(isInstanceOnScreen(l, 'nope')).toBe(false)
+  })
+})
 
 describe('joinTab / unjoinTab: a split shows tabs side by side', () => {
   test('joinTab shows a tab beside another, in its pill; the group keeps showing that pill', () => {

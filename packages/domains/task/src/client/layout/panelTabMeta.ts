@@ -1,7 +1,8 @@
-import { Link, Square, type LucideIcon } from 'lucide-react'
+import { GitPullRequest, Link, Square, type LucideIcon } from 'lucide-react'
 import type { PanelInstance } from '@slayzone/task-contracts'
 import {
   artifactIdOf,
+  isPrPanelInstance,
   isWebPageInstance,
   SETTINGS_CARD_LABELS,
   settingsCardsOf,
@@ -43,6 +44,9 @@ export function panelEnableId(kind: string): string | null {
   return isRenderableKind(kind) ? (ENABLE_IDS[kind] ?? null) : null
 }
 
+/** The Pull request panel's name (Add panel, its tab, its toggle). */
+export const PR_PANEL_LABEL = 'Pull request'
+
 /** Kinds that show the task's own fields (Settings, any of its cards): none on a temporary task. */
 export const TASK_FIELD_KINDS: ReadonlySet<string> = new Set(['settings'])
 
@@ -74,6 +78,9 @@ export function panelTabMeta(
       label: instance.name ?? cards.map((c) => SETTINGS_CARD_LABELS[c]).join(' + '),
       icon: cards.length === 1 ? SETTINGS_CARD_ICONS[cards[0]] : (def?.icon ?? Square)
     }
+  // The Pull request panel (a Git panel of just the PR tab): its own name and icon.
+  if (isPrPanelInstance(instance))
+    return { label: instance.name ?? PR_PANEL_LABEL, icon: GitPullRequest }
   return {
     label: instance.name ?? webName ?? artifactName ?? def?.label ?? instance.kind,
     icon: def?.icon ?? Square

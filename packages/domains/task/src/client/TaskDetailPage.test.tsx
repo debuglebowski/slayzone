@@ -406,7 +406,8 @@ registerTaskPanels({
   useProjectRepos: () => NO_REPOS,
   useDetectedRepos: () => NO_DETECTED_REPOS,
   ExternalSyncCard: () => null,
-  ChatArtifactCard: () => null
+  ChatArtifactCard: () => null,
+  TaskPrChip: () => null
 })
 // The app injects the editor's artifact uploader (image paste/drop); stub it.
 const NO_UPLOADER = {

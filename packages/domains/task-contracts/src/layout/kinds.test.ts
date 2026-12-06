@@ -10,8 +10,11 @@ import {
   existingInstanceFor,
   gitTabsOf,
   settingsCardsOf,
+  isPrPanelInstance,
   isWebPageInstance,
   normalizeWebPageUrl,
+  prPanelOf,
+  prPanelSettings,
   webPageLabel,
   webPageSettings,
   webPageUrlOf
@@ -250,6 +253,37 @@ describe('adding finds an existing instance', () => {
     // The whole of Settings is another pick.
     expect(existingInstanceFor(layout, 'settings')).toBeNull()
     expect(existingInstanceFor(base(), 'settings')).toBeNull()
+  })
+
+  test('pull request: one per task (a Git panel of just the PR tab)', () => {
+    expect(existingInstanceFor(base(), 'git', prPanelSettings())).toBeNull()
+    expect(prPanelOf(base())).toBeNull()
+    const { layout, instanceId } = addInstance(
+      base(),
+      'git',
+      { type: 'column' },
+      { settings: prPanelSettings(), newId: ids() }
+    )
+    expect(prPanelOf(layout)).toBe(instanceId)
+    expect(existingInstanceFor(layout, 'git', prPanelSettings())).toBe(instanceId)
+    // Another pick (PR beside the diff, or every tab) is not the PR panel.
+    expect(existingInstanceFor(layout, 'git', { gitTabs: ['changes', 'pr'] })).toBeNull()
+    expect(existingInstanceFor(layout, 'git')).toBeNull()
+  })
+
+  test('isPrPanelInstance: a git panel of just the PR tab', () => {
+    const git = (settings: Record<string, unknown>): PanelInstance => ({
+      id: 'g',
+      kind: 'git',
+      settings
+    })
+    expect(isPrPanelInstance(git({ gitTabs: ['pr'] }))).toBe(true)
+    expect(isPrPanelInstance(git({ gitTabs: ['pr', 'changes'] }))).toBe(false)
+    expect(isPrPanelInstance(git({}))).toBe(false)
+    expect(isPrPanelInstance({ id: 'a', kind: 'artifact', settings: { gitTabs: ['pr'] } })).toBe(
+      false
+    )
+    expect(isPrPanelInstance(undefined)).toBe(false)
   })
 
   test('artifact: the panel showing the same artifact only', () => {

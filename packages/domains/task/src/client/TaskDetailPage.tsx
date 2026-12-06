@@ -52,10 +52,13 @@ import {
   getProviderFlags,
   instanceHasLiveState as instanceHasStoredLiveState,
   instancesOfKind,
+  isInstanceOnScreen,
   isInstanceVisible,
   isClassicShaped,
   isPrimaryInstance,
   legacyKindOf,
+  prPanelOf,
+  prPanelSettings,
   priorityOptions,
   removeBrowserInstanceTabs,
   resolveTargetInstance,
@@ -159,7 +162,7 @@ import { TaskLayoutView } from './layout/TaskLayoutView'
 import { LayoutHostProvider, type LayoutHost } from './layout/LayoutHostContext'
 import { usePanelCloseRequest } from './layout/usePanelCloseRequest'
 import { usePanelInstanceState } from './layout/usePanelInstanceState'
-import { NewPanelSubmenu, newPanelChoices } from './layout/header/NewPanelMenu'
+import { choiceShortcutKind, NewPanelSubmenu, newPanelChoices } from './layout/header/NewPanelMenu'
 import { GroupToggles } from './layout/header/GroupToggles'
 import { panelDetail } from './layout/header/panelDetail'
 import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsDialog'
@@ -385,6 +388,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const taskHeaderPanelMode = useTabStore((s) => s.taskHeaderPanelMode)
   const taskHeaderPanelAlign = useTabStore((s) => s.taskHeaderPanelAlign)
   const markReadMode = useTabStore((s) => s.markReadMode)
+  const showPrChip = useTabStore((s) => s.taskHeaderShowPrChip)
   const showsComputerChip = useShowsComputerChip()
   const taskHeaderTitleAlign = useTabStore((s) => s.taskHeaderTitleAlign)
   const notesThemeColors: EditorThemeColors = useMemo(
@@ -1498,6 +1502,28 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
   )
 
+  // ── The Pull request panel (a Git panel of just the PR tab) ─────────────────────
+  /**
+   * The title row's PR chip: hide the task's Pull request panel while it is on screen,
+   * else show it (adding one when the layout has none). Where no panel can be added
+   * (a secondary window, an older hub, view only), the Git panel shows its PR tab.
+   */
+  const togglePrPanel = useStableCallback(() => {
+    const id = prPanelOf(taskLayout.layout)
+    if (id) {
+      if (isInstanceOnScreen(taskLayout.layout, id)) void handlePanelToggle(id, false)
+      else revealInstance(id)
+      return
+    }
+    if (taskLayout.supportsInstances && canEdit) {
+      addPanel('git', undefined, prPanelSettings())
+      return
+    }
+    const gitId = targetOf('git')
+    if (!isInstanceShown(gitId)) void handlePanelToggle(gitId, true)
+    gitHandles.whenReady(gitId, (handle) => handle.switchToTab('pr'))
+  })
+
   /** Artifact `artifactId` in an Artifact panel of its own: the one showing it, else a new one. */
   const openArtifactInOwnPanel = useStableCallback((artifactId: string, nextTo?: string) =>
     addPanel('artifact', nextTo, { artifactId })
@@ -2558,6 +2584,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         }
       : undefined
   const headerAlign = taskHeaderPanelAlign === 'left' ? 'start' : 'end'
+  // The title row's PR chip, "on" while the Pull request panel is on screen.
+  const { TaskPrChip } = getTaskPanels()
+  const prPanelId = prPanelOf(taskLayout.layout)
+  const prPanelOnScreen = prPanelId !== null && isInstanceOnScreen(taskLayout.layout, prPanelId)
   const headerGroups = layoutGroups(taskLayout.layout, {
     webPanels: enabledWebPanels,
     artifacts,
@@ -2664,7 +2694,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                       kind: 'web',
                       settings: c.settings ?? {}
                     })
-                  : panelShortcuts.ofKind(c.kind)
+                  : panelShortcuts.ofKind(choiceShortcutKind(c))
               }
             />
           ) : undefined
@@ -3204,6 +3234,18 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   </TooltipTrigger>
                   <TooltipContent>Open in Linear</TooltipContent>
                 </Tooltip>
+              )}
+              {/* The task's PR (its link, else its branch's): a click shows or hides the
+                  Pull request panel. Off in Settings → Layout; the panel stays. */}
+              {showPrChip && isBuiltinEnabled('diff', 'task') && (
+                <Suspense fallback={null}>
+                  <TaskPrChip
+                    task={task}
+                    projectPath={resolvedGitViewPath}
+                    active={prPanelOnScreen}
+                    onToggle={togglePrPanel}
+                  />
+                </Suspense>
               )}
             </div>
 
