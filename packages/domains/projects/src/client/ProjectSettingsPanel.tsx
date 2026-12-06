@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { electronBootstrap } from '@slayzone/transport/client'
 import { cn } from '@slayzone/ui'
 import type { Project } from '@slayzone/projects-contracts'
@@ -112,6 +112,15 @@ export function ProjectSettingsPanel({
   // Integrations, whatever tab the route named.
   const tab: string = integrationOnboardingProvider ? 'integrations' : normalizeTab(rawTab)
 
+  // One row that scrolls sideways; keep the selected tab (also a deep-linked
+  // one) in view.
+  const tablistRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    tablistRef.current
+      ?.querySelector<HTMLElement>('[aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [tab])
+
   const tabs: Array<[string, string]> = [
     ['general', 'General'],
     ...(manyComputers ? [['computers', 'Computers'] as [ProjectSettingsTab, string]] : []),
@@ -135,7 +144,12 @@ export function ProjectSettingsPanel({
 
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Project settings" className="flex flex-wrap gap-1 border-b">
+      <div
+        ref={tablistRef}
+        role="tablist"
+        aria-label="Project settings"
+        className="scrollbar-hide flex gap-1 overflow-x-auto border-b"
+      >
         {tabs.map(([key, label]) => (
           <button
             key={key}
@@ -148,7 +162,7 @@ export function ProjectSettingsPanel({
               onTabChange(key)
             }}
             className={cn(
-              '-mb-px rounded-t-md border-b-2 px-3 py-2 text-sm transition-colors',
+              '-mb-px shrink-0 whitespace-nowrap rounded-t-md border-b-2 px-3 py-2 text-sm transition-colors',
               tab === key
                 ? 'border-primary font-medium text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
