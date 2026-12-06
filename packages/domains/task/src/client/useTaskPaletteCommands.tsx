@@ -46,7 +46,8 @@ import {
   Text,
   Trash2
 } from 'lucide-react'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient } from './trpc'
+import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
 import {
   PriorityIcon,
   getColumnStatusStyle,
@@ -169,6 +170,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
     browserOpen
   } = params
   const trpc = useTRPC()
+  const trpcClient = useTRPCClient()
   const { mutateAsync: updateTask } = useMutation(trpc.task.update.mutationOptions())
   const { mutateAsync: setTagsForTask } = useMutation(trpc.tags.setForTask.mutationOptions())
 
@@ -247,6 +249,15 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
       })
     }
     onTaskUpdated(await updateTask({ id: taskId, status }))
+    void offerToCompleteOpenSubtasks([
+      {
+        taskId,
+        status,
+        title: taskId === task.id ? task.title : undefined,
+        columns: columnsConfig,
+        client: trpcClient
+      }
+    ])
   })
   const setPriority = useStableCallback(async (taskId: string, priority: number) => {
     onTaskUpdated(await updateTask({ id: taskId, priority }))

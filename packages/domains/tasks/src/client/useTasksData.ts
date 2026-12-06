@@ -34,6 +34,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import { useTabStore } from '@slayzone/tabs-state'
 import { applySidebarHubOrder } from './sidebar-order'
 import { toast, useStableCallback } from '@slayzone/ui'
+import { offerToCompleteOpenSubtasks } from '@slayzone/task/client'
 import type { GroupKey } from './kanban'
 import { useBoardRefresh, type BoardRefreshTarget } from './useBoardRefresh'
 import { reportBoardLoad, type BoardLoadReason } from './board-load-report'
@@ -1007,6 +1008,19 @@ export function useTasksData(): UseTasksDataReturn {
     return load
   })
 
+  // After a user moved tasks to `status`: a completed parent with open subtasks
+  // asks whether to complete those too (no-op for any other status).
+  const offerSubtaskCompletion = useStableCallback((changed: Task[], status: string) => {
+    void offerToCompleteOpenSubtasks(
+      changed.map((t) => ({
+        taskId: t.id,
+        status,
+        title: t.title,
+        columns: projects.find((p) => p.id === t.project_id)?.columns_config
+      }))
+    )
+  })
+
   // Move task between columns (status/priority)
   const moveTask = useCallback(
     (taskId: string, newColumnId: string, targetIndex: number, groupBy: GroupKey) => {
@@ -1053,11 +1067,20 @@ export function useTasksData(): UseTasksDataReturn {
       Promise.all([
         c.task.update.mutate(updatePayload),
         c.task.reorder.mutate({ taskIds: newColumnTaskIds })
-      ]).catch(() => {
-        setTasks(snapshot)
-      })
+      ]).then(
+        () => {
+          if (groupBy !== 'status') return
+          offerSubtaskCompletion(
+            snapshot.filter((t) => t.id === taskId),
+            newColumnId
+          )
+        },
+        () => {
+          setTasks(snapshot)
+        }
+      )
     },
-    [clientForTask]
+    [clientForTask, offerSubtaskCompletion]
   )
 
   // Move multiple tasks to another column at targetIndex (cross-column).
@@ -1107,11 +1130,20 @@ export function useTasksData(): UseTasksDataReturn {
       Promise.all([
         c.task.updateMany.mutate({ ids: taskIds, updates: updatePayload }),
         c.task.reorder.mutate({ taskIds: newColumnTaskIds })
-      ]).catch(() => {
-        setTasks(snapshot)
-      })
+      ]).then(
+        () => {
+          if (groupBy !== 'status') return
+          offerSubtaskCompletion(
+            snapshot.filter((t) => idSet.has(t.id)),
+            newColumnId
+          )
+        },
+        () => {
+          setTasks(snapshot)
+        }
+      )
     },
-    [clientForTask]
+    [clientForTask, offerSubtaskCompletion]
   )
 
   // Reorder tasks within column
@@ -1317,6 +1349,12 @@ export function useTasksData(): UseTasksDataReturn {
           id: taskId,
           ...toUpdateTaskFields(updates)
         })
+        if (updates.status) {
+          offerSubtaskCompletion(
+            previousTasks.filter((t) => t.id === taskId),
+            updates.status
+          )
+        }
         return true
       } catch (error) {
         // Never a silent snap-back (nor, through the undo wrapper, a false "Updated").
@@ -1335,7 +1373,7 @@ export function useTasksData(): UseTasksDataReturn {
         return false
       }
     },
-    [clientForTask]
+    [clientForTask, offerSubtaskCompletion]
   )
 
   // Bulk context-menu update (status, priority, project, blocked, ...) — per owning
@@ -1380,9 +1418,16 @@ export function useTasksData(): UseTasksDataReturn {
         }
         toastBulkFailure('update', taskIds.length, outcome)
       }
-      return taskIds.filter((id) => !failedIds.has(id))
+      const updated = taskIds.filter((id) => !failedIds.has(id))
+      if (updates.status) {
+        offerSubtaskCompletion(
+          updated.flatMap((id) => before.get(id) ?? []),
+          updates.status
+        )
+      }
+      return updated
     },
-    [clientForHub, defaultHubId]
+    [clientForHub, defaultHubId, offerSubtaskCompletion]
   )
 
   // Reorder the pinned group — writes `pin_order = index` for the ordered ids

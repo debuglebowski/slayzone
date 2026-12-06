@@ -32,6 +32,8 @@ vi.mock('@slayzone/tabs-state', () => ({
 }))
 const toast = Object.assign(vi.fn(), { error: vi.fn() })
 vi.mock('@slayzone/ui', () => ({ toast }))
+const offerToCompleteOpenSubtasks = vi.fn(async () => undefined)
+vi.mock('@slayzone/task/client', () => ({ offerToCompleteOpenSubtasks }))
 
 const { useCompleteAndCloseTask } = await import('./useCompleteAndCloseTask')
 const { useCloseTaskTab } = await import('./useCloseTaskTab')
@@ -116,6 +118,17 @@ describe('useCompleteAndCloseTask (⌘⇧D)', () => {
     expect(updateTask).toHaveBeenLastCalledWith(server)
     expect(undo.push).toHaveBeenCalledOnce()
     expect(toast).toHaveBeenCalledWith('Completed "T"', expect.anything())
+  })
+
+  it('offers to complete the open subtasks once the write succeeds', async () => {
+    mutate.mockResolvedValue(task({ status: DONE }))
+    const { complete } = setup()
+
+    await act(() => complete('t1'))
+
+    expect(offerToCompleteOpenSubtasks).toHaveBeenCalledWith([
+      { taskId: 't1', status: DONE, title: 'T', columns: null }
+    ])
   })
 
   it("the toast's Undo button runs the same undo as ⌘Z", async () => {

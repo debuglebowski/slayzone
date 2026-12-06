@@ -143,3 +143,9 @@ export {
   type TaskMoveTarget
 } from './TaskActionsMenuItems'
 export { BlockedCommentDialog } from './BlockedCommentDialog'
+export {
+  offerToCompleteOpenSubtasks,
+  collectOpenDescendants,
+  type TaskStatusChange
+} from './completeOpenSubtasks'
+export { CompleteSubtasksDialog } from './CompleteSubtasksDialog'

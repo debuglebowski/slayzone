@@ -59,6 +59,7 @@ export const {
   useTRPCClient,
   getTrpcClient,
   getHubClient,
+  getClientForTask,
   useClientForProject,
   useClientForTask
 } = typedTrpc<TaskClientMounts>()

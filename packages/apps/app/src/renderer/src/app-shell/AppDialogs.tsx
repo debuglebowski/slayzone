@@ -29,6 +29,7 @@ import {
   useHubIdForTask
 } from '@slayzone/transport/client'
 import { useDialogStore, type ProjectFolderTarget } from '@slayzone/dialogs'
+import { CompleteSubtasksDialog } from '@slayzone/task/client'
 import { OPEN_MANAGE_LAYOUTS_EVENT, type Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -398,6 +399,7 @@ export function AppDialogs({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <CompleteSubtasksDialog />
       <UpdateToast
         version={updateToastDismissed ? null : updateVersion}
         onRestart={() => void getClientHost().call('update.restart')}

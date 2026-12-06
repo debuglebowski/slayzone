@@ -20,6 +20,18 @@ export interface SearchFileContext {
   openFile: (path: string) => void
 }
 
+/**
+ * "Mark its open subtasks done too?" — asked after a parent task was moved to a
+ * completed status while it still has open subtasks. `confirm` closes them.
+ */
+export interface CompleteSubtasksPrompt {
+  /** Open subtasks (all levels) that `confirm` would mark done. */
+  openCount: number
+  /** Title of the completed parent when there is exactly one, for the dialog text. */
+  parentTitle: string | null
+  confirm: () => void | Promise<void>
+}
+
 interface DialogState {
   // Create task
   createTaskOpen: boolean
@@ -94,6 +106,10 @@ interface DialogState {
   completeTaskDialogOpen: boolean
   openCompleteTaskDialog: () => void
   closeCompleteTaskDialog: () => void
+
+  completeSubtasksPrompt: CompleteSubtasksPrompt | null
+  openCompleteSubtasksPrompt: (prompt: CompleteSubtasksPrompt) => void
+  closeCompleteSubtasksPrompt: () => void
 
   showAnimatedTour: boolean
   openAnimatedTour: () => void
@@ -170,6 +186,10 @@ export const useDialogStore = create<DialogState>()((set) => ({
   completeTaskDialogOpen: false,
   openCompleteTaskDialog: () => set({ completeTaskDialogOpen: true }),
   closeCompleteTaskDialog: () => set({ completeTaskDialogOpen: false }),
+
+  completeSubtasksPrompt: null,
+  openCompleteSubtasksPrompt: (prompt) => set({ completeSubtasksPrompt: prompt }),
+  closeCompleteSubtasksPrompt: () => set({ completeSubtasksPrompt: null }),
 
   showAnimatedTour: false,
   openAnimatedTour: () => set({ showAnimatedTour: true }),

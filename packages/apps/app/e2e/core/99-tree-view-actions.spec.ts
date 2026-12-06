@@ -247,6 +247,59 @@ test.describe('TreeView actions', () => {
       .toEqual(['todo', 'todo', 'todo'])
   })
 
+  test.describe('completing a parent with open subtasks', () => {
+    let openSub: string
+    let doneSub: string
+
+    test.beforeEach(async ({ mainWindow }) => {
+      const s = seed(mainWindow)
+      openSub = (await s.createTask({ projectId, parentId: rootA, title: 'TA A1', status: 'todo' }))
+        .id
+      doneSub = (await s.createTask({ projectId, parentId: rootA, title: 'TA A2', status: 'done' }))
+        .id
+      await s.refreshData()
+    })
+
+    async function completeRootA(page: Page) {
+      await rightClickRow(page, rootA)
+      await hoverSubmenu(page, 'Status')
+      await radioItem(page, /Done/).click()
+      const dialog = page.getByRole('alertdialog')
+      await expect(dialog).toBeVisible({ timeout: 3_000 })
+      await expect(dialog).toContainText('“TA A” still has 1 open subtask')
+      return dialog
+    }
+
+    test('"Mark done" completes the open subtasks', async ({ mainWindow }) => {
+      const dialog = await completeRootA(mainWindow)
+      await dialog.getByRole('button', { name: 'Mark done', exact: true }).click()
+      await expect(dialog).toBeHidden({ timeout: 3_000 })
+
+      await expect
+        .poll(
+          async () =>
+            Promise.all(
+              [rootA, openSub, doneSub].map(
+                async (id) => (await getTaskById(mainWindow, id))?.status
+              )
+            ),
+          { timeout: 5_000 }
+        )
+        .toEqual(['done', 'done', 'done'])
+    })
+
+    test('"Leave open" keeps the subtasks as they were', async ({ mainWindow }) => {
+      const dialog = await completeRootA(mainWindow)
+      await dialog.getByRole('button', { name: 'Leave open', exact: true }).click()
+      await expect(dialog).toBeHidden({ timeout: 3_000 })
+
+      await expect
+        .poll(async () => (await getTaskById(mainWindow, rootA))?.status, { timeout: 5_000 })
+        .toBe('done')
+      expect((await getTaskById(mainWindow, openSub))?.status).toBe('todo')
+    })
+  })
+
   test('bulk priority change via context menu submenu sets all selected to urgent', async ({
     mainWindow
   }) => {

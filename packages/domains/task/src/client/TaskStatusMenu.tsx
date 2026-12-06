@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient } from './trpc'
+import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -48,6 +49,7 @@ export function TaskStatusMenu({
 }: TaskStatusMenuProps): React.JSX.Element | null {
   const { trackTask } = useTrack()
   const trpc = useTRPC()
+  const trpcClient = useTRPCClient()
   const updateTask = useMutation(trpc.task.update.mutationOptions())
   const [blockerOpen, setBlockerOpen] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
@@ -69,6 +71,15 @@ export function TaskStatusMenu({
   const handleStatusChange = async (value: string): Promise<void> => {
     trackTask(task.id, 'task_status_changed', { from: task.status, to: value })
     await update({ status: value })
+    void offerToCompleteOpenSubtasks([
+      {
+        taskId: task.id,
+        status: value,
+        title: task.title,
+        columns: project?.columns_config,
+        client: trpcClient
+      }
+    ])
   }
 
   const handleToggleBlocked = async (): Promise<void> => {

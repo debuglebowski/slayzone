@@ -5,6 +5,7 @@ import { getClientForHub, useTRPCClient } from './trpc'
 import { getDoneStatus, type Project } from '@slayzone/projects-contracts'
 import type { Task } from '@slayzone/task-contracts'
 import { toast } from '@slayzone/ui'
+import { offerToCompleteOpenSubtasks } from '@slayzone/task/client'
 import type { CloseTaskTabOptions } from './useCloseTaskTab'
 import type { UndoAPI } from './useUndoableTaskActions'
 
@@ -78,6 +79,14 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAP
         }
       )
       if (!completed) return
+      void offerToCompleteOpenSubtasks([
+        {
+          taskId,
+          status: doneStatus,
+          title: task.title,
+          columns: project?.columns_config
+        }
+      ])
       // Nothing to put back: the status didn't change and the close deleted nothing.
       if (prevStatus === doneStatus) return
 

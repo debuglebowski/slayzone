@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
 import { MoveTaskDialog } from './MoveTaskDialog'
+import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { isTerminalStatus } from '@slayzone/projects-contracts'
@@ -39,6 +40,9 @@ export function ProjectStatusCard({
     }
     const updated = await updateTask.mutateAsync({ id: task.id, status })
     onUpdate(updated)
+    void offerToCompleteOpenSubtasks([
+      { taskId: task.id, status, title: task.title, columns: columnsConfig, client: trpcClient }
+    ])
   }
 
   const handleProjectChange = (projectId: string): void => {

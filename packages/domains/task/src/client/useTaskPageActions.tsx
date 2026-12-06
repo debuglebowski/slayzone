@@ -7,7 +7,8 @@ import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
 import { useLiveSessionTaskIds } from '@slayzone/terminal/client'
-import { useTRPC } from './trpc'
+import { useTRPC, useTRPCClient } from './trpc'
+import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
 import { TaskActionsMenuItems } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
@@ -51,6 +52,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
 } {
   const { task } = input
   const trpc = useTRPC()
+  const trpcClient = useTRPCClient()
   const { trackTask } = useTrack()
   const { data: projects = [] } = useQuery(trpc.projects.list.queryOptions())
   // A task moves only between projects of its own hub.
@@ -67,9 +69,15 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
 
   if (!task) return { items: null, dialogs: null, markRead: () => undefined }
 
-  const update = (patch: Omit<Parameters<typeof updateTask>[0], 'id'>): void => {
+  const update = (
+    patch: Omit<Parameters<typeof updateTask>[0], 'id'>,
+    onDone?: () => void
+  ): void => {
     updateTask({ id: task.id, ...patch })
-      .then(input.onTaskUpdated)
+      .then((updated) => {
+        input.onTaskUpdated(updated)
+        onDone?.()
+      })
       .catch(() => toast.error("Couldn't update the task"))
   }
 
@@ -95,7 +103,17 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       readOnly={input.readOnly}
       onStatusChange={(status) => {
         trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
-        update({ status })
+        update({ status }, () => {
+          void offerToCompleteOpenSubtasks([
+            {
+              taskId: task.id,
+              status,
+              title: task.title,
+              columns: input.columns,
+              client: trpcClient
+            }
+          ])
+        })
       }}
       onPriorityChange={(priority) => {
         trackTask(task.id, 'task_priority_changed', { priority: String(priority) })
