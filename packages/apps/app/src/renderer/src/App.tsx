@@ -1564,6 +1564,7 @@ function App(): React.JSX.Element {
             blockedTaskIds={blockedTaskIds}
             taskStatusLines={reportDigest.statusLines}
             taskOpenAsks={reportDigest.openAsks}
+            openAsks={reportDigest.asks}
             toolbarMoreItems={toolbarMoreItems}
             usageSlot={<UsagePopover data={usageData} onRefresh={refreshUsage} compact />}
             statusSlot={<StartupProgressStatus />}

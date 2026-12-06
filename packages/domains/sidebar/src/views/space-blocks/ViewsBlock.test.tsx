@@ -75,6 +75,37 @@ describe('ViewsBlock', () => {
     expect(screen.queryByTestId('sidebar-view-badge')).toBeNull()
   })
 
+  it('a Questions badge counts the questions, not the tasks asking them', () => {
+    const [one, two] = store.getState().views.map((v) => v.id)
+    store.getState().updateView(one, { badge: 'asks' })
+    store.getState().updateView(two, { badge: 'off' })
+    // Ten open asks on three tasks: the Inbox lists ten, so the badge says ten.
+    const asks = [5, 3, 2].flatMap((n, i) =>
+      Array.from({ length: n }, () => ({ taskId: `t${i}`, projectId: 'p' }))
+    )
+    const tasks = ['t0', 't1', 't2'].map((id) => ({
+      id,
+      project_id: 'p',
+      status: 'in_progress',
+      archived_at: null
+    }))
+    render(
+      <ViewsBlock
+        block={newBlock('views', { id: 'b5', showTitle: false, config: { counts: true } })}
+        host={live}
+        ctx={
+          {
+            ...ctx,
+            tasks,
+            taskOpenAsks: new Set(['t0', 't1', 't2']),
+            openAsks: asks
+          } as unknown as SidebarViewContext
+        }
+      />
+    )
+    expect(screen.getAllByTestId('sidebar-view-badge').map((b) => b.textContent)).toEqual(['10'])
+  })
+
   it('tabs: one segmented row of the views, icon over name, the active one marked', () => {
     const [one] = store.getState().views.map((v) => v.id)
     store.getState().updateView(one, { badge: 'asks' })

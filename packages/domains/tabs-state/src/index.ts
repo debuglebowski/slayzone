@@ -167,6 +167,7 @@ export {
   type NotifiableReport,
   type ReportNeeds,
   type ViewRowHints,
+  type OpenAskRow,
   type ViewTaskFacts,
   type ViewTaskRow,
   type ViewTaskSettings,

@@ -158,23 +158,33 @@ export function viewTasks(view: ViewTaskSettings, facts: Iterable<ViewTaskFacts>
   return out
 }
 
+/** An open ask as the sidebar counts it: the Inbox's row, its task and project. */
+export interface OpenAskRow {
+  taskId: string
+  projectId?: string | null
+}
+
 /**
- * The sidebar's count for a view: Questions = its tasks with an open ask; All tasks =
- * its open (not done) tasks; Pull requests = `actionablePrs` (the review inbox's PRs
- * that ask me to act, not about tasks); Off = 0.
+ * The sidebar's count for a view: Questions = its open asks, one per question, exactly
+ * the ones its Inbox lists (`viewShowsRow`, so asks on tasks the board hasn't loaded
+ * count by their project too); All tasks = its open (not done) tasks; Pull requests =
+ * `actionablePrs` (the review inbox's PRs that ask me to act, not about tasks); Off = 0.
  */
 export function viewBadgeCount(
   view: ViewTaskSettings & { badge: ViewBadge },
-  facts: Iterable<ViewTaskFacts>,
+  facts: ReadonlyMap<string, ViewTaskFacts>,
+  asks: readonly OpenAskRow[] = [],
   actionablePrs = 0
 ): number {
   if (view.badge === 'off') return 0
   if (view.badge === 'prs') return actionablePrs
   let n = 0
-  for (const f of facts) {
-    if (!viewShowsTask(view, f)) continue
-    if (view.badge === 'asks' ? f.asking : !f.done) n++
+  if (view.badge === 'asks') {
+    for (const a of asks)
+      if (viewShowsRow(view, facts.get(a.taskId), { projectId: a.projectId, asking: true })) n++
+    return n
   }
+  for (const f of facts.values()) if (viewShowsTask(view, f) && !f.done) n++
   return n
 }
 

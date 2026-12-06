@@ -814,6 +814,7 @@ export function HomeView({
           blockedTaskIds={data.blockedTaskIds}
           taskStatusLines={reportDigest.statusLines}
           taskOpenAsks={reportDigest.openAsks}
+          openAsks={reportDigest.asks}
         />
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {sidebarView !== 'tree' && (

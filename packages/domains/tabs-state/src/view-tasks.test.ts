@@ -155,19 +155,35 @@ describe('task filters', () => {
 })
 
 describe('sidebar badge', () => {
-  it('Questions counts tasks with an open ask; All tasks the open ones; Off nothing', () => {
-    expect(viewBadgeCount(view({ badge: 'asks' }), all)).toBe(2)
+  // Open asks as the Inbox lists them: three on `ask`, one on `done`, one on a task the
+  // board doesn't know (p1), one on an unknown task of p2.
+  const asks = [
+    { taskId: 'ask', projectId: 'p1' },
+    { taskId: 'ask', projectId: 'p1' },
+    { taskId: 'ask', projectId: 'p1' },
+    { taskId: 'done', projectId: 'p1' },
+    { taskId: 'elsewhere', projectId: 'p1' },
+    { taskId: 'elsewhere-2', projectId: 'p2' }
+  ]
+
+  it('Questions counts the open asks, as many as the Inbox lists; All tasks the open ones; Off nothing', () => {
+    expect(viewBadgeCount(view({ badge: 'asks' }), facts, asks)).toBe(6)
+    expect(viewBadgeCount(view({ badge: 'asks' }), facts, [])).toBe(0)
     // Not done: everything but done, archived, shipped and dropped.
-    expect(viewBadgeCount(view({ badge: 'all' }), all)).toBe(5)
-    expect(viewBadgeCount(view({ badge: 'off' }), all)).toBe(0)
+    expect(viewBadgeCount(view({ badge: 'all' }), facts, asks)).toBe(5)
+    expect(viewBadgeCount(view({ badge: 'off' }), facts, asks)).toBe(0)
   })
 
   it('counts within the projects and task filters', () => {
-    expect(viewBadgeCount(view({ badge: 'all', projectIds: ['p1'] }), all)).toBe(3)
-    expect(viewBadgeCount(view({ badge: 'all', taskFilters: ['bugs'] }), all)).toBe(2)
-    expect(viewBadgeCount(view({ badge: 'asks', projectIds: ['p2'] }), all)).toBe(0)
+    expect(viewBadgeCount(view({ badge: 'all', projectIds: ['p1'] }), facts)).toBe(3)
+    expect(viewBadgeCount(view({ badge: 'all', taskFilters: ['bugs'] }), facts)).toBe(2)
+    expect(viewBadgeCount(view({ badge: 'asks', projectIds: ['p2'] }), facts, asks)).toBe(1)
+    expect(viewBadgeCount(view({ badge: 'asks', projectIds: ['p1'] }), facts, asks)).toBe(5)
+    expect(viewBadgeCount(view({ badge: 'asks', taskFilters: ['needs'] }), facts, asks)).toBe(6)
+    // Running only: the known running tasks have no asks; unknown tasks can't be running.
+    expect(viewBadgeCount(view({ badge: 'asks', taskFilters: ['running'] }), facts, asks)).toBe(0)
     expect(
-      viewBadgeCount(view({ badge: 'all', taskFilters: ['running'], projectIds: ['p1'] }), all)
+      viewBadgeCount(view({ badge: 'all', taskFilters: ['running'], projectIds: ['p1'] }), facts)
     ).toBe(2)
   })
 

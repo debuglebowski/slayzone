@@ -34,6 +34,9 @@ function mockContext(now: number): SidebarViewContext {
     taskStatusLines: MOCK_STATUS_LINES,
     taskOpenAsks: MOCK_OPEN_ASKS,
     reviewsPreview: { rows: MOCK_REVIEW_ROWS, viewer: MOCK_REVIEW_VIEWER },
+    openAsks: tasks
+      .filter((t) => MOCK_OPEN_ASKS.has(t.id))
+      .map((t) => ({ taskId: t.id, projectId: t.project_id })),
     onSelectProject: NOOP,
     onProjectSettings: NOOP,
     onReorderProjects: NOOP
@@ -55,6 +58,7 @@ function readOnly(ctx: SidebarViewContext): SidebarViewContext {
     blockedTaskIds: ctx.blockedTaskIds,
     taskStatusLines: ctx.taskStatusLines,
     taskOpenAsks: ctx.taskOpenAsks,
+    openAsks: ctx.openAsks,
     onSelectProject: NOOP,
     onProjectSettings: NOOP,
     onReorderProjects: NOOP

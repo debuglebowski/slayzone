@@ -1,4 +1,10 @@
-import { reportNeeds, shownSpace, useTabStore, type ReportNeeds } from '@slayzone/tabs-state'
+import {
+  reportNeeds,
+  shownSpace,
+  useTabStore,
+  type OpenAskRow,
+  type ReportNeeds
+} from '@slayzone/tabs-state'
 import { isStatusReportType, statusLine } from '@slayzone/task-contracts'
 import { useHubReports } from './hubReports'
 
@@ -12,14 +18,16 @@ function useReportNeeds(): ReportNeeds {
 
 /**
  * What the sidebar shows from agent reports (docs/plans/spaces-and-views.md): each
- * task's status line — its newest status report — and the tasks with an open ask (a Tasks
- * block's reason "asks", a view's badge and Needs me). Read from every hub the user is
+ * task's status line — its newest status report — the tasks with an open ask (a Tasks
+ * block's reason "asks", Needs me) and the open asks themselves (a view's badge counts
+ * them, one per question, like its Inbox). Read from every hub the user is
  * signed in to, and only while something shows them (`reportNeeds`); otherwise both
  * are absent and nothing shows them.
  */
 export function useTaskReportDigest(): {
   statusLines: ReadonlyMap<string, string> | undefined
   openAsks: ReadonlySet<string> | undefined
+  asks: readonly OpenAskRow[] | undefined
 } {
   const needs = useReportNeeds()
   const reports = useHubReports({ asks: needs.asks, recent: needs.recent })
@@ -34,5 +42,5 @@ export function useTaskReportDigest(): {
     }
   }
   const openAsks = reports.asks ? new Set(reports.asks.map((a) => a.taskId)) : undefined
-  return { statusLines, openAsks }
+  return { statusLines, openAsks, asks: reports.asks }
 }

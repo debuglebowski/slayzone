@@ -49,7 +49,7 @@ import { viewDropIndex } from './viewDrop'
  */
 
 const NO_STATES: Record<string, TerminalState> = {}
-const NO_FACTS: ViewTaskFacts[] = []
+const NO_FACTS: ReadonlyMap<string, ViewTaskFacts> = new Map()
 
 /**
  * A Pull requests badge's count: the review inbox's PRs that ask me to act, of the view's
@@ -508,22 +508,21 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
   )
   const facts =
     counts || cards
-      ? [
-          ...viewTaskFacts(
-            {
-              tasks: ctx.tasks,
-              columnsByProjectId: ctx.columnsByProjectId,
-              tags: ctx.tags,
-              taskTags: ctx.taskTags,
-              openAskTaskIds: ctx.taskOpenAsks
-            },
-            mainStateOf(agentStates ?? liveStates)
-          ).values()
-        ]
+      ? viewTaskFacts(
+          {
+            tasks: ctx.tasks,
+            columnsByProjectId: ctx.columnsByProjectId,
+            tags: ctx.tags,
+            taskTags: ctx.taskTags,
+            openAskTaskIds: ctx.taskOpenAsks
+          },
+          mainStateOf(agentStates ?? liveStates)
+        )
       : NO_FACTS
   // A Pull requests badge counts PRs, not tasks: its own component reads them (`PrsCount`).
+  // Questions badges count the open asks themselves, as many as the view's Inbox lists.
   const countOf = (v: ViewDef): number | null =>
-    counts && v.badge !== 'off' ? viewBadgeCount(v, facts) : null
+    counts && v.badge !== 'off' ? viewBadgeCount(v, facts, ctx.openAsks) : null
   // Its projects: one or two by name, more by count; none for all projects.
   const projectsOf = (v: ViewDef): string | undefined => {
     if (v.projectIds.length === 0) return undefined
@@ -628,7 +627,7 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
                     key={v.id}
                     view={v}
                     count={countOf(v)}
-                    summary={summaryOf(v, viewSummaryCounts(v, facts), projectsOf(v))}
+                    summary={summaryOf(v, viewSummaryCounts(v, facts.values()), projectsOf(v))}
                     active={isActive(v)}
                     preview={host.preview}
                   />
