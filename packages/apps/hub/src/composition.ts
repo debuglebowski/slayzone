@@ -195,6 +195,8 @@ import {
   setTaskSessionLedger,
   setTaskDeps,
   getTaskOp,
+  readTaskPaths,
+  updateTaskOp,
   resolveMainAgentLaunch,
   resolveChatAgentLaunch,
   resolveTerminalTabLaunch,
@@ -202,7 +204,7 @@ import {
   restoreRunningChatAgents,
   type TaskRuntimeAdapters
 } from '@slayzone/task/server'
-import type { TasksChange } from '@slayzone/task-contracts'
+import { PR_MERGE_MARKS_DONE_SETTING, type TasksChange } from '@slayzone/task-contracts'
 import {
   handleTerminalStateChange,
   relocateProjectIcons,
@@ -361,7 +363,8 @@ import {
   setGitOpTransport,
   deliverGitWatchEvent,
   gitWatchComputerGone,
-  setAiCommandRunner
+  setAiCommandRunner,
+  startPrMergeDoneWatcher
 } from '@slayzone/worktrees/hub'
 import { createComputerProjectSync } from './computer-project-sync'
 // Computer transport: computer gateway + hub-auth + computer resolution, wired
@@ -3404,6 +3407,30 @@ export function composeServer(opts: {
     })
   })
 
+  // "Mark a task done when its PR merges" (setting `pr_merge_marks_done`): a hub-side
+  // sweep, so it works with no PR panel open and for merges made outside the app.
+  // gh runs on the task's computer; the task goes done through the same update the
+  // done buttons use (bus + board push), never while one of its agents is mid-reply.
+  startPrMergeDoneWatcher({
+    db,
+    hasComputer: () => (execGateway?.listUsableComputers() ?? []).length > 0,
+    paused: () => resettingForTest,
+    readPaths: (taskIds) => readTaskPaths(taskIds),
+    projectRootForTask: async (taskId, projectId) => {
+      const computerId = await placement.forTarget({ taskId })
+      return computerId ? recordedProjectRoot(db, projectId, computerId) : null
+    },
+    isMidReply: async (taskId) =>
+      (
+        await midReplySessionIds(taskId, [
+          ...(await listPtys()),
+          ...computerChat.relay.sessions.list()
+        ])
+      ).length > 0,
+    updateTaskStatus: (taskId, status) =>
+      updateTaskOp(db, { id: taskId, status }, { ipcMain: taskBus, onMutation: notifyRenderer })
+  })
+
   /**
    * E2E-only full reset, in process. It replaced restarting the side-car after
    * the DB wipe (~550ms per spec, and the restart never killed agents running on
@@ -3451,7 +3478,10 @@ export function composeServer(opts: {
         ['tutorial_prompted', 'true'],
         // Specs were written against the projects rail; the app's own default is the tree.
         ['viewState', JSON.stringify({ sidebarView: 'projects' })],
-        [AGENT_STARTUP_SETTING, 'manual']
+        [AGENT_STARTUP_SETTING, 'manual'],
+        // Merged PRs do not complete tasks behind a spec's back (fake gh merges);
+        // a spec that tests it switches it on.
+        [PR_MERGE_MARKS_DONE_SETTING, '0']
       ]
       // Boot-time write the wipe erased: the CLI/agents discover this process via
       // `settings.server_port` (port-claim.ts). A restart re-claimed it at listen.

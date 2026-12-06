@@ -213,6 +213,8 @@ export const MOVE_DROPPED_TABLES: Readonly<Record<string, string>> = {
   // A project's
   automation_action_runs: 'automation run history: the automations move, their runs do not',
   processes: 'running processes belong to the source computers',
+  task_pr_merge_completions:
+    'which merged PRs the source hub completed a task for; the moved status history keeps a task reopened after its merge open on the target',
   task_computer_moves: "move journal between the source hub's computers: the target starts none",
   chat_cli_snapshots: 'cache the target rebuilds',
   chat_cli_command_details: 'cache the target rebuilds',

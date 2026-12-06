@@ -89,6 +89,17 @@ export {
   getPrDiff,
   getGhUser,
   editPrComment,
+  getPrDetail,
+  getPrRangeDiff,
+  submitPrReview,
+  setPrThreadResolved,
+  replyToPrThread,
+  addPrLineComment,
+  updatePrBranch,
+  setPrAutoMerge,
+  setPrFileViewed,
+  requestPrReviewers,
+  parseGhPrDetail,
   setGhExecutor,
   type GhExecutor
 } from './gh-cli'

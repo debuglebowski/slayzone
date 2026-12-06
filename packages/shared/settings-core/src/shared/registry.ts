@@ -66,6 +66,8 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   // report enforcement: Stop gate + mid-turn nudge (api agent-stop-gate.ts, decided
   // by the sidecar route locally and the hub for relayed hooks)
   agent_report_enforcement: overridable,
+  // mark a task done when its PR merges (worktrees pr-merge-done-watcher.ts)
+  pr_merge_marks_done: hub,
   // test panel (test-panel-store.ts)
   test_profiles: hub,
   // diagnostics config (diagnostics-store.ts)
@@ -115,6 +117,9 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   // When THIS database dropped its legacy chat tables: a record of this install's
   // schema, meaningless in any other.
   [LEGACY_CHAT_TABLES_DROPPED_SETTING]: { kind: 'internal', machineLocal: true },
+  // When the hub started watching for merged PRs (worktrees pr-merge-done-store.ts):
+  // the hub's own bookkeeping, cleared while the switch is off.
+  'pr_merge_marks_done.since': { kind: 'internal' },
   // THIS database file may still hold plaintext integration-credential remnants until
   // a VACUUM (integrations credentials.ts): a fact about one file, never shown.
   'integration.credentials_compaction_pending': { kind: 'internal', machineLocal: true }

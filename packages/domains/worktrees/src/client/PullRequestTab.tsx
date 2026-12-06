@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
 import { Button, PulseGrid } from '@slayzone/ui'
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
-import { LinkedPrView } from './LinkedPrView'
+import { PrView } from './pr-view/PrView'
 import { CreatePrDialog, LinkPrDialog } from './pr-dialogs'
 import { usePullRequestTab } from './usePullRequestTab'
 
@@ -82,7 +82,7 @@ export function PullRequestTab({
   if (autoDetected && pr) {
     return (
       <>
-        <LinkedPrView
+        <PrView
           pr={pr}
           projectPath={projectPath}
           visible={visible}
@@ -102,7 +102,7 @@ export function PullRequestTab({
       await refreshPr()
     }
     return (
-      <LinkedPrView
+      <PrView
         pr={pr}
         projectPath={projectPath!}
         visible={visible}

@@ -14,9 +14,11 @@ import {
   SelectTrigger,
   SelectValue,
   Button,
+  Switch,
   toast
 } from '@slayzone/ui'
 import type { WorktreeCopyBehavior, WorktreeSubmoduleInit } from '@slayzone/projects-contracts'
+import { PR_MERGE_MARKS_DONE_SETTING, parsePrMergeMarksDone } from '@slayzone/task-contracts'
 import { SettingsTabIntro } from './SettingsTabIntro'
 
 interface CopyPreset {
@@ -50,9 +52,10 @@ export function WorktreesSettingsTab() {
     <>
       <SettingsTabIntro
         title="Worktrees"
-        description="Configure how git worktrees are created and what files are carried over."
+        description="Configure how git worktrees are created, what files are carried over, and what a merged pull request does."
       />
       <WorktreeHubSettings />
+      <PullRequestHubSettings />
       <WorktreeCopyPresets />
     </>
   )
@@ -221,6 +224,54 @@ function WorktreeHubSettings() {
         </div>
       </div>
     </>
+  )
+}
+
+/**
+ * What a merged pull request does to its task — read by the hub's own merge watcher
+ * (worktrees `pr-merge-done-watcher.ts`), so it edits the hub this page scopes to.
+ * On by default (unset = on).
+ */
+function PullRequestHubSettings() {
+  const trpc = useTRPC()
+  const [marksDone, setMarksDone] = useState(true)
+  const marksDoneQuery = useQuery(
+    trpc.settings.get.queryOptions({ key: PR_MERGE_MARKS_DONE_SETTING })
+  )
+  const { mutate: setSetting } = useMutation(
+    trpc.settings.set.mutationOptions({
+      onError: (err) => toast.error(`Could not save: ${err.message}`)
+    })
+  )
+
+  const [seenMarksDone, setSeenMarksDone] = useState<typeof marksDoneQuery.data>()
+  if (marksDoneQuery.data !== seenMarksDone) {
+    setSeenMarksDone(marksDoneQuery.data)
+    if (marksDoneQuery.data !== undefined) setMarksDone(parsePrMergeMarksDone(marksDoneQuery.data))
+  }
+
+  return (
+    <div className="space-y-3">
+      <Label className="text-base font-semibold">Pull requests</Label>
+      <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
+        <span className="text-sm">Mark task done when its PR merges</span>
+        <div className="flex items-center gap-2">
+          <Switch
+            checked={marksDone}
+            data-testid="pr-merge-marks-done"
+            onCheckedChange={(enabled) => {
+              setMarksDone(enabled)
+              setSetting({ key: PR_MERGE_MARKS_DONE_SETTING, value: enabled ? '1' : '0' })
+            }}
+          />
+          <span className="text-xs text-muted-foreground">
+            When a task's pull request is merged — in the app, on GitHub or by auto-merge — move the
+            task to its project's done column. Checked every few minutes; a task you reopen stays
+            open.
+          </span>
+        </div>
+      </div>
+    </div>
   )
 }
 

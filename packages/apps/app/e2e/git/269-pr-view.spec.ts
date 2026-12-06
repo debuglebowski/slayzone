@@ -1,0 +1,183 @@
+import { execSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import type { Page } from '@playwright/test'
+import {
+  test as base,
+  expect,
+  newRuntimeDir,
+  resetApp,
+  seed,
+  createIsolatedGitRepo
+} from '../fixtures/electron'
+import { createFakeGh, FAKE_PR_URL } from '../fixtures/fake-gh'
+import { layoutOf, openTaskWithLayout, panel } from '../fixtures/task-layout'
+
+// The PR panel (Sidebar design) against a scripted gh: header + tabs, Overview
+// (description, activity with a line thread, details sidebar), resolving a
+// thread, the Diff tab (minimized lockfile, viewed, one-commit selection), and the
+// narrow layout's collapsible Details.
+
+const fakeGh = createFakeGh(newRuntimeDir('fake-gh'))
+
+const test = base.extend<object>({
+  appExtraEnv: [
+    async ({}, use) => {
+      await use({ SLAYZONE_COMPUTER_BIN_OVERRIDE_DIR: fakeGh.binDir })
+    },
+    { scope: 'worker' }
+  ]
+})
+
+const PR = 'git:pr000001'
+const WIDE = layoutOf([{ id: 'c1', slots: [{ id: 's1', tabs: [PR] }] }], {
+  [PR]: { gitTabs: ['pr'] }
+})
+const NARROW = layoutOf(
+  [
+    { id: 'c1', slots: [{ id: 's1', tabs: [PR] }] },
+    { id: 'c2', slots: [{ id: 's2', tabs: ['git:x0000002'] }] },
+    { id: 'c3', slots: [{ id: 's3', tabs: ['git:x0000003'] }] }
+  ],
+  {
+    [PR]: { gitTabs: ['pr'] },
+    'git:x0000002': { gitTabs: ['general'] },
+    'git:x0000003': { gitTabs: ['general'] }
+  }
+)
+
+const view = (page: Page) => panel(page, PR).getByTestId('pr-view')
+const shotDir = process.env.E2E_SHOT_DIR
+
+async function shot(page: Page, name: string) {
+  if (!shotDir) return
+  fs.mkdirSync(shotDir, { recursive: true })
+  await view(page).screenshot({ path: path.join(shotDir, `${name}.png`), animations: 'disabled' })
+}
+
+test.describe('PR view', () => {
+  test.describe.configure({ mode: 'serial', timeout: 90_000 })
+  let projectId = ''
+
+  test.beforeAll(async ({ mainWindow }) => {
+    await resetApp(mainWindow)
+    const repo = createIsolatedGitRepo('pr-view')
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'a\n')
+    execSync(
+      'git add a.txt && git -c commit.gpgsign=false commit -m a && git remote add origin https://github.com/acme/widgets.git',
+      { cwd: repo }
+    )
+    const p = await seed(mainWindow).createProject({
+      name: 'PR view',
+      color: '#22c55e',
+      path: repo
+    })
+    projectId = p.id
+  })
+
+  test('overview: header, details, activity; resolve a thread', async ({ mainWindow: page }) => {
+    await openTaskWithLayout(page, projectId, 'PR view wide', WIDE, [PR], {
+      update: { prUrl: FAKE_PR_URL }
+    })
+    const v = view(page)
+    await expect(v).toBeVisible({ timeout: 20_000 })
+    await expect(v.getByRole('heading', { name: 'feat: shout widget names' })).toBeVisible()
+    await expect(v.getByTestId('pr-pill')).toContainText('#192')
+    await expect(v.getByRole('tab', { name: /Overview/ })).toContainText('1')
+
+    const side = v.getByTestId('pr-sidebar')
+    await expect(side).toContainText('Checks failing')
+    await expect(side).toContainText('unit') // failing → the list opens itself
+    await expect(side).toContainText('2 commits behind main')
+    await expect(side.getByRole('button', { name: 'Update' })).toBeVisible()
+    await expect(side).toContainText('philip')
+    await expect(side).toContainText('requested')
+
+    await expect(v).toContainText('They were hard to read.')
+    await expect(v).toContainText('opened this pull request')
+    await expect(v).toContainText('added 2 commits')
+    await expect(v).toContainText('Looks close. One question inline.')
+    const thread = v.getByTestId('pr-thread')
+    await expect(thread).toContainText('src/widget.ts:3')
+    await expect(thread).toContainText('Should this trim at all?')
+    await shot(page, 'overview-wide')
+
+    await thread.getByRole('button', { name: 'Resolve' }).click()
+    await expect(v.getByRole('button', { name: /Resolved/ })).toBeVisible({ timeout: 10_000 })
+    await expect
+      .poll(
+        () =>
+          (fakeGh.pr().reviewThreads as { nodes: { isResolved: boolean }[] }).nodes[0].isResolved
+      )
+      .toBe(true)
+    await expect(v.getByRole('tab', { name: /Overview/ })).not.toContainText('1')
+
+    // Collapsed sections show only their header.
+    await v.getByRole('button', { name: 'Description', exact: true }).click()
+    await expect(v).not.toContainText('They were hard to read.')
+    await v.getByRole('button', { name: 'Description', exact: true }).click()
+    await expect(v).toContainText('They were hard to read.')
+  })
+
+  test('diff: stacked files, viewed, one commit', async ({ mainWindow: page }) => {
+    const v = view(page)
+    await v.getByRole('tab', { name: /Diff/ }).click()
+    const files = v.getByTestId('pr-diff-file')
+    await expect(files).toHaveCount(3, { timeout: 15_000 })
+    // The lockfile is generated: minimized. The source file is open with its thread.
+    const lock = files.filter({ hasText: 'pnpm-lock.yaml' })
+    await expect(lock.getByRole('button', { expanded: false })).toBeVisible()
+    const widget = files.filter({ hasText: 'src/widget.ts' }).filter({ hasNotText: 'test' })
+    await expect(widget).toContainText('trimmed.toUpperCase()')
+    await expect(widget).toContainText('Resolved')
+    await shot(page, 'diff-wide')
+
+    const testFile = files.filter({ hasText: 'src/widget.test.ts' })
+    await testFile.getByRole('button', { name: 'Viewed' }).click()
+    await expect(testFile.getByRole('button', { expanded: false })).toBeVisible()
+    await expect
+      .poll(
+        () =>
+          (
+            fakeGh.pr().files as { nodes: { path: string; viewerViewedState: string }[] }
+          ).nodes.find((f) => f.path === 'src/widget.test.ts')?.viewerViewedState
+      )
+      .toBe('VIEWED')
+    await expect(v).toContainText('1/3 viewed')
+
+    await v.getByRole('button', { name: 'All commits' }).click()
+    await page.getByRole('button', { name: /feat: trim widget names/ }).click()
+    await page.keyboard.press('Escape')
+    await expect(files).toHaveCount(1, { timeout: 10_000 })
+    await expect(files).toContainText('src/widget.ts')
+    await expect(v.getByRole('button', { name: '1 of 2 commits' })).toBeVisible()
+  })
+
+  test('commits tab opens a commit in the diff', async ({ mainWindow: page }) => {
+    const v = view(page)
+    await v.getByRole('tab', { name: /Commits/ }).click()
+    await v.getByRole('button', { name: /test: widget cases/ }).click()
+    await expect(v.getByRole('tab', { name: /Diff/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(v.getByTestId('pr-diff-file')).toHaveCount(2, { timeout: 10_000 })
+  })
+
+  test('narrow: details above the content, collapsible', async ({ mainWindow: page }) => {
+    await openTaskWithLayout(page, projectId, 'PR view narrow', NARROW, [PR], {
+      update: { prUrl: FAKE_PR_URL }
+    })
+    const v = view(page)
+    await expect(v).toBeVisible({ timeout: 20_000 })
+    const side = v.getByTestId('pr-sidebar')
+    const details = side.getByRole('button', { name: 'Details' })
+    await expect(details).toBeVisible()
+    await expect(side).toContainText('Checks failing')
+    await shot(page, 'overview-narrow')
+    await details.click()
+    await expect(details).toHaveAttribute('aria-expanded', 'false')
+    // Hidden by CSS: the same nodes are the always-open wide sidebar.
+    await expect(side.getByText('Checks failing')).toBeHidden()
+    await shot(page, 'overview-narrow-collapsed')
+    await details.click()
+    await expect(side.getByText('Checks failing')).toBeVisible()
+  })
+})

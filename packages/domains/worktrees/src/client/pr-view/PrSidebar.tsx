@@ -1,0 +1,338 @@
+import { useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import {
+  Check,
+  ChevronRight,
+  CircleDashed,
+  CircleSlash,
+  Loader2,
+  MinusCircle,
+  Plus,
+  X
+} from 'lucide-react'
+import { Button, Input, Popover, PopoverContent, PopoverTrigger, cn } from '@slayzone/ui'
+import { useTRPC } from '../trpc'
+import type { GhPrCheck, GhPrDetail, GhPrReviewer } from '../../shared/types'
+import { AuthorAvatar } from '../pr-avatars'
+import {
+  branchSummary,
+  checkDuration,
+  checksSummary,
+  orderChecks,
+  prStatus,
+  type Tone
+} from './pr-view-model'
+import type { PrViewActions } from './usePrView'
+import { SectionToggle } from './PrSection'
+
+export const TONE_TEXT: Record<Tone, string> = {
+  ok: 'text-success',
+  warn: 'text-warning',
+  bad: 'text-destructive',
+  muted: 'text-muted-foreground',
+  merged: 'text-primary'
+}
+const TONE_TAG: Record<Tone, string> = {
+  ok: 'bg-success/15 text-success',
+  warn: 'bg-warning/15 text-warning',
+  bad: 'bg-destructive/15 text-destructive',
+  muted: 'bg-muted text-muted-foreground',
+  merged: 'bg-primary/15 text-primary'
+}
+
+/**
+ * Status, reviewers, checks and branch. Beside the content when the panel is
+ * wide; above it, as a collapsible "Details" section, when narrow.
+ */
+export function PrSidebar({
+  detail,
+  actions,
+  updatingBranch,
+  open,
+  onToggle
+}: {
+  detail: GhPrDetail
+  actions: PrViewActions
+  updatingBranch: boolean
+  /** Narrow only: Details expanded. */
+  open: boolean
+  onToggle: () => void
+}) {
+  const status = prStatus(detail)
+  return (
+    <aside
+      data-testid="pr-sidebar"
+      className={cn(
+        'flex flex-col gap-5 border-l border-border px-4 py-4',
+        // Narrow: a full-width collapsible block above the content.
+        '@max-[640px]/pr:order-first @max-[640px]/pr:border-l-0',
+        '@max-[640px]/pr:grid @max-[640px]/pr:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] @max-[640px]/pr:gap-x-6 @max-[640px]/pr:gap-y-4',
+        '@max-[640px]/pr:mx-4 @max-[640px]/pr:px-0 @max-[640px]/pr:pt-2 @max-[640px]/pr:pb-4 @max-[640px]/pr:border-b',
+        !open && '@max-[640px]/pr:pb-2'
+      )}
+    >
+      <div className="hidden @max-[640px]/pr:block @max-[640px]/pr:col-span-full">
+        <SectionToggle label="Details" open={open} onToggle={onToggle} />
+      </div>
+      <div className={cn('contents', !open && '@max-[640px]/pr:hidden')}>
+        <Section title="Status">
+          <div className="flex items-center gap-2 text-xs">
+            <span>{status.label}</span>
+            {status.detail && (
+              <span className={cn('rounded-full px-2 py-0.5 text-[11px]', TONE_TAG[status.tone])}>
+                {status.detail}
+              </span>
+            )}
+          </div>
+        </Section>
+        <Section
+          title="Reviewers"
+          action={detail.state === 'OPEN' ? <RequestReviewer actions={actions} /> : undefined}
+        >
+          <Reviewers detail={detail} actions={actions} />
+        </Section>
+        <Section title="Checks">
+          <Checks checks={detail.checks} />
+        </Section>
+        <Section title="Branch">
+          <BranchRow detail={detail} actions={actions} updating={updatingBranch} />
+        </Section>
+        {detail.labels.length > 0 && (
+          <Section title="Labels">
+            <div className="flex flex-wrap gap-1">
+              {detail.labels.map((l) => (
+                <span key={l} className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                  {l}
+                </span>
+              ))}
+            </div>
+          </Section>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+function Section({
+  title,
+  action,
+  children
+}: {
+  title: string
+  action?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="min-w-0">
+      <h4 className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+        {title}
+        {action}
+      </h4>
+      {children}
+    </section>
+  )
+}
+
+const REVIEW_STATE_LABEL: Record<GhPrReviewer['state'], string> = {
+  REQUESTED: 'requested',
+  APPROVED: 'approved',
+  CHANGES_REQUESTED: 'changes requested',
+  COMMENTED: 'commented',
+  DISMISSED: 'dismissed'
+}
+const REVIEW_STATE_TONE: Record<GhPrReviewer['state'], Tone> = {
+  REQUESTED: 'muted',
+  APPROVED: 'ok',
+  CHANGES_REQUESTED: 'bad',
+  COMMENTED: 'muted',
+  DISMISSED: 'muted'
+}
+
+function Reviewers({ detail, actions }: { detail: GhPrDetail; actions: PrViewActions }) {
+  const viewer = detail.viewerLogin
+  const canApprove =
+    detail.state === 'OPEN' &&
+    viewer !== detail.author &&
+    !detail.reviewers.some((r) => r.login === viewer && r.state === 'APPROVED')
+  const rows = [...detail.reviewers]
+  if (canApprove && !rows.some((r) => r.login === viewer)) {
+    rows.push({ login: viewer, isTeam: false, state: 'REQUESTED' })
+  }
+  if (rows.length === 0) return <p className="text-xs text-muted-foreground">None</p>
+  return (
+    <div className="space-y-1.5">
+      {rows.map((r) => {
+        const isViewer = r.login === viewer
+        const unrequested = isViewer && !detail.reviewers.some((x) => x.login === viewer)
+        return (
+          <div key={r.login} className="flex min-w-0 items-center gap-2 text-xs">
+            <AuthorAvatar name={r.login} size="sm" />
+            <span className="min-w-0 flex-1 truncate">
+              {r.login}
+              {isViewer && <span className="text-muted-foreground"> (you)</span>}
+            </span>
+            {isViewer && canApprove ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 text-[11px]"
+                onClick={() => void actions.review('APPROVE', '')}
+              >
+                Approve
+              </Button>
+            ) : (
+              !unrequested && (
+                <span className={cn('text-[11px]', TONE_TEXT[REVIEW_STATE_TONE[r.state]])}>
+                  {REVIEW_STATE_LABEL[r.state]}
+                </span>
+              )
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function RequestReviewer({ actions }: { actions: PrViewActions }) {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState('')
+  const submit = async () => {
+    const logins = value
+      .split(/[\s,]+/)
+      .map((l) => l.replace(/^@/, ''))
+      .filter(Boolean)
+    if (logins.length === 0) return
+    if (await actions.requestReviewers(logins)) {
+      setValue('')
+      setOpen(false)
+    }
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          title="Request review"
+          aria-label="Request review"
+          className="grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 space-y-2 p-2.5">
+        <Input
+          autoFocus
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="GitHub usernames"
+          className="h-7 text-xs"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void submit()
+          }}
+        />
+        <div className="flex justify-end">
+          <Button size="sm" className="h-7 text-xs" onClick={() => void submit()}>
+            Request
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function CheckIcon({ state }: { state: GhPrCheck['state'] }) {
+  const cls = 'h-3.5 w-3.5 shrink-0'
+  switch (state) {
+    case 'SUCCESS':
+      return <Check className={cn(cls, 'text-success')} />
+    case 'FAILURE':
+      return <X className={cn(cls, 'text-destructive')} />
+    case 'PENDING':
+      return <Loader2 className={cn(cls, 'animate-spin text-warning')} />
+    case 'CANCELLED':
+      return <CircleSlash className={cn(cls, 'text-muted-foreground')} />
+    case 'SKIPPED':
+      return <MinusCircle className={cn(cls, 'text-muted-foreground')} />
+    default:
+      return <CircleDashed className={cn(cls, 'text-muted-foreground')} />
+  }
+}
+
+function Checks({ checks }: { checks: GhPrCheck[] }) {
+  const trpc = useTRPC()
+  const openExternal = useMutation(trpc.app.shell.openExternal.mutationOptions())
+  const summary = checksSummary(checks)
+  const [expanded, setExpanded] = useState<boolean | null>(null)
+  // Open by default while something fails; the user's toggle wins after that.
+  const open = expanded ?? summary.tone === 'bad'
+  if (checks.length === 0) return <p className="text-xs text-muted-foreground">No checks</p>
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setExpanded(!open)}
+        className="flex w-full items-center gap-1.5 text-left text-xs"
+      >
+        <ChevronRight
+          className={cn('h-3 w-3 text-muted-foreground transition-transform', open && 'rotate-90')}
+        />
+        <span className={cn('flex-1', TONE_TEXT[summary.tone])}>{summary.label}</span>
+        <span className="text-[11px] tabular-nums text-muted-foreground">
+          {summary.passed}/{summary.total}
+        </span>
+      </button>
+      {open && (
+        <div className="mt-1.5 space-y-1 pl-1">
+          {orderChecks(checks).map((c, i) => (
+            <button
+              key={`${c.name}:${i}`}
+              type="button"
+              disabled={!c.url}
+              onClick={() => c.url && openExternal.mutate({ url: c.url })}
+              title={c.workflow ? `${c.workflow} / ${c.name}` : c.name}
+              className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left text-xs hover:bg-accent/50 disabled:hover:bg-transparent"
+            >
+              <CheckIcon state={c.state} />
+              <span className="min-w-0 flex-1 truncate">{c.name}</span>
+              <span className="text-[11px] tabular-nums text-muted-foreground">
+                {checkDuration(c)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function BranchRow({
+  detail,
+  actions,
+  updating
+}: {
+  detail: GhPrDetail
+  actions: PrViewActions
+  updating: boolean
+}) {
+  const b = branchSummary(detail)
+  const canUpdate = detail.state === 'OPEN' && b.behind && detail.mergeable !== 'CONFLICTING'
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-xs">
+      <span className={cn('min-w-0 flex-1', b.behind && 'text-warning')}>{b.label}</span>
+      {canUpdate && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-6 px-2 text-[11px]"
+          disabled={updating}
+          title={`Merge ${detail.baseRefName} into ${detail.headRefName} (gh pr update-branch)`}
+          onClick={() => void actions.updateBranch()}
+        >
+          {updating && <Loader2 className="h-3 w-3 animate-spin" />}
+          Update
+        </Button>
+      )}
+    </div>
+  )
+}

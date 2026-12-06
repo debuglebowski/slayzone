@@ -312,6 +312,29 @@ describe('WorktreesSettingsTab', () => {
     expect(base.value).toBe('../typed')
   })
 
+  it('marks tasks done when their PR merges by default, and saves the switch', async () => {
+    results['settings.get'] = () => null
+    renderTab(<WorktreesSettingsTab />)
+    await flush()
+    const prSwitch = screen.getByRole('switch')
+    expect(prSwitch.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(prSwitch)
+    await flush()
+    expect(prSwitch.getAttribute('aria-checked')).toBe('false')
+    expect(mutations).toContainEqual({
+      path: 'settings.set',
+      input: { key: 'pr_merge_marks_done', value: '0' }
+    })
+  })
+
+  it('shows the PR switch off when the hub has it off', async () => {
+    results['settings.get'] = (i: unknown) =>
+      (i as { key: string }).key === 'pr_merge_marks_done' ? '0' : null
+    renderTab(<WorktreesSettingsTab />)
+    await flush()
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+  })
+
   it('falls back to the built-in presets for empty, invalid or failed preset data', async () => {
     results['settings.get'] = (i: unknown) =>
       (i as { key: string }).key === 'worktree_copy_presets' ? 'not json' : null

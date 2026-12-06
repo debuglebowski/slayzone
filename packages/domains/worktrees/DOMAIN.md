@@ -54,6 +54,30 @@ worktree_parent_branch TEXT DEFAULT NULL
 
 ## Decision Log
 
+**2026-12-06: A merged PR marks its task done — a hub-side watcher (`pr-merge-done-*`)**
+Setting `pr_merge_marks_done` (hub key, on by default; Settings → hub → Worktrees →
+Pull requests). No PR-panel UI. Hub-side so it works with no panel open and for merges
+made anywhere (GitHub web, auto-merge, an agent's `gh pr merge`). Sweep 1 min after
+boot, then every 5 min ±20% jitter, doubling to 30 min while every check fails; no gh
+work while the setting is off, no computer is connected, or no open task has a PR.
+A successful in-app `mergePr` (not `--auto`) checks its task/project at once.
+- **A task's PR**: its linked `pr_url`, else `gh pr view` in the task's own checkout
+  (worktree or custom folder; never the shared project folder). One routed `gh pr view`
+  per open task, in the task's path scope, as the hub's own work. Not batched per repo:
+  that needs each task's branch first and loses gh's fork-aware resolution, and the
+  sweep makes fewer calls than one open PR panel.
+- **When to act** (pure, `pr-merge-done.ts`): MERGED, and `mergedAt` after both when
+  the hub started watching (`pr_merge_marks_done.since`: switching on never completes
+  old tasks in bulk) and the task's creation or last reopen from a terminal status
+  (activity history). The merge time is the transition, so a merge while the hub was
+  down is still caught. A branch PR several tasks resolve to is ambiguous: skipped.
+- **Once**: each (task, PR) completed is recorded (`task_pr_merge_completions`, v237),
+  so a task the user reopens is never closed again for that PR. Never reopens anything.
+- **Done** = the project's completed column (`getDoneStatus`), through the hub's task
+  update (`updateTaskOp` + bus + board push), like the done buttons. A task with an
+  agent mid-reply is left for a later sweep (completion stops its agents).
+- Diagnostics: `pr_merge_done.completed`, `.complete_failed`, `.sweep_failed`.
+
 **2026-11-16: Paged preview loaders follow active effects and scoped clients (FU1 S15)**
 `useDiffTexts`, `useIgnoredTree` and `usePagedStashDiff` acquire a fresh loader in
 layout-effect setup and dispose/abort that generation in cleanup. React Activity

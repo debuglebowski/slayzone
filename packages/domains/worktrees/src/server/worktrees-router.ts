@@ -22,7 +22,17 @@ import {
   mergePr,
   getPrDiff,
   getGhUser,
-  editPrComment
+  editPrComment,
+  getPrDetail,
+  getPrRangeDiff,
+  submitPrReview,
+  setPrThreadResolved,
+  replyToPrThread,
+  addPrLineComment,
+  updatePrBranch,
+  setPrAutoMerge,
+  setPrFileViewed,
+  requestPrReviewers
 } from './gh-cli'
 import { worktreesEvents } from './events'
 import type {
@@ -31,7 +41,10 @@ import type {
   CreateWorktreePhaseEvent,
   CreatePrInput,
   MergePrInput,
-  EditPrCommentInput
+  EditPrCommentInput,
+  SubmitPrReviewInput,
+  PrThreadInput,
+  AddPrLineCommentInput
 } from '../shared/types'
 import type { GitDiffChangedPayload } from './git-watcher'
 import { router, publicProcedure, hubLocalProcedure } from '@slayzone/trpc-server'
@@ -52,11 +65,14 @@ import {
 } from './ignored-tree-routing'
 import { getWorktreesRouterDeps } from './worktrees-router-deps'
 import { inPathScopeOf, PathScopeRequiredError } from '@slayzone/platform/path-scope'
+import { requestPrMergeCheck } from './pr-merge-done-watcher'
 
 const u = z.unknown()
 const s = z.string()
 const sn = z.string().nullable()
 const obj = z.object
+/** A PR number: gh's positional argument, so never anything but a positive int. */
+const prNumberInput = z.number().int().positive()
 
 /**
  * Most of this router runs git, `gh` probes and file reads on the HUB's own disk —
@@ -414,9 +430,15 @@ export const worktreesRouter = router({
     ),
   mergePr: publicProcedure
     .input(scopedInput<MergePrInput>())
-    .mutation(({ ctx, input: { target, ...input } }) =>
-      scoped(ctx.db, target, 'mergePr', () => mergePr(input))
-    ),
+    .mutation(async ({ ctx, input: { target, ...input } }) => {
+      await scoped(ctx.db, target, 'mergePr', () => mergePr(input))
+      // Merged now (not queued with --auto): complete its task at once rather than at
+      // the next sweep (pr-merge-done-watcher.ts). Never fails the merge.
+      if (!input.auto && target)
+        void requestPrMergeCheck(
+          target.taskId ? { taskId: target.taskId } : { projectId: target.projectId as string }
+        )
+    }),
   getPrDiff: publicProcedure
     .input(obj({ repoPath: s, prNumber: z.number(), target: gitTarget }))
     .query(({ ctx, input }) =>
@@ -431,6 +453,75 @@ export const worktreesRouter = router({
     .input(scopedInput<EditPrCommentInput>())
     .mutation(({ ctx, input: { target, ...input } }) =>
       scoped(ctx.db, target, 'editPrComment', () => editPrComment(input))
+    ),
+  // PR panel: the one rich read, its "only these commits" diff, and its actions.
+  getPrDetail: publicProcedure
+    .input(obj({ repoPath: s, prNumber: prNumberInput, target: gitTarget }))
+    .query(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'getPrDetail', () => getPrDetail(input.repoPath, input.prNumber))
+    ),
+  getPrRangeDiff: publicProcedure
+    .input(obj({ repoPath: s, base: s, head: s, target: gitTarget }))
+    .query(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'getPrRangeDiff', () =>
+        getPrRangeDiff(input.repoPath, input.base, input.head)
+      )
+    ),
+  submitPrReview: publicProcedure
+    .input(scopedInput<SubmitPrReviewInput>())
+    .mutation(({ ctx, input: { target, ...input } }) =>
+      scoped(ctx.db, target, 'submitPrReview', () => submitPrReview(input))
+    ),
+  setPrThreadResolved: publicProcedure
+    .input(scopedInput<PrThreadInput & { resolved: boolean }>())
+    .mutation(({ ctx, input: { target, ...input } }) =>
+      scoped(ctx.db, target, 'setPrThreadResolved', () => setPrThreadResolved(input))
+    ),
+  replyToPrThread: publicProcedure
+    .input(scopedInput<PrThreadInput & { body: string }>())
+    .mutation(({ ctx, input: { target, ...input } }) =>
+      scoped(ctx.db, target, 'replyToPrThread', () => replyToPrThread(input))
+    ),
+  addPrLineComment: publicProcedure
+    .input(scopedInput<AddPrLineCommentInput>())
+    .mutation(({ ctx, input: { target, ...input } }) =>
+      scoped(ctx.db, target, 'addPrLineComment', () => addPrLineComment(input))
+    ),
+  updatePrBranch: publicProcedure
+    .input(obj({ repoPath: s, prNumber: prNumberInput, target: gitTarget }))
+    .mutation(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'updatePrBranch', () =>
+        updatePrBranch(input.repoPath, input.prNumber)
+      )
+    ),
+  setPrAutoMerge: publicProcedure
+    .input(
+      obj({
+        repoPath: s,
+        prNumber: prNumberInput,
+        enabled: z.boolean(),
+        strategy: z.enum(['merge', 'squash', 'rebase']),
+        target: gitTarget
+      })
+    )
+    .mutation(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'setPrAutoMerge', () =>
+        setPrAutoMerge(input.repoPath, input.prNumber, input.enabled, input.strategy)
+      )
+    ),
+  setPrFileViewed: publicProcedure
+    .input(obj({ repoPath: s, prId: s, path: s, viewed: z.boolean(), target: gitTarget }))
+    .mutation(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'setPrFileViewed', () =>
+        setPrFileViewed(input.repoPath, input.prId, input.path, input.viewed)
+      )
+    ),
+  requestPrReviewers: publicProcedure
+    .input(obj({ repoPath: s, prNumber: prNumberInput, logins: z.array(s), target: gitTarget }))
+    .mutation(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'requestPrReviewers', () =>
+        requestPrReviewers(input.repoPath, input.prNumber, input.logins)
+      )
     ),
 
   // Subscriptions — git fs-watcher broadcasts (refcounted via watchStart/watchStop).

@@ -38,6 +38,7 @@ describe('settingScope', () => {
       'terminal_idle_close_unit',
       'terminal_agent_startup',
       'agent_report_enforcement',
+      'pr_merge_marks_done',
       'test_profiles',
       'diagnostics_enabled',
       'diagnostics_retention_days',
@@ -58,6 +59,11 @@ describe('settingScope', () => {
 
   it('internal: integration credentials', () => {
     expect(settingScope('integration:credential:abc')).toBe('internal')
+  })
+
+  it('internal: when the hub started watching for merged PRs', () => {
+    expect(settingScope('pr_merge_marks_done.since')).toBe('internal')
+    expect(isMachineLocalSetting('pr_merge_marks_done.since')).toBe(false)
   })
 
   it('internal + this machine only: when this database dropped its legacy chat tables', () => {
