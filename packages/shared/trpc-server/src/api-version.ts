@@ -74,7 +74,10 @@ export const HUB_FEATURES = [
   'agent-timeline',
   /** `taskTerminals.split` takes `mode`: a split pane may be an agent, not only a
    *  terminal. An older hub drops `mode` and would open a terminal. */
-  'split-agent-pane'
+  'split-agent-pane',
+  /** `reviews.list` / `reviews.projectRepos` / `reviews.taskLinks`: the review inbox —
+   *  my PRs across GitHub from the default computer's gh, repos, task links. */
+  'reviews'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

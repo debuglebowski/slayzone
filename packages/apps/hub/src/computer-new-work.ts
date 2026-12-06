@@ -41,6 +41,7 @@ const NEW_WORK_METHODS: ReadonlySet<string> = new Set([
   HubToComputerMethods.gitCopyIgnoredFiles,
   HubToComputerMethods.slaySetup,
   HubToComputerMethods.ghExec,
+  HubToComputerMethods.ghAccount,
   HubToComputerMethods.execRun
 ])
 

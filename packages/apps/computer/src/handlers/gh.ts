@@ -18,7 +18,9 @@
  */
 
 import { execFile } from 'node:child_process'
+import { homedir } from 'node:os'
 import {
+  ghAccountParamsSchema,
   ghExecParamsSchema,
   HubToComputerMethods,
   type GhExecResult
@@ -32,21 +34,20 @@ const DEFAULT_TIMEOUT_MS = 30_000
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024
 
 export function createGhHandlers(ctx: HandlerContext): HubMethodTable {
-  // `async` deliberately: validation and the jail check must surface as a
-  // REJECTION, not a synchronous throw from a Promise-returning function. Callers
-  // await this, and a function that sometimes throws before returning its promise
-  // is a footgun for every one of them.
-  async function ghExec(rawParams: unknown): Promise<GhExecResult> {
-    const params = ghExecParamsSchema.parse(rawParams)
-    const cwd = judgePath(params.cwd, ctx.config.allowedRoots)
-
+  /** Run gh in `cwd` (already judged). Resolves on failure: callers branch on status. */
+  function runGh(
+    args: string[],
+    cwd: string,
+    timeoutMs: number | undefined,
+    stdin: string | undefined
+  ): Promise<GhExecResult> {
     return new Promise((resolve) => {
       const child = execFile(
         'gh',
-        params.args,
+        args,
         {
           cwd,
-          timeout: params.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+          timeout: timeoutMs ?? DEFAULT_TIMEOUT_MS,
           maxBuffer: MAX_OUTPUT_BYTES,
           // No credential overlay: gh must see this machine's own `GH_*`/`GITHUB_TOKEN`
           // and credential helpers. Injecting any would be SlayZone taking custody
@@ -71,11 +72,31 @@ export function createGhHandlers(ctx: HandlerContext): HubMethodTable {
       )
       // A PR body can be long enough to be awkward as an argv entry; callers pass
       // it on stdin and gh reads `--body-file -`.
-      if (params.stdin !== undefined) {
-        child.stdin?.end(params.stdin)
+      if (stdin !== undefined) {
+        child.stdin?.end(stdin)
       }
     })
   }
 
-  return { [HubToComputerMethods.ghExec]: ghExec }
+  // `async` deliberately: validation and the jail check must surface as a
+  // REJECTION, not a synchronous throw from a Promise-returning function. Callers
+  // await this, and a function that sometimes throws before returning its promise
+  // is a footgun for every one of them.
+  async function ghExec(rawParams: unknown): Promise<GhExecResult> {
+    const params = ghExecParamsSchema.parse(rawParams)
+    const cwd = judgePath(params.cwd, ctx.config.allowedRoots)
+    return runGh(params.args, cwd, params.timeoutMs, params.stdin)
+  }
+
+  /**
+   * An account-level `gh api …` (the review inbox's search): about this machine's
+   * GitHub account, not a checkout, so it runs in the home folder — never a folder the
+   * hub names — and only `gh api` is admitted (the schema refuses anything else).
+   */
+  async function ghAccount(rawParams: unknown): Promise<GhExecResult> {
+    const params = ghAccountParamsSchema.parse(rawParams)
+    return runGh(params.args, homedir(), params.timeoutMs, undefined)
+  }
+
+  return { [HubToComputerMethods.ghExec]: ghExec, [HubToComputerMethods.ghAccount]: ghAccount }
 }

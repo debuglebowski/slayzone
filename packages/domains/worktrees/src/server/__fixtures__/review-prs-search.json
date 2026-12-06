@@ -1,0 +1,655 @@
+{
+  "data": {
+    "viewer": {
+      "login": "me-dev"
+    },
+    "needs": {
+      "nodes": [
+        {
+          "number": 3399,
+          "title": "Sign invite links with a per-invite token",
+          "url": "https://github.com/acme/api/pull/3399",
+          "body": "## Why\nInvite links were signed with the session secret.",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": "REVIEW_REQUIRED",
+          "viewerDidAuthor": false,
+          "repository": {
+            "nameWithOwner": "acme/api"
+          },
+          "author": {
+            "login": "philip"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": []
+          },
+          "reviewRequests": {
+            "nodes": [
+              {
+                "requestedReviewer": {
+                  "__typename": "User",
+                  "login": "me-dev"
+                }
+              },
+              {
+                "requestedReviewer": {
+                  "__typename": "User",
+                  "login": "philip2"
+                }
+              }
+            ]
+          },
+          "viewerLatestReviewRequest": {
+            "requestedReviewer": {
+              "__typename": "User",
+              "login": "me-dev"
+            }
+          },
+          "statusCheckRollup": {
+            "state": "SUCCESS",
+            "contexts": {
+              "totalCount": 2,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "unit",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "number": 3398,
+          "title": "Prepare dev Terraform layers",
+          "url": "https://github.com/acme/api/pull/3398",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": "REVIEW_REQUIRED",
+          "viewerDidAuthor": false,
+          "repository": {
+            "nameWithOwner": "acme/api"
+          },
+          "author": {
+            "login": "philip"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": []
+          },
+          "reviewRequests": {
+            "nodes": [
+              {
+                "requestedReviewer": {
+                  "__typename": "Team",
+                  "slug": "platform",
+                  "name": "Platform",
+                  "organization": {
+                    "login": "acme"
+                  }
+                }
+              }
+            ]
+          },
+          "viewerLatestReviewRequest": {
+            "requestedReviewer": {
+              "__typename": "Team",
+              "slug": "platform",
+              "name": "Platform",
+              "organization": {
+                "login": "acme"
+              }
+            }
+          },
+          "statusCheckRollup": {
+            "state": "FAILURE",
+            "contexts": {
+              "totalCount": 3,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "lint",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "🧪 Integration Tests",
+                  "status": "COMPLETED",
+                  "conclusion": "FAILURE"
+                },
+                {
+                  "__typename": "StatusContext",
+                  "context": "ci/legacy",
+                  "state": "ERROR"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "number": 53,
+          "title": "Bump deploy chart",
+          "url": "https://github.com/acme/deploy/pull/53",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": null,
+          "viewerDidAuthor": false,
+          "repository": {
+            "nameWithOwner": "acme/deploy"
+          },
+          "author": {
+            "login": "dependabot"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": [
+              {
+                "state": "COMMENTED",
+                "submittedAt": "2026-12-05T10:00:00Z",
+                "author": {
+                  "login": "philip"
+                }
+              }
+            ]
+          },
+          "reviewRequests": {
+            "nodes": [
+              {
+                "requestedReviewer": {
+                  "__typename": "User",
+                  "login": "me-dev"
+                }
+              }
+            ]
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": null
+        }
+      ]
+    },
+    "mine": {
+      "nodes": [
+        {
+          "number": 192,
+          "title": "feat: shout widget names",
+          "url": "https://github.com/acme/widgets/pull/192",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feat/shout",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": "CHANGES_REQUESTED",
+          "viewerDidAuthor": true,
+          "repository": {
+            "nameWithOwner": "acme/widgets"
+          },
+          "author": {
+            "login": "me-dev"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": [
+              {
+                "state": "CHANGES_REQUESTED",
+                "submittedAt": "2026-12-05T12:00:00Z",
+                "author": {
+                  "login": "philip"
+                }
+              },
+              {
+                "state": "APPROVED",
+                "submittedAt": "2026-12-05T11:00:00Z",
+                "author": {
+                  "login": "anna"
+                }
+              }
+            ]
+          },
+          "reviewRequests": {
+            "nodes": []
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": {
+            "state": "SUCCESS",
+            "contexts": {
+              "totalCount": 2,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "unit",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "number": 193,
+          "title": "fix: trim names",
+          "url": "https://github.com/acme/widgets/pull/193",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "fix/trim",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": "APPROVED",
+          "viewerDidAuthor": true,
+          "repository": {
+            "nameWithOwner": "acme/widgets"
+          },
+          "author": {
+            "login": "me-dev"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": [
+              {
+                "state": "APPROVED",
+                "submittedAt": "2026-12-05T11:00:00Z",
+                "author": {
+                  "login": "anna"
+                }
+              }
+            ]
+          },
+          "reviewRequests": {
+            "nodes": []
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": {
+            "state": "SUCCESS",
+            "contexts": {
+              "totalCount": 2,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "unit",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "number": 194,
+          "title": "chore: queue me",
+          "url": "https://github.com/acme/widgets/pull/194",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": "APPROVED",
+          "viewerDidAuthor": true,
+          "repository": {
+            "nameWithOwner": "acme/widgets"
+          },
+          "author": {
+            "login": "me-dev"
+          },
+          "mergeQueueEntry": {
+            "position": 2
+          },
+          "latestReviews": {
+            "nodes": []
+          },
+          "reviewRequests": {
+            "nodes": []
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": {
+            "state": "SUCCESS",
+            "contexts": {
+              "totalCount": 2,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "unit",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "number": 195,
+          "title": "wip: new widget",
+          "url": "https://github.com/acme/widgets/pull/195",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": true,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": null,
+          "viewerDidAuthor": true,
+          "repository": {
+            "nameWithOwner": "acme/widgets"
+          },
+          "author": {
+            "login": "me-dev"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": []
+          },
+          "reviewRequests": {
+            "nodes": []
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": null
+        },
+        {
+          "number": 196,
+          "title": "feat: widget sizes",
+          "url": "https://github.com/acme/widgets/pull/196",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": "REVIEW_REQUIRED",
+          "viewerDidAuthor": true,
+          "repository": {
+            "nameWithOwner": "acme/widgets"
+          },
+          "author": {
+            "login": "me-dev"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": []
+          },
+          "reviewRequests": {
+            "nodes": [
+              {
+                "requestedReviewer": {
+                  "__typename": "User",
+                  "login": "philip"
+                }
+              },
+              {
+                "requestedReviewer": {
+                  "__typename": "Team",
+                  "slug": "platform",
+                  "name": "Platform",
+                  "organization": {
+                    "login": "acme"
+                  }
+                }
+              }
+            ]
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": {
+            "state": "PENDING",
+            "contexts": {
+              "totalCount": 2,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "e2e",
+                  "status": "IN_PROGRESS",
+                  "conclusion": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "number": 12,
+          "title": "docs: readme",
+          "url": "https://github.com/me-dev/notes/pull/12",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": null,
+          "state": "OPEN",
+          "isDraft": false,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": true,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": null,
+          "viewerDidAuthor": true,
+          "repository": {
+            "nameWithOwner": "me-dev/notes"
+          },
+          "author": {
+            "login": "me-dev"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": []
+          },
+          "reviewRequests": {
+            "nodes": []
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": {
+            "state": "SUCCESS",
+            "contexts": {
+              "totalCount": 2,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "unit",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                }
+              ]
+            }
+          }
+        },
+        null,
+        {}
+      ]
+    },
+    "merged": {
+      "nodes": [
+        {
+          "number": 190,
+          "title": "feat: widget colors",
+          "url": "https://github.com/acme/widgets/pull/190",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": "2026-12-06T08:30:00Z",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": "APPROVED",
+          "viewerDidAuthor": true,
+          "repository": {
+            "nameWithOwner": "acme/widgets"
+          },
+          "author": {
+            "login": "me-dev"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": []
+          },
+          "reviewRequests": {
+            "nodes": []
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": {
+            "state": "SUCCESS",
+            "contexts": {
+              "totalCount": 2,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "unit",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "number": 189,
+          "title": "feat: old one",
+          "url": "https://github.com/acme/widgets/pull/189",
+          "body": "",
+          "updatedAt": "2026-12-06T09:00:00Z",
+          "mergedAt": "2026-12-05T08:30:00Z",
+          "state": "MERGED",
+          "isDraft": false,
+          "headRefName": "feat/x",
+          "baseRefName": "main",
+          "isCrossRepository": false,
+          "additions": 10,
+          "deletions": 2,
+          "changedFiles": 3,
+          "reviewDecision": "APPROVED",
+          "viewerDidAuthor": true,
+          "repository": {
+            "nameWithOwner": "acme/widgets"
+          },
+          "author": {
+            "login": "me-dev"
+          },
+          "mergeQueueEntry": null,
+          "latestReviews": {
+            "nodes": []
+          },
+          "reviewRequests": {
+            "nodes": []
+          },
+          "viewerLatestReviewRequest": null,
+          "statusCheckRollup": {
+            "state": "SUCCESS",
+            "contexts": {
+              "totalCount": 2,
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "unit",
+                  "status": "COMPLETED",
+                  "conclusion": "SUCCESS"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

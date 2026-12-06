@@ -836,6 +836,12 @@ run_harness packages/domains/worktrees/src/server/git-text-routing.test.ts
 run_harness packages/domains/worktrees/src/server/output-tail.test.ts
 run_harness packages/domains/worktrees/src/server/commits-pages.test.ts
 run_harness packages/domains/worktrees/src/server/fork-graph-routing.test.ts
+# The review inbox (phase 1): sections and tabs, gh search parsing + 60 s cache, repo →
+# project and task links, and the client's PR → project/task/section derivation.
+run_harness packages/domains/worktrees/src/shared/review-prs.test.ts
+run_harness packages/domains/worktrees/src/server/review-prs-gh.test.ts
+run_harness packages/domains/worktrees/src/server/review-links.test.ts
+run_harness packages/domains/worktrees/src/client/reviews/review-rows.test.ts
 # agent-turns suite: async-DB rot fixed (awaits added; snapshotWorktree return adapted
 # to {snapshotSha,headSha}). A broken suite counts as FAIL; a known-red one is
 # skip_suite'd with a reason.

@@ -66,6 +66,65 @@ export function setGhExecutor(executor: GhExecutor | null): void {
   ghExecutor = executor ?? noComputer
 }
 
+/** A computer an account-level `gh` call runs on. */
+export interface GhAccountComputer {
+  id: string
+  /** Its display name ("via golden-comet"). */
+  name: string
+}
+
+/**
+ * Where an ACCOUNT-LEVEL `gh` call runs: one about the GitHub account, not a checkout
+ * (`gh api graphql` search across every repo — the review inbox). It names no task or
+ * project, so it has no path scope: the hub runs it on the caller's DEFAULT computer
+ * (the one a project without its own default uses), in that computer's home folder.
+ * The computer admits only `gh api` there (`gh.account`), never a repo command.
+ *
+ * Two steps, so a caller can key a cache by the computer (its gh is its account)
+ * before it spends a call.
+ */
+export interface GhAccountRoute {
+  /** The caller's default computer; null: none is connected. */
+  computer(): Promise<GhAccountComputer | null>
+  /** Run `gh api …` on `computerId`, in its home folder. */
+  exec(
+    computerId: string,
+    args: string[],
+    opts: { timeout?: number }
+  ): Promise<{ status: number | null; stdout: string; stderr: string }>
+}
+
+const noAccountRoute: GhAccountRoute = {
+  computer: async () => null,
+  exec: async () => refuseNoComputer({ op: 'gh' })
+}
+
+let ghAccountRoute: GhAccountRoute = noAccountRoute
+
+/** Point account-level gh calls at the caller's default computer; null = none. */
+export function setGhAccountRoute(route: GhAccountRoute | null): void {
+  ghAccountRoute = route ?? noAccountRoute
+}
+
+/**
+ * The computer account-level gh calls of this request run on. Refuses with "connect a
+ * computer" when there is none — the hub never runs gh itself.
+ */
+export async function ghAccountComputer(): Promise<GhAccountComputer> {
+  const computer = await ghAccountRoute.computer()
+  if (!computer) refuseNoComputer({ op: 'gh' })
+  return computer
+}
+
+/** Run an account-level `gh api …` (no checkout) on `computerId`. */
+export async function spawnGhAccount(
+  computerId: string,
+  args: string[],
+  opts: { timeout?: number } = {}
+) {
+  return ghAccountRoute.exec(computerId, args, opts)
+}
+
 /** Run `gh` through the executor. Exported for gh-backed modules beside this one (pr-merge-done-gh). */
 export async function spawnGh(
   args: string[],

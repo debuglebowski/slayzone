@@ -167,7 +167,7 @@ export function summarizeTarget(method: string, params: unknown): Record<string,
   const program = programName(p.command)
   if (program) out.program = program
   if (p.shell === true) out.shell = true
-  if (method === 'gh.exec') {
+  if (method === 'gh.exec' || method === 'gh.account') {
     const sub = ghSubcommand(p.args)
     if (sub) out.subcommand = sub
   }

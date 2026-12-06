@@ -92,7 +92,12 @@ import {
 import { artifactsRouter, type ArtifactsMounts } from '@slayzone/task-artifacts/server'
 import { taskTerminalsRouter, type TaskTerminalsMounts } from '@slayzone/task-terminals/server'
 import { testPanelRouter, type TestPanelMounts } from '@slayzone/test-panel/server'
-import { worktreesRouter, type WorktreesMounts } from '@slayzone/worktrees/hub'
+import {
+  worktreesRouter,
+  reviewsRouter,
+  type WorktreesMounts,
+  type ReviewsMounts
+} from '@slayzone/worktrees/hub'
 
 export const appRouter = router({
   app: appLevelRouter,
@@ -133,6 +138,8 @@ export const appRouter = router({
   controls: controlsRouter,
   // Agents over time: the Timeline view panel's lanes (state history, asks, reports).
   timeline: timelineRouter,
+  // The review inbox: my PRs across GitHub (account-level, the default computer's gh).
+  reviews: reviewsRouter,
   // Moving tasks to another hub: this hub's journal of its tasks' moves.
   taskMoves: taskMovesRouter,
   telemetry: telemetryRouter,
@@ -211,5 +218,6 @@ export type DomainRouterSlices = [
   AssertAppSlice<IsAppSlice<TestPanelMounts>>,
   AssertAppSlice<IsAppSlice<UsageAnalyticsMounts>>,
   AssertAppSlice<IsAppSlice<WorkspaceMounts>>,
-  AssertAppSlice<IsAppSlice<WorktreesMounts>>
+  AssertAppSlice<IsAppSlice<WorktreesMounts>>,
+  AssertAppSlice<IsAppSlice<ReviewsMounts>>
 ]

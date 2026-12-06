@@ -590,6 +590,11 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'controls.list': 'read',
   'controls.set': 'tasks',
   'timeline.lanes': 'read',
+  // The review inbox. `list` runs gh as the caller's computer's GitHub account (like
+  // every `worktrees.*` gh call): full only. The repo map and task links are reads.
+  'reviews.list': 'never',
+  'reviews.projectRepos': 'read',
+  'reviews.taskLinks': 'read',
   'hub.describe': 'read',
   'hub.setLabel': 'never',
   'hub.users.list': 'never',

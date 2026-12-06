@@ -1026,6 +1026,12 @@ export const HubToComputerMethods = {
   /** Run `gh` on the computer (PR panel). One frame, not one per gh subcommand. */
   ghExec: 'gh.exec',
   /**
+   * Run an ACCOUNT-LEVEL `gh api …` on the computer: about its GitHub account, not a
+   * checkout (the review inbox's search across every repo). No cwd from the hub: it
+   * runs in the computer's home folder, and only `gh api` is admitted.
+   */
+  ghAccount: 'gh.account',
+  /**
    * Read the active branch of a Claude Code session file on the computer (a
    * resumed or handed-over conversation's history for the chat timeline). Only
    * that file: the path is built from the cwd and a uuid, nothing else.
@@ -1832,6 +1838,20 @@ export const ghExecParamsSchema = z.object({
   stdin: z.string().optional()
 })
 export type GhExecParams = z.infer<typeof ghExecParamsSchema>
+
+/**
+ * `gh.account`: an account-level `gh api …` (argv; the first word must be `api`). No
+ * cwd — the computer runs it in its own home folder, outside every checkout, so no
+ * repo command can be aimed at a folder through it. Answers {@link ghExecResultSchema}.
+ */
+export const ghAccountParamsSchema = z.object({
+  args: z
+    .array(z.string())
+    .min(2)
+    .refine((a) => a[0] === 'api', { message: 'gh.account runs only `gh api`' }),
+  timeoutMs: z.number().int().positive().optional()
+})
+export type GhAccountParams = z.infer<typeof ghAccountParamsSchema>
 
 export const ghExecResultSchema = z.object({
   /** Null when the process was killed by a signal or never started. */

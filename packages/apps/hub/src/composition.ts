@@ -357,6 +357,8 @@ import {
 import { noComputerWorkspaceFs, setWorkspaceDeps } from '@slayzone/file-editor/hub'
 import {
   setGhExecutor,
+  setGhAccountRoute,
+  setReviewProjectOriginReader,
   invalidateProjectReposCache,
   resetWorktreeColorsForTest,
   hubWorktreeExecAdapters,
@@ -3187,6 +3189,38 @@ export function composeServer(opts: {
         (opts.timeout ?? GH_DEFAULT_TIMEOUT_MS) + EXEC_RUN_REPLY_GRACE_MS
       )
       return ghExecResultSchema.parse(res)
+    })
+    // ACCOUNT-LEVEL gh (the review inbox: my PRs across GitHub): about the GitHub
+    // account, not a checkout, so no path scope — it runs on the caller's DEFAULT
+    // computer (the connected default a project without its own uses; with login,
+    // among the caller's own), in that computer's home folder (`gh.account` admits
+    // only `gh api`). None connected: "connect a computer".
+    setGhAccountRoute({
+      computer: async () => {
+        const id = await placement.forCaller()
+        if (id == null) return null
+        return { id, name: (await getComputer(db, id))?.name ?? id }
+      },
+      exec: async (computerId, args, opts) =>
+        ghExecResultSchema.parse(
+          await computerGateway.request(
+            computerId,
+            HubToComputerMethods.ghAccount,
+            { args, ...(opts.timeout ? { timeoutMs: opts.timeout } : {}) },
+            (opts.timeout ?? GH_DEFAULT_TIMEOUT_MS) + EXEC_RUN_REPLY_GRACE_MS
+          )
+        )
+    })
+    // The review inbox's repo → project map: each project's `origin` as the computer
+    // holding its folder reads it (none placed there: null).
+    setReviewProjectOriginReader(async (projectId) => {
+      const computerId = await placement.forProject(projectId)
+      if (computerId == null) return null
+      return projectOriginResultSchema.parse(
+        await computerGateway.request(computerId, HubToComputerMethods.projectOrigin, {
+          projectId
+        })
+      ).url
     })
 
     // Where a Claude conversation's transcript is, and which folder to resume it

@@ -21,7 +21,8 @@ describe('startsNewWork', () => {
       M.gitCreateWorktree,
       M.gitRunWorktreeSetupScript,
       M.slaySetup,
-      M.ghExec
+      M.ghExec,
+      M.ghAccount
     ]) {
       expect(startsNewWork(m, {}), m).toBe(true)
     }

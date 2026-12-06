@@ -20,3 +20,4 @@ export {
   type GitTextPage,
   type GitTextSource
 } from './git-text'
+export * from './review-prs'

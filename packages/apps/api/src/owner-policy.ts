@@ -1149,6 +1149,14 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'controls.set': checked(task('taskId'), task('controllerId')),
   // One row per task: the caller's tasks only.
   'timeline.lanes': listed(rows('taskId', 'task')),
+  // The review inbox. `list` names nothing: it asks GitHub as the caller's OWN default
+  // computer's account (placement picks among the caller's computers).
+  'reviews.list': none(
+    "the caller's GitHub account via gh on the caller's own default computer (placement.forCaller)"
+  ),
+  // One row per project / task: the caller's only.
+  'reviews.projectRepos': listed(rows('projectId', 'project')),
+  'reviews.taskLinks': listed(rows('taskId', 'task')),
   'history.getAutomationActionRuns': checked(ref('automationRun')('runId')),
   // Records with no task have no owner and are left out of the caller's sums.
   'usageAnalytics.query': listed(SCOPED_IN_HANDLER),

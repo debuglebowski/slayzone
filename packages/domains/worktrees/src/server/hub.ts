@@ -21,7 +21,23 @@ export {
   type GitScope
 } from './git-op-routing'
 // aiConfig's path routing only, until §9 Phase 7c gives it a scope.
-export { setGhExecutor, type GhExecutor } from './gh-cli'
+export {
+  setGhExecutor,
+  setGhAccountRoute,
+  type GhExecutor,
+  type GhAccountRoute,
+  type GhAccountComputer
+} from './gh-cli'
+// The review inbox (account-level: my PRs across GitHub, repos, task links).
+export { reviewsRouter, type ReviewsRouter, type ReviewsMounts } from './reviews-router'
+export {
+  setReviewProjectOriginReader,
+  clearReviewRepoCache,
+  type ProjectOriginReader,
+  type ReviewProjectRepo,
+  type ReviewTaskLink
+} from './review-links'
+export { clearReviewPrsCache } from './review-prs-gh'
 export { setAiCommandRunner, type AiCommandRunner } from './merge-ai'
 export { hubWorktreeExecAdapters, defaultWorktreePolicyAdapters } from './hub-task-adapters'
 export { __resetForTests as resetWorktreeColorsForTest } from './color-registry'

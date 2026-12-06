@@ -7,6 +7,10 @@
  * The PR: acme/widgets#192, two commits, three files (source, test, lockfile),
  * one unresolved review thread on src/widget.ts:3, three checks, one approval
  * still requested from philip.
+ *
+ * The review inbox's account-level search (`query ReviewPrs`, three aliased searches)
+ * answers `reviewSearch` (set with `setReviewSearch`; empty by default), whatever the
+ * search strings — they are logged in `calls.log` for a spec to read.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -17,6 +21,8 @@ export interface FakeGh {
   calls: () => string[][]
   /** The current PR node (what `getPrDetail` reads). */
   pr: () => Record<string, unknown>
+  /** The answer to the review inbox's `query ReviewPrs` (a `gh api graphql` JSON body). */
+  setReviewSearch: (answer: unknown) => void
 }
 
 export const FAKE_PR_URL = 'https://github.com/acme/widgets/pull/192'
@@ -290,6 +296,7 @@ if (a === 'api' && b === 'graphql') {
     save(); out({ data: { x: { clientMutationId: null } } })
   }
   if (q.includes('PrBehindBy')) out({ data: { repository: { pullRequest: { baseRef: { compare: { behindBy: 2 } } } } } })
+  if (q.includes('query ReviewPrs')) out(st.reviewSearch || { data: { viewer: { login: st.viewer }, needs: { nodes: [] }, mine: { nodes: [] }, merged: { nodes: [] } } })
   if (q.includes('PrDetail')) out({ data: { viewer: { login: st.viewer }, repository: { pullRequest: pr } } })
   fail('fake gh: unhandled graphql ' + q.slice(0, 80))
 }
@@ -316,8 +323,14 @@ export function createFakeGh(root: string): FakeGh {
   )
   fs.writeFileSync(path.join(binDir, 'state.json'), JSON.stringify(initialState()))
   fs.writeFileSync(path.join(binDir, 'calls.log'), '')
+  const statePath = path.join(binDir, 'state.json')
   return {
     binDir,
+    setReviewSearch: (answer) => {
+      const st = JSON.parse(fs.readFileSync(statePath, 'utf8')) as Record<string, unknown>
+      st.reviewSearch = answer
+      fs.writeFileSync(statePath, JSON.stringify(st))
+    },
     calls: () =>
       fs
         .readFileSync(path.join(binDir, 'calls.log'), 'utf8')

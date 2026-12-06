@@ -1,5 +1,5 @@
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { HubToComputerMethods } from '@slayzone/computer-transport/shared'
@@ -80,6 +80,34 @@ describe('gh.exec', () => {
     expect(res.status).toBe(1)
     expect(res.stderr, 'argv reaches gh as given').toContain('args: pr list')
     expect(res.stderr, 'gh runs in the requested cwd').toContain(`cwd: ${dir}`)
+  })
+})
+
+describe('gh.account', () => {
+  // Account-level gh (the review inbox's search): no checkout, so no cwd from the hub
+  // and only `gh api` — a repo command cannot be aimed at a folder through it.
+  it('admits only `gh api`', async () => {
+    const handlers = handlersFor([dir])
+    await expect(handlers[M.ghAccount]({ args: ['pr', 'checkout', '1'] })).rejects.toThrow(
+      /only `gh api`/
+    )
+    await expect(handlers[M.ghAccount]({ args: ['api'] })).rejects.toThrow()
+  })
+
+  it.skipIf(isWin)('runs in the home folder, whatever the allowed roots', async () => {
+    fakeGh(['echo "args: $*"', 'echo "cwd: $(pwd)"'])
+    const inner = join(dir, 'inner')
+    mkdirSync(inner, { recursive: true })
+    const handlers = handlersFor([inner])
+    const res = (await handlers[M.ghAccount]({
+      args: ['api', 'graphql', '-f', 'query={ viewer { login } }'],
+      cwd: dir
+    })) as { status: number | null; stdout: string }
+    expect(res.status).toBe(0)
+    expect(res.stdout).toContain('args: api graphql -f query={ viewer { login } }')
+    expect(res.stdout, 'a cwd the hub sends is ignored').toContain(
+      `cwd: ${realpathSync(homedir())}`
+    )
   })
 })
 

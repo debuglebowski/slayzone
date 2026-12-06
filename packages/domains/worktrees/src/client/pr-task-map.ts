@@ -8,20 +8,20 @@ import type { DetectedWorktree, GhPullRequest } from '../shared/types'
  * name says nothing about which local branch they came from. A PR claimed by more
  * than one task (by branch) is left unmatched rather than guessed.
  */
-export function mapPrsToTasks(
-  prs: GhPullRequest[],
-  tasks: Task[],
-  worktrees: DetectedWorktree[],
+export function mapPrsToTasks<T extends Pick<Task, 'id' | 'pr_url'>>(
+  prs: readonly Pick<GhPullRequest, 'url' | 'headRefName' | 'isCrossRepository'>[],
+  tasks: readonly T[],
+  worktrees: readonly Pick<DetectedWorktree, 'path' | 'branch'>[],
   /** A task's worktree path as its computer answered; undefined = not known (yet). */
-  worktreeOf: (task: Task) => string | undefined
-): Map<string, Task> {
-  const map = new Map<string, Task>()
+  worktreeOf: (task: T) => string | undefined
+): Map<string, T> {
+  const map = new Map<string, T>()
   for (const task of tasks) {
     if (task.pr_url) map.set(task.pr_url, task)
   }
 
   const branchByPath = new Map(worktrees.map((w) => [w.path, w.branch]))
-  const tasksByBranch = new Map<string, Task[]>()
+  const tasksByBranch = new Map<string, T[]>()
   for (const task of tasks) {
     const worktreePath = task.pr_url ? undefined : worktreeOf(task)
     if (!worktreePath) continue

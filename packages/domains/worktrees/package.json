@@ -14,6 +14,7 @@
     "./electron": "./src/electron/index.ts",
     "./client": "./src/client/index.ts",
     "./client/useWorktreeColors": "./src/client/useWorktreeColors.ts",
+    "./client/reviews": "./src/client/reviews/index.ts",
     "./hooks": "./src/client/hooks.ts",
     "./task-panels": "./src/client/task-panels.ts"
   },

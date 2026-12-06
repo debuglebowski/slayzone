@@ -211,6 +211,8 @@ export const HUB_CALL_AUDIT: Record<HubMethod, AuditRule | null> = {
     detail: (p) => ({ op: p.op, repoPath: gitOpRepo(p.input) })
   },
   'gh.exec': { event: 'computer.gh', detail: (p) => ({ subcommand: ghSubcommand(p.args) }) },
+  // Account-level `gh api` (the review inbox's search): audited like any gh run.
+  'gh.account': { event: 'computer.gh', detail: (p) => ({ subcommand: ghSubcommand(p.args) }) },
   // Read-only, like the fs reads.
   'claudeSession.read': null,
   'claudeSession.locate': null,
