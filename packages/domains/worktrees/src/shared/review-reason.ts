@@ -1,6 +1,8 @@
 /**
- * Why a PR is in its section, in one short word: the coloured status word at the end of
- * a review-inbox row (the Reviews space block's rows, like "asks" on a Needs-you task).
+ * Why a PR is in its section, in one short word: the coloured status word of every
+ * review-inbox surface — the Pull requests panel's rows and board cards, the Reviews
+ * space block's rows (like "asks" on a Needs-you task). One source, so they all say the
+ * same thing.
  *
  * Pure and client-safe.
  *
@@ -28,7 +30,7 @@ export interface ReviewReason {
  * `viewer`: the signed-in GitHub login (null: unknown, so never `re-review`).
  */
 export function reviewReasonOf(
-  pr: ReviewPr,
+  pr: Pick<ReviewPr, 'requestedOfMe' | 'reviews' | 'checks' | 'state' | 'mergeQueuePosition'>,
   section: ReviewSection,
   viewer: string | null
 ): ReviewReason {

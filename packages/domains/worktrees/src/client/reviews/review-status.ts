@@ -1,58 +1,11 @@
 /**
- * What the Pull requests panel says about one PR, in a word or two: the reason it sits
- * in its section (review, re-review, team, changes, approved, check failing, waiting,
- * draft, merged, queue #n) and its tone. Pure, so the row, the board card and the
- * Reviews space block read the same words.
+ * Small pure words of the Pull requests panel: which sections show in the attention
+ * colour, a PR's age at a glance, when GitHub last answered. A PR's status word is the
+ * shared `reviewReasonOf` (`@slayzone/worktrees/shared`), one source for every surface.
  *
  * @module worktrees/client/reviews/review-status
  */
-import type { ReviewPr, ReviewSection } from '../../shared/review-prs'
-
-export type ReviewTone = 'attention' | 'bad' | 'good' | 'merged' | 'muted'
-
-export interface ReviewStatusWord {
-  label: string
-  tone: ReviewTone
-}
-
-/**
- * - needs:   `team` (asked of a team I am in), `re-review` (I reviewed it before and am
- *            asked again), else `review`
- * - ret:     `changes`
- * - ready:   `check failing` when a check fails, else `approved`
- * - wait:    `waiting`
- * - drafts:  `draft`
- * - merging: `merged`, or `queue #n`
- */
-export function reviewStatusWord(
-  pr: Pick<ReviewPr, 'requestedOfMe' | 'reviews' | 'checks' | 'state' | 'mergeQueuePosition'>,
-  section: ReviewSection,
-  viewer: string | null
-): ReviewStatusWord {
-  switch (section) {
-    case 'needs': {
-      if (pr.requestedOfMe === 'team') return { label: 'team', tone: 'attention' }
-      const mine = viewer
-        ? pr.reviews.some((r) => r.login.toLowerCase() === viewer.toLowerCase())
-        : false
-      return { label: mine ? 're-review' : 'review', tone: 'attention' }
-    }
-    case 'ret':
-      return { label: 'changes', tone: 'bad' }
-    case 'ready':
-      return pr.checks.state === 'FAILURE'
-        ? { label: 'check failing', tone: 'bad' }
-        : { label: 'approved', tone: 'good' }
-    case 'wait':
-      return { label: 'waiting', tone: 'muted' }
-    case 'drafts':
-      return { label: 'draft', tone: 'muted' }
-    case 'merging':
-      return pr.state === 'MERGED' || pr.mergeQueuePosition === null
-        ? { label: 'merged', tone: 'merged' }
-        : { label: `queue #${pr.mergeQueuePosition}`, tone: 'merged' }
-  }
-}
+import type { ReviewSection } from '../../shared/review-prs'
 
 /** Sections whose header shows in the attention colour: they wait on me. */
 export function isAttentionSection(section: ReviewSection): boolean {

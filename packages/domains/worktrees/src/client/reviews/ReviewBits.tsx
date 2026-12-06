@@ -7,13 +7,13 @@
 import { GitMerge } from 'lucide-react'
 import { cn } from '@slayzone/ui'
 import type { ReviewPr, ReviewSection } from '../../shared/review-prs'
+import { reviewReasonOf, type ReviewReasonTone } from '../../shared/review-reason'
 import { PrStateIcon } from '../pr-state-icon'
-import { reviewStatusWord, type ReviewTone } from './review-status'
 
-export const REVIEW_TONE_TEXT: Record<ReviewTone, string> = {
-  attention: 'text-warning',
-  bad: 'text-destructive',
-  good: 'text-success',
+export const REVIEW_TONE_TEXT: Record<ReviewReasonTone, string> = {
+  warning: 'text-warning',
+  destructive: 'text-destructive',
+  success: 'text-success',
   merged: 'text-primary',
   muted: 'text-muted-foreground'
 }
@@ -48,7 +48,7 @@ export function ReviewStatusTag({
   viewer: string | null
   className?: string
 }): React.JSX.Element {
-  const word = reviewStatusWord(pr, section, viewer)
+  const word = reviewReasonOf(pr, section, viewer)
   return (
     <span
       data-testid="prs-status-word"

@@ -27,7 +27,7 @@ export {
   reviewTabCounts,
   reviewSectionsOf
 } from './review-panel-model'
-export { reviewStatusWord, shortAge, type ReviewStatusWord, type ReviewTone } from './review-status'
+export { shortAge } from './review-status'
 export type { ReviewsPanelProps } from './ReviewsPanel'
 
 /**

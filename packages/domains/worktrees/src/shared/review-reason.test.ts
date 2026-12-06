@@ -45,6 +45,14 @@ describe('reviewReasonOf', () => {
     expect(reviewReasonOf(reviewed, 'needs', 'me').label).toBe('re-review')
     // The viewer unknown: never a re-review.
     expect(reviewReasonOf(reviewed, 'needs', null).label).toBe('review')
+    // A review not yet submitted (no date) still counts as mine.
+    const pending = pr({ reviews: [{ login: 'me', state: 'PENDING', submittedAt: null }] })
+    expect(reviewReasonOf(pending, 'needs', 'ME').label).toBe('re-review')
+    // Someone else's review: not a re-review.
+    const others = pr({
+      reviews: [{ login: 'ana', state: 'APPROVED', submittedAt: '2026-12-05T09:00:00Z' }]
+    })
+    expect(reviewReasonOf(others, 'needs', 'me').label).toBe('review')
   })
 
   it('my PRs: changes, approved or checks failing, waiting, draft, merged or queued', () => {
@@ -60,5 +68,14 @@ describe('reviewReasonOf', () => {
       tone: 'merged'
     })
     expect(reviewReasonOf(pr({ state: 'MERGED' }), 'merging', 'me').label).toBe('merged')
+    // Merged wins over a stale queue position.
+    expect(
+      reviewReasonOf(pr({ state: 'MERGED', mergeQueuePosition: 1 }), 'merging', 'me').label
+    ).toBe('merged')
+    // Pending or passing checks: approved.
+    expect(
+      reviewReasonOf(pr({ checks: { state: 'PENDING', failing: [], total: 1 } }), 'ready', 'me')
+        .label
+    ).toBe('approved')
   })
 })
