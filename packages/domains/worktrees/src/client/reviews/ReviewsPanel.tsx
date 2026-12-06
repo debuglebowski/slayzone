@@ -13,9 +13,14 @@
  * the task (making it when there is none), T new task, L link, E hide until it changes,
  * O open on GitHub, 1/2 the tabs, B list/board.
  *
+ * The picked PR is the inbox's shared selection (`selection.ts`): a pick here marks
+ * that PR's row in the Reviews space block too. A request from outside (a block row, a
+ * notification) is answered once the PR is in the data: its tab, its section open, the
+ * row scrolled to; then the request is cleared.
+ *
  * @module worktrees/client/reviews/ReviewsPanel
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BellOff, ChevronDown, ChevronRight, Columns3, List, RefreshCw } from 'lucide-react'
 import type { Project } from '@slayzone/projects-contracts'
 import { PanelFrame, useLayoutHost } from '@slayzone/task/client'
@@ -39,6 +44,12 @@ import {
 } from './review-panel-model'
 import type { ReviewPrRow } from './review-rows'
 import { isAttentionSection, shortAge, syncedLabel } from './review-status'
+import {
+  clearReviewRequest,
+  selectReviewPr,
+  useReviewRequest,
+  useReviewSelection
+} from './selection'
 import { useReviewActions } from './useReviewActions'
 import { useReviewPrs } from './useReviewPrs'
 
@@ -250,11 +261,14 @@ export function ReviewsPanel({
   const data = useReviewPrs({ onlyDirect })
   const actions = useReviewActions(projects)
   const now = useNow(30_000)
-  const [picked, setPicked] = useState<string | null>(null)
+  const picked = useReviewSelection()
+  const requested = useReviewRequest()
   const [collapsed, setCollapsed] = useState<ReadonlySet<ReviewSection>>(NO_COLLAPSED)
   const [linkOpen, setLinkOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
+  // The PR to scroll to once its row is on screen (after a request switched the tab).
+  const scrollTo = useRef<string | null>(null)
 
   const rows = reviewRowsInView(data.rows, projectIds)
   const counts = reviewTabCounts(rows)
@@ -266,7 +280,7 @@ export function ReviewsPanel({
   const visible = !!host.isActive
 
   const pick = (url: string | null): void => {
-    setPicked(url)
+    selectReviewPr(url)
     setLinkOpen(false)
   }
   const setTab = (next: ReviewTabId): void =>
@@ -309,6 +323,32 @@ export function ReviewsPanel({
       ?.querySelector(`[data-pr-url="${CSS.escape(url)}"]`)
       ?.scrollIntoView({ block: 'nearest' })
   }
+
+  // A request from outside (a Reviews block row): show that PR — its tab, its section
+  // open, scrolled to — once the data has it; gone or hidden (not in the data once
+  // loaded): dropped. Its section opens and Link… closes right here, in render.
+  const requestedRow = requested ? (rows.find((r) => r.pr.url === requested) ?? null) : null
+  const requestSettled = requested !== null && (requestedRow !== null || !data.loading)
+  if (requestedRow && collapsed.has(requestedRow.section)) {
+    const next = new Set(collapsed)
+    next.delete(requestedRow.section)
+    setCollapsed(next)
+  }
+  if (requestedRow && linkOpen) setLinkOpen(false)
+  useEffect(() => {
+    if (!requestSettled) return
+    clearReviewRequest()
+    if (!requestedRow) return
+    const tabOfRow = reviewTabOf(requestedRow.section)
+    if (tabOfRow !== tab) setTab(tabOfRow)
+    scrollTo.current = requestedRow.pr.url
+  })
+  const currentUrl = current?.pr.url ?? null
+  useEffect(() => {
+    if (!scrollTo.current || currentUrl !== scrollTo.current) return
+    reveal(scrollTo.current)
+    scrollTo.current = null
+  })
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return

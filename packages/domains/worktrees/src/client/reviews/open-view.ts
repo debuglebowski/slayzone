@@ -1,18 +1,23 @@
 /**
  * Opening the review inbox from elsewhere (the Reviews space block's rows, "N more",
- * its one-row style): the one place that knows which view is "the Pull requests view".
+ * its one-row style, a review notification): the one place that knows which view is
+ * "the Pull requests view".
  *
- * Today: the first view (in the sidebar's order) whose layout — its saved one, else
- * the one its preset seeds — holds a Pull requests panel (kind {@link PRS_PANEL_KIND}).
- * None: a toast says how to get one. A PR url also picks that PR
- * ({@link selectReviewPr}), which the panel reads.
+ * - The first view (in the sidebar's order) whose layout — its saved one, else the one
+ *   its preset seeds — holds a Pull requests panel (kind {@link PRS_PANEL_KIND}).
+ * - None: one is made from the Reviews template — the same path as Settings › Views ›
+ *   New view › Reviews (`createView(undefined, 'reviews')`) — and opened.
+ * - Views off ("Use views" in Settings › Views): nothing opens; a toast offers to turn
+ *   them on, which then opens (or makes) the view.
+ *
+ * A PR url also asks the panel to show that PR ({@link requestReviewPr}).
  *
  * @module worktrees/client/reviews/open-view
  */
 import { toast } from '@slayzone/ui'
 import { useTabStore, type ViewDef } from '@slayzone/tabs-state'
 import { viewPresetLayout } from '@slayzone/task-contracts'
-import { selectReviewPr } from './selection'
+import { requestReviewPr } from './selection'
 
 /** The panel kind of the Pull requests view panel. */
 export const PRS_PANEL_KIND = 'prs'
@@ -29,21 +34,29 @@ export function findReviewsViewId(views: readonly ViewDef[]): string | null {
 }
 
 /**
- * Show the Pull requests view in Home, `prUrl` picked when given. False (and a toast)
- * when views are off or no view holds a Pull requests panel.
+ * Show the Pull requests view in Home, `prUrl` picked when given, making the view from
+ * the Reviews template when there is none. False (and a toast offering to turn views
+ * on) when views are off.
  */
 export function openReviewsView(prUrl?: string): boolean {
-  const { views, viewsEnabled, openView } = useTabStore.getState()
-  const id = viewsEnabled ? findReviewsViewId(views) : null
-  if (!id) {
-    toast(
-      viewsEnabled
-        ? 'No Pull requests view yet: add a Pull requests panel to a view'
-        : 'Turn on views in Settings › Views to see pull requests'
-    )
+  const store = useTabStore.getState()
+  if (!store.viewsEnabled) {
+    toast('Pull requests open in a view, and views are off', {
+      id: 'reviews-views-off',
+      action: {
+        label: 'Turn on views',
+        onClick: () => {
+          useTabStore.getState().setViewsEnabled(true)
+          openReviewsView(prUrl)
+        }
+      }
+    })
     return false
   }
-  if (prUrl) selectReviewPr(prUrl)
-  openView(id)
+  if (prUrl) requestReviewPr(prUrl)
+  const id = findReviewsViewId(store.views)
+  // createView shows the new view at once.
+  if (id) store.openView(id)
+  else store.createView(undefined, 'reviews')
   return true
 }

@@ -15,8 +15,13 @@ import { createFakeGh } from '../fixtures/fake-gh'
 // The Reviews space block (review-inbox plan, phase 3), against a scripted gh: added
 // from Settings › Spaces, it lists my PRs that need me (review requests, PRs returned
 // to me) under a yellow "Reviews · n", each with why in a word; its settings switch it
-// to every PR, fewer rows ("N more"), one project, or one row with a count. A click
-// opens the Pull requests view — none here yet, so a toast says how to get one.
+// to every PR, fewer rows ("N more"), one project, or one row with a count. A row click
+// opens the Pull requests view at that PR: views off, a toast turns them on; no such
+// view yet, one is made from the Reviews template. The panel switches to the PR's tab
+// and shows it (its project's PR view, or a summary for a repo of no project); the
+// one row opens the view as it is.
+//
+// E2E_SHOT_DIR=<dir>: screenshots of the block and the view, for the design check.
 
 const fakeGh = createFakeGh(newRuntimeDir('fake-gh-reviews-block'))
 
@@ -47,13 +52,52 @@ const test = base.extend<object>({
   ]
 })
 
+const PR_192 = 'https://github.com/acme/widgets/pull/192'
+const PR_53 = 'https://github.com/acme/deploy/pull/53'
+const shotDir = process.env.E2E_SHOT_DIR
+
+async function shot(target: Page | Locator, name: string): Promise<void> {
+  if (!shotDir) return
+  fs.mkdirSync(shotDir, { recursive: true })
+  await target.screenshot({ path: path.join(shotDir, `${name}.png`), animations: 'disabled' })
+}
+
 type Store = {
   setState: (s: unknown) => void
   getState: () => Record<string, unknown> & {
     applySpace: (id: string) => void
     updateBlock: (spaceId: string, blockId: string, patch: unknown) => void
+    openView: (id: string | null) => void
   }
 }
+
+/** Change the Today space's Reviews block's config (what its settings popover sets). */
+async function setBlockConfig(page: Page, config: Record<string, unknown>): Promise<void> {
+  await page.evaluate((patch) => {
+    const s = (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore
+    const today = (
+      s.getState().spaces as { id: string; blocks: { id: string; type: string }[] }[]
+    ).find((sp) => sp.id === 'today')
+    const block = today?.blocks.find((b) => b.type === 'reviews')
+    if (block) s.getState().updateBlock('today', block.id, { config: patch })
+  }, config)
+}
+
+const tabState = (page: Page) =>
+  page.evaluate(() => {
+    const s = (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore.getState()
+    return {
+      viewsEnabled: s.viewsEnabled as boolean,
+      activeViewId: s.activeViewId as string | null,
+      views: s.views as { id: string; name: string; preset: string }[]
+    }
+  })
+
+const panel = (page: Page): Locator => page.getByTestId('view-prs-panel')
+const panelRow = (page: Page, n: number): Locator =>
+  panel(page).locator(`[data-testid="prs-row"][data-pr="${n}"]`)
+const blockRow = (page: Page, url: string): Locator =>
+  sidebarBlock(page).locator(`[data-testid="sidebar-review-row"][data-pr-url="${url}"]`)
 
 const sidebarBlock = (page: Page): Locator =>
   page
@@ -159,17 +203,7 @@ test.describe('Reviews space block', () => {
     await expect(sidebarBlock(page).getByTestId('sidebar-reviews-more')).toHaveText('7 more')
 
     // One project: the acme/widgets PRs (192–196, and #190 merged today).
-    await page.evaluate(
-      ({ pid }) => {
-        const s = (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore
-        const today = (
-          s.getState().spaces as { id: string; blocks: { id: string; type: string }[] }[]
-        ).find((sp) => sp.id === 'today')
-        const block = today?.blocks.find((b) => b.type === 'reviews')
-        if (block) s.getState().updateBlock('today', block.id, { config: { projectIds: [pid] } })
-      },
-      { pid: projectId }
-    )
+    await setBlockConfig(page, { projectIds: [projectId] })
     await expect(sidebarBlock(page).getByTestId('space-block-title')).toHaveText('Reviews · 6')
     await expect(rows(page).getByTestId('sidebar-review-reason')).toHaveText([
       'changes',
@@ -179,18 +213,88 @@ test.describe('Reviews space block', () => {
     await expect(sidebarBlock(page).getByTestId('sidebar-reviews-more')).toHaveText('3 more')
   })
 
-  test('one row: the count; a click with no Pull requests view says how to get one', async ({
+  test('a row click, views off: a toast turns them on; a Reviews view is made, at that PR', async ({
     mainWindow: page
   }) => {
+    expect((await tabState(page)).viewsEnabled).toBe(false)
+    // #192 is returned to me: the Created tab's.
+    await blockRow(page, PR_192).click()
+    await expect(page.getByText('Pull requests open in a view, and views are off')).toBeVisible()
+    expect((await tabState(page)).activeViewId).toBeNull()
+    await page.getByRole('button', { name: 'Turn on views' }).click()
+
+    // The same view Settings › Views › New view › Reviews makes, shown at once.
+    await expect.poll(async () => (await tabState(page)).viewsEnabled).toBe(true)
+    const state = await tabState(page)
+    const made = state.views.find((v) => v.preset === 'reviews')
+    expect(made?.name).toBe('Reviews')
+    expect(state.activeViewId).toBe(made?.id)
+
+    const p = panel(page)
+    await expect(p).toBeVisible({ timeout: 20_000 })
+    await expect(p.getByTestId('prs-keys')).toHaveAttribute('data-tab', 'created')
+    await expect(panelRow(page, 192)).toHaveAttribute('data-selected', 'true', {
+      timeout: 30_000
+    })
+    await expect(p.getByTestId('prs-detail')).toHaveAttribute('data-pr', '192')
+    // Its project's PR: the full PR view.
+    await expect(p.getByTestId('pr-view')).toBeVisible({ timeout: 20_000 })
+    // The block marks the PR on screen.
+    await expect(blockRow(page, PR_192)).toHaveAttribute('data-active', 'true')
+    await shot(page, 'reviews-view-list-selected')
+  })
+
+  test('a row of another tab: the panel switches to it and shows that PR', async ({
+    mainWindow: page
+  }) => {
+    // Needs me, every project: #53 (acme/deploy, no project) asks for my review.
+    await setBlockConfig(page, { show: 'needs', projectIds: null, limit: 5 })
+    await expect(sidebarBlock(page).getByTestId('space-block-title')).toHaveText('Reviews · 4')
+    await expect(panel(page).getByTestId('prs-keys')).toHaveAttribute('data-tab', 'created')
+    await blockRow(page, PR_53).click()
+
+    const p = panel(page)
+    await expect(p.getByTestId('prs-keys')).toHaveAttribute('data-tab', 'review')
+    await expect(panelRow(page, 53)).toHaveAttribute('data-selected', 'true')
+    // A repo of no project: the summary.
+    await expect(p.getByTestId('prs-other-detail')).toContainText('acme/deploy#53')
+    await expect(blockRow(page, PR_53)).toHaveAttribute('data-active', 'true')
+    await expect(blockRow(page, PR_192)).toHaveAttribute('data-active', 'false')
+
+    // A pick in the panel moves the block's mark too.
+    await panelRow(page, 3399).click()
+    await expect(blockRow(page, 'https://github.com/acme/api/pull/3399')).toHaveAttribute(
+      'data-active',
+      'true'
+    )
+    await expect(p.getByTestId('prs-other-detail')).toContainText('acme/api#3399')
+    await shot(page.getByTestId('tree-projects-scroll'), 'reviews-block-list')
+  })
+
+  test('one row: the count; a click opens the Pull requests view', async ({ mainWindow: page }) => {
     const settings = await blockSettings(page)
     await settings.getByRole('radio', { name: 'One row' }).click()
     await closeStudio(page)
 
     const row = sidebarBlock(page).getByTestId('sidebar-reviews-row')
     await expect(row).toContainText('Reviews')
-    await expect(sidebarBlock(page).getByTestId('sidebar-reviews-count')).toHaveText('6')
+    await expect(sidebarBlock(page).getByTestId('sidebar-reviews-count')).toHaveText('4')
     await expect(rows(page)).toHaveCount(0)
+
+    // Away to the Home board, then back through the row: the view, not a second one.
+    await page.evaluate(() =>
+      (window as unknown as { __slayzone_tabStore: Store }).__slayzone_tabStore
+        .getState()
+        .openView(null)
+    )
+    await expect(panel(page)).toBeHidden()
+    await expect(row).toHaveAttribute('data-active', 'false')
     await row.click()
-    await expect(page.getByText(/No Pull requests view yet|Turn on views/)).toBeVisible()
+    const state = await tabState(page)
+    const reviews = state.views.filter((v) => v.preset === 'reviews')
+    expect(reviews).toHaveLength(1)
+    await expect.poll(async () => (await tabState(page)).activeViewId).toBe(reviews[0].id)
+    await expect(panel(page)).toBeVisible()
+    await expect(row).toHaveAttribute('data-active', 'true')
   })
 })

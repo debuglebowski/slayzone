@@ -37,6 +37,13 @@ export type { ReviewsPanelProps } from './ReviewsPanel'
 export const ReviewsPanel = lazyWithPreload(() =>
   import('./ReviewsPanel').then((m) => ({ default: m.ReviewsPanel }))
 )
-export { useReviewSelection, selectReviewPr, getReviewSelection } from './selection'
+export {
+  useReviewSelection,
+  selectReviewPr,
+  getReviewSelection,
+  requestReviewPr,
+  useReviewRequest,
+  clearReviewRequest
+} from './selection'
 export { openReviewsView, findReviewsViewId, PRS_PANEL_KIND } from './open-view'
 export { PrStateIcon } from '../pr-state-icon'
