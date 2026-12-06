@@ -7,13 +7,13 @@ import type { TaskSection } from '../taskLists'
 import { TaskRow } from './rows'
 import type { TaskBranchCtx } from './tree-view.types'
 
-interface Header {
+export interface SectionHeader {
   label: string
   icon?: ReactNode
 }
 
 /** A section's header: the status / priority / project / agent / day it stands for. */
-function headerOf(s: TaskSection): Header | null {
+export function sectionHeader(s: TaskSection): SectionHeader | null {
   if (s.label === null) return null
   const g = s.group
   if (g?.isPinned)
@@ -76,7 +76,7 @@ export function TaskSections({
   return (
     <div className="flex flex-col gap-2" data-testid="space-task-list" data-group-by={groupBy}>
       {sections.map((s) => {
-        const header = headerOf(s)
+        const header = sectionHeader(s)
         const isCollapsed = header !== null && collapsed.has(s.key)
         return (
           <section key={s.key} data-testid="space-task-group" data-group-key={s.key}>

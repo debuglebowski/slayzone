@@ -402,9 +402,10 @@ run_harness packages/domains/sidebar/src/views/treeGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/projectDrop.test.ts
 run_harness packages/domains/sidebar/src/views/taskLists.test.ts
 run_harness packages/domains/sidebar/src/views/space-blocks/viewDrop.test.ts
-run_vitest_files 'spaces: builder undo / redo; a block hidden when empty, folded' \
+run_vitest_files 'spaces: builder undo / redo; a block hidden when empty, folded; group order' \
   packages/domains/sidebar/src/spaces/useSpacesHistory.test.tsx \
-  packages/domains/sidebar/src/views/space-blocks/BlockFrame.test.tsx
+  packages/domains/sidebar/src/views/space-blocks/BlockFrame.test.tsx \
+  packages/domains/sidebar/src/spaces/GroupOrderField.test.tsx
 run_vitest_files 'spaces: switcher, studio focus, Views block' \
   packages/domains/sidebar/src/spaces/SpaceSwitcher.test.tsx \
   packages/domains/sidebar/src/spaces/useStudioFocus.test.tsx \

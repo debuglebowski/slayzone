@@ -70,14 +70,63 @@ export function orderTreeRows(
   return dir === 'desc' ? sorted.reverse() : sorted
 }
 
-export interface GroupOpts {
-  showEmpty: boolean
-  statusFilter: Set<string>
+/** Which tasks split into groups of their own (`splitSeparateGroups`). */
+export interface SeparateGroupOpts {
   groupTemporary: boolean
   groupPinned: boolean
-  pinnedIds: Set<string>
+  pinnedIds: ReadonlySet<string>
   groupBlocked?: boolean
   blockedIds?: ReadonlySet<string>
+}
+
+export interface GroupOpts extends SeparateGroupOpts {
+  showEmpty: boolean
+  statusFilter: Set<string>
+}
+
+export interface SeparateGroups {
+  /** Pinned (leads), blocked (next), temporary (trails); empty ones left out. */
+  leading: TreeGroup[]
+  trailing: TreeGroup[]
+  /** The tasks left for the grouping itself, in their order. */
+  rest: Task[]
+}
+
+/**
+ * Split pinned, blocked and temporary tasks off, each into a group of its own when its
+ * toggle is on. A task in more than one goes to the first of pinned, temporary, blocked
+ * (blocked counts tasks blocked by open dependencies, `blockedIds`).
+ */
+export function splitSeparateGroups(
+  tasks: readonly Task[],
+  opts: SeparateGroupOpts
+): SeparateGroups {
+  const pinnedTasks: Task[] = []
+  const tempTasks: Task[] = []
+  const blockedTasks: Task[] = []
+  const rest: Task[] = []
+  for (const t of tasks) {
+    if (opts.groupPinned && opts.pinnedIds.has(t.id)) pinnedTasks.push(t)
+    else if (opts.groupTemporary && t.is_temporary) tempTasks.push(t)
+    else if (opts.groupBlocked && (t.is_blocked || opts.blockedIds?.has(t.id))) blockedTasks.push(t)
+    else rest.push(t)
+  }
+  const leading: TreeGroup[] = []
+  if (pinnedTasks.length > 0)
+    leading.push({ key: PINNED_GROUP_KEY, isTemp: false, isPinned: true, tasks: pinnedTasks })
+  if (blockedTasks.length > 0)
+    leading.push({
+      key: BLOCKED_GROUP_KEY,
+      isTemp: false,
+      isPinned: false,
+      isBlocked: true,
+      tasks: blockedTasks
+    })
+  const trailing: TreeGroup[] =
+    tempTasks.length > 0
+      ? [{ key: TEMP_GROUP_KEY, isTemp: true, isPinned: false, tasks: tempTasks }]
+      : []
+  return { leading, trailing, rest }
 }
 
 /**
@@ -99,37 +148,12 @@ export function groupTreeRows(
   columns: ColumnConfig[] | null,
   opts: GroupOpts
 ): TreeGroup[] {
-  const groups: TreeGroup[] = []
-  const pinnedTasks: Task[] = []
-  const tempTasks: Task[] = []
-  const blockedTasks: Task[] = []
-  const persistent: Task[] = []
-  for (const t of roots) {
-    if (opts.groupPinned && opts.pinnedIds.has(t.id)) pinnedTasks.push(t)
-    else if (opts.groupTemporary && t.is_temporary) tempTasks.push(t)
-    else if (opts.groupBlocked && (t.is_blocked || opts.blockedIds?.has(t.id))) blockedTasks.push(t)
-    else persistent.push(t)
-  }
-
-  if (pinnedTasks.length > 0) {
-    groups.push({ key: PINNED_GROUP_KEY, isTemp: false, isPinned: true, tasks: pinnedTasks })
-  }
-
-  if (blockedTasks.length > 0) {
-    groups.push({
-      key: BLOCKED_GROUP_KEY,
-      isTemp: false,
-      isPinned: false,
-      isBlocked: true,
-      tasks: blockedTasks
-    })
-  }
+  const { leading, trailing, rest: persistent } = splitSeparateGroups(roots, opts)
+  const groups: TreeGroup[] = [...leading]
 
   // Temporary group renders last — append right before each return path.
   const appendTemp = (): TreeGroup[] => {
-    if (tempTasks.length > 0) {
-      groups.push({ key: TEMP_GROUP_KEY, isTemp: true, isPinned: false, tasks: tempTasks })
-    }
+    groups.push(...trailing)
     return groups
   }
 

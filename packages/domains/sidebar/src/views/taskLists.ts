@@ -2,7 +2,15 @@ import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import type { TasksBlockConfig } from '@slayzone/tabs-state'
 import { computeVisibleTaskIds } from './treeVisibility'
-import { groupTreeRows, orderTreeRows, type TreeGroup } from './treeGrouping'
+import {
+  BLOCKED_GROUP_KEY,
+  groupTreeRows,
+  orderTreeRows,
+  PINNED_GROUP_KEY,
+  splitSeparateGroups,
+  TEMP_GROUP_KEY,
+  type TreeGroup
+} from './treeGrouping'
 
 /**
  * A space's Tasks block (docs/plans/spaces-and-views.md, phase 3): which tasks it lists
@@ -61,6 +69,8 @@ export function groupByAgent(
 }
 
 export type RecentBucket = 'today' | 'yesterday' | 'week' | 'earlier' | 'never'
+
+const RECENT_BUCKETS: readonly RecentBucket[] = ['today', 'yesterday', 'week', 'earlier', 'never']
 
 const RECENT_LABELS: Record<RecentBucket, string> = {
   today: 'Today',
@@ -244,29 +254,184 @@ export interface TaskSection {
   tone?: 'warning'
   /** Project sections: its color. */
   color?: string
-  /** Status sections: what `groupTreeRows` made of it (pinned, temporary, blocked). */
+  /** A split-off section (pinned, temporary, blocked) or a status / priority one: its group. */
   group?: TreeGroup
 }
 
 export interface SectionInput {
   stateOf: (taskId: string) => TerminalState | undefined
-  pinnedIds: Set<string>
+  pinnedIds: ReadonlySet<string>
   blockedIds?: ReadonlySet<string>
   /** Projects in sidebar order, for project sections. */
   projects: ReadonlyArray<{ id: string; name: string; color: string }>
   now: Date
 }
 
-/** The listed tasks in the block's sections, in order; empty sections left out. */
+/**
+ * The listed tasks in the block's sections, in order; empty sections left out. Pinned,
+ * blocked and temporary tasks split into sections of their own when the block's
+ * display says so, whatever the grouping; the block's group order (for its grouping)
+ * then orders every section.
+ */
 export function sectionsForBlock(
   tasks: Task[],
   config: TasksBlockConfig,
   input: SectionInput
 ): TaskSection[] {
+  return orderSections(naturalSections(tasks, config, input), config.groupOrder[config.groupBy])
+}
+
+/**
+ * `sections` in `order` (section keys). The ones it doesn't name (new since it was
+ * saved: a status, a project, a group split off later) keep their natural place:
+ * pinned and blocked lead, temporary trails, any other right after the section that
+ * naturally comes before it (first when none does).
+ */
+export function orderSections<S extends { key: string }>(
+  sections: readonly S[],
+  order: readonly string[] | undefined
+): S[] {
+  if (!order || order.length === 0) return [...sections]
+  const rank = new Map(order.map((key, i) => [key, i]))
+  const out = sections
+    .filter((s) => rank.has(s.key))
+    .sort((a, b) => (rank.get(a.key) ?? 0) - (rank.get(b.key) ?? 0))
+  const leading: S[] = []
+  const trailing: S[] = []
+  let prev: S | null = null
+  for (const s of sections) {
+    const separate = SEPARATE_KEYS.has(s.key)
+    if (rank.has(s.key)) {
+      if (!separate) prev = s
+    } else if (s.key === TEMP_GROUP_KEY) trailing.push(s)
+    else if (separate) leading.push(s)
+    else {
+      out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, s)
+      prev = s
+    }
+  }
+  return [...leading, ...out, ...trailing]
+}
+
+const SEPARATE_KEYS = new Set([PINNED_GROUP_KEY, BLOCKED_GROUP_KEY, TEMP_GROUP_KEY])
+
+/**
+ * Every section the block's grouping can show (empty: no tasks), in the block's order:
+ * what its group order settings lists. Status: the block's statuses, else `statuses`
+ * (every project's workflow). Priority and project: the block's, else every one.
+ */
+export function groupOrderSections(
+  config: TasksBlockConfig,
+  input: {
+    /** In sidebar order. */
+    projects: SectionInput['projects']
+    statuses: readonly string[]
+  }
+): TaskSection[] {
   const d = config.display
+  const kind: TaskSectionKind = config.groupBy === 'none' ? 'all' : config.groupBy
+  const separate = (key: string, flags: Partial<TreeGroup>): TaskSection => ({
+    key,
+    kind,
+    label: key,
+    tasks: [],
+    group: { key, isTemp: false, isPinned: false, tasks: [], ...flags }
+  })
+  const plain = (key: string, label: string): TaskSection => ({ key, kind, label, tasks: [] })
+  let rest: TaskSection[]
   switch (config.groupBy) {
     case 'none':
-      return tasks.length > 0 ? [{ key: 'all', kind: 'all', label: null, tasks }] : []
+      rest = [plain('all', 'Other')]
+      break
+    case 'agent':
+      rest = AGENT_BUCKETS.map((b) => ({
+        ...plain(b.key, b.label),
+        tone: b.key === 'needs-you' ? ('warning' as const) : undefined
+      }))
+      break
+    case 'recent':
+      rest = RECENT_BUCKETS.map((b) => plain(b, RECENT_LABELS[b]))
+      break
+    case 'status': {
+      const picked = new Set(config.status)
+      rest = input.statuses
+        .filter((st) => picked.size === 0 || picked.has(st))
+        .map((st) => plain(st, st))
+      break
+    }
+    case 'priority':
+      rest = [1, 2, 3, 4, 5]
+        .filter((p) => config.priority.length === 0 || config.priority.includes(p))
+        .map((p) => plain(`p${p}`, `p${p}`))
+      break
+    case 'project': {
+      const picked = Array.isArray(config.projects) ? new Set(config.projects) : null
+      rest = input.projects
+        .filter((p) => !picked || picked.has(p.id))
+        .map((p) => ({ ...plain(p.id, p.name), color: p.color }))
+      break
+    }
+  }
+  return orderSections(
+    [
+      ...(d.treeGroupPinned ? [separate(PINNED_GROUP_KEY, { isPinned: true })] : []),
+      ...(d.treeGroupBlocked ? [separate(BLOCKED_GROUP_KEY, { isBlocked: true })] : []),
+      ...rest,
+      ...(d.treeGroupTemporary ? [separate(TEMP_GROUP_KEY, { isTemp: true })] : [])
+    ],
+    config.groupOrder[config.groupBy]
+  )
+}
+
+/** The rest of the tasks, once pinned / blocked / temporary split off, in sections. */
+function naturalSections(
+  tasks: Task[],
+  config: TasksBlockConfig,
+  input: SectionInput
+): TaskSection[] {
+  const d = config.display
+  const separateOpts = {
+    groupTemporary: d.treeGroupTemporary,
+    groupPinned: d.treeGroupPinned,
+    pinnedIds: input.pinnedIds,
+    groupBlocked: d.treeGroupBlocked,
+    blockedIds: input.blockedIds
+  }
+  if (config.groupBy === 'status' || config.groupBy === 'priority') {
+    const kind = config.groupBy
+    return groupTreeRows(tasks, kind, null, {
+      ...separateOpts,
+      showEmpty: d.treeShowEmptyGroups,
+      statusFilter: new Set(config.status)
+    }).map((g) => ({ key: g.key, kind, label: g.key, tasks: g.tasks, group: g }))
+  }
+  const { leading, trailing, rest } = splitSeparateGroups(tasks, separateOpts)
+  const separate = (g: TreeGroup): TaskSection => ({
+    key: g.key,
+    kind: config.groupBy as TaskSectionKind,
+    label: g.key,
+    tasks: g.tasks,
+    group: g
+  })
+  return [
+    ...leading.map(separate),
+    ...restSections(rest, config.groupBy, input, leading.length + trailing.length > 0),
+    ...trailing.map(separate)
+  ]
+}
+
+function restSections(
+  tasks: Task[],
+  groupBy: Exclude<TasksBlockConfig['groupBy'], 'status' | 'priority'>,
+  input: SectionInput,
+  /** Some tasks split off: an ungrouped rest gets a header ("Other") to tell it apart. */
+  splitOff: boolean
+): TaskSection[] {
+  switch (groupBy) {
+    case 'none':
+      return tasks.length > 0
+        ? [{ key: 'all', kind: 'all', label: splitOff ? 'Other' : null, tasks }]
+        : []
     case 'agent':
       return groupByAgent(tasks, input.stateOf).map((g) => ({
         key: g.key,
@@ -296,22 +461,5 @@ export function sectionsForBlock(
           : []
       })
     }
-    case 'status':
-    case 'priority':
-      return groupTreeRows(tasks, config.groupBy, null, {
-        showEmpty: d.treeShowEmptyGroups,
-        statusFilter: new Set(config.status),
-        groupTemporary: d.treeGroupTemporary,
-        groupPinned: d.treeGroupPinned,
-        pinnedIds: input.pinnedIds,
-        groupBlocked: d.treeGroupBlocked,
-        blockedIds: input.blockedIds
-      }).map((g) => ({
-        key: g.key,
-        kind: config.groupBy as 'status' | 'priority',
-        label: g.key,
-        tasks: g.tasks,
-        group: g
-      }))
   }
 }

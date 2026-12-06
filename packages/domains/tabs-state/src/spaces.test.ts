@@ -533,12 +533,78 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
       limit: 3,
       statusLine: false,
       reason: false,
+      groupOrder: {},
       // Only the settings a flat list uses; the tree's grouping and filters are not its.
-      display: { ...pickTaskListDisplay(DEFAULT_TREE_DISPLAY), treeShowTags: true }
+      // Saved before separate groups applied to every grouping: off under `agent`.
+      display: {
+        ...pickTaskListDisplay(DEFAULT_TREE_DISPLAY),
+        treeShowTags: true,
+        treeGroupPinned: false,
+        treeGroupTemporary: false,
+        treeGroupBlocked: false
+      }
     })
     const limit = (v: unknown) =>
       (block({ id: 'b', type: 'tasks', config: { limit: v } }) as TasksBlock).config.limit
     expect([5000, -3, Number.NaN, Infinity, '5', null].map(limit)).toEqual([999, 0, 0, 0, 0, 0])
+  })
+
+  test("a Tasks block's group order: per grouping, known groupings only, strings only, each once", () => {
+    const order = (v: unknown) =>
+      (block({ id: 'b', type: 'tasks', config: { groupOrder: v } }) as TasksBlock).config.groupOrder
+    expect(
+      order({ agent: ['running', 'needs-you', 3, 'running'], status: 'todo', bogus: ['x'] })
+    ).toEqual({ agent: ['running', 'needs-you'] })
+    expect(order('agent')).toEqual({})
+    expect(order(undefined)).toEqual({})
+  })
+
+  test('separate groups saved before they applied to every grouping stay as the block showed them', () => {
+    const flags = { treeGroupPinned: true, treeGroupTemporary: true, treeGroupBlocked: true }
+    const display = (config: Record<string, unknown>) => {
+      const d = (block({ id: 'b', type: 'tasks', config }) as TasksBlock).config.display
+      return [d.treeGroupPinned, d.treeGroupTemporary, d.treeGroupBlocked]
+    }
+    // Inert under these groupings until now: off, so the block looks as it did.
+    for (const groupBy of ['none', 'agent', 'project', 'recent'])
+      expect(display({ groupBy, display: flags })).toEqual([false, false, false])
+    // Status and priority always split them: kept.
+    for (const groupBy of ['status', 'priority'])
+      expect(display({ groupBy, display: flags })).toEqual([true, true, true])
+    // Saved since (a group order is always saved): the user's choice, kept.
+    expect(display({ groupBy: 'agent', display: flags, groupOrder: {} })).toEqual([
+      true,
+      true,
+      true
+    ])
+  })
+
+  test('built-ins saved before separate groups applied to every grouping are not edited', () => {
+    // As the earlier release saved them: no group order, every block on the tree's defaults.
+    const old = (id: 'agents' | 'planning' | 'today') => {
+      const space = JSON.parse(JSON.stringify(builtinSpace(id)))
+      for (const b of space.blocks) {
+        if (b.type !== 'tasks') continue
+        delete b.config.groupOrder
+        Object.assign(b.config.display, { treeGroupPinned: true, treeGroupTemporary: true })
+      }
+      return space
+    }
+    for (const id of ['agents', 'planning', 'today'] as const)
+      expect(isSpaceEdited(parseSpaces([old(id)])[0])).toBe(false)
+  })
+
+  test('a new Tasks block splits no groups off; the built-ins look as they did', () => {
+    const d = newBlock('tasks').config.display
+    expect([d.treeGroupPinned, d.treeGroupTemporary, d.treeGroupBlocked]).toEqual([
+      false,
+      false,
+      false
+    ])
+    const upNext = builtinSpace('planning').blocks.find((b) => b.id === 'planning:up-next')
+    if (upNext?.type !== 'tasks') throw new Error('no Up next block')
+    expect(upNext.config.display.treeGroupPinned).toBe(true)
+    expect(upNext.config.display.treeGroupTemporary).toBe(true)
   })
 
   test('a Tasks block keeps whole priorities 1–5, each once: hand-edited fractions are dropped', () => {
@@ -922,7 +988,7 @@ describe('store: every block action', () => {
     })
     const config = (spaceById('agents').blocks[2] as TasksBlock).config
     expect(config.display).toEqual({
-      ...pickTaskListDisplay(DEFAULT_TREE_DISPLAY),
+      ...newBlock('tasks').config.display,
       treeShowTags: true
     })
     expect(config.groupBy).toBe('agent')

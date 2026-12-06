@@ -14,8 +14,10 @@ import {
   agentBucket,
   groupByAgent,
   groupByRecent,
+  groupOrderSections,
   needsReason,
   needsYouTasks,
+  orderSections,
   sectionsForBlock,
   tasksForBlock,
   type TaskListInput
@@ -224,7 +226,15 @@ describe('Tasks block', () => {
       }).map((s) => [s.label, s.tasks.map((t) => t.id)])
     }
     expect(
-      run({ groupBy: 'status', display: { ...config().display, treeShowClosedTemporary: true } })
+      run({
+        groupBy: 'status',
+        display: {
+          ...config().display,
+          treeShowClosedTemporary: true,
+          treeGroupPinned: true,
+          treeGroupTemporary: true
+        }
+      })
     ).toEqual([
       ['__pinned__', ['pin']],
       ['todo', ['todo2', 'todo1', 'idle', 'err', 'unread']],
@@ -242,6 +252,168 @@ describe('Tasks block', () => {
     ])
     expect(run({ show: 'running', groupBy: 'priority' })).toEqual([['p3', ['run']]])
     expect(run({ show: 'running', groupBy: 'none' })).toEqual([[null, ['run']]])
+  })
+
+  describe('separate groups and group order, under every grouping', () => {
+    const separate = (on: boolean) => ({
+      ...config().display,
+      treeShowClosedTemporary: true,
+      treeGroupPinned: on,
+      treeGroupTemporary: on,
+      treeGroupBlocked: on
+    })
+    const blockedIds = new Set(['todo1'])
+    const run = (patch: Partial<TasksBlockConfig>, more: Record<string, TerminalState> = {}) => {
+      const c = config(patch)
+      const stateOf = (id: string) => more[id] ?? states[id]
+      return sectionsForBlock(tasksForBlock(c, input({ stateOf })), c, {
+        stateOf,
+        pinnedIds: new Set(['pin']),
+        blockedIds,
+        projects: [
+          { id: 'p2', name: 'Two', color: '#000' },
+          { id: 'p1', name: 'One', color: '#fff' }
+        ],
+        now: new Date(2026, 0, 1)
+      }).map((s) => [s.key, s.tasks.map((t) => t.id)])
+    }
+
+    test('pinned, blocked and temporary split off whatever the grouping', () => {
+      const pinRuns = { pin: 'running' } as const
+      expect(run({ groupBy: 'agent', display: separate(true) }, pinRuns)).toEqual([
+        ['__pinned__', ['pin']],
+        ['__blocked__', ['todo1']],
+        ['needs-you', ['err', 'unread']],
+        ['running', ['run']],
+        ['idle', ['idle']],
+        ['none', ['todo2', 'prog', 'done']],
+        ['__temporary__', ['tmp']]
+      ])
+      // Off: the pinned task is in its agent's group again.
+      expect(run({ groupBy: 'agent', display: separate(false) }, pinRuns)).toEqual([
+        ['needs-you', ['err', 'unread']],
+        ['running', ['run', 'pin']],
+        ['idle', ['idle']],
+        ['none', ['todo2', 'todo1', 'prog', 'done', 'tmp']]
+      ])
+      expect(run({ groupBy: 'project', display: separate(true) })).toEqual([
+        ['__pinned__', ['pin']],
+        ['__blocked__', ['todo1']],
+        ['p2', ['todo2', 'run']],
+        ['p1', ['prog', 'done', 'idle', 'err', 'unread']],
+        ['__temporary__', ['tmp']]
+      ])
+      expect(run({ groupBy: 'recent', display: separate(true) })).toEqual([
+        ['__pinned__', ['pin']],
+        ['__blocked__', ['todo1']],
+        ['never', ['todo2', 'prog', 'done', 'run', 'idle', 'err', 'unread']],
+        ['__temporary__', ['tmp']]
+      ])
+    })
+
+    test('ungrouped: the rest is "Other" once a group splits off, headerless otherwise', () => {
+      const c = config({ show: 'running', display: separate(true) })
+      expect(
+        sectionsForBlock(tasksForBlock(c, input()), c, {
+          stateOf: (id) => states[id],
+          pinnedIds: new Set(['run']),
+          projects: [],
+          now: new Date()
+        }).map((s) => [s.key, s.label])
+      ).toEqual([['__pinned__', '__pinned__']])
+      const all = config({ display: separate(true) })
+      const sections = sectionsForBlock(tasksForBlock(all, input()), all, {
+        stateOf: (id) => states[id],
+        pinnedIds: new Set(['pin']),
+        projects: [],
+        now: new Date()
+      })
+      expect(sections.map((s) => [s.key, s.label])).toEqual([
+        ['__pinned__', '__pinned__'],
+        ['all', 'Other'],
+        ['__temporary__', '__temporary__']
+      ])
+      expect(run({ show: 'running' })).toEqual([['all', ['run']]])
+    })
+
+    test("the block's group order wins; groups it doesn't name keep their natural place", () => {
+      const agentOrder = ['running', 'needs-you', 'idle', 'none']
+      const keys = (patch: Partial<TasksBlockConfig>) => run(patch).map(([k]) => k)
+      expect(keys({ groupBy: 'agent', groupOrder: { agent: agentOrder } })).toEqual(agentOrder)
+      // Groups split off after the order was saved: pinned and blocked lead, temporary trails.
+      expect(
+        keys({ groupBy: 'agent', display: separate(true), groupOrder: { agent: agentOrder } })
+      ).toEqual(['__pinned__', '__blocked__', ...agentOrder, '__temporary__'])
+      const placed = ['running', '__temporary__', 'needs-you', '__pinned__', 'idle', 'none']
+      expect(
+        keys({ groupBy: 'agent', display: separate(true), groupOrder: { agent: placed } })
+      ).toEqual(['__blocked__', ...placed])
+      // Another grouping's order doesn't apply.
+      expect(
+        run({ groupBy: 'agent', groupOrder: { status: ['done', 'todo'] } }).map(([k]) => k)
+      ).toEqual(['needs-you', 'running', 'idle', 'none'])
+      expect(
+        run({
+          groupBy: 'status',
+          display: separate(true),
+          groupOrder: { status: ['__temporary__', 'done', 'todo'] }
+        }).map(([k]) => k)
+      ).toEqual(['__pinned__', '__blocked__', '__temporary__', 'done', 'todo', 'in_progress'])
+    })
+  })
+
+  test("the group order editor lists every group the block's grouping can show, in the block's order", () => {
+    const keys = (patch: Partial<TasksBlockConfig>) =>
+      groupOrderSections(config(patch), {
+        projects: [
+          { id: 'p2', name: 'Two', color: '#000' },
+          { id: 'p1', name: 'One', color: '#fff' }
+        ],
+        statuses: ['todo', 'in_progress', 'done']
+      }).map((s) => s.key)
+    const on = { ...config().display, treeGroupPinned: true, treeGroupTemporary: true }
+    expect(keys({ groupBy: 'agent' })).toEqual(['needs-you', 'running', 'idle', 'paused', 'none'])
+    expect(keys({ groupBy: 'agent', display: on })).toEqual([
+      '__pinned__',
+      'needs-you',
+      'running',
+      'idle',
+      'paused',
+      'none',
+      '__temporary__'
+    ])
+    const saved = ['running', 'needs-you', 'none', 'idle', 'paused']
+    expect(keys({ groupBy: 'agent', groupOrder: { agent: saved } })).toEqual(saved)
+    expect(keys({ groupBy: 'status' })).toEqual(['todo', 'in_progress', 'done'])
+    expect(keys({ groupBy: 'status', status: ['done', 'todo'] })).toEqual(['todo', 'done'])
+    expect(keys({ groupBy: 'priority', priority: [4, 1] })).toEqual(['p1', 'p4'])
+    expect(keys({ groupBy: 'project' })).toEqual(['p2', 'p1'])
+    expect(keys({ groupBy: 'project', projects: ['p1'] })).toEqual(['p1'])
+    expect(keys({ groupBy: 'recent' })).toEqual(['today', 'yesterday', 'week', 'earlier', 'never'])
+    // Ungrouped: only something to order once a group splits off.
+    expect(keys({ groupBy: 'none' })).toEqual(['all'])
+    expect(keys({ groupBy: 'none', display: on })).toEqual(['__pinned__', 'all', '__temporary__'])
+  })
+
+  test('orderSections: saved order first, unnamed ones after their natural predecessor', () => {
+    const keys = (natural: string[], order?: string[]) =>
+      orderSections(
+        natural.map((key) => ({ key })),
+        order
+      ).map((s) => s.key)
+    expect(keys(['a', 'b', 'c'])).toEqual(['a', 'b', 'c'])
+    expect(keys(['a', 'b', 'c'], [])).toEqual(['a', 'b', 'c'])
+    expect(keys(['a', 'b', 'c'], ['c', 'a'])).toEqual(['c', 'a', 'b'])
+    expect(keys(['a', 'b', 'c', 'd'], ['d', 'b'])).toEqual(['a', 'd', 'b', 'c'])
+    // Keys the order names that aren't here are skipped.
+    expect(keys(['a', 'b'], ['x', 'b', 'y'])).toEqual(['a', 'b'])
+    // Pinned and blocked it doesn't name lead, temporary trails.
+    expect(keys(['__pinned__', 'a', 'b', '__temporary__'], ['b', 'a'])).toEqual([
+      '__pinned__',
+      'b',
+      'a',
+      '__temporary__'
+    ])
   })
 
   test('the built-in Agents space lists running agents', () => {

@@ -25,14 +25,17 @@ import {
   type TaskListDisplay,
   type TasksBlock,
   type TasksGroupBy,
+  type TasksGroupOrder,
   type TasksShow,
   type TreeDisplay,
   type TreeGroupBy,
   type ViewsBlock,
   type ViewsStyle
 } from '@slayzone/tabs-state'
-import type { Project } from '@slayzone/projects-contracts'
+import { resolveColumns, type ColumnConfig, type Project } from '@slayzone/projects-contracts'
 import type { SidebarViewContext } from '../views/types'
+import { groupOrderSections } from '../views/taskLists'
+import { GroupOrderField } from './GroupOrderField'
 import {
   ChoiceSelect,
   GroupFields,
@@ -329,9 +332,13 @@ function TasksFields({
             onChange={(v) => set({ limit: Number(v) })}
           />
         </Line>
-        {(c.groupBy === 'status' || c.groupBy === 'priority') && (
-          <GroupFields display={c.display} onChange={setDisplay} idPrefix={block.id} />
-        )}
+        <GroupFields
+          display={c.display}
+          onChange={setDisplay}
+          idPrefix={block.id}
+          emptyGroups={c.groupBy === 'status' || c.groupBy === 'priority'}
+        />
+        <TasksGroupOrder config={c} data={data} onChange={(groupOrder) => set({ groupOrder })} />
       </Section>
       <Section title="Rows">
         <RowFields
@@ -354,6 +361,56 @@ function TasksFields({
       </Section>
     </>
   )
+}
+
+/**
+ * The block's group order for its grouping, when there is more than one group to order
+ * (an ungrouped block has one until a group splits off).
+ */
+function TasksGroupOrder({
+  config,
+  data,
+  onChange
+}: {
+  config: TasksBlock['config']
+  data: SidebarViewContext | null
+  onChange: (groupOrder: TasksGroupOrder) => void
+}): React.JSX.Element | null {
+  const sections = groupOrderSections(config, {
+    projects: [...(data?.projects ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
+    statuses: workflowStatuses(data?.columnsByProjectId)
+  })
+  if (sections.length < 2) return null
+  const { groupBy, groupOrder } = config
+  return (
+    <GroupOrderField
+      sections={sections}
+      custom={(groupOrder[groupBy]?.length ?? 0) > 0}
+      onChange={(order) => onChange(withGroupOrder(groupOrder, groupBy, order))}
+    />
+  )
+}
+
+/** `groupOrder` with `groupBy`'s order set to `order`, or taken out (null: its own order). */
+function withGroupOrder(
+  groupOrder: TasksGroupOrder,
+  groupBy: TasksGroupBy,
+  order: string[] | null
+): TasksGroupOrder {
+  const out = { ...groupOrder }
+  if (order) out[groupBy] = order
+  else delete out[groupBy]
+  return out
+}
+
+/** Every project's workflow statuses: the default workflow's first, then the custom ones. */
+function workflowStatuses(
+  columnsByProjectId: ReadonlyMap<string, ColumnConfig[] | null> | undefined
+): string[] {
+  const out = new Set(resolveColumns(null).map((c) => c.id))
+  for (const columns of columnsByProjectId?.values() ?? [])
+    for (const c of resolveColumns(columns)) out.add(c.id)
+  return [...out]
 }
 
 /** A Projects block's settings; also the footer's View settings while spaces are off. */

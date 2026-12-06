@@ -398,22 +398,27 @@ export function IncludeFields({
 export function GroupFields({
   display,
   onChange,
-  idPrefix
+  idPrefix,
+  emptyGroups = true
 }: {
   display: TaskListDisplay
   onChange: DisplayChange
   idPrefix: string
+  /** Offer "Show empty groups" (only status and priority groupings have every group). */
+  emptyGroups?: boolean
 }): React.JSX.Element {
   return (
     <>
       <SeparateGroupsField display={display} onChange={onChange} />
-      <SwitchLine
-        id={`${idPrefix}-show-empty-groups`}
-        label="Show empty groups"
-        hint="Section headers even when the group has no tasks"
-        checked={display.treeShowEmptyGroups}
-        onChange={(v) => onChange({ treeShowEmptyGroups: v })}
-      />
+      {emptyGroups && (
+        <SwitchLine
+          id={`${idPrefix}-show-empty-groups`}
+          label="Show empty groups"
+          hint="Section headers even when the group has no tasks"
+          checked={display.treeShowEmptyGroups}
+          onChange={(v) => onChange({ treeShowEmptyGroups: v })}
+        />
+      )}
     </>
   )
 }

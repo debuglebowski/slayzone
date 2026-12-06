@@ -121,6 +121,29 @@ export const TASK_LIST_DISPLAY_KEYS = [
 ] as const satisfies ReadonlyArray<keyof TreeDisplay>
 export type TaskListDisplay = Pick<TreeDisplay, (typeof TASK_LIST_DISPLAY_KEYS)[number]>
 
+/**
+ * The display flags that split pinned, blocked and temporary tasks into groups of their
+ * own, above (pinned, blocked) or below (temporary) the block's grouping, whatever it is.
+ */
+export const SEPARATE_GROUP_FLAGS = [
+  'treeGroupPinned',
+  'treeGroupBlocked',
+  'treeGroupTemporary'
+] as const satisfies ReadonlyArray<keyof TaskListDisplay>
+
+const SEPARATE_GROUPS_OFF = {
+  treeGroupPinned: false,
+  treeGroupBlocked: false,
+  treeGroupTemporary: false
+} as const satisfies Partial<TaskListDisplay>
+
+/**
+ * The order of a Tasks block's groups, per grouping (absent = the grouping's own order):
+ * section keys, the split-off groups' (`__pinned__`, `__blocked__`, `__temporary__`)
+ * among them. Groups it doesn't name keep their natural place (see `orderSections`).
+ */
+export type TasksGroupOrder = Partial<Record<TasksGroupBy, string[]>>
+
 export interface TasksBlockConfig {
   show: TasksShow
   /** Statuses to list; empty = any (for `all`: any but done). */
@@ -141,6 +164,7 @@ export interface TasksBlockConfig {
   statusLine: boolean
   /** Why a task needs you (asks, unread, error, waiting) at the end of its row. */
   reason: boolean
+  groupOrder: TasksGroupOrder
   display: TaskListDisplay
 }
 
@@ -264,7 +288,9 @@ export function defaultTasksConfig(): TasksBlockConfig {
     limit: 0,
     statusLine: false,
     reason: false,
-    display: pickTaskListDisplay(DEFAULT_TREE_DISPLAY)
+    groupOrder: {},
+    // A list splits nothing off until asked to (the tree's defaults split pinned and temporary).
+    display: { ...pickTaskListDisplay(DEFAULT_TREE_DISPLAY), ...SEPARATE_GROUPS_OFF }
   }
 }
 
@@ -451,7 +477,16 @@ const BUILTINS: ReadonlyArray<{
       newBlock('tasks', {
         id: 'planning:up-next',
         title: 'Up next',
-        config: { status: ['inbox', 'backlog', 'todo'], groupBy: 'priority', sort: 'priority' }
+        config: {
+          status: ['inbox', 'backlog', 'todo'],
+          groupBy: 'priority',
+          sort: 'priority',
+          display: {
+            ...defaultTasksConfig().display,
+            treeGroupPinned: true,
+            treeGroupTemporary: true
+          }
+        }
       })
     ]
   }
@@ -656,8 +691,33 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown, fallback: T): T
   list.includes(v as T) ? (v as T) : fallback
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback)
 
+/**
+ * Releases before group orders split pinned, blocked and temporary tasks off only under
+ * status and priority; under any other grouping the flags (on by the tree's defaults)
+ * did nothing. A block saved then (no `groupOrder`, which is always saved since) has
+ * them off under those groupings, so it looks as it did.
+ */
+function separateGroupsAsShown(
+  display: TaskListDisplay,
+  groupBy: TasksGroupBy,
+  savedSinceGroupOrders: boolean
+): TaskListDisplay {
+  if (savedSinceGroupOrders || groupBy === 'status' || groupBy === 'priority') return display
+  return { ...display, ...SEPARATE_GROUPS_OFF }
+}
+
+function parseGroupOrder(raw: unknown): TasksGroupOrder {
+  if (!isRecord(raw)) return {}
+  const out: TasksGroupOrder = {}
+  for (const groupBy of TASKS_GROUPS) {
+    if (Array.isArray(raw[groupBy])) out[groupBy] = [...new Set(strings(raw[groupBy]))]
+  }
+  return out
+}
+
 function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
   const d = defaultTasksConfig()
+  const groupBy = oneOf(TASKS_GROUPS, raw.groupBy, d.groupBy)
   const projects = Array.isArray(raw.projects)
     ? strings(raw.projects)
     : raw.projects === 'active'
@@ -679,13 +739,18 @@ function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
       : [],
     tagIds: strings(raw.tagIds),
     projects,
-    groupBy: oneOf(TASKS_GROUPS, raw.groupBy, d.groupBy),
+    groupBy,
     sort: oneOf(TREE_ORDER_BYS, raw.sort, d.sort),
     sortDir: raw.sortDir === 'desc' ? 'desc' : 'asc',
     limit: Math.max(0, Math.min(999, Math.round(limit))),
     statusLine: raw.statusLine === true,
     reason: raw.reason === true,
-    display: pickTaskListDisplay(parseTreeDisplay(isRecord(raw.display) ? raw.display : null))
+    groupOrder: parseGroupOrder(raw.groupOrder),
+    display: separateGroupsAsShown(
+      pickTaskListDisplay(parseTreeDisplay(isRecord(raw.display) ? raw.display : null)),
+      groupBy,
+      'groupOrder' in raw
+    )
   }
 }
 
@@ -814,7 +879,10 @@ const LENS_ICON: Record<LensIcon, SpaceIcon> = {
 function needsYouStrip(id: string, spec: LensSpec): TasksBlock {
   return newBlock('tasks', {
     id,
-    config: { show: 'needs', display: pickTaskListDisplay(spec.display) }
+    config: {
+      show: 'needs',
+      display: separateGroupsAsShown(pickTaskListDisplay(spec.display), 'none', false)
+    }
   })
 }
 
@@ -827,6 +895,7 @@ function needsYouStrip(id: string, spec: LensSpec): TasksBlock {
 function lensList(id: string, spec: LensSpec): TasksBlock {
   const d = spec.display
   const noStatus = d.treeStatusFilter.length === 0
+  const groupBy: TasksGroupBy = spec.group === 'project' ? 'none' : spec.group
   return newBlock('tasks', {
     id,
     showTitle: false,
@@ -836,10 +905,14 @@ function lensList(id: string, spec: LensSpec): TasksBlock {
       status: [...d.treeStatusFilter],
       priority: [...d.treePriorityFilter],
       projects: spec.projects,
-      groupBy: spec.group === 'project' ? 'none' : spec.group,
+      groupBy,
       sort: d.treeOrderBy,
       sortDir: d.treeOrderDir,
-      display: { ...pickTaskListDisplay(d), ...(noStatus ? { treeShowOnlyActive: true } : {}) }
+      display: separateGroupsAsShown(
+        { ...pickTaskListDisplay(d), ...(noStatus ? { treeShowOnlyActive: true } : {}) },
+        groupBy,
+        false
+      )
     }
   })
 }
