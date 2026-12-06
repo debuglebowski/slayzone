@@ -56,6 +56,7 @@ interface KanbanBoardProps {
   onArchiveAllTasks?: (taskIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  onPauseAgent?: (taskId: string) => void
   // Reset selection when this key changes (e.g. project id)
   selectionResetKey?: string | null
   /**
@@ -98,6 +99,7 @@ export function KanbanBoard({
   onArchiveAllTasks,
   activeAgentTaskIds,
   onShutdownAgent,
+  onPauseAgent,
   selectionResetKey,
   columnSurface,
   groups,
@@ -380,6 +382,7 @@ export function KanbanBoard({
               onArchiveAllTasks={onArchiveAllTasks}
               activeAgentTaskIds={activeAgentTaskIds}
               onShutdownAgent={onShutdownAgent}
+              onPauseAgent={onPauseAgent}
               allTasks={tasks}
               columnSurface={columnSurface}
             />

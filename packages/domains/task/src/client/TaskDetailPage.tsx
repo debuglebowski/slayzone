@@ -1043,6 +1043,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     getConversationIdForMode,
     handleRestartTerminal,
     handleStopAgent,
+    handlePauseAgent,
     handleResetTerminal,
     handleReattachTerminal
   } = terminalSession
@@ -2442,6 +2443,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       else void trpcClient.app.taskWindows.open.mutate({ taskId })
     },
     onStopAgent: handleStopAgent,
+    onPauseAgent: handlePauseAgent,
     onResetTerminal: handleResetTerminal,
     onReattachTerminal: handleReattachTerminal,
     onCopyHistory: handleCopyHistory,

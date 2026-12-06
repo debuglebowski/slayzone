@@ -69,6 +69,7 @@ export interface ListRowProps {
   onTaskTagsChange?: (taskId: string, tagIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  onPauseAgent?: (taskId: string) => void
 }
 
 export function SortableListRow(props: ListRowProps): React.JSX.Element {
@@ -106,6 +107,11 @@ export function SortableListRow(props: ListRowProps): React.JSX.Element {
         onShutdownAgent={
           props.activeAgentTaskIds?.has(task.id) && props.onShutdownAgent
             ? () => props.onShutdownAgent!(task.id)
+            : undefined
+        }
+        onPauseAgent={
+          props.activeAgentTaskIds?.has(task.id) && props.onPauseAgent
+            ? () => props.onPauseAgent!(task.id)
             : undefined
         }
       >

@@ -14,7 +14,7 @@ import {
 } from '@slayzone/terminal-contracts'
 import { markSkipCache } from '@slayzone/terminal'
 import { markForceStart, requestAgentStart } from '@slayzone/task-terminals'
-import { useStableCallback } from '@slayzone/ui'
+import { toast, useStableCallback } from '@slayzone/ui'
 import { takeTaskPaneEvents } from '../taskPaneEvents'
 import { invalidateSoon } from '../coalesced-invalidate'
 
@@ -47,6 +47,8 @@ export interface UseTaskTerminalSessionResult {
   handleUpdateSessionId: () => Promise<void>
   handleRestartTerminal: () => Promise<void>
   handleStopAgent: () => Promise<void>
+  /** Pause = hibernate the main agent now (terminal or chat); resumes on open. */
+  handlePauseAgent: () => Promise<void>
   handleResetTerminal: () => Promise<void>
   /** `mode`: the mode that ran it; the hand-off partner's means the conversation moves over. */
   handleSwitchSession: (conversationId: string, mode: string) => Promise<void>
@@ -265,12 +267,23 @@ export function useTaskTerminalSession({
   }, [task, agentCwd, resetTaskState, getMainSessionId, trpcClient, setTerminalKey])
 
   // Power-off agent (kill PTY only — no remount; user clicks Retry to resume)
+  // A chat agent is the task's main chat tab (tabId === task id), not a PTY:
+  // `pty.kill` on its session id was a silent no-op.
   const handleStopAgent = useCallback(async () => {
     if (!task) return
     const mainSessionId = getMainSessionId(task.id)
     resetTaskState(mainSessionId)
-    await trpcClient.pty.kill.mutate({ sessionId: mainSessionId })
+    if (isChatSupported(task.agent_id)) await trpcClient.chat.kill.mutate({ tabId: task.id })
+    else await trpcClient.pty.kill.mutate({ sessionId: mainSessionId })
   }, [task, resetTaskState, getMainSessionId, trpcClient])
+
+  // Not `resetTaskState`: the session stays known — it turns 💤, not gone.
+  const handlePauseAgent = useCallback(async () => {
+    if (!task) return
+    await trpcClient.pty.pauseTask.mutate({ taskId: task.id }).catch((err: unknown) => {
+      toast.error(`Couldn't pause the agent: ${err instanceof Error ? err.message : String(err)}`)
+    })
+  }, [task, trpcClient])
 
   // Reset terminal (kill PTY, remount fresh). Routes through
   // `task.resetConversation`: a reset intent the task's computer applies to its
@@ -571,6 +584,7 @@ export function useTaskTerminalSession({
     handleUpdateSessionId,
     handleRestartTerminal,
     handleStopAgent,
+    handlePauseAgent,
     handleResetTerminal,
     handleSwitchSession,
     handleDeleteSession,

@@ -4,6 +4,7 @@ import { useTRPC, useTRPCClient } from '../trpc'
 import { useStableCallback } from '@slayzone/ui'
 import type { PtyInfo, ChatSessionStateEntry, TerminalState } from '@slayzone/terminal-contracts'
 import { isAliveTerminalState } from '@slayzone/terminal-contracts'
+import { useLiveSessionTaskIds } from '@slayzone/terminal'
 import type { Task } from '@slayzone/task-contracts'
 import { isTerminalStatus, type ColumnConfig } from '@slayzone/projects-contracts'
 
@@ -170,35 +171,14 @@ export function buildActiveSessionTaskIds(
 
 /**
  * Returns the set of task ids that currently have a live agent session (PTY
- * or chat). Used for "is this task active" affordances. Dead sessions are
- * excluded so the badge clears as soon as the process exits.
+ * or chat) on ANY connected hub. Used for "is this task active" affordances
+ * (the sidebar filter, "Shut down agent" / "Pause agent"). Dead and hibernated
+ * sessions are excluded so the badge clears as soon as the process exits.
+ *
+ * Reads the terminal-state store — the union of every hub's session list, kept
+ * live by each hub's state-change stream — so a task on another hub counts too
+ * (a default-hub-only `pty.list` missed those).
  */
 export function useActiveSessionTaskIds(): Set<string> {
-  const trpc = useTRPC()
-  const trpcClient = useTRPCClient()
-  const [taskIds, setTaskIds] = useState<Set<string>>(new Set())
-
-  const refresh = useCallback(
-    (): Promise<void> =>
-      Promise.all([trpcClient.pty.list.query(), trpcClient.pty.chatList.query()]).then(
-        ([ptys, chats]) => {
-          setTaskIds(buildActiveSessionTaskIds(ptys, chats))
-        }
-      ),
-    [trpcClient]
-  )
-
-  useEffect(() => {
-    refresh()
-  }, [refresh])
-
-  useSubscription(
-    trpc.pty.onStateChange.subscriptionOptions(undefined, {
-      onData: () => {
-        refresh()
-      }
-    })
-  )
-
-  return taskIds
+  return useLiveSessionTaskIds()
 }

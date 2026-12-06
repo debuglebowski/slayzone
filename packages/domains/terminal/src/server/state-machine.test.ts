@@ -10,6 +10,7 @@ import {
   shouldFlipToIdle,
   shouldFlipToRunningOnInput,
   shouldHibernate,
+  pauseRefusal,
   recordWorkingDetection,
   WORKING_DETECTION_WINDOW_MS,
   WORKING_DETECTION_THRESHOLD
@@ -499,3 +500,28 @@ test('hibernate: exactly at the window → true', () => {
 
 const _activitySanity: ActivityState = 'working'
 void _activitySanity
+
+// --- pauseRefusal (manual hibernate) ------------------------------------------
+const PAUSE_OK = {
+  isMainTab: true,
+  mode: 'claude-code',
+  resumeEligible: true,
+  hasConversationId: true,
+  backgroundJobs: 0,
+  state: 'running' as TerminalState
+}
+
+test('pause: a running or idle resumable main agent may pause (no idle window)', () => {
+  expect(pauseRefusal(PAUSE_OK)).toBeNull()
+  expect(pauseRefusal({ ...PAUSE_OK, state: 'idle' })).toBeNull()
+})
+
+test('pause: refuses what could not resume or would kill background work', () => {
+  expect(pauseRefusal({ ...PAUSE_OK, state: 'dead' })).toMatch(/No running agent/)
+  expect(pauseRefusal({ ...PAUSE_OK, state: 'hibernated' })).toMatch(/No running agent/)
+  expect(pauseRefusal({ ...PAUSE_OK, isMainTab: false })).toMatch(/main agent/)
+  expect(pauseRefusal({ ...PAUSE_OK, mode: 'terminal' })).toMatch(/plain terminal/)
+  expect(pauseRefusal({ ...PAUSE_OK, resumeEligible: false })).toMatch(/cannot resume/)
+  expect(pauseRefusal({ ...PAUSE_OK, hasConversationId: false })).toMatch(/no saved conversation/)
+  expect(pauseRefusal({ ...PAUSE_OK, backgroundJobs: 2 })).toMatch(/Background commands/)
+})

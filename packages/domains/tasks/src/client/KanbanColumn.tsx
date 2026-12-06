@@ -54,6 +54,7 @@ interface SortableKanbanCardProps {
   onBulkDeleteTasks?: (taskIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  onPauseAgent?: (taskId: string) => void
 }
 
 function SortableKanbanCard({
@@ -84,7 +85,8 @@ function SortableKanbanCard({
   onDeleteTask,
   onBulkDeleteTasks,
   activeAgentTaskIds,
-  onShutdownAgent
+  onShutdownAgent,
+  onPauseAgent
 }: SortableKanbanCardProps): React.JSX.Element {
   // A task the user may only view (T-100) does not move.
   const viewOnly = useIsTaskViewOnly(task.id)
@@ -183,6 +185,7 @@ function SortableKanbanCard({
         onShutdownAgent={
           hasActiveAgent && onShutdownAgent ? () => onShutdownAgent(task.id) : undefined
         }
+        onPauseAgent={hasActiveAgent && onPauseAgent ? () => onPauseAgent(task.id) : undefined}
       >
         {card}
       </TaskContextMenu>
@@ -222,6 +225,7 @@ interface KanbanColumnProps {
   onArchiveAllTasks?: (taskIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  onPauseAgent?: (taskId: string) => void
   /**
    * The columns' surface: `raised` (a step above what holds the board: a panel's card,
    * the page) or `panel` (a panel's own, for a board that is the page alone).
@@ -260,6 +264,7 @@ export function KanbanColumn({
   onArchiveAllTasks,
   activeAgentTaskIds,
   onShutdownAgent,
+  onPauseAgent,
   columnSurface = 'raised'
 }: KanbanColumnProps): React.JSX.Element {
   const columnConfig = getColumnById(column.id, columns)
@@ -379,6 +384,7 @@ export function KanbanColumn({
                 onBulkDeleteTasks={onBulkDeleteTasks}
                 activeAgentTaskIds={activeAgentTaskIds}
                 onShutdownAgent={onShutdownAgent}
+                onPauseAgent={onPauseAgent}
               />
             ))}
           </div>

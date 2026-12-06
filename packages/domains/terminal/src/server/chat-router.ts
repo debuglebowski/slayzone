@@ -501,6 +501,10 @@ export const chatRouter = router({
   kill: publicProcedure
     .input(z.object({ tabId: z.string() }))
     .mutation(({ input }) => ops().kill(input.tabId)),
+  // Pause: hibernate now (a running turn is stopped first); resumes on open or send.
+  hibernate: publicProcedure
+    .input(z.object({ tabId: z.string() }))
+    .mutation(({ input }) => ops().hibernate(input.tabId)),
   remove: publicProcedure
     .input(z.object({ tabId: z.string() }))
     .mutation(({ input }) => ops().remove(input.tabId)),

@@ -48,6 +48,7 @@ interface GroupSectionProps {
   onTaskTagsChange?: (taskId: string, tagIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  onPauseAgent?: (taskId: string) => void
 }
 
 export function GroupSection({
@@ -71,7 +72,8 @@ export function GroupSection({
   taskTags,
   onTaskTagsChange,
   activeAgentTaskIds,
-  onShutdownAgent
+  onShutdownAgent,
+  onPauseAgent
 }: GroupSectionProps): React.JSX.Element {
   return (
     // A nested group (an orchestrator controlled by another) sits under its controller's.
@@ -153,6 +155,7 @@ export function GroupSection({
                   onTaskTagsChange={onTaskTagsChange}
                   activeAgentTaskIds={activeAgentTaskIds}
                   onShutdownAgent={onShutdownAgent}
+                  onPauseAgent={onPauseAgent}
                 />
               ))}
             </div>

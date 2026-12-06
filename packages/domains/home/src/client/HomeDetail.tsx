@@ -115,6 +115,7 @@ export interface HomeDetailProps {
   archiveTasks: KanbanProps['onArchiveAllTasks']
   activeAgentTaskIds: KanbanProps['activeAgentTaskIds']
   shutdownAgentForTask: KanbanProps['onShutdownAgent']
+  pauseAgentForTask: KanbanProps['onPauseAgent']
   globalAgentPanelState: GlobalAgentPanelState
   agentStatusState: AgentStatusState
   // Method syntax (bivariant params) so the Electron app's richer
@@ -177,6 +178,7 @@ export function HomeDetail({
   archiveTasks,
   activeAgentTaskIds,
   shutdownAgentForTask,
+  pauseAgentForTask,
   globalAgentPanelState,
   agentStatusState,
   openProjectSettings,
@@ -513,6 +515,7 @@ export function HomeDetail({
                             onArchiveAllTasks={archiveTasks}
                             activeAgentTaskIds={activeAgentTaskIds}
                             onShutdownAgent={shutdownAgentForTask}
+                            onPauseAgent={pauseAgentForTask}
                             selectionResetKey={selectedProjectId}
                           />
                         </Suspense>
@@ -537,6 +540,7 @@ export function HomeDetail({
                             onTaskTagsChange={handleTaskTagsChange}
                             activeAgentTaskIds={activeAgentTaskIds}
                             onShutdownAgent={shutdownAgentForTask}
+                            onPauseAgent={pauseAgentForTask}
                           />
                         </Suspense>
                       )}

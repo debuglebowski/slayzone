@@ -22,6 +22,7 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import {
   createPty,
   getState,
+  hibernatePtyNow,
   killPty,
   noteSessionConversationId,
   ptyEvents,
@@ -276,4 +277,26 @@ test('computer-reported state only: silence flips running → idle, then idle-cl
   await vi.advanceTimersByTimeAsync(10_000)
   expect(rec.hibernated).toEqual([sid])
   expect(killed).toContain(sid)
+})
+
+// ---- Pause (manual hibernate) ----
+
+test('pause hibernates a RUNNING main agent now — idle-close off, no countdown', async () => {
+  const sid = await adoptSession('pauseA', 'claude-code', 'running')
+  setIdleCloseConfigGetter(() => ({ enabled: false, idleMs: 15_000 }))
+  const rec = recordEvents()
+  hibernatePtyNow(sid)
+  expect(rec.warned).toEqual([])
+  expect(rec.hibernated).toEqual([sid])
+  // Killed through the normal kill path: the session leaves the registry.
+  await until(() => getState(sid) === null || getState(sid) === 'dead', `${sid} killed`)
+})
+
+test('pause refuses a provider that cannot resume, and a missing session', async () => {
+  const sid = await adoptSession('pauseB', 'opencode', 'idle')
+  const rec = recordEvents()
+  expect(() => hibernatePtyNow(sid)).toThrow(/cannot resume/)
+  expect(rec.hibernated).toEqual([])
+  expect(() => hibernatePtyNow('missing:missing')).toThrow(/No running agent/)
+  killPty(sid)
 })

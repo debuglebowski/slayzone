@@ -316,6 +316,7 @@ function HomeContainerImpl({
       archiveTasks={archiveTasks}
       activeAgentTaskIds={undefined}
       shutdownAgentForTask={undefined}
+      pauseAgentForTask={undefined}
       globalAgentPanelState={agentPanelState}
       agentStatusState={agentStatusState}
       openProjectSettings={onOpenProjectSettings ?? noopOpenProjectSettings}

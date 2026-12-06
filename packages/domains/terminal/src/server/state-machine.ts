@@ -260,6 +260,33 @@ export function shouldHibernate(opts: {
 }
 
 /**
+ * Pause = the user hibernating the main agent NOW (no idle clock, no countdown, no
+ * idle-close setting). Keeps every rule that makes the kill safe to resume — the
+ * main tab of a resume-capable provider with a captured conversation id — and
+ * refuses to kill background jobs. A running turn or a pending question is the
+ * user's call: the turn is cut, the conversation resumes on reopen.
+ * Returns why it is refused, or null when it may pause.
+ */
+export function pauseRefusal(opts: {
+  isMainTab: boolean
+  mode: string
+  resumeEligible: boolean
+  hasConversationId: boolean
+  backgroundJobs: number
+  state: TerminalState
+}): string | null {
+  if (opts.state === 'dead' || opts.state === 'hibernated') return 'No running agent to pause'
+  if (!opts.isMainTab) return 'Only the main agent can be paused'
+  if (opts.mode === 'terminal') return 'A plain terminal has no conversation to resume'
+  if (!opts.resumeEligible) return 'This agent cannot resume its conversation, so it cannot pause'
+  if (!opts.hasConversationId)
+    return 'The agent has no saved conversation yet, so it could not resume: not paused'
+  if (opts.backgroundJobs > 0)
+    return 'Background commands are still running: stop them first, then pause'
+  return null
+}
+
+/**
  * Should pressing Enter auto-flip a session to 'running'?
  * TUI adapters (default) want this so the spinner state is reflected
  * immediately; plain shell opts out to avoid spurious "running" on commands.

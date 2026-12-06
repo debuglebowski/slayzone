@@ -245,6 +245,8 @@ import {
   runtimeOnTaskReachedTerminal,
   setTaskAgentsStopper,
   stopTaskAgents,
+  setTaskAgentPauser,
+  hibernatePtyNow,
   midReplySessionIds,
   broadcastRespawnRequest,
   initWarmProcessManager,
@@ -836,6 +838,22 @@ export function composeServer(opts: {
     await computerChat.stopTask(taskId).catch(() => {
       /* Disconnected computers reconcile on reconnect. */
     })
+  })
+  // Pause (hibernate now) a task's main agent: a terminal agent's PTY lives in
+  // THIS process's session map (routed to its computer by the pty backend); a chat
+  // agent is the task's main chat tab (tabId === taskId) on its computer, reached
+  // through the relay like any chat command.
+  setTaskAgentPauser(async (taskId) => {
+    const mainSessionId = `${taskId}:${taskId}`
+    const ptyState = getState(mainSessionId)
+    if (ptyState !== null && ptyState !== 'dead') {
+      hibernatePtyNow(mainSessionId)
+      return
+    }
+    const chat = computerChat.relay.sessions.get(mainSessionId)
+    if (!chat || chat === 'dead') throw new Error('No running agent to pause')
+    if (chat === 'hibernated') return
+    await computerChat.relay.ops.hibernate(taskId)
   })
   // The warm pool runs here (initWarmProcessManager below), so this is the one host
   // where a task created to be opened at once can take a warm agent's id.

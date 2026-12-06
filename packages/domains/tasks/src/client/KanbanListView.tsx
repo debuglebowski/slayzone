@@ -42,6 +42,7 @@ interface KanbanListViewProps {
   onTaskTagsChange?: (taskId: string, tagIds: string[]) => void
   activeAgentTaskIds?: Set<string>
   onShutdownAgent?: (taskId: string) => void
+  onPauseAgent?: (taskId: string) => void
   /**
    * Groups the caller made itself (a view's board: by project, by orchestrator), used
    * as they are instead of grouping by `viewConfig.groupBy`.
@@ -73,6 +74,7 @@ export function KanbanListView({
   onTaskTagsChange,
   activeAgentTaskIds,
   onShutdownAgent,
+  onPauseAgent,
   groups,
   disableDrag: disableDragProp = false,
   onCreateTask
@@ -226,6 +228,7 @@ export function KanbanListView({
             onTaskTagsChange={onTaskTagsChange}
             activeAgentTaskIds={activeAgentTaskIds}
             onShutdownAgent={onShutdownAgent}
+            onPauseAgent={onPauseAgent}
           />
         ))}
       </div>

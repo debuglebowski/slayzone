@@ -1359,7 +1359,7 @@ export function createHubChatRelay(opts: {
       (target === 'ops' && ['abortAndPop', 'reset', 'remove'].includes(method))
     const ordered =
       (target === 'queue' && method === 'push') ||
-      (target === 'ops' && ['send', 'interrupt', 'kill'].includes(method)) ||
+      (target === 'ops' && ['send', 'interrupt', 'kill', 'hibernate'].includes(method)) ||
       clearsQueue
     const first = args[0]
     const entry = ordered ? enterQueue(tabIdOf(first)) : undefined
@@ -1657,7 +1657,11 @@ export function createHubChatRelay(opts: {
       )
       if (!read) {
         await drainMetadata(owner.computerId!, false, undefined, undefined, owner.id)
-        if (['continueInTerminal', 'releaseConversation', 'remove', 'kill'].includes(method))
+        if (
+          ['continueInTerminal', 'releaseConversation', 'remove', 'kill', 'hibernate'].includes(
+            method
+          )
+        )
           // The operation already succeeded on the computer: a failed mirror refresh
           // never fails it. The next maintenance pass (reconnect, 60 s) refreshes again.
           await refreshSessions(owner.computerId!).catch((error: unknown) => {

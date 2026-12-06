@@ -14,6 +14,7 @@ export {
   useSessionBackgroundJobs,
   useTaskTerminalState,
   useActiveTaskIds,
+  useLiveSessionTaskIds,
   useTerminalStateStore
 } from './useTerminalStateStore'
 export {

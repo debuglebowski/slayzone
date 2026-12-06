@@ -109,4 +109,25 @@ describe('TaskActionsMenuItems in the ⋮ task menu', () => {
     expect(screen.queryByTestId('task-actions-status')).toBeNull()
     expect(screen.queryByTestId('task-actions-delete')).toBeNull()
   })
+  it('a task with a live agent offers Pause and Shut down, each calling its action', async () => {
+    const onPauseAgent = vi.fn()
+    const onShutdownAgent = vi.fn()
+    open({ task: { ...task, agent_id: 'claude-chat' }, onPauseAgent, onShutdownAgent })
+    fireEvent.click(await screen.findByTestId('task-actions-pause-agent'))
+    expect(onPauseAgent).toHaveBeenCalled()
+    cleanup()
+    open({ task: { ...task, agent_id: 'claude-chat' }, onPauseAgent, onShutdownAgent })
+    fireEvent.click(await screen.findByTestId('task-actions-shutdown-agent'))
+    expect(onShutdownAgent).toHaveBeenCalled()
+  })
+
+  it('a plain-terminal task (nothing to resume) offers Shut down but not Pause', async () => {
+    open({
+      task: { ...task, agent_id: 'terminal' },
+      onPauseAgent: vi.fn(),
+      onShutdownAgent: vi.fn()
+    })
+    expect(await screen.findByTestId('task-actions-shutdown-agent')).toBeTruthy()
+    expect(screen.queryByTestId('task-actions-pause-agent')).toBeNull()
+  })
 })

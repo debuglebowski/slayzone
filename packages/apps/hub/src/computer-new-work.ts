@@ -67,7 +67,8 @@ const CHAT_STOP_OPERATIONS: ReadonlySet<string> = new Set<string>([
   'releaseConversation',
   'refuseStart',
   'hydrate',
-  'kill'
+  'kill',
+  'hibernate'
 ])
 
 /** Queue commands that only read or shrink the queue. */

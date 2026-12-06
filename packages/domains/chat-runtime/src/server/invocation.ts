@@ -51,6 +51,7 @@ const tabOperations = new Set([
   'sendToolResult',
   'respondPermission',
   'kill',
+  'hibernate',
   'remove',
   'getReplay',
   'readBlob',
@@ -185,7 +186,7 @@ export function createChatInvoker(runtime: Runtime) {
     if (
       (await runtime.storage.taskLifecycle(identity.taskId)).state !== 'active' &&
       !read &&
-      !['hydrate', 'kill', 'remove'].includes(req.method)
+      !['hydrate', 'kill', 'hibernate', 'remove'].includes(req.method)
     )
       throw new Error('Task chat is paused or deleted')
     if (read) return work()

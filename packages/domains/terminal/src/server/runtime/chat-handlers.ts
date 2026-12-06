@@ -669,6 +669,7 @@ export function createChatOps(opts: ChatHandlerOpts) {
     updateSessionChatCollaboration,
     updateSessionChatFastMode,
     kill: killChat,
+    hibernateNow,
     removeSession,
     recordInterrupted,
     stopTurn,
@@ -1441,6 +1442,9 @@ export function createChatOps(opts: ChatHandlerOpts) {
       killChat(tabId)
     },
 
+    // Pause: hibernate now (stop a running turn first); resumes on open or send.
+    hibernate: (tabId: string): Promise<void> => hibernateNow(tabId),
+
     remove: async (tabId: string): Promise<void> => {
       for (const thread of (await data.threads?.listForParent(tabId)) ?? [])
         await removeSession(thread.id)
@@ -2067,6 +2071,7 @@ export function registerChatHandlers(
   ipcMain.handle('chat:interrupt', (_, o: ChatCreateOpts) => ops.interrupt(o))
   ipcMain.handle('chat:abortAndPop', (_, o: ChatCreateOpts) => ops.abortAndPop(o))
   ipcMain.handle('chat:kill', (_, tabId: string) => ops.kill(tabId))
+  ipcMain.handle('chat:hibernate', (_, tabId: string) => ops.hibernate(tabId))
   ipcMain.handle('chat:remove', (_, tabId: string) => ops.remove(tabId))
   ipcMain.handle('chat:reset', (_, o: ChatCreateOpts) => ops.reset(o))
   ipcMain.handle('chat:getBufferSince', (_, tabId: string, afterSeq: number) =>

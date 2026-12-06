@@ -6,6 +6,7 @@ import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
+import { useLiveSessionTaskIds } from '@slayzone/terminal/client'
 import { useTRPC } from './trpc'
 import { TaskActionsMenuItems } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
@@ -54,6 +55,10 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const moveTargets = useProjectsOnTaskHub(projects, task ? [task.id] : [])
   const { mutateAsync: updateTask } = useMutation(trpc.task.update.mutationOptions())
   const { mutateAsync: setTagsForTask } = useMutation(trpc.tags.setForTask.mutationOptions())
+  // The page runs in its task's hub scope: these reach the hub that owns the task.
+  const { mutateAsync: shutdownAgents } = useMutation(trpc.pty.killTask.mutationOptions())
+  const { mutateAsync: pauseAgent } = useMutation(trpc.pty.pauseTask.mutationOptions())
+  const hasLiveAgent = useLiveSessionTaskIds().has(task?.id ?? '')
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
@@ -128,6 +133,28 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         trackTask(task.id, 'copy_link')
         void safeClipboardWriteText(`slayzone://task/${task.id}`)
       }}
+      onPauseAgent={
+        hasLiveAgent && !input.readOnly
+          ? () => {
+              pauseAgent({ taskId: task.id }).catch((err: unknown) =>
+                toast.error(
+                  `Couldn't pause the agent: ${err instanceof Error ? err.message : String(err)}`
+                )
+              )
+            }
+          : undefined
+      }
+      onShutdownAgent={
+        hasLiveAgent && !input.readOnly
+          ? () => {
+              shutdownAgents({ taskId: task.id }).catch((err: unknown) =>
+                toast.error(
+                  `Couldn't shut down the agent: ${err instanceof Error ? err.message : String(err)}`
+                )
+              )
+            }
+          : undefined
+      }
       onArchive={input.onArchive}
       onUnarchive={input.onUnarchive}
       onDelete={input.onDelete}

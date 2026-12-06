@@ -251,6 +251,8 @@ export const chatOperationSchemas = {
   continueInChat: createTuple,
   takeOver: createTuple,
   kill: tab,
+  /** Pause: hibernate now (resumes on open or send). An older computer refuses the method. */
+  hibernate: tab,
   remove: tab,
   getReplay: z.tuple([id, z.number().int()]),
   /** One chunk of an out-of-line event payload the tab's conversation pins (`chat-blobs`). */

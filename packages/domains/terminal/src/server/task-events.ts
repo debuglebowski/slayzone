@@ -32,3 +32,24 @@ export function onTaskReachedTerminal(taskId: string): void {
     console.error('[task-events] failed to stop agents of task', taskId, err)
   })
 }
+
+/**
+ * Cross-domain "pause a task's main agent" seam: hibernate it now — the process
+ * stops, the conversation stays, the task shows 💤 and resumes on open (or, for a
+ * chat, on the next message). Only the host knows where the agent runs (a PTY in
+ * its runtime, a chat on a computer), so it registers the real pause at boot.
+ * Throws why it did not pause (nothing running, not resumable, busy…).
+ */
+type TaskAgentPauser = (taskId: string) => Promise<void>
+
+let pauser: TaskAgentPauser = () =>
+  Promise.reject(new Error('Pausing agents is not available on this hub'))
+
+export function setTaskAgentPauser(fn: TaskAgentPauser): void {
+  pauser = fn
+}
+
+/** Pause (hibernate now) the task's main agent; rejects with why it did not. */
+export function pauseTaskAgent(taskId: string): Promise<void> {
+  return pauser(taskId)
+}

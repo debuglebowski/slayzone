@@ -61,6 +61,7 @@ import {
   shouldFlipToIdle,
   shouldFlipToRunningOnInput,
   shouldHibernate,
+  pauseRefusal,
   recordWorkingDetection,
   type StateTraceEvent
 } from '../state-machine'
@@ -1091,25 +1092,58 @@ function cancelHibernateCountdown(session: PtySession): void {
 }
 
 /** Fire the hibernation: re-assert eligibility (state may have changed during
- *  the grace), tell the renderer to swap to the Start screen, then kill via the
- *  normal `killPty` path (records `auto_stopped`, emits `pty:exit`, frees buffer).
- *  Reopen resumes the conversation via the stored id. */
+ *  the grace), then put the session to sleep (`sleepSession`). */
 function hibernateSession(sessionId: string): void {
   const session = sessions.get(sessionId)
   if (!session) return
   session.hibernateTimer = undefined
   if (!isHibernateEligible(session)) return
+  sleepSession(session, 'idle agent hibernated (killed → Start screen; resumes on reopen)', {
+    idleMs: Date.now() - session.lastUserInteractionAt
+  })
+}
+
+/** Pause: the user hibernates the main agent now — no idle clock, no countdown, no
+ *  idle-close setting (`pauseRefusal` keeps the rules that make it resumable).
+ *  Throws the refusal, so the caller shows why it did not pause. */
+export function hibernatePtyNow(sessionId: string): void {
+  const session = sessions.get(sessionId)
+  if (!session) throw new Error('No running agent to pause')
+  const refusal = pauseRefusal({
+    isMainTab: isMainTabSession(sessionId),
+    mode: session.mode,
+    resumeEligible: isResumeEligibleMode(session.mode),
+    hasConversationId: !!session.conversationId,
+    backgroundJobs: session.backgroundJobs ?? 0,
+    state: session.state
+  })
+  if (refusal) throw new Error(refusal)
+  if (session.hibernateTimer) {
+    clearTimeout(session.hibernateTimer)
+    session.hibernateTimer = undefined
+  }
+  sleepSession(session, 'agent paused by the user (killed → Start screen; resumes on reopen)', {
+    state: session.state
+  })
+}
+
+/** Tell every window the agent sleeps, record `auto_stopped`, then kill via the
+ *  normal `killPty` path (emits `pty:exit`, frees buffer). Reopen resumes the
+ *  conversation via the stored id. */
+function sleepSession(
+  session: PtySession,
+  message: string,
+  payload: Record<string, unknown>
+): void {
+  const sessionId = session.sessionId
   recordDiagnosticEvent({
     level: 'info',
     source: 'pty',
     event: 'pty.hibernate',
     sessionId,
     taskId: session.taskId,
-    message: 'idle agent hibernated (killed → Start screen; resumes on reopen)',
-    payload: {
-      mode: session.mode,
-      idleMs: Date.now() - session.lastUserInteractionAt
-    }
+    message,
+    payload: { mode: session.mode, ...payload }
   })
   // Broadcast to ALL windows, not just session.win: hibernation is a global
   // fact (the agent is asleep), and a session's owning window gets rerouted by

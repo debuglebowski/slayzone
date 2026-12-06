@@ -58,7 +58,13 @@ export { resetTerminalRuntimeForTest } from './runtime/test-reset'
 export { agentStarts, type AgentStartEntry } from './runtime/agent-starts'
 // Cross-domain seam: server-side callers (integrations sync, pty.killTask) invoke
 // the no-op default; the host injects the real agent teardown at boot.
-export { onTaskReachedTerminal, setTaskAgentsStopper, stopTaskAgents } from './task-events'
+export {
+  onTaskReachedTerminal,
+  setTaskAgentsStopper,
+  stopTaskAgents,
+  setTaskAgentPauser,
+  pauseTaskAgent
+} from './task-events'
 export {
   isMidReplyState,
   midReplySessionIds,
@@ -188,6 +194,7 @@ export {
   setSessionBackgroundJobs,
   probeSessionBackgroundJobs,
   killPtysByTaskId,
+  hibernatePtyNow,
   broadcastRespawnRequest,
   onGlobalStateChange,
   // Pty enricher seam — decorates PtyInfo with task/tab context. FOURTH instance

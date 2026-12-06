@@ -17,6 +17,7 @@ import {
   Link,
   Maximize2,
   Plug,
+  Pause,
   Power,
   RefreshCcw,
   Stethoscope,
@@ -129,6 +130,8 @@ interface UseTaskPaletteCommandsParams {
   onCloseTask: () => void
   onToggleWindow: () => void
   onStopAgent: () => Promise<void>
+  /** Pause = hibernate the main agent now; resumes on open. */
+  onPauseAgent: () => Promise<void>
   onResetTerminal: () => void
   onReattachTerminal: () => void
   onCopyHistory: () => void
@@ -193,6 +196,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
   const onCloseTask = useStableCallback(params.onCloseTask)
   const onToggleWindow = useStableCallback(params.onToggleWindow)
   const onStopAgent = useStableCallback(params.onStopAgent)
+  const onPauseAgent = useStableCallback(params.onPauseAgent)
   const onResetTerminal = useStableCallback(params.onResetTerminal)
   const onReattachTerminal = useStableCallback(params.onReattachTerminal)
   const onCopyHistory = useStableCallback(params.onCopyHistory)
@@ -645,6 +649,13 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
       run: onRestartAgent
     })
     if (task.agent_id !== 'terminal') {
+      commands.push({
+        id: 'pause-agent',
+        label: 'Pause agent',
+        keywords: 'hibernate sleep suspend idle close',
+        icon: Pause,
+        run: onPauseAgent
+      })
       commands.push({
         id: 'stop-agent',
         label: 'Stop agent',

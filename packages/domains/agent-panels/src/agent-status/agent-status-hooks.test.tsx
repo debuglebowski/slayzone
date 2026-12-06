@@ -6,6 +6,7 @@ import { createTrpcTest } from '@slayzone/transport/testing'
 import type { Task } from '@slayzone/task-contracts'
 import { DEFAULT_AGENT_STATUS_PANEL_WIDTH, useAgentStatusState } from './useAgentStatusState'
 import { useActiveSessionTaskIds, useIdleTasks } from './useIdleTasks'
+import { useTerminalStateStore } from '@slayzone/terminal'
 
 async function flush(): Promise<void> {
   await act(async () => {
@@ -199,19 +200,19 @@ describe('useIdleTasks / useActiveSessionTaskIds', () => {
     expect(listCalls()).toBe(afterMount + 5)
   })
 
-  it('useActiveSessionTaskIds tracks live sessions and refreshes on state change', async () => {
-    const { wrapper, emit, listCalls } = setup()
-    const { result } = renderHook(() => useActiveSessionTaskIds(), {
-      wrapper: wrapper as (props: { children: ReactNode }) => ReactNode
+  it('useActiveSessionTaskIds follows the terminal-state store (every hub)', () => {
+    useTerminalStateStore.setState({ byId: {} })
+    const { result } = renderHook(() => useActiveSessionTaskIds())
+    expect(result.current.size).toBe(0)
+    act(() => {
+      useTerminalStateStore.setState({
+        byId: { 't1:t1': 'idle', 't2:t2': 'dead', 't3:t3': 'hibernated', 't4:x': 'starting' }
+      })
+    })
+    expect([...result.current]).toEqual(['t1', 't4'])
+    act(() => {
+      useTerminalStateStore.setState({ byId: { 't1:t1': 'dead' } })
     })
     expect(result.current.size).toBe(0)
-    await flush()
-    expect([...result.current]).toEqual(['t1'])
-    const n = listCalls()
-    act(() => {
-      emit({ sessionId: 's1', newState: 'running', oldState: 'idle' })
-    })
-    await flush()
-    expect(listCalls()).toBe(n + 1)
   })
 })

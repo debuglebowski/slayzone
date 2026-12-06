@@ -19,6 +19,7 @@ import { useEffect, useMemo } from 'react'
 import { useSubscription } from '@slayzone/transport/client'
 import { getTrpcClient, listHubClients, useTRPC, useTRPCClient } from './trpc'
 import type { TerminalState } from '@slayzone/terminal-contracts'
+import { isAliveTerminalState } from '@slayzone/terminal-contracts'
 import { listHibernatedSessionIds } from './hibernated-sessions-source'
 import { taskIdFromSessionId } from './session-id'
 import {
@@ -136,6 +137,22 @@ export function useActiveTaskIds(): Set<string> {
     })
   )
   return useMemo(() => new Set(ids), [ids])
+}
+
+/** Task IDs with any session whose process is still around (`isAliveTerminalState`:
+ *  starting, running, background, idle, error) — on every connected hub, since the
+ *  store is the union of their session lists. What "the task has an agent to shut
+ *  down / pause" reads. */
+export function useLiveSessionTaskIds(): Set<string> {
+  const ids = useTerminalStateStore(useShallow((s) => liveSessionTaskIds(s.byId)))
+  return useMemo(() => new Set(ids), [ids])
+}
+
+/** Pure: sorted, deduped task ids of `byId`'s live sessions. */
+export function liveSessionTaskIds(byId: Readonly<Record<string, TerminalState>>): string[] {
+  const seen = new Set<string>()
+  for (const sid in byId) if (isAliveTerminalState(byId[sid])) seen.add(taskIdFromSessionId(sid))
+  return [...seen].sort()
 }
 
 // ---------------------------------------------------------------------------

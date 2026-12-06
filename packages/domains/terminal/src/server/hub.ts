@@ -76,6 +76,7 @@ export {
   hasPty,
   killPty,
   killPtysByTaskId,
+  hibernatePtyNow,
   listPtys,
   markSessionActiveFromHook,
   noteSessionConversationId,
@@ -132,7 +133,9 @@ export {
 export {
   onTaskReachedTerminal,
   setTaskAgentsStopper,
-  stopTaskAgents
+  stopTaskAgents,
+  setTaskAgentPauser,
+  pauseTaskAgent
 } from './task-events'
 export {
   isMidReplyState,

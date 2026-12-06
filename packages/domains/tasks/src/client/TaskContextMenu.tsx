@@ -49,6 +49,8 @@ interface TaskContextMenuProps {
   onTagCreated?: (tag: Tag) => void
   /** Provided when the task has an active agent session (PTY or chat). Renders a "Shut down agent" item. */
   onShutdownAgent?: () => void
+  /** Provided when the task has an active agent session. Renders a "Pause agent" item (hibernate now). */
+  onPauseAgent?: () => void
   /** When defined, renders a Pin/Unpin item. */
   isPinned?: boolean
   onTogglePin?: () => void
@@ -72,6 +74,7 @@ export function TaskContextMenu({
   onTaskTagsChange,
   onTagCreated,
   onShutdownAgent,
+  onPauseAgent,
   isPinned,
   onTogglePin,
   canMarkUnread,
@@ -197,6 +200,7 @@ export function TaskContextMenu({
       onTogglePin={onTogglePin}
       onMarkUnread={canMarkUnread ? handleMarkUnread : undefined}
       onShutdownAgent={onShutdownAgent}
+      onPauseAgent={onPauseAgent}
       onCopyToProject={() => {
         setMoveMode('copy')
         setMoveTargetId(task.project_id)

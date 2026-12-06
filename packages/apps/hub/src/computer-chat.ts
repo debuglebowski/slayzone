@@ -1010,7 +1010,7 @@ export function createComputerChatServices(opts: {
       await sealAttachments(owner, method, args)
       if (
         CHAT_READ_OPERATIONS.has(method as ChatOperation) ||
-        ['hydrate', 'kill', 'remove'].includes(method)
+        ['hydrate', 'kill', 'hibernate', 'remove'].includes(method)
       ) {
         await opts.beforeInvoke?.(owner, method, args)
         return

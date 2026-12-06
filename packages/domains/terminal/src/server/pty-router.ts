@@ -15,7 +15,7 @@ async function scrollback<T>(read: () => Promise<T> | T): Promise<T> {
     throw err
   }
 }
-import { stopTaskAgents } from './task-events'
+import { pauseTaskAgent, stopTaskAgents } from './task-events'
 import { agentStarts, type AgentStartEntry } from './runtime/agent-starts'
 
 // PTY router (IPC → tRPC migration, slice 3 / P17). Mirrors the `pty:*` /
@@ -114,6 +114,11 @@ export const ptyRouter = router({
   killTask: publicProcedure
     .input(z.object({ taskId: z.string() }))
     .mutation(({ input }) => stopTaskAgents(input.taskId)),
+  // Pause the task's main agent (terminal or chat, wherever it runs): hibernate it
+  // now; it resumes on open. Rejects with why it did not pause.
+  pauseTask: publicProcedure
+    .input(z.object({ taskId: z.string() }))
+    .mutation(({ input }) => pauseTaskAgent(input.taskId)),
   touch: publicProcedure
     .input(z.object({ sessionId: z.string() }))
     .mutation(({ input }) => ops().ptyTouch(input.sessionId)),

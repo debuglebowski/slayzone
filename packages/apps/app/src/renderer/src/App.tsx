@@ -588,25 +588,30 @@ function App(): React.JSX.Element {
     openAskTaskIds: reportDigest.openAsks
   }
   const { idleTasks: rawIdleTasks } = useIdleTasks(tasks, null, columnsByProjectId)
+  // Shut down / pause act on the hub that owns the task (a task on another hub has
+  // its agents there). `pty.killTask` stops every terminal + chat agent of the task
+  // wherever it runs; `pty.pauseTask` hibernates its main agent (resumes on open).
   const shutdownAgentForTask = useCallback(
-    async (taskId: string) => {
-      const [ptys, chats] = await Promise.all([
-        trpcClient.pty.list.query(),
-        trpcClient.pty.chatList.query()
-      ])
-      const ptyKills = ptys
-        .filter((p) => p.taskId === taskId)
-        .map((p) => trpcClient.pty.kill.mutate({ sessionId: p.sessionId }))
-      const chatKills = chats
-        .filter((c) => c.taskId === taskId)
-        .map((c) => {
-          const idx = c.sessionId.indexOf(':')
-          const tabId = idx >= 0 ? c.sessionId.slice(idx + 1) : c.sessionId
-          return trpcClient.chat.kill.mutate({ tabId })
-        })
-      await Promise.all([...ptyKills, ...chatKills])
-    },
-    [trpcClient]
+    (taskId: string): Promise<void> =>
+      clientForTask(taskId)
+        .pty.killTask.mutate({ taskId })
+        .catch((err: unknown) => {
+          toast.error(
+            `Couldn't shut down the agent: ${err instanceof Error ? err.message : String(err)}`
+          )
+        }),
+    [clientForTask]
+  )
+  const pauseAgentForTask = useCallback(
+    (taskId: string): Promise<void> =>
+      clientForTask(taskId)
+        .pty.pauseTask.mutate({ taskId })
+        .catch((err: unknown) => {
+          toast.error(
+            `Couldn't pause the agent: ${err instanceof Error ? err.message : String(err)}`
+          )
+        }),
+    [clientForTask]
   )
   const [dismissedIdle, setDismissedIdle] = useState<Map<string, number>>(new Map())
   const handleDismissIdle = useCallback((sessionId: string) => {
@@ -1394,6 +1399,7 @@ function App(): React.JSX.Element {
         archiveTasks={archiveTasks}
         activeAgentTaskIds={activeAgentTaskIds}
         shutdownAgentForTask={shutdownAgentForTask}
+        pauseAgentForTask={pauseAgentForTask}
         globalAgentPanelState={globalAgentPanelState}
         agentStatusState={agentStatusState}
         openProjectSettings={openProjectSettings}
@@ -1584,6 +1590,9 @@ function App(): React.JSX.Element {
                 onTagCreated={(tag) => setTags((prev) => [...prev, tag])}
                 onShutdownAgent={
                   activeAgentTaskIds.has(task.id) ? () => shutdownAgentForTask(task.id) : undefined
+                }
+                onPauseAgent={
+                  activeAgentTaskIds.has(task.id) ? () => pauseAgentForTask(task.id) : undefined
                 }
                 isPinned={!!task.pinned}
                 onTogglePin={() => setTaskPinned(task.id, !task.pinned)}

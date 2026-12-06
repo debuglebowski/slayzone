@@ -3998,6 +3998,9 @@ export function createChatTransport(
   const STOP_INTERRUPT_TIMEOUT_MS = 3000
   /** How long one of Stop's follow-up requests (withdraw, rewind) may take. */
   const STOP_FOLLOW_UP_TIMEOUT_MS = 5000
+  /** How long Pause waits for a stopped turn's agent to settle before refusing. */
+  const PAUSE_SETTLE_TIMEOUT_MS = 15_000
+  const PAUSE_SETTLE_POLL_MS = 100
 
   /** What Stop gives back: the popped message, or nothing. */
   function stopResult(popped: PoppedMessage | null, via: StopTurnResult['via']): StopTurnResult {
@@ -4705,6 +4708,25 @@ export function createChatTransport(
     if (!tab) return
     if (tab.ended) return
     const proc = tab.proc
+    // Hibernated (no process, conversation kept): shutting it down ends the session
+    // the way a stopped process ends it — `stopped`, "Session ended", no resume on
+    // open. Without this the tab kept reading 💤 and resumed on the next open.
+    if (tab.hibernated && (!proc || proc.ended)) {
+      tab.hibernated = false
+      tab.ended = true
+      clearWatchdog(tab)
+      try {
+        agentStateRecorder?.(tab.tabId, 'stopped')
+      } catch (err) {
+        console.error('[chat-transport] agent state (stopped) write failed:', err)
+      }
+      void routeHostEvent(tab, { kind: 'process-exit', code: null, signal: 'SIGTERM' })
+      deps.broadcastExit(tab.tabId, tab.sessionId, null, 'SIGTERM')
+      deps.userInputTracker.clear(stateKey(tab))
+      transitionState(tab, 'dead')
+      publishState(tab)
+      return
+    }
     // Pre-spawn skeleton (no process): mark ended so subsequent operations short-
     // circuit, but no process to signal — nothing ran, the state stays as it is.
     if (!proc || proc.ended) {
@@ -5263,6 +5285,98 @@ export function createChatTransport(
     )
   }
 
+  /**
+   * Stop `proc` the way idle-close stops it: the conversation stays, the tab reads
+   * `hibernated` (recorded `auto_stopped`) and the next open or message resumes it.
+   * The caller checked `canHibernate` after its last await. Resolves `false` when
+   * the process changed meanwhile or its stop could not be confirmed.
+   */
+  async function hibernateProcess(tab: ChatTab, proc: ChatProcess): Promise<boolean> {
+    // Set the process fence before yielding so a concurrent send waits
+    // for the exit and starts a new generation with the same session id.
+    proc.retiring = true
+    const work = (async () => {
+      const outcome = await proc.stop()
+      await proc.exited
+      await flushEvents(tab)
+      if (tab.closed || tab.proc !== proc) return false
+      if (outcome === 'abandoned') {
+        proc.replaced = false
+        handleProcessExit(tab, proc, null, 'SIGKILL', true)
+        return false
+      }
+      tab.proc = null
+      tab.rawChild = null
+      tab.hibernated = true
+      try {
+        agentStateRecorder?.(tab.tabId, 'auto_stopped')
+      } catch (error) {
+        console.error('[chat-transport] agent state (auto_stopped) write failed:', error)
+      }
+      publishState(tab)
+      kickQueueDrainer(tab)
+      return true
+    })()
+    const settled = work.then(
+      () => undefined,
+      () => undefined
+    )
+    tab.respawning = settled
+    try {
+      return await work
+    } finally {
+      if (tab.respawning === settled) tab.respawning = null
+    }
+  }
+
+  /**
+   * Pause: the user's own idle-close, now. A running turn is stopped first (as the
+   * Stop button stops it); then, once the agent settles, its process stops the way
+   * idle-close stops it (`hibernateProcess`). Refuses, visibly, what could not
+   * resume or would lose work: no saved conversation yet, background commands or
+   * sub-agents still running.
+   */
+  async function hibernateNow(tabId: string): Promise<void> {
+    assertCapturedControlGeneration()
+    const tab = tabs.get(tabId)
+    if (!tab || tab.closed || tab.closing || tab.ended)
+      throw new ChatTransportError('No running agent to pause')
+    if (tab.hibernated) return
+    if (!tab.proc || tab.proc.ended) throw new ChatTransportError('No running agent to pause')
+    if (!tab.sessionConfirmed || tab.pendingFork)
+      throw new ChatTransportError(
+        'The agent has no saved conversation yet, so it could not resume: not paused'
+      )
+    if (turnOpen(tab) && liveProcess(tabId)) {
+      await stopTurn(tabId, {
+        restorePrompt: false,
+        respawnOpts: () => Promise.resolve(tab.respawnOpts)
+      })
+    }
+    const deadline = Date.now() + PAUSE_SETTLE_TIMEOUT_MS
+    for (;;) {
+      if (tabs.get(tabId) !== tab || tab.closed || tab.ended)
+        throw new ChatTransportError('The agent stopped before it could pause')
+      if (tab.hibernated) return
+      const { jobs, subAgents } = tab.work.counts()
+      if (jobs > 0 || subAgents > 0)
+        throw new ChatTransportError(
+          'Background commands or sub-agents are still running: stop them first, then pause'
+        )
+      const proc: ChatProcess | null = tab.proc
+      if (proc && canHibernate(tab)) {
+        await flushEvents(tab)
+        if (tab.proc === proc && canHibernate(tab)) {
+          if (await hibernateProcess(tab, proc)) return
+          throw new ChatTransportError('The agent could not be paused')
+        }
+      }
+      if (Date.now() > deadline)
+        throw new ChatTransportError('The agent is still busy: try pausing again in a moment')
+      await new Promise((r) => setTimeout(r, PAUSE_SETTLE_POLL_MS))
+    }
+  }
+
   function hibernationInventory() {
     let hibernated = 0
     const candidates: Array<{
@@ -5285,41 +5399,7 @@ export function createChatTransport(
           await flushEvents(tab)
           if (tab.proc !== proc || tab.lastOutputTime !== idleSince || !canHibernate(tab))
             return false
-          // Set the process fence before yielding so a concurrent send waits
-          // for the exit and starts a new generation with the same session id.
-          proc.retiring = true
-          const work = (async () => {
-            const outcome = await proc.stop()
-            await proc.exited
-            await flushEvents(tab)
-            if (tab.closed || tab.proc !== proc) return false
-            if (outcome === 'abandoned') {
-              proc.replaced = false
-              handleProcessExit(tab, proc, null, 'SIGKILL', true)
-              return false
-            }
-            tab.proc = null
-            tab.rawChild = null
-            tab.hibernated = true
-            try {
-              agentStateRecorder?.(tab.tabId, 'auto_stopped')
-            } catch (error) {
-              console.error('[chat-transport] agent state (auto_stopped) write failed:', error)
-            }
-            publishState(tab)
-            kickQueueDrainer(tab)
-            return true
-          })()
-          const settled = work.then(
-            () => undefined,
-            () => undefined
-          )
-          tab.respawning = settled
-          try {
-            return await work
-          } finally {
-            if (tab.respawning === settled) tab.respawning = null
-          }
+          return hibernateProcess(tab, proc)
         }
       })
     }
@@ -5464,6 +5544,7 @@ export function createChatTransport(
     killByTaskId,
     listChatSessions,
     hibernationInventory,
+    hibernateNow,
     getChatSessionState,
     __resetForTests,
     __getSessionChildForTests,
@@ -5526,6 +5607,7 @@ export const {
   previewRewind,
   rewindTab,
   kill,
+  hibernateNow,
   removeSession,
   openTimeline,
   timelinePages,

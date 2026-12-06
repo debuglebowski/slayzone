@@ -9,6 +9,7 @@ import {
   Info,
   MessageSquare,
   MoreHorizontal,
+  Pause,
   Plug,
   Power,
   Repeat,
@@ -26,8 +27,10 @@ import {
   groupAgents,
   isLoopActive,
   LoopModeBanner,
-  SlayNudgeBanner
+  SlayNudgeBanner,
+  useSessionStateRaw
 } from '@slayzone/terminal'
+import { isAliveTerminalState } from '@slayzone/terminal-contracts'
 import { TerminalContainer, MODE_ICONS } from '@slayzone/task-terminals'
 import {
   Button,
@@ -161,6 +164,9 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
   } = agent
   // The agent's own controls act on its main session: only while that session shows.
   const agentControls = isMainTabActive || task.is_temporary
+  // Pause only while the main agent runs (a 💤 or stopped one has nothing to pause).
+  const mainAgentState = useSessionStateRaw(`${task.id}:${task.id}`)
+  const mainAgentAlive = mainAgentState !== undefined && isAliveTerminalState(mainAgentState)
   const {
     sessionIdCommand,
     showSessionBanner,
@@ -172,6 +178,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
     handleUpdateSessionId,
     handleRestartTerminal,
     handleStopAgent,
+    handlePauseAgent,
     handleResetTerminal,
     handleSwitchSession,
     handleDeleteSession,
@@ -516,6 +523,25 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
                               </IconButton>
                             </TooltipTrigger>
                             <TooltipContent side="bottom">Loop command</TooltipContent>
+                          </Tooltip>
+                        )}
+
+                        {task.agent_id !== 'terminal' && mainAgentAlive && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <IconButton
+                                data-testid="agent-pause"
+                                variant="ghost"
+                                className="size-7"
+                                aria-label="Pause agent"
+                                onClick={() => void handlePauseAgent()}
+                              >
+                                <Pause className="size-3.5" />
+                              </IconButton>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom">
+                              Pause agent (resumes on open)
+                            </TooltipContent>
                           </Tooltip>
                         )}
 

@@ -107,3 +107,65 @@ test('an agent can wait in admission beyond the startup watchdog and receive a p
     await host.shutdownAll()
   }
 })
+
+// ---- Pause (manual hibernate) ----
+
+test('pause hibernates an idle chat now: 💤, auto_stopped, no process-exit, resumes on send', async () => {
+  const argv: string[][] = []
+  const host = await confirmedChat({ onSpawn: (args) => argv.push(args) })
+  const recorded: string[] = []
+  chat.setAgentStateTabRecorder((_id, state) => recorded.push(state))
+  await chat.hibernateNow(tab)
+  expect(host.states.at(-1)).toBe('hibernated')
+  expect(host.savedKinds()).not.toContain('process-exit')
+  expect(recorded).toEqual(['auto_stopped'])
+  // Pausing a paused agent is a no-op, not an error.
+  await chat.hibernateNow(tab)
+  await chat.dispatchUserMessage(tab, { id: 'resume', content: [{ type: 'text', text: 'Go on' }] })
+  await expect.poll(() => argv.length).toBe(2)
+  expect(argv[1]).toEqual(
+    expect.arrayContaining(['--resume', argv[0][argv[0].indexOf('--session-id') + 1]])
+  )
+})
+
+test('pause stops a running turn first, then hibernates', async () => {
+  const host = await confirmedChat()
+  const f = host.fakes[0]
+  await sendAndStart(f, 'working')
+  emitLine(f, sj.lifecycle('working', 'started'))
+  emitLine(f, sj.text('busy…'))
+  await chat.__flushEventsForTests(tab)
+  f.answer('interrupt', () => {
+    setImmediate(() => {
+      emitLine(f, sj.aborted())
+      emitLine(f, sj.lifecycle('working', 'completed'))
+    })
+    return { success: { still_queued: [] } }
+  })
+  await chat.hibernateNow(tab)
+  expect(f.controlRequests('interrupt')).toHaveLength(1)
+  expect(host.states.at(-1)).toBe('hibernated')
+})
+
+test('pause refuses a chat without a saved conversation, and one that is not running', async () => {
+  transportHarness()
+  await startTab()
+  // No `init` yet: the session id is unconfirmed, so a resume could not find it.
+  await expect(chat.hibernateNow(tab)).rejects.toThrow(/no saved conversation/)
+  await expect(chat.hibernateNow('nope')).rejects.toThrow(/No running agent/)
+})
+
+test('shutting down a paused chat ends it: stopped, dead, no resume on send', async () => {
+  const argv: string[][] = []
+  const host = await confirmedChat({ onSpawn: (args) => argv.push(args) })
+  await chat.hibernateNow(tab)
+  const recorded: string[] = []
+  chat.setAgentStateTabRecorder((_id, state) => recorded.push(state))
+  chat.kill(tab)
+  await chat.__flushEventsForTests(tab)
+  expect(recorded).toEqual(['stopped'])
+  expect(host.states.at(-1)).toBe('dead')
+  expect(host.savedKinds()).toContain('process-exit')
+  expect(chat.getSessionInfo(tab)).toMatchObject({ ended: true })
+  expect(argv).toHaveLength(1)
+})

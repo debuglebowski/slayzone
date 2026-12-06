@@ -16,6 +16,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  Pause,
   Power,
   ShieldAlert,
   Signal,
@@ -78,6 +79,9 @@ export interface TaskActionsMenuItemsProps {
   onMarkUnread?: () => void
   /** Absent: no "Shut down agent" item. */
   onShutdownAgent?: () => void
+  /** Absent (or a plain-terminal task, which has no conversation to resume): no
+   *  "Pause agent" item. Pause = hibernate now; the agent resumes on open. */
+  onPauseAgent?: () => void
   onCopyToProject: () => void
   /** A project other than the task's own was picked in "Move to". */
   onMoveToProject: (projectId: string) => void
@@ -97,6 +101,7 @@ export interface TaskActionsMenuItemsProps {
  */
 export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JSX.Element {
   const { kit: M, task, columns } = props
+  const onPauseAgent = task.agent_id === 'terminal' ? undefined : props.onPauseAgent
   const copyMenu = (
     <M.Sub>
       <M.SubTrigger data-testid="task-actions-copy">
@@ -299,13 +304,21 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
         </>
       )}
 
-      {props.onShutdownAgent && (
+      {(props.onShutdownAgent || onPauseAgent) && (
         <>
           <M.Separator />
-          <M.Item onSelect={props.onShutdownAgent}>
-            <Power className="mr-2 size-3.5" />
-            Shut down agent
-          </M.Item>
+          {onPauseAgent && (
+            <M.Item onSelect={onPauseAgent} data-testid="task-actions-pause-agent">
+              <Pause className="mr-2 size-3.5" />
+              Pause agent
+            </M.Item>
+          )}
+          {props.onShutdownAgent && (
+            <M.Item onSelect={props.onShutdownAgent} data-testid="task-actions-shutdown-agent">
+              <Power className="mr-2 size-3.5" />
+              Shut down agent
+            </M.Item>
+          )}
         </>
       )}
 
