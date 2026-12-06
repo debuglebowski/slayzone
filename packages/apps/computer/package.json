@@ -21,6 +21,7 @@
     "test": "node build.mjs && vitest run"
   },
   "dependencies": {
+    "@reflink/reflink": "0.1.19",
     "@slayzone/agent-turns": "workspace:*",
     "@slayzone/ai-config": "workspace:*",
     "@slayzone/chat-runtime": "workspace:*",

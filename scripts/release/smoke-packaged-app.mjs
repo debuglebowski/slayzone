@@ -132,6 +132,24 @@ if (have('computer/bin.cjs')) {
   rtc.status === 0 && rtc.out.includes('rtc')
     ? pass('computer: node-datachannel loads (WebRTC direct link)')
     : fail(`computer: node-datachannel cannot load — ${rtc.out.split('\n')[0]}`)
+  // The folder clone (tree-clone.ts): without @reflink/reflink's per-platform binary a
+  // worktree's ignored files still copy, ~15× slower (`cp -cR`) — nothing else says so.
+  // Cloned for real on macOS (the only user); elsewhere loading is the check.
+  const clone = run(
+    `const R=require('module').createRequire(${JSON.stringify(computer)})('@reflink/reflink');` +
+      (process.platform === 'darwin'
+        ? `const fs=require('fs'),os=require('os'),p=require('path');` +
+          `const d=fs.mkdtempSync(p.join(os.tmpdir(),'smoke-clone-'));` +
+          `fs.mkdirSync(p.join(d,'s'));fs.writeFileSync(p.join(d,'s','f'),'x');` +
+          `R.reflinkFile(p.join(d,'s'),p.join(d,'t')).then(()=>{` +
+          `const ok=fs.readFileSync(p.join(d,'t','f'),'utf8')==='x';` +
+          `fs.rmSync(d,{recursive:true,force:true});console.log(ok?'cloned':'wrong')},` +
+          `(e)=>{fs.rmSync(d,{recursive:true,force:true});console.log(String(e));process.exit(1)})`
+        : `console.log(typeof R.reflinkFile==='function'?'cloned':'wrong')`)
+  )
+  clone.status === 0 && clone.out.includes('cloned')
+    ? pass('computer: @reflink/reflink loads (folder clone)')
+    : fail(`computer: @reflink/reflink cannot clone — ${clone.out.split('\n')[0]}`)
   // Loading is not spawning: on posix node-pty execs a separate `spawn-helper` binary
   // whose path it derives itself (rewriting `app.asar` → `app.asar.unpacked`), and a
   // wrong or non-executable helper fails only at `spawn` ("posix_spawnp failed.") —

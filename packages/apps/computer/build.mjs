@@ -80,7 +80,16 @@ const options = {
   // bufferutil/utf-8-validate are optional native ws accelerators.
   // node-datachannel (WebRTC, docs/direct-link.md) is native too, and optional at
   // runtime: without it the computer offers no WebRTC (rtc-runtime.ts).
-  external: ['node-pty', 'better-sqlite3', 'node-datachannel', 'bufferutil', 'utf-8-validate'],
+  // @reflink/reflink (APFS folder clone, tree-clone.ts) is native and optional too:
+  // without it a worktree's ignored files are cloned with `cp -cR`, file by file.
+  external: [
+    'node-pty',
+    'better-sqlite3',
+    'node-datachannel',
+    '@reflink/reflink',
+    'bufferutil',
+    'utf-8-validate'
+  ],
   // Shebang must stay the first line.
   banner: {
     js: "#!/usr/bin/env node\nconst __slayzoneImportMetaUrl = require('node:url').pathToFileURL(__filename).href;"

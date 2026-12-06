@@ -41,6 +41,7 @@
         "@dnd-kit/sortable",
         "@dnd-kit/utilities",
         "@electron/rebuild",
+        "@reflink/reflink",
         "@tailwindcss/typography",
         "clsx",
         "date-fns",

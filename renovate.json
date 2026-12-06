@@ -41,6 +41,7 @@
         "node-pty",
         "node-datachannel",
         "@node-datachannel/*",
+        "@reflink/*",
         "@electron/rebuild",
         "node-abi"
       ],

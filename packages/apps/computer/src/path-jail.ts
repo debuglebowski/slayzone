@@ -48,24 +48,30 @@
 import {
   closeSync,
   constants as fsConstants,
+  copyFileSync,
   fstatSync,
   fchmodSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readdirSync,
   readlinkSync,
-  readSync,
   realpathSync,
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
-  writeFileSync,
-  writeSync
+  writeFileSync
 } from 'node:fs'
-import { lstat as lstatAsync, open as openAsync, readdir as readdirAsync } from 'node:fs/promises'
+import {
+  copyFile as copyFileAsync,
+  lstat as lstatAsync,
+  open as openAsync,
+  readdir as readdirAsync
+} from 'node:fs/promises'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { promisify } from 'node:util'
 import { write as writeCb } from 'node:fs'
@@ -76,6 +82,7 @@ import {
   computerPathWithin,
   pathFoldsCase
 } from '@slayzone/platform/computer-path'
+import { cloneTree } from './tree-clone'
 
 /**
  * A path or spawn cwd the computer refuses by its own policy (T-27). The dispatcher
@@ -767,20 +774,84 @@ function openForWrite(judged: string, exclusive: boolean): number {
   }
 }
 
-/** Copy `src`'s bytes into an open fd, in chunks (no whole file in memory). */
-function pipeFile(src: string, fd: number): void {
-  const srcFd = openSync(src, fsConstants.O_RDONLY)
+/**
+ * How a file is copied: to a NEW file (`EXCL`: the name — a link included, dangling
+ * or not — must be free, so a copy is never written through one) with the source's
+ * mode and times, cloned where the volume can (`FICLONE`: btrfs/XFS reflink, else
+ * `copy_file_range`, which shares blocks there too; ReFS/Dev Drive block cloning on
+ * Windows), byte-copied where it cannot.
+ */
+const COPY_NEW_FILE = fsConstants.COPYFILE_EXCL | fsConstants.COPYFILE_FICLONE
+
+/**
+ * Make the name `dest` free for a copy: a file there is unlinked, never truncated —
+ * pnpm hard-links node_modules files to its store, and writing into one would rewrite
+ * the store's copy and every project linked to it. A link there is refused, as any
+ * write through one is; a folder cannot be replaced by a file.
+ */
+function freeForCopy(dest: string): void {
+  mkdirs(dirname(dest))
+  const existing = lstatOrNull(dest)
+  if (!existing) return
+  if (existing.isSymbolicLink()) throw new JailViolationError(`'${dest}' is a link; refused`)
+  if (existing.isDirectory()) throw new Error(`cannot replace folder '${dest}' with a file`)
+  assertParentUnchanged(dest)
+  unlinkSync(dest)
+}
+
+/** Something that took a name just made free (EEXIST) is a race the jail refuses. */
+function copyRaceError(dest: string, err: unknown): unknown {
+  return (err as NodeJS.ErrnoException).code === 'EEXIST'
+    ? new JailViolationError(`'${dest}' appeared during the copy; refused`)
+    : err
+}
+
+function copyFileInto(src: string, dest: string): void {
+  freeForCopy(dest)
+  assertParentUnchanged(dest)
   try {
-    if (!fstatSync(srcFd).isFile()) throw new Error('Source is not a file')
-    const buf = Buffer.allocUnsafe(1024 * 1024)
-    for (;;) {
-      const n = readSync(srcFd, buf, 0, buf.length, null)
-      if (n === 0) break
-      let off = 0
-      while (off < n) off += writeSync(fd, buf, off, n - off)
-    }
+    copyFileSync(src, dest, COPY_NEW_FILE)
+  } catch (err) {
+    throw copyRaceError(dest, err)
+  }
+}
+
+async function copyFileIntoAsync(src: string, dest: string): Promise<void> {
+  freeForCopy(dest)
+  assertParentUnchanged(dest)
+  try {
+    await copyFileAsync(src, dest, COPY_NEW_FILE)
+  } catch (err) {
+    throw copyRaceError(dest, err)
+  }
+}
+
+/** Prefix of the private staging folder a tree clone is made in, beside its target. */
+const CLONE_STAGING_PREFIX = '.slayzone-clone-'
+
+/**
+ * Clone the folder `src` to the NEW path `dest` in one step where the OS can
+ * ({@link cloneTree}). Staged in a private folder made beside `dest` (same folder,
+ * same volume) and renamed into place — `rename` never follows a link, and fails on
+ * anything that took the name meanwhile. False: not cloned, nothing left behind; the
+ * caller copies entry by entry. Never used when the computer's protected state lies
+ * inside `src` (that copy skips it, M7) or when `dest` exists (a merge).
+ */
+async function cloneDirInto(src: string, dest: string): Promise<boolean> {
+  if (lstatOrNull(dest) || protectedHit(src, true)) return false
+  const parent = dirname(dest)
+  mkdirs(parent)
+  const staging = mkdtempSync(join(parent, CLONE_STAGING_PREFIX))
+  try {
+    const staged = join(staging, 'tree')
+    if (!(await cloneTree(src, staged).catch(() => null))) return false
+    assertParentUnchanged(dest)
+    renameSync(staged, dest)
+    return true
+  } catch {
+    return false
   } finally {
-    closeSync(srcFd)
+    rmSync(staging, { recursive: true, force: true })
   }
 }
 
@@ -808,12 +879,7 @@ function copyEntry(src: string, dest: string): void {
     mkdirs(dest)
     for (const name of readdirSync(src)) copyEntry(join(src, name), join(dest, name))
   } else if (st.isFile()) {
-    const fd = openForWrite(dest, false)
-    try {
-      pipeFile(src, fd)
-    } finally {
-      closeSync(fd)
-    }
+    copyFileInto(src, dest)
   }
 }
 
@@ -829,13 +895,9 @@ const yieldToLoop = () => new Promise<void>((resolve) => setImmediate(resolve))
  * files (a worktree's `node_modules`) must not hold the computer's event loop — that
  * froze every terminal and agent on the machine, and past the heartbeat window the
  * hub declared the computer lost (K3). Same rules as the synchronous copy: each
- * write re-checked and opened `O_NOFOLLOW`, links copied as links. One buffer.
+ * file re-checked and created new (never through a link), links copied as links.
  */
-async function copyEntryAsync(
-  src: string,
-  dest: string,
-  state: { n: number; buf: Buffer }
-): Promise<void> {
+async function copyEntryAsync(src: string, dest: string, state: { n: number }): Promise<void> {
   if (++state.n % COPY_YIELD_EVERY === 0) await yieldToLoop()
   if (protectedHit(src, false)) return // see copyEntry (M7)
   const st = await lstatAsync(src)
@@ -850,24 +912,7 @@ async function copyEntryAsync(
     }
     return
   }
-  const fd = openForWrite(dest, false)
-  try {
-    const source = await openAsync(src, 'r')
-    try {
-      for (;;) {
-        const { bytesRead } = await source.read(state.buf, 0, state.buf.length, null)
-        if (bytesRead === 0) break
-        let off = 0
-        while (off < bytesRead) {
-          off += (await writeAsync(fd, state.buf, off, bytesRead - off)).bytesWritten
-        }
-      }
-    } finally {
-      await source.close()
-    }
-  } finally {
-    closeSync(fd)
-  }
+  await copyFileIntoAsync(src, dest)
 }
 
 /**
@@ -978,19 +1023,17 @@ export const jailedFs = forgettingRootSpellings({
     }
   },
 
-  /** Copy a file (judged for reading) to a NEW file; false when the name is taken. */
+  /** Copy a file (judged for reading) to a NEW file; false when the name is taken
+   * (a dangling link included). */
   copyFileToNew(src: string, judgedDest: string): boolean {
-    let fd: number
+    if (!statSync(src).isFile()) throw new Error('Source is not a file')
+    mkdirs(dirname(judgedDest))
+    assertParentUnchanged(judgedDest)
     try {
-      fd = openForWrite(judgedDest, true)
+      copyFileSync(src, judgedDest, COPY_NEW_FILE)
     } catch (err) {
-      if ((err as Error).message === 'File already exists') return false
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') return false
       throw err
-    }
-    try {
-      pipeFile(src, fd)
-    } finally {
-      closeSync(fd)
     }
     return true
   },
@@ -1043,6 +1086,11 @@ export const jailedFs = forgettingRootSpellings({
     if (isInside(judgedDest, judgedSrc)) {
       throw new Error(`cannot copy '${judgedSrc}' into itself`)
     }
-    await copyEntryAsync(judgedSrc, judgedDest, { n: 0, buf: Buffer.allocUnsafe(256 * 1024) })
+    // A folder to a new place: one copy-on-write clone where the OS has one.
+    const st = await lstatAsync(judgedSrc)
+    if (st.isDirectory() && !protectedHit(judgedSrc, false)) {
+      if (await cloneDirInto(judgedSrc, judgedDest)) return
+    }
+    await copyEntryAsync(judgedSrc, judgedDest, { n: 0 })
   }
 })

@@ -4,7 +4,9 @@
  * asserts a write never lands outside the root.
  */
 import {
+  chmodSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -12,6 +14,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -261,6 +264,56 @@ describe('jailedFs: re-checked right before the write', () => {
     await jailedFs.copyAsync(join(r, 'src'), join(r, 'dst2'))
     expect(readFileSync(join(r, 'dst2', 'sub', 'f'), 'utf-8')).toBe('hi')
     expect(lstatSync(join(r, 'dst2', 'ln')).isSymbolicLink()).toBe(true)
+  })
+
+  // A copied tool must still run: node-pty's spawn-helper, electron, esbuild (a
+  // worktree's node_modules). The copy used to create every file 0644.
+  it.skipIf(process.platform === 'win32')(
+    'copy and copyAsync keep a file mode (an executable stays executable)',
+    async () => {
+      mkdirSync(join(r, 'src', 'bin'), { recursive: true })
+      writeFileSync(join(r, 'src', 'bin', 'tool'), '#!/bin/sh\n')
+      chmodSync(join(r, 'src', 'bin', 'tool'), 0o755)
+      writeFileSync(join(r, 'src', 'plain'), 'x')
+      chmodSync(join(r, 'src', 'plain'), 0o600)
+      jailedFs.copy(join(r, 'src'), join(r, 'dst'))
+      await jailedFs.copyAsync(join(r, 'src'), join(r, 'dst2'))
+      for (const d of ['dst', 'dst2']) {
+        expect(statSync(join(r, d, 'bin', 'tool')).mode & 0o777).toBe(0o755)
+        expect(statSync(join(r, d, 'plain')).mode & 0o777).toBe(0o600)
+      }
+      expect(jailedFs.copyFileToNew(join(r, 'src', 'bin', 'tool'), join(r, 'tool2'))).toBe(true)
+      expect(statSync(join(r, 'tool2')).mode & 0o777).toBe(0o755)
+    }
+  )
+
+  // pnpm links node_modules files into its store: overwriting a copied file in place
+  // (O_TRUNC) would rewrite the store's file and every other project linked to it.
+  it.skipIf(process.platform === 'win32')(
+    'a copy over an existing file replaces it, never writes through a hard link',
+    async () => {
+      mkdirSync(join(r, 'src'))
+      writeFileSync(join(r, 'src', 'f'), 'new')
+      writeFileSync(join(o, 'store-file'), 'store')
+      mkdirSync(join(r, 'dst'))
+      linkSync(join(o, 'store-file'), join(r, 'dst', 'f'))
+      await jailedFs.copyAsync(join(r, 'src'), join(r, 'dst'))
+      expect(readFileSync(join(r, 'dst', 'f'), 'utf-8')).toBe('new')
+      expect(readFileSync(join(o, 'store-file'), 'utf-8')).toBe('store')
+      linkSync(join(o, 'store-file'), join(r, 'g'))
+      jailedFs.copy(join(r, 'src', 'f'), join(r, 'g'))
+      expect(readFileSync(join(o, 'store-file'), 'utf-8')).toBe('store')
+    }
+  )
+
+  it('copyFileToNew refuses a taken name, a dangling link included', () => {
+    writeFileSync(join(r, 'a'), '1')
+    writeFileSync(join(r, 'b'), '2')
+    symlinkSync(join(o, 'new'), join(r, 'd'))
+    expect(jailedFs.copyFileToNew(join(r, 'a'), join(r, 'b'))).toBe(false)
+    expect(jailedFs.copyFileToNew(join(r, 'a'), join(r, 'd'))).toBe(false)
+    expect(readFileSync(join(r, 'b'), 'utf-8')).toBe('2')
+    expect(existsSync(join(o, 'new'))).toBe(false)
   })
 
   it('plain writes still work: new file, deep mkdir -p, overwrite', () => {
