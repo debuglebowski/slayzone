@@ -259,7 +259,12 @@ export function WorktreeButton({ data }: { data: ConsolidatedGeneralData }) {
   )
 }
 
-function LinkWorktreeDialog({
+/** The last segment of a path (either separator). */
+function folderName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path
+}
+
+export function LinkWorktreeDialog({
   open,
   onOpenChange,
   worktrees,
@@ -271,8 +276,9 @@ function LinkWorktreeDialog({
   onSelect: (wt: ConsolidatedGeneralData['detectedWorktrees'][number]) => void
 }) {
   const [search, setSearch] = useState('')
-  const filtered = worktrees.filter((wt) =>
-    (wt.branch ?? wt.path).toLowerCase().includes(search.toLowerCase())
+  const query = search.toLowerCase()
+  const filtered = worktrees.filter(
+    (wt) => wt.path.toLowerCase().includes(query) || !!wt.branch?.toLowerCase().includes(query)
   )
 
   return (
@@ -283,7 +289,7 @@ function LinkWorktreeDialog({
         if (!o) setSearch('')
       }}
     >
-      <DialogContent className="max-w-sm">
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Link existing worktree</DialogTitle>
         </DialogHeader>
@@ -298,7 +304,7 @@ function LinkWorktreeDialog({
               className="h-8 text-xs"
               autoFocus
             />
-            <div className="max-h-[250px] overflow-y-auto space-y-0.5">
+            <div className="max-h-[60vh] overflow-y-auto space-y-0.5">
               {filtered.length === 0 ? (
                 <p className="text-xs text-muted-foreground py-4 text-center">
                   No matching worktrees
@@ -315,10 +321,24 @@ function LinkWorktreeDialog({
                     className="flex items-center gap-2 w-full px-2 py-2 text-xs hover:bg-muted rounded transition-colors text-left"
                   >
                     <FolderTree className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0">
-                      <div className="font-medium truncate">{wt.branch ?? 'detached HEAD'}</div>
-                      <div className="text-[10px] text-muted-foreground font-mono truncate">
-                        {wt.path}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        {/* A detached worktree has no branch to tell it apart: its folder does. */}
+                        <span className="font-medium truncate">
+                          {wt.branch ?? folderName(wt.path)}
+                        </span>
+                        {!wt.branch && (
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            detached
+                          </span>
+                        )}
+                      </div>
+                      {/* Cut from the left: a path's distinguishing part is its end. */}
+                      <div
+                        className="text-[10px] text-muted-foreground font-mono truncate [direction:rtl] text-left"
+                        title={wt.path}
+                      >
+                        <bdi>{wt.path}</bdi>
                       </div>
                     </div>
                   </button>
