@@ -27,6 +27,8 @@ import {
 // title row (state, #number, review state, checks), which shows or hides the task's
 // Pull request panel (a Git panel of just the PR tab); Add panel ▸ Pull request; the
 // setting that hides the chip; and the Git panel's own PR tab, unchanged.
+//
+// E2E_SHOT_DIR=<dir>: a screenshot of the title row with the chip and the panel open.
 
 const fakeGh = createFakeGh(newRuntimeDir('fake-gh-chip'))
 
@@ -46,6 +48,13 @@ const GIT_ALL = layoutOf([{ id: 'c1', slots: [{ id: 's1', tabs: ['diff'] }] }])
 const chip = (page: Page): Locator => page.locator('[data-testid="task-header-pr-chip"]:visible')
 const toggles = (page: Page): Locator => page.locator('[data-testid="panel-toggles"]:visible')
 const prView = (page: Page): Locator => strip(page).getByTestId('pr-view')
+
+const shotDir = process.env.E2E_SHOT_DIR
+async function shot(page: Page, name: string): Promise<void> {
+  if (!shotDir) return
+  fs.mkdirSync(shotDir, { recursive: true })
+  await page.screenshot({ path: path.join(shotDir, `${name}.png`), animations: 'disabled' })
+}
 
 type Instances = Record<string, { kind: string; settings: Record<string, unknown> }>
 /** The task's Pull request panels (Git panels of just the PR tab), as stored. */
@@ -115,6 +124,7 @@ test.describe('Task PR chip + Pull request panel', () => {
     await expect(panel(page, id).getByTestId('git-panel-title')).toContainText('Pull request')
     const toggle = toggles(page).getByRole('button', { name: 'Pull request' })
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await shot(page, 'task-pr-chip-panel-open')
 
     await c.click()
     await expect(prView(page)).toBeHidden()

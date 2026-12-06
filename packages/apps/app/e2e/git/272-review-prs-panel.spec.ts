@@ -20,6 +20,8 @@ import { enableViews } from '../fixtures/views'
 // two-line rows; a picked PR in the full PR view (or a summary for a repo of no
 // project); New task / Link / Unlink; hide until it changes; J/K/Enter; the board. The
 // PRs come from the scripted gh's search fixture (the same one 270 reads).
+//
+// E2E_SHOT_DIR=<dir>: a screenshot of the board, for the design check.
 
 const fakeGh = createFakeGh(newRuntimeDir('fake-gh-reviews-panel'))
 
@@ -81,6 +83,13 @@ function gitRepo(name: string, origin: string): string {
     { cwd: repo }
   )
   return repo
+}
+
+const shotDir = process.env.E2E_SHOT_DIR
+async function shot(page: Page, name: string): Promise<void> {
+  if (!shotDir) return
+  fs.mkdirSync(shotDir, { recursive: true })
+  await page.screenshot({ path: path.join(shotDir, `${name}.png`), animations: 'disabled' })
 }
 
 const panel = (page: Page) => page.getByTestId('view-prs-panel')
@@ -293,10 +302,13 @@ test.describe('Pull requests view panel', () => {
     await expect(p.getByTestId('prs-column')).toHaveCount(1)
     await p.getByTestId('prs-tab-created').click()
     await expect(p.getByTestId('prs-column')).toHaveCount(5)
+    await shot(page, 'reviews-view-board')
     await p.locator('[data-testid="prs-card"][data-pr="193"]').click()
     const drawer = p.getByTestId('prs-drawer')
     await expect(drawer).toBeVisible()
     await expect(drawer.getByTestId('prs-detail')).toHaveAttribute('data-pr', '193')
+    await expect(drawer.getByTestId('pr-view')).toBeVisible({ timeout: 20_000 })
+    await shot(page, 'reviews-view-board-drawer')
     await drawer.getByTestId('prs-drawer-close').click()
     await expect(drawer).toHaveCount(0)
     // B back to the list (focus in the panel), the PR still picked.
