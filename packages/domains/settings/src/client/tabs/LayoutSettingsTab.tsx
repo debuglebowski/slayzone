@@ -38,7 +38,8 @@ import type {
   TreeOrderBy,
   TreeOrderDir,
   TaskHeaderPanelMode,
-  TaskHeaderAlign
+  TaskHeaderAlign,
+  MarkReadMode
 } from '@slayzone/tabs-state'
 import type { LayoutLeftoversPreference } from '@slayzone/task-contracts'
 import { SettingsTabIntro } from './SettingsTabIntro'
@@ -169,6 +170,8 @@ export function LayoutSettingsTab() {
   const setTaskHeaderTitleAlign = useTabStore((s) => s.setTaskHeaderTitleAlign)
   const layoutSwitchLeftovers = useTabStore((s) => s.layoutSwitchLeftovers)
   const setLayoutSwitchLeftovers = useTabStore((s) => s.setLayoutSwitchLeftovers)
+  const markReadMode = useTabStore((s) => s.markReadMode)
+  const setMarkReadMode = useTabStore((s) => s.setMarkReadMode)
 
   // The tree's settings are the shown space's Projects block's (none: no tree settings).
   const activeSpace = useTabStore(shownSpace)
@@ -304,6 +307,19 @@ export function LayoutSettingsTab() {
                 { value: 'ask', label: 'Ask each time' },
                 { value: 'tabs', label: 'Keep as tabs' },
                 { value: 'close', label: 'Close them' }
+              ]}
+            />
+          </Row>
+          <Row
+            label="Mark tasks read"
+            tip="Clear a task's unread mark with the header's Mark read button, or as soon as you open it"
+          >
+            <SelectChoice
+              value={markReadMode}
+              onChange={(v) => setMarkReadMode(v as MarkReadMode)}
+              options={[
+                { value: 'manual', label: 'Mark read button' },
+                { value: 'auto', label: 'Automatically on open' }
               ]}
             />
           </Row>

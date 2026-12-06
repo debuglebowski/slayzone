@@ -293,8 +293,8 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
               {props.isPinned ? 'Unpin' : 'Pin'}
             </M.Item>
           )}
-          {/* Mark as unread — re-arms the attention dot. No manual "mark read":
-              it clears automatically next time the user navigates into the task. */}
+          {/* Mark as unread — re-arms the attention dot. Read again via the task
+              header's Mark read (or on open, with "Mark read automatically"). */}
           {props.onMarkUnread && (
             <M.Item onSelect={props.onMarkUnread}>
               <Bell className="mr-2 size-3.5" />

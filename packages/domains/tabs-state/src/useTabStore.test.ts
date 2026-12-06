@@ -517,3 +517,26 @@ describe('tree sidebar state', () => {
     expect(projectsOf()).toBe('active')
   })
 })
+
+describe('markReadMode: how an unread task becomes read', () => {
+  const base = { tabs: [], activeTabIndex: 0, selectedProjectId: '' }
+
+  test('defaults to manual (the header Mark read button)', () => {
+    expect(store.getState().markReadMode).toBe('manual')
+  })
+
+  test('_loadState restores auto, and anything else (absent, unknown) is manual', () => {
+    store.getState()._loadState({ ...base, markReadMode: 'auto' })
+    expect(store.getState().markReadMode).toBe('auto')
+    store.getState()._loadState(base)
+    expect(store.getState().markReadMode).toBe('manual')
+    store.getState()._loadState({ ...base, markReadMode: 'bogus' as never })
+    expect(store.getState().markReadMode).toBe('manual')
+  })
+
+  test('is part of the persisted view state', async () => {
+    const { persistedViewState } = await import('./useTabStore.js')
+    store.getState().setMarkReadMode('auto')
+    expect(persistedViewState(store.getState()).markReadMode).toBe('auto')
+  })
+})

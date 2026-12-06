@@ -107,7 +107,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@slayzone/ui'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@slayzone/ui'
 import { Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { safeRandomUUID, safeClipboardWriteText } from '@slayzone/ui'
-import { TaskComputerChip } from './TaskComputerChip'
+import { TaskComputerChip, useShowsComputerChip } from './TaskComputerChip'
 import { TaskStatusMenu } from './TaskStatusMenu'
 import { stripMarkdown, getEffectiveRenderMode, RENDER_MODE_INFO } from '@slayzone/task-contracts'
 import { useTheme } from '@slayzone/ui'
@@ -165,6 +165,7 @@ import { panelDetail } from './layout/header/panelDetail'
 import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsDialog'
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
+import { MarkReadButton } from './layout/header/MarkReadButton'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -377,6 +378,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   } = useAppearance()
   const taskHeaderPanelMode = useTabStore((s) => s.taskHeaderPanelMode)
   const taskHeaderPanelAlign = useTabStore((s) => s.taskHeaderPanelAlign)
+  const markReadMode = useTabStore((s) => s.markReadMode)
+  const showsComputerChip = useShowsComputerChip()
   const taskHeaderTitleAlign = useTabStore((s) => s.taskHeaderTitleAlign)
   const notesThemeColors: EditorThemeColors = useMemo(
     () => getThemeEditorColors(editorThemeId, contentVariant),
@@ -2577,6 +2580,21 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
     return null
   }
+  // Unread, marked read by hand (the default): Mark read, its right-click menu turns on "Mark read
+  // automatically". Automatic: opening the task cleared it already.
+  const showMarkRead = task.needs_attention && markReadMode === 'manual' && canEdit && !embedded
+  const markReadButton = showMarkRead ? (
+    <MarkReadButton
+      onMarkRead={taskActions.markRead}
+      onEnableAuto={() => {
+        track('mark_read_auto_enabled')
+        useTabStore.getState().setMarkReadMode('auto')
+        // The user is looking at it: read now, in whichever window this is
+        // (ActiveTabSync's own clear runs in the main window only).
+        taskActions.markRead()
+      }}
+    />
+  ) : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
       <GroupToggles
@@ -3176,6 +3194,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
               )}
             >
+              {/* Mark read, set apart from the computer chip by the tabs' dot (on the
+                    title's side of it in either alignment). */}
+              {markReadButton}
+              {markReadButton && (
+                <span
+                  aria-hidden
+                  className="size-1 shrink-0 rounded-full bg-muted-foreground/6 mx-1.5"
+                />
+              )}
               {/* The computer the task runs on, just before the panel tabs (on the
                     title's side of them in either alignment). */}
               {canEdit && (
@@ -3191,8 +3218,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   onOpenChange={setComputerMenuOpen}
                 />
               )}
-              {/* Set apart from the tabs by the same dot as the ⋮ menu. */}
-              {canEdit && (
+              {/* Set apart from the tabs by the same dot as the ⋮ menu (only when the
+                    chip is there: it hides without a computer to switch to). */}
+              {canEdit && showsComputerChip && (
                 <span
                   aria-hidden
                   className="size-1 shrink-0 rounded-full bg-muted-foreground/6 mx-1.5"

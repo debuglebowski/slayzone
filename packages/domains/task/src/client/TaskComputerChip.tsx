@@ -40,6 +40,16 @@ interface TaskComputerChipProps {
 }
 
 /**
+ * Whether the title row shows the computer chip: only with more than one computer
+ * (with none everything runs locally, with one there is nothing to switch to). The
+ * page reads it too, to place the dot that sets the chip apart.
+ */
+export function useShowsComputerChip(): boolean {
+  const trpc = useTRPC()
+  return (useQuery(trpc.computers.list.queryOptions()).data?.length ?? 0) > 1
+}
+
+/**
  * Title-row chip showing which computer the task runs on, with a menu to switch it.
  * Switching goes through the same preview/confirm dialog as Settings → Computer, so a
  * move that copies files is never started by one click. Renders nothing unless more

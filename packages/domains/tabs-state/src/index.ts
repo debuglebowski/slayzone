@@ -15,6 +15,7 @@ export {
   type TreeOrderDir,
   type TaskHeaderPanelMode,
   type TaskHeaderAlign,
+  type MarkReadMode,
   type ProjectsBlockUpdate
 } from './useTabStore'
 export {

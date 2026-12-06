@@ -848,9 +848,10 @@ export interface Task {
   // Unread flag — drives the amber "Unread" dot/badge. Set automatically when an
   // agent PTY transitions running → idle|error before the user has opened the task,
   // OR manually via the task context menu ("Mark as unread", available while the
-  // agent is idle). Cleared when the user navigates into the task (makes it the
-  // active tab) — NOT while it merely stays active, so a manual "Mark as unread"
-  // persists until the next open.
+  // agent is idle). Cleared by the task header's "Mark read" button (the default),
+  // or — with "Mark read automatically" (Settings › Layout › Task header) — when the
+  // user navigates into the task (makes it the active tab), NOT while it merely
+  // stays active, so a manual "Mark as unread" persists until the next open.
   needs_attention: boolean
   // True once user dismisses the dev-server URL toast for this task — toast never
   // reappears for the task again.

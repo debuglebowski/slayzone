@@ -46,6 +46,8 @@ export interface TaskPageActionsInput {
 export function useTaskPageActions(input: TaskPageActionsInput): {
   items: ReactNode
   dialogs: ReactNode
+  /** Clears the task's unread flag (the header's Mark read). */
+  markRead: () => void
 } {
   const { task } = input
   const trpc = useTRPC()
@@ -63,7 +65,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
 
-  if (!task) return { items: null, dialogs: null }
+  if (!task) return { items: null, dialogs: null, markRead: () => undefined }
 
   const update = (patch: Omit<Parameters<typeof updateTask>[0], 'id'>): void => {
     updateTask({ id: task.id, ...patch })
@@ -198,5 +200,10 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     </>
   )
 
-  return { items, dialogs }
+  const markRead = (): void => {
+    trackTask(task.id, 'task_marked_read')
+    update({ needsAttention: false })
+  }
+
+  return { items, dialogs, markRead }
 }

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-// Opening a task clears its unread flag on the hub that OWNS the task. A task on a
-// federated (remote) hub must not have its clear sent to the default hub — that
-// write no-ops there and the dot never goes away.
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+// With "Mark read automatically" on, opening a task clears its unread flag on the
+// hub that OWNS the task. A task on a federated (remote) hub must not have its clear
+// sent to the default hub — that write no-ops there and the dot never goes away.
+// Off (the default): opening leaves the flag alone; the header's Mark read clears it.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, render } from '@testing-library/react'
 import type { Task } from '@slayzone/task-contracts'
 
 const defaultMutate = vi.fn(async () => undefined)
@@ -53,9 +54,27 @@ function renderFor(taskId: string): void {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  useTabStore.setState({ markReadMode: 'manual' })
 })
 
-describe('ActiveTabSync read-clear', () => {
+describe('ActiveTabSync read-clear (manual, the default)', () => {
+  it('leaves the unread flag alone when the task is opened', () => {
+    renderFor('t-manual')
+    expect(defaultMutate).not.toHaveBeenCalled()
+    expect(remoteMutate).not.toHaveBeenCalled()
+  })
+
+  it('clears the open task once the mode is switched to automatic', () => {
+    renderFor('t-switch')
+    expect(defaultMutate).not.toHaveBeenCalled()
+    act(() => useTabStore.getState().setMarkReadMode('auto'))
+    expect(defaultMutate).toHaveBeenCalledWith({ id: 't-switch', needsAttention: false })
+  })
+})
+
+describe('ActiveTabSync read-clear (automatic)', () => {
+  beforeEach(() => useTabStore.setState({ markReadMode: 'auto' }))
+
   it('clears a remote-hub task on its own hub', () => {
     useHubOwnershipStore.getState().noteTaskHub('t-remote', 'hub-remote')
     renderFor('t-remote')
