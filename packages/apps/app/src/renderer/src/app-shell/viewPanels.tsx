@@ -16,6 +16,7 @@ import type { LayoutPanelProps, ProjectDashboard } from '@slayzone/task/client'
 import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client/taskDetailCache'
 import { resolveIdRef } from '@slayzone/task-terminals'
 import { viewArtifactPanels } from '@slayzone/task-artifacts/view-panels'
+import { ReviewsPanel } from '@slayzone/worktrees/client/reviews'
 import { legacyDashboards, useTabStore } from '@slayzone/tabs-state'
 import type { ProjectViewPanelKind, Task, TaskLayout } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
@@ -31,6 +32,7 @@ import { getClientForHub, useTRPCClient } from '../trpc'
  * the task package once at boot like `taskPanels`. Tasks is the Home board across the
  * view's tasks (its project's, or every project's), on the app's one board data (never
  * a second load), with its Filter and Display kept in the panel's own settings.
+ * Pull requests is the review inbox (worktrees'), on the same board data.
  * Artifacts / Artifact are the view's own files (task-artifacts' view panels). Editor,
  * Git, Processes and Automations are the view's project's own (home's), in its hub.
  */
@@ -92,6 +94,30 @@ function ViewTasksPanel({
     </PanelFrame>
   )
 }
+
+/**
+ * The Pull requests panel (review inbox): my PRs across GitHub, mapped to every hub's
+ * projects and tasks (the app's one board data).
+ */
+function ViewPrsPanel({
+  panelId,
+  instance,
+  projectIds
+}: LayoutPanelProps & { projectIds: string[] }): React.JSX.Element {
+  const board = use(BoardDataContext)
+  return (
+    <ReviewsPanel
+      panelId={panelId}
+      instance={instance}
+      projectIds={projectIds}
+      projects={board?.projects ?? NO_PROJECTS}
+      tasks={board?.tasks ?? NO_TASKS}
+      onOpenTask={(taskId) => useTabStore.getState().openTask(taskId)}
+    />
+  )
+}
+const NO_PROJECTS: Project[] = []
+const NO_TASKS: Task[] = []
 
 /** The view's project's Editor, Git, Processes or Automations, in the project's own hub. */
 function ViewProjectPanel({
@@ -276,6 +302,7 @@ export function useMoveDashboardsToProjects(board: UseTasksDataReturn): void {
 
 registerViewPanels({
   tasks: ViewTasksPanel,
+  prs: ViewPrsPanel,
   ...viewArtifactPanels,
   taskAgent: ViewTaskAgent,
   project: ViewProjectPanel,

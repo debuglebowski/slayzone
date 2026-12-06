@@ -30,8 +30,9 @@ export const VIEW_TASK_FILTER_LABELS: Readonly<Record<ViewTaskFilter, string>> =
 
 /**
  * A view's "Sidebar badge" setting: what desktop's count counts (`asks`: questions, `all`:
- * tasks, `off`: no count). The phone shows a view's questions only, so its count is the
- * open questions for either; `off` shows none there either.
+ * tasks, `prs`: pull requests to act on, `off`: no count). The phone shows a view's
+ * questions only, so its count is the open questions for `asks` and `all`; `off` and
+ * `prs` show none there.
  */
 export const VIEW_BADGES = ['asks', 'all', 'off'] as const
 export type ViewBadge = (typeof VIEW_BADGES)[number]
@@ -59,7 +60,8 @@ export const VIEW_ICON_GLYPHS: Readonly<Record<ViewIcon, string>> = {
   chat: '💬',
   bug: '🐞',
   star: '★',
-  list: '☰'
+  list: '☰',
+  pr: '⇄'
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -80,7 +82,8 @@ function phoneViewOf(view: ViewDef, saved: Record<string, unknown> | undefined):
     icon: view.icon,
     projectIds: view.projectIds,
     taskFilters: view.taskFilters,
-    badge: oneOf(VIEW_BADGES, field('badge'), 'asks'),
+    // A Pull requests count (desktop's review inbox) is not the phone's yet: no count.
+    badge: field('badge') === 'prs' ? 'off' : oneOf(VIEW_BADGES, field('badge'), 'asks'),
     // Only an explicit Hide hides a view: missing (an older desktop) shows it.
     phone: field('phone') !== false
   }

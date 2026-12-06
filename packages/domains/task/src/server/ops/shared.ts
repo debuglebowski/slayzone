@@ -660,6 +660,41 @@ export async function maybeAutoCreateWorktree(
   }
 }
 
+/**
+ * A new task's worktree on an EXISTING branch (`CreateTaskInput.worktreeBranch`: a
+ * PR's head, from the review inbox), whatever the auto-worktree setting says. Best
+ * effort, like {@link maybeAutoCreateWorktree}: the task is created either way; no
+ * computer, or git refusing (a branch not fetched there), is a logged skip.
+ */
+export async function createWorktreeOnBranch(
+  db: SlayzoneDb,
+  taskId: string,
+  projectId: string,
+  branch: string,
+  repoName?: string | null
+): Promise<void> {
+  try {
+    await createAndLinkTaskWorktree(
+      db,
+      taskId,
+      projectId,
+      repoName,
+      { branch, existingBranch: true },
+      'task.worktree'
+    )
+  } catch (err) {
+    runtimeAdapters.recordDiagnosticEvent({
+      level: 'warn',
+      source: 'task',
+      event: 'task.worktree_skipped',
+      taskId,
+      projectId,
+      message: err instanceof Error ? err.message : String(err),
+      payload: { branch }
+    })
+  }
+}
+
 /** The branch a task's new worktree gets when none is named: its title, slugged. */
 function taskBranchName(taskTitle: string, taskId: string): string {
   return slugify(taskTitle) || `task-${taskId.slice(0, 8)}`

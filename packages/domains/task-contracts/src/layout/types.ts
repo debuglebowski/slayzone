@@ -29,7 +29,9 @@ export const PANEL_KINDS = [
   // Phase 4: a task's agent (its normal chat or terminal) shown in a view.
   'orchestrator',
   // A project's automations, in a project's view (beside its Editor, Git, Processes).
-  'automations'
+  'automations',
+  // The review inbox (review-inbox plan, phase 2): my pull requests across GitHub.
+  'prs'
 ] as const
 export type PanelKind = (typeof PANEL_KINDS)[number]
 

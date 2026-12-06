@@ -927,6 +927,19 @@ export interface CreateTaskInput {
    * only, like `openAfterCreate`; an older hub ignores it.
    */
   defaultPanelLayout?: TaskLayout | null
+  /**
+   * The pull request the task is about, linked at birth (`pr_url`): a task made from
+   * a PR (the review inbox's New task). Renderer-only, like `openAfterCreate`; an
+   * older hub ignores it.
+   */
+  prUrl?: string | null
+  /**
+   * An EXISTING branch the task's worktree checks out (a PR's head), made at birth in
+   * place of the auto-created one (whatever the auto-worktree setting says). Best
+   * effort, like auto-creation: no computer, or git refusing (the branch not fetched),
+   * leaves the task without a worktree. Renderer-only; an older hub ignores it.
+   */
+  worktreeBranch?: string
 }
 
 export interface UpdateTaskInput {

@@ -3,6 +3,7 @@ import {
   Bug,
   Clock,
   Eye,
+  GitPullRequest,
   Inbox,
   LayoutGrid,
   List,
@@ -22,7 +23,8 @@ export const VIEW_ICON: Record<ViewIcon, LucideIcon> = {
   chat: MessageSquare,
   bug: Bug,
   star: Star,
-  list: List
+  list: List,
+  pr: GitPullRequest
 }
 
 /** What each task filter is called. */

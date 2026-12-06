@@ -140,6 +140,21 @@ const orchestratorSettings = z.looseObject({
   taskId: optString
 })
 
+/** How a Pull requests panel lays its PRs out: a list beside the PR, or a board of sections. */
+export const PRS_DISPLAYS = ['list', 'board'] as const
+export type PrsDisplay = (typeof PRS_DISPLAYS)[number]
+/** The Pull requests panel's tabs: PRs asked of me, and my own. */
+export const PRS_TABS = ['review', 'created'] as const
+export type PrsTab = (typeof PRS_TABS)[number]
+const prsSettings = z.looseObject({
+  /** List (absent: the default) or board. */
+  display: z.enum(PRS_DISPLAYS).optional(),
+  /** The tab shown (absent: To review). */
+  tab: z.enum(PRS_TABS).optional(),
+  /** "Only requests to me": team review requests left out (absent: shown). */
+  onlyDirect: z.boolean().optional()
+})
+
 export const PANEL_KIND_SETTINGS_SCHEMAS = {
   agent: agentSettings,
   terminal: terminalSettings,
@@ -156,7 +171,8 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   tasks: noSettings,
   timeline: timelineSettings,
   orchestrator: orchestratorSettings,
-  automations: noSettings
+  automations: noSettings,
+  prs: prsSettings
 } satisfies Record<PanelKind, z.ZodType<Record<string, unknown>>>
 
 export type AgentPanelSettings = z.infer<typeof agentSettings>
@@ -168,6 +184,7 @@ export type SettingsPanelSettings = z.infer<typeof settingsSettings>
 export type ActivityPanelSettings = z.infer<typeof activitySettings>
 export type InboxPanelSettings = z.infer<typeof inboxSettings>
 export type OrchestratorPanelSettings = z.infer<typeof orchestratorSettings>
+export type PrsPanelSettings = z.infer<typeof prsSettings>
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v)

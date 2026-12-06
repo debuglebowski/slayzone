@@ -160,13 +160,16 @@ export function viewTasks(view: ViewTaskSettings, facts: Iterable<ViewTaskFacts>
 
 /**
  * The sidebar's count for a view: Questions = its tasks with an open ask; All tasks =
- * its open (not done) tasks; Off = 0.
+ * its open (not done) tasks; Pull requests = `actionablePrs` (the review inbox's PRs
+ * that ask me to act, not about tasks); Off = 0.
  */
 export function viewBadgeCount(
   view: ViewTaskSettings & { badge: ViewBadge },
-  facts: Iterable<ViewTaskFacts>
+  facts: Iterable<ViewTaskFacts>,
+  actionablePrs = 0
 ): number {
   if (view.badge === 'off') return 0
+  if (view.badge === 'prs') return actionablePrs
   let n = 0
   for (const f of facts) {
     if (!viewShowsTask(view, f)) continue

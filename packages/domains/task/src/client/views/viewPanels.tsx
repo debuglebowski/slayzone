@@ -6,6 +6,7 @@ import {
   FileCode,
   FileText,
   GitBranch,
+  GitPullRequest,
   Globe,
   Inbox,
   LayoutList,
@@ -43,7 +44,8 @@ export {
 
 /**
  * The panels of a view (docs/plans/spaces-and-views.md, phase 2): what a view's layout
- * host renders. Inbox, Activity and Timeline read across tasks; Tasks is the Home board,
+ * host renders. Inbox, Activity and Timeline read across tasks; Pull requests is the
+ * review inbox (my PRs across GitHub, injected: built on worktrees); Tasks is the Home board,
  * Artifacts / Artifact are the view's own files (the task's artifact panels, on the
  * view's owner id), and Orchestrator is a task's own agent panel (the task page hosted
  * in the view). Editor, Git, Processes and Automations are the view's project's own
@@ -75,6 +77,17 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     iconClassName: 'text-warning-foreground',
     keepAlive: 'activity',
     suspense: false,
+    multiInstance: true,
+    group: 'Attention'
+  },
+  prs: {
+    label: 'Pull requests',
+    icon: GitPullRequest,
+    iconClassName: 'text-success',
+    keepAlive: 'activity',
+    // Built above task (worktrees' review inbox), injected by the app; its PR view is a
+    // lazy chunk of its own.
+    suspense: true,
     multiInstance: true,
     group: 'Attention'
   },
@@ -207,6 +220,17 @@ function TasksKind(props: LayoutPanelProps): React.JSX.Element {
   )
 }
 
+/** The review inbox (my pull requests across GitHub), for the view's projects. */
+function PrsKind(props: LayoutPanelProps): React.JSX.Element {
+  const { projectIds } = useViewContext()
+  const Prs = injectedViewPanels()?.prs
+  return Prs ? (
+    <Prs {...props} projectIds={projectIds} />
+  ) : (
+    <Missing panelId={props.panelId} kind="prs" />
+  )
+}
+
 function ArtifactsViewKind(props: LayoutPanelProps): React.JSX.Element {
   const Artifacts = injectedViewPanels()?.artifacts
   return Artifacts ? <Artifacts {...props} /> : <Missing panelId={props.panelId} kind="artifacts" />
@@ -246,6 +270,7 @@ export const VIEW_PANEL_REGISTRY: LayoutPanelRegistry<ViewPanelKind> = {
   defs: VIEW_KIND_DEFS,
   components: {
     inbox: InboxPanel,
+    prs: PrsKind,
     tasks: TasksKind,
     activity: ViewActivityPanel,
     timeline: TimelinePanel,

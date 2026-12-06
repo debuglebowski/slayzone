@@ -20,6 +20,7 @@ import {
   cleanupTaskFull,
   configureTaskRuntimeAdapters,
   createTaskWorktreeOp,
+  createWorktreeOnBranch,
   maybeAutoCreateWorktree,
   TaskWorktreeError,
   type WorktreeExecAdapters,
@@ -452,6 +453,53 @@ test('createTaskWorktreeOp: --existing → checks out that branch (no -b), linke
   expect(created).toEqual([[projectPathOf(projectId), wt, undefined, 'test/bogus-pr']])
   expect(result).toMatchObject({ worktreePath: wt, branch: 'test/bogus-pr', existingBranch: true })
   expect(taskRow(h, taskId).worktree_path).toBe(wt)
+  h.cleanup()
+})
+
+test('createWorktreeOnBranch: a PR head branch checked out (no -b) whatever auto-create says', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId, { autoCreate: 0 })
+  seedTask(h, taskId, projectId, 'Review #7: thing')
+  const created: unknown[][] = []
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: recordCreates([], created),
+    worktreePolicy: makePolicy(h)
+  })
+
+  await createWorktreeOnBranch(h.slayDb, taskId, projectId, 'feat/pr-head')
+
+  const wt = join(basePathOf(projectId), 'feat-pr-head')
+  expect(created).toEqual([[projectPathOf(projectId), wt, undefined, 'feat/pr-head']])
+  expect(taskRow(h, taskId).worktree_path).toBe(wt)
+  h.cleanup()
+})
+
+test('createWorktreeOnBranch: no computer → skipped, never throws', async () => {
+  const h = await createTestHarness()
+  const projectId = crypto.randomUUID()
+  const taskId = crypto.randomUUID()
+  seedProject(h, projectId)
+  seedTask(h, taskId, projectId, 'Offline review')
+  const calls: string[] = []
+  configureTaskRuntimeAdapters({
+    getDataRoot: () => tmpdir(),
+    worktrees: makeFakes(calls, {
+      isGitRepo: async () => {
+        const err = new Error('No computer available')
+        err.name = 'NoComputerAvailableError'
+        throw err
+      }
+    }),
+    worktreePolicy: makePolicy(h)
+  })
+
+  await createWorktreeOnBranch(h.slayDb, taskId, projectId, 'feat/x')
+
+  expect(taskRow(h, taskId).worktree_path).toBeNull()
+  expect(calls).toEqual([])
   h.cleanup()
 })
 

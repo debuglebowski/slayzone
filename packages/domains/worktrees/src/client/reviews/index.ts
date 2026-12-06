@@ -3,6 +3,8 @@
  * "hide until it changes" store. The surfaces (view panel, space block, task chip) build
  * on these; the pure rules (sections, tabs) are `@slayzone/worktrees/shared`.
  */
+import { lazyWithPreload } from '@slayzone/ui'
+
 export {
   useReviewPrs,
   REVIEW_PRS_POLL_MS,
@@ -19,3 +21,19 @@ export {
   isReviewPrHiddenNow,
   REVIEW_HIDDEN_STORAGE_KEY
 } from './hide-store'
+export {
+  actionableReviewCount,
+  reviewRowsInView,
+  reviewTabCounts,
+  reviewSectionsOf
+} from './review-panel-model'
+export { reviewStatusWord, shortAge, type ReviewStatusWord, type ReviewTone } from './review-status'
+export type { ReviewsPanelProps } from './ReviewsPanel'
+
+/**
+ * The Pull requests view panel, a lazy chunk of its own (it carries the PR view): the
+ * composing app injects it as a view's `prs` panel.
+ */
+export const ReviewsPanel = lazyWithPreload(() =>
+  import('./ReviewsPanel').then((m) => ({ default: m.ReviewsPanel }))
+)

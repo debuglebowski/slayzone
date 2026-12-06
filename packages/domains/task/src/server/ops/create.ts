@@ -17,6 +17,7 @@ import {
   getProjectColumns,
   isAutoCreateWorktreeEnabled,
   maybeAutoCreateWorktree,
+  createWorktreeOnBranch,
   notifyTaskPaths,
   parseTask,
   type OpDeps
@@ -218,8 +219,17 @@ export async function createTaskOp(
       // The subtask's computer copies its parent's paths (robustness plan §9, P0).
       await notifyTaskPaths(id, { op: 'inherit', parentTaskId: data.parentId })
     }
+  } else if (data.worktreeBranch?.trim()) {
+    // Made from a PR: its worktree checks out the PR's head branch, not a new one.
+    await createWorktreeOnBranch(db, id, data.projectId, data.worktreeBranch.trim(), data.repoName)
   } else {
     await maybeAutoCreateWorktree(db, id, data.projectId, data.title, data.repoName)
+  }
+  if (data.prUrl) {
+    await db.run(`UPDATE tasks SET pr_url = ?, updated_at = datetime('now') WHERE id = ?`, [
+      data.prUrl,
+      id
+    ])
   }
   const row = await db.get<Record<string, unknown>>('SELECT * FROM tasks WHERE id = ?', [id])
   const task = parseTask(row)

@@ -100,7 +100,8 @@ const KIND_SIZE_IDS: Record<PanelKind, string> = {
   tasks: 'settings',
   timeline: 'settings',
   orchestrator: 'terminal',
-  automations: 'settings'
+  automations: 'settings',
+  prs: 'git'
 }
 
 /**

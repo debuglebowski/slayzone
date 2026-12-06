@@ -23,12 +23,20 @@ export const VIEW_ICONS = [
   'chat',
   'bug',
   'star',
-  'list'
+  'list',
+  'pr'
 ] as const
 export type ViewIcon = (typeof VIEW_ICONS)[number]
 
 /** What an empty view starts with (`layout` null). */
-export const VIEW_PRESETS = ['inbox', 'overview', 'activity', 'project', 'blank'] as const
+export const VIEW_PRESETS = [
+  'inbox',
+  'overview',
+  'activity',
+  'project',
+  'reviews',
+  'blank'
+] as const
 export type ViewPreset = (typeof VIEW_PRESETS)[number]
 
 /**
@@ -39,8 +47,12 @@ export type ViewPreset = (typeof VIEW_PRESETS)[number]
 export const VIEW_TASK_FILTERS = ['needs', 'running', 'review', 'bugs'] as const
 export type ViewTaskFilter = (typeof VIEW_TASK_FILTERS)[number]
 
-/** The count next to a view in the sidebar: its tasks with an open ask, its open tasks, or none. */
-export const VIEW_BADGES = ['asks', 'all', 'off'] as const
+/**
+ * The count next to a view in the sidebar: its tasks with an open ask, its open tasks,
+ * the pull requests that ask me to act (review, address, merge: the review inbox's
+ * `actionable`), or none.
+ */
+export const VIEW_BADGES = ['asks', 'all', 'prs', 'off'] as const
 export type ViewBadge = (typeof VIEW_BADGES)[number]
 
 /** Desktop notifications for a view's tasks: new asks, every report, or none. */
@@ -119,6 +131,29 @@ export function newView(views: readonly ViewDef[], name?: string): ViewDef {
     ...MADE_VIEW_SETTINGS,
     preset: 'blank',
     layout: null
+  }
+}
+
+/** The views the user can start from (＋ New view's menu): a blank one, or a template. */
+export const VIEW_TEMPLATES = ['blank', 'reviews'] as const
+export type ViewTemplate = (typeof VIEW_TEMPLATES)[number]
+
+/**
+ * A view the user adds from a template. Reviews: my pull requests across GitHub (one
+ * Pull requests panel), counted by the PRs that ask me to act, on every project.
+ */
+export function newViewFrom(
+  views: readonly ViewDef[],
+  template: ViewTemplate,
+  name?: string
+): ViewDef {
+  if (template === 'blank') return newView(views, name)
+  return {
+    ...newView(views),
+    name: name?.trim() || uniqueViewName(views, 'Reviews'),
+    icon: 'pr',
+    badge: 'prs',
+    preset: 'reviews'
   }
 }
 

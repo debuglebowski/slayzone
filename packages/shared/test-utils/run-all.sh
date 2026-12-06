@@ -842,6 +842,9 @@ run_harness packages/domains/worktrees/src/shared/review-prs.test.ts
 run_harness packages/domains/worktrees/src/server/review-prs-gh.test.ts
 run_harness packages/domains/worktrees/src/server/review-links.test.ts
 run_harness packages/domains/worktrees/src/client/reviews/review-rows.test.ts
+# Phase 2, the Pull requests panel: its status words and its list / tab / J-K model.
+run_harness packages/domains/worktrees/src/client/reviews/review-status.test.ts
+run_harness packages/domains/worktrees/src/client/reviews/review-panel-model.test.ts
 # agent-turns suite: async-DB rot fixed (awaits added; snapshotWorktree return adapted
 # to {snapshotSha,headSha}). A broken suite counts as FAIL; a known-red one is
 # skip_suite'd with a reason.

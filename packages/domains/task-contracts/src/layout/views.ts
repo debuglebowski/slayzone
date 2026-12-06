@@ -12,6 +12,7 @@ import type { LayoutColumn, PanelInstance, PanelKind, TaskLayout } from './types
 /** The kinds a view offers, in menu order. */
 export const VIEW_PANEL_KINDS = [
   'inbox',
+  'prs',
   'tasks',
   'activity',
   'timeline',
@@ -80,6 +81,9 @@ export function viewPresetLayout(preset: string): TaskLayout {
       )
     case 'activity':
       return layoutOf([[[['activity:00000001', 'activity']]]], 'view:activity')
+    case 'reviews':
+      // The review inbox: my pull requests across GitHub, alone.
+      return layoutOf([[[['prs:00000001', 'prs']]]], 'view:reviews')
     case 'project':
       // A project's own view, like a task: its board, and the project's Editor, Git,
       // Processes and Automations as panels of their own, toggled from the header

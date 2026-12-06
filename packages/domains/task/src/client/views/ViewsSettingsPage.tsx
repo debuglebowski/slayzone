@@ -1,7 +1,26 @@
 import { use, useState } from 'react'
-import { Bell, ChevronRight, FlaskConical, Hash, Plus, Smartphone } from 'lucide-react'
-import { useTabStore, type ViewDef } from '@slayzone/tabs-state'
-import { Button, cn, Label, Switch } from '@slayzone/ui'
+import {
+  Bell,
+  ChevronDown,
+  ChevronRight,
+  FlaskConical,
+  GitPullRequest,
+  Hash,
+  LayoutGrid,
+  Plus,
+  Smartphone
+} from 'lucide-react'
+import { useTabStore, type ViewDef, type ViewTemplate } from '@slayzone/tabs-state'
+import {
+  Button,
+  cn,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Label,
+  Switch
+} from '@slayzone/ui'
 import { ViewSettingsForm } from './ConfigureViewDialog'
 import { ViewBoardContext } from './ViewContext'
 import { VIEW_ICON, VIEW_TASK_FILTER_LABEL } from './viewIcons'
@@ -19,7 +38,8 @@ export function ViewsSettingsPage(): React.JSX.Element {
   const board = use(ViewBoardContext)
   const [openId, setOpenId] = useState<string | null>(null)
   const nameOf = (id: string): string | undefined => board?.projects.find((p) => p.id === id)?.name
-  const add = (): void => setOpenId(useTabStore.getState().createView())
+  const add = (template: ViewTemplate): void =>
+    setOpenId(useTabStore.getState().createView(undefined, template))
   return (
     <div className="space-y-4" data-testid="settings-views">
       <div className="flex items-start gap-4">
@@ -51,10 +71,32 @@ export function ViewsSettingsPage(): React.JSX.Element {
           />
         </div>
         {enabled && (
-          <Button size="sm" variant="outline" data-testid="settings-new-view" onClick={add}>
-            <Plus className="size-3.5" />
-            New view
-          </Button>
+          // A blank view, or one from a template (Reviews: my pull requests across GitHub).
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" data-testid="settings-new-view">
+                <Plus className="size-3.5" />
+                New view
+                <ChevronDown className="size-3 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem data-testid="settings-new-view-blank" onSelect={() => add('blank')}>
+                <LayoutGrid className="size-3.5" />
+                Blank view
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid="settings-new-view-reviews"
+                onSelect={() => add('reviews')}
+              >
+                <GitPullRequest className="size-3.5" />
+                Reviews
+                <span className="ml-auto pl-3 text-[11px] text-muted-foreground">
+                  pull requests
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
       {enabled && (
@@ -92,7 +134,11 @@ function summaryOf(view: ViewDef, nameOf: (id: string) => string | undefined): s
   return `${projects} · ${tasks}`
 }
 
-const BADGE_LABEL = { asks: 'Counts questions', all: 'Counts all tasks' } as const
+const BADGE_LABEL = {
+  asks: 'Counts questions',
+  all: 'Counts all tasks',
+  prs: 'Counts pull requests to act on'
+} as const
 const NOTIFY_LABEL = { asks: 'Notifies new questions', all: 'Notifies everything' } as const
 
 function ViewEntry({

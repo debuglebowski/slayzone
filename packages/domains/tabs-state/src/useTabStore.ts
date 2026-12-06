@@ -43,14 +43,15 @@ import {
   cleanViewPatch,
   dashboardProjectOf,
   dashboardViewId,
-  newView,
+  newViewFrom,
   newViewId,
   parseViews,
   uniqueViewName,
   defaultViews,
   type ViewDef,
   type ViewIcon,
-  type ViewSettingsPatch
+  type ViewSettingsPatch,
+  type ViewTemplate
 } from './views'
 import type { TaskLayout } from '@slayzone/task-contracts'
 import {
@@ -284,8 +285,11 @@ export interface TabState {
   setTreeProjectsOpen: (projectIds: string[], open: boolean) => void
   // Views. `openView` shows one in the Home tab (null: the Home board).
   openView: (id: string | null) => void
-  /** Add a view (named after `name`, or "New view"), shown at once. Returns its id. */
-  createView: (name?: string) => string
+  /**
+   * Add a view (named after `name`, or "New view" / the template's name), blank or
+   * from a template (`VIEW_TEMPLATES`: Reviews), shown at once. Returns its id.
+   */
+  createView: (name?: string, template?: ViewTemplate) => string
   renameView: (id: string, name: string) => void
   setViewIcon: (id: string, icon: ViewIcon) => void
   /** Change a view's settings (Configure view): projects, task filters, badge, notify, phone, icon. */
@@ -773,9 +777,9 @@ export const useTabStore = create<TabState>()(
         ...(homeIndex >= 0 ? { activeTabIndex: homeIndex, activeView: 'tabs' as ActiveView } : {})
       })
     },
-    createView: (name) => {
+    createView: (name, template = 'blank') => {
       const { views } = get()
-      const view = newView(views, name)
+      const view = newViewFrom(views, template, name)
       set({ views: [...views, view] })
       get().openView(view.id)
       return view.id

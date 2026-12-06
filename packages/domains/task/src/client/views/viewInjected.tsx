@@ -30,6 +30,11 @@ export interface ViewArtifactFile {
 export interface InjectedViewPanels {
   /** The Tasks panel: the Home board for `projectIds` (the view's; empty: all projects). */
   tasks: ComponentType<LayoutPanelProps & { projectIds: string[] }>
+  /**
+   * The Pull requests panel (review inbox: my PRs across GitHub), for `projectIds` (the
+   * view's; empty: every project, and PRs of repos no project has).
+   */
+  prs?: ComponentType<LayoutPanelProps & { projectIds: string[] }>
   /** All of the view's artifacts, the task's Artifacts panel on the view's own. */
   artifacts?: ComponentType<LayoutPanelProps>
   /** One of the view's artifacts (`settings.artifactId`). */

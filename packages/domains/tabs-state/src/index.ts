@@ -114,6 +114,7 @@ export {
   VIEW_ICONS,
   VIEW_NOTIFIES,
   VIEW_PRESETS,
+  VIEW_TEMPLATES,
   VIEW_SETTING_DEFAULTS,
   VIEW_TASK_FILTERS,
   NEEDS_ME_VIEW_ID,
@@ -125,6 +126,7 @@ export {
   defaultViews,
   legacyDashboards,
   newView,
+  newViewFrom,
   newViewId,
   parseView,
   parseViews,
@@ -138,7 +140,8 @@ export {
   type ViewNotify,
   type ViewPreset,
   type ViewSettingsPatch,
-  type ViewTaskFilter
+  type ViewTaskFilter,
+  type ViewTemplate
 } from './views'
 export {
   isAgentRunning,

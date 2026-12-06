@@ -28,6 +28,11 @@ import {
   type ViewsBlock as ViewsBlockDef,
   type ViewTaskFacts
 } from '@slayzone/tabs-state'
+import {
+  actionableReviewCount,
+  reviewRowsInView,
+  useReviewPrs
+} from '@slayzone/worktrees/client/reviews'
 import type { SidebarViewContext } from '../types'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf } from './space-data'
@@ -47,18 +52,40 @@ const NO_STATES: Record<string, TerminalState> = {}
 const NO_FACTS: ViewTaskFacts[] = []
 
 /**
- * A view's badge, always there while it counts (0 too): questions in the attention
- * colour, all tasks and nothing to count muted. Null: the block or the view shows none.
+ * A Pull requests badge's count: the review inbox's PRs that ask me to act, of the view's
+ * projects' repos. Mounted only for such a view, so nothing else reads GitHub.
+ */
+function PrsCount({
+  view,
+  children
+}: {
+  view: ViewDef
+  children: (n: number) => React.ReactNode
+}): React.ReactNode {
+  const { rows } = useReviewPrs()
+  return children(actionableReviewCount(reviewRowsInView(rows, view.projectIds)))
+}
+
+/**
+ * A view's badge, always there while it counts (0 too): questions and pull requests to
+ * act on in the attention colour, all tasks and nothing to count muted. Null: the block
+ * or the view shows none.
  */
 function Badge({ view, n }: { view: ViewDef; n: number | null }): React.JSX.Element | null {
   if (n === null) return null
+  if (view.badge === 'prs')
+    return <PrsCount view={view}>{(count) => <BadgeCount view={view} n={count} />}</PrsCount>
+  return <BadgeCount view={view} n={n} />
+}
+
+function BadgeCount({ view, n }: { view: ViewDef; n: number }): React.JSX.Element {
   return (
     <span
       data-testid="sidebar-view-badge"
       data-count={n}
       className={cn(
         'shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold tabular-nums',
-        view.badge === 'asks' && n > 0
+        (view.badge === 'asks' || view.badge === 'prs') && n > 0
           ? 'bg-warning/15 text-warning-foreground'
           : 'bg-muted text-muted-foreground'
       )}
@@ -364,21 +391,33 @@ function ViewTab({
       {/* The count sits on the icon's top-right corner, as a superscript. */}
       <span className="relative shrink-0">
         <Icon className="size-4" />
-        {count !== null && (
-          <span
-            data-testid="sidebar-view-badge"
-            data-count={count}
-            className={cn(
-              'absolute -top-1 left-full ml-0.5 text-[9.5px] leading-none font-bold tabular-nums',
-              view.badge === 'asks' && count > 0 ? 'text-warning' : 'text-muted-foreground'
-            )}
-          >
-            {count}
-          </span>
-        )}
+        {count !== null &&
+          (view.badge === 'prs' ? (
+            <PrsCount view={view}>{(n) => <CornerCount view={view} n={n} />}</PrsCount>
+          ) : (
+            <CornerCount view={view} n={count} />
+          ))}
       </span>
       <span className="max-w-full truncate">{view.name}</span>
     </button>
+  )
+}
+
+/** A tab's count, a superscript on its icon's corner. */
+function CornerCount({ view, n }: { view: ViewDef; n: number }): React.JSX.Element {
+  return (
+    <span
+      data-testid="sidebar-view-badge"
+      data-count={n}
+      className={cn(
+        'absolute -top-1 left-full ml-0.5 text-[9.5px] leading-none font-bold tabular-nums',
+        (view.badge === 'asks' || view.badge === 'prs') && n > 0
+          ? 'text-warning'
+          : 'text-muted-foreground'
+      )}
+    >
+      {n}
+    </span>
   )
 }
 
@@ -482,6 +521,7 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
           ).values()
         ]
       : NO_FACTS
+  // A Pull requests badge counts PRs, not tasks: its own component reads them (`PrsCount`).
   const countOf = (v: ViewDef): number | null =>
     counts && v.badge !== 'off' ? viewBadgeCount(v, facts) : null
   // Its projects: one or two by name, more by count; none for all projects.

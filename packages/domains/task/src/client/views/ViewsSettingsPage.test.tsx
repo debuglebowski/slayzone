@@ -59,14 +59,27 @@ describe('ViewsSettingsPage', () => {
     expect(within(rows()[1]).getByTestId('settings-view-name').textContent).toBe('Ops center')
   })
 
+  const newView = (item: 'blank' | 'reviews'): void => {
+    fireEvent.pointerDown(screen.getByTestId('settings-new-view'), { button: 0, ctrlKey: false })
+    fireEvent.click(screen.getByTestId(`settings-new-view-${item}`))
+  }
+
   it('＋ New view adds one at the end, its settings open', () => {
     show()
-    fireEvent.click(screen.getByTestId('settings-new-view'))
+    newView('blank')
     expect(store.getState().views).toHaveLength(3)
     expect(rows()).toHaveLength(3)
     expect((screen.getByTestId('view-config-name') as HTMLInputElement).value).toBe(
       store.getState().views[2].name
     )
+  })
+
+  it('＋ New view › Reviews adds the Reviews template: one Pull requests panel, counting PRs', () => {
+    show()
+    newView('reviews')
+    const made = store.getState().views[2]
+    expect(made).toMatchObject({ name: 'Reviews', icon: 'pr', badge: 'prs', preset: 'reviews' })
+    expect((screen.getByTestId('view-config-name') as HTMLInputElement).value).toBe('Reviews')
   })
 
   it('Use views: off, only the switch (the views kept); on again, the list', () => {
