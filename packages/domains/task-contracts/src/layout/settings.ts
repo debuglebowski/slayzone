@@ -124,8 +124,15 @@ const activitySettings = z.looseObject({
   filterWho: optStringSet,
   groupBy: z.enum(ACTIVITY_GROUP_BYS).optional()
 })
+export const INBOX_SIDES = ['activity', 'chat', 'none'] as const
+export type InboxSide = (typeof INBOX_SIDES)[number]
 const inboxSettings = z.looseObject({
-  /** The asking task's chat shows beside the question. */
+  /**
+   * What shows beside the question: the asking task's activity (absent: the default),
+   * its chat, or nothing.
+   */
+  side: z.enum(INBOX_SIDES).optional(),
+  /** Before `side`: the chat showed beside the question. Read when `side` is absent. */
   showChat: z.boolean().optional()
 })
 const orchestratorSettings = z.looseObject({

@@ -390,4 +390,79 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
       .toBe(plan!.id)
     expect(first).toBeTruthy()
   })
+  test("Inbox: no artifact named → the task's own; the task's activity beside it; A / C", async ({
+    mainWindow: page
+  }) => {
+    const s = seed(page)
+    const asking =
+      // A plain shell agent: its chat (C) shows without starting a provider.
+      (
+        await s.createTask({
+          projectId: projectA,
+          title: 'Prototype task',
+          status: 'todo',
+          agentId: 'terminal'
+        })
+      ).id
+    await s.createArtifact({ taskId: asking, title: 'older.md', content: '# Older' })
+    await s.createArtifact({
+      taskId: asking,
+      title: 'prototypes/sidebar-builder.html',
+      content: '<p>The sidebar builder prototype.</p>'
+    })
+    await s.refreshData()
+    await report(asking, { type: 'note', text: 'Built the first prototype' })
+    await report(asking, {
+      type: 'ask',
+      text: 'Fix the shared starter file?',
+      options: [
+        { title: 'Yes', description: 'Fix it in the starter file (sidebar-builder.html)' },
+        { title: 'No' }
+      ]
+    })
+
+    const { id, viewPage } = await viewWith(page, 'Inbox context view', 'inbox')
+    const inbox = viewPage.getByTestId('view-inbox-panel')
+    const row = inbox.getByTestId('inbox-row').filter({ hasText: 'Fix the shared starter file?' })
+    await expect(row).toBeVisible({ timeout: 20_000 })
+    await row.click()
+
+    // It names no artifact: the task's own, the one its text mentions first.
+    const arts = inbox.getByTestId('inbox-artifacts')
+    await expect(arts).toContainText('Task artifacts')
+    await expect(arts.getByTestId('inbox-artifact-chip')).toHaveText([
+      'prototypes/sidebar-builder.html',
+      'older.md'
+    ])
+    await expect(arts.getByTestId('inbox-artifact-chip').first()).toHaveAttribute(
+      'data-active',
+      'true'
+    )
+
+    // The question keeps a readable width.
+    const question = inbox.getByTestId('inbox-card').locator('.text-lg')
+    expect((await question.boundingBox())!.width).toBeLessThanOrEqual(770)
+
+    // Beside it by default: the task's activity.
+    const side = inbox.getByTestId('inbox-side')
+    await expect(side).toHaveAttribute('data-side', 'activity')
+    await expect(inbox.getByTestId('inbox-activity')).toContainText('Built the first prototype', {
+      timeout: 20_000
+    })
+
+    // C: its chat; A: the activity again; A once more: nothing beside it.
+    await question.click()
+    await page.keyboard.press('c')
+    await expect(side).toHaveAttribute('data-side', 'chat')
+    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({ side: 'chat' })
+    await question.click()
+    await page.keyboard.press('a')
+    await expect(side).toHaveAttribute('data-side', 'activity')
+    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({})
+    await page.keyboard.press('a')
+    await expect(side).toHaveCount(0)
+    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({ side: 'none' })
+    await inbox.getByTestId('inbox-activity-toggle').click()
+    await expect(side).toHaveAttribute('data-side', 'activity')
+  })
 })

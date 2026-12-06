@@ -43,3 +43,48 @@ export function askArtifacts<A extends NamedArtifact>(
 ): { ref: string; artifact: A | null }[] {
   return refs.map((ref) => ({ ref, artifact: resolveAskArtifact(ref, artifacts) }))
 }
+
+/** A name shorter than this is too common to count as a mention ("md", "a.js"). */
+const MIN_MENTION = 5
+
+/**
+ * What the Inbox previews beside an ask: the artifacts it names (`named`). When it names
+ * none, the task's own — so the user still sees what the agent is working on — those the
+ * ask's text mentions by file name first (in the order it mentions them), then the newest.
+ * At most `max`.
+ */
+export function askContextArtifacts<A extends NamedArtifact & { updated_at?: string }>(
+  ask: {
+    question: string
+    context: string | null
+    options: readonly { title: string; description?: string | null }[]
+    artifacts: readonly string[]
+  },
+  artifacts: readonly A[],
+  max = 8
+): { named: boolean; refs: { ref: string; artifact: A | null }[] } {
+  if (ask.artifacts.length > 0) return { named: true, refs: askArtifacts(ask.artifacts, artifacts) }
+  const text = [
+    ask.question,
+    ask.context ?? '',
+    ...ask.options.flatMap((o) => [o.title, o.description ?? ''])
+  ]
+    .join('\n')
+    .toLowerCase()
+  const mentionAt = (a: A): number => {
+    const name = baseName(a.title.toLowerCase())
+    return name.length < MIN_MENTION ? -1 : text.indexOf(name)
+  }
+  const mentioned = artifacts
+    .map((a) => ({ a, at: mentionAt(a) }))
+    .filter((m) => m.at >= 0)
+    .sort((x, y) => x.at - y.at)
+    .map((m) => m.a)
+  const rest = artifacts
+    .filter((a) => !mentioned.includes(a))
+    .sort((x, y) => (y.updated_at ?? '').localeCompare(x.updated_at ?? ''))
+  return {
+    named: false,
+    refs: [...mentioned, ...rest].slice(0, max).map((a) => ({ ref: a.id, artifact: a }))
+  }
+}

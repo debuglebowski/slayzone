@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askArtifacts, resolveAskArtifact } from './askArtifacts'
+import { askArtifacts, askContextArtifacts, resolveAskArtifact } from './askArtifacts'
 
 const arts = [
   { id: '416b87b4-1111-4aaa-8bbb-000000000001', title: 'snapshot-diff.png' },
@@ -51,5 +51,48 @@ describe('askArtifacts', () => {
       ['Notes.md', arts[2].id],
       ['gone.txt', null]
     ])
+  })
+})
+
+describe('askContextArtifacts', () => {
+  const task = [
+    { id: 'a1', title: 'old-notes.md', updated_at: '2026-12-01T10:00:00Z' },
+    { id: 'a2', title: 'prototypes/sidebar-builder.html', updated_at: '2026-12-02T10:00:00Z' },
+    { id: 'a3', title: 'newest.png', updated_at: '2026-12-05T10:00:00Z' },
+    { id: 'a4', title: 'md', updated_at: '2026-12-03T10:00:00Z' }
+  ]
+  const ask = (over: Partial<Parameters<typeof askContextArtifacts>[0]> = {}) => ({
+    question: 'Fix the starter file?',
+    context: null,
+    options: [],
+    artifacts: [],
+    ...over
+  })
+  const ids = (x: ReturnType<typeof askContextArtifacts>) =>
+    x.refs.map((r) => r.artifact?.id ?? r.ref)
+
+  it('the artifacts the ask names, when it names some', () => {
+    const got = askContextArtifacts(ask({ artifacts: ['newest.png', 'gone.txt'] }), task)
+    expect(got.named).toBe(true)
+    expect(ids(got)).toEqual(['a3', 'gone.txt'])
+  })
+
+  it('else the task artifacts its text mentions first, then the newest', () => {
+    const got = askContextArtifacts(
+      ask({ options: [{ title: 'Yes', description: 'Fix it in sidebar-builder.html' }] }),
+      task
+    )
+    expect(got.named).toBe(false)
+    expect(ids(got)).toEqual(['a2', 'a3', 'a4', 'a1'])
+  })
+
+  it('a name too short to be a mention is not one', () => {
+    // "md" appears in "...md?" but is too short to count.
+    expect(ids(askContextArtifacts(ask({ question: 'Rename md?' }), task))[0]).toBe('a3')
+  })
+
+  it('at most `max`, and none when the task has none', () => {
+    expect(ids(askContextArtifacts(ask(), task, 2))).toEqual(['a3', 'a4'])
+    expect(askContextArtifacts(ask(), []).refs).toEqual([])
   })
 })

@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { differenceInMinutes, formatDistanceToNowStrict, parseISO } from 'date-fns'
 import {
+  Activity,
   AlertTriangle,
   Bot,
   CheckCheck,
@@ -13,7 +14,7 @@ import {
   Sparkles,
   X
 } from 'lucide-react'
-import type { DerivedAsk } from '@slayzone/task-contracts'
+import { INBOX_SIDES, type DerivedAsk, type InboxSide } from '@slayzone/task-contracts'
 import { useTabStore } from '@slayzone/tabs-state'
 import {
   Button,
@@ -33,7 +34,8 @@ import { useLayoutHost, type LayoutPanelProps } from '../layout/LayoutHostContex
 import { PanelLoadingSkeleton } from '../PanelLoadingSkeleton'
 import { getTaskPanels, useTaskArtifacts } from '../panels/registry'
 import { sendTaskPaneEvent } from '../taskPaneEvents'
-import { askArtifacts } from './askArtifacts'
+import { TaskActivityFeed } from '../panels/kinds/TaskActivityFeed'
+import { askContextArtifacts } from './askArtifacts'
 import { askHolder } from './askHolder'
 import { invalidateAcrossHubs, useAcrossHubs, useHubClients } from './acrossHubs'
 import { useOpenAsksAcrossHubs } from './hubReports'
@@ -45,12 +47,13 @@ import { ViewTaskAgent } from './viewInjected'
  * A view's Inbox (docs/plans/spaces-and-views.md, phase 2): questions agents asked
  * (`slay report ask`), across the tasks the view shows. Open ones first — the agent that
  * has waited longest on top — and answered ones with who answered. Pick one, answer it
- * here; the answer goes into the asking agent's session. An ask shows the artifacts it
- * references, and the asking agent's chat beside it (C).
+ * here; the answer goes into the asking agent's session. The question and its answers
+ * keep a readable width; under them, the artifacts it references (or, when it names none,
+ * the task's own) fill the rest. Beside it, the asking task's activity (A) or its chat (C).
  *
  * Keys (focus in the panel, not in a field): ↑/↓ or j/k move between asks, 1–9 picks an
  * option (the number after the last one: your own answer), D sends it to an agent,
- * C shows the chat, O opens the task.
+ * A shows the task's activity, C its chat, O opens the task.
  */
 
 type InboxAsk = DerivedAsk & {
@@ -83,23 +86,34 @@ function whoAnswered(a: NonNullable<DerivedAsk['answer']>): string {
 const openTask = (taskId: string): void => useTabStore.getState().openTask(taskId)
 
 /**
- * The artifacts an ask references, from the asking task's own (by id or name): a chip
- * each, the picked one previewed below — the artifacts panel's viewer pinned to it,
- * read-only. ↗ opens it in the task's Artifacts panel.
+ * The artifacts an ask references, from the asking task's own (by id or name) — or, when
+ * it names none, the task's own (`askContextArtifacts`): a chip each, the picked one
+ * previewed below — the artifacts panel's viewer pinned to it, read-only, filling the
+ * space under the question. ↗ opens it in the task's Artifacts panel.
  */
-function AskArtifacts({ ask }: { ask: InboxAsk }): React.JSX.Element {
+function AskArtifacts({ ask }: { ask: InboxAsk }): React.JSX.Element | null {
   const { artifacts } = useTaskArtifacts(ask.taskId)
-  const refs = askArtifacts(ask.artifacts, artifacts)
+  const { named, refs } = askContextArtifacts(ask, artifacts)
   const [picked, setPicked] = useState(0)
   const current = refs[Math.min(picked, refs.length - 1)]
   const { ArtifactsPanel } = getTaskPanels()
   const shown = current?.artifact ?? null
+  if (refs.length === 0) return null
   return (
     <div
       data-testid="inbox-artifacts"
-      className="overflow-hidden rounded-md border border-border bg-surface-1"
+      data-named={named ? 'true' : undefined}
+      className="flex min-h-80 flex-1 flex-col overflow-hidden rounded-md border border-border bg-surface-1"
     >
       <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-1.5">
+        {!named && (
+          <span
+            className="px-1 text-[10px] font-medium tracking-wider text-muted-foreground uppercase"
+            title="The question names no artifact: the task's own, the ones it mentions first"
+          >
+            Task artifacts
+          </span>
+        )}
         {refs.map((r, i) => (
           <button
             key={r.ref}
@@ -139,7 +153,7 @@ function AskArtifacts({ ask }: { ask: InboxAsk }): React.JSX.Element {
           </button>
         )}
       </div>
-      <div className="flex h-64 flex-col" data-testid="inbox-artifact-preview">
+      <div className="flex min-h-0 flex-1 flex-col" data-testid="inbox-artifact-preview">
         {shown ? (
           <Suspense fallback={<PanelLoadingSkeleton />}>
             <ArtifactsPanel
@@ -182,8 +196,8 @@ interface AskCardProps {
   ownRef: React.RefObject<HTMLInputElement | null>
   sendOpen: boolean
   onSendOpenChange: (open: boolean) => void
-  chatOpen: boolean
-  onToggleChat: () => void
+  side: InboxSide
+  onToggleSide: (side: Exclude<InboxSide, 'none'>) => void
   /** Something changed the Inbox's questions (a handoff): read them again. */
   onChanged: () => void
 }
@@ -197,8 +211,8 @@ function AskCard({
   ownRef,
   sendOpen,
   onSendOpenChange,
-  chatOpen,
-  onToggleChat,
+  side,
+  onToggleSide,
   onChanged
 }: AskCardProps): React.JSX.Element {
   const trpc = useTRPC()
@@ -226,7 +240,7 @@ function AskCard({
     setOwn('')
   }
   return (
-    <div data-testid="inbox-card" className="flex flex-col gap-3 p-5">
+    <div data-testid="inbox-card" className="flex min-h-full flex-col gap-4 p-5">
       <div className="flex items-center gap-1 text-xs text-muted-foreground">
         <span className="truncate font-medium text-foreground">{ask.taskTitle}</span>
         {!answered && <span className="shrink-0">· waiting {waited(ask.createdAt)}</span>}
@@ -234,12 +248,24 @@ function AskCard({
         <Button
           size="icon"
           variant="ghost"
-          className={cn('size-7', chatOpen && 'bg-accent text-foreground')}
+          className={cn('size-7', side === 'activity' && 'bg-accent text-foreground')}
+          aria-label="Activity"
+          title="The task's activity (A)"
+          aria-pressed={side === 'activity'}
+          data-testid="inbox-activity-toggle"
+          onClick={() => onToggleSide('activity')}
+        >
+          <Activity className="size-3.5" />
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          className={cn('size-7', side === 'chat' && 'bg-accent text-foreground')}
           aria-label="Chat"
           title="Chat (C)"
-          aria-pressed={chatOpen}
+          aria-pressed={side === 'chat'}
           data-testid="inbox-chat-toggle"
-          onClick={onToggleChat}
+          onClick={() => onToggleSide('chat')}
         >
           <MessageSquare className="size-3.5" />
         </Button>
@@ -288,140 +314,194 @@ function AskCard({
           </DropdownMenu>
         )}
       </div>
-      {!answered && holder && (
-        <div
-          data-testid="inbox-holder"
-          className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
-        >
-          <Sparkles className="size-3.5 shrink-0" />
-          <span className="flex-1">
-            With <span className="font-medium text-foreground">{holder}</span>. It answers here, or
-            passes it back to you.
-          </span>
-          {ask.handedTo && (
-            <button type="button" className="hover:text-foreground" onClick={onTakeBack}>
-              Take back
-            </button>
-          )}
-        </div>
-      )}
-      <div className="text-lg font-semibold text-foreground">{ask.question}</div>
-      {ask.context && <div className="text-sm text-muted-foreground">{ask.context}</div>}
-      {ask.artifacts.length > 0 && <AskArtifacts ask={ask} />}
-      {answered && ask.answer ? (
-        <div className="rounded-md border border-border bg-muted/30 p-3 text-sm">
-          <span className="text-muted-foreground">{whoAnswered(ask.answer)}: </span>
-          <span className="text-foreground">{ask.answer.text}</span>
-        </div>
-      ) : fromHook ? (
-        <div className="text-xs text-muted-foreground">
-          Asked in the agent's own session: answer it there (open the task).
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          {ask.options.map((o, i) => (
-            <button
-              key={o.title}
-              type="button"
-              disabled={pending}
-              data-testid="inbox-option"
-              onClick={() => answer(o.title)}
-              className="flex items-start gap-3 rounded-md border border-border px-3 py-2 text-left hover:border-ring disabled:opacity-50"
-            >
-              <span className="mt-0.5 rounded border border-border px-1.5 text-[10px] text-muted-foreground">
-                {i + 1}
-              </span>
-              <span className="flex flex-col">
-                <span className="text-sm font-medium text-foreground">{o.title}</span>
-                {o.description && (
-                  <span className="text-xs text-muted-foreground">{o.description}</span>
-                )}
-              </span>
-            </button>
-          ))}
-          <form
-            className="flex items-center gap-2 rounded-md border border-border px-3 py-1"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (own.trim()) answer(own.trim())
-            }}
+      {/* The question and its answers at a readable width; the artifacts fill the rest. */}
+      <div className="flex w-full max-w-3xl flex-col gap-3">
+        {!answered && holder && (
+          <div
+            data-testid="inbox-holder"
+            className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
           >
-            <span className="rounded border border-border px-1.5 text-[10px] text-muted-foreground">
-              {ask.options.length + 1}
+            <Sparkles className="size-3.5 shrink-0" />
+            <span className="flex-1">
+              With <span className="font-medium text-foreground">{holder}</span>. It answers here,
+              or passes it back to you.
             </span>
-            <Input
-              ref={ownRef}
-              value={own}
-              onChange={(e) => setOwn(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') e.currentTarget.blur()
+            {ask.handedTo && (
+              <button type="button" className="hover:text-foreground" onClick={onTakeBack}>
+                Take back
+              </button>
+            )}
+          </div>
+        )}
+        <div className="text-lg font-semibold text-foreground">{ask.question}</div>
+        {ask.context && <div className="text-sm text-muted-foreground">{ask.context}</div>}
+        {answered && ask.answer ? (
+          <div className="rounded-md border border-border bg-muted/30 p-3 text-sm">
+            <span className="text-muted-foreground">{whoAnswered(ask.answer)}: </span>
+            <span className="text-foreground">{ask.answer.text}</span>
+          </div>
+        ) : fromHook ? (
+          <div className="text-xs text-muted-foreground">
+            Asked in the agent's own session: answer it there (open the task).
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5">
+            {ask.options.map((o, i) => (
+              <button
+                key={o.title}
+                type="button"
+                disabled={pending}
+                data-testid="inbox-option"
+                onClick={() => answer(o.title)}
+                className="flex items-start gap-3 rounded-md border border-border px-3 py-2 text-left hover:border-ring disabled:opacity-50"
+              >
+                <span className="mt-0.5 rounded border border-border px-1.5 text-[10px] text-muted-foreground">
+                  {i + 1}
+                </span>
+                <span className="flex flex-col">
+                  <span className="text-sm font-medium text-foreground">{o.title}</span>
+                  {o.description && (
+                    <span className="text-xs text-muted-foreground">{o.description}</span>
+                  )}
+                </span>
+              </button>
+            ))}
+            <form
+              className="flex items-center gap-2 rounded-md border border-border px-3 py-1"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (own.trim()) answer(own.trim())
               }}
-              placeholder={ask.options.length ? 'Or write your own answer…' : 'Your answer…'}
-              disabled={pending}
-              className="h-7 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
-            />
-            <Button
-              type="submit"
-              size="icon"
-              variant="ghost"
-              aria-label="Answer"
-              className="size-7"
-              disabled={!own.trim()}
             >
-              <Send className="size-3.5" />
-            </Button>
-          </form>
-        </div>
-      )}
+              <span className="rounded border border-border px-1.5 text-[10px] text-muted-foreground">
+                {ask.options.length + 1}
+              </span>
+              <Input
+                ref={ownRef}
+                value={own}
+                onChange={(e) => setOwn(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') e.currentTarget.blur()
+                }}
+                placeholder={ask.options.length ? 'Or write your own answer…' : 'Your answer…'}
+                disabled={pending}
+                className="h-7 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
+              />
+              <Button
+                type="submit"
+                size="icon"
+                variant="ghost"
+                aria-label="Answer"
+                className="size-7"
+                disabled={!own.trim()}
+              >
+                <Send className="size-3.5" />
+              </Button>
+            </form>
+          </div>
+        )}
+      </div>
+      <AskArtifacts ask={ask} />
     </div>
   )
 }
 
-/** The asking task's agent beside the card: its real chat (or terminal). */
-function AskChat({
+const SIDE_TABS: { id: Exclude<InboxSide, 'none'>; label: string; key: string }[] = [
+  { id: 'activity', label: 'Activity', key: 'A' },
+  { id: 'chat', label: 'Chat', key: 'C' }
+]
+
+/**
+ * Beside the card, the asking task: its activity — what its agents reported, so the
+ * question has its story — or its agent's real chat (or terminal).
+ */
+function AskSide({
   ask,
+  side,
+  isHere,
   place,
   isActive,
+  onSide,
   onClose
 }: {
   ask: InboxAsk
+  side: Exclude<InboxSide, 'none'>
+  /** The ask's hub is the one here (else the activity reads its own hub). */
+  isHere: boolean
   place: { id: string; label: string }
   isActive: boolean
+  onSide: (side: Exclude<InboxSide, 'none'>) => void
   onClose: () => void
 }): React.JSX.Element {
   const { isResizing } = useViewContext()
   return (
     <div
-      data-inbox-chat
-      data-testid="inbox-chat"
+      data-inbox-chat={side === 'chat' ? true : undefined}
+      data-testid="inbox-side"
+      data-side={side}
       className="flex w-[420px] min-w-0 shrink-0 flex-col border-l border-border"
     >
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-3">
-        <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
+        <div role="tablist" className="flex rounded-md bg-muted p-[2px]">
+          {SIDE_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={side === t.id}
+              title={`${t.label} (${t.key})`}
+              data-testid={`inbox-side-${t.id}`}
+              onClick={() => onSide(t.id)}
+              className={cn(
+                'rounded px-2 py-0.5 text-[11px] font-medium transition-colors',
+                side === t.id
+                  ? 'bg-background text-foreground shadow-sm dark:bg-input/30'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <span className="min-w-0 flex-1 truncate px-1 text-xs text-muted-foreground">
           {ask.taskTitle}
         </span>
         <button
           type="button"
-          aria-label="Close chat"
-          title="Close (C)"
+          aria-label="Close"
+          title="Close"
           className="rounded p-1 text-muted-foreground hover:text-foreground"
           onClick={onClose}
         >
           <X className="size-3.5" />
         </button>
       </div>
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <ViewTaskAgent
-          key={ask.taskId}
-          taskId={ask.taskId}
-          place={place}
-          isActive={isActive}
-          isResizing={isResizing}
-        />
-      </div>
+      {side === 'chat' ? (
+        <div data-testid="inbox-chat" className="relative flex min-h-0 flex-1 flex-col">
+          <ViewTaskAgent
+            key={ask.taskId}
+            taskId={ask.taskId}
+            place={place}
+            isActive={isActive}
+            isResizing={isResizing}
+          />
+        </div>
+      ) : (
+        <div data-testid="inbox-activity" className="flex min-h-0 flex-1 flex-col">
+          <OnHub hubId={ask.hubId} isHere={isHere}>
+            <TaskActivityFeed key={ask.taskId} taskId={ask.taskId} answerHere={false} />
+          </OnHub>
+        </div>
+      )}
     </div>
   )
+}
+
+/** The side setting: absent is the activity; before it, `showChat` meant the chat. */
+function sideOf(settings: Record<string, unknown>): InboxSide {
+  const side = settings.side
+  if (INBOX_SIDES.includes(side as InboxSide)) return side as InboxSide
+  return settings.showChat === true ? 'chat' : 'activity'
 }
 
 type InboxTab = 'all' | 'me' | 'answered'
@@ -581,9 +661,13 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
   const [sendOpen, setSendOpen] = useState(false)
   const ownRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const chatOpen = instance.settings.showChat === true
-  const setChatOpen = (open: boolean): void =>
-    host.panels.updateInstanceSettings(panelId, { showChat: open || undefined })
+  const side = sideOf(instance.settings)
+  const setSide = (next: InboxSide): void =>
+    host.panels.updateInstanceSettings(panelId, {
+      side: next === 'activity' ? undefined : next,
+      showChat: undefined
+    })
+  const toggleSide = (s: Exclude<InboxSide, 'none'>): void => setSide(side === s ? 'none' : s)
   // Every hub's questions (a view shows every hub's tasks), each tagged with its hub;
   // a hub older than reports is never asked.
   const hubs = useHubClients()
@@ -695,7 +779,9 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
     } else if ((key === 'd' || key === 'D') && answerable) {
       setSendOpen(true)
     } else if ((key === 'c' || key === 'C') && current) {
-      setChatOpen(!chatOpen)
+      toggleSide('chat')
+    } else if ((key === 'a' || key === 'A') && current) {
+      toggleSide('activity')
     } else if ((key === 'o' || key === 'O') && current) {
       openTask(current.taskId)
     } else return
@@ -771,7 +857,7 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
           </div>
           {tooOld > 0 && <HubsTooOld hubIds={open.tooOld} />}
         </div>
-        <div className="min-w-0 flex-1 overflow-y-auto">
+        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
           {current ? (
             // The card talks to the question's hub (handoff targets, its chat, artifacts).
             <OnHub hubId={current.hubId} isHere={current.hubId === hubs[0].hubId}>
@@ -791,8 +877,8 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
                 ownRef={ownRef}
                 sendOpen={sendOpen}
                 onSendOpenChange={setSendOpen}
-                chatOpen={chatOpen}
-                onToggleChat={() => setChatOpen(!chatOpen)}
+                side={side}
+                onToggleSide={toggleSide}
                 onChanged={refresh}
               />
             </OnHub>
@@ -806,12 +892,15 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
           )}
         </div>
       </div>
-      {chatOpen && current && (
-        <AskChat
+      {side !== 'none' && current && (
+        <AskSide
           ask={current}
+          side={side}
+          isHere={current.hubId === hubs[0].hubId}
           place={{ id: `view:${viewId}:${panelId}:chat`, label: 'the Inbox' }}
           isActive={!!host.isActive}
-          onClose={() => setChatOpen(false)}
+          onSide={setSide}
+          onClose={() => setSide('none')}
         />
       )}
     </PanelFrame>
