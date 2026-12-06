@@ -55,20 +55,23 @@ describe('agent buckets', () => {
     for (const s of ['running', 'starting', 'background'] as TerminalState[])
       expect(agentBucket(task('a'), s)).toBe('running')
     expect(agentBucket(task('a'), 'idle')).toBe('idle')
-    for (const s of [undefined, 'dead', 'hibernated'] as Array<TerminalState | undefined>)
+    expect(agentBucket(task('a'), 'hibernated')).toBe('paused')
+    expect(agentBucket(task('a', { needs_attention: true }), 'hibernated')).toBe('needs-you')
+    for (const s of [undefined, 'dead'] as Array<TerminalState | undefined>)
       expect(agentBucket(task('a'), s)).toBe('none')
   })
 
   test('groups come in bucket order, empty ones left out', () => {
-    const states: Record<string, TerminalState> = { r: 'running', i: 'idle' }
+    const states: Record<string, TerminalState> = { r: 'running', i: 'idle', p: 'hibernated' }
     const groups = groupByAgent(
-      [task('i'), task('n'), task('r'), task('u', { needs_attention: true })],
+      [task('p'), task('i'), task('n'), task('r'), task('u', { needs_attention: true })],
       (id) => states[id]
     )
     expect(groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([
       ['needs-you', ['u']],
       ['running', ['r']],
       ['idle', ['i']],
+      ['paused', ['p']],
       ['none', ['n']]
     ])
   })

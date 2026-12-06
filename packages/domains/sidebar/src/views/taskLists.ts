@@ -14,14 +14,16 @@ import { groupTreeRows, orderTreeRows, type TreeGroup } from './treeGrouping'
  * Where a task's agent stands, from the user's point of view. `needs-you`: the task
  * is flagged unread (the agent finished or asked before the user looked) or the agent
  * errored. `running`: working (or starting, or only background subagents left).
- * `idle`: alive and waiting at its prompt. `none`: no live agent.
+ * `idle`: alive and waiting at its prompt. `paused`: hibernated (paused by the user or
+ * idle-closed), resumes on reopen. `none`: no live agent.
  */
-export type AgentBucket = 'needs-you' | 'running' | 'idle' | 'none'
+export type AgentBucket = 'needs-you' | 'running' | 'idle' | 'paused' | 'none'
 
 export const AGENT_BUCKETS: ReadonlyArray<{ key: AgentBucket; label: string }> = [
   { key: 'needs-you', label: 'Needs you' },
   { key: 'running', label: 'Running' },
   { key: 'idle', label: 'Idle' },
+  { key: 'paused', label: 'Paused' },
   { key: 'none', label: 'No agent' }
 ]
 
@@ -30,6 +32,7 @@ export function agentBucket(task: Task, mainState: TerminalState | undefined): A
   if (mainState === 'running' || mainState === 'background' || mainState === 'starting')
     return 'running'
   if (mainState === 'idle') return 'idle'
+  if (mainState === 'hibernated') return 'paused'
   return 'none'
 }
 
