@@ -68,49 +68,63 @@ export function useBrowserViewBounds(
   })
   useClientHostEvent('zoom-factor-changed', handleZoomFactorChanged)
 
-  // Sync visibility changes — drives WCV painting independent of bounds. When
-  // shouldPaint is true but offScreen is true, the view keeps painting (video
-  // plays) while parked off-screen by the bounds effect below.
-  useEffect(() => {
-    if (!viewId) return
-    callBrowserHost('view.setVisible', viewId, shouldPaint)
-  }, [viewId, shouldPaint])
-
-  // Park bounds off-screen when shouldPaint && offScreen. One-shot per transition:
-  // the rAF loop is gated on effectivelyVisible (= !offScreen), so it won't fight
-  // this placement. Size = the placeholder's own layout box (a hidden task tab is
-  // `visibility:hidden`, so it still has real geometry), so the parked page lays
-  // out exactly as it would on screen — also for a view that was never on screen.
-  // Then the last on-screen w/h, then a fixed fallback.
+  // Park bounds off-screen when shouldPaint && offScreen. The rAF loop is gated on
+  // effectivelyVisible (= !offScreen), so it won't fight this placement. Size = the
+  // placeholder's own layout box (a hidden task tab is `visibility:hidden`, so it
+  // still has real geometry), so the parked page lays out exactly as it would on
+  // screen — also for a view that was never on screen. Then the last on-screen w/h,
+  // then a fixed fallback. While parked, the size follows the placeholder (layout
+  // or window changes in the background): agents drive parked pages, and a size
+  // measured once at park time went stale (a 198px page in a 2072px panel).
   useEffect(() => {
     if (!viewId || !shouldPaint || !offScreen) return
-    const rect = elementRef.current?.getBoundingClientRect()
-    const zoom = appZoomFactorRef.current
+    const el = elementRef.current
+    const zoom = appZoomFactor
     const last = lastBoundsRef.current
-    const width =
-      rect && rect.width > 0
-        ? Math.round(rect.width * zoom)
-        : last?.width && last.width > 0
-          ? last.width
-          : FALLBACK_PARK_WIDTH
-    const height =
-      rect && rect.height > 0
-        ? Math.round(rect.height * zoom)
-        : last?.height && last.height > 0
-          ? last.height
-          : FALLBACK_PARK_HEIGHT
-    callBrowserHost('view.setBounds', viewId, {
-      x: OFF_SCREEN_X,
-      y: OFF_SCREEN_Y,
-      width,
-      height
-    })
     lastBoundsRef.current = null
-  }, [viewId, shouldPaint, offScreen])
+    let sent: { width: number; height: number } | null = null
+    const park = (): void => {
+      const rect = el?.getBoundingClientRect()
+      const width =
+        rect && rect.width > 0
+          ? Math.round(rect.width * zoom)
+          : (sent?.width ?? (last?.width && last.width > 0 ? last.width : FALLBACK_PARK_WIDTH))
+      const height =
+        rect && rect.height > 0
+          ? Math.round(rect.height * zoom)
+          : (sent?.height ?? (last?.height && last.height > 0 ? last.height : FALLBACK_PARK_HEIGHT))
+      if (sent && sent.width === width && sent.height === height) return
+      sent = { width, height }
+      callBrowserHost('view.setBounds', viewId, { x: OFF_SCREEN_X, y: OFF_SCREEN_Y, width, height })
+    }
+    park()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(park)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [viewId, shouldPaint, offScreen, appZoomFactor])
 
-  // Track whether we've hidden this view due to a dialog overlay
-  const [hiddenByOverlay, setHiddenByOverlay] = useState(false)
-  const hiddenByOverlayRef = useRef(false)
+  // Whether a dialog overlay or popover covers the placeholder — measured by the
+  // rAF loop, so only while the view is on screen. A parked view is never covered
+  // (nothing overlays a spot off the window): leaving the screen clears it.
+  const [overlayCovers, setOverlayCovers] = useState(false)
+  if (!effectivelyVisible && overlayCovers) setOverlayCovers(false)
+  const overlayCoversRef = useRef(false)
+  useInsertionEffect(() => {
+    overlayCoversRef.current = overlayCovers
+  })
+  const hiddenByOverlay = effectivelyVisible && overlayCovers
+
+  // The view's native visibility — ONE value, ONE writer. Painting unless the panel
+  // hides it (inactive tab, loading cover, error, resize) or an overlay covers it on
+  // screen. A view parked off-screen (task tab in the background) keeps painting:
+  // video plays, and agents drive a live page. Every input is in `nativeVisible`, so
+  // no path can hide the view and forget to show it again.
+  const nativeVisible = shouldPaint && !hiddenByOverlay
+  useEffect(() => {
+    if (!viewId) return
+    callBrowserHost('view.setVisible', viewId, nativeVisible)
+  }, [viewId, nativeVisible])
 
   // rAF bounds tracking loop
   const startLoop = useCallback(() => {
@@ -118,11 +132,6 @@ export function useBrowserViewBounds(
       const el = elementRef.current
       const vid = viewIdRef.current
       if (!el || !vid || !effectivelyVisibleRef.current) {
-        // Reset overlay state so we don't get stuck hidden when loop restarts
-        if (hiddenByOverlayRef.current) {
-          hiddenByOverlayRef.current = false
-          setHiddenByOverlay(false)
-        }
         rafRef.current = 0
         return
       }
@@ -146,18 +155,14 @@ export function useBrowserViewBounds(
           break
         }
       }
-      if (overlaps && !hiddenByOverlayRef.current) {
-        hiddenByOverlayRef.current = true
-        setHiddenByOverlay(true)
-        callBrowserHost('view.setVisible', vid, false)
-      } else if (!overlaps && hiddenByOverlayRef.current) {
-        hiddenByOverlayRef.current = false
-        setHiddenByOverlay(false)
-        callBrowserHost('view.setVisible', vid, true)
+      // Report only; the visibility effect above applies it.
+      if (overlaps !== overlayCoversRef.current) {
+        overlayCoversRef.current = overlaps
+        setOverlayCovers(overlaps)
       }
 
-      // Only sync bounds when not hidden by overlay
-      if (!hiddenByOverlayRef.current) {
+      // Only sync bounds when not covered by an overlay
+      if (!overlaps) {
         const zoomFactor = appZoomFactorRef.current
         // DOM rects are reported in the renderer's CSS-space, while the native
         // WebContentsView expects window-space coordinates. App zoom changes the

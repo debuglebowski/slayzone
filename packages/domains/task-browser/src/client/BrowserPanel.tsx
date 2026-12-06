@@ -292,18 +292,10 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     setInputUrl(activeTab?.url || '')
   }, [activeTab?.id, activeTab?.url])
 
-  // Belt-and-suspenders: explicitly sync all view visibility on tab switch.
-  // Note: isActive (parent task tab visibility) is intentionally NOT a gate
-  // here — when the parent tab is hidden, the active browser sub-tab keeps
-  // painting and useBrowserViewBounds parks it off-screen via offScreen.
-  useEffect(() => {
-    for (const [tabId, ref] of tabRefsRef.current) {
-      const handle = ref.current
-      if (!handle?.viewId) continue
-      const shouldBeVisible = tabId === tabs.activeTabId && !extensionsManagerOpen
-      callBrowserHost('view.setVisible', handle.viewId, shouldBeVisible)
-    }
-  }, [tabs.activeTabId, extensionsManagerOpen])
+  // Each tab's view visibility (incl. on tab switch) has exactly one writer:
+  // useBrowserViewBounds, from its `visible` prop (active tab, extensions manager
+  // closed) plus loading/error/resize/overlay. A second writer here would show a
+  // view the hook keeps hidden, and the hook would never correct it.
 
   // Sync active view state to tab data (url, title, favicon). An Effect Event:
   // each sync runs only when its view field changes, reading the active tab and

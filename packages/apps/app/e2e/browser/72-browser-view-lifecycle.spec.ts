@@ -129,11 +129,28 @@ test.describe('Browser view lifecycle (WebContentsView)', () => {
     const viewsBefore = await getViewsForTask(mainWindow, taskId)
     expect(viewsBefore.length).toBeGreaterThan(0)
 
+    // A tab that never loaded a real page stays detached behind the loading cover, so
+    // load one: the active tab's view is then attached (natively in the window).
+    await tabEntries(mainWindow).first().click()
+    const viewId = await getActiveViewId(mainWindow, taskId)
+    await testInvoke(
+      mainWindow,
+      'browser:navigate',
+      viewId,
+      'data:text/html,<!doctype html><h1>lifecycle</h1>'
+    )
+    await expect
+      .poll(async () => testInvoke(mainWindow, 'browser:is-view-natively-visible', viewId), {
+        timeout: 10_000
+      })
+      .toBe(true)
+
     // Count native child views BEFORE close
     const nativeCountBefore = (await testInvoke(
       mainWindow,
       'browser:get-native-child-view-count'
     )) as number
+    expect(nativeCountBefore).toBeGreaterThan(0)
 
     await ensureBrowserPanelHidden(mainWindow)
 
