@@ -43,6 +43,8 @@ export function openReviewsView(prUrl?: string): boolean {
   if (!store.viewsEnabled) {
     toast('Pull requests open in a view, and views are off', {
       id: 'reviews-views-off',
+      // Long enough to read and act on.
+      duration: 10_000,
       action: {
         label: 'Turn on views',
         onClick: () => {

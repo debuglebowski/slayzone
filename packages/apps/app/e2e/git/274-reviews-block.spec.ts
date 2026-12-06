@@ -10,6 +10,7 @@ import {
   seed,
   createIsolatedGitRepo
 } from '../fixtures/electron'
+import { designShot } from '../fixtures/design-shots'
 import { createFakeGh } from '../fixtures/fake-gh'
 
 // The Reviews space block (review-inbox plan, phase 3), against a scripted gh: added
@@ -54,14 +55,6 @@ const test = base.extend<object>({
 
 const PR_192 = 'https://github.com/acme/widgets/pull/192'
 const PR_53 = 'https://github.com/acme/deploy/pull/53'
-const shotDir = process.env.E2E_SHOT_DIR
-
-async function shot(target: Page | Locator, name: string): Promise<void> {
-  if (!shotDir) return
-  fs.mkdirSync(shotDir, { recursive: true })
-  await target.screenshot({ path: path.join(shotDir, `${name}.png`), animations: 'disabled' })
-}
-
 type Store = {
   setState: (s: unknown) => void
   getState: () => Record<string, unknown> & {
@@ -214,7 +207,8 @@ test.describe('Reviews space block', () => {
   })
 
   test('a row click, views off: a toast turns them on; a Reviews view is made, at that PR', async ({
-    mainWindow: page
+    mainWindow: page,
+    electronApp
   }) => {
     expect((await tabState(page)).viewsEnabled).toBe(false)
     // #192 is returned to me: the Created tab's.
@@ -241,11 +235,12 @@ test.describe('Reviews space block', () => {
     await expect(p.getByTestId('pr-view')).toBeVisible({ timeout: 20_000 })
     // The block marks the PR on screen.
     await expect(blockRow(page, PR_192)).toHaveAttribute('data-active', 'true')
-    await shot(page, 'reviews-view-list-selected')
+    await designShot(electronApp, page, 'reviews-view-list-selected')
   })
 
   test('a row of another tab: the panel switches to it and shows that PR', async ({
-    mainWindow: page
+    mainWindow: page,
+    electronApp
   }) => {
     // Needs me, every project: #53 (acme/deploy, no project) asks for my review.
     await setBlockConfig(page, { show: 'needs', projectIds: null, limit: 5 })
@@ -268,7 +263,7 @@ test.describe('Reviews space block', () => {
       'true'
     )
     await expect(p.getByTestId('prs-other-detail')).toContainText('acme/api#3399')
-    await shot(page.getByTestId('tree-projects-scroll'), 'reviews-block-list')
+    await designShot(electronApp, page.getByTestId('tree-projects-scroll'), 'reviews-block-list')
   })
 
   test('one row: the count; a click opens the Pull requests view', async ({ mainWindow: page }) => {
