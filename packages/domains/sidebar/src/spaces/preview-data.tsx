@@ -3,7 +3,14 @@ import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useNow } from '@slayzone/ui'
 import { useSidebarSnapshot } from '../views/sidebar-snapshot'
 import type { SidebarViewContext } from '../views/types'
-import { MOCK_OPEN_ASKS, MOCK_PROJECTS, MOCK_STATUS_LINES, mockTasks } from './mock-data'
+import {
+  MOCK_OPEN_ASKS,
+  MOCK_PROJECTS,
+  MOCK_REVIEW_ROWS,
+  MOCK_REVIEW_VIEWER,
+  MOCK_STATUS_LINES,
+  mockTasks
+} from './mock-data'
 
 const NOOP = (): void => {
   // Read-only preview: no action does anything.
@@ -26,6 +33,7 @@ function mockContext(now: number): SidebarViewContext {
     blockedTaskIds: new Set(tasks.filter((t) => t.is_blocked).map((t) => t.id)),
     taskStatusLines: MOCK_STATUS_LINES,
     taskOpenAsks: MOCK_OPEN_ASKS,
+    reviewsPreview: { rows: MOCK_REVIEW_ROWS, viewer: MOCK_REVIEW_VIEWER },
     onSelectProject: NOOP,
     onProjectSettings: NOOP,
     onReorderProjects: NOOP

@@ -1,6 +1,7 @@
 import {
   Bot,
   CircleDashed,
+  GitPullRequest,
   Clock,
   Heading,
   Inbox,
@@ -40,6 +41,7 @@ export const BLOCK_ICON: Record<SpaceBlockType, LucideIcon> = {
   tasks: ListTodo,
   projects: ListTree,
   views: LayoutGrid,
+  reviews: GitPullRequest,
   heading: Heading,
   divider: Minus
 }

@@ -19,3 +19,6 @@ export {
   isReviewPrHiddenNow,
   REVIEW_HIDDEN_STORAGE_KEY
 } from './hide-store'
+export { useReviewSelection, selectReviewPr, getReviewSelection } from './selection'
+export { openReviewsView, findReviewsViewId, PRS_PANEL_KIND } from './open-view'
+export { PrStateIcon } from '../pr-state-icon'

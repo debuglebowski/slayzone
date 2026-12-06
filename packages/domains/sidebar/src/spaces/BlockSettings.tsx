@@ -20,6 +20,9 @@ import {
   type HeadingBlock,
   type ProjectsBlock,
   type ProjectsLook,
+  type ReviewsBlock,
+  type ReviewsShow,
+  type ReviewsStyle,
   type Space,
   type SpaceBlock,
   type TaskListDisplay,
@@ -79,6 +82,9 @@ export function BlockSettings({
       break
     case 'views':
       content = <ViewsFields block={block} update={update} />
+      break
+    case 'reviews':
+      content = <ReviewsFields block={block} update={update} projects={data?.projects ?? []} />
       break
     case 'heading':
       content = <HeadingFields block={block} update={update} />
@@ -582,6 +588,87 @@ function ViewsFields({
         checked={block.config.card}
         onChange={(card) => update({ config: { card } })}
       />
+    </Section>
+  )
+}
+
+const REVIEW_LIMITS = [
+  ['3', '3'],
+  ['5', '5'],
+  ['10', '10']
+] as const
+
+function ReviewsFields({
+  block,
+  update,
+  projects
+}: {
+  block: ReviewsBlock
+  update: (patch: BlockPatch) => void
+  projects: readonly Project[]
+}): React.JSX.Element {
+  const c = block.config
+  const set = (config: Partial<ReviewsBlock['config']>): void => update({ config })
+  const picked = c.projectIds ?? []
+  return (
+    <Section title="Pull requests">
+      <Line label="Style">
+        <Seg<ReviewsStyle>
+          fill
+          label="Style"
+          value={c.style}
+          onChange={(style) => set({ style })}
+          options={[
+            ['list', 'List'],
+            ['row', 'One row']
+          ]}
+        />
+      </Line>
+      <Line label="Show" hint="Needs me: review requests and PRs returned to you">
+        <Seg<ReviewsShow>
+          fill
+          label="Show"
+          value={c.show}
+          onChange={(show) => set({ show })}
+          options={[
+            ['needs', 'Needs me'],
+            ['all', 'All my PRs']
+          ]}
+        />
+      </Line>
+      <Line label="Projects">
+        <ChoiceSelect<'all' | 'pick'>
+          label="Projects"
+          value={c.projectIds === null ? 'all' : 'pick'}
+          onChange={(v) => set({ projectIds: v === 'pick' ? picked : null })}
+          options={[
+            ['all', 'All'],
+            ['pick', 'Pick…']
+          ]}
+        />
+      </Line>
+      {c.projectIds !== null && (
+        <Line label="Only these projects">
+          <MultiSelect
+            className="w-full max-w-none"
+            label="Only these projects"
+            value={picked}
+            onChange={(projectIds) => set({ projectIds })}
+            options={projectOptions(projects)}
+          />
+        </Line>
+      )}
+      {c.style === 'list' && (
+        <Line label="Show at most">
+          <Seg<string>
+            fill
+            label="Show at most"
+            value={String(c.limit)}
+            options={REVIEW_LIMITS}
+            onChange={(v) => set({ limit: Number(v) })}
+          />
+        </Line>
+      )}
     </Section>
   )
 }

@@ -900,6 +900,7 @@ const BLOCK_HINTS: Record<SpaceBlockType, string> = {
   tasks: 'Any list of tasks: filter, group and sort it however you like',
   projects: 'Your projects as a tree',
   views: 'Your views: a click shows one in Home',
+  reviews: 'Your pull requests: review requests, PRs coming back to you, and so on',
   heading: 'A label that starts a section',
   divider: 'A thin line between blocks'
 }

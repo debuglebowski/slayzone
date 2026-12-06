@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { Task } from '@slayzone/task-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import type { Project, ColumnConfig } from '@slayzone/projects-contracts'
+import type { ReviewPrRow } from '@slayzone/worktrees/client/reviews'
 
 export interface SidebarViewContext {
   projects: Project[]
@@ -45,6 +46,11 @@ export interface SidebarViewContext {
   taskStatusLines?: ReadonlyMap<string, string>
   /** Tasks with an open ask (a Tasks block's reason says "asks"). */
   taskOpenAsks?: ReadonlySet<string>
+  /**
+   * The space builder's sample PRs (Mock data): a Reviews block draws these instead of
+   * asking GitHub. Absent: the live review inbox (`useReviewPrs`).
+   */
+  reviewsPreview?: { rows: ReviewPrRow[]; viewer: string }
   /** Reorder a flat list of task ids (writes "order" col). */
   onTaskReorder?: (taskIds: string[]) => void
   /**

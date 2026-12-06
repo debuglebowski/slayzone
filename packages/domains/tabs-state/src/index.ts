@@ -76,6 +76,9 @@ export {
   classicSpace,
   shownSpace,
   VIEWS_STYLES,
+  REVIEWS_STYLES,
+  REVIEWS_SHOWS,
+  REVIEWS_LIMIT_MAX,
   blockTitle,
   builtinSpace,
   defaultSpaces,
@@ -107,7 +110,11 @@ export {
   type TasksShow,
   type ViewsBlock,
   type ViewsBlockConfig,
-  type ViewsStyle
+  type ViewsStyle,
+  type ReviewsBlock,
+  type ReviewsBlockConfig,
+  type ReviewsShow,
+  type ReviewsStyle
 } from './spaces'
 export {
   VIEW_BADGES,

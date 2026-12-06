@@ -1,5 +1,7 @@
 import type { Project } from '@slayzone/projects-contracts'
 import type { Task } from '@slayzone/task-contracts'
+import type { ReviewPr, ReviewSection } from '@slayzone/worktrees/shared'
+import type { ReviewPrRow } from '@slayzone/worktrees/client/reviews'
 
 /**
  * Sample projects and tasks for the space builder's previews ("Mock data"): enough
@@ -128,3 +130,85 @@ export const MOCK_STATUS_LINES: ReadonlyMap<string, string> = new Map([
 
 /** A sample open ask. */
 export const MOCK_OPEN_ASKS: ReadonlySet<string> = new Set(['mock-g'])
+
+const reviewPr = (
+  n: number,
+  title: string,
+  o: Partial<ReviewPr> & { section: ReviewSection; projectId: string | null }
+): ReviewPrRow => {
+  const { section, projectId, ...pr } = o
+  return {
+    pr: {
+      url: `https://github.com/acme/web/pull/${n}`,
+      number: n,
+      title,
+      body: '',
+      repository: 'acme/web',
+      author: 'me',
+      isDraft: false,
+      state: 'OPEN',
+      mergedAt: null,
+      updatedAt: '2026-01-01T00:00:00Z',
+      headRefName: `feat/${n}`,
+      baseRefName: 'main',
+      isCrossRepository: false,
+      additions: 10,
+      deletions: 2,
+      changedFiles: 1,
+      reviewDecision: null,
+      checks: { state: 'SUCCESS', failing: [], total: 1 },
+      mergeQueuePosition: null,
+      reviews: [],
+      reviewRequests: [],
+      viewerIsAuthor: true,
+      requestedOfMe: null,
+      ...pr
+    },
+    section,
+    project: projectId ? { hubId: 'mock-hub', projectId } : null,
+    task: null
+  }
+}
+
+/** Sample pull requests (the Reviews block): one of each section, in section order. */
+export const MOCK_REVIEW_ROWS: ReviewPrRow[] = [
+  reviewPr(412, 'Checkout: one-page flow', {
+    section: 'needs',
+    projectId: 'mock-p1',
+    viewerIsAuthor: false,
+    author: 'dana',
+    requestedOfMe: 'direct'
+  }),
+  reviewPr(87, 'Push permission prompt', {
+    section: 'needs',
+    projectId: 'mock-p2',
+    viewerIsAuthor: false,
+    author: 'sam',
+    requestedOfMe: 'team'
+  }),
+  reviewPr(405, 'Fix login redirect', {
+    section: 'ret',
+    projectId: 'mock-p1',
+    reviewDecision: 'CHANGES_REQUESTED'
+  }),
+  reviewPr(91, 'Crash on launch', {
+    section: 'ready',
+    projectId: 'mock-p2',
+    reviewDecision: 'APPROVED'
+  }),
+  reviewPr(410, 'Price formatting', { section: 'wait', projectId: 'mock-p1' }),
+  reviewPr(33, 'Docs: contributing guide', {
+    section: 'drafts',
+    projectId: null,
+    isDraft: true
+  }),
+  reviewPr(399, 'Card component', {
+    section: 'merging',
+    projectId: 'mock-p1',
+    state: 'MERGED',
+    mergedAt: '2026-01-01T00:00:00Z'
+  })
+]
+
+/** The GitHub login the sample PRs are seen by. */
+export const MOCK_REVIEW_VIEWER = 'me'

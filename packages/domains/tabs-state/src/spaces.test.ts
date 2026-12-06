@@ -640,6 +640,30 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
     expect(views('views:views', { style: 'list' })).toMatchObject({ style: 'list' })
   })
 
+  test("a Reviews block's config: defaults, unknown values fall back, the limit clamped into 1–50", () => {
+    const reviews = (config: Record<string, unknown>) =>
+      parseSpaces([{ id: 's', name: 'S', blocks: [{ id: 'b', type: 'reviews', config }] }])[0]
+        .blocks[0]
+    const fresh = reviews({})
+    expect(fresh.config).toEqual({ style: 'list', show: 'needs', projectIds: null, limit: 5 })
+    expect(blockTitle(fresh)).toBe('Reviews')
+    expect(fresh).toMatchObject({ showTitle: true, hideWhenEmpty: true })
+    expect(newBlock('reviews').config).toEqual(fresh.config)
+    expect(
+      reviews({ style: 'row', show: 'all', projectIds: ['p1', 2, 'p2'], limit: 9.6 }).config
+    ).toEqual({ style: 'row', show: 'all', projectIds: ['p1', 'p2'], limit: 10 })
+    expect(reviews({ style: 'cards', show: 'mine', projectIds: 'p1', limit: 'x' }).config).toEqual({
+      style: 'list',
+      show: 'needs',
+      projectIds: null,
+      limit: 5
+    })
+    expect(reviews({ limit: 0 }).config).toMatchObject({ limit: 1 })
+    expect(reviews({ limit: 400 }).config).toMatchObject({ limit: 50 })
+    // An empty project list stays a list (nothing passes), unlike null (every PR).
+    expect(reviews({ projectIds: [] }).config).toMatchObject({ projectIds: [] })
+  })
+
   test("a Tasks block's projects: a list stays a list (even empty), 'active' stays, anything else is every project", () => {
     const projects = (v: unknown) =>
       (block({ id: 'b', type: 'tasks', config: { projects: v } }) as TasksBlock).config.projects

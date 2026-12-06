@@ -63,7 +63,14 @@ export const SPACE_ICONS = [
 ] as const
 export type SpaceIcon = (typeof SPACE_ICONS)[number]
 
-export const SPACE_BLOCK_TYPES = ['tasks', 'projects', 'views', 'heading', 'divider'] as const
+export const SPACE_BLOCK_TYPES = [
+  'tasks',
+  'projects',
+  'views',
+  'reviews',
+  'heading',
+  'divider'
+] as const
 export type SpaceBlockType = (typeof SPACE_BLOCK_TYPES)[number]
 
 /** How the project tree draws a project: tinted cards, plain, compact. */
@@ -182,6 +189,27 @@ export interface ViewsBlockConfig {
   card: boolean
 }
 
+/** How a Reviews block draws: a list of PRs, or one row with a count (like a view's). */
+export const REVIEWS_STYLES = ['list', 'row'] as const
+export type ReviewsStyle = (typeof REVIEWS_STYLES)[number]
+
+/**
+ * Which PRs a Reviews block counts: those that need me (review requests and PRs
+ * returned to me), or every section of my pull requests.
+ */
+export const REVIEWS_SHOWS = ['needs', 'all'] as const
+export type ReviewsShow = (typeof REVIEWS_SHOWS)[number]
+
+/** Review-inbox plan, phase 3: my pull requests across GitHub, in the sidebar. */
+export interface ReviewsBlockConfig {
+  style: ReviewsStyle
+  show: ReviewsShow
+  /** Only PRs of these project ids; null = every PR (those of no project too). */
+  projectIds: string[] | null
+  /** The list style lists at most this many rows, then "N more". */
+  limit: number
+}
+
 export interface HeadingBlockConfig {
   text: string
 }
@@ -203,9 +231,16 @@ interface BlockCommon {
 export type TasksBlock = BlockCommon & { type: 'tasks'; config: TasksBlockConfig }
 export type ProjectsBlock = BlockCommon & { type: 'projects'; config: ProjectsBlockConfig }
 export type ViewsBlock = BlockCommon & { type: 'views'; config: ViewsBlockConfig }
+export type ReviewsBlock = BlockCommon & { type: 'reviews'; config: ReviewsBlockConfig }
 export type HeadingBlock = BlockCommon & { type: 'heading'; config: HeadingBlockConfig }
 export type DividerBlock = BlockCommon & { type: 'divider'; config: DividerBlockConfig }
-export type SpaceBlock = TasksBlock | ProjectsBlock | ViewsBlock | HeadingBlock | DividerBlock
+export type SpaceBlock =
+  | TasksBlock
+  | ProjectsBlock
+  | ViewsBlock
+  | ReviewsBlock
+  | HeadingBlock
+  | DividerBlock
 
 export type BlockOfType<T extends SpaceBlockType> = Extract<SpaceBlock, { type: T }>
 
@@ -308,6 +343,7 @@ const DEFAULT_CONFIG: { [T in SpaceBlockType]: () => BlockOfType<T>['config'] } 
   tasks: defaultTasksConfig,
   projects: defaultProjectsConfig,
   views: () => ({ viewIds: null, style: 'list', counts: true, card: true }),
+  reviews: () => ({ style: 'list', show: 'needs', projectIds: null, limit: 5 }),
   heading: () => ({ text: 'Section' }),
   divider: () => ({})
 }
@@ -404,6 +440,8 @@ export function blockTitle(block: SpaceBlock): string {
       return 'Projects'
     case 'views':
       return 'Views'
+    case 'reviews':
+      return 'Reviews'
     case 'heading':
       return block.config.text
     case 'divider':
@@ -415,6 +453,7 @@ export const BLOCK_NAMES: Record<SpaceBlockType, string> = {
   tasks: 'Tasks',
   projects: 'Projects',
   views: 'Views',
+  reviews: 'Reviews',
   heading: 'Heading',
   divider: 'Divider'
 }
@@ -782,6 +821,19 @@ function parseViewsConfig(id: string, raw: Record<string, unknown>): ViewsBlockC
   }
 }
 
+/** The rows a Reviews block's list style may show: 1–50 (default 5). */
+export const REVIEWS_LIMIT_MAX = 50
+
+function parseReviewsConfig(raw: Record<string, unknown>): ReviewsBlockConfig {
+  const limit = typeof raw.limit === 'number' && Number.isFinite(raw.limit) ? raw.limit : 5
+  return {
+    style: oneOf(REVIEWS_STYLES, raw.style, 'list'),
+    show: oneOf(REVIEWS_SHOWS, raw.show, 'needs'),
+    projectIds: Array.isArray(raw.projectIds) ? strings(raw.projectIds) : null,
+    limit: Math.max(1, Math.min(REVIEWS_LIMIT_MAX, Math.round(limit)))
+  }
+}
+
 /** One saved block, or null when it cannot be read. */
 export function parseBlock(raw: unknown): SpaceBlock | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id) return null
@@ -804,6 +856,8 @@ export function parseBlock(raw: unknown): SpaceBlock | null {
       return { ...common, type, config: parseProjectsConfig(config) }
     case 'views':
       return { ...common, type, config: parseViewsConfig(raw.id, config) }
+    case 'reviews':
+      return { ...common, type, config: parseReviewsConfig(config) }
     case 'heading':
       return {
         ...common,
