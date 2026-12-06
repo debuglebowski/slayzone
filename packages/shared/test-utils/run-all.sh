@@ -410,6 +410,9 @@ run_vitest_files 'spaces: switcher, studio focus, Views block' \
   packages/domains/sidebar/src/spaces/SpaceSwitcher.test.tsx \
   packages/domains/sidebar/src/spaces/useStudioFocus.test.tsx \
   packages/domains/sidebar/src/views/space-blocks/ViewsBlock.test.tsx
+run_harness packages/domains/sidebar/src/views/space-blocks/reviews-block.test.ts
+run_vitest_files 'spaces: Reviews block (list, one row, clicks)' \
+  packages/domains/sidebar/src/views/space-blocks/ReviewsBlock.test.tsx
 run_harness packages/domains/tasks/src/client/sidebar-order.test.ts
 run_harness packages/domains/tasks/src/client/insert-created-row.test.ts
 run_harness packages/domains/tasks/src/client/scratch-task.test.ts
@@ -845,6 +848,9 @@ run_harness packages/domains/worktrees/src/client/reviews/review-rows.test.ts
 # Phase 2, the Pull requests panel: its status words and its list / tab / J-K model.
 run_harness packages/domains/worktrees/src/client/reviews/review-status.test.ts
 run_harness packages/domains/worktrees/src/client/reviews/review-panel-model.test.ts
+# The Reviews space block's status word, and opening the Pull requests view at a PR.
+run_harness packages/domains/worktrees/src/shared/review-reason.test.ts
+run_harness packages/domains/worktrees/src/client/reviews/open-view.test.ts
 # agent-turns suite: async-DB rot fixed (awaits added; snapshotWorktree return adapted
 # to {snapshotSha,headSha}). A broken suite counts as FAIL; a known-red one is
 # skip_suite'd with a reason.

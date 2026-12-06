@@ -3580,6 +3580,9 @@ importers:
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
+      '@slayzone/tabs-state':
+        specifier: workspace:*
+        version: link:../tabs-state
       '@slayzone/task':
         specifier: workspace:*
         version: link:../task

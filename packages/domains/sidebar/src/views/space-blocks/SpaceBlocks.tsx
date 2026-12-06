@@ -4,6 +4,7 @@ import type { HeadingBlock, Space, SpaceBlock } from '@slayzone/tabs-state'
 import type { SidebarViewContext } from '../types'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { ProjectsBlock } from './ProjectsBlock'
+import { ReviewsBlock } from './ReviewsBlock'
 import { TasksBlock } from './TasksBlock'
 import { ViewsBlock } from './ViewsBlock'
 import type { SpaceData } from './space-data'
@@ -60,6 +61,9 @@ export function SpaceBlocks({
             break
           case 'views':
             content = <ViewsBlock block={block} host={host} ctx={ctx} agentStates={agentStates} />
+            break
+          case 'reviews':
+            content = <ReviewsBlock block={block} host={host} ctx={ctx} />
             break
           case 'heading':
             content = <HeadingBlockView block={block} />
