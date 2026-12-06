@@ -12,8 +12,17 @@ export const UnifiedGitPanel = lazyWithPreload(() =>
   import('../index').then((m) => ({ default: m.UnifiedGitPanel }))
 )
 
+/** The title row's PR chip: a lazy chunk too (nothing shows until the PR is read). */
+export const TaskPrChip = lazyWithPreload(() =>
+  import('./TaskPrChip').then((m) => ({ default: m.TaskPrChip }))
+)
+
 export const worktreesTaskPanels = {
   UnifiedGitPanel,
+  TaskPrChip,
   useProjectRepos,
   useDetectedRepos
-} satisfies Pick<TaskPanels, 'UnifiedGitPanel' | 'useProjectRepos' | 'useDetectedRepos'>
+} satisfies Pick<
+  TaskPanels,
+  'UnifiedGitPanel' | 'TaskPrChip' | 'useProjectRepos' | 'useDetectedRepos'
+>

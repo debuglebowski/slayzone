@@ -13,12 +13,13 @@ import { isRenderableKind } from '../panelTabMeta'
  * reactive to user customization), and of a web panel's own letter.
  */
 export function usePanelShortcuts(webPanels: readonly { id: string; shortcut?: string }[]): {
-  ofKind: (kind: string) => string | null
+  /** Null kind: no shortcut. */
+  ofKind: (kind: string | null) => string | null
   ofInstance: (instance: PanelInstance) => string | null
 } {
   const overrides = useShortcutStore((s) => s.overrides)
-  const ofKind = (kind: string): string | null => {
-    if (!isRenderableKind(kind)) return null
+  const ofKind = (kind: string | null): string | null => {
+    if (kind === null || !isRenderableKind(kind)) return null
     const id = PANEL_KINDS[kind].shortcutId
     return id ? formatKeysForDisplay(resolveShortcutKeys(overrides, id)) : null
   }

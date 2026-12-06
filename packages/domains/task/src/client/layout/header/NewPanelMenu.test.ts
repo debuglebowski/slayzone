@@ -15,6 +15,7 @@ describe('new panel choices', () => {
       'browser',
       'editor',
       'git',
+      'pr',
       'artifacts',
       'processes',
       'activity',
@@ -42,6 +43,14 @@ describe('new panel choices', () => {
       ]
     })
     expect(all.find((c) => c.key === 'git')?.submenu?.all.settings).toBeUndefined()
+    // Pull request: a first-class choice (a Git panel of just the PR tab), no submenu.
+    expect(all.find((c) => c.key === 'pr')).toMatchObject({
+      kind: 'git',
+      label: 'Pull request',
+      settings: { gitTabs: ['pr'] }
+    })
+    expect(all.find((c) => c.key === 'pr')?.submenu).toBeUndefined()
+    expect(newPanelChoices([], (id) => id !== 'diff').map((c) => c.key)).not.toContain('pr')
     // Artifacts ▸ every file (the Artifacts panel), or a panel of one file.
     expect(all.find((c) => c.key === 'artifacts')?.submenu).toMatchObject({
       all: { key: 'artifacts:all', kind: 'artifacts', label: 'All files' },
@@ -79,7 +88,7 @@ describe('new panel choices', () => {
     // Within a section, its own kind order: the web pages together, then Artifacts ▸.
     expect(sections.map((s) => [s.label, s.choices.map((c) => c.key)])).toEqual([
       ['Run', ['agent', 'terminal', 'processes']],
-      ['Code', ['editor', 'git']],
+      ['Code', ['editor', 'git', 'pr']],
       ['Content', ['browser', 'web-page', 'web:docs', 'artifacts']],
       ['Task', ['activity', 'settings']]
     ])
@@ -93,6 +102,10 @@ describe('new panel choices', () => {
     expect(
       newPanelChoiceLike({ id: 'git:2', kind: 'git', settings: { gitTabs: ['changes'] } }, web)
     ).toMatchObject({ kind: 'git', label: 'Diff', settings: { gitTabs: ['changes'] } })
+    // The Pull request panel is one per task: another like it would only show it again.
+    expect(
+      newPanelChoiceLike({ id: 'git:3', kind: 'git', settings: { gitTabs: ['pr'] } }, web)
+    ).toBeNull()
     expect(newPanelChoiceLike({ id: 'settings', kind: 'settings', settings: {} }, web)).toBeNull()
     expect(
       newPanelChoiceLike(

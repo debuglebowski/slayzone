@@ -183,6 +183,19 @@ export function isInstanceVisible(tree: LayoutTree, instanceId: string): boolean
   return !slot.hidden && !slot.tabs[loc.tabIndex].hidden
 }
 
+/**
+ * An instance is on screen: visible (`isInstanceVisible`) and its group's shown tab,
+ * or in the shown tab's split (one pill shows a whole run of joined tabs).
+ */
+export function isInstanceOnScreen(tree: LayoutTree, instanceId: string): boolean {
+  if (!isInstanceVisible(tree, instanceId)) return false
+  const loc = findTab(tree, instanceId)
+  if (!loc) return false
+  const slot = tree.columns[loc.columnIndex].slots[loc.slotIndex]
+  const run = tabRuns(slot.tabs).find((r) => r.some((t) => t.instanceId === instanceId))
+  return !!run && run.some((t) => t.instanceId === slot.activeInstanceId)
+}
+
 // ── Draft helpers (mutate a private clone) ───────────────────────────────────
 
 function edit<T extends LayoutTree>(tree: T, fn: (draft: T) => void): T {

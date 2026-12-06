@@ -254,6 +254,8 @@ export interface TabState {
   layoutSwitchLeftovers: LayoutLeftoversPreference
   /** How an unread task becomes read (see `MarkReadMode`). */
   markReadMode: MarkReadMode
+  /** The task title row shows the task's pull request chip (default on). */
+  taskHeaderShowPrChip: boolean
   // projectId → taskId of last active task tab, or 'home' if home tab was last active
   projectLastActiveTab: Record<string, string>
 
@@ -368,6 +370,7 @@ export interface TabState {
   setTaskHeaderTitleAlign: (align: TaskHeaderAlign) => void
   setLayoutSwitchLeftovers: (pref: LayoutLeftoversPreference) => void
   setMarkReadMode: (mode: MarkReadMode) => void
+  setTaskHeaderShowPrChip: (show: boolean) => void
   setTabs: (tabs: Tab[]) => void
   reorderTabs: (from: number, to: number) => void
   openTask: (taskId: string) => void
@@ -421,6 +424,7 @@ export interface TabState {
     taskHeaderTitleAlign?: TaskHeaderAlign
     layoutSwitchLeftovers?: LayoutLeftoversPreference
     markReadMode?: MarkReadMode
+    taskHeaderShowPrChip?: boolean
     projectLastActiveTab?: Record<string, string>
     closedTabs?: ClosedTab[]
     openTabsSync?: Record<string, unknown>
@@ -510,6 +514,7 @@ export const useTabStore = create<TabState>()(
     taskHeaderTitleAlign: 'left',
     layoutSwitchLeftovers: 'ask',
     markReadMode: 'manual',
+    taskHeaderShowPrChip: true,
     projectLastActiveTab: {},
     _taskLookup: { tasks: [], projects: [] },
 
@@ -839,6 +844,7 @@ export const useTabStore = create<TabState>()(
     setTaskHeaderTitleAlign: (align) => set({ taskHeaderTitleAlign: align }),
     setLayoutSwitchLeftovers: (pref) => set({ layoutSwitchLeftovers: pref }),
     setMarkReadMode: (mode) => set({ markReadMode: mode }),
+    setTaskHeaderShowPrChip: (show) => set({ taskHeaderShowPrChip: show }),
 
     setTabs: (tabs) => set({ tabs }),
 
@@ -1049,6 +1055,7 @@ export const useTabStore = create<TabState>()(
             ? state.layoutSwitchLeftovers
             : 'ask',
         markReadMode: state.markReadMode === 'auto' ? 'auto' : 'manual',
+        taskHeaderShowPrChip: state.taskHeaderShowPrChip !== false,
         projectLastActiveTab:
           state.projectLastActiveTab && typeof state.projectLastActiveTab === 'object'
             ? state.projectLastActiveTab
@@ -1338,6 +1345,7 @@ export function persistedViewState(state: TabState) {
     taskHeaderTitleAlign: state.taskHeaderTitleAlign,
     layoutSwitchLeftovers: state.layoutSwitchLeftovers,
     markReadMode: state.markReadMode,
+    taskHeaderShowPrChip: state.taskHeaderShowPrChip,
     projectLastActiveTab: state.projectLastActiveTab,
     closedTabs: state.closedTabs,
     openTabsSync: state.openTabsSync

@@ -347,6 +347,17 @@ export interface UnifiedGitPanelProps {
   onRepoChange?: (repoName: string) => void
 }
 
+/** The title row's PR chip (`TaskPanels.TaskPrChip`). */
+export interface TaskPrChipProps {
+  task: Task
+  /** The repo the task's PR is read in (the Git panel's). */
+  projectPath: string | null
+  /** The Pull request panel is showing: the chip is "on". */
+  active: boolean
+  /** Show the Pull request panel, or hide it while it shows. */
+  onToggle: () => void
+}
+
 export interface ExternalSyncCardProps {
   taskId: string
   onUpdate: (task: Task) => void
@@ -372,6 +383,12 @@ export interface TaskPanels {
    * (`projectId` routes the scan there). Empty while `projectPath` is null.
    */
   useDetectedRepos: (projectPath: string | null, projectId?: string) => DetectedRepo[]
+  /**
+   * The task's pull request in its title row (state, number, review, checks): its
+   * `pr_url`, else the PR of its branch. Renders nothing while the task has none.
+   * Lazy component — keep it code-split on the app side.
+   */
+  TaskPrChip: ComponentType<TaskPrChipProps>
   /** External sync links (Linear/GitHub/Jira) pinned above the settings cards. */
   ExternalSyncCard: ComponentType<ExternalSyncCardProps>
   /**

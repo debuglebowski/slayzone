@@ -518,6 +518,30 @@ describe('tree sidebar state', () => {
   })
 })
 
+describe('taskHeaderShowPrChip: the PR chip in the task title row', () => {
+  const base = { tabs: [], activeTabIndex: 0, selectedProjectId: '' }
+
+  test('defaults to on', () => {
+    expect(store.getState().taskHeaderShowPrChip).toBe(true)
+  })
+
+  test('_loadState restores off; anything else (absent, junk) is on', () => {
+    store.getState()._loadState({ ...base, taskHeaderShowPrChip: false })
+    expect(store.getState().taskHeaderShowPrChip).toBe(false)
+    store.getState()._loadState(base)
+    expect(store.getState().taskHeaderShowPrChip).toBe(true)
+    store.getState()._loadState({ ...base, taskHeaderShowPrChip: 'no' as never })
+    expect(store.getState().taskHeaderShowPrChip).toBe(true)
+  })
+
+  test('is part of the persisted view state', async () => {
+    const { persistedViewState } = await import('./useTabStore.js')
+    store.getState().setTaskHeaderShowPrChip(false)
+    expect(persistedViewState(store.getState()).taskHeaderShowPrChip).toBe(false)
+    store.getState().setTaskHeaderShowPrChip(true)
+  })
+})
+
 describe('markReadMode: how an unread task becomes read', () => {
   const base = { tabs: [], activeTabIndex: 0, selectedProjectId: '' }
 

@@ -1,10 +1,12 @@
 import { Fragment } from 'react'
-import { Link, Plus, type LucideIcon } from 'lucide-react'
+import { GitPullRequest, Link, Plus, type LucideIcon } from 'lucide-react'
 import type { GitTabId, PanelInstance } from '@slayzone/task-contracts'
 import {
   GIT_TAB_LABELS,
   gitTabsOf,
+  isPrPanelInstance,
   isWebPageInstance,
+  prPanelSettings,
   SETTINGS_CARD_LABELS,
   SETTINGS_CARDS,
   webPageSettings
@@ -21,7 +23,7 @@ import {
   DropdownMenuSubTrigger
 } from '@slayzone/ui'
 import { PANEL_KINDS, SETTINGS_CARD_ICONS, type PanelKind } from '../../panels/registry'
-import { isRenderableKind, panelEnableId } from '../panelTabMeta'
+import { isRenderableKind, panelEnableId, PR_PANEL_LABEL } from '../panelTabMeta'
 import { useCloseTaskMenu } from './TaskMenu'
 
 /**
@@ -104,6 +106,20 @@ function gitChoice(): NewPanelChoice {
 }
 
 /**
+ * The Pull request panel: a Git panel of just the PR tab, offered on its own (one per
+ * task; adding it again shows it). Git ▸ Pull request adds the same panel.
+ */
+function prChoice(): NewPanelChoice {
+  return {
+    key: 'pr',
+    kind: 'git',
+    label: PR_PANEL_LABEL,
+    icon: GitPullRequest,
+    settings: prPanelSettings()
+  }
+}
+
+/**
  * Artifacts ▸ every file (the Artifacts panel), or a panel of one file. With no
  * files yet, just the Artifacts panel.
  */
@@ -177,13 +193,13 @@ export function newPanelChoices(
   for (const kind of KINDS) {
     const def = PANEL_KINDS[kind]
     if (!def.multiInstance || !enabled(kind)) continue
-    out.push(
-      kind === 'git'
-        ? gitChoice()
-        : kind === 'artifacts'
+    if (kind === 'git') out.push(gitChoice(), prChoice())
+    else
+      out.push(
+        kind === 'artifacts'
           ? artifactsChoice(enabled('artifact') ? artifacts : [])
           : { key: kind, kind, label: def.label, icon: def.icon }
-    )
+      )
   }
   out.push(WEB_PAGE_CHOICE)
   for (const wp of webPanels)
@@ -196,6 +212,15 @@ export function newPanelChoices(
     })
   if (enabled('settings')) out.push(settingsChoice())
   return out
+}
+
+/**
+ * The kind whose shortcut a (non-web) choice shows: the kind's own choice only. A pick
+ * of a kind (Pull request, a Git panel of one tab) is not what the kind's shortcut
+ * toggles, so it shows none.
+ */
+export function choiceShortcutKind(choice: NewPanelChoice): PanelKind | null {
+  return choice.key === choice.kind ? choice.kind : null
 }
 
 /**
@@ -227,6 +252,8 @@ export function newPanelChoiceLike(
   // An Artifact panel is about one file: another needs a file (⋮ → Add panel → Artifact).
   if (instance.kind === 'artifact') return null
   if (isWebPageInstance(instance)) return WEB_PAGE_CHOICE
+  // The Pull request panel is one per task: "another like it" would only show it again.
+  if (isPrPanelInstance(instance)) return null
   // Another git panel like this one shows the same tabs.
   const gitTabs = gitTabsOf(instance)
   if (gitTabs)
@@ -258,7 +285,10 @@ export function NewPanelSubmenu({
 }: {
   choices: readonly NewPanelChoice[]
   onAdd: (choice: NewPanelChoice) => void
-  /** The shortcut shown beside a choice (the kind's or the web panel's). */
+  /**
+   * The shortcut shown beside a choice (the kind's or the web panel's). A pick of a
+   * kind (Pull request) has none of its own: see `choiceShortcutKind`.
+   */
   shortcutOf: (choice: NewPanelChoice) => string | null
 }): React.JSX.Element | null {
   const closeMenu = useCloseTaskMenu()

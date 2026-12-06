@@ -98,6 +98,26 @@ export function gitTabsOf(inst: PanelInstance | undefined): GitTabId[] | null {
   return settings.gitTabs ?? null
 }
 
+/**
+ * The Pull request panel: a Git panel of just the PR tab. It is the task's first-class
+ * PR panel (Add panel ▸ Pull request, the title row's PR chip): named and drawn as
+ * "Pull request", one per task. Settings of a new one: `prPanelSettings()`.
+ */
+export function prPanelSettings(): { gitTabs: GitTabId[] } {
+  return { gitTabs: ['pr'] }
+}
+
+/** Whether `inst` is a Pull request panel (a Git panel of just the PR tab). */
+export function isPrPanelInstance(inst: PanelInstance | undefined): boolean {
+  const tabs = gitTabsOf(inst)
+  return tabs !== null && tabs.length === 1 && tabs[0] === 'pr'
+}
+
+/** The task's Pull request panel (the first, should there be several), or null. */
+export function prPanelOf(tree: LayoutTree): string | null {
+  return instancesOfKind(tree, 'git').find(isPrPanelInstance)?.id ?? null
+}
+
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 /**
@@ -166,6 +186,8 @@ export function existingInstanceFor(
       instancesOfKind(tree, 'settings').find((i) => samePick(settingsCardsOf(i), want))?.id ?? null
     )
   }
+  // Pull request: one per task (every one would show the same PR).
+  if (kind === 'git' && isPrPanelInstance({ id: '', kind, settings })) return prPanelOf(tree)
   // Activity: one per task (every one would show the same reports).
   if (kind === 'activity') return instancesOfKind(tree, 'activity')[0]?.id ?? null
   if (kind === 'artifact') {
