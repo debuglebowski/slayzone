@@ -6248,6 +6248,33 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec(`ALTER TABLE projects ADD COLUMN dashboard_config TEXT DEFAULT NULL;`)
     }
+  },
+  {
+    // "Mark a task done when its PR merges" (worktrees pr-merge-done-*):
+    // - task_pr_merge_completions: each (task, PR) the hub completed, so a task the
+    //   user reopens is never closed again for the same merge. `pr_url` is canonical
+    //   (task-contracts `canonicalPrUrl`).
+    // - project_pr_merge_watch: since when each project has had the setting on (its
+    //   own override, else the hub's). A PR merged before it is never acted on, so
+    //   switching it on never completes old tasks in bulk. Deleted while off.
+    version: 237,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE task_pr_merge_completions (
+          task_id      TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          pr_url       TEXT NOT NULL,
+          merged_at    TEXT,
+          completed_at TEXT NOT NULL,
+          PRIMARY KEY (task_id, pr_url)
+        );
+        CREATE TABLE project_pr_merge_watch (
+          project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+          since      TEXT NOT NULL
+        );
+      `)
+      // Carries a task_id: fenced like every such table.
+      installContentErasureFences(db)
+    }
   }
 ]
 

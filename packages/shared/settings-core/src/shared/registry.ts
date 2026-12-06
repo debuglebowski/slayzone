@@ -66,6 +66,8 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   // report enforcement: Stop gate + mid-turn nudge (api agent-stop-gate.ts, decided
   // by the sidecar route locally and the hub for relayed hooks)
   agent_report_enforcement: overridable,
+  // mark a task done when its PR merges (worktrees pr-merge-done-watcher.ts)
+  pr_merge_marks_done: overridable,
   // test panel (test-panel-store.ts)
   test_profiles: hub,
   // diagnostics config (diagnostics-store.ts)

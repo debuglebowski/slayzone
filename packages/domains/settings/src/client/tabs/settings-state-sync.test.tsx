@@ -100,15 +100,18 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
     Switch: ({
       checked,
       onCheckedChange,
-      id
+      id,
+      'data-testid': testId
     }: {
       checked?: boolean
       onCheckedChange?: (v: boolean) => void
       id?: string
+      'data-testid'?: string
     }) => (
       <button
         role="switch"
         id={id}
+        data-testid={testId}
         aria-checked={!!checked}
         onClick={() => onCheckedChange?.(!checked)}
       />
@@ -310,6 +313,29 @@ describe('WorktreesSettingsTab', () => {
     fireEvent.change(base, { target: { value: '../typed' } })
     await refetchAll()
     expect(base.value).toBe('../typed')
+  })
+
+  it('marks tasks done when their PR merges by default, and saves the switch', async () => {
+    results['settings.get'] = () => null
+    renderTab(<WorktreesSettingsTab />)
+    await flush()
+    const prSwitch = screen.getByTestId('pr-merge-marks-done')
+    expect(prSwitch.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(prSwitch)
+    await flush()
+    expect(prSwitch.getAttribute('aria-checked')).toBe('false')
+    expect(mutations).toContainEqual({
+      path: 'settings.set',
+      input: { key: 'pr_merge_marks_done', value: '0' }
+    })
+  })
+
+  it('shows the PR switch off when the hub has it off', async () => {
+    results['settings.get'] = (i: unknown) =>
+      (i as { key: string }).key === 'pr_merge_marks_done' ? '0' : null
+    renderTab(<WorktreesSettingsTab />)
+    await flush()
+    expect(screen.getByTestId('pr-merge-marks-done').getAttribute('aria-checked')).toBe('false')
   })
 
   it('falls back to the built-in presets for empty, invalid or failed preset data', async () => {

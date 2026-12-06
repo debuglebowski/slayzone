@@ -7,6 +7,7 @@ import {
   SetAppearanceSettingContext,
   appearanceDefaults,
   clampChatThreadsWidth,
+  parsePrViewPrefs,
   parseTerminalOptionAsMeta,
   VIEW_SWITCH_ANIMATIONS
 } from '@slayzone/ui'
@@ -109,6 +110,7 @@ function parseAppearance(all: Record<string, string>): AppearanceSettings {
     diffTreeCollapsed: diffTreeColl === '1',
     diffSideBySide: diffSbS === '1',
     diffWrap: diffWrap === '1',
+    prView: parsePrViewPrefs(get('pr_view')),
     browserDefaultZoom: browserZoom ? parseInt(browserZoom, 10) : d.browserDefaultZoom,
     browserDefaultUrl: browserUrl || '',
     browserDeviceDefaults: tryParseJson<BrowserDeviceDefaults | null>(browserDevices, null),

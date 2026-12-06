@@ -15,7 +15,7 @@ import {
   DialogDescription
 } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
-import { PrStateIcon } from './pr-badges'
+import { PrStateIcon } from './pr-state-icon'
 
 // --- Create PR dialog ---
 
@@ -217,7 +217,7 @@ export function LinkPrDialog({
                   onClick={() => onLink(pr.url)}
                   className="flex items-start gap-3 w-full px-4 py-2.5 text-left hover:bg-accent/50 transition-colors rounded-md"
                 >
-                  <PrStateIcon state={pr.state} isDraft={pr.isDraft} />
+                  <PrStateIcon state={pr.state} isDraft={pr.isDraft} className="h-4 w-4 mt-0.5" />
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-medium truncate">{pr.title}</div>
                     <div className="text-[10px] text-muted-foreground">

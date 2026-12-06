@@ -6,7 +6,14 @@ import { tokenizeContent } from './highlight'
 import type { DiffViewProps, FlatLine, SbsRow, UnifiedRow } from './DiffView.types'
 import { flattenDiff, applySpans } from './DiffView.flatten'
 import { computeChunks, buildUnifiedRows, buildSbsRowList } from './DiffView.chunks'
-import { UnifiedLine, SbsHalf, GapDivider } from './DiffView.render'
+import {
+  UnifiedLine,
+  SbsHalf,
+  GapDivider,
+  LineAfter,
+  SbsAfter,
+  isEmptyNode
+} from './DiffView.render'
 import { useSbsSync } from './DiffView.scroll'
 import { VirtualRowList } from './DiffView.virtual'
 
@@ -24,7 +31,8 @@ export const DiffView = memo(function DiffView({
   sideBySide = false,
   wrap = false,
   contextLines = '3',
-  renderLineAction
+  renderLineAction,
+  renderLineAfter
 }: DiffViewProps) {
   // Lazy inline-highlight pass: parseUnifiedDiff no longer runs this per-file.
   // Calling here means offscreen files in a large virtualized patch never pay
@@ -93,21 +101,42 @@ export const DiffView = memo(function DiffView({
   }
 
   if (sideBySide) {
+    // Content under a row: each half shows its own side's and reserves the
+    // other side's height, so the two independently scrolled columns stay aligned.
+    const sbsAfter = (row: Extract<SbsRow, { kind: 'row' }>) => {
+      if (!renderLineAfter) return null
+      const left = row.row.left ? renderLineAfter(row.row.left.line, 'old') : null
+      const right = row.row.right ? renderLineAfter(row.row.right.line, 'new') : null
+      return isEmptyNode(left) && isEmptyNode(right) ? null : { left, right }
+    }
     const renderLeft = (row: SbsRow) => {
       if (row.kind === 'gap') return <GapDivider count={row.count} />
+      const after = sbsAfter(row)
       return (
-        <SbsHalf item={row.row.left} side="left" wrap={wrap} renderLineAction={renderLineAction} />
+        <>
+          <SbsHalf
+            item={row.row.left}
+            side="left"
+            wrap={wrap}
+            renderLineAction={renderLineAction}
+          />
+          {after && <SbsAfter shown={after.left} reserved={after.right} />}
+        </>
       )
     }
     const renderRight = (row: SbsRow) => {
       if (row.kind === 'gap') return <GapDivider count={row.count} />
+      const after = sbsAfter(row)
       return (
-        <SbsHalf
-          item={row.row.right}
-          side="right"
-          wrap={wrap}
-          renderLineAction={renderLineAction}
-        />
+        <>
+          <SbsHalf
+            item={row.row.right}
+            side="right"
+            wrap={wrap}
+            renderLineAction={renderLineAction}
+          />
+          {after && <SbsAfter shown={after.right} reserved={after.left} />}
+        </>
       )
     }
     // Small diffs: skip virtualizer overhead entirely.
@@ -118,7 +147,7 @@ export const DiffView = memo(function DiffView({
           <div
             ref={sbsSync.register}
             onScroll={sbsSync.onScroll}
-            className={cn('basis-1/2 min-w-0', !wrap && 'overflow-x-auto')}
+            className={cn('@container basis-1/2 min-w-0', !wrap && 'overflow-x-auto')}
           >
             <div className={cn('flex flex-col', !wrap && 'min-w-full w-max')}>
               {sbsRows.map((r) => (
@@ -129,7 +158,7 @@ export const DiffView = memo(function DiffView({
           <div
             ref={sbsSync.register}
             onScroll={sbsSync.onScroll}
-            className={cn('basis-1/2 min-w-0', !wrap && 'overflow-x-auto')}
+            className={cn('@container basis-1/2 min-w-0', !wrap && 'overflow-x-auto')}
           >
             <div className={cn('flex flex-col', !wrap && 'min-w-full w-max')}>
               {sbsRows.map((r) => (
@@ -146,7 +175,7 @@ export const DiffView = memo(function DiffView({
         <div
           ref={sbsSync.register}
           onScroll={sbsSync.onScroll}
-          className={cn('basis-1/2 min-w-0', !wrap && 'overflow-x-auto scrollbar-hide')}
+          className={cn('@container basis-1/2 min-w-0', !wrap && 'overflow-x-auto scrollbar-hide')}
         >
           <div className={cn(!wrap && 'min-w-full w-max')}>
             <VirtualRowList<SbsRow>
@@ -160,7 +189,7 @@ export const DiffView = memo(function DiffView({
         <div
           ref={sbsSync.register}
           onScroll={sbsSync.onScroll}
-          className={cn('basis-1/2 min-w-0', !wrap && 'overflow-x-auto')}
+          className={cn('@container basis-1/2 min-w-0', !wrap && 'overflow-x-auto')}
         >
           <div className={cn(!wrap && 'min-w-full w-max')}>
             <VirtualRowList<SbsRow>
@@ -177,13 +206,26 @@ export const DiffView = memo(function DiffView({
 
   const renderUnifiedRow = (row: UnifiedRow) => {
     if (row.kind === 'gap') return <GapDivider count={row.count} />
-    return <UnifiedLine item={row.item} wrap={wrap} renderLineAction={renderLineAction} />
+    const { line } = row.item
+    const old = renderLineAfter && line.type !== 'add' ? renderLineAfter(line, 'old') : null
+    const neu = renderLineAfter && line.type !== 'delete' ? renderLineAfter(line, 'new') : null
+    return (
+      <>
+        <UnifiedLine item={row.item} wrap={wrap} renderLineAction={renderLineAction} />
+        {!(isEmptyNode(old) && isEmptyNode(neu)) && (
+          <LineAfter>
+            {old}
+            {neu}
+          </LineAfter>
+        )}
+      </>
+    )
   }
 
   // Small diffs: skip virtualizer overhead entirely.
   if (unifiedRows.length < VIRTUALIZE_THRESHOLD) {
     return (
-      <div className={cn('font-mono text-xs leading-5', !wrap && 'overflow-x-auto')}>
+      <div className={cn('@container font-mono text-xs leading-5', !wrap && 'overflow-x-auto')}>
         <div className={cn('flex flex-col', !wrap && 'min-w-full w-max')}>
           {unifiedRows.map((r) => (
             <div key={r.key}>{renderUnifiedRow(r)}</div>
@@ -194,7 +236,7 @@ export const DiffView = memo(function DiffView({
   }
 
   return (
-    <div className={cn('font-mono text-xs leading-5', !wrap && 'overflow-x-auto')}>
+    <div className={cn('@container font-mono text-xs leading-5', !wrap && 'overflow-x-auto')}>
       <div className={cn(!wrap && 'min-w-full w-max')}>
         <VirtualRowList<UnifiedRow>
           rows={unifiedRows}

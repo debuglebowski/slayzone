@@ -23,6 +23,7 @@ import {
   HubToComputerMethods,
   type GhExecResult
 } from '@slayzone/computer-transport/shared'
+import { mergePathLists } from '@slayzone/platform'
 import { judgePath } from '../path-jail'
 import type { HandlerContext, HubMethodTable } from './types'
 
@@ -47,10 +48,13 @@ export function createGhHandlers(ctx: HandlerContext): HubMethodTable {
           cwd,
           timeout: params.timeoutMs ?? DEFAULT_TIMEOUT_MS,
           maxBuffer: MAX_OUTPUT_BYTES,
-          // No env overlay: gh must see this machine's own `GH_*`/`GITHUB_TOKEN`
-          // and credential helpers. Injecting anything here would be SlayZone
-          // taking custody of credentials it deliberately does not hold.
-          env: process.env
+          // No credential overlay: gh must see this machine's own `GH_*`/`GITHUB_TOKEN`
+          // and credential helpers. Injecting any would be SlayZone taking custody
+          // of credentials it deliberately does not hold. Only PATH may change: a
+          // configured bin override dir resolves first, as for every spawn.
+          env: ctx.config.binOverrideDir
+            ? { ...process.env, PATH: mergePathLists(ctx.config.binOverrideDir, process.env.PATH) }
+            : process.env
         },
         (err, stdout, stderr) => {
           // Resolve on failure rather than reject: every caller above already

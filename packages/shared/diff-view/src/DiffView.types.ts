@@ -15,6 +15,13 @@ export interface DiffViewProps {
    * function: the rows are memoized on it.
    */
   renderLineAction?: (line: DiffLineType) => ReactNode
+  /**
+   * Content shown under a line at the panel's visible width (e.g. a review
+   * thread), asked once per side the line exists on: `old` for a deleted or
+   * context line, `new` for an added or context line. Return null for none.
+   * Side-by-side shows it under its own half and keeps both halves aligned.
+   */
+  renderLineAfter?: (line: DiffLineType, side: 'old' | 'new') => ReactNode
 }
 
 export interface FlatLine {

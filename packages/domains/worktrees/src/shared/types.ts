@@ -187,6 +187,128 @@ export interface GhPullRequest {
   statusCheckRollup: 'SUCCESS' | 'FAILURE' | 'PENDING' | ''
 }
 
+// --- PR detail (the PR panel's one rich read) ---
+
+export type GhPrCheckState = 'SUCCESS' | 'FAILURE' | 'PENDING' | 'SKIPPED' | 'NEUTRAL' | 'CANCELLED'
+
+/** One CI check (a CheckRun or a commit StatusContext) on the PR's head commit. */
+export interface GhPrCheck {
+  name: string
+  /** Workflow name for an Actions check run, else undefined. */
+  workflow?: string
+  state: GhPrCheckState
+  startedAt: string | null
+  completedAt: string | null
+  url: string | null
+}
+
+/** A requested or reviewing reviewer; a reviewer who reviewed shows their latest review. */
+export interface GhPrReviewer {
+  login: string
+  isTeam: boolean
+  state: 'REQUESTED' | 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED'
+}
+
+export interface GhPrDetailCommit {
+  oid: string
+  abbreviatedOid: string
+  /** First parent; null for a root commit. The base of a "this commit only" diff. */
+  parentOid: string | null
+  messageHeadline: string
+  messageBody: string
+  author: string
+  committedDate: string
+  additions: number
+  deletions: number
+}
+
+export interface GhPrThreadComment {
+  /** GraphQL node id. */
+  id: string
+  databaseId: number
+  author: string
+  body: string
+  createdAt: string
+}
+
+/** A line-anchored review thread. */
+export interface GhPrReviewThread {
+  /** GraphQL node id (resolve / reply target). */
+  id: string
+  isResolved: boolean
+  isOutdated: boolean
+  path: string
+  /** Line in the current diff; null when outdated. */
+  line: number | null
+  originalLine: number | null
+  startLine: number | null
+  diffSide: 'LEFT' | 'RIGHT'
+  comments: GhPrThreadComment[]
+}
+
+export interface GhPrFileState {
+  path: string
+  additions: number
+  deletions: number
+  viewed: 'VIEWED' | 'UNVIEWED' | 'DISMISSED'
+}
+
+export interface GhPrDetail extends GhPullRequest {
+  /** GraphQL node id of the PR. */
+  id: string
+  headRefOid: string
+  additions: number
+  deletions: number
+  changedFiles: number
+  mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
+  mergeStateStatus:
+    | 'BEHIND'
+    | 'BLOCKED'
+    | 'CLEAN'
+    | 'DIRTY'
+    | 'DRAFT'
+    | 'HAS_HOOKS'
+    | 'UNKNOWN'
+    | 'UNSTABLE'
+  /** Commits the head is behind its base; null when unknown (e.g. a fork head). */
+  behindBy: number | null
+  autoMerge: { method: MergeStrategy; enabledBy: string } | null
+  labels: string[]
+  reviewers: GhPrReviewer[]
+  checks: GhPrCheck[]
+  /** Oldest first. */
+  commits: GhPrDetailCommit[]
+  threads: GhPrReviewThread[]
+  files: GhPrFileState[]
+  /** The gh user (whose review / viewed state this is). */
+  viewerLogin: string
+}
+
+export type GhPrReviewEvent = 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'
+
+export interface SubmitPrReviewInput {
+  repoPath: string
+  prNumber: number
+  event: GhPrReviewEvent
+  body: string
+}
+
+export interface PrThreadInput {
+  repoPath: string
+  threadId: string
+}
+
+export interface AddPrLineCommentInput {
+  repoPath: string
+  prNumber: number
+  /** Head commit the line belongs to. */
+  commitId: string
+  path: string
+  line: number
+  side: 'LEFT' | 'RIGHT'
+  body: string
+}
+
 export interface GhPrComment {
   id: string
   author: string

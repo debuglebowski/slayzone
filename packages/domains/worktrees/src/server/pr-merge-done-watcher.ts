@@ -1,0 +1,316 @@
+/**
+ * The hub's watcher behind "mark a task done when its PR merges" (setting
+ * `pr_merge_marks_done`, on by default). Hub-side on purpose: it works with no PR
+ * panel open and for merges made anywhere (GitHub web, auto-merge, an agent's
+ * `gh pr merge`).
+ *
+ * Cadence: a sweep 1 min after boot, then every 5 min, each delay ±20% jittered (many
+ * hubs never sweep in step). When every check of a sweep fails (gh missing or logged
+ * out, computer unreachable) the delay doubles up to 30 min, back to 5 after a good
+ * sweep. A sweep does no gh work while the setting is off, no computer is connected,
+ * or no open task has a PR. A successful in-app merge (`worktrees.mergePr`, not
+ * `--auto`) checks its task (or project) at once: {@link requestPrMergeCheck}.
+ *
+ * A sweep: open tasks with a PR (store) → one `gh pr view` each on its computer
+ * (pr-merge-done-gh.ts) → the pure decision (pr-merge-done.ts) → each task to
+ * complete goes to its project's completed column through the hub's task update
+ * (every side effect a done button has), then is recorded so it is never completed
+ * again for that PR. A task with an agent mid-reply is left for a later sweep:
+ * completing a task stops its agents. Checks never overlap: sweeps and targeted
+ * checks run one after another.
+ */
+import type { SlayzoneDb } from '@slayzone/platform'
+import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
+import type { DiagnosticSource } from '@slayzone/diagnostics/shared'
+import {
+  decideMergedPrCompletions,
+  type MergeDoneAction,
+  type PrObservation,
+  type PrObservationResult,
+  type PrWatchTask
+} from './pr-merge-done'
+import {
+  completeTaskForMergedPr,
+  createPrMergeDoneStore,
+  type PrCheckScope,
+  type PrMergeDoneStore
+} from './pr-merge-done-store'
+import { observeTaskPrs, type PrObserveDeps } from './pr-merge-done-gh'
+
+export type { PrCheckScope } from './pr-merge-done-store'
+
+export interface PrMergeDoneTiming {
+  initialDelayMs: number
+  intervalMs: number
+  maxBackoffMs: number
+  /** Each delay is scaled by a random factor in [1 - jitter, 1 + jitter]. */
+  jitter: number
+}
+
+export const PR_MERGE_DONE_TIMING: PrMergeDoneTiming = {
+  initialDelayMs: 60_000,
+  intervalMs: 5 * 60_000,
+  maxBackoffMs: 30 * 60_000,
+  jitter: 0.2
+}
+
+export interface PrMergeDoneEvent {
+  level: 'info' | 'warn'
+  source: DiagnosticSource
+  event: string
+  message: string
+  taskId?: string
+  payload?: Record<string, unknown>
+}
+
+export interface PrMergeDoneWatcherDeps extends PrMergeDoneStore {
+  now(): number
+  /** In [0, 1). */
+  random(): number
+  setTimer(fn: () => void, ms: number): unknown
+  clearTimer(handle: unknown): void
+  /** The host is resetting (e2e): do nothing. */
+  paused(): boolean
+  /** A computer is connected: gh has somewhere to run. */
+  hasComputer(): boolean
+  observe(tasks: readonly PrWatchTask[]): Promise<PrObservationResult[]>
+  /** An agent of the task is mid-reply: completing it now would stop that agent. */
+  isMidReply(taskId: string): Promise<boolean>
+  /** Move the task to its completed column; false when it is no longer open. */
+  complete(taskId: string): Promise<boolean>
+  report(event: PrMergeDoneEvent): void
+}
+
+export type PrCheckOutcome =
+  | { kind: 'skipped'; reason: 'paused' | 'disabled' | 'no-computer' | 'no-candidates' }
+  | { kind: 'checked'; checked: number; failed: number; completed: string[]; deferred: string[] }
+  | { kind: 'failed'; error: unknown }
+
+export interface PrMergeDoneWatcher {
+  start(): void
+  stop(): void
+  /** Check now: every open task with a PR, or only `scope`'s. Never rejects. */
+  checkNow(scope?: PrCheckScope): Promise<PrCheckOutcome>
+  /** Resolves once the checks running or queued now are done. */
+  idle(): Promise<void>
+}
+
+const isFailure = (o: PrCheckOutcome): boolean =>
+  o.kind === 'failed' || (o.kind === 'checked' && o.checked > 0 && o.failed === o.checked)
+
+export function createPrMergeDoneWatcher(
+  deps: PrMergeDoneWatcherDeps,
+  timing: PrMergeDoneTiming = PR_MERGE_DONE_TIMING
+): PrMergeDoneWatcher {
+  let timer: unknown = null
+  let running = false
+  let failures = 0
+  let tail: Promise<unknown> = Promise.resolve()
+
+  const jittered = (ms: number): number =>
+    Math.round(ms * (1 - timing.jitter + 2 * timing.jitter * deps.random()))
+
+  const arm = (ms: number): void => {
+    if (!running) return
+    timer = deps.setTimer(() => {
+      timer = null
+      void enqueue(undefined, true)
+    }, jittered(ms))
+  }
+
+  const enqueue = (
+    scope: PrCheckScope | undefined,
+    fromTimer: boolean
+  ): Promise<PrCheckOutcome> => {
+    const result = tail.then(async () => {
+      const outcome = await check(scope)
+      if (fromTimer) {
+        failures = isFailure(outcome) ? failures + 1 : 0
+        arm(Math.min(timing.intervalMs * 2 ** failures, timing.maxBackoffMs))
+      }
+      return outcome
+    })
+    tail = result
+    return result
+  }
+
+  const check = async (scope: PrCheckScope | undefined): Promise<PrCheckOutcome> => {
+    try {
+      const outcome = await sweep(scope)
+      if (isFailure(outcome))
+        deps.report({
+          level: 'warn',
+          source: 'gh',
+          event: 'pr_merge_done.sweep_failed',
+          message: 'Every PR check failed (gh missing or logged out, or the computer unreachable)',
+          payload: {
+            scope: scope ?? null,
+            checked: outcome.kind === 'checked' ? outcome.checked : 0
+          }
+        })
+      return outcome
+    } catch (error) {
+      deps.report({
+        level: 'warn',
+        source: 'gh',
+        event: 'pr_merge_done.sweep_failed',
+        message: error instanceof Error ? error.message : String(error),
+        payload: { scope: scope ?? null }
+      })
+      return { kind: 'failed', error }
+    }
+  }
+
+  const sweep = async (scope: PrCheckScope | undefined): Promise<PrCheckOutcome> => {
+    if (deps.paused()) return { kind: 'skipped', reason: 'paused' }
+    // Watching starts when the switch is on, computer or not: a merge while no
+    // computer is connected is still found once one is.
+    const watching = await deps.syncWatching(deps.now())
+    if (watching.size === 0) return { kind: 'skipped', reason: 'disabled' }
+    if (!deps.hasComputer()) return { kind: 'skipped', reason: 'no-computer' }
+    const candidates = (await deps.listCandidates(scope)).filter((c) => watching.has(c.projectId))
+    if (candidates.length === 0) return { kind: 'skipped', reason: 'no-candidates' }
+
+    const results = await deps.observe(candidates)
+    const observations = results.filter((r): r is PrObservation => !('error' in r))
+    const failed = results.length - observations.length
+    const merged = observations.filter((o) => o.pr?.state === 'MERGED').map((o) => o.taskId)
+    const outcome = {
+      kind: 'checked' as const,
+      checked: results.length,
+      failed,
+      completed: [] as string[],
+      deferred: [] as string[]
+    }
+    if (merged.length === 0) return outcome
+
+    const [openSince, completed] = await Promise.all([
+      deps.openSince(merged),
+      deps.completedPairs(merged)
+    ])
+    const decision = decideMergedPrCompletions({
+      watchingSince: new Map(
+        candidates.map((c) => [c.id, watching.get(c.projectId) as number] as const)
+      ),
+      observations,
+      openSince,
+      completed
+    })
+    for (const action of decision.complete) {
+      if (await deps.isMidReply(action.taskId)) {
+        outcome.deferred.push(action.taskId)
+        continue
+      }
+      if (await completeOne(action)) outcome.completed.push(action.taskId)
+    }
+    return outcome
+  }
+
+  const completeOne = async (action: MergeDoneAction): Promise<boolean> => {
+    try {
+      if (!(await deps.complete(action.taskId))) return false
+    } catch (error) {
+      deps.report({
+        level: 'warn',
+        source: 'task',
+        event: 'pr_merge_done.complete_failed',
+        message: error instanceof Error ? error.message : String(error),
+        taskId: action.taskId,
+        payload: { ...action }
+      })
+      return false
+    }
+    // Completed even if this record fails: the task's reopen history still keeps a
+    // later reopen open (pr-merge-done.ts, merged-before-task-opened).
+    await deps.recordCompleted(action, deps.now()).catch(() => undefined)
+    deps.report({
+      level: 'info',
+      source: 'task',
+      event: 'pr_merge_done.completed',
+      message: `Task marked done: PR #${action.prNumber} merged`,
+      taskId: action.taskId,
+      payload: { ...action }
+    })
+    return true
+  }
+
+  return {
+    start() {
+      if (running) return
+      running = true
+      arm(timing.initialDelayMs)
+    },
+    stop() {
+      running = false
+      if (timer !== null) deps.clearTimer(timer)
+      timer = null
+    },
+    checkNow: (scope) => enqueue(scope, false),
+    idle: () => tail.then(() => undefined)
+  }
+}
+
+let active: PrMergeDoneWatcher | null = null
+
+/** The watcher {@link requestPrMergeCheck} reaches; null = none (hosts without it). */
+export function setActivePrMergeDoneWatcher(watcher: PrMergeDoneWatcher | null): void {
+  active = watcher
+}
+
+/**
+ * A PR of `scope` was just merged in the app: check it now instead of at the next
+ * sweep. Null when no watcher runs here.
+ */
+export function requestPrMergeCheck(scope: PrCheckScope): Promise<PrCheckOutcome | null> {
+  return active ? active.checkNow(scope) : Promise.resolve(null)
+}
+
+export interface PrMergeDoneHubDeps {
+  db: SlayzoneDb
+  hasComputer(): boolean
+  paused?(): boolean
+  readPaths: PrObserveDeps['readPaths']
+  projectRootForTask: PrObserveDeps['projectRootForTask']
+  isMidReply(taskId: string): Promise<boolean>
+  /** The hub's task update (`updateTaskOp` with its bus and board push). */
+  updateTaskStatus(taskId: string, status: string): Promise<unknown>
+  timing?: PrMergeDoneTiming
+}
+
+/** Build the real watcher, start it, and make it the one in-app merges reach. */
+export function startPrMergeDoneWatcher(hub: PrMergeDoneHubDeps): PrMergeDoneWatcher {
+  const store = createPrMergeDoneStore(hub.db)
+  const watcher = createPrMergeDoneWatcher(
+    {
+      syncWatching: (now) => store.syncWatching(now),
+      listCandidates: (scope) => store.listCandidates(scope),
+      openSince: (ids) => store.openSince(ids),
+      completedPairs: (ids) => store.completedPairs(ids),
+      recordCompleted: (action, now) => store.recordCompleted(action, now),
+      now: () => Date.now(),
+      random: () => Math.random(),
+      setTimer: (fn, ms) => {
+        const t = setTimeout(fn, ms)
+        t.unref?.()
+        return t
+      },
+      clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+      paused: () => hub.paused?.() ?? false,
+      hasComputer: () => hub.hasComputer(),
+      observe: (tasks) =>
+        observeTaskPrs(tasks, {
+          db: hub.db,
+          readPaths: hub.readPaths,
+          projectRootForTask: hub.projectRootForTask
+        }),
+      isMidReply: (taskId) => hub.isMidReply(taskId),
+      complete: (taskId) => completeTaskForMergedPr(hub.db, taskId, hub.updateTaskStatus),
+      report: ({ source, taskId, ...e }) =>
+        recordDiagnosticEvent({ ...e, source, taskId: taskId ?? null })
+    },
+    hub.timing
+  )
+  watcher.start()
+  setActivePrMergeDoneWatcher(watcher)
+  return watcher
+}

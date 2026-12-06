@@ -5,7 +5,19 @@ import type {
   CreatePrInput,
   CreatePrResult,
   MergePrInput,
-  EditPrCommentInput
+  EditPrCommentInput,
+  GhPrDetail,
+  GhPrCheck,
+  GhPrCheckState,
+  GhPrReviewer,
+  GhPrDetailCommit,
+  GhPrReviewThread,
+  GhPrFileState,
+  GhPrReviewEvent,
+  SubmitPrReviewInput,
+  PrThreadInput,
+  AddPrLineCommentInput,
+  MergeStrategy
 } from '../shared/types'
 import { refuseNoComputer } from '@slayzone/platform/hub-switch-refusal'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
@@ -54,7 +66,8 @@ export function setGhExecutor(executor: GhExecutor | null): void {
   ghExecutor = executor ?? noComputer
 }
 
-async function spawnGh(
+/** Run `gh` through the executor. Exported for gh-backed modules beside this one (pr-merge-done-gh). */
+export async function spawnGh(
   args: string[],
   opts: { cwd?: string; timeout?: number; stdin?: string } = {}
 ) {
@@ -475,4 +488,753 @@ export async function editPrComment(input: EditPrCommentInput): Promise<void> {
     const stderr = result.stderr?.trim() || 'Unknown error'
     throw new Error(`Edit comment failed: ${stderr}`)
   }
+}
+
+// --- PR detail: the PR panel's one rich read, and its mutations ---
+
+/** gh's own diff calls get the same allowance: a large PR is a large payload. */
+const GH_LONG_TIMEOUT = 30000
+/** GitHub lists at most 250 commits for a PR (REST and GraphQL alike). */
+const MAX_PR_COMMITS = 250
+
+type GraphqlVar = string | number | boolean
+
+/**
+ * `gh api graphql`. String variables go as `-f` (a literal string: a body that starts
+ * with `@` or looks like a number stays text); numbers and booleans as `-F` (typed).
+ * `repo` adds `-F owner={owner} -F name={repo}`: gh fills those placeholders from the
+ * checkout's repository, the same one `gh pr view` resolves.
+ *
+ * GraphQL reports some failures with exit 0 and an `errors` array (and partial
+ * `data`): that is a failure here too, never a half-answer.
+ */
+async function ghGraphql<T>(
+  repoPath: string,
+  query: string,
+  vars: Record<string, GraphqlVar>,
+  opts: { repo?: boolean } = {}
+): Promise<T> {
+  const args = ['api', 'graphql', '-f', `query=${query}`]
+  if (opts.repo) args.push('-F', 'owner={owner}', '-F', 'name={repo}')
+  for (const [key, value] of Object.entries(vars)) {
+    args.push(typeof value === 'string' ? '-f' : '-F', `${key}=${value}`)
+  }
+  const result = await spawnGh(args, { cwd: repoPath, timeout: GH_LONG_TIMEOUT })
+
+  let parsed: { data?: T | null; errors?: Array<{ message?: string }> } | null = null
+  try {
+    parsed = JSON.parse(result.stdout)
+  } catch {
+    /* not JSON: stderr says why */
+  }
+  const errors = (parsed?.errors ?? []).map((e) => e.message || 'unknown error')
+  if (result.status !== 0 || errors.length > 0) {
+    const why =
+      errors.length > 0
+        ? errors.join('; ')
+        : result.stderr?.trim() || `exit ${result.status ?? 'spawn failure'}`
+    throw new Error(`gh api graphql failed: ${why}`)
+  }
+  if (!parsed?.data) throw new Error('gh api graphql failed: no data in the response')
+  return parsed.data
+}
+
+/** A PR number as gh's positional argument: never a flag, never a path segment. */
+function assertPrNumber(prNumber: number): void {
+  if (!Number.isInteger(prNumber) || prNumber <= 0) {
+    throw new Error(`invalid PR number: ${String(prNumber)}`)
+  }
+}
+
+interface RawPageInfo {
+  hasNextPage: boolean
+  endCursor: string | null
+}
+interface RawConnection<T> {
+  pageInfo?: RawPageInfo
+  nodes?: Array<T | null> | null
+}
+
+interface RawCheckRun {
+  __typename: 'CheckRun'
+  name: string
+  status: string
+  conclusion: string | null
+  startedAt: string | null
+  completedAt: string | null
+  detailsUrl: string | null
+  checkSuite?: { workflowRun?: { workflow?: { name?: string | null } | null } | null } | null
+}
+interface RawStatusContext {
+  __typename: 'StatusContext'
+  context: string
+  state: string
+  targetUrl: string | null
+  createdAt: string | null
+}
+type RawCheckContext = RawCheckRun | RawStatusContext | { __typename: string }
+
+interface RawRollup {
+  state: string | null
+  contexts?: RawConnection<RawCheckContext>
+}
+
+interface RawDetailCommit {
+  commit: {
+    oid: string
+    abbreviatedOid: string
+    messageHeadline: string
+    messageBody: string
+    committedDate: string
+    additions: number
+    deletions: number
+    parents?: { nodes?: Array<{ oid: string } | null> | null } | null
+    author?: { name?: string | null; user?: { login: string } | null } | null
+  }
+}
+
+interface RawThreadComment {
+  id: string
+  databaseId: number
+  author: { login: string } | null
+  body: string
+  createdAt: string
+}
+
+interface RawThread {
+  id: string
+  isResolved: boolean
+  isOutdated: boolean
+  path: string
+  line: number | null
+  originalLine: number | null
+  startLine: number | null
+  diffSide: 'LEFT' | 'RIGHT'
+  comments?: { nodes?: Array<RawThreadComment | null> | null } | null
+}
+
+interface RawFile {
+  path: string
+  additions: number
+  deletions: number
+  viewerViewedState: GhPrFileState['viewed']
+}
+
+type RawRequestedReviewer =
+  | { __typename: 'Team'; name: string; slug?: string }
+  | { __typename: 'User' | 'Bot' | 'Mannequin'; login: string }
+
+interface RawPrDetailNode {
+  id: string
+  number: number
+  title: string
+  body: string | null
+  url: string
+  state: string
+  headRefName: string
+  headRefOid: string
+  baseRefName: string
+  isCrossRepository: boolean
+  isDraft: boolean
+  author: { login: string } | null
+  createdAt: string
+  reviewDecision: string | null
+  additions: number
+  deletions: number
+  changedFiles: number
+  mergeable: GhPrDetail['mergeable']
+  mergeStateStatus: GhPrDetail['mergeStateStatus']
+  autoMergeRequest: { mergeMethod: string; enabledBy: { login: string } | null } | null
+  labels?: { nodes?: Array<{ name: string } | null> | null } | null
+  reviewRequests?: {
+    nodes?: Array<{ requestedReviewer: RawRequestedReviewer | null } | null> | null
+  } | null
+  latestReviews?: {
+    nodes?: Array<{ author: { login: string } | null; state: string } | null> | null
+  } | null
+  /** `commits(last: 1)`: the head commit, whose checks the PR shows. */
+  headCommit?: {
+    nodes?: Array<{ commit: { statusCheckRollup: RawRollup | null } } | null> | null
+  } | null
+  commits?: RawConnection<RawDetailCommit>
+  reviewThreads?: RawConnection<RawThread>
+  files?: RawConnection<RawFile>
+}
+
+/** `data` of the PrDetail query, follow-up pages already folded in. */
+export interface RawGhPrDetailData {
+  viewer?: { login: string } | null
+  repository?: { pullRequest?: RawPrDetailNode | null } | null
+}
+
+const PAGE_INFO = 'pageInfo { hasNextPage endCursor }'
+const CHECK_FIELDS = `__typename
+  ... on CheckRun {
+    name status conclusion startedAt completedAt detailsUrl
+    checkSuite { workflowRun { workflow { name } } }
+  }
+  ... on StatusContext { context state targetUrl createdAt }`
+const COMMIT_FIELDS = `commit {
+  oid abbreviatedOid messageHeadline messageBody committedDate additions deletions
+  parents(first: 1) { nodes { oid } }
+  author { name user { login } }
+}`
+const THREAD_FIELDS = `id isResolved isOutdated path line originalLine startLine diffSide
+  comments(first: 100) { nodes { id databaseId author { login } body createdAt } }`
+const FILE_FIELDS = 'path additions deletions viewerViewedState'
+
+const PR_DETAIL_QUERY = `query PrDetail($owner: String!, $name: String!, $number: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      id number title body url state headRefName headRefOid baseRefName
+      isCrossRepository isDraft author { login } createdAt reviewDecision
+      additions deletions changedFiles mergeable mergeStateStatus
+      autoMergeRequest { mergeMethod enabledBy { login } }
+      labels(first: 100) { nodes { name } }
+      reviewRequests(first: 100) {
+        nodes {
+          requestedReviewer {
+            __typename
+            ... on User { login }
+            ... on Bot { login }
+            ... on Mannequin { login }
+            ... on Team { name slug }
+          }
+        }
+      }
+      latestReviews(first: 100) { nodes { author { login } state } }
+      headCommit: commits(last: 1) {
+        nodes { commit { statusCheckRollup { state contexts(first: 100) { ${PAGE_INFO} nodes { ${CHECK_FIELDS} } } } } }
+      }
+      commits(first: 100) { ${PAGE_INFO} nodes { ${COMMIT_FIELDS} } }
+      reviewThreads(first: 100) { ${PAGE_INFO} nodes { ${THREAD_FIELDS} } }
+      files(first: 100) { ${PAGE_INFO} nodes { ${FILE_FIELDS} } }
+    }
+  }
+}`
+
+/** A follow-up page of one of the PR's connections, after `$cursor`. */
+const prPageQuery = (name: string, connection: string) =>
+  `query ${name}($owner: String!, $name: String!, $number: Int!, $cursor: String!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { ${connection} } }
+}`
+
+interface PageSpec<T> {
+  query: string
+  pick: (pr: RawPrDetailNode) => RawConnection<T> | undefined
+}
+const THREADS_PAGE: PageSpec<RawThread> = {
+  query: prPageQuery(
+    'PrReviewThreadsPage',
+    `reviewThreads(first: 100, after: $cursor) { ${PAGE_INFO} nodes { ${THREAD_FIELDS} } }`
+  ),
+  pick: (pr) => pr.reviewThreads
+}
+const FILES_PAGE: PageSpec<RawFile> = {
+  query: prPageQuery(
+    'PrFilesPage',
+    `files(first: 100, after: $cursor) { ${PAGE_INFO} nodes { ${FILE_FIELDS} } }`
+  ),
+  pick: (pr) => pr.files
+}
+const COMMITS_PAGE: PageSpec<RawDetailCommit> = {
+  query: prPageQuery(
+    'PrCommitsPage',
+    `commits(first: 100, after: $cursor) { ${PAGE_INFO} nodes { ${COMMIT_FIELDS} } }`
+  ),
+  pick: (pr) => pr.commits
+}
+const CHECK_CONTEXTS_PAGE: PageSpec<RawCheckContext> = {
+  query: prPageQuery(
+    'PrCheckContextsPage',
+    `headCommit: commits(last: 1) { nodes { commit { statusCheckRollup {
+      contexts(first: 100, after: $cursor) { ${PAGE_INFO} nodes { ${CHECK_FIELDS} } }
+    } } } }`
+  ),
+  pick: (pr) => pr.headCommit?.nodes?.[0]?.commit.statusCheckRollup?.contexts
+}
+
+const BEHIND_BY_QUERY = `query PrBehindBy($owner: String!, $name: String!, $number: Int!, $head: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) { baseRef { compare(headRef: $head) { behindBy } } }
+  }
+}`
+
+/**
+ * Every node of a connection: the first page as read, then `after` cursors until
+ * the last page (or `cap` nodes). A failing page fails the read — a silently short
+ * thread or file list would look complete.
+ */
+async function followPages<T>(
+  repoPath: string,
+  prNumber: number,
+  first: RawConnection<T> | undefined,
+  spec: PageSpec<T>,
+  cap = Number.POSITIVE_INFINITY
+): Promise<RawConnection<T>> {
+  const nodes = [...(first?.nodes ?? [])]
+  let info = first?.pageInfo
+  while (info?.hasNextPage && info.endCursor && nodes.length < cap) {
+    const data = await ghGraphql<RawGhPrDetailData>(
+      repoPath,
+      spec.query,
+      { number: prNumber, cursor: info.endCursor },
+      { repo: true }
+    )
+    const pr = data.repository?.pullRequest
+    const next = pr ? spec.pick(pr) : undefined
+    if (!next || next.pageInfo?.endCursor === info.endCursor) break
+    nodes.push(...(next.nodes ?? []))
+    info = next.pageInfo
+  }
+  return { pageInfo: { hasNextPage: false, endCursor: null }, nodes: nodes.slice(0, cap) }
+}
+
+/**
+ * Commits the head is behind its base, by the base repo's compare of the head ref.
+ * Its own call: the head ref name is only known after the main read. Best-effort —
+ * a missing head ref (deleted branch) or any other failure is "unknown" (null), never
+ * a failed panel.
+ */
+async function getBehindBy(
+  repoPath: string,
+  prNumber: number,
+  headRefName: string
+): Promise<number | null> {
+  try {
+    const data = await ghGraphql<{
+      repository?: {
+        pullRequest?: { baseRef?: { compare?: { behindBy?: number } | null } | null } | null
+      } | null
+    }>(repoPath, BEHIND_BY_QUERY, { number: prNumber, head: headRefName }, { repo: true })
+    const behindBy = data.repository?.pullRequest?.baseRef?.compare?.behindBy
+    return typeof behindBy === 'number' ? behindBy : null
+  } catch {
+    return null
+  }
+}
+
+/** CheckRun conclusion and StatusContext state → one vocabulary. */
+const CHECK_STATE: Record<string, GhPrCheckState> = {
+  SUCCESS: 'SUCCESS',
+  FAILURE: 'FAILURE',
+  ERROR: 'FAILURE',
+  TIMED_OUT: 'FAILURE',
+  ACTION_REQUIRED: 'FAILURE',
+  STARTUP_FAILURE: 'FAILURE',
+  SKIPPED: 'SKIPPED',
+  NEUTRAL: 'NEUTRAL',
+  CANCELLED: 'CANCELLED',
+  STALE: 'CANCELLED',
+  PENDING: 'PENDING',
+  EXPECTED: 'PENDING'
+}
+
+function parseCheck(node: RawCheckContext | null): GhPrCheck | null {
+  if (!node) return null
+  if (node.__typename === 'CheckRun') {
+    const run = node as RawCheckRun
+    // Not completed (queued, in progress, waiting, …) = still to come.
+    const state =
+      run.status === 'COMPLETED' ? (CHECK_STATE[run.conclusion ?? ''] ?? 'NEUTRAL') : 'PENDING'
+    return {
+      name: run.name,
+      workflow: run.checkSuite?.workflowRun?.workflow?.name ?? undefined,
+      state,
+      startedAt: run.startedAt ?? null,
+      completedAt: run.completedAt ?? null,
+      url: run.detailsUrl ?? null
+    }
+  }
+  if (node.__typename === 'StatusContext') {
+    const status = node as RawStatusContext
+    const state = CHECK_STATE[status.state] ?? 'PENDING'
+    // A status carries one timestamp: when its current state was posted.
+    return {
+      name: status.context,
+      workflow: undefined,
+      state,
+      startedAt: status.createdAt ?? null,
+      completedAt: state === 'PENDING' ? null : (status.createdAt ?? null),
+      url: status.targetUrl ?? null
+    }
+  }
+  return null
+}
+
+const REVIEW_STATES = new Set<string>(['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED'])
+
+/**
+ * Reviewers: everyone with a submitted latest review (that review's state), then every
+ * requested reviewer with none yet (REQUESTED). The PR author's own "review" is their
+ * thread replies, not a review of their PR; a PENDING review is an unsent draft.
+ */
+function parseReviewers(pr: RawPrDetailNode): GhPrReviewer[] {
+  const out: GhPrReviewer[] = []
+  const reviewed = new Set<string>()
+  const requested = new Set<string>()
+  const author = pr.author?.login
+  for (const review of pr.latestReviews?.nodes ?? []) {
+    const login = review?.author?.login
+    if (!review || !login || login === author || !REVIEW_STATES.has(review.state)) continue
+    if (reviewed.has(login)) continue
+    reviewed.add(login)
+    out.push({ login, isTeam: false, state: review.state as GhPrReviewer['state'] })
+  }
+  for (const request of pr.reviewRequests?.nodes ?? []) {
+    const who = request?.requestedReviewer
+    if (!who) continue
+    const isTeam = who.__typename === 'Team'
+    const login = who.__typename === 'Team' ? who.name : who.login
+    const key = `${isTeam ? 'team' : 'user'}:${login}`
+    if (!login || (!isTeam && reviewed.has(login)) || requested.has(key)) continue
+    requested.add(key)
+    out.push({ login, isTeam, state: 'REQUESTED' })
+  }
+  return out
+}
+
+function parseCommit(node: RawDetailCommit | null): GhPrDetailCommit | null {
+  if (!node?.commit) return null
+  const c = node.commit
+  return {
+    oid: c.oid,
+    abbreviatedOid: c.abbreviatedOid,
+    parentOid: c.parents?.nodes?.[0]?.oid ?? null,
+    messageHeadline: c.messageHeadline,
+    messageBody: c.messageBody ?? '',
+    author: c.author?.user?.login || c.author?.name || 'unknown',
+    committedDate: c.committedDate,
+    additions: c.additions,
+    deletions: c.deletions
+  }
+}
+
+function parseThread(t: RawThread | null): GhPrReviewThread | null {
+  if (!t) return null
+  return {
+    id: t.id,
+    isResolved: t.isResolved,
+    isOutdated: t.isOutdated,
+    path: t.path,
+    line: t.line ?? null,
+    originalLine: t.originalLine ?? null,
+    startLine: t.startLine ?? null,
+    diffSide: t.diffSide,
+    comments: (t.comments?.nodes ?? []).filter(isPresent).map((c) => ({
+      id: c.id,
+      databaseId: c.databaseId,
+      author: c.author?.login ?? 'ghost',
+      body: c.body,
+      createdAt: c.createdAt
+    }))
+  }
+}
+
+function isPresent<T>(v: T | null | undefined): v is T {
+  return v != null
+}
+
+const AUTO_MERGE_METHOD: Record<string, MergeStrategy> = {
+  MERGE: 'merge',
+  SQUASH: 'squash',
+  REBASE: 'rebase'
+}
+
+/**
+ * The PR panel's detail from a PrDetail query payload (pages folded in). Pure:
+ * `behindBy` comes from its own call and is passed in; a fork head is always null
+ * (its branch is not a ref of the base repo to compare).
+ */
+export function parseGhPrDetail(raw: RawGhPrDetailData, behindBy: number | null): GhPrDetail {
+  const pr = raw.repository?.pullRequest
+  if (!pr) throw new Error('gh api graphql failed: pull request not found')
+  const rollup = pr.headCommit?.nodes?.[0]?.commit.statusCheckRollup ?? null
+
+  const base = parseGhPr({
+    number: pr.number,
+    title: pr.title,
+    body: pr.body ?? '',
+    url: pr.url,
+    state: pr.state,
+    headRefName: pr.headRefName,
+    baseRefName: pr.baseRefName,
+    isCrossRepository: pr.isCrossRepository,
+    isDraft: pr.isDraft,
+    // A deleted account reads as null; GitHub shows it as "ghost".
+    author: { login: pr.author?.login ?? 'ghost' },
+    createdAt: pr.createdAt,
+    reviewDecision: pr.reviewDecision ?? '',
+    // The rollup's own state, through parseGhPr's string branch.
+    statusCheckRollup: rollup?.state ?? ''
+  })
+
+  const autoMerge = pr.autoMergeRequest
+    ? {
+        method: AUTO_MERGE_METHOD[pr.autoMergeRequest.mergeMethod] ?? 'merge',
+        enabledBy: pr.autoMergeRequest.enabledBy?.login ?? 'ghost'
+      }
+    : null
+
+  return {
+    ...base,
+    id: pr.id,
+    headRefOid: pr.headRefOid,
+    additions: pr.additions,
+    deletions: pr.deletions,
+    changedFiles: pr.changedFiles,
+    mergeable: pr.mergeable,
+    mergeStateStatus: pr.mergeStateStatus,
+    behindBy: pr.isCrossRepository ? null : behindBy,
+    autoMerge,
+    labels: (pr.labels?.nodes ?? []).filter(isPresent).map((l) => l.name),
+    reviewers: parseReviewers(pr),
+    checks: (rollup?.contexts?.nodes ?? []).map(parseCheck).filter(isPresent),
+    commits: (pr.commits?.nodes ?? []).map(parseCommit).filter(isPresent).slice(0, MAX_PR_COMMITS),
+    threads: (pr.reviewThreads?.nodes ?? []).map(parseThread).filter(isPresent),
+    files: (pr.files?.nodes ?? []).filter(isPresent).map((f) => ({
+      path: f.path,
+      additions: f.additions,
+      deletions: f.deletions,
+      viewed: f.viewerViewedState
+    })),
+    viewerLogin: raw.viewer?.login ?? ''
+  }
+}
+
+/**
+ * Everything the PR panel shows, in one GraphQL read. Connections longer than a page
+ * (threads, files, commits up to 250, check contexts) are followed by cursor, and
+ * `behindBy` asked separately (best-effort) — concurrently, all through the routed
+ * executor.
+ */
+export async function getPrDetail(repoPath: string, prNumber: number): Promise<GhPrDetail> {
+  assertPrNumber(prNumber)
+  const data = await ghGraphql<RawGhPrDetailData>(
+    repoPath,
+    PR_DETAIL_QUERY,
+    { number: prNumber },
+    { repo: true }
+  )
+  const pr = data.repository?.pullRequest
+  if (!pr) throw new Error(`gh api graphql failed: pull request #${prNumber} not found`)
+
+  const rollup = pr.headCommit?.nodes?.[0]?.commit.statusCheckRollup
+  const [reviewThreads, files, commits, contexts, behindBy] = await Promise.all([
+    followPages(repoPath, prNumber, pr.reviewThreads, THREADS_PAGE),
+    followPages(repoPath, prNumber, pr.files, FILES_PAGE),
+    followPages(repoPath, prNumber, pr.commits, COMMITS_PAGE, MAX_PR_COMMITS),
+    rollup ? followPages(repoPath, prNumber, rollup.contexts, CHECK_CONTEXTS_PAGE) : undefined,
+    // A fork head is not a ref of the base repo; a closed PR has nothing to update.
+    pr.isCrossRepository || pr.state !== 'OPEN'
+      ? null
+      : getBehindBy(repoPath, prNumber, pr.headRefName)
+  ])
+
+  const headCommit =
+    rollup && contexts
+      ? { nodes: [{ commit: { statusCheckRollup: { ...rollup, contexts } } }] }
+      : pr.headCommit
+  return parseGhPrDetail(
+    {
+      ...data,
+      repository: { pullRequest: { ...pr, headCommit, reviewThreads, files, commits } }
+    },
+    behindBy
+  )
+}
+
+const REVIEW_FLAG: Record<GhPrReviewEvent, string> = {
+  APPROVE: '--approve',
+  REQUEST_CHANGES: '--request-changes',
+  COMMENT: '--comment'
+}
+
+/** Submit a review. gh requires a body to request changes or comment. */
+export async function submitPrReview(input: SubmitPrReviewInput): Promise<void> {
+  assertPrNumber(input.prNumber)
+  if (!Object.hasOwn(REVIEW_FLAG, input.event)) {
+    throw new Error(`invalid review event: ${String(input.event)}`)
+  }
+  const hasBody = typeof input.body === 'string' && input.body.trim() !== ''
+  if (input.event !== 'APPROVE' && !hasBody) {
+    throw new Error('A review that requests changes or comments needs a body')
+  }
+  const args = ['pr', 'review', String(input.prNumber), REVIEW_FLAG[input.event]]
+  if (hasBody) args.push('--body', input.body)
+
+  const result = await spawnGh(args, { cwd: input.repoPath, timeout: GH_LONG_TIMEOUT })
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim() || 'Unknown error'
+    throw new Error(`gh pr review failed: ${stderr}`)
+  }
+}
+
+/** Resolve or unresolve a review thread (by its GraphQL node id). */
+export async function setPrThreadResolved(
+  input: PrThreadInput & { resolved: boolean }
+): Promise<void> {
+  const mutation = input.resolved ? 'resolveReviewThread' : 'unresolveReviewThread'
+  await ghGraphql(
+    input.repoPath,
+    `mutation SetThreadResolved($threadId: ID!) {
+  ${mutation}(input: { threadId: $threadId }) { thread { id isResolved } }
+}`,
+    { threadId: input.threadId }
+  )
+}
+
+/** Reply in a review thread. */
+export async function replyToPrThread(input: PrThreadInput & { body: string }): Promise<void> {
+  await ghGraphql(
+    input.repoPath,
+    `mutation ReplyToThread($threadId: ID!, $body: String!) {
+  addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $threadId, body: $body }) {
+    comment { id }
+  }
+}`,
+    { threadId: input.threadId, body: input.body }
+  )
+}
+
+/** Start a review thread on one line of the diff (REST: a single review comment). */
+export async function addPrLineComment(input: AddPrLineCommentInput): Promise<void> {
+  assertPrNumber(input.prNumber)
+  if (!Number.isInteger(input.line) || input.line <= 0) {
+    throw new Error(`invalid line: ${String(input.line)}`)
+  }
+  if (input.side !== 'LEFT' && input.side !== 'RIGHT') {
+    throw new Error(`invalid side: ${String(input.side)}`)
+  }
+  const result = await spawnGh(
+    [
+      'api',
+      '--method',
+      'POST',
+      `repos/{owner}/{repo}/pulls/${input.prNumber}/comments`,
+      '-f',
+      `commit_id=${input.commitId}`,
+      '-f',
+      `path=${input.path}`,
+      '-F',
+      `line=${input.line}`,
+      '-f',
+      `side=${input.side}`,
+      '-f',
+      `body=${input.body}`
+    ],
+    { cwd: input.repoPath, timeout: 15000 }
+  )
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim() || 'Unknown error'
+    throw new Error(`gh api pulls comments failed: ${stderr}`)
+  }
+}
+
+/** Bring the PR branch up to date with its base (gh's default: a merge commit). */
+export async function updatePrBranch(repoPath: string, prNumber: number): Promise<void> {
+  assertPrNumber(prNumber)
+  const result = await spawnGh(['pr', 'update-branch', String(prNumber)], {
+    cwd: repoPath,
+    timeout: GH_LONG_TIMEOUT
+  })
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim() || 'Unknown error'
+    throw new Error(`gh pr update-branch failed: ${stderr}`)
+  }
+}
+
+const MERGE_STRATEGIES = new Set<string>(['merge', 'squash', 'rebase'])
+
+/** Turn auto-merge on (with `strategy`) or off. */
+export async function setPrAutoMerge(
+  repoPath: string,
+  prNumber: number,
+  enabled: boolean,
+  strategy: MergeStrategy
+): Promise<void> {
+  assertPrNumber(prNumber)
+  if (enabled && !MERGE_STRATEGIES.has(strategy)) {
+    throw new Error(`invalid merge strategy: ${String(strategy)}`)
+  }
+  const args = enabled
+    ? ['pr', 'merge', String(prNumber), '--auto', `--${strategy}`]
+    : ['pr', 'merge', String(prNumber), '--disable-auto']
+  const result = await spawnGh(args, { cwd: repoPath, timeout: GH_LONG_TIMEOUT })
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim() || 'Unknown error'
+    throw new Error(`gh pr merge failed: ${stderr}`)
+  }
+}
+
+/** Mark a file viewed / not viewed for the gh user (`prId`: the PR's node id). */
+export async function setPrFileViewed(
+  repoPath: string,
+  prId: string,
+  path: string,
+  viewed: boolean
+): Promise<void> {
+  const mutation = viewed ? 'markFileAsViewed' : 'unmarkFileAsViewed'
+  await ghGraphql(
+    repoPath,
+    `mutation SetFileViewed($pullRequestId: ID!, $path: String!) {
+  ${mutation}(input: { pullRequestId: $pullRequestId, path: $path }) { clientMutationId }
+}`,
+    { pullRequestId: prId, path }
+  )
+}
+
+/** Request reviews (users by login, teams as `org/slug`). None = nothing to do. */
+export async function requestPrReviewers(
+  repoPath: string,
+  prNumber: number,
+  logins: string[]
+): Promise<void> {
+  assertPrNumber(prNumber)
+  if (logins.length === 0) return
+  for (const login of logins) {
+    if (!login || login.startsWith('-') || /[\s,]/.test(login)) {
+      throw new Error(`invalid reviewer: ${JSON.stringify(login)}`)
+    }
+  }
+  const result = await spawnGh(
+    ['pr', 'edit', String(prNumber), '--add-reviewer', logins.join(',')],
+    { cwd: repoPath, timeout: GH_LONG_TIMEOUT }
+  )
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim() || 'Unknown error'
+    throw new Error(`gh pr edit failed: ${stderr}`)
+  }
+}
+
+/** A commit oid or ref name that stays inside the compare endpoint's path. */
+const COMPARE_REF = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._/-]*$/
+
+/**
+ * The unified diff of `base...head` — the "only these commits" view: base = the first
+ * selected commit's parent, head = the last selected commit.
+ */
+export async function getPrRangeDiff(
+  repoPath: string,
+  base: string,
+  head: string
+): Promise<string> {
+  for (const ref of [base, head]) {
+    if (!COMPARE_REF.test(ref)) throw new Error(`invalid ref: ${JSON.stringify(ref)}`)
+  }
+  const result = await spawnGh(
+    [
+      'api',
+      `repos/{owner}/{repo}/compare/${base}...${head}`,
+      '-H',
+      'Accept: application/vnd.github.v3.diff'
+    ],
+    { cwd: repoPath, timeout: GH_LONG_TIMEOUT }
+  )
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim() || 'Unknown error'
+    throw new Error(`gh api compare failed: ${stderr}`)
+  }
+  return result.stdout
 }

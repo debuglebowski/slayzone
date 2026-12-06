@@ -129,7 +129,12 @@ import type {
   CreatePrInput,
   CreatePrResult,
   MergePrInput,
+  MergeStrategy,
   EditPrCommentInput,
+  GhPrDetail,
+  SubmitPrReviewInput,
+  PrThreadInput,
+  AddPrLineCommentInput,
   StashEntry,
   StashApplyResult,
   RepoEntry,
@@ -1184,6 +1189,26 @@ export interface _LegacyElectronAPI {
     getPrDiff: (repoPath: string, prNumber: number) => Promise<string>
     getGhUser: (repoPath: string) => Promise<string>
     editPrComment: (input: EditPrCommentInput) => Promise<void>
+    getPrDetail: (repoPath: string, prNumber: number) => Promise<GhPrDetail>
+    getPrRangeDiff: (repoPath: string, base: string, head: string) => Promise<string>
+    submitPrReview: (input: SubmitPrReviewInput) => Promise<void>
+    setPrThreadResolved: (input: PrThreadInput & { resolved: boolean }) => Promise<void>
+    replyToPrThread: (input: PrThreadInput & { body: string }) => Promise<void>
+    addPrLineComment: (input: AddPrLineCommentInput) => Promise<void>
+    updatePrBranch: (repoPath: string, prNumber: number) => Promise<void>
+    setPrAutoMerge: (
+      repoPath: string,
+      prNumber: number,
+      enabled: boolean,
+      strategy: MergeStrategy
+    ) => Promise<void>
+    setPrFileViewed: (
+      repoPath: string,
+      prId: string,
+      path: string,
+      viewed: boolean
+    ) => Promise<void>
+    requestPrReviewers: (repoPath: string, prNumber: number, logins: string[]) => Promise<void>
     // Stash
     listStashes: (repoPath: string) => Promise<StashEntry[]>
     createStash: (

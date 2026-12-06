@@ -82,3 +82,27 @@ describe('gh.exec', () => {
     expect(res.stderr, 'gh runs in the requested cwd').toContain(`cwd: ${dir}`)
   })
 })
+
+describe('gh.exec with a bin override dir', () => {
+  // SLAYZONE_COMPUTER_BIN_OVERRIDE_DIR: executables there win over PATH for every
+  // process the computer spawns, gh included (the e2e PR-panel spec scripts it).
+  it.skipIf(isWin)("runs the override dir's gh, not the one on PATH", async () => {
+    fakeGh(['echo path-gh'])
+    const override = join(dir, 'override')
+    mkdirSync(override)
+    writeFileSync(join(override, 'gh'), '#!/bin/sh\necho override-gh\n')
+    chmodSync(join(override, 'gh'), 0o755)
+    const config: ComputerConfig = {
+      hubUrl: 'ws://localhost:0/computers',
+      name: 'test',
+      allowedRoots: [dir],
+      capabilities: ['git'],
+      binOverrideDir: override
+    }
+    const handlers = createGhHandlers({ dialer, config, log: () => {} })
+    const res = (await handlers[M.ghExec]({ args: ['--version'], cwd: dir })) as {
+      stdout: string
+    }
+    expect(res.stdout.trim()).toBe('override-gh')
+  })
+})

@@ -70,6 +70,8 @@ export interface AppearanceSettings {
   diffTreeCollapsed: boolean
   diffSideBySide: boolean
   diffWrap: boolean
+  /** The PR panel's own view state (`pr_view`, JSON). */
+  prView: PrViewPrefs
   // Browser
   browserDefaultZoom: number
   browserDefaultUrl: string
@@ -114,6 +116,63 @@ export interface AppearanceSettings {
   editorTocEnabled: boolean
 }
 
+/** The PR panel's remembered view state. */
+export interface PrViewPrefs {
+  /** Narrow panel: the Details section (status, reviewers, checks, branch) is open. */
+  detailsOpen: boolean
+  descriptionOpen: boolean
+  activityOpen: boolean
+  /** Diff tab: the file list beside the stacked files. */
+  fileList: boolean
+  fileListMode: 'flat' | 'tree'
+  fileGrouping: 'none' | 'kind'
+  fileOrder: 'path' | 'changes'
+  /** +/- counts in the file list. */
+  fileCounts: boolean
+  minimizeGenerated: boolean
+  minimizeTests: boolean
+  hideViewed: boolean
+}
+
+export const PR_VIEW_DEFAULTS: PrViewPrefs = {
+  detailsOpen: true,
+  descriptionOpen: true,
+  activityOpen: true,
+  fileList: false,
+  fileListMode: 'flat',
+  fileGrouping: 'none',
+  fileOrder: 'path',
+  fileCounts: true,
+  minimizeGenerated: true,
+  minimizeTests: false,
+  hideViewed: false
+}
+
+/** Saved `pr_view` JSON → prefs; unknown or mistyped fields fall back to defaults. */
+export function parsePrViewPrefs(raw: string | undefined | null): PrViewPrefs {
+  if (!raw) return PR_VIEW_DEFAULTS
+  let saved: Record<string, unknown>
+  try {
+    const v: unknown = JSON.parse(raw)
+    if (!v || typeof v !== 'object') return PR_VIEW_DEFAULTS
+    saved = v as Record<string, unknown>
+  } catch {
+    return PR_VIEW_DEFAULTS
+  }
+  const out = { ...PR_VIEW_DEFAULTS } as Record<string, unknown>
+  for (const [k, def] of Object.entries(PR_VIEW_DEFAULTS)) {
+    const v = saved[k]
+    if (typeof def === 'boolean' && typeof v === 'boolean') out[k] = v
+  }
+  const pick = <K extends keyof PrViewPrefs>(k: K, allowed: readonly PrViewPrefs[K][]) => {
+    if (allowed.includes(saved[k] as PrViewPrefs[K])) out[k] = saved[k]
+  }
+  pick('fileListMode', ['flat', 'tree'])
+  pick('fileGrouping', ['none', 'kind'])
+  pick('fileOrder', ['path', 'changes'])
+  return out as unknown as PrViewPrefs
+}
+
 export const appearanceDefaults: AppearanceSettings = {
   terminalFontSize: 13,
   editorFontSize: 13,
@@ -134,6 +193,7 @@ export const appearanceDefaults: AppearanceSettings = {
   diffTreeCollapsed: false,
   diffSideBySide: false,
   diffWrap: false,
+  prView: PR_VIEW_DEFAULTS,
   browserDefaultZoom: 100,
   browserDefaultUrl: '',
   browserDeviceDefaults: null,

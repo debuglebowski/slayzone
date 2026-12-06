@@ -217,3 +217,36 @@ export function GapDivider({ count }: { count: number }) {
     </div>
   )
 }
+
+export function isEmptyNode(node: ReactNode): boolean {
+  return node === null || node === undefined || node === false
+}
+
+/**
+ * Content under a line, pinned to the scroller's visible width (`100cqw` of the
+ * `@container` scroller) so a long line's horizontal scroll never carries it away.
+ */
+export function LineAfter({ children }: { children: ReactNode }) {
+  return (
+    <div className="sticky left-0 w-[100cqw] font-sans text-xs leading-normal whitespace-normal">
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Side-by-side content under a row: this half's content, laid over an inert,
+ * invisible copy of the other half's, so both halves take the taller height.
+ */
+export function SbsAfter({ shown, reserved }: { shown: ReactNode; reserved: ReactNode }) {
+  return (
+    <div className="sticky left-0 grid w-[100cqw] font-sans text-xs leading-normal whitespace-normal">
+      {!isEmptyNode(reserved) && (
+        <div className="invisible [grid-area:1/1]" aria-hidden inert>
+          {reserved}
+        </div>
+      )}
+      {!isEmptyNode(shown) && <div className="[grid-area:1/1]">{shown}</div>}
+    </div>
+  )
+}

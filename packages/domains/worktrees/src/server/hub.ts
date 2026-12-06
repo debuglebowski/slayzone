@@ -28,3 +28,9 @@ export { __resetForTests as resetWorktreeColorsForTest } from './color-registry'
 export { detectChildRepos, invalidateProjectReposCache } from './list-project-repos'
 export { getGitWatcher, closeGitWatcher } from './git-watcher'
 export { worktreesEvents, type WorktreesEventMap } from './events'
+export {
+  startPrMergeDoneWatcher,
+  setActivePrMergeDoneWatcher,
+  type PrMergeDoneHubDeps,
+  type PrMergeDoneWatcher
+} from './pr-merge-done-watcher'
