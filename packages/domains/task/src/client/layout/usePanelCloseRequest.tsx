@@ -17,7 +17,7 @@ import { isRenderableKind } from './panelTabMeta'
 
 interface UsePanelCloseRequestOptions {
   layout: TaskLayout
-  /** Close the tab for real (hide a primary instance, remove any other). */
+  /** Close the tab for real: remove its instance. */
   closeTab: (instanceId: string) => void
   /** Whether an instance's agent session runs right now. */
   isSessionLive: (instanceId: string) => Promise<boolean>

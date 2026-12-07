@@ -59,16 +59,18 @@ export function isPrimaryInstance(inst: PanelInstance): boolean {
 
 /**
  * The id for a new instance of `kind`: its legacy id while no instance holds it
- * (for `web`, the `settings.panelId` web panel id), else `<kind>:<uuid8>`.
+ * (for `web`, the `settings.panelId` web panel id), else — or when `secondary` —
+ * `<kind>:<uuid8>`.
  */
 export function newInstanceId(
   tree: LayoutTree,
   kind: PanelKind,
   settings: PanelInstanceSettings = {},
-  ctx: OpContext = {}
+  ctx: OpContext & { secondary?: boolean } = {}
 ): string {
-  const primary =
-    kind === 'web'
+  const primary = ctx.secondary
+    ? undefined
+    : kind === 'web'
       ? typeof settings.panelId === 'string' && settings.panelId.startsWith('web:')
         ? settings.panelId
         : undefined
@@ -639,14 +641,15 @@ export function hideTab<T extends LayoutTree>(tree: T, instanceId: string): T {
 }
 
 /**
- * Close a tab. A primary (legacy-id) instance is only hidden (`hideTab`): legacy
- * clients, shortcuts and ownership address it by that id and expect it to exist.
- * Any other instance is removed (`closeInstance`).
+ * Close a tab: its instance is removed (`closeInstance`), a primary one too (a new
+ * instance of its kind takes the free legacy id again). A task layout that loses a
+ * primary is marked `panelsEdited`, so Classic stops bringing it back.
  */
 export function closeTab<T extends LayoutTree>(tree: T, instanceId: string): T {
   const inst = tree.instances[instanceId]
-  if (inst && isPrimaryInstance(inst)) return hideTab(tree, instanceId)
-  return closeInstance(tree, instanceId)
+  const next = closeInstance(tree, instanceId)
+  if (!inst || !isPrimaryInstance(inst) || !('layoutId' in next)) return next
+  return { ...next, panelsEdited: true }
 }
 
 /** Name an instance (its tab label); blank or undefined = the kind's label. */
@@ -738,6 +741,11 @@ export function resizeSlots<T extends LayoutTree>(
 export interface AddInstanceOptions extends OpContext {
   /** Use this id if no instance holds it (else the primary rule applies). */
   id?: string
+  /**
+   * Never the kind's free legacy id: the panel must not stand for the primary (an
+   * agent panel with a terminal of its own while the main agent's panel is closed).
+   */
+  secondary?: boolean
   name?: string
   settings?: unknown
   /** Size of a new column (default: the kind's default layout). */

@@ -209,7 +209,7 @@ describe('PATCH / DELETE /api/tasks/:id/panels/:instanceId', () => {
     expect(empty.status).toBe(400)
   })
 
-  test('DELETE removes a secondary panel and only hides a primary one', async () => {
+  test('DELETE removes a panel, a primary one too; Classic does not bring it back', async () => {
     // The first shows Classic's hidden primary Git panel; the second is a new one.
     await rest.request('POST', `/api/tasks/${taskId}/panels`, { kind: 'git' })
     const opened = await rest.request<Ok<ChangeData>>('POST', `/api/tasks/${taskId}/panels`, {
@@ -226,14 +226,42 @@ describe('PATCH / DELETE /api/tasks/:id/panels/:instanceId', () => {
     expect(events.at(-1)).toMatchObject({ taskId, origin: 'user' })
     expect(events.at(-1)?.removed.map((i) => i.id)).toEqual([id])
 
-    const primary = await rest.request<Ok<ChangeData>>(
-      'DELETE',
-      `/api/tasks/${taskId}/panels/terminal`
-    )
+    const primary = await rest.request<Ok<ChangeData>>('DELETE', `/api/tasks/${taskId}/panels/diff`)
     stop()
-    expect(primary.body.data.layout.instances.terminal).toBeDefined()
-    expect(isInstanceVisible(primary.body.data.layout, 'terminal')).toBe(false)
-    expect(JSON.parse(storedRow().panel_visibility as string).terminal).toBe(false)
+    expect(primary.body.data.layout.instances.diff).toBeUndefined()
+    expect(primary.body.data.layout.panelsEdited).toBe(true)
+    expect(JSON.parse(storedRow().panel_visibility as string).diff).toBe(false)
+    const read = await rest.request<Ok<{ layout: TaskLayout }>>(
+      'GET',
+      `/api/tasks/${taskId}/layout`
+    )
+    expect(read.body.data.layout.instances.diff).toBeUndefined()
+  })
+
+  test('the main agent closed: opening an agent brings it back, with no terminal of its own', async () => {
+    const terminalRows = () =>
+      (
+        h.db.prepare('SELECT COUNT(*) AS n FROM terminal_tabs WHERE task_id = ?').get(taskId) as {
+          n: number
+        }
+      ).n
+    await rest.request('DELETE', `/api/tasks/${taskId}/panels/terminal`)
+    const before = terminalRows()
+    const back = await rest.request<Ok<ChangeData>>('POST', `/api/tasks/${taskId}/panels`, {
+      kind: 'agent'
+    })
+    expect(back.body.data.instanceId).toBe('terminal')
+    expect(back.body.data.layout.instances.terminal.settings.terminalGroupIds).toBeUndefined()
+    expect(terminalRows()).toBe(before)
+
+    // Another provider while it is closed: a panel of its own, never the main agent's id.
+    await rest.request('DELETE', `/api/tasks/${taskId}/panels/terminal`)
+    const other = await rest.request<Ok<ChangeData>>('POST', `/api/tasks/${taskId}/panels`, {
+      kind: 'agent',
+      settings: { provider: 'terminal' }
+    })
+    expect(other.body.data.instanceId).toMatch(/^agent:/)
+    expect(terminalRows()).toBe(before + 1)
   })
 })
 

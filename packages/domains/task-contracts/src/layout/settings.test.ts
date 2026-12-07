@@ -108,6 +108,12 @@ describe('parseTaskLayout', () => {
     expect(parseTaskLayout(JSON.parse(JSON.stringify(l)))).toEqual(l)
   })
 
+  test('keeps panelsEdited (true only)', () => {
+    const l = { ...fresh(), panelsEdited: true as const }
+    expect(parseTaskLayout(serializeTaskLayout(l))).toEqual(l)
+    expect(parseTaskLayout({ ...fresh(), panelsEdited: 'yes' })).toEqual(fresh())
+  })
+
   test('rejects what cannot be a layout', () => {
     for (const raw of [
       null,

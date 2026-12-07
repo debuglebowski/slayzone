@@ -56,7 +56,7 @@ export type PanelKind =
 /** What closing a panel tab may need to know about the instance being closed. */
 export interface PanelCloseContext {
   panelId: string
-  /** The kind's first instance (legacy id): closing only hides it. Any other is removed. */
+  /** The kind's first instance (legacy id): its state is the task's and outlives the panel. */
   primary: boolean
   /** Whether the instance's agent session (its pty) is running right now. */
   isSessionLive: () => Promise<boolean>
@@ -106,8 +106,9 @@ export interface PanelKindDef extends LayoutPanelKindDef {
 
 /**
  * Agents and terminals: confirm while a session runs (closing a tab must not feel
- * like losing it). The primary agent's tab only hides, keeping its session; any other
- * agent/terminal panel is removed and its sessions end with it.
+ * like losing it). The primary agent's session is the task's: it keeps running and
+ * the next agent panel shows it again. Any other agent/terminal panel's sessions end
+ * with it.
  */
 async function confirmLiveAgentClose(ctx: PanelCloseContext): Promise<PanelCloseConfirm | null> {
   if (!(await ctx.isSessionLive())) return null
@@ -121,7 +122,7 @@ async function confirmLiveAgentClose(ctx: PanelCloseContext): Promise<PanelClose
   return {
     title: 'Close the agent?',
     description:
-      'Its session is still running. Closing the tab keeps the session; you can show the agent again from the panel toggles.',
+      'Its session is still running. Closing the panel keeps the session; add an Agent panel (⋮ → Add panel) to show it again.',
     confirmLabel: 'Close'
   }
 }

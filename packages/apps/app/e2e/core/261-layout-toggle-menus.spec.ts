@@ -134,6 +134,29 @@ test.describe('Title row: a panel menu per toggle', () => {
     await expect(toggle(page, 's-wiki')).toHaveAccessibleName('Handbook')
   })
 
+  test('Close on a hidden panel of Classic (Artifacts): it leaves the task and stays gone', async ({
+    mainWindow: page
+  }) => {
+    // Classic follows Settings → Panels: every enabled panel has a toggle, most hidden.
+    const classic = layoutOf([{ id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] }])
+    const taskId = await openTaskWithLayout(page, projectId, `Menus ${++n}`, classic, ['terminal'])
+    await expect(toggle(page, 'artifacts')).toHaveAttribute('aria-pressed', 'false')
+    await toggle(page, 'artifacts').click({ button: 'right' })
+    await menu(page).getByRole('menuitem', { name: 'Close' }).click()
+    await expect(toggle(page, 'artifacts')).toHaveCount(0)
+    await expect
+      .poll(async () => {
+        const l = await storedLayout(page, taskId)
+        return {
+          artifacts: !!l?.instances.artifacts,
+          edited: (l as { panelsEdited?: boolean } | null)?.panelsEdited
+        }
+      })
+      .toEqual({ artifacts: false, edited: true })
+    // The other toggles stay, Agent first.
+    await expect(toggle(page, 'terminal')).toBeVisible()
+  })
+
   test('a group of two tabs: a row per tab; Move to its own group', async ({
     mainWindow: page
   }) => {

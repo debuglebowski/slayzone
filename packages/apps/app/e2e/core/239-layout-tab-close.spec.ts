@@ -20,9 +20,9 @@ import {
 } from '../fixtures/task-layout'
 
 // Tab strip close / menu (docs/plans/panel-model.md steps 6 and 8): ×, ⌘W on the
-// focused panel tab and the tab menu's Close hide a primary panel (it keeps its
-// place); Hide does the same; Split down/right move the tab into a new slot or
-// column; Rename names the tab.
+// focused panel tab and the tab menu's Close remove the panel (a primary one too);
+// Hide keeps it in place; Split down/right move the tab into a new slot or column;
+// Rename names the tab.
 
 const START = layoutOf([
   { id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] },
@@ -71,24 +71,15 @@ test.describe('Layout tab close and menu', () => {
   const open = (page: Page) =>
     openTaskWithLayout(page, projectId, `Close ${++n}`, START, ['terminal', 'editor'])
 
-  test('× hides a primary panel in place; showing it again restores the tab', async ({
-    mainWindow: page
-  }) => {
+  test('× closes a primary panel like any other', async ({ mainWindow: page }) => {
     const taskId = await open(page)
     await tab(page, 'settings').hover()
     await tab(page, 'settings').getByRole('button', { name: 'Close Settings' }).click()
     await expect.poll(() => stripTabs(page, 's-group')).toEqual(['editor', 'diff'])
+    // Gone from the layout, not hidden in it.
     await expect
-      .poll(async () => {
-        const l = await storedLayout(page, taskId)
-        return l?.columns[1].slots[0].tabs.find((t) => t.instanceId === 'settings')
-      })
-      .toEqual({ instanceId: 'settings', hidden: true })
-    // Still in the layout (a primary instance is hidden, not removed).
-    expect(shapeOf(await storedLayout(page, taskId))).toEqual([
-      [['terminal']],
-      [['editor', 'settings', 'diff']]
-    ])
+      .poll(async () => shapeOf(await storedLayout(page, taskId)))
+      .toEqual([[['terminal']], [['editor', 'diff']]])
   })
 
   test('⌘W closes the focused panel tab, then the next', async ({ mainWindow: page }) => {

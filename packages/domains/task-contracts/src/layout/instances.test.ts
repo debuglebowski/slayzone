@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'vitest'
 import type { BrowserTab, BrowserTabsState } from '../browser-tabs.js'
 import {
+  addsMainAgent,
   browserInstanceOfTab,
   browserTabsForInstance,
   claimedTerminalGroupIds,
@@ -97,9 +98,33 @@ describe('instances of a kind', () => {
     ])
     const closed = closeTab(added, instanceId)
     expect(closed.instances[instanceId]).toBeUndefined()
-    // Closing the primary only hides it.
-    const hidden = closeTab(added, 'diff')
-    expect(hidden.instances.diff).toBeDefined()
+    // The primary closes like any other.
+    expect(closeTab(added, 'diff').instances.diff).toBeUndefined()
+  })
+})
+
+describe('the main agent panel', () => {
+  const agentPanel = (id: string): PanelInstance => ({ id, kind: 'agent', settings: {} })
+  const withMain = layout([agentPanel('terminal')], [[['terminal']]])
+  const without = closeTab(withMain, 'terminal')
+
+  test('a new agent panel is the main agent again when its panel is closed and no other provider is asked', () => {
+    expect(addsMainAgent(without, 'agent', {}, 'claude-code')).toBe(true)
+    expect(addsMainAgent(without, 'agent', { provider: 'claude-code' }, 'claude-code')).toBe(true)
+    expect(addsMainAgent(without, 'agent', { provider: 'codex' }, 'claude-code')).toBe(false)
+    expect(addsMainAgent(withMain, 'agent', {}, 'claude-code')).toBe(false)
+    expect(addsMainAgent(without, 'terminal', {}, 'claude-code')).toBe(false)
+  })
+
+  test('secondary: a new instance never takes the free primary id', () => {
+    const added = addInstance(
+      without,
+      'agent',
+      { type: 'column' },
+      { secondary: true, newId: () => 'eeee5555' }
+    )
+    expect(added.instanceId).toBe('agent:eeee5555')
+    expect(addInstance(without, 'agent', { type: 'column' }).instanceId).toBe('terminal')
   })
 })
 

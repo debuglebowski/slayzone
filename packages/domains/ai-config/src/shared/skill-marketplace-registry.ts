@@ -1013,7 +1013,7 @@ A task's panels are tabs in groups, groups stacked in columns. \`slay panels lay
 
 - \`slay panels layout hide <panel-id>\` — hide a panel in place (its whole group when it is the group's last shown tab). Open it again with \`open <kind>\` or the task view's toggles.
 
-- \`slay panels layout close <panel-id>\` — close a panel. The first panel of a kind (\`terminal\`, \`browser\`, \`editor\`, \`diff\`, …) is only hidden.
+- \`slay panels layout close <panel-id>\` — close a panel: it leaves the layout. Closing \`terminal\` (the main agent's panel) keeps its session running; \`open agent\` shows it again.
 `
   },
 

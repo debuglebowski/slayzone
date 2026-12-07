@@ -31,7 +31,7 @@ import { respondFrameTooLarge } from '../computer-frame-limit'
  * - PUT    /api/tasks/:id/layout                 { layoutId } | { layout }
  * - POST   /api/tasks/:id/panels                 { kind, settings?, placement?, name? }
  * - PATCH  /api/tasks/:id/panels/:instanceId     { hidden?, name?, settings? }
- * - DELETE /api/tasks/:id/panels/:instanceId     (a primary panel only hides)
+ * - DELETE /api/tasks/:id/panels/:instanceId     (removes it, a primary one too)
  *
  * `:id` is a full id or a unique prefix. The layout is the one the caller's task
  * view renders (their `panel_config` / `task_layouts`, per user on a login hub).

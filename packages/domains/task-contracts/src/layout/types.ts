@@ -135,6 +135,12 @@ export interface TaskLayout {
   rev: number
   /** The LayoutDefinition this layout was applied from (`classic` by default). */
   layoutId: string
+  /**
+   * One of its panels was closed: its panel set is its own. A Classic layout stops
+   * following panel_config (`isClassicShaped`), which would bring the panel back.
+   * Applying a definition starts over without it.
+   */
+  panelsEdited?: true
   columns: LayoutColumn[]
   instances: Record<string, PanelInstance>
 }

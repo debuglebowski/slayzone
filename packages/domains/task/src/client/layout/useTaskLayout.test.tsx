@@ -356,10 +356,12 @@ describe('useTaskLayout', () => {
     expect(result.current.layout.instances.browser.name).toBe('Docs')
 
     act(() => result.current.closeTab('browser'))
-    // A primary instance is hidden, not removed.
-    expect(result.current.layout.instances.browser).toBeDefined()
+    // A primary instance is removed like any other; Classic does not bring it back.
+    expect(result.current.layout.instances.browser).toBeUndefined()
     expect(result.current.panelVisibility.browser).toBe(false)
+    // Showing it (its shortcut, a CLI open) adds it again, under its id.
     act(() => result.current.setPanelVisible('browser', true))
+    expect(result.current.layout.instances.browser).toBeDefined()
     expect(result.current.panelVisibility.browser).toBe(true)
     act(() => result.current.hideTab('browser'))
     expect(result.current.panelVisibility.browser).toBe(false)
@@ -415,7 +417,7 @@ describe('useTaskLayout — panel instances (step 7)', () => {
     expect(updateTask.mock.calls.at(-1)?.[0].panelLayout?.instances[id]).toBeTruthy()
   })
 
-  it('updateInstanceSettings merges, and closing a non-primary instance removes it', async () => {
+  it('updateInstanceSettings merges, and closing an instance removes it', async () => {
     const { result } = setup()
     let id = ''
     act(() => {
@@ -425,9 +427,10 @@ describe('useTaskLayout — panel instances (step 7)', () => {
     expect(result.current.layout.instances[id].settings.terminalGroupIds).toEqual(['g1', 'g2'])
     act(() => result.current.closeTab(id))
     expect(result.current.layout.instances[id]).toBeUndefined()
-    // The primary agent only hides.
+    // The primary agent is removed too.
     act(() => result.current.closeTab('terminal'))
-    expect(result.current.layout.instances.terminal).toBeTruthy()
+    expect(result.current.layout.instances.terminal).toBeUndefined()
+    expect(result.current.layout.panelsEdited).toBe(true)
     expect(result.current.panelVisibility.terminal).toBe(false)
   })
 

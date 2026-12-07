@@ -566,14 +566,17 @@ describe('hideTab / closeTab / renameInstance', () => {
     expect(isColumnVisible(last.columns[0])).toBe(false)
   })
 
-  test('closeTab hides a primary instance and removes any other', () => {
+  test('closeTab removes any instance, a primary one too', () => {
     const l = layout([[['terminal', 'agent:abcd1234']], [['diff']]])
-    const hidden = closeTab(l, 'terminal')
-    expect(hidden.instances.terminal).toBeDefined()
-    expect(hidden.columns[0].slots[0].tabs[0].hidden).toBe(true)
     const closed = closeTab(l, 'agent:abcd1234')
     expect(closed.instances['agent:abcd1234']).toBeUndefined()
     expect(shape(closed)).toEqual([[['terminal']], [['diff']]])
+    expect(closed.panelsEdited).toBeUndefined()
+    const primary = closeTab(l, 'diff')
+    expect(primary.instances.diff).toBeUndefined()
+    expect(shape(primary)).toEqual([[['terminal', 'agent:abcd1234']]])
+    // A task layout that lost a primary panel stops following panel_config (Classic).
+    expect(primary.panelsEdited).toBe(true)
   })
 
   test('renameInstance sets and clears the tab name', () => {

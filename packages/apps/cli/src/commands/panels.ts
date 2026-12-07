@@ -362,7 +362,7 @@ export function layoutCommand(): Command {
 
   withTask(cmd.command('close <instanceId>'))
     .description(
-      'Close a panel. The first panel of a kind (terminal, browser, editor, diff, …) only hides.'
+      'Close a panel: it leaves the layout. The main agent (terminal) keeps its session; `open agent` shows it again.'
     )
     .option('--json', 'Output as JSON')
     .action(async (instanceId: string, opts: { task?: string; json?: boolean }) => {

@@ -8,7 +8,14 @@ import type { PanelConfig } from '../types.js'
 import { DEFAULT_PANEL_CONFIG } from '../types.js'
 import { isClassicShaped, reconcileClassicLayout } from './builtins.js'
 import { deriveLayoutFromLegacy, projectToLegacy } from './legacy.js'
-import { addInstance, isColumnVisible, renameSlot, resizeColumns, setSlotHidden } from './ops.js'
+import {
+  addInstance,
+  closeTab,
+  isColumnVisible,
+  renameSlot,
+  resizeColumns,
+  setSlotHidden
+} from './ops.js'
 
 const config = (patch: Partial<PanelConfig> = {}): PanelConfig => ({
   ...structuredClone(DEFAULT_PANEL_CONFIG),
@@ -37,6 +44,14 @@ describe('isClassicShaped', () => {
       )
     ).toBe(false)
     expect(isClassicShaped({ ...base, layoutId: 'focus' })).toBe(false)
+  })
+
+  test('a layout that lost a panel (closed) is not: the panel stays closed', () => {
+    const base = deriveLayoutFromLegacy({ panel_visibility: null }, config())
+    const closed = closeTab(base, 'artifacts')
+    expect(isClassicShaped(closed)).toBe(false)
+    expect(reconcileClassicLayout(closed, config())).toBe(closed)
+    expect(closed.columns.map((c) => c.id)).not.toContain('artifacts')
   })
 })
 

@@ -7,7 +7,8 @@
  * view renders for this user (`currentTaskLayout`), written through `updateTaskOp`
  * so the hub dual-writes the legacy columns and every client gets the row with the
  * higher rev. Nothing live is lost: a layout switch or replacement parks instances
- * with live state, and closing a primary panel only hides it. A new agent/terminal
+ * with live state, and closing a primary panel keeps its state on the task (the main
+ * agent's session too) for the next panel of its kind. A new agent/terminal
  * panel gets its first terminal group here (a `terminal_tabs` row), so it works
  * whether or not a task view is open. Removed panels' client-side state (browser
  * pages, terminal sessions) is released by the task view on `task:layout-changed`.
@@ -19,6 +20,7 @@ import { getPtyDeps } from '@slayzone/terminal/hub'
 import type { AgentId } from '@slayzone/terminal-contracts'
 import {
   addInstance,
+  addsMainAgent,
   AGENT_MAY_CHANGE_LAYOUT_SETTING_KEY,
   agentMayChangeLayout,
   checkPanelSettings,
@@ -291,11 +293,16 @@ export async function changeTaskLayoutOp(
         result.existing = true
         break
       }
+      // The main agent back in a panel shows its session; any other agent panel gets a
+      // terminal of its own under a secondary id.
+      const main = addsMainAgent(current, change.kind, check.settings, task.agent_id)
+      const { provider: _provider, ...mainSettings } = check.settings
       const added = addInstance(current, change.kind, placement, {
-        settings: check.settings,
-        name: change.name
+        settings: main ? mainSettings : check.settings,
+        name: change.name,
+        secondary: change.kind === 'agent' && !main
       })
-      next = await startTerminals(added.layout, [added.instanceId])
+      next = main ? added.layout : await startTerminals(added.layout, [added.instanceId])
       result.instanceId = added.instanceId
       break
     }

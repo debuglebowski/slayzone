@@ -119,7 +119,7 @@ export interface TaskLayoutApi {
   unjoinTab: (instanceId: string) => void
   /** Hide a tab in place (its group when it is the group's last shown tab). Persists. */
   hideTab: (instanceId: string) => void
-  /** Close a tab: hides a primary (legacy-id) instance, removes any other. Persists. */
+  /** Close a tab: removes its instance (a primary one too). Persists. */
   closeTab: (instanceId: string) => void
   /** Name a tab (blank = the kind's label). Persists. */
   renameTab: (instanceId: string, name: string) => void
@@ -129,12 +129,14 @@ export interface TaskLayoutApi {
   moveColumn: (columnId: string, toIndex: number) => void
   /**
    * Add a new instance of `kind` at `placement` and show it; returns its id (the
-   * kind's legacy id while no instance holds it, else `<kind>:<uuid8>`). Persists.
+   * kind's legacy id while no instance holds it — unless `secondary` — else
+   * `<kind>:<uuid8>`). Persists.
    */
   addInstance: (
     kind: PanelKind,
     placement: InstancePlacement,
-    settings?: Record<string, unknown>
+    settings?: Record<string, unknown>,
+    opts?: { secondary?: boolean }
   ) => string
   /**
    * New panel instances can be added and kept: the hub stores `panel_layout` and this
@@ -440,10 +442,18 @@ export function useTaskLayout({
   })
 
   const addInstance = useStableCallback(
-    (kind: PanelKind, placement: InstancePlacement, settings?: Record<string, unknown>): string => {
+    (
+      kind: PanelKind,
+      placement: InstancePlacement,
+      settings?: Record<string, unknown>,
+      opts?: { secondary?: boolean }
+    ): string => {
       // The id is decided here, against the layout this render shows, so the caller
       // can use it right away; the edit below applies the same op to the latest state.
-      const { instanceId } = addInstanceOp(layout, kind, placement, { settings })
+      const { instanceId } = addInstanceOp(layout, kind, placement, {
+        settings,
+        secondary: opts?.secondary
+      })
       edit(
         (current) =>
           current.instances[instanceId]

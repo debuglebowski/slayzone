@@ -65,6 +65,7 @@ import {
   isInstanceVisible,
   isClassicShaped,
   isPrimaryInstance,
+  addsMainAgent,
   legacyKindOf,
   prPanelOf,
   prPanelSettings,
@@ -1497,15 +1498,26 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         ownership.claim(id)
         lastFocusedByKindRef.current[kind] = id
       }
+      if (addsMainAgent(taskLayout.layout, kind, settings ?? {}, task.agent_id)) {
+        // The main agent back in a panel: its session, no terminal of its own.
+        const { provider: _provider, ...rest } = settings ?? {}
+        const id = addInstance(kind, placement, rest)
+        join(id)
+        show(id)
+        setFocusedTerminalPanel(id)
+        return
+      }
       if (kind === 'agent' || kind === 'terminal') {
         const mode = kind === 'agent' ? (providerOf(settings) ?? task.agent_id) : 'terminal'
         terminalGroups
           .createGroup(task.id, mode)
           .then((tab) => {
-            const id = addInstance(kind, placement, {
-              ...settings,
-              terminalGroupIds: [tab.groupId]
-            })
+            const id = addInstance(
+              kind,
+              placement,
+              { ...settings, terminalGroupIds: [tab.groupId] },
+              { secondary: true }
+            )
             join(id)
             show(id)
             setFocusedTerminalPanel(id)
@@ -1579,33 +1591,38 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
   })
 
-  /** Let go of a removed instance's state; a primary's lives in the task's columns and stays. */
+  /**
+   * Let go of a removed instance: its window ownership and handles, and its own state —
+   * its `panel_instance_state` entry, a browser's tabs, an agent/terminal panel's
+   * terminal tabs (their sessions end — the close request asked first). A primary's
+   * state is the task's (its columns: the main agent's session, the browser's tabs, the
+   * editor's files…) and stays: the next panel of its kind takes it up again.
+   */
   const releaseInstance = useStableCallback((inst: PanelInstance) => {
     const instanceId = inst.id
     if (!isPrimaryInstance(inst) && task) {
       if (inst.kind === 'browser')
         void commitBrowserTabs(removeBrowserInstanceTabs(browserTabsRef.current, instanceId))
-      if (inst.kind === 'agent' || inst.kind === 'terminal') {
+      if (inst.kind === 'agent' || inst.kind === 'terminal')
         terminalGroups
           .closeGroups(task.id, terminalGroupIdsOf(inst))
           .catch((error: unknown) =>
             console.warn("[task] closing a panel's terminals failed:", error)
           )
-        terminalHandles.forget(instanceId)
-      }
       instanceState.drop(instanceId)
-      if (ownership.isOwnedByMe(instanceId)) ownership.release(instanceId)
-      for (const handles of [browserHandles, editorHandles, gitHandles, artifactsHandles])
-        handles.forget(instanceId)
     }
+    if (ownership.isOwnedByMe(instanceId)) ownership.release(instanceId)
+    for (const handles of [
+      terminalHandles,
+      browserHandles,
+      editorHandles,
+      gitHandles,
+      artifactsHandles
+    ])
+      handles.forget(instanceId)
   })
 
-  /**
-   * Close a panel tab: a primary instance only hides (legacy clients, shortcuts and
-   * ownership address it by its id). Any other instance is removed with its state:
-   * its `panel_instance_state` entry, a browser's tabs, an agent/terminal panel's
-   * terminal tabs (their sessions end — the close request asked first).
-   */
+  /** Close a panel tab: its instance is removed (a primary one too) and released. */
   const closePanelInstance = useStableCallback((instanceId: string) => {
     const inst = taskLayout.layout.instances[instanceId]
     if (inst) releaseInstance(inst)

@@ -193,13 +193,14 @@ export function layoutFromDefinition(def: LayoutDefinition): TaskLayout {
 }
 
 /**
- * A layout still in Classic's shape: applied from Classic, and every column holds
- * one unnamed group with one shown tab of a primary instance, all three ids equal
- * to its legacy id. Only the hidden flags and size overrides differ from what
- * `panel_config` builds, so the strip keeps following `panel_config`.
+ * A layout still in Classic's shape: applied from Classic, no panel of it closed
+ * (`panelsEdited`), and every column holds one unnamed group with one shown tab of a
+ * primary instance, all three ids equal to its legacy id. Only the hidden flags and
+ * size overrides differ from what `panel_config` builds, so the strip keeps
+ * following `panel_config`.
  */
 export function isClassicShaped(layout: TaskLayout): boolean {
-  if (layout.layoutId !== CLASSIC_LAYOUT_ID) return false
+  if (layout.layoutId !== CLASSIC_LAYOUT_ID || layout.panelsEdited) return false
   return layout.columns.every((column) => {
     if (column.slots.length !== 1) return false
     const [slot] = column.slots

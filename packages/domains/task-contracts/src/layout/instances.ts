@@ -52,6 +52,24 @@ export function resolveTargetInstance(
   return instancesOfKind(tree, kind)[0]?.id ?? null
 }
 
+/**
+ * Whether a new `kind` panel is the task's main agent back in a panel: the layout has
+ * no main agent panel (its primary id is free) and no other provider than the task's
+ * is asked. It shows the main session then, with no terminal of its own; any other
+ * agent panel gets a terminal and a secondary id (`AddInstanceOptions.secondary`).
+ */
+export function addsMainAgent(
+  tree: LayoutTree,
+  kind: PanelKind,
+  settings: Record<string, unknown>,
+  taskAgentId: string
+): boolean {
+  if (kind !== 'agent') return false
+  const main = PRIMARY_INSTANCE_IDS.agent
+  if (main === undefined || main in tree.instances) return false
+  return settings.provider === undefined || settings.provider === taskAgentId
+}
+
 /** Whether `instanceId` is a non-primary instance in the layout (its state lives elsewhere). */
 export function isSecondaryInstance(tree: LayoutTree, instanceId: string): boolean {
   const inst = tree.instances[instanceId]

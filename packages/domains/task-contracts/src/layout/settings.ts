@@ -421,7 +421,13 @@ export function parseTaskLayout(raw: unknown): TaskLayout | null {
   const rev = typeof o.rev === 'number' && Number.isInteger(o.rev) && o.rev >= 0 ? o.rev : 0
   const layoutId =
     typeof o.layoutId === 'string' && o.layoutId !== '' ? o.layoutId : CLASSIC_LAYOUT_ID
-  return { v: 1, rev, layoutId, ...normalizeLayoutTree(o.columns, o.instances) }
+  return {
+    v: 1,
+    rev,
+    layoutId,
+    ...(o.panelsEdited === true ? { panelsEdited: true } : {}),
+    ...normalizeLayoutTree(o.columns, o.instances)
+  }
 }
 
 export function serializeTaskLayout(layout: TaskLayout): string {
