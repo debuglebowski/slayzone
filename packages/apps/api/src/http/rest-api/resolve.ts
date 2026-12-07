@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import { projectNotInTransitSql } from '@slayzone/projects/server'
-import { ownedRowsClause, PROJECT_ID_PREFIX_SQL, projectIdPrefixParam } from '../owner-scope'
+import { matchProjectRefIn, ownedRowsClause } from '../owner-scope'
 
 /**
  * Shared id-prefix / project-reference resolution for the CLI-parity REST
@@ -9,10 +9,10 @@ import { ownedRowsClause, PROJECT_ID_PREFIX_SQL, projectIdPrefixParam } from '..
  *
  * - entities are addressed by full id OR unique id prefix
  *   (`id LIKE :prefix || '%' LIMIT 2`) — 0 matches → 404, 2+ → 400 ambiguous
- * - projects are addressed by exact id OR case-insensitive name substring
- *   (`id = :ref OR LOWER(name) LIKE '%ref%' LIMIT 10`), and — only when neither
- *   matches — by unique id prefix (the 8 chars `slay projects list` prints), so the
- *   fallback never changes what a name or full id resolved to — same 404/400 mapping
+ * - projects are addressed by exact id, else exact name (any case: "SlayZone" picks
+ *   SlayZone even beside "SlayZone Website"), else case-insensitive name substring,
+ *   else unique id prefix (the 8 chars `slay projects list` prints) — same 404/400
+ *   mapping (projects-contracts `matchProjectRef`)
  *
  * Failures are returned as `{ status, error }` values (not thrown) so routes
  * translate them 1:1 into HTTP responses.
@@ -81,27 +81,17 @@ export interface ResolvedProject {
 }
 
 /**
- * Resolve a project by exact id or case-insensitive name substring (CLI
- * `resolveProject`); when neither matches, by unique id prefix.
+ * Resolve a project by exact id, else exact name (any case), else name substring,
+ * else unique id prefix (projects-contracts `matchProjectRef`).
  */
 export async function resolveProjectRef(
   db: SlayzoneDb,
   ref: string
 ): Promise<Resolved<ResolvedProject>> {
   const owned = await ownedRowsClause('projects')
-  let rows = await db.all<ResolvedProject & { id: string }>(
-    `SELECT id, name FROM projects p WHERE (id = ? OR LOWER(name) LIKE ?)
-       AND ${projectNotInTransitSql('p')}${owned.sql} LIMIT 10`,
-    [ref, `%${ref.toLowerCase()}%`, ...owned.params]
-  )
-  if (rows.length === 0 && ref) {
-    rows = await db.all<ResolvedProject & { id: string }>(
-      `SELECT id, name FROM projects p WHERE ${PROJECT_ID_PREFIX_SQL}
-         AND ${projectNotInTransitSql('p')}${owned.sql} LIMIT 10`,
-      [projectIdPrefixParam(ref), ...owned.params]
-    )
-  }
-  if (rows.length === 0) {
+  // The same lookup the owner check decided on (owner-scope `matchProjectRefIn`).
+  const found = await matchProjectRefIn(db, ref, owned)
+  if (found.kind === 'none') {
     // The CLI's resolver printed the available names on a miss ("Available: A, B")
     // and that hint is most of what makes a typo recoverable. Only read on the
     // failure path, so the happy path stays a single query.
@@ -112,13 +102,13 @@ export async function resolveProjectRef(
     const available = all.length > 0 ? ` Available: ${all.map((p) => p.name).join(', ')}` : ''
     return { status: 404, error: `No project matching "${ref}".${available}` }
   }
-  if (rows.length > 1) {
+  if (found.kind === 'ambiguous') {
     return {
       status: 400,
-      error: `Ambiguous project "${ref}". Matches: ${rows.map((p) => `${p.name} (${p.id.slice(0, 8)})`).join(', ')}`
+      error: `Ambiguous project "${ref}". Matches: ${found.projects.map((p) => `${p.name} (${p.id.slice(0, 8)})`).join(', ')}`
     }
   }
-  return { row: rows[0] }
+  return { row: { id: found.project.id, name: found.project.name } }
 }
 
 export interface ResolvedTemplate {

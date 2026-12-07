@@ -224,10 +224,26 @@ export async function beginTaskMove(
       `Already being moved to another hub: ${result.taskIds.join(', ')}`
     )
   if (input.mode !== 'copy') await stopMovingTasks(taskIds)
-  await advanceTaskMove(db, { id, completed: 'lock' })
+  if (!(await finishLockStep(db, id))) return getTaskMove(db, id)
   if (input.mode === 'copy')
     await snapshotCopy(db, id, { title: input.title }, opts.dataRoot, opts.createdBy ?? null)
   return getTaskMove(db, id)
+}
+
+/**
+ * Finish a just-begun move's lock step. The move is announced before it (its runner,
+ * the app, hears of it at once), so the runner may already have failed, paused or
+ * canceled it: then false, and begin answers with the move as it is — its status and
+ * error — instead of a bare "The move is failed".
+ */
+async function finishLockStep(db: SlayzoneDb, id: string): Promise<boolean> {
+  try {
+    await advanceTaskMove(db, { id, completed: 'lock' })
+    return true
+  } catch (error) {
+    if (error instanceof TaskMoveStateError) return false
+    throw error
+  }
 }
 
 /** The lock step: nothing of these tasks may keep running here while they move. */
@@ -327,7 +343,7 @@ export async function beginProjectMove(
         : 'The project is already being moved'
     )
   if (input.mode !== 'copy') await stopMovingTasks(taskIds)
-  await advanceTaskMove(db, { id, completed: 'lock' })
+  if (!(await finishLockStep(db, id))) return getTaskMove(db, id)
   if (input.mode === 'copy')
     await snapshotCopy(db, id, { name: input.name }, opts.dataRoot, opts.createdBy ?? null)
   return getTaskMove(db, id)

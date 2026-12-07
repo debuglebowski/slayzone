@@ -45,8 +45,13 @@ configureTaskRuntimeAdapters({
   getDataRoot: () => dataRoot,
   worktrees: defaultWorktreeExecAdapters,
   worktreePolicy: defaultWorktreePolicyAdapters,
-  stopTaskAgents: async (taskId: string) => void stopped.push(taskId)
+  stopTaskAgents: async (taskId: string) => {
+    stopped.push(taskId)
+    await whileStopping?.(taskId)
+  }
 })
+/** Runs inside the lock step's agent stop: what another client does meanwhile. */
+let whileStopping: ((taskId: string) => Promise<void>) | null = null
 const caller = appRouter.createCaller({ db: h.slayDb, dataRoot } as never)
 
 beforeEach(() => {
@@ -127,6 +132,26 @@ describe('begin', () => {
     expect(err.code).toBe('CONFLICT')
     expect(err.message).toMatch(/already being moved/i)
     await caller.taskMoves.cancel({ id: first.id })
+  })
+
+  test('a move its runner fails while it begins answers with the move and why it failed', async () => {
+    // The app that runs the move hears it announced at "lock" and may fail it before
+    // begin finishes the lock step: begin answers with the failed move and its error
+    // (the CLI prints it), not a bare "The move is failed".
+    const t = await create('Raced')
+    whileStopping = async (taskId) => {
+      if (taskId !== t.id) return
+      const moves = await caller.taskMoves.list({ statuses: ['running'] })
+      const m = moves.find((x) => x.taskIds.includes(t.id))
+      if (m) await caller.taskMoves.fail({ id: m.id, error: 'Target project not found: X' })
+    }
+    try {
+      const move = await begin([t.id])
+      expect(move).toMatchObject({ status: 'failed', error: 'Target project not found: X' })
+      await caller.taskMoves.cancel({ id: move.id })
+    } finally {
+      whileStopping = null
+    }
   })
 
   test('a task linked to an integration cannot move to another hub', async () => {

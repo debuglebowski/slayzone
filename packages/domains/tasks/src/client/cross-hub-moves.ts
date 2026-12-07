@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { createTaskMoveSteps, runTaskMove, type TaskMoveJournal } from '@slayzone/task/client'
 import type { TaskMove } from '@slayzone/task-contracts'
+import { matchProjectRef } from '@slayzone/projects-contracts'
 import { useHubOwnershipStore } from '@slayzone/transport/client'
 import { getClientForHub, type TasksTrpcClient } from './trpc'
 
@@ -318,6 +319,11 @@ export async function syncCrossHubMoves(
           Object.assign(move, await client.taskMoves.resume.mutate({ id: move.id }))
       }
       if (move.runnerRequested && move.status === 'running') {
+        // A move begun elsewhere (`slay tasks move --hub`) is announced while its hub
+        // is still at "lock", stopping the tasks' agents. Its target can only be set
+        // once it waits at "export" (`resolveTarget` refuses anything else, which
+        // failed the move); reaching "export" announces the move again.
+        if (move.step !== 'export') continue
         try {
           const matches = hubIds.filter(
             (id) =>
@@ -330,17 +336,13 @@ export async function syncCrossHubMoves(
           if (move.scope === 'task') {
             const target = getClientForHub(targetId) as unknown as TasksTrpcClient
             const projects = await target.projects.list.query()
-            const exact = projects.filter((p) => p.id === projectId)
-            const found = exact.length
-              ? exact
-              : projects.filter(
-                  (p) =>
-                    p.name.toLowerCase().includes(projectId.toLowerCase()) ||
-                    p.id.startsWith(projectId)
-                )
-            if (found.length !== 1)
-              throw new Error(`Target project not found or ambiguous: ${projectId}`)
-            projectId = found[0].id
+            const found = matchProjectRef(projects, projectId)
+            if (found.kind === 'none') throw new Error(`Target project not found: ${projectId}`)
+            if (found.kind === 'ambiguous')
+              throw new Error(
+                `Target project ambiguous: ${projectId} (${found.projects.map((p) => p.name).join(', ')})`
+              )
+            projectId = found.project.id
           }
           if (targetId === hubId && move.mode !== 'copy') {
             if (move.scope === 'project') throw new Error('The project already belongs to this hub')

@@ -15,7 +15,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { getSlayzoneHomeDir, getStorageDir, type SlayzoneDb } from '@slayzone/platform'
 import { securityEvent } from '@slayzone/platform/security-log'
-import { maxRole, roleAtLeast } from '@slayzone/projects/server'
+import { maxRole, projectNotInTransitSql, roleAtLeast } from '@slayzone/projects/server'
+import { matchProjectRef, type ProjectRefMatch } from '@slayzone/projects-contracts'
 import {
   hubStateRoots,
   isPathKind,
@@ -263,6 +264,36 @@ export function projectIdPrefixParam(ref: string): string {
 const PREFIX_CANDIDATES = 20
 
 /**
+ * The project a `--project <name|id>` reference names among the projects `clause`
+ * keeps (and not mid-move): exact id, else exact name (any case), else a name
+ * containing it, else an id prefix (projects-contracts `matchProjectRef`). The ONE
+ * lookup behind both the owner check ({@link refRole}) and the route's resolver
+ * (`resolveProjectRef`), so the role checked is the role on the project acted on.
+ */
+export async function matchProjectRefIn(
+  db: SlayzoneDb,
+  ref: string,
+  clause: { sql: string; params: readonly string[] }
+): Promise<ProjectRefMatch<{ id: string; name: string }>> {
+  const rows = await db.all<{ id: string; name: string }>(
+    `SELECT id, name FROM projects p
+      WHERE (id = ? OR LOWER(name) LIKE ? OR ${PROJECT_ID_PREFIX_SQL})
+        AND ${projectNotInTransitSql('p')}${clause.sql}
+      ORDER BY (id = ?) DESC, (LOWER(name) = ?) DESC, name
+      LIMIT ${PREFIX_CANDIDATES}`,
+    [
+      ref,
+      `%${ref.toLowerCase()}%`,
+      projectIdPrefixParam(ref),
+      ...clause.params,
+      ref,
+      ref.toLowerCase()
+    ]
+  )
+  return matchProjectRef(rows, ref)
+}
+
+/**
  * The caller's role on `value`, read the way the route reads it; null = none. A
  * prefix or project reference is decided over the ROWS it matches inside the
  * caller's projects — each through the access function, since a member's project
@@ -284,21 +315,20 @@ export async function refRole(
       ? PROJECT_OF[ref.kind === 'projectOwner' ? 'projectOwner' : 'project']
       : PROJECT_OF[ref.kind]
   if (!source) return scope.roleOf({ kind: ref.kind, id: value })
-  const clause =
-    ref.match === 'projectRef'
-      ? await projectClause(scope, source.project)
-      : await rowsClause(scope, source)
-  const match =
-    ref.match === 'projectRef'
-      ? {
-          sql: `(id = ? OR LOWER(name) LIKE ? OR ${PROJECT_ID_PREFIX_SQL})`,
-          params: [value, `%${value.toLowerCase()}%`, projectIdPrefixParam(value)]
-        }
-      : { sql: `id LIKE ? || '%'`, params: [value] }
-  const rows = await db.all<{ id: string }>(
-    `SELECT id FROM ${source.table} WHERE ${match.sql}${clause.sql} LIMIT ${PREFIX_CANDIDATES}`,
-    [...match.params, ...clause.params]
-  )
+  let rows: Array<{ id: string }>
+  if (ref.match === 'projectRef') {
+    // Exactly the project(s) the route's resolver decides among: the role on the
+    // project it then acts on, never the best role of every name containing `value`.
+    const found = await matchProjectRefIn(db, value, await projectClause(scope, source.project))
+    rows =
+      found.kind === 'match' ? [found.project] : found.kind === 'ambiguous' ? found.projects : []
+  } else {
+    const clause = await rowsClause(scope, source)
+    rows = await db.all<{ id: string }>(
+      `SELECT id FROM ${source.table} WHERE id LIKE ? || '%'${clause.sql} LIMIT ${PREFIX_CANDIDATES}`,
+      [value, ...clause.params]
+    )
+  }
   // Not enforcing (no login): the row exists, that is all there is to decide.
   if (!scope.enforcing) return rows.length > 0 ? 'manage' : null
   let best: AccessRole | null = null
