@@ -113,6 +113,7 @@ export type ToolApproval =
   | { state: 'pending' }
   | { state: 'expired' }
   | { state: 'rejected'; feedback: string | null }
+  | { state: 'timed-out' }
   | { state: 'rule'; rule: string }
 
 export function useToolApproval(invocation: ToolInvocation): ToolApproval | null {
@@ -131,6 +132,7 @@ export function useToolApproval(invocation: ToolInvocation): ToolApproval | null
     }).options.find((o) => o.id === prompt.optionId)
     return row ? { state: 'rule', rule: row.label.replace(/^Yes, and /, '') } : null
   }
+  if (prompt.timedOut) return { state: 'timed-out' }
   if (prompt.decision) return { state: 'rejected', feedback: feedbackOf(prompt) }
   return null
 }

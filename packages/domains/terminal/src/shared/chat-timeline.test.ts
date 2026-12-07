@@ -2465,6 +2465,28 @@ describe('prompt model', () => {
     })
   })
 
+  test('a request the host declined on its own (nobody answered in time) says so', () => {
+    const s = run([
+      request('r1', 't-1'),
+      {
+        kind: 'permission-resolved',
+        requestId: 'r1',
+        decision: { behavior: 'deny', message: 'nobody answered' },
+        timedOut: true
+      }
+    ])
+    expect(selectPromptForTool(s, 't-1')).toMatchObject({ status: 'resolved', timedOut: true })
+    const answered = run([
+      request('r1', 't-1'),
+      {
+        kind: 'permission-resolved',
+        requestId: 'r1',
+        decision: { behavior: 'deny', message: 'no' }
+      }
+    ])
+    expect(selectPromptForTool(answered, 't-1')?.timedOut).toBeUndefined()
+  })
+
   test('the CLI withdrawing a request cancels it', () => {
     const s = run([request('r1', 't-1'), { kind: 'permission-cancelled', requestId: 'r1' }])
     expect(selectPromptForTool(s, 't-1')?.status).toBe('cancelled')

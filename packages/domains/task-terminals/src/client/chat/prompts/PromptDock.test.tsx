@@ -288,6 +288,38 @@ const LAYOUT = {
 const ask = (questions: unknown[]) =>
   prompt({ toolName: 'AskUserQuestion', input: { questions }, requiresUserInteraction: true })
 
+describe('removal check that declines itself (bypass / auto)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('counts down to the automatic No, and says nothing without a deadline', () => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    setup([
+      prompt({
+        toolName: 'Bash',
+        input: { command: 'rm "$f"' },
+        decisionReason:
+          "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal.",
+        decisionReasonType: 'safetyCheck',
+        autoDenyAt: 1_000_000 + 120_000
+      })
+    ])
+    expect(screen.getByText('No answer in 2:00 declines it automatically')).toBeTruthy()
+    act(() => {
+      vi.advanceTimersByTime(61_000)
+    })
+    expect(screen.getByText('No answer in 0:59 declines it automatically')).toBeTruthy()
+    act(() => {
+      vi.advanceTimersByTime(120_000)
+    })
+    expect(screen.getByText('No answer in 0:00 declines it automatically')).toBeTruthy()
+    cleanup()
+    setup([BASH])
+    expect(screen.queryByText(/declines it automatically/)).toBeNull()
+  })
+})
+
 describe('question card', () => {
   it('Submit sends every answer merged into the asked input', async () => {
     const q = ask([COLOR, FRUITS])

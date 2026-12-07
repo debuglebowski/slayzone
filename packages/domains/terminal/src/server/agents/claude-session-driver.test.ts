@@ -5,7 +5,7 @@
  *
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/domains/terminal/src/server/agents/claude-session-driver.test.ts
  */
-import { describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AgentEvent } from '@slayzone/terminal-contracts'
 import { ClaudeSessionDriver, claudeChatBackend } from './claude-session-driver'
 import type { ChatSessionDriver } from './types'
@@ -331,6 +331,140 @@ describe('ClaudeSessionDriver — prompts', () => {
       driver.respondPermission?.({ requestId: 'req_bash', decision: { behavior: 'allow' } })
     ).toBe(true)
     expect(written).toHaveLength(1)
+  })
+})
+
+describe('ClaudeSessionDriver — removal check declines itself after 2 minutes (terminal parity)', () => {
+  const REMOVAL_REASON =
+    "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal."
+  const TWO_MINUTES = 120_000
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 1_000_000 })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function init(mode: string): string {
+    return JSON.stringify({
+      type: 'system',
+      subtype: 'init',
+      session_id: 's1',
+      permissionMode: mode
+    })
+  }
+  function removalAsk(
+    driver: ChatSessionDriver,
+    requestId = 'req_rm',
+    reasonType = 'safetyCheck'
+  ): void {
+    driver.handleLine(
+      canUseTool(requestId, {
+        tool_name: 'Bash',
+        input: { command: 'for f in ${(f)"$(cat list)"}; do rm "$f"; done' },
+        tool_use_id: 'toolu_rm',
+        decision_reason: REMOVAL_REASON,
+        decision_reason_type: reasonType,
+        suppress_always_allow: true
+      })
+    )
+  }
+
+  test.each(['bypassPermissions', 'auto'])(
+    'in %s: the card says when, and after 2 minutes the host answers No and the turn goes on',
+    (mode) => {
+      const { driver, written, emitted } = setup()
+      driver.handleLine(init(mode))
+      removalAsk(driver)
+      expect(emitted.at(-1)).toMatchObject({
+        kind: 'permission-request',
+        requestId: 'req_rm',
+        autoDenyAt: 1_000_000 + TWO_MINUTES
+      })
+      vi.advanceTimersByTime(TWO_MINUTES - 1)
+      expect(written).toEqual([])
+      vi.advanceTimersByTime(1)
+      expect(written).toHaveLength(1)
+      const reply = written[0] as {
+        response: {
+          request_id: string
+          response: { behavior: string; message: string; interrupt?: boolean }
+        }
+      }
+      expect(reply.response.request_id).toBe('req_rm')
+      expect(reply.response.response.behavior).toBe('deny')
+      expect(reply.response.response.interrupt).toBeUndefined()
+      expect(reply.response.response.message).toContain('The command was NOT run')
+      expect(reply.response.response.message).toContain(REMOVAL_REASON)
+      expect(emitted.at(-1)).toMatchObject({
+        kind: 'permission-resolved',
+        requestId: 'req_rm',
+        decision: { behavior: 'deny' },
+        timedOut: true
+      })
+      expect(emitted.some((e) => e.kind === 'interrupted')).toBe(false)
+      expect(
+        driver.respondPermission?.({ requestId: 'req_rm', decision: { behavior: 'allow' } })
+      ).toBe(false)
+      driver.dispose()
+    }
+  )
+
+  test('a subcommand-level removal check counts too', () => {
+    const { driver, written } = setup()
+    driver.handleLine(init('bypassPermissions'))
+    removalAsk(driver, 'req_rm', 'subcommandResults')
+    vi.advanceTimersByTime(TWO_MINUTES)
+    expect(written).toHaveLength(1)
+  })
+
+  test.each(['default', 'acceptEdits', 'plan'])(
+    'in %s mode the card waits for the user (as in the terminal)',
+    (mode) => {
+      const { driver, written, emitted } = setup()
+      driver.handleLine(init(mode))
+      removalAsk(driver)
+      expect(emitted.at(-1)).not.toHaveProperty('autoDenyAt')
+      vi.advanceTimersByTime(60 * 60_000)
+      expect(written).toEqual([])
+    }
+  )
+
+  test('any other ask waits for the user, even in bypass', () => {
+    const { driver, written, emitted } = setup()
+    driver.handleLine(init('bypassPermissions'))
+    bashRequest(driver)
+    driver.handleLine(
+      canUseTool('req_other', {
+        tool_name: 'Bash',
+        input: { command: 'echo {"a"}' },
+        tool_use_id: 'toolu_other',
+        decision_reason: 'Contains brace with quote character (expansion obfuscation)',
+        decision_reason_type: 'other'
+      })
+    )
+    expect(
+      emitted.filter((e) => e.kind === 'permission-request').some((e) => 'autoDenyAt' in e)
+    ).toBe(false)
+    vi.advanceTimersByTime(60 * 60_000)
+    expect(written).toEqual([])
+  })
+
+  test('an answer, a CLI cancel or the end of the session stops the clock', () => {
+    const { driver, written } = setup()
+    driver.handleLine(init('bypassPermissions'))
+    removalAsk(driver, 'req_a')
+    removalAsk(driver, 'req_b')
+    removalAsk(driver, 'req_c')
+    expect(
+      driver.respondPermission?.({ requestId: 'req_a', decision: { behavior: 'allow' } })
+    ).toBe(true)
+    driver.handleLine(JSON.stringify({ type: 'control_cancel_request', request_id: 'req_b' }))
+    driver.dispose()
+    vi.advanceTimersByTime(TWO_MINUTES)
+    expect(written).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 

@@ -572,6 +572,18 @@ describe('ChatSession: answering', () => {
     expect(await screen.findByText(/Codex stopped waiting for it/)).toBeOnTheScreen()
   })
 
+  it('a removal check that declines itself shows the time left, like desktop', async () => {
+    const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
+    await open(hub)
+    await screen.findByText('Send a message to start.')
+    await hubSends(hub, [
+      { kind: 'user-message', id: 'u1', text: 'go' },
+      { ...request, autoDenyAt: Date.now() + 120_000 } as AgentEvent
+    ])
+    await screen.findByTestId('prompt-dock')
+    expect(screen.getByText(/^No answer in [12]:\d\d declines it automatically$/)).toBeOnTheScreen()
+  })
+
   it('rejects with typed feedback (the turn goes on)', async () => {
     const hub = fakeHub({ tabId: TAB, taskId: TASK, session: { taskId: TASK, cwd: '/w' } })
     await open(hub)

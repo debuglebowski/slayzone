@@ -34,6 +34,7 @@ import { createContext, type ReactNode, useContext, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { ChromeColors } from '../theme'
 import { MONO, useThemedStyles } from './styles'
+import { useNow } from './useNow'
 import { questionsOf } from '@slayzone/terminal/chat-presentation'
 
 export type PromptAnswer = (optionId: string, decision: PermissionDecision) => Promise<boolean>
@@ -322,6 +323,9 @@ function PermissionPrompt({
       {view.tip ? <Text style={s.muted}>{view.tip}</Text> : null}
       <Text style={s.question}>{view.question}</Text>
       <Rows options={view.options} busy={busy} onChoose={choose} s={s} />
+      {prompt.request.autoDenyAt !== undefined && (
+        <AutoDenyCountdown at={prompt.request.autoDenyAt} s={s} />
+      )}
       {view.canAmend && !amendFor && (
         <Pressable
           onPress={() => setAmendFor('no-feedback')}
@@ -347,6 +351,21 @@ function PermissionPrompt({
       )}
     </View>
   )
+}
+
+/** `m:ss` of a non-negative number of seconds. */
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/**
+ * The time left before the host answers No on its own (Claude's removal check
+ * in bypass / auto mode: the terminal's 2-minute timeout).
+ */
+function AutoDenyCountdown({ at, s }: { at: number; s: Styles }) {
+  const now = useNow()
+  const left = Math.max(0, Math.ceil((at - now) / 1000))
+  return <Text style={s.muted}>{`No answer in ${clock(left)} declines it automatically`}</Text>
 }
 
 function QuestionPrompt({

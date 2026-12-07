@@ -168,7 +168,8 @@ function BlockedByHook({ block }: { block: NonNullable<ToolInvocation['blockedBy
 
 /**
  * The header icon of a call whose approval is still the story (waiting,
- * withdrawn, rejected); null when the call's own status says it all.
+ * withdrawn, rejected, declined for want of an answer); null when the call's
+ * own status says it all.
  */
 function ApprovalIcon({ approval }: { approval: ToolApproval | null }) {
   const provider = useChatProvider()
@@ -184,7 +185,12 @@ function ApprovalIcon({ approval }: { approval: ToolApproval | null }) {
       label: `Approval expired — ${provider.agent} stopped waiting`,
       tone: 'text-muted-foreground'
     },
-    rejected: { Icon: ShieldX, label: 'You rejected this call', tone: 'text-warning' }
+    rejected: { Icon: ShieldX, label: 'You rejected this call', tone: 'text-warning' },
+    'timed-out': {
+      Icon: TimerOff,
+      label: 'No answer in 2 minutes — declined automatically',
+      tone: 'text-warning'
+    }
   }[approval.state]
   return (
     <span data-approval={approval.state} aria-label={label} title={label} className="shrink-0">

@@ -261,6 +261,19 @@ describe('a tool waiting for approval', () => {
     expect(screen.queryByText('Expired')).toBeNull()
   })
 
+  it('a removal check nobody answered in 2 minutes: declined automatically, not by you', () => {
+    renderBash([
+      {
+        ...promptFor(bash, 'resolved', { behavior: 'deny', message: 'nobody answered' }),
+        timedOut: true
+      }
+    ])
+    expect(approval()?.getAttribute('data-approval')).toBe('timed-out')
+    expect(approval()?.getAttribute('aria-label')).toBe(
+      'No answer in 2 minutes — declined automatically'
+    )
+  })
+
   it('nothing for Codex', () => {
     renderBash([promptFor(bash, 'pending')], { promptCards: false })
     expect(document.querySelector('[data-approval]')).toBeNull()

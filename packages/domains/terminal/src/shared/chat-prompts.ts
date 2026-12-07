@@ -42,6 +42,8 @@ export interface ChatPrompt {
   decision: PermissionDecision | null
   /** The prompt row the user picked (display only). */
   optionId: string | null
+  /** Nobody answered by the request's `autoDenyAt`: the host declined it on its own. */
+  timedOut?: true
 }
 
 export interface PromptState {
@@ -130,7 +132,8 @@ export function applyPromptEvent<S extends PromptState>(state: S, event: AgentEv
           ...p,
           status: 'resolved',
           decision: event.decision,
-          optionId: event.optionId ?? null
+          optionId: event.optionId ?? null,
+          ...(event.timedOut ? { timedOut: true as const } : {})
         })
       )
     case 'permission-cancelled':

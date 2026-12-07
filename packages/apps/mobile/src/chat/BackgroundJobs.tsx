@@ -5,12 +5,13 @@
  * (`chat.stopCommandTask`). Collapsed to a count until opened.
  */
 import type { BgShell, ChatTimelineState } from '@slayzone/terminal/reducer'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { ChromeColors } from '../theme'
 import { MONO, useThemedStyles } from './styles'
 import { BG_STATUS_LABELS, bgShellList, formatAge, isActiveShell } from './timeline-rows'
 import { useTRPCClient } from '../trpc'
+import { useNow } from './useNow'
 
 export function BackgroundJobs({
   state,
@@ -114,17 +115,6 @@ function JobRow({
       </Text>
     </View>
   )
-}
-
-/** The clock, ticking each second while `enabled`. */
-function useNow(enabled: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!enabled) return
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [enabled])
-  return now
 }
 
 function makeStyles(t: ChromeColors) {

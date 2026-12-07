@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react'
-import { cn } from '@slayzone/ui'
+import { cn, useNow } from '@slayzone/ui'
 import type { ChatPrompt } from '@slayzone/terminal/client'
 import type { PermissionDecision } from '@slayzone/terminal-contracts'
 import {
@@ -148,6 +148,25 @@ function ToolPreview({ prompt }: { prompt: ChatPrompt }) {
   }
 }
 
+/** `m:ss` of a non-negative number of seconds. */
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/**
+ * The time left before the host answers No on its own (Claude's removal check
+ * in bypass / auto mode: the terminal's 2-minute timeout).
+ */
+function AutoDenyCountdown({ at }: { at: number }) {
+  const now = useNow()
+  const left = Math.max(0, Math.ceil((at - now) / 1000))
+  return (
+    <div className="text-2xs text-muted-foreground">
+      {`No answer in ${clock(left)} declines it automatically`}
+    </div>
+  )
+}
+
 interface PermissionPromptProps {
   prompt: ChatPrompt
   autoModeAvailable: boolean
@@ -294,6 +313,9 @@ export function PermissionPrompt({
         />
       )}
       {view.footer && <div className="text-2xs text-muted-foreground">{view.footer}</div>}
+      {prompt.request.autoDenyAt !== undefined && (
+        <AutoDenyCountdown at={prompt.request.autoDenyAt} />
+      )}
     </div>
   )
 }

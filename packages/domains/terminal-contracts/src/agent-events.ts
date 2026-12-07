@@ -788,6 +788,12 @@ export interface PermissionRequestEvent {
   /** The tool exists to ask the user (AskUserQuestion, ExitPlanMode). */
   requiresUserInteraction?: boolean
   serverPolicyAskOnly?: boolean
+  /**
+   * Epoch ms at which the host answers No on its own if nobody has answered.
+   * Set for Claude's removal check in bypass / auto mode only: the terminal
+   * declines it after 2 minutes, and chat does the same.
+   */
+  autoDenyAt?: number
 }
 
 /**
@@ -831,6 +837,8 @@ export interface PermissionResolvedEvent {
   decision: PermissionDecision
   /** Which prompt row the user picked (display only, e.g. `yes-always`). */
   optionId?: string
+  /** Nobody answered by the request's `autoDenyAt`: the host declined it on its own. */
+  timedOut?: true
 }
 
 /** The CLI reports a new permission mode mid-session (`system/status.permissionMode`). Raw CLI value. */

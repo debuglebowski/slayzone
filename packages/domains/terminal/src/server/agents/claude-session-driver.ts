@@ -11,6 +11,9 @@
  * stale card (reload after the process was replaced) or a second click can't
  * write a reply the CLI would ignore — or worse, misattribute.
  *
+ * Claude's removal check in bypass / auto mode is answered No after 2 minutes
+ * when nobody has, as the terminal does (see `claude-removal-check`).
+ *
  * @module agents/claude-session-driver
  */
 import { randomUUID } from 'node:crypto'
@@ -26,6 +29,12 @@ import type {
   SideQuestionRequest
 } from '@slayzone/terminal-contracts'
 import { claudeCodeAdapter } from './claude-code-adapter'
+import {
+  REMOVAL_CHECK_TIMEOUT_MODES,
+  REMOVAL_CHECK_TIMEOUT_MS,
+  isClaudeRemovalCheck,
+  removalCheckTimeoutMessage
+} from './claude-removal-check'
 import { ClaudeCommandTasks } from './claude-command-tasks'
 import { ClaudeTaskNotifications } from './claude-task-notifications'
 import { ClaudeTurnAttribution } from './claude-turn-attribution'
@@ -72,6 +81,9 @@ interface PendingPrompt {
   toolUseId: string
   input: unknown
   suggestions: unknown[]
+  decisionReason?: string
+  /** Answers No when nobody has by the request's `autoDenyAt`. */
+  autoDenyTimer?: NodeJS.Timeout
 }
 
 /** Fields a user's answer may add to an AskUserQuestion input (answers + preview notes). */
@@ -261,19 +273,30 @@ export class ClaudeSessionDriver implements ChatSessionDriver {
     if (!ev) return
 
     if (ev.kind === 'permission-request') {
-      this.pendingPrompts.set(ev.requestId, {
+      const requestId = ev.requestId
+      const prompt: PendingPrompt = {
         ...(ev.execution ? { execution: ev.execution } : {}),
         ...(ev.parentToolUseId ? { parentToolUseId: ev.parentToolUseId } : {}),
         toolName: ev.toolName,
         toolUseId: ev.toolUseId,
         input: ev.input,
-        suggestions: Array.isArray(ev.permissionSuggestions) ? ev.permissionSuggestions : []
-      })
+        suggestions: Array.isArray(ev.permissionSuggestions) ? ev.permissionSuggestions : [],
+        ...(ev.decisionReason ? { decisionReason: ev.decisionReason } : {})
+      }
+      if (this.declinesUnanswered(ev.decisionReasonType, ev.decisionReason)) {
+        ev = { ...ev, autoDenyAt: Date.now() + REMOVAL_CHECK_TIMEOUT_MS }
+        prompt.autoDenyTimer = setTimeout(
+          () => this.declineUnanswered(requestId),
+          REMOVAL_CHECK_TIMEOUT_MS
+        )
+      }
+      this.pendingPrompts.set(requestId, prompt)
     } else if (ev.kind === 'permission-cancelled') {
       // The CLI also withdraws requests that were never prompts (its own hook
       // callbacks); only a withdrawn prompt means something to the timeline.
       const prompt = this.pendingPrompts.get(ev.requestId)
       if (!this.pendingPrompts.delete(ev.requestId)) return
+      clearTimeout(prompt?.autoDenyTimer)
       if (prompt?.execution)
         ev = {
           ...ev,
@@ -482,6 +505,41 @@ export class ClaudeSessionDriver implements ChatSessionDriver {
     decision: PermissionDecision
     optionId?: string
   }): boolean {
+    return this.answerPrompt(args, false)
+  }
+
+  /**
+   * The terminal's rule: in bypass / auto mode an unanswered removal check is
+   * declined after 2 minutes. Every other ask waits for the user.
+   */
+  private declinesUnanswered(
+    decisionReasonType: string | undefined,
+    decisionReason: string | undefined
+  ): boolean {
+    return (
+      this.permissionMode !== null &&
+      REMOVAL_CHECK_TIMEOUT_MODES.has(this.permissionMode) &&
+      isClaudeRemovalCheck(decisionReasonType, decisionReason)
+    )
+  }
+
+  /** Nobody answered in time: No, and the turn goes on (the agent reads why). */
+  private declineUnanswered(requestId: string): void {
+    const prompt = this.pendingPrompts.get(requestId)
+    if (!prompt) return
+    this.answerPrompt(
+      {
+        requestId,
+        decision: { behavior: 'deny', message: removalCheckTimeoutMessage(prompt.decisionReason) }
+      },
+      true
+    )
+  }
+
+  private answerPrompt(
+    args: { requestId: string; decision: PermissionDecision; optionId?: string },
+    timedOut: boolean
+  ): boolean {
     const prompt = this.pendingPrompts.get(args.requestId)
     if (!this.ctx || !prompt || !claudeCodeAdapter.serializeControlResponse) return false
     const decision = buildWireDecision(prompt, args.decision)
@@ -492,6 +550,7 @@ export class ClaudeSessionDriver implements ChatSessionDriver {
     })
     if (line == null || !this.writeSafely(line)) return false
     this.pendingPrompts.delete(args.requestId)
+    clearTimeout(prompt.autoDenyTimer)
     if (decision.behavior === 'allow') this.tasks.noteToolApproved(prompt.toolUseId)
     this.ctx.emit({
       kind: 'permission-resolved',
@@ -499,7 +558,8 @@ export class ClaudeSessionDriver implements ChatSessionDriver {
       ...(prompt.parentToolUseId ? { parentToolUseId: prompt.parentToolUseId } : {}),
       requestId: args.requestId,
       decision,
-      ...(args.optionId ? { optionId: args.optionId } : {})
+      ...(args.optionId ? { optionId: args.optionId } : {}),
+      ...(timedOut ? { timedOut: true as const } : {})
     })
     // The TUI's plain "No": the CLI aborts the turn. Same boundary as Stop.
     if (decision.behavior === 'deny' && decision.interrupt)
@@ -540,6 +600,7 @@ export class ClaudeSessionDriver implements ChatSessionDriver {
       pending.reject(new Error('session ended before control_response'))
       this.pendingControl.delete(id)
     }
+    for (const prompt of this.pendingPrompts.values()) clearTimeout(prompt.autoDenyTimer)
     this.pendingPrompts.clear()
   }
 
