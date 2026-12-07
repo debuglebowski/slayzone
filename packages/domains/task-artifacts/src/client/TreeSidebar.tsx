@@ -152,7 +152,7 @@ interface TreeSidebarProps {
 /** Marks a linked entry's icon: another task's file, shown here. */
 function LinkedBadge() {
   return (
-    <span className="absolute -bottom-1 -right-1 flex size-3 items-center justify-center rounded-full bg-primary text-primary-foreground ring-1 ring-background">
+    <span className="absolute -bottom-1 -right-1 flex size-3 items-center justify-center rounded-full bg-info text-info-contrast ring-1 ring-background">
       <Link2 className="size-2" />
     </span>
   )
@@ -333,8 +333,10 @@ export function TreeSidebar(props: TreeSidebarProps) {
                   <ContextMenuTrigger asChild>
                     <button
                       className={cn(
-                        'group/folder flex w-full select-none items-center gap-1.5 rounded-md border border-border/60 bg-card/50 px-2.5 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:border-border transition-colors',
-                        linked && 'border-dashed'
+                        'group/folder flex w-full select-none items-center gap-1.5 rounded-md border px-2.5 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors',
+                        linked
+                          ? 'border-dashed border-info/40 bg-info/[0.06] hover:bg-info/10 hover:border-info/70'
+                          : 'border-border/60 bg-card/50 hover:bg-muted/50 hover:border-border'
                       )}
                       onClick={() => toggleFolder(folder.id)}
                     >
@@ -369,7 +371,7 @@ export function TreeSidebar(props: TreeSidebarProps) {
                           className="flex max-w-[45%] shrink-0 items-center gap-1 truncate text-[10px] text-muted-foreground/70"
                           title={`Linked from ${link.source_task_title}`}
                         >
-                          <Link2 className="size-3 shrink-0 text-primary" />
+                          <Link2 className="size-3 shrink-0 text-info" />
                           <span className="truncate">from {link.source_task_title}</span>
                         </span>
                       )}
@@ -478,12 +480,15 @@ export function TreeSidebar(props: TreeSidebarProps) {
                       <button
                         className={cn(
                           'group/artifact flex w-full flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left text-xs cursor-pointer transition-colors',
-                          artifact.id === selectedId
-                            ? 'border-primary/40 bg-primary/[0.08] text-foreground'
-                            : selectedIds.has(artifact.id)
-                              ? 'border-primary/30 bg-primary/[0.04] text-foreground'
-                              : 'border-border/60 bg-card/50 text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:border-border',
-                          linked && 'border-dashed',
+                          linked
+                            ? artifact.id === selectedId
+                              ? 'border-dashed border-info bg-info/15 text-foreground'
+                              : 'border-dashed border-info/40 bg-info/[0.06] text-muted-foreground hover:text-foreground hover:bg-info/10 hover:border-info/70'
+                            : artifact.id === selectedId
+                              ? 'border-primary/40 bg-primary/[0.08] text-foreground'
+                              : selectedIds.has(artifact.id)
+                                ? 'border-primary/30 bg-primary/[0.04] text-foreground'
+                                : 'border-border/60 bg-card/50 text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:border-border',
                           !linked &&
                             clipboard?.mode === 'cut' &&
                             clipboard.ids.includes(artifact.id) &&
@@ -533,7 +538,7 @@ export function TreeSidebar(props: TreeSidebarProps) {
                                 className="flex min-w-0 items-center gap-1"
                                 title={`Linked from ${link.source_task_title}`}
                               >
-                                <Link2 className="size-3 shrink-0 text-primary" />
+                                <Link2 className="size-3 shrink-0 text-info" />
                                 <span className="truncate">from {link.source_task_title}</span>
                               </span>
                             ) : (
@@ -747,7 +752,7 @@ export function TreeSidebar(props: TreeSidebarProps) {
           {hasLinked && linkedTree && (
             <div data-testid="artifacts-linked-section" className="mt-2">
               <div
-                className="flex items-center gap-1.5 px-2 pb-1 pt-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70"
+                className="flex items-center gap-1.5 px-2 pb-1 pt-1 text-[10px] font-medium uppercase tracking-wide text-info"
                 title="Other tasks' artifacts shown here: the same files, kept in sync"
               >
                 <Link2 className="size-3" /> Linked
