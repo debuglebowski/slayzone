@@ -412,7 +412,8 @@ export function HomeView({
     getKeys('complete-close-tab'),
     (e) => {
       e.preventDefault()
-      if (tabs[activeTabIndex]?.type === 'task') useDialogStore.getState().openCompleteTaskDialog()
+      if (tabs[activeTabIndex]?.type === 'task')
+        useDialogStore.getState().requestCompleteActiveTask()
     },
     { enableOnFormTags: true, enabled: !isRecording }
   )

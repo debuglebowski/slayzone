@@ -34,7 +34,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import { useTabStore } from '@slayzone/tabs-state'
 import { applySidebarHubOrder } from './sidebar-order'
 import { toast, useStableCallback } from '@slayzone/ui'
-import { offerToCompleteOpenSubtasks } from '@slayzone/task/client'
+import { confirmTaskCompletion, type CompletionGate } from '@slayzone/task/client'
 import type { GroupKey } from './kanban'
 import { useBoardRefresh, type BoardRefreshTarget } from './useBoardRefresh'
 import { reportBoardLoad, type BoardLoadReason } from './board-load-report'
@@ -177,6 +177,15 @@ function toUpdateTaskFields(updates: Partial<Task>) {
   }
 }
 
+/** How a board update runs. */
+export interface TaskUpdateOptions {
+  /**
+   * Undo/redo replaying a change the user already decided: never asks in the Complete
+   * dialog (`confirmTaskCompletion`).
+   */
+  replay?: boolean
+}
+
 export interface UseTasksDataReturn {
   // Data
   tasks: Task[]
@@ -229,8 +238,16 @@ export interface UseTasksDataReturn {
   deleteTask: (taskId: string) => Promise<void>
   bulkDelete: (taskIds: string[]) => Promise<string[]>
   /** Answers whether the hub took the update (on failure: rolled back, toasted). */
-  contextMenuUpdate: (taskId: string, updates: Partial<Task>) => Promise<boolean>
-  bulkContextMenuUpdate: (taskIds: string[], updates: Partial<Task>) => Promise<string[]>
+  contextMenuUpdate: (
+    taskId: string,
+    updates: Partial<Task>,
+    opts?: TaskUpdateOptions
+  ) => Promise<boolean>
+  bulkContextMenuUpdate: (
+    taskIds: string[],
+    updates: Partial<Task>,
+    opts?: TaskUpdateOptions
+  ) => Promise<string[]>
   setTaskPinned: (taskId: string, pinned: boolean) => void
   setTasksPinned: (taskIds: string[], pinned: boolean) => void
   setTaskCollapsed: (taskId: string, collapsed: boolean) => void
@@ -247,6 +264,8 @@ export interface UseTasksDataReturn {
     setSelectedProjectId: (id: string) => void
   ) => void
 }
+
+const NOTHING_AFTER = async (): Promise<void> => undefined
 
 export function useTasksData(): UseTasksDataReturn {
   const trpc = useTRPC()
@@ -1008,18 +1027,29 @@ export function useTasksData(): UseTasksDataReturn {
     return load
   })
 
-  // After a user moved tasks to `status`: a completed parent with open subtasks
-  // asks whether to complete those too (no-op for any other status).
-  const offerSubtaskCompletion = useStableCallback((changed: Task[], status: string) => {
-    void offerToCompleteOpenSubtasks(
-      changed.map((t) => ({
-        taskId: t.id,
-        status,
-        title: t.title,
-        columns: projects.find((p) => p.id === t.project_id)?.columns_config
-      }))
-    )
-  })
+  // Before a user moves tasks to `status`: completing one with open subtasks goes
+  // through the user's default (the Complete dialog asks which subtasks too, or
+  // cancels). Any other status passes straight through. Reads the tasks as they are
+  // before the move.
+  const gateCompletion = useStableCallback(
+    (taskIds: string[], status: string): Promise<CompletionGate> =>
+      confirmTaskCompletion(
+        taskIds.flatMap((id) => {
+          const t = tasks.find((x) => x.id === id)
+          if (!t) return []
+          return [
+            {
+              taskId: t.id,
+              status,
+              title: t.title,
+              columns: projects.find((p) => p.id === t.project_id)?.columns_config,
+              pinned: t.pinned,
+              pinOrder: t.pin_order
+            }
+          ]
+        })
+      )
+  )
 
   // Move task between columns (status/priority)
   const moveTask = useCallback(
@@ -1064,23 +1094,28 @@ export function useTasksData(): UseTasksDataReturn {
           : { id: taskId, priority: parseInt(newColumnId.slice(1), 10) }
 
       const c = clientForTask(taskId)
-      Promise.all([
-        c.task.update.mutate(updatePayload),
-        c.task.reorder.mutate({ taskIds: newColumnTaskIds })
-      ]).then(
-        () => {
-          if (groupBy !== 'status') return
-          offerSubtaskCompletion(
-            snapshot.filter((t) => t.id === taskId),
-            newColumnId
-          )
-        },
-        () => {
+      // The card lands at once; a completion the user cancels in the dialog snaps back.
+      const gate =
+        groupBy === 'status'
+          ? gateCompletion([taskId], newColumnId)
+          : Promise.resolve<CompletionGate | null>(null)
+      void gate.then((g) => {
+        if (g && !g.proceed) {
           setTasks(snapshot)
+          return
         }
-      )
+        Promise.all([
+          c.task.update.mutate(updatePayload),
+          c.task.reorder.mutate({ taskIds: newColumnTaskIds })
+        ]).then(
+          () => void g?.afterComplete(),
+          () => {
+            setTasks(snapshot)
+          }
+        )
+      })
     },
-    [clientForTask, offerSubtaskCompletion]
+    [clientForTask, gateCompletion]
   )
 
   // Move multiple tasks to another column at targetIndex (cross-column).
@@ -1127,23 +1162,27 @@ export function useTasksData(): UseTasksDataReturn {
           : { priority: parseInt(newColumnId.slice(1), 10) }
 
       const c = clientForTask(taskIds[0])
-      Promise.all([
-        c.task.updateMany.mutate({ ids: taskIds, updates: updatePayload }),
-        c.task.reorder.mutate({ taskIds: newColumnTaskIds })
-      ]).then(
-        () => {
-          if (groupBy !== 'status') return
-          offerSubtaskCompletion(
-            snapshot.filter((t) => idSet.has(t.id)),
-            newColumnId
-          )
-        },
-        () => {
+      const gate =
+        groupBy === 'status'
+          ? gateCompletion(taskIds, newColumnId)
+          : Promise.resolve<CompletionGate | null>(null)
+      void gate.then((g) => {
+        if (g && !g.proceed) {
           setTasks(snapshot)
+          return
         }
-      )
+        Promise.all([
+          c.task.updateMany.mutate({ ids: taskIds, updates: updatePayload }),
+          c.task.reorder.mutate({ taskIds: newColumnTaskIds })
+        ]).then(
+          () => void g?.afterComplete(),
+          () => {
+            setTasks(snapshot)
+          }
+        )
+      })
     },
-    [clientForTask, offerSubtaskCompletion]
+    [clientForTask, gateCompletion]
   )
 
   // Reorder tasks within column
@@ -1327,8 +1366,17 @@ export function useTasksData(): UseTasksDataReturn {
   // Context menu update (status, priority, project, blocked).
   // Snapshot pattern keeps deps empty so the callback ref stays stable across
   // renders — prevents fanout re-renders in consumers (e.g. useUndoableTaskActions).
+  //
+  // A status change asks first when it completes a task with open subtasks (the
+  // Complete dialog); a cancel changes nothing and returns false. Undo/redo replay a
+  // decision already made: `replay` skips the dialog.
   const contextMenuUpdate = useCallback(
-    async (taskId: string, updates: Partial<Task>): Promise<boolean> => {
+    async (taskId: string, updates: Partial<Task>, opts?: TaskUpdateOptions): Promise<boolean> => {
+      const gate =
+        updates.status && !opts?.replay ? await gateCompletion([taskId], updates.status) : null
+      if (gate && !gate.proceed) return false
+      // Read outside the try below: the compiler can't keep a conditional inside one.
+      const afterComplete = gate ? gate.afterComplete : NOTHING_AFTER
       let previousTasks: Task[] = []
       setTasks((prev) => {
         previousTasks = prev
@@ -1349,12 +1397,7 @@ export function useTasksData(): UseTasksDataReturn {
           id: taskId,
           ...toUpdateTaskFields(updates)
         })
-        if (updates.status) {
-          offerSubtaskCompletion(
-            previousTasks.filter((t) => t.id === taskId),
-            updates.status
-          )
-        }
+        void afterComplete()
         return true
       } catch (error) {
         // Never a silent snap-back (nor, through the undo wrapper, a false "Updated").
@@ -1373,15 +1416,22 @@ export function useTasksData(): UseTasksDataReturn {
         return false
       }
     },
-    [clientForTask, offerSubtaskCompletion]
+    [clientForTask, gateCompletion]
   )
 
   // Bulk context-menu update (status, priority, project, blocked, ...) — per owning
   // hub. Each hub's batch is all-or-nothing server-side; a failed hub's tasks snap
   // back and the toast says why.
   const bulkContextMenuUpdate = useCallback(
-    async (taskIds: string[], updates: Partial<Task>): Promise<string[]> => {
+    async (
+      taskIds: string[],
+      updates: Partial<Task>,
+      opts?: TaskUpdateOptions
+    ): Promise<string[]> => {
       if (taskIds.length === 0) return []
+      const gate =
+        updates.status && !opts?.replay ? await gateCompletion(taskIds, updates.status) : null
+      if (gate && !gate.proceed) return []
       const idSet = new Set(taskIds)
       const before = new Map<string, Task>()
       setTasks((prev) =>
@@ -1418,16 +1468,11 @@ export function useTasksData(): UseTasksDataReturn {
         }
         toastBulkFailure('update', taskIds.length, outcome)
       }
-      const updated = taskIds.filter((id) => !failedIds.has(id))
-      if (updates.status) {
-        offerSubtaskCompletion(
-          updated.flatMap((id) => before.get(id) ?? []),
-          updates.status
-        )
-      }
-      return updated
+      // A subtask under a task whose write failed stays as it is.
+      if (failedIds.size === 0) void gate?.afterComplete()
+      return taskIds.filter((id) => !failedIds.has(id))
     },
-    [clientForHub, defaultHubId, offerSubtaskCompletion]
+    [clientForHub, defaultHubId, gateCompletion]
   )
 
   // Reorder the pinned group — writes `pin_order = index` for the ordered ids

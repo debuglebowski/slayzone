@@ -10,6 +10,7 @@ import { routeFromLegacyTab, type SettingsRoute } from '../settings-route'
 import { closeSettings, useSettingsViewStore } from '../settings-view-store'
 import { AppearanceSettingsTab } from '../tabs/AppearanceSettingsTab'
 import { LayoutSettingsTab } from '../tabs/LayoutSettingsTab'
+import { TaskPrefsSettingsTab } from '../tabs/TaskPrefsSettingsTab'
 import { VoiceSettingsTab } from '../tabs/VoiceSettingsTab'
 import { SpacesSettingsPage } from '@slayzone/sidebar/spaces'
 import { ViewsSettingsPage } from '@slayzone/task/client'
@@ -68,6 +69,7 @@ export function SettingsPage({
           </>
         )
       if (route.page === 'layout') return <LayoutSettingsTab />
+      if (route.page === 'tasks') return <TaskPrefsSettingsTab />
       if (route.page === 'spaces') return <SpacesSettingsPage onDone={closeSettings} />
       if (route.page === 'views') return <ViewsSettingsPage />
       if (route.page === 'telemetry') return <TelemetryPage />

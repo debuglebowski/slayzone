@@ -353,7 +353,7 @@ function App(): React.JSX.Element {
   const changelogOpen = useDialogStore((s) => s.changelogOpen)
   const [autoChangelogOpen, lastSeenVersion, dismissAutoChangelog] = useChangelogAutoOpen()
   const searchOpen = useDialogStore((s) => s.searchOpen)
-  const completeTaskDialogOpen = useDialogStore((s) => s.completeTaskDialogOpen)
+  const completeActiveTaskRequested = useDialogStore((s) => s.completeActiveTaskRequested)
   const [terminalFocusRequests, setTerminalFocusRequests] = useState<Record<string, number>>({})
   const [zenMode, setZenMode] = useState(false)
   const [panelSizes, updatePanelSizes, resetPanelSize] = useGlobalPanelSizes()
@@ -1031,7 +1031,6 @@ function App(): React.JSX.Element {
     const activeTab = currentTabs[activeTabIndex]
     if (activeTab?.type !== 'task') return
     await completeAndCloseTask(activeTab.taskId)
-    useDialogStore.getState().closeCompleteTaskDialog()
   }
 
   // Scratch terminal
@@ -2003,7 +2002,7 @@ function App(): React.JSX.Element {
             autoChangelogOpen={autoChangelogOpen}
             dismissAutoChangelog={dismissAutoChangelog}
             lastSeenVersion={lastSeenVersion}
-            completeTaskDialogOpen={completeTaskDialogOpen}
+            completeActiveTaskRequested={completeActiveTaskRequested}
             handleCompleteTaskConfirm={handleCompleteTaskConfirm}
             updateToastDismissed={updateToastDismissed}
             updateVersion={updateVersion}

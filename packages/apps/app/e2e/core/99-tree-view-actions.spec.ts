@@ -250,13 +250,19 @@ test.describe('TreeView actions', () => {
   test.describe('completing a parent with open subtasks', () => {
     let openSub: string
     let doneSub: string
+    let otherOpenSub: string
 
     test.beforeEach(async ({ mainWindow }) => {
       const s = seed(mainWindow)
+      await s.setSetting('complete_task_subtasks', 'ask')
+      await s.setSetting('complete_task_pinned', 'ask')
       openSub = (await s.createTask({ projectId, parentId: rootA, title: 'TA A1', status: 'todo' }))
         .id
       doneSub = (await s.createTask({ projectId, parentId: rootA, title: 'TA A2', status: 'done' }))
         .id
+      otherOpenSub = (
+        await s.createTask({ projectId, parentId: rootA, title: 'TA A3', status: 'in_progress' })
+      ).id
       await s.refreshData()
     })
 
@@ -264,39 +270,94 @@ test.describe('TreeView actions', () => {
       await rightClickRow(page, rootA)
       await hoverSubmenu(page, 'Status')
       await radioItem(page, /Done/).click()
-      const dialog = page.getByRole('alertdialog')
+      const dialog = page.getByTestId('complete-task-dialog')
       await expect(dialog).toBeVisible({ timeout: 3_000 })
-      await expect(dialog).toContainText('“TA A” still has 1 open subtask')
+      await expect(dialog).toContainText('Complete “TA A”?')
+      await expect(dialog).toContainText('Open subtasks2 of 2')
       return dialog
     }
 
-    test('"Mark done" completes the open subtasks', async ({ mainWindow }) => {
+    const statuses = (page: Page, ids: string[]) =>
+      Promise.all(ids.map(async (id) => (await getTaskById(page, id))?.status))
+
+    test('completes the task with only the picked subtasks', async ({ mainWindow }) => {
       const dialog = await completeRootA(mainWindow)
-      await dialog.getByRole('button', { name: 'Mark done', exact: true }).click()
+      await dialog.getByTestId(`complete-subtask-${openSub}`).click()
+      await expect(dialog).toContainText('Open subtasks1 of 2')
+      await expect(dialog.getByTestId('complete-task-main')).toHaveText('Complete + 1')
+      await dialog.getByTestId('complete-task-main').click()
       await expect(dialog).toBeHidden({ timeout: 3_000 })
 
       await expect
-        .poll(
-          async () =>
-            Promise.all(
-              [rootA, openSub, doneSub].map(
-                async (id) => (await getTaskById(mainWindow, id))?.status
-              )
-            ),
-          { timeout: 5_000 }
-        )
-        .toEqual(['done', 'done', 'done'])
+        .poll(() => statuses(mainWindow, [rootA, openSub, doneSub, otherOpenSub]), {
+          timeout: 5_000
+        })
+        .toEqual(['done', 'todo', 'done', 'done'])
     })
 
-    test('"Leave open" keeps the subtasks as they were', async ({ mainWindow }) => {
+    test('"Complete the task only" leaves the subtasks as they were', async ({ mainWindow }) => {
       const dialog = await completeRootA(mainWindow)
-      await dialog.getByRole('button', { name: 'Leave open', exact: true }).click()
+      await dialog.getByTestId('complete-task-menu').click()
+      await mainWindow.getByTestId('complete-task-only').click()
       await expect(dialog).toBeHidden({ timeout: 3_000 })
 
       await expect
         .poll(async () => (await getTaskById(mainWindow, rootA))?.status, { timeout: 5_000 })
         .toBe('done')
-      expect((await getTaskById(mainWindow, openSub))?.status).toBe('todo')
+      expect(await statuses(mainWindow, [openSub, otherOpenSub])).toEqual(['todo', 'in_progress'])
+    })
+
+    test('Cancel changes nothing', async ({ mainWindow }) => {
+      const dialog = await completeRootA(mainWindow)
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(dialog).toBeHidden({ timeout: 3_000 })
+
+      expect(await statuses(mainWindow, [rootA, openSub])).toEqual(['in_progress', 'todo'])
+    })
+
+    test('a default picked in the dialog applies next time without asking', async ({
+      mainWindow
+    }) => {
+      const dialog = await completeRootA(mainWindow)
+      await dialog.getByTestId('complete-settings').click()
+      await mainWindow.getByTestId('complete-default-all').click()
+      await mainWindow.keyboard.press('Escape')
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(dialog).toBeHidden({ timeout: 3_000 })
+      expect((await getTaskById(mainWindow, rootA))?.status).toBe('in_progress')
+
+      await rightClickRow(mainWindow, rootA)
+      await hoverSubmenu(mainWindow, 'Status')
+      await radioItem(mainWindow, /Done/).click()
+
+      await expect
+        .poll(() => statuses(mainWindow, [rootA, openSub, otherOpenSub]), { timeout: 5_000 })
+        .toEqual(['done', 'done', 'done'])
+      await expect(mainWindow.getByTestId('complete-task-dialog')).toBeHidden()
+    })
+
+    test('a pinned task: unpinned when completed, unless kept', async ({ mainWindow }) => {
+      await mainWindow.evaluate(
+        (id) => window.getTrpcVanillaClient().task.update.mutate({ id, pinned: true }),
+        rootA
+      )
+      await seed(mainWindow).refreshData()
+
+      const dialog = await completeRootA(mainWindow)
+      await expect(dialog.getByTestId('complete-pinned')).toContainText('This task is pinned')
+      await expect(dialog.getByTestId('complete-pin-unpin')).toHaveAttribute('aria-checked', 'true')
+      await dialog.getByTestId('complete-task-main').click()
+      await expect(dialog).toBeHidden({ timeout: 3_000 })
+
+      await expect
+        .poll(
+          async () => {
+            const t = await getTaskById(mainWindow, rootA)
+            return [t?.status, t?.pinned]
+          },
+          { timeout: 5_000 }
+        )
+        .toEqual(['done', false])
     })
   })
 

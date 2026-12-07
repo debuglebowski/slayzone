@@ -5,7 +5,7 @@ import { getClientForHub, useTRPCClient } from './trpc'
 import { getDoneStatus, type Project } from '@slayzone/projects-contracts'
 import type { Task } from '@slayzone/task-contracts'
 import { toast } from '@slayzone/ui'
-import { offerToCompleteOpenSubtasks } from '@slayzone/task/client'
+import { confirmTaskCompletion } from '@slayzone/task/client'
 import type { CloseTaskTabOptions } from './useCloseTaskTab'
 import type { UndoAPI } from './useUndoableTaskActions'
 
@@ -44,6 +44,22 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAP
       const hubId = getHubIdForTask(taskId)
       const client = () => getClientForHub(hubId, trpcClient)
 
+      // Asks first (the Complete dialog: which open subtasks too); cancel = nothing.
+      const gate = await confirmTaskCompletion(
+        [
+          {
+            taskId,
+            status: doneStatus,
+            title: task.title,
+            columns: project?.columns_config,
+            pinned: task.pinned,
+            pinOrder: task.pin_order
+          }
+        ],
+        { closesTab: true }
+      )
+      if (!gate.proceed) return
+
       const complete = (): Promise<void> => {
         const wasOpen = useTabStore
           .getState()
@@ -79,14 +95,7 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAP
         }
       )
       if (!completed) return
-      void offerToCompleteOpenSubtasks([
-        {
-          taskId,
-          status: doneStatus,
-          title: task.title,
-          columns: project?.columns_config
-        }
-      ])
+      void gate.afterComplete()
       // Nothing to put back: the status didn't change and the close deleted nothing.
       if (prevStatus === doneStatus) return
 

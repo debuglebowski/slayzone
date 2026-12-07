@@ -32,8 +32,12 @@ vi.mock('@slayzone/tabs-state', () => ({
 }))
 const toast = Object.assign(vi.fn(), { error: vi.fn() })
 vi.mock('@slayzone/ui', () => ({ toast }))
-const offerToCompleteOpenSubtasks = vi.fn(async () => undefined)
-vi.mock('@slayzone/task/client', () => ({ offerToCompleteOpenSubtasks }))
+const completeSubtasks = vi.fn(async () => undefined)
+const confirmTaskCompletion = vi.fn(async () => ({
+  proceed: true,
+  afterComplete: completeSubtasks
+}))
+vi.mock('@slayzone/task/client', () => ({ confirmTaskCompletion }))
 
 const { useCompleteAndCloseTask } = await import('./useCompleteAndCloseTask')
 const { useCloseTaskTab } = await import('./useCloseTaskTab')
@@ -94,14 +98,15 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('useCompleteAndCloseTask (⌘⇧D)', () => {
-  it('flips the status and closes the tab at once, before the hub answers', () => {
+  it('flips the status and closes the tab at once, before the hub answers', async () => {
     const write = deferred<Task>()
     mutate.mockReturnValue(write.promise)
     const { complete, updateTask, closeTabByTaskId } = setup()
 
     void complete('t1')
+    await vi.waitFor(() => expect(mutate).toHaveBeenCalled())
 
-    // Same synchronous turn as the click: one render shows done + closed together.
+    // Same turn as the write: one render shows done + closed together, hub still pending.
     expect(updateTask).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', status: DONE }))
     expect(closeTabByTaskId).toHaveBeenCalledWith('t1', {
       after: expect.any(Promise)
@@ -120,15 +125,29 @@ describe('useCompleteAndCloseTask (⌘⇧D)', () => {
     expect(toast).toHaveBeenCalledWith('Completed "T"', expect.anything())
   })
 
-  it('offers to complete the open subtasks once the write succeeds', async () => {
+  it('asks in the Complete dialog first, then completes the picked subtasks', async () => {
     mutate.mockResolvedValue(task({ status: DONE }))
     const { complete } = setup()
 
     await act(() => complete('t1'))
 
-    expect(offerToCompleteOpenSubtasks).toHaveBeenCalledWith([
-      { taskId: 't1', status: DONE, title: 'T', columns: null }
-    ])
+    expect(confirmTaskCompletion).toHaveBeenCalledWith(
+      [{ taskId: 't1', status: DONE, title: 'T', columns: null }],
+      { closesTab: true }
+    )
+    expect(completeSubtasks).toHaveBeenCalledOnce()
+  })
+
+  it('changes nothing when the dialog is cancelled', async () => {
+    confirmTaskCompletion.mockResolvedValueOnce({ proceed: false, afterComplete: completeSubtasks })
+    const { complete, updateTask, closeTabByTaskId } = setup()
+
+    await act(() => complete('t1'))
+
+    expect(mutate).not.toHaveBeenCalled()
+    expect(updateTask).not.toHaveBeenCalled()
+    expect(closeTabByTaskId).not.toHaveBeenCalled()
+    expect(completeSubtasks).not.toHaveBeenCalled()
   })
 
   it("the toast's Undo button runs the same undo as ⌘Z", async () => {

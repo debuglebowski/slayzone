@@ -86,7 +86,7 @@ test.describe('Undo/redo from a focused terminal (⌘Z / ⌘⇧Z)', () => {
     await openTaskById(page, task.id)
     await page.keyboard.press('Meta+Shift+d')
     const dialog = page.locator('[data-slot="alert-dialog-content"]')
-    await expect(dialog.getByText('Mark as complete and close tab?')).toBeVisible({
+    await expect(dialog.getByText('Its tab closes.')).toBeVisible({
       timeout: 5_000
     })
     await dialog.getByRole('button', { name: 'Complete' }).click()

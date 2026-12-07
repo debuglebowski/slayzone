@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
 import { MoveTaskDialog } from './MoveTaskDialog'
-import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
+import { confirmTaskCompletion } from './completeOpenSubtasks'
 import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { isTerminalStatus } from '@slayzone/projects-contracts'
@@ -31,6 +31,18 @@ export function ProjectStatusCard({
   const statusOptions = buildStatusOptions(columnsConfig)
 
   const handleStatusChange = async (status: string): Promise<void> => {
+    const gate = await confirmTaskCompletion([
+      {
+        taskId: task.id,
+        status,
+        title: task.title,
+        columns: columnsConfig,
+        client: trpcClient,
+        pinned: task.pinned,
+        pinOrder: task.pin_order
+      }
+    ])
+    if (!gate.proceed) return
     trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
     if (isTerminalStatus(status, columnsConfig)) {
       trackTask(task.id, 'task_completed', {
@@ -40,9 +52,7 @@ export function ProjectStatusCard({
     }
     const updated = await updateTask.mutateAsync({ id: task.id, status })
     onUpdate(updated)
-    void offerToCompleteOpenSubtasks([
-      { taskId: task.id, status, title: task.title, columns: columnsConfig, client: trpcClient }
-    ])
+    void gate.afterComplete()
   }
 
   const handleProjectChange = (projectId: string): void => {

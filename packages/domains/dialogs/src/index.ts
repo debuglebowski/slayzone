@@ -2,5 +2,7 @@ export {
   useDialogStore,
   type ProjectFolderTarget,
   type SearchFileContext,
-  type CompleteSubtasksPrompt
+  type CompletionChoice,
+  type CompletionRequest,
+  type CompletionSubtaskRow
 } from './useDialogStore'

@@ -140,7 +140,7 @@ test.describe('Task detail actions', () => {
 
     await mainWindow.keyboard.press('Meta+Shift+d')
 
-    await expect(mainWindow.getByText('Mark as complete and close tab?')).toBeVisible({
+    await expect(mainWindow.getByText('Its tab closes.')).toBeVisible({
       timeout: 3_000
     })
   })

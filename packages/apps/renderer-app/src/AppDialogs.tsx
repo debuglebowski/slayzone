@@ -34,20 +34,10 @@ import {
   useState,
   type ComponentProps
 } from 'react'
-import {
-  Toaster,
-  toast,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@slayzone/ui'
+import { Toaster, toast } from '@slayzone/ui'
 import { deleteTargetFolder, renameTargetFolder, useTabStore, type Tab } from '@slayzone/tabs-state'
 import { useDialogStore } from '@slayzone/dialogs'
+import { CompleteTaskDialog } from '@slayzone/task/client'
 import { getHubIdForProject, useHubOwnershipStore } from '@slayzone/transport/client'
 import { useTRPCClient, getClientForHub } from './trpc'
 import { useChangelogAutoOpen } from '@slayzone/onboarding'
@@ -337,14 +327,20 @@ export function AppDialogs({
   // here keeps the fork at parity (no dead store fields). Complete marks the
   // active task done, closes its tab, and offers undo — the shared
   // useCompleteAndCloseTask HomeView passes in (same as the Electron App.tsx).
-  const completeTaskDialogOpen = useDialogStore((s) => s.completeTaskDialogOpen)
+  const completeActiveTaskRequested = useDialogStore((s) => s.completeActiveTaskRequested)
   const handleCompleteTaskConfirm = useCallback(async () => {
     const store = useTabStore.getState()
     const at = store.tabs[store.activeTabIndex]
     if (at?.type !== 'task') return
     await onCompleteTask(at.taskId)
-    useDialogStore.getState().closeCompleteTaskDialog()
   }, [onCompleteTask])
+  // Complete & Close (store-driven, requestCompleteActiveTask): run once per request;
+  // it asks in the Complete dialog before anything changes.
+  useEffect(() => {
+    if (!completeActiveTaskRequested) return
+    useDialogStore.getState().clearCompleteActiveTaskRequest()
+    void handleCompleteTaskConfirm()
+  }, [completeActiveTaskRequested, handleCompleteTaskConfirm])
 
   return (
     <>
@@ -573,28 +569,10 @@ export function AppDialogs({
         </Suspense>
       )}
 
-      {/* Complete-task confirm — store-driven (openCompleteTaskDialog). Marks the
-          active task done, closes its tab, offers undo. Mirrors canonical
-          app-shell/AppDialogs. */}
-      <AlertDialog
-        open={completeTaskDialogOpen}
-        onOpenChange={(open) => {
-          if (!open) useDialogStore.getState().closeCompleteTaskDialog()
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Complete Task</AlertDialogTitle>
-            <AlertDialogDescription>Mark as complete and close tab?</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction autoFocus onClick={() => void handleCompleteTaskConfirm()}>
-              Complete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* The Complete dialog — every user completion of a task asks here first
+          (`confirmTaskCompletion`): which open subtasks too, and the default. Mirrors
+          canonical app-shell/AppDialogs. */}
+      <CompleteTaskDialog />
 
       {/* Active-terminals dialog — store-driven (terminalsOpen), opened by the
           TerminalStatusButton in HomeView's header. Lists running PTYs with

@@ -47,7 +47,7 @@ import {
   Trash2
 } from 'lucide-react'
 import { useTRPC, useTRPCClient } from './trpc'
-import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
+import { confirmTaskCompletion } from './completeOpenSubtasks'
 import {
   PriorityIcon,
   getColumnStatusStyle,
@@ -241,6 +241,18 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
 
   const setStatus = useStableCallback(async (taskId: string, status: string) => {
     if (!task) return
+    const gate = await confirmTaskCompletion([
+      {
+        taskId,
+        status,
+        ...(taskId === task.id
+          ? { title: task.title, pinned: task.pinned, pinOrder: task.pin_order }
+          : {}),
+        columns: columnsConfig,
+        client: trpcClient
+      }
+    ])
+    if (!gate.proceed) return
     trackTask(taskId, 'task_status_changed', { from: task.status, to: status })
     if (isTerminalStatus(status, columnsConfig)) {
       trackTask(taskId, 'task_completed', {
@@ -249,15 +261,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
       })
     }
     onTaskUpdated(await updateTask({ id: taskId, status }))
-    void offerToCompleteOpenSubtasks([
-      {
-        taskId,
-        status,
-        title: taskId === task.id ? task.title : undefined,
-        columns: columnsConfig,
-        client: trpcClient
-      }
-    ])
+    void gate.afterComplete()
   })
   const setPriority = useStableCallback(async (taskId: string, priority: number) => {
     onTaskUpdated(await updateTask({ id: taskId, priority }))
@@ -592,7 +596,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
         icon: CircleCheckBig,
         shortcutId: 'complete-close-tab',
         featured: true,
-        run: () => useDialogStore.getState().openCompleteTaskDialog()
+        run: () => useDialogStore.getState().requestCompleteActiveTask()
       })
       commands.push({
         id: 'new-subtask',

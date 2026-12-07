@@ -29,7 +29,7 @@ import {
 } from '@slayzone/transport/client'
 import { terminalOnThisDevice } from './terminal-on-this-device'
 import { useTRPC, useTRPCClient } from './trpc'
-import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
+import { confirmTaskCompletion } from './completeOpenSubtasks'
 import { useArtifactUpload } from '@slayzone/editor/hooks'
 import type { Task, PanelVisibility, UpdateTaskInput, GitTabId } from '@slayzone/task-contracts'
 import type { TaskTemplate } from '@slayzone/task-contracts'
@@ -2998,21 +2998,25 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                             isCurrent && 'bg-accent font-medium'
                           )}
                           onClick={async () => {
+                            setStatusPopoverOpen(false)
+                            const gate = await confirmTaskCompletion([
+                              {
+                                taskId: task.id,
+                                status: opt.value,
+                                title: task.title,
+                                pinned: task.pinned,
+                                pinOrder: task.pin_order,
+                                columns: project?.columns_config,
+                                client: trpcClient
+                              }
+                            ])
+                            if (!gate.proceed) return
                             const updated = await updateTaskAsync({
                               id: task.id,
                               status: opt.value
                             })
                             handleTaskUpdate(updated)
-                            setStatusPopoverOpen(false)
-                            void offerToCompleteOpenSubtasks([
-                              {
-                                taskId: task.id,
-                                status: opt.value,
-                                title: task.title,
-                                columns: project?.columns_config,
-                                client: trpcClient
-                              }
-                            ])
+                            void gate.afterComplete()
                           }}
                         >
                           <OptIcon className={cn('size-4', optStyle?.iconClass)} />

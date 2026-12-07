@@ -18,6 +18,7 @@ interface Entry {
 const PREFS: Array<[string, string, string]> = [
   ['appearance', 'Appearance', 'theme color dark light font size reduce motion tint badge icon'],
   ['layout', 'Layout', 'sidebar tabs tree view chat width project scoped'],
+  ['tasks', 'Tasks', 'complete done subtasks sub-tasks ask default mark finish pinned unpin enter'],
   [
     'spaces',
     'Spaces',

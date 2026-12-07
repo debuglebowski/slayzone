@@ -1,7 +1,12 @@
 import { create } from 'zustand'
 import type { CreateTaskDraft } from '@slayzone/task-contracts'
 import type { Task } from '@slayzone/task-contracts'
-import type { Project } from '@slayzone/projects-contracts'
+import type { ColumnConfig, Project } from '@slayzone/projects-contracts'
+import type {
+  CompleteEnterAction,
+  CompletePinnedDefault,
+  CompleteSubtasksDefault
+} from '@slayzone/task-contracts'
 
 /** A folder of a Projects block: the block (in its space) and the folder. */
 export interface ProjectFolderTarget {
@@ -20,16 +25,61 @@ export interface SearchFileContext {
   openFile: (path: string) => void
 }
 
+/** One row of the Complete dialog's subtask list (tree order). */
+export interface CompletionSubtaskRow {
+  id: string
+  /** The task being completed that this subtask is under. */
+  rootId: string
+  title: string
+  /** Its current status (an id of its project's workflow; the dialog shows its icon). */
+  status: string
+  /** Levels below the completed task: 1 = a direct subtask. */
+  depth: number
+  /**
+   * False for a subtask that is already closed but has open subtasks of its own: shown
+   * for context (the tree stays connected), never changed.
+   */
+  selectable: boolean
+}
+
+/** What the user picked in the Complete dialog. */
+export type CompletionChoice =
+  | { kind: 'cancel' }
+  | {
+      kind: 'complete'
+      subtaskIds: string[]
+      /** Unpin the pinned tasks being completed (`pinnedTaskIds`). */
+      unpin: boolean
+    }
+
 /**
- * "Mark its open subtasks done too?" — asked after a parent task was moved to a
- * completed status while it still has open subtasks. `confirm` closes them.
+ * The Complete dialog's question: complete these tasks, and which of their open
+ * subtasks too. Asked before the status changes; `resolve` answers it once.
  */
-export interface CompleteSubtasksPrompt {
-  /** Open subtasks (all levels) that `confirm` would mark done. */
-  openCount: number
-  /** Title of the completed parent when there is exactly one, for the dialog text. */
-  parentTitle: string | null
-  confirm: () => void | Promise<void>
+export interface CompletionRequest {
+  /** Distinct per request: a new question starts a fresh dialog state. */
+  id: number
+  /** The tasks being completed (one for most actions, several for a bulk move). */
+  tasks: Array<{ id: string; title: string; columns?: ColumnConfig[] | null }>
+  /** Their subtasks, in tree order; empty when none is open. */
+  subtasks: CompletionSubtaskRow[]
+  /** Completing also closes the task's tab (Complete & Close, ⌘⇧D). */
+  closesTab: boolean
+  /** The tasks being completed that are pinned; the dialog asks whether to unpin them. */
+  pinnedTaskIds: string[]
+  /** The user's pinned default (`COMPLETE_PINNED_SETTING`), as the dialog opens. */
+  pinnedBehavior: CompletePinnedDefault
+  /** Saves the pinned default; the dialog's Settings calls it. */
+  setPinnedBehavior: (value: CompletePinnedDefault) => void
+  /** The user's default (`COMPLETE_SUBTASKS_SETTING`), as the dialog opens. */
+  defaultBehavior: CompleteSubtasksDefault
+  /** Saves a new default; the dialog's picker calls it. */
+  setDefaultBehavior: (value: CompleteSubtasksDefault) => void
+  /** What Enter does (`COMPLETE_ENTER_ACTION_SETTING`), as the dialog opens. */
+  enterAction: CompleteEnterAction
+  /** Saves what Enter does; the Complete button's menu calls it. */
+  setEnterAction: (value: CompleteEnterAction) => void
+  resolve: (choice: CompletionChoice) => void
 }
 
 interface DialogState {
@@ -103,13 +153,25 @@ interface DialogState {
   openSearch: (payload?: { fileContext?: SearchFileContext }) => void
   closeSearch: () => void
 
-  completeTaskDialogOpen: boolean
-  openCompleteTaskDialog: () => void
-  closeCompleteTaskDialog: () => void
+  /**
+   * Complete & Close (⌘⇧D, palette) asked for the active task: the app shell runs it,
+   * which opens the Complete dialog (`requestCompletion`).
+   */
+  completeActiveTaskRequested: boolean
+  requestCompleteActiveTask: () => void
+  clearCompleteActiveTaskRequest: () => void
 
-  completeSubtasksPrompt: CompleteSubtasksPrompt | null
-  openCompleteSubtasksPrompt: (prompt: CompleteSubtasksPrompt) => void
-  closeCompleteSubtasksPrompt: () => void
+  /** The open Complete dialog's question (`requestCompletion`), or null. */
+  completionRequest: CompletionRequest | null
+  /**
+   * Asks the Complete dialog; resolves with the user's choice. A request already open
+   * is cancelled first, so at most one waits.
+   */
+  requestCompletion: (
+    request: Omit<CompletionRequest, 'id' | 'resolve'>
+  ) => Promise<CompletionChoice>
+  /** Answers the open request and closes the dialog. */
+  resolveCompletion: (choice: CompletionChoice) => void
 
   showAnimatedTour: boolean
   openAnimatedTour: () => void
@@ -120,7 +182,9 @@ interface DialogState {
   closeTerminals: () => void
 }
 
-export const useDialogStore = create<DialogState>()((set) => ({
+let completionSeq = 0
+
+export const useDialogStore = create<DialogState>()((set, get) => ({
   createTaskOpen: false,
   createTaskDraft: {},
   openCreateTask: (draft) => set({ createTaskOpen: true, createTaskDraft: draft ?? {} }),
@@ -183,13 +247,23 @@ export const useDialogStore = create<DialogState>()((set) => ({
     set({ searchOpen: true, searchFileContext: payload?.fileContext ?? null }),
   closeSearch: () => set({ searchOpen: false, searchFileContext: null }),
 
-  completeTaskDialogOpen: false,
-  openCompleteTaskDialog: () => set({ completeTaskDialogOpen: true }),
-  closeCompleteTaskDialog: () => set({ completeTaskDialogOpen: false }),
+  completeActiveTaskRequested: false,
+  requestCompleteActiveTask: () => set({ completeActiveTaskRequested: true }),
+  clearCompleteActiveTaskRequest: () => set({ completeActiveTaskRequested: false }),
 
-  completeSubtasksPrompt: null,
-  openCompleteSubtasksPrompt: (prompt) => set({ completeSubtasksPrompt: prompt }),
-  closeCompleteSubtasksPrompt: () => set({ completeSubtasksPrompt: null }),
+  completionRequest: null,
+  requestCompletion: (request) =>
+    new Promise<CompletionChoice>((resolve) => {
+      get().completionRequest?.resolve({ kind: 'cancel' })
+      completionSeq += 1
+      set({ completionRequest: { ...request, id: completionSeq, resolve } })
+    }),
+  resolveCompletion: (choice) => {
+    const open = get().completionRequest
+    if (!open) return
+    set({ completionRequest: null })
+    open.resolve(choice)
+  },
 
   showAnimatedTour: false,
   openAnimatedTour: () => set({ showAnimatedTour: true }),

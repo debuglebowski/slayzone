@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
-import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
+import { confirmTaskCompletion } from './completeOpenSubtasks'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -69,17 +69,21 @@ export function TaskStatusMenu({
   }
 
   const handleStatusChange = async (value: string): Promise<void> => {
-    trackTask(task.id, 'task_status_changed', { from: task.status, to: value })
-    await update({ status: value })
-    void offerToCompleteOpenSubtasks([
+    const gate = await confirmTaskCompletion([
       {
         taskId: task.id,
         status: value,
         title: task.title,
+        pinned: task.pinned,
+        pinOrder: task.pin_order,
         columns: project?.columns_config,
         client: trpcClient
       }
     ])
+    if (!gate.proceed) return
+    trackTask(task.id, 'task_status_changed', { from: task.status, to: value })
+    await update({ status: value })
+    void gate.afterComplete()
   }
 
   const handleToggleBlocked = async (): Promise<void> => {

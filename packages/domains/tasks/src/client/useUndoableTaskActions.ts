@@ -3,6 +3,7 @@ import { getHubIdForTask, useHubOwnershipStore } from '@slayzone/transport/clien
 import { getClientForHub, useTRPCClient } from './trpc'
 import type { Task } from '@slayzone/task-contracts'
 import { toast, type UndoableAction } from '@slayzone/ui'
+import type { TaskUpdateOptions } from './useTasksData'
 
 export interface UndoAPI {
   push: (action: UndoableAction) => void
@@ -18,8 +19,16 @@ interface TaskMutations {
   archiveTasks: (taskIds: string[]) => Promise<string[]>
   deleteTask: (taskId: string) => Promise<void>
   bulkDelete: (taskIds: string[]) => Promise<string[]>
-  contextMenuUpdate: (taskId: string, updates: Partial<Task>) => Promise<boolean>
-  bulkContextMenuUpdate: (taskIds: string[], updates: Partial<Task>) => Promise<string[]>
+  contextMenuUpdate: (
+    taskId: string,
+    updates: Partial<Task>,
+    opts?: TaskUpdateOptions
+  ) => Promise<boolean>
+  bulkContextMenuUpdate: (
+    taskIds: string[],
+    updates: Partial<Task>,
+    opts?: TaskUpdateOptions
+  ) => Promise<string[]>
 }
 
 /**
@@ -84,10 +93,10 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) 
       pushUndo({
         label: desc,
         undo: async () => {
-          await rawContextMenuUpdate(taskId, prev)
+          await rawContextMenuUpdate(taskId, prev, { replay: true })
         },
         redo: async () => {
-          await rawContextMenuUpdate(taskId, updates)
+          await rawContextMenuUpdate(taskId, updates, { replay: true })
         }
       })
       toast(desc, {
@@ -188,11 +197,11 @@ export function useUndoableTaskActions(mutations: TaskMutations, undo: UndoAPI) 
           // Per-id restore — heterogeneous, so apply individually
           for (const id of updatedIds) {
             const prev = prevById.get(id)
-            if (prev) await rawContextMenuUpdate(id, prev)
+            if (prev) await rawContextMenuUpdate(id, prev, { replay: true })
           }
         },
         redo: async () => {
-          await rawBulkContextMenuUpdate(updatedIds, updates)
+          await rawBulkContextMenuUpdate(updatedIds, updates, { replay: true })
         }
       })
       toast(desc, {

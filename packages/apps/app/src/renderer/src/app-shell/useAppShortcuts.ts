@@ -380,7 +380,7 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
     getKeys('complete-close-tab'),
     (e) => {
       e.preventDefault()
-      if (activeTabType() === 'task') useDialogStore.getState().openCompleteTaskDialog()
+      if (activeTabType() === 'task') useDialogStore.getState().requestCompleteActiveTask()
     },
     { enableOnFormTags: true, enabled: !isRecording }
   )

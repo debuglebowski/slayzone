@@ -23,7 +23,7 @@ test('starts with all dialogs closed', () => {
   expect(s.onboardingOpen, 'onboardingOpen').toBeFalsy()
   expect(s.changelogOpen, 'changelogOpen').toBeFalsy()
   expect(s.searchOpen, 'searchOpen').toBeFalsy()
-  expect(s.completeTaskDialogOpen, 'completeTaskDialogOpen').toBeFalsy()
+  expect(s.completeActiveTaskRequested, 'completeActiveTaskRequested').toBeFalsy()
   expect(s.showAnimatedTour, 'showAnimatedTour').toBeFalsy()
 })
 
@@ -103,7 +103,7 @@ test('boolean dialogs toggle independently', () => {
   expect(s.searchOpen, 'search').toBeTruthy()
   expect(s.changelogOpen, 'changelog').toBeTruthy()
   expect(s.onboardingOpen, 'onboarding').toBeTruthy()
-  expect(s.completeTaskDialogOpen, 'completeTask still closed').toBeFalsy()
+  expect(s.completeActiveTaskRequested, 'completeTask still closed').toBeFalsy()
   expect(s.showAnimatedTour, 'tour still closed').toBeFalsy()
 })
 
@@ -143,10 +143,10 @@ test('createProject on a chosen hub; the next plain open is back on the default 
 })
 
 test('completeTaskDialog open/close', () => {
-  store.getState().openCompleteTaskDialog()
-  expect(store.getState().completeTaskDialogOpen, 'open').toBeTruthy()
-  store.getState().closeCompleteTaskDialog()
-  expect(store.getState().completeTaskDialogOpen, 'closed').toBeFalsy()
+  store.getState().requestCompleteActiveTask()
+  expect(store.getState().completeActiveTaskRequested, 'open').toBeTruthy()
+  store.getState().clearCompleteActiveTaskRequest()
+  expect(store.getState().completeActiveTaskRequested, 'closed').toBeFalsy()
 })
 
 test('animatedTour open/close', () => {

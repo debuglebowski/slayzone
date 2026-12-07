@@ -8,7 +8,7 @@ import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
 import { useLiveSessionTaskIds } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
-import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
+import { confirmTaskCompletion } from './completeOpenSubtasks'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
@@ -102,17 +102,20 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       isPinned={task.pinned}
       readOnly={input.readOnly}
       onStatusChange={(status) => {
-        trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
-        update({ status }, () => {
-          void offerToCompleteOpenSubtasks([
-            {
-              taskId: task.id,
-              status,
-              title: task.title,
-              columns: input.columns,
-              client: trpcClient
-            }
-          ])
+        void confirmTaskCompletion([
+          {
+            taskId: task.id,
+            status,
+            title: task.title,
+            pinned: task.pinned,
+            pinOrder: task.pin_order,
+            columns: input.columns,
+            client: trpcClient
+          }
+        ]).then((gate) => {
+          if (!gate.proceed) return
+          trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
+          update({ status }, () => void gate.afterComplete())
         })
       }}
       onPriorityChange={(priority) => {

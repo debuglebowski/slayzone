@@ -7,19 +7,7 @@ import React, {
   type SetStateAction
 } from 'react'
 import { useTRPCClient } from '../trpc'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  Toaster,
-  toast,
-  UpdateToast
-} from '@slayzone/ui'
+import { Toaster, toast, UpdateToast, useStableCallback } from '@slayzone/ui'
 import { renameTargetFolder, deleteTargetFolder, useTabStore } from '@slayzone/tabs-state'
 import {
   getClientHost,
@@ -29,7 +17,7 @@ import {
   useHubIdForTask
 } from '@slayzone/transport/client'
 import { useDialogStore, type ProjectFolderTarget } from '@slayzone/dialogs'
-import { CompleteSubtasksDialog } from '@slayzone/task/client'
+import { CompleteTaskDialog } from '@slayzone/task/client'
 import { OPEN_MANAGE_LAYOUTS_EVENT, type Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -109,7 +97,7 @@ interface AppDialogsProps {
   dismissAutoChangelog: () => void
   lastSeenVersion: ChangelogProps['lastSeenVersion']
   // Complete-task + update toast + terminal status
-  completeTaskDialogOpen: boolean
+  completeActiveTaskRequested: boolean
   handleCompleteTaskConfirm: () => void | Promise<void>
   updateToastDismissed: boolean
   updateVersion: string | null
@@ -174,7 +162,7 @@ export function AppDialogs({
   autoChangelogOpen,
   dismissAutoChangelog,
   lastSeenVersion,
-  completeTaskDialogOpen,
+  completeActiveTaskRequested,
   handleCompleteTaskConfirm,
   updateToastDismissed,
   updateVersion,
@@ -194,6 +182,14 @@ export function AppDialogs({
   }
   const trpcClient = useTRPCClient()
   const layoutsOpenRequest = useManageLayoutsRequests()
+  // Complete & Close (⌘⇧D, palette): run it once per request. It asks in the Complete
+  // dialog (`CompleteTaskDialog`) before anything changes.
+  const completeActiveTask = useStableCallback(handleCompleteTaskConfirm)
+  useEffect(() => {
+    if (!completeActiveTaskRequested) return
+    useDialogStore.getState().clearCompleteActiveTaskRequest()
+    void completeActiveTask()
+  }, [completeActiveTaskRequested, completeActiveTask])
   return (
     <>
       {/* Dialogs — lazy-mounted on first trigger, stay mounted for close/reopen animations */}
@@ -380,26 +376,7 @@ export function AppDialogs({
           />
         </Suspense>
       )}
-      <AlertDialog
-        open={completeTaskDialogOpen}
-        onOpenChange={(open) => {
-          if (!open) useDialogStore.getState().closeCompleteTaskDialog()
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Complete Task</AlertDialogTitle>
-            <AlertDialogDescription>Mark as complete and close tab?</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction autoFocus onClick={handleCompleteTaskConfirm}>
-              Complete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <CompleteSubtasksDialog />
+      <CompleteTaskDialog />
       <UpdateToast
         version={updateToastDismissed ? null : updateVersion}
         onRestart={() => void getClientHost().call('update.restart')}

@@ -152,8 +152,9 @@ export {
 } from './TaskActionsMenuItems'
 export { BlockedCommentDialog } from './BlockedCommentDialog'
 export {
-  offerToCompleteOpenSubtasks,
-  collectOpenDescendants,
+  confirmTaskCompletion,
+  collectSubtaskRows,
+  type CompletionGate,
   type TaskStatusChange
 } from './completeOpenSubtasks'
-export { CompleteSubtasksDialog } from './CompleteSubtasksDialog'
+export { CompleteTaskDialog } from './CompleteTaskDialog'

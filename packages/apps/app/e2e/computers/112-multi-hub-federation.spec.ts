@@ -1322,7 +1322,7 @@ base.describe('Multi-hub federation (2 hubs)', () => {
       const complete = async () => {
         await page.keyboard.press('Meta+Shift+d')
         const dialog = page.locator('[data-slot="alert-dialog-content"]')
-        await expect(dialog.getByText('Mark as complete and close tab?')).toBeVisible({
+        await expect(dialog.getByText('Its tab closes.')).toBeVisible({
           timeout: 10_000
         })
         await dialog.getByRole('button', { name: 'Complete' }).click()

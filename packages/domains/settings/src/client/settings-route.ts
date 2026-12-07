@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS_ROUTE: SettingsRoute = { kind: 'prefs', page: 'app
 const PREFS_PAGES = new Set([
   'appearance',
   'layout',
+  'tasks',
   'spaces',
   'views',
   'panels',

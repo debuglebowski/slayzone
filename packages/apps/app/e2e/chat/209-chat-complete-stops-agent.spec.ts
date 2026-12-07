@@ -24,7 +24,7 @@ test.describe('Complete & Close Tab on a chat task', () => {
 
     await pressShortcut(t.page, 'complete-close-tab')
     const dialog = t.page.locator('[data-slot="alert-dialog-content"]')
-    await expect(dialog.getByText('Mark as complete and close tab?')).toBeVisible()
+    await expect(dialog.getByText('Its tab closes.')).toBeVisible()
     await dialog.getByRole('button', { name: 'Complete' }).click()
 
     await t.run(0, (r) => r.exit() !== undefined)
