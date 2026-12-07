@@ -37,6 +37,13 @@ export interface ArtifactsPanelProps {
   pinnedArtifactId?: string
   /** "Open in its own panel" on a file (the task opens an Artifact panel). Absent: no entry. */
   onOpenInOwnPanel?: (artifact: { id: string; title: string }) => void
+  /** Open another task (a linked entry's own task). Absent: no entry. */
+  onOpenTask?: (taskId: string) => void
+  /**
+   * What `taskId` names: a task (default) or a view's owner id. A view's panel has no
+   * links: it neither shows other tasks' entries nor links its own anywhere.
+   */
+  ownerKind?: 'task' | 'view'
 }
 
 export type ArtifactViewMode = 'preview' | 'split' | 'raw'

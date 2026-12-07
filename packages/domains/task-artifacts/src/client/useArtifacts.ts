@@ -7,7 +7,8 @@ import type {
   CreateArtifactInput,
   UpdateArtifactInput,
   ArtifactFolder,
-  UpdateArtifactFolderInput
+  UpdateArtifactFolderInput,
+  TaskArtifactLinks
 } from '@slayzone/task-contracts'
 import type {
   ArtifactVersion,
@@ -55,9 +56,17 @@ function reportOutcome(outcome: DownloadOutcome): boolean {
   return outcome.saved
 }
 
+/** Nothing linked (also a view's panel, which has no links). */
+export const NO_ARTIFACT_LINKS: TaskArtifactLinks = { links: [], artifacts: [], folders: [] }
+
 export interface UseArtifactsReturn {
+  /** This task's own artifacts. */
   artifacts: TaskArtifact[]
   folders: ArtifactFolder[]
+  /** Other tasks' entries shown here (artifact links): live, still their task's. */
+  linked: TaskArtifactLinks
+  /** Own and linked artifacts: what the panel can show and open. */
+  shownArtifacts: TaskArtifact[]
   isLoading: boolean
   selectedId: string | null
   setSelectedId: (id: string | null) => void
@@ -114,6 +123,16 @@ export interface UseArtifactsReturn {
   updateFolder: (data: UpdateArtifactFolderInput) => Promise<void>
   deleteFolder: (id: string) => Promise<void>
   renameFolder: (id: string, newName: string) => Promise<void>
+  // Links (another task's entries shown in a task)
+  /** Show these entries of this task in `targetTaskId`'s artifacts. */
+  linkToTask: (
+    targetTaskId: string,
+    entries: { artifactIds?: string[]; folderIds?: string[] }
+  ) => Promise<boolean>
+  /** Show another task's entries in this task's artifacts. */
+  linkHere: (entries: { artifactIds?: string[]; folderIds?: string[] }) => Promise<boolean>
+  /** Stop showing a linked entry here (the entry itself stays). */
+  unlink: (linkId: string) => Promise<void>
   // Path helpers
   getArtifactPath: (artifact: TaskArtifact) => string
   pathToFolderId: Map<string, string>
@@ -146,8 +165,11 @@ const selectionFor = (taskId: string | null | undefined, saved: string | null): 
 
 export function useArtifacts(
   taskId: string | null | undefined,
-  initialSelectedId?: string | null
+  initialSelectedId?: string | null,
+  /** `taskId` names a task (not a view's owner id): its links are read. */
+  options?: { links?: boolean }
 ): UseArtifactsReturn {
+  const withLinks = options?.links ?? true
   const { trackTask } = useTrack()
   const trpc = useTRPC()
   const queryClient = useQueryClient()
@@ -182,16 +204,6 @@ export function useArtifacts(
   const setSelectedId = useCallback((id: string | null) => {
     setSelection((s) => (s.id === id && !s.savedIsNewer ? s : { ...s, id, savedIsNewer: false }))
   }, [])
-  // Applied after any queued task-change sync (updaters run in order), so it sees
-  // this task's selection.
-  const selectIfNone = useStableCallback((id: string) => {
-    setSelection((s) => {
-      if (!Object.is(s.taskId, taskId)) return s
-      if (s.id !== null && artifacts.some((a) => a.id === s.id)) return s
-      return { ...s, id, savedIsNewer: false }
-    })
-  })
-
   // Fetch artifacts + folders. The two queries are the source of truth; local
   // state mirrors them so optimistic mutation updates stay instant and consumers
   // keep reading synchronous arrays.
@@ -212,6 +224,46 @@ export function useArtifacts(
   const foldersDataChanged = useDepsChanged([foldersQuery.data], true)
   if (foldersDataChanged && foldersQuery.data) setFolders(foldersQuery.data)
 
+  // Linked entries: their own query, mirrored like the two above (an edit made here,
+  // e.g. a view mode, shows at once).
+  const linksEnabled = !!taskId && withLinks
+  const linksQuery = useQuery(
+    trpc.artifacts.linksByTask.queryOptions({ taskId: taskId ?? '' }, { enabled: linksEnabled })
+  )
+  const [linked, setLinked] = useState<TaskArtifactLinks>(NO_ARTIFACT_LINKS)
+  const linksDataChanged = useDepsChanged([linksQuery.data], true)
+  if (linksDataChanged && linksQuery.data) setLinked(linksQuery.data)
+  const shownArtifacts = useMemo(
+    () => (linked.artifacts.length > 0 ? [...artifacts, ...linked.artifacts] : artifacts),
+    [artifacts, linked.artifacts]
+  )
+  const knownFolders = useMemo(
+    () => (linked.folders.length > 0 ? [...folders, ...linked.folders] : folders),
+    [folders, linked.folders]
+  )
+  // Applied after any queued task-change sync (updaters run in order), so it sees
+  // this task's selection.
+  const selectIfNone = useStableCallback((id: string) => {
+    setSelection((s) => {
+      if (!Object.is(s.taskId, taskId)) return s
+      if (s.id !== null && shownArtifacts.some((a) => a.id === s.id)) return s
+      return { ...s, id, savedIsNewer: false }
+    })
+  })
+  /** Apply a server row to whichever list holds it (own or linked). */
+  const replaceArtifact = useCallback((updated: TaskArtifact) => {
+    setArtifacts((prev) =>
+      prev.some((a) => a.id === updated.id)
+        ? prev.map((a) => (a.id === updated.id ? updated : a))
+        : prev
+    )
+    setLinked((prev) =>
+      prev.artifacts.some((a) => a.id === updated.id)
+        ? { ...prev, artifacts: prev.artifacts.map((a) => (a.id === updated.id ? updated : a)) }
+        : prev
+    )
+  }, [])
+
   // Clear local state immediately when there is no task (the queries are disabled
   // and won't emit data to drive the effects above). Adjusted during render —
   // same trigger as a `[taskId]` effect, whose mount run was a content no-op
@@ -222,10 +274,13 @@ export function useArtifacts(
     if (!taskId) {
       setArtifacts([])
       setFolders([])
+      setLinked(NO_ARTIFACT_LINKS)
     }
   }
 
-  const isLoading = !!taskId && (artifactsQuery.isPending || foldersQuery.isPending)
+  const isLoading =
+    !!taskId &&
+    (artifactsQuery.isPending || foldersQuery.isPending || (linksEnabled && linksQuery.isPending))
 
   // External changes refetch both lists through the app's single `tasks-changed`
   // subscription (`refreshTaskScopedQueries` in @slayzone/task), which scopes it
@@ -261,6 +316,8 @@ export function useArtifacts(
   const { mutateAsync: foldersDeleteMutate } = useMutation(
     trpc.artifacts.foldersDelete.mutationOptions()
   )
+  const { mutateAsync: linkMutate } = useMutation(trpc.artifacts.link.mutationOptions())
+  const { mutateAsync: unlinkMutate } = useMutation(trpc.artifacts.unlink.mutationOptions())
 
   // Build folder path lookup: folderId -> slash-separated path
   const folderPathMap = useMemo(() => {
@@ -320,11 +377,9 @@ export function useArtifacts(
   const updateArtifact = useCallback(
     async (data: UpdateArtifactInput): Promise<void> => {
       const updated = await updateMutate(data)
-      if (updated) {
-        setArtifacts((prev) => prev.map((a) => (a.id === data.id ? updated : a)))
-      }
+      if (updated) replaceArtifact(updated)
     },
-    [updateMutate]
+    [updateMutate, replaceArtifact]
   )
 
   const deleteArtifact = useCallback(
@@ -340,11 +395,9 @@ export function useArtifacts(
   const renameArtifact = useCallback(
     async (id: string, newTitle: string): Promise<void> => {
       const updated = await updateMutate({ id, title: newTitle })
-      if (updated) {
-        setArtifacts((prev) => prev.map((a) => (a.id === id ? updated : a)))
-      }
+      if (updated) replaceArtifact(updated)
     },
-    [updateMutate]
+    [updateMutate, replaceArtifact]
   )
 
   const moveArtifactToFolder = useCallback(
@@ -441,33 +494,33 @@ export function useArtifacts(
   const downloadFile = useCallback(
     async (id: string): Promise<boolean> =>
       runDownload('Download', async () => {
-        const artifact = artifacts.find((a) => a.id === id)
+        const artifact = shownArtifacts.find((a) => a.id === id)
         return artifact
           ? reportOutcome(await downloadArtifactOnThisDevice(artifact, readChunk))
           : false
       }),
-    [artifacts, readChunk]
+    [shownArtifacts, readChunk]
   )
 
   const downloadFolder = useCallback(
     async (id: string): Promise<boolean> =>
       runDownload('Folder download', async () =>
-        reportOutcome(await downloadFolderOnThisDevice(folders, artifacts, id, readChunk))
+        reportOutcome(await downloadFolderOnThisDevice(knownFolders, shownArtifacts, id, readChunk))
       ),
-    [folders, artifacts, readChunk]
+    [knownFolders, shownArtifacts, readChunk]
   )
 
   // PDF/PNG/HTML render on THIS device (see exportArtifactOnThisDevice): the hub
   // only serves the content.
   const exportOnThisDevice = useCallback(
     async (id: string, format: ArtifactExportFormat): Promise<boolean> => {
-      const artifact = artifacts.find((a) => a.id === id)
+      const artifact = shownArtifacts.find((a) => a.id === id)
       if (!artifact) return false
       const content = await readContent(id)
       if (content === null) throw new Error('Artifact file not found')
       return exportArtifactOnThisDevice(artifact, content, format)
     },
-    [artifacts, readContent]
+    [shownArtifacts, readContent]
   )
 
   const downloadAsPdf = useCallback(
@@ -581,10 +634,14 @@ export function useArtifacts(
           trpc.artifacts.getByTask.queryOptions({ taskId })
         )
         setArtifacts(refreshed)
+        if (linked.artifacts.some((a) => a.id === artifactId))
+          setLinked(
+            await queryClient.fetchQuery(trpc.artifacts.linksByTask.queryOptions({ taskId }))
+          )
       }
       return v
     },
-    [taskId, queryClient, trpc, versionsSetCurrentMutate]
+    [taskId, queryClient, trpc, versionsSetCurrentMutate, linked.artifacts]
   )
 
   // --- Folder CRUD ---
@@ -621,6 +678,58 @@ export function useArtifacts(
     [foldersDeleteMutate]
   )
 
+  // --- Links ---
+
+  const linkToTask = useCallback(
+    async (
+      targetTaskId: string,
+      entries: { artifactIds?: string[]; folderIds?: string[] }
+    ): Promise<boolean> =>
+      linkMutate({ taskId: targetTaskId, ...entries }).then(
+        () => true,
+        (e: unknown) => {
+          toast.error('Could not link', { description: e instanceof Error ? e.message : String(e) })
+          return false
+        }
+      ),
+    [linkMutate]
+  )
+
+  const refreshLinks = useCallback(async (): Promise<TaskArtifactLinks> => {
+    if (!taskId) return NO_ARTIFACT_LINKS
+    const next = await queryClient.fetchQuery(
+      trpc.artifacts.linksByTask.queryOptions({ taskId }, { staleTime: 0 })
+    )
+    setLinked(next)
+    return next
+  }, [taskId, queryClient, trpc])
+
+  const linkHere = useCallback(
+    async (entries: { artifactIds?: string[]; folderIds?: string[] }): Promise<boolean> => {
+      if (!taskId || !(await linkToTask(taskId, entries))) return false
+      await refreshLinks()
+      return true
+    },
+    [taskId, linkToTask, refreshLinks]
+  )
+
+  const unlink = useCallback(
+    async (linkId: string): Promise<void> => {
+      if (!taskId) return
+      const wasLinked = new Set(linked.artifacts.map((a) => a.id))
+      await unlinkMutate({ taskId, linkIds: [linkId] })
+      const next = await refreshLinks()
+      // A linked artifact no other link still shows leaves the selection.
+      const still = new Set(next.artifacts.map((a) => a.id))
+      setSelection((s) =>
+        s.id && wasLinked.has(s.id) && !still.has(s.id)
+          ? { ...s, id: null, savedIsNewer: false }
+          : s
+      )
+    },
+    [taskId, linked.artifacts, unlinkMutate, refreshLinks]
+  )
+
   const renameFolder = useCallback(
     async (id: string, newName: string): Promise<void> => {
       const updated = await foldersUpdateMutate({ id, name: newName })
@@ -634,6 +743,11 @@ export function useArtifacts(
   return {
     artifacts,
     folders,
+    linked,
+    shownArtifacts,
+    linkToTask,
+    linkHere,
+    unlink,
     isLoading,
     selectedId,
     setSelectedId,

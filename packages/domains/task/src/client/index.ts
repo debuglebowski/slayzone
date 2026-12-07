@@ -65,6 +65,7 @@ export {
 } from './useTaskPath'
 
 export { withBoardDecoding } from './boardQuery'
+export { useBoardTasks } from './useBoardTasks'
 export { withDefaultPanelLayout } from './layouts/newTaskLayout'
 
 // The layout engine: tab groups, strips, panel frames and drag and drop over a

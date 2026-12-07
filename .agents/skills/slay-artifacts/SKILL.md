@@ -95,6 +95,15 @@ Artifacts can be organized into folders. Folder operations support cycle detecti
   - Entry ids are artifact or folder ids; `--all` moves every top-level entry of `--from` (default: your task)
   - Safe to retry: a retry completes a partly applied move
 
+## Linking between tasks
+
+A link shows another task's artifact or folder in a task: the SAME entry, live (edits, versions and new files in a linked folder show in both), still owned by its own task. Not a copy, and it grants nobody access. Any two tasks can link; parent and subtask are the usual case (a subtask showing its parent's spec, a parent collecting its subtasks' results).
+
+- `slay tasks artifacts link <entryIds...> [--task <id>] [--json]` — show these artifacts/folders (ids or prefixes, of other tasks) in the task (default: your task).
+  - Read and write a linked artifact by its id as usual (`read`, `write`, `versions …`): it is the owning task's artifact
+- `slay tasks artifacts unlink <entryIds...> [--task <id>] [--json]` — stop showing them (the entries stay in their own task).
+- `list <taskId>` prints a Linked section after the task's own; `--json` carries it as `linked: { links, artifacts, folders }`
+
 ## Versions
 
 Every artifact has immutable, content-addressed version history. Writes via `write`/`append`/`create` or the app UI create new versions automatically. Versions can be referenced by: integer (`5`), hash prefix (`a1b2`), name (`milestone-1`), relative (`-1`, `-2`), or `HEAD~N`.
@@ -161,7 +170,7 @@ Views (the user's workspaces in the sidebar: Inbox, Tasks board, Activity …) o
 - `slay views artifacts search <query> --view <view> [...]` — same options as for a task, scoped to the view.
 - `slay views artifacts download --type zip --view <view>` — the view's artifacts as a ZIP.
 - Every artifact-id command works on a view's artifacts exactly as on a task's: `read`, `write`, `append`, `update`, `delete`, `path`, `mv`, `rmdir`, `mvdir`, `download`, `versions …` (as `slay views artifacts <cmd>` or `slay tasks artifacts <cmd>`).
-- `--task` / `$SLAYZONE_TASK_ID` never apply to a view: name it with `--view`. `--all-tasks` searches tasks only. `move-to-task` is for tasks.
+- `--task` / `$SLAYZONE_TASK_ID` never apply to a view: name it with `--view`. `--all-tasks` searches tasks only. `move-to-task`, `link` and `unlink` are for tasks.
 - Deleting a view in the app deletes its artifacts for good.
 
 ```bash

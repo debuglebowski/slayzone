@@ -206,6 +206,8 @@ export const MOVE_DROPPED_TABLES: Readonly<Record<string, string>> = {
   artifact_grants: "sharing with the source hub's accounts: users are per hub",
   task_controls:
     'orchestration links: the controller may stay behind; an orchestrator links its tasks again on the target',
+  task_artifact_links:
+    "artifact links between tasks (one task's file shown in another's): the source hub's entries; link them again on the target",
   open_task_tabs:
     "open tabs of the source hub's accounts: users are per hub; a client re-keys its tab to the moved task and opens it on the target",
   task_workspaces:

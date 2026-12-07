@@ -30,6 +30,9 @@ const TASK_SCOPED_INPUT: Record<string, string> = {
   'task.getSubTasks': 'parentId',
   'artifacts.getByTask': 'taskId',
   'artifacts.foldersGetByTask': 'taskId',
+  // Other tasks' entries this task shows (artifact links): also refreshed when a task
+  // owning one of them changes (`linkedTaskIdsOf`).
+  'artifacts.linksByTask': 'taskId',
   // The task's agent reports (Activity panel).
   'reports.listForTask': 'taskId'
 }
@@ -44,6 +47,23 @@ export function taskIdOfScopedQuery(queryKey: readonly unknown[]): string | null
   if (typeof input !== 'object' || input === null) return null
   const id = (input as Record<string, unknown>)[field]
   return typeof id === 'string' && id ? id : null
+}
+
+/**
+ * The OTHER tasks a per-task query's result shows content of: an artifact-links list
+ * shows entries owned by other tasks, so a change to any of those (an entry renamed,
+ * added to a linked folder, deleted, moved away) refreshes it too. Read from the
+ * cached result: the tasks it showed are the ones whose change can alter it.
+ */
+export function linkedTaskIdsOf(q: Pick<Query, 'queryKey' | 'state'>): string[] {
+  const [path] = q.queryKey
+  if (!Array.isArray(path) || path.join('.') !== 'artifacts.linksByTask') return []
+  const links = (q.state.data as { links?: unknown } | undefined)?.links
+  if (!Array.isArray(links)) return []
+  return links.flatMap((l) => {
+    const id = (l as { source_task_id?: unknown } | null)?.source_task_id
+    return typeof id === 'string' && id ? [id] : []
+  })
 }
 
 /** Task ids whose tab is mounted but not on screen. */
@@ -62,7 +82,9 @@ export function refreshTaskScopedQueries(
   const wanted = taskIds ? new Set(taskIds) : null
   const matches = (q: Query): string | null => {
     const id = taskIdOfScopedQuery(q.queryKey)
-    return id !== null && (wanted === null || wanted.has(id)) ? id : null
+    if (id === null) return null
+    if (wanted === null || wanted.has(id)) return id
+    return linkedTaskIdsOf(q).some((other) => wanted.has(other)) ? id : null
   }
   let anyHidden = false
   for (const q of queryClient.getQueryCache().getAll()) {

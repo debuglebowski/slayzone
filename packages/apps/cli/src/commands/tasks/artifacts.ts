@@ -178,6 +178,51 @@ function printArtifactTree(artifacts: ArtifactRow[], folders: ArtifactFolderRow[
   printLevel(null, '')
 }
 
+/** A link of the task's list (`linked.links`): another task's entry shown in this one. */
+interface ArtifactLinkRow {
+  id: string
+  artifact_id: string | null
+  folder_id: string | null
+  source_task_id: string
+  source_task_title: string
+}
+
+interface LinkedEntries {
+  links: ArtifactLinkRow[]
+  artifacts: ArtifactRow[]
+  folders: ArtifactFolderRow[]
+}
+
+/** The Linked section of `list`: other tasks' entries this task shows (`link`). */
+function printLinked(linked: LinkedEntries | undefined, tree: boolean): void {
+  if (!linked || linked.links.length === 0) return
+  console.log('')
+  console.log("Linked (other tasks' entries shown here; `unlink <id>` to remove):")
+  const artifactById = new Map(linked.artifacts.map((a) => [a.id, a]))
+  const folderById = new Map(linked.folders.map((f) => [f.id, f]))
+  for (const link of linked.links) {
+    const from = `from ${link.source_task_id.slice(0, 8)}  ${link.source_task_title}`
+    if (link.artifact_id) {
+      const a = artifactById.get(link.artifact_id)
+      if (a) console.log(`  ${a.title}  (${a.id.slice(0, 8)})  ${from}`)
+      continue
+    }
+    const f = link.folder_id ? folderById.get(link.folder_id) : undefined
+    if (!f) continue
+    console.log(`  ${f.name}/  (${f.id.slice(0, 8)})  ${from}`)
+    if (!tree) continue
+    const printLevel = (parentId: string, indent: string): void => {
+      for (const sub of linked.folders.filter((x) => x.parent_id === parentId)) {
+        console.log(`${indent}${sub.name}/  (${sub.id.slice(0, 8)})`)
+        printLevel(sub.id, indent + '  ')
+      }
+      for (const a of linked.artifacts.filter((x) => x.folder_id === parentId))
+        console.log(`${indent}${a.title}  (${a.id.slice(0, 8)})`)
+    }
+    printLevel(f.id, '    ')
+  }
+}
+
 /**
  * The route's `code` for "artifact row exists, its working copy does not". `read`
  * and `download --type zip` both treat that as a non-error (print nothing / skip
@@ -457,16 +502,19 @@ export function artifactsSubcommand(owner: ArtifactsOwner = 'task'): Command {
       // both lists ordered by "order", created_at — same rows/shape the direct
       // sqlite read produced (SELECT *), so JSON/tree/table output is unchanged.
       // A view's listing (GET /api/views/:view/artifacts) has the same two lists.
+      // A task's listing also carries `linked`: other tasks' entries it shows.
       const { data } = await apiGet<{
         ok: true
-        data: { folders: ArtifactFolderRow[]; artifacts: ArtifactRow[] }
+        data: { folders: ArtifactFolderRow[]; artifacts: ArtifactRow[]; linked?: LinkedEntries }
       }>(ownerRoutes(owner, ref).list)
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2))
       } else if (opts.tree) {
         printArtifactTree(data.artifacts, data.folders)
+        printLinked(data.linked, true)
       } else {
         printArtifacts(data.artifacts, data.folders)
+        printLinked(data.linked, false)
       }
     })
 
@@ -920,6 +968,62 @@ Examples:
           )
         }
       })
+
+  // slay tasks artifacts link / unlink (a task's only: a view has no links)
+  if (isTask) {
+    cmd
+      .command('link <entryIds...>')
+      .addHelpText(
+        'after',
+        `
+Shows other tasks' artifacts or folders in a task (default: $SLAYZONE_TASK_ID): the same
+entry, live (edits, versions and new files in a linked folder show in both), still owned
+by its own task. Entry IDs are artifact or folder IDs (prefixes ok). Any two tasks can
+link; parent and subtask are the usual case.
+Examples:
+  slay tasks artifacts link <parentSpecId>                 # show a parent's spec in this task
+  slay tasks artifacts link <specId> <folderId> --task <subtaskId>`
+      )
+      .description("Show other tasks' artifacts or folders in a task (a live link, not a copy)")
+      .option('--task <id>', 'Task that shows them (or $SLAYZONE_TASK_ID)')
+      .option('--json', 'Output as JSON')
+      .action(async (entryIds: string[], opts) => {
+        const taskId = await resolveId(opts.task)
+        const { data } = await apiPost<{
+          ok: true
+          data: { linked: number; links: ArtifactLinkRow[]; taskId: string; taskTitle: string }
+        }>('/api/artifacts/link', { taskId, entryIds })
+        if (opts.json) {
+          console.log(JSON.stringify(data))
+        } else {
+          console.log(
+            `Linked ${data.links.length} entr${data.links.length === 1 ? 'y' : 'ies'} -> ${data.taskId.slice(0, 8)}  ${data.taskTitle}${data.linked < data.links.length ? ` (${data.links.length - data.linked} already linked)` : ''}`
+          )
+        }
+      })
+
+    cmd
+      .command('unlink <entryIds...>')
+      .description(
+        'Stop showing linked entries in a task (the entries themselves stay in their own task)'
+      )
+      .option('--task <id>', 'Task that shows them (or $SLAYZONE_TASK_ID)')
+      .option('--json', 'Output as JSON')
+      .action(async (entryIds: string[], opts) => {
+        const taskId = await resolveId(opts.task)
+        const { data } = await apiPost<{
+          ok: true
+          data: { unlinked: number; taskId: string; taskTitle: string }
+        }>('/api/artifacts/unlink', { taskId, entryIds })
+        if (opts.json) {
+          console.log(JSON.stringify(data))
+        } else {
+          console.log(
+            `Unlinked ${data.unlinked} entr${data.unlinked === 1 ? 'y' : 'ies'} from ${data.taskId.slice(0, 8)}  ${data.taskTitle}`
+          )
+        }
+      })
+  }
 
   // slay tasks artifacts download [artifactId]
   cmd

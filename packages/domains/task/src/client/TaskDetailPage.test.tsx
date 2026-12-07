@@ -396,7 +396,7 @@ import { detectPlatform } from '@slayzone/ui'
 // The app injects the artifacts + git panels, their data hooks and the external
 // sync card; stub them.
 // Stable singleton returns so their values don't churn dep arrays.
-const NO_ARTIFACTS = { artifacts: [] }
+const NO_ARTIFACTS = { artifacts: [], shownArtifacts: [] }
 const NO_REPOS = { repos: [], settled: true }
 const NO_DETECTED_REPOS: never[] = []
 registerTaskPanels({

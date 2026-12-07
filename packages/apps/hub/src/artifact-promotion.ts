@@ -129,6 +129,11 @@ export function createArtifactPromotion(deps: {
       created.id,
       artifactId
     ])
+    // So do the links that show it in other tasks (task_artifact_links, v238).
+    await db.run('UPDATE OR IGNORE task_artifact_links SET artifact_id = ? WHERE artifact_id = ?', [
+      created.id,
+      artifactId
+    ])
     // The copy is whole: the computer's original goes the ordinary way.
     await store.deleteArtifact(db, artifactId)
     return created.id

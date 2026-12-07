@@ -17,7 +17,8 @@ import {
   Search,
   Files,
   PanelLeftClose,
-  PanelLeft
+  PanelLeft,
+  Link2
 } from 'lucide-react'
 import {
   cn,
@@ -52,7 +53,9 @@ import { artifactDevicePreviews } from './ArtifactDevicePicker'
 import { ArtifactToolbar } from './ArtifactToolbar'
 import { useDevicePreviewPreferences } from './device-preview-preferences'
 import { VersionsPanel } from './VersionsPanel'
-import { TreeSidebar } from './TreeSidebar'
+import { TreeSidebar, type TreeLinking } from './TreeSidebar'
+import { LinkArtifactsDialog, type LinkDialogState } from './LinkArtifactsDialog'
+import { groupLinkedArtifactTree, LINKED_ROOT } from '../shared/tree'
 import { useArtifactTree } from './useArtifactTree'
 import { useArtifactClipboard } from './useArtifactClipboard'
 import { useArtifactVersions } from './useArtifactVersions'
@@ -112,7 +115,9 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       onShareArtifact,
       readOnly = false,
       pinnedArtifactId,
-      onOpenInOwnPanel
+      onOpenInOwnPanel,
+      onOpenTask,
+      ownerKind = 'task'
     },
     ref
   ) {
@@ -131,6 +136,11 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     const {
       artifacts,
       folders,
+      linked,
+      shownArtifacts,
+      linkToTask,
+      linkHere,
+      unlink,
       isLoading,
       selectedId,
       setSelectedId,
@@ -163,7 +173,9 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       renameFolder,
       getArtifactPath,
       folderPathMap
-    } = useArtifacts(taskId, pinnedArtifactId ?? initialActiveArtifactId)
+    } = useArtifacts(taskId, pinnedArtifactId ?? initialActiveArtifactId, {
+      links: ownerKind === 'task'
+    })
 
     const {
       expandedFolders,
@@ -177,7 +189,11 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     // Opening the panel (mount, or another task) with no artifact chosen, or the saved
     // one gone, opens the first in tree order. Once per open: a tab re-show (<Activity>
     // keeps the ref) and a later deselect (delete) are left alone.
-    const firstArtifactId = flatArtifactIds[0] ?? null
+    // Artifact links: other tasks' entries shown below this task's own (TreeSidebar).
+    const linkedTree = useMemo(() => groupLinkedArtifactTree(linked), [linked])
+    const firstLinkedId =
+      linkedTree.artifactsByFolder.get(LINKED_ROOT)?.[0]?.id ?? linked.artifacts[0]?.id ?? null
+    const firstArtifactId = flatArtifactIds[0] ?? firstLinkedId
     const defaultPickedForRef = useRef<string | null>(null)
     useEffect(() => {
       if (!taskId || isLoading || !firstArtifactId) return
@@ -318,7 +334,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     }, [renaming])
 
     const shownId = pinnedArtifactId ?? selectedId
-    const selectedArtifact = artifacts.find((a) => a.id === shownId) ?? null
+    const selectedArtifact = shownArtifacts.find((a) => a.id === shownId) ?? null
     const selectedRenderMode = selectedArtifact
       ? getEffectiveRenderMode(selectedArtifact.title, selectedArtifact.render_mode)
       : null
@@ -577,6 +593,38 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       dragArtifactIdsRef.current = []
       setDropTargetFolder(null)
     }, [])
+
+    // --- Artifact links ---
+    // A task's panel links (a view's has none); a View member's changes nothing.
+    const [linkDialog, setLinkDialog] = useState<LinkDialogState | null>(null)
+    const linking: TreeLinking | undefined =
+      ownerKind === 'task' && !readOnly
+        ? {
+            taskId,
+            linkTo: (entry, task) => {
+              void linkToTask(
+                task.id,
+                entry.kind === 'artifact' ? { artifactIds: [entry.id] } : { folderIds: [entry.id] }
+              ).then((ok) => {
+                if (ok) toast.success(`Linked “${entry.title}” to ${task.title}`)
+              })
+            },
+            otherTask: (entry) => setLinkDialog({ mode: 'push', entry }),
+            linkFrom: () => setLinkDialog({ mode: 'pull' })
+          }
+        : undefined
+    const linkedEntryIds = useMemo(
+      () => new Set(linked.links.map((l) => (l.artifact_id ?? l.folder_id)!)),
+      [linked.links]
+    )
+    // A linked artifact opens like any other, never joining a multi-select.
+    const handleLinkedArtifactClick = useCallback(
+      (artifactId: string) => {
+        setSelectedIds(new Set())
+        setSelectedId(artifactId)
+      },
+      [setSelectedIds, setSelectedId]
+    )
 
     // --- Search handlers ---
 
@@ -938,6 +986,11 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
                   downloadAsPdf={downloadAsPdf}
                   downloadAsPng={downloadAsPng}
                   downloadAsHtml={downloadAsHtml}
+                  linkedTree={linkedTree}
+                  onLinkedArtifactClick={handleLinkedArtifactClick}
+                  onUnlink={(linkId) => void unlink(linkId)}
+                  onOpenTask={onOpenTask}
+                  linking={linking}
                 />
               )}
               {!readOnly && (
@@ -984,6 +1037,18 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
                     <Upload className="size-3 shrink-0" />
                     {sidebarWidth >= 180 && <span className="ml-1 truncate">Upload</span>}
                   </Button>
+                  {linking && (
+                    <Button
+                      data-testid="artifacts-link-btn"
+                      variant="outline"
+                      size="sm"
+                      className="!h-7 shrink-0 px-2 text-[10px]"
+                      onClick={linking.linkFrom}
+                      title="Link artifacts from another task"
+                    >
+                      <Link2 className="size-3 shrink-0" />
+                    </Button>
+                  )}
                   {!canUploadLocalPaths && (
                     <input
                       ref={uploadInputRef}
@@ -1076,7 +1141,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
                   ? isLoading
                     ? null
                     : 'This artifact no longer exists'
-                  : artifacts.length > 0
+                  : shownArtifacts.length > 0
                     ? 'Select an artifact'
                     : 'Create an artifact to get started'}
               </div>
@@ -1098,6 +1163,16 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
           setCurrentVersion={setCurrentVersion}
           renameVersion={renameVersion}
         />
+        {linking && (
+          <LinkArtifactsDialog
+            taskId={taskId}
+            state={linkDialog}
+            onClose={() => setLinkDialog(null)}
+            alreadyLinked={linkedEntryIds}
+            linkToTask={linkToTask}
+            linkHere={linkHere}
+          />
+        )}
       </div>
     )
   }

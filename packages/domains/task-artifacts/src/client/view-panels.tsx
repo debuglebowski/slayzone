@@ -137,6 +137,7 @@ export function ViewArtifactsPanel({ panelId, instance }: LayoutPanelProps): Rea
       {ownerId ? (
         <ArtifactsPanel
           taskId={ownerId}
+          ownerKind="view"
           isResizing={isResizing}
           initialActiveArtifactId={stringOr(settings.activeArtifactId)}
           onActiveArtifactIdChange={
@@ -183,6 +184,7 @@ export function ViewArtifactPanel({ panelId, instance }: LayoutPanelProps): Reac
           // Another file is another panel's worth of state.
           key={artifactId}
           taskId={ownerId}
+          ownerKind="view"
           isResizing={isResizing}
           pinnedArtifactId={artifactId}
           fill={instance.settings.fill === true}

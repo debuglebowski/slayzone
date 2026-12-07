@@ -319,6 +319,8 @@ export interface ArtifactsPanelProps {
   pinnedArtifactId?: string
   /** "Open in its own panel" on a file (an Artifact panel for it). Absent: no entry. */
   onOpenInOwnPanel?: (artifact: { id: string; title: string }) => void
+  /** Open another task (a linked entry's own task). Absent: no entry. */
+  onOpenTask?: (taskId: string) => void
 }
 
 export interface UnifiedGitPanelHandle {
@@ -368,7 +370,11 @@ export interface TaskPanels {
   ArtifactsPanel: ComponentType<ArtifactsPanelProps & RefAttributes<ArtifactsPanelHandle>>
   /** Lazy component — keep it code-split on the app side. */
   UnifiedGitPanel: ComponentType<UnifiedGitPanelProps & RefAttributes<UnifiedGitPanelHandle>>
-  useArtifacts: (taskId: string | null | undefined) => { artifacts: TaskArtifact[] }
+  useArtifacts: (taskId: string | null | undefined) => {
+    artifacts: TaskArtifact[]
+    /** Own and linked (other tasks' entries shown in this one). */
+    shownArtifacts: TaskArtifact[]
+  }
   useProjectRepos: (
     projectPath: string | null,
     taskBoundPath: string | null,
@@ -420,9 +426,13 @@ export function getTaskPanels(): TaskPanels {
   return registered
 }
 
-/** The injected `useArtifacts` (fixed for the app's lifetime — see registerTaskPanels). */
+/**
+ * The artifacts a task shows: its own and those linked into it from other tasks (the
+ * injected `useArtifacts`, fixed for the app's lifetime — see registerTaskPanels). A
+ * linked one opens, titles a panel and resolves a link like an own one.
+ */
 export function useTaskArtifacts(taskId: string | null | undefined): { artifacts: TaskArtifact[] } {
-  return getTaskPanels().useArtifacts(taskId)
+  return { artifacts: getTaskPanels().useArtifacts(taskId).shownArtifacts }
 }
 
 /** The injected `useProjectRepos` (fixed for the app's lifetime — see registerTaskPanels). */

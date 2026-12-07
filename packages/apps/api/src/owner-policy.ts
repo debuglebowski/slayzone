@@ -250,6 +250,37 @@ const unattachedSnapshots = (): EventFilter => {
 }
 
 /** Rows of a process list: the task when set, else the project. */
+/**
+ * A task's artifact links (`artifacts.linksByTask`, `{ links, artifacts, folders }`):
+ * a link grants nothing, so each link, linked artifact and linked folder is kept only
+ * when the caller may access that entry itself (its owning task, or a grant on it).
+ * Shared with the REST list (`http-owner-policy.ts`).
+ */
+export async function cutArtifactLinks(data: unknown, scope: AccessScope): Promise<unknown> {
+  if (!isRecord(data)) return data
+  const keep = async (
+    list: unknown,
+    toResource: (row: Record<string, unknown>) => OwnedResource | null
+  ): Promise<unknown[]> => {
+    const out: unknown[] = []
+    for (const row of Array.isArray(list) ? list : []) {
+      if (!isRecord(row)) continue
+      const r = toResource(row)
+      if (r && (await scope.allows(r))) out.push(row)
+    }
+    return out
+  }
+  return {
+    ...data,
+    links: await keep(data.links, (row) =>
+      row.artifact_id ? res('artifact', row.artifact_id) : res('artifactFolder', row.folder_id)
+    ),
+    artifacts: await keep(data.artifacts, (row) => res('artifact', row.id)),
+    folders: await keep(data.folders, (row) => res('artifactFolder', row.id))
+  }
+}
+const artifactLinks: OutputFilter = cutArtifactLinks
+
 const processRows: OutputFilter = async (data, scope) => {
   if (!Array.isArray(data)) return data
   const out: unknown[] = []
@@ -850,6 +881,12 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'artifacts.foldersDelete': checked(folder('id')),
   'artifacts.foldersReorder': checked(folder('parentId'), folder('folderIds[]')),
   'artifacts.onContentChanged': streamed(onValue('artifact')),
+  // Links (task-artifacts links.ts): the task's own access, and each shown entry cut
+  // to the caller's (a link grants nothing). Linking needs the task's edit and each
+  // entry's (mutation default); unlinking touches the task's rows only.
+  'artifacts.linksByTask': then(checked(task('taskId')), artifactLinks),
+  'artifacts.link': checked(task('taskId'), artifact('artifactIds[]'), folder('folderIds[]')),
+  'artifacts.unlink': checked(task('taskId')),
   // One of the CALLER's views, by its id among their own (keyed by their user id in the
   // handler): no other user's view can be named.
   'artifacts.viewOwner': none(OWN_VIEWS),

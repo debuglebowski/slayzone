@@ -6275,6 +6275,34 @@ export const migrations: Migration[] = [
       // Carries a task_id: fenced like every such table.
       installContentErasureFences(db)
     }
+  },
+  {
+    // Artifact links: an artifact or a folder of one task shown in another task's
+    // artifacts — the same entry, live, not a copy (task-artifacts `links.ts`). The
+    // entry stays its own task's; a link grants nothing (each reader still needs
+    // access to the owning task). Exactly one of artifact_id / folder_id. A link goes
+    // with the task that shows it and with the entry it names.
+    version: 238,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE task_artifact_links (
+          id          TEXT PRIMARY KEY,
+          task_id     TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          artifact_id TEXT REFERENCES task_artifacts(id) ON DELETE CASCADE,
+          folder_id   TEXT REFERENCES artifact_folders(id) ON DELETE CASCADE,
+          created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+          CHECK ((artifact_id IS NULL) <> (folder_id IS NULL))
+        );
+        CREATE UNIQUE INDEX idx_task_artifact_links_artifact
+          ON task_artifact_links(task_id, artifact_id) WHERE artifact_id IS NOT NULL;
+        CREATE UNIQUE INDEX idx_task_artifact_links_folder
+          ON task_artifact_links(task_id, folder_id) WHERE folder_id IS NOT NULL;
+        CREATE INDEX idx_task_artifact_links_by_artifact ON task_artifact_links(artifact_id);
+        CREATE INDEX idx_task_artifact_links_by_folder ON task_artifact_links(folder_id);
+      `)
+      // Carries a task_id: fenced like every such table.
+      installContentErasureFences(db)
+    }
   }
 ]
 

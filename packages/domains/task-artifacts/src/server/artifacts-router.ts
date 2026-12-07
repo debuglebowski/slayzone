@@ -22,6 +22,12 @@ import { signalTasksChanged } from './artifacts-router-deps'
 import { listZipBytes, listZipFile } from './zip-listing'
 import { ensureViewArtifactOwner, eraseViewArtifacts, ViewBeingDeletedError } from './view-owners'
 import type { ArchiveListing } from '../shared/types'
+import {
+  ArtifactLinkRefusedError,
+  linkArtifactEntries,
+  listTaskArtifactLinks,
+  unlinkArtifactEntries
+} from './links'
 
 /** The largest piece `readBytesChunk` serves (bytes before base64): the shared cap. */
 export const ARTIFACT_CHUNK_MAX = ARTIFACT_CHUNK_MAX_BYTES
@@ -279,6 +285,17 @@ const moveFileEntry = z.object({
   size: z.number().int().min(0),
   hash: z.string().regex(/^[0-9a-f]{64}$/)
 })
+/** A link the hub refuses (unknown entry, a view's, the task's own): the caller's to fix. */
+async function linking<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (err) {
+    if (err instanceof ArtifactLinkRefusedError)
+      throw new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err })
+    throw err
+  }
+}
+
 /** A move's file step asked of the wrong hub, or out of order: the app's to fix. */
 async function moveFiles<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -475,6 +492,45 @@ export const artifactsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const result = await store(ctx.dataRoot).moveArtifacts(ctx.db, input)
       signalTasksChanged([input.sourceTaskId, input.destTaskId])
+      return result
+    }),
+  // --- Links: another task's entries shown in this task's artifacts (links.ts) ---
+  /**
+   * The task's links and what they show. Not part of `getByTask`: a linked entry is
+   * the owning task's, and every caller of `getByTask` (zip, search, reorder, the
+   * phone) means "this task's own". Refreshed on `tasks-changed` naming the task or
+   * any task an entry it shows belongs to (`taskScopedQueries`).
+   */
+  linksByTask: publicProcedure
+    .input(z.object({ taskId: z.string() }))
+    .query(({ ctx, input }) => listTaskArtifactLinks(ctx.db, store(ctx.dataRoot), input.taskId)),
+  link: publicProcedure
+    .input(
+      z
+        .object({
+          taskId: z.string(),
+          artifactIds: z.array(z.string()).max(1000).default([]),
+          folderIds: z.array(z.string()).max(1000).default([])
+        })
+        .refine((v) => v.artifactIds.length + v.folderIds.length > 0, 'Nothing to link')
+    )
+    .mutation(async ({ ctx, input }) => {
+      const result = await linking(() => linkArtifactEntries(ctx.db, input.taskId, input))
+      if (result.linked > 0) signalTasksChanged([input.taskId])
+      return result
+    }),
+  unlink: publicProcedure
+    .input(
+      z.object({
+        taskId: z.string(),
+        linkIds: z.array(z.string()).max(1000).default([]),
+        artifactIds: z.array(z.string()).max(1000).default([]),
+        folderIds: z.array(z.string()).max(1000).default([])
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const result = await unlinkArtifactEntries(ctx.db, input.taskId, input)
+      if (result.unlinked > 0) signalTasksChanged([input.taskId])
       return result
     }),
   pasteFiles: publicProcedure.input(pasteFilesInput).mutation(({ ctx, input }) => {

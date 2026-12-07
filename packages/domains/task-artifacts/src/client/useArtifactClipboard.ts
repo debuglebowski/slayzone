@@ -140,8 +140,16 @@ export function useArtifactClipboard({
     [writeArtifactsToOsClipboard]
   )
 
+  // Cut, duplicate and delete act on this task's OWN artifacts only: a linked one
+  // (another task's, shown here) may be selected and copied, never changed from here.
+  const ownOnly = useCallback(
+    (ids: string[]): string[] => ids.filter((id) => artifacts.some((a) => a.id === id)),
+    [artifacts]
+  )
+
   const handleArtifactCut = useCallback(
-    (ids: string[]) => {
+    (allIds: string[]) => {
+      const ids = ownOnly(allIds)
       if (!ids.length) return
       setClipboard({ ids, mode: 'cut' })
       clipboardWrite.current = clipboardWrite.current
@@ -157,7 +165,7 @@ export function useArtifactClipboard({
           toast.error(String(e))
         })
     },
-    [writeArtifactsToOsClipboard]
+    [writeArtifactsToOsClipboard, ownOnly]
   )
 
   const handleArtifactPaste = async (destFolderId: string | null) => {
@@ -198,7 +206,8 @@ export function useArtifactClipboard({
   }
 
   const handleArtifactDuplicate = useCallback(
-    async (ids: string[]) => {
+    async (allIds: string[]) => {
+      const ids = ownOnly(allIds)
       if (!ids.length) return
       const sourceArtifact = artifacts.find((a) => a.id === ids[0])
       const destFolderId = sourceArtifact?.folder_id ?? null
@@ -208,11 +217,11 @@ export function useArtifactClipboard({
         destFolderId
       })
     },
-    [artifacts, taskId, copyArtifacts]
+    [artifacts, taskId, copyArtifacts, ownOnly]
   )
 
   const handleDeleteSelected = async (ids: string[]) => {
-    for (const id of ids) await deleteArtifact(id)
+    for (const id of ownOnly(ids)) await deleteArtifact(id)
     setSelectedIds(new Set())
   }
 

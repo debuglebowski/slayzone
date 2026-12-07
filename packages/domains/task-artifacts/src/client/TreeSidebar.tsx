@@ -17,7 +17,10 @@ import {
   ImageDown,
   FileCode,
   Archive,
-  PanelRight
+  PanelRight,
+  Link2,
+  Unlink,
+  SquareArrowOutUpRight
 } from 'lucide-react'
 import {
   cn,
@@ -44,6 +47,25 @@ import {
 } from '@slayzone/task-contracts'
 import { INDENT_PX, BASE_PAD } from './ArtifactsPanel.constants'
 import { getArtifactIcon, formatRelativeDate } from './ArtifactsPanel.utils'
+import { LINKED_ROOT, type LinkedArtifactTreeGroups } from '../shared/tree'
+import { LinkToTaskSubmenu } from './LinkArtifactsDialog'
+
+/** One of this task's own entries, offered to another task (artifact links). */
+export interface LinkEntry {
+  kind: 'artifact' | 'folder'
+  id: string
+  title: string
+}
+
+/** Linking this task's own entries to other tasks, and other tasks' here. */
+export interface TreeLinking {
+  taskId: string
+  linkTo: (entry: LinkEntry, task: { id: string; title: string }) => void
+  /** Pick any task for `entry` (the dialog). */
+  otherTask: (entry: LinkEntry) => void
+  /** Pick another task's entries to show here (the dialog). */
+  linkFrom: () => void
+}
 
 type CreatingState = { parentFolderId: string | null; type: 'file' | 'folder' } | null
 type RenamingState = { id: string; type: 'artifact' | 'folder' } | null
@@ -110,6 +132,17 @@ interface TreeSidebarProps {
   downloadAsPdf: (id: string) => Promise<boolean>
   downloadAsPng: (id: string) => Promise<boolean>
   downloadAsHtml: (id: string) => Promise<boolean>
+  // Artifact links
+  /** Other tasks' entries shown here; absent or empty: no Linked section. */
+  linkedTree?: LinkedArtifactTreeGroups
+  /** Open a linked artifact (a plain selection: linked rows never multi-select). */
+  onLinkedArtifactClick?: (artifactId: string) => void
+  /** Stop showing a linked entry here. */
+  onUnlink?: (linkId: string) => void
+  /** Open the task a linked entry belongs to. */
+  onOpenTask?: (taskId: string) => void
+  /** Absent (a view's panel, a View member): no "Link to task" / "Link from task". */
+  linking?: TreeLinking
 }
 
 /**
@@ -170,8 +203,52 @@ export function TreeSidebar(props: TreeSidebarProps) {
     downloadAllAsZip,
     downloadAsPdf,
     downloadAsPng,
-    downloadAsHtml
+    downloadAsHtml,
+    linkedTree,
+    onLinkedArtifactClick,
+    onUnlink,
+    onOpenTask,
+    linking
   } = props
+  const ownGroups = { childFolders, artifactsByFolder }
+  const hasLinked =
+    !!linkedTree &&
+    ((linkedTree.childFolders.get(LINKED_ROOT)?.length ?? 0) > 0 ||
+      (linkedTree.artifactsByFolder.get(LINKED_ROOT)?.length ?? 0) > 0)
+
+  /** "Link to task ▸" for one of this task's own entries. */
+  const renderLinkTo = (entry: LinkEntry) =>
+    linking && (
+      <LinkToTaskSubmenu
+        taskId={linking.taskId}
+        onLinkTo={(task) => linking.linkTo(entry, task)}
+        onOtherTask={() => linking.otherTask(entry)}
+      />
+    )
+
+  /** A top-level linked entry's own items: its task, and Unlink. */
+  const renderLinkItems = (entryId: string) => {
+    const link = linkedTree?.linkOf.get(entryId)
+    if (!link) return null
+    return (
+      <>
+        <ContextMenuSeparator />
+        {onOpenTask && (
+          <ContextMenuItem
+            data-testid="artifact-link-open-source"
+            onSelect={() => onOpenTask(link.source_task_id)}
+          >
+            <SquareArrowOutUpRight className="size-3 mr-2" /> Open {link.source_task_title}
+          </ContextMenuItem>
+        )}
+        {!readOnly && onUnlink && (
+          <ContextMenuItem data-testid="artifact-unlink" onSelect={() => onUnlink(link.id)}>
+            <Unlink className="size-3 mr-2" /> Unlink
+          </ContextMenuItem>
+        )}
+      </>
+    )
+  }
 
   // --- Render inline input ---
 
@@ -207,25 +284,37 @@ export function TreeSidebar(props: TreeSidebarProps) {
 
   // --- Recursive tree renderer ---
 
-  const renderTree = (parentId: string | null, depth: number) => {
-    const subFolders = childFolders.get(parentId) ?? []
-    const subArtifacts = artifactsByFolder.get(parentId) ?? []
+  // `linked`: the Linked section — other tasks' entries, opened and read here but
+  // never moved, renamed or deleted from here (Unlink instead).
+  const renderTree = (
+    parentId: string | null,
+    depth: number,
+    groups: Pick<LinkedArtifactTreeGroups, 'childFolders' | 'artifactsByFolder'> = ownGroups,
+    linked = false
+  ) => {
+    const subFolders = groups.childFolders.get(parentId) ?? []
+    const subArtifacts = groups.artifactsByFolder.get(parentId) ?? []
 
     return (
       <>
         {subFolders.map((folder) => {
           const expanded = expandedFolders?.has(folder.id) ?? true
-          const isDropTarget = dropTargetFolder === folder.id
-          const isRenaming = renaming?.id === folder.id && renaming.type === 'folder'
+          const isDropTarget = !linked && dropTargetFolder === folder.id
+          const isRenaming = !linked && renaming?.id === folder.id && renaming.type === 'folder'
+          const link = linked && parentId === LINKED_ROOT ? linkedTree?.linkOf.get(folder.id) : null
 
           return (
             <div
               key={`d:${folder.id}`}
-              data-testid={`folder-row-${folder.id}`}
+              data-testid={linked ? `linked-folder-row-${folder.id}` : `folder-row-${folder.id}`}
               className={cn(isDropTarget && 'bg-primary/10 ring-1 ring-primary/30 rounded')}
-              onDragOver={handleFolderDragOver(folder.id)}
-              onDragLeave={handleFolderDragLeave}
-              onDrop={handleFolderDrop(folder.id)}
+              {...(linked
+                ? {}
+                : {
+                    onDragOver: handleFolderDragOver(folder.id),
+                    onDragLeave: handleFolderDragLeave,
+                    onDrop: handleFolderDrop(folder.id)
+                  })}
             >
               <div
                 style={{ marginLeft: depth * INDENT_PX + BASE_PAD, marginRight: 4 }}
@@ -260,56 +349,79 @@ export function TreeSidebar(props: TreeSidebarProps) {
                       ) : (
                         <span className="truncate font-mono flex-1 text-left">{folder.name}</span>
                       )}
+                      {link && (
+                        <span
+                          className="flex max-w-[45%] shrink-0 items-center gap-1 truncate text-[10px] text-muted-foreground/70"
+                          title={`Linked from ${link.source_task_title}`}
+                        >
+                          <Link2 className="size-3 shrink-0" />
+                          <span className="truncate">{link.source_task_title}</span>
+                        </span>
+                      )}
                     </button>
                   </ContextMenuTrigger>
                   <ContextMenuContent onCloseAutoFocus={preventAutoFocus}>
-                    {!readOnly && (
+                    {linked ? (
                       <>
-                        <ContextMenuItem
-                          onSelect={() => {
-                            inputTakesFocusRef.current = true
-                            setCreating({ parentFolderId: folder.id, type: 'file' })
-                          }}
-                        >
-                          <FilePlus className="size-3 mr-2" /> New Artifact
+                        <ContextMenuItem onSelect={() => downloadFolder(folder.id)}>
+                          <Download className="size-3 mr-2" /> Download
                         </ContextMenuItem>
-                        <ContextMenuItem
-                          onSelect={() => {
-                            inputTakesFocusRef.current = true
-                            setCreating({ parentFolderId: folder.id, type: 'folder' })
-                          }}
-                        >
-                          <FolderPlus className="size-3 mr-2" /> New Folder
-                        </ContextMenuItem>
-                        {(clipboard || osHasFiles) && (
+                        {renderLinkItems(folder.id)}
+                      </>
+                    ) : (
+                      <>
+                        {!readOnly && (
                           <>
+                            <ContextMenuItem
+                              onSelect={() => {
+                                inputTakesFocusRef.current = true
+                                setCreating({ parentFolderId: folder.id, type: 'file' })
+                              }}
+                            >
+                              <FilePlus className="size-3 mr-2" /> New Artifact
+                            </ContextMenuItem>
+                            <ContextMenuItem
+                              onSelect={() => {
+                                inputTakesFocusRef.current = true
+                                setCreating({ parentFolderId: folder.id, type: 'folder' })
+                              }}
+                            >
+                              <FolderPlus className="size-3 mr-2" /> New Folder
+                            </ContextMenuItem>
+                            {(clipboard || osHasFiles) && (
+                              <>
+                                <ContextMenuSeparator />
+                                <ContextMenuItem
+                                  onSelect={() => void handleArtifactPaste(folder.id)}
+                                >
+                                  <ClipboardPaste className="size-3 mr-2" /> Paste
+                                  <ContextMenuShortcut>
+                                    {formatKeysForDisplay('mod+v')}
+                                  </ContextMenuShortcut>
+                                </ContextMenuItem>
+                              </>
+                            )}
                             <ContextMenuSeparator />
-                            <ContextMenuItem onSelect={() => void handleArtifactPaste(folder.id)}>
-                              <ClipboardPaste className="size-3 mr-2" /> Paste
-                              <ContextMenuShortcut>
-                                {formatKeysForDisplay('mod+v')}
-                              </ContextMenuShortcut>
+                            <ContextMenuItem onSelect={() => startRenameFolder(folder)}>
+                              <Pencil className="size-3 mr-2" /> Rename
                             </ContextMenuItem>
                           </>
                         )}
-                        <ContextMenuSeparator />
-                        <ContextMenuItem onSelect={() => startRenameFolder(folder)}>
-                          <Pencil className="size-3 mr-2" /> Rename
+                        <ContextMenuItem onSelect={() => downloadFolder(folder.id)}>
+                          <Download className="size-3 mr-2" /> Download
                         </ContextMenuItem>
-                      </>
-                    )}
-                    <ContextMenuItem onSelect={() => downloadFolder(folder.id)}>
-                      <Download className="size-3 mr-2" /> Download
-                    </ContextMenuItem>
-                    {!readOnly && (
-                      <>
-                        <ContextMenuSeparator />
-                        <ContextMenuItem
-                          variant="destructive"
-                          onSelect={() => deleteFolder(folder.id)}
-                        >
-                          <Trash2 className="size-3 mr-2" /> Delete
-                        </ContextMenuItem>
+                        {renderLinkTo({ kind: 'folder', id: folder.id, title: folder.name })}
+                        {!readOnly && (
+                          <>
+                            <ContextMenuSeparator />
+                            <ContextMenuItem
+                              variant="destructive"
+                              onSelect={() => deleteFolder(folder.id)}
+                            >
+                              <Trash2 className="size-3 mr-2" /> Delete
+                            </ContextMenuItem>
+                          </>
+                        )}
                       </>
                     )}
                   </ContextMenuContent>
@@ -318,8 +430,8 @@ export function TreeSidebar(props: TreeSidebarProps) {
 
               {expanded && (
                 <>
-                  {renderTree(folder.id, depth + 1)}
-                  {renderInlineInput(folder.id, depth + 1)}
+                  {renderTree(folder.id, depth + 1, groups, linked)}
+                  {!linked && renderInlineInput(folder.id, depth + 1)}
                 </>
               )}
             </div>
@@ -330,7 +442,10 @@ export function TreeSidebar(props: TreeSidebarProps) {
           <div className="flex flex-col gap-1 py-0.5">
             {subArtifacts.map((artifact) => {
               const TypeIcon = getArtifactIcon(artifact)
-              const isRenaming = renaming?.id === artifact.id && renaming.type === 'artifact'
+              const isRenaming =
+                !linked && renaming?.id === artifact.id && renaming.type === 'artifact'
+              const link =
+                linked && parentId === LINKED_ROOT ? linkedTree?.linkOf.get(artifact.id) : null
               const ext = getExtensionFromTitle(artifact.title).replace('.', '').toUpperCase()
               const effectiveMode = getEffectiveRenderMode(artifact.title, artifact.render_mode)
               const modeLabel = RENDER_MODE_INFO[effectiveMode].label
@@ -338,7 +453,9 @@ export function TreeSidebar(props: TreeSidebarProps) {
               return (
                 <div
                   key={`f:${artifact.id}`}
-                  data-testid={`artifact-row-${artifact.id}`}
+                  data-testid={
+                    linked ? `linked-artifact-row-${artifact.id}` : `artifact-row-${artifact.id}`
+                  }
                   style={{ marginLeft: depth * INDENT_PX + BASE_PAD, marginRight: 4 }}
                 >
                   <ContextMenu>
@@ -351,13 +468,18 @@ export function TreeSidebar(props: TreeSidebarProps) {
                             : selectedIds.has(artifact.id)
                               ? 'border-primary/30 bg-primary/[0.04] text-foreground'
                               : 'border-border/60 bg-card/50 text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:border-border',
-                          clipboard?.mode === 'cut' &&
+                          !linked &&
+                            clipboard?.mode === 'cut' &&
                             clipboard.ids.includes(artifact.id) &&
                             'opacity-50'
                         )}
-                        onClick={(e) => handleArtifactClick(e, artifact.id)}
-                        draggable={!isRenaming && !readOnly}
-                        onDragStart={handleArtifactDragStart(artifact.id)}
+                        onClick={(e) =>
+                          linked
+                            ? onLinkedArtifactClick?.(artifact.id)
+                            : handleArtifactClick(e, artifact.id)
+                        }
+                        draggable={!linked && !isRenaming && !readOnly}
+                        onDragStart={linked ? undefined : handleArtifactDragStart(artifact.id)}
                       >
                         <div className="flex w-full items-center gap-1.5 min-w-0">
                           <TypeIcon className="size-4 shrink-0" />
@@ -386,16 +508,28 @@ export function TreeSidebar(props: TreeSidebarProps) {
                           )}
                         </div>
                         {!isRenaming && (
-                          <div className="flex items-center gap-1.5 pl-[22px] text-[10px] text-muted-foreground/70">
-                            <span>{modeLabel}</span>
+                          <div className="flex min-w-0 items-center gap-1.5 pl-[22px] text-[10px] text-muted-foreground/70">
+                            {link ? (
+                              <span
+                                className="flex min-w-0 items-center gap-1"
+                                title={`Linked from ${link.source_task_title}`}
+                              >
+                                <Link2 className="size-3 shrink-0" />
+                                <span className="truncate">{link.source_task_title}</span>
+                              </span>
+                            ) : (
+                              <span>{modeLabel}</span>
+                            )}
                             <span className="text-muted-foreground/40">&middot;</span>
-                            <span>{formatRelativeDate(artifact.updated_at)}</span>
+                            <span className="shrink-0">
+                              {formatRelativeDate(artifact.updated_at)}
+                            </span>
                           </div>
                         )}
                       </button>
                     </ContextMenuTrigger>
                     <ContextMenuContent onCloseAutoFocus={preventAutoFocus}>
-                      {!readOnly && (
+                      {!readOnly && !linked && (
                         <ContextMenuItem
                           onSelect={() => handleArtifactCut(getEffectiveArtifactIds(artifact.id))}
                         >
@@ -404,12 +538,16 @@ export function TreeSidebar(props: TreeSidebarProps) {
                         </ContextMenuItem>
                       )}
                       <ContextMenuItem
-                        onSelect={() => handleArtifactCopy(getEffectiveArtifactIds(artifact.id))}
+                        onSelect={() =>
+                          handleArtifactCopy(
+                            linked ? [artifact.id] : getEffectiveArtifactIds(artifact.id)
+                          )
+                        }
                       >
                         <Copy className="size-3 mr-2" /> Copy
                         <ContextMenuShortcut>{formatKeysForDisplay('mod+c')}</ContextMenuShortcut>
                       </ContextMenuItem>
-                      {!readOnly && (
+                      {!readOnly && !linked && (
                         <>
                           {(clipboard || osHasFiles) && (
                             <ContextMenuItem
@@ -464,6 +602,11 @@ export function TreeSidebar(props: TreeSidebarProps) {
                               </ContextMenuSubContent>
                             </ContextMenuSub>
                           )}
+                          {renderLinkTo({
+                            kind: 'artifact',
+                            id: artifact.id,
+                            title: artifact.title
+                          })}
                         </>
                       )}
                       <ContextMenuSeparator />
@@ -477,7 +620,7 @@ export function TreeSidebar(props: TreeSidebarProps) {
                           <PanelRight className="size-3 mr-2" /> Open in its own panel
                         </ContextMenuItem>
                       )}
-                      {onShareArtifact && (
+                      {onShareArtifact && !linked && (
                         <ContextMenuItem
                           onSelect={() =>
                             onShareArtifact({ id: artifact.id, title: artifact.title })
@@ -520,19 +663,21 @@ export function TreeSidebar(props: TreeSidebarProps) {
                           </ContextMenuSubContent>
                         </ContextMenuSub>
                       )}
-                      {!readOnly && (
-                        <>
-                          <ContextMenuSeparator />
-                          <ContextMenuItem
-                            variant="destructive"
-                            onSelect={() =>
-                              void handleDeleteSelected(getEffectiveArtifactIds(artifact.id))
-                            }
-                          >
-                            <Trash2 className="size-3 mr-2" /> Delete
-                          </ContextMenuItem>
-                        </>
-                      )}
+                      {linked
+                        ? renderLinkItems(artifact.id)
+                        : !readOnly && (
+                            <>
+                              <ContextMenuSeparator />
+                              <ContextMenuItem
+                                variant="destructive"
+                                onSelect={() =>
+                                  void handleDeleteSelected(getEffectiveArtifactIds(artifact.id))
+                                }
+                              >
+                                <Trash2 className="size-3 mr-2" /> Delete
+                              </ContextMenuItem>
+                            </>
+                          )}
                     </ContextMenuContent>
                   </ContextMenu>
                 </div>
@@ -574,8 +719,21 @@ export function TreeSidebar(props: TreeSidebarProps) {
           ) : creating ? (
             renderInlineInput(null, 0)
           ) : (
-            <div className="text-[10px] text-muted-foreground/60 text-center py-4">
-              No artifacts yet
+            !hasLinked && (
+              <div className="text-[10px] text-muted-foreground/60 text-center py-4">
+                No artifacts yet
+              </div>
+            )
+          )}
+          {hasLinked && linkedTree && (
+            <div data-testid="artifacts-linked-section" className="mt-2">
+              <div
+                className="flex items-center gap-1.5 px-2 pb-1 pt-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70"
+                title="Other tasks' artifacts shown here: the same files, kept in sync"
+              >
+                <Link2 className="size-3" /> Linked
+              </div>
+              {renderTree(LINKED_ROOT, 0, linkedTree, true)}
             </div>
           )}
         </div>
@@ -605,6 +763,14 @@ export function TreeSidebar(props: TreeSidebarProps) {
                 <ContextMenuItem onSelect={() => void handleArtifactPaste(null)}>
                   <ClipboardPaste className="size-3 mr-2" /> Paste
                   <ContextMenuShortcut>{formatKeysForDisplay('mod+v')}</ContextMenuShortcut>
+                </ContextMenuItem>
+              </>
+            )}
+            {linking && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem data-testid="artifact-link-from-task" onSelect={linking.linkFrom}>
+                  <Link2 className="size-3 mr-2" /> Link from task…
                 </ContextMenuItem>
               </>
             )}

@@ -31,7 +31,7 @@
  * @module api/http-owner-policy
  */
 import type { AccessRole, AccessScope, OwnedResource, ResourceKind } from './access'
-import type { OwnerMark } from './owner-policy'
+import { cutArtifactLinks, type OwnerMark } from './owner-policy'
 
 /**
  * How a route reads an id it is given:
@@ -220,6 +220,12 @@ const dataOne =
     return r && (await scope.allows(r)) ? body : DENY_RESPONSE
   }
 
+/** `{ ok, data: { linked } }` (a task's artifact list): its links cut like `artifacts.linksByTask`. */
+const linkedEntries: HttpOutputFilter = async (body, scope) =>
+  isRecord(body) && isRecord(body.data) && isRecord(body.data.linked)
+    ? { ...body, data: { ...body.data, linked: await cutArtifactLinks(body.data.linked, scope) } }
+    : body
+
 /** A process row: its task when set, else its project (`processes.list`, T-17). */
 const processRow = (row: Record<string, unknown>): OwnedResource | null =>
   res('taskOwner', row.taskId) ?? res('projectOwner', row.projectId)
@@ -299,8 +305,12 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
       '`allTasks` scans only the caller’s projects (searchArtifacts `projectIds`), so neither the results, the scanned count nor the skipped-large titles name anyone else’s',
     checkedInHandler: OWN_VIEW
   },
+  // Links: the task named; each entry prefix resolves through resolveByIdPrefix in the
+  // handler, which sees only the caller's rows (as `move`'s entryIds).
+  'POST /api/artifacts/link': checked(taskPrefix('body.taskId')),
+  'POST /api/artifacts/unlink': checked(taskPrefix('body.taskId')),
   'POST /api/open-artifact/:id': checked(artifact('params.id')),
-  'GET /api/tasks/:id/artifacts': checked(taskPrefix('params.id')),
+  'GET /api/tasks/:id/artifacts': then(checked(taskPrefix('params.id')), linkedEntries),
   'POST /api/tasks/:id/artifacts': checked(taskPrefix('params.id')),
 
   // ── views (docs/plans/spaces-and-views.md): the caller's own, and their artifacts ──

@@ -52,6 +52,7 @@ import { registerArtifactsListRoute } from './artifacts/list'
 import { registerArtifactsContentRoutes } from './artifacts/content'
 import { registerFilesRawRoute } from './files/raw'
 import { registerArtifactsCrudRoutes } from './artifacts/crud'
+import { registerArtifactLinkRoutes } from './artifacts/links'
 import { registerArtifactsSearchRoute } from './artifacts/search'
 import { registerArtifactsVersionsRoutes } from './artifacts/versions'
 import { registerOpenArtifactRoute } from './artifacts/open'
@@ -178,6 +179,7 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   registerArtifactsContentRoutes(app, deps)
   registerArtifactsVersionsRoutes(app, deps)
   registerArtifactsCrudRoutes(app, deps)
+  registerArtifactLinkRoutes(app, deps)
   // Views (`slay views`): the caller's views and their artifacts.
   registerViewRoutes(app, deps)
 

@@ -88,6 +88,7 @@ export function ArtifactsKind({ panelId }: PanelKindProps): React.JSX.Element {
         onOpenInOwnPanel={
           panels.canAddPanels ? (artifact) => openArtifactInOwnPanel(artifact.id) : undefined
         }
+        onOpenTask={page.settings.onNavigateToTask}
         readOnly={!canEdit}
       />
     </PanelFrame>

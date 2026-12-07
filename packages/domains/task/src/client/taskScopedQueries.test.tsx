@@ -43,6 +43,26 @@ describe('taskScopedQueries', () => {
     expect(taskIdOfScopedQuery(key('task.get', { id: 't1' }))).toBe('t1')
     expect(taskIdOfScopedQuery(key('settings.get', { key: 'board' }))).toBeNull()
     expect(taskIdOfScopedQuery(key('settings.get', { key: 'x' }))).toBeNull()
+    expect(taskIdOfScopedQuery(key('artifacts.linksByTask', { taskId: 't4' }))).toBe('t4')
+  })
+
+  it("refetches a task's linked entries when the task they belong to changes", async () => {
+    const qc = new QueryClient()
+    const queryKey = key('artifacts.linksByTask', { taskId: 'child' })
+    const fn = vi.fn(async () => ({
+      links: [{ source_task_id: 'parent' }],
+      artifacts: [],
+      folders: []
+    }))
+    const obs = new QueryObserver(qc, { queryKey, queryFn: fn })
+    const unsub = obs.subscribe(() => undefined)
+    await settle()
+    fn.mockClear()
+    await refreshTaskScopedQueries(qc, ['parent'])
+    expect(fn).toHaveBeenCalledTimes(1)
+    await refreshTaskScopedQueries(qc, ['unrelated'])
+    expect(fn).toHaveBeenCalledTimes(1)
+    unsub()
   })
 
   it('refetches only the named tasks', async () => {

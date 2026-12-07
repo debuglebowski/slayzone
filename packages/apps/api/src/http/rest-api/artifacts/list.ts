@@ -1,4 +1,4 @@
-import { getArtifactStorage } from '@slayzone/task-artifacts/server'
+import { getArtifactStorage, listTaskArtifactLinks } from '@slayzone/task-artifacts/server'
 import { getArtifactsDataRoot } from './shared'
 import type { Express } from 'express'
 import type { RestApiDeps } from '../types'
@@ -9,7 +9,9 @@ import { respondFrameTooLarge } from '../computer-frame-limit'
  * GET /api/tasks/:id/artifacts — list a task's artifacts + folders.
  * Mirrors `slay tasks artifacts list` (cli/src/commands/tasks/artifacts.ts):
  * task addressed by id prefix; both lists ordered by "order", created_at.
- * Response `{ folders, artifacts }` matches the CLI's `--json` shape.
+ * Response `{ folders, artifacts, linked }` matches the CLI's `--json` shape; `linked`
+ * is other tasks' entries shown in this one (`artifacts.linksByTask`), cut by the owner
+ * gate to the entries the caller may access.
  */
 export function registerArtifactsListRoute(app: Express, deps: RestApiDeps): void {
   app.get('/api/tasks/:id/artifacts', async (req, res) => {
@@ -41,7 +43,8 @@ export function registerArtifactsListRoute(app: Express, deps: RestApiDeps): voi
           artifacts: currentArtifacts.map((a) => ({
             ...artifacts.find((r) => r.id === a.id),
             ...a
-          }))
+          })),
+          linked: await listTaskArtifactLinks(db, storage, task.row.id)
         }
       })
     } catch (err) {

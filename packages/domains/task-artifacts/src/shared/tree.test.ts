@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ArtifactFolder, TaskArtifact } from '@slayzone/task-contracts'
-import { groupArtifactTree } from './tree'
+import type { ArtifactFolder, ArtifactLink, TaskArtifact } from '@slayzone/task-contracts'
+import { groupArtifactTree, groupLinkedArtifactTree, LINKED_ROOT } from './tree'
 
 const folder = (id: string, name: string, parent_id: string | null = null): ArtifactFolder => ({
   id,
@@ -69,5 +69,57 @@ describe('groupArtifactTree', () => {
     const artifacts = [artifact('x', 'b.md'), artifact('y', 'a.md')]
     groupArtifactTree([], artifacts)
     expect(artifacts.map((a) => a.id)).toEqual(['x', 'y'])
+  })
+})
+
+const link = (id: string, entry: { artifact_id?: string; folder_id?: string }): ArtifactLink => ({
+  id,
+  task_id: 'me',
+  artifact_id: entry.artifact_id ?? null,
+  folder_id: entry.folder_id ?? null,
+  created_at: '2026-12-06 10:00:00',
+  source_task_id: 't',
+  source_task_title: 'Parent'
+})
+
+describe('groupLinkedArtifactTree', () => {
+  it("puts linked entries at LINKED_ROOT, a linked folder's contents under it", () => {
+    const { childFolders, artifactsByFolder, linkOf } = groupLinkedArtifactTree({
+      links: [link('l1', { folder_id: 'docs' }), link('l2', { artifact_id: 'spec' })],
+      folders: [folder('docs', 'Docs'), folder('deep', 'Deep', 'docs')],
+      artifacts: [
+        artifact('spec', 'spec.md'),
+        artifact('a', 'a.md', 'docs'),
+        artifact('b', 'b.md', 'deep')
+      ]
+    })
+    expect(childFolders.get(LINKED_ROOT)?.map((f) => f.id)).toEqual(['docs'])
+    expect(childFolders.get('docs')?.map((f) => f.id)).toEqual(['deep'])
+    expect(artifactsByFolder.get(LINKED_ROOT)?.map((a) => a.id)).toEqual(['spec'])
+    expect(artifactsByFolder.get('docs')?.map((a) => a.id)).toEqual(['a'])
+    expect(artifactsByFolder.get('deep')?.map((a) => a.id)).toEqual(['b'])
+    expect(childFolders.get(null)).toBeUndefined()
+    expect(linkOf.get('docs')?.id).toBe('l1')
+    expect(linkOf.get('spec')?.id).toBe('l2')
+  })
+
+  it('an entry linked and inside a linked folder shows in both places', () => {
+    const { artifactsByFolder } = groupLinkedArtifactTree({
+      links: [link('l1', { folder_id: 'docs' }), link('l2', { artifact_id: 'a' })],
+      folders: [folder('docs', 'Docs')],
+      artifacts: [artifact('a', 'a.md', 'docs')]
+    })
+    expect(artifactsByFolder.get(LINKED_ROOT)?.map((a) => a.id)).toEqual(['a'])
+    expect(artifactsByFolder.get('docs')?.map((a) => a.id)).toEqual(['a'])
+  })
+
+  it('a linked artifact whose folder is not shown sits only at the top', () => {
+    const { artifactsByFolder } = groupLinkedArtifactTree({
+      links: [link('l1', { artifact_id: 'a' })],
+      folders: [],
+      artifacts: [artifact('a', 'a.md', 'hidden')]
+    })
+    expect(artifactsByFolder.get(LINKED_ROOT)?.map((a) => a.id)).toEqual(['a'])
+    expect(artifactsByFolder.get('hidden')).toBeUndefined()
   })
 })

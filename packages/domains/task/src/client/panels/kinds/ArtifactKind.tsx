@@ -36,6 +36,7 @@ export function ArtifactKind({ panelId, instance }: PanelKindProps): React.JSX.E
               : undefined
           }
           onOpenUrl={openDevServerInBrowser}
+          onOpenTask={page.settings.onNavigateToTask}
           readOnly={!canEdit}
         />
       ) : (

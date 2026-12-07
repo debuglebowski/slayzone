@@ -734,6 +734,33 @@ export interface ArtifactFolder {
   created_at: string
 }
 
+/**
+ * An artifact or folder of another task shown in this task's artifacts — the same
+ * entry, live, not a copy (`artifacts.linksByTask`, `task_artifact_links`). The entry
+ * stays its own task's: a link grants nothing, so each reader sees only the links to
+ * entries they may access. Exactly one of `artifact_id` / `folder_id`.
+ */
+export interface ArtifactLink {
+  id: string
+  /** The task that shows the entry. */
+  task_id: string
+  artifact_id: string | null
+  folder_id: string | null
+  created_at: string
+  /** The task that owns the entry. */
+  source_task_id: string
+  source_task_title: string
+}
+
+/** A task's links with the entries they show (`artifacts.linksByTask`). */
+export interface TaskArtifactLinks {
+  links: ArtifactLink[]
+  /** Each linked artifact, and every artifact inside a linked folder. */
+  artifacts: TaskArtifact[]
+  /** Each linked folder, and every folder inside one. */
+  folders: ArtifactFolder[]
+}
+
 export interface CreateArtifactFolderInput {
   taskId: string
   name: string

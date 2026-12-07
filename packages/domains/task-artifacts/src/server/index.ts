@@ -47,3 +47,13 @@ export {
   type ViewArtifactOwner,
   type ViewSummary
 } from './view-owners'
+
+// Artifact links: another task's entries shown in a task's artifacts (v238).
+export {
+  ArtifactLinkRefusedError,
+  linkArtifactEntries,
+  listArtifactLinkRows,
+  listTaskArtifactLinks,
+  unlinkArtifactEntries,
+  type ArtifactLinkEntries
+} from './links'
