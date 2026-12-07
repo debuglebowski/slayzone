@@ -259,10 +259,13 @@ export function buildActivity(
 /** Explicit fold state per activity entry key; missing = the entry's default. */
 export type ActivityFolds = Readonly<Record<string, boolean>>
 
-/** Entries with a body to hide: comments, reviews with text, line threads. */
+/** Entries with a body to hide: the opening (the description), comments, reviews with text, line threads. */
 export function isFoldable(e: ActivityEntry): boolean {
   return (
-    e.kind === 'comment' || e.kind === 'thread' || (e.kind === 'review' && !!e.event.body.trim())
+    e.kind === 'opened' ||
+    e.kind === 'comment' ||
+    e.kind === 'thread' ||
+    (e.kind === 'review' && !!e.event.body.trim())
   )
 }
 
@@ -336,6 +339,23 @@ export function checkDuration(c: GhPrCheck): string {
   const m = Math.floor(s / 60)
   if (m < 60) return `${m}m ${String(s % 60).padStart(2, '0')}s`
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+}
+
+/** Nothing in the way of merging now: the header offers the merge itself, else "Merge when ready". */
+export function readyToMerge(d: GhPrDetail): boolean {
+  return d.state === 'OPEN' && prStatus(d).tone === 'ok'
+}
+
+export type DiffBar = 'add' | 'del' | 'none'
+
+/** GitHub's five-block diffstat: blocks split by the share of added vs deleted lines. */
+export function diffBars(additions: number, deletions: number): DiffBar[] {
+  const total = additions + deletions
+  if (total === 0) return Array<DiffBar>(5).fill('none')
+  let add = Math.round((additions / total) * 5)
+  if (additions > 0 && add === 0) add = 1
+  if (deletions > 0 && add === 5) add = 4
+  return Array.from({ length: 5 }, (_, i) => (i < add ? 'add' : 'del'))
 }
 
 export function branchSummary(d: GhPrDetail): { label: string; behind: boolean } {

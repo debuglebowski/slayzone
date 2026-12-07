@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { PR_VIEW_DEFAULTS } from '@slayzone/ui'
-import type { GhPrDetailCommit, GhPrReviewThread, GhPrTimelineEvent } from '../../shared/types'
+import type {
+  GhPrDetail,
+  GhPrDetailCommit,
+  GhPrReviewThread,
+  GhPrTimelineEvent
+} from '../../shared/types'
 import {
   buildActivity,
   checkDuration,
   checksSummary,
   classifyFile,
   commitRuns,
+  diffBars,
   fileListRows,
   foldAll,
   isFolded,
   isFoldable,
   orderFiles,
+  readyToMerge,
   runLabel,
   startsMinimized,
   threadKey,
@@ -244,8 +251,14 @@ describe('activity folding', () => {
   ])
   const byKey = (k: string) => entries.find((e) => e.key === k)!
 
-  it('folds comments, reviews with a body and threads; nothing else', () => {
-    expect(entries.filter(isFoldable).map((e) => e.key)).toEqual(['c:c1', 't:t1', 't:t2', 'r:r2'])
+  it('folds the opening (its description), comments, reviews with a body and threads; nothing else', () => {
+    expect(entries.filter(isFoldable).map((e) => e.key)).toEqual([
+      'opened',
+      'c:c1',
+      't:t1',
+      't:t2',
+      'r:r2'
+    ])
   })
   it('resolved threads start folded, the rest open; an explicit fold wins', () => {
     expect(isFolded(byKey('t:t2'), {})).toBe(true)
@@ -256,6 +269,7 @@ describe('activity folding', () => {
   })
   it('foldAll sets every foldable entry', () => {
     expect(foldAll(entries, true)).toEqual({
+      opened: true,
       'c:c1': true,
       't:t1': true,
       't:t2': true,
@@ -263,6 +277,36 @@ describe('activity folding', () => {
     })
     const open = foldAll(entries, false)
     expect(entries.filter(isFoldable).some((e) => isFolded(e, open))).toBe(false)
+  })
+})
+
+describe('diffBars', () => {
+  it('splits five blocks by the share of additions and deletions', () => {
+    expect(diffBars(0, 0)).toEqual(['none', 'none', 'none', 'none', 'none'])
+    expect(diffBars(1, 0)).toEqual(['add', 'add', 'add', 'add', 'add'])
+    expect(diffBars(0, 7)).toEqual(['del', 'del', 'del', 'del', 'del'])
+    expect(diffBars(10, 10)).toEqual(['add', 'add', 'add', 'del', 'del'])
+    expect(diffBars(100, 1)).toEqual(['add', 'add', 'add', 'add', 'del'])
+  })
+})
+
+describe('readyToMerge', () => {
+  const pr = (over: Partial<GhPrDetail>): GhPrDetail =>
+    ({
+      state: 'OPEN',
+      isDraft: false,
+      mergeable: 'MERGEABLE',
+      mergeStateStatus: 'CLEAN',
+      reviewDecision: '',
+      checks: [],
+      ...over
+    }) as GhPrDetail
+  it('only an open PR with nothing in the way', () => {
+    expect(readyToMerge(pr({}))).toBe(true)
+    expect(readyToMerge(pr({ mergeable: 'CONFLICTING' }))).toBe(false)
+    expect(readyToMerge(pr({ isDraft: true }))).toBe(false)
+    expect(readyToMerge(pr({ state: 'MERGED' }))).toBe(false)
+    expect(readyToMerge(pr({ reviewDecision: 'REVIEW_REQUIRED' }))).toBe(false)
   })
 })
 

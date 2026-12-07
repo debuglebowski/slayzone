@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Check,
+  ChevronDown,
   ChevronRight,
   Columns2,
+  FileDiff,
   FileText,
   Folder,
   GitCommitHorizontal,
@@ -136,8 +138,8 @@ export function PrDiffTab({
   }, [focusPath, loading, files, onFocused])
 
   return (
-    <div className="px-4 pb-6 pt-1">
-      <div className="sticky top-0 z-20 -mx-4 mb-3 flex items-center gap-1.5 bg-surface-1 px-4 py-2">
+    <div className="px-6 pb-6 pt-2 @max-[640px]/pr:px-4">
+      <div className="sticky top-0 z-20 -mx-6 mb-3 flex items-center gap-2 bg-surface-1 px-6 py-3 @max-[640px]/pr:-mx-4 @max-[640px]/pr:px-4">
         <Chip
           active={prefs.fileList}
           onClick={() => setPrefs({ fileList: !prefs.fileList })}
@@ -145,19 +147,32 @@ export function PrDiffTab({
         >
           <ListTree className="h-3.5 w-3.5" />
           Files
+          <span className="rounded-full bg-surface-3 px-1.5 text-[11px] tabular-nums text-muted-foreground">
+            {files.length}
+          </span>
         </Chip>
         <CommitPicker detail={detail} selected={selectedCommits} onSelect={onSelectCommits} />
-        <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">
+        <span className="ml-auto text-xs tabular-nums text-muted-foreground">
           {viewedCount}/{detail.files.length} viewed
         </span>
         <DiffSettings prefs={prefs} setPrefs={setPrefs} />
       </div>
 
       {!wholePr && (
-        <p className="mb-3 text-[11px] text-muted-foreground">
-          Showing {selectedCommits?.size} of {detail.commits.length} commits · comments are shown on
-          the full diff
-        </p>
+        <div className="mb-3 flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3.5 py-2 text-xs text-muted-foreground">
+          <GitCommitHorizontal className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            Showing {selectedCommits?.size} of {detail.commits.length} commits · comments are shown
+            on the full diff
+          </span>
+          <button
+            type="button"
+            onClick={() => onSelectCommits(null)}
+            className="shrink-0 hover:text-foreground"
+          >
+            Show all
+          </button>
+        </div>
       )}
 
       {loading ? (
@@ -165,20 +180,23 @@ export function PrDiffTab({
           <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
         </div>
       ) : error ? (
-        <p className="py-4 text-xs text-destructive">{error.message}</p>
+        <p className="py-4 text-[13px] text-destructive">{error.message}</p>
       ) : files.length === 0 ? (
-        <p className="py-10 text-center text-xs text-muted-foreground">No file changes</p>
+        <div className="flex flex-col items-center gap-2 py-12 text-[13px] text-muted-foreground">
+          <FileDiff className="h-5 w-5" />
+          No file changes
+        </div>
       ) : (
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-4">
           {prefs.fileList && (
-            <nav className="sticky top-12 hidden w-60 shrink-0 rounded-lg border border-border p-1.5 @min-[560px]/pr:block">
-              <label className="mb-1 flex h-7 items-center gap-1.5 rounded-md border border-input px-2 text-muted-foreground focus-within:border-ring">
-                <Search className="h-3 w-3" />
+            <nav className="sticky top-16 hidden w-60 shrink-0 @min-[560px]/pr:block">
+              <label className="mb-2 flex h-8 items-center gap-2 rounded-lg border border-input px-2.5 text-muted-foreground focus-within:border-ring dark:bg-input/30">
+                <Search className="h-3.5 w-3.5" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter files"
-                  className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none"
                 />
               </label>
               <div className="max-h-[60vh] overflow-y-auto">
@@ -186,17 +204,17 @@ export function PrDiffTab({
                   row.kind === 'group' ? (
                     <div
                       key={row.key}
-                      className="px-1.5 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+                      className="px-2 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
                     >
                       {row.label}
                     </div>
                   ) : row.kind === 'dir' ? (
                     <div
                       key={row.key}
-                      className="flex h-6 items-center gap-1 text-xs text-muted-foreground"
-                      style={{ paddingLeft: 6 + row.depth * 12 }}
+                      className="flex h-7 items-center gap-1.5 text-[13px] text-muted-foreground"
+                      style={{ paddingLeft: 8 + row.depth * 14 }}
                     >
-                      <Folder className="h-3 w-3 shrink-0" />
+                      <Folder className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{row.name}</span>
                     </div>
                   ) : (
@@ -206,19 +224,19 @@ export function PrDiffTab({
                       onClick={() => goto(row.file.key, row.file.path)}
                       title={row.file.path}
                       className={cn(
-                        'flex h-6 w-full min-w-0 items-center gap-1.5 rounded px-1.5 text-left text-xs hover:bg-accent/60',
+                        'flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-[13px] hover:bg-accent/60',
                         isViewed(row.file.path) && 'text-muted-foreground'
                       )}
-                      style={{ paddingLeft: 6 + row.depth * 12 }}
+                      style={{ paddingLeft: 8 + row.depth * 14 }}
                     >
                       {isViewed(row.file.path) ? (
-                        <Check className="h-3 w-3 shrink-0 text-success" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-success" />
                       ) : (
-                        <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />
+                        <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                       )}
                       <span className="min-w-0 flex-1 truncate">{row.name}</span>
                       {prefs.fileCounts && (
-                        <span className="shrink-0 font-mono text-[10px]">
+                        <span className="shrink-0 font-mono text-[11px]">
                           <span className="text-diff-added-foreground">+{row.file.additions}</span>{' '}
                           <span className="text-diff-removed-foreground">
                             −{row.file.deletions}
@@ -304,10 +322,14 @@ export function PrDiffTab({
               />
             ))}
             {prefs.hideViewed && stack.length < ordered.length && (
-              <p className="text-center text-[11px] text-muted-foreground">
+              <button
+                type="button"
+                onClick={() => setPrefs({ hideViewed: false })}
+                className="w-full rounded-xl border border-dashed border-border py-2.5 text-center text-xs text-muted-foreground hover:text-foreground"
+              >
                 {ordered.length - stack.length} viewed file
-                {ordered.length - stack.length === 1 ? '' : 's'} hidden
-              </p>
+                {ordered.length - stack.length === 1 ? '' : 's'} hidden · Show
+              </button>
             )}
           </div>
         </div>
@@ -346,11 +368,11 @@ function FileBlock({
     <div
       ref={setRef}
       data-testid="pr-diff-file"
-      className="scroll-mt-12 overflow-clip rounded-lg border border-border bg-surface-2"
+      className="scroll-mt-16 overflow-clip rounded-xl border border-border bg-surface-2"
     >
       <div
         className={cn(
-          'sticky top-12 z-10 flex h-9 min-w-0 items-center gap-2 bg-surface-2 px-2.5',
+          'sticky top-14 z-10 flex h-11 min-w-0 items-center gap-2.5 bg-surface-2 px-3',
           open && 'border-b border-border'
         )}
       >
@@ -358,15 +380,15 @@ function FileBlock({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <ChevronRight
             className={cn(
-              'h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform',
+              'h-4 w-4 shrink-0 text-muted-foreground transition-transform',
               open && 'rotate-90'
             )}
           />
-          <span className="min-w-0 truncate font-mono text-xs" title={file.path}>
+          <span className="min-w-0 truncate font-mono text-[13px]" title={file.path}>
             {file.diff.oldPath && file.diff.oldPath !== file.path
               ? `${file.diff.oldPath} → ${file.path}`
               : file.path}
@@ -375,12 +397,12 @@ function FileBlock({
           {file.diff.isDeleted && <Tag tone="bad">Deleted</Tag>}
           {kind !== 'source' && <Tag>{kind === 'test' ? 'Test' : 'Generated'}</Tag>}
           {file.runLabel && (
-            <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
               {file.runLabel}
             </span>
           )}
         </button>
-        <span className="shrink-0 font-mono text-[11px]">
+        <span className="shrink-0 font-mono text-xs">
           <span className="text-diff-added-foreground">+{file.diff.additions}</span>{' '}
           <span className="text-diff-removed-foreground">−{file.diff.deletions}</span>
         </span>
@@ -390,8 +412,8 @@ function FileBlock({
           aria-pressed={viewed}
           title={viewed ? 'Mark as not viewed' : 'Mark as viewed (collapses the file)'}
           className={cn(
-            'flex shrink-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-[11px] hover:bg-accent',
-            viewed ? 'text-foreground' : 'text-muted-foreground'
+            'flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-input px-2 text-xs hover:bg-accent dark:bg-input/30',
+            viewed ? 'bg-accent text-foreground' : 'text-muted-foreground'
           )}
         >
           <span
@@ -423,7 +445,7 @@ function Tag({ tone, children }: { tone?: 'ok' | 'bad'; children: React.ReactNod
   return (
     <span
       className={cn(
-        'shrink-0 rounded-full px-1.5 text-[10px]',
+        'shrink-0 rounded-full px-2 text-[11px] font-semibold leading-[18px]',
         tone === 'ok'
           ? 'bg-success/15 text-success'
           : tone === 'bad'
@@ -454,10 +476,10 @@ function Chip({
       title={title}
       aria-pressed={active}
       className={cn(
-        'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
+        'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors',
         active
-          ? 'border-primary text-foreground'
-          : 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
+          ? 'border-input bg-accent text-foreground'
+          : 'border-input text-muted-foreground hover:bg-accent hover:text-foreground dark:bg-input/30'
       )}
     >
       {children}
@@ -487,14 +509,15 @@ function CommitPicker({
         <button
           type="button"
           className={cn(
-            'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs',
+            'inline-flex h-8 items-center gap-1.5 rounded-lg border border-input px-2.5 text-xs hover:bg-accent',
             all
-              ? 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground'
-              : 'border-primary text-foreground'
+              ? 'text-muted-foreground hover:text-foreground dark:bg-input/30'
+              : 'bg-accent text-foreground'
           )}
         >
           <GitCommitHorizontal className="h-3.5 w-3.5" />
           {all ? 'All commits' : `${selected?.size} of ${detail.commits.length} commits`}
+          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[360px] p-1.5">
@@ -604,9 +627,9 @@ function DiffSettings({
           type="button"
           aria-label="Diff settings"
           title="Diff settings"
-          className="grid h-7 w-7 place-items-center rounded-md border border-border text-foreground hover:bg-accent"
+          className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <SlidersHorizontal className="h-4 w-4" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-1.5">

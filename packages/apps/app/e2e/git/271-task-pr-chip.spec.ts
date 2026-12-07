@@ -111,7 +111,7 @@ test.describe('Task PR chip + Pull request panel', () => {
 
     await c.click()
     await expect(prView(page)).toBeVisible({ timeout: 20_000 })
-    await expect(prView(page).getByTestId('pr-pill')).toContainText('#192')
+    await expect(prView(page).getByTestId('pr-number')).toContainText('#192')
     await expect(c).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => prPanels(page, taskId)).toHaveLength(1)
     const [id] = await prPanels(page, taskId)
@@ -211,7 +211,7 @@ test.describe('Task PR chip + Pull request panel', () => {
     await expect(prTab).toBeVisible({ timeout: 20_000 })
     await prTab.click()
     await expect(git.getByTestId('pr-view')).toBeVisible({ timeout: 20_000 })
-    await expect(git.getByTestId('pr-view').getByTestId('pr-pill')).toContainText('#192')
+    await expect(git.getByTestId('pr-view').getByTestId('pr-number')).toContainText('#192')
     // The Git panel showing its PR tab is not the Pull request panel: the chip stays off.
     await expect(chip(page)).toHaveAttribute('aria-pressed', 'false')
   })

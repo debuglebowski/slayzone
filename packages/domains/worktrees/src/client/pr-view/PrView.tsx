@@ -2,7 +2,14 @@ import { useState } from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { Button, MountWhenOpened, cn, useStableCallback } from '@slayzone/ui'
 import type { GhPullRequest } from '../../shared/types'
-import { unresolvedCount } from './pr-view-model'
+import {
+  buildActivity,
+  foldAll,
+  isFoldable,
+  isFolded,
+  unresolvedCount,
+  type ActivityFolds
+} from './pr-view-model'
 import { PrCommitsTab } from './PrCommitsTab'
 import { PrDiffTab } from './PrDiffTab'
 import { PrHeader, type PrTab } from './PrHeader'
@@ -44,6 +51,22 @@ export function PrView({
   const [focusPath, setFocusPath] = useState<string | null>(null)
   const clearFocus = useStableCallback(() => setFocusPath(null))
 
+  // Conversation card folds. The opening card's fold is the persisted
+  // "description open" pref; every other card's lives here.
+  const [cardFolds, setCardFolds] = useState<ActivityFolds>({})
+  const entries = detail ? buildActivity(detail, timeline, detail.threads) : []
+  const folds: ActivityFolds = { ...cardFolds, opened: !prefs.descriptionOpen }
+  const setFold = (key: string, folded: boolean) => {
+    if (key === 'opened') setPrefs({ descriptionOpen: !folded })
+    else setCardFolds((prev) => ({ ...prev, [key]: folded }))
+  }
+  const anyOpen = entries.filter(isFoldable).some((e) => !isFolded(e, folds))
+  const toggleAll = () => {
+    const { opened, ...rest } = foldAll(entries, anyOpen)
+    setCardFolds(rest)
+    if (opened !== undefined) setPrefs({ descriptionOpen: !opened })
+  }
+
   const viewInDiff = (path: string) => {
     setSelectedCommits(null)
     setFocusPath(path)
@@ -65,12 +88,15 @@ export function PrView({
         tab={tab}
         onTab={setTab}
         unresolved={detail ? unresolvedCount(detail.threads) : 0}
+        foldControl={
+          tab === 'overview' && entries.some(isFoldable) ? { anyOpen, onToggle: toggleAll } : null
+        }
         actions={actions}
         pending={pending}
         onUnlink={onUnlink}
         onLinkOther={onLinkOther}
       />
-      <div className="relative min-h-0 flex-1 border-t border-border">
+      <div className="relative min-h-0 flex-1">
         {!detail ? (
           <div className="flex h-full items-center justify-center p-6">
             {detailLoading || !detailError ? (
@@ -91,12 +117,12 @@ export function PrView({
         ) : (
           <>
             <Pane active={tab === 'overview'}>
-              <div className="grid grid-cols-[minmax(0,1fr)_260px] @max-[640px]/pr:grid-cols-1">
+              <div className="grid min-h-full grid-cols-[minmax(0,1fr)_280px] @max-[640px]/pr:grid-cols-1 @max-[640px]/pr:content-start">
                 <PrOverview
                   detail={detail}
-                  timeline={timeline}
-                  prefs={prefs}
-                  setPrefs={setPrefs}
+                  entries={entries}
+                  folds={folds}
+                  onFold={setFold}
                   actions={actions}
                   commenting={pending.comment}
                   onViewInDiff={viewInDiff}

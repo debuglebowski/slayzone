@@ -59,20 +59,20 @@ export function PrThread({
         aria-expanded={false}
         data-testid="pr-thread-folded"
         className={cn(
-          'flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-left text-xs text-muted-foreground hover:bg-accent/40',
+          'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-xl border border-border px-3.5 py-2 text-left text-[13px] text-muted-foreground hover:bg-accent/40',
           inDiff ? 'bg-surface-2' : 'bg-surface-1'
         )}
       >
-        <ChevronRight className="h-3 w-3 shrink-0" />
+        <ChevronRight className="h-4 w-4 shrink-0" />
         {thread.isResolved ? (
           <>
-            <Check className="h-3 w-3 shrink-0 text-success" />
+            <Check className="h-3.5 w-3.5 shrink-0 text-success" />
             <span className="shrink-0">Resolved</span>
           </>
         ) : (
-          <FileCode className="h-3 w-3 shrink-0" />
+          <FileCode className="h-3.5 w-3.5 shrink-0" />
         )}
-        {!inDiff && <span className="min-w-0 truncate font-mono">{where}</span>}
+        {!inDiff && <span className="min-w-0 truncate font-mono text-xs">{where}</span>}
         <span className="ml-auto shrink-0">
           {thread.comments.length} comment{thread.comments.length === 1 ? '' : 's'}
         </span>
@@ -82,13 +82,10 @@ export function PrThread({
 
   return (
     <div
-      className={cn(
-        'overflow-hidden rounded-lg border border-border',
-        inDiff ? 'bg-surface-2' : 'bg-surface-1'
-      )}
+      className={cn('overflow-hidden rounded-xl border border-border', 'bg-surface-2')}
       data-testid="pr-thread"
     >
-      <div className="flex min-w-0 items-center gap-1.5 border-b border-border px-3 py-1.5 text-xs">
+      <div className="flex min-h-10 min-w-0 items-center gap-2 border-b border-border bg-surface-1 px-3.5 py-1.5 text-[13px]">
         {(thread.isResolved || onFold) && (
           <FoldToggle folded={false} onToggle={() => setFolded(true)} />
         )}
@@ -99,11 +96,11 @@ export function PrThread({
         ) : (
           <>
             <FileCode className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 truncate font-mono" title={where}>
+            <span className="min-w-0 truncate font-mono text-xs" title={where}>
               {where}
             </span>
             {thread.isOutdated && (
-              <span className="shrink-0 rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">
+              <span className="shrink-0 rounded-full bg-muted px-2 text-[11px] text-muted-foreground">
                 Outdated
               </span>
             )}
@@ -125,26 +122,30 @@ export function PrThread({
       </div>
       <div className="divide-y divide-border">
         {thread.comments.map((c) => (
-          <div key={c.id} className="px-3 py-2">
-            <div className="flex items-center gap-1.5 text-xs">
-              <AuthorAvatar name={c.author} size="sm" />
-              <span className="font-medium">{c.author}</span>
-              <span className="text-muted-foreground">{formatRelativeTime(c.createdAt)}</span>
-            </div>
-            <div className="mt-1 text-xs">
-              <PrMarkdown>{c.body}</PrMarkdown>
+          <div key={c.id} className="flex gap-2.5 px-3.5 py-3">
+            <AuthorAvatar name={c.author} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-[13px]">
+                <span className="font-semibold">{c.author}</span>
+                <span className="text-xs text-muted-foreground">
+                  {formatRelativeTime(c.createdAt)}
+                </span>
+              </div>
+              <div className="mt-0.5 text-[13px]">
+                <PrMarkdown>{c.body}</PrMarkdown>
+              </div>
             </div>
           </div>
         ))}
       </div>
       {replying && (
-        <div className="border-t border-border p-2">
+        <div className="border-t border-border p-3">
           <Textarea
             autoFocus
             value={reply}
             onChange={(e) => setReply(e.target.value)}
             placeholder="Reply…"
-            className="min-h-14 text-xs"
+            className="min-h-16 text-[13px]"
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.stopPropagation()
@@ -193,9 +194,9 @@ export function FoldToggle({ folded, onToggle }: { folded: boolean; onToggle: ()
       title={folded ? 'Expand' : 'Collapse'}
       aria-label={folded ? 'Expand' : 'Collapse'}
       aria-expanded={!folded}
-      className="grid h-4 w-4 shrink-0 place-items-center rounded text-muted-foreground hover:text-foreground"
+      className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
     >
-      <ChevronRight className={cn('h-3 w-3 transition-transform', !folded && 'rotate-90')} />
+      <ChevronRight className={cn('h-4 w-4 transition-transform', !folded && 'rotate-90')} />
     </button>
   )
 }
@@ -214,7 +215,7 @@ export function ThreadButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+      className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5"
     >
       {children}
     </button>
@@ -238,13 +239,13 @@ export function LineCommentComposer({
     setBusy(false)
   }
   return (
-    <div className="rounded-lg border border-border bg-surface-2 p-2">
+    <div className="rounded-xl border border-border bg-surface-2 p-3">
       <Textarea
         autoFocus
         value={body}
         onChange={(e) => setBody(e.target.value)}
         placeholder="Comment on this line…"
-        className="min-h-14 text-xs"
+        className="min-h-16 text-[13px]"
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
             e.stopPropagation()

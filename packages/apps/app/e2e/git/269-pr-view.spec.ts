@@ -13,9 +13,9 @@ import {
 import { createFakeGh, FAKE_PR_URL } from '../fixtures/fake-gh'
 import { layoutOf, openTaskWithLayout, panel } from '../fixtures/task-layout'
 
-// The PR panel (Sidebar design) against a scripted gh: header + tabs, Overview
-// (description, activity with a line thread, details sidebar), resolving a
-// thread, the Diff tab (minimized lockfile, viewed, one-commit selection), and the
+// The PR panel against a scripted gh: header + tabs, Conversation (the opening
+// card with the description, activity cards with a line thread, details
+// sidebar), resolving a thread, the Files tab (minimized lockfile, viewed, one-commit selection), and the
 // narrow layout's collapsible Details.
 
 const fakeGh = createFakeGh(newRuntimeDir('fake-gh'))
@@ -82,9 +82,9 @@ test.describe('PR view', () => {
     })
     const v = view(page)
     await expect(v).toBeVisible({ timeout: 20_000 })
-    await expect(v.getByRole('heading', { name: 'feat: shout widget names' })).toBeVisible()
-    await expect(v.getByTestId('pr-pill')).toContainText('#192')
-    await expect(v.getByRole('tab', { name: /Overview/ })).toContainText('1')
+    await expect(v.getByRole('heading', { name: /feat: shout widget names/ })).toBeVisible()
+    await expect(v.getByTestId('pr-number')).toContainText('#192')
+    await expect(v.getByRole('tab', { name: /Conversation/ })).toContainText('1')
 
     const side = v.getByTestId('pr-sidebar')
     await expect(side).toContainText('Checks failing')
@@ -111,12 +111,13 @@ test.describe('PR view', () => {
           (fakeGh.pr().reviewThreads as { nodes: { isResolved: boolean }[] }).nodes[0].isResolved
       )
       .toBe(true)
-    await expect(v.getByRole('tab', { name: /Overview/ })).not.toContainText('1')
+    await expect(v.getByRole('tab', { name: /Conversation/ })).not.toContainText('1')
 
-    // Collapsed sections show only their header.
-    await v.getByRole('button', { name: 'Description', exact: true }).click()
+    // The opening card holds the description; folded it shows only its header.
+    const opened = v.getByTestId('pr-card-opened')
+    await opened.getByRole('button', { name: 'Collapse', exact: true }).click()
     await expect(v).not.toContainText('They were hard to read.')
-    await v.getByRole('button', { name: 'Description', exact: true }).click()
+    await opened.getByRole('button', { name: 'Expand', exact: true }).click()
     await expect(v).toContainText('They were hard to read.')
 
     // Collapse all folds every card to its header; Expand all opens all,
@@ -147,7 +148,7 @@ test.describe('PR view', () => {
 
   test('diff: stacked files, viewed, one commit', async ({ mainWindow: page }) => {
     const v = view(page)
-    await v.getByRole('tab', { name: /Diff/ }).click()
+    await v.getByRole('tab', { name: /Files/ }).click()
     const files = v.getByTestId('pr-diff-file')
     await expect(files).toHaveCount(3, { timeout: 15_000 })
     // The lockfile is generated: minimized. The source file is open with its thread.
@@ -183,7 +184,7 @@ test.describe('PR view', () => {
     const v = view(page)
     await v.getByRole('tab', { name: /Commits/ }).click()
     await v.getByRole('button', { name: /test: widget cases/ }).click()
-    await expect(v.getByRole('tab', { name: /Diff/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(v.getByRole('tab', { name: /Files/ })).toHaveAttribute('aria-selected', 'true')
     await expect(v.getByTestId('pr-diff-file')).toHaveCount(2, { timeout: 10_000 })
   })
 
@@ -227,7 +228,7 @@ test.describe('PR view', () => {
       (await seed(page).getTasks()).find((t: { id: string }) => t.id === narrowTaskId)?.status
 
     expect(await status()).not.toBe('done')
-    await view(page).getByRole('button', { name: 'Merge' }).click()
+    await view(page).getByRole('button', { name: 'Merge options' }).click()
     await page.getByRole('menuitem', { name: 'Squash and merge' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Merge' }).click()
     await expect.poll(() => fakeGh.pr().state).toBe('MERGED')

@@ -3,46 +3,51 @@ import {
   CircleCheck,
   CircleX,
   Eye,
+  FileCode,
   GitCommitHorizontal,
-  GitPullRequest,
   Loader2,
+  MoreHorizontal,
   Pencil,
   Reply,
   Send
 } from 'lucide-react'
-import { Button, Textarea, cn } from '@slayzone/ui'
-import type { PrViewPrefs } from '@slayzone/ui'
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Textarea,
+  cn
+} from '@slayzone/ui'
 import { PrMarkdown } from './PrMarkdown'
-import type { GhPrComment, GhPrDetail, GhPrTimelineEvent } from '../../shared/types'
+import type { GhPrComment, GhPrDetail } from '../../shared/types'
 import { AuthorAvatar } from '../pr-avatars'
 import { formatRelativeTime } from '../pr-utils'
-import {
-  buildActivity,
-  foldAll,
-  isFoldable,
-  isFolded,
-  type ActivityEntry,
-  type ActivityFolds
-} from './pr-view-model'
-import { SectionToggle } from './PrSection'
-import { FoldToggle, PrThread, ThreadButton } from './PrThread'
+import { isFoldable, isFolded, type ActivityEntry, type ActivityFolds } from './pr-view-model'
+import { FoldToggle, PrThread } from './PrThread'
 import type { PrViewActions } from './usePrView'
 
 const PAGE = 30
 
+/**
+ * The Conversation: every activity entry as a card on one rail — the opening
+ * (with the description), commits, reviews, comments, line threads — then the
+ * composer. Folds are owned by the caller (Collapse all sits in the header).
+ */
 export function PrOverview({
   detail,
-  timeline,
-  prefs,
-  setPrefs,
+  entries,
+  folds,
+  onFold,
   actions,
   commenting,
   onViewInDiff
 }: {
   detail: GhPrDetail
-  timeline: GhPrTimelineEvent[]
-  prefs: PrViewPrefs
-  setPrefs: (patch: Partial<PrViewPrefs>) => void
+  entries: ActivityEntry[]
+  folds: ActivityFolds
+  onFold: (key: string, folded: boolean) => void
   actions: PrViewActions
   commenting: boolean
   onViewInDiff: (path: string) => void
@@ -50,12 +55,10 @@ export function PrOverview({
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const [body, setBody] = useState('')
   const [limit, setLimit] = useState(PAGE)
-  const entries = buildActivity(detail, timeline, detail.threads)
-  const hidden = Math.max(0, entries.length - limit)
-  const shown = hidden ? entries.slice(hidden) : entries
-  const [folds, setFolds] = useState<ActivityFolds>({})
-  const foldable = entries.filter(isFoldable)
-  const anyOpen = foldable.some((e) => !isFolded(e, folds))
+  // The opening stays first; older entries after it page in.
+  const [opening, ...rest] = entries
+  const hidden = Math.max(0, rest.length - limit)
+  const shown = opening ? [opening, ...rest.slice(hidden)] : []
 
   const quote = (c: GhPrComment) => {
     const quoted = c.body
@@ -76,121 +79,139 @@ export function PrOverview({
   }
 
   return (
-    <div className="space-y-5 px-4 py-4">
-      <section>
-        <SectionToggle
-          label="Description"
-          open={prefs.descriptionOpen}
-          onToggle={() => setPrefs({ descriptionOpen: !prefs.descriptionOpen })}
-        />
-        {prefs.descriptionOpen && (
-          <div className="mt-2 text-[13px]">
-            {detail.body.trim() ? (
-              <PrMarkdown>{detail.body}</PrMarkdown>
-            ) : (
-              <p className="text-xs italic text-muted-foreground">No description provided.</p>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="border-t border-border pt-4">
-        <SectionToggle
-          label="Activity"
-          open={prefs.activityOpen}
-          onToggle={() => setPrefs({ activityOpen: !prefs.activityOpen })}
-          trailing={
-            prefs.activityOpen &&
-            foldable.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setFolds(foldAll(entries, anyOpen))}
-                className="text-[11px] text-muted-foreground hover:text-foreground"
-              >
-                {anyOpen ? 'Collapse all' : 'Expand all'}
-              </button>
-            )
-          }
-        />
-        {prefs.activityOpen && (
-          <div className="mt-3">
-            {hidden > 0 && (
-              <button
-                type="button"
-                onClick={() => setLimit((l) => l + PAGE)}
-                className="mb-3 text-xs text-muted-foreground hover:text-foreground"
-              >
-                Show {Math.min(PAGE, hidden)} older
-              </button>
-            )}
-            <ol className="space-y-3">
-              {shown.map((e) => (
-                <li key={e.key}>
-                  <Entry
-                    entry={e}
-                    folded={isFolded(e, folds)}
-                    onFold={(f) => setFolds((prev) => ({ ...prev, [e.key]: f }))}
-                    detail={detail}
-                    actions={actions}
-                    onQuote={quote}
-                    onViewInDiff={onViewInDiff}
-                  />
-                </li>
-              ))}
-            </ol>
-            <div className="mt-4 rounded-lg border border-border bg-surface-2 focus-within:ring-1 focus-within:ring-ring">
-              <Textarea
-                ref={composerRef}
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder="Leave a comment…"
-                className="min-h-16 resize-none border-0 bg-transparent text-xs shadow-none focus-visible:ring-0 dark:bg-transparent"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault()
-                    void send()
-                  }
-                }}
-              />
-              <div className="flex items-center justify-between px-3 pb-2">
-                <span className="text-[10px] text-muted-foreground">Markdown · ⌘↵ to send</span>
-                <Button
-                  size="sm"
-                  className="h-6 gap-1.5 px-2.5 text-[11px]"
-                  disabled={commenting || !body.trim()}
-                  onClick={() => void send()}
+    <div className="min-w-0 px-6 py-6 @max-[640px]/pr:px-4 @max-[640px]/pr:py-4">
+      <div className="max-w-[820px]">
+        <ol className="relative space-y-4 before:absolute before:top-4 before:bottom-4 before:left-[15px] before:w-0.5 before:bg-border">
+          {shown.map((e, i) => (
+            <li key={e.key} className="relative pl-11">
+              {i === 1 && hidden > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setLimit((l) => l + PAGE)}
+                  className="mb-4 text-xs text-muted-foreground hover:text-foreground"
                 >
-                  {commenting ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Send className="h-3 w-3" />
-                  )}
-                  Comment
-                </Button>
-              </div>
+                  Show {Math.min(PAGE, hidden)} older
+                </button>
+              )}
+              <Entry
+                entry={e}
+                folded={isFolded(e, folds)}
+                onFold={isFoldable(e) ? (f) => onFold(e.key, f) : undefined}
+                detail={detail}
+                actions={actions}
+                onQuote={quote}
+                onViewInDiff={onViewInDiff}
+              />
+            </li>
+          ))}
+        </ol>
+        <div className="relative mt-5 pl-11">
+          <Marker>
+            <AuthorAvatar name={detail.viewerLogin} />
+          </Marker>
+          <div className="overflow-hidden rounded-xl border border-input bg-surface-2 focus-within:ring-1 focus-within:ring-ring">
+            <Textarea
+              ref={composerRef}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Leave a comment…"
+              className="min-h-20 resize-none rounded-none border-0 bg-transparent px-3.5 py-3 text-[13px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault()
+                  void send()
+                }
+              }}
+            />
+            <div className="flex items-center justify-between border-t border-border px-3.5 py-2">
+              <span className="text-xs text-muted-foreground">Markdown · ⌘↵ to send</span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 px-2.5 text-xs"
+                disabled={commenting || !body.trim()}
+                onClick={() => void send()}
+              >
+                {commenting ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Send className="h-3.5 w-3.5" />
+                )}
+                Comment
+              </Button>
             </div>
           </div>
-        )}
-      </section>
+        </div>
+      </div>
     </div>
   )
 }
 
-function EventRow({
-  icon,
-  children,
-  at
-}: {
-  icon: React.ReactNode
-  children: React.ReactNode
-  at: string
-}) {
+/** The entry's dot on the rail: an avatar, or an icon in a ring. */
+function Marker({ children, icon }: { children: React.ReactNode; icon?: boolean }) {
   return (
-    <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-      <span className="grid h-5 w-5 shrink-0 place-items-center">{icon}</span>
-      <span className="min-w-0 truncate">{children}</span>
-      <span className="shrink-0">· {formatRelativeTime(at)}</span>
+    <span
+      className={cn(
+        'absolute top-1 left-1 grid h-6 w-6 place-items-center rounded-full ring-4 ring-surface-1',
+        icon && 'border border-border bg-surface-1 text-muted-foreground'
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+/**
+ * One activity card: a header (who did what, when, tools, fold) and an
+ * optional body. Folded = header only.
+ */
+function Card({
+  testId,
+  title,
+  at,
+  tools,
+  folded,
+  onFold,
+  children
+}: {
+  testId?: string
+  title: React.ReactNode
+  at: string
+  tools?: React.ReactNode
+  folded: boolean
+  onFold?: (folded: boolean) => void
+  children?: React.ReactNode
+}) {
+  const body = children && !folded
+  return (
+    <div
+      data-testid={testId}
+      className="overflow-hidden rounded-xl border border-border bg-surface-2"
+    >
+      <div
+        className={cn(
+          'flex min-h-10 min-w-0 items-center gap-2 bg-surface-1 px-3.5 py-1.5 text-[13px]',
+          body && 'border-b border-border'
+        )}
+      >
+        <span className="min-w-0 truncate">{title}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(at)}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-0.5">
+          {!folded && tools}
+          {onFold && <FoldToggle folded={folded} onToggle={() => onFold(!folded)} />}
+        </span>
+      </div>
+      {body && <div className="px-3.5 py-3 text-[13px]">{children}</div>}
     </div>
+  )
+}
+
+function Who({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <>
+      <b className="font-semibold">{name}</b>{' '}
+      <span className="text-muted-foreground">{children}</span>
+    </>
   )
 }
 
@@ -212,7 +233,7 @@ function Entry({
 }: {
   entry: ActivityEntry
   folded: boolean
-  onFold: (folded: boolean) => void
+  onFold?: (folded: boolean) => void
   detail: GhPrDetail
   actions: PrViewActions
   onQuote: (c: GhPrComment) => void
@@ -221,84 +242,121 @@ function Entry({
   switch (entry.kind) {
     case 'opened':
       return (
-        <EventRow icon={<GitPullRequest className="h-3.5 w-3.5" />} at={entry.at}>
-          <b className="font-medium text-foreground">{entry.author}</b> opened this pull request
-        </EventRow>
+        <>
+          <Marker>
+            <AuthorAvatar name={entry.author} />
+          </Marker>
+          <Card
+            testId="pr-card-opened"
+            title={<Who name={entry.author}>opened this pull request</Who>}
+            at={entry.at}
+            folded={folded}
+            onFold={onFold}
+          >
+            {detail.body.trim() ? (
+              <PrMarkdown>{detail.body}</PrMarkdown>
+            ) : (
+              <p className="italic text-muted-foreground">No description provided.</p>
+            )}
+          </Card>
+        </>
       )
     case 'commits':
       return (
-        <div>
-          <EventRow icon={<GitCommitHorizontal className="h-3.5 w-3.5" />} at={entry.at}>
-            <b className="font-medium text-foreground">{entry.author}</b> added{' '}
-            {entry.commits.length} commit{entry.commits.length === 1 ? '' : 's'}
-          </EventRow>
-          <ul className="mt-1 space-y-0.5 pl-7">
-            {entry.commits.map((c) => (
-              <li key={c.oid} className="flex min-w-0 items-center gap-2 text-xs">
-                <span className="min-w-0 truncate">{c.messageHeadline}</span>
-                <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
-                  {c.oid.slice(0, 7)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <>
+          <Marker icon>
+            <GitCommitHorizontal className="h-3.5 w-3.5" />
+          </Marker>
+          <Card
+            title={
+              <Who name={entry.author}>
+                added {entry.commits.length} commit{entry.commits.length === 1 ? '' : 's'}
+              </Who>
+            }
+            at={entry.at}
+            folded={false}
+          >
+            <ul className="space-y-1.5">
+              {entry.commits.map((c) => (
+                <li key={c.oid} className="flex min-w-0 items-center gap-2">
+                  <span className="min-w-0 truncate">{c.messageHeadline}</span>
+                  <span className="ml-auto shrink-0 rounded-md bg-surface-3 px-1.5 font-mono text-[11px] text-muted-foreground">
+                    {c.oid.slice(0, 7)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </>
       )
     case 'review': {
       const e = entry.event
+      const state = e.reviewState ?? 'COMMENTED'
       const icon =
-        e.reviewState === 'APPROVED' ? (
+        state === 'APPROVED' ? (
           <CircleCheck className="h-3.5 w-3.5 text-success" />
-        ) : e.reviewState === 'CHANGES_REQUESTED' ? (
+        ) : state === 'CHANGES_REQUESTED' ? (
           <CircleX className="h-3.5 w-3.5 text-destructive" />
         ) : (
           <Eye className="h-3.5 w-3.5" />
         )
-      const hasBody = !!e.body.trim()
       return (
-        <div>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <div className="min-w-0 flex-1">
-              <EventRow icon={icon} at={entry.at}>
-                <b className="font-medium text-foreground">{e.author}</b>{' '}
-                {REVIEW_VERB[e.reviewState ?? 'COMMENTED'] ?? 'reviewed'}
-              </EventRow>
-            </div>
-            {hasBody && <FoldToggle folded={folded} onToggle={() => onFold(!folded)} />}
-          </div>
-          {hasBody && !folded && (
-            <div className="mt-1.5 ml-7 rounded-lg border border-border bg-surface-1 px-3 py-2 text-xs">
-              <PrMarkdown>{e.body}</PrMarkdown>
-            </div>
-          )}
-        </div>
+        <>
+          <Marker>
+            <AuthorAvatar name={e.author} />
+          </Marker>
+          <Card
+            title={
+              <span className="inline-flex items-center gap-1.5">
+                <b className="font-semibold">{e.author}</b>
+                {icon}
+                <span className="text-muted-foreground">{REVIEW_VERB[state] ?? 'reviewed'}</span>
+              </span>
+            }
+            at={entry.at}
+            folded={folded}
+            onFold={onFold}
+          >
+            {e.body.trim() ? <PrMarkdown>{e.body}</PrMarkdown> : null}
+          </Card>
+        </>
       )
     }
     case 'comment':
       return (
-        <CommentCard
-          comment={entry.event}
-          own={entry.event.author === detail.viewerLogin}
-          folded={folded}
-          onFold={onFold}
-          actions={actions}
-          onQuote={onQuote}
-        />
+        <>
+          <Marker>
+            <AuthorAvatar name={entry.event.author} />
+          </Marker>
+          <CommentCard
+            comment={entry.event}
+            own={entry.event.author === detail.viewerLogin}
+            folded={folded}
+            onFold={onFold}
+            actions={actions}
+            onQuote={onQuote}
+          />
+        </>
       )
     case 'thread':
       return (
-        <PrThread
-          thread={entry.thread}
-          folded={folded}
-          onFold={onFold}
-          actions={actions}
-          onViewInDiff={() => onViewInDiff(entry.thread.path)}
-        />
+        <>
+          <Marker icon>
+            <FileCode className="h-3.5 w-3.5" />
+          </Marker>
+          <PrThread
+            thread={entry.thread}
+            folded={folded}
+            onFold={onFold}
+            actions={actions}
+            onViewInDiff={() => onViewInDiff(entry.thread.path)}
+          />
+        </>
       )
   }
 }
 
-/** A general (non-line) comment. No thread header: Reply / Edit sit beside the author. */
+/** A general (non-line) comment: Quote reply / Edit in its menu. */
 function CommentCard({
   comment,
   own,
@@ -310,7 +368,7 @@ function CommentCard({
   comment: GhPrComment
   own: boolean
   folded: boolean
-  onFold: (folded: boolean) => void
+  onFold?: (folded: boolean) => void
   actions: PrViewActions
   onQuote: (c: GhPrComment) => void
 }) {
@@ -323,57 +381,70 @@ function CommentCard({
     setBusy(false)
   }
   return (
-    <div className="rounded-lg border border-border bg-surface-1 px-3 py-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-xs">
-        {!editing && <FoldToggle folded={folded} onToggle={() => onFold(!folded)} />}
-        <AuthorAvatar name={comment.author} size="sm" />
-        <span className="font-medium">{comment.author}</span>
-        <span className="text-muted-foreground">{formatRelativeTime(comment.createdAt)}</span>
-        {!editing && (
-          <span className="ml-auto flex items-center gap-0.5">
-            <ThreadButton onClick={() => onQuote(comment)}>
-              <Reply className="h-3 w-3" />
-              Reply
-            </ThreadButton>
-            {own && (
-              <ThreadButton
-                onClick={() => {
-                  setDraft(comment.body)
-                  onFold(false)
-                  setEditing(true)
-                }}
+    <Card
+      title={<Who name={comment.author}>commented</Who>}
+      at={comment.createdAt}
+      folded={folded && !editing}
+      onFold={editing ? undefined : onFold}
+      tools={
+        !editing && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                title="Comment actions"
+                aria-label="Comment actions"
+                className="grid h-6 w-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                <Pencil className="h-3 w-3" />
-                Edit
-              </ThreadButton>
-            )}
-          </span>
-        )}
-      </div>
+                <MoreHorizontal className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem onSelect={() => onQuote(comment)}>
+                <Reply className="h-4 w-4" />
+                Quote reply
+              </DropdownMenuItem>
+              {own && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setDraft(comment.body)
+                    onFold?.(false)
+                    setEditing(true)
+                  }}
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )
+      }
+    >
       {editing ? (
-        <div className="mt-1.5">
+        <div>
           <Textarea
             autoFocus
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            className="min-h-16 text-xs"
+            className="min-h-20 text-[13px]"
             onKeyDown={(e) => {
               if (e.key === 'Escape') setEditing(false)
               else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save()
             }}
           />
-          <div className="mt-1.5 flex justify-end gap-1.5">
+          <div className="mt-2 flex justify-end gap-1.5">
             <Button
               variant="outline"
               size="sm"
-              className="h-6 px-2 text-[11px]"
+              className="h-7 px-2.5 text-xs"
               onClick={() => setEditing(false)}
             >
               Cancel
             </Button>
             <Button
               size="sm"
-              className="h-6 px-2 text-[11px]"
+              className="h-7 px-2.5 text-xs"
               disabled={busy || !draft.trim()}
               onClick={() => void save()}
             >
@@ -381,11 +452,11 @@ function CommentCard({
             </Button>
           </div>
         </div>
-      ) : folded ? null : (
-        <div className={cn('mt-1 text-xs', !comment.body.trim() && 'italic text-muted-foreground')}>
-          {comment.body.trim() ? <PrMarkdown>{comment.body}</PrMarkdown> : 'No content'}
-        </div>
+      ) : comment.body.trim() ? (
+        <PrMarkdown>{comment.body}</PrMarkdown>
+      ) : (
+        <p className="italic text-muted-foreground">No content</p>
       )}
-    </div>
+    </Card>
   )
 }

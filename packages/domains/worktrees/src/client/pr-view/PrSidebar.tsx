@@ -64,11 +64,11 @@ export function PrSidebar({
     <aside
       data-testid="pr-sidebar"
       className={cn(
-        'flex flex-col gap-5 border-l border-border px-4 py-4',
+        'flex flex-col gap-6 border-l border-border px-5 py-6',
         // Narrow: a full-width collapsible block above the content.
         '@max-[640px]/pr:order-first @max-[640px]/pr:border-l-0',
-        '@max-[640px]/pr:grid @max-[640px]/pr:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] @max-[640px]/pr:gap-x-6 @max-[640px]/pr:gap-y-4',
-        '@max-[640px]/pr:mx-4 @max-[640px]/pr:px-0 @max-[640px]/pr:pt-2 @max-[640px]/pr:pb-4 @max-[640px]/pr:border-b',
+        '@max-[640px]/pr:grid @max-[640px]/pr:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] @max-[640px]/pr:gap-x-6 @max-[640px]/pr:gap-y-5',
+        '@max-[640px]/pr:mx-4 @max-[640px]/pr:px-0 @max-[640px]/pr:pt-3 @max-[640px]/pr:pb-4 @max-[640px]/pr:border-b',
         !open && '@max-[640px]/pr:pb-2'
       )}
     >
@@ -77,10 +77,15 @@ export function PrSidebar({
       </div>
       <div className={cn('contents', !open && '@max-[640px]/pr:hidden')}>
         <Section title="Status">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex min-h-6 items-center gap-2 text-[13px]">
             <span>{status.label}</span>
             {status.detail && (
-              <span className={cn('rounded-full px-2 py-0.5 text-[11px]', TONE_TAG[status.tone])}>
+              <span
+                className={cn(
+                  'rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold',
+                  TONE_TAG[status.tone]
+                )}
+              >
                 {status.detail}
               </span>
             )}
@@ -102,7 +107,10 @@ export function PrSidebar({
           <Section title="Labels">
             <div className="flex flex-wrap gap-1">
               {detail.labels.map((l) => (
-                <span key={l} className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                <span
+                  key={l}
+                  className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground"
+                >
                   {l}
                 </span>
               ))}
@@ -125,7 +133,7 @@ function Section({
 }) {
   return (
     <section className="min-w-0">
-      <h4 className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+      <h4 className="mb-2 flex min-h-5 items-center justify-between text-xs font-semibold text-muted-foreground">
         {title}
         {action}
       </h4>
@@ -159,14 +167,14 @@ function Reviewers({ detail, actions }: { detail: GhPrDetail; actions: PrViewAct
   if (canApprove && !rows.some((r) => r.login === viewer)) {
     rows.push({ login: viewer, requestAs: viewer, isTeam: false, state: 'REQUESTED' })
   }
-  if (rows.length === 0) return <p className="text-xs text-muted-foreground">None</p>
+  if (rows.length === 0) return <p className="text-[13px] text-muted-foreground">None</p>
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       {rows.map((r) => {
         const isViewer = r.login === viewer
         const unrequested = isViewer && !detail.reviewers.some((x) => x.login === viewer)
         return (
-          <div key={r.requestAs} className="flex min-w-0 items-center gap-2 text-xs">
+          <div key={r.requestAs} className="flex min-h-7 min-w-0 items-center gap-2 text-[13px]">
             <AuthorAvatar name={r.login} size="sm" />
             <span className="min-w-0 flex-1 truncate">
               {r.login}
@@ -176,14 +184,14 @@ function Reviewers({ detail, actions }: { detail: GhPrDetail; actions: PrViewAct
               <Button
                 variant="outline"
                 size="sm"
-                className="h-6 px-2 text-[11px]"
+                className="h-6 px-2 text-xs"
                 onClick={() => void actions.review('APPROVE', '')}
               >
                 Approve
               </Button>
             ) : (
               !unrequested && (
-                <span className={cn('text-[11px]', TONE_TEXT[REVIEW_STATE_TONE[r.state]])}>
+                <span className={cn('text-xs', TONE_TEXT[REVIEW_STATE_TONE[r.state]])}>
                   {REVIEW_STATE_LABEL[r.state]}
                 </span>
               )
@@ -218,9 +226,13 @@ function ReRequestReview({
         setPending(true)
         void actions.requestReviewers([reviewer.requestAs]).then(() => setPending(false))
       }}
-      className="grid h-5 w-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+      className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
     >
-      {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+      {pending ? (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      ) : (
+        <RotateCcw className="h-3.5 w-3.5" />
+      )}
     </button>
   )
 }
@@ -246,9 +258,9 @@ function RequestReviewer({ actions }: { actions: PrViewActions }) {
           type="button"
           title="Request review"
           aria-label="Request review"
-          className="grid h-5 w-5 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="grid h-6 w-6 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 space-y-2 p-2.5">
@@ -297,24 +309,27 @@ function Checks({ checks }: { checks: GhPrCheck[] }) {
   const [expanded, setExpanded] = useState<boolean | null>(null)
   // Open by default while something fails; the user's toggle wins after that.
   const open = expanded ?? summary.tone === 'bad'
-  if (checks.length === 0) return <p className="text-xs text-muted-foreground">No checks</p>
+  if (checks.length === 0) return <p className="text-[13px] text-muted-foreground">No checks</p>
   return (
     <div>
       <button
         type="button"
         onClick={() => setExpanded(!open)}
-        className="flex w-full items-center gap-1.5 text-left text-xs"
+        className="-mx-1.5 flex min-h-7 w-[calc(100%+0.75rem)] items-center gap-1.5 rounded-md px-1.5 text-left text-[13px] hover:bg-accent/50"
       >
         <ChevronRight
-          className={cn('h-3 w-3 text-muted-foreground transition-transform', open && 'rotate-90')}
+          className={cn(
+            'h-3.5 w-3.5 text-muted-foreground transition-transform',
+            open && 'rotate-90'
+          )}
         />
         <span className={cn('flex-1', TONE_TEXT[summary.tone])}>{summary.label}</span>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
+        <span className="text-xs tabular-nums text-muted-foreground">
           {summary.passed}/{summary.total}
         </span>
       </button>
       {open && (
-        <div className="mt-1.5 space-y-1 pl-1">
+        <div className="mt-1 space-y-px">
           {orderChecks(checks).map((c, i) => (
             <button
               key={`${c.name}:${i}`}
@@ -322,13 +337,11 @@ function Checks({ checks }: { checks: GhPrCheck[] }) {
               disabled={!c.url}
               onClick={() => c.url && openExternal.mutate({ url: c.url })}
               title={c.workflow ? `${c.workflow} / ${c.name}` : c.name}
-              className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left text-xs hover:bg-accent/50 disabled:hover:bg-transparent"
+              className="-mx-1.5 flex min-h-7 w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-[13px] hover:bg-accent/50 disabled:hover:bg-transparent"
             >
               <CheckIcon state={c.state} />
               <span className="min-w-0 flex-1 truncate">{c.name}</span>
-              <span className="text-[11px] tabular-nums text-muted-foreground">
-                {checkDuration(c)}
-              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">{checkDuration(c)}</span>
             </button>
           ))}
         </div>
@@ -349,13 +362,13 @@ function BranchRow({
   const b = branchSummary(detail)
   const canUpdate = detail.state === 'OPEN' && b.behind && detail.mergeable !== 'CONFLICTING'
   return (
-    <div className="flex min-w-0 items-center gap-2 text-xs">
+    <div className="flex min-h-7 min-w-0 items-center gap-2 text-[13px]">
       <span className={cn('min-w-0 flex-1', b.behind && 'text-warning')}>{b.label}</span>
       {canUpdate && (
         <Button
           variant="outline"
           size="sm"
-          className="h-6 px-2 text-[11px]"
+          className="h-7 px-2.5 text-xs"
           disabled={updating}
           title={`Merge ${detail.baseRefName} into ${detail.headRefName} (gh pr update-branch)`}
           onClick={() => void actions.updateBranch()}

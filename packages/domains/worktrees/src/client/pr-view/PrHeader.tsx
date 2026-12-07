@@ -1,13 +1,22 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import {
+  AlertTriangle,
+  Check,
   ChevronDown,
-  Eye,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  CircleCheck,
+  Clock,
+  ExternalLink,
   FileDiff,
   GitCommitHorizontal,
   GitMerge,
   Loader2,
-  Send
+  MessageSquare,
+  MessagesSquare,
+  MoreHorizontal
 } from 'lucide-react'
 import {
   AlertDialog,
@@ -28,7 +37,6 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-  Switch,
   Textarea,
   cn,
   safeClipboardWriteText,
@@ -38,6 +46,8 @@ import { useTRPC } from '../trpc'
 import type { GhPrDetail, GhPrReviewEvent, GhPullRequest, MergeStrategy } from '../../shared/types'
 import { AuthorAvatar } from '../pr-avatars'
 import { PrStateIcon } from '../pr-state-icon'
+import { formatRelativeTime } from '../pr-utils'
+import { diffBars, prStatus, readyToMerge, type Tone } from './pr-view-model'
 import type { PrViewActions } from './usePrView'
 
 export type PrTab = 'overview' | 'diff' | 'commits'
@@ -48,18 +58,38 @@ const STRATEGY_LABEL: Record<MergeStrategy, string> = {
   rebase: 'Rebase and merge'
 }
 
-/** `owner/repo` from a PR url; falls back to nothing when it isn't a GitHub PR url. */
-function repoName(url: string): string | null {
-  const m = url.match(/github\.com\/[^/]+\/([^/]+)\/pull\//)
-  return m ? m[1] : null
+const STATE_PILL: Record<'open' | 'draft' | 'merged' | 'closed', { label: string; cls: string }> = {
+  open: { label: 'Open', cls: 'bg-success/15 text-success' },
+  draft: { label: 'Draft', cls: 'bg-muted text-muted-foreground' },
+  merged: { label: 'Merged', cls: 'bg-primary/15 text-primary' },
+  closed: { label: 'Closed', cls: 'bg-destructive/15 text-destructive' }
 }
 
+const TONE_TEXT: Record<Tone, string> = {
+  ok: 'text-success',
+  warn: 'text-warning',
+  bad: 'text-destructive',
+  muted: 'text-muted-foreground',
+  merged: 'text-primary'
+}
+
+/** Collapse all / Expand all for the Conversation cards, shown beside the tabs. */
+export interface FoldControl {
+  anyOpen: boolean
+  onToggle: () => void
+}
+
+/**
+ * Title, state and refs; actions (GitHub, review, more, the merge action);
+ * tabs with the cards' fold control and the PR's status beside them.
+ */
 export function PrHeader({
   pr,
   detail,
   tab,
   onTab,
   unresolved,
+  foldControl,
   actions,
   pending,
   onUnlink,
@@ -70,65 +100,79 @@ export function PrHeader({
   tab: PrTab
   onTab: (tab: PrTab) => void
   unresolved: number
+  foldControl: FoldControl | null
   actions: PrViewActions
   pending: { merge: boolean; review: boolean; autoMerge: boolean }
   onUnlink?: () => void
   onLinkOther?: () => void
 }) {
   const open = pr.state === 'OPEN'
-  const repo = repoName(pr.url)
+  const pill =
+    STATE_PILL[
+      pr.state === 'MERGED'
+        ? 'merged'
+        : pr.state === 'CLOSED'
+          ? 'closed'
+          : pr.isDraft
+            ? 'draft'
+            : 'open'
+    ]
+  const status = detail && open ? prStatus(detail) : null
   return (
-    <div className="shrink-0 px-4 pt-4">
-      <div className="flex items-center gap-2.5 min-w-0">
-        <PrPill
-          pr={pr}
-          repo={repo}
-          actions={actions}
-          onUnlink={onUnlink}
-          onLinkOther={onLinkOther}
-        />
-        <h2 className="flex-1 min-w-0 truncate text-[15px] font-semibold" title={pr.title}>
-          {pr.title}
-        </h2>
-        {open && detail && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            <AutoMergeSwitch detail={detail} actions={actions} pending={pending.autoMerge} />
-            <MergeMenu detail={detail} actions={actions} pending={pending.merge} />
-            <ReviewPopover detail={detail} actions={actions} pending={pending.review} />
+    <div className="shrink-0 px-6 pt-5 @max-[640px]/pr:px-4 @max-[640px]/pr:pt-4">
+      <div className="flex min-w-0 items-start gap-4 @max-[640px]/pr:flex-col @max-[640px]/pr:items-stretch @max-[640px]/pr:gap-3">
+        <div className="min-w-0 flex-1">
+          <h2
+            className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]"
+            title={pr.title}
+          >
+            {pr.title}
+            <span data-testid="pr-number" className="ml-1.5 font-medium text-muted-foreground">
+              #{pr.number}
+            </span>
+          </h2>
+          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-muted-foreground">
+            <span
+              className={cn(
+                'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold',
+                pill.cls
+              )}
+            >
+              <PrStateIcon state={pr.state} isDraft={pr.isDraft} className="text-current" />
+              {pill.label}
+            </span>
+            <AuthorAvatar name={pr.author} size="sm" />
+            <span className="text-foreground">{pr.author}</span>
+            <span>wants to merge</span>
+            <Ref>{pr.headRefName}</Ref>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+            <Ref>{pr.baseRefName}</Ref>
+            {detail && <DiffStat additions={detail.additions} deletions={detail.deletions} />}
+            <span>· opened {formatRelativeTime(pr.createdAt)}</span>
+            {onLinkOther && <span>· detected from branch</span>}
           </div>
-        )}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
+          <OpenInGitHub url={pr.url} />
+          {open && detail && (
+            <ReviewPopover detail={detail} actions={actions} pending={pending.review} />
+          )}
+          <MoreMenu pr={pr} actions={actions} onUnlink={onUnlink} onLinkOther={onLinkOther} />
+          {open && detail && <MergeAction detail={detail} actions={actions} pending={pending} />}
+        </div>
       </div>
-      <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <AuthorAvatar name={pr.author} size="sm" />
-        <span className="text-foreground">{pr.author}</span>
-        <span>·</span>
-        <span className="truncate font-mono">{pr.headRefName}</span>
-        <span>→</span>
-        <span className="font-mono">{pr.baseRefName}</span>
-        {detail && (
-          <span className="ml-1.5 shrink-0 font-mono">
-            <span className="text-diff-added-foreground">+{detail.additions}</span>{' '}
-            <span className="text-diff-removed-foreground">−{detail.deletions}</span>
-          </span>
-        )}
-        {onLinkOther && <span className="truncate">· detected from branch</span>}
-      </div>
-      <div className="mt-4 -mx-1.5 flex items-center gap-0.5 pb-2" role="tablist">
+      <div
+        className="mt-4 flex items-end gap-5 border-b border-border @max-[640px]/pr:mt-3"
+        role="tablist"
+      >
         <TabButton
           active={tab === 'overview'}
           onClick={() => onTab('overview')}
-          icon={Eye}
-          label="Overview"
+          icon={MessagesSquare}
+          label="Conversation"
           count={unresolved || undefined}
           attention={unresolved > 0}
           title={unresolved ? `${unresolved} unresolved` : undefined}
-        />
-        <TabButton
-          active={tab === 'diff'}
-          onClick={() => onTab('diff')}
-          icon={FileDiff}
-          label="Diff"
-          count={detail?.changedFiles}
         />
         <TabButton
           active={tab === 'commits'}
@@ -137,8 +181,91 @@ export function PrHeader({
           label="Commits"
           count={detail?.commits.length}
         />
+        <TabButton
+          active={tab === 'diff'}
+          onClick={() => onTab('diff')}
+          icon={FileDiff}
+          label="Files"
+          count={detail?.changedFiles}
+        />
+        <div className="ml-auto flex min-w-0 items-center gap-3 self-center">
+          {foldControl && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1.5 px-2 text-xs text-muted-foreground"
+              onClick={foldControl.onToggle}
+            >
+              {foldControl.anyOpen ? (
+                <ChevronsDownUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronsUpDown className="h-3.5 w-3.5" />
+              )}
+              <span className="@max-[520px]/pr:hidden">
+                {foldControl.anyOpen ? 'Collapse all' : 'Expand all'}
+              </span>
+            </Button>
+          )}
+          {status && (
+            <span
+              className={cn(
+                'inline-flex min-w-0 items-center gap-1.5 text-[13px] @max-[520px]/pr:hidden',
+                TONE_TEXT[status.tone]
+              )}
+            >
+              <StatusIcon tone={status.tone} running={status.detail === 'Checks running'} />
+              <span className="truncate">{status.detail}</span>
+            </span>
+          )}
+        </div>
       </div>
     </div>
+  )
+}
+
+function StatusIcon({ tone, running }: { tone: Tone; running: boolean }) {
+  const cls = 'h-3.5 w-3.5 shrink-0'
+  if (running) return <Loader2 className={cn(cls, 'animate-spin')} />
+  if (tone === 'ok') return <CircleCheck className={cls} />
+  if (tone === 'warn' || tone === 'muted') return <Clock className={cls} />
+  return <AlertTriangle className={cls} />
+}
+
+function Ref({ children }: { children: string }) {
+  return (
+    <span
+      className="min-w-0 max-w-[24ch] truncate rounded-md bg-surface-3 px-1.5 py-px font-mono text-xs text-foreground"
+      title={children}
+    >
+      {children}
+    </span>
+  )
+}
+
+function DiffStat({ additions, deletions }: { additions: number; deletions: number }) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1.5 font-mono text-xs"
+      title={`${additions} additions, ${deletions} deletions`}
+    >
+      <span className="text-diff-added-foreground">+{additions}</span>
+      <span className="text-diff-removed-foreground">−{deletions}</span>
+      <span className="inline-flex gap-0.5">
+        {diffBars(additions, deletions).map((b, i) => (
+          <i
+            key={i}
+            className={cn(
+              'h-2 w-2 rounded-[2px]',
+              b === 'add'
+                ? 'bg-diff-added-foreground'
+                : b === 'del'
+                  ? 'bg-diff-removed-foreground'
+                  : 'bg-surface-3'
+            )}
+          />
+        ))}
+      </span>
+    </span>
   )
 }
 
@@ -167,19 +294,19 @@ function TabButton({
       onClick={onClick}
       title={title ?? label}
       className={cn(
-        'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors',
+        '-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 text-[13px] transition-colors',
         active
-          ? 'bg-accent font-medium text-foreground shadow-[inset_0_0_0_1px_var(--color-border)]'
-          : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+          ? 'border-foreground font-semibold text-foreground'
+          : 'border-transparent text-muted-foreground hover:text-foreground'
       )}
     >
-      <Icon className="h-3.5 w-3.5" />
+      <Icon className="h-4 w-4" />
       <span className="@max-[420px]/pr:hidden">{label}</span>
       {count !== undefined && (
         <span
           className={cn(
-            'inline-grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] tabular-nums',
-            attention ? 'bg-warning/20 text-warning' : 'bg-muted text-muted-foreground'
+            'inline-grid h-[18px] min-w-[18px] place-items-center rounded-full px-1.5 text-[11px] font-normal tabular-nums',
+            attention ? 'bg-warning/20 text-warning' : 'bg-surface-3 text-muted-foreground'
           )}
         >
           {count}
@@ -189,15 +316,42 @@ function TabButton({
   )
 }
 
-function PrPill({
+function HeaderIconButton({
+  label,
+  children,
+  ...rest
+}: { label: string } & React.ComponentProps<'button'>) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      title={label}
+      aria-label={label}
+      className="text-muted-foreground hover:text-foreground"
+      {...rest}
+    >
+      {children}
+    </Button>
+  )
+}
+
+function OpenInGitHub({ url }: { url: string }) {
+  const trpc = useTRPC()
+  const openExternal = useMutation(trpc.app.shell.openExternal.mutationOptions())
+  return (
+    <HeaderIconButton label="Open in GitHub" onClick={() => openExternal.mutate({ url })}>
+      <ExternalLink className="h-4 w-4" />
+    </HeaderIconButton>
+  )
+}
+
+function MoreMenu({
   pr,
-  repo,
   actions,
   onUnlink,
   onLinkOther
 }: {
   pr: GhPullRequest
-  repo: string | null
   actions: PrViewActions
   onUnlink?: () => void
   onLinkOther?: () => void
@@ -212,20 +366,11 @@ function PrPill({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            title="PR actions"
-            data-testid="pr-pill"
-            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 font-mono text-xs hover:bg-accent"
-          >
-            <PrStateIcon state={pr.state} isDraft={pr.isDraft} />
-            <span>
-              {repo && <span className="text-muted-foreground @max-[520px]/pr:hidden">{repo}</span>}
-              #{pr.number}
-            </span>
-          </button>
+          <HeaderIconButton label="PR actions" data-testid="pr-more">
+            <MoreHorizontal className="h-4 w-4" />
+          </HeaderIconButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56">
+        <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuItem onSelect={() => openExternal.mutate({ url: pr.url })}>
             Open in GitHub
           </DropdownMenuItem>
@@ -275,84 +420,117 @@ function PrPill({
   )
 }
 
-function AutoMergeSwitch({
+/**
+ * The header's primary action. Ready → a split "Squash and merge" (the chosen
+ * strategy, confirmed). Otherwise "Merge when ready" (auto-merge), or its
+ * "Auto-merge on" state, which cancels it. The chevron always offers merging
+ * now with any strategy (GitHub may still allow it, e.g. for admins), deleting
+ * the branch after, and auto-merge.
+ */
+function MergeAction({
   detail,
   actions,
   pending
 }: {
   detail: GhPrDetail
   actions: PrViewActions
-  pending: boolean
+  pending: { merge: boolean; autoMerge: boolean }
 }) {
-  const on = detail.autoMerge !== null
-  return (
-    <label
-      className="inline-flex h-7 cursor-pointer items-center gap-2 rounded-md border border-input px-2 text-xs dark:bg-input/30"
-      title={
-        on
-          ? `Auto-merge on (${detail.autoMerge?.method}) — merges once checks pass and it's approved`
-          : 'Merge automatically once checks pass and the PR is approved'
-      }
-    >
-      <span className="@max-[640px]/pr:hidden">Auto merge</span>
-      <Switch
-        checked={on}
-        disabled={pending}
-        aria-label="Auto merge"
-        onCheckedChange={(v) => void actions.setAutoMerge(v, detail.autoMerge?.method ?? 'squash')}
-      />
-    </label>
-  )
-}
-
-function MergeMenu({
-  detail,
-  actions,
-  pending
-}: {
-  detail: GhPrDetail
-  actions: PrViewActions
-  pending: boolean
-}) {
+  const [strategy, setStrategy] = useState<MergeStrategy>(detail.autoMerge?.method ?? 'squash')
   const [deleteBranch, setDeleteBranch] = useState(true)
   const [confirm, setConfirm] = useState<MergeStrategy | null>(null)
   const blocked = detail.mergeable === 'CONFLICTING' || detail.isDraft
+  const ready = readyToMerge(detail)
+  const autoOn = detail.autoMerge !== null
+  const toggleAuto = () => void actions.setAutoMerge(!autoOn, detail.autoMerge?.method ?? strategy)
+  const tone = ready
+    ? 'bg-success-emphasis text-success-contrast hover:bg-success-emphasis/90'
+    : autoOn
+      ? 'border border-input bg-transparent text-foreground hover:bg-accent dark:bg-input/30'
+      : undefined
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+      <div className="inline-flex shrink-0">
+        {ready ? (
           <Button
-            variant="outline"
             size="sm"
-            className="h-7 gap-1.5 px-2 text-xs"
-            disabled={pending}
-            title={blocked ? 'Not mergeable' : 'Merge'}
+            className={cn('rounded-r-none', tone)}
+            disabled={pending.merge}
+            onClick={() => setConfirm(strategy)}
           >
-            {pending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            {pending.merge ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <GitMerge className="h-3.5 w-3.5" />
+              <GitMerge className="h-4 w-4" />
             )}
-            <span className="@max-[640px]/pr:hidden">Merge</span>
-            <ChevronDown className="h-3 w-3 opacity-60" />
+            <span className="@max-[520px]/pr:hidden">{STRATEGY_LABEL[strategy]}</span>
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          {(['squash', 'merge', 'rebase'] as const).map((s) => (
-            <DropdownMenuItem key={s} disabled={blocked} onSelect={() => setConfirm(s)}>
-              {STRATEGY_LABEL[s]}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem
-            checked={deleteBranch}
-            onCheckedChange={(v) => setDeleteBranch(!!v)}
-            onSelect={(e) => e.preventDefault()}
+        ) : (
+          <Button
+            size="sm"
+            className={cn('rounded-r-none', tone)}
+            disabled={pending.autoMerge}
+            onClick={toggleAuto}
+            title={
+              autoOn
+                ? `Auto-merge on (${detail.autoMerge?.method}) — click to cancel`
+                : 'Merge automatically once checks pass and the PR is approved'
+            }
           >
-            Delete branch after merge
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {pending.autoMerge ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Clock className={cn('h-4 w-4', autoOn && 'text-success')} />
+            )}
+            <span className="@max-[520px]/pr:hidden">
+              {autoOn ? 'Auto-merge on' : 'Merge when ready'}
+            </span>
+          </Button>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              size="sm"
+              aria-label="Merge options"
+              title="Merge options"
+              disabled={pending.merge}
+              className={cn('rounded-l-none border-l border-l-background/25 px-2', tone)}
+            >
+              <ChevronDown className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-60">
+            {(['squash', 'merge', 'rebase'] as const).map((s) => (
+              <DropdownMenuItem
+                key={s}
+                disabled={blocked}
+                onSelect={() => {
+                  setStrategy(s)
+                  setConfirm(s)
+                }}
+              >
+                {STRATEGY_LABEL[s]}
+                {strategy === s && <Check className="ml-auto h-4 w-4" />}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={deleteBranch}
+              onCheckedChange={(v) => setDeleteBranch(!!v)}
+              onSelect={(e) => e.preventDefault()}
+            >
+              Delete branch after merge
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem
+              checked={autoOn}
+              disabled={pending.autoMerge}
+              onCheckedChange={toggleAuto}
+            >
+              Auto-merge when ready
+            </DropdownMenuCheckboxItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -410,10 +588,9 @@ function ReviewPopover({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="sm" className="h-7 gap-1.5 px-2.5 text-xs" title="Submit review">
-          <Send className="h-3.5 w-3.5" />
-          <span className="@max-[640px]/pr:hidden">Submit review</span>
-        </Button>
+        <HeaderIconButton label="Submit review">
+          <MessageSquare className="h-4 w-4" />
+        </HeaderIconButton>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-2 p-3">
         <Textarea
