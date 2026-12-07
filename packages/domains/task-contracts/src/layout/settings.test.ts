@@ -70,6 +70,8 @@ describe('kind settings', () => {
     expect(parseInstanceSettings('inbox', { side: 'map' })).toEqual({})
     expect(parseInstanceSettings('orchestrator', { taskId: 't1' })).toEqual({ taskId: 't1' })
     expect(parseInstanceSettings('orchestrator', { taskId: 7 })).toEqual({})
+    expect(parseInstanceSettings('portal', { taskId: 't1' })).toEqual({ taskId: 't1' })
+    expect(parseInstanceSettings('portal', { taskId: 7 })).toEqual({})
   })
 
   test('non-objects become empty settings', () => {

@@ -100,6 +100,8 @@ const KIND_SIZE_IDS: Record<PanelKind, string> = {
   tasks: 'settings',
   timeline: 'settings',
   orchestrator: 'terminal',
+  // A task's whole page: as wide as a page gets.
+  portal: 'browser',
   automations: 'settings',
   prs: 'git'
 }

@@ -28,6 +28,8 @@ export const PANEL_KINDS = [
   'timeline',
   // Phase 4: a task's agent (its normal chat or terminal) shown in a view.
   'orchestrator',
+  // A task's whole page (its layout, every panel) shown in a view.
+  'portal',
   // A project's automations, in a project's view (beside its Editor, Git, Processes).
   'automations',
   // The review inbox (review-inbox plan, phase 2): my pull requests across GitHub.

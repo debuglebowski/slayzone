@@ -1,5 +1,6 @@
 import {
   Activity,
+  AppWindow,
   Bot,
   Clock,
   Cpu,
@@ -29,6 +30,7 @@ import { PanelFrame } from '../layout/PanelFrame'
 import { InboxPanel } from './InboxPanel'
 import { TimelinePanel } from './TimelinePanel'
 import { OrchestratorPanel } from './OrchestratorPanel'
+import { PortalPanel } from './PortalPanel'
 import { ViewActivityPanel } from './ViewActivityPanel'
 import { ViewWebPanel } from './ViewWebPanel'
 import { useViewContext } from './ViewContext'
@@ -47,9 +49,9 @@ export {
  * host renders. Inbox, Activity and Timeline read across tasks; Pull requests is the
  * review inbox (my PRs across GitHub, injected: built on worktrees); Tasks is the Home board,
  * Artifacts / Artifact are the view's own files (the task's artifact panels, on the
- * view's owner id), and Orchestrator is a task's own agent panel (the task page hosted
- * in the view). Editor, Git, Processes and Automations are the view's project's own
- * (a view scoped to one project). Those are injected by the composing app
+ * view's owner id), Orchestrator is a task's own agent panel (the task page hosted
+ * in the view) and Portal a task's whole page. Editor, Git, Processes and Automations
+ * are the view's project's own (a view scoped to one project). Those are injected by the composing app
  * (`registerViewPanels`, ./viewInjected), since they are built on top of task.
  */
 
@@ -118,6 +120,16 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     suspense: false,
     multiInstance: true,
     group: 'Orchestration'
+  },
+  portal: {
+    label: 'Portal',
+    icon: AppWindow,
+    iconClassName: 'text-chart-2',
+    // A task's whole page: it stays mounted in a hidden tab, like the task's own tab.
+    keepAlive: 'mounted',
+    suspense: false,
+    multiInstance: true,
+    group: 'Tasks'
   },
   timeline: {
     label: 'Timeline',
@@ -275,6 +287,7 @@ export const VIEW_PANEL_REGISTRY: LayoutPanelRegistry<ViewPanelKind> = {
     activity: ViewActivityPanel,
     timeline: TimelinePanel,
     orchestrator: OrchestratorPanel,
+    portal: PortalPanel,
     web: ViewWebPanel,
     artifacts: ArtifactsViewKind,
     artifact: ArtifactViewKind,

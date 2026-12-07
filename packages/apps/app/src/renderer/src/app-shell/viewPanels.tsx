@@ -10,7 +10,8 @@ import {
   useViewTaskFilter,
   type TaskPageEmbed,
   type ViewProjectControlsProps,
-  type ViewTaskAgentProps
+  type ViewTaskAgentProps,
+  type ViewTaskPageProps
 } from '@slayzone/task/client'
 import type { LayoutPanelProps, ProjectDashboard } from '@slayzone/task/client'
 import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client/taskDetailCache'
@@ -185,27 +186,46 @@ function ViewProjectGate({
 const noop = (): void => undefined
 
 /**
- * A task's agent in a view (phase 4: the Orchestrator panel, the chat beside an Inbox
- * question): the task's own page hosted outside its tab (`embed`), in the task's hub,
- * loaded like a task pane. It shows the agent alone; what its chat opens opens the task.
+ * What the composing app does to a task the page asks about (archive, delete, pin, keep a
+ * temporary one): the same handlers its tab gets, undo included. A view's Portal hands
+ * them to the task's page.
  */
-function ViewTaskAgent({
+export interface TaskPageActions {
+  onArchiveTask: (taskId: string) => Promise<void>
+  onDeleteTask: (taskId: string) => Promise<void>
+  onSetTaskPinned: (taskId: string, pinned: boolean) => void
+  onConvertTask: (task: Task, title?: string) => Promise<Task | void>
+}
+export const TaskPageActionsContext = createContext<TaskPageActions | null>(null)
+
+/**
+ * A task's page in a view, in the task's hub, loaded like a task pane: its agent alone
+ * (phase 4: the Orchestrator panel, the chat beside an Inbox question; what its chat
+ * opens opens the task), or its whole page (the Portal panel).
+ */
+function ViewTaskPageHost({
   taskId,
-  place,
   isActive,
-  isResizing
-}: ViewTaskAgentProps): React.JSX.Element {
+  isResizing,
+  embed,
+  onClose
+}: Omit<ViewTaskAgentProps, 'place'> & {
+  embed: TaskPageEmbed
+  onClose?: () => void
+}): React.JSX.Element {
   const data = use(BoardDataContext)
+  const actions = use(TaskPageActionsContext)
   const task = data?.tasks.find((t) => t.id === taskId) ?? null
   const project = (task && data?.projects.find((p) => p.id === task.project_id)) ?? null
   const hubId = data?.hubIdByTask.get(taskId) ?? null
-  const embed: TaskPageEmbed = { place }
   // Stable: the page is memoized, and the board changes all the time.
   const openTaskRef = useStableCallback((ref: string): void => {
     const ids = (data?.tasks ?? []).map((t) => t.id)
     useTabStore.getState().openTask(resolveIdRef(ref, ids) ?? ref)
   })
   const onTaskUpdated = useStableCallback((updated: Task): void => data?.updateTask(updated))
+  const close = useStableCallback((): void => onClose?.())
+  const whole = embed.shows === 'page'
   const page = (
     <ErrorBoundary
       autoRetry={isTaskDetailTimeoutError}
@@ -222,15 +242,42 @@ function ViewTaskAgent({
           embed={embed}
           isSidePanelResizing={isResizing}
           onBack={noop}
-          onCloseTab={noop}
+          onCloseTab={close}
           onTaskUpdated={onTaskUpdated}
           onNavigateToTask={openTaskRef}
+          {...(whole && actions
+            ? {
+                onArchiveTask: actions.onArchiveTask,
+                onDeleteTask: actions.onDeleteTask,
+                onSetTaskPinned: actions.onSetTaskPinned,
+                onConvertTask: actions.onConvertTask
+              }
+            : {})}
         />
       </Suspense>
     </ErrorBoundary>
   )
   // A task of another hub loads from (and talks to) its own hub.
   return hubId ? <HubScope hubId={hubId}>{page}</HubScope> : page
+}
+
+function ViewTaskAgent({ place, ...props }: ViewTaskAgentProps): React.JSX.Element {
+  return <ViewTaskPageHost {...props} embed={{ place }} />
+}
+
+function ViewTaskPage({
+  place,
+  titleAccessory,
+  onClose,
+  ...props
+}: ViewTaskPageProps): React.JSX.Element {
+  return (
+    <ViewTaskPageHost
+      {...props}
+      embed={{ place, shows: 'page', titleAccessory }}
+      onClose={onClose}
+    />
+  )
 }
 
 /**
@@ -305,6 +352,7 @@ registerViewPanels({
   prs: ViewPrsPanel,
   ...viewArtifactPanels,
   taskAgent: ViewTaskAgent,
+  taskPage: ViewTaskPage,
   project: ViewProjectPanel,
   projectControls: ViewProjectControls,
   projectGate: ViewProjectGate,

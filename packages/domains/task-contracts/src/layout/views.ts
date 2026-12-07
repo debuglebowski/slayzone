@@ -17,6 +17,7 @@ export const VIEW_PANEL_KINDS = [
   'activity',
   'timeline',
   'orchestrator',
+  'portal',
   'web',
   'artifacts',
   'artifact',

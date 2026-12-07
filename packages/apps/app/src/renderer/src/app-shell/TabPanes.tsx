@@ -15,6 +15,11 @@ import type { Project } from '@slayzone/projects-contracts'
 import { useTabStore, type Tab } from '@slayzone/tabs-state'
 import { TaskPaneFallback, useTerminalFirstHolding } from '@slayzone/task/client/TerminalFirstShell'
 import { TaskPaneEventCatcher } from '@slayzone/task/client/TaskPaneEventCatcher'
+import {
+  TASK_TAB_PLACE,
+  TaskPageElsewhere,
+  useTaskPagePlace
+} from '@slayzone/task/client/taskPagePlace'
 import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client/taskDetailCache'
 import { mruRank } from '@slayzone/terminal/client/terminal-mru'
 import { cn, HIDDEN_PANE_CLASS } from '@slayzone/ui'
@@ -370,6 +375,8 @@ const TaskPane = memo(function TaskPane({
   )
   // A task opened terminal-first keeps showing its terminal until the agent is up.
   const holdForTerminal = useTerminalFirstHolding(taskId)
+  // A view's Portal panel may hold the task's page in this window: then the tab says where.
+  const pagePlace = useTaskPagePlace(taskId, TASK_TAB_PLACE)
   return (
     <PaneFrame
       isViewActive={isViewActive}
@@ -387,7 +394,9 @@ const TaskPane = memo(function TaskPane({
         onReset={() => taskDetailCache.invalidate('taskDetail', taskId, hubId)}
       >
         <Suspense fallback={<TaskPaneFallback taskId={taskId} />}>
-          {hydrated && !holdForTerminal ? (
+          {!pagePlace.holds ? (
+            <TaskPageElsewhere where={pagePlace.elsewhere} take={pagePlace.take} />
+          ) : hydrated && !holdForTerminal ? (
             <div className={explodeMode ? 'absolute inset-0' : 'h-full'}>
               <TaskDetailDataLoader
                 taskId={taskId}

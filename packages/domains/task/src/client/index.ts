@@ -115,7 +115,8 @@ export {
   type ViewArtifactFile,
   type ProjectDashboard,
   type ViewProjectControlsProps,
-  type ViewTaskAgentProps
+  type ViewTaskAgentProps,
+  type ViewTaskPageProps
 } from './views/viewInjected'
 // A view's settings (Configure view) and the one filter its panels apply.
 export {
@@ -137,6 +138,12 @@ export { useOpenInInbox } from './views/openInInbox'
 export { acrossHubsTasksChanged } from './views/acrossHubs'
 export { askHolder } from './views/askHolder'
 export { TASK_TAB_PLACE, type AgentPlace } from './agentPlace'
+export {
+  requestTaskPage,
+  TaskPageElsewhere,
+  useTaskPagePlace,
+  type TaskPagePlace
+} from './taskPagePlace'
 export type { TaskPageEmbed } from './TaskDetailPage'
 export {
   TaskActionsMenuItems,

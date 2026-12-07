@@ -139,6 +139,10 @@ const orchestratorSettings = z.looseObject({
   /** The task whose agent the panel shows (absent: none picked yet). */
   taskId: optString
 })
+const portalSettings = z.looseObject({
+  /** The task whose page the panel shows (absent: none picked yet). */
+  taskId: optString
+})
 
 /** How a Pull requests panel lays its PRs out: a list beside the PR, or a board of sections. */
 export const PRS_DISPLAYS = ['list', 'board'] as const
@@ -171,6 +175,7 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   tasks: noSettings,
   timeline: timelineSettings,
   orchestrator: orchestratorSettings,
+  portal: portalSettings,
   automations: noSettings,
   prs: prsSettings
 } satisfies Record<PanelKind, z.ZodType<Record<string, unknown>>>
@@ -184,6 +189,7 @@ export type SettingsPanelSettings = z.infer<typeof settingsSettings>
 export type ActivityPanelSettings = z.infer<typeof activitySettings>
 export type InboxPanelSettings = z.infer<typeof inboxSettings>
 export type OrchestratorPanelSettings = z.infer<typeof orchestratorSettings>
+export type PortalPanelSettings = z.infer<typeof portalSettings>
 export type PrsPanelSettings = z.infer<typeof prsSettings>
 
 function isRecord(v: unknown): v is Record<string, unknown> {

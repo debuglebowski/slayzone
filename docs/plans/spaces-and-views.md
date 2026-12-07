@@ -29,11 +29,12 @@ Status: done. Views in the tab store (`views.ts`: name, icon, scope, `show`, `ba
 - **Activity:** Filter (type, project, who), Display (group by none/task/project), day dividers, who badges.
 - **Timeline:** a lane per task from agent state history (`task_agent_states` v234, 30 days kept), range Today/24 hours/7 days, Filter, Display, waiting-on-you and agent time; Answer opens the Inbox.
 - **Orchestrator:** a picked task's own agent panel (its chat or terminal) in the view; one place per window holds a task's agent (`agentPlace.ts`).
+- **Portal:** a picked task's whole page (header, layout, every panel; edits are the task's own). One place per window holds a task's page (`taskPagePlace.tsx`, on the same store as the agent's, `places.ts`): picking a task takes its page from its tab, the switcher after the title picks another, "Open in its tab" gives it back, and the place without it shows "Shown in …" with Show here. Coming on screen takes nothing (moving the page remounts its panels: the browser reloads). Keyboard shortcuts stay off in a Portal. e2e 269.
 - **Web page, Artifacts, Artifact:** views own artifacts (`view_artifact_owners`, v235; owner kind task or view; erased with the view); `slay views list`, `slay views artifacts …`.
 - Every panel applies the view's project and Show through `useViewTaskFilter`. Notify me raises a desktop notification for new questions (or everything) in the view. e2e 257, 260–264.
 
 - Views are user-created workspaces listed in the sidebar's Views block. One type: a workspace with tab groups, layouts and ⋯ New panel, like a task. Global, optionally scoped to one project.
-- Panels: Inbox (open/answered asks, answer inline), Tasks (the Home board as List, Board or Map), Activity (all events), Timeline, Web page, Artifacts, Artifact, Orchestrator (an orchestrator task's chat).
+- Panels: Inbox (open/answered asks, answer inline), Tasks (the Home board as List, Board or Map), Activity (all events), Timeline, Web page, Artifacts, Artifact, Orchestrator (an orchestrator task's chat), Portal (a task's whole page).
 - Views own artifacts like tasks do (artifact owner: task or view).
 
 Build decisions:

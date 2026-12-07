@@ -132,6 +132,7 @@ import { ViewBoardContext, ViewNotifier, ViewPage, type ViewBoard } from '@slayz
 import { ReviewNotifier } from '@slayzone/worktrees/client/reviews'
 import {
   BoardDataContext,
+  TaskPageActionsContext,
   useMoveDashboardsToProjects,
   ViewProjectPathContext
 } from './app-shell/viewPanels'
@@ -1336,19 +1337,28 @@ function App(): React.JSX.Element {
     // The Home tab shows the active view (docs/plans/spaces-and-views.md); none: the board.
     activeViewId ? (
       <BoardDataContext value={tasksData}>
-        <ViewBoardContext value={viewBoard}>
-          <ViewProjectPathContext
-            value={{
-              projectId: selectedProjectId,
-              // Only a confirmed answer about the selected project's current folder.
-              missing: selectedProjectPathMissing === true,
-              refused: selectedProjectPathMissing === true && projectPathRefused,
-              fix: handleFixProjectPath
-            }}
-          >
-            <ViewPage viewId={activeViewId} isActive={isViewActive && isHomeTabActive} />
-          </ViewProjectPathContext>
-        </ViewBoardContext>
+        <TaskPageActionsContext
+          value={{
+            onArchiveTask: archiveTask,
+            onDeleteTask: deleteTask,
+            onSetTaskPinned: setTaskPinned,
+            onConvertTask: handleConvertTask
+          }}
+        >
+          <ViewBoardContext value={viewBoard}>
+            <ViewProjectPathContext
+              value={{
+                projectId: selectedProjectId,
+                // Only a confirmed answer about the selected project's current folder.
+                missing: selectedProjectPathMissing === true,
+                refused: selectedProjectPathMissing === true && projectPathRefused,
+                fix: handleFixProjectPath
+              }}
+            >
+              <ViewPage viewId={activeViewId} isActive={isViewActive && isHomeTabActive} />
+            </ViewProjectPathContext>
+          </ViewBoardContext>
+        </TaskPageActionsContext>
       </BoardDataContext>
     ) : (
       <HomeDetail

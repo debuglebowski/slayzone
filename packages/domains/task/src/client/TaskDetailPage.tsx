@@ -1,4 +1,12 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo, Suspense } from 'react'
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+  Suspense,
+  type ReactNode
+} from 'react'
 import {
   Loader2,
   CheckCircle2,
@@ -285,6 +293,15 @@ export interface TaskDetailPageProps {
 export interface TaskPageEmbed {
   /** Where its agent shows (`useAgentPlace`): unique per host in this window. */
   place: AgentPlace
+  /**
+   * What it shows: the agent alone (absent: an Orchestrator panel, the chat beside an
+   * Inbox question), or the whole page — a view's Portal panel, which then holds the
+   * task's page in this window in place of its tab (taskPagePlace.ts) and does all the
+   * tab does but the keyboard shortcuts.
+   */
+  shows?: 'agent' | 'page'
+  /** The whole page's header, after the title: a Portal's task switcher. */
+  titleAccessory?: ReactNode
 }
 
 /** 24px "Keep" split button after a temporary task's title. */
@@ -338,8 +355,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   onPanelVisibilityChange,
   embed
 }: TaskDetailPageProps): React.JSX.Element {
-  // Hosted outside its tab: the compact cell (the agent alone), no header of its own.
-  const embedded = !!embed
+  // The agent alone, hosted outside its tab: the compact cell, no header of its own, and
+  // everything else left to the tab. A whole page hosted outside its tab (a Portal) holds
+  // the page in this window instead of the tab, so it does what the tab does.
+  const embedded = !!embed && embed.shows !== 'page'
   const compact = compactProp || embedded
   const { track, trackTask } = useTrack()
   // The live board row (patched on every change, where optimistic edits land) for the
@@ -356,7 +375,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const [computerMenuOpen, setComputerMenuOpen] = useState(false)
 
   // Owns keyboard shortcuts; falls back to isActive so non-explode callers need not set it.
-  // A page hosted outside its tab never does: they are the tab's (⌘W would close it).
+  // A page hosted outside its tab never does: they are the tab's (⌘W would close it), or
+  // the view's around a Portal.
   const shortcutActive = embed ? false : (hasShortcutFocus ?? isActive)
   // The one place in this window that mounts the task's agent (agentPlace.ts).
   const agentPlace = useAgentPlace(taskId, embed?.place ?? TASK_TAB_PLACE, !!isActive)
@@ -3137,6 +3157,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   )}
                 />
               </div>
+              {embed?.titleAccessory}
               {/* After the title: quiet chips for the parent task (click = open it) and the
                   project (only when the user has more than one). They shrink before the title. */}
               {parentTask && (
