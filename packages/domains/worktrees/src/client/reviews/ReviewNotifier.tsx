@@ -6,7 +6,8 @@
  *
  * - Reads only while such a view exists (and views are on): `useReviewPrs`, the same
  *   query (and cache) as the panel and the Reviews block.
- * - The first answer is history; a failed read changes nothing (no flood after it).
+ * - The first answer is history, and so is each hub's first answer (a hub signed in or
+ *   back later); a failed read changes nothing (no flood after it).
  * - A PR already on screen in a focused window (its view shown) stays quiet.
  * - A click raises the window and opens the view at that PR (`openReviewsView`).
  *
@@ -18,13 +19,12 @@ import { useEffect, useRef } from 'react'
 import { useTabStore } from '@slayzone/tabs-state'
 import { showDesktopNotification } from '@slayzone/task/client'
 import { useStableCallback } from '@slayzone/ui'
-import type { ReviewSection } from '../../shared/review-prs'
 import { openReviewsView } from './open-view'
 import {
+  reviewNoticeStep,
   reviewNoticeText,
-  reviewNotices,
   reviewNoticeViews,
-  reviewSectionsByUrl
+  type ReviewNoticeState
 } from './review-notices'
 import { useTRPCClient } from './trpc'
 import { useReviewPrs } from './useReviewPrs'
@@ -36,8 +36,9 @@ export function ReviewNotifier(): null {
   const enabled = noticeViews.length > 0
   const data = useReviewPrs({ enabled })
   const trpcClient = useTRPCClient()
-  // Each PR's section at the last good read; null: none yet (the next one is history).
-  const before = useRef<Map<string, ReviewSection> | null>(null)
+  // Each PR's section at the last good read and the hubs that had answered; null: none
+  // yet (the next read is history).
+  const before = useRef<ReviewNoticeState | null>(null)
 
   const check = useStableCallback(() => {
     if (!enabled) {
@@ -45,8 +46,13 @@ export function ReviewNotifier(): null {
       return
     }
     if (data.loading || data.error || data.syncedAt === null) return
-    const fresh = reviewNotices(before.current, data.rows, noticeViews)
-    before.current = reviewSectionsByUrl(data.rows)
+    const { fresh, next } = reviewNoticeStep(
+      before.current,
+      data.rows,
+      data.answeredHubIds,
+      noticeViews
+    )
+    before.current = next
     if (fresh.length === 0) return
     const tabs = useTabStore.getState()
     const tab = tabs.tabs[tabs.activeTabIndex]

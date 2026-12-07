@@ -6,8 +6,9 @@
  * above it, its task (open, unlink) or New task / Link….
  *
  * Its settings (the panel instance's): `display` list | board, `tab` review | created,
- * `onlyDirect` (only reviews asked of me by name). A view of some projects shows only
- * their repos' PRs.
+ * `onlyDirect` (only reviews asked of me by name). A view of some projects asks only
+ * their hubs and shows only their repos' PRs; a view of all projects asks every hub. A
+ * hub too old or failing is named above the sync bar; the other hubs' PRs still show.
  *
  * Keys (focus in the panel, not in a field or the PR view): J/K or ↓/↑ move, Enter opens
  * the task (making it when there is none), T new task, L link, E hide until it changes,
@@ -21,9 +22,18 @@
  * @module worktrees/client/reviews/ReviewsPanel
  */
 import { useEffect, useRef, useState } from 'react'
-import { BellOff, ChevronDown, ChevronRight, Columns3, List, RefreshCw } from 'lucide-react'
+import {
+  AlertTriangle,
+  BellOff,
+  ChevronDown,
+  ChevronRight,
+  Columns3,
+  List,
+  RefreshCw
+} from 'lucide-react'
 import type { Project } from '@slayzone/projects-contracts'
 import { PanelFrame, useLayoutHost } from '@slayzone/task/client'
+import { useFederationOrNull, useHubOwnershipStore } from '@slayzone/transport/client'
 import type { PanelInstance, Task } from '@slayzone/task-contracts'
 import { Button, cn, isTextEntryElement, Label, Switch, useNow } from '@slayzone/ui'
 import {
@@ -36,6 +46,7 @@ import {
 import { ReviewDetail, ReviewNone, ReviewState, TaskStatusMark } from './ReviewDetail'
 import { ReviewStateIcon, ReviewStatusTag } from './ReviewBits'
 import {
+  reviewHubIdsOf,
   reviewNavOrder,
   reviewRowsInView,
   reviewSectionsOf,
@@ -168,6 +179,45 @@ function DisplayToggle({
   )
 }
 
+/** The asked hubs that show nothing new: too old (update them), or failing (why). */
+function HubNotes({
+  tooOld,
+  errors
+}: {
+  tooOld: readonly string[]
+  errors: readonly { hubId: string; error: string }[]
+}): React.JSX.Element | null {
+  const fed = useFederationOrNull()
+  if (tooOld.length === 0 && errors.length === 0) return null
+  const name = (hubId: string): string => fed?.hubs.find((h) => h.id === hubId)?.label ?? 'A hub'
+  const old = tooOld.map(name)
+  return (
+    <div
+      data-testid="prs-hub-notes"
+      className="flex flex-col gap-1 border-t border-border px-2.5 py-2 text-[11px] text-muted-foreground"
+    >
+      {old.length > 0 && (
+        <span data-testid="prs-hub-too-old" className="flex gap-1.5">
+          <AlertTriangle className="mt-px size-3 shrink-0" />
+          <span>
+            <span className="font-medium text-foreground">{old.join(', ')}</span>{' '}
+            {old.length === 1 ? 'needs' : 'need'} an update to show{' '}
+            {old.length === 1 ? 'its' : 'their'} pull requests.
+          </span>
+        </span>
+      )}
+      {errors.map(({ hubId, error }) => (
+        <span key={hubId} data-testid="prs-hub-error" className="flex gap-1.5">
+          <AlertTriangle className="mt-px size-3 shrink-0" />
+          <span className="min-w-0 break-words">
+            <span className="font-medium text-foreground">{name(hubId)}</span>: {error}
+          </span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /** "Only requests to me", and when GitHub last answered (via which computer), ↻. */
 function SyncBar({
   onlyDirect,
@@ -258,7 +308,9 @@ export function ReviewsPanel({
   const setSettings = (patch: Record<string, unknown>): void =>
     host.panels.updateInstanceSettings(panelId, patch)
 
-  const data = useReviewPrs({ onlyDirect })
+  // A view of some projects asks their hubs; of all projects, every hub.
+  const hubIdByProject = useHubOwnershipStore((s) => s.hubIdByProject)
+  const data = useReviewPrs({ onlyDirect, hubIds: reviewHubIdsOf(projectIds, hubIdByProject) })
   const actions = useReviewActions(projects)
   const now = useNow(30_000)
   const picked = useReviewSelection()
@@ -420,7 +472,6 @@ export function ReviewsPanel({
       row={row}
       project={projectOf(row)}
       tasks={tasks}
-      viewer={data.viewer}
       actions={actions}
       visible={visible}
       linkOpen={linkOpen}
@@ -466,7 +517,7 @@ export function ReviewsPanel({
               </span>
               {row.task && <TaskStatusMark status={row.task.status} project={project} />}
               <span className="flex-1" />
-              <ReviewStatusTag pr={pr} section={row.section} viewer={data.viewer} />
+              <ReviewStatusTag pr={pr} section={row.section} viewer={row.source?.viewer ?? null} />
               <span className="shrink-0 tabular-nums group-hover:invisible">
                 {shortAge(pr.updatedAt, now)}
               </span>
@@ -534,6 +585,7 @@ export function ReviewsPanel({
       onRefresh={refresh}
     />
   )
+  const hubNotes = <HubNotes tooOld={data.tooOld} errors={data.hubErrors} />
   const tabs = <Tabs tab={tab} counts={counts} known={!blocking} onTab={(t) => setTab(t)} />
 
   const board = (
@@ -592,7 +644,11 @@ export function ReviewsPanel({
                         )}
                         <span className="tabular-nums">#{row.pr.number}</span>
                         <span className="flex-1" />
-                        <ReviewStatusTag pr={row.pr} section={row.section} viewer={data.viewer} />
+                        <ReviewStatusTag
+                          pr={row.pr}
+                          section={row.section}
+                          viewer={row.source?.viewer ?? null}
+                        />
                       </span>
                       <span className="line-clamp-2 text-xs text-foreground">{row.pr.title}</span>
                       <span className="flex items-center gap-1.5 text-muted-foreground">
@@ -643,6 +699,7 @@ export function ReviewsPanel({
               <span className="flex-1" />
               {syncBar(true)}
             </div>
+            {!blocking && hubNotes}
             {board}
           </div>
         ) : (
@@ -653,6 +710,7 @@ export function ReviewsPanel({
                 <DisplayToggle display={display} onDisplay={setDisplay} />
               </div>
               {list}
+              {!blocking && hubNotes}
               {syncBar(false)}
             </div>
             <div className="flex min-w-0 flex-1 flex-col">

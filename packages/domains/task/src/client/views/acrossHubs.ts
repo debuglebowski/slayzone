@@ -57,10 +57,20 @@ export type OnHub<T> = T & { hubId: string }
 export interface AcrossHubs<T> {
   /** Every hub's rows, tagged with their hub; absent until one hub answered. */
   data: OnHub<T>[] | undefined
-  /** Each hub's rows (absent until it answered); a too-old hub has none. */
-  byHub: { hubId: string; rows: OnHub<T>[] | undefined }[]
+  /**
+   * Each asked hub: its rows (absent until it answered; a too-old hub has none) and
+   * its last read's error (null: fine). A hub that failed after answering keeps its
+   * last rows.
+   */
+  byHub: { hubId: string; rows: OnHub<T>[] | undefined; error: string | null }[]
   /** Hubs older than the feature: nothing to show from them. */
   tooOld: string[]
+  /**
+   * Ask every asked hub again now, with `read` (default: the spec's), and show what
+   * they answer. One hub failing does not stop the others; it resolves once all
+   * settled.
+   */
+  refresh: (read?: (client: TaskTrpcClient) => Promise<readonly T[]>) => Promise<void>
 }
 
 interface HubAnswer<T> {
@@ -74,47 +84,85 @@ export function useAcrossHubs<T>(spec: {
   input?: unknown
   feature: HubFeature
   read: (client: TaskTrpcClient) => Promise<readonly T[]>
+  /** Ask only these hubs (those signed in); absent: every hub signed in. */
+  hubIds?: readonly string[]
   enabled?: boolean
   refetchInterval?: number
+  /** Read again when the window gets focus. Default off. */
+  refetchOnWindowFocus?: boolean
+  /** How long an answer counts as fresh (a remount reads again after it). Default 0. */
+  staleTime?: number
+  /** Attempts after a failed read (default 3: a hub briefly unreachable). */
+  retry?: number
   /** While a new `input` loads, keep showing the last one's rows (no flicker). */
   keepPrevious?: boolean
 }): AcrossHubs<T> {
-  const hubs = useHubClients()
+  const signedIn = useHubClients()
+  const only = spec.hubIds ? new Set(spec.hubIds) : null
+  const hubs = only ? signedIn.filter((h) => only.has(h.hubId)) : signedIn
   const queryClient = useQueryClient()
   useEffect(() => registerClient(queryClient), [queryClient])
+  const keyOf = (hubId: string) => [ACROSS_HUBS_KEY, spec.name, hubId, spec.input ?? null] as const
   const results = useQueries({
     queries: hubs.map(({ hubId, client }) => ({
-      queryKey: [ACROSS_HUBS_KEY, spec.name, hubId, spec.input ?? null] as const,
-      queryFn: async (): Promise<HubAnswer<T>> => {
-        // A hub that cannot be asked right now fails the read (it is retried), never
-        // counts as too old: that answer would stick until the next poll.
-        const supported = await hubFeatureOrThrow(
-          client as unknown as Parameters<typeof hubFeatureOrThrow>[0],
-          spec.feature
-        )
-        return supported ? { rows: await spec.read(client), tooOld: false } : NO_ROWS
-      },
+      queryKey: keyOf(hubId),
+      queryFn: () => answerOf(client, spec.feature, spec.read),
       enabled: spec.enabled ?? true,
       refetchInterval: spec.refetchInterval ?? POLL_MS,
+      refetchOnWindowFocus: spec.refetchOnWindowFocus ?? false,
+      staleTime: spec.staleTime ?? 0,
       // A hub briefly unreachable (booting, reconnecting): ask again soon, not at the
       // next poll (the app's queries do not retry by default).
-      retry: RETRIES,
+      retry: spec.retry ?? RETRIES,
       retryDelay: RETRY_DELAY_MS,
       placeholderData: spec.keepPrevious ? keepPreviousData : undefined
     }))
   })
   const byHub = hubs.map(({ hubId }, i) => {
     const answer = results[i]?.data as HubAnswer<T> | undefined
-    return { hubId, rows: answer?.rows.map((row) => ({ ...row, hubId })) }
+    const error = results[i]?.error
+    return {
+      hubId,
+      rows: answer?.rows.map((row) => ({ ...row, hubId })),
+      error: error ? (error instanceof Error ? error.message : String(error)) : null
+    }
   })
   const tooOld = hubs.flatMap(({ hubId }, i) =>
     (results[i]?.data as HubAnswer<T> | undefined)?.tooOld ? [hubId] : []
   )
+  const specRead = spec.read
+  const feature = spec.feature
+  const refresh = (read?: (client: TaskTrpcClient) => Promise<readonly T[]>): Promise<void> => {
+    const reader = read ?? specRead
+    return Promise.allSettled(
+      hubs.map(({ hubId, client }) =>
+        answerOf(client, feature, reader).then((answer) => {
+          queryClient.setQueryData(keyOf(hubId), answer)
+        })
+      )
+    ).then(() => undefined)
+  }
   return {
     data: byHub.some((h) => h.rows !== undefined) ? byHub.flatMap((h) => h.rows ?? []) : undefined,
     byHub,
-    tooOld
+    tooOld,
+    refresh
   }
+}
+
+/** One hub's answer: its rows, or none when it is older than `feature`. */
+async function answerOf<T>(
+  client: TaskTrpcClient,
+  feature: HubFeature,
+  read: (client: TaskTrpcClient) => Promise<readonly T[]>
+): Promise<HubAnswer<T>> {
+  // A hub that cannot be asked right now fails the read (it is retried), never counts
+  // as too old: that answer would stick until the next poll.
+  const supported = await hubFeatureOrThrow(
+    client as unknown as Parameters<typeof hubFeatureOrThrow>[0],
+    feature
+  )
+  return supported ? { rows: await read(client), tooOld: false } : NO_ROWS
 }
 
 const POLL_MS = 15_000

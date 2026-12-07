@@ -10,7 +10,7 @@ import { MOCK_REVIEW_ROWS } from '../../spaces/mock-data'
 import type { SidebarViewContext } from '../types'
 
 const openReviewsView = vi.fn()
-const live = { rows: [] as typeof MOCK_REVIEW_ROWS, viewer: 'me' as string | null }
+const live = { rows: [] as typeof MOCK_REVIEW_ROWS }
 vi.mock('@slayzone/worktrees/client/reviews', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@slayzone/worktrees/client/reviews')>()
   return {
@@ -18,7 +18,6 @@ vi.mock('@slayzone/worktrees/client/reviews', async (importOriginal) => {
     openReviewsView: (url?: string) => openReviewsView(url),
     useReviewPrs: () => ({
       rows: live.rows,
-      viewer: live.viewer,
       loading: false,
       error: null,
       unsupported: false
@@ -92,7 +91,7 @@ describe('ReviewsBlock', () => {
       <ReviewsBlock
         block={block()}
         host={{ spaceId: 'today', preview: true }}
-        ctx={{ ...ctx, reviewsPreview: { rows: MOCK_REVIEW_ROWS, viewer: 'me' } }}
+        ctx={{ ...ctx, reviewsPreview: { rows: MOCK_REVIEW_ROWS } }}
       />
     )
     expect(rows()).toHaveLength(3)

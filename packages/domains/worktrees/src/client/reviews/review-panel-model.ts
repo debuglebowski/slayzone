@@ -26,6 +26,19 @@ export function reviewRowsInView(
   return rows.filter((r) => r.project !== null && projectIds.includes(r.project.projectId))
 }
 
+/**
+ * The hubs a view of `projectIds` asks for PRs: its projects' hubs, in order, once
+ * each. Undefined (every hub signed in) for a view of all projects, and while none of
+ * its projects' hubs is known yet.
+ */
+export function reviewHubIdsOf(
+  projectIds: readonly string[],
+  hubIdByProject: ReadonlyMap<string, string>
+): string[] | undefined {
+  const hubIds = [...new Set(projectIds.flatMap((id) => hubIdByProject.get(id) ?? []))]
+  return hubIds.length > 0 ? hubIds : undefined
+}
+
 /** How many PRs ask me to act (needs + returned + approved): the view's badge. */
 export function actionableReviewCount(rows: readonly ReviewPrRow[]): number {
   return rows.filter((r) => ACTIONABLE_REVIEW_SECTIONS.includes(r.section)).length

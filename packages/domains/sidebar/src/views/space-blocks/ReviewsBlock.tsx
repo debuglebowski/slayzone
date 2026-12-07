@@ -38,17 +38,16 @@ const TONE_CLASS: Record<ReviewReasonTone, string> = {
 
 function ReviewRow({
   row,
-  viewer,
   active,
   preview
 }: {
   row: ReviewPrRow
-  viewer: string | null
   active: boolean
   preview: boolean
 }): React.JSX.Element {
   const { pr } = row
-  const reason = reviewReasonOf(pr, row.section, viewer)
+  // "Me" is the GitHub login of the hub that found the PR (hubs may differ).
+  const reason = reviewReasonOf(pr, row.section, row.source?.viewer ?? null)
   return (
     <button
       type="button"
@@ -96,7 +95,6 @@ export function ReviewsBlock({
   )
   const { style, limit } = block.config
   const rows = reviewsForBlock(mock?.rows ?? live.rows, block.config)
-  const viewer = mock ? mock.viewer : live.viewer
   // The Pull requests view is showing: its PR (or, one row, the row itself) is active.
   const inView = viewShown !== null && viewShown === findReviewsViewId(views)
   const emptyText = mock
@@ -157,7 +155,6 @@ export function ReviewsBlock({
           <ReviewRow
             key={row.pr.url}
             row={row}
-            viewer={viewer}
             active={inView && selected === row.pr.url}
             preview={host.preview}
           />

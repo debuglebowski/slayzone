@@ -8,6 +8,7 @@ import type { ViewDef } from '@slayzone/tabs-state'
 import { viewPresetLayout } from '@slayzone/task-contracts'
 import type { ReviewPr, ReviewSection } from '../../shared/review-prs'
 import {
+  reviewNoticeStep,
   reviewNoticeText,
   reviewNotices,
   reviewNoticeViews,
@@ -20,8 +21,10 @@ const row = (
   n: number,
   section: ReviewSection,
   projectId: string | null,
-  requestedOfMe: ReviewPr['requestedOfMe'] = 'direct'
+  requestedOfMe: ReviewPr['requestedOfMe'] = 'direct',
+  hubId = 'h'
 ): ReviewPrRow => ({
+  source: { hubId, viewer: 'me' },
   pr: {
     url: `https://github.com/a/b/pull/${n}`,
     number: n,
@@ -122,5 +125,43 @@ describe('reviewNotices', () => {
       'Review requested (your team)'
     )
     expect(reviewNoticeText(row(7, 'ret', null)).title).toBe('Changes requested on your PR')
+  })
+})
+
+describe('reviewNoticeStep', () => {
+  it("each hub's first answer is history; after that its new asks notify", () => {
+    const first = reviewNoticeStep(null, [row(1, 'needs', 'p1', 'direct', 'a')], ['a'], [all])
+    expect(first.fresh).toEqual([])
+    // Hub b answers for the first time: its PR asking me is history, not news.
+    const second = reviewNoticeStep(
+      first.next,
+      [row(1, 'needs', 'p1', 'direct', 'a'), row(2, 'needs', 'p1', 'direct', 'b')],
+      ['a', 'b'],
+      [all]
+    )
+    expect(nums(second.fresh)).toEqual([])
+    // Now both are known: a new ask on either notifies.
+    const third = reviewNoticeStep(
+      second.next,
+      [
+        row(1, 'needs', 'p1', 'direct', 'a'),
+        row(2, 'needs', 'p1', 'direct', 'b'),
+        row(3, 'needs', 'p1', 'direct', 'b')
+      ],
+      ['a', 'b'],
+      [all]
+    )
+    expect(nums(third.fresh)).toEqual([3])
+  })
+
+  it('a hub that answered with no PRs is known: its first PR later notifies', () => {
+    const first = reviewNoticeStep(null, [], ['a'], [all])
+    const second = reviewNoticeStep(
+      first.next,
+      [row(1, 'needs', 'p1', 'direct', 'a')],
+      ['a'],
+      [all]
+    )
+    expect(nums(second.fresh)).toEqual([1])
   })
 })

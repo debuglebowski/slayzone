@@ -38,10 +38,19 @@ export interface ReviewPrTask {
   linkedBy: 'url' | 'branch'
 }
 
+/** Where a PR was found: the hub whose computer's gh answered, and as whom. */
+export interface ReviewPrSource {
+  hubId: string
+  /** The GitHub login that hub's gh is signed in as: the "me" of the PR's status. */
+  viewer: string
+}
+
 /** One PR as the surfaces show it. */
 export interface ReviewPrRow {
   pr: ReviewPr
   section: ReviewSection
+  /** Where it was found; null: unknown (a sample row). */
+  source: ReviewPrSource | null
   /** The project whose repo it is; null: none of the user's projects (the "Other" group). */
   project: { hubId: string; projectId: string } | null
   task: ReviewPrTask | null
@@ -138,6 +147,8 @@ export interface ReviewRows {
 
 export function deriveReviewRows(input: {
   prs: readonly ReviewPr[]
+  /** Canonical PR url → where it was found (`useReviewPrs` merges every hub's answer). */
+  sources?: ReadonlyMap<string, ReviewPrSource>
   index: ReviewLinkIndex
   /** Task id → its worktree path (known ones only). */
   worktreePaths: ReadonlyMap<string, string>
@@ -185,6 +196,7 @@ export function deriveReviewRows(input: {
       {
         pr,
         section,
+        source: input.sources?.get(canonical(pr.url)) ?? null,
         project: project ? { hubId: project.hubId, projectId: project.projectId } : null,
         task: taskOf.get(canonical(pr.url)) ?? null
       }

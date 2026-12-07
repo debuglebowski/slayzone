@@ -131,6 +131,9 @@ export const MOCK_STATUS_LINES: ReadonlyMap<string, string> = new Map([
 /** A sample open ask. */
 export const MOCK_OPEN_ASKS: ReadonlySet<string> = new Set(['mock-g'])
 
+/** The GitHub login the sample PRs are seen by. */
+export const MOCK_REVIEW_VIEWER = 'me'
+
 const reviewPr = (
   n: number,
   title: string,
@@ -165,6 +168,7 @@ const reviewPr = (
       ...pr
     },
     section,
+    source: { hubId: 'mock-hub', viewer: MOCK_REVIEW_VIEWER },
     project: projectId ? { hubId: 'mock-hub', projectId } : null,
     task: null
   }
@@ -209,6 +213,3 @@ export const MOCK_REVIEW_ROWS: ReviewPrRow[] = [
     mergedAt: '2026-01-01T00:00:00Z'
   })
 ]
-
-/** The GitHub login the sample PRs are seen by. */
-export const MOCK_REVIEW_VIEWER = 'me'

@@ -83,6 +83,36 @@ export function reviewNotices(
   return out
 }
 
+/** What a read is compared with: each PR's section, and the hubs that had answered. */
+export interface ReviewNoticeState {
+  sections: Map<string, ReviewSection>
+  hubs: Set<string>
+}
+
+/**
+ * One read's notices across hubs, and the state the next read is compared with. The
+ * first read is history (`before` null), and so is each hub's first answer (a hub
+ * signed in or back later): its PRs are not news. `answeredHubIds`: the hubs that
+ * answered this read, an empty list included.
+ */
+export function reviewNoticeStep(
+  before: ReviewNoticeState | null,
+  rows: readonly ReviewPrRow[],
+  answeredHubIds: readonly string[],
+  views: readonly ReviewNoticeView[]
+): { fresh: { row: ReviewPrRow; view: ReviewNoticeView }[]; next: ReviewNoticeState } {
+  const comparable = before
+    ? rows.filter((r) => r.source === null || before.hubs.has(r.source.hubId))
+    : []
+  return {
+    fresh: before ? reviewNotices(before.sections, comparable, views) : [],
+    next: {
+      sections: reviewSectionsByUrl(rows),
+      hubs: new Set([...(before?.hubs ?? []), ...answeredHubIds])
+    }
+  }
+}
+
 /** The notification's words: "Review requested" / "Returned to you" and the PR. */
 export function reviewNoticeText(row: ReviewPrRow): { title: string; body: string } {
   const ref = `${row.pr.repository}#${row.pr.number}`

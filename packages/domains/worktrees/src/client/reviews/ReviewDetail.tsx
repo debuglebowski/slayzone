@@ -412,7 +412,6 @@ export interface ReviewDetailProps {
   /** The PR's project (null: "Other", or not loaded here). */
   project: Project | null
   tasks: readonly Task[]
-  viewer: string | null
   actions: ReviewActions
   visible: boolean
   linkOpen: boolean
@@ -466,7 +465,7 @@ export function ReviewDetail(props: ReviewDetailProps): React.JSX.Element {
         ) : (
           <OtherPrSummary
             row={row}
-            viewer={props.viewer}
+            viewer={row.source?.viewer ?? null}
             note={
               row.project
                 ? `${project?.name ?? 'Its project'} has no folder on a connected computer: reviews, merges and threads open on GitHub.`

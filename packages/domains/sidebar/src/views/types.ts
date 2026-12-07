@@ -51,7 +51,7 @@ export interface SidebarViewContext {
    * The space builder's sample PRs (Mock data): a Reviews block draws these instead of
    * asking GitHub. Absent: the live review inbox (`useReviewPrs`).
    */
-  reviewsPreview?: { rows: ReviewPrRow[]; viewer: string }
+  reviewsPreview?: { rows: ReviewPrRow[] }
   /** Every open ask, one per question (a view's Questions badge counts them). */
   openAsks?: readonly OpenAskRow[]
   /** Reorder a flat list of task ids (writes "order" col). */

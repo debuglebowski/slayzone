@@ -7,7 +7,6 @@ import {
   MOCK_OPEN_ASKS,
   MOCK_PROJECTS,
   MOCK_REVIEW_ROWS,
-  MOCK_REVIEW_VIEWER,
   MOCK_STATUS_LINES,
   mockTasks
 } from './mock-data'
@@ -33,7 +32,7 @@ function mockContext(now: number): SidebarViewContext {
     blockedTaskIds: new Set(tasks.filter((t) => t.is_blocked).map((t) => t.id)),
     taskStatusLines: MOCK_STATUS_LINES,
     taskOpenAsks: MOCK_OPEN_ASKS,
-    reviewsPreview: { rows: MOCK_REVIEW_ROWS, viewer: MOCK_REVIEW_VIEWER },
+    reviewsPreview: { rows: MOCK_REVIEW_ROWS },
     openAsks: tasks
       .filter((t) => MOCK_OPEN_ASKS.has(t.id))
       .map((t) => ({ taskId: t.id, projectId: t.project_id })),

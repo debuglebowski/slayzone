@@ -6,6 +6,7 @@ const row = (url: string, section: ReviewPrRow['section'], projectId: string | n
   ({
     pr: { url },
     section,
+    source: null,
     project: projectId ? { hubId: 'h', projectId } : null,
     task: null
   }) as unknown as ReviewPrRow

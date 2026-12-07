@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ReviewPr, ReviewSection } from '../../shared/review-prs'
 import {
   actionableReviewCount,
+  reviewHubIdsOf,
   reviewNavOrder,
   reviewRowsInView,
   reviewSectionsOf,
@@ -13,6 +14,7 @@ import type { ReviewPrRow } from './review-rows'
 const row = (n: number, section: ReviewSection, projectId: string | null): ReviewPrRow => ({
   pr: { url: `https://github.com/a/b/pull/${n}`, number: n } as ReviewPr,
   section,
+  source: null,
   project: projectId ? { hubId: 'h', projectId } : null,
   task: null
 })
@@ -55,5 +57,17 @@ describe('review panel model', () => {
     expect(reviewStep(order, order[2].pr.url, 1)?.pr.number).toBe(6)
     expect(reviewStep(order, order[0].pr.url, -1)?.pr.number).toBe(3)
     expect(reviewStep([], null, 1)).toBeNull()
+  })
+
+  it("a view asks its projects' hubs; a view of all projects (or none known) every hub", () => {
+    const hubOf = new Map([
+      ['p1', 'local'],
+      ['p2', 'work'],
+      ['p3', 'work']
+    ])
+    expect(reviewHubIdsOf(['p2', 'p3'], hubOf)).toEqual(['work'])
+    expect(reviewHubIdsOf(['p1', 'p2', 'gone'], hubOf)).toEqual(['local', 'work'])
+    expect(reviewHubIdsOf([], hubOf)).toBeUndefined()
+    expect(reviewHubIdsOf(['gone'], hubOf)).toBeUndefined()
   })
 })
