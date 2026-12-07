@@ -4,7 +4,8 @@
  * the routed executor (gh-cli.ts), as the hub's own work (no acting user, whatever
  * request triggered the check).
  *
- * One `gh pr view` per task, the same question the PR panel asks:
+ * One `gh pr view` per task (state, draft, review decision — the phase a status move
+ * reads, pr-status-sync.ts), the same question the PR panel asks:
  *  - linked PR: `gh pr view <url>` — by url, so any repo; run in the task's own
  *    folder, else its project's folder on that computer;
  *  - otherwise the branch's PR: `gh pr view` in the task's own folder (gh resolves
@@ -35,7 +36,7 @@ export interface PrObserveDeps {
   concurrency?: number
 }
 
-const PR_FIELDS = 'url,number,state,mergedAt'
+const PR_FIELDS = 'url,number,state,mergedAt,isDraft,reviewDecision,createdAt'
 const GH_TIMEOUT_MS = 20_000
 const STATES = new Set<ObservedPr['state']>(['OPEN', 'CLOSED', 'MERGED'])
 
@@ -138,6 +139,12 @@ function parsePr(stdout: string): ObservedPr | null {
     url: pr.url,
     number: pr.number,
     state: state as ObservedPr['state'],
-    mergedAt: typeof pr.mergedAt === 'string' && pr.mergedAt ? pr.mergedAt : null
+    mergedAt: nonEmpty(pr.mergedAt),
+    isDraft: pr.isDraft === true,
+    reviewDecision: nonEmpty(pr.reviewDecision),
+    createdAt: nonEmpty(pr.createdAt)
   }
 }
+
+const nonEmpty = (value: unknown): string | null =>
+  typeof value === 'string' && value ? value : null

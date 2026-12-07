@@ -16,6 +16,7 @@ import { ViewsSettingsPage } from '@slayzone/task/client'
 import { PanelsSettingsTab } from '../tabs/PanelsSettingsTab'
 import { AiProvidersSettingsTab } from '../tabs/AiProvidersSettingsTab'
 import { WorktreesSettingsTab } from '../tabs/WorktreesSettingsTab'
+import { TasksSettingsTab } from '../tabs/TasksSettingsTab'
 import { McpSettingsTab } from '../tabs/McpSettingsTab'
 import { BackupSettingsTab } from '../tabs/BackupSettingsTab'
 import { DataSettingsTab } from '../tabs/DataSettingsTab'
@@ -282,6 +283,7 @@ function HubPage({ route }: { route: HubRoute }) {
         )}
         {tab === 'users' && <HubUsersPage hubUrl={hubUrl} />}
         {tab === 'projects' && <HubProjectsTab hubId={hub?.id ?? null} />}
+        {tab === 'tasks' && <TasksSettingsTab />}
         {tab === 'worktrees' && <WorktreesSettingsTab />}
         {tab === 'mcp' && <McpSettingsTab />}
         {tab === 'backups' && <BackupSettingsTab />}

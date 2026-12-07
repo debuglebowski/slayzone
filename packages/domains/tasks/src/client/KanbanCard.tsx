@@ -29,6 +29,7 @@ import { AlarmClockOff, GitMerge } from 'lucide-react'
 import { useSessionBackgroundJobs, useTaskTerminalState } from '@slayzone/terminal'
 import type { CardProperties } from './FilterState'
 import { AssigneeBadge } from './AssigneeBadge'
+import { TaskPrStateChip, showsPrStateChip } from './TaskPrStateChip'
 import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
 
 function formatTimeLeft(until: string): string {
@@ -143,6 +144,7 @@ export function KanbanCard({
               (subTaskCount && subTaskCount.total > 0) ||
               ((cp?.dueDate ?? true) && task.due_date) ||
               ((cp?.blocked ?? true) && isBlocked) ||
+              showsPrStateChip(task.pr_state) ||
               assigneeUserId ||
               extras
               ? 'pb-3'
@@ -285,6 +287,7 @@ export function KanbanCard({
                   (subTaskCount && subTaskCount.total > 0) ||
                   ((cp?.dueDate ?? true) && task.due_date) ||
                   ((cp?.blocked ?? true) && isBlocked) ||
+                  showsPrStateChip(task.pr_state) ||
                   assigneeUserId
                 if (!showRow) return null
                 return (
@@ -416,6 +419,7 @@ export function KanbanCard({
                         Blocked
                       </span>
                     )}
+                    <TaskPrStateChip state={task.pr_state} />
                     {needsAttention && (
                       <span
                         className="shrink-0 h-5 rounded-full ring-1 ring-warning px-2 text-[10px] font-medium leading-none flex items-center text-warning"

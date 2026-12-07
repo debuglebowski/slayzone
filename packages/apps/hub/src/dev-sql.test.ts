@@ -179,3 +179,24 @@ test('reset route runs the composition reset (in process), not just the schema r
   if (priorFlag === undefined) delete process.env.PLAYWRIGHT
   else process.env.PLAYWRIGHT = priorFlag
 })
+
+test("pr-check route runs one check of the hub's PR watcher now (e2e: no waiting for the sweep)", async () => {
+  process.env.PLAYWRIGHT = '1'
+  let calls = 0
+  const { req, res, status } = fakeReqRes('/api/dev/pr-check')
+  expect(
+    handleDevSql(h.slayDb, req, res, {
+      checkPrsNow: async () => {
+        calls += 1
+      }
+    })
+  ).toBe(true)
+  await new Promise((r) => setTimeout(r, 20))
+  expect(calls).toBe(1)
+  expect(status()).toBe(200)
+  // Gated like every dev route.
+  delete process.env.PLAYWRIGHT
+  const off = fakeReqRes('/api/dev/pr-check')
+  expect(handleDevSql(h.slayDb, off.req, off.res, { checkPrsNow: async () => {} })).toBe(false)
+  if (priorFlag !== undefined) process.env.PLAYWRIGHT = priorFlag
+})

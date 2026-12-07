@@ -116,9 +116,20 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
         onClick={() => onCheckedChange?.(!checked)}
       />
     ),
-    Select: ({ value, children }: { value?: string } & Kids) => (
-      <div data-select-value={value}>{children}</div>
-    ),
+    // A named Select exposes its change handler (`selectNamed`), so a test can pick.
+    Select: ({
+      value,
+      name,
+      onValueChange,
+      children
+    }: { value?: string; name?: string; onValueChange?: (v: string) => void } & Kids) => {
+      if (name) selectHandlers()[name] = onValueChange
+      return (
+        <div data-select-value={value} data-select-name={name}>
+          {children}
+        </div>
+      )
+    },
     SelectTrigger: Pass,
     SelectValue: () => null,
     SelectContent: () => null,
@@ -188,6 +199,7 @@ vi.mock('@slayzone/tabs-state', () => ({
 const { LabsSettingsTab } = await import('./LabsSettingsTab')
 const { McpSettingsTab } = await import('./McpSettingsTab')
 const { WorktreesSettingsTab } = await import('./WorktreesSettingsTab')
+const { TasksSettingsTab } = await import('./TasksSettingsTab')
 const { AboutSettingsTab } = await import('./AboutSettingsTab')
 const { CliSettingsTab } = await import('./CliSettingsTab')
 const { TagsSettingsTab } = await import('./TagsSettingsTab')
@@ -195,6 +207,7 @@ const { DiagnosticsSettingsTab } = await import('./DiagnosticsSettingsTab')
 const { BackupSettingsTab } = await import('./BackupSettingsTab')
 const { AppearanceSettingsTab } = await import('./AppearanceSettingsTab')
 const { usePanelSettings } = await import('./panels-settings/usePanelSettings')
+const { ProjectTaskSettings } = await import('../view/ProjectTaskSettings')
 
 let queryClient: QueryClient
 function wrapper({ children }: Kids) {
@@ -217,10 +230,22 @@ async function refetchAll(): Promise<void> {
 }
 const switchState = (id: string) =>
   (document.getElementById(id) as HTMLElement).getAttribute('aria-checked')
+/** Unnamed selects' values, in order (named ones: {@link namedSelectValues}). */
 const selectValues = () =>
-  [...document.querySelectorAll('[data-select-value]')].map((e) =>
+  [...document.querySelectorAll('[data-select-value]:not([data-select-name])')].map((e) =>
     e.getAttribute('data-select-value')
   )
+const namedSelectValues = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll('[data-select-name]')].map((e) => [
+      e.getAttribute('data-select-name'),
+      e.getAttribute('data-select-value')
+    ])
+  )
+function selectHandlers(): Record<string, ((v: string) => void) | undefined> {
+  const g = globalThis as { __selectHandlers?: Record<string, ((v: string) => void) | undefined> }
+  return (g.__selectHandlers ??= {})
+}
 
 beforeEach(() => {
   results = {}
@@ -317,7 +342,7 @@ describe('WorktreesSettingsTab', () => {
 
   it('marks tasks done when their PR merges by default, and saves the switch', async () => {
     results['settings.get'] = () => null
-    renderTab(<WorktreesSettingsTab />)
+    renderTab(<TasksSettingsTab />)
     await flush()
     const prSwitch = screen.getByTestId('pr-merge-marks-done')
     expect(prSwitch.getAttribute('aria-checked')).toBe('true')
@@ -330,10 +355,47 @@ describe('WorktreesSettingsTab', () => {
     })
   })
 
+  it('shows the hub PR → status mapping (defaults) and saves an edit as only what differs', async () => {
+    results['settings.get'] = () => null
+    renderTab(<TasksSettingsTab />)
+    await flush()
+    expect(namedSelectValues()).toEqual({
+      'pr-status-draft': 'in_progress',
+      'pr-status-ready': 'review',
+      'pr-status-changes_requested': 'in_progress',
+      'pr-status-approved': 'stay',
+      'pr-status-merged': 'done',
+      'pr-status-closed': 'stay'
+    })
+    act(() => selectHandlers()['pr-status-closed']?.('canceled'))
+    await flush()
+    expect(mutations).toContainEqual({
+      path: 'settings.set',
+      input: { key: 'pr_status_mapping', value: JSON.stringify({ closed: 'canceled' }) }
+    })
+    expect(namedSelectValues()['pr-status-closed']).toBe('canceled')
+  })
+
+  it("shows the hub's saved mapping", async () => {
+    results['settings.get'] = (i: unknown) =>
+      (i as { key: string }).key === 'pr_status_mapping' ? JSON.stringify({ ready: 'todo' }) : null
+    renderTab(<TasksSettingsTab />)
+    await flush()
+    expect(namedSelectValues()['pr-status-ready']).toBe('todo')
+  })
+
+  it('the PR settings live on the Tasks page, not Worktrees', async () => {
+    results['settings.get'] = () => null
+    renderTab(<WorktreesSettingsTab />)
+    await flush()
+    expect(screen.queryByTestId('pr-merge-marks-done')).toBeNull()
+    expect(screen.queryByTestId('pr-status-mapping')).toBeNull()
+  })
+
   it('shows the PR switch off when the hub has it off', async () => {
     results['settings.get'] = (i: unknown) =>
       (i as { key: string }).key === 'pr_merge_marks_done' ? '0' : null
-    renderTab(<WorktreesSettingsTab />)
+    renderTab(<TasksSettingsTab />)
     await flush()
     expect(screen.getByTestId('pr-merge-marks-done').getAttribute('aria-checked')).toBe('false')
   })
@@ -522,5 +584,58 @@ describe('usePanelSettings', () => {
     all = { ...all, panel_config: panelConfig('Second') }
     await refetchAll()
     expect(result.current.editPanelName).toBe('Second')
+  })
+})
+
+describe('ProjectTaskSettings: PR → status mapping', () => {
+  const columns = [
+    { id: 'todo', label: 'Todo', color: 'blue', position: 0, category: 'unstarted' as const },
+    {
+      id: 'doing',
+      label: 'In Progress',
+      color: 'yellow',
+      position: 1,
+      category: 'started' as const
+    },
+    { id: 'qa', label: 'QA', color: 'purple', position: 2, category: 'started' as const },
+    { id: 'shipped', label: 'Shipped', color: 'green', position: 3, category: 'completed' as const }
+  ]
+  const effective = (mapping: unknown, source: 'project' | 'hub' | 'default') => (i: unknown) =>
+    (i as { key: string }).key === 'pr_status_mapping'
+      ? { value: mapping === null ? null : JSON.stringify(mapping), source, locked: false }
+      : { value: null, source: 'default', locked: false }
+
+  it("shows the hub's mapping resolved on this board, and editing makes it the project's own", async () => {
+    results['settings.effective'] = effective({ ready: 'qa' }, 'hub')
+    renderTab(<ProjectTaskSettings projectId="p1" columns={columns} />)
+    await flush()
+    const values = namedSelectValues()
+    expect(values['pr-status-draft']).toBe('doing')
+    expect(values['pr-status-ready']).toBe('qa')
+    expect(values['pr-status-merged']).toBe('done')
+    expect(screen.getByTestId('pr-status-mapping-source').textContent).toBe('From hub')
+    act(() => selectHandlers()['pr-status-approved']?.('shipped'))
+    await flush()
+    expect(mutations).toContainEqual({
+      path: 'settings.setProjectOverride',
+      input: {
+        projectId: 'p1',
+        key: 'pr_status_mapping',
+        value: JSON.stringify({ ready: 'qa', approved: 'shipped' })
+      }
+    })
+  })
+
+  it("a project's own mapping can be reset to the hub's", async () => {
+    results['settings.effective'] = effective({ closed: 'todo' }, 'project')
+    renderTab(<ProjectTaskSettings projectId="p1" columns={columns} />)
+    await flush()
+    expect(screen.getByTestId('pr-status-mapping-source').textContent).toBe('Set for this project')
+    fireEvent.click(screen.getByTestId('pr-status-mapping-reset'))
+    await flush()
+    expect(mutations).toContainEqual({
+      path: 'settings.clearProjectOverride',
+      input: { projectId: 'p1', key: 'pr_status_mapping' }
+    })
   })
 })

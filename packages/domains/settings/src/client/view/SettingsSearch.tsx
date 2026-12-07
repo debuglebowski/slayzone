@@ -71,6 +71,12 @@ const HUB_TABS: Array<[string, string, string, boolean]> = [
     'default agent provider startup manual auto instant idle close flags chat permission mode model effort custom agent',
     false
   ],
+  [
+    'tasks',
+    'Tasks',
+    'task pull request pr merge merged done status move column draft review approved closed mapping',
+    false
+  ],
   ['worktrees', 'Worktrees', 'worktree base path auto create copy files presets submodules', false],
   ['mcp', 'MCP', 'mcp port server', true],
   ['backups', 'Backups', 'backup restore snapshot chat backups', true],

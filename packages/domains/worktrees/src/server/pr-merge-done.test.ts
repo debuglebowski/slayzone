@@ -16,7 +16,10 @@ const merged = (url: string, mergedAt: string, number = 1): ObservedPr => ({
   url,
   number,
   state: 'MERGED',
-  mergedAt
+  mergedAt,
+  isDraft: false,
+  reviewDecision: null,
+  createdAt: null
 })
 
 function input(over: Partial<MergeDoneInput> & { observations: PrObservation[] }): MergeDoneInput {
@@ -66,7 +69,7 @@ describe('decideMergedPrCompletions', () => {
           {
             taskId: 't2',
             source: 'branch',
-            pr: { url: PR_B, number: 2, state: 'CLOSED', mergedAt: null }
+            pr: { ...merged(PR_B, '', 2), state: 'CLOSED', mergedAt: null }
           },
           { taskId: 't3', source: 'branch', pr: null }
         ]

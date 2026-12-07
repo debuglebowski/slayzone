@@ -50,6 +50,12 @@ export const DEV_USER_INPUT_PATH = '/api/dev/user-input-mark'
  * too short under full-suite load.
  */
 export const DEV_AWAIT_USABLE_COMPUTER_PATH = '/api/dev/await-usable-computer'
+/**
+ * Run one check of the hub's PR watcher now (worktrees pr-merge-done-watcher.ts), so a
+ * spec that changed its fake gh's PR sees the task move without waiting minutes for
+ * the timed sweep.
+ */
+export const DEV_PR_CHECK_PATH = '/api/dev/pr-check'
 const AWAIT_USABLE_COMPUTER_TIMEOUT_MS = 15_000
 
 /**
@@ -91,6 +97,8 @@ export type DevSqlDeps = {
   getGateway?: () => HubComputerGateway | null
   /** The composition's in-process full reset. Absent = schema rebuild only. */
   resetForTest?: () => Promise<void>
+  /** One check of the hub's PR watcher, now. Absent = the route answers 404. */
+  checkPrsNow?: () => Promise<unknown>
 }
 
 export function handleDevSql(
@@ -115,9 +123,26 @@ export function handleDevSql(
     path !== DEV_RESET_PATH &&
     path !== DEV_PTY_STATE_PATH &&
     path !== DEV_USER_INPUT_PATH &&
-    path !== DEV_AWAIT_USABLE_COMPUTER_PATH
+    path !== DEV_AWAIT_USABLE_COMPUTER_PATH &&
+    path !== DEV_PR_CHECK_PATH
   ) {
     return false
+  }
+
+  if (path === DEV_PR_CHECK_PATH) {
+    const check = deps.checkPrsNow
+    if (!check) return false
+    void check().then(
+      (result) => {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ ok: true, result }))
+      },
+      (err: unknown) => {
+        res.writeHead(500, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ ok: false, error: String(err) }))
+      }
+    )
+    return true
   }
 
   if (path === DEV_AWAIT_USABLE_COMPUTER_PATH) {

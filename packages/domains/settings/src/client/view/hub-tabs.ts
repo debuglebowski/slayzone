@@ -21,6 +21,7 @@ export const HUB_PAGE_TABS: ReadonlyArray<{
   { key: 'projects', label: 'Projects' },
   { key: 'users', label: 'Users', multiHub: true, remoteOnly: true },
   { key: 'agents', label: 'Agents & providers' },
+  { key: 'tasks', label: 'Tasks' },
   { key: 'worktrees', label: 'Worktrees' },
   { key: 'mcp', label: 'MCP', defaultOnly: true },
   { key: 'backups', label: 'Backups', defaultOnly: true },

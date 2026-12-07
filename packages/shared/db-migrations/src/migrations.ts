@@ -6321,6 +6321,35 @@ export const migrations: Migration[] = [
       // Carries a task_id: fenced like every such table.
       installContentErasureFences(db)
     }
+  },
+  {
+    // "Move a task with its pull request" (worktrees pr-status-sync.ts), the merge
+    // watcher grown into the full PR → status mapping:
+    // - tasks.pr_state: the phase of the task's PR (task-contracts `PrPhase`) the card
+    //   shows (✅ approved, closed unmerged flag). Null = none seen.
+    // - task_pr_phase: the phase the hub last saw per task, and of which PR
+    //   (canonical url). A move happens only when it changes, so a card moved by hand
+    //   stays until the PR's next event.
+    // - project_pr_merge_watch.status_since: since when a project's statuses are
+    //   watched. Rows already watching merges start now, so the upgrade never moves
+    //   old tasks in bulk (their PRs' first sighting only records the phase).
+    version: 240,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tasks ADD COLUMN pr_state TEXT DEFAULT NULL;
+        CREATE TABLE task_pr_phase (
+          task_id     TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+          pr_url      TEXT NOT NULL,
+          phase       TEXT NOT NULL,
+          observed_at TEXT NOT NULL
+        );
+        ALTER TABLE project_pr_merge_watch ADD COLUMN status_since TEXT;
+        UPDATE project_pr_merge_watch
+           SET status_since = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
+      `)
+      // Carries a task_id: fenced like every such table.
+      installContentErasureFences(db)
+    }
   }
 ]
 

@@ -1616,6 +1616,12 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('pr_url = ?')
     values.push(data.prUrl)
   }
+  // The PR phase is of the linked PR: a new link starts unknown (the watcher's next
+  // check reads the new one).
+  if (data.prState !== undefined || data.prUrl !== undefined) {
+    fields.push('pr_state = ?')
+    values.push(data.prState !== undefined ? data.prState : null)
+  }
   if (data.browserTabs !== undefined) {
     // Preserve server-authoritative per-tab flags (`agentTouched`, `locked`)
     // when the renderer writes back tabs via generic updates (URL/title from
@@ -1833,7 +1839,10 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (data.priority !== undefined) eventOverrides.priority = data.priority
   if (data.dueDate !== undefined) eventOverrides.due_date = data.dueDate
   const afterTask = beforeRow ? parseTask({ ...beforeRow, ...eventOverrides }) : null
-  const updateEvents = beforeTask && afterTask ? buildTaskUpdatedEvents(beforeTask, afterTask) : []
+  const updateEvents =
+    beforeTask && afterTask
+      ? buildTaskUpdatedEvents(beforeTask, afterTask, data.statusCause)
+      : []
 
   await db.namedTxn('task:update', {
     sql: `UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`,

@@ -23,6 +23,8 @@ export interface FakeGh {
   pr: () => Record<string, unknown>
   /** The answer to the review inbox's `query ReviewPrs` (a `gh api graphql` JSON body). */
   setReviewSearch: (answer: unknown) => void
+  /** Change the scripted state in place (the PR's draft flag, review decision, reviews, viewer …). */
+  update: (change: (state: { viewer: string; pr: Record<string, unknown> }) => void) => void
 }
 
 export const FAKE_PR_URL = 'https://github.com/acme/widgets/pull/192'
@@ -336,6 +338,14 @@ export function createFakeGh(root: string): FakeGh {
   const statePath = path.join(binDir, 'state.json')
   return {
     binDir,
+    update: (change) => {
+      const st = JSON.parse(fs.readFileSync(statePath, 'utf8')) as {
+        viewer: string
+        pr: Record<string, unknown>
+      }
+      change(st)
+      fs.writeFileSync(statePath, JSON.stringify(st))
+    },
     setReviewSearch: (answer) => {
       const st = JSON.parse(fs.readFileSync(statePath, 'utf8')) as Record<string, unknown>
       st.reviewSearch = answer

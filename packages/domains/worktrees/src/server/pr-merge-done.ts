@@ -39,6 +39,11 @@ export interface ObservedPr {
   number: number
   state: 'OPEN' | 'CLOSED' | 'MERGED'
   mergedAt: string | null
+  isDraft: boolean
+  /** gh's `reviewDecision`: APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED; null = none. */
+  reviewDecision: string | null
+  /** When the PR was opened; null = unknown. */
+  createdAt: string | null
 }
 
 /** What gh answered for one task: its PR, or none (no PR, not reachable). */
@@ -88,6 +93,21 @@ export function completionKey(taskId: string, prUrl: string): string {
 }
 
 const prKey = (url: string): string => canonicalPrUrl(url) ?? url.trim().toLowerCase()
+
+/** Same PR, however its url was written (`/files`, case). */
+export const samePr = (a: string, b: string): boolean => prKey(a) === prKey(b)
+
+/** Tasks reaching one PR through a shared branch checkout: none of them owns it. */
+export function ambiguousBranchPrs(observations: readonly PrObservation[]): Set<string> {
+  const count = new Map<string, number>()
+  for (const o of observations)
+    if (o.pr && o.source === 'branch')
+      count.set(prKey(o.pr.url), (count.get(prKey(o.pr.url)) ?? 0) + 1)
+  return new Set([...count].filter(([, n]) => n > 1).map(([k]) => k))
+}
+
+export const isAmbiguousBranchPr = (o: PrObservation, ambiguous: ReadonlySet<string>): boolean =>
+  o.source === 'branch' && !!o.pr && ambiguous.has(prKey(o.pr.url))
 
 export function decideMergedPrCompletions(input: MergeDoneInput): MergeDoneDecision {
   const decision: MergeDoneDecision = { complete: [], skipped: [] }

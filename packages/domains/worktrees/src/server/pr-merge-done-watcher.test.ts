@@ -6,7 +6,10 @@ import {
   type PrMergeDoneWatcherDeps,
   type PrMergeDoneTiming
 } from './pr-merge-done-watcher'
-import type { PrObservationResult, PrWatchTask } from './pr-merge-done'
+import type { ObservedPr, PrObservationResult, PrWatchTask } from './pr-merge-done'
+import { DEFAULT_PR_STATUS_MAPPING, type PrStatusMapping } from '@slayzone/task-contracts'
+import type { PrSeen } from './pr-status-sync'
+import type { PrPhaseApplyResult } from './pr-merge-done-store'
 import type { PrWatchDetail, PrWatchSnapshot } from './pr-watch'
 
 const TIMING: PrMergeDoneTiming = {
@@ -27,7 +30,29 @@ const task = (id: string, over: Partial<PrWatchTask> = {}): PrWatchTask => ({
 const mergedObs = (t: PrWatchTask): PrObservationResult => ({
   taskId: t.id,
   source: 'linked',
-  pr: { url: t.prUrl!, number: 1, state: 'MERGED', mergedAt: MERGED_AT }
+  pr: {
+    url: t.prUrl!,
+    number: 1,
+    state: 'MERGED',
+    mergedAt: MERGED_AT,
+    isDraft: false,
+    reviewDecision: 'APPROVED',
+    createdAt: '2026-11-01T00:00:00Z'
+  }
+})
+const openObs = (t: PrWatchTask, over: Partial<ObservedPr> = {}): PrObservationResult => ({
+  taskId: t.id,
+  source: 'linked',
+  pr: {
+    url: t.prUrl!,
+    number: Number(t.id.slice(1)),
+    state: 'OPEN',
+    mergedAt: null,
+    isDraft: false,
+    reviewDecision: null,
+    createdAt: '2026-11-01T00:00:00Z',
+    ...over
+  }
 })
 
 /** Fakes for every dep, with a manual timer queue. */
@@ -37,7 +62,14 @@ function harness(over: Partial<PrMergeDoneWatcherDeps> = {}) {
     listCandidates: [] as unknown[],
     observe: [] as string[][],
     complete: [] as string[],
+    completeTargets: [] as string[],
     recorded: [] as string[],
+    applied: [] as Array<{
+      taskId: string
+      phase: string
+      target: string | null
+    }>,
+    phases: [] as Array<[string, string]>,
     events: [] as string[],
     fetched: [] as string[][],
     saved: [] as Array<[string, PrWatchSnapshot]>,
@@ -69,12 +101,28 @@ function harness(over: Partial<PrMergeDoneWatcherDeps> = {}) {
     openSince: async (ids) => new Map(ids.map((id) => [id, Date.parse('2026-12-02T00:00:00Z')])),
     completedPairs: async () => new Set(),
     isMidReply: async () => false,
-    complete: async (taskId) => {
-      calls.complete.push(taskId)
+    complete: async (action, target) => {
+      calls.complete.push(action.taskId)
+      calls.completeTargets.push(target)
       return true
     },
     recordCompleted: async (action) => {
       calls.recorded.push(action.taskId)
+    },
+    statusWatching: async () => new Map([['p1', Date.parse('2026-12-01T00:00:00Z')]]),
+    lastSeenPhases: async () => new Map<string, PrSeen>(),
+    recordPhase: async (change) => {
+      calls.phases.push([change.taskId, change.phase])
+    },
+    statusMappings: async (ids) =>
+      new Map<string, PrStatusMapping>(ids.map((id) => [id, { ...DEFAULT_PR_STATUS_MAPPING }])),
+    applyPhase: async (change): Promise<PrPhaseApplyResult> => {
+      calls.applied.push({
+        taskId: change.taskId,
+        phase: change.phase,
+        target: change.target
+      })
+      return change.target ? 'moved' : 'state'
     },
     report: (e) => calls.events.push(e.event),
     listPrWatch: async () => new Map(),
@@ -280,8 +328,8 @@ describe('pr-merge-done watcher: acting', () => {
         if (order.length === 1) await gate
         return tasks.map(mergedObs)
       },
-      complete: async (id) => {
-        order.push(`complete:${id}`)
+      complete: async (action) => {
+        order.push(`complete:${action.taskId}`)
         return true
       }
     })
@@ -315,7 +363,15 @@ describe('Watch PR (in the same sweep)', () => {
   const openObs = (t: PrWatchTask): PrObservationResult => ({
     taskId: t.id,
     source: 'linked',
-    pr: { url: t.prUrl!, number: 1, state: 'OPEN', mergedAt: null }
+    pr: {
+      url: t.prUrl!,
+      number: 1,
+      state: 'OPEN',
+      mergedAt: null,
+      isDraft: false,
+      reviewDecision: null,
+      createdAt: null
+    }
   })
   const detail = (over: Partial<PrWatchDetail> = {}): PrWatchDetail => ({
     url: 'https://github.com/acme/app/pull/1',
@@ -438,8 +494,8 @@ describe('Watch PR (in the same sweep)', () => {
       wake: async (id) => {
         order.push(`wake:${id}`)
       },
-      complete: async (id) => {
-        order.push(`complete:${id}`)
+      complete: async (action) => {
+        order.push(`complete:${action.taskId}`)
         return true
       }
     })
@@ -480,5 +536,107 @@ describe('Watch PR (in the same sweep)', () => {
     first.fn()
     await fast.idle()
     expect(h.liveDelays()).toEqual([3_000])
+  })
+})
+
+describe('pr-merge-done watcher: status moves', () => {
+  const seen = (entries: Array<[string, PrSeen]>) => async () => new Map(entries)
+  const url = (id: string) => `https://github.com/acme/app/pull/${id.slice(1)}`
+
+  it("moves a task on a PR event to where its project's mapping says, and records the phase", async () => {
+    const h = harness({
+      observe: async (tasks) =>
+        tasks.map((t) => openObs(t, { reviewDecision: 'CHANGES_REQUESTED' })),
+      lastSeenPhases: seen([['t1', { prUrl: url('t1'), phase: 'ready' }]])
+    })
+    expect(await h.watcher.checkNow()).toMatchObject({
+      kind: 'checked',
+      moved: ['t1']
+    })
+    expect(h.calls.applied).toEqual([
+      { taskId: 't1', phase: 'changes_requested', target: 'in_progress' }
+    ])
+    expect(h.calls.phases).toEqual([['t1', 'changes_requested']])
+    expect(h.calls.events).toContain('pr_status.moved')
+  })
+
+  it('the same phase as last seen touches nothing: a hand move wins until the next event', async () => {
+    const h = harness({
+      observe: async (tasks) => tasks.map((t) => openObs(t)),
+      lastSeenPhases: seen([['t1', { prUrl: url('t1'), phase: 'ready' }]])
+    })
+    expect(await h.watcher.checkNow()).toMatchObject({
+      kind: 'checked',
+      moved: []
+    })
+    expect(h.calls.applied).toEqual([])
+    expect(h.calls.phases).toEqual([])
+  })
+
+  it('a first sighting of an old PR records its phase without moving the task', async () => {
+    const h = harness({
+      observe: async (tasks) => tasks.map((t) => openObs(t))
+    })
+    await h.watcher.checkNow()
+    expect(h.calls.applied).toEqual([{ taskId: 't1', phase: 'ready', target: null }])
+    expect(h.calls.phases).toEqual([['t1', 'ready']])
+  })
+
+  it("uses each project's own mapping", async () => {
+    const h = harness({
+      observe: async (tasks) => tasks.map((t) => openObs(t, { createdAt: '2026-12-02T00:00:00Z' })),
+      statusMappings: async (ids) =>
+        new Map(ids.map((id) => [id, { ...DEFAULT_PR_STATUS_MAPPING, ready: 'qa' }]))
+    })
+    await h.watcher.checkNow()
+    expect(h.calls.applied).toEqual([{ taskId: 't1', phase: 'ready', target: 'qa' }])
+  })
+
+  it('a deferred move (agent mid-reply) records nothing, so the next sweep retries', async () => {
+    const h = harness({
+      observe: async (tasks) => tasks.map((t) => openObs(t, { state: 'CLOSED' })),
+      lastSeenPhases: seen([['t1', { prUrl: url('t1'), phase: 'ready' }]]),
+      statusMappings: async (ids) =>
+        new Map(ids.map((id) => [id, { ...DEFAULT_PR_STATUS_MAPPING, closed: 'canceled' }])),
+      applyPhase: async () => 'deferred'
+    })
+    expect(await h.watcher.checkNow()).toMatchObject({
+      deferred: ['t1'],
+      moved: []
+    })
+    expect(h.calls.phases).toEqual([])
+  })
+
+  it('one task failing to apply never stops the others', async () => {
+    const h = harness({
+      observe: async (tasks) => tasks.map((t) => openObs(t, { createdAt: '2026-12-02T00:00:00Z' })),
+      applyPhase: async (change) => {
+        if (change.taskId === 't1') throw new Error('db locked')
+        return 'moved'
+      }
+    })
+    h.setCandidates([task('t1'), task('t2')])
+    expect(await h.watcher.checkNow()).toMatchObject({ moved: ['t2'] })
+    expect(h.calls.phases).toEqual([['t2', 'ready']])
+    expect(h.calls.events).toContain('pr_status.apply_failed')
+  })
+
+  it("a merge goes where the project's mapping sends merges; stay completes nothing", async () => {
+    const h = harness({
+      statusMappings: async (ids) =>
+        new Map(ids.map((id) => [id, { ...DEFAULT_PR_STATUS_MAPPING, merged: 'review' }]))
+    })
+    await h.watcher.checkNow()
+    expect(h.calls.completeTargets).toEqual(['review'])
+
+    const stay = harness({
+      statusMappings: async (ids) =>
+        new Map(ids.map((id) => [id, { ...DEFAULT_PR_STATUS_MAPPING, merged: 'stay' }]))
+    })
+    expect(await stay.watcher.checkNow()).toMatchObject({ completed: [] })
+    expect(stay.calls.complete).toEqual([])
+    expect(stay.calls.recorded).toEqual([])
+    // The card still shows the merge.
+    expect(stay.calls.applied).toEqual([{ taskId: 't1', phase: 'merged', target: null }])
   })
 })

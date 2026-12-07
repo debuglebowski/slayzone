@@ -32,7 +32,10 @@ beforeEach(() => {
       url: args[2]?.startsWith('https://') ? args[2] : 'https://github.com/a/b/pull/9',
       number: 9,
       state: 'MERGED',
-      mergedAt: '2026-12-03T10:00:00Z'
+      mergedAt: '2026-12-03T10:00:00Z',
+      isDraft: false,
+      reviewDecision: 'APPROVED',
+      createdAt: '2026-12-01T09:00:00Z'
     }),
     stderr: ''
   })
@@ -76,9 +79,38 @@ const t = (id: string, over: Partial<PrWatchTask> = {}): PrWatchTask => ({
   hasOwnCheckout: true,
   ...over
 })
-const FIELDS = 'url,number,state,mergedAt'
+const FIELDS = 'url,number,state,mergedAt,isDraft,reviewDecision,createdAt'
 
 describe('observeTaskPrs', () => {
+  it('reads a PR without a review decision or open time as none / unknown', async () => {
+    answer = () => ({
+      status: 0,
+      stdout: JSON.stringify({
+        url: 'https://github.com/a/b/pull/5',
+        number: 5,
+        state: 'OPEN',
+        mergedAt: null,
+        isDraft: true,
+        reviewDecision: ''
+      }),
+      stderr: ''
+    })
+    const [r] = await observeTaskPrs([t('branch')], deps)
+    expect(r).toEqual({
+      taskId: 'branch',
+      source: 'branch',
+      pr: {
+        url: 'https://github.com/a/b/pull/5',
+        number: 5,
+        state: 'OPEN',
+        mergedAt: null,
+        isDraft: true,
+        reviewDecision: null,
+        createdAt: null
+      }
+    })
+  })
+
   it("asks gh for a linked PR by url, in the project folder, under the task's scope, as the hub", async () => {
     const url = 'https://github.com/a/b/pull/3'
     const [r] = await runWithSecurityContext({ actor: 'u1', ip: null, route: 'x' }, () =>
@@ -96,7 +128,15 @@ describe('observeTaskPrs', () => {
     expect(r).toEqual({
       taskId: 'linked',
       source: 'linked',
-      pr: { url, number: 9, state: 'MERGED', mergedAt: '2026-12-03T10:00:00Z' }
+      pr: {
+        url,
+        number: 9,
+        state: 'MERGED',
+        mergedAt: '2026-12-03T10:00:00Z',
+        isDraft: false,
+        reviewDecision: 'APPROVED',
+        createdAt: '2026-12-01T09:00:00Z'
+      }
     })
   })
 

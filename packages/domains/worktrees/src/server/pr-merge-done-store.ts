@@ -6,7 +6,6 @@
  */
 import type { SlayzoneDb } from '@slayzone/platform'
 import {
-  getDoneStatus,
   isTerminalStatus,
   parseColumnsConfig,
   type ColumnConfig
@@ -14,8 +13,16 @@ import {
 import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
 import {
   PR_MERGE_MARKS_DONE_SETTING,
+  PR_STATUS_MAPPING_SETTING,
   canonicalPrUrl,
-  parsePrMergeMarksDone
+  parsePrMergeMarksDone,
+  parsePrStatusMapping,
+  parseTaskPrState,
+  type PrPhase,
+  type PrStatusCause,
+  type PrStatusMapping,
+  type PrStatusTarget,
+  type UpdateTaskInput
 } from '@slayzone/task-contracts'
 import {
   completionKey,
@@ -23,6 +30,7 @@ import {
   type MergeDoneAction,
   type PrWatchTask
 } from './pr-merge-done'
+import { resolvePrStatusTarget, type PrPhaseChange, type PrSeen } from './pr-status-sync'
 
 /** A whole sweep, one project's tasks (a project-wide merge), or one task. */
 export type PrCheckScope = { taskId: string } | { projectId: string }
@@ -41,6 +49,16 @@ export interface PrMergeDoneStore {
   /** {@link completionKey}s already completed for these tasks. */
   completedPairs(taskIds: readonly string[]): Promise<Set<string>>
   recordCompleted(action: MergeDoneAction, now: number): Promise<void>
+  /**
+   * Since when each watching project's statuses are watched (ms). Read after
+   * {@link syncWatching}: the same projects.
+   */
+  statusWatching(): Promise<Map<string, number>>
+  /** The phase last recorded per task, and of which PR (canonical url). */
+  lastSeenPhases(taskIds: readonly string[]): Promise<Map<string, PrSeen>>
+  recordPhase(change: PrPhaseChange, now: number): Promise<void>
+  /** Each project's PR → status mapping: its own value, else the hub's, else defaults. */
+  statusMappings(projectIds: readonly string[]): Promise<Map<string, PrStatusMapping>>
 }
 
 const placeholders = (n: number): string => Array.from({ length: n }, () => '?').join(', ')
@@ -72,9 +90,15 @@ export function createPrMergeDoneStore(db: SlayzoneDb): PrMergeDoneStore {
       const since = new Date(now).toISOString()
       for (const id of on)
         await db.run(
-          'INSERT OR IGNORE INTO project_pr_merge_watch (project_id, since) VALUES (?, ?)',
-          [id, since]
+          `INSERT OR IGNORE INTO project_pr_merge_watch (project_id, since, status_since)
+           VALUES (?, ?, ?)`,
+          [id, since, since]
         )
+      // Watching merges from before status moves existed: statuses start now.
+      await db.run(
+        'UPDATE project_pr_merge_watch SET status_since = ? WHERE status_since IS NULL',
+        [since]
+      )
       const rows = await db.all<{ project_id: string; since: string }>(
         'SELECT project_id, since FROM project_pr_merge_watch'
       )
@@ -186,35 +210,145 @@ export function createPrMergeDoneStore(db: SlayzoneDb): PrMergeDoneStore {
           new Date(now).toISOString()
         ]
       )
+    },
+
+    async statusWatching() {
+      const rows = await db.all<{ project_id: string; status_since: string | null }>(
+        'SELECT project_id, status_since FROM project_pr_merge_watch'
+      )
+      const watching = new Map<string, number>()
+      for (const r of rows) {
+        const since = parseHubTime(r.status_since)
+        if (since !== null) watching.set(r.project_id, since)
+      }
+      return watching
+    },
+
+    async lastSeenPhases(taskIds) {
+      const seen = new Map<string, PrSeen>()
+      if (taskIds.length === 0) return seen
+      const rows = await db.all<{ task_id: string; pr_url: string; phase: string }>(
+        `SELECT task_id, pr_url, phase FROM task_pr_phase
+          WHERE task_id IN (${placeholders(taskIds.length)})`,
+        [...taskIds]
+      )
+      for (const r of rows) {
+        const phase = parseTaskPrState(r.phase)
+        if (phase) seen.set(r.task_id, { prUrl: r.pr_url, phase })
+      }
+      return seen
+    },
+
+    async recordPhase(change, now) {
+      await db.run(
+        `INSERT INTO task_pr_phase (task_id, pr_url, phase, observed_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (task_id) DO UPDATE SET
+           pr_url = excluded.pr_url, phase = excluded.phase, observed_at = excluded.observed_at`,
+        [
+          change.taskId,
+          canonicalPrUrl(change.prUrl) ?? change.prUrl.trim().toLowerCase(),
+          change.phase,
+          new Date(now).toISOString()
+        ]
+      )
+    },
+
+    async statusMappings(projectIds) {
+      const mappings = new Map<string, PrStatusMapping>()
+      for (const id of new Set(projectIds))
+        mappings.set(
+          id,
+          parsePrStatusMapping(await readEffectiveSettingValue(db, PR_STATUS_MAPPING_SETTING, id))
+        )
+      return mappings
     }
   }
 }
 
-/**
- * Move a task to its project's completed column — the same "done" the app's done
- * buttons and `slay tasks done` mean (`getDoneStatus`, by column category, never a
- * hard-coded name). `updateStatus` is the hub's task update (all its side effects:
- * events, board push, integration push). False, writing nothing, when the task is
- * gone, archived, deleted, or already completed or canceled.
- */
-export async function completeTaskForMergedPr(
-  db: SlayzoneDb,
-  taskId: string,
-  updateStatus: (taskId: string, status: string) => Promise<unknown>
-): Promise<boolean> {
-  const row = await db.get<{
-    status: string
-    archived_at: string | null
-    deleted_at: string | null
-    columns_config: string | null
-  }>(
-    `SELECT t.status, t.archived_at, t.deleted_at, p.columns_config
+interface TaskForPr {
+  status: string
+  pr_state: string | null
+  archived_at: string | null
+  deleted_at: string | null
+  columns_config: string | null
+}
+
+const readTaskForPr = (db: SlayzoneDb, taskId: string) =>
+  db.get<TaskForPr>(
+    `SELECT t.status, t.pr_state, t.archived_at, t.deleted_at, p.columns_config
        FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?`,
     [taskId]
   )
+
+const causeOf = (c: { prNumber: number; prUrl: string }): PrStatusCause => ({
+  kind: 'pr',
+  prNumber: c.prNumber,
+  prUrl: c.prUrl
+})
+
+/**
+ * Move a task whose PR merged to where its project's mapping sends merges — by
+ * default its completed column, the same "done" the app's done buttons and
+ * `slay tasks done` mean (`getDoneStatus`, by column category, never a hard-coded
+ * name). `update` is the hub's task update (all its side effects: events, board push,
+ * integration push); the history entry reads "Moved by PR #N". False, writing
+ * nothing, when the task is gone, archived, deleted, already completed or canceled,
+ * or its project has no such column.
+ */
+export async function completeTaskForMergedPr(
+  db: SlayzoneDb,
+  merged: { taskId: string; prNumber: number; prUrl: string },
+  target: PrStatusTarget,
+  update: (input: UpdateTaskInput) => Promise<unknown>
+): Promise<boolean> {
+  const row = await readTaskForPr(db, merged.taskId)
   if (!row || row.archived_at || row.deleted_at) return false
   const columns = parseColumnsConfig(row.columns_config)
   if (isTerminalStatus(row.status, columns)) return false
-  await updateStatus(taskId, getDoneStatus(columns))
+  const status = resolvePrStatusTarget(target, columns)
+  if (!status) return false
+  await update({ id: merged.taskId, status, prState: 'merged', statusCause: causeOf(merged) })
   return true
+}
+
+export type PrPhaseApplyResult = 'moved' | 'state' | 'unchanged' | 'deferred' | 'gone'
+
+/**
+ * Apply one PR phase change to its task: record the phase on the row (the card shows
+ * it) and, when `target` is set (an event the project maps to a column), move the
+ * task there — one task update, logged "Moved by PR #N". Never moves a task out of a
+ * completed or canceled column, and defers (writes nothing) a move into one while an
+ * agent of the task is mid-reply (completing stops agents). `gone` = archived,
+ * deleted or missing.
+ */
+export async function applyPrPhaseToTask(
+  db: SlayzoneDb,
+  change: {
+    taskId: string
+    prNumber: number
+    prUrl: string
+    phase: PrPhase
+    target: PrStatusTarget | null
+  },
+  deps: {
+    update: (input: UpdateTaskInput) => Promise<unknown>
+    isMidReply: (taskId: string) => Promise<boolean>
+  }
+): Promise<PrPhaseApplyResult> {
+  const row = await readTaskForPr(db, change.taskId)
+  if (!row || row.archived_at || row.deleted_at) return 'gone'
+  const columns = parseColumnsConfig(row.columns_config)
+  let status = change.target === null ? null : resolvePrStatusTarget(change.target, columns)
+  if (status === row.status || isTerminalStatus(row.status, columns)) status = null
+  if (status && isTerminalStatus(status, columns) && (await deps.isMidReply(change.taskId)))
+    return 'deferred'
+  const input: UpdateTaskInput = { id: change.taskId }
+  if (status) {
+    input.status = status
+    input.statusCause = causeOf(change)
+  }
+  if (parseTaskPrState(row.pr_state) !== change.phase) input.prState = change.phase
+  if (input.status === undefined && input.prState === undefined) return 'unchanged'
+  await deps.update(input)
+  return status ? 'moved' : 'state'
 }

@@ -4,6 +4,7 @@ import type { EditorOpenFilesState } from './editor-open-files'
 import type { ArtifactsSidebarState } from './artifacts-sidebar'
 import type { TaskLayout } from './layout/types'
 import type { TaskIntake } from './triage'
+import type { PrPhase, PrStatusCause } from './pr-status'
 
 // Built-in starter statuses used as defaults for new projects.
 export const BUILTIN_STATUSES = [
@@ -865,6 +866,12 @@ export interface Task {
   blocked_comment: string | null
   // Pull request
   pr_url: string | null
+  /**
+   * The phase of the task's PR as the hub last saw it (pr-status.ts): the card shows
+   * ✅ for approved and a flag for closed unmerged. Null = none seen. Optional: an
+   * older hub has no column.
+   */
+  pr_state?: PrPhase | null
   // Active artifact selection (persisted across task switches)
   active_artifact_id: string | null
   // Artifacts panel sidebar visibility + width (JSON, persisted per task)
@@ -1033,6 +1040,13 @@ export interface UpdateTaskInput {
   snoozedUntil?: string | null
   // Pull request
   prUrl?: string | null
+  /** The task's PR phase (hub PR watcher only). A changed `prUrl` clears it. */
+  prState?: PrPhase | null
+  /**
+   * Why `status` changes, when not by someone's hand: the history entry reads
+   * "Moved by PR #N". Server-only (hub PR watcher); not in the API schema.
+   */
+  statusCause?: PrStatusCause
   // Temporary task
   isTemporary?: boolean
   // Blocked

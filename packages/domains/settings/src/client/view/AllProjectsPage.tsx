@@ -27,7 +27,7 @@ const COLUMNS = [
   { key: 'default_agent_id', label: 'Default agent', fallback: 'claude-code' },
   { key: AGENT_STARTUP_SETTING, label: 'Agent startup', fallback: 'auto' },
   { key: AGENT_REPORT_ENFORCEMENT_SETTING, label: 'Report enforcement', fallback: '0' },
-  { key: PR_MERGE_MARKS_DONE_SETTING, label: 'Done on PR merge', fallback: '1' }
+  { key: PR_MERGE_MARKS_DONE_SETTING, label: 'Move with PR', fallback: '1' }
 ] as const
 
 const STARTUP_LABEL: Record<string, string> = { manual: 'Manual', auto: 'Auto', instant: 'Instant' }

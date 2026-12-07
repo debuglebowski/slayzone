@@ -66,8 +66,10 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   // report enforcement: Stop gate + mid-turn nudge (api agent-stop-gate.ts, decided
   // by the sidecar route locally and the hub for relayed hooks)
   agent_report_enforcement: overridable,
-  // mark a task done when its PR merges (worktrees pr-merge-done-watcher.ts)
+  // move a task with its PR: the master switch (key kept from when merged → done was
+  // the only move) and the PR phase → column mapping (worktrees pr-merge-done-watcher.ts)
   pr_merge_marks_done: overridable,
+  pr_status_mapping: overridable,
   // tasks made from outside the board land in triage (task ops create.ts intake)
   triage_external_tasks: overridable,
   // test panel (test-panel-store.ts)

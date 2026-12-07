@@ -2496,6 +2496,8 @@ app
         devPost('/api/dev/user-input-mark', { sid, mark: true })
       ;(globalThis as Record<string, unknown>).__clearSessionUserInputMark = (sid: string) =>
         devPost('/api/dev/user-input-mark', { sid, mark: false })
+      // One check of the side-car's PR watcher now (status moves, merge → done).
+      ;(globalThis as Record<string, unknown>).__checkPrs = () => devPost('/api/dev/pr-check')
     }
 
     // The per-tab `agent_state` recorder is installed by the

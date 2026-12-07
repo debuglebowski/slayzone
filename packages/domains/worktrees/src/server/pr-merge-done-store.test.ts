@@ -1,7 +1,17 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
-import { PR_MERGE_MARKS_DONE_SETTING } from '@slayzone/task-contracts'
-import { completeTaskForMergedPr, createPrMergeDoneStore } from './pr-merge-done-store'
+import {
+  DEFAULT_PR_STATUS_MAPPING,
+  PR_MERGE_MARKS_DONE_SETTING,
+  PR_STATUS_MAPPING_SETTING,
+  type PrPhase,
+  type UpdateTaskInput
+} from '@slayzone/task-contracts'
+import {
+  applyPrPhaseToTask,
+  completeTaskForMergedPr,
+  createPrMergeDoneStore
+} from './pr-merge-done-store'
 import { completionKey } from './pr-merge-done'
 
 const h = await createTestHarness()
@@ -62,9 +72,9 @@ function statusEvent(taskId: string, from: string, to: string, at: string) {
 
 beforeEach(() => {
   raw.exec(
-    `DELETE FROM task_pr_merge_completions; DELETE FROM project_pr_merge_watch;
+    `DELETE FROM task_pr_merge_completions; DELETE FROM task_pr_phase; DELETE FROM project_pr_merge_watch;
      DELETE FROM project_settings; DELETE FROM activity_events; DELETE FROM tasks;
-     DELETE FROM projects; DELETE FROM settings WHERE key LIKE 'pr_merge_marks_done%';`
+     DELETE FROM projects; DELETE FROM settings WHERE key LIKE 'pr_merge_marks_done%' OR key = 'pr_status_mapping';`
   )
   raw.prepare('INSERT INTO projects (id, name, color) VALUES (?, ?, ?)').run('p1', 'P', '#000')
   raw
@@ -215,23 +225,37 @@ describe('completions', () => {
 })
 
 describe('completeTaskForMergedPr', () => {
-  const writes: Array<[string, string]> = []
-  const update = async (id: string, status: string) => {
-    writes.push([id, status])
+  const writes: UpdateTaskInput[] = []
+  const update = async (input: UpdateTaskInput) => {
+    writes.push(input)
   }
+  const merged = (taskId: string) => ({
+    taskId,
+    prNumber: 4,
+    prUrl: 'https://github.com/a/b/pull/4'
+  })
+  const cause = { kind: 'pr', prNumber: 4, prUrl: 'https://github.com/a/b/pull/4' }
   beforeEach(() => {
     writes.length = 0
   })
 
-  it("moves the task to its project's completed column", async () => {
+  it("moves the task to its project's completed column, as moved by the PR", async () => {
     addTask('t1')
     addTask('t2', { project: 'p2', status: 'open' })
-    expect(await completeTaskForMergedPr(h.slayDb, 't1', update)).toBe(true)
-    expect(await completeTaskForMergedPr(h.slayDb, 't2', update)).toBe(true)
+    expect(await completeTaskForMergedPr(h.slayDb, merged('t1'), 'done', update)).toBe(true)
+    expect(await completeTaskForMergedPr(h.slayDb, merged('t2'), 'done', update)).toBe(true)
     expect(writes).toEqual([
-      ['t1', 'done'],
-      ['t2', 'closed']
+      { id: 't1', status: 'done', prState: 'merged', statusCause: cause },
+      { id: 't2', status: 'closed', prState: 'merged', statusCause: cause }
     ])
+  })
+
+  it("goes where the project's mapping says; a column it lacks moves nothing", async () => {
+    addTask('t1')
+    addTask('t2', { project: 'p2', status: 'open' })
+    expect(await completeTaskForMergedPr(h.slayDb, merged('t1'), 'review', update)).toBe(true)
+    expect(await completeTaskForMergedPr(h.slayDb, merged('t2'), 'review', update)).toBe(false)
+    expect(writes).toEqual([{ id: 't1', status: 'review', prState: 'merged', statusCause: cause }])
   })
 
   it('leaves a task that is already terminal, archived or gone', async () => {
@@ -239,7 +263,136 @@ describe('completeTaskForMergedPr', () => {
     addTask('canceled', { status: 'canceled' })
     addTask('archived', { archived_at: '2026-12-01 00:00:00' })
     for (const id of ['done', 'canceled', 'archived', 'missing'])
-      expect(await completeTaskForMergedPr(h.slayDb, id, update)).toBe(false)
+      expect(await completeTaskForMergedPr(h.slayDb, merged(id), 'done', update)).toBe(false)
+    expect(writes).toEqual([])
+  })
+})
+
+describe('status moves: watching, last seen phases, mappings', () => {
+  const T4 = Date.parse('2026-12-04T00:00:00Z')
+  const T9 = Date.parse('2026-12-09T00:00:00Z')
+
+  it('statuses are watched from when a project first watches, kept like merges', async () => {
+    await store.syncWatching(T4)
+    expect([...(await store.statusWatching()).entries()].sort()).toEqual([
+      ['p1', T4],
+      ['p2', T4]
+    ])
+    await store.syncWatching(T9)
+    expect((await store.statusWatching()).get('p1')).toBe(T4)
+  })
+
+  it('a project that watched merges before statuses existed watches statuses from the upgrade', async () => {
+    // A row as v237 wrote it: no status_since.
+    raw
+      .prepare('INSERT INTO project_pr_merge_watch (project_id, since) VALUES (?, ?)')
+      .run('p1', '2026-11-01T00:00:00.000Z')
+    await store.syncWatching(T9)
+    expect((await store.statusWatching()).get('p1')).toBe(T9)
+    // Merges keep their own, older start.
+    expect((await store.syncWatching(T9)).get('p1')).toBe(Date.parse('2026-11-01T00:00:00Z'))
+  })
+
+  it('records the last phase seen per task, one row, replaced', async () => {
+    addTask('t1')
+    const change = {
+      taskId: 't1',
+      prUrl: 'https://github.com/A/B/pull/1/files',
+      prNumber: 1,
+      phase: 'draft' as const,
+      event: true
+    }
+    await store.recordPhase(change, T4)
+    await store.recordPhase({ ...change, phase: 'ready' }, T9)
+    expect(await store.lastSeenPhases(['t1', 'missing'])).toEqual(
+      new Map([['t1', { prUrl: 'https://github.com/a/b/pull/1', phase: 'ready' }]])
+    )
+    raw.prepare('DELETE FROM tasks WHERE id = ?').run('t1')
+    expect(await store.lastSeenPhases(['t1'])).toEqual(new Map())
+  })
+
+  it("each project's mapping: its own value, else the hub's, else the defaults", async () => {
+    raw
+      .prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
+      .run(PR_STATUS_MAPPING_SETTING, JSON.stringify({ approved: 'done' }))
+    raw
+      .prepare('INSERT INTO project_settings (project_id, key, value) VALUES (?, ?, ?)')
+      .run('p2', PR_STATUS_MAPPING_SETTING, JSON.stringify({ ready: 'open' }))
+    const mappings = await store.statusMappings(['p1', 'p2'])
+    expect(mappings.get('p1')).toEqual({ ...DEFAULT_PR_STATUS_MAPPING, approved: 'done' })
+    expect(mappings.get('p2')).toEqual({ ...DEFAULT_PR_STATUS_MAPPING, ready: 'open' })
+  })
+})
+
+describe('applyPrPhaseToTask', () => {
+  const writes: UpdateTaskInput[] = []
+  let midReply = false
+  const deps = {
+    update: async (input: UpdateTaskInput) => {
+      writes.push(input)
+    },
+    isMidReply: async () => midReply
+  }
+  const change = (taskId: string, phase: PrPhase, target: string | null) => ({
+    taskId,
+    prNumber: 12,
+    prUrl: 'https://github.com/a/b/pull/12',
+    phase,
+    target
+  })
+  const cause = { kind: 'pr', prNumber: 12, prUrl: 'https://github.com/a/b/pull/12' }
+  const prState = (id: string, value: string) =>
+    raw.prepare('UPDATE tasks SET pr_state = ? WHERE id = ?').run(value, id)
+  beforeEach(() => {
+    writes.length = 0
+    midReply = false
+  })
+
+  it('moves the task and records its PR state in one update, logged as moved by the PR', async () => {
+    addTask('t1', { status: 'in_progress' })
+    expect(await applyPrPhaseToTask(h.slayDb, change('t1', 'ready', 'review'), deps)).toBe('moved')
+    expect(writes).toEqual([{ id: 't1', status: 'review', prState: 'ready', statusCause: cause }])
+  })
+
+  it('a target of stay, or the column it is already in, only records the state', async () => {
+    addTask('t1', { status: 'in_progress' })
+    expect(await applyPrPhaseToTask(h.slayDb, change('t1', 'approved', null), deps)).toBe('state')
+    addTask('t2', { status: 'in_progress' })
+    expect(await applyPrPhaseToTask(h.slayDb, change('t2', 'draft', 'in_progress'), deps)).toBe(
+      'state'
+    )
+    expect(writes).toEqual([
+      { id: 't1', prState: 'approved' },
+      { id: 't2', prState: 'draft' }
+    ])
+  })
+
+  it('writes nothing when there is nothing to change', async () => {
+    addTask('t1', { status: 'review' })
+    prState('t1', 'ready')
+    expect(await applyPrPhaseToTask(h.slayDb, change('t1', 'ready', 'review'), deps)).toBe(
+      'unchanged'
+    )
+    expect(writes).toEqual([])
+  })
+
+  it('never moves a task out of a terminal column, nor into one while its agent is mid-reply', async () => {
+    addTask('done', { status: 'done' })
+    expect(await applyPrPhaseToTask(h.slayDb, change('done', 'closed', 'in_progress'), deps)).toBe(
+      'state'
+    )
+    addTask('busy', { status: 'review' })
+    midReply = true
+    expect(await applyPrPhaseToTask(h.slayDb, change('busy', 'closed', 'canceled'), deps)).toBe(
+      'deferred'
+    )
+    expect(writes).toEqual([{ id: 'done', prState: 'closed' }])
+  })
+
+  it('leaves an archived, deleted or missing task alone', async () => {
+    addTask('archived', { archived_at: '2026-12-01 00:00:00' })
+    for (const id of ['archived', 'missing'])
+      expect(await applyPrPhaseToTask(h.slayDb, change(id, 'ready', 'review'), deps)).toBe('gone')
     expect(writes).toEqual([])
   })
 })

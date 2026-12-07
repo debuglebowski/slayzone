@@ -1,6 +1,6 @@
 import type { RecordActivityEventInput } from '@slayzone/history/server'
 import { taskAssignedEvent } from '@slayzone/history/recorder'
-import type { Task } from '@slayzone/task-contracts'
+import type { PrStatusCause, Task } from '@slayzone/task-contracts'
 
 function toTitleCase(value: string): string {
   return value
@@ -14,7 +14,8 @@ function buildTaskEvent(
   task: Pick<Task, 'id' | 'project_id'>,
   kind: RecordActivityEventInput['kind'],
   summary: string,
-  payload?: Record<string, unknown> | null
+  payload?: Record<string, unknown> | null,
+  actorType: RecordActivityEventInput['actorType'] = 'user'
 ): RecordActivityEventInput {
   return {
     entityType: 'task',
@@ -22,7 +23,7 @@ function buildTaskEvent(
     projectId: task.project_id,
     taskId: task.id,
     kind,
-    actorType: 'user',
+    actorType,
     source: 'task',
     summary,
     payload
@@ -39,7 +40,15 @@ export function buildTaskCreatedEvents(task: Task): RecordActivityEventInput[] {
   ]
 }
 
-export function buildTaskUpdatedEvents(before: Task, after: Task): RecordActivityEventInput[] {
+/**
+ * The entries a task update writes. `statusCause`: the status was moved by something
+ * other than a person (the hub's PR watcher) — its entry says so ("Moved by PR #N").
+ */
+export function buildTaskUpdatedEvents(
+  before: Task,
+  after: Task,
+  statusCause?: PrStatusCause
+): RecordActivityEventInput[] {
   const events: RecordActivityEventInput[] = []
 
   if (before.title !== after.title) {
@@ -62,7 +71,21 @@ export function buildTaskUpdatedEvents(before: Task, after: Task): RecordActivit
     )
   }
 
-  if (before.status !== after.status) {
+  if (before.status !== after.status && statusCause) {
+    events.push(
+      buildTaskEvent(
+        after,
+        'task.status_changed',
+        `Moved by PR #${statusCause.prNumber}: ${toTitleCase(before.status)} → ${toTitleCase(after.status)}`,
+        {
+          from: before.status,
+          to: after.status,
+          pr: { number: statusCause.prNumber, url: statusCause.prUrl }
+        },
+        'system'
+      )
+    )
+  } else if (before.status !== after.status) {
     events.push(
       buildTaskEvent(
         after,

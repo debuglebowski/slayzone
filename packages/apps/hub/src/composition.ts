@@ -556,6 +556,8 @@ export type ServerComposition = {
   /** E2E-only (`POST /api/dev/reset`): wipe the DB and every runtime cache IN
    *  PROCESS. See `resetForTest` in composeServer. */
   resetForTest: () => Promise<void>
+  /** E2E-only (`POST /api/dev/pr-check`): one check of the hub's PR watcher, now. */
+  checkPrsNow: () => Promise<unknown>
 }
 
 export function composeServer(opts: {
@@ -3459,11 +3461,12 @@ export function composeServer(opts: {
     })
   })
 
-  // "Mark a task done when its PR merges" (setting `pr_merge_marks_done`): a hub-side
-  // sweep, so it works with no PR panel open and for merges made outside the app.
+  // "Move a task with its PR" (switch `pr_merge_marks_done`, mapping
+  // `pr_status_mapping`; merged → done by default): a hub-side sweep, so it works with
+  // no PR panel open and for PR changes made outside the app.
   // gh runs on the task's computer; the task goes done through the same update the
   // done buttons use (bus + board push), never while one of its agents is mid-reply.
-  startPrMergeDoneWatcher({
+  const prWatcher = startPrMergeDoneWatcher({
     db,
     hasComputer: () => (execGateway?.listUsableComputers() ?? []).length > 0,
     paused: () => resettingForTest,
@@ -3479,8 +3482,10 @@ export function composeServer(opts: {
           ...computerChat.relay.sessions.list()
         ])
       ).length > 0,
-    updateTaskStatus: (taskId, status) =>
-      updateTaskOp(db, { id: taskId, status }, { ipcMain: taskBus, onMutation: notifyRenderer }),
+    // A PR's phase and the move it makes: the same update (bus, board push,
+    // history "Moved by PR #N") a person's move goes through.
+    updateTask: (input) =>
+      updateTaskOp(db, input, { ipcMain: taskBus, onMutation: notifyRenderer }),
     // Watch PR: what changed on the task's PR goes into its main agent the way
     // `slay agent send` does. A stopped agent is left alone (like a report answer):
     // the watcher keeps the news and tells it on a later sweep, once it runs.
@@ -3563,6 +3568,7 @@ export function composeServer(opts: {
   return {
     closeErasures: () => erasureRetries.close(),
     resetForTest,
+    checkPrsNow: () => prWatcher.checkNow(),
     notifyRenderer,
     automationEngine,
     restDeps,

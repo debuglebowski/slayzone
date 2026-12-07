@@ -600,7 +600,8 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
     if (
       handleDevSql(db, req, res, {
         getGateway: () => computerGateway,
-        resetForTest: composition.resetForTest
+        resetForTest: composition.resetForTest,
+        checkPrsNow: composition.checkPrsNow
       })
     )
       return

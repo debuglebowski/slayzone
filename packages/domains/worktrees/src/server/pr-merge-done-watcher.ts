@@ -27,6 +27,13 @@
  * completed, so its agent hears of the merge. The snapshot is saved only once the
  * agent got the message: an agent that cannot be reached hears it on a later sweep.
  * While any task watches, sweeps come every {@link PrMergeDoneTiming.watchIntervalMs}.
+ *
+ * Status moves ride it too: each observed PR's phase (draft, ready, changes requested,
+ * approved, merged, closed — pr-status-sync.ts) is recorded on the task (`pr_state`,
+ * the card's ✅ / closed flag), and a PR EVENT (a phase that changed since the last
+ * look) moves the task to where its project's mapping (`pr_status_mapping`) says,
+ * logged "Moved by PR #N". Merges keep their own decision above, and go where the
+ * mapping sends merges (default: the completed column; `stay` completes nothing).
  */
 import type { SlayzoneDb } from '@slayzone/platform'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
@@ -39,11 +46,20 @@ import {
   type PrWatchTask
 } from './pr-merge-done'
 import {
+  applyPrPhaseToTask,
   completeTaskForMergedPr,
   createPrMergeDoneStore,
   type PrCheckScope,
-  type PrMergeDoneStore
+  type PrMergeDoneStore,
+  type PrPhaseApplyResult
 } from './pr-merge-done-store'
+import {
+  PR_TARGET_STAY,
+  type PrStatusMapping,
+  type PrStatusTarget,
+  type UpdateTaskInput
+} from '@slayzone/task-contracts'
+import { decidePrPhaseChanges, type PrPhaseChange } from './pr-status-sync'
 import { observeTaskPrs, type PrObserveDeps } from './pr-merge-done-gh'
 import { decidePrWatch, formatPrWatchMessage, type PrWatchSnapshot } from './pr-watch'
 import { fetchPrWatchDetails, type PrWatchDetailResult, type PrWatchTarget } from './pr-watch-gh'
@@ -91,8 +107,16 @@ export interface PrMergeDoneWatcherDeps extends PrMergeDoneStore {
   observe(tasks: readonly PrWatchTask[]): Promise<PrObservationResult[]>
   /** An agent of the task is mid-reply: completing it now would stop that agent. */
   isMidReply(taskId: string): Promise<boolean>
-  /** Move the task to its completed column; false when it is no longer open. */
-  complete(taskId: string): Promise<boolean>
+  /**
+   * Move a task whose PR merged to `target` (the mapping's merge target: by default
+   * its completed column); false when it is no longer open or has no such column.
+   */
+  complete(action: MergeDoneAction, target: PrStatusTarget): Promise<boolean>
+  /**
+   * Record a PR phase on its task and, with a `target`, move it there (pr-merge-done-
+   * store.ts `applyPrPhaseToTask`).
+   */
+  applyPhase(change: PrPhaseChange & { target: PrStatusTarget | null }): Promise<PrPhaseApplyResult>
   report(event: PrMergeDoneEvent): void
   /** Watch PR: every watched task, with what its agent was already told (null: no look yet). */
   listPrWatch(): Promise<Map<string, PrWatchSnapshot | null>>
@@ -104,13 +128,18 @@ export interface PrMergeDoneWatcherDeps extends PrMergeDoneStore {
 }
 
 export type PrCheckOutcome =
-  | { kind: 'skipped'; reason: 'paused' | 'disabled' | 'no-computer' | 'no-candidates' }
+  | {
+      kind: 'skipped'
+      reason: 'paused' | 'disabled' | 'no-computer' | 'no-candidates'
+    }
   | {
       kind: 'checked'
       checked: number
       failed: number
       completed: string[]
       deferred: string[]
+      /** Tasks a PR event moved to another column (merges are in `completed`). */
+      moved: string[]
       /** Watch PR: tasks whose agent was told something. */
       woken: string[]
     }
@@ -219,16 +248,39 @@ export function createPrMergeDoneWatcher(
       failed,
       completed: [] as string[],
       deferred: [] as string[],
+      moved: [] as string[],
       woken: [] as string[]
     }
     // Watch PR first: a merged task's agent hears of it before the task completes.
     if (prWatch.size > 0) outcome.woken = await watchPrs(candidates, observations, prWatch)
 
     const mergeDone = new Set(candidates.filter((c) => watching.has(c.projectId)).map((c) => c.id))
+    const withPr = observations.filter((o) => o.pr && mergeDone.has(o.taskId))
+    if (withPr.length === 0) return outcome
+    const projectOf = new Map(candidates.map((c) => [c.id, c.projectId]))
+    const mappings = await deps.statusMappings([
+      ...new Set(withPr.map((o) => projectOf.get(o.taskId) as string))
+    ])
+    const mappingOf = (taskId: string): PrStatusMapping | undefined =>
+      mappings.get(projectOf.get(taskId) as string)
+
+    await completeMerged(candidates, observations, watching, mergeDone, mappingOf, outcome)
+    await syncPhases(withPr, projectOf, mappingOf, outcome)
+    return outcome
+  }
+
+  const completeMerged = async (
+    candidates: readonly PrWatchTask[],
+    observations: readonly PrObservation[],
+    watching: ReadonlyMap<string, number>,
+    mergeDone: ReadonlySet<string>,
+    mappingOf: (taskId: string) => PrStatusMapping | undefined,
+    outcome: { completed: string[]; deferred: string[] }
+  ): Promise<void> => {
     const merged = observations
       .filter((o) => o.pr?.state === 'MERGED' && mergeDone.has(o.taskId))
       .map((o) => o.taskId)
-    if (merged.length === 0) return outcome
+    if (merged.length === 0) return
 
     const [openSince, completed] = await Promise.all([
       deps.openSince(merged),
@@ -243,13 +295,77 @@ export function createPrMergeDoneWatcher(
       completed
     })
     for (const action of decision.complete) {
+      const target = mappingOf(action.taskId)?.merged ?? PR_TARGET_STAY
+      // Mapped to stay: the merge moves nothing (the card still shows it merged).
+      if (target === PR_TARGET_STAY) continue
       if (await deps.isMidReply(action.taskId)) {
         outcome.deferred.push(action.taskId)
         continue
       }
-      if (await completeOne(action)) outcome.completed.push(action.taskId)
+      if (await completeOne(action, target)) outcome.completed.push(action.taskId)
     }
-    return outcome
+  }
+
+  /** Record each PR's phase on its task; a PR event moves it per its project's mapping. */
+  const syncPhases = async (
+    observations: readonly PrObservation[],
+    projectOf: ReadonlyMap<string, string>,
+    mappingOf: (taskId: string) => PrStatusMapping | undefined,
+    outcome: { deferred: string[]; moved: string[] }
+  ): Promise<void> => {
+    const statusSince = await deps.statusWatching()
+    const since = new Map<string, number>()
+    for (const o of observations) {
+      const at = statusSince.get(projectOf.get(o.taskId) as string)
+      if (at !== undefined) since.set(o.taskId, at)
+    }
+    const { changes } = decidePrPhaseChanges({
+      observations,
+      statusWatchingSince: since,
+      lastSeen: await deps.lastSeenPhases(observations.map((o) => o.taskId))
+    })
+    for (const change of changes) {
+      // Merges move through their own decision above; this only records them.
+      const target =
+        change.event && change.phase !== 'merged'
+          ? (mappingOf(change.taskId)?.[change.phase] ?? PR_TARGET_STAY)
+          : PR_TARGET_STAY
+      let result: PrPhaseApplyResult
+      try {
+        result = await deps.applyPhase({
+          ...change,
+          target: target === PR_TARGET_STAY ? null : target
+        })
+      } catch (error) {
+        deps.report({
+          level: 'warn',
+          source: 'task',
+          event: 'pr_status.apply_failed',
+          message: error instanceof Error ? error.message : String(error),
+          taskId: change.taskId,
+          payload: { ...change }
+        })
+        continue
+      }
+      // Not recorded: the same event is seen again next sweep and retried.
+      if (result === 'deferred') {
+        outcome.deferred.push(change.taskId)
+        continue
+      }
+      if (result === 'gone') continue
+      await deps.recordPhase(change, deps.now()).catch(() => undefined)
+      if (result === 'moved') {
+        outcome.moved.push(change.taskId)
+        deps.report({
+          level: 'info',
+          source: 'task',
+          event: 'pr_status.moved',
+          message: `Task moved by PR #${change.prNumber}: ${change.phase}`,
+          taskId: change.taskId,
+          payload: { ...change, target }
+        })
+      }
+    }
   }
 
   const watchPrs = async (
@@ -299,9 +415,9 @@ export function createPrMergeDoneWatcher(
     return woken
   }
 
-  const completeOne = async (action: MergeDoneAction): Promise<boolean> => {
+  const completeOne = async (action: MergeDoneAction, target: PrStatusTarget): Promise<boolean> => {
     try {
-      if (!(await deps.complete(action.taskId))) return false
+      if (!(await deps.complete(action, target))) return false
     } catch (error) {
       deps.report({
         level: 'warn',
@@ -366,7 +482,7 @@ export interface PrMergeDoneHubDeps {
   projectRootForTask: PrObserveDeps['projectRootForTask']
   isMidReply(taskId: string): Promise<boolean>
   /** The hub's task update (`updateTaskOp` with its bus and board push). */
-  updateTaskStatus(taskId: string, status: string): Promise<unknown>
+  updateTask(input: UpdateTaskInput): Promise<unknown>
   /** Watch PR: deliver text into the task's main agent (`slay agent send`'s path). */
   wakeAgent(taskId: string, text: string): Promise<void>
   timing?: PrMergeDoneTiming
@@ -388,6 +504,10 @@ export function startPrMergeDoneWatcher(hub: PrMergeDoneHubDeps): PrMergeDoneWat
       openSince: (ids) => store.openSince(ids),
       completedPairs: (ids) => store.completedPairs(ids),
       recordCompleted: (action, now) => store.recordCompleted(action, now),
+      statusWatching: () => store.statusWatching(),
+      lastSeenPhases: (ids) => store.lastSeenPhases(ids),
+      recordPhase: (change, now) => store.recordPhase(change, now),
+      statusMappings: (ids) => store.statusMappings(ids),
       now: () => Date.now(),
       random: () => Math.random(),
       setTimer: (fn, ms) => {
@@ -400,7 +520,12 @@ export function startPrMergeDoneWatcher(hub: PrMergeDoneHubDeps): PrMergeDoneWat
       hasComputer: () => hub.hasComputer(),
       observe: (tasks) => observeTaskPrs(tasks, ghDeps),
       isMidReply: (taskId) => hub.isMidReply(taskId),
-      complete: (taskId) => completeTaskForMergedPr(hub.db, taskId, hub.updateTaskStatus),
+      complete: (action, target) => completeTaskForMergedPr(hub.db, action, target, hub.updateTask),
+      applyPhase: (change) =>
+        applyPrPhaseToTask(hub.db, change, {
+          update: hub.updateTask,
+          isMidReply: hub.isMidReply
+        }),
       report: ({ source, taskId, ...e }) =>
         recordDiagnosticEvent({ ...e, source, taskId: taskId ?? null }),
       listPrWatch: () => watchStore.listWatched(),
