@@ -30,7 +30,7 @@
       "groupSlug": "all-minor-patch"
     },
     {
-      "description": "Electron ships the whole runtime: its own PR, verified with the e2e suite and a packaged-app smoke test.",
+      "description": "Electron ships the whole runtime: its own PR, verified with the e2e suite and a packaged-app smoke test. An Electron major that ships a new Node major moves .nvmrc, engines.node, @types/node and the migration-personas harness image to that major in the same change (see the Node rule below).",
       "matchPackageNames": ["electron"],
       "groupName": "electron"
     },
@@ -48,9 +48,9 @@
       "groupName": "native modules"
     },
     {
-      "description": "Expo SDK (mobile app): an SDK pins the versions of its expo-* modules, React Native and the native libraries it was tested with, so they move together in one PR, approved from the Dependency Dashboard. Each bump is a new native build (expo prebuild --clean). The mobile app's react is here too: React Native's renderer is built for one React minor, so react moves only with the SDK.",
+      "description": "Expo SDK (mobile app): an SDK pins the versions of its expo-* modules, React Native and the native libraries it was tested with, so they move together in one PR, approved from the Dependency Dashboard. Each bump is a new native build (expo prebuild --clean). @react-native-community/* modules are pinned by the SDK too (expo install picks their versions). The mobile app's react is here too: React Native's renderer is built for one React minor, so react moves only with the SDK.",
       "matchFileNames": ["packages/apps/mobile/package.json"],
-      "matchPackageNames": ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "react"],
+      "matchPackageNames": ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "@react-native-community/*", "react"],
       "groupName": "expo sdk",
       "groupSlug": "expo-sdk",
       "dependencyDashboardApproval": true
@@ -61,6 +61,12 @@
       "dependencyDashboardApproval": true,
       "groupName": null,
       "groupSlug": null
+    },
+    {
+      "description": "Node majors follow Electron's bundled Node (Electron 45 = Node 24), so tests and CI run the runtime the app ships (74a2c30f0). They move with the Electron major, never alone. Minor/patch updates stay. The migration-personas generate image is on Node 22 on purpose (old releases' bundled CLI).",
+      "matchPackageNames": ["node", "@types/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
       "description": "The Linux release build image stays on ubuntu:22.04: glibc 2.35 is the oldest the Linux app supports (#165, enforced by scripts/ci/check-release-workflow-policy.sh). Digest updates only, never a newer release.",
