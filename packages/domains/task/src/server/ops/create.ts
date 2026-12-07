@@ -1,8 +1,15 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import { readEffectiveSettingValue } from '@slayzone/settings-core/server'
-import type { CreateTaskInput, ProviderConfig, Task } from '@slayzone/task-contracts'
-import { parseTaskLayout, projectToLegacy, serializeTaskLayout } from '@slayzone/task-contracts'
-import { getDefaultStatus, isKnownStatus } from '@slayzone/projects-contracts'
+import type { CreateTaskInput, ProviderConfig, Task, TaskIntake } from '@slayzone/task-contracts'
+import {
+  intakeStatus,
+  parseTaskLayout,
+  parseTriageExternal,
+  projectToLegacy,
+  serializeTaskLayout,
+  TRIAGE_EXTERNAL_SETTING
+} from '@slayzone/task-contracts'
+import { isKnownStatus } from '@slayzone/projects-contracts'
 import {
   agentStartsOnOpen,
   AGENT_STARTUP_SETTING,
@@ -27,10 +34,20 @@ import { insertTaskRow } from './insert.js'
 /** `err.code` on the create-time "this hub has no such project" error. */
 export const PROJECT_NOT_FOUND = 'PROJECT_NOT_FOUND'
 
+/**
+ * Who asked for the create, when the transport knows (a signed-in hub user). A
+ * teammate creating in a project they do not own is creating from outside its board:
+ * their task may land in triage (`intakeOf`).
+ */
+export interface CreateActor {
+  userId: string | null
+}
+
 export async function createTaskOp(
   db: SlayzoneDb,
   data: CreateTaskInput,
-  deps: OpDeps
+  deps: OpDeps,
+  actor?: CreateActor
 ): Promise<Task | null> {
   const { ipcMain, onMutation } = deps
 
@@ -40,10 +57,11 @@ export async function createTaskOp(
   // names neither the project nor the hub. Fail here instead, with the id in the
   // message. (The REST path resolves the project before it gets this far; this
   // covers the tRPC + MCP callers, which share this op.)
-  const project = await db.get<{ id: string; selected_repo: string | null }>(
-    'SELECT id, selected_repo FROM projects WHERE id = ?',
-    [data.projectId]
-  )
+  const project = await db.get<{
+    id: string
+    selected_repo: string | null
+    owner_user_id: string | null
+  }>('SELECT id, selected_repo, owner_user_id FROM projects WHERE id = ?', [data.projectId])
   if (!project) {
     // Marked with a `code` rather than a custom class so the tRPC router can map
     // it to NOT_FOUND without importing this electron-coupled module (the
@@ -61,12 +79,22 @@ export async function createTaskOp(
   // Resolve template (explicit > project default > none)
   const template = await getTemplateForTask(db, data.projectId, data.templateId)
 
-  const initialStatus =
-    data.status && isKnownStatus(data.status, projectColumns)
-      ? data.status
-      : template?.default_status && isKnownStatus(template.default_status, projectColumns)
+  const intake = intakeOf(data, project.owner_user_id, actor)
+  const initialStatus = intakeStatus({
+    columns: projectColumns,
+    explicit: data.status && isKnownStatus(data.status, projectColumns) ? data.status : null,
+    template:
+      template?.default_status && isKnownStatus(template.default_status, projectColumns)
         ? template.default_status
-        : getDefaultStatus(projectColumns)
+        : null,
+    intake,
+    // Read only when it can matter.
+    externalToTriage:
+      intake === 'external' &&
+      parseTriageExternal(
+        await readEffectiveSettingValue(db, TRIAGE_EXTERNAL_SETTING, data.projectId)
+      )
+  })
   const agentId =
     data.agentId ??
     template?.agent_id ??
@@ -242,6 +270,20 @@ export async function createTaskOp(
     onMutation?.({ taskIds: [id] })
   }
   return task
+}
+
+/**
+ * Where a create comes from: what the caller says, else a signed-in teammate's create
+ * in a project someone else owns is `external`, else the board.
+ */
+function intakeOf(
+  data: CreateTaskInput,
+  ownerUserId: string | null,
+  actor: CreateActor | undefined
+): TaskIntake {
+  if (data.intake) return data.intake
+  if (actor?.userId && ownerUserId && actor.userId !== ownerUserId) return 'external'
+  return 'board'
 }
 
 /**

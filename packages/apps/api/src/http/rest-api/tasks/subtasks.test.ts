@@ -78,7 +78,7 @@ describe('POST /api/tasks/:id/subtasks', () => {
     expect(res.body.data.parent_id).toBe(parentId)
     expect(res.body.data.project_id).toBe(projectId)
     expect(res.body.data.title).toBe('New subtask')
-    expect(res.body.data.status).toBe('inbox') // default status of default columns
+    expect(res.body.data.status).toBe('backlog') // default status of default columns (inbox is triage)
     expect(res.body.data.priority).toBe(3)
     const row = h.db
       .prepare('SELECT agent_id, is_temporary FROM tasks WHERE id = ?')

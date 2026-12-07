@@ -15,7 +15,8 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { MoreHorizontal, Pencil, Plus } from 'lucide-react'
-import { cn } from '@slayzone/ui'
+import { cn, useNow } from '@slayzone/ui'
+import { triageTasks } from '@slayzone/task-contracts'
 import { configureView, VIEW_ICON, VIEW_TASK_FILTER_LABEL } from '@slayzone/task/client'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useTerminalStateStore } from '@slayzone/terminal'
@@ -85,7 +86,7 @@ function BadgeCount({ view, n }: { view: ViewDef; n: number }): React.JSX.Elemen
       data-count={n}
       className={cn(
         'shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold tabular-nums',
-        (view.badge === 'asks' || view.badge === 'prs') && n > 0
+        (view.badge === 'asks' || view.badge === 'prs' || view.badge === 'triage') && n > 0
           ? 'bg-warning/15 text-warning-foreground'
           : 'bg-muted text-muted-foreground'
       )}
@@ -411,7 +412,7 @@ function CornerCount({ view, n }: { view: ViewDef; n: number }): React.JSX.Eleme
       data-count={n}
       className={cn(
         'absolute -top-1 left-full ml-0.5 text-[9.5px] leading-none font-bold tabular-nums',
-        (view.badge === 'asks' || view.badge === 'prs') && n > 0
+        (view.badge === 'asks' || view.badge === 'prs' || view.badge === 'triage') && n > 0
           ? 'text-warning'
           : 'text-muted-foreground'
       )}
@@ -521,8 +522,16 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
       : NO_FACTS
   // A Pull requests badge counts PRs, not tasks: its own component reads them (`PrsCount`).
   // Questions badges count the open asks themselves, as many as the view's Inbox lists.
+  // A Triage badge counts the view's projects' tasks in triage (snoozed ones wake on the
+  // minute's clock).
+  const now = useNow(60_000, { enabled: counts && views.some((v) => v.badge === 'triage') })
+  const triageCountOf = (v: ViewDef): number =>
+    v.badge === 'triage'
+      ? triageTasks(ctx.tasks, ctx.columnsByProjectId ?? new Map(), new Date(now), v.projectIds)
+          .length
+      : 0
   const countOf = (v: ViewDef): number | null =>
-    counts && v.badge !== 'off' ? viewBadgeCount(v, facts, ctx.openAsks) : null
+    counts && v.badge !== 'off' ? viewBadgeCount(v, facts, ctx.openAsks, 0, triageCountOf(v)) : null
   // Its projects: one or two by name, more by count; none for all projects.
   const projectsOf = (v: ViewDef): string | undefined => {
     if (v.projectIds.length === 0) return undefined

@@ -77,6 +77,8 @@ export {
   shownSpace,
   VIEWS_STYLES,
   REVIEWS_STYLES,
+  TRIAGE_STYLES,
+  type TriageStyle,
   REVIEWS_SHOWS,
   REVIEWS_LIMIT_MAX,
   blockTitle,
@@ -113,6 +115,8 @@ export {
   type ViewsStyle,
   type ReviewsBlock,
   type ReviewsBlockConfig,
+  type TriageBlock,
+  type TriageBlockConfig,
   type ReviewsShow,
   type ReviewsStyle
 } from './spaces'

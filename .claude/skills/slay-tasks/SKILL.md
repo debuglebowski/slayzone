@@ -12,11 +12,12 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - `--done` shows completed tasks across all projects using each project's column config; overrides `--status` if both given
   - Default limit: 100
 
-- `slay tasks create <title> [--project <name|id>] [--description <text>] [--status <status>] [--priority <1-5>] [--due <date>] [--assignee <me|email|user-id>] [--template <name|id>] [--external-id <id>] [--external-provider <provider>]` — create a task. `--assignee` takes a hub user in the project (hub with login): `me`, an email, or a user id.
+- `slay tasks create <title> [--project <name|id>] [--description <text>] [--status <status>] [--triage] [--priority <1-5>] [--due <date>] [--assignee <me|email|user-id>] [--template <name|id>] [--external-id <id>] [--external-provider <provider>]` — create a task. `--assignee` takes a hub user in the project (hub with login): `me`, an email, or a user id.
   - `--project` defaults to `$SLAYZONE_PROJECT_ID`
   - If `--template` is omitted, the project's default template auto-applies (if one exists). Templates set agent, initial status, priority, and provider config
   - `--external-id` enables idempotent creation: if a task with the same `(project, provider, external_id)` exists, prints "Exists" and exits cleanly — useful for sync scripts
   - Reference artifacts in descriptions via `[title](artifact:<artifact-id>)`
+  - `--triage` lands the task in the project's triage column (Inbox) for someone to accept or decline in the Triage view. Without `--status`, a task from the CLI also lands there when the project's "New external tasks land in Triage" setting is on
 
 - `slay tasks view [id]` — show task details including status, priority, description, tags, and subtasks.
 
@@ -45,6 +46,17 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
   - Includes subtasks in results
   - Results ordered by most recently updated
   - Default limit: 50
+
+## Triage
+
+New work nobody has looked at yet sits in triage (a project's `triage` column, Inbox by default): off the board, listed in the app's Triage view. Each action is one command; the hub decides the column.
+
+- `slay tasks triage list [--project <name|id>] [--limit <n>] [--json]` — triage tasks of every project, newest first (snoozed ones left out).
+- `slay tasks triage accept [id]` — accept: to the project's default column (Backlog by default).
+- `slay tasks triage decline [id] [--reason <text>]` — decline: to canceled; the reason is kept in the task's history.
+- `slay tasks triage duplicate [id] --of <id>` — mark a duplicate of another task: canceled, linked to it in history.
+- `slay tasks triage snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>` — hide from triage until then (a date means 09:00 local).
+- Every action refuses a task that is not in triage.
 
 ## Worktrees
 

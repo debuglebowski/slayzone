@@ -475,6 +475,12 @@ export function BoardDisplayControls<M extends string, G extends string>({
               checked={vc.showSubTasks}
               onChange={(v) => onConfig({ showSubTasks: v } as Partial<BoardDisplayConfig<G>>)}
             />
+            <DisplaySwitchRow
+              id={`${idPrefix}-triage`}
+              label="Show triage"
+              checked={vc.showTriage}
+              onChange={(v) => onConfig({ showTriage: v } as Partial<BoardDisplayConfig<G>>)}
+            />
           </DisplaySection>
 
           {/* Columns */}

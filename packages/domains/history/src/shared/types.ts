@@ -19,6 +19,7 @@ export type ActivityEventKind =
   | 'task.unarchived'
   | 'task.deleted'
   | 'task.restored'
+  | 'task.triaged'
   | 'automation.run_succeeded'
   | 'automation.run_failed'
 

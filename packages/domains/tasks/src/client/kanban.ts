@@ -3,7 +3,12 @@ import type { CreateTaskDraft } from '@slayzone/task-contracts'
 // From their origin, not the `@slayzone/projects-contracts` barrel (which re-exports
 // them): that barrel also loads `@slayzone/ui/secure-context`, and this module is
 // behind the DOM-free `@slayzone/tasks/board` entry.
-import { type ColumnConfig, isTerminalStatus, resolveColumns } from '@slayzone/workflow'
+import {
+  type ColumnConfig,
+  isTerminalStatus,
+  isTriageStatus,
+  resolveColumns
+} from '@slayzone/workflow'
 import {
   type FilterState,
   type ViewConfig,
@@ -132,8 +137,11 @@ function groupByStatus(
   opts?: GroupOpts
 ): Column[] {
   const sorted = sortTasks(tasks, sortBy)
-  const statusColumns = resolveColumns(columns)
   const vc = opts?.viewConfig
+  // A board's display settings leave triage out unless shown (the Triage view works it).
+  const statusColumns = resolveColumns(columns).filter(
+    (column) => !vc || vc.showTriage || column.category !== 'triage'
+  )
   const blockedIds = opts?.blockedTaskIds
 
   // Determine which tasks go to virtual columns
@@ -154,7 +162,8 @@ function groupByStatus(
     }
   }
 
-  const seen = new Set(statusColumns.map((column) => column.id))
+  // A hidden triage column's tasks are not "unknown": they are left out with it.
+  const seen = new Set(resolveColumns(columns).map((column) => column.id))
   const grouped = statusColumns.map((column) => ({
     id: column.id,
     title: column.label,
@@ -366,6 +375,11 @@ export function applyFilters(
 
     // Always hide temporary tasks (ephemeral terminal tabs)
     if (task.is_temporary) {
+      return false
+    }
+
+    // Triage is worked in the Triage view; on the board only when shown
+    if (!vc.showTriage && isTriageStatus(task.status, columns)) {
       return false
     }
 

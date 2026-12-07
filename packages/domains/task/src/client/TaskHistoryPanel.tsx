@@ -11,6 +11,7 @@ import {
   CopyPlus,
   Flag,
   FolderInput,
+  ListChecks,
   Pencil,
   Plus,
   RotateCcw,
@@ -164,6 +165,12 @@ function getEventMarkerMeta(event: ActivityEvent): {
         icon: <Trash2 className="size-3.5" />,
         wrapperClassName: 'text-destructive',
         testId: 'history-marker-task-deleted'
+      }
+    case 'task.triaged':
+      return {
+        icon: <ListChecks className="size-3.5" />,
+        wrapperClassName: 'text-primary',
+        testId: 'history-marker-task-triaged'
       }
     case 'automation.run_failed':
       return {

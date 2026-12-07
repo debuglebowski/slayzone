@@ -13,6 +13,7 @@ import type { LayoutColumn, PanelInstance, PanelKind, TaskLayout } from './types
 export const VIEW_PANEL_KINDS = [
   'inbox',
   'prs',
+  'triage',
   'tasks',
   'activity',
   'timeline',
@@ -85,6 +86,9 @@ export function viewPresetLayout(preset: string): TaskLayout {
     case 'reviews':
       // The review inbox: my pull requests across GitHub, alone.
       return layoutOf([[[['prs:00000001', 'prs']]]], 'view:reviews')
+    case 'triage':
+      // Triage: new tasks across projects, alone.
+      return layoutOf([[[['triage:00000001', 'triage']]]], 'view:triage')
     case 'project':
       // A project's own view, like a task: its board, and the project's Editor, Git,
       // Processes and Automations as panels of their own, toggled from the header

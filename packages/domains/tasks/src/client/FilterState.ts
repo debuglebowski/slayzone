@@ -34,6 +34,11 @@ export interface ViewConfig {
   blockedColumnAfter: string | null
   showSnoozedColumn: boolean
   snoozedColumnAfter: string | null
+  /**
+   * Tasks in a triage column, and the column itself. Off: triage is worked in the
+   * Triage view, not on the board.
+   */
+  showTriage: boolean
 }
 
 export interface FilterState {
@@ -69,7 +74,8 @@ export const defaultBoardConfig: ViewConfig = {
   showBlockedColumn: false,
   blockedColumnAfter: null,
   showSnoozedColumn: false,
-  snoozedColumnAfter: null
+  snoozedColumnAfter: null,
+  showTriage: false
 }
 
 export const defaultListConfig: ViewConfig = {
@@ -82,7 +88,8 @@ export const defaultListConfig: ViewConfig = {
   showBlockedColumn: false,
   blockedColumnAfter: null,
   showSnoozedColumn: false,
-  snoozedColumnAfter: null
+  snoozedColumnAfter: null,
+  showTriage: false
 }
 
 export const defaultFilterState: FilterState = {
@@ -145,6 +152,7 @@ export function migrateViewConfig(
   if (typeof raw.showSnoozedColumn === 'boolean') config.showSnoozedColumn = raw.showSnoozedColumn
   if (typeof raw.snoozedColumnAfter === 'string' || raw.snoozedColumnAfter === null)
     config.snoozedColumnAfter = raw.snoozedColumnAfter as string | null
+  if (typeof raw.showTriage === 'boolean') config.showTriage = raw.showTriage
   return config
 }
 

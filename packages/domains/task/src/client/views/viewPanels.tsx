@@ -11,6 +11,7 @@ import {
   Globe,
   Inbox,
   LayoutList,
+  ListChecks,
   Paperclip,
   Zap
 } from 'lucide-react'
@@ -89,6 +90,16 @@ export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef }
     keepAlive: 'activity',
     // Built above task (worktrees' review inbox), injected by the app; its PR view is a
     // lazy chunk of its own.
+    suspense: true,
+    multiInstance: true,
+    group: 'Attention'
+  },
+  triage: {
+    label: 'Triage',
+    icon: ListChecks,
+    iconClassName: 'text-primary',
+    keepAlive: 'activity',
+    // Built above task (tasks' triage), injected by the app as a lazy chunk.
     suspense: true,
     multiInstance: true,
     group: 'Attention'
@@ -243,6 +254,17 @@ function PrsKind(props: LayoutPanelProps): React.JSX.Element {
   )
 }
 
+/** Triage: new tasks across the view's projects, to accept, decline, mark or snooze. */
+function TriageKind(props: LayoutPanelProps): React.JSX.Element {
+  const { projectIds } = useViewContext()
+  const Triage = injectedViewPanels()?.triage
+  return Triage ? (
+    <Triage {...props} projectIds={projectIds} />
+  ) : (
+    <Missing panelId={props.panelId} kind="triage" />
+  )
+}
+
 function ArtifactsViewKind(props: LayoutPanelProps): React.JSX.Element {
   const Artifacts = injectedViewPanels()?.artifacts
   return Artifacts ? <Artifacts {...props} /> : <Missing panelId={props.panelId} kind="artifacts" />
@@ -283,6 +305,7 @@ export const VIEW_PANEL_REGISTRY: LayoutPanelRegistry<ViewPanelKind> = {
   components: {
     inbox: InboxPanel,
     prs: PrsKind,
+    triage: TriageKind,
     tasks: TasksKind,
     activity: ViewActivityPanel,
     timeline: TimelinePanel,

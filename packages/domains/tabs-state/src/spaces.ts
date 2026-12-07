@@ -68,6 +68,7 @@ export const SPACE_BLOCK_TYPES = [
   'projects',
   'views',
   'reviews',
+  'triage',
   'heading',
   'divider'
 ] as const
@@ -210,6 +211,19 @@ export interface ReviewsBlockConfig {
   limit: number
 }
 
+/** How a Triage block draws: a list of new tasks, or one row with a count (like a view's). */
+export const TRIAGE_STYLES = ['list', 'row'] as const
+export type TriageStyle = (typeof TRIAGE_STYLES)[number]
+
+/** New tasks in triage, across projects, in the sidebar (the Triage view's, in short). */
+export interface TriageBlockConfig {
+  style: TriageStyle
+  /** Only tasks of these project ids; null = every project. */
+  projectIds: string[] | null
+  /** The list style lists at most this many rows, then "N more". */
+  limit: number
+}
+
 export interface HeadingBlockConfig {
   text: string
 }
@@ -232,6 +246,7 @@ export type TasksBlock = BlockCommon & { type: 'tasks'; config: TasksBlockConfig
 export type ProjectsBlock = BlockCommon & { type: 'projects'; config: ProjectsBlockConfig }
 export type ViewsBlock = BlockCommon & { type: 'views'; config: ViewsBlockConfig }
 export type ReviewsBlock = BlockCommon & { type: 'reviews'; config: ReviewsBlockConfig }
+export type TriageBlock = BlockCommon & { type: 'triage'; config: TriageBlockConfig }
 export type HeadingBlock = BlockCommon & { type: 'heading'; config: HeadingBlockConfig }
 export type DividerBlock = BlockCommon & { type: 'divider'; config: DividerBlockConfig }
 export type SpaceBlock =
@@ -239,6 +254,7 @@ export type SpaceBlock =
   | ProjectsBlock
   | ViewsBlock
   | ReviewsBlock
+  | TriageBlock
   | HeadingBlock
   | DividerBlock
 
@@ -344,6 +360,7 @@ const DEFAULT_CONFIG: { [T in SpaceBlockType]: () => BlockOfType<T>['config'] } 
   projects: defaultProjectsConfig,
   views: () => ({ viewIds: null, style: 'list', counts: true, card: true }),
   reviews: () => ({ style: 'list', show: 'needs', projectIds: null, limit: 5 }),
+  triage: () => ({ style: 'list', projectIds: null, limit: 5 }),
   heading: () => ({ text: 'Section' }),
   divider: () => ({})
 }
@@ -442,6 +459,8 @@ export function blockTitle(block: SpaceBlock): string {
       return 'Views'
     case 'reviews':
       return 'Reviews'
+    case 'triage':
+      return 'Triage'
     case 'heading':
       return block.config.text
     case 'divider':
@@ -454,6 +473,7 @@ export const BLOCK_NAMES: Record<SpaceBlockType, string> = {
   projects: 'Projects',
   views: 'Views',
   reviews: 'Reviews',
+  triage: 'Triage',
   heading: 'Heading',
   divider: 'Divider'
 }
@@ -834,6 +854,15 @@ function parseReviewsConfig(raw: Record<string, unknown>): ReviewsBlockConfig {
   }
 }
 
+function parseTriageConfig(raw: Record<string, unknown>): TriageBlockConfig {
+  const limit = typeof raw.limit === 'number' && Number.isFinite(raw.limit) ? raw.limit : 5
+  return {
+    style: oneOf(TRIAGE_STYLES, raw.style, 'list'),
+    projectIds: Array.isArray(raw.projectIds) ? strings(raw.projectIds) : null,
+    limit: Math.max(1, Math.min(REVIEWS_LIMIT_MAX, Math.round(limit)))
+  }
+}
+
 /** One saved block, or null when it cannot be read. */
 export function parseBlock(raw: unknown): SpaceBlock | null {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id) return null
@@ -858,6 +887,8 @@ export function parseBlock(raw: unknown): SpaceBlock | null {
       return { ...common, type, config: parseViewsConfig(raw.id, config) }
     case 'reviews':
       return { ...common, type, config: parseReviewsConfig(config) }
+    case 'triage':
+      return { ...common, type, config: parseTriageConfig(config) }
     case 'heading':
       return {
         ...common,

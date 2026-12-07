@@ -80,7 +80,13 @@ export function FilterSheet({
     </Pressable>
   )
 
-  type Flag = 'showDone' | 'showArchived' | 'showSubTasks' | 'showEmpty' | 'showBlocked'
+  type Flag =
+    | 'showDone'
+    | 'showArchived'
+    | 'showSubTasks'
+    | 'showEmpty'
+    | 'showBlocked'
+    | 'showTriage'
   const toggle = (label: string, testID: string, key: Flag) => (
     <View style={styles.toggle}>
       <Text style={styles.toggleText}>{label}</Text>
@@ -153,6 +159,7 @@ export function FilterSheet({
               </View>
               {toggle('Show completed', 'show-done', 'showDone')}
               {toggle('Show archived', 'show-archived', 'showArchived')}
+              {toggle('Show triage', 'show-triage', 'showTriage')}
               {view === 'tree' ? null : toggle('Show sub-tasks', 'show-subtasks', 'showSubTasks')}
               {toggle(
                 view === 'list' ? 'Show empty groups' : 'Show empty columns',

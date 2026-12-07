@@ -12,6 +12,8 @@ export interface CreateOpts {
   template?: string
   externalId?: string
   externalProvider?: string
+  /** Land in triage (unless `status` names a column). */
+  triage?: boolean
 }
 
 export async function createAction(title: string, opts: CreateOpts): Promise<void> {
@@ -56,7 +58,8 @@ export async function createAction(title: string, opts: CreateOpts): Promise<voi
     assigneeUser: opts.assignee,
     template: opts.template,
     externalId: opts.externalId,
-    externalProvider: opts.externalProvider
+    externalProvider: opts.externalProvider,
+    ...(opts.triage ? { triage: true } : {})
   })
 
   if (existing) {

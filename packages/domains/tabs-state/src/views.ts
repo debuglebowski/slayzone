@@ -35,6 +35,7 @@ export const VIEW_PRESETS = [
   'activity',
   'project',
   'reviews',
+  'triage',
   'blank'
 ] as const
 export type ViewPreset = (typeof VIEW_PRESETS)[number]
@@ -50,17 +51,18 @@ export type ViewTaskFilter = (typeof VIEW_TASK_FILTERS)[number]
 /**
  * The count next to a view in the sidebar: its tasks with an open ask, its open tasks,
  * the pull requests that ask me to act (review, address, merge: the review inbox's
- * `actionable`), or none.
+ * `actionable`), the tasks in triage, or none.
  */
-export const VIEW_BADGES = ['asks', 'all', 'prs', 'off'] as const
+export const VIEW_BADGES = ['asks', 'all', 'prs', 'triage', 'off'] as const
 export type ViewBadge = (typeof VIEW_BADGES)[number]
 
 /**
  * Desktop notifications for a view: its tasks' new asks, every report, or none — or, for
  * a view holding a Pull requests panel, a PR newly needing my review or returned to me
- * (the review inbox's `ReviewNotifier`; task reports stay quiet).
+ * (the review inbox's `ReviewNotifier`; task reports stay quiet) — or, `triage`, a task
+ * newly in triage (`TriageNotifier`).
  */
-export const VIEW_NOTIFIES = ['asks', 'all', 'prs', 'off'] as const
+export const VIEW_NOTIFIES = ['asks', 'all', 'prs', 'triage', 'off'] as const
 export type ViewNotify = (typeof VIEW_NOTIFIES)[number]
 
 export interface ViewDef {
@@ -139,12 +141,14 @@ export function newView(views: readonly ViewDef[], name?: string): ViewDef {
 }
 
 /** The views the user can start from (＋ New view's menu): a blank one, or a template. */
-export const VIEW_TEMPLATES = ['blank', 'reviews'] as const
+export const VIEW_TEMPLATES = ['blank', 'reviews', 'triage'] as const
 export type ViewTemplate = (typeof VIEW_TEMPLATES)[number]
 
 /**
  * A view the user adds from a template. Reviews: my pull requests across GitHub (one
  * Pull requests panel), counted by the PRs that ask me to act, on every project.
+ * Triage: new tasks in triage across projects (one Triage panel), counted and notified
+ * by them.
  */
 export function newViewFrom(
   views: readonly ViewDef[],
@@ -152,6 +156,15 @@ export function newViewFrom(
   name?: string
 ): ViewDef {
   if (template === 'blank') return newView(views, name)
+  if (template === 'triage')
+    return {
+      ...newView(views),
+      name: name?.trim() || uniqueViewName(views, 'Triage'),
+      icon: 'inbox',
+      badge: 'triage',
+      notify: 'triage',
+      preset: 'triage'
+    }
   return {
     ...newView(views),
     name: name?.trim() || uniqueViewName(views, 'Reviews'),

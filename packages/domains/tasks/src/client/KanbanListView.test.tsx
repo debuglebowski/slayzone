@@ -34,6 +34,7 @@ const viewConfig = (over: Partial<ViewConfig> = {}): ViewConfig => ({
   blockedColumnAfter: null,
   showSnoozedColumn: false,
   snoozedColumnAfter: null,
+  showTriage: false,
   ...over
 })
 

@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@slayzone/terminal-contracts": "workspace:*",
+    "@slayzone/workflow": "workspace:*",
     "zod": "^4.6.7"
   }
 }

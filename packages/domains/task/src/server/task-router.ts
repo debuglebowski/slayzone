@@ -25,6 +25,7 @@ import {
   moveTasksToProjectInputSchema,
   movePreviewInputSchema,
   duplicateTaskInputSchema,
+  TriageInputSchema,
   type CreateTaskInput,
   type TaskLayoutChangedEvent,
   type UpdateTaskInput
@@ -224,7 +225,8 @@ export const taskRouter = router({
   create: publicProcedure.input(createInput).mutation(async ({ ctx, input }) => {
     let r
     try {
-      r = await asBadRequest(() => ops().createTaskOp(ctx.db, input, deps()))
+      // The signed-in user (a shared hub): a teammate's create may land in triage.
+      r = await asBadRequest(() => ops().createTaskOp(ctx.db, input, deps(), { userId: me(ctx) }))
     } catch (e) {
       // A project lives in exactly ONE hub's DB, so a create routed to the wrong
       // hub is a missing project, not a server fault. Surfaced by `code` (see
@@ -238,6 +240,21 @@ export const taskRouter = router({
     if (!r)
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'createTaskOp returned null' })
     return r
+  }),
+
+  /**
+   * One triage action on a task in triage: accept, decline (reason), mark duplicate,
+   * snooze (task-contracts triage.ts). Answers the task as it now is.
+   */
+  triage: publicProcedure.input(TriageInputSchema).mutation(async ({ ctx, input }) => {
+    try {
+      const r = await asBadRequest(() => ops().triageTaskOp(ctx.db, input, deps()))
+      return (await overlayWorkspace(ctx.db, r, me(ctx))) ?? r
+    } catch (e) {
+      if ((e as { code?: string })?.code === 'TRIAGE_TASK_NOT_FOUND')
+        throw new TRPCError({ code: 'NOT_FOUND', message: (e as Error).message })
+      throw e
+    }
   }),
 
   getSubTasks: publicProcedure

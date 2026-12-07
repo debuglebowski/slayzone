@@ -35,6 +35,7 @@ import { HubOverview } from './HubOverview'
 import { SettingsSearchResults } from './SettingsSearch'
 import { ProjectAgentSettings } from './ProjectAgentSettings'
 import { ProjectTaskSettings } from './ProjectTaskSettings'
+import { ProjectTriageSettings } from './ProjectTriageSettings'
 import { useNavHubs, useSoloLocalHub } from './SettingsNav'
 import { hubPageTabs } from './hub-tabs'
 
@@ -329,7 +330,12 @@ function ProjectPageBody({ route, host, live }: ProjectPageProps) {
             render: () => <ProjectAgentSettings projectId={project.id} />
           }
         ]}
-        renderTasksTabExtra={() => <ProjectTaskSettings projectId={project.id} />}
+        renderTasksTabExtra={() => (
+          <>
+            <ProjectTaskSettings projectId={project.id} columns={project.columns_config} />
+            <ProjectTriageSettings projectId={project.id} />
+          </>
+        )}
         integrationOnboardingProvider={route.onboarding ?? null}
         onIntegrationOnboardingHandled={() =>
           navigate({ kind: 'project', projectId: route.projectId, tab: 'integrations' })

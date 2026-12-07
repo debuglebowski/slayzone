@@ -3105,6 +3105,9 @@ importers:
       '@slayzone/terminal-contracts':
         specifier: workspace:*
         version: link:../terminal-contracts
+      '@slayzone/workflow':
+        specifier: workspace:*
+        version: link:../../shared/workflow
       zod:
         specifier: ^4.6.7
         version: 4.6.7

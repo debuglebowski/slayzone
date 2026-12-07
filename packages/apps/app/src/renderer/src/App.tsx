@@ -130,6 +130,7 @@ import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPic
 import { useHomePanel } from '@slayzone/home/client'
 import { ViewBoardContext, ViewNotifier, ViewPage, type ViewBoard } from '@slayzone/task/client'
 import { ReviewNotifier } from '@slayzone/worktrees/client/reviews'
+import { TriageNotifier } from '@slayzone/tasks/triage'
 import {
   BoardDataContext,
   TaskPageActionsContext,
@@ -1495,6 +1496,16 @@ function App(): React.JSX.Element {
           <ViewNotifier board={viewBoard} />
           {/* …and for a Pull requests view: a PR newly needing my review or returned to me. */}
           <ReviewNotifier />
+          {/* …and for a Triage view: a task newly in triage. */}
+          <TriageNotifier
+            tasks={tasks}
+            projects={projects}
+            loaded={
+              registeredHubIds.size > 0 &&
+              [...registeredHubIds].every((hubId) => loadedHubIds.has(hubId))
+            }
+            onRaise={() => void trpcClient.app.window.raise.mutate().catch(() => undefined)}
+          />
           {/* A file shared with the user on its own (T-100): opened from Shared. */}
           <SharedArtifactDialog
             artifactId={sharedArtifactId}

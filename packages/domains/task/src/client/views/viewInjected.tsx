@@ -47,6 +47,11 @@ export interface InjectedViewPanels {
    * view's; empty: every project, and PRs of repos no project has).
    */
   prs?: ComponentType<LayoutPanelProps & { projectIds: string[] }>
+  /**
+   * The Triage panel: new tasks in triage for `projectIds` (the view's; empty: every
+   * project), with one-key accept, decline, duplicate and snooze.
+   */
+  triage?: ComponentType<LayoutPanelProps & { projectIds: string[] }>
   /** All of the view's artifacts, the task's Artifacts panel on the view's own. */
   artifacts?: ComponentType<LayoutPanelProps>
   /** One of the view's artifacts (`settings.artifactId`). */

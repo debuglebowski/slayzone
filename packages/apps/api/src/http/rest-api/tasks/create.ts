@@ -46,6 +46,10 @@ import { applyAssigneeRef } from './assignee-ref'
  * parses, so the strict `CreateTaskInputSchema` stays free of them (same shape as
  * the PATCH route's `appendDescription` handling).
  *
+ * - Intake: a task made here comes from outside the board (`intake: 'external'`): it
+ *   lands in triage when its project triages such tasks; `triage: true` asks for
+ *   triage outright. A status it names always wins.
+ *
  * The response carries the resolved `project` alongside the task: the CLI prints
  * the project NAME in its `Created:` / `Exists:` line and must not read a database
  * to get it.
@@ -71,6 +75,12 @@ export function registerCreateTaskRoute(app: Express, deps: RestApiDeps): void {
       res.status(400).json({ ok: false, error: alias.error })
       return
     }
+
+    // Made from outside the board: it lands in triage when its project says so, or
+    // outright with `triage: true` (CLI `--triage`), unless it names a status.
+    const intake = body.triage === true ? 'triage' : (body.intake ?? 'external')
+    delete body.triage
+    body.intake = intake
 
     if (body.project !== undefined && body.projectId !== undefined) {
       res.status(400).json({ ok: false, error: 'Provide either project or projectId, not both.' })

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AgentId } from '@slayzone/terminal-contracts'
 import type { CreateTaskInput } from '../types'
+import { TASK_INTAKES } from '../triage'
 
 const agentIdSchema = z.string().min(1) as unknown as z.ZodType<AgentId>
 
@@ -26,7 +27,8 @@ export const CreateTaskInputSchema = z.object({
   repoName: z.string().nullable().optional(),
   templateId: z.string().optional(),
   externalId: z.string().nullable().optional(),
-  externalProvider: z.string().nullable().optional()
+  externalProvider: z.string().nullable().optional(),
+  intake: z.enum(TASK_INTAKES).optional()
 }) satisfies z.ZodType<CreateTaskInput>
 
 export type { Task as CreateTaskOutput } from '../types'

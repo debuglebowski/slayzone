@@ -1,6 +1,8 @@
 import type { Express } from 'express'
+import { isSnoozedAt, timeOf } from '@slayzone/task-contracts'
 import {
   isCompletedStatus,
+  isTriageStatus,
   parseColumnsConfig,
   resolveStatusId,
   type ColumnConfig
@@ -12,7 +14,7 @@ import { ownedProjectsClause } from '../../owner-scope'
 /**
  * GET /api/tasks — list tasks with the slay CLI's filters.
  * Mirrors `slay tasks list` (packages/apps/cli/src/commands/tasks/list.ts):
- * query params `project` (id or name substring), `status` (alias-resolved
+ * query params `triage` (triage tasks, newest first), `project` (id or name substring), `status` (alias-resolved
  * against the project's columns config), `done` (completed-only), `limit`
  * (default 100). Response rows use the CLI's stable `--json` contract
  * (task-json.ts): narrow column set + `is_blocked` + tag names.
@@ -34,13 +36,19 @@ interface TaskJsonRow extends Record<string, unknown> {
   parent_id: string | null
   created_at: string
   updated_at: string
+  /** Read for the triage filter only; not part of the TaskJson answer. */
+  snoozed_until: string | null
 }
 
 export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
   app.get('/api/tasks', async (req, res) => {
     const project = queryString(req.query.project)
     const doneFilter = ['1', 'true'].includes(queryString(req.query.done) ?? '')
-    let status = doneFilter ? undefined : queryString(req.query.status)
+    // Triage (CLI `slay tasks triage list`): tasks in a triage column of their project,
+    // not snoozed, newest first — what the Triage view lists.
+    const triageFilter = ['1', 'true'].includes(queryString(req.query.triage) ?? '')
+    const byCategory = doneFilter || triageFilter
+    let status = byCategory ? undefined : queryString(req.query.status)
     const rawLimit = queryString(req.query.limit) ?? '100'
     const limit = parseInt(rawLimit, 10)
     if (!Number.isFinite(limit) || limit <= 0) {
@@ -92,15 +100,16 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
         params.push(project, `%${project.toLowerCase()}%`)
       }
 
-      const limitClause = doneFilter ? '' : 'LIMIT ?'
+      const limitClause = byCategory ? '' : 'LIMIT ?'
       const tasks = await db.all<TaskJsonRow>(
-        `SELECT ${TASK_JSON_COLUMNS}, p.name AS project_name
+        `SELECT ${TASK_JSON_COLUMNS}, t.snoozed_until,
+                p.name AS project_name
          FROM tasks t
          JOIN projects p ON t.project_id = p.id
          WHERE ${conditions.join(' AND ')}${owned.sql}
          ORDER BY t."order" ASC
          ${limitClause}`,
-        doneFilter ? [...params, ...owned.params] : [...params, ...owned.params, limit]
+        byCategory ? [...params, ...owned.params] : [...params, ...owned.params, limit]
       )
 
       let filteredTasks = tasks
@@ -110,6 +119,19 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
           if (isCompletedStatus(task.status, await columnsFor(task.project_id))) kept.push(task)
         }
         filteredTasks = kept.slice(0, limit)
+      } else if (triageFilter) {
+        const kept: TaskJsonRow[] = []
+        const now = new Date()
+        for (const task of tasks) {
+          if (
+            isTriageStatus(task.status, await columnsFor(task.project_id)) &&
+            !isSnoozedAt(task.snoozed_until, now)
+          )
+            kept.push(task)
+        }
+        filteredTasks = kept
+          .sort((a, b) => timeOf(b.created_at) - timeOf(a.created_at))
+          .slice(0, limit)
       }
 
       const blockedRows = await db.all<{ id: string }>(

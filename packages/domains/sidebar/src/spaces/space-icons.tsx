@@ -8,6 +8,7 @@ import {
   Layers,
   LayoutGrid,
   List,
+  ListChecks,
   ListTodo,
   ListTree,
   Minus,
@@ -42,6 +43,7 @@ export const BLOCK_ICON: Record<SpaceBlockType, LucideIcon> = {
   projects: ListTree,
   views: LayoutGrid,
   reviews: GitPullRequest,
+  triage: ListChecks,
   heading: Heading,
   divider: Minus
 }

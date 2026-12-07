@@ -87,7 +87,7 @@ test('projects router: update name / path / autoCreateWorktree set + null / no-o
   expect((await caller.update({ id: gamma.id })).name).toBe('Gamma')
 })
 
-test('projects router: columns update remaps task status; null resets to inbox', async () => {
+test('projects router: columns update remaps task status; null resets to backlog (default non-triage status)', async () => {
   const project = (await caller.list()).find((p) => p.name === 'Columns Project')!
   const taskId = crypto.randomUUID()
   h.db
@@ -120,7 +120,7 @@ test('projects router: columns update remaps task status; null resets to inbox',
   expect((await caller.update({ id: project.id, columnsConfig: null })).columns_config).toBeNull()
   expect(
     (h.db.prepare('SELECT status FROM tasks WHERE id = ?').get(stale) as { status: string }).status
-  ).toBe('inbox')
+  ).toBe('backlog')
 })
 
 test('projects router: reconciles linear state mappings on columns change', async () => {

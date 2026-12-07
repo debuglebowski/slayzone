@@ -177,7 +177,8 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   orchestrator: orchestratorSettings,
   portal: portalSettings,
   automations: noSettings,
-  prs: prsSettings
+  prs: prsSettings,
+  triage: noSettings
 } satisfies Record<PanelKind, z.ZodType<Record<string, unknown>>>
 
 export type AgentPanelSettings = z.infer<typeof agentSettings>

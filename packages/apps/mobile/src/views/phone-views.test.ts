@@ -93,6 +93,16 @@ describe('parsePhoneViews', () => {
     ])
   })
 
+  it('counts nothing for a Pull requests or Triage badge (desktop-only counts)', () => {
+    const views = parsePhoneViews(
+      saved([
+        { id: 'prs', name: 'Reviews', badge: 'prs' },
+        { id: 'triage', name: 'Triage', badge: 'triage' }
+      ])
+    )
+    expect(views.map((v) => v.badge)).toEqual(['off', 'off'])
+  })
+
   it('gives desktop’s default views when none were ever saved, all on the phone', () => {
     for (const value of [null, undefined, '', JSON.stringify({ tabs: [] })]) {
       const views = parsePhoneViews(value)

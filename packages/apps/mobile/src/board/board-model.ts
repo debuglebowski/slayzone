@@ -50,6 +50,8 @@ export interface BoardFilter {
   showArchived: boolean
   /** Sub-tasks as cards of their own, in their own status column (desktop "Show sub-tasks"). */
   showSubTasks: boolean
+  /** Tasks in a triage column, and the column (desktop "Show triage"). */
+  showTriage: boolean
 }
 
 export const DEFAULT_BOARD_FILTER: BoardFilter = {
@@ -63,7 +65,8 @@ export const DEFAULT_BOARD_FILTER: BoardFilter = {
   groupBy: defaultBoardConfig.groupBy,
   sortBy: defaultBoardConfig.sortBy,
   showArchived: defaultBoardConfig.showArchived,
-  showSubTasks: defaultBoardConfig.showSubTasks
+  showSubTasks: defaultBoardConfig.showSubTasks,
+  showTriage: defaultBoardConfig.showTriage
 }
 
 /** Desktop's grouping options: the board's, and the list's (which adds two). */
@@ -103,7 +106,8 @@ export function filterIsActive(filter: BoardFilter): boolean {
     filter.groupBy !== DEFAULT_BOARD_FILTER.groupBy ||
     filter.sortBy !== DEFAULT_BOARD_FILTER.sortBy ||
     filter.showArchived !== DEFAULT_BOARD_FILTER.showArchived ||
-    filter.showSubTasks !== DEFAULT_BOARD_FILTER.showSubTasks
+    filter.showSubTasks !== DEFAULT_BOARD_FILTER.showSubTasks ||
+    filter.showTriage !== DEFAULT_BOARD_FILTER.showTriage
   )
 }
 
@@ -139,7 +143,8 @@ export function resetDisplay(filter: BoardFilter): BoardFilter {
     groupBy: DEFAULT_BOARD_FILTER.groupBy,
     sortBy: DEFAULT_BOARD_FILTER.sortBy,
     showArchived: DEFAULT_BOARD_FILTER.showArchived,
-    showSubTasks: DEFAULT_BOARD_FILTER.showSubTasks
+    showSubTasks: DEFAULT_BOARD_FILTER.showSubTasks,
+    showTriage: DEFAULT_BOARD_FILTER.showTriage
   }
 }
 
@@ -160,7 +165,8 @@ export function toFilterState(
       showBlockedColumn: filter.showBlocked,
       showEmptyColumns: filter.showEmpty,
       showArchived: filter.showArchived,
-      showSubTasks
+      showSubTasks,
+      showTriage: filter.showTriage
     },
     priority: filter.priority,
     dueDateRange: filter.dueDateRange,

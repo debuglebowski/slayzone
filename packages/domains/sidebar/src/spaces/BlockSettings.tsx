@@ -23,6 +23,8 @@ import {
   type ReviewsBlock,
   type ReviewsShow,
   type ReviewsStyle,
+  type TriageBlock,
+  type TriageStyle,
   type Space,
   type SpaceBlock,
   type TaskListDisplay,
@@ -85,6 +87,9 @@ export function BlockSettings({
       break
     case 'reviews':
       content = <ReviewsFields block={block} update={update} projects={data?.projects ?? []} />
+      break
+    case 'triage':
+      content = <TriageFields block={block} update={update} projects={data?.projects ?? []} />
       break
     case 'heading':
       content = <HeadingFields block={block} update={update} />
@@ -633,6 +638,69 @@ function ReviewsFields({
           options={[
             ['needs', 'Needs me'],
             ['all', 'All my PRs']
+          ]}
+        />
+      </Line>
+      <Line label="Projects">
+        <ChoiceSelect<'all' | 'pick'>
+          label="Projects"
+          value={c.projectIds === null ? 'all' : 'pick'}
+          onChange={(v) => set({ projectIds: v === 'pick' ? picked : null })}
+          options={[
+            ['all', 'All'],
+            ['pick', 'Pick…']
+          ]}
+        />
+      </Line>
+      {c.projectIds !== null && (
+        <Line label="Only these projects">
+          <MultiSelect
+            className="w-full max-w-none"
+            label="Only these projects"
+            value={picked}
+            onChange={(projectIds) => set({ projectIds })}
+            options={projectOptions(projects)}
+          />
+        </Line>
+      )}
+      {c.style === 'list' && (
+        <Line label="Show at most">
+          <Seg<string>
+            fill
+            label="Show at most"
+            value={String(c.limit)}
+            options={REVIEW_LIMITS}
+            onChange={(v) => set({ limit: Number(v) })}
+          />
+        </Line>
+      )}
+    </Section>
+  )
+}
+
+function TriageFields({
+  block,
+  update,
+  projects
+}: {
+  block: TriageBlock
+  update: (patch: BlockPatch) => void
+  projects: readonly Project[]
+}): React.JSX.Element {
+  const c = block.config
+  const set = (config: Partial<TriageBlock['config']>): void => update({ config })
+  const picked = c.projectIds ?? []
+  return (
+    <Section title="Triage">
+      <Line label="Style">
+        <Seg<TriageStyle>
+          fill
+          label="Style"
+          value={c.style}
+          onChange={(style) => set({ style })}
+          options={[
+            ['list', 'List'],
+            ['row', 'One row']
           ]}
         />
       </Line>

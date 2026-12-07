@@ -68,6 +68,8 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   agent_report_enforcement: overridable,
   // mark a task done when its PR merges (worktrees pr-merge-done-watcher.ts)
   pr_merge_marks_done: overridable,
+  // tasks made from outside the board land in triage (task ops create.ts intake)
+  triage_external_tasks: overridable,
   // test panel (test-panel-store.ts)
   test_profiles: hub,
   // diagnostics config (diagnostics-store.ts)

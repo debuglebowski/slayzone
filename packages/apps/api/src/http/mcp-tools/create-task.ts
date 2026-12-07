@@ -9,7 +9,7 @@ import type { McpToolsDeps } from './types'
 export function registerCreateTaskTool(server: McpServer, deps: McpToolsDeps): void {
   server.tool(
     'create_task',
-    'Create a task in a project. Requires projectId + title. Optional: description, status, priority, dueDate, assignee (external name), assigneeUserId (a hub user in the project), agentId, parentId, *Flags, templateId, isTemporary, repoName, externalId, externalProvider. Returns the created task.',
+    "Create a task in a project. Requires projectId + title. Optional: description, status, priority, dueDate, assignee (external name), assigneeUserId (a hub user in the project), agentId, parentId, *Flags, templateId, isTemporary, repoName, externalId, externalProvider, intake ('triage' to land in triage; default 'external': triage only when the project triages external tasks). Returns the created task.",
     {
       ...CreateTaskInputSchema.shape,
       terminalMode: z
@@ -25,7 +25,8 @@ export function registerCreateTaskTool(server: McpServer, deps: McpToolsDeps): v
         return { content: [{ type: 'text' as const, text: alias.error }], isError: true }
       }
       try {
-        const input = CreateTaskInputSchema.parse(body)
+        // An agent's task comes from outside the board: triage when the project says so.
+        const input = { intake: 'external' as const, ...CreateTaskInputSchema.parse(body) }
         const task = await createTaskOp(deps.db, input, {
           ipcMain: deps.taskBus ?? NOOP_TASK_BUS,
           onMutation: deps.notifyRenderer

@@ -174,10 +174,12 @@ export function viewBadgeCount(
   view: ViewTaskSettings & { badge: ViewBadge },
   facts: ReadonlyMap<string, ViewTaskFacts>,
   asks: readonly OpenAskRow[] = [],
-  actionablePrs = 0
+  actionablePrs = 0,
+  triageCount = 0
 ): number {
   if (view.badge === 'off') return 0
   if (view.badge === 'prs') return actionablePrs
+  if (view.badge === 'triage') return triageCount
   let n = 0
   if (view.badge === 'asks') {
     for (const a of asks)
@@ -215,6 +217,7 @@ export interface NotifiableReport {
 
 /** Whether a view's Notify me wants a report of this type (`prs`: none, PRs only). */
 export function notifyWants(notify: ViewNotify, type: string): boolean {
+  // `prs` and `triage` notify of their own things (ReviewNotifier, TriageNotifier).
   return notify === 'all' || (notify === 'asks' && type === 'ask')
 }
 

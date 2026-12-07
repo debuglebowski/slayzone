@@ -5,6 +5,7 @@ import type { SidebarViewContext } from '../types'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { ProjectsBlock } from './ProjectsBlock'
 import { ReviewsBlock } from './ReviewsBlock'
+import { TriageBlock } from './TriageBlock'
 import { TasksBlock } from './TasksBlock'
 import { ViewsBlock } from './ViewsBlock'
 import type { SpaceData } from './space-data'
@@ -64,6 +65,9 @@ export function SpaceBlocks({
             break
           case 'reviews':
             content = <ReviewsBlock block={block} host={host} ctx={ctx} />
+            break
+          case 'triage':
+            content = <TriageBlock block={block} host={host} ctx={ctx} />
             break
           case 'heading':
             content = <HeadingBlockView block={block} />

@@ -105,7 +105,8 @@ const KIND_SIZE_IDS: Record<PanelKind, string> = {
   // A task's whole page: as wide as a page gets.
   portal: 'browser',
   automations: 'settings',
-  prs: 'git'
+  prs: 'git',
+  triage: 'git'
 }
 
 /**

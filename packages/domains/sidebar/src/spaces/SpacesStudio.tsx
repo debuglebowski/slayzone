@@ -901,6 +901,7 @@ const BLOCK_HINTS: Record<SpaceBlockType, string> = {
   projects: 'Your projects as a tree',
   views: 'Your views: a click shows one in Home',
   reviews: 'Your pull requests: review requests, PRs coming back to you, and so on',
+  triage: 'New tasks waiting to be accepted or declined, across projects',
   heading: 'A label that starts a section',
   divider: 'A thin line between blocks'
 }

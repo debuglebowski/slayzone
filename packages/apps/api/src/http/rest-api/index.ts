@@ -26,6 +26,7 @@ import { registerDeleteTaskRoute } from './tasks/delete'
 import { registerUnarchiveTaskRoute } from './tasks/unarchive'
 import { registerUpdateTaskRoute } from './tasks/update'
 import { registerDoneTaskRoute } from './tasks/done'
+import { registerTriageTaskRoute } from './tasks/triage'
 import { registerListTasksRoute } from './tasks/list'
 import { registerSearchTasksRoute } from './tasks/search'
 import { registerGetTaskRoute } from './tasks/get'
@@ -131,6 +132,7 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   // done is an intent the hub answers from the project's column CATEGORIES, not a
   // status name the caller supplies (see tasks/done.ts).
   registerDoneTaskRoute(app, deps)
+  registerTriageTaskRoute(app, deps)
 
   // Tasks — CLI-parity read/CRUD surface (hub/computer split wave 1; dark until
   // the slay CLI cuts over from direct sqlite reads). ORDER MATTERS: the fixed

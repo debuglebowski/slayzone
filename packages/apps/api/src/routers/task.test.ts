@@ -207,7 +207,7 @@ test('create: uses project-specific default status from columns config', async (
   expect(t.status).toBe('queued')
 })
 
-test('create: falls back to inbox when project columns config is invalid', async () => {
+test('create: falls back to backlog (first non-triage default column) when project columns config is invalid', async () => {
   const invalidProjectId = crypto.randomUUID()
   h.db
     .prepare('INSERT INTO projects (id, name, color, path, columns_config) VALUES (?, ?, ?, ?, ?)')
@@ -222,7 +222,7 @@ test('create: falls back to inbox when project columns config is invalid', async
     projectId: invalidProjectId,
     title: 'Fallback default status'
   } as unknown as CreateTaskInput)) as Task
-  expect(t.status).toBe('inbox')
+  expect(t.status).toBe('backlog')
 })
 
 // ===========================================================================

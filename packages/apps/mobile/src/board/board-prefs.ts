@@ -89,6 +89,7 @@ function filterOf(f: Record<string, unknown>): BoardFilter {
       : d.groupBy,
     sortBy: SORTS.includes(f.sortBy as never) ? (f.sortBy as BoardFilter['sortBy']) : d.sortBy,
     showArchived: typeof f.showArchived === 'boolean' ? f.showArchived : d.showArchived,
-    showSubTasks: typeof f.showSubTasks === 'boolean' ? f.showSubTasks : d.showSubTasks
+    showSubTasks: typeof f.showSubTasks === 'boolean' ? f.showSubTasks : d.showSubTasks,
+    showTriage: typeof f.showTriage === 'boolean' ? f.showTriage : d.showTriage
   }
 }

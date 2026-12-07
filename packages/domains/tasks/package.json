@@ -10,7 +10,8 @@
     "./shared": "./src/shared/index.ts",
     "./client": "./src/client/index.ts",
     "./board": "./src/client/board.ts",
-    "./hooks": "./src/client/hooks.ts"
+    "./hooks": "./src/client/hooks.ts",
+    "./triage": "./src/client/triage/index.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"

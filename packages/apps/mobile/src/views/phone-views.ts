@@ -82,8 +82,12 @@ function phoneViewOf(view: ViewDef, saved: Record<string, unknown> | undefined):
     icon: view.icon,
     projectIds: view.projectIds,
     taskFilters: view.taskFilters,
-    // A Pull requests count (desktop's review inbox) is not the phone's yet: no count.
-    badge: field('badge') === 'prs' ? 'off' : oneOf(VIEW_BADGES, field('badge'), 'asks'),
+    // A Pull requests or Triage count (desktop's review inbox, triage) is not the
+    // phone's yet: no count.
+    badge:
+      field('badge') === 'prs' || field('badge') === 'triage'
+        ? 'off'
+        : oneOf(VIEW_BADGES, field('badge'), 'asks'),
     // Only an explicit Hide hides a view: missing (an older desktop) shows it.
     phone: field('phone') !== false
   }

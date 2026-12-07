@@ -6,6 +6,7 @@ import {
   FlaskConical,
   GitPullRequest,
   Hash,
+  Inbox,
   LayoutGrid,
   Plus,
   Smartphone
@@ -71,7 +72,8 @@ export function ViewsSettingsPage(): React.JSX.Element {
           />
         </div>
         {enabled && (
-          // A blank view, or one from a template (Reviews: my pull requests across GitHub).
+          // A blank view, or one from a template (Reviews: my pull requests across GitHub;
+          // Triage: new tasks to accept or decline).
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" variant="outline" data-testid="settings-new-view">
@@ -94,6 +96,14 @@ export function ViewsSettingsPage(): React.JSX.Element {
                 <span className="ml-auto pl-3 text-[11px] text-muted-foreground">
                   pull requests
                 </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                data-testid="settings-new-view-triage"
+                onSelect={() => add('triage')}
+              >
+                <Inbox className="size-3.5" />
+                Triage
+                <span className="ml-auto pl-3 text-[11px] text-muted-foreground">new tasks</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -137,12 +147,14 @@ function summaryOf(view: ViewDef, nameOf: (id: string) => string | undefined): s
 const BADGE_LABEL = {
   asks: 'Counts questions',
   all: 'Counts all tasks',
-  prs: 'Counts pull requests to act on'
+  prs: 'Counts pull requests to act on',
+  triage: 'Counts tasks in triage'
 } as const
 const NOTIFY_LABEL = {
   asks: 'Notifies new questions',
   all: 'Notifies everything',
-  prs: 'Notifies pull requests'
+  prs: 'Notifies pull requests',
+  triage: 'Notifies new tasks in triage'
 } as const
 
 function ViewEntry({

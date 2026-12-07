@@ -18,6 +18,7 @@ import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client
 import { resolveIdRef } from '@slayzone/task-terminals'
 import { viewArtifactPanels } from '@slayzone/task-artifacts/view-panels'
 import { ReviewsPanel } from '@slayzone/worktrees/client/reviews'
+import { TriagePanel, useTriageAction } from '@slayzone/tasks/triage'
 import { legacyDashboards, useTabStore } from '@slayzone/tabs-state'
 import type { ProjectViewPanelKind, Task, TaskLayout } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
@@ -33,7 +34,8 @@ import { getClientForHub, useTRPCClient } from '../trpc'
  * the task package once at boot like `taskPanels`. Tasks is the Home board across the
  * view's tasks (its project's, or every project's), on the app's one board data (never
  * a second load), with its Filter and Display kept in the panel's own settings.
- * Pull requests is the review inbox (worktrees'), on the same board data.
+ * Pull requests is the review inbox (worktrees'), on the same board data. Triage is
+ * tasks' triage list, on it too.
  * Artifacts / Artifact are the view's own files (task-artifacts' view panels). Editor,
  * Git, Processes and Automations are the view's project's own (home's), in its hub.
  */
@@ -113,6 +115,30 @@ function ViewPrsPanel({
       projectIds={projectIds}
       projects={board?.projects ?? NO_PROJECTS}
       tasks={board?.tasks ?? NO_TASKS}
+      onOpenTask={(taskId) => useTabStore.getState().openTask(taskId)}
+    />
+  )
+}
+/**
+ * The Triage panel: new tasks in triage across every hub's projects (the app's one
+ * board data); an action goes to the task's own hub and its answer onto the board.
+ */
+function ViewTriagePanel({
+  panelId,
+  projectIds
+}: LayoutPanelProps & { projectIds: string[] }): React.JSX.Element {
+  const board = use(BoardDataContext)
+  const onTriage = useTriageAction({
+    hubIdOf: (taskId) => board?.hubIdByTask.get(taskId) ?? null,
+    updateTask: (task) => board?.updateTask(task)
+  })
+  return (
+    <TriagePanel
+      panelId={panelId}
+      projectIds={projectIds}
+      projects={board?.projects ?? NO_PROJECTS}
+      tasks={board?.tasks ?? NO_TASKS}
+      onTriage={onTriage}
       onOpenTask={(taskId) => useTabStore.getState().openTask(taskId)}
     />
   )
@@ -350,6 +376,7 @@ export function useMoveDashboardsToProjects(board: UseTasksDataReturn): void {
 registerViewPanels({
   tasks: ViewTasksPanel,
   prs: ViewPrsPanel,
+  triage: ViewTriagePanel,
   ...viewArtifactPanels,
   taskAgent: ViewTaskAgent,
   taskPage: ViewTaskPage,

@@ -861,6 +861,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'task.testRecordPendingSpawn': 'never',
   'task.unarchive': 'tasks',
   'task.update': 'tasks',
+  'task.triage': 'tasks',
   'task.updateMany': 'tasks',
   'task.moveToProject': 'tasks',
   'task.duplicate': 'tasks',

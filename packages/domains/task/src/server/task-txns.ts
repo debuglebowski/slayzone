@@ -112,6 +112,14 @@ function update(
 }
 
 /**
+ * Record activity events about tasks that a write already committed (a triage
+ * action's `task.triaged`, written after the status move it describes).
+ */
+function recordEvents(db: Database, p: { events: RecordActivityEventInput[] }): void {
+  if (p.events.length > 0) db.transaction(() => recordActivityEvents(db, p.events))()
+}
+
+/**
  * Move tasks to another project in one transaction (`moveTasksToProject`): each
  * moved row gets the target project, its re-homed status, and loses what belonged
  * to the old project's folder (repo, worktree, base dir); a moved row whose parent
@@ -762,6 +770,7 @@ export const taskTxns = {
   'task:soft-delete-many': softDeleteMany,
   'task:archive': archive,
   'task:update': update,
+  'task:record-events': recordEvents,
   'task:move-project': moveProject,
   'task:finish-duplicate': finishDuplicate,
   'task:begin-move': beginMove,

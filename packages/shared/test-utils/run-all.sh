@@ -379,6 +379,7 @@ run_harness packages/domains/task/src/client/card-water-fill.test.ts
 run_harness packages/domains/task/src/client/terminal-on-this-device.test.ts
 # Workflow columns — statuses shared by several projects (bulk status menu).
 run_harness packages/shared/workflow/src/columns.test.ts
+run_harness packages/shared/workflow/src/triage.test.ts
 # Tab store — Home-icon nav forces home/kanban tab across project switch.
 run_harness packages/domains/tabs-state/src/useTabStore.test.ts
 run_harness packages/domains/tabs-state/src/spaces.test.ts
@@ -416,6 +417,15 @@ run_vitest_files 'spaces: Reviews block (list, one row, clicks)' \
 run_harness packages/domains/tasks/src/client/sidebar-order.test.ts
 run_harness packages/domains/tasks/src/client/insert-created-row.test.ts
 run_harness packages/domains/tasks/src/client/scratch-task.test.ts
+# Triage: intake/actions schema, view model, board hiding, Triage view + sidebar block + project setting.
+run_harness packages/domains/task-contracts/src/triage.test.ts
+run_harness packages/domains/tabs-state/src/triage-view.test.ts
+run_harness packages/domains/tasks/src/client/triage-filter.test.ts
+run_harness packages/domains/tasks/src/client/triage/triage-model.test.ts
+run_vitest_files 'triage: list keys + actions, sidebar block, project intake setting' \
+  packages/domains/tasks/src/client/triage/TriageList.test.tsx \
+  packages/domains/sidebar/src/views/space-blocks/TriageBlock.test.tsx \
+  packages/domains/settings/src/client/view/ProjectTriageSettings.test.tsx
 # A view's Tasks panel: its saved settings, groupings across projects and by
 # orchestrator, and the Map's layout.
 run_harness packages/domains/tasks/src/client/view-board/boardState.test.ts
@@ -1315,6 +1325,7 @@ run_harness packages/apps/api/src/http/rest-api/tasks/layout.test.ts
 # `slay tasks done [--close]`: the done INTENT (project completed column) — not
 # PATCH's status-alias resolution. See tasks/done.ts.
 run_harness packages/apps/api/src/http/rest-api/tasks/done.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/triage.test.ts
 # Wave-3 CLI cutover — dark hub REST read/CRUD surface consumed by the CLI.
 run_harness packages/apps/api/src/http/rest-api/tasks/list.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/get.test.ts
@@ -1399,6 +1410,7 @@ run_harness packages/apps/cli/test/tags.test.ts
 run_harness packages/apps/cli/test/templates.test.ts
 run_harness packages/apps/cli/test/automations.test.ts
 run_harness packages/apps/cli/test/tasks-ext.test.ts
+run_harness packages/apps/cli/test/triage-rest.test.ts
 run_harness packages/apps/cli/test/projects-update.test.ts
 # Wave-3 CLI read commands routed through REST (hub-aware cutover).
 run_harness packages/apps/cli/test/cli-read-rest.test.ts
@@ -1491,6 +1503,7 @@ run_harness packages/domains/task-terminals/src/client/chat/pinned-messages.test
 run_harness packages/domains/task-terminals/src/client/get-tab-label.test.ts
 run_harness packages/domains/task/src/server/ops/create-project-guard.test.ts
 run_harness packages/domains/task/src/server/ops/create-warm-reserve.test.ts
+run_harness packages/domains/task/src/server/ops/triage.test.ts
 run_harness packages/domains/task/src/server/ops/chat-flag-seeding.test.ts
 run_harness packages/domains/task/src/server/ops/chat-starting-values.test.ts
 run_harness packages/domains/task/src/server/ops/task-paths-delegate.test.ts

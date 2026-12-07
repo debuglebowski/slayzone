@@ -3,6 +3,7 @@ import type { BrowserTabsState } from './browser-tabs'
 import type { EditorOpenFilesState } from './editor-open-files'
 import type { ArtifactsSidebarState } from './artifacts-sidebar'
 import type { TaskLayout } from './layout/types'
+import type { TaskIntake } from './triage'
 
 // Built-in starter statuses used as defaults for new projects.
 export const BUILTIN_STATUSES = [
@@ -941,6 +942,12 @@ export interface CreateTaskInput {
   externalId?: string | null
   /** The system `externalId` belongs to. Only meaningful alongside one. */
   externalProvider?: string | null
+  /**
+   * Where the create comes from, for where it lands when it names no status
+   * (`intakeStatus`, triage.ts). Absent: the board. The REST create (the CLI) and MCP
+   * say `external`; a teammate's create on a shared hub counts as `external` too.
+   */
+  intake?: TaskIntake
   /**
    * The caller opens the task as soon as it is created (scratch terminal, "Create and
    * open"). Lets the create hand the project's warm agent to it: the task then gets

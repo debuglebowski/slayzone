@@ -33,7 +33,9 @@ export const PANEL_KINDS = [
   // A project's automations, in a project's view (beside its Editor, Git, Processes).
   'automations',
   // The review inbox (review-inbox plan, phase 2): my pull requests across GitHub.
-  'prs'
+  'prs',
+  // Triage: new tasks not looked at yet, across projects, with one-key actions.
+  'triage'
 ] as const
 export type PanelKind = (typeof PANEL_KINDS)[number]
 

@@ -111,7 +111,7 @@ describe('normalizeProjectStatusData', () => {
       const taskRow = db
         .prepare('SELECT status FROM tasks WHERE id = ?')
         .get('task-invalid-columns') as { status: string }
-      expect(taskRow.status).toBe('inbox')
+      expect(taskRow.status).toBe('backlog')
     } finally {
       db.close()
     }
@@ -134,7 +134,7 @@ describe('normalizeProjectStatusData', () => {
       const taskRow = db
         .prepare('SELECT status FROM tasks WHERE id = ?')
         .get('task-null-columns') as { status: string }
-      expect(taskRow.status).toBe('inbox')
+      expect(taskRow.status).toBe('backlog')
     } finally {
       db.close()
     }

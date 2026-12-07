@@ -163,8 +163,38 @@ export function getFirstNonTerminalStatus(columns: ColumnConfig[] | null | undef
   return match?.id ?? 'inbox'
 }
 
+/**
+ * Where a task lands when nothing names a status (the board's new task, a project
+ * move, Accept in triage): the first open column past triage. Triage is not on the
+ * board by default, so a task made there must not vanish into it; triage is the
+ * default only in a project whose one open column it is.
+ */
 export function getDefaultStatus(columns: ColumnConfig[] | null | undefined): string {
-  return getFirstNonTerminalStatus(columns)
+  const match = resolveColumns(columns).find(
+    (column) => !isTerminalCategory(column.category) && column.category !== 'triage'
+  )
+  return match?.id ?? getFirstNonTerminalStatus(columns)
+}
+
+/** The project's triage column (its first), or null when it has none. */
+export function getTriageStatus(columns: ColumnConfig[] | null | undefined): string | null {
+  return getStatusByCategory('triage', columns)
+}
+
+/** Whether `statusId` is a triage column of the project. */
+export function isTriageStatus(
+  statusId: string,
+  columns: ColumnConfig[] | null | undefined
+): boolean {
+  return getColumnById(statusId, columns)?.category === 'triage'
+}
+
+/**
+ * Where a declined (or duplicate) task goes: the first canceled column, else the
+ * done one (a project without a canceled column still closes it).
+ */
+export function getCanceledStatus(columns: ColumnConfig[] | null | undefined): string {
+  return getStatusByCategory('canceled', columns) ?? getDoneStatus(columns)
 }
 
 export function getDoneStatus(columns: ColumnConfig[] | null | undefined): string {

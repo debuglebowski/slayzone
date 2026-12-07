@@ -20,6 +20,7 @@ import { blockersAction } from './tasks/blockers'
 import { blockingAction } from './tasks/blocking'
 import { blockedAction } from './tasks/blocked'
 import { artifactsSubcommand } from './tasks/artifacts'
+import { triageSubcommand } from './tasks/triage'
 
 export function tasksCommand(): Command {
   const cmd = new Command('tasks')
@@ -51,6 +52,10 @@ export function tasksCommand(): Command {
       'Task description (reference task specific artifacts via `[title](artifact:<artifact-id>)`)'
     )
     .option('--status <status>', 'Initial status key')
+    .option(
+      '--triage',
+      "Land in the project's triage (Inbox) column for someone to accept or decline"
+    )
     .option('--priority <n>', 'Priority 1-5 (1=highest)')
     .option('--due <date>', 'Due date (YYYY-MM-DD or ISO 8601)')
     .option('--assignee <who>', 'Assign to a hub user in the project: me, an email, or a user id')
@@ -249,6 +254,7 @@ export function tasksCommand(): Command {
 
   cmd.addCommand(browserCommand())
   cmd.addCommand(artifactsSubcommand())
+  cmd.addCommand(triageSubcommand())
 
   registerTaskTransfers(cmd)
   return cmd
