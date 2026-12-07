@@ -189,7 +189,10 @@ list_test_files() {
   local name="$1" key="$2" out err status=0
   shift 2
   err=$(mktemp "${TMPDIR:-/tmp}/slz-list.XXXXXX")
-  out=$(pnpm --filter "$name" exec "$@" 2>"$err") || status=$?
+  # --reporter=silent: stdout is parsed as JSON, so it must hold only the lister's
+  # output. pnpm's own warnings go to stdout (pnpm 12.23 prints "Unsupported engine"
+  # there when node is older than engines.node); its errors still reach stderr.
+  out=$(pnpm --reporter=silent --filter "$name" exec "$@" 2>"$err") || status=$?
   if [ "$status" = 0 ]; then
     printf '%s' "$out" | node -e 'let s = ""
       process.stdin.on("data", (d) => (s += d)).on("end", () => {

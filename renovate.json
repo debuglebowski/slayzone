@@ -63,6 +63,13 @@
       "groupSlug": null
     },
     {
+      "description": "The Linux release build image stays on ubuntu:22.04: glibc 2.35 is the oldest the Linux app supports (#165, enforced by scripts/ci/check-release-workflow-policy.sh). Digest updates only, never a newer release.",
+      "matchFileNames": ["scripts/release/linux-build-image/Dockerfile"],
+      "matchPackageNames": ["ubuntu"],
+      "matchUpdateTypes": ["major", "minor"],
+      "enabled": false
+    },
+    {
       "description": "TypeScript and React are exempt from the minimum release age (pnpm-workspace.yaml minimumReleaseAgeExclude): always the latest version.",
       "matchPackageNames": [
         "typescript",
