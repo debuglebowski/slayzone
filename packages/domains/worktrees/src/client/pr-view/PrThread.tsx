@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronRight, FileCode, Loader2, Reply } from 'lucide-react'
+import { Check, ChevronRight, FileCode, FileDiff, Loader2, Reply } from 'lucide-react'
 import { Button, Textarea, cn } from '@slayzone/ui'
 import { PrMarkdown } from './PrMarkdown'
 import type { GhPrReviewThread } from '../../shared/types'
@@ -82,7 +82,7 @@ export function PrThread({
 
   return (
     <div
-      className={cn('overflow-hidden rounded-xl border border-border', 'bg-surface-2')}
+      className="@container/thread overflow-hidden rounded-xl border border-border bg-surface-2"
       data-testid="pr-thread"
     >
       <div className="flex min-h-10 min-w-0 items-center gap-2 border-b border-border bg-surface-1 px-3.5 py-1.5 text-[13px]">
@@ -108,16 +108,20 @@ export function PrThread({
         )}
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
           {onViewInDiff && !thread.isOutdated && (
-            <ThreadButton onClick={onViewInDiff}>View in diff</ThreadButton>
+            <ThreadButton icon={<FileDiff />} label="View in diff" onClick={onViewInDiff} />
           )}
-          <ThreadButton onClick={() => setReplying(true)} disabled={busy}>
-            <Reply className="h-3 w-3" />
-            Reply
-          </ThreadButton>
-          <ThreadButton onClick={() => void resolve()} disabled={busy}>
-            {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-            {thread.isResolved ? 'Unresolve' : 'Resolve'}
-          </ThreadButton>
+          <ThreadButton
+            icon={<Reply />}
+            label="Reply"
+            onClick={() => setReplying(true)}
+            disabled={busy}
+          />
+          <ThreadButton
+            icon={busy ? <Loader2 className="animate-spin" /> : <Check />}
+            label={thread.isResolved ? 'Unresolve' : 'Resolve'}
+            onClick={() => void resolve()}
+            disabled={busy}
+          />
         </span>
       </div>
       <div className="divide-y divide-border">
@@ -201,23 +205,28 @@ export function FoldToggle({ folded, onToggle }: { folded: boolean; onToggle: ()
   )
 }
 
+/** A thread header action; its label hides (kept for screen readers) when the card is narrow. */
 export function ThreadButton({
+  icon,
+  label,
   onClick,
-  disabled,
-  children
+  disabled
 }: {
+  icon: React.ReactNode
+  label: string
   onClick: () => void
   disabled?: boolean
-  children: React.ReactNode
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      title={label}
       className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50 [&_svg]:h-3.5 [&_svg]:w-3.5"
     >
-      {children}
+      {icon}
+      <span className="@max-[480px]/thread:sr-only">{label}</span>
     </button>
   )
 }

@@ -252,7 +252,8 @@ test.describe('Reviews space block', () => {
     await expect(p.getByTestId('prs-keys')).toHaveAttribute('data-tab', 'review')
     await expect(panelRow(page, 53)).toHaveAttribute('data-selected', 'true')
     // A repo of no project: the summary.
-    await expect(p.getByTestId('prs-other-detail')).toContainText('acme/deploy#53')
+    await expect(p.getByTestId('prs-other-detail').getByTestId('pr-number')).toHaveText('#53')
+    await expect(p.getByTestId('prs-other-detail')).toContainText('acme/deploy')
     await expect(blockRow(page, PR_53)).toHaveAttribute('data-active', 'true')
     await expect(blockRow(page, PR_192)).toHaveAttribute('data-active', 'false')
 
@@ -262,7 +263,8 @@ test.describe('Reviews space block', () => {
       'data-active',
       'true'
     )
-    await expect(p.getByTestId('prs-other-detail')).toContainText('acme/api#3399')
+    await expect(p.getByTestId('prs-other-detail').getByTestId('pr-number')).toHaveText('#3399')
+    await expect(p.getByTestId('prs-other-detail')).toContainText('acme/api')
     await designShot(electronApp, page.getByTestId('tree-projects-scroll'), 'reviews-block-list')
   })
 

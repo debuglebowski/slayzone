@@ -190,6 +190,7 @@ test.describe('Pull requests view panel', () => {
   })
 
   test("a PR picked: its project's PR view; one of no project, a summary", async ({
+    electronApp,
     mainWindow: page
   }) => {
     const p = panel(page)
@@ -202,8 +203,11 @@ test.describe('Pull requests view panel', () => {
 
     await row(page, 53).click()
     await expect(p.getByTestId('prs-other-detail')).toBeVisible()
-    await expect(p.getByTestId('prs-other-detail')).toContainText('acme/deploy#53')
+    const other = p.getByTestId('prs-other-detail')
+    await expect(other.getByTestId('pr-number')).toHaveText('#53')
+    await expect(other).toContainText('acme/deploy')
     await expect(p.getByTestId('prs-other-reviewers')).toContainText('philip')
+    await designShot(electronApp, page, 'reviews-other-pr')
     await expect(p.getByTestId('pr-view')).toHaveCount(0)
   })
 

@@ -107,51 +107,20 @@ export function PrHeader({
   onLinkOther?: () => void
 }) {
   const open = pr.state === 'OPEN'
-  const pill =
-    STATE_PILL[
-      pr.state === 'MERGED'
-        ? 'merged'
-        : pr.state === 'CLOSED'
-          ? 'closed'
-          : pr.isDraft
-            ? 'draft'
-            : 'open'
-    ]
   const status = detail && open ? prStatus(detail) : null
   return (
     <div className="shrink-0 px-6 pt-5 @max-[640px]/pr:px-4 @max-[640px]/pr:pt-4">
       <div className="flex min-w-0 items-start gap-4 @max-[640px]/pr:flex-col @max-[640px]/pr:items-stretch @max-[640px]/pr:gap-3">
-        <div className="min-w-0 flex-1">
-          <h2
-            className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]"
-            title={pr.title}
-          >
-            {pr.title}
-            <span data-testid="pr-number" className="ml-1.5 font-medium text-muted-foreground">
-              #{pr.number}
-            </span>
-          </h2>
-          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-muted-foreground">
-            <span
-              className={cn(
-                'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold',
-                pill.cls
-              )}
-            >
-              <PrStateIcon state={pr.state} isDraft={pr.isDraft} className="text-current" />
-              {pill.label}
-            </span>
-            <AuthorAvatar name={pr.author} size="sm" />
-            <span className="text-foreground">{pr.author}</span>
-            <span>wants to merge</span>
-            <Ref>{pr.headRefName}</Ref>
-            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
-            <Ref>{pr.baseRefName}</Ref>
-            {detail && <DiffStat additions={detail.additions} deletions={detail.deletions} />}
-            <span>· opened {formatRelativeTime(pr.createdAt)}</span>
-            {onLinkOther && <span>· detected from branch</span>}
-          </div>
-        </div>
+        <PrTitleBlock
+          pr={pr}
+          diff={detail}
+          meta={
+            <>
+              <span>· opened {formatRelativeTime(pr.createdAt)}</span>
+              {onLinkOther && <span>· detected from branch</span>}
+            </>
+          }
+        />
         <div className="flex shrink-0 flex-wrap items-center gap-1">
           <OpenInGitHub url={pr.url} />
           {open && detail && (
@@ -218,6 +187,63 @@ export function PrHeader({
             </span>
           )}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The PR's title and number, then its state pill, author, head › base and diff
+ * stat; `meta` follows (when it was opened, how it was found).
+ */
+export function PrTitleBlock({
+  pr,
+  diff,
+  meta
+}: {
+  pr: Pick<
+    GhPullRequest,
+    'title' | 'number' | 'state' | 'isDraft' | 'author' | 'headRefName' | 'baseRefName'
+  >
+  diff: { additions: number; deletions: number } | null
+  meta?: React.ReactNode
+}) {
+  const pill =
+    STATE_PILL[
+      pr.state === 'MERGED'
+        ? 'merged'
+        : pr.state === 'CLOSED'
+          ? 'closed'
+          : pr.isDraft
+            ? 'draft'
+            : 'open'
+    ]
+  return (
+    <div className="min-w-0 flex-1">
+      <h2 className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]" title={pr.title}>
+        {pr.title}
+        <span data-testid="pr-number" className="ml-1.5 font-medium text-muted-foreground">
+          #{pr.number}
+        </span>
+      </h2>
+      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-muted-foreground">
+        <span
+          className={cn(
+            'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold',
+            pill.cls
+          )}
+        >
+          <PrStateIcon state={pr.state} isDraft={pr.isDraft} className="text-current" />
+          {pill.label}
+        </span>
+        <AuthorAvatar name={pr.author} size="sm" />
+        <span className="text-foreground">{pr.author}</span>
+        <span>wants to merge</span>
+        <Ref>{pr.headRefName}</Ref>
+        <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+        <Ref>{pr.baseRefName}</Ref>
+        {diff && <DiffStat additions={diff.additions} deletions={diff.deletions} />}
+        {meta}
       </div>
     </div>
   )

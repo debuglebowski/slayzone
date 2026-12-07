@@ -148,7 +148,7 @@ export function PrOverview({
 }
 
 /** The entry's dot on the rail: an avatar, or an icon in a ring. */
-function Marker({ children, icon }: { children: React.ReactNode; icon?: boolean }) {
+export function Marker({ children, icon }: { children: React.ReactNode; icon?: boolean }) {
   return (
     <span
       className={cn(
@@ -165,7 +165,7 @@ function Marker({ children, icon }: { children: React.ReactNode; icon?: boolean 
  * One activity card: a header (who did what, when, tools, fold) and an
  * optional body. Folded = header only.
  */
-function Card({
+export function ActivityCard({
   testId,
   title,
   at,
@@ -176,7 +176,8 @@ function Card({
 }: {
   testId?: string
   title: React.ReactNode
-  at: string
+  /** When it happened; omitted when unknown. */
+  at?: string
   tools?: React.ReactNode
   folded: boolean
   onFold?: (folded: boolean) => void
@@ -195,7 +196,9 @@ function Card({
         )}
       >
         <span className="min-w-0 truncate">{title}</span>
-        <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(at)}</span>
+        {at && (
+          <span className="shrink-0 text-xs text-muted-foreground">{formatRelativeTime(at)}</span>
+        )}
         <span className="ml-auto flex shrink-0 items-center gap-0.5">
           {!folded && tools}
           {onFold && <FoldToggle folded={folded} onToggle={() => onFold(!folded)} />}
@@ -206,7 +209,7 @@ function Card({
   )
 }
 
-function Who({ name, children }: { name: string; children: React.ReactNode }) {
+export function Who({ name, children }: { name: string; children: React.ReactNode }) {
   return (
     <>
       <b className="font-semibold">{name}</b>{' '}
@@ -246,7 +249,7 @@ function Entry({
           <Marker>
             <AuthorAvatar name={entry.author} />
           </Marker>
-          <Card
+          <ActivityCard
             testId="pr-card-opened"
             title={<Who name={entry.author}>opened this pull request</Who>}
             at={entry.at}
@@ -258,7 +261,7 @@ function Entry({
             ) : (
               <p className="italic text-muted-foreground">No description provided.</p>
             )}
-          </Card>
+          </ActivityCard>
         </>
       )
     case 'commits':
@@ -267,7 +270,7 @@ function Entry({
           <Marker icon>
             <GitCommitHorizontal className="h-3.5 w-3.5" />
           </Marker>
-          <Card
+          <ActivityCard
             title={
               <Who name={entry.author}>
                 added {entry.commits.length} commit{entry.commits.length === 1 ? '' : 's'}
@@ -286,7 +289,7 @@ function Entry({
                 </li>
               ))}
             </ul>
-          </Card>
+          </ActivityCard>
         </>
       )
     case 'review': {
@@ -305,7 +308,7 @@ function Entry({
           <Marker>
             <AuthorAvatar name={e.author} />
           </Marker>
-          <Card
+          <ActivityCard
             title={
               <span className="inline-flex items-center gap-1.5">
                 <b className="font-semibold">{e.author}</b>
@@ -318,7 +321,7 @@ function Entry({
             onFold={onFold}
           >
             {e.body.trim() ? <PrMarkdown>{e.body}</PrMarkdown> : null}
-          </Card>
+          </ActivityCard>
         </>
       )
     }
@@ -381,7 +384,7 @@ function CommentCard({
     setBusy(false)
   }
   return (
-    <Card
+    <ActivityCard
       title={<Who name={comment.author}>commented</Who>}
       at={comment.createdAt}
       folded={folded && !editing}
@@ -457,6 +460,6 @@ function CommentCard({
       ) : (
         <p className="italic text-muted-foreground">No content</p>
       )}
-    </Card>
+    </ActivityCard>
   )
 }

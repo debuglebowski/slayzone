@@ -76,7 +76,7 @@ export function PrSidebar({
         <SectionToggle label="Details" open={open} onToggle={onToggle} />
       </div>
       <div className={cn('contents', !open && '@max-[640px]/pr:hidden')}>
-        <Section title="Status">
+        <SidebarSection title="Status">
           <div className="flex min-h-6 items-center gap-2 text-[13px]">
             <span>{status.label}</span>
             {status.detail && (
@@ -90,21 +90,21 @@ export function PrSidebar({
               </span>
             )}
           </div>
-        </Section>
-        <Section
+        </SidebarSection>
+        <SidebarSection
           title="Reviewers"
           action={detail.state === 'OPEN' ? <RequestReviewer actions={actions} /> : undefined}
         >
           <Reviewers detail={detail} actions={actions} />
-        </Section>
-        <Section title="Checks">
+        </SidebarSection>
+        <SidebarSection title="Checks">
           <Checks checks={detail.checks} />
-        </Section>
-        <Section title="Branch">
+        </SidebarSection>
+        <SidebarSection title="Branch">
           <BranchRow detail={detail} actions={actions} updating={updatingBranch} />
-        </Section>
+        </SidebarSection>
         {detail.labels.length > 0 && (
-          <Section title="Labels">
+          <SidebarSection title="Labels">
             <div className="flex flex-wrap gap-1">
               {detail.labels.map((l) => (
                 <span
@@ -115,14 +115,15 @@ export function PrSidebar({
                 </span>
               ))}
             </div>
-          </Section>
+          </SidebarSection>
         )}
       </div>
     </aside>
   )
 }
 
-function Section({
+/** A sidebar block: a small title (with an optional action) over its content. */
+export function SidebarSection({
   title,
   action,
   children
@@ -142,14 +143,14 @@ function Section({
   )
 }
 
-const REVIEW_STATE_LABEL: Record<GhPrReviewer['state'], string> = {
+export const REVIEW_STATE_LABEL: Record<GhPrReviewer['state'], string> = {
   REQUESTED: 'requested',
   APPROVED: 'approved',
   CHANGES_REQUESTED: 'changes requested',
   COMMENTED: 'commented',
   DISMISSED: 'dismissed'
 }
-const REVIEW_STATE_TONE: Record<GhPrReviewer['state'], Tone> = {
+export const REVIEW_STATE_TONE: Record<GhPrReviewer['state'], Tone> = {
   REQUESTED: 'muted',
   APPROVED: 'ok',
   CHANGES_REQUESTED: 'bad',

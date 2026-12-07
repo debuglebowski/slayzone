@@ -11,12 +11,11 @@ import {
   AlertTriangle,
   BellOff,
   Check,
-  CircleDashed,
   ExternalLink,
   GitPullRequest,
+  Info,
   Link2,
   Loader2,
-  MessageSquare,
   Plus,
   Unlink,
   X
@@ -41,12 +40,23 @@ import {
   PopoverContent,
   PopoverTrigger
 } from '@slayzone/ui'
-import type { ReviewPr } from '../../shared/review-prs'
+import type { ReviewPr, ReviewPrReview } from '../../shared/review-prs'
 import { REVIEW_SECTION_LABELS } from '../../shared/review-prs'
 import type { GhPullRequest } from '../../shared/types'
+import { AuthorAvatar } from '../pr-avatars'
+import { formatRelativeTime } from '../pr-utils'
+import { PrTitleBlock } from '../pr-view/PrHeader'
+import { PrMarkdown } from '../pr-view/PrMarkdown'
+import { ActivityCard, Who } from '../pr-view/PrOverview'
+import {
+  REVIEW_STATE_LABEL,
+  REVIEW_STATE_TONE,
+  SidebarSection,
+  TONE_TEXT
+} from '../pr-view/PrSidebar'
 import { PrView } from '../pr-view/PrView'
 import { useTRPC } from '../trpc'
-import { ReviewStateIcon, ReviewStatusTag } from './ReviewBits'
+import { ReviewStatusTag } from './ReviewBits'
 import type { ReviewPrRow } from './review-rows'
 import type { ReviewActions } from './useReviewActions'
 
@@ -129,7 +139,7 @@ function ProjectPrView({
   )
 }
 
-/** A PR of no project: what the inbox knows, and GitHub for the rest. */
+/** A PR of no project: what the inbox knows, laid out as the PR panel; GitHub for the rest. */
 function OtherPrSummary({
   row,
   viewer,
@@ -142,87 +152,116 @@ function OtherPrSummary({
   onOpenOnGitHub: () => void
 }): React.JSX.Element {
   const { pr } = row
+  const author = pr.author ?? 'ghost'
   const failing = pr.checks.failing
-  const reviewers = [
-    ...pr.reviews.map((r) => ({ who: r.login, state: r.state as string })),
+  const reviewers: Array<{ who: string; state: ReviewPrReview['state'] | 'REQUESTED' }> = [
+    ...pr.reviews.map((r) => ({ who: r.login, state: r.state })),
     ...pr.reviewRequests
       .filter((q) => !pr.reviews.some((r) => r.login === q.login))
-      .map((q) => ({ who: q.name, state: 'REQUESTED' }))
+      .map((q) => ({ who: q.name, state: 'REQUESTED' as const }))
   ]
   return (
-    <div data-testid="prs-other-detail" className="flex flex-col gap-4 overflow-y-auto p-5">
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <ReviewStateIcon pr={pr} />
-          <span>
-            {pr.repository}#{pr.number}
-          </span>
-          <ReviewStatusTag pr={pr} section={row.section} viewer={viewer} />
-        </div>
-        <h2 className="text-base font-semibold text-foreground">{pr.title}</h2>
-        <div className="text-xs text-muted-foreground">
-          {pr.author ?? 'ghost'} · {pr.baseRefName} ←{' '}
-          <span className="font-mono">{pr.headRefName}</span> ·{' '}
-          <span className="text-success">+{pr.additions}</span>{' '}
-          <span className="text-destructive">−{pr.deletions}</span> · {pr.changedFiles} files
+    <div
+      data-testid="prs-other-detail"
+      className="@container/pr flex h-full flex-col overflow-hidden bg-surface-1"
+    >
+      <div className="shrink-0 border-b border-border px-6 pt-5 pb-4 @max-[640px]/pr:px-4 @max-[640px]/pr:pt-4">
+        <div className="flex min-w-0 items-start gap-4 @max-[640px]/pr:flex-col @max-[640px]/pr:items-stretch @max-[640px]/pr:gap-3">
+          <PrTitleBlock
+            pr={{ ...pr, author }}
+            diff={pr}
+            meta={
+              <>
+                <span>· {pr.repository}</span>
+                <span>· updated {formatRelativeTime(pr.updatedAt)}</span>
+              </>
+            }
+          />
+          <Button size="sm" variant="outline" className="shrink-0" onClick={onOpenOnGitHub}>
+            <ExternalLink className="size-3.5" />
+            Open on GitHub
+          </Button>
         </div>
       </div>
-      <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-2 text-xs">
-        <dt className="text-muted-foreground">Status</dt>
-        <dd className="text-foreground">{REVIEW_SECTION_LABELS[row.section]}</dd>
-        <dt className="text-muted-foreground">Checks</dt>
-        <dd className="flex flex-col gap-0.5" data-testid="prs-other-checks">
-          {pr.checks.state === null ? (
-            <span className="text-muted-foreground">None</span>
-          ) : failing.length > 0 ? (
-            <>
-              <span className="flex items-center gap-1 text-destructive">
-                <X className="size-3" />
-                {failing.length} failing
-              </span>
-              {failing.map((name) => (
-                <span key={name} className="pl-4 text-muted-foreground">
-                  {name}
-                </span>
-              ))}
-            </>
-          ) : pr.checks.state === 'PENDING' ? (
-            <span className="flex items-center gap-1 text-warning">
-              <Loader2 className="size-3 animate-spin" />
-              Running
-            </span>
-          ) : (
-            <span className="flex items-center gap-1 text-success">
-              <Check className="size-3" />
-              All {pr.checks.total} passed
-            </span>
-          )}
-        </dd>
-        <dt className="text-muted-foreground">Reviewers</dt>
-        <dd className="flex flex-col gap-0.5" data-testid="prs-other-reviewers">
-          {reviewers.length === 0 && <span className="text-muted-foreground">None</span>}
-          {reviewers.map((r) => (
-            <span key={r.who} className="flex items-center gap-1.5 text-foreground">
-              {r.state === 'APPROVED' ? (
-                <Check className="size-3 text-success" />
-              ) : r.state === 'CHANGES_REQUESTED' ? (
-                <X className="size-3 text-destructive" />
-              ) : r.state === 'REQUESTED' ? (
-                <CircleDashed className="size-3 text-muted-foreground" />
-              ) : (
-                <MessageSquare className="size-3 text-muted-foreground" />
-              )}
-              {r.who}
-            </span>
-          ))}
-        </dd>
-      </dl>
-      <p className="text-xs text-muted-foreground">{note}</p>
-      <div>
-        <Button size="sm" variant="outline" onClick={onOpenOnGitHub}>
-          <ExternalLink className="size-3.5" />
-          Open on GitHub
-        </Button>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="grid min-h-full grid-cols-[minmax(0,1fr)_280px] @max-[640px]/pr:grid-cols-1 @max-[640px]/pr:content-start">
+          <div className="min-w-0 px-6 py-6 @max-[640px]/pr:px-4 @max-[640px]/pr:py-4">
+            <div className="max-w-[820px] space-y-4">
+              <div className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-2 px-3.5 py-3 text-[13px] text-muted-foreground">
+                <Info className="mt-0.5 size-4 shrink-0" />
+                <span>{note}</span>
+              </div>
+              <ActivityCard
+                testId="prs-other-description"
+                title={<Who name={author}>opened this pull request</Who>}
+                folded={false}
+              >
+                {pr.body.trim() ? (
+                  <PrMarkdown>{pr.body}</PrMarkdown>
+                ) : (
+                  <p className="text-muted-foreground italic">No description provided.</p>
+                )}
+              </ActivityCard>
+            </div>
+          </div>
+          <aside className="flex flex-col gap-6 border-l border-border px-5 py-6 @max-[640px]/pr:order-first @max-[640px]/pr:mx-4 @max-[640px]/pr:grid @max-[640px]/pr:grid-cols-[repeat(auto-fill,minmax(200px,1fr))] @max-[640px]/pr:gap-x-6 @max-[640px]/pr:gap-y-5 @max-[640px]/pr:border-b @max-[640px]/pr:border-l-0 @max-[640px]/pr:px-0 @max-[640px]/pr:pt-4 @max-[640px]/pr:pb-4">
+            <SidebarSection title="Status">
+              <div className="flex min-h-6 items-center gap-2 text-[13px]">
+                <span>{REVIEW_SECTION_LABELS[row.section]}</span>
+                <ReviewStatusTag pr={pr} section={row.section} viewer={viewer} />
+              </div>
+            </SidebarSection>
+            <SidebarSection title="Reviewers">
+              <div className="space-y-1" data-testid="prs-other-reviewers">
+                {reviewers.length === 0 && (
+                  <p className="text-[13px] text-muted-foreground">None</p>
+                )}
+                {reviewers.map((r) => (
+                  <div key={r.who} className="flex min-h-7 min-w-0 items-center gap-2 text-[13px]">
+                    <AuthorAvatar name={r.who} size="sm" />
+                    <span className="min-w-0 flex-1 truncate">{r.who}</span>
+                    {r.state === 'PENDING' ? (
+                      <span className="text-xs text-muted-foreground">pending</span>
+                    ) : (
+                      <span className={cn('text-xs', TONE_TEXT[REVIEW_STATE_TONE[r.state]])}>
+                        {REVIEW_STATE_LABEL[r.state]}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </SidebarSection>
+            <SidebarSection title="Checks">
+              <div className="space-y-px text-[13px]" data-testid="prs-other-checks">
+                {pr.checks.state === null ? (
+                  <p className="text-muted-foreground">No checks</p>
+                ) : failing.length > 0 ? (
+                  <>
+                    <p className="flex min-h-7 items-center gap-1.5 text-destructive">
+                      <X className="size-3.5" />
+                      {failing.length} failing
+                    </p>
+                    {failing.map((name) => (
+                      <p key={name} className="flex min-h-7 min-w-0 items-center gap-2 pl-5">
+                        <span className="min-w-0 truncate">{name}</span>
+                      </p>
+                    ))}
+                  </>
+                ) : pr.checks.state === 'PENDING' ? (
+                  <p className="flex min-h-7 items-center gap-1.5 text-warning">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Running
+                  </p>
+                ) : (
+                  <p className="flex min-h-7 items-center gap-1.5 text-success">
+                    <Check className="size-3.5" />
+                    All {pr.checks.total} passed
+                  </p>
+                )}
+              </div>
+            </SidebarSection>
+          </aside>
+        </div>
       </div>
     </div>
   )
@@ -254,7 +293,13 @@ function LinkTaskPicker({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" data-testid="prs-link-task" title="Link a task (L)">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8"
+          data-testid="prs-link-task"
+          title="Link a task (L)"
+        >
           <Link2 className="size-3.5" />
           Link…
         </Button>
@@ -317,22 +362,23 @@ function TaskStrip({
   return (
     <div
       data-testid="prs-task-strip"
-      className="flex shrink-0 items-center gap-2 border-b border-border bg-surface-0 px-3 py-1.5 text-xs"
+      className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface-1 px-6 text-[13px]"
     >
       {row.project === null ? (
         <span className="text-muted-foreground">No project has this repo</span>
       ) : task ? (
         <>
-          <span className="flex min-w-0 items-center gap-1.5" data-testid="prs-linked-task">
+          <span className="flex min-w-0 items-center gap-2" data-testid="prs-linked-task">
             <TaskStatusMark status={task.status} project={project} />
             <span className="truncate font-medium text-foreground">{task.title}</span>
           </span>
-          <span className="shrink-0 text-muted-foreground" data-testid="prs-linked-by">
+          <span className="shrink-0 text-xs text-muted-foreground" data-testid="prs-linked-by">
             {task.linkedBy === 'branch' ? 'Linked by branch' : 'Linked by hand'}
           </span>
           <span className="flex-1" />
           <Button
             size="sm"
+            className="h-8"
             variant="outline"
             data-testid="prs-open-task"
             title="Open task (Enter)"
@@ -343,6 +389,7 @@ function TaskStrip({
           {task.linkedBy === 'url' && (
             <Button
               size="sm"
+              className="h-8"
               variant="ghost"
               data-testid="prs-unlink-task"
               title="Unlink the task"
@@ -360,6 +407,7 @@ function TaskStrip({
           <span className="flex-1" />
           <Button
             size="sm"
+            className="h-8"
             variant="outline"
             data-testid="prs-new-task"
             title="New task (T)"
@@ -382,26 +430,28 @@ function TaskStrip({
           />
         </>
       )}
-      <span className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+      <span className="mx-1 h-5 w-px shrink-0 bg-border" />
       <IconButton
         size="icon-sm"
         variant="ghost"
+        className="text-muted-foreground hover:text-foreground"
         aria-label="Hide until it changes"
         title="Hide until it changes (E)"
         data-testid="prs-hide"
         onClick={() => actions.hide(row)}
       >
-        <BellOff className="size-3.5" />
+        <BellOff className="size-4" />
       </IconButton>
       <IconButton
         size="icon-sm"
         variant="ghost"
+        className="text-muted-foreground hover:text-foreground"
         aria-label="Open on GitHub"
         title="Open on GitHub (O)"
         data-testid="prs-open-github"
         onClick={() => actions.openOnGitHub(row.pr)}
       >
-        <ExternalLink className="size-3.5" />
+        <ExternalLink className="size-4" />
       </IconButton>
     </div>
   )
@@ -442,9 +492,9 @@ export function ReviewDetail(props: ReviewDetailProps): React.JSX.Element {
             aria-label="Close"
             data-testid="prs-drawer-close"
             onClick={props.onClose}
-            className="shrink-0 border-b border-l border-border bg-surface-0 px-2 text-muted-foreground hover:text-foreground"
+            className="shrink-0 border-b border-border bg-surface-1 pr-4 pl-1 text-muted-foreground hover:text-foreground"
           >
-            <X className="size-3.5" />
+            <X className="size-4" />
           </button>
         )}
       </div>
