@@ -13,6 +13,7 @@ import {
   getLastInput
 } from './focus-loss-diag'
 import { isEarlyInputCapturing } from './early-input'
+import { ensureChildFrameFocusTracking, isFocusInChildFrame } from './child-frame-focus'
 
 interface FocusLossWatchOptions {
   container: HTMLElement
@@ -43,6 +44,7 @@ export function watchTerminalFocusLoss({
   // App-wide focus trail + last-input breadcrumb (install-once). Powers the
   // root-cause attribution attached to the report below.
   ensureFocusDiagnostics()
+  ensureChildFrameFocusTracking()
 
   const REPORT_THROTTLE_MS = 3000
   let lastReportAt = 0
@@ -80,6 +82,9 @@ export function watchTerminalFocusLoss({
         const active = document.activeElement
         if (ownsHelperTextarea(active)) return // already healed natively
         if (!document.hasFocus()) return // alt-tab / window blur
+        // Clicked into a preview iframe/webview: the frame takes the keyboard a
+        // moment after this blur. Refocusing here races it (child-frame-focus.ts).
+        if (isFocusInChildFrame()) return
         if (immediate && immediate !== document.body && immediate !== document.documentElement)
           return
         const wentNowhere =
@@ -120,6 +125,7 @@ export function watchTerminalFocusLoss({
         const active = document.activeElement
         if (ownsHelperTextarea(active)) return // self-healed → not a failure
         if (!document.hasFocus()) return // alt-tab / window blur → not in-app
+        if (isFocusInChildFrame()) return // the user moved into a preview frame
         // Only the observed failure signature: focus went NOWHERE (body/root)
         // → the user "must click again". Intentional moves to another control
         // (editor, sidebar, dialog input) land on a real focusable and are NOT
