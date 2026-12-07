@@ -149,6 +149,15 @@ interface TreeSidebarProps {
  * Sidebar file-tree explorer: recursive folder/artifact rows with their context
  * menus, inline create/rename inputs, drag-drop targets, and the root context menu.
  */
+/** Marks a linked entry's icon: another task's file, shown here. */
+function LinkedBadge() {
+  return (
+    <span className="absolute -bottom-1 -right-1 flex size-3 items-center justify-center rounded-full bg-primary text-primary-foreground ring-1 ring-background">
+      <Link2 className="size-2" />
+    </span>
+  )
+}
+
 export function TreeSidebar(props: TreeSidebarProps) {
   const {
     readOnly = false,
@@ -323,14 +332,20 @@ export function TreeSidebar(props: TreeSidebarProps) {
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
                     <button
-                      className="group/folder flex w-full select-none items-center gap-1.5 rounded-md border border-border/60 bg-card/50 px-2.5 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:border-border transition-colors"
+                      className={cn(
+                        'group/folder flex w-full select-none items-center gap-1.5 rounded-md border border-border/60 bg-card/50 px-2.5 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:border-border transition-colors',
+                        linked && 'border-dashed'
+                      )}
                       onClick={() => toggleFolder(folder.id)}
                     >
-                      {expanded ? (
-                        <FolderOpen className="size-4 shrink-0 text-amber-400" />
-                      ) : (
-                        <Folder className="size-4 shrink-0 text-amber-500/80" />
-                      )}
+                      <span className="relative shrink-0">
+                        {expanded ? (
+                          <FolderOpen className="size-4 text-amber-400" />
+                        ) : (
+                          <Folder className="size-4 text-amber-500/80" />
+                        )}
+                        {linked && <LinkedBadge />}
+                      </span>
                       {isRenaming ? (
                         <Input
                           ref={renameInputRef}
@@ -354,8 +369,8 @@ export function TreeSidebar(props: TreeSidebarProps) {
                           className="flex max-w-[45%] shrink-0 items-center gap-1 truncate text-[10px] text-muted-foreground/70"
                           title={`Linked from ${link.source_task_title}`}
                         >
-                          <Link2 className="size-3 shrink-0" />
-                          <span className="truncate">{link.source_task_title}</span>
+                          <Link2 className="size-3 shrink-0 text-primary" />
+                          <span className="truncate">from {link.source_task_title}</span>
                         </span>
                       )}
                     </button>
@@ -468,6 +483,7 @@ export function TreeSidebar(props: TreeSidebarProps) {
                             : selectedIds.has(artifact.id)
                               ? 'border-primary/30 bg-primary/[0.04] text-foreground'
                               : 'border-border/60 bg-card/50 text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:border-border',
+                          linked && 'border-dashed',
                           !linked &&
                             clipboard?.mode === 'cut' &&
                             clipboard.ids.includes(artifact.id) &&
@@ -482,7 +498,10 @@ export function TreeSidebar(props: TreeSidebarProps) {
                         onDragStart={linked ? undefined : handleArtifactDragStart(artifact.id)}
                       >
                         <div className="flex w-full items-center gap-1.5 min-w-0">
-                          <TypeIcon className="size-4 shrink-0" />
+                          <span className="relative shrink-0">
+                            <TypeIcon className="size-4" />
+                            {linked && <LinkedBadge />}
+                          </span>
                           {isRenaming ? (
                             <Input
                               ref={renameInputRef}
@@ -514,8 +533,8 @@ export function TreeSidebar(props: TreeSidebarProps) {
                                 className="flex min-w-0 items-center gap-1"
                                 title={`Linked from ${link.source_task_title}`}
                               >
-                                <Link2 className="size-3 shrink-0" />
-                                <span className="truncate">{link.source_task_title}</span>
+                                <Link2 className="size-3 shrink-0 text-primary" />
+                                <span className="truncate">from {link.source_task_title}</span>
                               </span>
                             ) : (
                               <span>{modeLabel}</span>
