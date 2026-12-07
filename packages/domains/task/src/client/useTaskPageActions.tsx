@@ -9,10 +9,10 @@ import { useTrack } from '@slayzone/telemetry/client'
 import { useLiveSessionTaskIds } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { offerToCompleteOpenSubtasks } from './completeOpenSubtasks'
-import { TaskActionsMenuItems } from './TaskActionsMenuItems'
+import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
-import { useProjectsOnTaskHub } from './MoveTaskDialog'
+import { useOtherHubProjects, useProjectsOnTaskHub } from './MoveTaskDialog'
 
 export interface TaskPageActionsInput {
   task: Task | null
@@ -55,7 +55,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const trpcClient = useTRPCClient()
   const { trackTask } = useTrack()
   const { data: projects = [] } = useQuery(trpc.projects.list.queryOptions())
-  // A task moves only between projects of its own hub.
+  // The task's own hub's projects; the other hubs' load when the menu opens.
   const moveTargets = useProjectsOnTaskHub(projects, task ? [task.id] : [])
   const { mutateAsync: updateTask } = useMutation(trpc.task.update.mutationOptions())
   const { mutateAsync: setTagsForTask } = useMutation(trpc.tags.setForTask.mutationOptions())
@@ -92,7 +92,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   }
 
   const items = (
-    <TaskActionsMenuItems
+    <TaskActionsMenuItemsAcrossHubs
       kit={dropdownMenuKit}
       task={task}
       columns={input.columns}
@@ -224,4 +224,15 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   }
 
   return { items, dialogs, markRead }
+}
+
+/**
+ * The task actions, with the other hubs' projects in "Move to". Rendered inside the
+ * menu, so those load when it opens, not on every task page; the move dialog the pick
+ * opens reads the same cache.
+ */
+function TaskActionsMenuItemsAcrossHubs(
+  props: Omit<TaskActionsMenuItemsProps, 'otherHubProjects'>
+): React.JSX.Element {
+  return <TaskActionsMenuItems {...props} otherHubProjects={useOtherHubProjects()} />
 }

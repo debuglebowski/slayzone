@@ -81,8 +81,8 @@ function parseTarget(value: string): { hubId: string | null; projectId: string }
  * — subtasks, detaching, tags, statuses, worktrees, sessions — and confirms. A move
  * can't be undone.
  *
- * It talks to the hub that holds the tasks (their `HubScope`), so the project list
- * is that hub's: a task moves only between projects of its own hub.
+ * It talks to the hub that holds the tasks (their `HubScope`): that hub's projects
+ * come first, then the other hubs' (a move there transfers the tasks).
  */
 export function MoveTaskDialog(props: MoveTaskDialogProps): React.JSX.Element {
   const { open, onOpenChange, taskIds } = props
@@ -157,30 +157,20 @@ function MoveTaskDialogBody({
   const [mode, setMode] = useState<'move' | 'copy'>(initialMode)
   const copy = useMutation(trpc.taskMoves.copy.mutationOptions())
   const { trackTask } = useTrack()
-  const federation = useFederationOrNull()
-  const remoteHubs = (federation?.hubs ?? []).filter((hub) => hub.id !== sourceHubId)
-  const { data: discoveredTargets } = useQuery({
-    queryKey: ['transfer-targets', sourceHubId, remoteHubs.map((hub) => hub.id).join(',')],
-    enabled: !onMoveToOtherHub && remoteHubs.length > 0,
-    queryFn: async () =>
-      Promise.all(
-        remoteHubs.map(async (hub) => ({
-          hubId: hub.id,
-          hubLabel: hub.label,
-          projects: await getHubClient(hub.id)!.client.projects.list.query()
-        }))
-      )
-  })
+  const discoveredTargets = useOtherHubProjects(!onMoveToOtherHub)
   const beginTransfer = useMutation(trpc.taskMoves.begin.mutationOptions())
-  const otherHubs = onMoveToOtherHub ? (otherHubProjects ?? []) : (discoveredTargets ?? [])
+  const otherHubs = onMoveToOtherHub ? (otherHubProjects ?? []) : discoveredTargets
+  // The pick made where the dialog opened from resolves against the hubs as they load:
+  // another hub's project is only known as such once that hub's projects arrive.
   const initialOtherHub = otherHubs.find((h) => h.projects.some((p) => p.id === initialProjectId))
-  const [targetValue, setTargetValue] = useState(
-    initialProjectId
+  const [pickedValue, setTargetValue] = useState<string | null>(null)
+  const targetValue =
+    pickedValue ??
+    (initialProjectId
       ? initialOtherHub
         ? otherHubValue(initialOtherHub.hubId, initialProjectId)
         : initialProjectId
-      : ''
-  )
+      : '')
   const { hubId: targetHubId, projectId: targetId } = parseTarget(targetValue)
   const crossHub = targetHubId !== null
   const [includeSubtasks, setIncludeSubtasks] = useState(true)
@@ -651,7 +641,8 @@ function MoveSummary({
 /**
  * The projects a task can move to: those on the hub holding it (the first of
  * `taskIds`). A project lives in one hub's database, so another hub's project is
- * never a move target. Without ownership known yet (no board loaded), every project.
+ * reached by a transfer instead (`useOtherHubProjects`). Without ownership known yet
+ * (no board loaded), every project.
  */
 export function useProjectsOnTaskHub<P extends { id: string }>(
   projects: readonly P[],
@@ -661,4 +652,37 @@ export function useProjectsOnTaskHub<P extends { id: string }>(
   const hubIdByProject = useHubOwnershipStore((s) => s.hubIdByProject)
   if (taskHub === undefined) return [...projects]
   return projects.filter((p) => hubIdByProject.get(p.id) === taskHub)
+}
+
+/**
+ * The projects on the app's hubs other than the current scope's (the hub holding the
+ * tasks), by hub: where a task can be moved or copied beyond its own hub. A hub that
+ * can't be reached is left out. One cache entry per scope, so a menu that lists them
+ * and the move dialog it opens share it.
+ */
+export function useOtherHubProjects(enabled = true): OtherHubProjects[] {
+  const sourceHubId = useHubId()
+  const federation = useFederationOrNull()
+  const remoteHubs = (federation?.hubs ?? []).filter((hub) => hub.id !== sourceHubId)
+  const { data } = useQuery({
+    queryKey: ['transfer-targets', sourceHubId, remoteHubs.map((hub) => hub.id).join(',')],
+    enabled: enabled && remoteHubs.length > 0,
+    queryFn: async (): Promise<OtherHubProjects[]> => {
+      const settled = await Promise.allSettled(
+        remoteHubs.map(async (hub) => ({
+          hubId: hub.id,
+          hubLabel: hub.label,
+          projects: (await getHubClient(hub.id)!.client.projects.list.query()).map((p) => ({
+            id: p.id,
+            name: p.name,
+            color: p.color
+          }))
+        }))
+      )
+      return settled.flatMap((r) =>
+        r.status === 'fulfilled' && r.value.projects.length > 0 ? [r.value] : []
+      )
+    }
+  })
+  return enabled ? (data ?? []) : []
 }
