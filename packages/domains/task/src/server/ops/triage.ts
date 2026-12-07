@@ -22,8 +22,8 @@ export const TRIAGE_TASK_NOT_FOUND = 'TRIAGE_TASK_NOT_FOUND'
  * - snooze: stays in triage, hidden from the Triage view until `until` (in the future).
  *
  * The move is an ordinary task update (`updateTaskOp`: its history, events, pushes),
- * then a `task.triaged` history entry says what triage did and why: the reason and the
- * duplicate's link live there. Refuses (InvalidTaskUpdateError) a task not in triage,
+ * then a `task.triaged` history entry says what triage did and why (the reason, the
+ * duplicate's original). A duplicate also keeps its link in `tasks.duplicate_of_id`. Refuses (InvalidTaskUpdateError) a task not in triage,
  * a duplicate of a missing task and a snooze in the past.
  */
 export async function triageTaskOp(
@@ -45,7 +45,7 @@ export async function triageTaskOp(
       `Task "${task.title}" is not in triage (status ${task.status})`
     )
 
-  let patch: { status?: string; snoozedUntil?: string | null }
+  let patch: { status?: string; snoozedUntil?: string | null; duplicateOfId?: string }
   const extra: Partial<TriagedPayload> = {}
   switch (input.action) {
     case 'accept':
@@ -62,7 +62,7 @@ export async function triageTaskOp(
       )
       if (!original)
         throw new InvalidTaskUpdateError(`No task ${input.duplicateOfId} to be a duplicate of`)
-      patch = { status: getCanceledStatus(columns), snoozedUntil: null }
+      patch = { status: getCanceledStatus(columns), snoozedUntil: null, duplicateOfId: original.id }
       extra.duplicateOfId = original.id
       extra.duplicateOfTitle = original.title
       break

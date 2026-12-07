@@ -1,12 +1,13 @@
 /**
  * What a triage action does from the app: sends it to the task's own hub
  * (`task.triage`; every hub's tasks share the Triage view), puts the answer on the board
- * at once, and offers Undo (back to its triage column, snooze as it was).
+ * at once, and offers Undo (back to its triage column, snooze and duplicate link as they
+ * were).
  *
  * @module tasks/client/triage/useTriageAction
  */
 import { getClientForHub } from '@slayzone/transport/client'
-import type { Task } from '@slayzone/task-contracts'
+import { triageUndoPatch, type Task } from '@slayzone/task-contracts'
 import { toast, useStableCallback } from '@slayzone/ui'
 import type { TasksTrpcClient } from '../trpc'
 import type { TriageRequest } from './TriageList'
@@ -37,7 +38,7 @@ export function useTriageAction({
         label: 'Undo',
         onClick: () => {
           void client.task.update
-            .mutate({ id: task.id, status: task.status, snoozedUntil: task.snoozed_until })
+            .mutate(triageUndoPatch(task))
             .then((back) => back && updateTask(back as Task))
             .catch((err: unknown) =>
               toast.error(`Could not undo: ${err instanceof Error ? err.message : String(err)}`)

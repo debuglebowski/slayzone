@@ -864,6 +864,11 @@ export interface Task {
   loop_config: LoopConfig | null
   // Snooze — task hidden from board until this datetime (ISO 8601)
   snoozed_until: string | null
+  /**
+   * The task this one duplicates (triage "Mark duplicate"); null = none. Optional: an
+   * older hub has no column.
+   */
+  duplicate_of_id?: string | null
   // Temporary task (ephemeral terminal tab, deleted on close)
   is_temporary: boolean
   // Standalone blocked flag (independent of task_dependencies)
@@ -1047,6 +1052,8 @@ export interface UpdateTaskInput {
   loopConfig?: LoopConfig | null
   // Snooze
   snoozedUntil?: string | null
+  /** The task this one duplicates (must exist, not itself); null clears the link. */
+  duplicateOfId?: string | null
   // Pull request
   prUrl?: string | null
   /** The task's PR phase (hub PR watcher only). A changed `prUrl` clears it. */

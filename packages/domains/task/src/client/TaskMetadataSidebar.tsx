@@ -11,6 +11,7 @@ import { EstimateCard } from './EstimateCard'
 import { SnoozeProgressCard } from './SnoozeProgressCard'
 import { TagsCard } from './TagsCard'
 import { BlockedBySection } from './BlockedBySection'
+import { DuplicateLinksCard } from './DuplicateLinksCard'
 import { TaskSharingCard } from '@slayzone/projects/client'
 import { AssigneeCard } from './AssigneeCard'
 
@@ -102,6 +103,7 @@ export function TaskMetadataSidebar({
         setAddBlockerSearch={setAddBlockerSearch}
       />
       <RemoteBlockersSection taskId={task.id} />
+      <DuplicateLinksCard task={task} />
       {/* Who besides its owner sees the task (T-100); nothing on a hub without login. */}
       <TaskSharingCard taskId={task.id} />
     </div>

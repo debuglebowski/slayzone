@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { ColumnConfig } from '@slayzone/workflow'
-import { intakeStatus, parseTriageInput, triageTasks, type TriageTaskRow } from './triage'
+import {
+  intakeStatus,
+  parseTriageInput,
+  triageTasks,
+  triageUndoPatch,
+  duplicateLinks,
+  type TriageTaskRow
+} from './triage'
 
 const noTriage: ColumnConfig[] = [
   { id: 'todo', label: 'To do', color: 'blue', position: 0, category: 'unstarted' },
@@ -109,5 +116,56 @@ describe('triageTasks: what the Triage view lists', () => {
   it('only the given projects', () => {
     const rows = [row('a'), row('b', { project_id: 'p3' })]
     expect(triageTasks(rows, columns, now, ['p3']).map((t) => t.id)).toEqual(['b'])
+  })
+})
+
+describe('triageUndoPatch: Undo puts the task back as it was', () => {
+  const before = { id: 't', status: 'inbox', snoozed_until: null, duplicate_of_id: null }
+
+  it('status and snooze as they were', () => {
+    expect(triageUndoPatch({ ...before, snoozed_until: '2030-01-01T09:00:00Z' })).toEqual({
+      id: 't',
+      status: 'inbox',
+      snoozedUntil: '2030-01-01T09:00:00Z',
+      duplicateOfId: null
+    })
+  })
+
+  it('drops the duplicate link Mark duplicate set', () => {
+    expect(triageUndoPatch(before).duplicateOfId).toBeNull()
+  })
+
+  it('an older hub without the column: the link left alone', () => {
+    const { duplicate_of_id: _, ...old } = before
+    expect(triageUndoPatch(old)).not.toHaveProperty('duplicateOfId')
+  })
+})
+
+describe('duplicateLinks: what a task duplicates, and what duplicates it', () => {
+  const t = (id: string, duplicate_of_id: string | null = null) => ({ id, duplicate_of_id })
+  const board = [t('a'), t('b', 'a'), t('c', 'a'), t('d', 'b')]
+
+  it('the original, found on the board', () => {
+    expect(duplicateLinks(board[1], board)).toEqual({
+      originalId: 'a',
+      original: board[0],
+      duplicates: [board[3]]
+    })
+  })
+
+  it('the duplicates of an original', () => {
+    expect(duplicateLinks(board[0], board)).toEqual({
+      originalId: null,
+      original: null,
+      duplicates: [board[1], board[2]]
+    })
+  })
+
+  it('an original not on this board keeps its id', () => {
+    expect(duplicateLinks(t('x', 'gone'), board)).toEqual({
+      originalId: 'gone',
+      original: null,
+      duplicates: []
+    })
   })
 })

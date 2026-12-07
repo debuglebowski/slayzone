@@ -6363,6 +6363,19 @@ export const migrations: Migration[] = [
         ALTER TABLE tasks ADD COLUMN estimate INTEGER DEFAULT NULL;
       `)
     }
+  },
+  {
+    // Triage "Mark duplicate" (task ops triage.ts): the task this one duplicates, so
+    // both cards can show the link. Null = none; a purged original clears it.
+    version: 242,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tasks ADD COLUMN duplicate_of_id TEXT DEFAULT NULL
+          REFERENCES tasks(id) ON DELETE SET NULL;
+        CREATE INDEX idx_tasks_duplicate_of ON tasks(duplicate_of_id)
+          WHERE duplicate_of_id IS NOT NULL;
+      `)
+    }
   }
 ]
 

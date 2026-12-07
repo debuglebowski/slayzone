@@ -1509,7 +1509,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.getSubTasks': then(checked(task('parentId')), taskRows),
   // A worktree or base dir is judged by the computer holding the task's folders
   // (§9 7e): never inside another task's or project's folder there.
-  'task.update': checked(task('id'), project('projectId'), task('parentId')),
+  'task.update': checked(task('id'), project('projectId'), task('parentId'), task('duplicateOfId')),
   'task.triage': checked(task('id'), task('duplicateOfId')),
   'task.resetConversation': checked(taskOwner('id')),
   'task.switchConversation': checked(taskOwner('id')),

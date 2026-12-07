@@ -489,6 +489,7 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
     taskPrefix('params.id'),
     projectExact('body.projectId'),
     taskPrefix('body.parentId'),
+    taskPrefix('body.duplicateOfId'),
     path('body.worktreePath'),
     path('body.baseDir')
   ),

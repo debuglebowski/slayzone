@@ -1721,6 +1721,20 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('snoozed_until = ?')
     values.push(data.snoozedUntil)
   }
+  if (data.duplicateOfId !== undefined) {
+    if (data.duplicateOfId !== null) {
+      if (data.duplicateOfId === data.id)
+        throw new InvalidTaskUpdateError('A task cannot be a duplicate of itself')
+      const original = await db.get<{ id: string }>(
+        'SELECT id FROM tasks WHERE id = ? AND deleted_at IS NULL',
+        [data.duplicateOfId]
+      )
+      if (!original)
+        throw new InvalidTaskUpdateError(`No task ${data.duplicateOfId} to be a duplicate of`)
+    }
+    fields.push('duplicate_of_id = ?')
+    values.push(data.duplicateOfId)
+  }
   if (data.isTemporary !== undefined) {
     fields.push('is_temporary = ?')
     values.push(data.isTemporary ? 1 : 0)

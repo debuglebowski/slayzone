@@ -425,7 +425,8 @@ run_harness packages/domains/tasks/src/client/triage/triage-model.test.ts
 run_vitest_files 'triage: list keys + actions, sidebar block, project intake setting' \
   packages/domains/tasks/src/client/triage/TriageList.test.tsx \
   packages/domains/sidebar/src/views/space-blocks/TriageBlock.test.tsx \
-  packages/domains/settings/src/client/view/ProjectTriageSettings.test.tsx
+  packages/domains/settings/src/client/view/ProjectTriageSettings.test.tsx \
+  packages/domains/task/src/client/DuplicateLinksCard.test.tsx
 # A view's Tasks panel: its saved settings, groupings across projects and by
 # orchestrator, and the Map's layout.
 run_harness packages/domains/tasks/src/client/view-board/boardState.test.ts
@@ -680,6 +681,8 @@ run_harness packages/shared/db-migrations/src/v231-panel-layout-migration.test.t
 run_harness packages/shared/db-migrations/src/v235-artifact-owners-migration.test.ts
 # v241: task estimates (projects.estimate_scale, tasks.estimate), no backfill.
 run_harness packages/shared/db-migrations/src/v241-task-estimates-migration.test.ts
+# v242: tasks.duplicate_of_id (triage Mark duplicate), cleared when the original is purged.
+run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
 run_harness packages/shared/db-migrations/src/v213-drop-chat-session-tab-recovery-migration.test.ts
 run_harness packages/apps/api/src/owner-policy-path-ratchet.test.ts

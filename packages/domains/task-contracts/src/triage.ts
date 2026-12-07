@@ -191,3 +191,44 @@ export function triageTasks<T extends TriageTaskRow>(
     )
     .sort((a, b) => timeOf(b.created_at) - timeOf(a.created_at) || a.id.localeCompare(b.id))
 }
+
+/** What a task was before a triage action, as Undo needs it. */
+export interface TriageUndoSource {
+  id: string
+  status: string
+  snoozed_until: string | null
+  /** Absent: an older hub with no column; the link is then left alone. */
+  duplicate_of_id?: string | null
+}
+
+/** The task update that puts a triaged task back as it was (status, snooze, duplicate link). */
+export function triageUndoPatch(task: TriageUndoSource): {
+  id: string
+  status: string
+  snoozedUntil: string | null
+  duplicateOfId?: string | null
+} {
+  return {
+    id: task.id,
+    status: task.status,
+    snoozedUntil: task.snoozed_until,
+    ...(task.duplicate_of_id !== undefined ? { duplicateOfId: task.duplicate_of_id } : {})
+  }
+}
+
+/**
+ * A task's duplicate links on a board (`tasks.duplicate_of_id`): the task it duplicates
+ * (`original` null when that task is not on this board, e.g. purged or another hub's)
+ * and the tasks marked duplicates of it, in board order.
+ */
+export function duplicateLinks<T extends { id: string; duplicate_of_id?: string | null }>(
+  task: T,
+  tasks: readonly T[]
+): { originalId: string | null; original: T | null; duplicates: T[] } {
+  const originalId = task.duplicate_of_id ?? null
+  return {
+    originalId,
+    original: originalId ? (tasks.find((t) => t.id === originalId) ?? null) : null,
+    duplicates: tasks.filter((t) => t.duplicate_of_id === task.id)
+  }
+}

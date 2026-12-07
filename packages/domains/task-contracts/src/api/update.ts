@@ -72,6 +72,7 @@ export const updateTaskInputSchema = z
 
     // Snooze + PR
     snoozedUntil: z.string().nullable().optional(),
+    duplicateOfId: z.string().nullable().optional(),
     prUrl: z.string().nullable().optional(),
 
     // Temp

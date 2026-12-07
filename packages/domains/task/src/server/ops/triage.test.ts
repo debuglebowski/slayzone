@@ -9,6 +9,7 @@ import { TRIAGE_EXTERNAL_SETTING } from '@slayzone/task-contracts'
 import { createTestHarness } from '../../../../../shared/test-utils/ipc-harness.js'
 import { createTaskOp } from './create.js'
 import { triageTaskOp } from './triage.js'
+import { updateTaskOp } from './update.js'
 import { InvalidTaskUpdateError } from './shared.js'
 
 const NOOP_DEPS = { ipcMain: undefined, onMutation: undefined } as never
@@ -152,6 +153,7 @@ describe('triageTaskOp', () => {
       NOOP_DEPS
     )
     expect(t.status).toBe('canceled')
+    expect(t.duplicate_of_id).toBe(original.id)
     const [event] = historyOf(id)
     expect(event.summary).toBe('Marked duplicate of “Original”')
     expect(JSON.parse(event.payload)).toMatchObject({ duplicateOfId: original.id })
@@ -195,5 +197,43 @@ describe('triageTaskOp', () => {
     await expect(
       triageTaskOp(h.slayDb, { id: 'missing', action: 'accept' }, NOOP_DEPS)
     ).rejects.toThrow(/not found/i)
+  })
+})
+
+describe('the duplicate link (tasks.duplicate_of_id)', () => {
+  const twoTasks = async () => {
+    const p = project()
+    const a = (await createTaskOp(h.slayDb, { projectId: p, title: 'A' }, NOOP_DEPS))!
+    const b = (await createTaskOp(h.slayDb, { projectId: p, title: 'B' }, NOOP_DEPS))!
+    return { a, b }
+  }
+
+  test('a new task links to nothing', async () => {
+    const { b } = await twoTasks()
+    expect(b.duplicate_of_id ?? null).toBeNull()
+  })
+
+  test('an update sets and clears it (undo of Mark duplicate)', async () => {
+    const { a, b } = await twoTasks()
+    expect(
+      (await updateTaskOp(h.slayDb, { id: b.id, duplicateOfId: a.id }, NOOP_DEPS))?.duplicate_of_id
+    ).toBe(a.id)
+    expect(
+      (await updateTaskOp(h.slayDb, { id: b.id, duplicateOfId: null }, NOOP_DEPS))?.duplicate_of_id
+    ).toBeNull()
+  })
+
+  test('a task cannot duplicate itself', async () => {
+    const { b } = await twoTasks()
+    await expect(
+      updateTaskOp(h.slayDb, { id: b.id, duplicateOfId: b.id }, NOOP_DEPS)
+    ).rejects.toBeInstanceOf(InvalidTaskUpdateError)
+  })
+
+  test('nor a task that does not exist', async () => {
+    const { b } = await twoTasks()
+    await expect(
+      updateTaskOp(h.slayDb, { id: b.id, duplicateOfId: 'nope' }, NOOP_DEPS)
+    ).rejects.toBeInstanceOf(InvalidTaskUpdateError)
   })
 })
