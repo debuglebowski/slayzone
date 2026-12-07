@@ -10,6 +10,8 @@ import {
   pushWarmTabCounts,
   loadTabStoreState,
   resolveTaskTabHubs,
+  persistedViewState,
+  DEFAULT_BROWSER_TOOLBAR_PINS,
   type ClosedTab,
   type TaskLookupTask
 } from './useTabStore.js'
@@ -562,5 +564,36 @@ describe('markReadMode: how an unread task becomes read', () => {
     const { persistedViewState } = await import('./useTabStore.js')
     store.getState().setMarkReadMode('auto')
     expect(persistedViewState(store.getState()).markReadMode).toBe('auto')
+  })
+})
+
+describe('browser toolbar pins', () => {
+  const load = (extra: Record<string, unknown> = {}) =>
+    store.getState()._loadState({ tabs: [], activeTabIndex: 0, selectedProjectId: '', ...extra })
+
+  test('a view state without them pins the defaults, the address bar among them', () => {
+    load()
+    expect(store.getState().browserToolbarPins).toEqual(DEFAULT_BROWSER_TOOLBAR_PINS)
+    expect(DEFAULT_BROWSER_TOOLBAR_PINS).toContain('url')
+  })
+
+  test('saved pins load in their order; junk and duplicates are dropped', () => {
+    load({ browserToolbarPins: ['url', 'zoom', 7, 'zoom', 'back'] })
+    expect(store.getState().browserToolbarPins).toEqual(['url', 'zoom', 'back'])
+  })
+
+  test('toggle pins at the end and unpins; move reorders', () => {
+    store.setState({ browserToolbarPins: ['back', 'url'] })
+    store.getState().toggleBrowserToolbarPin('zoom')
+    expect(store.getState().browserToolbarPins).toEqual(['back', 'url', 'zoom'])
+    store.getState().moveBrowserToolbarPin('zoom', 'back')
+    expect(store.getState().browserToolbarPins).toEqual(['zoom', 'back', 'url'])
+    store.getState().toggleBrowserToolbarPin('back')
+    expect(store.getState().browserToolbarPins).toEqual(['zoom', 'url'])
+  })
+
+  test('they are part of the persisted view state', () => {
+    store.setState({ browserToolbarPins: ['url'] })
+    expect(persistedViewState(store.getState()).browserToolbarPins).toEqual(['url'])
   })
 })

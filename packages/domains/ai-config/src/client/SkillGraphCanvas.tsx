@@ -13,6 +13,7 @@ import {
 } from '@xyflow/react'
 import { LayoutGrid, Plus } from 'lucide-react'
 import { Button, useTheme } from '@slayzone/ui'
+import { WHEEL_ZOOM_OWNER_PROPS } from '@slayzone/platform/wheel-zoom'
 import type { AiConfigItem, AiConfigScope, SyncHealth, UpdateAiConfigItemInput } from '../shared'
 import { parseSkillFrontmatter, renderSkillFrontmatter } from '../shared'
 import { buildDependencyGraph, parseDependsOn, setDependsOn } from '../shared/skill-dependencies'
@@ -253,7 +254,8 @@ function SkillGraphCanvasInner({
   }
 
   return (
-    <div className="relative h-full w-full">
+    // React Flow zooms itself on the wheel: the app-wide wheel zoom stays out.
+    <div className="relative h-full w-full" {...WHEEL_ZOOM_OWNER_PROPS}>
       <ReactFlow
         nodes={nodes}
         edges={edges}

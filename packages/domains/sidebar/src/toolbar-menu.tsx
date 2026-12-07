@@ -1,12 +1,10 @@
 import type { ComponentType, ReactNode } from 'react'
-import { Check, Pin, PinOff } from 'lucide-react'
+import { Check } from 'lucide-react'
 import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
   DropdownMenuItem,
   DropdownMenuShortcut,
+  PinToggle as UiPinToggle,
+  PinnedButtonMenu as UiPinnedButtonMenu,
   cn
 } from '@slayzone/ui'
 import { useTabStore } from '@slayzone/tabs-state'
@@ -58,10 +56,7 @@ export interface SidebarMenuCustom extends SidebarMenuEntryBase {
   button: () => ReactNode
 }
 
-/**
- * The pin toggle at a menu row's right edge (the More menu's fifth column), always
- * shown: faint, or filled while pinned.
- */
+/** The pin toggle of a More-menu row: pins it to the sidebar footer. */
 export function PinToggle({
   id,
   label,
@@ -73,28 +68,13 @@ export function PinToggle({
 }): React.JSX.Element {
   const pinned = useTabStore((s) => s.sidebarFooterPins.includes(id))
   return (
-    <button
-      type="button"
-      tabIndex={-1}
-      aria-label={pinned ? `Unpin ${label} from footer` : `Pin ${label} to footer`}
-      title={pinned ? 'Unpin from footer' : 'Pin to footer'}
-      data-pinned={pinned || undefined}
-      // Only the click is stopped: the row's own pointer handling must still see the
-      // pointerdown, or Radix treats the pointerup as a fresh click and selects the row.
-      onClick={(e) => {
-        e.preventDefault()
-        e.stopPropagation()
-        useTabStore.getState().toggleSidebarFooterPin(id)
-      }}
-      className={cn(
-        // row-start-1: placed before later cells (the Layout submenu's chevron, column 4),
-        // which would otherwise wrap to a row of their own.
-        'col-start-5 row-start-1 inline-flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-40 transition-opacity hover:bg-background/60 hover:text-foreground hover:opacity-100 data-[pinned]:text-primary data-[pinned]:opacity-100 [&_svg]:size-3.5',
-        className
-      )}
-    >
-      <Pin className={cn('text-current', pinned && 'fill-current')} />
-    </button>
+    <UiPinToggle
+      pinned={pinned}
+      onToggle={() => useTabStore.getState().toggleSidebarFooterPin(id)}
+      label={label}
+      place="footer"
+      className={className}
+    />
   )
 }
 
@@ -125,10 +105,7 @@ export function MenuActionItem({ entry }: { entry: SidebarMenuAction }): React.J
   )
 }
 
-/**
- * Right-click on a pinned footer button: unpin it. The trigger is a `display: contents`
- * span rather than `asChild`, so the button may itself be another popup's trigger.
- */
+/** Right-click on a pinned footer button: unpin it. */
 export function PinnedButtonMenu({
   id,
   children
@@ -137,15 +114,12 @@ export function PinnedButtonMenu({
   children: ReactNode
 }): React.JSX.Element {
   return (
-    <ContextMenu>
-      <ContextMenuTrigger className="contents">{children}</ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem onSelect={() => useTabStore.getState().toggleSidebarFooterPin(id)}>
-          <PinOff className="size-4" />
-          <span>Unpin from footer</span>
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+    <UiPinnedButtonMenu
+      onUnpin={() => useTabStore.getState().toggleSidebarFooterPin(id)}
+      place="footer"
+    >
+      {children}
+    </UiPinnedButtonMenu>
   )
 }
 

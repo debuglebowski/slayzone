@@ -230,3 +230,28 @@ export async function getActiveViewId(page: Page, taskId: string): Promise<strin
     .toBeTruthy()
   return viewId
 }
+
+// ── Browser ⋯ menu ──────────────────────────────────────────────────
+
+/** The visible browser panel's ⋯ menu, opened. */
+export async function openBrowserMenu(page: Page) {
+  const panel = page.locator('[data-browser-panel]:visible').first()
+  await panel.locator('[data-testid="panel-menu"]').first().click()
+  const menu = page.getByRole('menu').filter({ has: page.getByTestId('browser-menu-back') })
+  await menu.waitFor({ state: 'visible' })
+  return menu
+}
+
+/**
+ * Pin a browser item (`back`, `screenshot`, `keyboard-passthrough`, …) to the toolbar
+ * through its ⋯ row's pin toggle, if it isn't already. Pins are global and persist.
+ */
+export async function pinBrowserToolbarItem(page: Page, id: string): Promise<void> {
+  const menu = await openBrowserMenu(page)
+  const pin = menu.getByTestId(`browser-menu-${id}`).locator('button[aria-label^="Pin "]')
+  // force: an unavailable row is aria-disabled; its pin toggle still takes the click.
+  if (await pin.count()) await pin.click({ force: true })
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'hidden' })
+  await page.locator(`[data-browser-toolbar-pin="${id}"]:visible`).first().waitFor()
+}

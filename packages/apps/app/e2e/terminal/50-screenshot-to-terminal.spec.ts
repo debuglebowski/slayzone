@@ -12,6 +12,7 @@ import {
   ensureBrowserPanelVisible,
   focusForAppShortcut,
   getActiveViewId,
+  pinBrowserToolbarItem,
   testInvoke
 } from '../fixtures/browser-view'
 import { getTestUrl, TEST_HOST_MATCH } from '../fixtures/test-server'
@@ -54,8 +55,9 @@ test.describe('Screenshot browser to terminal', () => {
   test('screenshot captures browser view and injects path into terminal', async ({
     mainWindow
   }) => {
-    // Open browser panel
+    // Open browser panel, with the screenshot button on its toolbar
     await ensureBrowserPanelVisible(mainWindow)
+    await pinBrowserToolbarItem(mainWindow, 'screenshot')
     const viewId = await getActiveViewId(mainWindow, taskId)
     await testInvoke(mainWindow, 'browser:navigate', viewId, await getTestUrl('/'))
     await expect

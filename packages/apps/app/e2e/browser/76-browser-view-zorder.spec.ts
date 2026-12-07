@@ -11,7 +11,8 @@ import {
   ensureBrowserPanelVisible,
   getAllViewIds,
   getActiveViewId,
-  getViewsForTask
+  getViewsForTask,
+  pinBrowserToolbarItem
 } from '../fixtures/browser-view'
 import { getTestUrl, TEST_HOST_MATCH } from '../fixtures/test-server'
 
@@ -143,6 +144,7 @@ test.describe('Browser view z-ordering (NativeViewLayer)', () => {
     const viewsBefore = await getAllViewIds(mainWindow)
 
     // Open a dropdown in the browser toolbar
+    await pinBrowserToolbarItem(mainWindow, 'import-url')
     const importBtn = mainWindow
       .locator('[data-browser-panel]')
       .first()

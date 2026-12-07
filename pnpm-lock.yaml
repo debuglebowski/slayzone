@@ -3044,6 +3044,9 @@ importers:
       '@slayzone/platform':
         specifier: workspace:*
         version: link:../../shared/platform
+      '@slayzone/tabs-state':
+        specifier: workspace:*
+        version: link:../tabs-state
       '@slayzone/task-contracts':
         specifier: workspace:*
         version: link:../task-contracts
@@ -3861,6 +3864,9 @@ importers:
 
   packages/shared/markdown:
     dependencies:
+      '@slayzone/platform':
+        specifier: workspace:*
+        version: link:../platform
       '@slayzone/ui':
         specifier: workspace:*
         version: link:../ui

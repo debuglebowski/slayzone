@@ -15,10 +15,16 @@ import {
   isHtmlPreviewFrameUrl
 } from '@slayzone/platform/html-preview-links'
 import { buildHtmlPreviewSizeReporterScript } from '@slayzone/platform/html-preview-size'
+import { buildHtmlPreviewWheelZoomBridgeScript } from '@slayzone/platform/wheel-zoom'
 
 const PDF_BRIDGE_SCRIPT = buildPdfViewerLinkBridgeScript()
-// An HTML preview frame gets the link bridge and the size reporter (both idempotent).
-const HTML_BRIDGE_SCRIPT = `${buildHtmlPreviewLinkBridgeScript()};\n${buildHtmlPreviewSizeReporterScript()}`
+// An HTML preview frame gets the link bridge, the size reporter and the wheel-zoom
+// relay (all idempotent).
+const HTML_BRIDGE_SCRIPT = [
+  buildHtmlPreviewLinkBridgeScript(),
+  buildHtmlPreviewSizeReporterScript(),
+  buildHtmlPreviewWheelZoomBridgeScript()
+].join(';\n')
 
 let getDocumentShortcutKeys: () => (string | null)[] = () => []
 

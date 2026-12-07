@@ -1,7 +1,13 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, cn } from '@slayzone/ui'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  HorizontalSortable,
+  cn,
+  useHorizontalSortableItem
+} from '@slayzone/ui'
 import { useTabStore } from '@slayzone/tabs-state'
-import { HorizontalSortable, useHorizontalSortableItem } from './horizontal-sortable'
 
 /** The footer's pinned buttons, in pin order, reordered by dragging. */
 export function SortableFooterPins({

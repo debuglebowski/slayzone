@@ -14,8 +14,8 @@ import { CSS } from '@dnd-kit/utilities'
 const horizontalOnly: Modifier = ({ transform }) => ({ ...transform, y: 0 })
 
 /**
- * A row of items reordered by dragging (the footer's pinned buttons, the space
- * switcher's segments). A press becomes a drag after 5px, so a click stays a click;
+ * A row of items reordered by dragging (the sidebar footer's pinned buttons, the space
+ * switcher's segments, the browser toolbar's pinned items). A press becomes a drag after 5px, so a click stays a click;
  * dnd-kit swallows the click that ends a drag, so a drop never also fires the item.
  * Each item uses `useHorizontalSortableItem`.
  */
@@ -54,7 +54,16 @@ export function HorizontalSortable({
  */
 export function useHorizontalSortableItem(
   id: string,
-  { disabled = false, capture = false }: { disabled?: boolean; capture?: boolean } = {}
+  {
+    disabled = false,
+    capture = false,
+    fixed = false
+  }: {
+    disabled?: boolean
+    capture?: boolean
+    /** Never dragged itself (it holds a text field), but others drop around it. */
+    fixed?: boolean
+  } = {}
 ): {
   ref: (node: HTMLElement | null) => void
   handlers: DOMAttributes<HTMLElement>
@@ -63,7 +72,7 @@ export function useHorizontalSortableItem(
 } {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
     id,
-    disabled
+    disabled: disabled || (fixed && { draggable: true, droppable: false })
   })
   const handlers: DOMAttributes<HTMLElement> = capture
     ? { onPointerDownCapture: (e) => listeners?.onPointerDown?.(e) }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { WHEEL_ZOOM_OWNER_ATTR } from '@slayzone/platform/wheel-zoom'
 
 export interface PanZoomOptions {
   zoomScaleSensitivity?: number
@@ -252,6 +253,8 @@ export function usePanZoom(opts: PanZoomOptions = {}): UsePanZoomReturn {
     window.addEventListener('pointercancel', releasePointer)
     content.addEventListener('lostpointercapture', releasePointer)
     content.addEventListener('wheel', onWheel, { passive: false })
+    // This canvas zooms itself on Cmd/Ctrl+wheel: the app-wide wheel zoom stays out.
+    content.setAttribute(WHEEL_ZOOM_OWNER_ATTR, '')
     content.addEventListener('dblclick', onDblClick)
 
     let ro: ResizeObserver | null = null
@@ -275,6 +278,7 @@ export function usePanZoom(opts: PanZoomOptions = {}): UsePanZoomReturn {
       window.removeEventListener('pointercancel', releasePointer)
       content.removeEventListener('lostpointercapture', releasePointer)
       content.removeEventListener('wheel', onWheel)
+      content.removeAttribute(WHEEL_ZOOM_OWNER_ATTR)
       content.removeEventListener('dblclick', onDblClick)
       ro?.disconnect()
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current)

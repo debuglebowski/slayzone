@@ -42,6 +42,7 @@ import type { TaskArtifact, ArtifactFolder } from '@slayzone/task-contracts'
 import {
   DEFAULT_ZOOM_PCT,
   getEffectiveRenderMode,
+  hasZoomableSurface,
   isBinaryRenderMode
 } from '@slayzone/task-contracts'
 import { PanelMenuButton, useAppearance, safeClipboardWriteText, toast } from '@slayzone/ui'
@@ -59,6 +60,7 @@ import { groupLinkedArtifactTree, LINKED_ROOT } from '../shared/tree'
 import { useArtifactTree } from './useArtifactTree'
 import { useArtifactClipboard } from './useArtifactClipboard'
 import { useArtifactVersions } from './useArtifactVersions'
+import { useArtifactWheelZoom } from './useArtifactWheelZoom'
 import type {
   ArtifactsPanelHandle,
   ArtifactsPanelProps,
@@ -349,6 +351,22 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       selectedArtifact?.readability_override ?? notesReadability
     const effectiveWidth: 'narrow' | 'wide' = selectedArtifact?.width_override ?? notesWidth
     const zoomPct = selectedArtifact?.zoom_pct ?? DEFAULT_ZOOM_PCT
+    // Cmd/Ctrl+wheel or a pinch over the content steps this zoom (the header's [− % +]).
+    const wheelZoomRef = useArtifactWheelZoom({
+      enabled:
+        !!selectedArtifact &&
+        !!selectedRenderMode &&
+        selectedArtifact.storage?.available !== false &&
+        hasZoomableSurface(selectedRenderMode, viewMode),
+      zoomPct,
+      onZoom: (next) => {
+        if (!selectedArtifact) return
+        void updateArtifact({
+          id: selectedArtifact.id,
+          zoomPct: next === DEFAULT_ZOOM_PCT ? null : next
+        })
+      }
+    })
     const htmlTheme = selectedArtifact?.html_theme_override ?? 'system'
     const {
       selection: deviceSelection,
@@ -1069,7 +1087,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
           )}
 
           {/* Right content area */}
-          <div className="relative flex-1 flex flex-col min-w-0">
+          <div ref={wheelZoomRef} className="relative flex-1 flex flex-col min-w-0">
             {/* Resize handle (overlay) */}
             {sidebarVisible && (
               <div

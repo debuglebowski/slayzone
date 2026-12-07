@@ -211,10 +211,13 @@ export function PanelMenuItems({ separator = true }: { separator?: boolean }): R
  */
 export function PanelMenuButton({
   children,
-  className
+  className,
+  contentClassName
 }: {
   children?: ReactNode
   className?: string
+  /** The menu's own classes (a wider grid for pin toggles). */
+  contentClassName?: string
 }): React.JSX.Element | null {
   const model = usePanelMenu()
   if (!model && !children) return null
@@ -230,7 +233,7 @@ export function PanelMenuButton({
           <MoreHorizontal className="size-3.5" />
         </IconButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-max min-w-60">
+      <DropdownMenuContent align="end" className={cn('w-max min-w-60', contentClassName)}>
         {children}
         <PanelMenuItems separator={!!children} />
       </DropdownMenuContent>

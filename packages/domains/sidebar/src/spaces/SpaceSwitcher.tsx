@@ -5,7 +5,9 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuTrigger
+  ContextMenuTrigger,
+  HorizontalSortable,
+  useHorizontalSortableItem
 } from '@slayzone/ui'
 import {
   spacesWithSeparatorBefore,
@@ -14,7 +16,6 @@ import {
   type Space
 } from '@slayzone/tabs-state'
 import { SpaceIconView, useSpaceShortcutLabel } from './space-icons'
-import { HorizontalSortable, useHorizontalSortableItem } from '../horizontal-sortable'
 
 /**
  * The spaces as a segmented control, at the top or bottom of the tree sidebar (the

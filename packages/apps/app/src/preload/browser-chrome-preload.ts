@@ -17,8 +17,29 @@ import {
   installUserLinkActivationReport,
   USER_LINK_ACTIVATION_CHANNEL
 } from './browser-link-activation'
+import {
+  BROWSER_WHEEL_ZOOM_CHANNEL,
+  createWheelZoomStepper,
+  isWheelZoomChord
+} from '@slayzone/platform/wheel-zoom'
 
 webFrame.setVisualZoomLevelLimits(1, 3)
+
+// Cmd+wheel (macOS) / Ctrl+wheel zooms this page, like a browser. Not Ctrl on macOS:
+// that is how a trackpad pinch arrives, and the pinch already zooms natively
+// (visual zoom above). Bubble phase on window, after the page's element/document
+// listeners: a page that zooms on the wheel itself (a map) keeps its gesture.
+const stepWheelZoom = createWheelZoomStepper()
+window.addEventListener(
+  'wheel',
+  (e) => {
+    if (e.defaultPrevented || !isWheelZoomChord(e, process.platform === 'darwin')) return
+    e.preventDefault()
+    const direction = stepWheelZoom(e, window.innerHeight)
+    if (direction) ipcRenderer.send(BROWSER_WHEEL_ZOOM_CHANNEL, direction)
+  },
+  { passive: false }
+)
 
 function sendModifiedLinkPayload(payload: BrowserModifiedLinkPayload): void {
   if (payload.intent === 'open-external') {

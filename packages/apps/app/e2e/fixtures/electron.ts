@@ -315,6 +315,7 @@ export async function resetApp(page: Page): Promise<void> {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith('slayzone:device-setting:')) localStorage.removeItem(key)
     }
+    localStorage.removeItem('slayzone:browser-site-zoom')
   })
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#root', { timeout: 10_000 })

@@ -51,7 +51,8 @@ import { DebuggerHolders, type DebuggerHolder } from './debugger-holders'
 import { isEngagementInputType, shouldReportEngagement } from '@slayzone/terminal/server'
 import type { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import type { BrowserCreateTaskFromLinkIntent } from '@slayzone/types'
-import type { DesktopHandoffPolicy } from '@slayzone/task-contracts'
+import { stepZoom, type DesktopHandoffPolicy } from '@slayzone/task-contracts'
+import { BROWSER_WHEEL_ZOOM_CHANNEL, isWheelZoomDirection } from '@slayzone/platform/wheel-zoom'
 import { WEBVIEW_DESKTOP_HANDOFF_SCRIPT } from '../shared/webview-desktop-handoff-script'
 import {
   buildBrowserLinkContextMenuItems,
@@ -292,6 +293,7 @@ export class BrowserViewManager {
     this.attachEventListeners(viewId, view)
     this.applySpoofing(view.webContents, entry)
     this.applyVisualZoomLimits(view.webContents)
+    this.handleWheelZoom(view.webContents)
 
     // Register tab with Chrome extension system: browser tabs of the user's own
     // browser only — extensions live on that session, and the extension system throws
@@ -656,6 +658,25 @@ export class BrowserViewManager {
     const wc = this.getWebContents(viewId)
     if (!wc) return
     wc.setZoomFactor(factor)
+  }
+
+  /** Cmd/Ctrl+wheel in the page (browser-chrome preload) steps its zoom on the app's zoom ladder. */
+  private handleWheelZoom(wc: Electron.WebContents): void {
+    wc.ipc.on(BROWSER_WHEEL_ZOOM_CHANNEL, (_e, direction: unknown) => {
+      if (!isWheelZoomDirection(direction) || wc.isDestroyed()) return
+      const pct = Math.round(wc.zoomFactor * 100)
+      const next = stepZoom(pct, direction === 'in' ? 1 : -1)
+      wc.setZoomFactor(next / 100)
+      // The panel shows the zoom (its ⋯ Zoom row) and remembers it for the site.
+      const found = this.entryForWebContents(wc)
+      if (!found) return
+      browserViewEvents.emit('event', {
+        viewId: found[0],
+        type: 'zoom-changed',
+        zoomPct: next,
+        url: wc.getURL()
+      })
+    })
   }
 
   private applyVisualZoomLimits(wc: Electron.WebContents): void {

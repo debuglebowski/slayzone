@@ -10,6 +10,7 @@ import {
 import { SortableContext, horizontalListSortingStrategy } from '@dnd-kit/sortable'
 import type { BrowserTabsState } from '../shared'
 import { SortableBrowserTab } from './SortableBrowserTab'
+import { BROWSER_MENU_CONTENT_CLASS, BrowserMenuRows, type BrowserMenuItem } from './browser-menu'
 
 interface BrowserTabBarProps {
   tabs: BrowserTabsState
@@ -20,6 +21,8 @@ interface BrowserTabBarProps {
   onClose: (id: string) => void
   onRename: (id: string, name: string) => void
   onNewTab: () => void
+  /** The browser items, as the ⋯ menu's first rows. */
+  menuItems: BrowserMenuItem[]
 }
 
 export function BrowserTabBar({
@@ -30,7 +33,8 @@ export function BrowserTabBar({
   onSwitch,
   onClose,
   onRename,
-  onNewTab
+  onNewTab,
+  menuItems
 }: BrowserTabBarProps) {
   return (
     <div
@@ -68,7 +72,9 @@ export function BrowserTabBar({
           <Plus className="size-4" />
         </button>
       </div>
-      <PanelMenuButton />
+      <PanelMenuButton contentClassName={BROWSER_MENU_CONTENT_CLASS}>
+        <BrowserMenuRows items={menuItems} />
+      </PanelMenuButton>
     </div>
   )
 }

@@ -20,6 +20,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@slayzone/host-capabilities": "workspace:*",
     "@slayzone/platform": "workspace:*",
+    "@slayzone/tabs-state": "workspace:*",
     "@slayzone/task-contracts": "workspace:*",
     "@slayzone/telemetry": "workspace:*",
     "@slayzone/transport": "workspace:*",

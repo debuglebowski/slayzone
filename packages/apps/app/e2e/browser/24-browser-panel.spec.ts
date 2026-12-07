@@ -14,6 +14,7 @@ import {
   newTabBtn,
   focusForAppShortcut,
   ensureBrowserPanelVisible,
+  pinBrowserToolbarItem,
   ensureBrowserPanelHidden,
   openTaskViaSearch,
   getActiveViewId
@@ -337,6 +338,7 @@ test.describe('Browser panel', () => {
 
   test('capture shortcuts button visible and off by default', async ({ mainWindow }) => {
     await ensureBrowserPanelVisible(mainWindow)
+    await pinBrowserToolbarItem(mainWindow, 'keyboard-passthrough')
     const viewId = await getActiveViewId(mainWindow, taskId)
     // Navigate to a real page so webviewReady becomes true
     await testInvoke(mainWindow, 'browser:navigate', viewId, await getTestUrl('/'))
@@ -353,6 +355,7 @@ test.describe('Browser panel', () => {
 
   test('capture shortcuts toggle activates and deactivates', async ({ mainWindow }) => {
     await ensureBrowserPanelVisible(mainWindow)
+    await pinBrowserToolbarItem(mainWindow, 'keyboard-passthrough')
     const btn = keyboardPassthroughBtn(mainWindow)
     await expect(btn).toBeEnabled({ timeout: 10000 })
 

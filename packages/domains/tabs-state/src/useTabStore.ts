@@ -173,6 +173,39 @@ const DEFAULT_SIDEBAR_FOOTER_PINS: readonly string[] = [
   'leaderboard'
 ]
 
+/**
+ * The browser panel's ⋯ items shown on its toolbar until the user changes them, in
+ * toolbar order. `url` is the address bar.
+ */
+export const DEFAULT_BROWSER_TOOLBAR_PINS: readonly string[] = [
+  'back',
+  'forward',
+  'reload',
+  'url',
+  'pick-element'
+]
+
+/** `id` pinned at the end, or unpinned. */
+function togglePin(pins: string[], id: string): string[] {
+  return pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id]
+}
+
+/** `id` dropped where `overId` is; unchanged when either isn't pinned. */
+function movePin(pins: string[], id: string, overId: string): string[] | null {
+  const from = pins.indexOf(id)
+  const to = pins.indexOf(overId)
+  if (from < 0 || to < 0 || from === to) return null
+  const next = [...pins]
+  next.splice(to, 0, ...next.splice(from, 1))
+  return next
+}
+
+/** Persisted pins: the strings, once each, in order; `defaults` when there are none saved. */
+function parsePins(raw: unknown, defaults: readonly string[]): string[] {
+  if (!Array.isArray(raw)) return [...defaults]
+  return [...new Set(raw.filter((p: unknown): p is string => typeof p === 'string'))]
+}
+
 export interface TabState {
   // State
   tabs: Tab[]
@@ -199,6 +232,9 @@ export interface TabState {
   // An id whose entry isn't offered right now (e.g. Leaderboard without Convex) just
   // shows nothing; it comes back when the entry does.
   sidebarFooterPins: string[]
+  // Ids of the browser panel's ⋯ items also shown on its toolbar, in toolbar order
+  // (`DEFAULT_BROWSER_TOOLBAR_PINS` until changed). One list for every browser panel.
+  browserToolbarPins: string[]
   // Spaces (`spaces.ts`): the tree sidebar's setups, in switcher order, the one shown,
   // and where the sidebar switches them. Persisted in this same `viewState` slice
   // rather than a settings key of their own: the upgrade from lenses reads the lenses
@@ -279,6 +315,10 @@ export interface TabState {
   toggleSidebarFooterPin: (id: string) => void
   /** Move a pinned entry to where `overId` is (footer drag and drop). */
   moveSidebarFooterPin: (id: string, overId: string) => void
+  /** Show the browser ⋯ item `id` on the toolbar (at the end), or stop showing it. */
+  toggleBrowserToolbarPin: (id: string) => void
+  /** Drop the pinned browser item `id` where `overId` is on the toolbar. */
+  moveBrowserToolbarPin: (id: string, overId: string) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
   setTaskSectionCollapsed: (blockId: string, sectionKey: string, collapsed: boolean) => void
   setTreeGroupCollapsed: (projectId: string, groupKey: string, collapsed: boolean) => void
@@ -401,6 +441,7 @@ export interface TabState {
     sidebarWidth?: number | null
     sidebarAutoHide?: boolean
     sidebarFooterPins?: unknown
+    browserToolbarPins?: unknown
     // Spaces, or — saved by an older release — lenses and `tree*` display settings:
     // read by `loadSpaces`, which validates every value.
     [key: `tree${string}`]: unknown
@@ -495,6 +536,7 @@ export const useTabStore = create<TabState>()(
     sidebarWidth: null,
     sidebarAutoHide: false,
     sidebarFooterPins: [...DEFAULT_SIDEBAR_FOOTER_PINS],
+    browserToolbarPins: [...DEFAULT_BROWSER_TOOLBAR_PINS],
     spaces: defaultSpaces(),
     activeSpaceId: TODAY_SPACE_ID,
     spaceSwitcher: 'top' as SpaceSwitcher,
@@ -558,20 +600,21 @@ export const useTabStore = create<TabState>()(
     setSidebarAutoHide: (enabled) => set({ sidebarAutoHide: enabled }),
 
     toggleSidebarFooterPin: (id) =>
-      set((s) => ({
-        sidebarFooterPins: s.sidebarFooterPins.includes(id)
-          ? s.sidebarFooterPins.filter((p) => p !== id)
-          : [...s.sidebarFooterPins, id]
-      })),
+      set((s) => ({ sidebarFooterPins: togglePin(s.sidebarFooterPins, id) })),
 
     moveSidebarFooterPin: (id, overId) =>
       set((s) => {
-        const from = s.sidebarFooterPins.indexOf(id)
-        const to = s.sidebarFooterPins.indexOf(overId)
-        if (from < 0 || to < 0 || from === to) return {}
-        const next = [...s.sidebarFooterPins]
-        next.splice(to, 0, ...next.splice(from, 1))
-        return { sidebarFooterPins: next }
+        const next = movePin(s.sidebarFooterPins, id, overId)
+        return next ? { sidebarFooterPins: next } : {}
+      }),
+
+    toggleBrowserToolbarPin: (id) =>
+      set((s) => ({ browserToolbarPins: togglePin(s.browserToolbarPins, id) })),
+
+    moveBrowserToolbarPin: (id, overId) =>
+      set((s) => {
+        const next = movePin(s.browserToolbarPins, id, overId)
+        return next ? { browserToolbarPins: next } : {}
       }),
 
     setTreeProjectOpen: (projectId, open) =>
@@ -1001,13 +1044,8 @@ export const useTabStore = create<TabState>()(
             ? state.sidebarWidth
             : null,
         sidebarAutoHide: !!state.sidebarAutoHide,
-        sidebarFooterPins: Array.isArray(state.sidebarFooterPins)
-          ? [
-              ...new Set(
-                state.sidebarFooterPins.filter((p: unknown): p is string => typeof p === 'string')
-              )
-            ]
-          : [...DEFAULT_SIDEBAR_FOOTER_PINS],
+        sidebarFooterPins: parsePins(state.sidebarFooterPins, DEFAULT_SIDEBAR_FOOTER_PINS),
+        browserToolbarPins: parsePins(state.browserToolbarPins, DEFAULT_BROWSER_TOOLBAR_PINS),
         spaces,
         activeSpaceId,
         spaceSwitcher,
@@ -1327,6 +1365,7 @@ export function persistedViewState(state: TabState) {
     sidebarWidth: state.sidebarWidth,
     sidebarAutoHide: state.sidebarAutoHide,
     sidebarFooterPins: state.sidebarFooterPins,
+    browserToolbarPins: state.browserToolbarPins,
     treeOpenProjects: state.treeOpenProjects,
     taskSectionsCollapsed: state.taskSectionsCollapsed,
     treeGroupsCollapsed: state.treeGroupsCollapsed,

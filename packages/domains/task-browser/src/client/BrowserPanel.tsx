@@ -23,6 +23,8 @@ import { generateTabId, normalizeUrl } from './BrowserPanel.utils'
 import type { BrowserPanelHandle, BrowserPanelProps } from './BrowserPanel.types'
 import { BrowserTabBar } from './BrowserTabBar'
 import { BrowserToolbar } from './BrowserToolbar'
+import { focusAddressBar, useBrowserMenuItems } from './browser-menu'
+import { rememberSiteZoom, sameZoomSite, siteZoom } from './site-zoom'
 import { BrowserMultiDeviceToolbar } from './BrowserMultiDeviceToolbar'
 import { BrowserViewport } from './BrowserViewport'
 import { ExtensionsManagerView, useBrowserExtensions } from './BrowserExtensionsManager'
@@ -373,11 +375,32 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
   }
   useBrowserHostEvent('event', handleNewTabRequest, !!taskId)
 
-  // Apply the browser's own baseline zoom without tying it to app-level UI zoom.
+  // The page's zoom, apart from the app's UI zoom: the site's remembered zoom, else the
+  // browser default (Settings). Set from the ⋯ Zoom row / toolbar stepper, or by the
+  // wheel in the page (main zooms it and reports `zoom-changed`).
   useEffect(() => {
     if (!activeActions || !webviewReady) return
-    activeActions.setZoom(browserDefaultZoom / 100)
+    activeActions.setZoom(siteZoom(activeViewState.url, browserDefaultZoom) / 100)
   }, [browserDefaultZoom, activeActions, activeViewState.url, webviewReady])
+  // The last zoom set on this panel; a different site shows its own remembered zoom.
+  const [lastZoom, setLastZoom] = useState<{ url: string; pct: number } | null>(null)
+  const zoomPct =
+    lastZoom && sameZoomSite(lastZoom.url, activeViewState.url)
+      ? lastZoom.pct
+      : siteZoom(activeViewState.url, browserDefaultZoom)
+  const setZoomPct = (pct: number): void => {
+    const url = activeViewState.url
+    activeActions?.setZoom(pct / 100)
+    rememberSiteZoom(url, pct, browserDefaultZoom)
+    setLastZoom({ url, pct })
+  }
+  useBrowserHostEvent('event', (raw: unknown) => {
+    const e = raw as { type: string; viewId?: string; zoomPct?: unknown; url?: unknown }
+    if (e.type !== 'zoom-changed' || e.viewId !== activeViewId) return
+    if (typeof e.zoomPct !== 'number' || typeof e.url !== 'string') return
+    rememberSiteZoom(e.url, e.zoomPct, browserDefaultZoom)
+    setLastZoom({ url: e.url, pct: e.zoomPct })
+  })
 
   // Forward Cmd+Arrow to webpage via scope-aware shortcut system.
   // Only fires when browser scope is active (panel or WebContentsView focused).
@@ -499,14 +522,50 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
       },
       focusUrlBar: () => {
         if (findMode) closeFindMode()
-        urlInputRef.current?.focus()
-        urlInputRef.current?.select()
+        focusAddressBar(urlInputRef)
       },
       getActiveViewId: () => activeViewId,
       newTab: (url?: string) => createNewTab(url)
     }),
     [handlePickElement, activeActions, findMode, closeFindMode, activeViewId, createNewTab]
   )
+
+  const menuItems = useBrowserMenuItems({
+    canGoBack,
+    canGoForward,
+    isLoading,
+    extensionsManagerOpen,
+    multiDeviceMode,
+    activeActions,
+    setReloadTrigger,
+    setForceReloadTrigger,
+    urlInputRef,
+    inputUrl,
+    setInputUrl,
+    handleKeyDown,
+    activeTab,
+    taskId,
+    importDropdownOpen,
+    setImportDropdownOpen,
+    otherTaskUrls,
+    updateActiveTab,
+    toggleMultiDevice,
+    canUseDomPicker,
+    webviewReady,
+    isPickingElement,
+    handlePickElement,
+    elementPickerShortcut,
+    onScreenshot,
+    activeViewId,
+    devToolsOpen,
+    toggleDevTools,
+    cycleTheme,
+    captureShortcuts,
+    toggleCaptureShortcuts,
+    handleToggleExtensionsManager,
+    zoomPct,
+    setZoomPct
+  })
 
   if (!hasBrowserHost) {
     return (
@@ -550,6 +609,7 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
           onClose={closeTab}
           onRename={renameTab}
           onNewTab={() => createNewTab()}
+          menuItems={menuItems}
         />
 
         <BrowserToolbar
@@ -564,37 +624,8 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
           findNext={findNext}
           closeFindMode={closeFindMode}
           findResult={findResult}
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          isLoading={isLoading}
-          extensionsManagerOpen={extensionsManagerOpen}
-          multiDeviceMode={multiDeviceMode}
-          activeActions={activeActions}
-          setReloadTrigger={setReloadTrigger}
-          setForceReloadTrigger={setForceReloadTrigger}
-          urlInputRef={urlInputRef}
-          inputUrl={inputUrl}
-          setInputUrl={setInputUrl}
-          handleKeyDown={handleKeyDown}
-          taskId={taskId}
-          importDropdownOpen={importDropdownOpen}
-          setImportDropdownOpen={setImportDropdownOpen}
-          otherTaskUrls={otherTaskUrls}
-          updateActiveTab={updateActiveTab}
-          toggleMultiDevice={toggleMultiDevice}
-          canUseDomPicker={canUseDomPicker}
-          webviewReady={webviewReady}
-          isPickingElement={isPickingElement}
-          handlePickElement={handlePickElement}
-          elementPickerShortcut={elementPickerShortcut}
-          onScreenshot={onScreenshot}
-          activeViewId={activeViewId}
-          devToolsOpen={devToolsOpen}
-          toggleDevTools={toggleDevTools}
-          cycleTheme={cycleTheme}
-          captureShortcuts={captureShortcuts}
-          toggleCaptureShortcuts={toggleCaptureShortcuts}
-          handleToggleExtensionsManager={handleToggleExtensionsManager}
+          items={menuItems}
+          lockDisabled={extensionsManagerOpen}
         />
 
         {pickError && !multiDeviceMode && !extensionsManagerOpen && (
