@@ -7,6 +7,7 @@ import type {
   MergePrInput,
   EditPrCommentInput,
   GhPrDetail,
+  GhPrDetailRead,
   GhPrCheck,
   GhPrCheckState,
   GhPrReviewer,
@@ -312,46 +313,33 @@ export async function getPrComments(
   repoPath: string,
   prNumber: number
 ): Promise<GhPrTimelineEvent[]> {
-  // Resolve repo slug once, shared by all API calls
-  let slug: { owner: string; repo: string } | null = null
-  try {
-    slug = await getRepoOwnerAndName(repoPath)
-  } catch {
-    /* ignore */
-  }
-
-  const apiCalls: [
-    Promise<{ status: number | null; stdout: string; stderr: string }>,
-    Promise<{ status: number | null; stdout: string; stderr: string }>,
-    Promise<{ status: number | null; stdout: string; stderr: string }>
-  ] = [
+  // All three at once. The REST paths name the repo by gh's `{owner}/{repo}`
+  // placeholders (filled from the checkout, as `gh pr view` resolves it) — no
+  // `gh repo view` round trip before them.
+  const apiCalls = [
     spawnGh(['pr', 'view', String(prNumber), '--json', 'comments,reviews,commits'], {
       cwd: repoPath
     }),
     // Review file comments + review numeric IDs (for matching)
-    slug
-      ? spawnGh(
-          [
-            'api',
-            `repos/${slug.owner}/${slug.repo}/pulls/${prNumber}/comments`,
-            '--jq',
-            '[.[] | {path, review_id: .pull_request_review_id}]'
-          ],
-          { cwd: repoPath }
-        )
-      : Promise.resolve({ status: 1, stdout: '', stderr: '' }),
-    slug
-      ? spawnGh(
-          [
-            'api',
-            `repos/${slug.owner}/${slug.repo}/pulls/${prNumber}/reviews`,
-            '--jq',
-            '[.[] | {id, submitted_at}]'
-          ],
-          { cwd: repoPath }
-        )
-      : Promise.resolve({ status: 1, stdout: '', stderr: '' })
-  ]
+    spawnGh(
+      [
+        'api',
+        `repos/{owner}/{repo}/pulls/${prNumber}/comments`,
+        '--jq',
+        '[.[] | {path, review_id: .pull_request_review_id}]'
+      ],
+      { cwd: repoPath }
+    ),
+    spawnGh(
+      [
+        'api',
+        `repos/{owner}/{repo}/pulls/${prNumber}/reviews`,
+        '--jq',
+        '[.[] | {id, submitted_at}]'
+      ],
+      { cwd: repoPath }
+    )
+  ] as const
 
   const [result, reviewFilesResult, restReviewsResult] = await Promise.all(apiCalls)
 
@@ -852,15 +840,17 @@ async function followPages<T>(
 
 /**
  * Commits the head is behind its base, by the base repo's compare of the head ref.
- * Its own call: the head ref name is only known after the main read. Best-effort —
- * a missing head ref (deleted branch) or any other failure is "unknown" (null), never
- * a failed panel.
+ * Its own read, so the panel never waits on it. Not for a fork head (its branch is
+ * not a ref of the base repo; a same-named one would answer wrongly) — the caller
+ * skips those. Best-effort: a missing head ref (deleted branch) or any other failure
+ * is "unknown" (null), never a failed panel.
  */
-async function getBehindBy(
+export async function getPrBehindBy(
   repoPath: string,
   prNumber: number,
   headRefName: string
 ): Promise<number | null> {
+  assertPrNumber(prNumber)
   try {
     const data = await ghGraphql<{
       repository?: {
@@ -1012,11 +1002,10 @@ const AUTO_MERGE_METHOD: Record<string, MergeStrategy> = {
 }
 
 /**
- * The PR panel's detail from a PrDetail query payload (pages folded in). Pure:
- * `behindBy` comes from its own call and is passed in; a fork head is always null
- * (its branch is not a ref of the base repo to compare).
+ * The PR panel's detail from a PrDetail query payload (pages folded in). Pure.
+ * No `behindBy`: that is its own read ({@link getPrBehindBy}).
  */
-export function parseGhPrDetail(raw: RawGhPrDetailData, behindBy: number | null): GhPrDetail {
+export function parseGhPrDetail(raw: RawGhPrDetailData): Omit<GhPrDetailRead, 'complete'> {
   const pr = raw.repository?.pullRequest
   if (!pr) throw new Error('gh api graphql failed: pull request not found')
   const rollup = pr.headCommit?.nodes?.[0]?.commit.statusCheckRollup ?? null
@@ -1055,7 +1044,6 @@ export function parseGhPrDetail(raw: RawGhPrDetailData, behindBy: number | null)
     changedFiles: pr.changedFiles,
     mergeable: pr.mergeable,
     mergeStateStatus: pr.mergeStateStatus,
-    behindBy: pr.isCrossRepository ? null : behindBy,
     autoMerge,
     labels: (pr.labels?.nodes ?? []).filter(isPresent).map((l) => l.name),
     reviewers: parseReviewers(pr),
@@ -1074,11 +1062,18 @@ export function parseGhPrDetail(raw: RawGhPrDetailData, behindBy: number | null)
 
 /**
  * Everything the PR panel shows, in one GraphQL read. Connections longer than a page
- * (threads, files, commits up to 250, check contexts) are followed by cursor, and
- * `behindBy` asked separately (best-effort) — concurrently, all through the routed
- * executor.
+ * (threads, files, commits up to 250, check contexts) are followed by cursor,
+ * concurrently, all through the routed executor.
+ *
+ * `pages: 'first'` stops after the one read: the panel shows that at once and asks
+ * for `'all'` only when it came back incomplete — on a big PR the cursor pages are
+ * one request after another (seconds), and they must not hold the whole panel.
  */
-export async function getPrDetail(repoPath: string, prNumber: number): Promise<GhPrDetail> {
+export async function getPrDetail(
+  repoPath: string,
+  prNumber: number,
+  opts: { pages?: 'first' | 'all' } = {}
+): Promise<GhPrDetailRead> {
   assertPrNumber(prNumber)
   const data = await ghGraphql<RawGhPrDetailData>(
     repoPath,
@@ -1090,28 +1085,34 @@ export async function getPrDetail(repoPath: string, prNumber: number): Promise<G
   if (!pr) throw new Error(`gh api graphql failed: pull request #${prNumber} not found`)
 
   const rollup = pr.headCommit?.nodes?.[0]?.commit.statusCheckRollup
-  const [reviewThreads, files, commits, contexts, behindBy] = await Promise.all([
+  if (opts.pages === 'first') {
+    const more = [
+      pr.reviewThreads,
+      pr.files,
+      // Commits past the cap are never read: not "more" to wait for.
+      (pr.commits?.nodes?.length ?? 0) < MAX_PR_COMMITS ? pr.commits : undefined,
+      rollup?.contexts
+    ].some((c) => c?.pageInfo?.hasNextPage)
+    return { ...parseGhPrDetail(data), complete: !more }
+  }
+  const [reviewThreads, files, commits, contexts] = await Promise.all([
     followPages(repoPath, prNumber, pr.reviewThreads, THREADS_PAGE),
     followPages(repoPath, prNumber, pr.files, FILES_PAGE),
     followPages(repoPath, prNumber, pr.commits, COMMITS_PAGE, MAX_PR_COMMITS),
-    rollup ? followPages(repoPath, prNumber, rollup.contexts, CHECK_CONTEXTS_PAGE) : undefined,
-    // A fork head is not a ref of the base repo; a closed PR has nothing to update.
-    pr.isCrossRepository || pr.state !== 'OPEN'
-      ? null
-      : getBehindBy(repoPath, prNumber, pr.headRefName)
+    rollup ? followPages(repoPath, prNumber, rollup.contexts, CHECK_CONTEXTS_PAGE) : undefined
   ])
 
   const headCommit =
     rollup && contexts
       ? { nodes: [{ commit: { statusCheckRollup: { ...rollup, contexts } } }] }
       : pr.headCommit
-  return parseGhPrDetail(
-    {
+  return {
+    ...parseGhPrDetail({
       ...data,
       repository: { pullRequest: { ...pr, headCommit, reviewThreads, files, commits } }
-    },
-    behindBy
-  )
+    }),
+    complete: true
+  }
 }
 
 const REVIEW_FLAG: Record<GhPrReviewEvent, string> = {

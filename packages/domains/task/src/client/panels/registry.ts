@@ -355,6 +355,8 @@ export interface TaskPrChipProps {
   task: Task
   /** The repo the task's PR is read in (the Git panel's). */
   projectPath: string | null
+  /** The task's tab is on screen: the chip polls its PR (and warms the panel) only then. */
+  visible: boolean
   /** The Pull request panel is showing: the chip is "on". */
   active: boolean
   /** Show the Pull request panel, or hide it while it shows. */

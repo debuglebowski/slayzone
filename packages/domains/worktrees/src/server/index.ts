@@ -90,6 +90,7 @@ export {
   getGhUser,
   editPrComment,
   getPrDetail,
+  getPrBehindBy,
   getPrRangeDiff,
   submitPrReview,
   setPrThreadResolved,

@@ -24,6 +24,7 @@ import {
   getGhUser,
   editPrComment,
   getPrDetail,
+  getPrBehindBy,
   getPrRangeDiff,
   submitPrReview,
   setPrThreadResolved,
@@ -455,10 +456,29 @@ export const worktreesRouter = router({
       scoped(ctx.db, target, 'editPrComment', () => editPrComment(input))
     ),
   // PR panel: the one rich read, its "only these commits" diff, and its actions.
+  // `pages`: 'first' = the one read, `complete` says whether more pages exist; the
+  // panel shows that and asks for 'all' only then. Unset = 'all'.
   getPrDetail: publicProcedure
-    .input(obj({ repoPath: s, prNumber: prNumberInput, target: gitTarget }))
+    .input(
+      obj({
+        repoPath: s,
+        prNumber: prNumberInput,
+        pages: z.enum(['first', 'all']).optional(),
+        target: gitTarget
+      })
+    )
     .query(({ ctx, input }) =>
-      scoped(ctx.db, input.target, 'getPrDetail', () => getPrDetail(input.repoPath, input.prNumber))
+      scoped(ctx.db, input.target, 'getPrDetail', () =>
+        getPrDetail(input.repoPath, input.prNumber, { pages: input.pages })
+      )
+    ),
+  // Asked beside getPrDetail (never after it): the head ref is the PR's, known up front.
+  getPrBehindBy: publicProcedure
+    .input(obj({ repoPath: s, prNumber: prNumberInput, headRefName: s, target: gitTarget }))
+    .query(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'getPrBehindBy', () =>
+        getPrBehindBy(input.repoPath, input.prNumber, input.headRefName)
+      )
     ),
   getPrRangeDiff: publicProcedure
     .input(obj({ repoPath: s, base: s, head: s, target: gitTarget }))

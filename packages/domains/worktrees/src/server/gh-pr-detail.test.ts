@@ -10,6 +10,8 @@ vi.mock('@slayzone/diagnostics/server', () => ({ recordDiagnosticEvent: () => un
 
 const {
   addPrLineComment,
+  getPrBehindBy,
+  getPrComments,
   getPrDetail,
   getPrRangeDiff,
   parseGhPrDetail,
@@ -208,7 +210,7 @@ const detailData = (pr = prNode()) =>
 afterEach(() => setGhExecutor(null))
 
 describe('parseGhPrDetail', () => {
-  const d = parseGhPrDetail(detailData(), 3)
+  const d = parseGhPrDetail(detailData())
 
   it('carries every GhPullRequest field with parseGhPr semantics', () => {
     expect(d).toMatchObject({
@@ -237,7 +239,6 @@ describe('parseGhPrDetail', () => {
       changedFiles: 2,
       mergeable: 'MERGEABLE',
       mergeStateStatus: 'BEHIND',
-      behindBy: 3,
       autoMerge: { method: 'squash', enabledBy: 'alice' },
       labels: ['bug', 'ui'],
       viewerLogin: 'me'
@@ -347,8 +348,7 @@ describe('parseGhPrDetail', () => {
           commits: page([commit('aaa1111', null, null)]),
           reviewDecision: null
         })
-      ),
-      null
+      )
     )
     expect(bare.author).toBe('ghost')
     expect(bare.autoMerge).toBeNull()
@@ -356,22 +356,21 @@ describe('parseGhPrDetail', () => {
     expect(bare.statusCheckRollup).toBe('')
     expect(bare.reviewDecision).toBe('')
     expect(bare.commits[0].parentOid).toBeNull()
-    expect(bare.behindBy).toBeNull()
   })
 
-  it('behindBy is null for a fork head, whatever was passed', () => {
-    expect(parseGhPrDetail(detailData(prNode({ isCrossRepository: true })), 5).behindBy).toBeNull()
+  it('has no behindBy: that is its own read (getPrBehindBy)', () => {
+    expect('behindBy' in d).toBe(false)
   })
 
   it('throws when the PR is missing from the payload', () => {
     expect(() =>
-      parseGhPrDetail({ viewer: { login: 'me' }, repository: { pullRequest: null } }, null)
+      parseGhPrDetail({ viewer: { login: 'me' }, repository: { pullRequest: null } })
     ).toThrow(/not found/i)
   })
 })
 
 describe('getPrDetail', () => {
-  it('one graphql read with gh placeholders, cursor follow-ups, and a behindBy compare', async () => {
+  it('one graphql read with gh placeholders and cursor follow-ups; no compare', async () => {
     const calls = fakeGh((args) => {
       const q = queryOf(args)
       if (q.includes('query PrDetail(')) {
@@ -428,9 +427,6 @@ describe('getPrDetail', () => {
           repository: { pullRequest: { commits: page([commit('bbb2222', 'aaa1111', 'bob')]) } }
         })
       }
-      if (q.includes('query PrBehindBy(')) {
-        return ok({ repository: { pullRequest: { baseRef: { compare: { behindBy: 4 } } } } })
-      }
       throw new Error(`unexpected gh call: ${args.join(' ')}`)
     })
 
@@ -443,7 +439,8 @@ describe('getPrDetail', () => {
       ['src/c.ts', 'UNVIEWED']
     ])
     expect(d.commits.map((c) => c.oid)).toEqual(['aaa1111', 'bbb2222'])
-    expect(d.behindBy).toBe(4)
+    expect(d.complete).toBe(true)
+    expect('behindBy' in d).toBe(false)
 
     const main = calls[0]
     expect(main.cwd).toBe('/repo')
@@ -461,42 +458,42 @@ describe('getPrDetail', () => {
     expect(threadsPage!.args[threadsPage!.args.indexOf('cursor=thr-1') - 1]).toBe('-f')
     expect(calls.filter((c) => queryOf(c.args).includes('query PrFilesPage('))).toHaveLength(2)
 
-    const behind = calls.find((c) => queryOf(c.args).includes('query PrBehindBy('))
-    expect(fieldOf(behind!.args, 'head')).toBe('feature')
     // Every call goes through the checkout's executor.
     expect(calls.every((c) => c.cwd === '/repo')).toBe(true)
   })
 
-  it('skips the compare for a fork head (behindBy null)', async () => {
+  it("pages: 'first' reads only the first page of each connection, marked incomplete", async () => {
     const calls = fakeGh((args) => {
       if (queryOf(args).includes('query PrDetail(')) {
-        return ok(detailData(prNode({ isCrossRepository: true })))
+        return ok(
+          detailData(
+            prNode({
+              reviewThreads: page([thread('T1', 'src/a.ts')], 'thr-1'),
+              files: page(
+                [{ path: 'src/a.ts', additions: 1, deletions: 0, viewerViewedState: 'VIEWED' }],
+                'file-1'
+              )
+            })
+          )
+        )
       }
       throw new Error(`unexpected gh call: ${args.join(' ')}`)
     })
-    const d = await getPrDetail('/repo', 42)
-    expect(d.behindBy).toBeNull()
+    const d = await getPrDetail('/repo', 42, { pages: 'first' })
     expect(calls).toHaveLength(1)
+    expect(d.complete).toBe(false)
+    expect(d.threads.map((t) => t.id)).toEqual(['T1'])
+    expect(d.files.map((f) => f.path)).toEqual(['src/a.ts'])
   })
 
-  it('a failing compare leaves behindBy null and the read intact', async () => {
-    for (const fail of [
-      { status: 1, stdout: '', stderr: 'gh: Could not resolve to a Ref' },
-      {
-        status: 0,
-        stdout: JSON.stringify({
-          data: { repository: { pullRequest: { baseRef: { compare: null } } } },
-          errors: [{ message: 'boom' }]
-        })
-      }
-    ]) {
-      fakeGh((args) =>
-        queryOf(args).includes('query PrDetail(') ? ok(detailData()) : (fail as Reply)
-      )
-      const d = await getPrDetail('/repo', 42)
-      expect(d.behindBy).toBeNull()
-      expect(d.number).toBe(42)
-    }
+  it("pages: 'first' with nothing more to follow is complete", async () => {
+    const calls = fakeGh((args) => {
+      if (queryOf(args).includes('query PrDetail(')) return ok(detailData())
+      throw new Error(`unexpected gh call: ${args.join(' ')}`)
+    })
+    const d = await getPrDetail('/repo', 42, { pages: 'first' })
+    expect(calls).toHaveLength(1)
+    expect(d.complete).toBe(true)
   })
 
   it('graphql errors with exit 0 are a failure', async () => {
@@ -525,10 +522,85 @@ describe('getPrDetail', () => {
       if (q.includes('query PrDetail(')) {
         return ok(detailData(prNode({ files: page([], 'file-1') })))
       }
-      if (q.includes('query PrBehindBy(')) return ok({ repository: { pullRequest: null } })
       return { status: 1, stdout: '', stderr: 'rate limited' }
     })
     await expect(getPrDetail('/repo', 42)).rejects.toThrow(/rate limited/)
+  })
+})
+
+describe('getPrBehindBy', () => {
+  it("the base repo's compare of the head ref, by gh placeholders", async () => {
+    const calls = fakeGh((args) =>
+      queryOf(args).includes('query PrBehindBy(')
+        ? ok({ repository: { pullRequest: { baseRef: { compare: { behindBy: 4 } } } } })
+        : { status: 1, stdout: '', stderr: `unexpected gh call: ${args.join(' ')}` }
+    )
+    expect(await getPrBehindBy('/repo', 42, 'feature')).toBe(4)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].cwd).toBe('/repo')
+    expect(fieldOf(calls[0].args, 'owner')).toBe('{owner}')
+    expect(fieldOf(calls[0].args, 'number')).toBe('42')
+    expect(fieldOf(calls[0].args, 'head')).toBe('feature')
+  })
+
+  it('best-effort: any failure is unknown (null), never a throw', async () => {
+    for (const fail of [
+      { status: 1, stdout: '', stderr: 'gh: Could not resolve to a Ref' },
+      {
+        status: 0,
+        stdout: JSON.stringify({
+          data: { repository: { pullRequest: { baseRef: { compare: null } } } },
+          errors: [{ message: 'boom' }]
+        })
+      },
+      ok({ repository: { pullRequest: { baseRef: null } } })
+    ]) {
+      fakeGh(() => fail as Reply)
+      expect(await getPrBehindBy('/repo', 42, 'feature')).toBeNull()
+    }
+  })
+})
+
+describe('getPrComments', () => {
+  it('no repo lookup first: every call starts at once, REST paths by gh placeholders', async () => {
+    const calls = fakeGh((args) => {
+      if (args[0] === 'pr' && args[1] === 'view') {
+        return {
+          status: 0,
+          stdout: JSON.stringify({
+            comments: [
+              { id: 'IC1', author: { login: 'bob' }, body: 'hi', createdAt: '2026-12-01T10:00:00Z' }
+            ],
+            reviews: [
+              {
+                id: 'R1',
+                author: { login: 'carol' },
+                body: '',
+                state: 'APPROVED',
+                submittedAt: '2026-12-01T11:00:00Z'
+              }
+            ],
+            commits: []
+          })
+        }
+      }
+      if (args[1] === 'repos/{owner}/{repo}/pulls/42/comments') {
+        return { status: 0, stdout: JSON.stringify([{ path: 'src/a.ts', review_id: 7 }]) }
+      }
+      if (args[1] === 'repos/{owner}/{repo}/pulls/42/reviews') {
+        return {
+          status: 0,
+          stdout: JSON.stringify([{ id: 7, submitted_at: '2026-12-01T11:00:00Z' }])
+        }
+      }
+      return { status: 1, stdout: '', stderr: `unexpected gh call: ${args.join(' ')}` }
+    })
+    const events = await getPrComments('/repo', 42)
+    expect(calls.some((c) => c.args[0] === 'repo')).toBe(false)
+    expect(calls).toHaveLength(3)
+    expect(calls.every((c) => c.cwd === '/repo')).toBe(true)
+    expect(events.map((e) => e.type)).toEqual(['comment', 'review'])
+    expect(events[1]).toMatchObject({ reviewState: 'APPROVED', reviewFiles: ['src/a.ts'] })
   })
 })
 

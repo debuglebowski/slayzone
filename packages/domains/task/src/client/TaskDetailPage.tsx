@@ -3294,6 +3294,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   <TaskPrChip
                     task={task}
                     projectPath={resolvedGitViewPath}
+                    visible={isActive ?? true}
                     active={prPanelOnScreen}
                     onToggle={togglePrPanel}
                   />

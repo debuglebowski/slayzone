@@ -1751,6 +1751,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'worktrees.getGhUser': checked(...TARGET),
   'worktrees.editPrComment': checked(...TARGET),
   'worktrees.getPrDetail': checked(...TARGET),
+  'worktrees.getPrBehindBy': checked(...TARGET),
   'worktrees.getPrRangeDiff': checked(...TARGET),
   'worktrees.submitPrReview': checked(...TARGET),
   'worktrees.setPrThreadResolved': checked(...TARGET),

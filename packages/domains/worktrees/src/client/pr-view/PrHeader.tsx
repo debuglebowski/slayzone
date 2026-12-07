@@ -90,6 +90,7 @@ export function PrHeader({
   onTab,
   unresolved,
   foldControl,
+  partial = null,
   actions,
   pending,
   onUnlink,
@@ -101,6 +102,8 @@ export function PrHeader({
   onTab: (tab: PrTab) => void
   unresolved: number
   foldControl: FoldControl | null
+  /** A big PR's first read is showing: its long lists fill in when the full read lands. */
+  partial?: { error: { message: string } | null } | null
   actions: PrViewActions
   pending: { merge: boolean; review: boolean; autoMerge: boolean }
   onUnlink?: () => void
@@ -158,6 +161,26 @@ export function PrHeader({
           count={detail?.changedFiles}
         />
         <div className="ml-auto flex min-w-0 items-center gap-3 self-center">
+          {partial && (
+            <span
+              data-testid="pr-view-partial"
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+              title={
+                partial.error
+                  ? `Couldn't load the rest of this pull request: ${partial.error.message}`
+                  : 'Loading the rest of this pull request'
+              }
+            >
+              {partial.error ? (
+                <AlertTriangle className="h-3.5 w-3.5 text-warning" />
+              ) : (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              )}
+              <span className="@max-[520px]/pr:hidden">
+                {partial.error ? 'Partly loaded' : 'Loading more…'}
+              </span>
+            </span>
+          )}
           {foldControl && (
             <Button
               variant="ghost"

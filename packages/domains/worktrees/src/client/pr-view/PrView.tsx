@@ -39,12 +39,13 @@ export function PrView({
   onLinkOther?: () => void
   onRefreshPr: () => Promise<void>
 }) {
-  const { detail, detailError, detailLoading, timeline, actions, pending } = usePrView({
-    pr,
-    projectPath,
-    visible,
-    onRefreshPr
-  })
+  const { detail, detailError, detailLoading, partial, partialError, timeline, actions, pending } =
+    usePrView({
+      pr,
+      projectPath,
+      visible,
+      onRefreshPr
+    })
   const [prefs, setPrefs] = usePrViewPrefs()
   const [tab, setTab] = useState<PrTab>('overview')
   const [selectedCommits, setSelectedCommits] = useState<Set<string> | null>(null)
@@ -91,6 +92,7 @@ export function PrView({
         foldControl={
           tab === 'overview' && entries.some(isFoldable) ? { anyOpen, onToggle: toggleAll } : null
         }
+        partial={partial ? { error: partialError } : null}
         actions={actions}
         pending={pending}
         onUnlink={onUnlink}

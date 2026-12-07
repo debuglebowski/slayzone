@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Loader2, X } from 'lucide-react'
 import { WorkspaceTargetProvider } from '@slayzone/file-editor/client/workspace-target'
 import type { TaskPrChipProps } from '@slayzone/task/client/TaskPanels'
@@ -7,8 +8,14 @@ import type { GhPullRequest } from '../shared/types'
 import { PrStateIcon } from './pr-state-icon'
 import { useBranchPr } from './useBranchPr'
 import { useTRPC } from './trpc'
+import { useCatchUpOnReveal } from './useCatchUpOnReveal'
+import { prefetchPrView } from './pr-view/pr-view-queries'
 
 const POLL_MS = 30_000
+/** Whether a repo has a GitHub remote barely changes: one read serves the chip and the Git panel. */
+const REMOTE_FRESH_MS = 5 * 60_000
+/** On screen this long (not just passed through) before the panel's reads are warmed. */
+const PREFETCH_DELAY_MS = 400
 
 type Tone = 'ok' | 'bad' | 'warn' | 'merged' | 'muted'
 
@@ -52,28 +59,71 @@ function ChecksIcon({ state }: { state: GhPullRequest['statusCheckRollup'] }) {
 /**
  * The task's PR: its manual link (`pr_url`), else the PR gh resolves for its branch
  * (`useBranchPr`, the query the Git panel's PR tab shares). Null while it has none.
+ *
+ * Every open task tab holds a chip, so it polls only while its tab is `visible`
+ * (a hidden one keeps its last read; revealed, a stale one re-reads at once). On
+ * screen with the Pull request panel closed (`!panelOpen`), it warms the panel's
+ * reads, so opening the panel shows the PR without a wait.
  */
-function useTaskPr(task: TaskPrChipProps['task'], projectPath: string | null) {
+export function useTaskPr(
+  task: TaskPrChipProps['task'],
+  projectPath: string | null,
+  visible: boolean,
+  panelOpen: boolean
+): GhPullRequest | null {
   const trpc = useTRPC()
-  const linked = useQuery(
-    trpc.worktrees.getPrByUrl.queryOptions(
-      { repoPath: projectPath ?? '', url: task.pr_url ?? '' },
-      { enabled: !!projectPath && !!task.pr_url, refetchInterval: POLL_MS, staleTime: 15_000 }
-    )
+  const queryClient = useQueryClient()
+  const linkedOptions = trpc.worktrees.getPrByUrl.queryOptions(
+    { repoPath: projectPath ?? '', url: task.pr_url ?? '' },
+    {
+      enabled: !!projectPath && !!task.pr_url,
+      refetchInterval: visible ? POLL_MS : false,
+      refetchOnWindowFocus: visible,
+      staleTime: 15_000
+    }
   )
-  // Only a repo with a GitHub remote has branch PRs (the query the Git panel shares).
+  const linked = useQuery(linkedOptions)
+  useCatchUpOnReveal(visible, [linkedOptions.queryKey])
+  // Only a repo with a GitHub remote has PRs. Read for a linked PR too: the Git
+  // panel shows its PR tab by the same key, so it never waits on it.
   const remote = useQuery(
     trpc.worktrees.hasGithubRemote.queryOptions(
       { repoPath: projectPath ?? '' },
-      { enabled: !!projectPath && !task.pr_url }
+      { enabled: !!projectPath, staleTime: REMOTE_FRESH_MS }
     )
   )
-  const branch = useBranchPr({ task, projectPath, enabled: remote.data === true })
-  return task.pr_url ? (linked.data ?? null) : branch.pr
+  const branch = useBranchPr({
+    task,
+    projectPath,
+    enabled: remote.data === true,
+    poll: visible
+  })
+  const pr = task.pr_url ? (linked.data ?? null) : branch.pr
+
+  const warm = visible && !panelOpen && !!projectPath && !!pr
+  const number = pr?.number ?? 0
+  const headRefName = pr?.headRefName ?? ''
+  const state = pr?.state ?? 'OPEN'
+  const isCrossRepository = pr?.isCrossRepository ?? false
+  useEffect(() => {
+    if (!warm || !projectPath) return
+    const timer = setTimeout(
+      () =>
+        prefetchPrView(queryClient, trpc, projectPath, {
+          number,
+          headRefName,
+          state,
+          isCrossRepository
+        }),
+      PREFETCH_DELAY_MS
+    )
+    return () => clearTimeout(timer)
+  }, [warm, projectPath, number, headRefName, state, isCrossRepository, queryClient, trpc])
+  return pr
 }
 
-function TaskPrChipInner({ task, projectPath, active, onToggle }: TaskPrChipProps) {
-  const pr = useTaskPr(task, projectPath)
+function TaskPrChipInner({ task, projectPath, visible, active, onToggle }: TaskPrChipProps) {
+  const pr = useTaskPr(task, projectPath, visible, active)
   if (!pr) return null
   const review = prReviewState(pr)
   const checks = pr.statusCheckRollup ? CHECKS_LABEL[pr.statusCheckRollup] : null

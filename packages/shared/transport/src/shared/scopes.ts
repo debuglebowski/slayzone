@@ -1006,6 +1006,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'worktrees.getPrForCheckout': 'never',
   'worktrees.getPrComments': 'never',
   'worktrees.getPrDetail': 'never',
+  'worktrees.getPrBehindBy': 'never',
   'worktrees.getPrDiff': 'never',
   'worktrees.getPrRangeDiff': 'never',
   'worktrees.getRebaseProgress': 'never',

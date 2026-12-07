@@ -10,14 +10,21 @@ import type { PrViewPrefs } from '@slayzone/ui'
 import { parseUnifiedDiff } from '@slayzone/diff-view'
 import type { FileDiff } from '@slayzone/diff-view'
 import { useGitScope, useTRPC, useTRPCClient } from '../trpc'
-import type { GhPullRequest } from '../../shared/types'
+import type { GhPrDetail, GhPullRequest } from '../../shared/types'
 import { commitRuns, runLabel, type CommitRun } from './pr-view-model'
+import { PR_VIEW_GC_MS, prViewQueries } from './pr-view-queries'
+
+export { prefetchPrView } from './pr-view-queries'
 
 const POLL_MS = 30_000
 
 /**
  * The PR panel's data: the PR detail and the activity timeline (polled while
  * visible), and every action, each refreshing the reads it changes.
+ *
+ * Shown as soon as the first-page read lands: the "behind base" count fills in when
+ * its compare answers, and a big PR's remaining pages (threads, files, commits,
+ * checks past the first hundred) replace it when they land (`partial` until then).
  */
 export function usePrView({
   pr,
@@ -32,25 +39,48 @@ export function usePrView({
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
-  const input = { repoPath: projectPath, prNumber: pr.number }
+  const q = prViewQueries(trpc, projectPath, pr)
+  const poll = visible ? POLL_MS : false
 
-  const detailQuery = useQuery({
-    ...trpc.worktrees.getPrDetail.queryOptions(input),
+  const firstQuery = useQuery({
+    ...q.first,
     enabled: visible,
-    refetchInterval: visible ? POLL_MS : false,
+    gcTime: PR_VIEW_GC_MS,
+    // Incomplete: the full read polls instead (the first one is a page of it).
+    refetchInterval: (query) => (visible && query.state.data?.complete !== false ? POLL_MS : false),
+    placeholderData: keepPreviousData
+  })
+  const incomplete = firstQuery.data?.complete === false
+  const allQuery = useQuery({
+    ...q.all,
+    enabled: visible && incomplete,
+    gcTime: PR_VIEW_GC_MS,
+    refetchInterval: incomplete ? poll : false,
     placeholderData: keepPreviousData
   })
   const timelineQuery = useQuery({
-    ...trpc.worktrees.getPrComments.queryOptions(input),
+    ...q.timeline,
     enabled: visible,
-    refetchInterval: visible ? POLL_MS : false,
+    gcTime: PR_VIEW_GC_MS,
+    refetchInterval: poll,
     placeholderData: keepPreviousData
   })
+  const behindByQuery = useQuery({
+    ...q.behindBy,
+    enabled: visible,
+    gcTime: PR_VIEW_GC_MS,
+    refetchInterval: poll
+  })
+
+  const read = (incomplete ? allQuery.data : undefined) ?? firstQuery.data
+  const detail: GhPrDetail | null = read ? { ...read, behindBy: behindByQuery.data ?? null } : null
 
   const refresh = useStableCallback(async (opts?: { pr?: boolean }) => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: trpc.worktrees.getPrDetail.queryKey(input) }),
-      queryClient.invalidateQueries({ queryKey: trpc.worktrees.getPrComments.queryKey(input) }),
+      queryClient.invalidateQueries({ queryKey: q.first.queryKey }),
+      queryClient.invalidateQueries({ queryKey: q.all.queryKey }),
+      queryClient.invalidateQueries({ queryKey: q.timeline.queryKey }),
+      queryClient.invalidateQueries({ queryKey: q.behindBy.queryKey }),
       opts?.pr ? onRefreshPr() : undefined
     ])
   })
@@ -128,9 +158,13 @@ export function usePrView({
   }
 
   return {
-    detail: detailQuery.data ?? null,
-    detailError: detailQuery.error,
-    detailLoading: detailQuery.isPending && visible,
+    detail,
+    detailError: firstQuery.error,
+    detailLoading: firstQuery.isPending && visible,
+    /** Showing a first read of a big PR: its long lists are partial until the full read lands. */
+    partial: incomplete && !allQuery.data,
+    /** The full read failed: the lists stay partial. */
+    partialError: incomplete && !allQuery.data ? allQuery.error : null,
     timeline: timelineQuery.data ?? [],
     actions,
     pending: {

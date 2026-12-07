@@ -47,10 +47,6 @@ export function PullRequestTab({
     return <EmptyMessage>Set a project path to use PR features</EmptyMessage>
   }
 
-  if (loading) {
-    return <PulseGrid />
-  }
-
   if (ghInstalled === false) {
     return (
       <div className="p-6 space-y-3">
@@ -66,6 +62,10 @@ export function PullRequestTab({
         </code>
       </div>
     )
+  }
+
+  if (loading) {
+    return <PulseGrid />
   }
 
   const linkDialog = (

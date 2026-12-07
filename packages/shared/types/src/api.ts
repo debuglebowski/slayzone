@@ -131,7 +131,7 @@ import type {
   MergePrInput,
   MergeStrategy,
   EditPrCommentInput,
-  GhPrDetail,
+  GhPrDetailRead,
   SubmitPrReviewInput,
   PrThreadInput,
   AddPrLineCommentInput,
@@ -1189,7 +1189,16 @@ export interface _LegacyElectronAPI {
     getPrDiff: (repoPath: string, prNumber: number) => Promise<string>
     getGhUser: (repoPath: string) => Promise<string>
     editPrComment: (input: EditPrCommentInput) => Promise<void>
-    getPrDetail: (repoPath: string, prNumber: number) => Promise<GhPrDetail>
+    getPrDetail: (
+      repoPath: string,
+      prNumber: number,
+      opts?: { pages?: 'first' | 'all' }
+    ) => Promise<GhPrDetailRead>
+    getPrBehindBy: (
+      repoPath: string,
+      prNumber: number,
+      headRefName: string
+    ) => Promise<number | null>
     getPrRangeDiff: (repoPath: string, base: string, head: string) => Promise<string>
     submitPrReview: (input: SubmitPrReviewInput) => Promise<void>
     setPrThreadResolved: (input: PrThreadInput & { resolved: boolean }) => Promise<void>

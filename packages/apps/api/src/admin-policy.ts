@@ -904,6 +904,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'worktrees.getPrForCheckout': 'user',
   'worktrees.getPrComments': 'user',
   'worktrees.getPrDetail': 'user',
+  'worktrees.getPrBehindBy': 'user',
   'worktrees.getPrDiff': 'user',
   'worktrees.getPrRangeDiff': 'user',
   'worktrees.getRebaseProgress': 'user',

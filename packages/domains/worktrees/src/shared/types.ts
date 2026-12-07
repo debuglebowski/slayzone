@@ -273,7 +273,10 @@ export interface GhPrDetail extends GhPullRequest {
     | 'HAS_HOOKS'
     | 'UNKNOWN'
     | 'UNSTABLE'
-  /** Commits the head is behind its base; null when unknown (e.g. a fork head). */
+  /**
+   * Commits the head is behind its base; null when unknown (e.g. a fork head). Not
+   * part of `getPrDetail`'s read: the panel asks `getPrBehindBy` alongside it.
+   */
   behindBy: number | null
   autoMerge: { method: MergeStrategy; enabledBy: string } | null
   labels: string[]
@@ -285,6 +288,15 @@ export interface GhPrDetail extends GhPullRequest {
   files: GhPrFileState[]
   /** The gh user (whose review / viewed state this is). */
   viewerLogin: string
+}
+
+/** What `getPrDetail` reads: the detail, less `behindBy` (its own read, `getPrBehindBy`). */
+export interface GhPrDetailRead extends Omit<GhPrDetail, 'behindBy'> {
+  /**
+   * False: a `pages: 'first'` read left more pages of review threads, files, commits
+   * or checks unread — those lists are partial until the `'all'` read lands.
+   */
+  complete: boolean
 }
 
 export type GhPrReviewEvent = 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT'
