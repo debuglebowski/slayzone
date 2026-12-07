@@ -18,6 +18,7 @@ import { respondComputerRefusal } from '../computer-refusal'
 import { refuseCompletionWhileMidReply } from './_agent-guard'
 import { respondFrameTooLarge } from '../computer-frame-limit'
 import { applyAssigneeRef } from './assignee-ref'
+import { applyEstimateRef } from './estimate-ref'
 
 /**
  * PATCH /api/tasks/:id — update a task (CLI `slay tasks update`, plus the
@@ -124,6 +125,17 @@ export function registerUpdateTaskRoute(app: Express, deps: RestApiDeps): void {
           return
         }
         body.status = statusId
+      }
+
+      // With a project change the estimate is on the scale of the project it moves to.
+      const estimateFailure = await applyEstimateRef(
+        deps.db,
+        body,
+        typeof body.projectId === 'string' ? body.projectId : task.project_id
+      )
+      if (estimateFailure) {
+        res.status(estimateFailure.status).json({ ok: false, error: estimateFailure.error })
+        return
       }
 
       // A string parent is an id prefix; null detaches and must pass through.

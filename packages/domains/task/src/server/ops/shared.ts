@@ -15,6 +15,7 @@ import {
   projectToLegacy,
   serializeTaskLayout,
   prioritySchema,
+  estimateSchema,
   validateReparent,
   reparentErrorMessage,
   type ReparentTaskRow
@@ -30,6 +31,7 @@ import {
   isKnownStatus,
   isTerminalStatus,
   parseColumnsConfig,
+  parseEstimateScale,
   WORKFLOW_CATEGORIES
 } from '@slayzone/projects-contracts'
 import {
@@ -1136,6 +1138,15 @@ function assertValidTaskUpdate(data: UpdateTaskInput, target: UpdateTarget): voi
       `Invalid priority ${JSON.stringify(data.priority)}: must be an integer 1-5.`
     )
   }
+  if (
+    data.estimate !== undefined &&
+    data.estimate !== null &&
+    !estimateSchema.safeParse(data.estimate).success
+  ) {
+    throw new InvalidTaskUpdateError(
+      `Invalid estimate ${JSON.stringify(data.estimate)}: must be an integer 1-16.`
+    )
+  }
   if (target.assigneeOutsideProject) {
     throw new InvalidTaskUpdateError(ASSIGNEE_OUTSIDE_PROJECT)
   }
@@ -1417,6 +1428,10 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (data.priority !== undefined) {
     fields.push('priority = ?')
     values.push(data.priority)
+  }
+  if (data.estimate !== undefined) {
+    fields.push('estimate = ?')
+    values.push(data.estimate)
   }
   if (data.progress !== undefined) {
     fields.push('progress = ?')
@@ -1838,10 +1853,23 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (data.assigneeUserId !== undefined) eventOverrides.assignee_user_id = data.assigneeUserId
   if (data.priority !== undefined) eventOverrides.priority = data.priority
   if (data.dueDate !== undefined) eventOverrides.due_date = data.dueDate
+  if (data.estimate !== undefined) eventOverrides.estimate = data.estimate
   const afterTask = beforeRow ? parseTask({ ...beforeRow, ...eventOverrides }) : null
+  // An estimate entry is worded on the scale of the project the task is in after this.
+  const estimateScale =
+    data.estimate !== undefined && target.targetProjectId
+      ? parseEstimateScale(
+          (
+            await db.get<{ estimate_scale: string | null }>(
+              'SELECT estimate_scale FROM projects WHERE id = ?',
+              [target.targetProjectId]
+            )
+          )?.estimate_scale
+        )
+      : null
   const updateEvents =
     beforeTask && afterTask
-      ? buildTaskUpdatedEvents(beforeTask, afterTask, data.statusCause)
+      ? buildTaskUpdatedEvents(beforeTask, afterTask, data.statusCause, estimateScale)
       : []
 
   await db.namedTxn('task:update', {

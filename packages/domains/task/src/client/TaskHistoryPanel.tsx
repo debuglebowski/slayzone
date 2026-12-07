@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Tags,
   Trash2,
+  Triangle,
   User,
   UserCheck,
   XCircle
@@ -109,6 +110,12 @@ function getEventMarkerMeta(event: ActivityEvent): {
         icon: <Flag className="size-3.5" />,
         wrapperClassName: 'text-amber-400',
         testId: 'history-marker-task-priority-changed'
+      }
+    case 'task.estimate_changed':
+      return {
+        icon: <Triangle className="size-3.5" />,
+        wrapperClassName: 'text-amber-400',
+        testId: 'history-marker-task-estimate-changed'
       }
     case 'task.assignee_changed':
       return {

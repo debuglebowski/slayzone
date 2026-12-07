@@ -9,6 +9,8 @@
  * excluded to avoid coupling consumers to implementation details.
  */
 
+import { formatEstimate, parseEstimateScale } from '@slayzone/projects-contracts'
+
 export interface TaskJson {
   id: string
   project_id: string
@@ -18,6 +20,10 @@ export interface TaskJson {
   status: string
   priority: number
   due_date: string | null
+  /** Estimate points; null = not estimated. */
+  estimate: number | null
+  /** The estimate as its project's scale shows it (`M`, `5`); null without one. */
+  estimate_label: string | null
   parent_id: string | null
   created_at: string
   updated_at: string
@@ -34,6 +40,8 @@ export const TASK_JSON_COLUMNS = [
   't.status',
   't.priority',
   't.due_date',
+  't.estimate',
+  'p.estimate_scale',
   't.parent_id',
   't.created_at',
   't.updated_at'
@@ -48,6 +56,9 @@ export interface TaskJsonRow extends Record<string, unknown> {
   status: string
   priority: number
   due_date: string | null
+  estimate?: number | null
+  /** The project's estimate scale (`p.estimate_scale`), for `estimate_label`. */
+  estimate_scale?: string | null
   parent_id: string | null
   created_at: string
   updated_at: string
@@ -66,6 +77,9 @@ export function serializeTaskForJson(
     status: row.status,
     priority: row.priority,
     due_date: row.due_date,
+    estimate: row.estimate ?? null,
+    estimate_label:
+      formatEstimate(parseEstimateScale(row.estimate_scale), row.estimate ?? null) || null,
     parent_id: row.parent_id,
     created_at: row.created_at,
     updated_at: row.updated_at,

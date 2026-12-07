@@ -181,6 +181,7 @@ export async function createTaskOp(
     assigneeUserId: data.assigneeUserId ?? null,
     status: initialStatus,
     priority,
+    estimate: data.estimate ?? null,
     dueDate: data.dueDate ?? null,
     agentId,
     providerConfig,

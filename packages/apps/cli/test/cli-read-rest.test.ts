@@ -122,6 +122,30 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI read commands → REST', () => {
     expect(r.stdout.includes('Title:    Alpha task')).toBe(true)
   })
 
+  test('tasks view and list show the estimate on its project scale', async () => {
+    db.prepare("UPDATE projects SET estimate_scale = 'tshirt' WHERE id = ?").run(projectId)
+    db.prepare('UPDATE tasks SET estimate = 3 WHERE id = ?').run(taskA)
+    try {
+      const view = await runCli(['tasks', 'view', taskA.slice(0, 8)])
+      expect(view.stdout).toContain('Estimate: M')
+      const list = await runCli(['tasks', 'list', '--project', 'CLIREAD'])
+      expect(list.stdout).toMatch(/ESTIMATE/)
+      expect(list.stdout).toMatch(new RegExp(`${taskA.slice(0, 8)}.*  M  .*Alpha task`))
+      const json = JSON.parse(
+        (await runCli(['tasks', 'list', '--project', 'CLIREAD', '--json'])).stdout
+      ) as { id: string; estimate: number | null; estimate_label: string | null }[]
+      expect(json.find((t) => t.id === taskA)).toMatchObject({ estimate: 3, estimate_label: 'M' })
+    } finally {
+      db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
+      db.prepare('UPDATE tasks SET estimate = NULL WHERE id = ?').run(taskA)
+    }
+  })
+
+  test('tasks view prints no Estimate line without one', async () => {
+    const view = await runCli(['tasks', 'view', taskA.slice(0, 8)])
+    expect(view.stdout).not.toContain('Estimate:')
+  })
+
   test('tasks search matches by title substring', async () => {
     const r = await runCli(['tasks', 'search', 'Alpha', '--json'])
     expect(r.exitCode).toBe(0)

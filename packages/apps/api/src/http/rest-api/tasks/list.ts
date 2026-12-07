@@ -1,9 +1,11 @@
 import type { Express } from 'express'
 import { isSnoozedAt, timeOf } from '@slayzone/task-contracts'
 import {
+  formatEstimate,
   isCompletedStatus,
   isTriageStatus,
   parseColumnsConfig,
+  parseEstimateScale,
   resolveStatusId,
   type ColumnConfig
 } from '@slayzone/projects-contracts'
@@ -36,6 +38,9 @@ interface TaskJsonRow extends Record<string, unknown> {
   parent_id: string | null
   created_at: string
   updated_at: string
+  estimate: number | null
+  /** The project's estimate scale, for `estimate_label`. */
+  estimate_scale: string | null
   /** Read for the triage filter only; not part of the TaskJson answer. */
   snoozed_until: string | null
 }
@@ -102,7 +107,7 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
 
       const limitClause = byCategory ? '' : 'LIMIT ?'
       const tasks = await db.all<TaskJsonRow>(
-        `SELECT ${TASK_JSON_COLUMNS}, t.snoozed_until,
+        `SELECT ${TASK_JSON_COLUMNS}, t.snoozed_until, t.estimate, p.estimate_scale,
                 p.name AS project_name
          FROM tasks t
          JOIN projects p ON t.project_id = p.id
@@ -163,6 +168,9 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
         status: t.status,
         priority: t.priority,
         due_date: t.due_date,
+        estimate: t.estimate ?? null,
+        estimate_label:
+          formatEstimate(parseEstimateScale(t.estimate_scale), t.estimate ?? null) || null,
         parent_id: t.parent_id,
         created_at: t.created_at,
         updated_at: t.updated_at,

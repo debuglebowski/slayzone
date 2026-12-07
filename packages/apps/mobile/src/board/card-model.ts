@@ -14,6 +14,7 @@ import {
   resolveColumns,
   type WorkflowCategory
 } from '@slayzone/workflow'
+import { formatEstimate, parseEstimateScale } from '@slayzone/projects-contracts'
 import { agentGroup } from '../agents/agent-status'
 import { mergeHubAgents, taskAgentSessions, taskIdOfSession } from '../agents/hub-agents'
 import { type BoardProject, type BoardTask, type HubFeed, rowKey } from '../hub-board'
@@ -108,6 +109,8 @@ export interface CardModel {
   tags: CardTag[]
   blocked: boolean
   overdue: boolean
+  /** The estimate on its project's scale (`M`, `5`); null = none, or estimates off. */
+  estimate: string | null
 }
 
 export function cardModel(
@@ -153,7 +156,9 @@ export function cardModel(
     blocked: data?.blockedTaskIds.includes(task.id) ?? false,
     overdue: Boolean(
       task.due_date && task.due_date < today && !isTerminalStatus(task.status, columns)
-    )
+    ),
+    estimate:
+      formatEstimate(parseEstimateScale(project?.estimate_scale), task.estimate ?? null) || null
   }
 }
 
@@ -198,7 +203,7 @@ const AGENT_SPOKEN: Readonly<Record<AgentDot, string>> = {
 }
 
 /**
- * A card read aloud (VoiceOver): everything it shows — title, status, priority, due date
+ * A card read aloud (VoiceOver): everything it shows — title, status, priority, due date, estimate
  * (overdue said so), blocked, the sub-task count, what its agent is doing and who it is
  * assigned to.
  */
@@ -211,6 +216,7 @@ export function cardAccessibilityLabel(
   const parts = [task.title, status, PRIORITY_LABELS[task.priority] ?? `Priority ${task.priority}`]
   if (task.due_date)
     parts.push(`${model.overdue ? 'overdue' : 'due'} ${dueDayLabel(task.due_date, today)}`)
+  if (model.estimate) parts.push(`estimate ${model.estimate}`)
   if (model.blocked) parts.push('blocked')
   if (model.subtasks) parts.push(`${model.subtasks.done} of ${model.subtasks.total} sub-tasks done`)
   if (model.dot) parts.push(AGENT_SPOKEN[model.dot])

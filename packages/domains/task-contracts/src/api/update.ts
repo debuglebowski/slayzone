@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { estimateSchema } from '../schemas'
 
 // Mirrors UpdateTaskInput (packages/domains/task-contracts/src/types.ts).
 // Scalars validated strictly; opaque JSON-blob shapes (providerConfig,
@@ -21,6 +22,7 @@ export const updateTaskInputSchema = z
     assigneeUserId: z.string().min(1).max(200).nullable().optional(),
     status: z.string().min(1).optional(),
     priority: z.number().int().min(1).max(5).optional(),
+    estimate: estimateSchema.nullable().optional(),
     progress: z.number().int().min(0).max(100).optional(),
     dueDate: z.string().nullable().optional(),
     projectId: z.string().optional(),

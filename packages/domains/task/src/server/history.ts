@@ -1,6 +1,7 @@
 import type { RecordActivityEventInput } from '@slayzone/history/server'
 import { taskAssignedEvent } from '@slayzone/history/recorder'
 import type { PrStatusCause, Task } from '@slayzone/task-contracts'
+import { formatEstimate, type EstimateScale } from '@slayzone/projects-contracts'
 
 function toTitleCase(value: string): string {
   return value
@@ -40,14 +41,22 @@ export function buildTaskCreatedEvents(task: Task): RecordActivityEventInput[] {
   ]
 }
 
+/** An estimate as its entry names it: on the scale, else its points. */
+function estimateText(scale: EstimateScale | null, value: number): string {
+  return formatEstimate(scale, value) || String(value)
+}
+
 /**
  * The entries a task update writes. `statusCause`: the status was moved by something
  * other than a person (the hub's PR watcher) — its entry says so ("Moved by PR #N").
+ * `estimateScale`: the task's project's scale, which an estimate entry is worded on
+ * (and records, so it reads the same after the project switches scale).
  */
 export function buildTaskUpdatedEvents(
   before: Task,
   after: Task,
-  statusCause?: PrStatusCause
+  statusCause?: PrStatusCause,
+  estimateScale: EstimateScale | null = null
 ): RecordActivityEventInput[] {
   const events: RecordActivityEventInput[] = []
 
@@ -104,6 +113,24 @@ export function buildTaskUpdatedEvents(
       buildTaskEvent(after, 'task.priority_changed', 'Priority changed', {
         from: before.priority,
         to: after.priority
+      })
+    )
+  }
+
+  const estimateBefore = before.estimate ?? null
+  const estimateAfter = after.estimate ?? null
+  if (estimateBefore !== estimateAfter) {
+    const summary =
+      estimateAfter === null
+        ? 'Estimate cleared'
+        : estimateBefore === null
+          ? `Estimate set to ${estimateText(estimateScale, estimateAfter)}`
+          : `Estimate changed from ${estimateText(estimateScale, estimateBefore)} to ${estimateText(estimateScale, estimateAfter)}`
+    events.push(
+      buildTaskEvent(after, 'task.estimate_changed', summary, {
+        from: estimateBefore,
+        to: estimateAfter,
+        scale: estimateScale
       })
     )
   }

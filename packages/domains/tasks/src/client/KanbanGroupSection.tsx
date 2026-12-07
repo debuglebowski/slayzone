@@ -1,3 +1,4 @@
+import { EstimateTotal } from './TaskEstimate'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { Task } from '@slayzone/task-contracts'
@@ -101,6 +102,7 @@ export function GroupSection({
             <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
               {column.tasks.length}
             </span>
+            <EstimateTotal tasks={column.tasks} />
           </button>
           {onCreateTask && (
             <IconButton

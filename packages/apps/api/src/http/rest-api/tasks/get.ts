@@ -3,6 +3,7 @@ import type { RestApiDeps } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
 import { getRuntimeAdapters } from '@slayzone/task/server'
 import { respondFrameTooLarge } from '../computer-frame-limit'
+import { formatEstimate, parseEstimateScale } from '@slayzone/projects-contracts'
 
 /**
  * GET /api/tasks/:id — single-task detail.
@@ -33,7 +34,7 @@ export function registerGetTaskRoute(app: Express, deps: RestApiDeps): void {
       // hub on another machine). It is the folder on the computer this task's work
       // runs on — where its worktrees are.
       const row = await db.get<Record<string, unknown>>(
-        `SELECT t.*, p.name AS project_name
+        `SELECT t.*, p.name AS project_name, p.estimate_scale AS project_estimate_scale
          FROM tasks t JOIN projects p ON t.project_id = p.id
          WHERE t.id = ?`,
         [taskId]
@@ -43,7 +44,13 @@ export function registerGetTaskRoute(app: Express, deps: RestApiDeps): void {
         return
       }
       // The task's paths live on its computer (§9 Phase 7d): only whether they are set.
-      const task = { ...row }
+      const { project_estimate_scale, ...task } = row
+      // The estimate as the project's scale shows it (a t-shirt size); null without one.
+      task.estimate_label =
+        formatEstimate(
+          parseEstimateScale(project_estimate_scale),
+          (row.estimate as number | null) ?? null
+        ) || null
       task.has_worktree = Boolean(row.has_worktree)
       task.has_base_dir = Boolean(row.has_base_dir)
       task.project_path = await getRuntimeAdapters().projectRootForTask(

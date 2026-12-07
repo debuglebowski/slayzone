@@ -7,6 +7,11 @@ export const taskStatusEnum = z.string().min(1)
 // Priority 1-5
 export const prioritySchema = z.number().int().min(1).max(5)
 
+// Estimate points 1-16: every value of every scale (projects-contracts `estimates.ts`,
+// whose ESTIMATE_MAX this mirrors). Whether it is on the project's scale is the
+// caller's check (`parseEstimateInput`); a scale switch keeps old values.
+export const estimateSchema = z.number().int().min(1).max(16)
+
 // Task creation schema - explicit non-optional for form
 export const createTaskSchema = z.object({
   projectId: z.string().min(1, 'Project required'),

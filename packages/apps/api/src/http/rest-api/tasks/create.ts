@@ -14,6 +14,7 @@ import { resolveAgentIdAlias } from '../../agent-id-alias'
 import { respondComputerRefusal } from '../computer-refusal'
 import { respondFrameTooLarge } from '../computer-frame-limit'
 import { applyAssigneeRef } from './assignee-ref'
+import { applyEstimateRef } from './estimate-ref'
 
 /**
  * POST /api/tasks — create a task (CLI `slay tasks create`).
@@ -167,6 +168,12 @@ export function registerCreateTaskRoute(app: Express, deps: RestApiDeps): void {
       const assigneeFailure = await applyAssigneeRef(body)
       if (assigneeFailure) {
         res.status(assigneeFailure.status).json({ ok: false, error: assigneeFailure.error })
+        return
+      }
+
+      const estimateFailure = await applyEstimateRef(db, body, project.id)
+      if (estimateFailure) {
+        res.status(estimateFailure.status).json({ ok: false, error: estimateFailure.error })
         return
       }
 

@@ -1,3 +1,4 @@
+import { EstimateScalesProvider } from './TaskEstimate'
 import { useMemo, useState } from 'react'
 import {
   DndContext,
@@ -197,48 +198,50 @@ export function KanbanListView({
   }
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-    >
-      <div className="h-full overflow-y-auto space-y-6 pr-2">
-        {visibleColumns.map((column) => (
-          <GroupSection
-            key={column.id}
-            column={column}
-            columns={projectColumns}
-            collapsed={collapsedGroups.has(column.id)}
-            onToggle={() => toggleGroup(column.id)}
-            showHeader={groupBy !== 'none'}
-            onCreateTask={handleCreateTask}
-            cp={cardProperties}
-            onTaskClick={onTaskClick}
-            disableDrag={disableDrag}
-            blockedTaskIds={blockedTaskIds}
-            subTaskCounts={subTaskCounts}
-            isDragging={activeId != null}
-            allProjects={allProjects}
-            onUpdateTask={onUpdateTask}
-            onArchiveTask={onArchiveTask}
-            onDeleteTask={onDeleteTask}
-            tags={tags}
-            taskTags={taskTags}
-            onTaskTagsChange={onTaskTagsChange}
-            activeAgentTaskIds={activeAgentTaskIds}
-            onShutdownAgent={onShutdownAgent}
-            onPauseAgent={onPauseAgent}
-          />
-        ))}
-      </div>
-      <DragOverlay>
-        {activeTask ? (
-          <div className="rounded-md bg-surface-1 border px-2.5 py-1.5 shadow-lg text-xs font-medium opacity-90">
-            {activeTask.title}
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
+    <EstimateScalesProvider projects={allProjects}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+      >
+        <div className="h-full overflow-y-auto space-y-6 pr-2">
+          {visibleColumns.map((column) => (
+            <GroupSection
+              key={column.id}
+              column={column}
+              columns={projectColumns}
+              collapsed={collapsedGroups.has(column.id)}
+              onToggle={() => toggleGroup(column.id)}
+              showHeader={groupBy !== 'none'}
+              onCreateTask={handleCreateTask}
+              cp={cardProperties}
+              onTaskClick={onTaskClick}
+              disableDrag={disableDrag}
+              blockedTaskIds={blockedTaskIds}
+              subTaskCounts={subTaskCounts}
+              isDragging={activeId != null}
+              allProjects={allProjects}
+              onUpdateTask={onUpdateTask}
+              onArchiveTask={onArchiveTask}
+              onDeleteTask={onDeleteTask}
+              tags={tags}
+              taskTags={taskTags}
+              onTaskTagsChange={onTaskTagsChange}
+              activeAgentTaskIds={activeAgentTaskIds}
+              onShutdownAgent={onShutdownAgent}
+              onPauseAgent={onPauseAgent}
+            />
+          ))}
+        </div>
+        <DragOverlay>
+          {activeTask ? (
+            <div className="rounded-md bg-surface-1 border px-2.5 py-1.5 shadow-lg text-xs font-medium opacity-90">
+              {activeTask.title}
+            </div>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+    </EstimateScalesProvider>
   )
 }

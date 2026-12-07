@@ -713,6 +713,31 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI id-prefix addressing works without a local d
     expect(row.status).toBe('in_progress')
   })
 
+  test('tasks update <prefix> --estimate sets it on the project scale; --no-estimate clears', async () => {
+    db.prepare("UPDATE projects SET estimate_scale = 'tshirt' WHERE id = ?").run(projectId)
+    try {
+      const id = seed('PrefixEstimate')
+      const est = () =>
+        (
+          db.prepare('SELECT estimate FROM tasks WHERE id = ?').get(id) as {
+            estimate: number | null
+          }
+        ).estimate
+      let r = await runCli(['tasks', 'update', id.slice(0, 8), '--estimate', 'L'], noDbEnv)
+      expect(r.exitCode).toBe(0)
+      expect(est()).toBe(5)
+      r = await runCli(['tasks', 'update', id.slice(0, 8), '--estimate', '4'], noDbEnv)
+      expect(r.exitCode).toBe(1)
+      expect(r.stderr).toContain('Estimate must be one of XS, S, M, L, XL.')
+      expect(est()).toBe(5)
+      r = await runCli(['tasks', 'update', id.slice(0, 8), '--no-estimate'], noDbEnv)
+      expect(r.exitCode).toBe(0)
+      expect(est()).toBeNull()
+    } finally {
+      db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
+    }
+  })
+
   test('tasks update: unknown status exits 1 with the CLI wording', async () => {
     const id = seed('PrefixBadStatus')
     const r = await runCli(['tasks', 'update', id.slice(0, 8), '--status', 'nonsense'], noDbEnv)
@@ -884,6 +909,29 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks create works without a local database'
     expect(row.description).toBe('the body')
     expect(row.priority).toBe(1)
     expect(row.due_date).toBe('2030-01-01')
+  })
+
+  test('--estimate is set on the project scale; off exits 1', async () => {
+    let r = await runCli(
+      ['tasks', 'create', 'NoDbEstOff', '--project', 'CLIREST', '--estimate', '3'],
+      noDbEnv
+    )
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr).toContain('Estimates are off for this project')
+    db.prepare("UPDATE projects SET estimate_scale = 'fibonacci' WHERE id = ?").run(projectId)
+    try {
+      r = await runCli(
+        ['tasks', 'create', 'NoDbEst', '--project', 'CLIREST', '--estimate', '5'],
+        noDbEnv
+      )
+      expect(r.exitCode).toBe(0)
+      const row = db.prepare('SELECT estimate FROM tasks WHERE title = ?').get('NoDbEst') as {
+        estimate: number
+      }
+      expect(row.estimate).toBe(5)
+    } finally {
+      db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
+    }
   })
 
   test('--status accepts a label alias (resolved by the hub)', async () => {

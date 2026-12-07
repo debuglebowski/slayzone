@@ -678,6 +678,8 @@ run_harness packages/shared/db-migrations/src/v227-sharing-members-only-migratio
 # v231: panel model columns (tasks.panel_layout / panel_instance_state, task_templates.panel_layout), no backfill.
 run_harness packages/shared/db-migrations/src/v231-panel-layout-migration.test.ts
 run_harness packages/shared/db-migrations/src/v235-artifact-owners-migration.test.ts
+# v241: task estimates (projects.estimate_scale, tasks.estimate), no backfill.
+run_harness packages/shared/db-migrations/src/v241-task-estimates-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
 run_harness packages/shared/db-migrations/src/v213-drop-chat-session-tab-recovery-migration.test.ts
 run_harness packages/apps/api/src/owner-policy-path-ratchet.test.ts
@@ -1321,6 +1323,7 @@ run_harness packages/apps/api/src/http/rest-api/tasks/create.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/delete.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/unarchive.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/update.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/estimate.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/layout.test.ts
 # `slay tasks done [--close]`: the done INTENT (project completed column) — not
 # PATCH's status-alias resolution. See tasks/done.ts.
@@ -1393,6 +1396,7 @@ run_harness packages/apps/api/src/http/mcp-tools/create-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/delete-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/unarchive-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/update-task.test.ts
+run_harness packages/apps/api/src/http/mcp-tools/estimate.test.ts
 # Warm-pool session → task fallback for MCP tools (mirrors the CLI/REST fallback above).
 run_harness packages/apps/api/src/http/mcp-tools/get-current-task-id.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/create-subtask.test.ts
@@ -1510,6 +1514,9 @@ run_harness packages/domains/task/src/server/ops/task-paths-delegate.test.ts
 run_harness packages/domains/task/src/server/ops/artifacts-sidebar.test.ts
 # Panel layout dual-write: panelLayout ↔ panel_visibility/panel_sizes, templates copy it.
 run_harness packages/domains/task/src/server/ops/panel-layout-dual-write.test.ts
+# Task estimates: create / update / clear / duplicate (v241).
+run_harness packages/domains/task/src/server/ops/estimate.test.ts
+run_harness packages/domains/projects/src/server/estimate-scale.test.ts
 run_harness packages/domains/task/src/server/ops/browser-tab-isolated.test.ts
 run_harness packages/domains/task/src/server/ops/load-board-rows-position.test.ts
 run_harness packages/domains/task/src/server/ops/mutation-scope.test.ts

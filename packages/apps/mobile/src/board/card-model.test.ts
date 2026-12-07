@@ -137,6 +137,20 @@ describe('statusCategoryOf', () => {
   })
 })
 
+describe('cardModel estimate', () => {
+  it("is the estimate on its project's scale; none while estimates are off", () => {
+    const tee = { ...projectOf('p'), estimate_scale: 'tshirt' as const }
+    const data = boardOf({
+      projects: [tee],
+      tasks: [taskOf('a', { estimate: 5 }), taskOf('b', { estimate: null })]
+    })
+    const feed = feedOf(homeHub, data)
+    expect(cardModel(feed, data.tasks[0], tee).estimate).toBe('L')
+    expect(cardModel(feed, data.tasks[1], tee).estimate).toBeNull()
+    expect(cardModel(feed, data.tasks[0], projectOf('p')).estimate).toBeNull()
+  })
+})
+
 describe('cardAccessibilityLabel', () => {
   const model = {
     dot: null,
@@ -144,7 +158,8 @@ describe('cardAccessibilityLabel', () => {
     subtasks: null,
     tags: [],
     blocked: false,
-    overdue: false
+    overdue: false,
+    estimate: null
   }
 
   it('reads the title, status, priority and due date', () => {
@@ -156,6 +171,16 @@ describe('cardAccessibilityLabel', () => {
         '2026-10-30'
       )
     ).toBe('Ship it, Doing, Urgent, due Tomorrow')
+  })
+
+  it('reads the estimate', () => {
+    expect(
+      cardAccessibilityLabel(
+        taskOf('t', { title: 'Size', priority: 3 }),
+        { ...model, estimate: 'M' },
+        'Doing'
+      )
+    ).toBe('Size, Doing, Medium, estimate M')
   })
 
   it('adds overdue, blocked, subtasks and what its agent is doing', () => {

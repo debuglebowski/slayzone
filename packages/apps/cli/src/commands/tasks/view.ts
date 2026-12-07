@@ -10,6 +10,8 @@ interface TaskDetail extends Record<string, unknown> {
   created_at: string
   description?: string | null
   due_date?: string | null
+  /** The estimate as the project's scale shows it; null without one. */
+  estimate_label?: string | null
   is_blocked?: number | boolean
   blocked_comment?: string | null
   tags: string[]
@@ -30,6 +32,7 @@ export async function viewAction(idPrefix: string | undefined): Promise<void> {
   console.log(`Status:   ${t.status}`)
   console.log(`Priority: ${t.priority}`)
   console.log(`Project:  ${t.project_name}`)
+  if (t.estimate_label) console.log(`Estimate: ${t.estimate_label}`)
   if (t.due_date) console.log(`Due:      ${t.due_date}`)
   if (t.tags.length > 0) console.log(`Tags:     ${t.tags.join(', ')}`)
   if (t.is_blocked) {

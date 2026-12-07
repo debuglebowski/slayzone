@@ -116,6 +116,8 @@ vi.mock('@slayzone/file-editor/client/WorkspaceDirPicker', () => ({
   WorkspaceDirPicker: () => null
 }))
 vi.mock('@slayzone/projects-contracts', () => ({
+  estimateOptions: () => [],
+  formatEstimate: () => '',
   isTerminalStatus: (status: string, columns?: Array<{ id: string; category?: string }>) => {
     const column = columns?.find((item) => item.id === status)
     return column?.category === 'completed' || status === 'done'

@@ -1,3 +1,4 @@
+import { EstimateScalesProvider } from './TaskEstimate'
 import { useMemo, useRef, useState } from 'react'
 import {
   DndContext,
@@ -140,7 +141,10 @@ export function KanbanBoard({
     : allColumns.filter((c) => c.tasks.length > 0)
   const activeTask = activeId ? tasks.find((t) => t.id === activeId) : null
 
-  const selection = useKanbanSelection({ columns: visibleColumns, resetKey: selectionResetKey })
+  const selection = useKanbanSelection({
+    columns: visibleColumns,
+    resetKey: selectionResetKey
+  })
 
   // Captured at drag start: ids being dragged together (1 = single, >1 = multi)
   const dragSetRef = useRef<string[]>([])
@@ -335,7 +339,10 @@ export function KanbanBoard({
         // Clear blocked flag + dependency blockers when dragging out of blocked column
         if (currentColumn.id === '__blocked__') {
           trackTask(taskId, 'task_unblocked')
-          onUpdateTask?.(taskId, { is_blocked: false, blocked_comment: null } as Partial<Task>)
+          onUpdateTask?.(taskId, {
+            is_blocked: false,
+            blocked_comment: null
+          } as Partial<Task>)
           onClearBlockers?.(taskId)
         }
       }
@@ -343,96 +350,98 @@ export function KanbanBoard({
   }
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={pointerWithin}
-      onDragStart={handleDragStart}
-      onDragOver={handleDragOver}
-      onDragEnd={handleDragEnd}
-    >
-      <div className="relative h-full min-h-0">
-        <div className="flex h-full min-h-0 min-w-0 gap-4 overflow-x-auto pr-16 scrollbar-thin">
-          {visibleColumns.map((column) => (
-            <KanbanColumn
-              key={column.id}
-              column={column}
-              columns={projectColumns}
-              activeColumnId={activeColumnId}
-              overColumnId={overColumnId}
-              onTaskClick={handleCardClick}
-              onCardContextMenu={handleCardContextMenu}
-              onCreateTask={handleCreateTask}
-              disableDrag={disableDrag}
-              cardProperties={cardProperties}
-              taskTags={taskTags}
-              tags={tags}
-              onTaskTagsChange={onTaskTagsChange}
-              blockedTaskIds={blockedTaskIds}
-              subTaskCounts={subTaskCounts}
-              focusedTaskId={focusedTaskId}
-              selectedTaskIds={selection.selectedIds}
-              onCardMouseEnter={setHoveredTaskId}
-              cardRefs={cardRefs}
-              allProjects={allProjects}
-              onUpdateTask={onUpdateTask}
-              onBulkUpdateTasks={onBulkUpdateTasks}
-              onArchiveTask={onArchiveTask}
-              onDeleteTask={onDeleteTask}
-              onBulkDeleteTasks={onBulkDeleteTasks}
-              onArchiveAllTasks={onArchiveAllTasks}
-              activeAgentTaskIds={activeAgentTaskIds}
-              onShutdownAgent={onShutdownAgent}
-              onPauseAgent={onPauseAgent}
-              allTasks={tasks}
-              columnSurface={columnSurface}
-            />
-          ))}
+    <EstimateScalesProvider projects={allProjects}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={pointerWithin}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+      >
+        <div className="relative h-full min-h-0">
+          <div className="flex h-full min-h-0 min-w-0 gap-4 overflow-x-auto pr-16 scrollbar-thin">
+            {visibleColumns.map((column) => (
+              <KanbanColumn
+                key={column.id}
+                column={column}
+                columns={projectColumns}
+                activeColumnId={activeColumnId}
+                overColumnId={overColumnId}
+                onTaskClick={handleCardClick}
+                onCardContextMenu={handleCardContextMenu}
+                onCreateTask={handleCreateTask}
+                disableDrag={disableDrag}
+                cardProperties={cardProperties}
+                taskTags={taskTags}
+                tags={tags}
+                onTaskTagsChange={onTaskTagsChange}
+                blockedTaskIds={blockedTaskIds}
+                subTaskCounts={subTaskCounts}
+                focusedTaskId={focusedTaskId}
+                selectedTaskIds={selection.selectedIds}
+                onCardMouseEnter={setHoveredTaskId}
+                cardRefs={cardRefs}
+                allProjects={allProjects}
+                onUpdateTask={onUpdateTask}
+                onBulkUpdateTasks={onBulkUpdateTasks}
+                onArchiveTask={onArchiveTask}
+                onDeleteTask={onDeleteTask}
+                onBulkDeleteTasks={onBulkDeleteTasks}
+                onArchiveAllTasks={onArchiveAllTasks}
+                activeAgentTaskIds={activeAgentTaskIds}
+                onShutdownAgent={onShutdownAgent}
+                onPauseAgent={onPauseAgent}
+                allTasks={tasks}
+                columnSurface={columnSurface}
+              />
+            ))}
+          </div>
         </div>
-      </div>
-      <DragOverlay dropAnimation={reduceMotion ? null : { duration: 33, easing: 'ease-out' }}>
-        {activeTask ? (
-          <motion.div
-            className="relative"
-            initial={reduceMotion ? false : { scale: 0.95, opacity: 0.8 }}
-            animate={reduceMotion ? {} : { scale: 1.05, opacity: 1 }}
-            transition={reduceMotion ? {} : { type: 'spring', stiffness: 1800, damping: 60 }}
-          >
-            {dragSetSize > 1 && (
-              <>
-                <div
-                  aria-hidden
-                  className="absolute inset-0 -z-10 translate-x-2 translate-y-2 rounded-lg bg-surface-3/60 ring-1 ring-border"
-                />
-                <div
-                  aria-hidden
-                  className="absolute inset-0 -z-20 translate-x-4 translate-y-4 rounded-lg bg-surface-3/40 ring-1 ring-border"
-                />
-              </>
-            )}
-            <KanbanCard task={activeTask} columns={projectColumns} isDragging />
-            {dragSetSize > 1 && (
-              <span className="absolute -top-2 -right-2 z-10 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow">
-                {dragSetSize}
-              </span>
-            )}
-          </motion.div>
-        ) : null}
-      </DragOverlay>
-      {onUpdateTask && (
-        <KanbanPicker
-          pickerState={pickerState}
-          onClose={closePickerState}
-          onUpdateTask={onUpdateTask}
-          tasks={tasks}
-          columns={projectColumns}
-          cardRefs={cardRefs}
+        <DragOverlay dropAnimation={reduceMotion ? null : { duration: 33, easing: 'ease-out' }}>
+          {activeTask ? (
+            <motion.div
+              className="relative"
+              initial={reduceMotion ? false : { scale: 0.95, opacity: 0.8 }}
+              animate={reduceMotion ? {} : { scale: 1.05, opacity: 1 }}
+              transition={reduceMotion ? {} : { type: 'spring', stiffness: 1800, damping: 60 }}
+            >
+              {dragSetSize > 1 && (
+                <>
+                  <div
+                    aria-hidden
+                    className="absolute inset-0 -z-10 translate-x-2 translate-y-2 rounded-lg bg-surface-3/60 ring-1 ring-border"
+                  />
+                  <div
+                    aria-hidden
+                    className="absolute inset-0 -z-20 translate-x-4 translate-y-4 rounded-lg bg-surface-3/40 ring-1 ring-border"
+                  />
+                </>
+              )}
+              <KanbanCard task={activeTask} columns={projectColumns} isDragging />
+              {dragSetSize > 1 && (
+                <span className="absolute -top-2 -right-2 z-10 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow">
+                  {dragSetSize}
+                </span>
+              )}
+            </motion.div>
+          ) : null}
+        </DragOverlay>
+        {onUpdateTask && (
+          <KanbanPicker
+            pickerState={pickerState}
+            onClose={closePickerState}
+            onUpdateTask={onUpdateTask}
+            tasks={tasks}
+            columns={projectColumns}
+            cardRefs={cardRefs}
+          />
+        )}
+        <BlockerDialog
+          taskId={blockerDialogTaskId}
+          projects={allProjects}
+          onClose={closeBlockerDialog}
         />
-      )}
-      <BlockerDialog
-        taskId={blockerDialogTaskId}
-        projects={allProjects}
-        onClose={closeBlockerDialog}
-      />
-    </DndContext>
+      </DndContext>
+    </EstimateScalesProvider>
   )
 }

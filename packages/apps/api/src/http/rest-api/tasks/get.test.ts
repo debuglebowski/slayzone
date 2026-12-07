@@ -93,6 +93,21 @@ describe('GET /api/tasks/:id', () => {
     expect(res.body.data.project_path).toBe('/tmp/alpha')
   })
 
+  test("carries the estimate as its project's scale shows it", async () => {
+    h.db.prepare("UPDATE projects SET estimate_scale = 'tshirt' WHERE id = ?").run(projectId)
+    h.db.prepare('UPDATE tasks SET estimate = 8 WHERE id = ?').run(taskId)
+    try {
+      const res = await rest.request<{ data: { estimate: number; estimate_label: string } }>(
+        'GET',
+        `/api/tasks/${taskId}`
+      )
+      expect(res.body.data).toMatchObject({ estimate: 8, estimate_label: 'XL' })
+    } finally {
+      h.db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
+      h.db.prepare('UPDATE tasks SET estimate = NULL WHERE id = ?').run(taskId)
+    }
+  })
+
   test('404: unknown id', async () => {
     const res = await rest.request<Detail>('GET', '/api/tasks/ffffffff')
     expect(res.status).toBe(404)

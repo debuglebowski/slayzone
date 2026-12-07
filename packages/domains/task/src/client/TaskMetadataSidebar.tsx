@@ -7,6 +7,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import { ProjectStatusCard } from './ProjectStatusCard'
 import { ComputerCard } from './ComputerCard'
 import { PriorityDueDateCard } from './PriorityDueDateCard'
+import { EstimateCard } from './EstimateCard'
 import { SnoozeProgressCard } from './SnoozeProgressCard'
 import { TagsCard } from './TagsCard'
 import { BlockedBySection } from './BlockedBySection'
@@ -80,6 +81,7 @@ export function TaskMetadataSidebar({
         projectDefaultComputerId={projectDefaultComputerId}
       />
       <PriorityDueDateCard task={task} onUpdate={onUpdate} />
+      <EstimateCard task={task} scale={selectedProject?.estimate_scale} onUpdate={onUpdate} />
       <AssigneeCard task={task} onUpdate={onUpdate} />
       <SnoozeProgressCard task={task} onUpdate={onUpdate} columnsConfig={columnsConfig} />
       <TagsCard

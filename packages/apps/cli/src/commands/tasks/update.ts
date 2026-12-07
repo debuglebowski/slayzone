@@ -11,6 +11,8 @@ export interface UpdateOpts {
   appendDescription?: string
   status?: string
   priority?: string
+  /** On the project's scale (the hub checks it); false (`--no-estimate`) clears. */
+  estimate?: string | false
   due?: string | false
   parent?: string | false
   /** A hub user (`me`, an email or a user id); false (`--no-assignee`) unassigns. */
@@ -52,6 +54,7 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     opts.appendDescription === undefined &&
     opts.status === undefined &&
     opts.priority === undefined &&
+    opts.estimate === undefined &&
     opts.due === undefined &&
     opts.parent === undefined &&
     opts.assignee === undefined &&
@@ -60,7 +63,7 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     opts.worktreePath === undefined
   ) {
     console.error(
-      'Provide at least one of --title, --description, --append-description, --status, --priority, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path'
+      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path'
     )
     process.exit(1)
   }
@@ -87,6 +90,8 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
   if (opts.status !== undefined) body.status = opts.status
   if (opts.force) body.force = true
   if (opts.priority) body.priority = parseInt(opts.priority, 10)
+  if (typeof opts.estimate === 'string') body.estimate = opts.estimate
+  else if (opts.estimate === false) body.estimate = null
   if (typeof opts.due === 'string') body.dueDate = opts.due
   else if (opts.due === false) body.dueDate = null
   if (opts.parent === false) body.parentId = null

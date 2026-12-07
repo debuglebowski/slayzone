@@ -799,6 +799,11 @@ export interface Task {
   created_by_user_id?: string | null
   status: TaskStatus
   priority: number // 1-5, default 3
+  /**
+   * Points on the project's estimate scale (projects-contracts `estimates.ts`); null =
+   * not estimated. Optional: an older hub has no column.
+   */
+  estimate?: number | null
   progress: number // 0-100, default 0
   order: number
   due_date: string | null
@@ -929,6 +934,8 @@ export interface CreateTaskInput {
   assigneeUserId?: string | null
   status?: string
   priority?: number
+  /** Points on the project's estimate scale (`estimateSchema`). */
+  estimate?: number | null
   dueDate?: string
   agentId?: AgentId
   claudeFlags?: string
@@ -992,6 +999,8 @@ export interface UpdateTaskInput {
   assigneeUserId?: string | null
   status?: string
   priority?: number
+  /** Points on the project's estimate scale (`estimateSchema`); null clears. */
+  estimate?: number | null
   progress?: number
   dueDate?: string | null
   projectId?: string

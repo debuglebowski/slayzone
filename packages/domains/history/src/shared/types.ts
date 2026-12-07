@@ -8,6 +8,7 @@ export type ActivityEventKind =
   | 'task.description_changed'
   | 'task.status_changed'
   | 'task.priority_changed'
+  | 'task.estimate_changed'
   | 'task.assignee_changed'
   | 'task.assigned'
   | 'task.due_date_changed'

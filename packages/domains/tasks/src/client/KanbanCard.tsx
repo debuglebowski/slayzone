@@ -29,6 +29,7 @@ import { AlarmClockOff, GitMerge } from 'lucide-react'
 import { useSessionBackgroundJobs, useTaskTerminalState } from '@slayzone/terminal'
 import type { CardProperties } from './FilterState'
 import { AssigneeBadge } from './AssigneeBadge'
+import { TaskEstimateChip, useShowsEstimate } from './TaskEstimate'
 import { TaskPrStateChip, showsPrStateChip } from './TaskPrStateChip'
 import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
 
@@ -83,6 +84,7 @@ export function KanbanCard({
   // Being moved to another hub (cross-hub-moves.ts): locked until the move is done.
   const moving = useIsTaskMoving(task.id)
   const assigneeUserId = task.assignee_user_id ?? null
+  const showsEstimate = useShowsEstimate(task)
   const resolvedTags =
     (cp?.tags ?? true) && tags && taskTagIds ? tags.filter((t) => taskTagIds.includes(t.id)) : []
   const [prioOpen, setPrioOpen] = useState(false)
@@ -143,6 +145,7 @@ export function KanbanCard({
             resolvedTags.length > 0 ||
               (subTaskCount && subTaskCount.total > 0) ||
               ((cp?.dueDate ?? true) && task.due_date) ||
+              ((cp?.estimate ?? true) && showsEstimate) ||
               ((cp?.blocked ?? true) && isBlocked) ||
               showsPrStateChip(task.pr_state) ||
               assigneeUserId ||
@@ -286,6 +289,7 @@ export function KanbanCard({
                   resolvedTags.length > 0 ||
                   (subTaskCount && subTaskCount.total > 0) ||
                   ((cp?.dueDate ?? true) && task.due_date) ||
+                  ((cp?.estimate ?? true) && showsEstimate) ||
                   ((cp?.blocked ?? true) && isBlocked) ||
                   showsPrStateChip(task.pr_state) ||
                   assigneeUserId
@@ -440,6 +444,12 @@ export function KanbanCard({
                       >
                         {task.due_date}
                       </span>
+                    )}
+                    {(cp?.estimate ?? true) && (
+                      <TaskEstimateChip
+                        task={task}
+                        className="h-5 rounded-full px-2 leading-none ring-1 ring-border"
+                      />
                     )}
                     {assigneeUserId && (
                       <AssigneeBadge userId={assigneeUserId} className="ml-auto" />

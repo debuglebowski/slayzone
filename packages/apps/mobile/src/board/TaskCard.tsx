@@ -89,7 +89,12 @@ export function TaskCard({
   }
 
   const bottom =
-    model.subtasks || model.tags.length > 0 || model.blocked || task.due_date || model.assignee ? (
+    model.subtasks ||
+    model.tags.length > 0 ||
+    model.blocked ||
+    task.due_date ||
+    model.estimate ||
+    model.assignee ? (
       <View style={styles.bottom}>
         {model.subtasks ? <SubtaskRing {...model.subtasks} /> : null}
         <TagPills tags={model.tags} />
@@ -103,6 +108,11 @@ export function TaskCard({
             <Text style={[styles.dueText, model.overdue && styles.dueTextOver]}>
               {dueDayLabel(task.due_date, today)}
             </Text>
+          </View>
+        ) : null}
+        {model.estimate ? (
+          <View style={styles.due} testID="card-estimate">
+            <Text style={styles.dueText}>{model.estimate}</Text>
           </View>
         ) : null}
         {model.assignee ? (

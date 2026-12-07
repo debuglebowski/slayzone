@@ -45,11 +45,8 @@ vi.mock('@slayzone/ui', () => {
     ),
     Select: ({ children, value, onValueChange }: MockSelectProps) => (
       <div data-testid-select={value} data-value={value}>
-        <input
-          type="hidden"
-          data-select-value={value}
-          onChange={(e) => onValueChange(e.target.value)}
-        />
+        {/* Not type="hidden": React fires no onChange for one. */}
+        <input data-select-value={value} onChange={(e) => onValueChange(e.target.value)} />
         {children}
       </div>
     ),
@@ -186,7 +183,8 @@ describe('TasksGeneralTab', () => {
 
     expect(updateProjectSpy).toHaveBeenCalledWith({
       id: 'proj-1',
-      taskAutomationConfig: { on_terminal_active: 'in_progress', on_terminal_idle: 'done' }
+      taskAutomationConfig: { on_terminal_active: 'in_progress', on_terminal_idle: 'done' },
+      estimateScale: null
     })
   })
 
@@ -200,7 +198,8 @@ describe('TasksGeneralTab', () => {
 
     expect(updateProjectSpy).toHaveBeenCalledWith({
       id: 'proj-1',
-      taskAutomationConfig: null
+      taskAutomationConfig: null,
+      estimateScale: null
     })
   })
 
@@ -237,5 +236,38 @@ describe('TasksGeneralTab', () => {
     values = Array.from(selects).map((el) => el.getAttribute('data-value'))
     expect(values).toContain('done')
     expect(values).not.toContain('in_progress')
+  })
+
+  describe('estimates', () => {
+    const estimateSelect = () => document.getElementById('estimate-scale')!.parentElement!
+
+    it('offers every scale, off by default', () => {
+      render(<TasksGeneralTab project={makeProject()} onUpdated={vi.fn()} />)
+      expect(estimateSelect().getAttribute('data-value')).toBe('off')
+      expect(screen.getByText('Off')).toBeDefined()
+      expect(screen.getByText('Fibonacci (1, 2, 3, 5, 8)')).toBeDefined()
+      expect(screen.getByText('T-shirt (XS, S, M, L, XL)')).toBeDefined()
+    })
+
+    it("loads the project's scale", () => {
+      render(
+        <TasksGeneralTab
+          project={makeProject({ estimate_scale: 'fibonacci' })}
+          onUpdated={vi.fn()}
+        />
+      )
+      expect(estimateSelect().getAttribute('data-value')).toBe('fibonacci')
+    })
+
+    it('saves the picked scale (off saves null, above)', async () => {
+      render(<TasksGeneralTab project={makeProject()} onUpdated={vi.fn()} />)
+      fireEvent.change(estimateSelect().querySelector('input')!, { target: { value: 'tshirt' } })
+      await act(async () => {
+        fireEvent.submit(screen.getByRole('button', { name: /save/i }).closest('form')!)
+      })
+      expect(updateProjectSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'proj-1', estimateScale: 'tshirt' })
+      )
+    })
   })
 })

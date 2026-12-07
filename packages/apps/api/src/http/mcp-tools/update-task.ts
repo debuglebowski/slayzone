@@ -6,11 +6,12 @@ import { getProjectColumns, getAllowedStatusesText } from './shared'
 import { NOOP_TASK_BUS } from '../rest-api/types'
 import type { McpToolsDeps } from './types'
 import { completionRefusal } from '../task-completion-guard'
+import { applyEstimateRef } from '../rest-api/tasks/estimate-ref'
 
 export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): void {
   server.tool(
     'update_task',
-    "Update a task's details (title, description, status, priority, assignee, due date). Prefer calling get_current_task_id first, then pass that as task_id. In task terminals, you can source task_id from local $SLAYZONE_TASK_ID.",
+    "Update a task's details (title, description, status, priority, estimate, assignee, due date). Prefer calling get_current_task_id first, then pass that as task_id. In task terminals, you can source task_id from local $SLAYZONE_TASK_ID.",
     {
       task_id: z
         .string()
@@ -20,6 +21,13 @@ export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): v
       description: z.string().nullable().optional().describe('New description (null to clear)'),
       status: z.string().optional().describe('New status'),
       priority: z.number().min(1).max(5).optional().describe('Priority 1-5 (1=highest)'),
+      estimate: z
+        .union([z.number(), z.string()])
+        .nullable()
+        .optional()
+        .describe(
+          "On the project's estimate scale: a number, or XS-XL on a t-shirt scale (null to clear)"
+        ),
       assignee: z.string().nullable().optional().describe('Assignee name (null to clear)'),
       assignee_user_id: z
         .string()
@@ -42,7 +50,16 @@ export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): v
           'With a done/canceled status: complete even while an agent of the task is mid-reply (yours included). Completion stops every agent of the task.'
         )
     },
-    async ({ task_id, due_date, parent_id, close, force, assignee_user_id, ...fields }) => {
+    async ({
+      task_id,
+      due_date,
+      parent_id,
+      close,
+      force,
+      assignee_user_id,
+      estimate,
+      ...fields
+    }) => {
       if (!task_id) {
         return {
           content: [
@@ -90,6 +107,24 @@ export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): v
         }
       }
 
+      // The estimate is on the scale of the task's project.
+      const estimateBody: Record<string, unknown> = { estimate }
+      if (estimate !== undefined) {
+        const taskRow = (await deps.db
+          .prepare('SELECT project_id FROM tasks WHERE id = ?')
+          .get(task_id)) as { project_id: string } | undefined
+        if (!taskRow) {
+          return {
+            content: [{ type: 'text' as const, text: `Task ${task_id} not found` }],
+            isError: true
+          }
+        }
+        const failure = await applyEstimateRef(deps.db, estimateBody, taskRow.project_id)
+        if (failure) {
+          return { content: [{ type: 'text' as const, text: failure.error }], isError: true }
+        }
+      }
+
       let updated
       try {
         updated = await updateTaskOp(
@@ -97,6 +132,7 @@ export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): v
           {
             id: task_id,
             ...fields,
+            estimate: estimateBody.estimate as number | null | undefined,
             dueDate: due_date,
             parentId: parent_id,
             assigneeUserId: assignee_user_id

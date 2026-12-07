@@ -94,6 +94,22 @@ describe('GET /api/tasks', () => {
     expect(res.body.data).toHaveLength(1)
   })
 
+  test("each row carries its estimate, as its project's scale shows it", async () => {
+    h.db.prepare("UPDATE projects SET estimate_scale = 'tshirt' WHERE id = ?").run(p1)
+    h.db.prepare('UPDATE tasks SET estimate = 5 WHERE id = ?').run(t1)
+    try {
+      const res = await rest.request<{
+        data: { id: string; estimate: number | null; estimate_label: string | null }[]
+      }>('GET', '/api/tasks')
+      const row = (id: string) => res.body.data.find((t) => t.id === id)!
+      expect(row(t1)).toMatchObject({ estimate: 5, estimate_label: 'L' })
+      expect(row(t3)).toMatchObject({ estimate: null, estimate_label: null })
+    } finally {
+      h.db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(p1)
+      h.db.prepare('UPDATE tasks SET estimate = NULL WHERE id = ?').run(t1)
+    }
+  })
+
   test('400: invalid limit', async () => {
     const res = await rest.request<{ ok: boolean }>('GET', '/api/tasks?limit=abc')
     expect(res.status).toBe(400)

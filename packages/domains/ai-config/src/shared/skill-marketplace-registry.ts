@@ -152,7 +152,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
   - \`--done\` shows completed tasks across all projects using each project's column config; overrides \`--status\` if both given
   - Default limit: 100
 
-- \`slay tasks create <title> [--project <name|id>] [--description <text>] [--status <status>] [--triage] [--priority <1-5>] [--due <date>] [--assignee <me|email|user-id>] [--template <name|id>] [--external-id <id>] [--external-provider <provider>]\` — create a task. \`--assignee\` takes a hub user in the project (hub with login): \`me\`, an email, or a user id.
+- \`slay tasks create <title> [--project <name|id>] [--description <text>] [--status <status>] [--triage] [--priority <1-5>] [--estimate <value>] [--due <date>] [--assignee <me|email|user-id>] [--template <name|id>] [--external-id <id>] [--external-provider <provider>]\` — create a task. \`--assignee\` takes a hub user in the project (hub with login): \`me\`, an email, or a user id.
   - \`--project\` defaults to \`$SLAYZONE_PROJECT_ID\`
   - If \`--template\` is omitted, the project's default template auto-applies (if one exists). Templates set agent, initial status, priority, and provider config
   - \`--external-id\` enables idempotent creation: if a task with the same \`(project, provider, external_id)\` exists, prints "Exists" and exits cleanly — useful for sync scripts
@@ -161,9 +161,10 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
 
 - \`slay tasks view [id]\` — show task details including status, priority, description, tags, and subtasks.
 
-- \`slay tasks update [id] [--project <name|id>] [--title <title>] [--description <text>] [--append-description <text>] [--status <status>] [--priority <1-5>] [--due <date>] [--no-due] [--parent <id>] [--no-parent] [--controlled-by <id>] [--no-controlled-by] [--assignee <me|email|user-id>] [--no-assignee] [--permanent] [--agent <mode>] [--worktree-path <path>] [--force]\` — update a task. \`--controlled-by\` sets the task's orchestrator (the task that controls it; see slay-report). \`--agent\` switches the task's agent (e.g. \`claude-code\`, \`codex\`, \`claude-chat\`): stops the running one and starts a fresh conversation. A done/canceled \`--status\` stops every agent of the task and is refused while one is mid-reply unless \`--force\` (same as \`tasks done\`).
+- \`slay tasks update [id] [--project <name|id>] [--title <title>] [--description <text>] [--append-description <text>] [--status <status>] [--priority <1-5>] [--estimate <value>] [--no-estimate] [--due <date>] [--no-due] [--parent <id>] [--no-parent] [--controlled-by <id>] [--no-controlled-by] [--assignee <me|email|user-id>] [--no-assignee] [--permanent] [--agent <mode>] [--worktree-path <path>] [--force]\` — update a task. \`--controlled-by\` sets the task's orchestrator (the task that controls it; see slay-report). \`--agent\` switches the task's agent (e.g. \`claude-code\`, \`codex\`, \`claude-chat\`): stops the running one and starts a fresh conversation. A done/canceled \`--status\` stops every agent of the task and is refused while one is mid-reply unless \`--force\` (same as \`tasks done\`).
   - \`--append-description\` adds text after a newline separator (mutually exclusive with \`--description\`)
   - \`--no-due\` clears the due date
+  - \`--estimate\` is on the project's estimate scale (Project settings › Tasks › Estimates): a number (exponential 1/2/4/8/16, fibonacci 1/2/3/5/8, linear 1-5) or a size \`XS\`-\`XL\` on a t-shirt scale. Refused while the project has estimates off. \`--no-estimate\` clears it. \`tasks view\` / \`tasks list\` show it (\`estimate\`, \`estimate_label\` in \`--json\`)
   - \`--parent <id>\` reparents under another task in the same project; \`--no-parent\` makes it top-level
   - \`--permanent\` converts a temporary task to a real task
   - \`--worktree-path <path>\` links an existing git worktree of one of the project's repos (parent branch and repo derived from it)

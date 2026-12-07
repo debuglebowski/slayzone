@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { estimateSchema } from '../schemas'
 import type { AgentId } from '@slayzone/terminal-contracts'
 import type { CreateTaskInput } from '../types'
 import { TASK_INTAKES } from '../triage'
@@ -15,6 +16,7 @@ export const CreateTaskInputSchema = z.object({
   assigneeUserId: z.string().min(1).max(200).nullable().optional(),
   status: z.string().optional(),
   priority: z.number().int().min(1).max(5).optional(),
+  estimate: estimateSchema.nullable().optional(),
   dueDate: z.string().optional(),
   agentId: agentIdSchema.optional(),
   claudeFlags: z.string().optional(),

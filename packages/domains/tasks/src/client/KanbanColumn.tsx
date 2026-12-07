@@ -1,3 +1,4 @@
+import { EstimateTotal } from './TaskEstimate'
 import { useCallback } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -306,6 +307,7 @@ export function KanbanColumn({
           <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
             {column.tasks.length}
           </span>
+          <EstimateTotal tasks={column.tasks} />
         </div>
         <div className="flex items-center gap-1">
           {isCompletedColumn && onArchiveAllTasks && column.tasks.length > 0 && (

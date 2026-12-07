@@ -10,7 +10,13 @@ import {
   SelectTrigger,
   SelectValue
 } from '@slayzone/ui'
-import type { Project, TaskAutomationConfig } from '@slayzone/projects-contracts'
+import {
+  ESTIMATE_SCALES,
+  ESTIMATE_SCALE_LABELS,
+  parseEstimateScale,
+  type Project,
+  type TaskAutomationConfig
+} from '@slayzone/projects-contracts'
 import { resolveColumns } from '@slayzone/workflow'
 import { SettingsTabIntro } from './project-settings-shared'
 
@@ -29,6 +35,7 @@ export function TasksGeneralTab({ project, onUpdated }: TasksGeneralTabProps) {
   const [onIdle, setOnIdle] = useState<string>(
     () => project.task_automation_config?.on_terminal_idle ?? 'none'
   )
+  const [estimateScale, setEstimateScale] = useState<string>(() => project.estimate_scale ?? 'off')
   const [loading, setLoading] = useState(false)
 
   // Re-seed from each new `project` object. Adjusted during render — same
@@ -39,6 +46,7 @@ export function TasksGeneralTab({ project, onUpdated }: TasksGeneralTabProps) {
     const cfg = project.task_automation_config
     setOnActive(cfg?.on_terminal_active ?? 'none')
     setOnIdle(cfg?.on_terminal_idle ?? 'none')
+    setEstimateScale(project.estimate_scale ?? 'off')
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -52,7 +60,8 @@ export function TasksGeneralTab({ project, onUpdated }: TasksGeneralTabProps) {
       const hasValue = config.on_terminal_active || config.on_terminal_idle
       const updated = await updateProject.mutateAsync({
         id: project.id,
-        taskAutomationConfig: hasValue ? config : null
+        taskAutomationConfig: hasValue ? config : null,
+        estimateScale: parseEstimateScale(estimateScale)
       })
       onUpdated(updated)
     } finally {
@@ -64,7 +73,7 @@ export function TasksGeneralTab({ project, onUpdated }: TasksGeneralTabProps) {
     <div className="w-full space-y-6">
       <SettingsTabIntro
         title="General"
-        description="Configure automatic task behavior based on agent activity."
+        description="Configure automatic task behavior and task estimates."
       />
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="space-y-1">
@@ -104,6 +113,27 @@ export function TasksGeneralTab({ project, onUpdated }: TasksGeneralTabProps) {
           </Select>
           <p className="text-xs text-muted-foreground">
             Automatically move a task to this status when its agent stops and waits for input.
+          </p>
+        </div>
+
+        <div className="space-y-1">
+          <Label htmlFor="estimate-scale">Estimates</Label>
+          <Select value={estimateScale} onValueChange={setEstimateScale}>
+            <SelectTrigger id="estimate-scale" className="max-w-sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="off">Off</SelectItem>
+              {ESTIMATE_SCALES.map((scale) => (
+                <SelectItem key={scale} value={scale}>
+                  {ESTIMATE_SCALE_LABELS[scale]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            Estimate this project's tasks on a scale. Cards show the estimate and each column its
+            total.
           </p>
         </div>
 

@@ -1,3 +1,4 @@
+import { TaskEstimateChip } from './TaskEstimate'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { Task } from '@slayzone/task-contracts'
@@ -236,6 +237,9 @@ function ListRowContent({
         {(cp?.dueDate ?? true) && task.due_date && !isOverdue && (
           <span className="text-muted-foreground text-[10px] shrink-0">{task.due_date}</span>
         )}
+
+        {/* Estimate */}
+        {(cp?.estimate ?? true) && <TaskEstimateChip task={task} />}
 
         {/* Sub-tasks */}
         {(cp?.subtasks ?? true) && subTaskCount && subTaskCount.total > 0 && (

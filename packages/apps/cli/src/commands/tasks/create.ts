@@ -6,6 +6,8 @@ export interface CreateOpts {
   description?: string
   status?: string
   priority?: string
+  /** On the project's scale: a number or a t-shirt size (the hub checks it). */
+  estimate?: string
   due?: string
   /** A hub user: `me`, an email or a user id (the hub resolves it). */
   assignee?: string
@@ -54,6 +56,7 @@ export async function createAction(title: string, opts: CreateOpts): Promise<voi
     description: opts.description,
     status: opts.status,
     priority: opts.priority ? parseInt(opts.priority, 10) : undefined,
+    estimate: opts.estimate,
     dueDate: opts.due,
     assigneeUser: opts.assignee,
     template: opts.template,

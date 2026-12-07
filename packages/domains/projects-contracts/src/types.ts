@@ -1,5 +1,6 @@
 import type { ColumnConfig } from '@slayzone/workflow'
 import type { ProjectPlacement } from '@slayzone/computers/shared'
+import type { EstimateScale } from './estimates'
 
 export type ExecutionContext =
   | { type: 'host' }
@@ -94,6 +95,11 @@ export interface ProjectRecord {
   group_id: string | null
   /** Exempts the project from the sidebar tree's "hide inactive" collapse. */
   starred: boolean
+  /**
+   * The scale its tasks are estimated on (`estimates.ts`); null = estimates off (the
+   * default). Optional: an older hub has no column.
+   */
+  estimate_scale?: EstimateScale | null
   /**
    * The hub-auth user who owns the project. Null on a hub without login (the
    * desktop app's), where requests carry no user, and on rows from before
@@ -196,4 +202,6 @@ export interface UpdateProjectInput {
   lockConfig?: ProjectLockConfig | null
   dashboardConfig?: ProjectDashboardConfig | null
   starred?: boolean
+  /** The estimate scale; null turns estimates off. */
+  estimateScale?: EstimateScale | null
 }

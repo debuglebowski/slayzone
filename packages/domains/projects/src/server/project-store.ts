@@ -17,6 +17,7 @@ import { eraseContent } from '@slayzone/content-erasure/server'
 import {
   defaultProjectRoot,
   parseColumnsConfig,
+  parseEstimateScale,
   prepareProjectCreate,
   validateColumns
 } from '@slayzone/projects-contracts'
@@ -73,6 +74,8 @@ export function parseProject(row: Record<string, unknown> | undefined): ProjectR
   return {
     ...row,
     starred: Boolean(row.starred),
+    // Junk (a newer app's scale) reads as off rather than breaking the board.
+    estimate_scale: parseEstimateScale(row.estimate_scale),
     columns_config: parseColumnsConfig(row.columns_config),
     execution_context: row.execution_context
       ? (() => {
@@ -228,6 +231,14 @@ export async function updateProject(
   data: UpdateProjectInput,
   iconsDir: string
 ): Promise<Project> {
+  // Before anything changes: an unknown scale is the caller's mistake.
+  if (
+    data.estimateScale !== undefined &&
+    data.estimateScale !== null &&
+    !parseEstimateScale(data.estimateScale)
+  ) {
+    throw new Error(`Unknown estimate scale ${JSON.stringify(data.estimateScale)}.`)
+  }
   const fields: string[] = []
   const values: unknown[] = []
   let normalizedColumns: ColumnConfig[] | null | undefined = undefined
@@ -274,6 +285,10 @@ export async function updateProject(
   if (data.starred !== undefined) {
     fields.push('starred = ?')
     values.push(data.starred ? 1 : 0)
+  }
+  if (data.estimateScale !== undefined) {
+    fields.push('estimate_scale = ?')
+    values.push(data.estimateScale)
   }
   if (data.worktreeSourceBranch !== undefined) {
     fields.push('worktree_source_branch = ?')

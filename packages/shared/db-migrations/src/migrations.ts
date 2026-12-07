@@ -6350,6 +6350,19 @@ export const migrations: Migration[] = [
       // Carries a task_id: fenced like every such table.
       installContentErasureFences(db)
     }
+  },
+  {
+    // Task estimates (projects-contracts estimates.ts):
+    // - projects.estimate_scale: 'exponential' | 'fibonacci' | 'linear' | 'tshirt';
+    //   null = estimates off (the default).
+    // - tasks.estimate: points (t-shirt sizes as points), null = not estimated.
+    version: 241,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE projects ADD COLUMN estimate_scale TEXT DEFAULT NULL;
+        ALTER TABLE tasks ADD COLUMN estimate INTEGER DEFAULT NULL;
+      `)
+    }
   }
 ]
 

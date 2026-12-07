@@ -57,6 +57,10 @@ export function tasksCommand(): Command {
       "Land in the project's triage (Inbox) column for someone to accept or decline"
     )
     .option('--priority <n>', 'Priority 1-5 (1=highest)')
+    .option(
+      '--estimate <value>',
+      "Estimate on the project's scale: a number, or XS-XL on a t-shirt scale"
+    )
     .option('--due <date>', 'Due date (YYYY-MM-DD or ISO 8601)')
     .option('--assignee <who>', 'Assign to a hub user in the project: me, an email, or a user id')
     .option('--template <name|id>', 'Task template for defaults')
@@ -109,6 +113,11 @@ export function tasksCommand(): Command {
     .option('--append-description <text>', 'Append to existing description')
     .option('--status <status>', 'New status key')
     .option('--priority <n>', 'New priority 1-5')
+    .option(
+      '--estimate <value>',
+      "Set the estimate on the project's scale: a number, or XS-XL on a t-shirt scale"
+    )
+    .option('--no-estimate', 'Clear the estimate')
     .option('--due <date>', 'Set due date (YYYY-MM-DD or ISO 8601)')
     .option('--no-due', 'Clear due date')
     .option('--assignee <who>', 'Assign to a hub user in the project: me, an email, or a user id')

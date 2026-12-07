@@ -14,6 +14,8 @@ export type AssigneeFilter = 'all' | 'me' | 'unassigned' | { userId: string }
 export interface CardProperties {
   priority: boolean
   dueDate: boolean
+  /** The task's estimate (shown only on projects with estimates on). */
+  estimate: boolean
   terminal: boolean
   linear: boolean
   blocked: boolean
@@ -56,6 +58,7 @@ export interface FilterState {
 export const defaultCardProperties: CardProperties = {
   priority: true,
   dueDate: true,
+  estimate: true,
   terminal: true,
   linear: true,
   blocked: true,
