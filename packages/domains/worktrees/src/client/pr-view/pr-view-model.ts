@@ -10,7 +10,8 @@ import type {
   GhPrDetail,
   GhPrDetailCommit,
   GhPrReviewThread,
-  GhPrTimelineEvent
+  GhPrTimelineEvent,
+  GhPrViewerReview
 } from '../../shared/types'
 
 // --- Files ---
@@ -164,6 +165,53 @@ export function commitRuns(
   }
   flush()
   return runs
+}
+
+/** The diff of everything that landed since the viewer's latest submitted review. */
+export interface SinceReviewRange extends CommitRun {
+  /** Commits since the review; null when the reviewed head left the PR (force-push). */
+  newCommits: number | null
+  /** The reviewed head is no longer in the PR's history (rebased / force-pushed). */
+  rewritten: boolean
+  reviewState: GhPrViewerReview['state']
+}
+
+/**
+ * "Since my last review": base = the head the viewer's latest submitted review was
+ * on (GitHub's review `commit_id`), head = the current head. Null when the viewer has
+ * not reviewed, or nothing landed since.
+ */
+export function sinceLastReview(
+  detail: Pick<GhPrDetail, 'commits' | 'headRefOid' | 'viewerLastReview'>
+): SinceReviewRange | null {
+  const review = detail.viewerLastReview
+  if (!review || review.commitOid === detail.headRefOid) return null
+  const at = detail.commits.findIndex((c) => c.oid === review.commitOid)
+  const oids = at < 0 ? [] : detail.commits.slice(at + 1).map((c) => c.oid)
+  return {
+    base: review.commitOid,
+    head: detail.headRefOid,
+    oids,
+    newCommits: at < 0 ? null : oids.length,
+    rewritten: at < 0,
+    reviewState: review.state
+  }
+}
+
+/**
+ * The viewer approved, and commits landed since: offer to approve again (GitHub keeps
+ * the stale approval unless the repo dismisses it, in which case it is plain approve).
+ */
+export function canReapprove(
+  detail: Pick<GhPrDetail, 'state' | 'author' | 'viewerLogin' | 'reviewers'>,
+  since: Pick<SinceReviewRange, 'newCommits'> | null
+): boolean {
+  return (
+    !!since &&
+    detail.state === 'OPEN' &&
+    detail.viewerLogin !== detail.author &&
+    detail.reviewers.some((r) => r.login === detail.viewerLogin && r.state === 'APPROVED')
+  )
 }
 
 /** "a41c2e8" / "a41c2e8..5d9b7f1" — names a run in the diff when there are several. */

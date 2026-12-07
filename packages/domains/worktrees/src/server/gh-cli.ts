@@ -11,6 +11,7 @@ import type {
   GhPrCheck,
   GhPrCheckState,
   GhPrReviewer,
+  GhPrViewerReview,
   GhPrDetailCommit,
   GhPrReviewThread,
   GhPrFileState,
@@ -697,7 +698,13 @@ interface RawPrDetailNode {
     nodes?: Array<{ requestedReviewer: RawRequestedReviewer | null } | null> | null
   } | null
   latestReviews?: {
-    nodes?: Array<{ author: { login: string } | null; state: string } | null> | null
+    nodes?: Array<{
+      author: { login: string } | null
+      state: string
+      /** The head the review was submitted on. */
+      commit?: { oid: string } | null
+      submittedAt?: string | null
+    } | null> | null
   } | null
   /** `commits(last: 1)`: the head commit, whose checks the PR shows. */
   headCommit?: {
@@ -750,7 +757,7 @@ const PR_DETAIL_QUERY = `query PrDetail($owner: String!, $name: String!, $number
           }
         }
       }
-      latestReviews(first: 100) { nodes { author { login } state } }
+      latestReviews(first: 100) { nodes { author { login } state commit { oid } submittedAt } }
       headCommit: commits(last: 1) {
         nodes { commit { statusCheckRollup { state contexts(first: 100) { ${PAGE_INFO} nodes { ${CHECK_FIELDS} } } } } }
       }
@@ -1056,7 +1063,28 @@ export function parseGhPrDetail(raw: RawGhPrDetailData): Omit<GhPrDetailRead, 'c
       deletions: f.deletions,
       viewed: f.viewerViewedState
     })),
-    viewerLogin: raw.viewer?.login ?? ''
+    viewerLogin: raw.viewer?.login ?? '',
+    viewerLastReview: parseViewerLastReview(pr, raw.viewer?.login ?? '')
+  }
+}
+
+/**
+ * The viewer's latest submitted review (GitHub keeps one latest per reviewer) and the
+ * head commit it was submitted on — the base of the PR panel's "Since my last
+ * review". Null: no submitted review (a PENDING one is an unsent draft), or GitHub
+ * gave no commit.
+ */
+function parseViewerLastReview(
+  pr: RawPrDetailNode,
+  viewer: string
+): GhPrDetail['viewerLastReview'] {
+  if (!viewer) return null
+  const review = (pr.latestReviews?.nodes ?? []).find((r) => r?.author?.login === viewer)
+  if (!review || !REVIEW_STATES.has(review.state) || !review.commit?.oid) return null
+  return {
+    commitOid: review.commit.oid,
+    state: review.state as GhPrViewerReview['state'],
+    submittedAt: review.submittedAt ?? null
   }
 }
 

@@ -8,6 +8,7 @@ import {
   FileText,
   Folder,
   GitCommitHorizontal,
+  History,
   ListTree,
   Loader2,
   Plus,
@@ -29,9 +30,11 @@ import { DiffView } from '@slayzone/diff-view'
 import type { DiffLine } from '@slayzone/diff-view'
 import type { GhPrDetail } from '../../shared/types'
 import { formatRelativeTime } from '../pr-utils'
+import { SinceReviewChip } from './SinceReview'
 import {
   classifyFile,
   commitRuns,
+  type SinceReviewRange,
   fileListRows,
   orderFiles,
   startsMinimized,
@@ -55,6 +58,9 @@ export function PrDiffTab({
   actions,
   selectedCommits,
   onSelectCommits,
+  since,
+  sinceReviewShown,
+  onPickSinceReview,
   focusPath,
   onFocused
 }: {
@@ -65,12 +71,20 @@ export function PrDiffTab({
   actions: PrViewActions
   selectedCommits: ReadonlySet<string> | null
   onSelectCommits: (sel: Set<string> | null) => void
+  /** What changed since the viewer's last review; null = no such range. */
+  since: SinceReviewRange | null
+  /** Show `since` instead of the commit selection. */
+  sinceReviewShown: boolean
+  onPickSinceReview: (on: boolean) => void
   /** Scroll to this file once it's rendered (set by "View in diff"). */
   focusPath: string | null
   onFocused: () => void
 }) {
   const { diffSideBySide, diffWrap, diffContextLines } = useAppearance()
-  const runs = commitRuns(detail.commits, selectedCommits, detail.baseRefName)
+  const runs =
+    sinceReviewShown && since
+      ? [since]
+      : commitRuns(detail.commits, selectedCommits, detail.baseRefName)
   const { files, loading, error } = usePrDiff({
     projectPath,
     prNumber: detail.number,
@@ -151,28 +165,54 @@ export function PrDiffTab({
             {files.length}
           </span>
         </Chip>
-        <CommitPicker detail={detail} selected={selectedCommits} onSelect={onSelectCommits} />
+        <CommitPicker
+          detail={detail}
+          selected={sinceReviewShown ? null : selectedCommits}
+          onSelect={onSelectCommits}
+        />
+        <SinceReviewChip since={since} active={sinceReviewShown} onPick={onPickSinceReview} />
         <span className="ml-auto text-xs tabular-nums text-muted-foreground">
           {viewedCount}/{detail.files.length} viewed
         </span>
         <DiffSettings prefs={prefs} setPrefs={setPrefs} />
       </div>
 
-      {!wholePr && (
-        <div className="mb-3 flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3.5 py-2 text-xs text-muted-foreground">
-          <GitCommitHorizontal className="h-3.5 w-3.5 shrink-0" />
+      {sinceReviewShown && since ? (
+        <div
+          className="mb-3 flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3.5 py-2 text-xs text-muted-foreground"
+          data-testid="pr-diff-since-review-note"
+        >
+          <History className="h-3.5 w-3.5 shrink-0" />
           <span className="min-w-0 flex-1">
-            Showing {selectedCommits?.size} of {detail.commits.length} commits · comments are shown
-            on the full diff
+            Changes since your last review ({since.base.slice(0, 7)}
+            {since.rewritten ? ', history rewritten since' : ''}) · comments are shown on the full
+            diff
           </span>
           <button
             type="button"
-            onClick={() => onSelectCommits(null)}
+            onClick={() => onPickSinceReview(false)}
             className="shrink-0 hover:text-foreground"
           >
             Show all
           </button>
         </div>
+      ) : (
+        !wholePr && (
+          <div className="mb-3 flex items-center gap-2 rounded-xl border border-border bg-surface-2 px-3.5 py-2 text-xs text-muted-foreground">
+            <GitCommitHorizontal className="h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 flex-1">
+              Showing {selectedCommits?.size} of {detail.commits.length} commits · comments are
+              shown on the full diff
+            </span>
+            <button
+              type="button"
+              onClick={() => onSelectCommits(null)}
+              className="shrink-0 hover:text-foreground"
+            >
+              Show all
+            </button>
+          </div>
+        )
       )}
 
       {loading ? (

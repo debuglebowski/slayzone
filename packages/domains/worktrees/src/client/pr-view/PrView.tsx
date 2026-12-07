@@ -7,9 +7,11 @@ import {
   foldAll,
   isFoldable,
   isFolded,
+  sinceLastReview,
   unresolvedCount,
   type ActivityFolds
 } from './pr-view-model'
+import { showSinceReview } from './SinceReview'
 import { PrCommitsTab } from './PrCommitsTab'
 import { PrDiffTab } from './PrDiffTab'
 import { PrHeader, type PrTab } from './PrHeader'
@@ -52,6 +54,10 @@ export function PrView({
   const [prefs, setPrefs] = usePrViewPrefs()
   const [tab, setTab] = useState<PrTab>('overview')
   const [selectedCommits, setSelectedCommits] = useState<Set<string> | null>(null)
+  // "Since my last review": null = not picked (on by default while there is a range).
+  const [sinceReviewPicked, setSinceReviewPicked] = useState<boolean | null>(null)
+  const since = detail ? sinceLastReview(detail) : null
+  const sinceReviewShown = showSinceReview(sinceReviewPicked, since)
   const [focusPath, setFocusPath] = useState<string | null>(null)
   const clearFocus = useStableCallback(() => setFocusPath(null))
 
@@ -71,13 +77,21 @@ export function PrView({
     if (opened !== undefined) setPrefs({ descriptionOpen: !opened })
   }
 
-  const viewInDiff = (path: string) => {
+  const selectCommits = (sel: Set<string> | null) => {
+    setSinceReviewPicked(false)
+    setSelectedCommits(sel)
+  }
+  const pickSinceReview = (on: boolean) => {
+    setSinceReviewPicked(on)
     setSelectedCommits(null)
+  }
+  const viewInDiff = (path: string) => {
+    selectCommits(null)
     setFocusPath(path)
     setTab('diff')
   }
   const openCommit = (oid: string) => {
-    setSelectedCommits(new Set([oid]))
+    selectCommits(new Set([oid]))
     setTab('diff')
   }
 
@@ -92,6 +106,7 @@ export function PrView({
         tab={tab}
         onTab={setTab}
         unresolved={detail ? unresolvedCount(detail.threads) : 0}
+        since={since}
         foldControl={
           tab === 'overview' && entries.some(isFoldable) ? { anyOpen, onToggle: toggleAll } : null
         }
@@ -135,6 +150,7 @@ export function PrView({
                 />
                 <PrSidebar
                   detail={detail}
+                  since={since}
                   actions={actions}
                   updatingBranch={pending.updateBranch}
                   open={prefs.detailsOpen}
@@ -151,7 +167,10 @@ export function PrView({
                   setPrefs={setPrefs}
                   actions={actions}
                   selectedCommits={selectedCommits}
-                  onSelectCommits={setSelectedCommits}
+                  onSelectCommits={selectCommits}
+                  since={since}
+                  sinceReviewShown={sinceReviewShown}
+                  onPickSinceReview={pickSinceReview}
                   focusPath={focusPath}
                   onFocused={clearFocus}
                 />

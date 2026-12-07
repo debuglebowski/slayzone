@@ -27,6 +27,12 @@ export interface FakeGh {
   update: (change: (state: { viewer: string; pr: Record<string, unknown> }) => void) => void
 }
 
+/** The PR's two commits: the first, then the head. */
+export const FAKE_PR_COMMITS = {
+  first: 'c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1',
+  head: 'c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2'
+} as const
+
 export const FAKE_PR_URL = 'https://github.com/acme/widgets/pull/192'
 
 const BASE = 'b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0'

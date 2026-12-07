@@ -17,12 +17,15 @@ import type { GhPrCheck, GhPrDetail, GhPrReviewer } from '../../shared/types'
 import { AuthorAvatar } from '../pr-avatars'
 import {
   branchSummary,
+  canReapprove,
   checkDuration,
   checksSummary,
   orderChecks,
   prStatus,
+  type SinceReviewRange,
   type Tone
 } from './pr-view-model'
+import { NewSinceReviewBadge } from './SinceReview'
 import type { PrViewActions } from './usePrView'
 import { SectionToggle } from './PrSection'
 
@@ -47,12 +50,15 @@ const TONE_TAG: Record<Tone, string> = {
  */
 export function PrSidebar({
   detail,
+  since,
   actions,
   updatingBranch,
   open,
   onToggle
 }: {
   detail: GhPrDetail
+  /** What changed since the viewer's last review (re-approve badge). */
+  since: SinceReviewRange | null
   actions: PrViewActions
   updatingBranch: boolean
   /** Narrow only: Details expanded. */
@@ -95,7 +101,7 @@ export function PrSidebar({
           title="Reviewers"
           action={detail.state === 'OPEN' ? <RequestReviewer actions={actions} /> : undefined}
         >
-          <Reviewers detail={detail} actions={actions} />
+          <Reviewers detail={detail} since={since} actions={actions} />
         </SidebarSection>
         <SidebarSection title="Checks">
           <Checks checks={detail.checks} />
@@ -158,12 +164,23 @@ export const REVIEW_STATE_TONE: Record<GhPrReviewer['state'], Tone> = {
   DISMISSED: 'muted'
 }
 
-function Reviewers({ detail, actions }: { detail: GhPrDetail; actions: PrViewActions }) {
+function Reviewers({
+  detail,
+  since,
+  actions
+}: {
+  detail: GhPrDetail
+  since: SinceReviewRange | null
+  actions: PrViewActions
+}) {
   const viewer = detail.viewerLogin
+  // Approved before, commits landed since: approve again.
+  const reapprove = canReapprove(detail, since)
   const canApprove =
-    detail.state === 'OPEN' &&
-    viewer !== detail.author &&
-    !detail.reviewers.some((r) => r.login === viewer && r.state === 'APPROVED')
+    reapprove ||
+    (detail.state === 'OPEN' &&
+      viewer !== detail.author &&
+      !detail.reviewers.some((r) => r.login === viewer && r.state === 'APPROVED'))
   const rows = [...detail.reviewers]
   if (canApprove && !rows.some((r) => r.login === viewer)) {
     rows.push({ login: viewer, requestAs: viewer, isTeam: false, state: 'REQUESTED' })
@@ -182,14 +199,18 @@ function Reviewers({ detail, actions }: { detail: GhPrDetail; actions: PrViewAct
               {isViewer && <span className="text-muted-foreground"> (you)</span>}
             </span>
             {isViewer && canApprove ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-6 px-2 text-xs"
-                onClick={() => void actions.review('APPROVE', '')}
-              >
-                Approve
-              </Button>
+              <>
+                {since && <NewSinceReviewBadge since={since} />}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-6 px-2 text-xs"
+                  data-testid="pr-approve"
+                  onClick={() => void actions.review('APPROVE', '')}
+                >
+                  {reapprove ? 'Re-approve' : 'Approve'}
+                </Button>
+              </>
             ) : (
               !unrequested && (
                 <span className={cn('text-xs', TONE_TEXT[REVIEW_STATE_TONE[r.state]])}>

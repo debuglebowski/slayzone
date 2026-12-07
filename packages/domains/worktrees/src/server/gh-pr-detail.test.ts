@@ -358,6 +358,33 @@ describe('parseGhPrDetail', () => {
     expect(bare.commits[0].parentOid).toBeNull()
   })
 
+  it("the viewer's latest submitted review: the head it reviewed (base of 'since my last review')", () => {
+    expect(d.viewerLastReview).toBeNull()
+    const reviewed = (node: Record<string, unknown>) =>
+      parseGhPrDetail(
+        detailData(
+          prNode({
+            latestReviews: {
+              nodes: [{ author: { login: 'carol' }, state: 'APPROVED', commit: { oid: 'x' } }, node]
+            }
+          })
+        )
+      ).viewerLastReview
+    expect(
+      reviewed({
+        author: { login: 'me' },
+        state: 'APPROVED',
+        commit: { oid: 'bbb2222' },
+        submittedAt: '2026-12-02T10:00:00Z'
+      })
+    ).toEqual({ commitOid: 'bbb2222', state: 'APPROVED', submittedAt: '2026-12-02T10:00:00Z' })
+    // A pending review is an unsent draft; a review without its commit says nothing.
+    expect(
+      reviewed({ author: { login: 'me' }, state: 'PENDING', commit: { oid: 'bbb2222' } })
+    ).toBeNull()
+    expect(reviewed({ author: { login: 'me' }, state: 'COMMENTED', commit: null })).toBeNull()
+  })
+
   it('has no behindBy: that is its own read (getPrBehindBy)', () => {
     expect('behindBy' in d).toBe(false)
   })

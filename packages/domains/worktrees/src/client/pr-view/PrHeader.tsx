@@ -50,6 +50,8 @@ import { formatRelativeTime } from '../pr-utils'
 import { diffBars, prStatus, readyToMerge, type Tone } from './pr-view-model'
 import type { PrViewActions } from './usePrView'
 import { WatchPrToggle } from './WatchPrToggle'
+import type { SinceReviewRange } from './pr-view-model'
+import { NewSinceReviewBadge } from './SinceReview'
 
 export type PrTab = 'overview' | 'diff' | 'commits'
 
@@ -90,6 +92,7 @@ export function PrHeader({
   tab,
   onTab,
   unresolved,
+  since,
   foldControl,
   partial = null,
   actions,
@@ -103,6 +106,8 @@ export function PrHeader({
   tab: PrTab
   onTab: (tab: PrTab) => void
   unresolved: number
+  /** What changed since the viewer's last review (badge on the review's Approve). */
+  since?: SinceReviewRange | null
   foldControl: FoldControl | null
   /** A big PR's first read is showing: its long lists fill in when the full read lands. */
   partial?: { error: { message: string } | null } | null
@@ -132,7 +137,12 @@ export function PrHeader({
           {taskId && <WatchPrToggle taskId={taskId} />}
           <OpenInGitHub url={pr.url} />
           {open && detail && (
-            <ReviewPopover detail={detail} actions={actions} pending={pending.review} />
+            <ReviewPopover
+              detail={detail}
+              since={since ?? null}
+              actions={actions}
+              pending={pending.review}
+            />
           )}
           <MoreMenu pr={pr} actions={actions} onUnlink={onUnlink} onLinkOther={onLinkOther} />
           {open && detail && <MergeAction detail={detail} actions={actions} pending={pending} />}
@@ -621,10 +631,12 @@ const REVIEW_OPTIONS: Array<{ event: GhPrReviewEvent; label: string; hint: strin
 
 function ReviewPopover({
   detail,
+  since,
   actions,
   pending
 }: {
   detail: GhPrDetail
+  since: SinceReviewRange | null
   actions: PrViewActions
   pending: boolean
 }) {
@@ -680,6 +692,9 @@ function ReviewPopover({
                 </span>
                 <span className="text-xs">
                   {o.label}
+                  {o.event === 'APPROVE' && (
+                    <NewSinceReviewBadge since={since} className="ml-1.5" />
+                  )}
                   <span className="block text-[11px] text-muted-foreground">{o.hint}</span>
                 </span>
               </button>

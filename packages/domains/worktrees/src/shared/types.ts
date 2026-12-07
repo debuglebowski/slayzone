@@ -288,6 +288,16 @@ export interface GhPrDetail extends GhPullRequest {
   files: GhPrFileState[]
   /** The gh user (whose review / viewed state this is). */
   viewerLogin: string
+  /** The viewer's latest submitted review; null = none. Optional: an older computer omits it. */
+  viewerLastReview?: GhPrViewerReview | null
+}
+
+/** A review the viewer submitted, and the head it reviewed. */
+export interface GhPrViewerReview {
+  /** The PR head when the review was submitted. */
+  commitOid: string
+  state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED'
+  submittedAt: string | null
 }
 
 /** What `getPrDetail` reads: the detail, less `behindBy` (its own read, `getPrBehindBy`). */

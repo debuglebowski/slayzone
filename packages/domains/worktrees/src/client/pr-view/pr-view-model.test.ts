@@ -20,6 +20,8 @@ import {
   orderFiles,
   readyToMerge,
   runLabel,
+  sinceLastReview,
+  canReapprove,
   startsMinimized,
   threadKey,
   threadsByLine
@@ -329,5 +331,68 @@ describe('checks', () => {
         completedAt: '2026-12-01T00:04:03Z'
       })
     ).toBe('4m 03s')
+  })
+})
+
+describe('sinceLastReview', () => {
+  const commits = [
+    commit('aaaaaaa1', 'base0000'),
+    commit('bbbbbbb2', 'aaaaaaa1'),
+    commit('ccccccc3', 'bbbbbbb2'),
+    commit('ddddddd4', 'ccccccc3')
+  ]
+  const detail = (review: { commitOid: string; state?: string } | null, head = 'ddddddd4') => ({
+    commits,
+    headRefOid: head,
+    viewerLastReview: review
+      ? {
+          commitOid: review.commitOid,
+          state: (review.state ?? 'APPROVED') as 'APPROVED',
+          submittedAt: null
+        }
+      : null
+  })
+
+  it('null when the viewer never reviewed, or nothing landed since', () => {
+    expect(sinceLastReview(detail(null))).toBeNull()
+    expect(sinceLastReview({ commits, headRefOid: 'ddddddd4' })).toBeNull()
+    expect(sinceLastReview(detail({ commitOid: 'ddddddd4' }))).toBeNull()
+  })
+
+  it('base = the head the review was on, head = the current head, with the commits that landed since', () => {
+    expect(sinceLastReview(detail({ commitOid: 'bbbbbbb2' }))).toEqual({
+      base: 'bbbbbbb2',
+      head: 'ddddddd4',
+      oids: ['ccccccc3', 'ddddddd4'],
+      newCommits: 2,
+      rewritten: false,
+      reviewState: 'APPROVED'
+    })
+  })
+
+  it('a reviewed head no longer in the PR (force-push) still compares, marked rewritten', () => {
+    expect(sinceLastReview(detail({ commitOid: 'old0000' }))).toEqual({
+      base: 'old0000',
+      head: 'ddddddd4',
+      oids: [],
+      newCommits: null,
+      rewritten: true,
+      reviewState: 'APPROVED'
+    })
+  })
+})
+
+describe('canReapprove', () => {
+  const base = {
+    state: 'OPEN' as const,
+    author: 'alice',
+    viewerLogin: 'me',
+    reviewers: [{ login: 'me', requestAs: 'me', isTeam: false, state: 'APPROVED' as const }]
+  }
+  it('an approval with new commits since can be given again; without, not', () => {
+    expect(canReapprove(base, { newCommits: 2 })).toBe(true)
+    expect(canReapprove(base, null)).toBe(false)
+    expect(canReapprove({ ...base, state: 'MERGED' as const }, { newCommits: 2 })).toBe(false)
+    expect(canReapprove({ ...base, reviewers: [] }, { newCommits: 2 })).toBe(false)
   })
 })
