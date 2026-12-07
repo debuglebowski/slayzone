@@ -81,7 +81,7 @@ export function SettingsView(pageProps: SettingsPagesProps) {
       ) : (
         <main className="min-w-0 flex-1 overflow-y-auto">
           <div className="window-drag-region h-11" />
-          <div className="mx-auto w-full max-w-5xl space-y-8 px-10 pb-12">
+          <div className="mx-auto w-full max-w-6xl space-y-8 px-10 pb-12">
             <SettingsPage key={settingsPageKey(route)} route={route} {...pageProps} />
           </div>
         </main>
