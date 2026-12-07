@@ -27,6 +27,7 @@ import {
   type DropTarget
 } from './layoutDnd'
 import { DROP_SETTLE_MS, measurePanels, settlePanels } from './LayoutFlip'
+import { layoutRootOf, ownElementOf } from './layoutRoot'
 
 interface Hit {
   target: DropTarget
@@ -63,8 +64,10 @@ function hitTest(
   y: number
 ): Hit | 'keep' | null {
   // The topmost element of the strip under the pointer: anything floating above it
-  // (a tooltip, a toast, the drag chip) does not hide the target.
-  const el = document.elementsFromPoint(x, y).find((e) => root.contains(e))
+  // (a tooltip, a toast, the drag chip) does not hide the target. Inside a layout nested
+  // in this one (a Portal's task page), the panel holding it is the target.
+  const under = document.elementsFromPoint(x, y).find((e) => root.contains(e))
+  const el = under ? ownElementOf(under, root) : null
   if (!el) return null
   const strip = el.closest<HTMLElement>('[data-tabstrip]')
   if (strip && root.contains(strip)) {
@@ -211,7 +214,7 @@ export function LayoutDndProvider({
   const handleDragStart = useStableCallback((event: DragStartEvent) => {
     const item = (event.active.data.current as { item?: DragItem } | undefined)?.item
     const source = event.activatorEvent.target
-    const root = source instanceof Element ? source.closest<HTMLElement>('#task-panels') : null
+    const root = source instanceof Element ? layoutRootOf(source) : null
     if (!item || !root) return
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
     const next = { item, root, hit: null }
@@ -258,8 +261,8 @@ export function LayoutDndProvider({
     <DndContext
       sensors={sensors}
       autoScroll={false}
-      // Its screen-reader live region goes to <body>: inline it would be a child of
-      // #task-panels, an item of the panel strip.
+      // Its screen-reader live region goes to <body>: inline it would be a child of the
+      // layout's root, an item of the panel strip.
       accessibility={{ container: document.body }}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}

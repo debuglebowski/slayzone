@@ -71,8 +71,14 @@ export function WebPageUrlPrompt({
   canEdit: boolean
   onSubmit: (url: string) => void
 }): React.JSX.Element {
+  // No page yet, so no page header: the prompt itself moves the panel (its fields keep
+  // their own presses).
   return (
-    <div className="flex h-full items-center justify-center p-6" data-testid="web-page-prompt">
+    <div
+      data-panel-header
+      className="flex h-full items-center justify-center p-6"
+      data-testid="web-page-prompt"
+    >
       <div className="w-full max-w-sm flex flex-col items-center gap-3 text-center">
         <Link className="size-6 text-muted-foreground" />
         <div className="text-sm font-medium">Which page should this panel show?</div>

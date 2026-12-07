@@ -38,6 +38,20 @@ describe('isPanelHeaderGrab', () => {
     expect(isPanelHeaderGrab(el('body-btn'), f)).toBe(false)
   })
 
+  it("a header of a panel inside this one (a Portal's task page) grabs that one only", () => {
+    const outer = frame(`
+      <div data-panel-id="portal:1">
+        <header data-panel-header><span id="task-title">Task</span></header>
+        <div data-panel-id="terminal"><div data-panel-header><span id="inner">a</span></div></div>
+      </div>
+    `)
+    const portal = outer.querySelector<HTMLElement>('[data-panel-id="portal:1"]')!
+    const inner = outer.querySelector<HTMLElement>('[data-panel-id="terminal"]')!
+    expect(isPanelHeaderGrab(outer.querySelector('#task-title'), portal)).toBe(true)
+    expect(isPanelHeaderGrab(outer.querySelector('#inner'), portal)).toBe(false)
+    expect(isPanelHeaderGrab(outer.querySelector('#inner'), inner)).toBe(true)
+  })
+
   it('a header of another frame does not grab this one', () => {
     const other = frame('<div data-panel-header><span id="other">o</span></div>')
     expect(isPanelHeaderGrab(other.querySelector('#other'), f)).toBe(false)

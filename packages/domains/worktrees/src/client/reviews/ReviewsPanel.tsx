@@ -693,7 +693,7 @@ export function ReviewsPanel({
       >
         {display === 'board' ? (
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex items-center gap-2 border-b border-border p-2">
+            <div data-panel-header className="flex items-center gap-2 border-b border-border p-2">
               <div className="flex w-72 shrink-0">{tabs}</div>
               <DisplayToggle display={display} onDisplay={setDisplay} />
               <span className="flex-1" />
@@ -705,7 +705,7 @@ export function ReviewsPanel({
         ) : (
           <>
             <div className="flex w-80 shrink-0 flex-col border-r border-border">
-              <div className="flex items-center gap-1.5 p-2">
+              <div data-panel-header className="flex items-center gap-1.5 p-2">
                 {tabs}
                 <DisplayToggle display={display} onDisplay={setDisplay} />
               </div>

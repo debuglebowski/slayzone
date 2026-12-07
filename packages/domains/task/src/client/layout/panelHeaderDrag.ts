@@ -25,12 +25,16 @@ const CONTROL_SELECTOR = [
 
 /**
  * Whether a press on `target` inside `frame` grabs the panel: it is in a header of
- * this frame and not on a control of that header.
+ * this frame — not of a panel inside it (a Portal holds a task page of panels, each
+ * with its own header) — and not on a control of that header.
  */
 export function isPanelHeaderGrab(target: EventTarget | null, frame: Element): boolean {
   if (!(target instanceof Element)) return false
   const header = target.closest(`[${PANEL_HEADER_ATTR}]`)
   if (!header || !frame.contains(header)) return false
+  // The header of a panel inside this one.
+  const owner = header.closest('[data-panel-id]')
+  if (owner && owner !== frame && frame.contains(owner)) return false
   const control = target.closest(CONTROL_SELECTOR)
   return !control || !header.contains(control)
 }

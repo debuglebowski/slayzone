@@ -490,6 +490,7 @@ function ViewWorkspace({
               <div
                 ref={measure}
                 data-testid="view-strip"
+                data-layout-root
                 className="flex min-h-0 min-w-0 flex-1 overflow-x-auto"
               >
                 <TaskLayoutView

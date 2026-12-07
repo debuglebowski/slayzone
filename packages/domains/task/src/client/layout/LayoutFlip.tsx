@@ -1,4 +1,5 @@
 import { Component, createRef, type ReactNode } from 'react'
+import { isOwnElement } from './layoutRoot'
 
 /**
  * How the panels settle into a new arrangement: the prototype's FLIP
@@ -16,10 +17,20 @@ const PANELS = '[data-panel-id], [data-panel-tab]'
 const keyOf = (el: HTMLElement): string =>
   el.dataset.panelTab ? `tab:${el.dataset.panelTab}` : `panel:${el.dataset.panelId}`
 
+/**
+ * The panels and tabs of `root`'s own layout: a layout nested in it (a Portal's task
+ * page) moves with the panel holding it, and settles itself.
+ */
+function ownPanels(root: Element): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(PANELS)).filter((el) =>
+    isOwnElement(el, root)
+  )
+}
+
 /** Client rects of the panels and tabs in `root`, keyed by panel / tab id. */
 export function measurePanels(root: Element): Map<string, DOMRect> {
   const rects = new Map<string, DOMRect>()
-  for (const el of root.querySelectorAll<HTMLElement>(PANELS)) {
+  for (const el of ownPanels(root)) {
     const r = el.getBoundingClientRect()
     if (r.width === 0 && r.height === 0) continue
     rects.set(keyOf(el), r)
@@ -39,7 +50,7 @@ export function settlePanels(
 ): HTMLElement[] {
   const options = { duration, easing: SETTLE_EASING }
   const appeared: HTMLElement[] = []
-  for (const el of root.querySelectorAll<HTMLElement>(PANELS)) {
+  for (const el of ownPanels(root)) {
     const last = el.getBoundingClientRect()
     if (last.width === 0 || last.height === 0) continue
     const was = first.get(keyOf(el))
@@ -112,7 +123,7 @@ interface LayoutFlipProps {
  * "before" boxes are read in the commit, just before React changes the DOM — the
  * one moment the old arrangement is still on screen, whatever changed the layout
  * (a toggle, the ⋯ menu, a layout switch, another client). Its root is its parent
- * element (`#task-panels`), found through a hidden anchor: the panels it measures
+ * element (the layout's root: `#task-panels`, a view's strip), found through a hidden anchor: the panels it measures
  * are adopted into the column tree there.
  *
  * Unlike a drop, nothing pauses meanwhile: the page stays live and clickable (the

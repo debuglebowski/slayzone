@@ -3090,7 +3090,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           the panels. Left: status, title, parent + project chips, then a temporary
           task's Save split button, or the View only / Linear badges. Right: the controls. */}
       {!compact && !zenMode && (
-        <header className={cn('shrink-0 relative', !compact && 'mx-4 mt-4')}>
+        <header
+          // A whole page in a view's Portal panel: the header drags the Portal.
+          data-panel-header={embed?.shows === 'page' ? '' : undefined}
+          className={cn('shrink-0 relative', !compact && 'mx-4 mt-4')}
+        >
           <div
             className={cn(
               'flex items-center gap-3 window-no-drag',
@@ -3363,6 +3367,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
               <ChatArtifactHostContext value={chatArtifactHost}>
                 <div
                   id="task-panels"
+                  data-layout-root
                   ref={splitContainerRef}
                   className={cn('flex-1 flex min-h-0 overflow-x-auto', !compact && 'p-4')}
                 >
