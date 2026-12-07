@@ -104,3 +104,40 @@ test('leaves focus on another control when the user moves there', async () => {
   expect(submitted).toEqual([])
   expect(record).not.toHaveBeenCalled()
 })
+
+test('lets a click into a preview iframe take focus instead of reclaiming it', async () => {
+  const { textarea, record } = terminalInput()
+  const iframe = document.createElement('iframe')
+  document.body.append(iframe)
+  // The pointer enters the frame, then the click blurs the terminal to <body>
+  // before the frame takes focus.
+  iframe.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+  textarea.blur()
+  await Promise.resolve()
+  vi.advanceTimersByTime(300)
+
+  expect(document.activeElement).not.toBe(textarea)
+  expect(record).not.toHaveBeenCalled()
+  // Back over the app: a stray blur is reclaimed again.
+  document.body.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+  textarea.focus()
+  textarea.blur()
+  await Promise.resolve()
+  expect(document.activeElement).toBe(textarea)
+})
+
+test('releases a terminal left focused once a child frame holds the keyboard', async () => {
+  const { textarea, key, submitted, record } = terminalInput()
+  // A child frame took the keyboard: the window blurs while the page keeps focus.
+  window.dispatchEvent(new FocusEvent('blur'))
+  await Promise.resolve()
+  vi.advanceTimersByTime(300)
+
+  expect(document.activeElement).toBe(document.body)
+  expect(record).not.toHaveBeenCalled()
+  // Clicking the terminal is a real focus change again, and the keys follow.
+  textarea.focus()
+  expect(document.activeElement).toBe(textarea)
+  key('Enter')
+  expect(submitted).toEqual(['review this change'])
+})
