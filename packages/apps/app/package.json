@@ -119,7 +119,7 @@
     "clsx": "^2.1.1",
     "convex": "^1.50.0",
     "date-fns": "^4.4.0",
-    "electron": "45.3.4",
+    "electron": "45.4.1",
     "electron-builder": "~26.18.0",
     "electron-vite": "^6.0.0",
     "fflate": "^0.8.3",

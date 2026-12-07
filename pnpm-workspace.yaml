@@ -46,12 +46,12 @@ allowBuilds:
 
 overrides:
   'zod': '^4.6.7'
-  'd3-shape>d3-path': '^3.1.0'
+  'd3-shape>d3-path': '^3.1.1'
   'node-abi': '^4.40.0'
-  'node-forge': '^1.4.3'
+  'node-forge': '^1.4.4'
   'posix>nan': '^2.30.0'
   'electron-chrome-web-store>adm-zip': '^0.6.1'
-  'prosemirror-view': '^1.42.8'
+  'prosemirror-view': '^1.43.0'
   'prosemirror-model': '^1.25.12'
 
 # expo-router depends on react-native-drawer-layout for `expo-router/drawer` only, which
@@ -78,7 +78,6 @@ patchedDependencies:
   'electron-chrome-extensions@4.10.0': patches/electron-chrome-extensions@4.10.0.patch
   'node-pty@1.1.0': patches/node-pty@1.1.0.patch
   '@radix-ui/react-menu@2.2.1': patches/@radix-ui__react-menu@2.2.1.patch
-  '@xterm/addon-unicode-graphemes@0.5.0-beta.310': patches/@xterm__addon-unicode-graphemes@0.5.0-beta.310.patch
   # Wakeable reconnect backoff: `wakeReconnect()` (runtime.ts requires it) brings the
   # loop's next attempt forward; an operation needing the socket makes one extra attempt
   # that keeps the loop's schedule (connectPacing.ts relies on it). On a tRPC bump,

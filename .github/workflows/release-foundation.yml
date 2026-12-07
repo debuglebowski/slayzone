@@ -120,7 +120,7 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.source_ref }}
 
-      - uses: pnpm/action-setup@v6.1.0
+      - uses: pnpm/action-setup@v6.1.1
 
       - uses: actions/setup-node@v7.1.0
         with:
@@ -148,7 +148,7 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.source_ref }}
 
-      - uses: pnpm/action-setup@v6.1.0
+      - uses: pnpm/action-setup@v6.1.1
 
       - uses: actions/setup-node@v7.1.0
         with:
@@ -184,7 +184,7 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.source_ref }}
 
-      - uses: pnpm/action-setup@v6.1.0
+      - uses: pnpm/action-setup@v6.1.1
 
       - uses: actions/setup-node@v7.1.0
         with:
@@ -222,7 +222,7 @@ jobs:
         with:
           ref: ${{ needs.resolve.outputs.source_ref }}
 
-      - uses: pnpm/action-setup@v6.1.0
+      - uses: pnpm/action-setup@v6.1.1
 
       - uses: actions/setup-node@v7.1.0
         with:
@@ -366,7 +366,7 @@ jobs:
           echo "glibc: $(ldd --version | head -1)"
           echo "compiler: $(clang++-15 --version | head -1)"
 
-      - uses: pnpm/action-setup@v6.1.0
+      - uses: pnpm/action-setup@v6.1.1
 
       # No pnpm-store cache in the build jobs: it does not pay off on any of them. Measured
       # (runs 41841001022 hit / 41852010523 miss): macOS restores its ~850 MB store in 85-97 s

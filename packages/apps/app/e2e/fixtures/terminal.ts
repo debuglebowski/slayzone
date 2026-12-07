@@ -80,6 +80,10 @@ export async function openTaskTerminal(
   await openTaskByTitle(page, opts.taskTitle)
   await expect(activeModeTrigger(page)).toBeVisible()
   await expect(page.locator('[data-testid="terminal-tabbar"]:visible').first()).toBeVisible()
+  // The view-switch crossfade keeps the outgoing pane painted (inert) until it has
+  // faded, so `terminal-tabbar:visible` + `.first()` can still match ITS tab bar; a
+  // click locked onto it never lands. Return only once the outgoing pane is gone.
+  await expect(page.locator('[inert] [data-testid="terminal-tabbar"]:visible')).toHaveCount(0)
 }
 
 export async function startAgentTerminal(page: Page): Promise<void> {

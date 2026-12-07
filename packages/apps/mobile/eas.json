@@ -5,7 +5,7 @@
   },
   "build": {
     "base": {
-      "node": "24.22.1",
+      "node": "24.22.3",
       "pnpm": "12.15.0",
       "env": {
         "CI_SKIP_POSTINSTALL": "1"

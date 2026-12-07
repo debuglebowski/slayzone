@@ -19,7 +19,7 @@
     "typecheck": "tsgo --noEmit"
   },
   "peerDependencies": {
-    "electron": "^45.0.0"
+    "electron": "^45.4.1"
   },
   "devDependencies": {
     "@slayzone/test-utils": "workspace:*",
