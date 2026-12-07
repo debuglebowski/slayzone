@@ -67,6 +67,7 @@ import {
 import { getWorktreesRouterDeps } from './worktrees-router-deps'
 import { inPathScopeOf, PathScopeRequiredError } from '@slayzone/platform/path-scope'
 import { requestPrMergeCheck } from './pr-merge-done-watcher'
+import { createPrWatchStore } from './pr-watch-store'
 
 const u = z.unknown()
 const s = z.string()
@@ -529,6 +530,21 @@ export const worktreesRouter = router({
         setPrAutoMerge(input.repoPath, input.prNumber, input.enabled, input.strategy)
       )
     ),
+  /** Watch PR (pr-watch.ts): is the task's agent woken when its PR changes? Off by default. */
+  getPrWatch: publicProcedure.input(obj({ taskId: s })).query(async ({ ctx, input }) => ({
+    enabled: await createPrWatchStore(ctx.db).isWatching(input.taskId)
+  })),
+  /**
+   * Switch Watch PR for a task. On: its PR is looked at now (a baseline: nothing
+   * already there wakes the agent), then on every sweep of the hub's PR watcher.
+   */
+  setPrWatch: publicProcedure
+    .input(obj({ taskId: s, enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await createPrWatchStore(ctx.db).setWatching(input.taskId, input.enabled, Date.now())
+      if (input.enabled) void requestPrMergeCheck({ taskId: input.taskId })
+      return { enabled: input.enabled }
+    }),
   setPrFileViewed: publicProcedure
     .input(obj({ repoPath: s, prId: s, path: s, viewed: z.boolean(), target: gitTarget }))
     .mutation(({ ctx, input }) =>

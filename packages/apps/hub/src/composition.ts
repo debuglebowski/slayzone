@@ -3480,7 +3480,11 @@ export function composeServer(opts: {
         ])
       ).length > 0,
     updateTaskStatus: (taskId, status) =>
-      updateTaskOp(db, { id: taskId, status }, { ipcMain: taskBus, onMutation: notifyRenderer })
+      updateTaskOp(db, { id: taskId, status }, { ipcMain: taskBus, onMutation: notifyRenderer }),
+    // Watch PR: what changed on the task's PR goes into its main agent the way
+    // `slay agent send` does. A stopped agent is left alone (like a report answer):
+    // the watcher keeps the news and tells it on a later sweep, once it runs.
+    wakeAgent: (taskId, text) => sendToTaskAgent(restDeps, taskId, text, { startIfCold: false })
   })
 
   /**

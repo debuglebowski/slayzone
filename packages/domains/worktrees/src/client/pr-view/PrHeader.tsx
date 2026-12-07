@@ -49,6 +49,7 @@ import { PrStateIcon } from '../pr-state-icon'
 import { formatRelativeTime } from '../pr-utils'
 import { diffBars, prStatus, readyToMerge, type Tone } from './pr-view-model'
 import type { PrViewActions } from './usePrView'
+import { WatchPrToggle } from './WatchPrToggle'
 
 export type PrTab = 'overview' | 'diff' | 'commits'
 
@@ -94,7 +95,8 @@ export function PrHeader({
   actions,
   pending,
   onUnlink,
-  onLinkOther
+  onLinkOther,
+  taskId
 }: {
   pr: GhPullRequest
   detail: GhPrDetail | null
@@ -108,6 +110,8 @@ export function PrHeader({
   pending: { merge: boolean; review: boolean; autoMerge: boolean }
   onUnlink?: () => void
   onLinkOther?: () => void
+  /** The task the PR is its: offers Watch PR (wake its agent on changes). */
+  taskId?: string
 }) {
   const open = pr.state === 'OPEN'
   const status = detail && open ? prStatus(detail) : null
@@ -125,6 +129,7 @@ export function PrHeader({
           }
         />
         <div className="flex shrink-0 flex-wrap items-center gap-1">
+          {taskId && <WatchPrToggle taskId={taskId} />}
           <OpenInGitHub url={pr.url} />
           {open && detail && (
             <ReviewPopover detail={detail} actions={actions} pending={pending.review} />

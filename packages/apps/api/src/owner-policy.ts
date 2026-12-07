@@ -1759,6 +1759,9 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'worktrees.addPrLineComment': checked(...TARGET),
   'worktrees.updatePrBranch': checked(...TARGET),
   'worktrees.setPrAutoMerge': checked(...TARGET),
+  // Watch PR: a hub row of the task (no checkout touched).
+  'worktrees.getPrWatch': checked(taskOwner('taskId')),
+  'worktrees.setPrWatch': checked(taskOwner('taskId')),
   'worktrees.setPrFileViewed': checked(...TARGET),
   'worktrees.requestPrReviewers': checked(...TARGET),
   'worktrees.onDiffChanged': streamed(onWatcher),

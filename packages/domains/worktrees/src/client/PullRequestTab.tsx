@@ -86,6 +86,7 @@ export function PullRequestTab({
           pr={pr}
           projectPath={projectPath}
           visible={visible}
+          taskId={task.id}
           onLinkOther={() => setLinkOpen(true)}
           onRefreshPr={async () => {
             await refreshBranchPr()
@@ -106,6 +107,7 @@ export function PullRequestTab({
         pr={pr}
         projectPath={projectPath!}
         visible={visible}
+        taskId={task.id}
         onUnlink={handleUnlink}
         onRefreshPr={onRefreshPrVoid}
       />

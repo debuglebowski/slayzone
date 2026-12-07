@@ -6303,6 +6303,24 @@ export const migrations: Migration[] = [
       // Carries a task_id: fenced like every such table.
       installContentErasureFences(db)
     }
+  },
+  {
+    // Watch PR (worktrees pr-watch*): a task whose agent is woken when its PR changes
+    // (checks failed or passed, new review or comment, conflict, merged / closed).
+    // A row = watching, since `enabled_at`. `snapshot_json` = what was already told
+    // (PrWatchSnapshot), so each event wakes the agent once; null until the first look.
+    version: 239,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE task_pr_watch (
+          task_id       TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+          enabled_at    TEXT NOT NULL,
+          snapshot_json TEXT
+        );
+      `)
+      // Carries a task_id: fenced like every such table.
+      installContentErasureFences(db)
+    }
   }
 ]
 

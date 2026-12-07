@@ -28,7 +28,8 @@ export function PrView({
   visible,
   onUnlink,
   onLinkOther,
-  onRefreshPr
+  onRefreshPr,
+  taskId
 }: {
   pr: GhPullRequest
   projectPath: string
@@ -38,6 +39,8 @@ export function PrView({
   /** PR resolved from the branch (nothing linked): offer to link a different one instead. */
   onLinkOther?: () => void
   onRefreshPr: () => Promise<void>
+  /** The task whose PR this is: offers Watch PR. None for a project's PR. */
+  taskId?: string
 }) {
   const { detail, detailError, detailLoading, partial, partialError, timeline, actions, pending } =
     usePrView({
@@ -97,6 +100,7 @@ export function PrView({
         pending={pending}
         onUnlink={onUnlink}
         onLinkOther={onLinkOther}
+        taskId={taskId}
       />
       <div className="relative min-h-0 flex-1">
         {!detail ? (

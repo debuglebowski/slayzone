@@ -7,6 +7,7 @@ import {
   type PrMergeDoneTiming
 } from './pr-merge-done-watcher'
 import type { PrObservationResult, PrWatchTask } from './pr-merge-done'
+import type { PrWatchDetail, PrWatchSnapshot } from './pr-watch'
 
 const TIMING: PrMergeDoneTiming = {
   initialDelayMs: 1_000,
@@ -37,7 +38,10 @@ function harness(over: Partial<PrMergeDoneWatcherDeps> = {}) {
     observe: [] as string[][],
     complete: [] as string[],
     recorded: [] as string[],
-    events: [] as string[]
+    events: [] as string[],
+    fetched: [] as string[][],
+    saved: [] as Array<[string, PrWatchSnapshot]>,
+    wakes: [] as Array<[string, string]>
   }
   let candidates: PrWatchTask[] = [task('t1')]
   const deps: PrMergeDoneWatcherDeps = {
@@ -73,6 +77,17 @@ function harness(over: Partial<PrMergeDoneWatcherDeps> = {}) {
       calls.recorded.push(action.taskId)
     },
     report: (e) => calls.events.push(e.event),
+    listPrWatch: async () => new Map(),
+    fetchPrWatch: async (targets) => {
+      calls.fetched.push(targets.map((t) => t.task.id))
+      return []
+    },
+    savePrWatch: async (taskId, snapshot) => {
+      calls.saved.push([taskId, snapshot])
+    },
+    wake: async (taskId, text) => {
+      calls.wakes.push([taskId, text])
+    },
     ...over
   }
   const watcher = createPrMergeDoneWatcher(deps, TIMING)
@@ -87,6 +102,7 @@ function harness(over: Partial<PrMergeDoneWatcherDeps> = {}) {
   }
   return {
     watcher,
+    deps,
     timers,
     calls,
     tick,
@@ -292,5 +308,177 @@ describe('requestPrMergeCheck', () => {
     setActivePrMergeDoneWatcher(h.watcher)
     expect(await requestPrMergeCheck({ taskId: 't1' })).toMatchObject({ completed: ['t1'] })
     expect(h.calls.listCandidates).toEqual([{ taskId: 't1' }])
+  })
+})
+
+describe('Watch PR (in the same sweep)', () => {
+  const openObs = (t: PrWatchTask): PrObservationResult => ({
+    taskId: t.id,
+    source: 'linked',
+    pr: { url: t.prUrl!, number: 1, state: 'OPEN', mergedAt: null }
+  })
+  const detail = (over: Partial<PrWatchDetail> = {}): PrWatchDetail => ({
+    url: 'https://github.com/acme/app/pull/1',
+    number: 1,
+    repo: 'acme/app',
+    state: 'OPEN',
+    baseRefName: 'main',
+    headRefOid: 'abc1234',
+    mergeable: 'MERGEABLE',
+    viewer: 'me',
+    checks: [],
+    feedback: [],
+    ...over
+  })
+  const failing = detail({
+    checks: [
+      {
+        key: 'build#2',
+        name: 'build',
+        bucket: 'fail',
+        required: true,
+        link: null,
+        runId: 5
+      }
+    ]
+  })
+  const told: PrWatchSnapshot = {
+    prUrl: 'https://github.com/acme/app/pull/1',
+    state: 'OPEN',
+    conflicting: false,
+    failing: [],
+    passedOid: null,
+    seen: []
+  }
+
+  it('looks at watched tasks even when merge-done is off everywhere', async () => {
+    const h = harness({
+      syncWatching: async () => new Map(),
+      listPrWatch: async () => new Map([['t1', null]]),
+      observe: async (tasks) => tasks.map(openObs),
+      fetchPrWatch: async (targets) => targets.map((t) => ({ taskId: t.task.id, detail: detail() }))
+    })
+    const outcome = await h.watcher.checkNow()
+    expect(outcome).toMatchObject({ kind: 'checked', woken: [] })
+    // First look: a baseline, no wake.
+    expect(h.calls.wakes).toEqual([])
+    expect(h.calls.saved.map(([id]) => id)).toEqual(['t1'])
+  })
+
+  it('only looks at watched tasks among the candidates', async () => {
+    const observed: string[][] = []
+    const h = harness({
+      syncWatching: async () => new Map(),
+      listPrWatch: async () => new Map([['t2', null]]),
+      observe: async (tasks) => {
+        observed.push(tasks.map((t) => t.id))
+        return tasks.map(openObs)
+      }
+    })
+    h.setCandidates([task('t1'), task('t2')])
+    await h.watcher.checkNow()
+    expect(observed).toEqual([['t2']])
+    expect(h.calls.fetched).toEqual([['t2']])
+  })
+
+  it('does not fetch details for a watched task with no PR', async () => {
+    const h = harness({
+      listPrWatch: async () => new Map([['t1', told]]),
+      observe: async (tasks) => tasks.map((t) => ({ taskId: t.id, source: 'branch', pr: null }))
+    })
+    await h.watcher.checkNow()
+    expect(h.calls.fetched).toEqual([])
+  })
+
+  it('wakes the agent once per event, then stores what it told', async () => {
+    let snapshot: PrWatchSnapshot | null = told
+    const h = harness({
+      listPrWatch: async () => new Map([['t1', snapshot]]),
+      observe: async (tasks) => tasks.map(openObs),
+      fetchPrWatch: async (targets) => targets.map((t) => ({ taskId: t.task.id, detail: failing })),
+      savePrWatch: async (_id, next) => {
+        snapshot = next
+      }
+    })
+    expect(await h.watcher.checkNow()).toMatchObject({ woken: ['t1'] })
+    expect(h.calls.wakes).toHaveLength(1)
+    expect(h.calls.wakes[0][0]).toBe('t1')
+    expect(h.calls.wakes[0][1]).toContain('gh run view 5 --repo acme/app --log-failed')
+    expect(h.calls.events).toContain('pr_watch.woke')
+    await h.watcher.checkNow()
+    expect(h.calls.wakes).toHaveLength(1)
+  })
+
+  it('keeps the event for a later sweep when the agent could not be reached', async () => {
+    let reachable = false
+    const h = harness({
+      listPrWatch: async () => new Map([['t1', told]]),
+      observe: async (tasks) => tasks.map(openObs),
+      fetchPrWatch: async (targets) => targets.map((t) => ({ taskId: t.task.id, detail: failing })),
+      wake: async () => {
+        if (!reachable) throw new Error('The agent is not running')
+      }
+    })
+    expect(await h.watcher.checkNow()).toMatchObject({ woken: [] })
+    expect(h.calls.saved).toEqual([])
+    expect(h.calls.events).toContain('pr_watch.wake_failed')
+    reachable = true
+    expect(await h.watcher.checkNow()).toMatchObject({ woken: ['t1'] })
+  })
+
+  it('wakes before completing a merged task (the agent hears it merged)', async () => {
+    const order: string[] = []
+    const h = harness({
+      listPrWatch: async () => new Map([['t1', told]]),
+      fetchPrWatch: async (targets) =>
+        targets.map((t) => ({
+          taskId: t.task.id,
+          detail: detail({ state: 'MERGED' })
+        })),
+      wake: async (id) => {
+        order.push(`wake:${id}`)
+      },
+      complete: async (id) => {
+        order.push(`complete:${id}`)
+        return true
+      }
+    })
+    await h.watcher.checkNow()
+    expect(order).toEqual(['wake:t1', 'complete:t1'])
+  })
+
+  it('a failed detail fetch neither wakes nor saves', async () => {
+    const h = harness({
+      listPrWatch: async () => new Map([['t1', told]]),
+      observe: async (tasks) => tasks.map(openObs),
+      fetchPrWatch: async (targets) =>
+        targets.map((t) => ({ taskId: t.task.id, error: new Error('gone') }))
+    })
+    await h.watcher.checkNow()
+    expect(h.calls.wakes).toEqual([])
+    expect(h.calls.saved).toEqual([])
+  })
+
+  it('sweeps at the watch interval while any task watches its PR', async () => {
+    const h = harness({
+      listPrWatch: async () => new Map([['t1', told]]),
+      observe: async (tasks) => tasks.map(openObs)
+    })
+    const fast = createPrMergeDoneWatcher(
+      {
+        ...h.deps,
+        setTimer: (fn, ms) => {
+          h.timers.push({ fn, ms, cleared: false })
+          return h.timers.at(-1)
+        }
+      },
+      { ...TIMING, watchIntervalMs: 3_000 }
+    )
+    fast.start()
+    const first = h.timers.at(-1)!
+    first.cleared = true
+    first.fn()
+    await fast.idle()
+    expect(h.liveDelays()).toEqual([3_000])
   })
 })

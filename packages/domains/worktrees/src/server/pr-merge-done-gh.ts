@@ -52,6 +52,35 @@ async function observeAll(
   tasks: readonly PrWatchTask[],
   deps: PrObserveDeps
 ): Promise<PrObservationResult[]> {
+  return runGhPerTask(tasks, deps, async (task, cwd, gh) => {
+    const source = task.prUrl ? 'linked' : 'branch'
+    if (!cwd) return { taskId: task.id, source, pr: null }
+    const args = task.prUrl
+      ? ['pr', 'view', task.prUrl, '--json', PR_FIELDS]
+      : ['pr', 'view', '--json', PR_FIELDS]
+    const result = await gh(args)
+    return { taskId: task.id, source, pr: result.status === 0 ? parsePr(result.stdout) : null }
+  })
+}
+
+type GhResult = Awaited<ReturnType<typeof spawnGh>>
+
+/**
+ * Run `work` for each task with the folder gh runs in for it — the task's own
+ * folder, else its project's folder on the task's computer (null: neither known) —
+ * and a gh runner scoped to that task (its computer, the hub's own work). At most
+ * `deps.concurrency` at once; a thrown error (computer gone, refused) becomes the
+ * task's `{ error }`. Shared by the merge-done check and Watch PR (pr-watch-gh.ts).
+ */
+export async function runGhPerTask<R>(
+  tasks: readonly PrWatchTask[],
+  deps: PrObserveDeps,
+  work: (
+    task: PrWatchTask,
+    cwd: string | null,
+    gh: (args: string[]) => Promise<GhResult>
+  ) => Promise<R>
+): Promise<Array<R | { taskId: string; error: unknown }>> {
   const own = tasks.filter((t) => t.hasOwnCheckout).map((t) => t.id)
   const paths = new Map<string, TaskPathState | Error>()
   for (let i = 0; i < own.length; i += TASK_PATHS_MAX) {
@@ -65,40 +94,33 @@ async function observeAll(
     }
   }
 
-  const results: PrObservationResult[] = new Array(tasks.length)
+  const one = async (task: PrWatchTask): Promise<R | { taskId: string; error: unknown }> => {
+    try {
+      const taskPaths = paths.get(task.id)
+      if (taskPaths instanceof Error) throw taskPaths
+      const cwd = task.hasOwnCheckout
+        ? taskOwnFolder(taskPaths)
+        : await deps.projectRootForTask(task.id, task.projectId)
+      return await work(task, cwd ?? null, (args) =>
+        inPathScopeOf(deps.db, { taskId: task.id }, 'worktrees.prMergeDone', () =>
+          spawnGh(args, { cwd: cwd ?? undefined, timeout: GH_TIMEOUT_MS })
+        )
+      )
+    } catch (error) {
+      return { taskId: task.id, error }
+    }
+  }
+
+  const results: Array<R | { taskId: string; error: unknown }> = new Array(tasks.length)
   let next = 0
   const worker = async () => {
     while (next < tasks.length) {
       const index = next++
-      results[index] = await observeOne(tasks[index], paths.get(tasks[index].id), deps)
+      results[index] = await one(tasks[index])
     }
   }
   await Promise.all(Array.from({ length: Math.min(deps.concurrency ?? 4, tasks.length) }, worker))
   return results
-}
-
-async function observeOne(
-  task: PrWatchTask,
-  paths: TaskPathState | Error | undefined,
-  deps: PrObserveDeps
-): Promise<PrObservationResult> {
-  const source = task.prUrl ? 'linked' : 'branch'
-  try {
-    if (paths instanceof Error) throw paths
-    const cwd = task.hasOwnCheckout
-      ? taskOwnFolder(paths)
-      : await deps.projectRootForTask(task.id, task.projectId)
-    if (!cwd) return { taskId: task.id, source, pr: null }
-    const args = task.prUrl
-      ? ['pr', 'view', task.prUrl, '--json', PR_FIELDS]
-      : ['pr', 'view', '--json', PR_FIELDS]
-    const result = await inPathScopeOf(deps.db, { taskId: task.id }, 'worktrees.prMergeDone', () =>
-      spawnGh(args, { cwd, timeout: GH_TIMEOUT_MS })
-    )
-    return { taskId: task.id, source, pr: result.status === 0 ? parsePr(result.stdout) : null }
-  } catch (error) {
-    return { taskId: task.id, error }
-  }
 }
 
 function parsePr(stdout: string): ObservedPr | null {

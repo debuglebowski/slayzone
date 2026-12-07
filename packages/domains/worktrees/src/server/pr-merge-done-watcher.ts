@@ -18,6 +18,15 @@
  * again for that PR. A task with an agent mid-reply is left for a later sweep:
  * completing a task stops its agents. Checks never overlap: sweeps and targeted
  * checks run one after another.
+ *
+ * Watch PR rides the same sweep (no second poller): tasks switched to watch their PR
+ * (`task_pr_watch`, pr-watch-store.ts) join the candidates, merge-done on or off.
+ * After the `gh pr view` above, each watched task's PR gets one more gh call for its
+ * checks, reviews and mergeability (pr-watch-gh.ts); what changed since the last look
+ * (pr-watch.ts) is delivered into the task's main agent — before a merged task is
+ * completed, so its agent hears of the merge. The snapshot is saved only once the
+ * agent got the message: an agent that cannot be reached hears it on a later sweep.
+ * While any task watches, sweeps come every {@link PrMergeDoneTiming.watchIntervalMs}.
  */
 import type { SlayzoneDb } from '@slayzone/platform'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
@@ -36,6 +45,9 @@ import {
   type PrMergeDoneStore
 } from './pr-merge-done-store'
 import { observeTaskPrs, type PrObserveDeps } from './pr-merge-done-gh'
+import { decidePrWatch, formatPrWatchMessage, type PrWatchSnapshot } from './pr-watch'
+import { fetchPrWatchDetails, type PrWatchDetailResult, type PrWatchTarget } from './pr-watch-gh'
+import { createPrWatchStore } from './pr-watch-store'
 
 export type { PrCheckScope } from './pr-merge-done-store'
 
@@ -43,6 +55,8 @@ export interface PrMergeDoneTiming {
   initialDelayMs: number
   intervalMs: number
   maxBackoffMs: number
+  /** The interval while any task watches its PR (Watch PR); default `intervalMs`. */
+  watchIntervalMs?: number
   /** Each delay is scaled by a random factor in [1 - jitter, 1 + jitter]. */
   jitter: number
 }
@@ -50,6 +64,7 @@ export interface PrMergeDoneTiming {
 export const PR_MERGE_DONE_TIMING: PrMergeDoneTiming = {
   initialDelayMs: 60_000,
   intervalMs: 5 * 60_000,
+  watchIntervalMs: 2 * 60_000,
   maxBackoffMs: 30 * 60_000,
   jitter: 0.2
 }
@@ -79,11 +94,26 @@ export interface PrMergeDoneWatcherDeps extends PrMergeDoneStore {
   /** Move the task to its completed column; false when it is no longer open. */
   complete(taskId: string): Promise<boolean>
   report(event: PrMergeDoneEvent): void
+  /** Watch PR: every watched task, with what its agent was already told (null: no look yet). */
+  listPrWatch(): Promise<Map<string, PrWatchSnapshot | null>>
+  /** Watch PR: each target PR's checks, reviews and state. */
+  fetchPrWatch(targets: readonly PrWatchTarget[]): Promise<PrWatchDetailResult[]>
+  savePrWatch(taskId: string, snapshot: PrWatchSnapshot): Promise<void>
+  /** Deliver text into the task's main agent; rejects when it could not. */
+  wake(taskId: string, text: string): Promise<void>
 }
 
 export type PrCheckOutcome =
   | { kind: 'skipped'; reason: 'paused' | 'disabled' | 'no-computer' | 'no-candidates' }
-  | { kind: 'checked'; checked: number; failed: number; completed: string[]; deferred: string[] }
+  | {
+      kind: 'checked'
+      checked: number
+      failed: number
+      completed: string[]
+      deferred: string[]
+      /** Watch PR: tasks whose agent was told something. */
+      woken: string[]
+    }
   | { kind: 'failed'; error: unknown }
 
 export interface PrMergeDoneWatcher {
@@ -105,6 +135,8 @@ export function createPrMergeDoneWatcher(
   let timer: unknown = null
   let running = false
   let failures = 0
+  /** The last timed sweep saw a task watching its PR: sweep at the watch interval. */
+  let watchingPrs = false
   let tail: Promise<unknown> = Promise.resolve()
 
   const jittered = (ms: number): number =>
@@ -126,7 +158,10 @@ export function createPrMergeDoneWatcher(
       const outcome = await check(scope)
       if (fromTimer) {
         failures = isFailure(outcome) ? failures + 1 : 0
-        arm(Math.min(timing.intervalMs * 2 ** failures, timing.maxBackoffMs))
+        const interval = watchingPrs
+          ? (timing.watchIntervalMs ?? timing.intervalMs)
+          : timing.intervalMs
+        arm(Math.min(interval * 2 ** failures, timing.maxBackoffMs))
       }
       return outcome
     })
@@ -166,22 +201,33 @@ export function createPrMergeDoneWatcher(
     // Watching starts when the switch is on, computer or not: a merge while no
     // computer is connected is still found once one is.
     const watching = await deps.syncWatching(deps.now())
-    if (watching.size === 0) return { kind: 'skipped', reason: 'disabled' }
+    const prWatch = await deps.listPrWatch()
+    if (scope === undefined) watchingPrs = prWatch.size > 0
+    if (watching.size === 0 && prWatch.size === 0) return { kind: 'skipped', reason: 'disabled' }
     if (!deps.hasComputer()) return { kind: 'skipped', reason: 'no-computer' }
-    const candidates = (await deps.listCandidates(scope)).filter((c) => watching.has(c.projectId))
+    const candidates = (await deps.listCandidates(scope)).filter(
+      (c) => watching.has(c.projectId) || prWatch.has(c.id)
+    )
     if (candidates.length === 0) return { kind: 'skipped', reason: 'no-candidates' }
 
     const results = await deps.observe(candidates)
     const observations = results.filter((r): r is PrObservation => !('error' in r))
     const failed = results.length - observations.length
-    const merged = observations.filter((o) => o.pr?.state === 'MERGED').map((o) => o.taskId)
     const outcome = {
       kind: 'checked' as const,
       checked: results.length,
       failed,
       completed: [] as string[],
-      deferred: [] as string[]
+      deferred: [] as string[],
+      woken: [] as string[]
     }
+    // Watch PR first: a merged task's agent hears of it before the task completes.
+    if (prWatch.size > 0) outcome.woken = await watchPrs(candidates, observations, prWatch)
+
+    const mergeDone = new Set(candidates.filter((c) => watching.has(c.projectId)).map((c) => c.id))
+    const merged = observations
+      .filter((o) => o.pr?.state === 'MERGED' && mergeDone.has(o.taskId))
+      .map((o) => o.taskId)
     if (merged.length === 0) return outcome
 
     const [openSince, completed] = await Promise.all([
@@ -204,6 +250,53 @@ export function createPrMergeDoneWatcher(
       if (await completeOne(action)) outcome.completed.push(action.taskId)
     }
     return outcome
+  }
+
+  const watchPrs = async (
+    candidates: readonly PrWatchTask[],
+    observations: readonly PrObservation[],
+    prWatch: ReadonlyMap<string, PrWatchSnapshot | null>
+  ): Promise<string[]> => {
+    const byId = new Map(candidates.map((c) => [c.id, c]))
+    const targets: PrWatchTarget[] = []
+    for (const o of observations) {
+      const task = byId.get(o.taskId)
+      if (task && o.pr && prWatch.has(o.taskId)) targets.push({ task, prUrl: o.pr.url })
+    }
+    if (targets.length === 0) return []
+    const woken: string[] = []
+    for (const result of await deps.fetchPrWatch(targets)) {
+      if ('error' in result || !result.detail) continue
+      const { taskId, detail } = result
+      const { events, next } = decidePrWatch(prWatch.get(taskId) ?? null, detail)
+      if (events.length > 0) {
+        try {
+          await deps.wake(taskId, formatPrWatchMessage(detail, events))
+        } catch (error) {
+          // Not saved: told on a later sweep, once the agent can hear it.
+          deps.report({
+            level: 'info',
+            source: 'task',
+            event: 'pr_watch.wake_failed',
+            message: error instanceof Error ? error.message : String(error),
+            taskId,
+            payload: { prUrl: detail.url, events: events.map((e) => e.kind) }
+          })
+          continue
+        }
+        woken.push(taskId)
+        deps.report({
+          level: 'info',
+          source: 'task',
+          event: 'pr_watch.woke',
+          message: `Agent told: PR #${detail.number} ${events.map((e) => e.kind).join(', ')}`,
+          taskId,
+          payload: { prUrl: detail.url, events: events.map((e) => e.kind) }
+        })
+      }
+      await deps.savePrWatch(taskId, next).catch(() => undefined)
+    }
+    return woken
   }
 
   const completeOne = async (action: MergeDoneAction): Promise<boolean> => {
@@ -274,12 +367,20 @@ export interface PrMergeDoneHubDeps {
   isMidReply(taskId: string): Promise<boolean>
   /** The hub's task update (`updateTaskOp` with its bus and board push). */
   updateTaskStatus(taskId: string, status: string): Promise<unknown>
+  /** Watch PR: deliver text into the task's main agent (`slay agent send`'s path). */
+  wakeAgent(taskId: string, text: string): Promise<void>
   timing?: PrMergeDoneTiming
 }
 
 /** Build the real watcher, start it, and make it the one in-app merges reach. */
 export function startPrMergeDoneWatcher(hub: PrMergeDoneHubDeps): PrMergeDoneWatcher {
   const store = createPrMergeDoneStore(hub.db)
+  const watchStore = createPrWatchStore(hub.db)
+  const ghDeps: PrObserveDeps = {
+    db: hub.db,
+    readPaths: hub.readPaths,
+    projectRootForTask: hub.projectRootForTask
+  }
   const watcher = createPrMergeDoneWatcher(
     {
       syncWatching: (now) => store.syncWatching(now),
@@ -297,16 +398,15 @@ export function startPrMergeDoneWatcher(hub: PrMergeDoneHubDeps): PrMergeDoneWat
       clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
       paused: () => hub.paused?.() ?? false,
       hasComputer: () => hub.hasComputer(),
-      observe: (tasks) =>
-        observeTaskPrs(tasks, {
-          db: hub.db,
-          readPaths: hub.readPaths,
-          projectRootForTask: hub.projectRootForTask
-        }),
+      observe: (tasks) => observeTaskPrs(tasks, ghDeps),
       isMidReply: (taskId) => hub.isMidReply(taskId),
       complete: (taskId) => completeTaskForMergedPr(hub.db, taskId, hub.updateTaskStatus),
       report: ({ source, taskId, ...e }) =>
-        recordDiagnosticEvent({ ...e, source, taskId: taskId ?? null })
+        recordDiagnosticEvent({ ...e, source, taskId: taskId ?? null }),
+      listPrWatch: () => watchStore.listWatched(),
+      fetchPrWatch: (targets) => fetchPrWatchDetails(targets, ghDeps),
+      savePrWatch: (taskId, snapshot) => watchStore.saveSnapshot(taskId, snapshot),
+      wake: (taskId, text) => hub.wakeAgent(taskId, text)
     },
     hub.timing
   )
