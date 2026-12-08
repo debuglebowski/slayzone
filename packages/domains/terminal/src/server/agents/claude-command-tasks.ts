@@ -8,8 +8,9 @@
  * this per-process tracker resolves each by `taskId`:
  *   - `local_bash` → `command-task` (a full snapshot of the task, saved);
  *   - anything else (sub-agents, older CLIs without `task_type`) → the
- *     `sub-agent` event exactly as before; their `task_updated` is dropped
- *     (it used to append a row with an empty tool id).
+ *     `sub-agent` event (with `backgrounded` when the CLI says so); their
+ *     `task_updated` is resolved to the call that started it when it moves the
+ *     run to the background or stops it, and dropped otherwise.
  *
  * It also owns the task control requests (CLI spike item 14):
  *   - `get_task_output {task_id}` → the last 8 KiB of a running command's output
@@ -86,11 +87,12 @@ export class ClaudeCommandTasks {
     }
     const command = this.commands.get(ev.taskId)
     if (!command) {
+      if (ev.subtype === 'updated') return this.updateSubAgent(ev)
       if (ev.subtype === 'notification' && ev.toolUseId && endedSubAgentPhase(ev.status)) {
         this.subAgents.delete(ev.toolUseId)
       }
       // A sub-agent (or a task of another process): its notification carries the
-      // stats the sub-agent row shows; its update carries nothing it uses.
+      // stats the sub-agent row shows.
       return ev.subtype === 'notification' && ev.toolUseId ? subAgent(ev) : null
     }
     const prev = command.snapshot
@@ -185,6 +187,23 @@ export class ClaudeCommandTasks {
     this.lastOutput.clear()
   }
 
+  /**
+   * `task_updated` of a running sub-agent (it names no tool call: resolved by task
+   * id). Two patches matter — the run moved to the background (it now outlives its
+   * call), or it was stopped (a stop can send only this, no notification). Any
+   * other patch is dropped: a `completed` here can be a turn that waits on its own
+   * agents, not the end; the notification ends it.
+   */
+  private updateSubAgent(ev: CliTaskEvent): AgentEvent | null {
+    let toolUseId: string | undefined
+    for (const [id, taskId] of this.subAgents) if (taskId === ev.taskId) toolUseId = id
+    if (!toolUseId) return null
+    const stopped = ev.status !== 'completed' && endedSubAgentPhase(ev.status) !== null
+    if (!stopped && ev.backgrounded !== true) return null
+    if (stopped) this.subAgents.delete(toolUseId)
+    return subAgent({ ...ev, toolUseId, ...(stopped ? {} : { status: undefined }) })
+  }
+
   private startCommand(ev: CliTaskEvent, toolUseId: string): CommandTaskEvent {
     const snapshot: CommandTaskEvent = {
       kind: 'command-task',
@@ -249,6 +268,9 @@ function subAgent(ev: CliTaskEvent): AgentEvent {
     phase: 'in-flight',
     toolUseId: ev.toolUseId ?? '',
     parentToolUseId: ev.parentToolUseId,
+    // Runs in the background (`is_backgrounded`): a resumed sub-agent always does,
+    // and its call's result ("Resuming agent …") is not its end.
+    ...(ev.backgrounded === true ? { backgrounded: true as const } : {}),
     description: ev.description,
     status: ev.status,
     summary: ev.summary,

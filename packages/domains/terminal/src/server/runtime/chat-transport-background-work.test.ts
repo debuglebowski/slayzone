@@ -8,6 +8,7 @@
  * The turn's own state (queue gate, sends, watchdog) stays `idle`.
  */
 import { afterEach, expect, test } from 'vitest'
+import { initialState, reducer } from '../../shared/chat-timeline'
 import * as mgr from './chat-transport-manager'
 import {
   emitLine,
@@ -100,6 +101,57 @@ test('a background sub-agent outliving its turn reads background, then idle at i
   expect(mgr.listChatSessions().find((s) => s.sessionId === SESSION)?.state).toBe('background')
 
   emitLine(f, taskNotification('a1', 'toolu_a', 'completed'))
+  await until(() => mgr.getChatSessionState(SESSION) === 'idle')
+  expect(h.states).toEqual(['starting', 'idle', 'running', 'background', 'idle'])
+})
+
+test('a sub-agent resumed by SendMessage runs in the background until its notification', async () => {
+  // Claude Code 2.1.339: SendMessage to an ended agent resumes it. Its task_started
+  // names the SendMessage call and says `is_backgrounded: true`; the call's result
+  // is "Resuming agent …" (no `isAsync`), and the run's end is its notification.
+  const h = transportHarness()
+  await startTab()
+  const f = h.fakes[0]
+  await sendAndStart(f, 'u1', 'tell the agent to fix it')
+  emitLine(f, sj.toolUse('toolu_s', 'SendMessage', { to: 'a1', message: 'fix it' }))
+  emitLine(f, { ...agentStarted('a1', 'toolu_s'), is_backgrounded: true })
+  emitLine(f, {
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: 'toolu_s', content: 'resuming' }] },
+    parent_tool_use_id: null,
+    tool_use_result: { success: true, message: 'Resuming agent a1', resumedAgentId: 'a1' }
+  })
+  emitLine(f, sj.success('sent'))
+  emitLine(f, sj.lifecycle('u1', 'completed'))
+  await until(() => mgr.getChatSessionState(SESSION) === 'background')
+  expect(mgr.getSessionTerminalState(TAB_OPTS.tabId)).toBe('idle')
+  // The chat panel's row runs on too.
+  const rowOf = () =>
+    reducer(initialState({ agentStartedTurns: true }), {
+      type: 'events',
+      events: h.saved()
+    }).timeline.find((r) => r?.kind === 'sub-agent' && r.toolUseId === 'toolu_s')
+  expect(rowOf()).toMatchObject({ phase: 'in-flight', backgrounded: true })
+
+  emitLine(f, taskNotification('a1', 'toolu_s', 'completed'))
+  await until(() => mgr.getChatSessionState(SESSION) === 'idle')
+  expect(h.states).toEqual(['starting', 'idle', 'running', 'background', 'idle'])
+  await h.savedWhen((e) => e.kind === 'sub-agent' && e.status === 'completed')
+  expect(rowOf()).toMatchObject({ phase: 'completed' })
+})
+
+test('a sub-agent stopped by task_updated alone leaves the background state', async () => {
+  const h = transportHarness()
+  await startTab()
+  const f = h.fakes[0]
+  await sendAndStart(f, 'u1')
+  emitLine(f, sj.toolUse('toolu_a', 'Agent', { prompt: 'x', run_in_background: true }))
+  emitLine(f, agentStarted('a1', 'toolu_a'))
+  emitLine(f, asyncLaunched('toolu_a', 'a1'))
+  emitLine(f, sj.success('launched'))
+  emitLine(f, sj.lifecycle('u1', 'completed'))
+  await until(() => mgr.getChatSessionState(SESSION) === 'background')
+  emitLine(f, taskUpdated('a1', { status: 'killed', end_time: 1 }))
   await until(() => mgr.getChatSessionState(SESSION) === 'idle')
   expect(h.states).toEqual(['starting', 'idle', 'running', 'background', 'idle'])
 })

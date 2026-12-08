@@ -140,6 +140,33 @@ describe('ClaudeCommandTasks — routing task frames', () => {
     expect(h.tasks.route(updated({ taskId: 'nobody', status: 'completed' }))).toBe(null)
   })
 
+  it('a sub-agent started in the background says so (a resumed one always is)', () => {
+    const h = harness()
+    expect(
+      h.tasks.route(
+        started({ taskId: 'a1', taskType: 'local_agent', toolUseId: 'tu_send', backgrounded: true })
+      )
+    ).toMatchObject({ kind: 'sub-agent', toolUseId: 'tu_send', backgrounded: true })
+  })
+
+  it('task_updated: a sub-agent moved to the background, or stopped, is reported by its call', () => {
+    const h = harness()
+    h.tasks.route(started({ taskId: 'a1', taskType: 'local_agent', toolUseId: 'tu_42' }))
+    expect(h.tasks.route(updated({ taskId: 'a1', backgrounded: true }))).toMatchObject({
+      kind: 'sub-agent',
+      phase: 'in-flight',
+      toolUseId: 'tu_42',
+      backgrounded: true
+    })
+    expect(h.tasks.route(updated({ taskId: 'a1', status: 'killed' }))).toMatchObject({
+      kind: 'sub-agent',
+      toolUseId: 'tu_42',
+      status: 'killed'
+    })
+    // Stopped: no longer running, so it cannot be stopped again.
+    return expect(h.tasks.stopSubAgent('tu_42')).rejects.toThrow(/not running/)
+  })
+
   it('a sub-agent notification keeps status, summary and usage', () => {
     const h = harness()
     h.tasks.route(started({ taskId: 'a1', taskType: 'local_agent', toolUseId: 'tu_42' }))

@@ -200,6 +200,67 @@ test.describe('Chat background commands', () => {
     await expect(t.page.getByTestId('background-jobs-banner')).toBeHidden()
   })
 
+  test('a sub-agent resumed by SendMessage reads as background work until it ends', async ({
+    chat
+  }) => {
+    // SendMessage to an ended agent resumes it in the background (CLI 2.1.339): its
+    // task_started names the SendMessage call with is_backgrounded, and the call's
+    // result ("Resuming agent …") is not its end; its notification is.
+    const t = await chat.openTask({
+      title: 'Chat resumed sub-agent',
+      scenario: {
+        processes: [
+          {
+            turns: [
+              [
+                step.emit(
+                  ev.init(),
+                  ev.toolUse({
+                    id: 'toolu_159r',
+                    name: 'SendMessage',
+                    input: { to: 'a159r', summary: 'Fix it', message: 'fix it' }
+                  }),
+                  {
+                    type: 'system',
+                    subtype: 'task_started',
+                    task_id: 'a159r',
+                    tool_use_id: 'toolu_159r',
+                    description: 'Research',
+                    task_type: 'local_agent',
+                    is_backgrounded: true
+                  },
+                  ev.toolResult({
+                    toolUseId: 'toolu_159r',
+                    content: 'Resuming agent a159r',
+                    structured: { success: true, message: 'Resuming agent a159r' }
+                  }),
+                  ev.text('RESUMED'),
+                  ev.result({ text: 'RESUMED' })
+                ),
+                step.sleep(3_000),
+                step.emit({
+                  type: 'system',
+                  subtype: 'task_notification',
+                  task_id: 'a159r',
+                  tool_use_id: 'toolu_159r',
+                  status: 'completed',
+                  summary: 'done'
+                })
+              ]
+            ]
+          }
+        ]
+      }
+    })
+    await t.send('tell the agent to fix it')
+    await expect(t.panel.getByText('RESUMED')).toBeVisible({ timeout: 5_000 })
+    await expect(t.page.getByLabel('Subagents working').first()).toBeVisible({ timeout: 5_000 })
+    const subAgents = t.page.getByTestId('composer-sub-agents')
+    await expect(subAgents.getByTestId('composer-sub-agents-toggle')).toContainText('1 running')
+    await expect(t.page.getByLabel('Subagents working')).toHaveCount(0, { timeout: 8_000 })
+    await expect(subAgents).toBeHidden()
+  })
+
   test('the composer stops a background sub-agent (stop_task)', async ({ chat }) => {
     const t = await chat.openTask({
       title: 'Chat stop background sub-agent',

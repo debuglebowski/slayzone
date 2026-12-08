@@ -3333,10 +3333,12 @@ function closeSubAgentForToolResult(
   if (idx === undefined) return state
   const row = rowAtIfAny(state.timeline, idx)
   if (row?.kind !== 'sub-agent' || row.phase !== 'in-flight') return state
+  // A background run outlives its call's result (a sub-agent resumed by
+  // SendMessage: "Resuming agent …"). Its notification (or its process ending)
+  // closes it — the rule `ChatBackgroundWork` follows too.
+  if (row.backgrounded) return state
   if (isAsyncAgentLaunch(event)) {
-    // Launched in the background: still running. Its notification (or its
-    // process ending) closes it.
-    if (row.backgrounded) return state
+    // Launched in the background: still running.
     const t = writable(state.timeline)
     t[idx] = { ...row, backgrounded: true }
     return { ...state, timeline: t }
