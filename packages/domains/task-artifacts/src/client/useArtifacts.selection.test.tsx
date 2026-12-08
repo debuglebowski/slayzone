@@ -30,7 +30,10 @@ vi.mock('./trpc', () => {
     queryOptions: (input: { taskId: string }, opts?: { enabled?: boolean }) => ({
       queryKey: [path.split('.'), { input, type: 'query' }],
       queryFn: async () =>
-        (rows[`${path}:${input.taskId}`] ?? []).map((r) => ({ ...(r as object) })),
+        // linksByTask answers one TaskArtifactLinks object (no task links any entries here).
+        path === 'artifacts.linksByTask'
+          ? { links: [], artifacts: [], folders: [] }
+          : (rows[`${path}:${input.taskId}`] ?? []).map((r) => ({ ...(r as object) })),
       ...opts
     }),
     mutationOptions: () => ({ mutationFn: async () => null })

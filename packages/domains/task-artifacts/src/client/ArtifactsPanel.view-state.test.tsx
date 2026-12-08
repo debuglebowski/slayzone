@@ -188,6 +188,11 @@ vi.mock('./ArtifactSearchPanel', () => ({
   )
 }))
 vi.mock('./VersionsPanel', () => ({ VersionsPanel: () => null }))
+// Linking to other tasks is not under test (and pulls in the whole task client).
+vi.mock('./LinkArtifactsDialog', () => ({
+  LinkArtifactsDialog: () => null,
+  LinkToTaskSubmenu: () => null
+}))
 
 const { ArtifactsPanel } = await import('./ArtifactsPanel')
 
@@ -756,7 +761,8 @@ it('keeps the native file picker and path upload for a local task', async () => 
   expect(uploads.uploadBlob).not.toHaveBeenCalled()
 })
 
-function pressSidebarShortcut(key = 's') {
+// The default binding, ⇧⌘X ('artifacts-toggle-sidebar' in @slayzone/shortcuts).
+function pressSidebarShortcut(key = 'x') {
   const event = new KeyboardEvent('keydown', {
     key,
     metaKey: detectPlatform() === 'mac',
