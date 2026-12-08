@@ -13,6 +13,7 @@ import {
 import {
   AGENT_HOOK_EVENT_NAME,
   AGENT_REPORTS_EVENT_NAME,
+  AGENT_FINDINGS_EVENT_NAME,
   ComputerNotificationMethods,
   ComputerToHubMethods,
   agentStopDecisionResultSchema,
@@ -21,6 +22,7 @@ import {
 } from '@slayzone/computer-transport/shared'
 import type { HandlerContext } from './types'
 import { createHookReportsMemory, reportsFromHook } from './agent-reports'
+import { findingsFromHook } from './agent-findings'
 
 /** Loopback path the overlaid SLAYZONE_AGENT_HOOK_URL points at. */
 const AGENT_HOOK_PATH = '/api/agent-hook'
@@ -203,6 +205,17 @@ export function createAgentHookServer(
           })
       } catch {
         ctx.log('agent-reports relay failed')
+      }
+      // Git work the agent did outside SlayZone (a PR it opened), as findings.
+      try {
+        const findings = findingsFromHook(hook)
+        if (findings.length > 0 && hook.taskId)
+          ctx.dialer.notify(ComputerNotificationMethods.event, {
+            name: AGENT_FINDINGS_EVENT_NAME,
+            payload: { taskId: hook.taskId, findings }
+          })
+      } catch {
+        ctx.log('agent-findings relay failed')
       }
       if (turnAgeMs !== null && nudge)
         answer(relayed ? await nudgeDecision(hook, relayed, turnAgeMs) : null)

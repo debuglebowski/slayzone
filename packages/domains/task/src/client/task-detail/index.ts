@@ -15,6 +15,7 @@ export { useTaskTerminalSession } from './useTaskTerminalSession'
 export { useWorkspacePathProbe } from './useWorkspacePathProbe'
 export { TaskCompletedScreen } from './TaskCompletedScreen'
 export { gitViewPath } from './gitViewPath'
+export { TaskFindingsBadge, TaskFindingsCard, useTaskFindings } from './TaskFindings'
 export {
   useTaskArtifacts,
   useTaskProjectRepos,

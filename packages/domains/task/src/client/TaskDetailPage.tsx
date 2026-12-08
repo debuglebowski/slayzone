@@ -237,6 +237,9 @@ import {
   useWorkspacePathProbe,
   TaskCompletedScreen,
   gitViewPath,
+  TaskFindingsBadge,
+  TaskFindingsCard,
+  useTaskFindings,
   useTaskArtifacts,
   useTaskProjectRepos,
   useTaskDetectedRepos,
@@ -982,6 +985,22 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     subscribeDevServer,
     getMainSessionId
   })
+  // What the task's agents did outside SlayZone (a PR they opened, …): a badge after the
+  // title chips opens a card above the panels. Closed by default; a branch switch in a
+  // shared folder opens it by itself (findings.ts in task-contracts).
+  const taskFindings = useTaskFindings(task?.id ?? '', !!task && !compact)
+  const [findingsOpen, setFindingsOpen] = useState(false)
+  const findingsUrgent = taskFindings.urgent
+  useEffect(() => {
+    if (findingsUrgent) setFindingsOpen(true)
+  }, [findingsUrgent])
+  const { mutate: recordFinding } = useMutation(trpc.findings.record.mutationOptions())
+  const linkPr = (url: string): Promise<void> =>
+    task?.id
+      ? updateTaskAsync({ id: task.id, prUrl: url }).then((updated) => {
+          if (updated) onTaskUpdated(updated)
+        })
+      : Promise.resolve()
   const [gitDefaultTab, setGitDefaultTab] = useState<GitTabId>(
     () => task?.git_active_tab ?? 'general'
   )
@@ -3301,9 +3320,25 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                     visible={isActive ?? true}
                     active={prPanelOnScreen}
                     onToggle={togglePrPanel}
+                    onBranchPr={(pr) =>
+                      recordFinding({
+                        taskId: task.id,
+                        finding: {
+                          kind: 'pr',
+                          source: 'branch',
+                          payload: pr
+                        }
+                      })
+                    }
                   />
                 </Suspense>
               )}
+              <TaskFindingsBadge
+                summary={taskFindings.summary}
+                urgent={findingsUrgent}
+                open={findingsOpen}
+                onToggle={() => setFindingsOpen((o) => !o)}
+              />
             </div>
 
             <div
@@ -3348,6 +3383,16 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
             </div>
           </div>
         </header>
+      )}
+
+      {!compact && !zenMode && findingsOpen && (
+        <TaskFindingsCard
+          taskId={task.id}
+          findings={taskFindings.findings}
+          summary={taskFindings.summary}
+          onClose={() => setFindingsOpen(false)}
+          onLinkPr={linkPr}
+        />
       )}
 
       {/* Dev server detected toast */}

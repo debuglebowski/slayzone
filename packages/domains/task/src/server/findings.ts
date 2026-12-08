@@ -1,0 +1,185 @@
+import type { SlayzoneDb } from '@slayzone/platform'
+import {
+  findingInput,
+  findingKey,
+  FINDING_STATES,
+  type FindingInput,
+  type FindingState,
+  type TaskFinding
+} from '@slayzone/task-contracts'
+
+/**
+ * Store and read task findings (`task_findings`, migration v245; the model is in
+ * `@slayzone/task-contracts` findings.ts). Writers: the computers (findings derived
+ * from an agent's hooks, relayed by the hub), the app (a PR it sees for the task's
+ * branch, and the user's ✕ / Let agent decide).
+ *
+ * Linking goes through the task's own fields, never through here: a PR is linked by the
+ * task update that sets `pr_url` (the card's button, `slay tasks update --pr`, the git
+ * panel). A finding the task already holds is resolved when read, so every way of
+ * linking it clears it from the card.
+ */
+
+interface FindingRow {
+  id: string
+  task_id: string
+  kind: string
+  key: string
+  payload: string
+  source: string
+  state: string
+  created_at: string
+  updated_at: string
+}
+
+const COLS = 'id, task_id, kind, key, payload, source, state, created_at, updated_at'
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+
+function toFinding(r: FindingRow): TaskFinding | null {
+  let payload: unknown
+  try {
+    payload = JSON.parse(r.payload)
+  } catch {
+    return null
+  }
+  // Read back through the input schema: a row a newer build wrote (an unknown kind)
+  // is skipped, never shown half-understood.
+  const parsed = findingInput.safeParse({ kind: r.kind, source: r.source, payload })
+  if (!parsed.success) return null
+  const state = (FINDING_STATES as readonly string[]).includes(r.state)
+    ? (r.state as FindingState)
+    : 'open'
+  return {
+    ...parsed.data,
+    id: r.id,
+    taskId: r.task_id,
+    key: r.key,
+    state,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at
+  } as TaskFinding
+}
+
+/** Whether the task already holds what the finding offers (its PR is the linked one). */
+function heldByTask(f: TaskFinding, task: { pr_url: string | null }): boolean {
+  return f.kind === 'pr' && !!task.pr_url && task.pr_url.trim() === f.payload.url
+}
+
+/**
+ * Store findings for a task: new ones open, known ones keep their state (a dismissed
+ * finding found again stays dismissed) and take the newer payload. Returns how many
+ * were new. A finding the task already holds is stored resolved.
+ */
+export async function recordFindings(
+  db: SlayzoneDb,
+  taskId: string,
+  inputs: readonly unknown[]
+): Promise<number> {
+  const task = await db.get<{ pr_url: string | null }>('SELECT pr_url FROM tasks WHERE id = ?', [
+    taskId
+  ])
+  if (!task) return 0
+  let added = 0
+  for (const raw of inputs.slice(0, 100)) {
+    const parsed = findingInput.safeParse(raw)
+    if (!parsed.success) continue
+    const input: FindingInput = parsed.data
+    const key = findingKey(input)
+    const held = input.kind === 'pr' && task.pr_url?.trim() === input.payload.url
+    const existing = await db.get<{ id: string }>(
+      'SELECT id FROM task_findings WHERE task_id = ? AND kind = ? AND key = ?',
+      [taskId, input.kind, key]
+    )
+    if (existing) {
+      await db.run(`UPDATE task_findings SET payload = ?, updated_at = ${NOW} WHERE id = ?`, [
+        JSON.stringify(input.payload),
+        existing.id
+      ])
+      continue
+    }
+    await db.run(
+      'INSERT INTO task_findings (id, task_id, kind, key, payload, source, state) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [
+        crypto.randomUUID(),
+        taskId,
+        input.kind,
+        key,
+        JSON.stringify(input.payload),
+        input.source,
+        held ? 'resolved' : 'open'
+      ]
+    )
+    if (!held) added++
+  }
+  return added
+}
+
+/**
+ * A task's findings, oldest first. Ones the task now holds are resolved on the way (and
+ * stored so). `pendingOnly`: just what the card shows (open or delegated).
+ */
+export async function listFindings(
+  db: SlayzoneDb,
+  taskId: string,
+  opts: { pendingOnly?: boolean } = {}
+): Promise<TaskFinding[]> {
+  const task = await db.get<{ pr_url: string | null }>('SELECT pr_url FROM tasks WHERE id = ?', [
+    taskId
+  ])
+  if (!task) return []
+  const rows = await db.all<FindingRow>(
+    `SELECT ${COLS} FROM task_findings WHERE task_id = ? ORDER BY created_at, id`,
+    [taskId]
+  )
+  const out: TaskFinding[] = []
+  for (const row of rows) {
+    const f = toFinding(row)
+    if (!f) continue
+    if ((f.state === 'open' || f.state === 'delegated') && heldByTask(f, task)) {
+      await db.run(
+        `UPDATE task_findings SET state = 'resolved', updated_at = ${NOW} WHERE id = ?`,
+        [f.id]
+      )
+      f.state = 'resolved'
+    }
+    if (opts.pendingOnly && f.state !== 'open' && f.state !== 'delegated') continue
+    out.push(f)
+  }
+  return out
+}
+
+export class FindingError extends Error {
+  constructor(
+    readonly status: 400 | 404,
+    message: string
+  ) {
+    super(message)
+    this.name = 'FindingError'
+  }
+}
+
+/** Set findings' state (✕ dismisses; Let agent decide delegates; an action resolves). */
+export async function setFindingsState(
+  db: SlayzoneDb,
+  taskId: string,
+  ids: readonly string[],
+  state: FindingState
+): Promise<TaskFinding[]> {
+  if (!(FINDING_STATES as readonly string[]).includes(state))
+    throw new FindingError(400, `Unknown state: ${state}`)
+  const changed: TaskFinding[] = []
+  for (const id of ids) {
+    const row = await db.get<FindingRow>(
+      `SELECT ${COLS} FROM task_findings WHERE id = ? AND task_id = ?`,
+      [id, taskId]
+    )
+    if (!row) throw new FindingError(404, `No finding ${id} on this task`)
+    await db.run(`UPDATE task_findings SET state = ?, updated_at = ${NOW} WHERE id = ?`, [
+      state,
+      id
+    ])
+    const f = toFinding({ ...row, state })
+    if (f) changed.push(f)
+  }
+  return changed
+}

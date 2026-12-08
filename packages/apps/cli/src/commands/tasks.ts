@@ -138,6 +138,8 @@ export function tasksCommand(): Command {
       '--worktree-path <path>',
       'Link a git worktree to this task (auto-derives parent branch + repo from project layout)'
     )
+    .option('--pr <url>', "Link the task's pull request (shown on its card and git panel)")
+    .option('--no-pr', "Unlink the task's pull request")
     .option(
       '--force',
       'With a done/canceled --status: complete even while an agent of the task is mid-reply (completion stops every agent)'

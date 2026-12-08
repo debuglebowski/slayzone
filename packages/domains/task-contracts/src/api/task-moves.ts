@@ -221,6 +221,8 @@ export const MOVE_DROPPED_TABLES: Readonly<Record<string, string>> = {
     "since when the source hub watched the project's merged PRs; the target starts watching when it first sees the setting on",
   task_pr_phase:
     "the PR phase the source hub last saw; the target's first check records it afresh (moves nothing)",
+  task_findings:
+    "what the source hub's computers found the task's agents did outside SlayZone (task-contracts findings.ts): found again on the target's computers",
   task_pr_watch:
     "Watch PR switches and what they already told the task's agent; switch Watch PR on again on the target",
   task_computer_moves: "move journal between the source hub's computers: the target starts none",

@@ -433,6 +433,9 @@ run_vitest_files 'triage: list keys + actions, sidebar block, project intake set
   packages/domains/sidebar/src/views/space-blocks/TriageBlock.test.tsx \
   packages/domains/settings/src/client/view/ProjectTriageSettings.test.tsx \
   packages/domains/task/src/client/DuplicateLinksCard.test.tsx
+# Task findings: the badge and the card (what an agent did outside SlayZone).
+run_vitest_files 'task findings: badge + card' \
+  packages/domains/task/src/client/task-detail/TaskFindings.test.tsx
 # A view's Tasks panel: its saved settings, groupings across projects and by
 # orchestrator, and the Map's layout.
 run_harness packages/domains/tasks/src/client/view-board/boardState.test.ts
@@ -1356,6 +1359,8 @@ run_harness packages/domains/task/src/server/reports.test.ts
 run_harness packages/domains/task/src/server/reports-router.test.ts
 run_harness packages/apps/computer/src/handlers/agent-reports.test.ts
 run_harness packages/apps/hub/src/agent-reports-relay-consumer.test.ts
+run_harness packages/domains/task/src/server/findings-router.test.ts
+run_harness packages/apps/computer/src/handlers/agent-findings.test.ts
 # Agent state history (the Timeline): spans per tab, boot close, prune, the hub's wiring.
 run_harness packages/domains/task/src/server/agent-states.test.ts
 run_harness packages/apps/hub/src/agent-state-history.test.ts
@@ -1551,6 +1556,7 @@ run_harness packages/domains/task-contracts/src/card-row.test.ts
 run_harness packages/domains/task-contracts/src/task-columns.test.ts
 run_harness packages/domains/task-contracts/src/panel-config.test.ts
 run_harness packages/domains/task-contracts/src/reports.test.ts
+run_harness packages/domains/task-contracts/src/findings.test.ts
 run_harness packages/domains/task-contracts/src/timeline.test.ts
 # Render modes: video is inferred from its extension and stays binary (never read as text).
 run_harness packages/domains/task-contracts/src/render-modes.test.ts

@@ -6402,6 +6402,31 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec('ALTER TABLE tasks ADD COLUMN agent_state_at INTEGER DEFAULT NULL;')
     }
+  },
+  {
+    // Task findings (`@slayzone/task-contracts` findings.ts): git and URL work an agent
+    // did outside SlayZone's flow (a PR it opened, a branch switch, a worktree, a URL),
+    // offered for linking. One row per (task, kind, key), so a dismissed finding stays
+    // dismissed when it is found again. `payload` = the kind's JSON payload.
+    version: 245,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE task_findings (
+          id         TEXT PRIMARY KEY,
+          task_id    TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          kind       TEXT NOT NULL,
+          key        TEXT NOT NULL,
+          payload    TEXT NOT NULL,
+          source     TEXT NOT NULL,
+          state      TEXT NOT NULL DEFAULT 'open',
+          created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+        );
+        CREATE UNIQUE INDEX idx_task_findings_key ON task_findings(task_id, kind, key);
+      `)
+      // Carries a task_id: fenced like every such table.
+      installContentErasureFences(db)
+    }
   }
 ]
 

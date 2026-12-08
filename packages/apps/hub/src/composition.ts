@@ -25,7 +25,12 @@ function reportDirectRevokeFailures(outcome: DirectRevokeOutcome | undefined): v
 }
 import { createTaskWorktreeRouting } from './task-worktree-routing'
 import { installComputerMoves } from './computer-move-host'
-import { taskEvents, setControlsRouterDeps, setReportsRouterDeps } from '@slayzone/task/server'
+import {
+  taskEvents,
+  setControlsRouterDeps,
+  setFindingsRouterDeps,
+  setReportsRouterDeps
+} from '@slayzone/task/server'
 import { notifyComputerBindingChanged } from '@slayzone/computers/server'
 import { eraseTasksOnComputer, type ErasureReply } from './erasure-fanout'
 import {
@@ -431,6 +436,7 @@ import {
   relayAgentStopDecision
 } from './agent-hook-relay-consumer.js'
 import { attachAgentReportsRelayConsumer } from './agent-reports-relay-consumer.js'
+import { attachAgentFindingsRelayConsumer } from './agent-findings-relay-consumer.js'
 import { attachComputerStallConsumer } from './computer-stall-consumer.js'
 import { countRunningWork, createNewWorkGuard } from './computer-new-work.js'
 import {
@@ -2446,6 +2452,12 @@ export function composeServer(opts: {
     deliver: (taskId, text) => sendToTaskAgent(restDeps, taskId, text, { startIfCold: false }),
     changed: (taskId) => notifyRenderer({ taskIds: [taskId] })
   })
+  // Task findings' Let agent decide: the findings go to the task's agent the same way.
+  // The user asked for the agent, so a cold one is started.
+  setFindingsRouterDeps({
+    deliver: (taskId, text) => sendToTaskAgent(restDeps, taskId, text, { startIfCold: true }),
+    changed: (taskId) => notifyRenderer({ taskIds: [taskId] })
+  })
   // Who controls which task (orchestrators): a change refreshes those tasks.
   setControlsRouterDeps({ changed: (taskIds) => notifyRenderer({ taskIds }) })
 
@@ -2763,6 +2775,7 @@ export function composeServer(opts: {
     // agent-hook-relay-consumer.ts.
     attachAgentHookRelayConsumer(computerGateway, restDeps, terminalStateBridge)
     attachAgentReportsRelayConsumer(computerGateway, restDeps)
+    attachAgentFindingsRelayConsumer(computerGateway, restDeps)
 
     // A computer's own main-thread stalls (computer/stall-report.ts) → the hub
     // diagnostic `computer.event_loop_stall`, beside this hub's own.

@@ -361,6 +361,17 @@ export interface TaskPrChipProps {
   active: boolean
   /** Show the Pull request panel, or hide it while it shows. */
   onToggle: () => void
+  /**
+   * An open PR gh found for the task's branch while the task links none: offered as a
+   * task finding (the badge's "Link to task").
+   */
+  onBranchPr?: (pr: {
+    url: string
+    number: number
+    repo: string
+    title?: string
+    branch?: string
+  }) => void
 }
 
 export interface ExternalSyncCardProps {

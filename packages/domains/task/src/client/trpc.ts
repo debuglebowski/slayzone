@@ -19,6 +19,7 @@ import type { TagsMounts } from '@slayzone/tags/server'
 import type { ChatMounts, PtyMounts } from '@slayzone/terminal/server'
 import type { TaskMounts } from '../server/router-mounts'
 import type { ReportsMounts } from '../server/reports-router'
+import type { FindingsMounts } from '../server/findings-router'
 import type { ControlsMounts } from '../server/controls-router'
 import type { TimelineMounts } from '../server/timeline-router'
 
@@ -30,6 +31,7 @@ import type { TimelineMounts } from '../server/timeline-router'
  */
 type TaskClientMounts = TaskMounts &
   ReportsMounts &
+  FindingsMounts &
   ControlsMounts &
   TimelineMounts &
   AgentPromptsMounts &

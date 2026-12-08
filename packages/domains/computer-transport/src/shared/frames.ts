@@ -616,6 +616,14 @@ export const AGENT_HOOK_EVENT_NAME = 'agent-hook'
 export const AGENT_REPORTS_EVENT_NAME = 'agent-reports'
 
 /**
+ * `ComputerEventParams.name` for task findings the computer derived from a hook
+ * (`@slayzone/task-contracts` findings.ts): a PR the agent opened with `gh pr create`.
+ * The command and its output never leave the computer; only the finding does. Payload:
+ * `{ taskId, findings }`, each a `FindingInput` the hub validates.
+ */
+export const AGENT_FINDINGS_EVENT_NAME = 'agent-findings'
+
+/**
  * The computer's own statement on a relayed `agent-hook` event's payload: the hook
  * came from a WARM (pre-booted, not yet adopted) agent this computer holds or held,
  * keyed by its `warmId`. The hub may have forgotten that agent — it drops its handle

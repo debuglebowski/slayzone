@@ -15,6 +15,9 @@ export {
 // the deps are injected by the composition roots (hub, Electron main).
 export { taskRouter } from './task-router'
 export { reportsRouter, setReportsRouterDeps } from './reports-router'
+export { findingsRouter, setFindingsRouterDeps } from './findings-router'
+export type { FindingsRouter, FindingsRouterDeps, FindingsMounts } from './findings-router'
+export { listFindings, recordFindings, setFindingsState, FindingError } from './findings'
 export { controlsRouter, setControlsRouterDeps } from './controls-router'
 export type { ControlsRouter, ControlsMounts } from './controls-router'
 export { timelineRouter } from './timeline-router'

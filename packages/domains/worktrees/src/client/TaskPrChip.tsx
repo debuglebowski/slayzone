@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Loader2, X } from 'lucide-react'
 import { WorkspaceTargetProvider } from '@slayzone/file-editor/client/workspace-target'
 import type { TaskPrChipProps } from '@slayzone/task/client/TaskPanels'
-import { cn } from '@slayzone/ui'
+import { cn, useStableCallback } from '@slayzone/ui'
 import type { GhPullRequest } from '../shared/types'
 import { PrStateIcon } from './pr-state-icon'
 import { useBranchPr } from './useBranchPr'
@@ -122,8 +122,36 @@ export function useTaskPr(
   return pr
 }
 
-function TaskPrChipInner({ task, projectPath, visible, active, onToggle }: TaskPrChipProps) {
+/** `https://github.com/o/r/pull/1` → `o/r`. */
+const repoOfPrUrl = (url: string): string | null =>
+  /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/\d+/.exec(url)?.[1] ?? null
+
+function TaskPrChipInner({
+  task,
+  projectPath,
+  visible,
+  active,
+  onToggle,
+  onBranchPr
+}: TaskPrChipProps) {
   const pr = useTaskPr(task, projectPath, visible, active)
+  // An open PR of the task's branch that the task does not link: offered as a finding.
+  const offered = !task.pr_url && pr?.state === 'OPEN' ? pr : null
+  const offeredUrl = offered?.url ?? null
+  const offer = useStableCallback(() => {
+    const repo = offered ? repoOfPrUrl(offered.url) : null
+    if (!offered || !repo) return
+    onBranchPr?.({
+      url: offered.url,
+      number: offered.number,
+      repo,
+      ...(offered.title ? { title: offered.title } : {}),
+      ...(offered.headRefName ? { branch: offered.headRefName } : {})
+    })
+  })
+  useEffect(() => {
+    if (offeredUrl) offer()
+  }, [offeredUrl, offer])
   if (!pr) return null
   const review = prReviewState(pr)
   const checks = pr.statusCheckRollup ? CHECKS_LABEL[pr.statusCheckRollup] : null

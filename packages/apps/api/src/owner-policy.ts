@@ -1181,6 +1181,11 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'reports.recent': listed(rows('taskId', 'task')),
   'reports.digest': listed(rows('taskId', 'task')),
   'reports.handoff': checked(task('taskId'), task('toTaskId')),
+  'findings.listForTask': checked(task('taskId')),
+  'findings.record': checked(task('taskId')),
+  'findings.dismiss': checked(task('taskId')),
+  'findings.resolve': checked(task('taskId')),
+  'findings.delegate': checked(task('taskId')),
   // Links between tasks the caller may see, and only those.
   'controls.list': listed(rows('taskId', 'task')),
   'controls.set': checked(task('taskId'), task('controllerId')),

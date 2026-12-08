@@ -77,6 +77,7 @@ import { tagsRouter, type TagsMounts } from '@slayzone/tags/server'
 import {
   taskRouter,
   reportsRouter,
+  findingsRouter,
   controlsRouter,
   timelineRouter,
   taskMovesRouter,
@@ -84,6 +85,7 @@ import {
   templateRouter,
   type AgentSessionsMounts,
   type ReportsMounts,
+  type FindingsMounts,
   type ControlsMounts,
   type TimelineMounts,
   type TemplateMounts,
@@ -134,6 +136,8 @@ export const appRouter = router({
   task: taskRouter,
   // Agent reports (`slay report`): notes, asks, todos, answers (docs/plans/spaces-and-views.md).
   reports: reportsRouter,
+  // Task findings: what an agent did outside SlayZone, offered for linking.
+  findings: findingsRouter,
   // Who controls which task (orchestrators, phase 4).
   controls: controlsRouter,
   // Agents over time: the Timeline view panel's lanes (state history, asks, reports).
@@ -207,6 +211,7 @@ export type DomainRouterSlices = [
   AssertAppSlice<IsAppSlice<PtyMounts>>,
   AssertAppSlice<IsAppSlice<PushMounts>>,
   AssertAppSlice<IsAppSlice<ReportsMounts>>,
+  AssertAppSlice<IsAppSlice<FindingsMounts>>,
   AssertAppSlice<IsAppSlice<ControlsMounts>>,
   AssertAppSlice<IsAppSlice<TimelineMounts>>,
   AssertAppSlice<IsAppSlice<SettingsMounts>>,

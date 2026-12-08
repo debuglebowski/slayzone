@@ -34,7 +34,9 @@ const TASK_SCOPED_INPUT: Record<string, string> = {
   // owning one of them changes (`linkedTaskIdsOf`).
   'artifacts.linksByTask': 'taskId',
   // The task's agent reports (Activity panel).
-  'reports.listForTask': 'taskId'
+  'reports.listForTask': 'taskId',
+  // What the task's agents did outside SlayZone (the findings badge and card).
+  'findings.listForTask': 'taskId'
 }
 
 /** The task a per-task query belongs to, or null for any other query. */
