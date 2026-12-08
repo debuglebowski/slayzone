@@ -7,6 +7,7 @@ import { assertInstallHealthy } from './fixtures/install-health'
 import { parsePgrepOutput, readProcessEnviron, selectTestRunPids } from './fixtures/stale-processes'
 import { HOME_TEMP_ROOT } from './fixtures/home-temp-dirs'
 import { pruneStaleRuntimeDirs } from './fixtures/stale-runtime-dirs'
+import { needsVirtualDisplay, startVirtualDisplay } from './fixtures/virtual-display'
 
 /**
  * Kill processes from a previous TEST run whose command line matches `pattern`.
@@ -55,7 +56,7 @@ function killStale(pattern: string, label: string): void {
  * The side-car runs as the Electron binary (via ELECTRON_RUN_AS_NODE), so it
  * is matched by its bin.js script path in argv — not a binary name.
  */
-export default function globalSetup(): void {
+export default async function globalSetup(): Promise<(() => Promise<void>) | undefined> {
   const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
   // An install that skipped its scripts leaves every pty spawn failing; stop here
@@ -81,6 +82,8 @@ export default function globalSetup(): void {
   // once per test run; `killStale` now requires the Playwright env marker, which
   // only a test-run process carries.
   killStale('computer/dist/bin\\.cjs', 'computer')
+  // A private X server of a run that died before its teardown (virtual-display.ts).
+  killStale('^Xvfb -displayfd', 'Xvfb')
 
   // Under Playwright the app loads from out/main, so the sidecar's dev
   // scriptPath (`app.getAppPath()/../hub/dist/bin.cjs`) resolves to
@@ -120,4 +123,14 @@ export default function globalSetup(): void {
   // computer), so the bundle must exist before the first launch — not just for the
   // computer specs. Rebuild includes imported workspace domains.
   ensureComputerBuilt()
+
+  // Headless Linux (the remote dev box): Electron cannot open a window without a
+  // display, so give this runner its own. Workers inherit process.env.
+  if (needsVirtualDisplay(process.platform, process.env)) {
+    const xvfb = await startVirtualDisplay({ ownerPid: process.pid })
+    process.env.DISPLAY = xvfb.display
+    console.log(`[global-setup] No display: started Xvfb on ${xvfb.display}`)
+    return xvfb.stop
+  }
+  return undefined
 }
