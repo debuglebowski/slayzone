@@ -90,7 +90,7 @@ test.describe('SuperSlay', () => {
   })
 
   test('the toggle key enters and Esc leaves', async ({ mainWindow }) => {
-    await mainWindow.keyboard.press('ControlOrMeta+Shift+X')
+    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(superslay(mainWindow)).toBeVisible()
     // Esc in a terminal or field is the agent's (the task page may focus its terminal).
     await mainWindow.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())

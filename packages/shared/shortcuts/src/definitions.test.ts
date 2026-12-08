@@ -124,12 +124,15 @@ describe('back/forward shortcut defaults follow the platform convention', () => 
 })
 
 describe('SuperSlay shortcuts', () => {
-  it('entering SuperSlay takes keys no other default has', async () => {
+  it('entering SuperSlay (⇧⌘S) and the Artifacts sidebar (⇧⌘X) take keys no other default has', async () => {
     for (const platform of ['mac', 'other'] as const) {
       const d = await defaultsOn(platform)
-      expect(d.superslay).toBe('mod+shift+x')
-      const clash = Object.entries(d).filter(([id, k]) => id !== 'superslay' && k === d.superslay)
-      expect(clash).toEqual([])
+      expect(d.superslay).toBe('mod+shift+s')
+      expect(d['artifacts-toggle-sidebar']).toBe('mod+shift+x')
+      for (const own of ['superslay', 'artifacts-toggle-sidebar']) {
+        const clash = Object.entries(d).filter(([id, k]) => id !== own && k === d[own])
+        expect(clash).toEqual([])
+      }
     }
   })
 

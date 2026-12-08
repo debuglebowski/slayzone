@@ -9,7 +9,7 @@ import { useSuperSlaySettings } from './useSuperSlaySettings'
 /**
  * SuperSlay in a shell: mounted once, inside a `relative` container that it covers while
  * open (like Settings), and inside the contexts a view's task page needs. Offers SuperSlay
- * to the sidebar (its ⚡ footer button and badge) and binds its key (⇧⌘X). The badge's
+ * to the sidebar (its ⚡ footer button and badge) and binds its key (⇧⌘S). The badge's
  * count reads the open asks only while a ⚡ button shows or SuperSlay is open.
  */
 export function SuperSlayHost({

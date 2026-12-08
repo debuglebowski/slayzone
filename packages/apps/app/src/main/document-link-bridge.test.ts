@@ -104,7 +104,7 @@ describe('documentPreviewShortcutKeys', () => {
   it('relays the task and global shortcuts the renderer handles', () => {
     const keys = documentPreviewShortcutKeys({})
     expect(keys).toContain('mod+shift+a') // panel-artifacts
-    expect(keys).toContain('mod+shift+s') // artifacts-toggle-sidebar
+    expect(keys).toContain('mod+shift+x') // artifacts-toggle-sidebar
     expect(keys).toContain('mod+k') // search
   })
 

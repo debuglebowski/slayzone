@@ -80,11 +80,11 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     scope: 'global'
   },
   {
-    // ⇧⌘S would read better, but it is the Artifacts sidebar's in a task.
+    // ⇧⌘S: S for SuperSlay. Until then the Artifacts sidebar's (now ⇧⌘X).
     id: 'superslay',
     label: 'SuperSlay',
     group: 'General',
-    defaultKeys: 'mod+shift+x',
+    defaultKeys: 'mod+shift+s',
     scope: 'global'
   },
   {
@@ -453,7 +453,8 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     id: 'artifacts-toggle-sidebar',
     label: 'Toggle Artifacts Sidebar',
     group: 'Artifacts',
-    defaultKeys: 'mod+shift+s',
+    // ⇧⌘S went to SuperSlay.
+    defaultKeys: 'mod+shift+x',
     scope: 'task'
   },
 
