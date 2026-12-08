@@ -1,7 +1,7 @@
 import { VoiceSettingsSections } from '@slayzone/voice/client'
 import { SettingsTabIntro } from './SettingsTabIntro'
 
-/** Settings → Preferences → Voice: this device's speech models and reply voice. */
+/** Settings → Interface → Voice: this device's speech models and reply voice. */
 export function VoiceSettingsTab() {
   return (
     <div className="space-y-6">

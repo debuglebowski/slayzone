@@ -9,6 +9,7 @@ import { sameRoute, type SettingsRoute } from '../settings-route'
 import { useSettingsViewStore } from '../settings-view-store'
 import { StatusDot, toneOfConnection } from './StatusDot'
 import { hubPageTabs } from './hub-tabs'
+import { FIXED_SECTIONS } from './settings-sections'
 
 /** The hubs the nav lists: the federation's, or this client's one hub outside it. */
 export interface NavHub {
@@ -119,35 +120,6 @@ function FoldRow({
   )
 }
 
-const PANEL_PAGES = [
-  ['panels/terminal', 'Terminal'],
-  ['panels/editor', 'Editor'],
-  ['panels/git', 'Git & diff'],
-  ['panels/browser', 'Browser']
-] as const
-
-/** The Panels section: the shared panels page, then one page per panel. */
-function PanelsSection() {
-  return (
-    <Section title="Panels">
-      <NavItem
-        route={prefs('panels')}
-        testId="settings-nav-panels"
-        match={(r) =>
-          r.kind === 'prefs' && (r.page === 'panels' || r.page.startsWith('panels/web:'))
-        }
-      >
-        General
-      </NavItem>
-      {PANEL_PAGES.map(([page, label]) => (
-        <NavItem key={page} route={prefs(page)} testId={`settings-nav-${page.replace('/', '-')}`}>
-          {label}
-        </NavItem>
-      ))}
-    </Section>
-  )
-}
-
 function Section({
   title,
   action,
@@ -169,50 +141,21 @@ function Section({
   )
 }
 
-const prefs = (page: string): SettingsRoute => ({ kind: 'prefs', page })
-const app = (page: string): SettingsRoute => ({ kind: 'app', page })
-
 export function SettingsNav() {
   const hubs = useNavHubs()
   const solo = useSoloLocalHub()
   const navigate = useSettingsViewStore((s) => s.navigate)
   return (
     <nav className="min-h-0 flex-1 overflow-y-auto px-3 pt-6 pb-6" aria-label="Settings sections">
-      <Section title="Preferences">
-        <NavItem route={prefs('appearance')} testId="settings-nav-appearance">
-          Appearance
-        </NavItem>
-        <NavItem route={prefs('layout')} testId="settings-nav-layout">
-          Layout
-        </NavItem>
-        <NavItem route={prefs('tasks')} testId="settings-nav-tasks">
-          Tasks
-        </NavItem>
-        <NavItem route={prefs('spaces')} testId="settings-nav-spaces">
-          Spaces
-        </NavItem>
-        <NavItem route={prefs('views')} testId="settings-nav-views">
-          Views
-        </NavItem>
-        <NavItem route={prefs('voice')} testId="settings-nav-voice">
-          Voice
-        </NavItem>
-        <NavItem route={prefs('telemetry')} testId="settings-nav-telemetry">
-          Privacy & telemetry
-        </NavItem>
-      </Section>
-      <PanelsSection />
-      <Section title="App">
-        <NavItem route={app('about')} testId="settings-nav-about">
-          About
-        </NavItem>
-        <NavItem route={app('cli')} testId="settings-nav-cli">
-          CLI
-        </NavItem>
-        <NavItem route={app('labs')} testId="settings-nav-labs">
-          Labs
-        </NavItem>
-      </Section>
+      {FIXED_SECTIONS.map((section) => (
+        <Section key={section.title} title={section.title}>
+          {section.pages.map((page) => (
+            <NavItem key={page.testId} route={page.route} testId={page.testId} match={page.match}>
+              {page.label}
+            </NavItem>
+          ))}
+        </Section>
+      ))}
       {solo ? (
         <>
           <ScopeOf hubId={solo.id}>

@@ -5,6 +5,7 @@ import { useSettingsViewStore } from '../settings-view-store'
 import { useTRPC } from '../trpc'
 import { ScopeOf } from './SettingsPages'
 import { useNavHubs, useSoloLocalHub, type NavHub } from './SettingsNav'
+import { FIXED_SECTIONS } from './settings-sections'
 
 interface Entry {
   label: string
@@ -15,41 +16,6 @@ interface Entry {
   route: SettingsRoute
 }
 
-const PREFS: Array<[string, string, string]> = [
-  ['appearance', 'Appearance', 'theme color dark light font size reduce motion tint badge icon'],
-  ['layout', 'Layout', 'sidebar tabs tree view chat width project scoped'],
-  ['tasks', 'Tasks', 'complete done subtasks sub-tasks ask default mark finish pinned unpin enter'],
-  [
-    'spaces',
-    'Spaces',
-    'space use spaces experimental lens sidebar blocks builder tasks projects views heading divider switcher tree preset group agent status recent dense filter display needs you'
-  ],
-  [
-    'views',
-    'Views',
-    'view views use views enable turn on off experimental configure projects tasks filters needs me running review bugs badge count notify notifications phone mobile duplicate delete new icon'
-  ],
-  [
-    'panels',
-    'Panels',
-    'panel web panels browser editor git terminal font family scrollback option meta diff word wrap whitespace commit graph shortcut'
-  ],
-  [
-    'voice',
-    'Voice',
-    'voice conversation mode speech microphone mic talk models download stt tts parakeet pocket kokoro supertonic elevenlabs key'
-  ],
-  ['telemetry', 'Privacy & telemetry', 'telemetry privacy analytics usage data']
-]
-const APP: Array<[string, string, string]> = [
-  [
-    'about',
-    'About',
-    'version database path diagnostics logs logging verbose export bundle sidecar local hub process'
-  ],
-  ['cli', 'CLI', 'slay command line terminal install'],
-  ['labs', 'Labs', 'experimental loop tests panel']
-]
 /** A hub's tabs; `defaultOnly`: offered on the default hub only (`HubPage`). */
 const HUB_TABS: Array<[string, string, string, boolean]> = [
   [
@@ -98,18 +64,14 @@ const matches = (q: string, e: Pick<Entry, 'label' | 'keywords' | 'path'>) => {
 export function SettingsSearchResults({ query }: { query: string }) {
   const hubs = useNavHubs()
   const fixed: Entry[] = [
-    ...PREFS.map(([page, label, keywords]) => ({
-      label,
-      path: 'Preferences',
-      keywords,
-      route: { kind: 'prefs', page } as SettingsRoute
-    })),
-    ...APP.map(([page, label, keywords]) => ({
-      label,
-      path: 'App',
-      keywords,
-      route: { kind: 'app', page } as SettingsRoute
-    })),
+    ...FIXED_SECTIONS.flatMap((section) =>
+      section.pages.map(({ label, keywords, route }) => ({
+        label,
+        path: section.title,
+        keywords,
+        route
+      }))
+    ),
     {
       label: 'All projects',
       path: 'Hubs',

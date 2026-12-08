@@ -39,7 +39,7 @@ function useSetting(key: string) {
   return { data, set: (value: string) => mutate({ key, value }) }
 }
 
-/** Preferences → Tasks: what completing a task does (the Complete dialog's Settings). */
+/** Workflow → Tasks: what completing a task does (the Complete dialog's Settings). */
 export function TaskPrefsSettingsTab() {
   const subtasks = useSetting(COMPLETE_SUBTASKS_SETTING)
   const enter = useSetting(COMPLETE_ENTER_ACTION_SETTING)
