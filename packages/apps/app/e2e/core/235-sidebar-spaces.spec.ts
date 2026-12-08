@@ -82,7 +82,9 @@ test.describe('Sidebar spaces', () => {
         sidebarView: 'tree',
         selectedProjectId: '',
         // Spaces are off by default (experimental); this spec is about them on.
-        spacesEnabled: true
+        spacesEnabled: true,
+        // So are views (Settings › Views): off, a Views block shows nothing.
+        viewsEnabled: true
       })
     )
     await store(mainWindow, 'setSpaceSwitcher', 'top')
@@ -414,6 +416,10 @@ test.describe('Sidebar spaces', () => {
       'data-project-look',
       'flat'
     )
+    // An older release had no views switch, so views come back off: Today keeps its
+    // Views block, which shows once views are turned on.
+    await expect(block(mainWindow, 'views')).toHaveCount(0)
+    await store(mainWindow, 'setViewsEnabled', true)
     await expect(block(mainWindow, 'views')).toBeVisible()
   })
 })
