@@ -67,7 +67,13 @@ describe.runIf(process.platform === 'linux' && hasXvfb)('startVirtualDisplay', (
          console.log('stopped ' + d.pid)`
       )
       const bundle = path.join(dir, 'entry.mjs')
-      await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm' })
+      await build({
+        entryPoints: [entry],
+        outfile: bundle,
+        bundle: true,
+        platform: 'node',
+        format: 'esm'
+      })
       const out = execFileSync(process.execPath, [bundle], { encoding: 'utf8', timeout: 30_000 })
       const pid = Number(/stopped (\d+)/.exec(out)?.[1])
       expect(pid).toBeGreaterThan(0)
