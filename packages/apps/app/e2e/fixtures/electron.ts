@@ -17,6 +17,7 @@ import { E2E_OWNER_ENV } from './stale-processes'
 import type { CreateTaskInput, UpdateTaskInput } from '@slayzone/task-contracts'
 import { sanitizeSpawnEnv } from '@slayzone/platform/env-manifest'
 import { TEST_ISOLATION_ENV } from '@slayzone/test-utils/caller-env'
+import { onPrivateDisplay } from './virtual-display'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -1023,8 +1024,10 @@ export const test = base.extend<ElectronFixtures, ElectronWorkerFixtures>({
         await quietViewSwitch(sharedPage)
       }
 
-      // Resize the actual BrowserWindow so the app fills the viewport
-      await electronApp.evaluate(({ BrowserWindow }) => {
+      // Resize the actual BrowserWindow so the app fills the viewport. On the run's
+      // own Xvfb, also map it (without focus): a resized unmapped X11 window drops
+      // to ~1 frame a second (virtual-display.ts). Elsewhere it stays hidden.
+      await electronApp.evaluate(({ BrowserWindow }, map) => {
         const win = BrowserWindow.getAllWindows().find(
           (w) =>
             !w.isDestroyed() &&
@@ -1034,8 +1037,9 @@ export const test = base.extend<ElectronFixtures, ElectronWorkerFixtures>({
         if (win) {
           win.setSize(1920, 1200)
           win.center()
+          if (map && !win.isVisible()) win.showInactive()
         }
-      })
+      }, onPrivateDisplay(process.env))
 
       await use(sharedPage)
     },

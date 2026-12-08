@@ -21,7 +21,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 /** Marker every Playwright-launched process (and its children) carries. */
-const E2E_MARKER = /(?:^|\s)PLAYWRIGHT=/
+export const E2E_MARKER = /(?:^|\s)PLAYWRIGHT=/
 
 /**
  * Env var naming the Playwright worker that launched the app (`fixtures/electron.ts`);
@@ -31,7 +31,7 @@ const E2E_MARKER = /(?:^|\s)PLAYWRIGHT=/
  * is gone is a leftover.
  */
 export const E2E_OWNER_ENV = 'SLAYZONE_E2E_OWNER_PID'
-const E2E_OWNER = new RegExp(`(?:^|\\s)${E2E_OWNER_ENV}=(\\d+)`)
+export const E2E_OWNER = new RegExp(`(?:^|\\s)${E2E_OWNER_ENV}=(\\d+)`)
 
 /** `kill -0`: ESRCH means gone; EPERM means alive but not ours. */
 export function isPidAlive(pid: number): boolean {
