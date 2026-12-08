@@ -26,6 +26,7 @@ function reportDirectRevokeFailures(outcome: DirectRevokeOutcome | undefined): v
 import { createTaskWorktreeRouting } from './task-worktree-routing'
 import { installComputerMoves } from './computer-move-host'
 import {
+  createTaskWorktreeOp,
   taskEvents,
   setControlsRouterDeps,
   setFindingsRouterDeps,
@@ -2454,9 +2455,20 @@ export function composeServer(opts: {
   })
   // Task findings' Let agent decide: the findings go to the task's agent the same way.
   // The user asked for the agent, so a cold one is started.
+  // Its branch actions run git on the task's computer, scoped to the task, and make
+  // the task's worktree the way `slay tasks worktree --existing` does.
   setFindingsRouterDeps({
     deliver: (taskId, text) => sendToTaskAgent(restDeps, taskId, text, { startIfCold: true }),
-    changed: (taskId) => notifyRenderer({ taskIds: [taskId] })
+    changed: (taskId) => notifyRenderer({ taskIds: [taskId] }),
+    gitOp: (taskId, op, input) =>
+      executeGitOp(
+        op,
+        { ...input, target: { taskId } } as never,
+        op !== 'listChangedFiles',
+        restDeps.db
+      ),
+    createWorktree: (taskId, existingBranch) =>
+      createTaskWorktreeOp(restDeps.db, taskId, { existingBranch })
   })
   // Who controls which task (orchestrators): a change refreshes those tasks.
   setControlsRouterDeps({ changed: (taskIds) => notifyRenderer({ taskIds }) })

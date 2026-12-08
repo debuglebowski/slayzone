@@ -22,7 +22,13 @@ import {
 } from '@slayzone/computer-transport/shared'
 import type { HandlerContext } from './types'
 import { createHookReportsMemory, reportsFromHook } from './agent-reports'
-import { findingsFromHook } from './agent-findings'
+import {
+  branchSwitchFromHook,
+  createBranchMemory,
+  findingsFromHook,
+  gitBranchReader,
+  type HookFinding
+} from './agent-findings'
 
 /** Loopback path the overlaid SLAYZONE_AGENT_HOOK_URL points at. */
 const AGENT_HOOK_PATH = '/api/agent-hook'
@@ -65,6 +71,8 @@ export function createAgentHookServer(
   // Each task's last todo list (a TodoWrite reports only what changed), and the
   // native prompts each agent still shows (closed when it moves on).
   const reportsMemory = createHookReportsMemory()
+  // The branch each agent's folder was on (task findings: a branch switch).
+  const branchMemory = createBranchMemory()
   // When each session's current turn began (its latest UserPromptSubmit), on THIS
   // computer's clock: the hub is sent the turn's age, so skew cannot matter.
   const turnClock = createAgentTurnClock(opts.now ? { now: opts.now } : {})
@@ -206,17 +214,23 @@ export function createAgentHookServer(
       } catch {
         ctx.log('agent-reports relay failed')
       }
-      // Git work the agent did outside SlayZone (a PR it opened), as findings.
-      try {
-        const findings = findingsFromHook(hook)
+      // Git work the agent did outside SlayZone (a PR it opened, a branch switch), as
+      // findings. The branch is read with git, so it never holds up the answer.
+      const relayFindings = (findings: HookFinding[]): void => {
         if (findings.length > 0 && hook.taskId)
           ctx.dialer.notify(ComputerNotificationMethods.event, {
             name: AGENT_FINDINGS_EVENT_NAME,
             payload: { taskId: hook.taskId, findings }
           })
+      }
+      try {
+        relayFindings(findingsFromHook(hook))
       } catch {
         ctx.log('agent-findings relay failed')
       }
+      void branchSwitchFromHook(hook, branchMemory, gitBranchReader)
+        .then(relayFindings)
+        .catch(() => ctx.log('agent-findings branch read failed'))
       if (turnAgeMs !== null && nudge)
         answer(relayed ? await nudgeDecision(hook, relayed, turnAgeMs) : null)
       else if (turnAgeMs !== null) answer(relayed ? await stopDecision(relayed, turnAgeMs) : null)

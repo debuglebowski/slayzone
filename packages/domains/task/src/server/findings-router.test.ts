@@ -36,14 +36,37 @@ const pr = (n: number, title?: string) => ({
   }
 })
 
+const sw = (branch: string, from: string) => ({
+  kind: 'branch_switch' as const,
+  source: 'hook' as const,
+  payload: { branch, from, folder: '/p' }
+})
+
 let delivered: { taskId: string; text: string }[] = []
 let changed: string[] = []
 let failDelivery = false
+let gitCalls: { op: string; input: Record<string, unknown> }[] = []
+let failOp: string | null = null
+let failWorktree = false
 beforeEach(() => {
   delivered = []
   changed = []
   failDelivery = false
+  gitCalls = []
+  failOp = null
+  failWorktree = false
   setFindingsRouterDeps({
+    gitOp: async (_taskId, op, input) => {
+      gitCalls.push({ op, input })
+      if (op === failOp) throw new Error(`${op} refused`)
+      if (op === 'listChangedFiles') return [{ path: 'a.ts', status: 'M' }]
+      if (op === 'uncommitLast') return true
+      return undefined
+    },
+    createWorktree: async () => {
+      if (failWorktree) throw new Error('already has a worktree')
+      return { worktreePath: '/wt' }
+    },
     deliver: async (taskId, text) => {
       if (failDelivery) throw new Error('The agent is not running')
       delivered.push({ taskId, text })
@@ -136,5 +159,92 @@ describe('findings', () => {
       added: 0
     })
     expect(changed).toEqual([t])
+  })
+
+  it('a branch switch: dropped for a task with its own worktree', async () => {
+    const t = task()
+    h.db.prepare('UPDATE tasks SET has_worktree = 1 WHERE id = ?').run(t)
+    expect(await recordFindings(h.slayDb, t, [sw('feat/x', 'main')])).toBe(0)
+  })
+
+  it('a branch switch: switching on chains, switching back resolves it', async () => {
+    const t = task()
+    expect(await recordFindings(h.slayDb, t, [sw('feat/x', 'main')])).toBe(1)
+    // main → feat/x → feat/y: one finding, from main.
+    expect(await recordFindings(h.slayDb, t, [sw('feat/y', 'feat/x')])).toBe(1)
+    let list = await findings.listForTask({ taskId: t })
+    expect(list.map((f) => f.payload)).toEqual([{ branch: 'feat/y', from: 'main', folder: '/p' }])
+    // Back on main: nothing left to offer.
+    expect(await recordFindings(h.slayDb, t, [sw('main', 'feat/y')])).toBe(0)
+    list = await findings.listForTask({ taskId: t })
+    expect(list).toEqual([])
+  })
+
+  describe('branch actions', () => {
+    const switched = async () => {
+      const t = task()
+      await recordFindings(h.slayDb, t, [sw('feat/x', 'main')])
+      const [f] = await findings.listForTask({ taskId: t })
+      return { t, id: f.id }
+    }
+
+    it('switch back: the folder goes back to where it was; resolved', async () => {
+      const { t, id } = await switched()
+      await findings.switchBack({ taskId: t, id })
+      expect(gitCalls).toEqual([{ op: 'checkoutBranch', input: { path: '/p', branch: 'main' } }])
+      expect(await findings.listForTask({ taskId: t })).toEqual([])
+    })
+
+    it('move with picked files: carry commit, folder back, worktree, carry undone there', async () => {
+      const { t, id } = await switched()
+      expect(await findings.changedFiles({ taskId: t, id })).toEqual([
+        { path: 'a.ts', status: 'M' }
+      ])
+      gitCalls = []
+      expect(await findings.moveToWorktree({ taskId: t, id, files: ['a.ts'] })).toEqual({
+        worktreePath: '/wt',
+        carryUndone: true
+      })
+      expect(gitCalls.map((c) => [c.op, c.input.repoPath ?? c.input.path])).toEqual([
+        ['commitPaths', '/p'],
+        ['checkoutBranch', '/p'],
+        ['uncommitLast', '/wt']
+      ])
+      expect(await findings.listForTask({ taskId: t })).toEqual([])
+    })
+
+    it('move with nothing picked: no carry commit', async () => {
+      const { t, id } = await switched()
+      await findings.moveToWorktree({ taskId: t, id, files: [] })
+      expect(gitCalls.map((c) => c.op)).toEqual(['checkoutBranch'])
+    })
+
+    it('a failed checkout undoes the carry commit and keeps the finding', async () => {
+      const { t, id } = await switched()
+      failOp = 'checkoutBranch'
+      await expect(findings.moveToWorktree({ taskId: t, id, files: ['a.ts'] })).rejects.toThrow(
+        /checkoutBranch refused/
+      )
+      expect(gitCalls.map((c) => [c.op, c.input.repoPath ?? c.input.path])).toEqual([
+        ['commitPaths', '/p'],
+        ['checkoutBranch', '/p'],
+        ['uncommitLast', '/p']
+      ])
+      expect((await findings.listForTask({ taskId: t }))[0].state).toBe('open')
+    })
+
+    it('a failed worktree puts the folder back on the agent’s branch, carry undone', async () => {
+      const { t, id } = await switched()
+      failWorktree = true
+      await expect(findings.moveToWorktree({ taskId: t, id, files: ['a.ts'] })).rejects.toThrow(
+        /already has a worktree/
+      )
+      expect(gitCalls.map((c) => [c.op, c.input.branch ?? c.input.repoPath])).toEqual([
+        ['commitPaths', '/p'],
+        ['checkoutBranch', 'main'],
+        ['checkoutBranch', 'feat/x'],
+        ['uncommitLast', '/p']
+      ])
+    })
   })
 })

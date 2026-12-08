@@ -1493,6 +1493,58 @@ export async function commitFiles(repoPath: string, message: string): Promise<vo
   await execGit(['commit', '-m', message], { cwd: repoPath })
 }
 
+/** One file with uncommitted changes: its repo-relative path and porcelain status. */
+export interface ChangedFile {
+  path: string
+  /** `M`, `A`, `D`, `R`, `??` (untracked), …: the index and worktree columns, trimmed. */
+  status: string
+}
+
+/**
+ * Every file with uncommitted changes, untracked ones listed one by one (`-uall`), from
+ * `git status --porcelain -z` (NUL-separated, so any file name reads back as is). A
+ * rename names its new path.
+ */
+export async function listChangedFiles(repoPath: string): Promise<ChangedFile[]> {
+  const out = await execGit(['status', '--porcelain', '-z', '-uall'], { cwd: repoPath })
+  const parts = out.split('\0')
+  const files: ChangedFile[] = []
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i]
+    if (entry.length < 4) continue
+    const status = entry.slice(0, 2).trim()
+    files.push({ path: entry.slice(3), status })
+    // A rename or copy is followed by its old path: skip it.
+    if (/[RC]/.test(entry.slice(0, 2))) i++
+  }
+  return files
+}
+
+/**
+ * Commit exactly `filePaths` (new, changed or deleted) with `message`, leaving every
+ * other change uncommitted. Hooks are skipped: this is a carrier commit SlayZone makes
+ * and undoes (`uncommitLast`), never the user's commit.
+ */
+export async function commitPaths(
+  repoPath: string,
+  filePaths: string[],
+  message: string
+): Promise<void> {
+  await execGit(['add', '-A', '--', ...filePaths], { cwd: repoPath })
+  await execGit(['commit', '--no-verify', '-m', message, '--', ...filePaths], { cwd: repoPath })
+}
+
+/**
+ * Undo the last commit, keeping its changes staged, but only when it is the one named
+ * (`subject`): a commit someone made since is never touched. Answers whether it did.
+ */
+export async function uncommitLast(repoPath: string, subject: string): Promise<boolean> {
+  const head = (await execGit(['log', '-1', '--format=%s'], { cwd: repoPath })).trim()
+  if (head !== subject) return false
+  await execGit(['reset', '--soft', 'HEAD~1'], { cwd: repoPath })
+  return true
+}
+
 // --- General tab operations ---
 
 function parseCommitOutput(output: string): CommitInfo[] {

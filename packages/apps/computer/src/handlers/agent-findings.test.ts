@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { ResolvedAgentHook } from '@slayzone/terminal-contracts'
-import { findingsFromHook } from './agent-findings'
+import { branchSwitchFromHook, createBranchMemory, findingsFromHook } from './agent-findings'
 
 const bash = (command: string, stdout: string, over: Partial<ResolvedAgentHook> = {}) =>
   ({
@@ -62,6 +62,73 @@ describe('findingsFromHook', () => {
     ).toEqual([])
     expect(
       findingsFromHook(bash('gh pr create', 'https://github.com/a/b/pull/3', { taskId: undefined }))
+    ).toEqual([])
+  })
+})
+
+describe('branchSwitchFromHook', () => {
+  const prompt = (over: Partial<ResolvedAgentHook> = {}) =>
+    ({
+      agentId: 'claude-code',
+      mode: 'claude-code',
+      hookEvent: 'UserPromptSubmit',
+      taskId: 'task-1',
+      sessionId: 'sess-1',
+      cwd: '/p',
+      raw: {},
+      ...over
+    }) as ResolvedAgentHook
+  const reader = (branches: string[]) => {
+    const seq = [...branches]
+    return async () => ({ current: seq.shift() ?? null, previous: null })
+  }
+
+  it('a git switch that changed the branch since the turn began → a finding', async () => {
+    const memory = createBranchMemory()
+    const read = reader(['main', 'feat/x'])
+    expect(await branchSwitchFromHook(prompt(), memory, read)).toEqual([])
+    expect(
+      await branchSwitchFromHook(bash('git checkout -b feat/x', '', { cwd: '/p' }), memory, read)
+    ).toEqual([
+      {
+        kind: 'branch_switch',
+        source: 'hook',
+        payload: { branch: 'feat/x', from: 'main', folder: '/p' }
+      }
+    ])
+  })
+
+  it('no finding when the branch did not change, or for other commands', async () => {
+    const memory = createBranchMemory()
+    const read = reader(['main', 'main'])
+    await branchSwitchFromHook(prompt(), memory, read)
+    expect(
+      await branchSwitchFromHook(bash('git checkout -- a.txt', '', { cwd: '/p' }), memory, read)
+    ).toEqual([])
+    expect(await branchSwitchFromHook(bash('ls', '', { cwd: '/p' }), memory, reader([]))).toEqual(
+      []
+    )
+  })
+
+  it('a switch with no branch seen before falls back to git’s previous branch', async () => {
+    const memory = createBranchMemory()
+    const read = async () => ({ current: 'feat/y', previous: 'main' })
+    expect(
+      await branchSwitchFromHook(bash('git switch -c feat/y', '', { cwd: '/p' }), memory, read)
+    ).toEqual([
+      {
+        kind: 'branch_switch',
+        source: 'hook',
+        payload: { branch: 'feat/y', from: 'main', folder: '/p' }
+      }
+    ])
+  })
+
+  it('a detached HEAD is no branch switch', async () => {
+    const memory = createBranchMemory()
+    const read = async () => ({ current: 'HEAD', previous: 'main' })
+    expect(
+      await branchSwitchFromHook(bash('git checkout abc123', '', { cwd: '/p' }), memory, read)
     ).toEqual([])
   })
 })

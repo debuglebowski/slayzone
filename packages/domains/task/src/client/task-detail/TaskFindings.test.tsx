@@ -10,6 +10,9 @@ import type { TaskFinding } from '@slayzone/task-contracts'
 
 const dismiss = vi.fn()
 const delegate = vi.fn()
+const switchBack = vi.fn()
+const moveToWorktree = vi.fn()
+let changed: { path: string; status: string }[] = []
 const mutation = (fn: typeof dismiss) => ({
   mutationOptions: (opts: object = {}) => ({
     ...opts,
@@ -24,7 +27,15 @@ vi.mock('../trpc', () => ({
     findings: {
       listForTask: { queryFilter: () => ({ queryKey: ['findings'] }) },
       dismiss: mutation(dismiss),
-      delegate: mutation(delegate)
+      delegate: mutation(delegate),
+      switchBack: mutation(switchBack),
+      moveToWorktree: mutation(moveToWorktree),
+      changedFiles: {
+        queryOptions: (input: unknown) => ({
+          queryKey: ['changed', input],
+          queryFn: async () => changed
+        })
+      }
     }
   })
 }))
@@ -68,6 +79,53 @@ afterEach(() => {
   cleanup()
   dismiss.mockReset()
   delegate.mockReset()
+  switchBack.mockReset()
+  moveToWorktree.mockReset()
+  changed = []
+})
+
+const sw = (): TaskFinding => ({
+  id: 'b1',
+  taskId: 't1',
+  kind: 'branch_switch',
+  key: 'feat/x',
+  source: 'hook',
+  state: 'open',
+  createdAt: '',
+  updatedAt: '',
+  payload: { branch: 'feat/x', from: 'main', folder: '/p' }
+})
+
+describe('a branch switch', () => {
+  it('Switch back to main', async () => {
+    renderCard([sw()])
+    fireEvent.click(screen.getByText('Switch back to main'))
+    await vi.waitFor(() => expect(switchBack).toHaveBeenCalledWith({ taskId: 't1', id: 'b1' }))
+  })
+
+  it('Move with a clean folder moves at once', async () => {
+    renderCard([sw()])
+    fireEvent.click(screen.getByText('Move to task worktree'))
+    await vi.waitFor(() =>
+      expect(moveToWorktree).toHaveBeenCalledWith({ taskId: 't1', id: 'b1', files: [] })
+    )
+  })
+
+  it('Move with unsaved edits: the user ticks which go along', async () => {
+    changed = [
+      { path: 'a.ts', status: 'M' },
+      { path: 'b.ts', status: '??' }
+    ]
+    renderCard([sw()])
+    fireEvent.click(screen.getByText('Move to task worktree'))
+    await screen.findByTestId('task-finding-move-picker')
+    expect(screen.getByText('Move without them')).toBeTruthy()
+    fireEvent.click(screen.getByText('b.ts'))
+    fireEvent.click(screen.getByText('Move with 1 file'))
+    await vi.waitFor(() =>
+      expect(moveToWorktree).toHaveBeenCalledWith({ taskId: 't1', id: 'b1', files: ['b.ts'] })
+    )
+  })
 })
 
 describe('TaskFindingsCard', () => {

@@ -58,7 +58,9 @@ export const prFindingPayload = z.object({
 export const branchSwitchFindingPayload = z.object({
   branch: text(300),
   /** The branch the shared folder was on (the project's base). */
-  from: text(300).optional()
+  from: text(300).optional(),
+  /** The shared folder, as a path on the computer that holds it. */
+  folder: text(2000).optional()
 })
 export const worktreeFindingPayload = z.object({
   path: text(2000),

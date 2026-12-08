@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, FolderGit2, GitBranch, GitPullRequest, Link2, Sparkles, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Bot, Check, FolderGit2, GitBranch, GitPullRequest, Link2, Sparkles, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { findingsSummary, type TaskFinding } from '@slayzone/task-contracts'
 import { cn, toast } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
@@ -191,6 +191,34 @@ export function TaskFindingsCard({
     })
   )
   const failed = (err: unknown) => toast.error(err instanceof Error ? err.message : String(err))
+  const switchBack = useMutation(
+    trpc.findings.switchBack.mutationOptions({ onError: failed, onSettled: refresh })
+  )
+  const move = useMutation(
+    trpc.findings.moveToWorktree.mutationOptions({
+      onSuccess: (r) => {
+        setPicker(null)
+        if (r && !r.carryUndone)
+          toast('Moved. The carried files are in a "SlayZone: carry…" commit on the branch')
+        else toast('Moved to a task worktree')
+      },
+      onError: failed,
+      onSettled: refresh
+    })
+  )
+  /** Move to task worktree's file picker: the folder's uncommitted files, ticked ones go. */
+  const [picker, setPicker] = useState<{
+    id: string
+    files: { path: string; status: string }[]
+    picked: string[]
+  } | null>(null)
+  const startMove = (id: string) =>
+    void queryClient
+      .fetchQuery(trpc.findings.changedFiles.queryOptions({ taskId, id }, { staleTime: 0 }))
+      .then((files) => {
+        if (files.length === 0) move.mutate({ taskId, id, files: [] })
+        else setPicker({ id, files, picked: [] })
+      }, failed)
 
   if (findings.length === 0) return null
   const pending = findings.filter((f) => f.state === 'open')
@@ -209,6 +237,19 @@ export function TaskFindingsCard({
             label: 'Link to task',
             run: () => void onLinkPr(f.payload.url).then(refresh, failed)
           },
+          agent
+        ]
+      case 'branch_switch':
+        return [
+          { label: 'Move to task worktree', run: () => startMove(f.id) },
+          ...(f.payload.from
+            ? [
+                {
+                  label: `Switch back to ${f.payload.from}`,
+                  run: () => switchBack.mutate({ taskId, id: f.id })
+                }
+              ]
+            : []),
           agent
         ]
       default:
@@ -244,37 +285,156 @@ export function TaskFindingsCard({
       )}
       {findings.map((f) => {
         const { label, detail } = findingText(f)
+        const busy =
+          (move.isPending && move.variables?.id === f.id) ||
+          (switchBack.isPending && switchBack.variables?.id === f.id)
         return (
-          <div
-            key={f.id}
-            data-testid="task-finding"
-            data-kind={f.kind}
-            className={cn(
-              'flex min-h-7 items-center gap-2.5 rounded-md px-1.5 py-0.5 text-[12.5px] hover:bg-warning/[0.06]',
-              f.kind === 'branch_switch' &&
-                f.state === 'open' &&
-                'bg-warning/10 shadow-[inset_2px_0_0_var(--color-warning)]'
+          <div key={f.id}>
+            <div
+              key={f.id}
+              data-testid="task-finding"
+              data-kind={f.kind}
+              className={cn(
+                'flex min-h-7 items-center gap-2.5 rounded-md px-1.5 py-0.5 text-[12.5px] hover:bg-warning/[0.06]',
+                f.kind === 'branch_switch' &&
+                  f.state === 'open' &&
+                  'bg-warning/10 shadow-[inset_2px_0_0_var(--color-warning)]'
+              )}
+            >
+              {findingIcon(f)}
+              <span className="min-w-0 truncate">{label}</span>
+              <span className="shrink-0 text-[10.5px] text-muted-foreground">{detail}</span>
+              <span className="flex-1" />
+              {f.state === 'delegated' ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] text-warning">
+                  <span className="size-1.5 animate-pulse rounded-full bg-warning" />
+                  Agent deciding…
+                </span>
+              ) : busy ? (
+                <span className="text-[11px] text-warning">Working…</span>
+              ) : (
+                <ActionGroup actions={actionsOf(f)} />
+              )}
+              <DismissButton
+                title="Dismiss: never suggested again"
+                onClick={() => dismiss.mutate({ taskId, ids: [f.id] })}
+              />
+            </div>
+            {picker?.id === f.id && (
+              <MovePicker
+                files={picker.files}
+                picked={picker.picked}
+                onPick={(picked) => setPicker({ ...picker, picked })}
+                moving={move.isPending}
+                onMove={() => move.mutate({ taskId, id: f.id, files: picker.picked })}
+                onAskAgent={() => {
+                  setPicker(null)
+                  askAgent([f.id])
+                }}
+                onCancel={() => setPicker(null)}
+              />
             )}
-          >
-            {findingIcon(f)}
-            <span className="min-w-0 truncate">{label}</span>
-            <span className="shrink-0 text-[10.5px] text-muted-foreground">{detail}</span>
-            <span className="flex-1" />
-            {f.state === 'delegated' ? (
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-warning">
-                <span className="size-1.5 animate-pulse rounded-full bg-warning" />
-                Agent deciding…
-              </span>
-            ) : (
-              <ActionGroup actions={actionsOf(f)} />
-            )}
-            <DismissButton
-              title="Dismiss: never suggested again"
-              onClick={() => dismiss.mutate({ taskId, ids: [f.id] })}
-            />
           </div>
         )
       })}
+    </div>
+  )
+}
+
+/**
+ * Which uncommitted files go along to the task worktree. None ticked at first: the
+ * folder is shared, so only the user (or the agent) can tell whose changes they are.
+ */
+function MovePicker({
+  files,
+  picked,
+  onPick,
+  moving,
+  onMove,
+  onAskAgent,
+  onCancel
+}: {
+  files: { path: string; status: string }[]
+  picked: string[]
+  onPick: (picked: string[]) => void
+  moving: boolean
+  onMove: () => void
+  onAskAgent: () => void
+  onCancel: () => void
+}) {
+  const all = picked.length === files.length
+  const toggle = (path: string) =>
+    onPick(picked.includes(path) ? picked.filter((p) => p !== path) : [...picked, path])
+  return (
+    <div data-testid="task-finding-move-picker" className="mb-1 ml-7 mr-1.5 mt-0.5 text-[12px]">
+      <div className="mb-1 flex items-center gap-2 text-[11px] text-muted-foreground">
+        <span>The folder has unsaved edits. Tick the ones that come along; the rest stay.</span>
+        <span className="flex-1" />
+        <button
+          type="button"
+          className="text-warning hover:underline cursor-pointer"
+          onClick={() => onPick(all ? [] : files.map((f) => f.path))}
+        >
+          {all ? 'Select none' : 'Select all'}
+        </button>
+      </div>
+      <div className="max-h-40 overflow-auto rounded-md border border-warning/25">
+        {files.map((f) => {
+          const on = picked.includes(f.path)
+          return (
+            <button
+              key={f.path}
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              onClick={() => toggle(f.path)}
+              className="flex w-full items-center gap-2 px-2 py-0.5 text-left hover:bg-warning/[0.06] cursor-pointer"
+            >
+              <span
+                className={cn(
+                  'grid size-3.5 shrink-0 place-items-center rounded-[3px] border border-warning/50',
+                  on && 'bg-warning text-warning-foreground'
+                )}
+              >
+                {on && <Check className="size-2.5" />}
+              </span>
+              <span className="w-5 shrink-0 font-mono text-[10.5px] text-muted-foreground">
+                {f.status}
+              </span>
+              <span className="min-w-0 truncate font-mono text-[11px]">{f.path}</span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <span className="flex-1" />
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-[11.5px] text-muted-foreground hover:text-foreground cursor-pointer"
+        >
+          Cancel
+        </button>
+        {moving ? (
+          <span className="text-[11px] text-warning">Moving…</span>
+        ) : (
+          <ActionGroup
+            actions={[
+              {
+                label: picked.length
+                  ? `Move with ${picked.length} file${picked.length > 1 ? 's' : ''}`
+                  : 'Move without them',
+                run: onMove
+              },
+              {
+                label: 'Let agent decide',
+                icon: <Bot aria-hidden className="size-3" />,
+                run: onAskAgent
+              }
+            ]}
+          />
+        )}
+      </div>
     </div>
   )
 }

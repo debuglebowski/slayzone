@@ -1,5 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import {
+  type BranchSwitchFindingPayload,
   findingInput,
   findingKey,
   FINDING_STATES,
@@ -75,15 +76,24 @@ export async function recordFindings(
   taskId: string,
   inputs: readonly unknown[]
 ): Promise<number> {
-  const task = await db.get<{ pr_url: string | null }>('SELECT pr_url FROM tasks WHERE id = ?', [
-    taskId
-  ])
+  const task = await db.get<{ pr_url: string | null; has_worktree: number | null }>(
+    'SELECT pr_url, has_worktree FROM tasks WHERE id = ?',
+    [taskId]
+  )
   if (!task) return 0
   let added = 0
   for (const raw of inputs.slice(0, 100)) {
     const parsed = findingInput.safeParse(raw)
     if (!parsed.success) continue
-    const input: FindingInput = parsed.data
+    let input: FindingInput = parsed.data
+    if (input.kind === 'branch_switch') {
+      // Only a SHARED folder switching branch is a finding: a task's own worktree is its
+      // to switch.
+      if (task.has_worktree) continue
+      const chained = await chainBranchSwitch(db, taskId, input.payload)
+      if (chained === 'back') continue
+      input = { ...input, payload: chained }
+    }
     const key = findingKey(input)
     const held = input.kind === 'pr' && task.pr_url?.trim() === input.payload.url
     const existing = await db.get<{ id: string }>(
@@ -112,6 +122,46 @@ export async function recordFindings(
     if (!held) added++
   }
   return added
+}
+
+/**
+ * A branch switch read against the task's pending ones. Back to the branch a pending
+ * switch came from: the folder is where it was, so those resolve and nothing is new
+ * (`'back'`). On from a pending switch's branch (main → x → y): that one resolves and
+ * the new one keeps where it all began (`from: main`).
+ */
+async function chainBranchSwitch(
+  db: SlayzoneDb,
+  taskId: string,
+  payload: BranchSwitchFindingPayload
+): Promise<BranchSwitchFindingPayload | 'back'> {
+  const rows = await db.all<FindingRow>(
+    `SELECT ${COLS} FROM task_findings WHERE task_id = ? AND kind = 'branch_switch' AND state IN ('open', 'delegated')`,
+    [taskId]
+  )
+  const pending = rows
+    .map(toFinding)
+    .filter(
+      (f): f is Extract<TaskFinding, { kind: 'branch_switch' }> => f?.kind === 'branch_switch'
+    )
+  const resolve = (ids: string[]) =>
+    ids.length
+      ? db.run(
+          `UPDATE task_findings SET state = 'resolved', updated_at = ${NOW} WHERE id IN (${ids.map(() => '?').join(',')})`,
+          ids
+        )
+      : Promise.resolve()
+  const back = pending.filter((f) => f.payload.from === payload.branch)
+  if (back.length) {
+    await resolve(back.map((f) => f.id))
+    return 'back'
+  }
+  const on = pending.filter(
+    (f) => f.payload.branch === payload.from && f.payload.branch !== payload.branch
+  )
+  if (!on.length) return payload
+  await resolve(on.map((f) => f.id))
+  return { ...payload, from: on[0].payload.from ?? payload.from }
 }
 
 /**

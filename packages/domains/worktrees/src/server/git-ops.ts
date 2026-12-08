@@ -161,6 +161,10 @@ export const gitOpImpls = {
   ensureBranchPushed: (i: GitOpInput<'ensureBranchPushed'>) => git.ensureBranchPushed(i.repoPath),
   removeWorktree: (i: GitOpInput<'removeWorktree'>) =>
     git.removeWorktree(i.repoPath, i.worktreePath, i.branchHint),
+  listChangedFiles: (i: GitOpInput<'listChangedFiles'>) => git.listChangedFiles(i.repoPath),
+  commitPaths: (i: GitOpInput<'commitPaths'>) =>
+    git.commitPaths(i.repoPath, i.filePaths, i.message),
+  uncommitLast: (i: GitOpInput<'uncommitLast'>) => git.uncommitLast(i.repoPath, i.subject),
   addWorktree: (i: GitOpInput<'addWorktree'>) =>
     git.createWorktree(i.repoPath, i.targetPath, i.branch, i.sourceBranch),
   initSubmodules: (i: GitOpInput<'initSubmodules'>) => git.initSubmodules(i.worktreePath),

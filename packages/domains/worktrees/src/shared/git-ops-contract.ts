@@ -261,7 +261,17 @@ export const gitOpsContract = {
   // `mergeWithAI`'s merge (the procedure builds the agent's prompt).
   startMergeNoCommit: op(z.object({ projectPath: s, parentBranch: s, sourceBranch: s }), [
     'projectPath'
-  ])
+  ]),
+  // Task findings' "Move to task worktree" (task findings-router): the files the agent
+  // left uncommitted in a shared folder, the ones the user picked committed onto its
+  // branch so they travel with it, and that commit undone in the new worktree.
+  listChangedFiles: op(repo, ['repoPath']),
+  commitPaths: op(
+    z.object({ repoPath: s, filePaths: z.array(s).min(1).max(5000), message: s }),
+    ['repoPath'],
+    ['filePaths']
+  ),
+  uncommitLast: op(z.object({ repoPath: s, subject: s }), ['repoPath'])
 } as const
 
 /** Ops that are steps of a composite procedure, not procedures themselves. */
@@ -272,7 +282,9 @@ export const GIT_INTERNAL_OPS: ReadonlySet<string> = new Set([
   'initSubmodules',
   'runWorktreeSetupScript',
   'listWorktrees',
-  'startMergeNoCommit'
+  'startMergeNoCommit',
+  'commitPaths',
+  'uncommitLast'
 ])
 
 export type GitOpName = keyof typeof gitOpsContract
@@ -344,6 +356,7 @@ const LONG_GIT_OPS: ReadonlySet<string> = new Set([
   'checkoutBranch',
   'mergeIntoParent',
   'commitFiles',
+  'commitPaths',
   'continueRebase',
   'skipRebaseCommit',
   'fetch',

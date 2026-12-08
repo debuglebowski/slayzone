@@ -853,6 +853,7 @@ run_harness packages/domains/worktrees/src/server/git-command.test.ts
 run_harness packages/domains/worktrees/src/server/exec-async-login-path.test.ts
 run_harness packages/domains/worktrees/src/server/git-op-routing.test.ts
 run_harness packages/domains/worktrees/src/server/git-op-timeouts.test.ts
+run_harness packages/domains/worktrees/src/server/carry-commit.test.ts
 run_harness packages/domains/worktrees/src/server/git-op-path-target.test.ts
 run_harness packages/domains/worktrees/src/server/panel-reads.test.ts
 run_harness packages/domains/worktrees/src/server/panel-reads-routing.test.ts
