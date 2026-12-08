@@ -1619,7 +1619,8 @@ export function createComputerChatServices(opts: {
       heldBy: (conversationId, ownerId) => {
         const t = takeovers.get(conversationId)
         return t?.ownerComputerId === ownerId ? t.holderComputerId : null
-      }
+      },
+      conversationFence
     }),
     async migrateIdleComputer(computerId: string) {
       await recoverComputer(computerId)

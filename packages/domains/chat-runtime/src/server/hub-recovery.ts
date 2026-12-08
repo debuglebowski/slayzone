@@ -425,7 +425,12 @@ export function createChatRecovery(opts: {
                 ownerComputerId: previous.computerId,
                 holderComputerId: computerId
               })
-            throw new Error('Chat tab has another active owner')
+            // Which two owners collide: the hub's for the tab, and the computer's
+            // report. The fence shows this text ("Details"); without the ids the
+            // conflict cannot be traced.
+            throw new Error(
+              `Chat tab has another active owner (tab ${i.tabId}: the hub's conversation ${previous.id} epoch ${previous.epoch} on computer ${previous.computerId}; computer ${computerId} reported conversation ${i.id} epoch ${i.epoch})`
+            )
           }
           if (previous && previous.epoch > i.epoch)
             throw new Error('Computer chat ownership is behind the hub')

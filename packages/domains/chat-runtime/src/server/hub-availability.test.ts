@@ -432,3 +432,43 @@ test('availability reports recovery without waiting for it or probing other comp
     h.cleanup()
   }
 })
+test('a chat recovery fenced reads unavailable with the fence, not ready', async () => {
+  const { h, owners } = await setup()
+  try {
+    await owners.register({
+      id: 'c',
+      taskId: 't',
+      tabId: 'tab',
+      mode: 'claude-chat',
+      computerId: 'pc',
+      epoch: 1
+    })
+    let fence: Error | undefined = new Error(
+      'This chat could not be recovered: Chat tab has another active owner'
+    )
+    const availability = createChatAvailability({
+      db: h.slayDb,
+      ownership: owners,
+      resolveComputer: async () => 'pc',
+      connected: () => true,
+      hasLiveTask: async () => false,
+      conversationFence: (id) => (id === 'c' ? fence : undefined)
+    })
+    // Ready would tell the panel its chat recovered, and the panel reopens it: into
+    // the same refusal, over and over. Unavailable holds still and says why.
+    const status = await availability('tab')
+    expect(status).toMatchObject({
+      state: 'unavailable',
+      reason: 'This chat could not be recovered: Chat tab has another active owner'
+    })
+    expect(status.reasonCode).toBeUndefined()
+    expect(chatAvailabilityMessage(status)?.detail).toBe(
+      'This chat could not be recovered: Chat tab has another active owner'
+    )
+    // A later recovery pass lifts the fence: ready again (the panel reopens then).
+    fence = undefined
+    expect(await availability('tab')).toMatchObject({ state: 'ready' })
+  } finally {
+    h.cleanup()
+  }
+})

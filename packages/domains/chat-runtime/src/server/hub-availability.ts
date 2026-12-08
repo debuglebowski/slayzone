@@ -46,6 +46,11 @@ export function createChatAvailability(opts: {
    * `ownerId` (a takeover candidate: possibly the owner enrolled again), or null.
    */
   heldBy?(conversationId: string, ownerId: string): string | null
+  /**
+   * Why the last recovery pass of its computer could not reconcile this
+   * conversation (its open refuses with this error), or undefined.
+   */
+  conversationFence?(conversationId: string): Error | undefined
 }) {
   return async (tabId: string): Promise<ChatAvailability> => {
     const tab = await opts.db.get<{ task_id: string; state: string | null; agent_state: string }>(
@@ -129,6 +134,11 @@ export function createChatAvailability(opts: {
       return { state: 'preparing', computer, ...waiting() }
     if (owner.state !== 'active' || owner.cleanupPending)
       return { state: 'migrating', computer, waitingForAgents: await opts.hasLiveTask(tab.task_id) }
+    // Fenced: every open refuses until a recovery pass reconciles it. Never 'ready'
+    // meanwhile: a client reopens a chat that turns ready, straight into the refusal.
+    // Text only (no `reasonCode`): it is the fence's own, and any client reads it.
+    const fence = opts.conversationFence?.(owner.id)
+    if (fence) return { state: 'unavailable', computer, reason: fence.message }
     const generation = opts.historyGeneration?.(computer.id, owner.id, owner.epoch)
     return {
       state: 'ready',

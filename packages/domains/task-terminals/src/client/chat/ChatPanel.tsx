@@ -24,6 +24,7 @@ import {
 } from '@slayzone/terminal/client/chat-availability'
 import { ChatStorageNotice } from './ChatStorageNotice'
 import { ChatOpenFailure } from './ChatOpenFailure'
+import { advanceOpenRetry, chatOpenWaiting, type OpenRetry } from './chat-open-waiting'
 import { ChatMovingNotice } from './ChatMovingNotice'
 import { useChatTaskMove, type ChatTaskMove } from './task-move-context'
 import { openChatLink } from './chat-link'
@@ -406,6 +407,14 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
         reload()
         composer.retryDraftSave()
       })
+    })
+    // The user's Retry, from the click through the load it starts.
+    const [openRetry, setOpenRetry] = useState<OpenRetry>(null)
+    const nextOpenRetry = advanceOpenRetry(openRetry, hydrating)
+    if (nextOpenRetry !== openRetry) setOpenRetry(nextOpenRetry)
+    const retryOpen = useStableCallback(() => {
+      setOpenRetry('asked')
+      return storage.retry()
     })
 
     const takesAnyFile = chatCapabilitiesForMode(mode).attachments === 'blocks'
@@ -915,8 +924,9 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     // composer's place (the composer stays mounted, hidden, so a draft survives).
     const openError = loadError ?? hydrateError ?? storage.error
     // A failure on its way out waits instead: the hub socket is down (it reopens by
-    // itself once back), or that reopen / a Retry runs.
-    const openWaiting = !openError ? null : hubReconnecting ? 'hub' : hydrating ? 'reopen' : null
+    // itself once back), or the user's Retry runs. A background reload keeps the
+    // failure on screen (`chatOpenWaiting`).
+    const openWaiting = chatOpenWaiting({ openError, hubReconnecting, retry: openRetry })
     // The task is moving: nothing opens or sends until the move ends, so the move
     // takes the composer's place, opened or not. The app's own view of the move
     // (`taskMove`) works against any hub; the hub's move code (`moving`) covers a
@@ -1051,7 +1061,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                               error={openError}
                               placement="center"
                               reconnecting={openWaiting}
-                              onRetry={storage.retry}
+                              onRetry={retryOpen}
                             />
                           )
                         ) : (
@@ -1187,7 +1197,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                                 error={openError}
                                 placement="bottom"
                                 reconnecting={openWaiting}
-                                onRetry={storage.retry}
+                                onRetry={retryOpen}
                               />
                             )}
                         <div
