@@ -1,7 +1,6 @@
 import { useRef, type ReactNode, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { ArrowUp, Square, Filter, Paperclip, Loader2, Eraser } from 'lucide-react'
 import { ChatDisplayOptions } from './ChatDisplayOptions'
-import { IconTip } from './IconTip'
 import {
   cn,
   AgentModelPill,
@@ -10,7 +9,8 @@ import {
   Popover,
   PopoverTrigger,
   PopoverContent,
-  type AppearanceSettings
+  type AppearanceSettings,
+  IconTip
 } from '@slayzone/ui'
 import {
   chatCapabilitiesForMode,

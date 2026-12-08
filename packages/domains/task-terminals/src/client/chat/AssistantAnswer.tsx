@@ -16,7 +16,8 @@ import {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-  type AppearanceSettings
+  type AppearanceSettings,
+  IconTip
 } from '@slayzone/ui'
 import type { TimelineItem } from '@slayzone/terminal/client'
 import { LiveBlockStoreContext, streamKeyOf } from '@slayzone/terminal/client'
@@ -30,7 +31,6 @@ import { TurnFooter } from './turn-footer'
 import { turnBlockClass } from './chat-layout'
 import { useChatView } from './ChatViewContext'
 import { PinToggleButton, usePinnedRow } from './PinnedMessageControls'
-import { IconTip } from './IconTip'
 
 export function AssistantAnswer({
   item,

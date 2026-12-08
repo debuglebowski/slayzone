@@ -1,9 +1,8 @@
 import { Pin } from 'lucide-react'
-import { cn } from '@slayzone/ui'
+import { cn, IconTip } from '@slayzone/ui'
 import type { TimelineItem } from '@slayzone/terminal/client'
 import { useChatView } from './ChatViewContext'
 import { pinnableRow } from './pinned-messages'
-import { IconTip } from './IconTip'
 
 /** The row's pin state (null: it can't be pinned, or nothing can be yet). */
 export function usePinnedRow(item: TimelineItem): { pinned: boolean; toggle: () => void } | null {

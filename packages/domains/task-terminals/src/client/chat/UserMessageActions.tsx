@@ -1,8 +1,7 @@
 import { Pencil, Undo2 } from 'lucide-react'
-import { IconButton } from '@slayzone/ui'
+import { IconButton, IconTip } from '@slayzone/ui'
 import type { TimelineItem } from '@slayzone/terminal/client'
 import { useChatView } from './ChatViewContext'
-import { IconTip } from './IconTip'
 
 /**
  * Hover / focus actions on a past user message (chat A, plan 3.3): edit &
