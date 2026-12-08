@@ -420,7 +420,7 @@ describe('TurnTriggerRow', () => {
     expect(tip.textContent).not.toContain('Re-arm')
   })
 
-  it('sub-agents: one-line card each (✓ / ✕); a notification: its card', () => {
+  it('sub-agents: a cause line each ("After X finished / failed"), not a sub-agent chip; a notification: its card', () => {
     trigger(
       [
         {
@@ -436,10 +436,10 @@ describe('TurnTriggerRow', () => {
         { toolUseId: 'tu_C', description: 'trace', failed: true }
       ]
     )
-    const cards = screen.getAllByTestId('turn-trigger-sub-agent')
-    expect(cards.map((c) => c.textContent)).toEqual(['review', 'trace'])
-    expect(within(cards[0]).getByRole('img', { name: 'Finished' })).toBeTruthy()
-    expect(within(cards[1]).getByRole('img', { name: 'Failed' })).toBeTruthy()
+    const lines = screen.getAllByTestId('turn-trigger-sub-agent')
+    expect(lines.map((c) => c.textContent)).toEqual(['After review finished', 'After trace failed'])
+    // Reads as the turn's cause, not as a sub-agent: no bot chip.
+    expect(lines.every((line) => !line.querySelector('.lucide-bot'))).toBe(true)
     expect(screen.getByRole('button', { name: 'review' })).toBeTruthy()
     expect(screen.getByTestId('turn-trigger-notification').textContent).toBe(
       'TaskBackground command "build" completed (exit code 0)'

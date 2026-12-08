@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useContext, useId } from 'react'
-import { Bot, Check, ChevronRight, Timer, X } from 'lucide-react'
+import { ChevronRight, CornerDownRight, Timer } from 'lucide-react'
 import type { TimelineItem } from '@slayzone/terminal/client'
 import { cn, Tooltip, TooltipContent, TooltipTrigger } from '@slayzone/ui'
 import { CHAT_CARD_INDENT } from './tool-cards/card-shell'
@@ -16,8 +16,9 @@ type TurnTriggerItem = Extract<TimelineItem, { kind: 'turn-trigger' }>
 /**
  * The agent opened this turn because background work told it something; each
  * message it received is shown above its answer. A sub-agent that ended: a
- * one-line card, its name and ✓ / ✕ (the name shows its sub-agent row —
- * scrolled to, its Activities opened). A line a watch printed: one line naming
+ * cause line, "After <name> finished / failed" — never a sub-agent look-alike
+ * (the sub-agent itself is in its own turn's Sub-agents); the name shows that
+ * row — scrolled to, its Activities opened. A line a watch printed: one line naming
  * the watch, the line itself (`Printed`) on click (the answer below already
  * says what the agent made of it); a background task's end: `Task`. A watch
  * that hit its time limit: a short "Watch stopped" pill (which watch on hover).
@@ -39,26 +40,21 @@ export function TurnTriggerRow({ item }: { item: TurnTriggerItem }) {
       {item.subAgents.map((agent) => (
         <div
           key={agent.toolUseId}
-          className="flex w-fit max-w-full items-center gap-2.5 rounded-lg border border-border/50 bg-card px-3 py-1.5"
+          className="flex min-w-0 items-center gap-1.5"
           data-testid="turn-trigger-sub-agent"
         >
-          <Bot className="size-3 shrink-0" />
-          <button
-            type="button"
-            onClick={() => show(agent.toolUseId)}
-            className="min-w-0 truncate text-left text-foreground hover:underline"
-          >
-            {agent.description ?? 'sub-agent'}
-          </button>
-          {agent.failed ? (
-            <span role="img" aria-label="Failed" className="shrink-0 text-destructive">
-              <X className="size-3.5" />
-            </span>
-          ) : (
-            <span role="img" aria-label="Finished" className="shrink-0 text-success-foreground">
-              <Check className="size-3.5" />
-            </span>
-          )}
+          <CornerDownRight aria-hidden className="size-3 shrink-0" />
+          <span className="min-w-0 truncate">
+            After{' '}
+            <button
+              type="button"
+              onClick={() => show(agent.toolUseId)}
+              className="font-medium text-foreground hover:underline"
+            >
+              {agent.description ?? 'sub-agent'}
+            </button>{' '}
+            {agent.failed ? <span className="text-destructive">failed</span> : 'finished'}
+          </span>
         </div>
       ))}
       {item.notifications?.map((notification) => (
