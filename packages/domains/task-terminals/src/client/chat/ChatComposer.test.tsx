@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createRef } from 'react'
+import { createRef, useContext, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { appearanceDefaults, SetAppearanceSettingContext, TooltipProvider } from '@slayzone/ui'
@@ -22,6 +22,10 @@ vi.mock('@slayzone/editor/hooks', () => ({
 }))
 
 import { ChatComposer, type ChatComposerProps } from './ChatComposer'
+import { ChatViewContext, type ChatViewState } from './ChatViewContext'
+import type { PromptKeyHandler } from './prompts/prompt-keys'
+import { REJECT_MESSAGE } from './prompts/prompt-options'
+import type { ChatPrompt } from '@slayzone/terminal/client'
 import type { AutocompleteSource } from './autocomplete/types'
 
 // jsdom ships no ResizeObserver; Radix popper content (Display popover, pill menus)
@@ -135,7 +139,16 @@ function makeProps(over: Partial<ChatComposerProps> = {}): ChatComposerProps {
   }
 }
 
-function setup(over: Partial<ChatComposerProps> = {}) {
+/** The chat view around the composer (prompts); the default view has none. */
+function ViewProvider({ view, children }: { view?: Partial<ChatViewState>; children: ReactNode }) {
+  const base = useContext(ChatViewContext)
+  if (!view) return <>{children}</>
+  return (
+    <ChatViewContext.Provider value={{ ...base, ...view }}>{children}</ChatViewContext.Provider>
+  )
+}
+
+function setup(over: Partial<ChatComposerProps> = {}, view?: Partial<ChatViewState>) {
   props = makeProps(over)
   const client = new QueryClient()
   // A wrapper, not inline providers: `rerender` keeps it.
@@ -143,7 +156,9 @@ function setup(over: Partial<ChatComposerProps> = {}) {
     wrapper: ({ children }) => (
       <QueryClientProvider client={client}>
         <SetAppearanceSettingContext.Provider value={setAppearanceSetting}>
-          <TooltipProvider>{children}</TooltipProvider>
+          <ViewProvider view={view}>
+            <TooltipProvider>{children}</TooltipProvider>
+          </ViewProvider>
         </SetAppearanceSettingContext.Provider>
       </QueryClientProvider>
     )
@@ -666,5 +681,300 @@ describe('ChatComposer argument hint', () => {
   it('no hint, no ghost', () => {
     setup({ draft: '/x ' })
     expect(screen.queryByTestId('chat-argument-hint')).toBeNull()
+  })
+})
+
+// --- AskUserQuestion, answered in the composer ---
+
+const COLOR = {
+  question: 'Which color do you prefer?',
+  header: 'Color',
+  multiSelect: false,
+  options: [
+    { label: 'Red', description: 'Pick red' },
+    { label: 'Blue', description: 'Pick blue' }
+  ]
+}
+const FRUITS = {
+  question: 'Which fruits?',
+  header: 'Fruits',
+  multiSelect: true,
+  options: [
+    { label: 'Apple', description: '' },
+    { label: 'Pear', description: '' }
+  ]
+}
+const LAYOUT = {
+  question: 'Which layout?',
+  header: 'Layout',
+  multiSelect: false,
+  options: [
+    { label: 'Stacked', description: 'one above the other', preview: '[header]\n[content]' },
+    { label: 'Side by side', description: 'next to each other', preview: '[header|content]' }
+  ]
+}
+
+function askPrompt(questions: unknown[], requestId = 'r1'): ChatPrompt {
+  const input = { questions }
+  return {
+    requestId,
+    toolUseId: `tu-${requestId}`,
+    toolName: 'AskUserQuestion',
+    input,
+    request: {
+      kind: 'permission-request',
+      requestId,
+      toolUseId: `tu-${requestId}`,
+      toolName: 'AskUserQuestion',
+      input,
+      requiresUserInteraction: true
+    },
+    status: 'pending',
+    decision: null,
+    optionId: null
+  }
+}
+
+let keysRef: { current: PromptKeyHandler | null } = { current: null }
+
+function setupAsk(prompts: ChatPrompt[], over: Partial<ChatComposerProps> = {}) {
+  const respondPermission = vi.fn(async () => true)
+  keysRef = { current: null }
+  setup(
+    { inFlight: true, draft: 'my draft', promptKeysRef: keysRef, ...over },
+    { promptCards: true, prompts, respondPermission, submittingPrompts: new Set() }
+  )
+  return { respondPermission }
+}
+
+/** A key the panel routes to the prompt (focus outside text fields). */
+function press(key: string, init: KeyboardEventInit = {}): boolean {
+  const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+  let handled = false
+  act(() => {
+    handled = keysRef.current?.(e) ?? false
+  })
+  return handled
+}
+
+const answerField = () => screen.getByPlaceholderText(/^Or type an answer/) as HTMLTextAreaElement
+const answered = (answers: Record<string, string>) =>
+  expect.objectContaining({
+    optionId: 'answer',
+    decision: expect.objectContaining({
+      behavior: 'allow',
+      updatedInput: expect.objectContaining({ answers })
+    })
+  })
+
+describe('ChatComposer question', () => {
+  it('shows the question and its options in the composer; the answer field replaces the input', () => {
+    setupAsk([askPrompt([COLOR])])
+    expect(screen.getByText('Claude asks')).toBeTruthy()
+    expect(screen.getByText('Which color do you prefer?')).toBeTruthy()
+    expect(screen.getByText('Color')).toBeTruthy()
+    expect(button(/^1\s*Red/)).toBeTruthy()
+    expect(screen.getByText('Pick blue')).toBeTruthy()
+    expect(answerField()).toBeTruthy()
+  })
+
+  it('the draft is kept out of sight while the question waits', () => {
+    setupAsk([askPrompt([COLOR])])
+    expect(answerField().value).toBe('')
+    const draft = screen.getByPlaceholderText('Ask Claude anything…') as HTMLTextAreaElement
+    expect(draft.value).toBe('my draft')
+    expect(draft.closest('[hidden]')).not.toBeNull()
+  })
+
+  it('model, mode, effort and the paperclip are locked while a question waits', () => {
+    setupAsk([askPrompt([COLOR])])
+    expect(button(/^Agent mode:/).disabled).toBe(true)
+    expect(button(/^Chat model:/).disabled).toBe(true)
+    expect(button(/^Reasoning effort:/).disabled).toBe(true)
+    expect(button('Attach files').disabled).toBe(true)
+  })
+
+  it("Send answer takes the Stop button's place; nothing to send until answered", () => {
+    setupAsk([askPrompt([COLOR, FRUITS])])
+    expect(button('Send answer').disabled).toBe(true)
+  })
+
+  it('the turn can still be stopped, from the footer', () => {
+    setupAsk([askPrompt([COLOR])])
+    fireEvent.click(button('Stop generation'))
+    expect(props.handleStop).toHaveBeenCalled()
+  })
+
+  it('one single-select question: a pick sends at once', async () => {
+    const { respondPermission } = setupAsk([askPrompt([COLOR])])
+    await act(async () => fireEvent.click(button(/^2\s*Blue/)))
+    expect(respondPermission).toHaveBeenCalledWith({
+      requestId: 'r1',
+      decision: {
+        behavior: 'allow',
+        updatedInput: { questions: [COLOR], answers: { 'Which color do you prefer?': 'Blue' } }
+      },
+      optionId: 'answer'
+    })
+  })
+
+  it('several questions: picks collect, Send answer sends them all', async () => {
+    const { respondPermission } = setupAsk([askPrompt([COLOR, FRUITS])])
+    expect(screen.getByText('Claude asks · 2 questions')).toBeTruthy()
+    expect(screen.getByText('Pick any')).toBeTruthy()
+    fireEvent.click(button(/^1\s*Red/))
+    fireEvent.click(button(/^2\s*Blue/))
+    fireEvent.click(button(/^1\s*Apple/))
+    fireEvent.click(button(/^2\s*Pear/))
+    expect(respondPermission).not.toHaveBeenCalled()
+    expect(button(/^2\s*Blue/).getAttribute('aria-pressed')).toBe('true')
+    await act(async () => fireEvent.click(button('Send answer')))
+    expect(respondPermission).toHaveBeenCalledWith(
+      answered({ 'Which color do you prefer?': 'Blue', 'Which fruits?': 'Apple, Pear' })
+    )
+  })
+
+  it('a typed answer replaces the pick; Enter sends it, Shift+Enter is a new line', async () => {
+    const { respondPermission } = setupAsk([askPrompt([COLOR])])
+    const field = answerField()
+    fireEvent.change(field, { target: { value: 'Green' } })
+    fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
+    expect(respondPermission).not.toHaveBeenCalled()
+    await act(async () => fireEvent.keyDown(field, { key: 'Enter' }))
+    expect(respondPermission).toHaveBeenCalledWith(
+      answered({ 'Which color do you prefer?': 'Green' })
+    )
+  })
+
+  it('several questions: the answer field names the question it answers', () => {
+    setupAsk([askPrompt([COLOR, FRUITS])])
+    expect(answerField().placeholder).toBe('Or type an answer for Color…')
+    fireEvent.click(button(/^1\s*Red/))
+    expect(answerField().placeholder).toBe('Or type an answer for Fruits…')
+  })
+
+  it("previews: the focused option's preview; notes ride along as annotations", async () => {
+    const { respondPermission } = setupAsk([askPrompt([LAYOUT])])
+    fireEvent.click(button(/^1\s*Stacked/))
+    expect(respondPermission).not.toHaveBeenCalled()
+    expect(
+      screen.getByText(
+        (_t, el) => el?.tagName === 'PRE' && el.textContent === '[header]\n[content]'
+      )
+    ).toBeTruthy()
+    fireEvent.change(screen.getByPlaceholderText('Add notes on this design…'), {
+      target: { value: 'slimmer header' }
+    })
+    await act(async () => fireEvent.click(button('Send answer')))
+    expect(respondPermission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        decision: expect.objectContaining({
+          updatedInput: expect.objectContaining({
+            answers: { 'Which layout?': 'Stacked' },
+            annotations: {
+              'Which layout?': { preview: '[header]\n[content]', notes: 'slimmer header' }
+            }
+          })
+        })
+      })
+    )
+  })
+
+  it('Skip declines only the question: the reject text, no stop', async () => {
+    const { respondPermission } = setupAsk([askPrompt([COLOR])])
+    await act(async () => fireEvent.click(button('Skip')))
+    expect(respondPermission).toHaveBeenCalledWith({
+      requestId: 'r1',
+      decision: { behavior: 'deny', message: REJECT_MESSAGE },
+      optionId: 'decline'
+    })
+    expect(props.handleStop).not.toHaveBeenCalled()
+  })
+
+  it('Discuss hands the questions back to Claude', async () => {
+    const { respondPermission } = setupAsk([askPrompt([COLOR])])
+    await act(async () => fireEvent.click(button('Discuss')))
+    expect(respondPermission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        optionId: 'clarify',
+        decision: expect.objectContaining({ behavior: 'deny' })
+      })
+    )
+  })
+
+  it('more prompts waiting: "1 of N"', () => {
+    setupAsk([askPrompt([COLOR], 'r1'), askPrompt([FRUITS], 'r2')])
+    expect(screen.getByText('1 of 2')).toBeTruthy()
+  })
+
+  it('without prompt cards (Codex) the composer stays as it is', () => {
+    keysRef = { current: null }
+    setup(
+      { inFlight: true, promptKeysRef: keysRef },
+      { promptCards: false, prompts: [askPrompt([COLOR])] }
+    )
+    expect(screen.queryByText('Claude asks')).toBeNull()
+    expect(button('Stop generation')).toBeTruthy()
+  })
+})
+
+describe('ChatComposer question keys', () => {
+  const focused = () =>
+    Array.from(document.querySelectorAll('[data-key-focus="true"]')).map((el) =>
+      (el.textContent ?? '').trim()
+    )
+
+  it('a number picks: one question sends at once', async () => {
+    const { respondPermission } = setupAsk([askPrompt([COLOR])])
+    await act(async () => {
+      expect(press('2')).toBe(true)
+    })
+    expect(respondPermission).toHaveBeenCalledWith(
+      answered({ 'Which color do you prefer?': 'Blue' })
+    )
+  })
+
+  it('↑/↓ move, Enter picks and moves on; Enter on a picked row sends', async () => {
+    const { respondPermission } = setupAsk([askPrompt([COLOR, FRUITS])])
+    expect(focused()).toEqual([expect.stringContaining('Red')])
+    press('ArrowDown')
+    expect(focused()).toEqual([expect.stringContaining('Blue')])
+    press('ArrowUp')
+    press('Enter') // Red, then on to the fruits
+    expect(focused()).toEqual([expect.stringContaining('Apple')])
+    press('1') // Apple
+    press('ArrowDown')
+    press('Enter') // Pear
+    expect(respondPermission).not.toHaveBeenCalled()
+    await act(async () => {
+      press('Enter') // all answered: Enter on a multi-select row sends
+    })
+    expect(respondPermission).toHaveBeenCalledWith(
+      answered({ 'Which color do you prefer?': 'Red', 'Which fruits?': 'Apple, Pear' })
+    )
+  })
+
+  it('Tab / Shift+Tab switch question', () => {
+    setupAsk([askPrompt([COLOR, FRUITS])])
+    press('Tab')
+    expect(focused()).toEqual([expect.stringContaining('Apple')])
+    press('Tab', { shiftKey: true })
+    expect(focused()).toEqual([expect.stringContaining('Red')])
+  })
+
+  it('the number after the last option, or any letter, goes to the answer field', () => {
+    setupAsk([askPrompt([COLOR])])
+    expect(press('3')).toBe(true)
+    expect(document.activeElement).toBe(answerField())
+    expect(press('1')).toBe(false) // typing there is not keys
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(press('g')).toBe(false) // the letter types into the field
+    expect(document.activeElement).toBe(answerField())
+  })
+
+  it('Esc skips the question', () => {
+    const { respondPermission } = setupAsk([askPrompt([COLOR])])
+    press('Escape')
+    expect(respondPermission).toHaveBeenCalledWith(expect.objectContaining({ optionId: 'decline' }))
   })
 })

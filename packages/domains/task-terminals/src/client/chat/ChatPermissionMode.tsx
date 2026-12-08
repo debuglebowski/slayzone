@@ -20,6 +20,7 @@ export function ChatPermissionMode({
   mode,
   chatMode,
   inFlight,
+  disabled = false,
   onChange,
   autoCapability,
   defaultMode,
@@ -28,6 +29,8 @@ export function ChatPermissionMode({
   mode: string
   chatMode: AgentMode
   inFlight: boolean
+  /** Locked from outside (a question waits for its answer). */
+  disabled?: boolean
   onChange: ReturnType<typeof useChatMode>['handleModeChange']
   autoCapability: AutoModeCapability
   /** The provider's default mode (`useChatDefaults`); undefined until loaded. */
@@ -63,6 +66,7 @@ export function ChatPermissionMode({
           else apply(next)
         }}
         disabled={
+          disabled ||
           applying ||
           (inFlight && mode !== 'codex-chat' && !chatCapabilitiesForMode(mode).liveSettingsMidTurn)
         }

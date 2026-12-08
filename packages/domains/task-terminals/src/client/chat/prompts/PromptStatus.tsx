@@ -41,44 +41,41 @@ export function answersOf(
   return answers && typeof answers === 'object' ? (answers as Record<string, string>) : null
 }
 
-/** The status line under an AskUserQuestion card. */
-export function QuestionStatus({
-  prompt,
-  invocation
-}: {
-  prompt: ChatPrompt | null
+/** Notes the user wrote on a preview, per question (`annotations` of the answer). */
+export function notesOf(prompt: ChatPrompt | null): Record<string, string> {
+  const raw =
+    prompt?.decision?.behavior === 'allow'
+      ? (prompt.decision.updatedInput as { annotations?: unknown } | undefined)?.annotations
+      : undefined
+  const out: Record<string, string> = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const [q, a] of Object.entries(raw as Record<string, unknown>)) {
+    const notes = (a as { notes?: unknown } | null)?.notes
+    if (typeof notes === 'string' && notes) out[q] = notes
+  }
+  return out
+}
+
+/** What became of an AskUserQuestion, for its timeline card. */
+export type QuestionOutcome =
+  | { kind: 'waiting' }
+  | { kind: 'answered'; answers: Record<string, string> }
+  | { kind: 'skipped' }
+  | { kind: 'discussed' }
+  | { kind: 'expired' }
+  | { kind: 'none' }
+
+export function questionOutcome(
+  prompt: ChatPrompt | null,
   invocation: ToolInvocation
-}) {
-  const answers = answersOf(prompt, invocation)
-  const provider = useChatProvider()
-  if (prompt?.status === 'pending') {
-    return <StatusText>Answer below ↓</StatusText>
-  }
-  if (prompt?.status === 'expired' || prompt?.status === 'cancelled') {
-    return <StatusText>Expired — {provider.agent} is no longer waiting for this answer.</StatusText>
-  }
+): QuestionOutcome {
+  if (prompt?.status === 'pending') return { kind: 'waiting' }
+  if (prompt?.status === 'expired' || prompt?.status === 'cancelled') return { kind: 'expired' }
   if (prompt?.decision?.behavior === 'deny') {
-    return (
-      <StatusText>
-        {prompt.optionId === 'clarify'
-          ? `User asked ${provider.agent} for more questions`
-          : 'User declined to answer questions'}
-      </StatusText>
-    )
+    return { kind: prompt.optionId === 'clarify' ? 'discussed' : 'skipped' }
   }
-  if (!answers) return null
-  return (
-    <div className="space-y-0.5">
-      {prompt?.decision && (
-        <StatusText>User answered {provider.agent}&apos;s questions:</StatusText>
-      )}
-      {Object.entries(answers).map(([q, a]) => (
-        <div key={q} className="text-xs text-foreground/90">
-          {`${q} → ${a}`}
-        </div>
-      ))}
-    </div>
-  )
+  const answers = answersOf(prompt, invocation)
+  return answers ? { kind: 'answered', answers } : { kind: 'none' }
 }
 
 const PLAN_APPROVALS: Record<string, string> = {

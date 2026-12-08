@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The prompt dock answers the agent's pending prompts — permission requests,
- * AskUserQuestion, plan approval — with the TUI's rows, keys and wording. What
+ * plan approval, Codex questions — with the TUI's rows, keys and wording
+ * (AskUserQuestion is answered in the composer: ChatComposer.test.tsx). What
  * it sends is asserted as the `respondPermission` call (request id, wire
  * decision, picked row).
  */
@@ -267,24 +268,6 @@ const COLOR = {
     { label: 'Blue', description: 'Pick blue' }
   ]
 }
-const FRUITS = {
-  question: 'Which fruits?',
-  header: 'Fruits',
-  multiSelect: true,
-  options: [
-    { label: 'Apple', description: '' },
-    { label: 'Pear', description: '' }
-  ]
-}
-const LAYOUT = {
-  question: 'Which layout?',
-  header: 'Layout',
-  multiSelect: false,
-  options: [
-    { label: 'Stacked', description: 'one above the other', preview: '[header]\n[content]' },
-    { label: 'Side by side', description: 'next to each other', preview: '[header|content]' }
-  ]
-}
 const ask = (questions: unknown[]) =>
   prompt({ toolName: 'AskUserQuestion', input: { questions }, requiresUserInteraction: true })
 
@@ -320,99 +303,22 @@ describe('removal check that declines itself (bypass / auto)', () => {
   })
 })
 
-describe('question card', () => {
-  it('Submit sends every answer merged into the asked input', async () => {
-    const q = ask([COLOR, FRUITS])
-    const { respondPermission } = setup([q])
-    expect(button('Submit').disabled).toBe(true)
-    fireEvent.click(button(/^Red/))
-    fireEvent.click(button(/^Blue/))
-    fireEvent.click(button(/^Apple/))
-    fireEvent.click(button(/^Pear/))
-    await act(async () => fireEvent.click(button('Submit')))
-    expect(respondPermission).toHaveBeenCalledWith({
-      requestId: 'r1',
-      decision: {
-        behavior: 'allow',
-        updatedInput: {
-          questions: [COLOR, FRUITS],
-          answers: { 'Which color do you prefer?': 'Blue', 'Which fruits?': 'Apple, Pear' }
-        }
-      },
-      optionId: 'answer'
-    })
+describe('question', () => {
+  it('AskUserQuestion is answered in the composer: the dock shows nothing', () => {
+    setup([ask([COLOR])])
+    expect(document.querySelector('[data-prompt-dock]')).toBeNull()
+    expect(keys.current).toBeNull()
   })
 
-  it('"Type something" answers in free text', async () => {
-    const { respondPermission } = setup([ask([COLOR])])
-    fireEvent.click(button(/Type something/))
-    const field = screen.getByPlaceholderText('Type something…')
-    fireEvent.change(field, { target: { value: 'Green' } })
-    await act(async () => fireEvent.keyDown(field, { key: 'Enter', metaKey: true }))
-    expect(respondPermission).toHaveBeenCalledWith(
-      expect.objectContaining({
-        decision: expect.objectContaining({
-          updatedInput: expect.objectContaining({
-            answers: { 'Which color do you prefer?': 'Green' }
-          })
-        })
-      })
-    )
+  it('a prompt behind a question waits for it', () => {
+    setup([ask([COLOR]), { ...BASH, requestId: 'r2', toolUseId: 'tu2' }])
+    expect(document.querySelector('[data-prompt-dock]')).toBeNull()
   })
 
-  it("shows the focused option's preview; notes ride along as annotations", async () => {
-    const { respondPermission } = setup([ask([LAYOUT])])
-    fireEvent.click(button(/^Stacked/))
-    expect(
-      screen.getByText(
-        (_t, el) => el?.tagName === 'PRE' && el.textContent === '[header]\n[content]'
-      )
-    ).toBeTruthy()
-    fireEvent.change(screen.getByPlaceholderText('Add notes on this design…'), {
-      target: { value: 'slimmer header' }
-    })
-    await act(async () => fireEvent.click(button('Submit')))
-    expect(respondPermission).toHaveBeenCalledWith(
-      expect.objectContaining({
-        decision: expect.objectContaining({
-          updatedInput: expect.objectContaining({
-            answers: { 'Which layout?': 'Stacked' },
-            annotations: {
-              'Which layout?': { preview: '[header]\n[content]', notes: 'slimmer header' }
-            }
-          })
-        })
-      })
-    )
-  })
-
-  it('Cancel declines only the question: the reject text, no interrupt', async () => {
-    const abortAgent = vi.fn()
-    const { respondPermission } = setup([ask([COLOR])], { abortAgent } as Partial<ChatViewState>)
-    await act(async () => fireEvent.click(button('Cancel')))
-    expect(respondPermission).toHaveBeenCalledWith({
-      requestId: 'r1',
-      decision: { behavior: 'deny', message: REJECT_MESSAGE },
-      optionId: 'decline'
-    })
-    expect(abortAgent).not.toHaveBeenCalled()
-  })
-
-  it('Esc declines the question too', () => {
-    const { respondPermission } = setup([ask([COLOR])])
-    press('Escape')
-    expect(respondPermission).toHaveBeenCalledWith(expect.objectContaining({ optionId: 'decline' }))
-  })
-
-  it('"Chat about this" hands the questions back to Claude', async () => {
-    const { respondPermission } = setup([ask([COLOR])])
-    await act(async () => fireEvent.click(button('Chat about this')))
-    expect(respondPermission).toHaveBeenCalledWith(
-      expect.objectContaining({
-        optionId: 'clarify',
-        decision: expect.objectContaining({ behavior: 'deny' })
-      })
-    )
+  it('a prompt ahead of a question shows, with the count', () => {
+    setup([BASH, { ...ask([COLOR]), requestId: 'r2', toolUseId: 'tu2' }])
+    expect(screen.getByText('Bash command')).toBeTruthy()
+    expect(screen.getByText('1 of 2')).toBeTruthy()
   })
 })
 
@@ -479,69 +385,6 @@ describe('plan approval', () => {
 })
 
 describe('keys, as in the TUI', () => {
-  const focused = () =>
-    Array.from(document.querySelectorAll('[data-key-focus="true"]')).map((el) =>
-      (el.textContent ?? '').trim()
-    )
-
-  it('question: a number picks the option; one question answered → Enter submits', async () => {
-    const { respondPermission } = setup([ask([COLOR])])
-    expect(press('2')).toBe(true)
-    expect(focused()).toEqual(['Submit'])
-    await act(async () => {
-      press('Enter')
-    })
-    expect(respondPermission).toHaveBeenCalledWith(
-      expect.objectContaining({
-        optionId: 'answer',
-        decision: expect.objectContaining({
-          updatedInput: expect.objectContaining({
-            answers: { 'Which color do you prefer?': 'Blue' }
-          })
-        })
-      })
-    )
-  })
-
-  it('question: ↑/↓ move, Enter picks; a multi-select toggles; Tab moves on to Submit', async () => {
-    const { respondPermission } = setup([ask([COLOR, FRUITS])])
-    expect(focused()).toEqual([expect.stringContaining('Red')])
-    press('ArrowDown')
-    expect(focused()).toEqual([expect.stringContaining('Blue')])
-    press('ArrowUp')
-    press('Enter') // Red, then on to the fruits
-    expect(focused()).toEqual([expect.stringContaining('Apple')])
-    press('1') // Apple
-    press('ArrowDown')
-    press('Enter') // Pear
-    expect(focused()).toEqual([expect.stringContaining('Pear')])
-    press('Tab')
-    expect(focused()).toEqual(['Submit'])
-    press('Tab', { shiftKey: true })
-    expect(focused()).toEqual([expect.stringContaining('Apple')])
-    press('Tab')
-    await act(async () => {
-      press('Enter')
-    })
-    expect(respondPermission).toHaveBeenCalledWith(
-      expect.objectContaining({
-        decision: expect.objectContaining({
-          updatedInput: expect.objectContaining({
-            answers: { 'Which color do you prefer?': 'Red', 'Which fruits?': 'Apple, Pear' }
-          })
-        })
-      })
-    )
-  })
-
-  it('question: the last number is "Type something"; typing there is not keys', () => {
-    setup([ask([COLOR])])
-    press('3')
-    const field = screen.getByPlaceholderText('Type something…')
-    expect(document.activeElement).toBe(field)
-    expect(press('1')).toBe(false)
-  })
-
   it('plan: a number answers its row; ↓ Enter opens the feedback; Esc rejects and stops', async () => {
     const first = setup([PLAN])
     await act(async () => {

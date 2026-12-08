@@ -150,10 +150,10 @@ test.describe('Chat prompt lifecycle', () => {
     })
     await t.send('ask me about layouts')
     await expect(t.panel.getByText('Which page layout do you prefer?').first()).toBeVisible()
-    await t.panel.getByRole('button', { name: /^Stacked/ }).click()
+    await t.panel.getByRole('button', { name: /Stacked/ }).click()
     await expect(t.panel.locator('pre', { hasText: 'Header' }).first()).toBeVisible()
     await t.panel.getByPlaceholder('Add notes on this design…').fill('keep the header slim')
-    await t.panel.getByRole('button', { name: 'Submit' }).click()
+    await t.panel.getByRole('button', { name: 'Send answer' }).click()
 
     const run = await t.run(0, (r) => r.decisions().length === 1)
     expect(run.decisions()[0]).toMatchObject({
@@ -176,7 +176,7 @@ test.describe('Chat prompt lifecycle', () => {
     await expect(t.panel.getByText('Stacked', { exact: true }).last()).toBeVisible()
   })
 
-  test('AskUserQuestion: "Chat about this" hands the questions back to Claude', async ({
+  test('AskUserQuestion: Discuss hands the questions back to Claude', async ({
     chat
   }) => {
     const QUESTION = {
@@ -219,7 +219,7 @@ test.describe('Chat prompt lifecycle', () => {
       }
     })
     await t.send('ask me')
-    await t.panel.getByRole('button', { name: 'Chat about this' }).click()
+    await t.panel.getByRole('button', { name: 'Discuss' }).click()
     await expect(t.panel.getByText('What would you like to clarify?')).toBeVisible()
     expect((await t.run(0)).decisions()[0]).toMatchObject({
       behavior: 'deny',
@@ -227,7 +227,7 @@ test.describe('Chat prompt lifecycle', () => {
         response: { message: expect.stringContaining('The user wants to clarify these questions.') }
       }
     })
-    await expect(t.panel.getByText('User asked Claude for more questions')).toBeVisible()
+    await expect(t.panel.getByTestId('ask-card').getByText('Talked through in chat')).toBeVisible()
   })
 
   test('"needs you": the task is flagged while a prompt waits and unflagged once answered', async ({

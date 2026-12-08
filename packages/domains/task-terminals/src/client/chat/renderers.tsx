@@ -29,13 +29,14 @@ import {
   FileText,
   Pencil,
   Search,
+  CheckIcon,
   CheckSquare,
   ListChecks,
   HelpCircle,
   User,
   Bot
 } from 'lucide-react'
-import { cn, useDepsChanged, useNow, useAppearance, useStableCallback } from '@slayzone/ui'
+import { cn, useNow, useAppearance, useStableCallback } from '@slayzone/ui'
 import { ChatDiffView } from './diff-comments/ChatDiffView'
 import { GhMarkdown } from '@slayzone/markdown/client'
 import { renderCodexFileCitations } from './codex-file-citations'
@@ -67,7 +68,8 @@ import {
   type ToolProps
 } from './tool-cards/card-shell'
 import { questionsOf } from './prompts/question-options'
-import { answersOf, PlanStatus, QuestionStatus, usePromptFor } from './prompts/PromptStatus'
+import { notesOf, PlanStatus, questionOutcome, usePromptFor } from './prompts/PromptStatus'
+import { QuestionTag } from './prompts/QuestionComposer'
 import { HighlightedText } from './HighlightedText'
 import { CompactionRow } from './CompactionRow'
 import { CommandOutputBlock } from './CommandOutputBlock'
@@ -813,102 +815,121 @@ export function ToolCallTodoWrite({ invocation, timestamp }: ToolProps) {
 }
 
 /**
- * AskUserQuestion in the timeline: the questions and what became of them
- * (answered, declined, handed back, expired). Answering happens in the prompt
- * dock above the composer; this card only reads the prompt's state, which the
- * event log carries — so a reload shows the same answer and nothing can be
- * answered twice.
+ * AskUserQuestion in the timeline: one hairline row per question — the
+ * question, what became of it (the answer, Waiting, Skipped…), its header tag.
+ * Answering happens in the composer; this card only reads the prompt's state,
+ * which the event log carries — so a reload shows the same answer and nothing
+ * can be answered twice. Once answered, a click on a question shows its
+ * options ("Collapse all" hides them again).
  */
 export function ToolCallAskUserQuestion({ invocation, timestamp }: ToolProps) {
   const questions = questionsOf(invocation.input)
-  const { timeline, latestAskId } = useChatView()
   const prompt = usePromptFor(invocation.id)
-  const answers = answersOf(prompt, invocation)
-  // Latest AskUserQuestion in the timeline stays expanded; older ones auto-collapse
-  // when a newer ask appears. User can still toggle manually.
-  const isLatestAsk = useMemo(() => {
-    // The whole history's newest (paged history: from its summary).
-    if (latestAskId !== undefined) return latestAskId === invocation.id
-    for (let i = timeline.length - 1; i >= 0; i--) {
-      const it = timeline[i]
-      if (it?.kind === 'tool' && it.invocation.name === 'AskUserQuestion') {
-        return it.invocation.id === invocation.id
-      }
-    }
-    return false
-  }, [latestAskId, timeline, invocation.id])
-  // Kept while scrolled away; "Collapse all" collapses it (`useRowUiState`).
-  // Skip mount: initial state already honors latest-ask. Afterwards follow
-  // latest-ask changes (adjusted during render — an `[isLatestAsk]` effect's trigger).
-  const [collapsed, setCollapsed] = useRowUiState('ask', !isLatestAsk, true)
-  const latestAskChanged = useDepsChanged([isLatestAsk])
-  if (latestAskChanged) setCollapsed(!isLatestAsk)
-  const firstAnswer = answers ? Object.values(answers)[0] : undefined
+  const provider = useChatProvider()
+  const outcome = questionOutcome(prompt, invocation)
+  const notes = notesOf(prompt)
+  // Kept while scrolled away; "Collapse all" hides the options (`useRowUiState`).
+  const [hidden, setHidden] = useRowUiState('ask', true, true)
+  const waiting = outcome.kind === 'waiting'
+  const status: Record<'skipped' | 'discussed' | 'expired', { label: string; title: string }> = {
+    skipped: { label: 'Skipped', title: 'User declined to answer questions' },
+    discussed: {
+      label: 'Talked through in chat',
+      title: `User asked ${provider.agent} for more questions`
+    },
+    expired: { label: 'Expired', title: `${provider.agent} is no longer waiting for this answer.` }
+  }
 
   return (
-    <div className="pl-4 pr-4 py-3">
-      <div className="group flex gap-3 items-start">
-        <div className="shrink-0 size-7 rounded-full bg-gradient-to-br from-info to-info-emphasis flex items-center justify-center text-info-contrast shadow-sm">
-          <HelpCircle className="size-3.5" />
-        </div>
-        <div className="min-w-0 flex-1 rounded-lg border border-info/40 bg-info/5 shadow-sm overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setCollapsed(!collapsed)}
-            className={cn(
-              'w-full flex items-center gap-2 bg-info/10 px-3 py-1.5 text-2xs font-semibold uppercase tracking-wide text-info-foreground hover:bg-info/15 transition-colors',
-              !collapsed && 'border-b border-info/20'
-            )}
-          >
-            <HelpCircle className="size-3 shrink-0" />
-            <span className="shrink-0">Question</span>
-            {collapsed && (
-              <span className="flex-1 min-w-0 truncate normal-case font-normal text-info-foreground/80">
-                {firstAnswer ?? questions[0]?.question ?? ''}
-              </span>
-            )}
-            <span className="ml-auto shrink-0">
-              {collapsed ? <ChevronRight className="size-3" /> : <ChevronDown className="size-3" />}
-            </span>
-          </button>
-          {!collapsed && questions.length === 0 && (
-            <div className="px-3 py-2 text-sm text-muted-foreground">No questions provided.</div>
-          )}
-          {!collapsed &&
-            questions.map((q, qi) => {
-              const picked = answers?.[q.question]?.split(', ') ?? []
-              return (
-                <div key={qi} className={cn('px-3 py-2', qi > 0 && 'border-t border-info/10')}>
-                  <div className="text-sm font-medium text-foreground mb-1.5">{q.question}</div>
-                  <ul className="grid gap-1">
-                    {q.options.map((opt) => (
-                      <li
-                        key={opt.label}
-                        className={cn(
-                          'rounded-md border px-2.5 py-1 text-xs',
-                          picked.includes(opt.label)
-                            ? 'border-info bg-info/15 text-foreground'
-                            : 'border-border/60 bg-background/60'
-                        )}
-                      >
-                        <span className="font-medium">{opt.label}</span>
-                        {opt.description && (
-                          <span className="text-muted-foreground"> — {opt.description}</span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+    <div className={cn(CHAT_CARD_INDENT, 'group flex items-start gap-2 py-1 pr-0')}>
+      <div
+        data-testid="ask-card"
+        className="min-w-0 flex-1 overflow-hidden rounded-lg border border-border shadow-[inset_2px_0_0_var(--color-info)]"
+      >
+        {questions.length === 0 && (
+          <div className="px-3 py-2 text-xs text-muted-foreground">No questions provided.</div>
+        )}
+        {questions.map((q, qi) => {
+          const answer = outcome.kind === 'answered' ? outcome.answers[q.question] : undefined
+          const picked = answer?.split(', ') ?? []
+          const note = notes[q.question]
+          const right =
+            outcome.kind === 'answered' ? (
+              answer !== undefined && (
+                <span className="flex min-w-0 max-w-[50%] items-baseline gap-1.5">
+                  <CheckIcon
+                    data-testid="ask-answer-check"
+                    className="size-3 shrink-0 translate-y-0.5 text-info-foreground"
+                  />
+                  <span className="min-w-0 break-words font-medium text-foreground">{answer}</span>
+                </span>
               )
-            })}
-          {!collapsed && questions.length > 0 && (prompt || answers) && (
-            <div className="border-t border-info/20 bg-info/10 px-3 py-2">
-              <QuestionStatus prompt={prompt} invocation={invocation} />
+            ) : qi > 0 ? null : waiting ? (
+              <span className="flex shrink-0 items-center gap-1.5 text-2xs text-info-foreground">
+                <span aria-hidden className="size-1.5 rounded-full bg-info animate-pulse" />
+                Waiting
+              </span>
+            ) : outcome.kind === 'none' ? null : (
+              <span className="shrink-0 text-muted-foreground" title={status[outcome.kind].title}>
+                {status[outcome.kind].label}
+              </span>
+            )
+          const row = (
+            <>
+              <span className="min-w-0 flex-1 text-muted-foreground">{q.question}</span>
+              {right}
+              {q.header && <QuestionTag>{q.header}</QuestionTag>}
+            </>
+          )
+          const rowClass =
+            'flex w-full items-baseline gap-2.5 px-3 py-1.5 text-left text-xs leading-snug'
+          return (
+            <div key={qi} className={cn(qi > 0 && 'border-t border-border')}>
+              {waiting ? (
+                <div className={rowClass}>{row}</div>
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={!hidden}
+                  onClick={() => setHidden(!hidden)}
+                  className={cn(rowClass, 'transition-colors hover:bg-accent/40')}
+                >
+                  {row}
+                </button>
+              )}
+              {!waiting && !hidden && (
+                <ul className="grid gap-1 px-3 pb-2.5 pl-6 text-xs">
+                  {q.options.map((opt) => (
+                    <li key={opt.label} className="flex items-baseline gap-1.5">
+                      <span aria-hidden className="flex w-3 shrink-0 justify-center">
+                        {picked.includes(opt.label) && (
+                          <CheckIcon className="size-3 translate-y-0.5 text-info-foreground" />
+                        )}
+                      </span>
+                      <span className="flex min-w-0 flex-col">
+                        <span
+                          className={
+                            picked.includes(opt.label)
+                              ? 'font-medium text-foreground'
+                              : 'text-muted-foreground'
+                          }
+                        >
+                          {opt.label}
+                        </span>
+                        {opt.description && (
+                          <span className="text-2xs text-muted-foreground">{opt.description}</span>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                  {note && <li className="pl-4.5 text-muted-foreground">{`Notes: ${note}`}</li>}
+                </ul>
+              )}
             </div>
-          )}
-        </div>
-        <HoverTimestamp timestamp={timestamp} />
+          )
+        })}
       </div>
+      <HoverTimestamp timestamp={timestamp} />
     </div>
   )
 }

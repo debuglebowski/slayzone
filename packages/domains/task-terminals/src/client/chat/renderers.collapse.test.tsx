@@ -165,12 +165,12 @@ describe('ResultFooter collapse', () => {
   })
 })
 
-describe('AskUserQuestion collapse', () => {
+describe('AskUserQuestion options', () => {
   const ask = (id: string): ToolInvocation =>
     ({
       id,
       name: 'AskUserQuestion',
-      status: 'pending',
+      status: 'done',
       input: {
         questions: [
           {
@@ -185,59 +185,32 @@ describe('AskUserQuestion collapse', () => {
   const toolItem = (invocation: ToolInvocation) =>
     ({ kind: 'tool', invocation }) as unknown as TimelineItem
   const first = ask('a1')
-  const second = ask('a2')
-  const ui = (signal: number, timeline: TimelineItem[]) => (
-    <View signal={signal} timeline={timeline}>
+  const ui = (signal: number) => (
+    <View signal={signal} timeline={[toolItem(first)]}>
       <ToolCallAskUserQuestion invocation={first} />
     </View>
   )
-  const isExpanded = () => screen.queryByText('Option a1') !== null
-  const toggle = () => fireEvent.click(screen.getByText('Question'))
+  const isOpen = () => screen.queryByText('Option a1') !== null
+  const toggle = () => fireEvent.click(screen.getByText('Question a1?'))
 
-  it('latest ask starts expanded; a newer ask collapses it', () => {
-    const { rerender } = render(ui(0, [toolItem(first)]))
-    expect(isExpanded()).toBe(true)
-
-    rerender(ui(0, [toolItem(first), toolItem(second)]))
-    expect(isExpanded()).toBe(false)
-
-    // Manual toggle still works and survives unrelated re-renders.
+  it('start hidden; a click on a question shows them, another hides them', () => {
+    const { rerender } = render(ui(0))
+    expect(isOpen()).toBe(false)
     toggle()
-    expect(isExpanded()).toBe(true)
-    rerender(ui(0, [toolItem(first), toolItem(second)]))
-    expect(isExpanded()).toBe(true)
+    expect(isOpen()).toBe(true)
+    rerender(ui(0))
+    expect(isOpen()).toBe(true)
+    toggle()
+    expect(isOpen()).toBe(false)
   })
 
-  it('an older ask starts collapsed and re-expands when it becomes the latest again', () => {
-    const { rerender } = render(ui(0, [toolItem(second), toolItem(first), toolItem(second)]))
-    expect(isExpanded()).toBe(false)
-
-    rerender(ui(0, [toolItem(second), toolItem(first)]))
-    expect(isExpanded()).toBe(true)
-  })
-
-  it('"collapse all" collapses it, but mounting under a bumped signal does not', () => {
-    const { rerender } = render(ui(5, [toolItem(first)]))
-    expect(isExpanded()).toBe(true)
-
-    rerender(ui(5, [toolItem(first)]))
-    expect(isExpanded()).toBe(true)
-
-    rerender(ui(6, [toolItem(first)]))
-    expect(isExpanded()).toBe(false)
-
+  it('"collapse all" hides them; mounting under a bumped signal keeps them hidden', () => {
+    const { rerender } = render(ui(5))
+    expect(isOpen()).toBe(false)
     toggle()
-    expect(isExpanded()).toBe(true)
-  })
-
-  it('a bump in the same update as losing latest-ask still ends collapsed', () => {
-    const { rerender } = render(ui(0, [toolItem(first)]))
-    toggle()
-    toggle()
-    expect(isExpanded()).toBe(true)
-
-    rerender(ui(1, [toolItem(first), toolItem(second)]))
-    expect(isExpanded()).toBe(false)
+    expect(isOpen()).toBe(true)
+    rerender(ui(6))
+    expect(isOpen()).toBe(false)
   })
 })
 

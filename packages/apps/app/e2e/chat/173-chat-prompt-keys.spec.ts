@@ -1,9 +1,10 @@
 /**
  * Claude Code chat: answering prompts from the keyboard only (chat E, plan 4.6),
- * with the TUI's keys — the dock takes focus when a prompt arrives.
+ * with the TUI's keys — the dock (a question: the composer) takes focus when a
+ * prompt arrives.
  * - Permission: ↓ + Enter picks the second row; Esc = No (the turn stops).
  * - Question: number keys pick (then the next question), ↓ + Enter toggles a
- *   multi-select, Tab moves to Submit, Enter submits.
+ *   multi-select, Enter on a picked row sends.
  * - Plan approval: a number answers its row.
  * Against the scripted fake CLI.
  */
@@ -105,7 +106,7 @@ test.describe('Chat prompt keys', () => {
     await expect(t.page.locator('[data-prompt-dock]')).toHaveCount(0)
   })
 
-  test('question: numbers, ↓ Enter, Tab to Submit, Enter submits', async ({ chat }) => {
+  test('question: numbers, ↓ Enter, Enter on a picked row sends', async ({ chat }) => {
     const t = await chat.openTask({
       title: 'Question keys',
       scenario: {
@@ -138,14 +139,13 @@ test.describe('Chat prompt keys', () => {
       }
     })
     await t.send('ask me')
-    await expect(t.page.locator('[data-prompt-dock]')).toBeFocused()
+    await expect(t.page.locator('[data-question-composer]')).toBeFocused()
     const keys = t.page.keyboard
     await keys.press('2') // Blue, then on to the fruits
     await keys.press('1') // Apple
     await keys.press('ArrowDown')
     await keys.press('Enter') // Pear
-    await keys.press('Tab') // Submit
-    await keys.press('Enter')
+    await keys.press('Enter') // on a picked row, everything answered: sends
     await expect(t.panel.getByText('Picked.')).toBeVisible()
     expect((await t.run(0)).decisions()[0]).toMatchObject({
       toolName: 'AskUserQuestion',

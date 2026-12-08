@@ -408,8 +408,9 @@ test.describe('Chat theme tokens', () => {
       await expect(mainWindow.getByText(/API request retried once/)).toBeVisible()
       await expect(mainWindow.getByText('rate limit: rejected')).toBeVisible()
 
-      // Selected option: filled radio + tinted row.
-      await scroller.getByText('Option A', { exact: true }).click()
+      // The question's options open on a click (rendered for the theme pass).
+      await scroller.getByText('Pick a colour fixture?').click()
+      await expect(scroller.getByText('Option A', { exact: true })).toBeVisible()
     })
 
     for (const theme of ['light', 'dark'] as const) {
@@ -477,10 +478,10 @@ test.describe('Chat theme tokens', () => {
         '--muted-foreground'
       ],
       [
-        'question header',
-        scroller.locator('button', { hasText: 'Question' }).first(),
+        'question tag',
+        scroller.getByTestId('ask-card').getByText('Colour', { exact: true }),
         'color',
-        '--info-foreground'
+        '--muted-foreground'
       ],
       [
         'diff added line',

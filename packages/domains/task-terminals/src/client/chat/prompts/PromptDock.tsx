@@ -1,17 +1,10 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { MessageCircleQuestion } from 'lucide-react'
-import { toast } from '@slayzone/ui'
-import {
-  dockPrompts,
-  type ChatPrompt,
-  type TimelineItem,
-  type TimelineRows
-} from '@slayzone/terminal/client'
-import type { PermissionDecision } from '@slayzone/terminal-contracts'
+import type { ChatPrompt, TimelineItem, TimelineRows } from '@slayzone/terminal/client'
 import { useChatProvider, useChatView } from '../ChatViewContext'
 import { PermissionPrompt } from './PermissionPrompt'
-import { QuestionPrompt } from './QuestionPrompt'
 import { PlanPrompt } from './PlanPrompt'
+import { isComposerQuestion, usePendingPrompt } from './usePendingPrompt'
 import { CodexQuestionPrompt } from './CodexQuestionPrompt'
 import { CODEX_QUESTIONS } from './question-options'
 import type { PromptKeyHandler } from './prompt-keys'
@@ -35,7 +28,9 @@ function agentNameFor(prompt: ChatPrompt, timeline: Readonly<TimelineRows>): str
 /**
  * The agent's oldest pending prompt, answered above the composer — where the
  * TUI shows its dialog. One prompt at a time ("1 of N"); each kind has its own
- * body. Keys reach it through `keysRef` (see `prompt-keys.ts`).
+ * body. AskUserQuestion is answered in the composer itself (`QuestionComposer`),
+ * so the dock shows nothing while one is the current prompt. Keys reach it
+ * through `keysRef` (see `prompt-keys.ts`).
  */
 export function PromptDock({
   keysRef,
@@ -45,20 +40,10 @@ export function PromptDock({
   /** Take focus when a prompt arrives and nothing is being typed (the active tab). */
   autoFocus?: boolean
 }) {
-  const {
-    promptCards,
-    prompts,
-    submittingPrompts,
-    respondPermission,
-    autoModeAvailable,
-    permissionMode,
-    cwd,
-    timeline,
-    sendMessage
-  } = useChatView()
+  const { autoModeAvailable, permissionMode, cwd, timeline, sendMessage } = useChatView()
   const provider = useChatProvider()
-  const pending = dockPrompts(promptCards, prompts)
-  const current = pending[0] ?? null
+  const { pending, current: oldest, submitting, answer } = usePendingPrompt()
+  const current = isComposerQuestion(oldest) ? null : oldest
   const rootRef = useRef<HTMLElement | null>(null)
   const currentId = current?.requestId ?? null
 
@@ -76,34 +61,8 @@ export function PromptDock({
 
   if (!current) return null
 
-  const submitting = submittingPrompts?.has(current.requestId) ?? false
-  const answer = (optionId: string, decision: PermissionDecision): Promise<boolean> => {
-    if (!respondPermission) return Promise.resolve(false)
-    return respondPermission({ requestId: current.requestId, decision, optionId }).then(
-      (ok) => {
-        if (!ok)
-          toast(`This request is no longer active — ${provider.agent} stopped waiting for it.`)
-        return ok
-      },
-      (err: unknown) => {
-        toast(`Could not send the answer: ${err instanceof Error ? err.message : String(err)}`)
-        return false
-      }
-    )
-  }
-
   let body
-  if (current.toolName === 'AskUserQuestion') {
-    body = (
-      <QuestionPrompt
-        key={current.requestId}
-        prompt={current}
-        submitting={submitting}
-        answer={answer}
-        keysRef={keysRef}
-      />
-    )
-  } else if (current.toolName === CODEX_QUESTIONS) {
+  if (current.toolName === CODEX_QUESTIONS) {
     body = (
       <CodexQuestionPrompt
         key={current.requestId}

@@ -1,6 +1,7 @@
 /**
  * Claude Code chat: prompts the agent puts to the user — permission, question,
- * plan approval — answered from the prompt dock against the scripted fake CLI.
+ * plan approval — answered from the prompt dock (a question: in the composer)
+ * against the scripted fake CLI.
  * Recorded real-CLI turns are replayed where they exist
  * (packages/shared/test-utils/fake-claude/transcripts).
  */
@@ -78,8 +79,8 @@ test.describe('Chat prompts', () => {
     })
     await t.send('ask me about colors')
     await expect(t.panel.getByText('Which color do you prefer?').first()).toBeVisible()
+    // One single-select question: the pick sends it.
     await t.panel.getByRole('button', { name: /Blue/ }).click()
-    await t.panel.getByRole('button', { name: 'Submit' }).click()
 
     const run = await t.run(0, (r) => r.decisions().length === 1)
     expect(run.decisions()[0]).toMatchObject({
@@ -93,7 +94,7 @@ test.describe('Chat prompts', () => {
     expect(run.replayMismatches()).toEqual([])
   })
 
-  test('AskUserQuestion: Cancel declines the question, not the whole turn', async ({ chat }) => {
+  test('AskUserQuestion: Skip declines the question, not the whole turn', async ({ chat }) => {
     const t = await chat.openTask({
       title: 'Chat question cancel',
       scenario: {
@@ -128,7 +129,7 @@ test.describe('Chat prompts', () => {
     await t.send('ask me about colors')
     await expect(t.panel.getByText('Which color do you prefer?').first()).toBeVisible()
 
-    await t.panel.getByRole('button', { name: 'Cancel' }).click()
+    await t.panel.getByRole('button', { name: 'Skip' }).click()
     const run = await t.run(0, (r) => r.decisions().length === 1)
     expect(run.decisions().map((d) => d.behavior)).toEqual(['deny'])
     expect(run.decisions()[0]).toMatchObject({
@@ -139,7 +140,7 @@ test.describe('Chat prompts', () => {
     ).not.toHaveProperty('interrupt')
     // The turn carries on, in the same process.
     await expect(t.panel.getByText('No color then.')).toBeVisible()
-    await expect(t.panel.getByText('User declined to answer questions')).toBeVisible()
+    await expect(t.panel.getByTestId('ask-card').getByText('Skipped')).toBeVisible()
     expect(run.signals()).toEqual([])
     expect(t.epoch.runs()).toHaveLength(1)
   })
@@ -154,8 +155,8 @@ test.describe('Chat prompts', () => {
 
     await t.reload()
     await expect(t.panel.getByText('Which color do you prefer?').first()).toBeVisible()
+    // One single-select question: the pick sends it.
     await t.panel.getByRole('button', { name: /Blue/ }).click()
-    await t.panel.getByRole('button', { name: 'Submit' }).click()
     const run = await t.run(0, (r) => r.decisions().length === 1)
     expect(run.decisions()[0]).toMatchObject({ toolName: 'AskUserQuestion', behavior: 'allow' })
   })

@@ -872,7 +872,6 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
         conversation: conversation.view,
         branches: display.branches,
         history: display.history,
-        latestAskId: display.summary.asks.at(-1)?.id ?? null,
         ...(filesCapable ? { filesPanel: { open: openFilesPanel } } : {}),
         ...(diffComments ? { addDiffComment } : {})
       }),
@@ -914,7 +913,6 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
         conversation.view,
         display.branches,
         display.history,
-        display.summary,
         filesCapable,
         openFilesPanel,
         diffComments,
@@ -1225,6 +1223,8 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                           className={composerBlocked ? 'hidden' : 'contents'}
                         >
                           <ChatComposer
+                            promptKeysRef={promptKeysRef}
+                            autoFocusPrompt={isActive}
                             notices={
                               <>
                                 {composer.draftConflictAvailable && (

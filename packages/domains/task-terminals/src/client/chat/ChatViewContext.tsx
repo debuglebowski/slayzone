@@ -142,8 +142,6 @@ export interface ChatViewState {
   filesPanel?: { open: (path?: string, captureId?: string) => void }
   /** A comment on a diff line goes into the composer (absent: the provider takes none). */
   addDiffComment?: (comment: DiffLineComment) => void
-  /** The newest AskUserQuestion call of the whole history (it stays open; older ones fold). */
-  latestAskId?: string | null
   /** Paged history: a placeholder for rows not loaded is in view at row `row` (load there). */
   history?: {
     onGapVisible: (gap: HistoryGap, row: number) => void

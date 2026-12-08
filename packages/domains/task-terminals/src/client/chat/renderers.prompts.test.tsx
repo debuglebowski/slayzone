@@ -8,7 +8,7 @@
 import type React from 'react'
 import { useContext } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ChatPrompt, TimelineItem, ToolInvocation } from '@slayzone/terminal/client'
 import type { PermissionDecision } from '@slayzone/terminal-contracts'
 
@@ -106,17 +106,18 @@ function renderAsk(
 }
 
 describe('AskUserQuestion card', () => {
-  it('while pending: the questions, and a pointer to the answer below — no answer controls here', () => {
+  it('while pending: each question with its tag, "Waiting" — the options are in the composer', () => {
     const inv = ask()
     renderAsk(inv, [promptFor(inv, 'pending')])
     expect(screen.getByText('Which color do you prefer?')).toBeTruthy()
-    expect(screen.getByText('Red')).toBeTruthy()
-    expect(screen.getByText('Answer below ↓')).toBeTruthy()
-    expect(queryButton('Submit')).toBeNull()
-    expect(queryButton('Cancel')).toBeNull()
+    expect(screen.getByText('Color')).toBeTruthy()
+    expect(screen.getByText('Waiting')).toBeTruthy()
+    expect(screen.queryByText('Red')).toBeNull()
+    expect(queryButton('Send answer')).toBeNull()
+    expect(queryButton('Skip')).toBeNull()
   })
 
-  it('an invocation answered before a reload shows its answer and is not answerable again', () => {
+  it('answered: the answer next to its question; the options open on a click', () => {
     const inv = ask({ status: 'done' } as Partial<ToolInvocation>)
     renderAsk(inv, [
       promptFor(
@@ -129,27 +130,51 @@ describe('AskUserQuestion card', () => {
         'answer'
       )
     ])
-    expect(screen.getByText("User answered Claude's questions:")).toBeTruthy()
-    expect(screen.getByText('Which color do you prefer? → Blue')).toBeTruthy()
-    expect(queryButton(/^Red/)).toBeNull()
-    expect(queryButton('Submit')).toBeNull()
+    expect(screen.getByText('Blue')).toBeTruthy()
+    expect(screen.getByTestId('ask-answer-check')).toBeTruthy()
+    expect(screen.queryByText('Red')).toBeNull()
+    fireEvent.click(screen.getByText('Which color do you prefer?'))
+    expect(screen.getByText('Red')).toBeTruthy()
+    expect(screen.getByText('Pick red')).toBeTruthy()
   })
 
-  it('declined / handed back to Claude, in TUI wording', () => {
+  it('notes on a preview show with the options', () => {
+    const inv = ask({ status: 'done' } as Partial<ToolInvocation>)
+    renderAsk(inv, [
+      promptFor(
+        inv,
+        'resolved',
+        {
+          behavior: 'allow',
+          updatedInput: {
+            questions: [COLOR],
+            answers: { 'Which color do you prefer?': 'Blue' },
+            annotations: { 'Which color do you prefer?': { notes: 'darker' } }
+          }
+        },
+        'answer'
+      )
+    ])
+    fireEvent.click(screen.getByText('Which color do you prefer?'))
+    expect(screen.getByText('Notes: darker')).toBeTruthy()
+  })
+
+  it('skipped / talked through in chat', () => {
     const inv = ask()
     renderAsk(inv, [
       promptFor(inv, 'resolved', { behavior: 'deny', message: REJECT_MESSAGE }, 'decline')
     ])
-    expect(screen.getByText('User declined to answer questions')).toBeTruthy()
+    expect(screen.getByText('Skipped')).toBeTruthy()
     cleanup()
     renderAsk(inv, [promptFor(inv, 'resolved', { behavior: 'deny', message: 'x' }, 'clarify')])
-    expect(screen.getByText('User asked Claude for more questions')).toBeTruthy()
+    expect(screen.getByText('Talked through in chat')).toBeTruthy()
   })
 
   it('a question its process can no longer take shows as expired', () => {
     const inv = ask()
     renderAsk(inv, [promptFor(inv, 'expired')])
-    expect(screen.getByText('Expired — Claude is no longer waiting for this answer.')).toBeTruthy()
+    expect(screen.getByText('Expired')).toBeTruthy()
+    expect(screen.queryByText('Waiting')).toBeNull()
   })
 
   it('older logs without an answer record: the answer comes from the tool result', () => {
@@ -158,13 +183,14 @@ describe('AskUserQuestion card', () => {
       result: { rawContent: '', structured: { answers: { 'Which color do you prefer?': 'Red' } } }
     } as unknown as Partial<ToolInvocation>)
     renderAsk(inv, [promptFor(inv, 'resolved')])
-    expect(screen.getByText('Which color do you prefer? → Red')).toBeTruthy()
+    expect(screen.getByText('Red')).toBeTruthy()
+    expect(screen.getByTestId('ask-answer-check')).toBeTruthy()
   })
 
   it('without prompt cards (Codex) there is no prompt status', () => {
     const inv = ask()
     renderAsk(inv, [promptFor(inv, 'pending')], { promptCards: false })
-    expect(screen.queryByText('Answer below ↓')).toBeNull()
+    expect(screen.queryByText('Waiting')).toBeNull()
   })
 })
 
