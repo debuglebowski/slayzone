@@ -417,13 +417,28 @@ test.describe('web shell sharing — two people, one login hub', () => {
       editorTask.id
     ])
 
+    // Selected through the tab store: a new person's sidebar (the Today space) lists only
+    // active projects, so the editor's has no row for this one. Once the store has loaded
+    // the saved view state (which would replace the selection); `home`: its board.
     const openBoard = async (page: Page): Promise<void> => {
-      await page
-        .locator('[data-slot="sidebar"]')
-        .first()
-        .getByRole('button', { name: 'AS', exact: true })
-        .last()
-        .click({ timeout: 30_000 })
+      await page.waitForFunction(
+        () =>
+          (
+            window as unknown as {
+              __slayzone_tabStore?: { getState: () => { isLoaded: boolean } }
+            }
+          ).__slayzone_tabStore?.getState().isLoaded === true,
+        undefined,
+        { timeout: 30_000 }
+      )
+      await page.evaluate((id) => {
+        const w = window as unknown as {
+          __slayzone_tabStore: {
+            getState: () => { selectProject: (id: string, opts?: { home?: boolean }) => void }
+          }
+        }
+        w.__slayzone_tabStore.getState().selectProject(id, { home: true })
+      }, project.id)
       await expect(page.getByText('Loose Errand').first()).toBeVisible({ timeout: 30_000 })
     }
     const card = (page: Page, title: string) =>
