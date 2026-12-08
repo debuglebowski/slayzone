@@ -19,7 +19,8 @@ import {
   Trophy,
   PanelLeftClose,
   Layers,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Zap
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -35,6 +36,7 @@ import {
   useShortcutDisplay
 } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
+import { toggleSuperSlay, useSuperSlay } from '@slayzone/task/client'
 import { primaryProjectsBlock, useTabStore, type Space } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import { SpaceMenu, useActiveSpace } from './spaces/SpaceMenu'
@@ -99,6 +101,11 @@ export function SidebarToolbar({
 }): React.JSX.Element {
   const searchShortcut = useShortcutDisplay('search')
   const settingsShortcut = useShortcutDisplay('global-settings')
+  const superSlayShortcut = useShortcutDisplay('superslay')
+  // Offered only where a shell hosts SuperSlay (it needs the app's task page).
+  const superSlayAvailable = useSuperSlay((s) => s.available)
+  const superSlayWaiting = useSuperSlay((s) => s.queueCount)
+  const superSlayOpen = useSuperSlay((s) => s.open)
   const sidebarView = useTabStore((s) => s.sidebarView)
   const activeSpace = useActiveSpace()
   const space = spaceOverride ?? activeSpace
@@ -167,6 +174,20 @@ export function SidebarToolbar({
           icon: CirclePlus,
           onSelect: () => useDialogStore.getState().openCreateProject()
         },
+    ...(superSlayAvailable
+      ? [
+          {
+            id: 'superslay',
+            section: 'create',
+            label: 'SuperSlay',
+            icon: Zap,
+            count: superSlayWaiting,
+            checked: superSlayOpen,
+            shortcut: superSlayShortcut,
+            onSelect: toggleSuperSlay
+          }
+        ]
+      : []),
     {
       id: 'search',
       section: 'create',

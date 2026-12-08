@@ -14,7 +14,7 @@ import type { Locator, Page } from '@playwright/test'
 const patchStore = patchTreeStore
 
 // The tree toolbar's footer pins until changed (`DEFAULT_SIDEBAR_FOOTER_PINS`).
-const DEFAULT_PINS = ['new', 'search', 'usage-analytics', 'leaderboard']
+const DEFAULT_PINS = ['new', 'superslay', 'search', 'usage-analytics', 'leaderboard']
 
 // Pin state is a task-intrinsic column (`tasks.pinned` / `pin_order`), not
 // view-store state — drive it through the DB. Passing `[]` unpins everything.
@@ -309,7 +309,7 @@ test.describe('TreeView setting combinations', () => {
     }
   })
 
-  test('New, Search, Usage Analytics and Leaderboard are pinned by default', async ({
+  test('New, SuperSlay, Search, Usage Analytics and Leaderboard are pinned by default', async ({
     mainWindow
   }) => {
     const pins = await mainWindow.evaluate(
@@ -330,10 +330,11 @@ test.describe('TreeView setting combinations', () => {
         Array.from(row.querySelectorAll('button')).map((b) => b.getAttribute('aria-label'))
       )
     expect(order.filter((n) => n !== null && n !== 'Space')).toEqual(
-      expect.arrayContaining(['New', 'Search', 'Usage Analytics', 'View', 'More'])
+      expect.arrayContaining(['New', 'SuperSlay', 'Search', 'Usage Analytics', 'View', 'More'])
     )
     const at = (n: string) => order.indexOf(n)
-    expect(at('New')).toBeLessThan(at('Search'))
+    expect(at('New')).toBeLessThan(at('SuperSlay'))
+    expect(at('SuperSlay')).toBeLessThan(at('Search'))
     expect(at('Search')).toBeLessThan(at('Usage Analytics'))
     expect(at('Usage Analytics')).toBeLessThan(at('View'))
     expect(at('View')).toBeLessThan(at('More'))
