@@ -335,24 +335,34 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
     await expect(row('Re-record the snapshots?')).toBeVisible({ timeout: 20_000 })
     await row('Re-record the snapshots?').click()
 
-    // Its artifacts: chips, the first previewed.
+    // Its artifacts: the task's own Artifacts panel (its sidebar too), the first named one
+    // open; the named ones as chips that open them.
     const arts = inbox.getByTestId('inbox-artifacts')
     const chips = arts.getByTestId('inbox-artifact-chip')
     await expect(chips).toHaveText(['snapshot-notes.md', 'plan.md', 'missing.png'])
+    await expect(arts.getByTestId('artifacts-sidebar')).toBeVisible({ timeout: 20_000 })
     const preview = arts.getByTestId('inbox-artifact-preview')
     await expect(preview).toContainText('The new rendering shifts text by two pixels.', {
       timeout: 20_000
     })
     await chips.nth(1).click()
     await expect(preview).toContainText('Pin the SDK until after the demo.', { timeout: 20_000 })
-    await chips.nth(2).click()
-    await expect(preview).toContainText("is not one of this task's artifacts")
-    await chips.nth(1).click()
+    await expect(chips.nth(1)).toHaveAttribute('data-active', 'true')
+    // Not one of the task's: struck, nothing to open.
+    await expect(chips.nth(2)).toBeDisabled()
 
-    // Keys: from the card, ↓ / ↑ move between asks.
+    // The artifacts have their own card beside the question, not inside it.
+    await expect(inbox.getByTestId('inbox-card').getByTestId('inbox-artifacts')).toHaveCount(0)
+    await expect(arts).toBeVisible()
+    // Keys: from the card, j / k move between asks; ↓ / ↑ move the highlighted option.
     const selected = inbox.locator('[data-testid="inbox-row"][data-selected="true"]')
+    const options = inbox.getByTestId('inbox-option')
+    await expect(options.first()).toHaveAttribute('data-highlighted', 'true')
     await inbox.getByTestId('inbox-card').locator('.text-lg').click()
     await page.keyboard.press('ArrowDown')
+    await expect(options.nth(1)).toHaveAttribute('data-highlighted', 'true')
+    await expect(selected).toContainText('Re-record the snapshots?')
+    await page.keyboard.press('j')
     await expect(selected).toContainText('Ship tonight?')
     await page.keyboard.press('k')
     await expect(selected).toContainText('Re-record the snapshots?')
@@ -405,13 +415,15 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
         })
       ).id
     await s.createArtifact({ taskId: asking, title: 'older.md', content: '# Older' })
-    await s.createArtifact({
+    const builder = await s.createArtifact({
       taskId: asking,
       title: 'prototypes/sidebar-builder.html',
       content: '<p>The sidebar builder prototype.</p>'
     })
     await s.refreshData()
     await report(asking, { type: 'note', text: 'Built the first prototype' })
+    await report(asking, { type: 'todo', text: 'First prototype', item: 'p1', state: 'done' })
+    await report(asking, { type: 'todo', text: 'Second prototype', item: 'p2', state: 'doing' })
     await report(asking, {
       type: 'ask',
       text: 'Fix the shared starter file?',
@@ -430,14 +442,8 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
     // It names no artifact: the task's own, the one its text mentions first.
     const arts = inbox.getByTestId('inbox-artifacts')
     await expect(arts).toContainText('Task artifacts')
-    await expect(arts.getByTestId('inbox-artifact-chip')).toHaveText([
-      'prototypes/sidebar-builder.html',
-      'older.md'
-    ])
-    await expect(arts.getByTestId('inbox-artifact-chip').first()).toHaveAttribute(
-      'data-active',
-      'true'
-    )
+    await expect(arts.getByTestId('inbox-artifact-chip')).toHaveCount(0)
+    await expect(arts.getByTestId(`artifact-row-${builder!.id}`)).toBeVisible({ timeout: 20_000 })
 
     // The question keeps a readable width.
     const question = inbox.getByTestId('inbox-card').locator('.text-lg')
@@ -446,9 +452,14 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
     // Beside it by default: the task's activity.
     const side = inbox.getByTestId('inbox-side')
     await expect(side).toHaveAttribute('data-side', 'activity')
-    await expect(inbox.getByTestId('inbox-activity')).toContainText('Built the first prototype', {
+    await expect(inbox.getByTestId('inbox-story')).toContainText('Built the first prototype', {
       timeout: 20_000
     })
+    // Its todos, their own card: done of total.
+    await expect(inbox.getByTestId('inbox-todos')).toContainText('1/2')
+    await expect(inbox.getByTestId('inbox-todos')).toContainText('Second prototype')
+    // The queue bar: where this ask is in the list.
+    await expect(inbox.getByTestId('inbox-queue')).toContainText(/\d+ of \d+/)
 
     // C: its chat; A: the activity again; A once more: nothing beside it.
     await question.click()
@@ -464,5 +475,26 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
     await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({ side: 'none' })
     await inbox.getByTestId('inbox-activity-toggle').click()
     await expect(side).toHaveAttribute('data-side', 'activity')
+
+    // L: the list of questions hides (the card stays); L again shows it.
+    await question.click()
+    await page.keyboard.press('l')
+    await expect(row).toHaveCount(0)
+    await expect(inbox.getByTestId('inbox-card')).toBeVisible()
+    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({ list: false })
+    await page.keyboard.press('l')
+    await expect(row).toBeVisible()
+    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({})
+
+    // The one its text mentions is the open file: ↗ opens it in the task.
+    await inbox.getByTestId('inbox-artifact-open').click()
+    await expect
+      .poll(
+        async () =>
+          (await seed(page).getTasks()).find((t: { id: string }) => t.id === asking)
+            ?.active_artifact_id ?? null,
+        { timeout: 15_000 }
+      )
+      .toBe(builder!.id)
   })
 })

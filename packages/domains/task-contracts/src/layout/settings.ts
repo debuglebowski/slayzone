@@ -133,7 +133,9 @@ const inboxSettings = z.looseObject({
    */
   side: z.enum(INBOX_SIDES).optional(),
   /** Before `side`: the chat showed beside the question. Read when `side` is absent. */
-  showChat: z.boolean().optional()
+  showChat: z.boolean().optional(),
+  /** The list of questions left of the card (absent: shown; `false`: hidden, L). */
+  list: z.boolean().optional()
 })
 const orchestratorSettings = z.looseObject({
   /** The task whose agent the panel shows (absent: none picked yet). */

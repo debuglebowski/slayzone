@@ -68,6 +68,8 @@ describe('kind settings', () => {
     expect(parseInstanceSettings('inbox', { side: 'chat' })).toEqual({ side: 'chat' })
     expect(parseInstanceSettings('inbox', { side: 'none' })).toEqual({ side: 'none' })
     expect(parseInstanceSettings('inbox', { side: 'map' })).toEqual({})
+    expect(parseInstanceSettings('inbox', { list: false })).toEqual({ list: false })
+    expect(parseInstanceSettings('inbox', { list: 'no' })).toEqual({})
     expect(parseInstanceSettings('orchestrator', { taskId: 't1' })).toEqual({ taskId: 't1' })
     expect(parseInstanceSettings('orchestrator', { taskId: 7 })).toEqual({})
     expect(parseInstanceSettings('portal', { taskId: 't1' })).toEqual({ taskId: 't1' })
