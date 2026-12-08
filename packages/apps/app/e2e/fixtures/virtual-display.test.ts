@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { build } from 'esbuild'
 import { describe, expect, it } from 'vitest'
 import { needsVirtualDisplay, startVirtualDisplay } from './virtual-display'
 
@@ -45,5 +48,32 @@ describe.runIf(process.platform === 'linux' && hasXvfb)('startVirtualDisplay', (
       await display.stop()
     }
     expect(() => process.kill(display.pid, 0)).toThrow()
+  })
+
+  // Playwright awaits the teardown with nothing else on its event loop. A stop that
+  // waits on an unref'd child lets Node exit 0 mid-await: no summary, no JSON
+  // report, and every failure of the run reported as a pass.
+  it('stop() holds the event loop until the server is gone', async () => {
+    // Plain Node, bundled: a TS loader (tsx) keeps its own handles open and would
+    // hide exactly the empty-loop exit this guards against.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slz-vdisplay-'))
+    try {
+      const entry = path.join(dir, 'entry.ts')
+      fs.writeFileSync(
+        entry,
+        `import { startVirtualDisplay } from ${JSON.stringify(path.join(__dirname, 'virtual-display.ts'))}
+         const d = await startVirtualDisplay({ ownerPid: process.pid })
+         await d.stop()
+         console.log('stopped ' + d.pid)`
+      )
+      const bundle = path.join(dir, 'entry.mjs')
+      await build({ entryPoints: [entry], outfile: bundle, bundle: true, platform: 'node', format: 'esm' })
+      const out = execFileSync(process.execPath, [bundle], { encoding: 'utf8', timeout: 30_000 })
+      const pid = Number(/stopped (\d+)/.exec(out)?.[1])
+      expect(pid).toBeGreaterThan(0)
+      expect(() => process.kill(pid, 0)).toThrow()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

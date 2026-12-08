@@ -89,10 +89,18 @@ export async function startVirtualDisplay(opts: { ownerPid: number }): Promise<V
   return {
     display,
     pid,
+    // ref() first: Playwright awaits the teardown with nothing else on its event
+    // loop, and waiting on an unref'd child lets Node exit 0 mid-await — the run
+    // then ends with no summary and no JSON report, its failures unreported.
     stop: () =>
       new Promise<void>((resolve) => {
         if (child.exitCode !== null || child.signalCode !== null) return resolve()
-        child.once('exit', () => resolve())
+        child.ref()
+        const force = setTimeout(() => child.kill('SIGKILL'), 5_000)
+        child.once('exit', () => {
+          clearTimeout(force)
+          resolve()
+        })
         child.kill('SIGTERM')
       })
   }
