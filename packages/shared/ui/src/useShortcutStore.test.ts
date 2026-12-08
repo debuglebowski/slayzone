@@ -150,8 +150,9 @@ describe('findConflict', () => {
   })
 
   it('ignores cross-scope shortcuts', () => {
-    // mod+o is default for panel-terminal (task scope)
-    const conflict = useShortcutStore.getState().findConflict('mod+o', 'global')
+    // mod+g is panel-git's default (task scope) and bound to nothing global.
+    expect(useShortcutStore.getState().findConflict('mod+g', 'task')?.id).toBe('panel-git')
+    const conflict = useShortcutStore.getState().findConflict('mod+g', 'global')
     expect(conflict).toBeUndefined()
   })
 
