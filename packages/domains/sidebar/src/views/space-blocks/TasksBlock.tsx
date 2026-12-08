@@ -12,7 +12,8 @@ import {
   needsYouSince,
   sectionsForBlock,
   shortAgeLabel,
-  tasksForBlock
+  tasksForBlock,
+  WAITING_BUCKETS
 } from '../taskLists'
 import { TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
@@ -81,6 +82,8 @@ export function TasksBlock({
     now: new Date(now)
   })
   const needs = config.show === 'needs'
+  // Grouped by agent with the manual order: its Needs you / Idle sections list newest first.
+  const waitingSections = config.groupBy === 'agent' && config.sort === 'manual'
   // What needs you moves to the top as it arrives; it holds still while you're in it.
   const { sections, handlers: holdHandlers } = useHeldOrder(
     sectionsForBlock(listed, config, {
@@ -90,7 +93,7 @@ export function TasksBlock({
       projects: data.sortedProjects,
       now: new Date(now)
     }),
-    needs && !host.preview
+    (needs || waitingSections) && !host.preview
   )
 
   const tagsByTaskId = useTagsByTaskId(display.treeShowTags, tags, taskTags)
@@ -159,9 +162,14 @@ export function TasksBlock({
       )
     : undefined
   // How long each task has needed you ("4m", "2h", "3d"), ticking with `now`.
-  const ages = needs
+  const waiting = needs
+    ? listed
+    : waitingSections
+      ? sections.flatMap((s) => (WAITING_BUCKETS.has(s.key) ? s.tasks : []))
+      : null
+  const ages = waiting
     ? new Map(
-        listed.flatMap((t) => {
+        waiting.flatMap((t) => {
           const since = needsYouSince(t)
           return since != null ? [[t.id, shortAgeLabel(since, now)] as const] : []
         })

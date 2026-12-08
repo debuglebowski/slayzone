@@ -126,7 +126,7 @@ export function needsYouSince(task: Task): number | null {
 }
 
 /** Newest first by {@link needsYouSince}; unknown last, newest created first. */
-function byNeedsYouSince(a: Task, b: Task): number {
+export function byNeedsYouSince(a: Task, b: Task): number {
   const av = needsYouSince(a)
   const bv = needsYouSince(b)
   if (av != null && bv != null && av !== bv) return bv - av
@@ -134,6 +134,9 @@ function byNeedsYouSince(a: Task, b: Task): number {
   if (bv == null && av != null) return -1
   return (b.created_at ?? '').localeCompare(a.created_at ?? '')
 }
+
+/** Agent buckets of tasks waiting on you: unread / errored, and idle at the prompt. */
+export const WAITING_BUCKETS: ReadonlySet<string> = new Set<AgentBucket>(['needs-you', 'idle'])
 
 /**
  * Tasks waiting for the user, newest first: flagged unread / errored ones by when they
@@ -459,7 +462,7 @@ function naturalSections(
   })
   return [
     ...leading.map(separate),
-    ...restSections(rest, config.groupBy, input, leading.length + trailing.length > 0),
+    ...restSections(rest, config.groupBy, input, leading.length + trailing.length > 0, config.sort),
     ...trailing.map(separate)
   ]
 }
@@ -469,7 +472,8 @@ function restSections(
   groupBy: Exclude<TasksBlockConfig['groupBy'], 'status' | 'priority'>,
   input: SectionInput,
   /** Some tasks split off: an ungrouped rest gets a header ("Other") to tell it apart. */
-  splitOff: boolean
+  splitOff: boolean,
+  sort: TasksBlockConfig['sort']
 ): TaskSection[] {
   switch (groupBy) {
     case 'none':
@@ -481,7 +485,11 @@ function restSections(
         key: g.key,
         kind: 'agent',
         label: g.label,
-        tasks: g.tasks,
+        // Manual: what waits on you lists newest first, like the Needs-me list.
+        tasks:
+          sort === 'manual' && WAITING_BUCKETS.has(g.key)
+            ? [...g.tasks].sort(byNeedsYouSince)
+            : g.tasks,
         tone: g.key === 'needs-you' ? 'warning' : undefined
       }))
     case 'recent':

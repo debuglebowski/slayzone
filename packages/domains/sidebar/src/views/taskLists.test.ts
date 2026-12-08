@@ -12,6 +12,7 @@ import {
 } from '@slayzone/tabs-state'
 import {
   agentBucket,
+  byNeedsYouSince,
   groupByAgent,
   groupByRecent,
   groupOrderSections,
@@ -23,7 +24,8 @@ import {
   sectionsForBlock,
   shortAgeLabel,
   tasksForBlock,
-  type TaskListInput
+  type TaskListInput,
+  WAITING_BUCKETS
 } from './taskLists'
 import { computeVisibleTaskIds } from './treeVisibility'
 import { groupTreeRows, orderTreeRows } from './treeGrouping'
@@ -301,6 +303,40 @@ describe('Tasks block', () => {
     expect(ids(config({ projects: 'active' }))).toEqual(['todo2', 'run'])
     // An erased project filter (every id removed) lists nothing, not everything.
     expect(ids(config({ projects: [] }))).toEqual([])
+  })
+
+  test('grouped by agent, manual: Needs you and Idle newest first; other orders as before', () => {
+    const stamped = tasks.map((t) =>
+      t.id === 'unread'
+        ? { ...t, needs_attention_at: 1 }
+        : t.id === 'err'
+          ? { ...t, last_interaction_at: 2 }
+          : t
+    )
+    const withIdle = [
+      ...stamped,
+      task('idle2', { order: 12, last_interaction_at: 5 }),
+      { ...task('idle'), order: 6, last_interaction_at: 3 }
+    ].filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
+    const st: Record<string, TerminalState> = { ...states, idle2: 'idle' }
+    const run = (patch: Partial<TasksBlockConfig>) => {
+      const c = config({ groupBy: 'agent', ...patch })
+      const i = input({ tasks: withIdle, stateOf: (id) => st[id] })
+      return Object.fromEntries(
+        sectionsForBlock(tasksForBlock(c, i), c, {
+          stateOf: (id) => st[id],
+          pinnedIds: new Set(),
+          projects: [],
+          now: new Date()
+        }).map((s) => [s.key, s.tasks.map((t) => t.id)])
+      )
+    }
+    const manual = run({})
+    expect(manual['needs-you']).toEqual(['err', 'unread'])
+    expect(manual.idle).toEqual(['idle2', 'idle'])
+    const byTitle = run({ sort: 'title' })
+    expect(byTitle['needs-you']).toEqual(['err', 'unread'])
+    expect(byTitle.idle).toEqual(['idle', 'idle2'])
   })
 
   test('sections: by status with own groups, by agent, by project, by priority', () => {
@@ -713,8 +749,16 @@ describe('a lens migrated to a Tasks block lists what the lens listed', () => {
       (t) => visible.has(t.id) && (spec.projects === 'all' || activeProjectIds.has(t.project_id))
     )
     const ordered = orderTreeRows(list, d.treeOrderBy, d.treeOrderDir)
+    // What waits on you lists newest first under the manual order (lens or block).
     if (spec.group === 'agent')
-      return groupByAgent(ordered, stateOf).map((g) => [g.key, ids(g.tasks)])
+      return groupByAgent(ordered, stateOf).map((g) => [
+        g.key,
+        ids(
+          d.treeOrderBy === 'manual' && WAITING_BUCKETS.has(g.key)
+            ? [...g.tasks].sort(byNeedsYouSince)
+            : g.tasks
+        )
+      ])
     if (spec.group === 'recent') return groupByRecent(list, now).map((g) => [g.key, ids(g.tasks)])
     return groupTreeRows(ordered, 'status', null, {
       showEmpty: d.treeShowEmptyGroups,
