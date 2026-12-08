@@ -111,7 +111,8 @@ export {
   type ChatPromptStatus,
   selectPendingPrompts,
   selectPromptForTool,
-  hasPendingPrompt
+  hasPendingPrompt,
+  dockPrompts
 } from '../shared/chat-prompts'
 export * from './utils'
 export { taskIdFromSessionId } from './session-id'

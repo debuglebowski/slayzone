@@ -31,6 +31,7 @@ import { HubProjectsTab } from '../tabs/HubProjectsTab'
 import { HubUsersPage } from '../tabs/HubUsersPage'
 import { SettingsTabIntro } from '../tabs/SettingsTabIntro'
 import { AgentHubSettings } from '../tabs/panels-settings/AgentHubSettings'
+import { ComposerSuggestionsHubSettings } from '../tabs/ComposerSuggestionsHubSettings'
 import { AllProjectsPage } from './AllProjectsPage'
 import { ComputerPage } from './ComputerPage'
 import { HubOverview } from './HubOverview'
@@ -281,6 +282,7 @@ function HubPage({ route }: { route: HubRoute }) {
               }}
             />
             {!route.sub && <AgentHubSettings />}
+            {!route.sub && <ComposerSuggestionsHubSettings />}
           </div>
         )}
         {tab === 'users' && <HubUsersPage hubUrl={hubUrl} />}

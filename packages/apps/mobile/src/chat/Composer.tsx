@@ -15,6 +15,7 @@
 import {
   userMessageAttachments,
   type ChatAttachment,
+  type ComposerSuggestion,
   type QueuedChatMessage
 } from '@slayzone/terminal-contracts'
 import { type ReactNode, useState } from 'react'
@@ -61,6 +62,7 @@ export function Composer({
   attach = null,
   voice = null,
   voiceStatus = null,
+  suggestions = [],
   floating = null
 }: {
   composer: ChatComposer
@@ -85,6 +87,11 @@ export function Composer({
   voice?: ReactNode
   /** What conversation mode is doing, above the input row; null = off. */
   voiceStatus?: ReactNode
+  /**
+   * Composer suggestion badges to show above the input (already filtered by
+   * `visibleComposerSuggestions`); a tap sends the badge's prompt.
+   */
+  suggestions?: readonly ComposerSuggestion[]
   /**
    * The input row as a floating glass capsule between these insets (pt); `keyboardUp`:
    * it sits on the keyboard (a gap under it). Null = a bar across the screen.
@@ -284,6 +291,29 @@ export function Composer({
               onRemove={() => composer.removeAttachment(i)}
               s={s}
             />
+          ))}
+        </View>
+      )}
+      {suggestions.length > 0 && (
+        <View
+          style={s.suggestions}
+          testID="chat-composer-suggestions"
+          accessibilityLabel="Suggested prompts"
+        >
+          {suggestions.map((item) => (
+            <Pressable
+              key={item.id}
+              testID={`chat-composer-suggestion-${item.id}`}
+              onPress={() => composer.sendSuggestion(item.prompt)}
+              style={({ pressed }) => [s.suggestion, pressed && s.suggestionPressed]}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
+              accessibilityHint={item.prompt}
+            >
+              <Text style={s.suggestionText} numberOfLines={1}>
+                {item.label}
+              </Text>
+            </Pressable>
           ))}
         </View>
       )}
@@ -495,6 +525,17 @@ function makeStyles(t: ChromeColors) {
       borderColor: t.border
     },
     fileName: { flexShrink: 1, color: t.foreground, fontSize: 13 },
+    suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
+    suggestion: {
+      maxWidth: '100%',
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: t.border
+    },
+    suggestionPressed: { backgroundColor: t.accent },
+    suggestionText: { color: t.mutedForeground, fontSize: 12 },
     queueRemove: { color: t.mutedForeground, fontSize: 14 },
     inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, flexShrink: 0 },
     input: {

@@ -53,6 +53,7 @@ import { CHAT_PANEL_GUTTER_CLASS } from './chat-layout'
 import { chatTypeScaleStyle } from './chat-type-scale'
 import {
   hasPendingPrompt,
+  dockPrompts,
   isAwaitingUserQuestion,
   BackgroundJobsBanner,
   LiveBlockStore,
@@ -68,7 +69,8 @@ import {
 import {
   chatCapabilitiesForMode,
   chatComputerCanStart,
-  chatProviderForMode
+  chatProviderForMode,
+  visibleComposerSuggestions
 } from '@slayzone/terminal-contracts'
 import type { AgentState } from '@slayzone/terminal-contracts'
 import { useArtifactUpload } from '@slayzone/editor/hooks'
@@ -102,6 +104,8 @@ import { useCliCommandSnapshot } from './useCliCommandSnapshot'
 import { ChatTimeline } from './ChatTimeline'
 import { ChatComposer } from './ChatComposer'
 import { PromptDock, type PromptKeyHandler } from './prompts/PromptDock'
+import { ComposerSuggestionBadges } from './composer-suggestions/ComposerSuggestionBadges'
+import { useComposerSuggestions } from './composer-suggestions/useComposerSuggestions'
 import { CodexPlanPrompt } from './CodexPlanPrompt'
 import { ChatBlobReaderContext, CommandTaskContext } from './tool-cards'
 import { useCommandTaskActions, useStopSubAgent } from './tool-cards/command-task-hooks'
@@ -947,6 +951,22 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
             : null))
     const composerBlocked = Boolean(openError) || shownMove !== null
 
+    // Suggestion badges above the input: a click sends, so they show only while a
+    // send would go now — not mid-turn, not while the composer is hidden or the
+    // history loads, not while the agent waits for an answer (the prompt dock's own
+    // pending list, or a plan to review). An open `/btw` card does not hide them.
+    const configuredSuggestions = useComposerSuggestions(taskId)
+    const suggestions = visibleComposerSuggestions(configuredSuggestions, {
+      hasMessages: !isEmpty,
+      busy: inFlight,
+      blocked: composerBlocked || hydrating || displaySessionEnded || resetting || restarting,
+      questionOpen: dockPrompts(promptCards, prompts).length > 0 || codexPlanReview !== null
+    })
+    const sendSuggestion = useStableCallback((prompt: string): void => {
+      void composer.sendSuggestion(prompt)
+      composer.textareaRef.current?.focus()
+    })
+
     // What streams right now reaches only the rows that stream (plan 3.2): the
     // store's identity never changes, so providing it re-renders nothing, and a
     // delta notifies just the row subscribed to its key.
@@ -1252,6 +1272,11 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                                     </button>
                                   </div>
                                 )}
+                                {/* Closest to the input: what a click sends. */}
+                                <ComposerSuggestionBadges
+                                  suggestions={suggestions}
+                                  onPick={(s) => sendSuggestion(s.prompt)}
+                                />
                               </>
                             }
                             footerTools={

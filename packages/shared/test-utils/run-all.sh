@@ -1640,6 +1640,8 @@ run_harness packages/domains/terminal-contracts/src/chat-model.test.ts
 run_harness packages/domains/terminal-contracts/src/chat-model-catalog.test.ts
 run_harness packages/domains/terminal-contracts/src/chat-mode.test.ts
 run_harness packages/domains/terminal-contracts/src/chat-capabilities.test.ts
+# Composer suggestion badges: settings parse + which badges a chat shows.
+run_harness packages/domains/terminal-contracts/src/composer-suggestions.test.ts
 # The chat availability message: a known unavailable reason (a removed computer) is shown.
 run_harness packages/domains/terminal-contracts/src/computer-chat.test.ts
 run_harness packages/domains/terminal-contracts/src/chat-provider.test.ts
@@ -1879,6 +1881,8 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task-terminals/src/client/chat/composer-state/review-offline-journal-expiry.test.tsx \
   packages/domains/task-terminals/src/client/chat/composer-state/useChatScrollMemory.test.tsx \
   packages/domains/task-terminals/src/client/chat/ChatComposer.test.tsx \
+  packages/domains/task-terminals/src/client/chat/composer-suggestions/ComposerSuggestionBadges.test.tsx \
+  packages/domains/settings/src/client/view/ComposerSuggestionsEditor.test.tsx \
   packages/domains/task-terminals/src/client/chat/provider-wording.test.tsx \
   packages/domains/task-terminals/src/client/chat/prompts/codex-approvals.test.tsx \
   packages/shared/ui/src/agent-pills.test.tsx \

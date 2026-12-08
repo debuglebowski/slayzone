@@ -18,13 +18,14 @@ import {
   chatAvailabilityMessage,
   type ChatModelsView,
   chatProviderForMode,
-  type PermissionDecision
+  type PermissionDecision,
+  visibleComposerSuggestions
 } from '@slayzone/terminal-contracts'
 import {
   useChatAvailability,
   useResumeHibernatedChat
 } from '@slayzone/terminal/client/chat-availability'
-import { hasPendingPrompt } from '@slayzone/terminal/chat-prompts'
+import { dockPrompts, hasPendingPrompt } from '@slayzone/terminal/chat-prompts'
 import { LiveBlockStore, LiveBlockStoreContext } from '@slayzone/terminal/live-blocks'
 import { isAwaitingUserQuestion } from '@slayzone/terminal/reducer'
 import { selectCodexPlanReview } from '@slayzone/terminal/reducer'
@@ -54,6 +55,7 @@ import { useKeyboardOverlap } from './use-keyboard'
 import { useChatAttach } from './useChatAttach'
 import { useChatComposer } from './useChatComposer'
 import { useChatCwd } from './useChatCwd'
+import { useComposerSuggestions } from './useComposerSuggestions'
 import { useChatQueue } from './useChatQueue'
 import { type ChatTarget, useChatSession } from './useChatSession'
 import { useChatModels } from './useChatModels'
@@ -317,6 +319,16 @@ function ChatView({
 
   const awaitingUser = caps.promptCards ? hasPendingPrompt(state) : isAwaitingUserQuestion(state)
 
+  // The configured prompt badges this chat shows now (desktop's rule): none while a
+  // turn runs, nothing can be sent, or a question waits (the dock, a plan review).
+  const configuredSuggestions = useComposerSuggestions(target.taskId)
+  const suggestions = visibleComposerSuggestions(configuredSuggestions, {
+    hasMessages: state.timeline.length > 0,
+    busy: session.inFlight,
+    blocked: session.hydrating || !!storageError || !!storageMessage || ended || restarting,
+    questionOpen: dockPrompts(caps.promptCards, state.prompts).length > 0 || !!codexPlanReview
+  })
+
   // The page shows the controls: hand them over when what they show changes — a value
   // the tiles show, not the settings object's identity (new every render).
   const { changing } = settings
@@ -464,6 +476,7 @@ function ChatView({
                 }
               : {})}
             withdrawSteered={caps.withdrawSteered}
+            suggestions={suggestions}
             cliLabel={provider.product}
             attach={attach}
             {...(voice.supported

@@ -9,6 +9,7 @@ import {
 } from '@slayzone/terminal-contracts'
 import { ON_OFF_OPTIONS, ProjectOverrideRow, type OverrideOption } from './ProjectOverrideRow'
 import { ReportEnforcementDescription } from '../tabs/panels-settings/AgentHubSettings'
+import { ProjectComposerSuggestions } from './ProjectComposerSuggestions'
 
 const STARTUP_OPTIONS: OverrideOption[] = [
   { value: 'manual', label: 'Manual' },
@@ -69,6 +70,7 @@ export function ProjectAgentSettings({ projectId }: { projectId: string }) {
             fallback={defaultChatModeForMode(mode)}
           />
         ))}
+        <ProjectComposerSuggestions projectId={projectId} />
       </div>
     </div>
   )

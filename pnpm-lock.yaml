@@ -3147,6 +3147,9 @@ importers:
       '@slayzone/markdown':
         specifier: workspace:*
         version: link:../../shared/markdown
+      '@slayzone/notify':
+        specifier: workspace:*
+        version: link:../../shared/notify
       '@slayzone/platform':
         specifier: workspace:*
         version: link:../../shared/platform
