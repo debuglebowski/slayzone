@@ -54,7 +54,15 @@ export function registerBrowserTabsRoute(app: Express, deps: RestApiDeps): void 
     const isolatedOf = (t: BrowserTabRow): boolean => !!t.isolated || !!live.get(t.id)?.isolated
     const visible = isTrustedLocal(browser, caller) ? () => true : isolatedOf
 
-    const dbTabs = (parsed?.tabs ?? []).filter(visible)
+    // Stored tabs in their order, then live tabs the task has not stored yet: a
+    // freshly opened panel shows its default tab before any write persists it, and
+    // an agent asking for the tabs must see what the user sees.
+    const stored = parsed?.tabs ?? []
+    const storedIds = new Set(stored.map((t) => t.id))
+    const liveOnly: BrowserTabRow[] = [...live]
+      .filter(([id]) => !storedIds.has(id))
+      .map(([id, t]) => ({ id, isolated: t.isolated }))
+    const dbTabs = [...stored, ...liveOnly].filter(visible)
     const dbActive = parsed?.activeTabId ?? null
 
     const tabs = dbTabs.map((t, idx) => ({

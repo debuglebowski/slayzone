@@ -289,6 +289,36 @@ describe("an untrusted caller never touches the user's own browser (review 4 par
     )
     expect(mine.body.tabs.map((t) => t.id)).toEqual(['own', 'iso'])
   })
+  test('a live tab not stored yet is listed: a freshly opened panel shows its default tab', async () => {
+    reset()
+    origin = 'hub-machine'
+    dbTabs = null
+    liveTabs = [{ tabId: 'default', active: true, isolated: false }]
+    const res = await h.request<{
+      tabs: Array<{ id: string; active: boolean; registered: boolean; isolated: boolean }>
+    }>('GET', '/api/browser/tabs?taskId=t1')
+    expect(res.body.tabs).toMatchObject([
+      { id: 'default', active: true, registered: true, isolated: false }
+    ])
+    // Stored first, in their order; live-only after. An untrusted caller still sees
+    // only isolated ones.
+    dbTabs = JSON.stringify({ tabs: [{ id: 'own', url: 'https://a.test/' }], activeTabId: 'own' })
+    liveTabs = [
+      { tabId: 'own', active: true },
+      { tabId: 'iso-new', isolated: true }
+    ]
+    const both = await h.request<{ tabs: Array<{ id: string }> }>(
+      'GET',
+      '/api/browser/tabs?taskId=t1'
+    )
+    expect(both.body.tabs.map((t) => t.id)).toEqual(['own', 'iso-new'])
+    origin = 'elsewhere'
+    const theirs = await h.request<{ tabs: Array<{ id: string }> }>(
+      'GET',
+      '/api/browser/tabs?taskId=t1'
+    )
+    expect(theirs.body.tabs.map((t) => t.id)).toEqual(['iso-new'])
+  })
 })
 
 describe('the user’s stored tabs are refused even when not live (review 5)', () => {

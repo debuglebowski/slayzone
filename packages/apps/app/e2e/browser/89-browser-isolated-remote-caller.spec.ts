@@ -90,7 +90,7 @@ test.describe('Browser: an agent elsewhere gets an isolated browser', () => {
       'local'
     )
     const own = r.body.tabs.find((t) => !t.isolated)
-    expect(own).toBeTruthy()
+    expect(own, JSON.stringify(r)).toBeTruthy()
     return own!.id
   }
 
