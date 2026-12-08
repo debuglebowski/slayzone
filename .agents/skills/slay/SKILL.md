@@ -21,7 +21,7 @@ Use the `slay` CLI to interact with the SlayZone task management system. The cur
 
 All ID arguments support prefix matching (e.g., `a1b2` matches the full UUID starting with `a1b2`).
 
-To mention a task in a chat message, write `task:<id>` (e.g. `task:1a2b3c4d`, in plain text): SlayZone shows it as a clickable chip with the task's title and state (see slay-report).
+To mention a task in a chat message, write `task:<id>` (e.g. `task:1a2b3c4d`, in plain text): SlayZone shows it as a clickable chip with the task's title and state. Artifacts, projects, panels, PRs and commits work the same way (see slay-report).
 
 **`slay` is the only way to change SlayZone data.** Never read or write `$SLAYZONE_ROOT`, `~/.slayzone` or SlayZone's SQLite databases directly: the running app and its computers hold copies that a direct edit silently breaks. If `slay` cannot do something, stop and ask the user.
 
