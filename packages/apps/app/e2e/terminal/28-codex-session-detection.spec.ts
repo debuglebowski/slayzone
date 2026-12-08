@@ -50,7 +50,10 @@ test.describe('Session ID banners', () => {
         await clickProject(page, projectAbbrev)
         await expect(card).toBeVisible({ timeout: 3_000 })
       }
-      await card.click().catch(() => {})
+      // Bounded: right after a test the board fades out (400ms crossfade) with this card
+      // still reported visible, and an unbounded click on it waits forever — the retry
+      // loop never gets another attempt.
+      await card.click({ timeout: 2_000 }).catch(() => {})
       await expect(banner).toBeVisible({ timeout: 4_000 })
       // Strictly below the 30s test timeout: at exactly 30s this wrapper could never
       // report its own failure, so a real miss surfaced as "banner not visible,
