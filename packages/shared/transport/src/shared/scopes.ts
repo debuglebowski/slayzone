@@ -81,7 +81,7 @@ export type ProcedureScope = Scope | 'never'
  * (getBuffer*, exists, list, getState, sessionList, sessionGetState, chatList,
  * clearBuffer, ackEnsureAlive) and every `on*` subscription.
  * Denied (`never`): `create` (takes `anyInput` — an UNVALIDATED spawn spec, not
- * admitted even narrowed), `kill`, `setShellOverride`, `setTheme`,
+ * admitted even narrowed), `kill`, `killTask`, `pauseTask`, `setShellOverride`, `setTheme`,
  * `validate`, `warmSetProjectTabCounts`, every `agents*` procedure, and every
  * `test*` procedure.
  *
@@ -105,7 +105,7 @@ export type ProcedureScope = Scope | 'never'
  * attacker-chosen `mode` + `cwd` (+ optional provider-flag override) that
  * either creates a fresh session or re-creates one with different parameters.
  * That is the identical risk class to `pty.create`, so both are `never`
- * despite chat otherwise being granted wholesale. `kill` / `remove` take only a
+ * despite chat otherwise being granted wholesale. `kill` / `remove` / `hibernate` take only a
  * `tabId` (no mode/cwd choice) but are denied FOR SYMMETRY with `pty.kill`:
  * ending the host process is reserved for `full`; steering the agent already
  * running in it and starting task-bound chat agents is what `agent` scope is for.
@@ -446,6 +446,8 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'chat.inspectPermissions': 'agent',
   'chat.interrupt': 'agent',
   'chat.kill': 'never',
+  // Pause: ends the host process (resumable), so reserved for `full` as chat.kill is.
+  'chat.hibernate': 'never',
   'chat.listAgents': 'agent',
   'chat.listCommands': 'agent',
   'chat.listFiles': 'agent',
@@ -752,6 +754,8 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'pty.interrupt': 'agent',
   'pty.kill': 'never',
   'pty.killTask': 'never',
+  // Pause a task's main agent: ends its host process (resumable), as pty.kill does.
+  'pty.pauseTask': 'never',
   'pty.list': 'agent',
   'pty.unattachedList': 'agent',
   'pty.unattachedAttach': 'never',
