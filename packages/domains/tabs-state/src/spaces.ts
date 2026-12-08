@@ -770,10 +770,6 @@ const oneOf = <T extends string>(list: readonly T[], v: unknown, fallback: T): T
 const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback)
 
 /**
- * Releases before group orders split pinned, blocked and temporary tasks off only under
- * status and priority; under any other grouping the flags (on by the tree's defaults)
- * did nothing. A block saved then (no `groupOrder`, which is always saved since) has
-/**
  * A Tasks block saved before its rows' time applied to every row: on where it showed
  * then (what waits on you: the Needs you list, the manual agent grouping), unless off.
  */
@@ -781,6 +777,10 @@ const timeAsBefore = (raw: Record<string, unknown>): boolean =>
   raw.waitingTime !== false &&
   (raw.show === 'needs' || (raw.groupBy === 'agent' && (raw.sort ?? 'manual') === 'manual'))
 
+/**
+ * Releases before group orders split pinned, blocked and temporary tasks off only under
+ * status and priority; under any other grouping the flags (on by the tree's defaults)
+ * did nothing. A block saved then (no `groupOrder`, which is always saved since) has
  * them off under those groupings, so it looks as it did.
  */
 function separateGroupsAsShown(
