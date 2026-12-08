@@ -93,8 +93,8 @@ test.describe('Multi-project & persistence', () => {
     await clickProject(mainWindow, 'AL')
 
     // Alpha has tasks in todo and in_progress, but other columns should still have headers
-    // Check that Inbox header exists (it should be rendered even if empty)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeAttached({
+    // Backlog has none of its tasks, and its header is still rendered
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeAttached({
       timeout: 5_000
     })
   })

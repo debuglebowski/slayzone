@@ -593,7 +593,8 @@ test.describe('Project settings & context menu', () => {
         return updatedTasks.find((t: { id: string; status: string }) => t.id === remapTask.id)
           ?.status
       })
-      .toBe('inbox')
+      // The default is the first open column past triage (getDefaultStatus).
+      .toBe('backlog')
   })
 
   test('edit project name in settings dialog', async ({ mainWindow }) => {

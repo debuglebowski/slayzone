@@ -109,7 +109,7 @@ test.describe('Advanced filters & group by', () => {
       await mainWindow.getByRole('option', { name: /Status/i }).click()
 
       // Verify status columns restored
-      await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+      await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
         timeout: 3_000
       })
     }

@@ -15,7 +15,7 @@ test.describe('Tag create and edit dialog', () => {
     await s.refreshData()
     await goHome(mainWindow)
     await clickProject(mainWindow, projectAbbrev)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
       timeout: 5_000
     })
   })

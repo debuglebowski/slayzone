@@ -40,7 +40,7 @@ test.describe('Error states', () => {
 
   test('kanban is not visible during error state', async ({ mainWindow }) => {
     // Column headers should not be present
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).not.toBeVisible()
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).not.toBeVisible()
     await expect(mainWindow.locator('h3').getByText('Todo', { exact: true })).not.toBeVisible()
   })
 
@@ -51,7 +51,7 @@ test.describe('Error states', () => {
 
     await expect(mainWindow.getByText('Project path not found')).not.toBeVisible({ timeout: 5_000 })
     // Kanban columns should reappear
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
       timeout: 5_000
     })
   })

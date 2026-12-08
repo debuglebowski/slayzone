@@ -16,7 +16,7 @@ test.describe('Create task dialog & metadata editing', () => {
     await s.refreshData()
     await goHome(mainWindow)
     await clickProject(mainWindow, projectAbbrev)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
       timeout: 5_000
     })
   })
@@ -113,7 +113,7 @@ test.describe('Create task dialog & metadata editing', () => {
   test('go back to kanban after metadata edits', async ({ mainWindow }) => {
     await goHome(mainWindow)
     await clickProject(mainWindow, projectAbbrev)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
       timeout: 5_000
     })
   })

@@ -18,7 +18,7 @@ test.describe('Navigation & tabs', () => {
 
     await goHome(mainWindow)
     await clickProject(mainWindow, projectAbbrev)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
       timeout: 5_000
     })
   })
@@ -82,7 +82,7 @@ test.describe('Navigation & tabs', () => {
 
     await goHome(mainWindow)
     await clickProject(mainWindow, projectAbbrev)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
       timeout: 5_000
     })
 
@@ -104,7 +104,7 @@ test.describe('Navigation & tabs', () => {
 
     // Go back to home instead of Cmd+W (which closes Electron window)
     await goHome(mainWindow)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
       timeout: 5_000
     })
   })

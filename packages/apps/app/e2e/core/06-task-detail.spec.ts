@@ -64,8 +64,8 @@ test.describe('Task detail page', () => {
   test('go back to kanban', async ({ mainWindow }) => {
     await goHome(mainWindow)
     // Verify kanban is visible — check for any column header
-    const inbox = mainWindow.locator('h3').getByText('Inbox', { exact: true })
-    await inbox.scrollIntoViewIfNeeded({ timeout: 5_000 })
-    await expect(inbox).toBeVisible({ timeout: 5_000 })
+    const backlog = mainWindow.locator('h3').getByText('Backlog', { exact: true })
+    await backlog.scrollIntoViewIfNeeded({ timeout: 5_000 })
+    await expect(backlog).toBeVisible({ timeout: 5_000 })
   })
 })

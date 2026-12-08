@@ -8,6 +8,7 @@ import {
   TEST_PROJECT_PATH,
   test
 } from '../fixtures/electron'
+import { showTriageOnBoard } from '../fixtures/board-display'
 
 /**
  * The kanban board must keep real (thin) scrollbars wherever it overflows: the
@@ -111,20 +112,6 @@ async function expectScrollableWithThinBar(page: Page, kind: ScrollerKind): Prom
   expect(['auto', 'scroll']).toContain(report?.overflowStyle)
   expect(report?.contentSize ?? 0).toBeGreaterThan(report?.boxSize ?? 0)
   expect(report?.moved).toBe(true)
-}
-
-/**
- * Inbox is a triage column, which a board leaves out by default (the Triage view
- * works it). Turn it on through the board's Display menu.
- */
-async function showTriageOnBoard(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Display' }).filter({ visible: true }).first().click()
-  const toggle = page.locator('#display-triage')
-  await expect(toggle).toBeVisible({ timeout: 5_000 })
-  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-checked', 'true')
-  await page.keyboard.press('Escape')
-  await expect(toggle).toBeHidden()
 }
 
 test.describe('Kanban scrollbars', () => {

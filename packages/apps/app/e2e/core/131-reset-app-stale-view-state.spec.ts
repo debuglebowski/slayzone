@@ -40,7 +40,7 @@ test.describe('resetApp vs pending viewState write', () => {
     await seed(mainWindow).refreshData()
     await goHome(mainWindow)
     await clickProject(mainWindow, p.name.slice(0, 2).toUpperCase())
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
+    await expect(mainWindow.locator('h3').getByText('Backlog', { exact: true })).toBeVisible({
       timeout: 5_000
     })
   })
