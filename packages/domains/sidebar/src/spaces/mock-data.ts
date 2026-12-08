@@ -46,6 +46,7 @@ function task(
     is_blocked: false,
     snoozed_until: null,
     needs_attention: false,
+    needs_attention_at: null,
     has_worktree: false,
     pinned: false,
     pin_order: 0,
@@ -72,6 +73,7 @@ export function mockTasks(now: number): Task[] {
       status: 'review',
       priority: 1,
       needs_attention: true,
+      needs_attention_at: now - 2 * HOUR,
       last_interaction_at: now - 2 * HOUR
     }),
     task('mock-c', 'mock-p1', 'Write release notes', {
@@ -103,6 +105,7 @@ export function mockTasks(now: number): Task[] {
       status: 'in_progress',
       priority: 1,
       needs_attention: true,
+      needs_attention_at: now - 5 * HOUR,
       last_interaction_at: now - 5 * HOUR
     }),
     task('mock-h', 'mock-p2', 'Scratch terminal', {

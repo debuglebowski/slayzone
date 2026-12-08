@@ -6376,6 +6376,23 @@ export const migrations: Migration[] = [
           WHERE duplicate_of_id IS NOT NULL;
       `)
     }
+  },
+  {
+    // When a task started needing you (sidebar "Needs you", newest on top): epoch ms
+    // the `needs_attention` flag turned on, null while it is off. Tasks flagged
+    // before this column existed get their best guess: the last interaction (a turn
+    // end bumps it as it flags), else the row's last update.
+    version: 243,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tasks ADD COLUMN needs_attention_at INTEGER DEFAULT NULL;
+        UPDATE tasks SET needs_attention_at = COALESCE(
+          last_interaction_at,
+          CAST(strftime('%s', updated_at) AS INTEGER) * 1000,
+          CAST(strftime('%s', 'now') AS INTEGER) * 1000
+        ) WHERE needs_attention = 1;
+      `)
+    }
   }
 ]
 

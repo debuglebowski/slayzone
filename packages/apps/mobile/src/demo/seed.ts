@@ -106,6 +106,7 @@ export function demoTask(
     repo_name: null,
     linear_url: null,
     needs_attention: false,
+    needs_attention_at: null,
     dev_url_toast_dismissed: false,
     last_interaction_at: null,
     pinned: false,
@@ -389,6 +390,7 @@ export function seedDemo(now: number): DemoSeed {
       description: AUTH_DESCRIPTION,
       agent_id: 'claude-chat',
       needs_attention: true,
+      needs_attention_at: now - 14 * 60_000,
       last_interaction_at: now - 14 * 60_000,
       updated_at: hubTime(now, 14)
     }),

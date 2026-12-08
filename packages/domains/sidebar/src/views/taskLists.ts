@@ -116,8 +116,29 @@ export function groupByRecent(tasks: readonly Task[], now: Date): ListGroup<Rece
 }
 
 /**
- * Tasks waiting for the user — flagged unread / errored first, then agents idle at
- * their prompt. From every project; archived and done left out.
+ * Since when (epoch ms) `task` needs you: when it was flagged unread
+ * (`needs_attention_at`), else (an agent waiting or errored, or a hub too old to say
+ * when it flagged) its last interaction. Null: unknown.
+ */
+export function needsYouSince(task: Task): number | null {
+  if (task.needs_attention && task.needs_attention_at != null) return task.needs_attention_at
+  return task.last_interaction_at ?? null
+}
+
+/** Newest first by {@link needsYouSince}; unknown last, newest created first. */
+function byNeedsYouSince(a: Task, b: Task): number {
+  const av = needsYouSince(a)
+  const bv = needsYouSince(b)
+  if (av != null && bv != null && av !== bv) return bv - av
+  if (av == null && bv != null) return 1
+  if (bv == null && av != null) return -1
+  return (b.created_at ?? '').localeCompare(a.created_at ?? '')
+}
+
+/**
+ * Tasks waiting for the user, newest first: flagged unread / errored ones by when they
+ * started needing you, then agents idle at their prompt by their last interaction.
+ * From every project; archived and done left out.
  */
 export function needsYouTasks(
   tasks: readonly Task[],
@@ -132,7 +153,29 @@ export function needsYouTasks(
     if (b === 'needs-you') attention.push(t)
     else if (b === 'idle') idle.push(t)
   }
-  return [...attention, ...idle]
+  return [...attention.sort(byNeedsYouSince), ...idle.sort(byNeedsYouSince)]
+}
+
+/** How long ago `since` (epoch ms) was, at a glance: "now", "4m", "2h", "3d". */
+export function shortAgeLabel(since: number, now: number): string {
+  const minutes = Math.floor(Math.max(0, now - since) / 60_000)
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  return `${Math.floor(hours / 24)}d`
+}
+
+/**
+ * `tasks` in the order `shownIds` showed them: tasks already shown keep their places,
+ * new ones follow in `tasks`' order. A list the user is pointing at or moving through
+ * by keyboard holds still this way; it takes its own order when they leave.
+ */
+export function holdOrder(tasks: readonly Task[], shownIds: readonly string[]): Task[] {
+  const rank = new Map(shownIds.map((id, i) => [id, i]))
+  const shown = tasks.filter((t) => rank.has(t.id))
+  shown.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
+  return [...shown, ...tasks.filter((t) => !rank.has(t.id))]
 }
 
 /** Why a task needs you, in a word; null when it doesn't. An open ask wins. */
@@ -230,8 +273,9 @@ export function tasksForBlock(config: TasksBlockConfig, input: TaskListInput): T
     const projects = new Set(config.projects)
     list = list.filter((t) => projects.has(t.project_id))
   }
-  // Grouping by day lists by recency; otherwise "manual" keeps what needs you longest
-  // waiting first and open tabs in tab order, and is the tree's manual order elsewhere.
+  // Grouping by day lists by recency; otherwise "manual" keeps what needs you newest
+  // first (`needsYouTasks`) and open tabs in tab order, and is the tree's manual order
+  // elsewhere.
   if (config.groupBy === 'recent') list = [...list].sort(byRecency)
   else if (!(config.sort === 'manual' && (config.show === 'needs' || config.show === 'open')))
     list = orderTreeRows(

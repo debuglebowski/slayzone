@@ -91,4 +91,6 @@ export interface TaskBranchCtx {
   statusLines?: ReadonlyMap<string, string>
   /** Tasks blocks: why the task needs you ("asks", "unread", …), at the row's end. */
   reasons?: ReadonlyMap<string, string>
+  /** Needs-you lists: how long the task has needed you ("4m", "2h"), at the row's end. */
+  ages?: ReadonlyMap<string, string>
 }

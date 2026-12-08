@@ -15,10 +15,13 @@ import {
   groupByAgent,
   groupByRecent,
   groupOrderSections,
+  holdOrder,
   needsReason,
+  needsYouSince,
   needsYouTasks,
   orderSections,
   sectionsForBlock,
+  shortAgeLabel,
   tasksForBlock,
   type TaskListInput
 } from './taskLists'
@@ -122,6 +125,78 @@ describe('needs you', () => {
   })
 })
 
+describe('needs you order', () => {
+  const states: Record<string, TerminalState> = {
+    idleOld: 'idle',
+    idleNew: 'idle',
+    idleNever: 'idle',
+    err: 'error'
+  }
+  const list = (tasks: Task[]) => needsYouTasks(tasks, (id) => states[id]).map((t) => t.id)
+
+  test('unread / errored newest first, then idle newest first', () => {
+    expect(
+      list([
+        task('idleOld', { last_interaction_at: 100 }),
+        task('unreadOld', {
+          needs_attention: true,
+          needs_attention_at: 200,
+          last_interaction_at: 900
+        }),
+        task('idleNever'),
+        task('err', { last_interaction_at: 300 }),
+        task('idleNew', { last_interaction_at: 500 }),
+        task('unreadNew', { needs_attention: true, needs_attention_at: 400 })
+      ])
+    ).toEqual(['unreadNew', 'err', 'unreadOld', 'idleNew', 'idleOld', 'idleNever'])
+  })
+
+  test('since: the unread stamp, else (waiting, errored, older hub) the last interaction', () => {
+    expect(
+      needsYouSince(
+        task('a', { needs_attention: true, needs_attention_at: 5, last_interaction_at: 9 })
+      )
+    ).toBe(5)
+    expect(needsYouSince(task('a', { needs_attention: true, last_interaction_at: 9 }))).toBe(9)
+    expect(needsYouSince(task('a', { needs_attention_at: 5, last_interaction_at: 9 }))).toBe(9)
+    expect(needsYouSince(task('a'))).toBeNull()
+  })
+
+  test('unknown times last, newest created first', () => {
+    expect(
+      list([
+        task('u1', { needs_attention: true, created_at: '2026-01-01T00:00:00Z' }),
+        task('u2', { needs_attention: true, created_at: '2026-02-01T00:00:00Z' }),
+        task('u3', { needs_attention: true, needs_attention_at: 1 })
+      ])
+    ).toEqual(['u3', 'u2', 'u1'])
+  })
+
+  test('age at a glance', () => {
+    const now = 10 * 24 * 60 * 60_000
+    expect(shortAgeLabel(now - 30_000, now)).toBe('now')
+    expect(shortAgeLabel(now - 4 * 60_000, now)).toBe('4m')
+    expect(shortAgeLabel(now - 2 * 60 * 60_000 - 5, now)).toBe('2h')
+    expect(shortAgeLabel(now - 3 * 24 * 60 * 60_000, now)).toBe('3d')
+    // A clock behind the stamp never reads negative.
+    expect(shortAgeLabel(now + 60_000, now)).toBe('now')
+  })
+
+  test('hold: shown tasks keep their places, new ones follow, gone ones drop', () => {
+    const ids = (ts: Task[]) => ts.map((t) => t.id)
+    expect(ids(holdOrder([task('c'), task('a'), task('b')], ['a', 'b', 'c']))).toEqual([
+      'a',
+      'b',
+      'c'
+    ])
+    expect(ids(holdOrder([task('new'), task('b'), task('a')], ['a', 'gone', 'b']))).toEqual([
+      'a',
+      'b',
+      'new'
+    ])
+  })
+})
+
 describe('needs reason', () => {
   test('an open ask wins, then error, unread, waiting at the prompt', () => {
     expect(needsReason(task('a'), 'idle', true)).toBe('asks')
@@ -193,6 +268,22 @@ describe('Tasks block', () => {
 
   test('needs: unread and errored first, then idle; filters narrow it', () => {
     expect(ids(config({ show: 'needs' }))).toEqual(['err', 'unread', 'idle'])
+    // Manual: newest first within each part; another sort still applies.
+    const stamped = input({
+      tasks: tasks.map((t) =>
+        t.id === 'unread'
+          ? { ...t, needs_attention_at: 2 }
+          : t.id === 'err'
+            ? { ...t, last_interaction_at: 1 }
+            : t
+      )
+    })
+    expect(ids(config({ show: 'needs' }), stamped)).toEqual(['unread', 'err', 'idle'])
+    expect(ids(config({ show: 'needs', sort: 'title' }), stamped)).toEqual([
+      'err',
+      'idle',
+      'unread'
+    ])
     expect(ids(config({ show: 'needs', limit: 2 }))).toEqual(['err', 'unread'])
     expect(ids(config({ show: 'needs', sort: 'title' }))).toEqual(['err', 'idle', 'unread'])
   })
@@ -486,7 +577,7 @@ describe('Tasks block: order, limit and filters on every show', () => {
     expect(order('last_interaction', 'asc')).toEqual(['b', 'a', 'c'])
   })
 
-  test("manual is the show's own order: pinned by pin order, open tabs by tab order, needs longest waiting", () => {
+  test("manual is the show's own order: pinned by pin order, open tabs by tab order, needs newest first", () => {
     expect(ids(config({ show: 'pinned' }))).toEqual(['b', 'c', 'a'])
     expect(ids(config({ show: 'open' }))).toEqual(['c', 'a', 'b'])
     expect(ids(config({ show: 'open', sortDir: 'desc' }))).toEqual(['c', 'a', 'b'])

@@ -1765,6 +1765,14 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (data.needsAttention !== undefined) {
     fields.push('needs_attention = ?')
     values.push(data.needsAttention ? 1 : 0)
+    // When it started needing you: stamped as the flag turns on, kept while it stays
+    // on (SET reads the row as it was), cleared with it.
+    fields.push(
+      data.needsAttention
+        ? 'needs_attention_at = CASE WHEN needs_attention = 1 AND needs_attention_at IS NOT NULL THEN needs_attention_at ELSE ? END'
+        : 'needs_attention_at = ?'
+    )
+    values.push(data.needsAttention ? Date.now() : null)
   }
   if (data.devUrlToastDismissed !== undefined) {
     fields.push('dev_url_toast_dismissed = ?')

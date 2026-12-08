@@ -1156,6 +1156,49 @@ test('needs_attention: updateTask writes true then false', async () => {
   expect(readFlag(id)).toBe(0)
 })
 
+function readSince(id: string): number | null {
+  const row = h.db.prepare('SELECT needs_attention_at FROM tasks WHERE id = ?').get(id) as {
+    needs_attention_at: number | null
+  }
+  return row.needs_attention_at
+}
+
+test('needs_attention_at: stamped as the flag turns on, kept while on, cleared with it', async () => {
+  const id = seedAttnTask()
+  expect(readSince(id)).toBeNull()
+  const before = Date.now()
+  await updateTask(h.slayDb, { id, needsAttention: true } as unknown as UpdateTaskInput)
+  const since = readSince(id)
+  expect(since).toBeGreaterThanOrEqual(before)
+  expect(since).toBeLessThanOrEqual(Date.now())
+  // Marked unread again while still unread: when it started needing you stays.
+  h.db.prepare('UPDATE tasks SET needs_attention_at = 1000 WHERE id = ?').run(id)
+  await updateTask(h.slayDb, { id, needsAttention: true } as unknown as UpdateTaskInput)
+  expect(readSince(id)).toBe(1000)
+  expect((await caller.get({ id }))?.needs_attention_at).toBe(1000)
+  await updateTask(h.slayDb, { id, needsAttention: false } as unknown as UpdateTaskInput)
+  expect(readSince(id)).toBeNull()
+  // Flagged again later: a fresh stamp.
+  await updateTask(h.slayDb, { id, needsAttention: true } as unknown as UpdateTaskInput)
+  expect(readSince(id)).toBeGreaterThanOrEqual(before)
+})
+
+test('needs_attention_at: a flagged row without a stamp gets one', async () => {
+  const id = seedAttnTask()
+  h.db.prepare('UPDATE tasks SET needs_attention = 1 WHERE id = ?').run(id)
+  await updateTask(h.slayDb, { id, needsAttention: true } as unknown as UpdateTaskInput)
+  expect(readSince(id)).not.toBeNull()
+})
+
+test('needs_attention_at: an agent turn end stamps it; work resuming clears it', async () => {
+  const id = seedAttnTask()
+  const before = Date.now()
+  await handleAttentionTransition(h.slayDb, id, 'idle', 'running', true)
+  expect(readSince(id)).toBeGreaterThanOrEqual(before)
+  await handleAttentionTransition(h.slayDb, id, 'running', 'idle', false)
+  expect(readSince(id)).toBeNull()
+})
+
 test('needs_attention: transition sets flag on running → idle WITH user input', async () => {
   const id = seedAttnTask()
   const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', true)

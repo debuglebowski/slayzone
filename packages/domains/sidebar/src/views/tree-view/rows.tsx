@@ -170,6 +170,7 @@ function TaskRowView({
   const statusStyle = getColumnStatusStyle(task.status, cols)
   const statusLine = ctx.statusLines?.get(task.id)
   const reason = ctx.reasons?.get(task.id)
+  const age = ctx.ages?.get(task.id)
   const StatusIcon = statusStyle?.icon
   // ⌘ held + a shutdown handler wired → close the tab AND shut down its agent.
   const closeTab = (withShutdown: boolean): void => {
@@ -335,6 +336,14 @@ function TaskRowView({
             className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning-foreground"
           >
             {reason}
+          </span>
+        )}
+        {age && (
+          <span
+            data-testid="task-row-age"
+            className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
+          >
+            {age}
           </span>
         )}
         <TagChips tags={ctx.tagsByTaskId.get(task.id)} />

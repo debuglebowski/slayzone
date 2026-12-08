@@ -24,6 +24,7 @@ import {
   type CreateTaskInput,
   checkReportInput,
   deriveReports,
+  needsAttentionAtAfter,
   reportPayload,
   type Task,
   type TaskArtifact,
@@ -463,7 +464,10 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
       if (input.parentId !== undefined) fields.parent_id = input.parentId
       if (input.agentId !== undefined) fields.agent_id = input.agentId
       if (input.providerConfig !== undefined) fields.provider_config = input.providerConfig
-      if (input.needsAttention !== undefined) fields.needs_attention = input.needsAttention
+      if (input.needsAttention !== undefined) {
+        fields.needs_attention = input.needsAttention
+        fields.needs_attention_at = needsAttentionAtAfter(task, input.needsAttention, Date.now())
+      }
       if (input.isBlocked !== undefined) fields.is_blocked = input.isBlocked
       if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
       if (input.snoozedUntil !== undefined) fields.snoozed_until = input.snoozedUntil

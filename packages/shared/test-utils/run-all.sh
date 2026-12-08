@@ -402,6 +402,8 @@ run_harness packages/domains/sidebar/src/views/projectGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/treeGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/projectDrop.test.ts
 run_harness packages/domains/sidebar/src/views/taskLists.test.ts
+run_vitest_files 'spaces: Needs-you list holds still while the pointer / keyboard is in it' \
+  packages/domains/sidebar/src/views/space-blocks/useHeldOrder.test.tsx
 run_harness packages/domains/sidebar/src/views/space-blocks/viewDrop.test.ts
 run_vitest_files 'spaces: builder undo / redo; a block hidden when empty, folded; group order' \
   packages/domains/sidebar/src/spaces/useSpacesHistory.test.tsx \
@@ -419,6 +421,7 @@ run_harness packages/domains/tasks/src/client/insert-created-row.test.ts
 run_harness packages/domains/tasks/src/client/scratch-task.test.ts
 # Triage: intake/actions schema, view model, board hiding, Triage view + sidebar block + project setting.
 run_harness packages/domains/task-contracts/src/triage.test.ts
+run_harness packages/domains/task-contracts/src/needs-attention.test.ts
 run_harness packages/domains/tabs-state/src/triage-view.test.ts
 run_harness packages/domains/tasks/src/client/triage-filter.test.ts
 run_harness packages/domains/tasks/src/client/triage/triage-model.test.ts
@@ -683,6 +686,8 @@ run_harness packages/shared/db-migrations/src/v235-artifact-owners-migration.tes
 run_harness packages/shared/db-migrations/src/v241-task-estimates-migration.test.ts
 # v242: tasks.duplicate_of_id (triage Mark duplicate), cleared when the original is purged.
 run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.test.ts
+# v243: tasks.needs_attention_at (Needs-you order + age), backfilled for flagged tasks.
+run_harness packages/shared/db-migrations/src/v243-task-needs-attention-at-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
 run_harness packages/shared/db-migrations/src/v213-drop-chat-session-tab-recovery-migration.test.ts
 run_harness packages/apps/api/src/owner-policy-path-ratchet.test.ts

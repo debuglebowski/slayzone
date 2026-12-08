@@ -7,10 +7,17 @@ import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useTerminalStateStore } from '@slayzone/terminal'
 import { useTabStore, type TasksBlock as TasksBlockDef } from '@slayzone/tabs-state'
 import type { SidebarViewContext } from '../types'
-import { needsReason, sectionsForBlock, tasksForBlock } from '../taskLists'
+import {
+  needsReason,
+  needsYouSince,
+  sectionsForBlock,
+  shortAgeLabel,
+  tasksForBlock
+} from '../taskLists'
 import { TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf, useTagsByTaskId, type SpaceData } from './space-data'
+import { useHeldOrder } from './useHeldOrder'
 
 const NO_TASKS: Task[] = []
 const NO_KEYS: string[] = []
@@ -73,13 +80,18 @@ export function TasksBlock({
     activeProjectIds: data.activeProjectIds,
     now: new Date(now)
   })
-  const sections = sectionsForBlock(listed, config, {
-    stateOf,
-    pinnedIds: data.pinnedSet,
-    blockedIds: blockedTaskIds,
-    projects: data.sortedProjects,
-    now: new Date(now)
-  })
+  const needs = config.show === 'needs'
+  // What needs you moves to the top as it arrives; it holds still while you're in it.
+  const { sections, handlers: holdHandlers } = useHeldOrder(
+    sectionsForBlock(listed, config, {
+      stateOf,
+      pinnedIds: data.pinnedSet,
+      blockedIds: blockedTaskIds,
+      projects: data.sortedProjects,
+      now: new Date(now)
+    }),
+    needs && !host.preview
+  )
 
   const tagsByTaskId = useTagsByTaskId(display.treeShowTags, tags, taskTags)
   const worktreeColors = useWorktreeColors(display.treeShowWorktree ? tasks : NO_TASKS, projects)
@@ -146,6 +158,15 @@ export function TasksBlock({
         })
       )
     : undefined
+  // How long each task has needed you ("4m", "2h", "3d"), ticking with `now`.
+  const ages = needs
+    ? new Map(
+        listed.flatMap((t) => {
+          const since = needsYouSince(t)
+          return since != null ? [[t.id, shortAgeLabel(since, now)] as const] : []
+        })
+      )
+    : undefined
 
   const rowCtx: TaskBranchCtx = {
     childrenByParent: EMPTY_MAP,
@@ -188,10 +209,10 @@ export function TasksBlock({
     rowHeight: TG_ROW_HEIGHT,
     projectsById: data.projectsById,
     statusLines,
-    reasons
+    reasons,
+    ages
   }
 
-  const needs = config.show === 'needs'
   return (
     <BlockFrame
       block={block}
@@ -202,15 +223,17 @@ export function TasksBlock({
       tone={needs ? 'warning' : undefined}
       className={cn('mb-3', needs && 'rounded-lg bg-surface-1 pb-1')}
     >
-      <TaskSections
-        sections={sections}
-        groupBy={config.groupBy}
-        ctx={rowCtx}
-        collapsed={collapsedSections}
-        onToggle={(key, folded) => {
-          if (!host.preview) useTabStore.getState().setTaskSectionCollapsed(block.id, key, folded)
-        }}
-      />
+      <div data-testid="tasks-block-list" {...holdHandlers}>
+        <TaskSections
+          sections={sections}
+          groupBy={config.groupBy}
+          ctx={rowCtx}
+          collapsed={collapsedSections}
+          onToggle={(key, folded) => {
+            if (!host.preview) useTabStore.getState().setTaskSectionCollapsed(block.id, key, folded)
+          }}
+        />
+      </div>
     </BlockFrame>
   )
 }

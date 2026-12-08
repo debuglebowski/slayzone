@@ -898,6 +898,12 @@ export interface Task {
   // user navigates into the task (makes it the active tab), NOT while it merely
   // stays active, so a manual "Mark as unread" persists until the next open.
   needs_attention: boolean
+  /**
+   * Epoch ms `needs_attention` last turned on (the sidebar's "Needs you" lists the
+   * newest on top and shows its age); null while the flag is off. Set by the hub
+   * with the flag, never sent by a client. Optional: an older hub has no column.
+   */
+  needs_attention_at?: number | null
   // True once user dismisses the dev-server URL toast for this task — toast never
   // reappears for the task again.
   dev_url_toast_dismissed: boolean

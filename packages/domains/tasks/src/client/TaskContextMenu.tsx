@@ -15,7 +15,7 @@ import {
   MountWhenOpened,
   safeClipboardWriteText
 } from '@slayzone/ui'
-import type { Task, TaskStatus } from '@slayzone/task-contracts'
+import { needsAttentionAtAfter, type Task, type TaskStatus } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -167,7 +167,10 @@ export function TaskContextMenu({
 
   const handleMarkUnread = (): void => {
     trackTask(task.id, 'task_marked_unread')
-    onUpdateTask(task.id, { needs_attention: true } as Partial<Task>)
+    onUpdateTask(task.id, {
+      needs_attention: true,
+      needs_attention_at: needsAttentionAtAfter(task, true, Date.now())
+    } as Partial<Task>)
   }
 
   const handleSetBlockedWithComment = (comment: string | null): void => {
