@@ -1,0 +1,338 @@
+/**
+ * SuperSlay: a mode that takes over the window and walks you through the tasks waiting
+ * on you, one whole task page at a time. Answer one and it is slain; SuperSlay moves on
+ * to the next. A session (entering the mode) may run against a clock.
+ *
+ * Pure: which tasks wait on you and why (`waitingTasks`), which of them SuperSlay takes
+ * and in what order (`superSlayQueue`), how it moves between them, its settings, and how
+ * a session counts what you slew and finished (`tallySession`). The app feeds in the
+ * board, the agents' states and the open asks.
+ */
+import type { Task } from '@slayzone/task-contracts'
+
+/** Why a task waits on you. */
+export type SuperSlayReason = 'asks' | 'finished' | 'error' | 'idle'
+
+export const SUPERSLAY_REASONS: ReadonlyArray<{ key: SuperSlayReason; label: string }> = [
+  { key: 'asks', label: 'Asks you something' },
+  { key: 'finished', label: 'Finished its turn' },
+  { key: 'error', label: 'Stopped with an error' },
+  { key: 'idle', label: 'Idle at its prompt' }
+]
+
+export type SuperSlayOrder = 'oldest' | 'newest'
+export type SuperSlayAdvance = 'instant' | 'countdown' | 'manual'
+export type SuperSlayWhenUp = 'ask' | 'end'
+
+export const SUPERSLAY_ORDERS: ReadonlyArray<{ key: SuperSlayOrder; label: string }> = [
+  { key: 'oldest', label: 'Longest waiting first' },
+  { key: 'newest', label: 'Newest first' }
+]
+
+export const SUPERSLAY_ADVANCES: ReadonlyArray<{ key: SuperSlayAdvance; label: string }> = [
+  { key: 'instant', label: 'At once' },
+  { key: 'countdown', label: 'After 3 s' },
+  { key: 'manual', label: 'Manually' }
+]
+
+export const SUPERSLAY_WHEN_UP: ReadonlyArray<{ key: SuperSlayWhenUp; label: string }> = [
+  { key: 'ask', label: 'Ask me' },
+  { key: 'end', label: 'End the session' }
+]
+
+/** Session lengths offered, in minutes; 0: no limit. */
+export const SUPERSLAY_SESSION_LENGTHS: readonly number[] = [0, 15, 25, 50, 90]
+
+/** How long "After 3 s" waits before moving on. */
+export const SUPERSLAY_COUNTDOWN_MS = 3_000
+
+export interface SuperSlaySettings {
+  /** Only waiting tasks of these projects; null: every project, new ones included. */
+  projectIds: string[] | null
+  /** Only tasks waiting for one of these reasons. */
+  reasons: SuperSlayReason[]
+  /** Leave out tasks another task controls (their questions go to it first). */
+  skipControlled: boolean
+  order: SuperSlayOrder
+  /** When SuperSlay moves on after you reply. */
+  advance: SuperSlayAdvance
+  /** A session counts down from this many minutes; 0: no limit, no countdown. */
+  sessionMinutes: number
+  /** When time is up: ask to keep going, or end the session. */
+  whenUp: SuperSlayWhenUp
+  /** The Timeline panel shows beside the task. */
+  timeline: boolean
+  /** The Timeline panel's own settings (range, grouping), as a view panel keeps them. */
+  timelineSettings: Record<string, unknown>
+}
+
+/** The per-user setting SuperSlay's settings are kept under (JSON). */
+export const SUPERSLAY_SETTING_KEY = 'superslay'
+
+export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
+  projectIds: null,
+  reasons: SUPERSLAY_REASONS.map((r) => r.key),
+  skipControlled: false,
+  order: 'oldest',
+  advance: 'countdown',
+  sessionMinutes: 25,
+  whenUp: 'ask',
+  timeline: true,
+  timelineSettings: {}
+}
+
+const oneOf = <K extends string>(
+  list: ReadonlyArray<{ key: K }>,
+  value: unknown,
+  fallback: K
+): K => (list.some((x) => x.key === value) ? (value as K) : fallback)
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The stored setting, every value checked; anything missing or unknown: its default. */
+export function parseSuperSlaySettings(raw: string | null | undefined): SuperSlaySettings {
+  let value: unknown = null
+  try {
+    value = raw ? JSON.parse(raw) : null
+  } catch {
+    value = null
+  }
+  const d = DEFAULT_SUPERSLAY_SETTINGS
+  if (!isRecord(value)) return d
+  const strings = (v: unknown): string[] | null =>
+    Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : null
+  const reasons = strings(value.reasons)?.filter((r): r is SuperSlayReason =>
+    SUPERSLAY_REASONS.some((x) => x.key === r)
+  )
+  return {
+    projectIds: value.projectIds === null ? null : (strings(value.projectIds) ?? d.projectIds),
+    reasons: reasons ?? d.reasons,
+    skipControlled:
+      typeof value.skipControlled === 'boolean' ? value.skipControlled : d.skipControlled,
+    order: oneOf(SUPERSLAY_ORDERS, value.order, d.order),
+    advance: oneOf(SUPERSLAY_ADVANCES, value.advance, d.advance),
+    sessionMinutes:
+      typeof value.sessionMinutes === 'number' &&
+      SUPERSLAY_SESSION_LENGTHS.includes(value.sessionMinutes)
+        ? value.sessionMinutes
+        : d.sessionMinutes,
+    whenUp: oneOf(SUPERSLAY_WHEN_UP, value.whenUp, d.whenUp),
+    timeline: typeof value.timeline === 'boolean' ? value.timeline : d.timeline,
+    timelineSettings: isRecord(value.timelineSettings) ? value.timelineSettings : d.timelineSettings
+  }
+}
+
+/**
+ * The chosen projects after ticking `projectId` on or off. From every project (null):
+ * all but it. Ticking the last one back on: every project again (null), so projects made
+ * later are in too.
+ */
+export function withProjectToggled(
+  chosen: readonly string[] | null,
+  projectId: string,
+  allProjectIds: readonly string[]
+): string[] | null {
+  const current = chosen ?? allProjectIds
+  const next = current.includes(projectId)
+    ? current.filter((id) => id !== projectId)
+    : [...current, projectId]
+  return allProjectIds.every((id) => next.includes(id)) ? null : next
+}
+
+/** The task fields SuperSlay reads. */
+export type SuperSlayTask = Pick<
+  Task,
+  | 'id'
+  | 'project_id'
+  | 'status'
+  | 'archived_at'
+  | 'needs_attention'
+  | 'needs_attention_at'
+  | 'agent_state_at'
+  | 'last_interaction_at'
+  | 'created_at'
+>
+
+/**
+ * Why a task waits on you, by its main agent's state; null when it doesn't. An open ask
+ * wins, then an error, then the unread flag (its agent finished a turn you haven't
+ * looked at, or you marked it unread), then an agent idle at its prompt.
+ */
+export function waitReason(
+  task: Pick<Task, 'needs_attention'>,
+  mainState: string | undefined,
+  hasOpenAsk: boolean
+): SuperSlayReason | null {
+  if (hasOpenAsk) return 'asks'
+  if (mainState === 'error') return 'error'
+  if (task.needs_attention) return 'finished'
+  if (mainState === 'idle') return 'idle'
+  return null
+}
+
+/**
+ * Since when (epoch ms) `task` needs you: when it was flagged unread
+ * (`needs_attention_at`), else (an agent waiting or errored) when its agent got there
+ * (`agent_state_at`), else (a hub too old to say) its last interaction. Null: unknown.
+ */
+export function needsYouSince(
+  task: Pick<
+    Task,
+    'needs_attention' | 'needs_attention_at' | 'agent_state_at' | 'last_interaction_at'
+  >
+): number | null {
+  if (task.needs_attention && task.needs_attention_at != null) return task.needs_attention_at
+  return task.agent_state_at ?? task.last_interaction_at ?? null
+}
+
+/** A task waiting on you: why, and since when (null: unknown). */
+export interface WaitingTask<T extends SuperSlayTask = SuperSlayTask> {
+  task: T
+  reason: SuperSlayReason
+  since: number | null
+}
+
+/**
+ * Every task waiting on you, in board order, whatever SuperSlay's settings: the count a
+ * session's "slain" is judged on. Archived and done tasks left out.
+ */
+export function waitingTasks<T extends SuperSlayTask>(input: {
+  tasks: readonly T[]
+  /** A task's main agent state (`taskId:taskId`), or undefined without one. */
+  stateOf: (taskId: string) => string | undefined
+  openAskTaskIds: ReadonlySet<string>
+  isDone: (task: T) => boolean
+}): WaitingTask<T>[] {
+  const out: WaitingTask<T>[] = []
+  for (const task of input.tasks) {
+    if (task.archived_at || input.isDone(task)) continue
+    const reason = waitReason(task, input.stateOf(task.id), input.openAskTaskIds.has(task.id))
+    if (reason) out.push({ task, reason, since: needsYouSince(task) })
+  }
+  return out
+}
+
+/**
+ * The waiting tasks SuperSlay takes you through, in its order: of the chosen projects,
+ * waiting for a chosen reason, without the ones another task controls when skipped
+ * (`controlledIds`), longest waiting first (or newest first). Unknown times go last.
+ */
+export function superSlayQueue<T extends SuperSlayTask>(
+  waiting: readonly WaitingTask<T>[],
+  settings: Pick<SuperSlaySettings, 'projectIds' | 'reasons' | 'skipControlled' | 'order'>,
+  controlledIds: ReadonlySet<string>
+): WaitingTask<T>[] {
+  const projects = settings.projectIds ? new Set(settings.projectIds) : null
+  const reasons = new Set(settings.reasons)
+  const taken = waiting.filter(
+    (w) =>
+      (!projects || projects.has(w.task.project_id)) &&
+      reasons.has(w.reason) &&
+      !(settings.skipControlled && controlledIds.has(w.task.id))
+  )
+  const sign = settings.order === 'oldest' ? 1 : -1
+  return taken.sort((a, b) => {
+    if (a.since == null || b.since == null) {
+      if (a.since != null) return -1
+      if (b.since != null) return 1
+    } else if (a.since !== b.since) return sign * (a.since - b.since)
+    return a.task.id.localeCompare(b.task.id)
+  })
+}
+
+/** The task after `currentId` in the queue; the first when it isn't in the queue. */
+export function nextInQueue(queueIds: readonly string[], currentId: string | null): string | null {
+  const i = currentId ? queueIds.indexOf(currentId) : -1
+  return (i === -1 ? queueIds[0] : queueIds[i + 1]) ?? null
+}
+
+/** The task before `currentId` in the queue; none from the first or from outside it. */
+export function prevInQueue(queueIds: readonly string[], currentId: string | null): string | null {
+  const i = currentId ? queueIds.indexOf(currentId) : -1
+  return i > 0 ? queueIds[i - 1] : null
+}
+
+/** A session's clock: when it started and the time "Keep going" added. */
+export interface SuperSlayClock {
+  startedAt: number
+  extendedMs: number
+}
+
+/** Time left in the session (may be below 0 once up); null without a length. */
+export function sessionLeftMs(clock: SuperSlayClock, minutes: number, now: number): number | null {
+  if (!minutes) return null
+  return clock.startedAt + minutes * 60_000 + clock.extendedMs - now
+}
+
+/** What a session has counted, and what it saw last to count the next change by. */
+export interface SessionTally {
+  /** Waiting tasks you answered or finished (each time: a task may be slain twice). */
+  slain: number
+  /** The tasks slain, in order (repeats included). */
+  slainIds: string[]
+  /** Tasks that were open in the session and got done. */
+  done: number
+  /** Every task waiting on you when last counted (whatever SuperSlay's settings). */
+  waiting: ReadonlySet<string>
+  /** Tasks seen open (not done) in the session and not done since. */
+  open: ReadonlySet<string>
+}
+
+/** The board as a session counts it. */
+export interface TallySnapshot {
+  /** Every task waiting on you now (`waitingTasks`, not filtered by the settings). */
+  waitingIds: ReadonlySet<string>
+  /** Tasks on the board that are open (not done, not archived). */
+  openIds: ReadonlySet<string>
+  /** Tasks on the board that are done. */
+  doneIds: ReadonlySet<string>
+  /**
+   * A task that stopped waiting was dealt with: done or archived, or its agent working
+   * again (you answered it). False for a task gone from the board or whose agent's state
+   * is unknown — out of sight, not slain.
+   */
+  settled: (taskId: string) => boolean
+}
+
+/** A session's tally as it starts: nothing counted yet. */
+export function startTally(now: TallySnapshot): SessionTally {
+  return { slain: 0, slainIds: [], done: 0, waiting: now.waitingIds, open: now.openIds }
+}
+
+/**
+ * The tally after the board changed: a task that was waiting and stopped, dealt with, is
+ * slain; a task seen open that is done now counts as done. Settings never change what
+ * counts: waiting is judged on every task.
+ */
+export function tallySession(prev: SessionTally, now: TallySnapshot): SessionTally {
+  const slainIds: string[] = []
+  for (const id of prev.waiting) if (!now.waitingIds.has(id) && now.settled(id)) slainIds.push(id)
+  let done = 0
+  const open = new Set<string>()
+  for (const id of prev.open) {
+    if (now.doneIds.has(id)) done++
+    else open.add(id)
+  }
+  for (const id of now.openIds) open.add(id)
+  if (
+    slainIds.length === 0 &&
+    done === 0 &&
+    sameSet(prev.waiting, now.waitingIds) &&
+    open.size === prev.open.size
+  )
+    return prev
+  return {
+    slain: prev.slain + slainIds.length,
+    slainIds: slainIds.length ? [...prev.slainIds, ...slainIds] : prev.slainIds,
+    done: prev.done + done,
+    waiting: now.waitingIds,
+    open
+  }
+}
+
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false
+  for (const x of a) if (!b.has(x)) return false
+  return true
+}

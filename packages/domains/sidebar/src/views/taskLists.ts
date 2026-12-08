@@ -1,6 +1,11 @@
 import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import type { TasksArrivals, TasksBlockConfig } from '@slayzone/tabs-state'
+import {
+  needsYouSince,
+  waitReason,
+  type TasksArrivals,
+  type TasksBlockConfig
+} from '@slayzone/tabs-state'
 import { computeVisibleTaskIds } from './treeVisibility'
 import {
   BLOCKED_GROUP_KEY,
@@ -116,15 +121,8 @@ export function groupByRecent(tasks: readonly Task[], now: Date): ListGroup<Rece
   return groups
 }
 
-/**
- * Since when (epoch ms) `task` needs you: when it was flagged unread
- * (`needs_attention_at`), else (an agent waiting or errored) when its agent got there
- * (`agent_state_at`), else (a hub too old to say) its last interaction. Null: unknown.
- */
-export function needsYouSince(task: Task): number | null {
-  if (task.needs_attention && task.needs_attention_at != null) return task.needs_attention_at
-  return task.agent_state_at ?? task.last_interaction_at ?? null
-}
+/** Since when (epoch ms) `task` needs you: `@slayzone/tabs-state` `superslay.ts`. */
+export { needsYouSince }
 
 /**
  * Since when a row's time counts (`shortAgeLabel`), by its agent's state: waiting on you
@@ -207,17 +205,19 @@ export function holdOrder(tasks: readonly Task[], shownIds: readonly string[]): 
   return [...shown, ...tasks.filter((t) => !rank.has(t.id))]
 }
 
-/** Why a task needs you, in a word; null when it doesn't. An open ask wins. */
+/**
+ * Why a task needs you, in a word; null when it doesn't. An open ask wins. The rules are
+ * SuperSlay's (`waitReason`), so the sidebar and SuperSlay agree on what waits on you.
+ */
 export function needsReason(
   task: Task,
   mainState: TerminalState | undefined,
   hasOpenAsk: boolean
 ): string | null {
-  if (hasOpenAsk) return 'asks'
-  if (mainState === 'error') return 'error'
-  if (task.needs_attention) return 'unread'
-  if (mainState === 'idle') return 'waiting'
-  return null
+  const reason = waitReason(task, mainState, hasOpenAsk)
+  if (reason === 'finished') return 'unread'
+  if (reason === 'idle') return 'waiting'
+  return reason
 }
 
 export interface TaskListInput {

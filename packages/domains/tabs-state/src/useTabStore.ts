@@ -4,6 +4,7 @@ import { shallow } from 'zustand/shallow'
 import { getHubIdForTask, hubAllows, useHubRegistryStore } from '@slayzone/transport/client'
 import { getHubClient, getTrpcClient, type TabsStateTrpcClient } from './trpc'
 import { startOpenTabsSync } from './open-tabs-sync'
+import { DEFAULT_SIDEBAR_FOOTER_PINS, footerPinsWithNewDefaults, parsePins } from './footer-pins'
 import type { LayoutLeftoversPreference, TaskStatus } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { TreeGroupBy, TreeOrderBy, TreeOrderDir } from './tree-display'
@@ -165,14 +166,6 @@ export interface ProjectsBlockUpdate {
   display?: Partial<TreeDisplay>
 }
 
-/** The More entries pinned to the tree toolbar's footer until the user changes them. */
-const DEFAULT_SIDEBAR_FOOTER_PINS: readonly string[] = [
-  'new',
-  'search',
-  'usage-analytics',
-  'leaderboard'
-]
-
 /**
  * The browser panel's ⋯ items shown on its toolbar until the user changes them, in
  * toolbar order. `url` is the address bar.
@@ -200,10 +193,13 @@ function movePin(pins: string[], id: string, overId: string): string[] | null {
   return next
 }
 
-/** Persisted pins: the strings, once each, in order; `defaults` when there are none saved. */
-function parsePins(raw: unknown, defaults: readonly string[]): string[] {
-  if (!Array.isArray(raw)) return [...defaults]
-  return [...new Set(raw.filter((p: unknown): p is string => typeof p === 'string'))]
+/** Saved footer pins with any default the user was never offered (`footer-pins.ts`). */
+function footerPinsOf(
+  pins: unknown,
+  offered: unknown
+): { sidebarFooterPins: string[]; sidebarFooterPinsOffered: string[] } {
+  const out = footerPinsWithNewDefaults(pins, offered)
+  return { sidebarFooterPins: out.pins, sidebarFooterPinsOffered: out.offered }
 }
 
 export interface TabState {
@@ -232,6 +228,9 @@ export interface TabState {
   // An id whose entry isn't offered right now (e.g. Leaderboard without Convex) just
   // shows nothing; it comes back when the entry does.
   sidebarFooterPins: string[]
+  // The default footer pins this user has been offered (`footer-pins.ts`): a default
+  // added later is pinned once for them, and stays unpinned once they unpin it.
+  sidebarFooterPinsOffered: string[]
   // Ids of the browser panel's ⋯ items also shown on its toolbar, in toolbar order
   // (`DEFAULT_BROWSER_TOOLBAR_PINS` until changed). One list for every browser panel.
   browserToolbarPins: string[]
@@ -450,6 +449,7 @@ export interface TabState {
     sidebarWidth?: number | null
     sidebarAutoHide?: boolean
     sidebarFooterPins?: unknown
+    sidebarFooterPinsOffered?: unknown
     browserToolbarPins?: unknown
     // Spaces, or — saved by an older release — lenses and `tree*` display settings:
     // read by `loadSpaces`, which validates every value.
@@ -546,6 +546,7 @@ export const useTabStore = create<TabState>()(
     sidebarWidth: null,
     sidebarAutoHide: false,
     sidebarFooterPins: [...DEFAULT_SIDEBAR_FOOTER_PINS],
+    sidebarFooterPinsOffered: [...DEFAULT_SIDEBAR_FOOTER_PINS],
     browserToolbarPins: [...DEFAULT_BROWSER_TOOLBAR_PINS],
     spaces: defaultSpaces(),
     activeSpaceId: TODAY_SPACE_ID,
@@ -1050,7 +1051,7 @@ export const useTabStore = create<TabState>()(
             ? state.sidebarWidth
             : null,
         sidebarAutoHide: !!state.sidebarAutoHide,
-        sidebarFooterPins: parsePins(state.sidebarFooterPins, DEFAULT_SIDEBAR_FOOTER_PINS),
+        ...footerPinsOf(state.sidebarFooterPins, state.sidebarFooterPinsOffered),
         browserToolbarPins: parsePins(state.browserToolbarPins, DEFAULT_BROWSER_TOOLBAR_PINS),
         spaces,
         activeSpaceId,
@@ -1397,6 +1398,7 @@ export function persistedViewState(state: TabState) {
     sidebarWidth: state.sidebarWidth,
     sidebarAutoHide: state.sidebarAutoHide,
     sidebarFooterPins: state.sidebarFooterPins,
+    sidebarFooterPinsOffered: state.sidebarFooterPinsOffered,
     browserToolbarPins: state.browserToolbarPins,
     treeOpenProjects: state.treeOpenProjects,
     taskSectionsCollapsed: state.taskSectionsCollapsed,
