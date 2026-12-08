@@ -279,7 +279,7 @@ export function SuperSlayView({
       role="region"
       aria-label="SuperSlay"
       data-testid="superslay"
-      className="absolute inset-0 z-20 flex flex-col bg-background text-foreground"
+      className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground"
     >
       <header
         className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 pt-4 pr-4 pb-3"
@@ -368,7 +368,7 @@ export function SuperSlayView({
           onPointerDownCapture={(e) => {
             if (e.target instanceof Element && e.target.closest(ACTING)) touch()
           }}
-          className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-1"
+          className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-0"
         >
           {!current ? (
             <AllSlain working={data.workingCount} />
