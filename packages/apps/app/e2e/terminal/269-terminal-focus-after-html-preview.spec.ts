@@ -22,6 +22,7 @@ import {
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 import type { Page } from '@playwright/test'
+import { getMainSessionId, readFullBuffer, waitForBufferContains } from '../fixtures/terminal'
 
 const artifactsPanel = (page: Page) => page.locator('[data-panel-id="artifacts"]:visible')
 const terminal = (page: Page) => page.locator('.xterm:visible').first()
@@ -37,6 +38,9 @@ async function clickTerminal(page: Page) {
 }
 
 test.describe('terminal focus after an HTML artifact preview', () => {
+  /** The task's shell. Read from its buffer: the xterm draws on a canvas, no DOM text. */
+  let sessionId = ''
+
   test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
     const s = seed(mainWindow)
@@ -52,6 +56,7 @@ test.describe('terminal focus after an HTML artifact preview', () => {
       status: 'in_progress',
       agentId: 'terminal'
     })
+    sessionId = getMainSessionId(t.id)
     await s.createArtifact({
       taskId: t.id,
       title: 'form.html',
@@ -70,7 +75,12 @@ test.describe('terminal focus after an HTML artifact preview', () => {
       .filter({ hasText: 'form.html' })
       .first()
       .click()
-    await expect(terminal(mainWindow)).toContainText('$', { timeout: 15_000 })
+    // The shell is up: its prompt is drawn (its text is the user's shell's own).
+    await expect
+      .poll(async () => (await readFullBuffer(mainWindow, sessionId)).trim().length, {
+        timeout: 15_000
+      })
+      .toBeGreaterThan(0)
   })
 
   test('clicking the preview gives it focus, clicking the terminal takes it back', async ({
@@ -106,9 +116,7 @@ test.describe('terminal focus after an HTML artifact preview', () => {
     // narrower terminal (the artifacts panel opened) can drop — with or without
     // the preview, so it is not what this test is about.
     await mainWindow.keyboard.type(' back-in-terminal')
-    await expect(terminal(mainWindow)).toContainText('back-in-terminal', {
-      timeout: 5_000
-    })
+    await waitForBufferContains(mainWindow, sessionId, 'back-in-terminal', 5_000)
     await expect(field).toHaveValue('')
   })
 })
