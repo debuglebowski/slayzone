@@ -597,3 +597,29 @@ describe('browser toolbar pins', () => {
     expect(persistedViewState(store.getState()).browserToolbarPins).toEqual(['url'])
   })
 })
+
+describe('launch restores where the user left off', () => {
+  test('a fresh launch reopens the last active tab and overlay', () => {
+    store.getState()._loadState({
+      tabs: [{ type: 'home' }, { type: 'task', taskId: 't1', title: 'One' }],
+      activeTabIndex: 1,
+      activeView: 'context',
+      selectedProjectId: ''
+    })
+    const s = store.getState()
+    expect(s.activeTabIndex, 'last tab restored').toBe(1)
+    expect(s.activeView, 'last overlay restored').toBe('context')
+  })
+
+  test('an out-of-range or unknown saved position falls back safely', () => {
+    store.getState()._loadState({
+      tabs: [{ type: 'home' }],
+      activeTabIndex: 7,
+      activeView: 'gone' as never,
+      selectedProjectId: ''
+    })
+    const s = store.getState()
+    expect(s.activeTabIndex).toBe(0)
+    expect(s.activeView).toBe('tabs')
+  })
+})

@@ -1027,21 +1027,14 @@ export const useTabStore = create<TabState>()(
       if (validTabs.length === 0 || validTabs[0]?.type !== 'home') {
         validTabs.unshift({ type: 'home' })
       }
-      // Fresh app launch → kanban; Cmd+Shift+R reload → restore last tab
-      const isReload =
-        typeof sessionStorage !== 'undefined' && sessionStorage.getItem('sz:session') === '1'
-      if (!isReload && typeof sessionStorage !== 'undefined')
-        sessionStorage.setItem('sz:session', '1')
-      const clampedIndex = isReload
-        ? Math.max(0, Math.min(state.activeTabIndex ?? 0, validTabs.length - 1))
-        : 0
-      const activeView: ActiveView = isReload
-        ? state.activeView === 'leaderboard' ||
-          state.activeView === 'usage-analytics' ||
-          state.activeView === 'context'
+      // Launch and reload alike reopen where the user left off: the last tab and overlay.
+      const clampedIndex = Math.max(0, Math.min(state.activeTabIndex ?? 0, validTabs.length - 1))
+      const activeView: ActiveView =
+        state.activeView === 'leaderboard' ||
+        state.activeView === 'usage-analytics' ||
+        state.activeView === 'context'
           ? state.activeView
           : 'tabs'
-        : 'tabs'
       // Saved spaces, or the lenses of an older release turned into spaces.
       const { spaces, activeSpaceId, spaceSwitcher } = loadSpaces(state)
       set({
