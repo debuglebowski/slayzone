@@ -1512,565 +1512,573 @@ function App(): React.JSX.Element {
         openTaskInBackground={openTaskInBackground}
         openExternal={(url) => void trpcClient.app.shell.openExternal.mutate({ url })}
       >
-      <SidebarProvider defaultOpen={true}>
-        <div id="app-shell" className="relative h-full w-full flex">
-          <HubTaskEvents
-            openTask={openTask}
-            openTaskInBackground={openTaskInBackground}
-            guardTaskOpen={guardTaskOpen}
-          />
-          {/* Views' Notify me: desktop notifications for their tasks' reports. */}
-          <ViewNotifier board={viewBoard} />
-          {/* …and for a Pull requests view: a PR newly needing my review or returned to me. */}
-          <ReviewNotifier />
-          {/* …and for a Triage view: a task newly in triage. */}
-          <TriageNotifier
-            tasks={tasks}
-            projects={projects}
-            loaded={
-              registeredHubIds.size > 0 &&
-              [...registeredHubIds].every((hubId) => loadedHubIds.has(hubId))
-            }
-            onRaise={() => void trpcClient.app.window.raise.mutate().catch(() => undefined)}
-          />
-          {/* A file shared with the user on its own (T-100): opened from Shared. */}
-          <SharedArtifactDialog
-            artifactId={sharedArtifactId}
-            onClose={() => setSharedArtifactId(null)}
-          />
-          <AppSidebar
-            projects={projects}
-            tasks={tasks}
-            selectedProjectId={selectedProjectId}
-            onSelectProject={handleSidebarSelectProject}
-            onProjectSettings={(project) => openProjectSettings(project)}
-            onSettings={handleOpenSettings}
-            onManageSpaces={() => openSettings({ kind: 'prefs', page: 'spaces' })}
-            onLeaderboard={() => {
-              useTabStore.getState().setActiveView('leaderboard')
-            }}
-            leaderboardButtonSlot={(button) => (
-              <LeaderboardNudge onOpen={() => useTabStore.getState().setActiveView('leaderboard')}>
-                {button}
-              </LeaderboardNudge>
-            )}
-            onUsageAnalytics={() => {
-              useTabStore.getState().setActiveView('usage-analytics')
-            }}
-            onTaskClick={openTask}
-            onCloseTab={closeTabByTaskId}
-            onCloseTabAndShutdownAgent={(id) => {
-              closeTabByTaskId(id)
-              void shutdownAgentForTask(id)
-            }}
-            onOpenTaskInBackground={(id) => useTabStore.getState().openTaskInBackground(id)}
-            onCreateTemporaryTask={(projectId) => {
-              void handleCreateScratchTerminal(projectId)
-            }}
-            zenMode={zenMode}
-            onboardingChecklist={onboardingChecklist}
-            onSetWindowButtonVisibility={(v) =>
-              void trpcClient.app.window.setWindowButtonVisibility.mutate({ visible: v })
-            }
-            convexConfigured={leaderboardAuth.configured}
-            feedbackSlot={
-              <ConvexScope>
-                <FeedbackDialog
-                  open={feedbackOpen}
-                  onOpenChange={(open) =>
-                    open
-                      ? useDialogStore.getState().openFeedback()
-                      : useDialogStore.getState().closeFeedback()
-                  }
-                  // The tree toolbar's More menu opens it; only the rail shows the icon.
-                  showTrigger={headerHidden === false}
-                />
-              </ConvexScope>
-            }
-            sharedSlot={(placement) => (
-              <SharedArtifactsButton {...placement} onOpenArtifact={setSharedArtifactId} />
-            )}
-            keyRecorder={KeyRecorder}
-            sessionTaskIds={activeAgentTaskIds}
-            idleByProject={idleByProject}
-            onReorderProjects={reorderProjects}
-            onTaskReorder={reorderTasks}
-            onTaskMove={handleSidebarTaskMove}
-            onTaskReparent={reparentTask}
-            onTaskBulkReparent={bulkReparent}
-            onTaskFieldUpdate={(taskId, updates) => {
-              void rawContextMenuUpdate(taskId, updates)
-            }}
-            onTaskBulkFieldUpdate={(taskIds, updates) => {
-              void rawBulkContextMenuUpdate(taskIds, updates)
-            }}
-            onSetTasksPinned={setTasksPinned}
-            onSetCollapsed={setTaskCollapsed}
-            onPinnedReorder={reorderPinnedTasks}
-            onSetProjectStarred={setProjectStarred}
-            taskProgress={taskProgress}
-            doneTaskIds={doneTaskIds}
-            columnsByProjectId={columnsByProjectId}
-            tags={tags}
-            taskTags={taskTags}
-            blockedTaskIds={blockedTaskIds}
-            taskStatusLines={reportDigest.statusLines}
-            taskOpenAsks={reportDigest.openAsks}
-            openAsks={reportDigest.asks}
-            toolbarMoreItems={toolbarMoreItems}
-            usageSlot={<UsagePopover data={usageData} onRefresh={refreshUsage} compact />}
-            statusSlot={<StartupProgressStatus />}
-            updateState={
-              updateDownloadPercent != null
-                ? { phase: 'downloading', percent: updateDownloadPercent, version: updateVersion }
-                : updateVersion
-                  ? {
-                      phase: 'ready',
-                      version: updateVersion,
-                      onRestart: () => void getClientHost().call('update.restart')
+        <SidebarProvider defaultOpen={true}>
+          <div id="app-shell" className="relative h-full w-full flex">
+            <HubTaskEvents
+              openTask={openTask}
+              openTaskInBackground={openTaskInBackground}
+              guardTaskOpen={guardTaskOpen}
+            />
+            {/* Views' Notify me: desktop notifications for their tasks' reports. */}
+            <ViewNotifier board={viewBoard} />
+            {/* …and for a Pull requests view: a PR newly needing my review or returned to me. */}
+            <ReviewNotifier />
+            {/* …and for a Triage view: a task newly in triage. */}
+            <TriageNotifier
+              tasks={tasks}
+              projects={projects}
+              loaded={
+                registeredHubIds.size > 0 &&
+                [...registeredHubIds].every((hubId) => loadedHubIds.has(hubId))
+              }
+              onRaise={() => void trpcClient.app.window.raise.mutate().catch(() => undefined)}
+            />
+            {/* A file shared with the user on its own (T-100): opened from Shared. */}
+            <SharedArtifactDialog
+              artifactId={sharedArtifactId}
+              onClose={() => setSharedArtifactId(null)}
+            />
+            <AppSidebar
+              projects={projects}
+              tasks={tasks}
+              selectedProjectId={selectedProjectId}
+              onSelectProject={handleSidebarSelectProject}
+              onProjectSettings={(project) => openProjectSettings(project)}
+              onSettings={handleOpenSettings}
+              onManageSpaces={() => openSettings({ kind: 'prefs', page: 'spaces' })}
+              onLeaderboard={() => {
+                useTabStore.getState().setActiveView('leaderboard')
+              }}
+              leaderboardButtonSlot={(button) => (
+                <LeaderboardNudge
+                  onOpen={() => useTabStore.getState().setActiveView('leaderboard')}
+                >
+                  {button}
+                </LeaderboardNudge>
+              )}
+              onUsageAnalytics={() => {
+                useTabStore.getState().setActiveView('usage-analytics')
+              }}
+              onTaskClick={openTask}
+              onCloseTab={closeTabByTaskId}
+              onCloseTabAndShutdownAgent={(id) => {
+                closeTabByTaskId(id)
+                void shutdownAgentForTask(id)
+              }}
+              onOpenTaskInBackground={(id) => useTabStore.getState().openTaskInBackground(id)}
+              onCreateTemporaryTask={(projectId) => {
+                void handleCreateScratchTerminal(projectId)
+              }}
+              zenMode={zenMode}
+              onboardingChecklist={onboardingChecklist}
+              onSetWindowButtonVisibility={(v) =>
+                void trpcClient.app.window.setWindowButtonVisibility.mutate({ visible: v })
+              }
+              convexConfigured={leaderboardAuth.configured}
+              feedbackSlot={
+                <ConvexScope>
+                  <FeedbackDialog
+                    open={feedbackOpen}
+                    onOpenChange={(open) =>
+                      open
+                        ? useDialogStore.getState().openFeedback()
+                        : useDialogStore.getState().closeFeedback()
                     }
-                  : null
-            }
-            taskContextMenuRender={(task, child) => (
-              <SidebarTaskContextMenu
-                task={task}
-                projects={projects}
-                columns={columnsByProjectId.get(task.project_id) ?? null}
-                tags={tags.filter((t) => t.project_id === task.project_id)}
-                taskTagIds={taskTags.get(task.id) ?? []}
-                isBlocked={blockedTaskIds.has(task.id)}
-                onUpdateTask={contextMenuUpdate}
-                onArchiveTask={archiveTask}
-                onDeleteTask={deleteTask}
-                onTaskTagsChange={handleTaskTagsChange}
-                onTagCreated={(tag) => setTags((prev) => [...prev, tag])}
-                onShutdownAgent={
-                  activeAgentTaskIds.has(task.id) ? () => shutdownAgentForTask(task.id) : undefined
-                }
-                onPauseAgent={
-                  activeAgentTaskIds.has(task.id) ? () => pauseAgentForTask(task.id) : undefined
-                }
-                isPinned={!!task.pinned}
-                onTogglePin={() => setTaskPinned(task.id, !task.pinned)}
-              >
-                {child}
-              </SidebarTaskContextMenu>
-            )}
-            taskBulkContextMenuRender={(taskIds, child) => {
-              const idSet = new Set(taskIds)
-              const selectedTasks = tasks.filter((t) => idSet.has(t.id))
-              const firstProjectId = selectedTasks[0]?.project_id
-              const allSameProject =
-                !!firstProjectId && selectedTasks.every((t) => t.project_id === firstProjectId)
-              return (
-                <BulkTaskContextMenu
-                  taskIds={taskIds}
-                  tasks={selectedTasks}
+                    // The tree toolbar's More menu opens it; only the rail shows the icon.
+                    showTrigger={headerHidden === false}
+                  />
+                </ConvexScope>
+              }
+              sharedSlot={(placement) => (
+                <SharedArtifactsButton {...placement} onOpenArtifact={setSharedArtifactId} />
+              )}
+              keyRecorder={KeyRecorder}
+              sessionTaskIds={activeAgentTaskIds}
+              idleByProject={idleByProject}
+              onReorderProjects={reorderProjects}
+              onTaskReorder={reorderTasks}
+              onTaskMove={handleSidebarTaskMove}
+              onTaskReparent={reparentTask}
+              onTaskBulkReparent={bulkReparent}
+              onTaskFieldUpdate={(taskId, updates) => {
+                void rawContextMenuUpdate(taskId, updates)
+              }}
+              onTaskBulkFieldUpdate={(taskIds, updates) => {
+                void rawBulkContextMenuUpdate(taskIds, updates)
+              }}
+              onSetTasksPinned={setTasksPinned}
+              onSetCollapsed={setTaskCollapsed}
+              onPinnedReorder={reorderPinnedTasks}
+              onSetProjectStarred={setProjectStarred}
+              taskProgress={taskProgress}
+              doneTaskIds={doneTaskIds}
+              columnsByProjectId={columnsByProjectId}
+              tags={tags}
+              taskTags={taskTags}
+              blockedTaskIds={blockedTaskIds}
+              taskStatusLines={reportDigest.statusLines}
+              taskOpenAsks={reportDigest.openAsks}
+              openAsks={reportDigest.asks}
+              toolbarMoreItems={toolbarMoreItems}
+              usageSlot={<UsagePopover data={usageData} onRefresh={refreshUsage} compact />}
+              statusSlot={<StartupProgressStatus />}
+              updateState={
+                updateDownloadPercent != null
+                  ? { phase: 'downloading', percent: updateDownloadPercent, version: updateVersion }
+                  : updateVersion
+                    ? {
+                        phase: 'ready',
+                        version: updateVersion,
+                        onRestart: () => void getClientHost().call('update.restart')
+                      }
+                    : null
+              }
+              taskContextMenuRender={(task, child) => (
+                <SidebarTaskContextMenu
+                  task={task}
                   projects={projects}
-                  tags={allSameProject ? tags.filter((t) => t.project_id === firstProjectId) : []}
-                  taskTagsMap={taskTags}
-                  onBulkUpdate={bulkContextMenuUpdate}
-                  onBulkArchive={archiveTasks}
-                  onBulkDelete={bulkDelete}
+                  columns={columnsByProjectId.get(task.project_id) ?? null}
+                  tags={tags.filter((t) => t.project_id === task.project_id)}
+                  taskTagIds={taskTags.get(task.id) ?? []}
+                  isBlocked={blockedTaskIds.has(task.id)}
+                  onUpdateTask={contextMenuUpdate}
+                  onArchiveTask={archiveTask}
+                  onDeleteTask={deleteTask}
                   onTaskTagsChange={handleTaskTagsChange}
+                  onTagCreated={(tag) => setTags((prev) => [...prev, tag])}
+                  onShutdownAgent={
+                    activeAgentTaskIds.has(task.id)
+                      ? () => shutdownAgentForTask(task.id)
+                      : undefined
+                  }
+                  onPauseAgent={
+                    activeAgentTaskIds.has(task.id) ? () => pauseAgentForTask(task.id) : undefined
+                  }
+                  isPinned={!!task.pinned}
+                  onTogglePin={() => setTaskPinned(task.id, !task.pinned)}
                 >
                   {child}
-                </BulkTaskContextMenu>
-              )
-            }}
-          />
-
-          <div
-            id="right-column"
-            // No frame around the main area: it meets the sidebar (and the window's
-            // edges) in a clean cut.
-            className="relative flex-1 flex min-w-0 bg-sidebar"
-          >
-            {/* The window drags from the top edge (over the main area's 16px top frame). */}
-            {headerHidden && (
-              <div aria-hidden className="absolute inset-x-0 top-0 h-2 window-drag-region" />
-            )}
-            <div id="right-main" className="flex-1 flex flex-col min-w-0 min-h-0">
-              {!headerHidden && (
-                <div className={zenMode || sidebarAutoHide ? 'pl-16' : ''}>
-                  <AppTabBar
-                    hideTabs={explodeMode}
-                    tabs={visibleTabs}
-                    toVisibleIndex={toVisibleIndex}
-                    activeView={activeView}
-                    projectColors={taskProjectColors}
-                    worktreeColors={taskWorktreeColors}
-                    taskProgress={taskProgress}
-                    doneTaskIds={doneTaskIds}
-                    attentionTaskIds={attentionTaskIds}
-                    onTabClick={(i) => setActiveTabIndex(toFullIndex(i))}
-                    onTabClose={(i) => closeTab(toFullIndex(i))}
-                    onTabReorder={(from, to) => reorderTabs(toFullIndex(from), toFullIndex(to))}
-                    onTabRename={async (taskId, title) => {
-                      const t = await clientForTask(taskId).task.update.mutate({
-                        id: taskId,
-                        title
-                      })
-                      updateTask(t)
-                    }}
-                    leftContent={
-                      showContextManager || explodeMode ? (
-                        <>
-                          {showContextManager && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <div
-                                  className={cn(
-                                    'relative ml-1 flex items-center gap-1.5 h-7 px-3 rounded-md cursor-pointer transition-colors select-none flex-shrink-0',
-                                    'hover:bg-accent/80 dark:hover:bg-accent/50',
-                                    'border',
-                                    activeView === 'context'
-                                      ? 'bg-tab-active border-border'
-                                      : 'border-transparent text-muted-foreground dark:text-muted-foreground'
-                                  )}
-                                  onClick={() =>
-                                    useTabStore
-                                      .getState()
-                                      .setActiveView(activeView === 'context' ? 'tabs' : 'context')
-                                  }
-                                >
-                                  <BookOpen className="size-3.5" />
-                                  {staleSkillCount > 0 && (
-                                    <span
-                                      aria-label={`${staleSkillCount} stale skill${staleSkillCount === 1 ? '' : 's'}`}
-                                      data-testid="context-manager-stale-dot"
-                                      className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500"
-                                    />
-                                  )}
-                                </div>
-                              </TooltipTrigger>
-                              <TooltipContent side="bottom" className="text-xs">
-                                {staleSkillCount > 0
-                                  ? `Context Manager (${staleSkillCount} stale)`
-                                  : 'Context Manager'}
-                              </TooltipContent>
-                            </Tooltip>
-                          )}
-                          {explodeMode && (
-                            <div className="ml-2 text-sm text-muted-foreground select-none flex-shrink-0">
-                              {visibleTaskCount} {visibleTaskCount === 1 ? 'task' : 'tasks'}
-                            </div>
-                          )}
-                          {explodeMode && explodeGridTaskIds.tray.length > 0 && (
-                            <ExplodeMinimizedTray
-                              taskIds={explodeGridTaskIds.tray}
-                              titleFor={(id) => tasksMap.get(id)?.title ?? 'Untitled'}
-                              onRestore={restoreExplodeTask}
-                              onRestoreAll={restoreAllExplodeTasks}
-                            />
-                          )}
-                        </>
-                      ) : undefined
-                    }
-                    rightContent={tabBarRightContent}
-                  />
-                </div>
+                </SidebarTaskContextMenu>
               )}
+              taskBulkContextMenuRender={(taskIds, child) => {
+                const idSet = new Set(taskIds)
+                const selectedTasks = tasks.filter((t) => idSet.has(t.id))
+                const firstProjectId = selectedTasks[0]?.project_id
+                const allSameProject =
+                  !!firstProjectId && selectedTasks.every((t) => t.project_id === firstProjectId)
+                return (
+                  <BulkTaskContextMenu
+                    taskIds={taskIds}
+                    tasks={selectedTasks}
+                    projects={projects}
+                    tags={allSameProject ? tags.filter((t) => t.project_id === firstProjectId) : []}
+                    taskTagsMap={taskTags}
+                    onBulkUpdate={bulkContextMenuUpdate}
+                    onBulkArchive={archiveTasks}
+                    onBulkDelete={bulkDelete}
+                    onTaskTagsChange={handleTaskTagsChange}
+                  >
+                    {child}
+                  </BulkTaskContextMenu>
+                )
+              }}
+            />
 
-              <div id="content-wrapper" className="flex-1 min-h-0 flex">
-                <div
-                  id="main-area"
-                  // No padding in normal mode: each content region owns its own 16px
-                  // frame (TaskDetailPage's header/#task-panels, #home-detail below), so
-                  // the focused-panel glow renders INSIDE its scroll box instead of being
-                  // cropped here. Explode keeps p-4 (its minis frame themselves).
-                  className={cn(
-                    'flex-1 min-w-0 min-h-0 bg-surface-0 flex flex-col overflow-hidden gap-2',
-                    explodeMode ? 'p-4' : ''
-                  )}
-                >
-                  {/* One banner per hub whose connection has a problem. Same 16px
-                    frame rule as the integrations banner below. */}
-                  <HubIssueBanners className={cn(!explodeMode && 'mx-4 mt-4')} />
-                  {visibleAuthFailures.length > 0 ? (
-                    <div
-                      data-testid="integrations-auth-failure-banner"
-                      // Owns its 16px frame in normal mode (mirrors #main-area's
-                      // `explodeMode ? 'p-4' : ''`); explode already pads via p-4.
-                      className={cn(
-                        'flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/10 px-3 py-1.5 text-xs text-destructive',
-                        !explodeMode && 'mx-4 mt-4'
-                      )}
-                    >
-                      <AlertTriangle className="size-3.5 shrink-0" />
-                      <button
-                        type="button"
-                        onClick={reconnectAuthFailure}
-                        className="flex-1 text-left hover:underline"
-                        title={visibleAuthFailures
-                          .map((f) => `${f.connection.provider}: ${f.connection.auth_error ?? ''}`)
-                          .join('\n')}
-                      >
-                        {visibleAuthFailures.length === 1
-                          ? authFailureText(visibleAuthFailures[0].connection)
-                          : `${visibleAuthFailures.length} integrations need re-authentication — click to reconnect`}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={dismissAuthFailures}
-                        className="text-destructive/70 hover:text-destructive"
-                        aria-label="Dismiss"
-                      >
-                        ×
-                      </button>
-                    </div>
-                  ) : null}
-                  <div className="flex-1 min-h-0 flex overflow-hidden">
-                    <div
-                      ref={explodeGridRef}
-                      className={cn(
-                        'flex-1 min-w-0 min-h-0 rounded-lg overflow-hidden relative',
-                        explodeMode ? 'p-1' : ''
-                      )}
-                      // Drag-to-swap drop side, in the CAPTURE phase on the grid rather
-                      // than per cell: `Terminal.tsx` attaches a `dragover` listener that
-                      // calls stopPropagation() unconditionally (it owns file-drop-to-
-                      // paste-path), so a bubbling handler on the cell never fires over
-                      // terminal content — most of a cell, all of a full-height one.
-                      // Gated on our own mime so file/text drags still reach the terminal.
-                      onDragOverCapture={
-                        explodeMode
-                          ? (e) => {
-                              if (!e.dataTransfer.types.includes(EXPLODE_DRAG_TYPE)) return
-                              e.preventDefault()
-                              e.dataTransfer.dropEffect = 'move'
-                            }
-                          : undefined
+            <div
+              id="right-column"
+              // No frame around the main area: it meets the sidebar (and the window's
+              // edges) in a clean cut.
+              className="relative flex-1 flex min-w-0 bg-sidebar"
+            >
+              {/* The window drags from the top edge (over the main area's 16px top frame). */}
+              {headerHidden && (
+                <div aria-hidden className="absolute inset-x-0 top-0 h-2 window-drag-region" />
+              )}
+              <div id="right-main" className="flex-1 flex flex-col min-w-0 min-h-0">
+                {!headerHidden && (
+                  <div className={zenMode || sidebarAutoHide ? 'pl-16' : ''}>
+                    <AppTabBar
+                      hideTabs={explodeMode}
+                      tabs={visibleTabs}
+                      toVisibleIndex={toVisibleIndex}
+                      activeView={activeView}
+                      projectColors={taskProjectColors}
+                      worktreeColors={taskWorktreeColors}
+                      taskProgress={taskProgress}
+                      doneTaskIds={doneTaskIds}
+                      attentionTaskIds={attentionTaskIds}
+                      onTabClick={(i) => setActiveTabIndex(toFullIndex(i))}
+                      onTabClose={(i) => closeTab(toFullIndex(i))}
+                      onTabReorder={(from, to) => reorderTabs(toFullIndex(from), toFullIndex(to))}
+                      onTabRename={async (taskId, title) => {
+                        const t = await clientForTask(taskId).task.update.mutate({
+                          id: taskId,
+                          title
+                        })
+                        updateTask(t)
+                      }}
+                      leftContent={
+                        showContextManager || explodeMode ? (
+                          <>
+                            {showContextManager && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <div
+                                    className={cn(
+                                      'relative ml-1 flex items-center gap-1.5 h-7 px-3 rounded-md cursor-pointer transition-colors select-none flex-shrink-0',
+                                      'hover:bg-accent/80 dark:hover:bg-accent/50',
+                                      'border',
+                                      activeView === 'context'
+                                        ? 'bg-tab-active border-border'
+                                        : 'border-transparent text-muted-foreground dark:text-muted-foreground'
+                                    )}
+                                    onClick={() =>
+                                      useTabStore
+                                        .getState()
+                                        .setActiveView(
+                                          activeView === 'context' ? 'tabs' : 'context'
+                                        )
+                                    }
+                                  >
+                                    <BookOpen className="size-3.5" />
+                                    {staleSkillCount > 0 && (
+                                      <span
+                                        aria-label={`${staleSkillCount} stale skill${staleSkillCount === 1 ? '' : 's'}`}
+                                        data-testid="context-manager-stale-dot"
+                                        className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500"
+                                      />
+                                    )}
+                                  </div>
+                                </TooltipTrigger>
+                                <TooltipContent side="bottom" className="text-xs">
+                                  {staleSkillCount > 0
+                                    ? `Context Manager (${staleSkillCount} stale)`
+                                    : 'Context Manager'}
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+                            {explodeMode && (
+                              <div className="ml-2 text-sm text-muted-foreground select-none flex-shrink-0">
+                                {visibleTaskCount} {visibleTaskCount === 1 ? 'task' : 'tasks'}
+                              </div>
+                            )}
+                            {explodeMode && explodeGridTaskIds.tray.length > 0 && (
+                              <ExplodeMinimizedTray
+                                taskIds={explodeGridTaskIds.tray}
+                                titleFor={(id) => tasksMap.get(id)?.title ?? 'Untitled'}
+                                onRestore={restoreExplodeTask}
+                                onRestoreAll={restoreAllExplodeTasks}
+                              />
+                            )}
+                          </>
+                        ) : undefined
                       }
-                      onDropCapture={
-                        explodeMode
-                          ? (e) => {
-                              if (!e.dataTransfer.types.includes(EXPLODE_DRAG_TYPE)) return
-                              const from = e.dataTransfer.getData(EXPLODE_DRAG_TYPE)
-                              // In capture phase `e.target` is still the deepest node (the
-                              // terminal), so walk up to whichever cell owns it.
-                              const cell = (e.target as HTMLElement | null)?.closest?.(
-                                '[data-explode-task-id]'
-                              )
-                              const to = cell?.getAttribute('data-explode-task-id')
-                              e.preventDefault()
-                              e.stopPropagation()
-                              if (from && to && from !== to) swapExplodeTasks(from, to)
-                            }
-                          : undefined
-                      }
-                    >
-                      <TabPanes
-                        tabs={tabs}
-                        activeView={activeView}
-                        explodeMode={explodeMode}
-                        focusedExplodeTaskId={focusedExplodeTaskId}
-                        explodeRects={explodeRects}
-                        onMinimizeExplodeTask={minimizeExplodeTask}
-                        toVisibleIndex={toVisibleIndex}
-                        hubIdByTask={hubIdByTask}
-                        defaultHubId={defaultHubId}
-                        selectedProjectHubId={selectedProjectHubId}
-                        tasksMap={tasksMap}
-                        projectsMap={projectsMap}
-                        zenMode={zenMode}
-                        settingsRevision={settingsRevision}
-                        terminalFocusRequests={terminalFocusRequests}
-                        isSidePanelResizing={isSidePanelResizing}
-                        renderHome={renderHome}
-                        onBack={goBack}
-                        onTaskUpdated={updateTask}
-                        onArchiveTask={archiveTask}
-                        onDeleteTask={deleteTask}
-                        onSetTaskPinned={setTaskPinned}
-                        onNavigateToTask={openTaskRef}
-                        onConvertTask={handleConvertTask}
-                        onCloseTab={closeTabByTaskId}
-                        onTerminalFocusRequestHandled={handleTerminalFocusRequestHandled}
-                      />
-                      {activeView === 'leaderboard' && (
-                        <div className="absolute inset-0 z-20">
-                          <Suspense fallback={null}>
-                            <LeaderboardPage auth={leaderboardAuth} />
-                          </Suspense>
-                        </div>
-                      )}
-                      {activeView === 'usage-analytics' && (
-                        <div className="absolute inset-0 z-20">
-                          <Suspense fallback={null}>
-                            <UsageAnalyticsPage onTaskClick={openTask} />
-                          </Suspense>
-                        </div>
-                      )}
-                      {activeView === 'context' && (
-                        <div className="absolute inset-0 z-20">
-                          <Suspense fallback={null}>
-                            <ContextManagerPage
-                              selectedProjectId={selectedProjectId}
-                              projectPath={
-                                defaultProjectRoot(
-                                  projects.find((p) => p.id === selectedProjectId)
-                                ) ?? undefined
-                              }
-                              projectName={projects.find((p) => p.id === selectedProjectId)?.name}
-                              onBack={() => useTabStore.getState().setActiveView('tabs')}
-                            />
-                          </Suspense>
-                        </div>
-                      )}
-                    </div>
-
-                    <AppSidePanels
-                      agentSessionId={agentSessionId}
-                      globalAgentPanelMounted={globalAgentPanelMounted}
-                      hideSidebarPanel={hideSidebarPanel}
-                      globalAgentPanelState={globalAgentPanelState}
-                      setGlobalAgentPanelState={setGlobalAgentPanelState}
-                      isSidePanelResizing={isSidePanelResizing}
-                      setIsSidePanelResizing={setIsSidePanelResizing}
-                      projects={projects}
-                      selectedProjectId={selectedProjectId}
-                      selectedProjectHubId={selectedProjectHubId}
-                      agentMode={agentMode}
-                      handleAgentNewSession={handleAgentNewSession}
-                      handleAgentModeChange={handleAgentModeChange}
-                      floatingState={floatingGlobalAgentPanelState.kind}
-                      agentStatusState={agentStatusState}
-                      setAgentStatusState={setAgentStatusState}
-                      idleTasks={idleTasks}
-                      openTask={openTask}
-                      handleDismissIdle={handleDismissIdle}
-                      columnsByProjectId={columnsByProjectId}
+                      rightContent={tabBarRightContent}
                     />
+                  </div>
+                )}
+
+                <div id="content-wrapper" className="flex-1 min-h-0 flex">
+                  <div
+                    id="main-area"
+                    // No padding in normal mode: each content region owns its own 16px
+                    // frame (TaskDetailPage's header/#task-panels, #home-detail below), so
+                    // the focused-panel glow renders INSIDE its scroll box instead of being
+                    // cropped here. Explode keeps p-4 (its minis frame themselves).
+                    className={cn(
+                      'flex-1 min-w-0 min-h-0 bg-surface-0 flex flex-col overflow-hidden gap-2',
+                      explodeMode ? 'p-4' : ''
+                    )}
+                  >
+                    {/* One banner per hub whose connection has a problem. Same 16px
+                    frame rule as the integrations banner below. */}
+                    <HubIssueBanners className={cn(!explodeMode && 'mx-4 mt-4')} />
+                    {visibleAuthFailures.length > 0 ? (
+                      <div
+                        data-testid="integrations-auth-failure-banner"
+                        // Owns its 16px frame in normal mode (mirrors #main-area's
+                        // `explodeMode ? 'p-4' : ''`); explode already pads via p-4.
+                        className={cn(
+                          'flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/10 px-3 py-1.5 text-xs text-destructive',
+                          !explodeMode && 'mx-4 mt-4'
+                        )}
+                      >
+                        <AlertTriangle className="size-3.5 shrink-0" />
+                        <button
+                          type="button"
+                          onClick={reconnectAuthFailure}
+                          className="flex-1 text-left hover:underline"
+                          title={visibleAuthFailures
+                            .map(
+                              (f) => `${f.connection.provider}: ${f.connection.auth_error ?? ''}`
+                            )
+                            .join('\n')}
+                        >
+                          {visibleAuthFailures.length === 1
+                            ? authFailureText(visibleAuthFailures[0].connection)
+                            : `${visibleAuthFailures.length} integrations need re-authentication — click to reconnect`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={dismissAuthFailures}
+                          className="text-destructive/70 hover:text-destructive"
+                          aria-label="Dismiss"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ) : null}
+                    <div className="flex-1 min-h-0 flex overflow-hidden">
+                      <div
+                        ref={explodeGridRef}
+                        className={cn(
+                          'flex-1 min-w-0 min-h-0 rounded-lg overflow-hidden relative',
+                          explodeMode ? 'p-1' : ''
+                        )}
+                        // Drag-to-swap drop side, in the CAPTURE phase on the grid rather
+                        // than per cell: `Terminal.tsx` attaches a `dragover` listener that
+                        // calls stopPropagation() unconditionally (it owns file-drop-to-
+                        // paste-path), so a bubbling handler on the cell never fires over
+                        // terminal content — most of a cell, all of a full-height one.
+                        // Gated on our own mime so file/text drags still reach the terminal.
+                        onDragOverCapture={
+                          explodeMode
+                            ? (e) => {
+                                if (!e.dataTransfer.types.includes(EXPLODE_DRAG_TYPE)) return
+                                e.preventDefault()
+                                e.dataTransfer.dropEffect = 'move'
+                              }
+                            : undefined
+                        }
+                        onDropCapture={
+                          explodeMode
+                            ? (e) => {
+                                if (!e.dataTransfer.types.includes(EXPLODE_DRAG_TYPE)) return
+                                const from = e.dataTransfer.getData(EXPLODE_DRAG_TYPE)
+                                // In capture phase `e.target` is still the deepest node (the
+                                // terminal), so walk up to whichever cell owns it.
+                                const cell = (e.target as HTMLElement | null)?.closest?.(
+                                  '[data-explode-task-id]'
+                                )
+                                const to = cell?.getAttribute('data-explode-task-id')
+                                e.preventDefault()
+                                e.stopPropagation()
+                                if (from && to && from !== to) swapExplodeTasks(from, to)
+                              }
+                            : undefined
+                        }
+                      >
+                        <TabPanes
+                          tabs={tabs}
+                          activeView={activeView}
+                          explodeMode={explodeMode}
+                          focusedExplodeTaskId={focusedExplodeTaskId}
+                          explodeRects={explodeRects}
+                          onMinimizeExplodeTask={minimizeExplodeTask}
+                          toVisibleIndex={toVisibleIndex}
+                          hubIdByTask={hubIdByTask}
+                          defaultHubId={defaultHubId}
+                          selectedProjectHubId={selectedProjectHubId}
+                          tasksMap={tasksMap}
+                          projectsMap={projectsMap}
+                          zenMode={zenMode}
+                          settingsRevision={settingsRevision}
+                          terminalFocusRequests={terminalFocusRequests}
+                          isSidePanelResizing={isSidePanelResizing}
+                          renderHome={renderHome}
+                          onBack={goBack}
+                          onTaskUpdated={updateTask}
+                          onArchiveTask={archiveTask}
+                          onDeleteTask={deleteTask}
+                          onSetTaskPinned={setTaskPinned}
+                          onNavigateToTask={openTaskRef}
+                          onConvertTask={handleConvertTask}
+                          onCloseTab={closeTabByTaskId}
+                          onTerminalFocusRequestHandled={handleTerminalFocusRequestHandled}
+                        />
+                        {activeView === 'leaderboard' && (
+                          <div className="absolute inset-0 z-20">
+                            <Suspense fallback={null}>
+                              <LeaderboardPage auth={leaderboardAuth} />
+                            </Suspense>
+                          </div>
+                        )}
+                        {activeView === 'usage-analytics' && (
+                          <div className="absolute inset-0 z-20">
+                            <Suspense fallback={null}>
+                              <UsageAnalyticsPage onTaskClick={openTask} />
+                            </Suspense>
+                          </div>
+                        )}
+                        {activeView === 'context' && (
+                          <div className="absolute inset-0 z-20">
+                            <Suspense fallback={null}>
+                              <ContextManagerPage
+                                selectedProjectId={selectedProjectId}
+                                projectPath={
+                                  defaultProjectRoot(
+                                    projects.find((p) => p.id === selectedProjectId)
+                                  ) ?? undefined
+                                }
+                                projectName={projects.find((p) => p.id === selectedProjectId)?.name}
+                                onBack={() => useTabStore.getState().setActiveView('tabs')}
+                              />
+                            </Suspense>
+                          </div>
+                        )}
+                      </div>
+
+                      <AppSidePanels
+                        agentSessionId={agentSessionId}
+                        globalAgentPanelMounted={globalAgentPanelMounted}
+                        hideSidebarPanel={hideSidebarPanel}
+                        globalAgentPanelState={globalAgentPanelState}
+                        setGlobalAgentPanelState={setGlobalAgentPanelState}
+                        isSidePanelResizing={isSidePanelResizing}
+                        setIsSidePanelResizing={setIsSidePanelResizing}
+                        projects={projects}
+                        selectedProjectId={selectedProjectId}
+                        selectedProjectHubId={selectedProjectHubId}
+                        agentMode={agentMode}
+                        handleAgentNewSession={handleAgentNewSession}
+                        handleAgentModeChange={handleAgentModeChange}
+                        floatingState={floatingGlobalAgentPanelState.kind}
+                        agentStatusState={agentStatusState}
+                        setAgentStatusState={setAgentStatusState}
+                        idleTasks={idleTasks}
+                        openTask={openTask}
+                        handleDismissIdle={handleDismissIdle}
+                        columnsByProjectId={columnsByProjectId}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          {/* SuperSlay: the waiting tasks one after another, full-window under Settings. */}
-          {withViewContexts(<SuperSlayHost board={superSlayBoard} onTaskUpdated={updateTask} />)}
+            {/* SuperSlay: the waiting tasks one after another, full-window under Settings. */}
+            {withViewContexts(<SuperSlayHost board={superSlayBoard} onTaskUpdated={updateTask} />)}
 
-          {/* Full-window Settings: covers sidebar + tab bar, panes stay mounted below. */}
-          {settingsViewOpen && (
-            <Suspense fallback={null}>
-              {/* Settings › Views names the views' projects and picks from them;
+            {/* Full-window Settings: covers sidebar + tab bar, panes stay mounted below. */}
+            {settingsViewOpen && (
+              <Suspense fallback={null}>
+                {/* Settings › Views names the views' projects and picks from them;
                   Settings › SuperSlay counts the waiting tasks. */}
-              <ViewBoardContext value={viewBoard}>
-                <SuperSlayBoardContext value={superSlayBoard}>
-                  <SettingsView
-                    appBadgeProjects={projects}
-                    projects={projects}
-                    projectHost={{
-                      onUpdated: handleProjectUpdated,
-                      groupBy: testGroupBy,
-                      onGroupByChange: setTestGroupBy,
-                      renderTemplatesTab: (projectId) => (
-                        <TemplatesSettingsTab projectId={projectId} />
-                      )
-                    }}
-                  />
-                </SuperSlayBoardContext>
-              </ViewBoardContext>
-            </Suspense>
-          )}
-
-          <ActiveTabSync
-            tabs={tabs}
-            tasksMap={tasksMap}
-            selectedProjectId={selectedProjectId}
-            activeView={activeView}
-            projects={projects}
-            taskCount={tasks.length}
-            displayTaskCount={displayTasks.length}
-            selectedProjectPathMissing={selectedProjectPathMissing}
-          />
-          {/* Moves of tasks to another hub: progress, pause/resume, resumed at start. */}
-          <TaskMovesPanel
-            hubIds={[...registeredHubIds]}
-            hubName={(hubId) => fed?.hubs.find((h) => h.id === hubId)?.label ?? hubId}
-            projectName={(projectId) => projects.find((p) => p.id === projectId)?.name}
-            syncKey={tasks}
-          />
-          <AppDialogs
-            shouldMount={shouldMount}
-            createTaskOpen={createTaskOpen}
-            handleTaskCreated={handleTaskCreated}
-            handleTaskCreatedAndOpen={handleTaskCreatedAndOpen}
-            createTaskDialogDraft={createTaskDialogDraft}
-            projectTags={projectTags}
-            setTags={setTags}
-            editingTask={editingTask}
-            handleTaskUpdated={handleTaskUpdated}
-            deletingTask={deletingTask}
-            handleDeleteTask={deleteTask}
-            handleTaskDeleted={handleTaskDeleted}
-            createProjectOpen={createProjectOpen}
-            handleProjectCreated={handleProjectCreated}
-            handleProjectUpdated={handleProjectUpdated}
-            deletingProject={deletingProject}
-            handleProjectDeleted={handleProjectDeleted}
-            groupSettingsTarget={groupSettingsTarget}
-            searchOpen={searchOpen}
-            tasks={tasks}
-            projects={projects}
-            closedTabs={closedTabs}
-            openTaskTabs={tabs.filter(
-              (t): t is Extract<typeof t, { type: 'task' }> => t.type === 'task'
+                <ViewBoardContext value={viewBoard}>
+                  <SuperSlayBoardContext value={superSlayBoard}>
+                    <SettingsView
+                      appBadgeProjects={projects}
+                      projects={projects}
+                      projectHost={{
+                        onUpdated: handleProjectUpdated,
+                        groupBy: testGroupBy,
+                        onGroupByChange: setTestGroupBy,
+                        renderTemplatesTab: (projectId) => (
+                          <TemplatesSettingsTab projectId={projectId} />
+                        )
+                      }}
+                    />
+                  </SuperSlayBoardContext>
+                </ViewBoardContext>
+              </Suspense>
             )}
-            openTask={openTask}
-            setSelectedProjectId={setSelectedProjectId}
-            setActiveTabIndex={setActiveTabIndex}
-            handleCreateScratchTerminal={handleCreateScratchTerminal}
-            reopenClosedTab={reopenClosedTab}
-            selectedProjectId={selectedProjectId}
-            globalAgentPanelState={globalAgentPanelState}
-            setGlobalAgentPanelState={setGlobalAgentPanelState}
-            handleOpenSettings={handleOpenSettings}
-            shouldMountOnboarding={shouldMountOnboarding}
-            onboardingOpen={onboardingOpen}
-            markSetupGuideCompleted={markSetupGuideCompleted}
-            startTour={startTour}
-            showAnimatedTour={showAnimatedTour}
-            changelogOpen={changelogOpen}
-            autoChangelogOpen={autoChangelogOpen}
-            dismissAutoChangelog={dismissAutoChangelog}
-            lastSeenVersion={lastSeenVersion}
-            completeActiveTaskRequested={completeActiveTaskRequested}
-            handleCompleteTaskConfirm={handleCompleteTaskConfirm}
-            updateToastDismissed={updateToastDismissed}
-            updateVersion={updateVersion}
-            setUpdateToastDismissed={setUpdateToastDismissed}
-          />
-          {/* Re-point a project whose directory has moved. Rendered here rather
+
+            <ActiveTabSync
+              tabs={tabs}
+              tasksMap={tasksMap}
+              selectedProjectId={selectedProjectId}
+              activeView={activeView}
+              projects={projects}
+              taskCount={tasks.length}
+              displayTaskCount={displayTasks.length}
+              selectedProjectPathMissing={selectedProjectPathMissing}
+            />
+            {/* Moves of tasks to another hub: progress, pause/resume, resumed at start. */}
+            <TaskMovesPanel
+              hubIds={[...registeredHubIds]}
+              hubName={(hubId) => fed?.hubs.find((h) => h.id === hubId)?.label ?? hubId}
+              projectName={(projectId) => projects.find((p) => p.id === projectId)?.name}
+              syncKey={tasks}
+            />
+            <AppDialogs
+              shouldMount={shouldMount}
+              createTaskOpen={createTaskOpen}
+              handleTaskCreated={handleTaskCreated}
+              handleTaskCreatedAndOpen={handleTaskCreatedAndOpen}
+              createTaskDialogDraft={createTaskDialogDraft}
+              projectTags={projectTags}
+              setTags={setTags}
+              editingTask={editingTask}
+              handleTaskUpdated={handleTaskUpdated}
+              deletingTask={deletingTask}
+              handleDeleteTask={deleteTask}
+              handleTaskDeleted={handleTaskDeleted}
+              createProjectOpen={createProjectOpen}
+              handleProjectCreated={handleProjectCreated}
+              handleProjectUpdated={handleProjectUpdated}
+              deletingProject={deletingProject}
+              handleProjectDeleted={handleProjectDeleted}
+              groupSettingsTarget={groupSettingsTarget}
+              searchOpen={searchOpen}
+              tasks={tasks}
+              projects={projects}
+              closedTabs={closedTabs}
+              openTaskTabs={tabs.filter(
+                (t): t is Extract<typeof t, { type: 'task' }> => t.type === 'task'
+              )}
+              openTask={openTask}
+              setSelectedProjectId={setSelectedProjectId}
+              setActiveTabIndex={setActiveTabIndex}
+              handleCreateScratchTerminal={handleCreateScratchTerminal}
+              reopenClosedTab={reopenClosedTab}
+              selectedProjectId={selectedProjectId}
+              globalAgentPanelState={globalAgentPanelState}
+              setGlobalAgentPanelState={setGlobalAgentPanelState}
+              handleOpenSettings={handleOpenSettings}
+              shouldMountOnboarding={shouldMountOnboarding}
+              onboardingOpen={onboardingOpen}
+              markSetupGuideCompleted={markSetupGuideCompleted}
+              startTour={startTour}
+              showAnimatedTour={showAnimatedTour}
+              changelogOpen={changelogOpen}
+              autoChangelogOpen={autoChangelogOpen}
+              dismissAutoChangelog={dismissAutoChangelog}
+              lastSeenVersion={lastSeenVersion}
+              completeActiveTaskRequested={completeActiveTaskRequested}
+              handleCompleteTaskConfirm={handleCompleteTaskConfirm}
+              updateToastDismissed={updateToastDismissed}
+              updateVersion={updateVersion}
+              setUpdateToastDismissed={setUpdateToastDismissed}
+            />
+            {/* Re-point a project whose directory has moved. Rendered here rather
               than inside the guard hook (a hook cannot render), and browsing the
               COMPUTER that owns the project — the native dialog it replaces browsed
               this desktop, so on a remote computer it returned a path that did not
               exist there. In the project's OWN hub's scope: the shell's default
               hub does not know another hub's project. */}
-          <HubScope hubId={selectedProjectHubId}>
-            <WorkspaceDirPicker
-              open={fixPickerOpen}
-              onOpenChange={setFixPickerOpen}
-              onSelect={(path) =>
-                applyFixedPath(path).catch((err: unknown) =>
-                  toast.error("Couldn't use that folder", {
-                    description: err instanceof Error ? err.message : String(err)
-                  })
-                )
-              }
-              target={{ projectId: selectedProjectId }}
-              title="Select project directory"
-              defaultPath={
-                placementOn(
-                  projects.find((p) => p.id === selectedProjectId),
-                  projects.find((p) => p.id === selectedProjectId)?.resolved_computer_id
-                )?.path ?? null
-              }
-            />
-          </HubScope>
-        </div>
-      </SidebarProvider>
+            <HubScope hubId={selectedProjectHubId}>
+              <WorkspaceDirPicker
+                open={fixPickerOpen}
+                onOpenChange={setFixPickerOpen}
+                onSelect={(path) =>
+                  applyFixedPath(path).catch((err: unknown) =>
+                    toast.error("Couldn't use that folder", {
+                      description: err instanceof Error ? err.message : String(err)
+                    })
+                  )
+                }
+                target={{ projectId: selectedProjectId }}
+                title="Select project directory"
+                defaultPath={
+                  placementOn(
+                    projects.find((p) => p.id === selectedProjectId),
+                    projects.find((p) => p.id === selectedProjectId)?.resolved_computer_id
+                  )?.path ?? null
+                }
+              />
+            </HubScope>
+          </div>
+        </SidebarProvider>
       </AppRefs>
     </AppearanceProvider>
   )
