@@ -363,6 +363,28 @@ describe('createSuspenseCache', () => {
     expect(callCount).toBe(2)
   })
 
+  it('peek returns a settled value without fetching, and nothing otherwise', async () => {
+    let resolveOk!: (v: string) => void
+    const fetchOk = vi.fn(() => new Promise<string>((r) => (resolveOk = r)))
+    const cache = createSuspenseCache({
+      ok: fetchOk,
+      bad: () => Promise.reject(new Error('boom'))
+    })
+    expect(cache.peek('ok')).toBeUndefined()
+    expect(fetchOk).not.toHaveBeenCalled()
+    const p = cache.prefetch('ok')
+    expect(cache.peek('ok')).toBeUndefined()
+    resolveOk('v')
+    await p
+    expect(cache.peek('ok')).toBe('v')
+    await cache.prefetch('bad')
+    expect(cache.peek('bad')).toBeUndefined()
+    const keyed = createSuspenseCache({ item: (id: string) => Promise.resolve(id) })
+    keyed.prime('item', ['a'], 'primed')
+    expect(keyed.peek('item', 'a')).toBe('primed')
+    expect(keyed.peek('item', 'b')).toBeUndefined()
+  })
+
   it('prefetch resolves once the entry has settled — never rejects', async () => {
     let resolveOk!: (v: string) => void
     const cache = createSuspenseCache({

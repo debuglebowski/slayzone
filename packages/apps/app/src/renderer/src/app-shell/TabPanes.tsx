@@ -21,6 +21,7 @@ import {
   useTaskPagePlace
 } from '@slayzone/task/client/taskPagePlace'
 import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client/taskDetailCache'
+import { useTaskPageLoad } from '@slayzone/task/client/taskPageLoad'
 import { mruRank } from '@slayzone/terminal/client/terminal-mru'
 import { cn, HIDDEN_PANE_CLASS } from '@slayzone/ui'
 import type { ExplodeCellRect } from '@slayzone/app-shell/client'
@@ -364,19 +365,6 @@ const TaskPane = memo(function TaskPane({
   onCloseTab,
   onTerminalFocusRequestHandled
 }: TaskPaneProps): React.JSX.Element {
-  // On screen: the active tab, or an explode cell that is not minimized. A minimized
-  // cell is treated exactly like a hidden tab (mounted, inactive) until restored.
-  const onScreen = explodeMode ? explodeRect !== undefined : isViewActive
-  const hydrated = usePaneHydrated(
-    taskId,
-    hubId,
-    task?.panel_visibility?.browser === true,
-    onScreen
-  )
-  // A task opened terminal-first keeps showing its terminal until the agent is up.
-  const holdForTerminal = useTerminalFirstHolding(taskId)
-  // A view's Portal panel may hold the task's page in this window: then the tab says where.
-  const pagePlace = useTaskPagePlace(taskId, TASK_TAB_PLACE)
   return (
     <PaneFrame
       isViewActive={isViewActive}
@@ -387,49 +375,115 @@ const TaskPane = memo(function TaskPane({
       onMinimizeExplodeTask={onMinimizeExplodeTask}
       hubId={hubId}
     >
-      {/* A load that timed out (hub too busy) retries itself instead of parking
-          the tab on a dead-end error screen. */}
-      <ErrorBoundary
-        autoRetry={isTaskDetailTimeoutError}
-        onReset={() => taskDetailCache.invalidate('taskDetail', taskId, hubId)}
-      >
-        <Suspense fallback={<TaskPaneFallback taskId={taskId} />}>
-          {!pagePlace.holds ? (
-            <TaskPageElsewhere where={pagePlace.elsewhere} take={pagePlace.take} />
-          ) : hydrated && !holdForTerminal ? (
-            <div className={explodeMode ? 'absolute inset-0' : 'h-full'}>
-              <TaskDetailDataLoader
-                taskId={taskId}
-                task={task}
-                project={project}
-                showProjectName={showProjectName}
-                isActive={onScreen}
-                hasShortcutFocus={explodeMode ? isExplodeFocused : isViewActive}
-                compact={explodeMode}
-                zenMode={zenMode}
-                onBack={onBack}
-                onTaskUpdated={onTaskUpdated}
-                onArchiveTask={onArchiveTask}
-                onDeleteTask={onDeleteTask}
-                onSetTaskPinned={onSetTaskPinned}
-                onNavigateToTask={onNavigateToTask}
-                onConvertTask={onConvertTask}
-                onCloseTab={onCloseTab}
-                settingsRevision={settingsRevision}
-                terminalFocusRequestId={terminalFocusRequestId}
-                onTerminalFocusRequestHandled={onTerminalFocusRequestHandled}
-                isSidePanelResizing={isSidePanelResizing}
-              />
-              {isViewActive && !explodeMode ? <ActiveDetailMark /> : null}
-            </div>
-          ) : (
-            <TaskPaneFallback taskId={taskId} />
-          )}
-        </Suspense>
-      </ErrorBoundary>
+      <TaskPaneBody
+        taskId={taskId}
+        task={task}
+        project={project}
+        showProjectName={showProjectName}
+        hubId={hubId}
+        isViewActive={isViewActive}
+        explodeMode={explodeMode}
+        isExplodeFocused={isExplodeFocused}
+        explodeRect={explodeRect}
+        zenMode={zenMode}
+        settingsRevision={settingsRevision}
+        terminalFocusRequestId={terminalFocusRequestId}
+        isSidePanelResizing={isSidePanelResizing}
+        onBack={onBack}
+        onTaskUpdated={onTaskUpdated}
+        onArchiveTask={onArchiveTask}
+        onDeleteTask={onDeleteTask}
+        onSetTaskPinned={onSetTaskPinned}
+        onNavigateToTask={onNavigateToTask}
+        onConvertTask={onConvertTask}
+        onCloseTab={onCloseTab}
+        onTerminalFocusRequestHandled={onTerminalFocusRequestHandled}
+      />
     </PaneFrame>
   )
 })
+
+type TaskPaneBodyProps = Omit<TaskPaneProps, 'onMinimizeExplodeTask'>
+
+/**
+ * A task pane's content, inside its hub's scope (PaneFrame's HubScope): its
+ * hydration loads what the page reads through that hub's clients.
+ */
+function TaskPaneBody({
+  taskId,
+  task,
+  project,
+  showProjectName,
+  hubId,
+  isViewActive,
+  explodeMode,
+  isExplodeFocused,
+  explodeRect,
+  zenMode,
+  settingsRevision,
+  terminalFocusRequestId,
+  isSidePanelResizing,
+  onBack,
+  onTaskUpdated,
+  onArchiveTask,
+  onDeleteTask,
+  onSetTaskPinned,
+  onNavigateToTask,
+  onConvertTask,
+  onCloseTab,
+  onTerminalFocusRequestHandled
+}: TaskPaneBodyProps): React.JSX.Element {
+  // On screen: the active tab, or an explode cell that is not minimized. A minimized
+  // cell is treated exactly like a hidden tab (mounted, inactive) until restored.
+  const onScreen = explodeMode ? explodeRect !== undefined : isViewActive
+  const hydrated = usePaneHydrated(taskId, task?.panel_visibility?.browser === true, onScreen)
+  // A task opened terminal-first keeps showing its terminal until the agent is up.
+  const holdForTerminal = useTerminalFirstHolding(taskId)
+  // A view's Portal panel may hold the task's page in this window: then the tab says where.
+  const pagePlace = useTaskPagePlace(taskId, TASK_TAB_PLACE)
+  // A load that timed out (hub too busy) retries itself instead of parking the tab
+  // on a dead-end error screen.
+  return (
+    <ErrorBoundary
+      autoRetry={isTaskDetailTimeoutError}
+      onReset={() => taskDetailCache.invalidate('taskDetail', taskId, hubId)}
+    >
+      <Suspense fallback={<TaskPaneFallback taskId={taskId} />}>
+        {!pagePlace.holds ? (
+          <TaskPageElsewhere where={pagePlace.elsewhere} take={pagePlace.take} />
+        ) : hydrated && !holdForTerminal ? (
+          <div className={explodeMode ? 'absolute inset-0' : 'h-full'}>
+            <TaskDetailDataLoader
+              taskId={taskId}
+              task={task}
+              project={project}
+              showProjectName={showProjectName}
+              isActive={onScreen}
+              hasShortcutFocus={explodeMode ? isExplodeFocused : isViewActive}
+              compact={explodeMode}
+              zenMode={zenMode}
+              onBack={onBack}
+              onTaskUpdated={onTaskUpdated}
+              onArchiveTask={onArchiveTask}
+              onDeleteTask={onDeleteTask}
+              onSetTaskPinned={onSetTaskPinned}
+              onNavigateToTask={onNavigateToTask}
+              onConvertTask={onConvertTask}
+              onCloseTab={onCloseTab}
+              settingsRevision={settingsRevision}
+              terminalFocusRequestId={terminalFocusRequestId}
+              onTerminalFocusRequestHandled={onTerminalFocusRequestHandled}
+              isSidePanelResizing={isSidePanelResizing}
+            />
+            {isViewActive && !explodeMode ? <ActiveDetailMark /> : null}
+          </div>
+        ) : (
+          <TaskPaneFallback taskId={taskId} />
+        )}
+      </Suspense>
+    </ErrorBoundary>
+  )
+}
 
 /**
  * Marked once per page load when the on-screen task's detail page first commits
@@ -465,20 +519,19 @@ function paneRank(taskId: string, browserOpen: boolean): number {
 
 /**
  * Whether the pane's detail page is mounted. On screen → at once (and for good);
- * hidden → after its turn in the idle queue, once its data and chunk are loaded.
+ * hidden → after its turn in the idle queue, once its chunk and everything its
+ * page reads are loaded — so the hydration renders without suspending.
+ *
+ * Call inside the pane's HubScope: the load reads that hub's caches.
  */
-function usePaneHydrated(
-  taskId: string,
-  hubId: string,
-  browserOpen: boolean,
-  onScreen: boolean
-): boolean {
+function usePaneHydrated(taskId: string, browserOpen: boolean, onScreen: boolean): boolean {
   const subscribe = useCallback((cb: () => void) => paneHydrator.subscribe(taskId, cb), [taskId])
   const hydrated = useSyncExternalStore(subscribe, () => paneHydrator.isHydrated(taskId))
   const browserOpenRef = useRef(browserOpen)
   useEffect(() => {
     browserOpenRef.current = browserOpen
   }, [browserOpen])
+  const loadPage = useTaskPageLoad()
   // Mounted = its tab is open: counted by the startup card until it closes.
   useEffect(() => paneHydrator.attach(taskId), [taskId])
   useEffect(() => {
@@ -488,11 +541,8 @@ function usePaneHydrated(
     }
     return paneHydrator.enqueue(taskId, {
       rank: () => paneRank(taskId, browserOpenRef.current),
-      // `hubId` matches what TaskDetailDataLoader reads from this pane's HubScope,
-      // so this is the very cache entry the page will render from.
-      load: () =>
-        Promise.all([loadDetailChunk(), taskDetailCache.prefetch('taskDetail', taskId, hubId)])
+      load: () => Promise.all([loadDetailChunk(), loadPage(taskId)])
     })
-  }, [taskId, hubId, onScreen])
+  }, [taskId, loadPage, onScreen])
   return hydrated || onScreen
 }

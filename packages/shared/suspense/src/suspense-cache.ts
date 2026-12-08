@@ -52,6 +52,16 @@ export interface SuspenseCache<F extends Fetchers> {
     value: FetcherReturn<F[K]>
   ): void
 
+  /**
+   * The entry's value when it has resolved; undefined while in flight, failed, or
+   * absent. Never fetches. For non-React callers that must decide on the data a
+   * reader will get (e.g. after `prefetch` settled).
+   */
+  peek<K extends keyof F & string>(
+    key: K,
+    ...args: FetcherArgs<F[K]>
+  ): FetcherReturn<F[K]> | undefined
+
   /** Invalidate a specific cache entry. Triggers re-render → re-suspend. */
   invalidate<K extends keyof F & string>(key: K, ...args: FetcherArgs<F[K]>): void
 
@@ -149,6 +159,12 @@ export function createSuspenseCache<F extends Fetchers>(fetchers: F): SuspenseCa
         () => undefined,
         () => undefined
       )
+    },
+
+    peek(key, ...args) {
+      const entry = cache.get(cacheKey(key, args))
+      if (!entry?.settled || entry.error !== undefined) return undefined
+      return entry.value as FetcherReturn<F[typeof key]>
     },
 
     prime(key, args, value) {
