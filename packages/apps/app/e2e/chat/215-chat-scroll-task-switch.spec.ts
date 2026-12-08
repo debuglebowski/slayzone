@@ -37,12 +37,15 @@ function history(turns: number): Array<Record<string, unknown>> {
   return out
 }
 
-/** scrollTop of the visible timeline, and the row at its top. */
-function position(page: Page) {
-  return page.evaluate(() => {
-    const panel = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-panel]')).find(
-      (p) => p.offsetParent !== null
-    )
+/**
+ * scrollTop of this chat's timeline when it is on screen, and the row at its top.
+ * Scoped to the chat's own tab: an earlier test's chat can be on screen too.
+ */
+function position(page: Page, tabId: string) {
+  return page.evaluate((tabId) => {
+    const panel = Array.from(
+      document.querySelectorAll<HTMLElement>(`[data-chat-panel][data-chat-tab-id="${tabId}"]`)
+    ).find((p) => p.offsetParent !== null)
     const scroller = panel?.querySelector<HTMLElement>('[data-testid="chat-timeline-scroller"]')
     if (!scroller) return null
     const top = scroller.getBoundingClientRect().top
@@ -56,7 +59,35 @@ function position(page: Page) {
         }
     }
     return null
-  })
+  }, tabId)
+}
+
+/**
+ * Wait until the hub holds this position. The timeline saves it once scrolling
+ * pauses, through the hub; a reload (of the app or of the chat's history) before that
+ * save lands restores the previous one, which under suite load takes well past a
+ * fixed wait.
+ */
+async function savedAt(
+  t: ChatTask,
+  at: { key?: string; offset: number } | null | undefined
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        t.page
+          .evaluate(
+            (tabId) => window.getTrpcVanillaClient().chat.tabState.get.query({ tabId }),
+            t.tabId
+          )
+          .then((state) =>
+            state?.scroll && !state.scroll.atBottom
+              ? { key: state.scroll.key, offset: state.scroll.offsetPx }
+              : null
+          ),
+      { timeout: 15_000 }
+    )
+    .toEqual({ key: at?.key, offset: at?.offset })
 }
 
 /** A second task in the same project, opened, then the chat task again. */
@@ -102,15 +133,15 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
       await expect(t.panel.getByText('question 29')).toBeVisible()
       await scroller.hover()
       for (let i = 0; i < 8; i++) await t.page.mouse.wheel(0, -600)
-      await expect.poll(async () => (await position(t.page))?.key ?? null).not.toBeNull()
+      await expect.poll(async () => (await position(t.page, t.tabId))?.key ?? null).not.toBeNull()
       await t.page.waitForTimeout(settleMs || 300)
-      const before = await position(t.page)
+      const before = await position(t.page, t.tabId)
       expect(before?.key).not.toMatch(/^text:a29(:|$)/)
 
       for (let round = 0; round < 3; round++) {
         await switchTaskAndBack(t, otherId, 400)
         await t.page.waitForTimeout(800)
-        expect(await position(t.page), `round ${round}`).toEqual(before)
+        expect(await position(t.page, t.tabId), `round ${round}`).toEqual(before)
       }
     })
   }
@@ -157,7 +188,7 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
       await t.panel.getByTestId('chat-timeline-scroller').hover()
       for (let left = upPx; left > 0; left -= 600) await t.page.mouse.wheel(0, -Math.min(600, left))
       await t.page.waitForTimeout(800)
-      const before = await position(t.page)
+      const before = await position(t.page, t.tabId)
       expect(before?.key).toBeTruthy()
 
       await openTaskById(t.page, otherId)
@@ -166,7 +197,7 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
       await openTaskById(t.page, t.taskId)
       await expect(t.panel).toBeVisible()
       await t.page.waitForTimeout(800)
-      const after = await position(t.page)
+      const after = await position(t.page, t.tabId)
       expect({ key: after?.key, offset: after?.offset }).toEqual({
         key: before?.key,
         offset: before?.offset
@@ -204,8 +235,9 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
         if (long) await t.page.waitForTimeout(50)
       }
       await t.page.waitForTimeout(1_200)
-      const before = await position(t.page)
+      const before = await position(t.page, t.tabId)
       expect(before?.key).not.toMatch(/^text:a29(:|$)/)
+      await savedAt(t, before)
 
       await openTaskById(t.page, otherId)
       await expect(t.panel).toHaveCount(0)
@@ -218,12 +250,22 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
       }
       await openTaskById(t.page, t.taskId)
       await expect(t.panel).toBeVisible()
-      await t.page.waitForTimeout(long ? 3_000 : 1_500)
-      const after = await position(t.page)
-      // The same row. Remounted, the restore can land up to ~17 px off inside
-      // it (its neighbours settle after the hold): a separate imprecision.
-      expect(after?.key).toBe(before?.key)
-      expect(Math.abs((after?.offset ?? 0) - (before?.offset ?? 0))).toBeLessThanOrEqual(20)
+      // The same row, once the restore settles (it holds the anchor while the rows
+      // around it are measured: a few frames alone, longer under load). Remounted, it
+      // can land up to ~17 px off inside the row (its neighbours settle after the
+      // hold): a separate imprecision.
+      await expect
+        .poll(
+          async () => {
+            const after = await position(t.page, t.tabId)
+            return {
+              key: after?.key,
+              near: Math.abs((after?.offset ?? 0) - (before?.offset ?? 0)) <= 20
+            }
+          },
+          { timeout: long ? 20_000 : 15_000 }
+        )
+        .toEqual({ key: before?.key, near: true })
     })
   }
 
@@ -267,8 +309,9 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
         await scroller.hover()
         for (let i = 0; i < 8; i++) await t.page.mouse.wheel(0, -600)
         await t.page.waitForTimeout(1_200)
-        const before = await position(t.page)
+        const before = await position(t.page, t.tabId)
         expect(before?.key).not.toMatch(/^text:a29(:|$)/)
+        await savedAt(t, before)
 
         if (where === 'on another task') {
           await openTaskById(t.page, otherId)
@@ -307,12 +350,16 @@ test.describe('Claude chat: scroll position survives a task switch', () => {
           await openTaskById(t.page, t.taskId)
           await expect(t.panel).toBeVisible()
         }
-        await t.page.waitForTimeout(1_500)
-        const after = await position(t.page)
-        expect({ key: after?.key, offset: after?.offset }).toEqual({
-          key: before?.key,
-          offset: before?.offset
-        })
+        // Once the reloaded rows are measured and the restore settles.
+        await expect
+          .poll(
+            async () => {
+              const after = await position(t.page, t.tabId)
+              return { key: after?.key, offset: after?.offset }
+            },
+            { timeout: 15_000 }
+          )
+          .toEqual({ key: before?.key, offset: before?.offset })
       } finally {
         await mainWindow.unrouteAll({ behavior: 'ignoreErrors' })
       }
