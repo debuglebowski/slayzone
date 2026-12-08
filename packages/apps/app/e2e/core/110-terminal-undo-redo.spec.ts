@@ -47,7 +47,9 @@ test.describe('Undo/redo from a focused terminal (⌘Z / ⌘⇧Z)', () => {
       const s = (window as TabStoreWindow).__slayzone_tabStore!.getState()
       s.setActiveTabIndex(s.tabs.findIndex((t) => t.type === 'task' && t.taskId === id))
     }, taskId)
-    await page.locator('.xterm:visible').first().click()
+    // This task's own terminal: right after the switch, `.xterm:visible` can still match
+    // the tab being left (undo reopens and shows the completed task's tab).
+    await page.locator(`.xterm[data-slz-session="${taskId}:${taskId}"]:visible`).click()
     await expect.poll(() => focusInTerminal(page), poll).toBe(true)
   }
 
