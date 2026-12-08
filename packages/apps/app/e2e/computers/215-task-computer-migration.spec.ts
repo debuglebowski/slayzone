@@ -235,6 +235,10 @@ async function chooseDestination(f: Fixture) {
   await f.page.getByRole('option', { name: 'migration-target', exact: true }).click()
   return dialog
 }
+/** The task's Computer field (the chat's moving notice repeats its Retry / Cancel). */
+function computerField(f: Fixture) {
+  return f.page.getByRole('group', { name: 'Computer', exact: true })
+}
 async function begin(f: Fixture) {
   const dialog = await chooseDestination(f)
   await dialog.getByRole('button', { name: 'Move to migration-target', exact: true }).click()
@@ -332,7 +336,7 @@ test.describe('Computer field: full task migration', () => {
           { timeout: 60_000 }
         )
         .toBe(true)
-      await f.page.getByRole('button', { name: 'Retry move', exact: true }).click()
+      await computerField(f).getByRole('button', { name: 'Retry move', exact: true }).click()
       await completed(f)
     } finally {
       await f.close()
@@ -346,7 +350,7 @@ test.describe('Computer field: full task migration', () => {
       await held
       f.link.disconnect()
       await expect.poll(async () => (await f.read())?.status, { timeout: 30_000 }).toBe('failed')
-      await f.page.getByRole('button', { name: 'Cancel move', exact: true }).click()
+      await computerField(f).getByRole('button', { name: 'Cancel move', exact: true }).click()
       await expect.poll(async () => (await f.read())?.status).toBe('canceled')
       await expect(
         f.page.getByRole('button', { name: 'Change computer…', exact: true })

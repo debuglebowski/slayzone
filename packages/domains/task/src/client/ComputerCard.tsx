@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTRPC, useTRPCClient } from './trpc'
 import { Button } from '@slayzone/ui'
@@ -367,10 +367,14 @@ function ComputerCardControls(
     openDialog,
     dialog
   } = useTaskComputerControls(props)
+  // A named group: the move's Retry / Cancel also show in the chat's moving notice.
+  const labelId = useId()
 
   return (
-    <div>
-      <p className="mb-1 block text-sm text-muted-foreground">Computer</p>
+    <div role="group" aria-labelledby={labelId}>
+      <p id={labelId} className="mb-1 block text-sm text-muted-foreground">
+        Computer
+      </p>
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm">{runsOnLabel(nameFor(effectiveId))}</p>
         <Button variant="outline" size="sm" onClick={() => openDialog()} disabled={moving}>
