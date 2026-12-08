@@ -375,7 +375,9 @@ test.describe('web shell — no onboarding', () => {
       ])
 
       // The board rendered past its empty state (sidebar footer up), so AppDialogs is mounted.
-      await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible({
+        timeout: 30_000
+      })
       // Past the `onboarding_completed` read that would auto-open the dialog.
       await page.waitForTimeout(1_500)
       await expect(page.getByText('Welcome to SlayZone', { exact: true })).toHaveCount(0)
@@ -419,7 +421,9 @@ test.describe('web shell — empty workspace', () => {
       await expect(page.getByText('Click + in sidebar to create a project')).toBeVisible({
         timeout: 15_000
       })
-      await page.getByTitle(/^Add project/).click()
+      // The sidebar footer's New (the "+" the empty state names).
+      await page.getByTestId('footer-pin-new').click()
+      await page.getByRole('menuitem', { name: 'New project…' }).click()
       await expect(page.getByRole('heading', { name: 'Create Project' })).toBeVisible()
     } finally {
       await context.close()
