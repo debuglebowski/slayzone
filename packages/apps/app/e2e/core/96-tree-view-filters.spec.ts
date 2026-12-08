@@ -385,19 +385,25 @@ test.describe('TreeView setting combinations', () => {
         }
         await mainWindow.mouse.up()
       }
-      // New (a menu button) drags too: onto Usage Analytics, past Search.
+      // New (a menu button) drags too: onto Usage Analytics, past SuperSlay and Search.
       await drag(newButton, usage)
-      await expect.poll(footerOrder).toEqual(['search', 'usage-analytics', 'new'])
+      await expect.poll(footerOrder).toEqual(['superslay', 'search', 'usage-analytics', 'new'])
       // Its menu didn't open on the press.
       await expect(mainWindow.getByRole('menuitem', { name: 'New folder' })).toHaveCount(0)
       // dnd-kit blocks a drop's click for 50ms with one shared document listener, which
       // the previous drag's cleanup removes if a new drag starts within those 50ms.
       // Nobody drags again that fast; the test would.
       await mainWindow.waitForTimeout(100)
-      // Usage Analytics onto Search: it lands first.
+      // Usage Analytics onto Search: it lands before it.
       await drag(usage, footer.getByTestId('footer-pin-search'))
-      await expect.poll(footerOrder).toEqual(['usage-analytics', 'search', 'new'])
-      expect(await getPins()).toEqual(['usage-analytics', 'search', 'new', 'leaderboard'])
+      await expect.poll(footerOrder).toEqual(['superslay', 'usage-analytics', 'search', 'new'])
+      expect(await getPins()).toEqual([
+        'superslay',
+        'usage-analytics',
+        'search',
+        'new',
+        'leaderboard'
+      ])
       // A drag is not a click: Usage Analytics didn't open.
       const activeView = await mainWindow.evaluate(
         () =>
@@ -416,7 +422,9 @@ test.describe('TreeView setting combinations', () => {
       await mainWindow.keyboard.press('Escape')
       // Newly pinned items go last.
       await setPins([...(await getPins()), 'whats-new'])
-      await expect.poll(footerOrder).toEqual(['usage-analytics', 'search', 'new', 'whats-new'])
+      await expect
+        .poll(footerOrder)
+        .toEqual(['superslay', 'usage-analytics', 'search', 'new', 'whats-new'])
     } finally {
       await setPins(DEFAULT_PINS)
     }
