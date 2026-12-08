@@ -96,6 +96,30 @@ describe('useAutocomplete dismissal', () => {
     expect(result.current.selectedIndex).toBe(0)
   })
 
+  it('Esc hides every source merged into the menu, not just the first', async () => {
+    const second: AutocompleteSource<string> = {
+      ...slashSource,
+      id: 'slash-2',
+      fetch: () => Promise.resolve(['alder'])
+    }
+    const hook = renderHook(
+      (props: { draft: string; cursorPos: number }) =>
+        useAutocomplete({
+          sources: [slashSource, second] as AutocompleteSource[],
+          setDraft: () => {},
+          acceptCtx,
+          fetchCtx,
+          ...props
+        }),
+      { initialProps: { draft: '/al', cursorPos: 3 } }
+    )
+    await waitFor(() => expect(hook.result.current.active?.entries.length).toBe(4))
+    act(() => {
+      hook.result.current.handleKeyDown(key('Escape'))
+    })
+    expect(hook.result.current.show).toBe(false)
+  })
+
   it('a cursor move alone also clears the dismissal', async () => {
     const { result, rerender } = await setup('/al x', 3)
     act(() => {

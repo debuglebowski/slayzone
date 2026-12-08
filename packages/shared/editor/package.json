@@ -24,6 +24,7 @@
     "@milkdown/utils": "^7.23.0",
     "@slayzone/markdown": "workspace:*",
     "@slayzone/platform": "workspace:*",
+    "@slayzone/refs": "workspace:*",
     "@slayzone/ui": "workspace:*",
     "dompurify": "^3.5.0",
     "remark-frontmatter": "^5.0.0",

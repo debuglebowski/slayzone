@@ -38,6 +38,10 @@ export interface TaskPaneEventPayloads {
   'open-file': { taskId: string; filePath: string; options?: OpenFileOptions }
   /** Open a URL in the task's browser (a ⌘-clicked chat link, shown outside the tab). */
   'open-url': { taskId: string; url: string }
+  /** Show one of the task's panels (a `panel:git` reference clicked): `diff`, `web:figma`, … */
+  'open-panel': { taskId: string; panelId: string }
+  /** Show the task's processes with one in view (a `process:<id>` reference clicked). */
+  'focus-process': { taskId: string; processId: string }
   'respawn-suggested': { taskId: string }
   /** `slay panels layout …` changed the layout (Undo toast, release removed panels). */
   'layout-changed': TaskLayoutChangedEvent

@@ -205,8 +205,7 @@ vi.mock('@slayzone/task-terminals', () => ({
     anyLive: vi.fn(async () => false),
     closeGroups: vi.fn(async () => undefined)
   }),
-  // The page provides the chat's task-reference chips and its move state.
-  TaskRefRendererContext: React.createContext(null),
+  // The page provides the chat's artifact host and its move state.
   ChatArtifactHostContext: React.createContext(null),
   ChatTaskMoveContext: React.createContext(null)
 }))

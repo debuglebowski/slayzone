@@ -75,6 +75,7 @@
 @source "../../../shared/editor/src";
 @source "../../../shared/icons/src";
 @source "../../../shared/markdown/src";
+@source "../../../shared/refs/src";
 @source "../../../shared/ui/src";
 
 @custom-variant dark (&:is(.dark *));

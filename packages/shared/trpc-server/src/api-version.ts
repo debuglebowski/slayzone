@@ -94,7 +94,12 @@ export const HUB_FEATURES = [
    *  entries, live. */
   'artifact-links',
   /** `pty.pauseTask`: hibernate a task's main agent now (it resumes on open). */
-  'agent-pause'
+  'agent-pause',
+  /** References in text (`@slayzone/refs`): `artifacts.resolveRef` and
+   *  `automations.resolveRef` find one by whole id or short prefix; `task.mentions` lists
+   *  the tasks whose text names one. An older hub shows
+   *  those references as written. */
+  'refs'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

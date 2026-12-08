@@ -13,7 +13,9 @@ import * as WebBrowser from 'expo-web-browser'
 import { lexer, type Token, type Tokens } from 'marked'
 import { memo, type ReactNode, useMemo } from 'react'
 import { Linking, ScrollView, StyleSheet, Text, type TextStyle, View } from 'react-native'
+import { findRefs, refOfHref } from '@slayzone/refs'
 import { type ChromeColors, useTheme } from '../theme'
+import { type MarkdownRefs, useMarkdownRefs } from './markdown-refs'
 
 export const Markdown = memo(function Markdown({
   text,
@@ -30,21 +32,28 @@ export const Markdown = memo(function Markdown({
   onLongPress?: () => void
 }) {
   const theme = useTheme()
+  const refs = useMarkdownRefs()
   const styles = useMemo<Styles>(
     () => ({
       ...makeStyles(theme, muted),
       onLongPress,
+      refs,
       openLink: (href: string) => {
-        if (!onLink?.(href)) openWebLink(href)
+        if (onLink?.(href)) return
+        const target = href.startsWith('slayzone://') ? refOfHref(href) : null
+        if (target && refs?.labelOf(target)) refs.open(target)
+        else openWebLink(href)
       }
     }),
-    [theme, muted, onLink, onLongPress]
+    [theme, muted, onLink, onLongPress, refs]
   )
   const tokens = useMemo(() => lexer(text), [text])
   return <View>{blocks(tokens, styles, 'b')}</View>
 })
 
 type Styles = ReturnType<typeof makeStyles> & {
+  /** The screen's references (a task named in the text opens its page); null: text. */
+  refs: MarkdownRefs | null
   openLink: (href: string) => void
   onLongPress: (() => void) | undefined
 }
@@ -196,7 +205,7 @@ function inlineToken(token: Token, s: Styles, key: string): ReactNode {
       return t.tokens ? (
         <Text key={key}>{inline(t.tokens, s, key)}</Text>
       ) : (
-        <Text key={key}>{decode(t.text)}</Text>
+        <Text key={key}>{withRefs(decode(t.text), s, key)}</Text>
       )
     }
     case 'escape':
@@ -252,6 +261,33 @@ function inlineToken(token: Token, s: Styles, key: string): ReactNode {
         <Text key={key}>{token.raw}</Text>
       ) : null
   }
+}
+
+/** Plain text with the references the screen knows as tappable labels (a task's title). */
+function withRefs(text: string, s: Styles, key: string): ReactNode {
+  const refs = s.refs
+  if (!refs) return text
+  const out: ReactNode[] = []
+  let at = 0
+  for (const m of findRefs(text)) {
+    const label = refs.labelOf(m)
+    if (!label) continue
+    if (m.start > at) out.push(text.slice(at, m.start))
+    out.push(
+      <Text
+        key={`${key}.r${m.start}`}
+        style={s.link}
+        onPress={() => refs.open(m)}
+        accessibilityRole="link"
+      >
+        {label}
+      </Text>
+    )
+    at = m.end
+  }
+  if (at === 0) return text
+  if (at < text.length) out.push(text.slice(at))
+  return out
 }
 
 /** Open a link the agent wrote, in the in-app browser: web links only (never `file:`, app schemes, …). */

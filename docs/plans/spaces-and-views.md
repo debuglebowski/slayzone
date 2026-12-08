@@ -57,7 +57,7 @@ Status: done (`spaces.ts`: `spaces` / `activeSpaceId` / `spaceSwitcher` in `view
 
 ## Phase 4: Orchestrators
 
-Status: done. Controlled by (`task_controls` v233, loops refused; `slay tasks update --controlled-by`, subtasks an agent makes of its own task, the task menu's Controlled by ›), `slay report wait --controlled`, the Inbox's "with X" and Only questions for me, ✦ Send to agent (`handoff` reports) and Take back, the Tasks board's Orchestrator property, grouping and Map, the Orchestrator panel, task chips in chats (`task:<id>`, a full task id or `slayzone://task/<id>`; tasks have no numbers, so `#n` is not a reference; chat mode only, not terminals); e2e 258, 259, 263.
+Status: done. Controlled by (`task_controls` v233, loops refused; `slay tasks update --controlled-by`, subtasks an agent makes of its own task, the task menu's Controlled by ›), `slay report wait --controlled`, the Inbox's "with X" and Only questions for me, ✦ Send to agent (`handoff` reports) and Take back, the Tasks board's Orchestrator property, grouping and Map, the Orchestrator panel, task chips in chats (`task:<id>`, a full task id or `slayzone://task/<id>`; tasks have no numbers, so `#n` is not a reference; rendered by `@slayzone/refs` in chat, terminals, descriptions, Inbox and mobile, with more kinds — see packages/shared/refs/PACKAGE.md); e2e 258, 259, 263.
 
 - **Controlled by:** a task may be controlled by another task (its orchestrator) and may control others. No loops. Set from a task's ⋯ menu or `slay tasks update <id> --controlled-by <task>`; subtasks an orchestrator creates get it automatically.
 - `slay events wait --controlled` blocks until a controlled task reports something.

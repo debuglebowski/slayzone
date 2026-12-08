@@ -358,6 +358,13 @@ export const artifactsRouter = router({
     .input(z.object({ id: z.string() }))
     .query(({ ctx, input }) => store(ctx.dataRoot).getArtifact(ctx.db, input.id)),
 
+  /** A reference's artifact: by whole id or short prefix (one row names it, two are ambiguous). */
+  resolveRef: publicProcedure
+    .input(z.object({ ref: z.string().regex(/^[0-9a-fA-F][0-9a-fA-F-]{5,35}$/) }))
+    .query(({ ctx, input }) =>
+      store(ctx.dataRoot).resolveArtifactRef(ctx.db, input.ref.toLowerCase())
+    ),
+
   create: publicProcedure.input(createArtifactInput).mutation(({ ctx, input }) =>
     creating(
       () => store(ctx.dataRoot).createArtifact(ctx.db, input),

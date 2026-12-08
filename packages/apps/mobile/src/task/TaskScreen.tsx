@@ -5,6 +5,7 @@ import type { HubSession } from '../hub-session'
 import { findSession } from '../routes'
 import { type ChromeColors, useTheme } from '../theme'
 import { type TaskPageProps, TASK_SEGMENTS, TaskPage, type TaskSegment } from './TaskPage'
+import { MarkdownTaskRefs } from '../chat/markdown-refs'
 
 /** A route's `segment` param; anything else = the Agent (what a task opens on). */
 export function segmentParam(value: string | undefined): TaskSegment {
@@ -84,7 +85,12 @@ export function TaskScreen({
       feeds={feeds}
       onBack={onBack}
       backLabel="‹ Board"
-      show={(found) => <TaskPage {...found} {...page} onBack={onBack} onDeleted={onBack} />}
+      show={(found) => (
+        // Tasks named in its chat and description open their pages (`@slayzone/refs`).
+        <MarkdownTaskRefs tasks={found.feed.board.data?.tasks ?? []} openTask={page.onOpenTask}>
+          <TaskPage {...found} {...page} onBack={onBack} onDeleted={onBack} />
+        </MarkdownTaskRefs>
+      )}
     />
   )
 }

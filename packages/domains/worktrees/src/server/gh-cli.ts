@@ -220,7 +220,10 @@ export async function getPrByUrl(repoPath: string, url: string): Promise<GhPullR
   const match = url.match(/\/pull\/(\d+)/)
   if (!match) return null
 
-  const result = await spawnGh(['pr', 'view', match[1], '--json', GH_PR_JSON_FIELDS], {
+  // A full URL names its own repo (a chip may point at another repo than `repoPath`'s);
+  // a bare `/pull/N` is the checkout's.
+  const which = /^https?:\/\//.test(url) ? url : match[1]
+  const result = await spawnGh(['pr', 'view', which, '--json', GH_PR_JSON_FIELDS], {
     cwd: repoPath
   })
 

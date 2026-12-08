@@ -15,7 +15,7 @@ import {
 } from '@slayzone/task/client'
 import type { LayoutPanelProps, ProjectDashboard } from '@slayzone/task/client'
 import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client/taskDetailCache'
-import { resolveIdRef } from '@slayzone/task-terminals'
+import { resolveIdRef } from '@slayzone/refs'
 import { viewArtifactPanels } from '@slayzone/task-artifacts/view-panels'
 import { ReviewsPanel } from '@slayzone/worktrees/client/reviews'
 import { TriagePanel, useTriageAction } from '@slayzone/tasks/triage'

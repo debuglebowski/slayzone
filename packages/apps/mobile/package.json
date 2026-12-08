@@ -23,6 +23,7 @@
     "@slayzone/platform": "workspace:*",
     "@slayzone/projects-contracts": "workspace:*",
     "@slayzone/push": "workspace:*",
+    "@slayzone/refs": "workspace:*",
     "@slayzone/tabs-state": "workspace:*",
     "@slayzone/tags": "workspace:*",
     "@slayzone/task": "workspace:*",

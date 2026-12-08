@@ -3,8 +3,8 @@ import type { AutocompleteSource, ChatListApi } from '../types'
 import { spliceReplace } from '../useAutocomplete'
 import { renderFileItem } from './render-file'
 
-/** Detect `@query` token at cursor position. */
-function detectFileTrigger(
+/** Detect `@query` token at cursor position (files, and the references source). */
+export function detectAtTrigger(
   draft: string,
   cursorPos: number
 ): { query: string; tokenStart: number; tokenEnd: number } | null {
@@ -37,7 +37,7 @@ function detectFileTrigger(
 export function createFilesSource(listApi?: ChatListApi): AutocompleteSource<FileMatch> {
   return {
     id: 'files',
-    detect: detectFileTrigger,
+    detect: detectAtTrigger,
     async fetch({ cwd }) {
       if (!listApi) return []
       // Prefetch w/ empty query, cap 2000. Source filters locally.

@@ -141,7 +141,6 @@ import type { LoopConfig } from '@slayzone/terminal-contracts'
 import {
   type TerminalContainerHandle,
   resolveIdRef,
-  TaskRefRendererContext,
   ChatArtifactHostContext,
   useTerminalGroupsApi
 } from '@slayzone/task-terminals'
@@ -214,7 +213,7 @@ import {
   type TaskPaneEventPayloads
 } from './taskPaneEvents'
 import { TASK_TAB_PLACE, useAgentPlace, type AgentPlace } from './agentPlace'
-import { renderTaskRefChip } from './TaskRefChip'
+import { RefScopeContext } from '@slayzone/refs/client'
 import {
   useCanEdit,
   useMyRole,
@@ -333,6 +332,18 @@ function mergeReorderedPanels(order: string[], reorderedTaskIds: string[]): stri
   const visibleSet = new Set(reorderedOrderIds)
   let vi = 0
   return order.map((id) => (visibleSet.has(id) ? (reorderedOrderIds[vi++] ?? id) : id))
+}
+
+/** Scroll a process row into view and flash it; waits up to ~40 frames for it to mount. */
+function flashProcessRow(processId: string, tries = 0): void {
+  requestAnimationFrame(() => {
+    const row = document.querySelector<HTMLElement>(`[data-process-id="${CSS.escape(processId)}"]`)
+    if (row) {
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      row.dataset.flash = 'true'
+      window.setTimeout(() => delete row.dataset.flash, 1600)
+    } else if (tries < 40) flashProcessRow(processId, tries + 1)
+  })
 }
 
 export const TaskDetailPage = React.memo(function TaskDetailPage({
@@ -1504,6 +1515,23 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     activateTab(instanceId)
   })
 
+  /**
+   * Show a panel by its legacy id (`diff`, `processes`, `web:figma`): a reference opened
+   * it. A kind's focused instance if it has several; one the layout holds comes forward.
+   */
+  const showPanel = useStableCallback((legacyId: string) => {
+    const kind = legacyKindOf(legacyId)
+    const target = kind && kind !== 'web' ? (focusedInstanceOf(kind) ?? legacyId) : legacyId
+    if (findTab(taskLayout.layout, target)) revealInstance(target)
+    else if (!isInstanceShown(target)) void handlePanelToggle(target, true)
+  })
+
+  /** Show the processes panel with one process scrolled into view and flashed. */
+  const focusProcess = useStableCallback((processId: string) => {
+    showPanel('processes')
+    flashProcessRow(processId)
+  })
+
   /** A provider (agent mode) this app runs, from an agent panel's settings; else null. */
   const providerOf = (settings: Record<string, unknown> | undefined): AgentId | null => {
     const provider = settings?.provider
@@ -2382,6 +2410,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     else if (ev.kind === 'layout-changed') handleLayoutChanged(ev.payload)
     else if (ev.kind === 'open-file') handleQuickOpenFile(ev.payload.filePath, ev.payload.options)
     else if (ev.kind === 'open-url') openDevServerInBrowser(ev.payload.url)
+    else if (ev.kind === 'open-panel') showPanel(ev.payload.panelId)
+    else if (ev.kind === 'focus-process') focusProcess(ev.payload.processId)
   })
   const liveTaskId = task?.id
   useEffect(() => {
@@ -2392,7 +2422,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       'open-artifact',
       'layout-changed',
       'open-file',
-      'open-url'
+      'open-url',
+      'open-panel',
+      'focus-process'
     ]))
       runTaskPaneEvent(ev)
     const unreceive = receiveTaskPaneEvents(liveTaskId, runTaskPaneEvent)
@@ -3432,7 +3464,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       <TaskChatMoveProvider taskId={task.id}>
         <TaskPageProvider value={taskPage}>
           <LayoutHostProvider value={layoutHost}>
-            <TaskRefRendererContext value={renderTaskRefChip}>
+            {/* References in this page (chat, artifacts) resolve against this task first:
+                `pr:12` is a PR of its repo, `panel:git` its panel (`@slayzone/refs`). */}
+            <RefScopeContext value={{ taskId: task.id, hubId, repoPath: resolvedGitViewPath }}>
               <ChatArtifactHostContext value={chatArtifactHost}>
                 <div
                   id="task-panels"
@@ -3481,7 +3515,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   )}
                 </div>
               </ChatArtifactHostContext>
-            </TaskRefRendererContext>
+            </RefScopeContext>
           </LayoutHostProvider>
           {/* A panel's Settings… (its title-row toggle's menu): a modal of its own settings. */}
           <PanelSettingsDialog

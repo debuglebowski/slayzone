@@ -834,6 +834,8 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // ── artifacts ──
   'artifacts.getByTask': checked(artOwner('taskId')),
   'artifacts.get': checked(artifact('id')),
+  // A reference's candidates (`@slayzone/refs`): cut to the caller's before one is picked.
+  'artifacts.resolveRef': listed(rows('id', 'artifact')),
   'artifacts.create': checked(artOwner('taskId'), folder('folderId')),
   'artifacts.update': checked(artifact('id'), folder('folderId')),
   'artifacts.delete': checked(artifact('id')),
@@ -1611,6 +1613,8 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.loadBoardData': listed(board),
   'task.loadBoardRows': listed(board),
   'task.search': listed(searchHits),
+  // Backlinks: the task must be the caller's; each mention only from a task they may see.
+  'task.mentions': then(checked(task('taskId')), rows('taskId', 'task')),
   'task.loadArchivedRows': then(checked(project('projectId')), board),
   'task.onChanged': streamed(on('taskId', 'task')),
   'task.onPathsChanged': streamed(on('taskId', 'taskRunner')),
@@ -1799,6 +1803,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // Automations are their project's: an admin manages only those in its own projects.
   'automations.getByProject': checked(projOwner('projectId')),
   'automations.get': checked(automation('id')),
+  'automations.resolveRef': listed(rows('id', 'automation')),
   'automations.create': { ...checked(projOwner('project_id')), needsOne: ['project_id'] },
   'automations.update': checked(automation('id')),
   'automations.delete': checked(automation('id')),

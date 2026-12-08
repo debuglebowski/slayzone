@@ -17,6 +17,8 @@ import {
   forwardRef,
   useImperativeHandle
 } from 'react'
+import { useRefOpener, useRefScope } from '@slayzone/refs/client'
+import type { RefTarget } from '@slayzone/refs'
 import { useSubscription } from '@slayzone/transport/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { Terminal as XTerm } from '@xterm/xterm'
@@ -214,6 +216,12 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
   const onFirstInputRef = useRef(onFirstInput)
   const onOpenUrlRef = useRef(onOpenUrl)
   const onOpenFileRef = useRef(onOpenFile)
+  // The app's reference opener (`@slayzone/refs`), scoped to this terminal's task.
+  const openRef = useRefOpener()
+  const refScope = useRefScope()
+  const onOpenRefRef = useRef<((target: RefTarget, opts: { background: boolean }) => void) | null>(
+    null
+  )
   const hasCalledFirstInputRef = useRef(false)
 
   // Adaptive paint cadence (see SLOW_DRIP_THRESHOLD_MS etc. at module top).
@@ -293,6 +301,14 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     onFirstInputRef.current = onFirstInput
     onOpenUrlRef.current = onOpenUrl
     onOpenFileRef.current = onOpenFile
+    onOpenRefRef.current = openRef
+      ? (target, opts) =>
+          openRef(target, {
+            ...opts,
+            taskId: refScope.taskId ?? undefined,
+            hubId: refScope.hubId ?? null
+          })
+      : null
     conversationIdRef.current = conversationId
     existingConversationIdRef.current = existingConversationId
     providerFlagsRef.current = providerFlags
@@ -565,6 +581,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
           onFirstInputRef,
           onOpenUrlRef,
           onOpenFileRef,
+          onOpenRefRef,
           conversationIdRef,
           existingConversationIdRef,
           providerFlagsRef,

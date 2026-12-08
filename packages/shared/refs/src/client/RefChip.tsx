@@ -1,0 +1,88 @@
+import type { ReactNode } from 'react'
+import { cn, HoverCard, HoverCardContent, HoverCardTrigger } from '@slayzone/ui'
+import { refHref, type RefTarget } from '../grammar'
+import { useRefOpener, useRefScope } from './context'
+
+export interface RefChipProps {
+  target: RefTarget
+  label: ReactNode
+  /** Native tooltip (shown when there is no hover card). */
+  title?: string
+  /** A leading icon (an artifact's type, a PR's state) or a state dot. */
+  icon?: ReactNode
+  /** A preview shown on hover. */
+  hover?: ReactNode
+  /** More `data-*` attributes (e.g. a kind's own test hooks). */
+  data?: Record<`data-${string}`, string>
+  /** The task the target belongs to (an artifact's, a process's), for the opener. */
+  taskId?: string
+  className?: string
+}
+
+const CHIP =
+  'not-prose mx-px inline-flex max-w-72 items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2 py-px align-middle text-xs font-normal leading-[18px] text-foreground no-underline hover:border-muted-foreground hover:no-underline'
+
+/**
+ * A reference as a chip: an icon and a label, opened by the host's opener on click (⌘-click:
+ * in the background). Every kind's chip is one of these, so they read as one family.
+ * `data-ref-opens="self"` tells a host that handles link clicks itself (the chat) to leave
+ * this one alone; without an opener the click is the host's.
+ */
+export function RefChip({
+  target,
+  label,
+  title,
+  icon,
+  hover,
+  data,
+  taskId,
+  className
+}: RefChipProps): React.JSX.Element {
+  const open = useRefOpener()
+  const { hubId } = useRefScope()
+  const chip = (
+    <a
+      {...data}
+      href={refHref(target)}
+      data-ref-chip={target.kind}
+      data-ref-opens={open ? 'self' : undefined}
+      title={hover ? undefined : title}
+      className={cn(CHIP, className)}
+      onClick={
+        open
+          ? (e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              open(target, { background: e.metaKey || e.ctrlKey, taskId, hubId })
+            }
+          : undefined
+      }
+    >
+      {icon}
+      <span className="truncate">{label}</span>
+    </a>
+  )
+  if (!hover) return chip
+  return (
+    <HoverCard>
+      <HoverCardTrigger asChild>{chip}</HoverCardTrigger>
+      <HoverCardContent>{hover}</HoverCardContent>
+    </HoverCard>
+  )
+}
+
+const DOT_TONE = {
+  warning: 'bg-warning ring-2 ring-warning/25',
+  info: 'bg-info',
+  success: 'bg-success',
+  destructive: 'bg-destructive',
+  muted: 'bg-muted-foreground/50',
+  primary: 'bg-primary'
+} as const
+
+export type RefDotTone = keyof typeof DOT_TONE
+
+/** A state dot for a chip's icon slot. */
+export function RefDot({ tone }: { tone: RefDotTone }): React.JSX.Element {
+  return <span aria-hidden className={cn('size-[7px] shrink-0 rounded-full', DOT_TONE[tone])} />
+}

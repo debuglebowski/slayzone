@@ -28,6 +28,7 @@ import { advanceOpenRetry, chatOpenWaiting, type OpenRetry } from './chat-open-w
 import { ChatMovingNotice } from './ChatMovingNotice'
 import { useChatTaskMove, type ChatTaskMove } from './task-move-context'
 import { openChatLink } from './chat-link'
+import { useRefOpener } from '@slayzone/refs/client'
 import { useTRPCClient } from '../trpc'
 import { useAnswerThreads } from './useAnswerThreads'
 import { useSideQuestions } from './side-questions/useSideQuestions'
@@ -340,6 +341,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
     const panelRef = useRef<HTMLDivElement>(null)
 
     const { chatApi, navigate } = useChatActions()
+    const openRef = useRefOpener()
 
     const cliCommands = useCliCommandSnapshot({
       taskId,
@@ -1027,6 +1029,8 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                           const anchor = target?.closest('a[href]') as HTMLAnchorElement | null
                           if (!anchor) return
                           if (anchor.dataset.linkified === 'true') return
+                          // A reference chip opens what it names itself (`@slayzone/refs`).
+                          if (anchor.dataset.refOpens === 'self') return
                           e.preventDefault()
                           openChatLink(
                             {
@@ -1049,6 +1053,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                               },
                               openArtifact: onOpenArtifact,
                               openTask: onOpenTask,
+                              openRef: openRef ?? undefined,
                               openUrl: onOpenUrl,
                               openExternal: navigate.openExternal
                             }

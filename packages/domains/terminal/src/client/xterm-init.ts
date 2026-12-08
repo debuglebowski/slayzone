@@ -1,3 +1,5 @@
+import type { RefTarget } from '@slayzone/refs'
+import { RefLinkProvider } from './ref-link-provider'
 import { Terminal as XTerm, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SerializeAddon } from '@xterm/addon-serialize'
@@ -34,6 +36,8 @@ export interface CreateXtermOptions {
   getOnOpenFile: () =>
     | ((filePath: string, options?: { position?: { line: number; col?: number } }) => void)
     | undefined
+  /** Opens a SlayZone reference (`task:…`) — the app's opener; read at click time. */
+  getOnOpenRef?: () => ((target: RefTarget, opts: { background: boolean }) => void) | null
 }
 
 export interface CreatedXterm {
@@ -58,7 +62,8 @@ export async function createXterm(opts: CreateXtermOptions): Promise<CreatedXter
     sessionId,
     signal,
     getOnOpenUrl,
-    getOnOpenFile
+    getOnOpenFile,
+    getOnOpenRef
   } = opts
 
   // Link tooltip — shown on hover for all link types (URLs, files, OSC 8).
@@ -95,6 +100,7 @@ export async function createXterm(opts: CreateXtermOptions): Promise<CreatedXter
   const modKey = formatKeysForDisplay('mod')
   const urlHint = `— ${modKey}+Click open · ${formatKeysForDisplay('mod+shift')}+Click external`
   const fileHint = `— ${modKey}+Click open`
+  const refHint = `— ${modKey}+Click open · ${formatKeysForDisplay('mod+shift')}+Click in background`
 
   // xterm measures the character cell from whatever font is loaded when
   // open() runs. If the terminal webfont has not loaded yet (cold start)
@@ -175,6 +181,20 @@ export async function createXterm(opts: CreateXtermOptions): Promise<CreatedXter
     hideTooltip
   )
   terminal.registerLinkProvider(linkProvider)
+
+  // SlayZone references (`task:1a2b3c4d`, `slayzone://artifact/…`) — Cmd+Click opens them
+  // in the app (the task's tab, its artifact…), like a chip in the chat.
+  terminal.registerLinkProvider(
+    new RefLinkProvider(
+      terminal,
+      (event, target) => {
+        if (!isPrimaryModifier(event)) return
+        getOnOpenRef?.()?.(target, { background: event.shiftKey })
+      },
+      (e, text) => showTooltip(e, text, refHint),
+      hideTooltip
+    )
+  )
 
   // Clickable file paths — Cmd+Click → editor (in-project), else the OS default
   // handler (`app.shell.openPath`, the same host opener `worktrees.revealInFinder`

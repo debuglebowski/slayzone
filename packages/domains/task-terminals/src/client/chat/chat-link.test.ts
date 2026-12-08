@@ -40,6 +40,16 @@ describe('openChatLink', () => {
     expect(a.openTask).toHaveBeenCalledWith('3ad62499')
   })
 
+  it('opens every other app link through openRef', () => {
+    const a = { ...actionsSpy(), openRef: vi.fn() }
+    openChatLink(click('slayzone://project/abcdef12'), a)
+    openChatLink(click('slayzone://panel/web%3Afigma'), a)
+    expect(a.openRef.mock.calls).toEqual([
+      [{ kind: 'project', ref: 'abcdef12' }],
+      [{ kind: 'panel', ref: 'web:figma' }]
+    ])
+  })
+
   it('web links: bare and ⌘⇧ → external, ⌘ → in-app browser', () => {
     const a = actionsSpy()
     openChatLink(click('https://x.dev'), a)
@@ -98,6 +108,13 @@ describe('classifyChatLink', () => {
       ref: '6a297ef2-d4e5-4cb4'
     })
     expect(classifyChatLink('artifact:416b87b4')).toEqual({ kind: 'artifact', ref: '416b87b4' })
+  })
+
+  it('routes other app links as references', () => {
+    expect(classifyChatLink('slayzone://view/view-abcdef12')).toEqual({
+      kind: 'ref',
+      target: { kind: 'view', ref: 'view-abcdef12' }
+    })
   })
 
   it('routes task deep links', () => {

@@ -1,20 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
 import { isCompletedStatus, type Project } from '@slayzone/projects-contracts'
-import type { Task } from '@slayzone/task-contracts'
+import { RefChip, RefDot, resolveIdRef, type RefDotTone } from '@slayzone/refs/client'
+import { isStatusReportType, statusLine, type Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useSessionStateRaw } from '@slayzone/terminal/client'
-import {
-  resolveIdRef,
-  type TaskRefRenderer,
-  type TaskRefRendererProps
-} from '@slayzone/task-terminals'
-import { cn } from '@slayzone/ui'
-import { useBoardTasksAndProjects } from './useBoardTasks'
+import { HubScope } from '@slayzone/transport/client'
+import { getColumnById } from '@slayzone/workflow'
+import { useTRPC } from './trpc'
 import { useOpenAsksAcrossHubs } from './views/hubReports'
 
 /**
- * A task reference in a chat as a chip (docs/plans/spaces-and-views.md, phase 4): the
- * task's state as a dot and its title. It is a `slayzone://task/<id>` link, so the chat's
- * own link handling opens the task. A reference to no task on this board stays text.
+ * A task reference as a chip (`@slayzone/refs`): the task's state as a dot and its title;
+ * on hover its project, status, newest report and subtasks. A click opens the task.
  */
 
 export type TaskChipState = 'waiting' | 'running' | 'done' | 'idle'
@@ -26,11 +23,11 @@ const STATE_LABEL: Record<TaskChipState, string> = {
   idle: 'Idle'
 }
 
-const STATE_DOT: Record<TaskChipState, string> = {
-  waiting: 'bg-warning ring-2 ring-warning/25',
-  running: 'bg-info',
-  done: 'bg-success',
-  idle: 'bg-muted-foreground/50'
+const STATE_TONE: Record<TaskChipState, RefDotTone> = {
+  waiting: 'warning',
+  running: 'info',
+  done: 'success',
+  idle: 'muted'
 }
 
 /** Where a task stands, at a glance: an open question first, then its agent, then its status. */
@@ -45,7 +42,7 @@ export function taskChipState(input: {
   return input.done ? 'done' : 'idle'
 }
 
-/** The board's task a reference names: its exact id, else the one id the prefix picks out. */
+/** The task a reference names: its exact id, else the one id the prefix picks out. */
 export function resolveTaskRef(ref: string, tasks: readonly Task[]): Task | null {
   const id = resolveIdRef(
     ref.toLowerCase(),
@@ -54,45 +51,133 @@ export function resolveTaskRef(ref: string, tasks: readonly Task[]): Task | null
   return id ? (tasks.find((t) => t.id === id) ?? null) : null
 }
 
-function TaskChip({
-  task,
-  projects,
-  label
-}: {
-  task: Task
-  projects: readonly Project[]
-  label: React.ReactNode | null
-}): React.JSX.Element {
+function useTaskChipState(task: Task, projects: readonly Project[]): TaskChipState {
   const agent = useSessionStateRaw(`${task.id}:${task.id}`)
   // Every hub's open asks, shared with the Inbox: one poll however many chips show.
   const asks = useOpenAsksAcrossHubs()
   const columns = projects.find((p) => p.id === task.project_id)?.columns_config
-  const state = taskChipState({
+  return taskChipState({
     waiting: (asks.data ?? []).some((a) => a.taskId === task.id),
     agent,
     done: isCompletedStatus(task.status, columns)
   })
+}
+
+export interface TaskRefChipProps {
+  task: Task
+  /** Every hub's projects (a task's project says what its statuses mean). */
+  projects: readonly Project[]
+  /** Every hub's tasks (the hover card lists subtasks). */
+  tasks: readonly Task[]
+  /** The hub the task is on (the hover card reads its reports there). */
+  hubId: string | null
+  /** An explicit link's own label; null: the task's title. */
+  label: React.ReactNode | null
+}
+
+export function TaskRefChip({
+  task,
+  projects,
+  tasks,
+  hubId,
+  label
+}: TaskRefChipProps): React.JSX.Element {
+  const state = useTaskChipState(task, projects)
   return (
-    <a
-      href={`slayzone://task/${task.id}`}
-      data-task-chip={task.id}
-      data-state={state}
+    <RefChip
+      target={{ kind: 'task', ref: task.id }}
+      icon={<RefDot tone={STATE_TONE[state]} />}
+      label={label ?? task.title}
       title={`${task.title} · ${STATE_LABEL[state]}`}
-      className="not-prose mx-px inline-flex max-w-72 items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2 py-px align-middle text-xs font-normal leading-[18px] text-foreground no-underline hover:border-muted-foreground hover:no-underline"
-    >
-      <span aria-hidden className={cn('size-[7px] shrink-0 rounded-full', STATE_DOT[state])} />
-      <span className="truncate">{label ?? task.title}</span>
-    </a>
+      data={{ 'data-task-chip': task.id, 'data-state': state }}
+      hover={
+        <TaskRefPreview task={task} projects={projects} tasks={tasks} hubId={hubId} state={state} />
+      }
+    />
   )
 }
 
-/** The chat's task-reference renderer (`TaskRefRendererContext`), on the board of this hub. */
-export function TaskRefChip({ taskRef, label, fallback }: TaskRefRendererProps): React.JSX.Element {
-  const board = useBoardTasksAndProjects({ enabled: true })
-  const task = board ? resolveTaskRef(taskRef, board.tasks) : null
-  if (!board || !task) return <>{fallback}</>
-  return <TaskChip task={task} projects={board.projects} label={label} />
+const SUBTASKS_SHOWN = 6
+
+/** The hover card: what a task is about without opening it. */
+function TaskRefPreview({
+  task,
+  projects,
+  tasks,
+  hubId,
+  state
+}: Omit<TaskRefChipProps, 'label'> & { state: TaskChipState }): React.JSX.Element {
+  const project = projects.find((p) => p.id === task.project_id)
+  const column = getColumnById(task.status, project?.columns_config)
+  const subtasks = tasks.filter((t) => t.parent_id === task.id && !t.archived_at)
+  const parent = task.parent_id ? tasks.find((t) => t.id === task.parent_id) : undefined
+  return (
+    <div data-testid="task-ref-preview" className="flex flex-col gap-2">
+      <div className="flex items-start gap-2">
+        <span className="mt-1.5">
+          <RefDot tone={STATE_TONE[state]} />
+        </span>
+        <span className="font-medium leading-snug text-foreground">{task.title}</span>
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {[project?.name, column?.label ?? task.status, STATE_LABEL[state]]
+          .filter(Boolean)
+          .join(' · ')}
+      </div>
+      {parent && (
+        <div className="truncate text-xs text-muted-foreground">Subtask of {parent.title}</div>
+      )}
+      {hubId ? (
+        <HubScope hubId={hubId}>
+          <LatestReport taskId={task.id} />
+        </HubScope>
+      ) : (
+        <LatestReport taskId={task.id} />
+      )}
+      {subtasks.length > 0 && (
+        <div className="flex flex-col gap-1 border-t border-border pt-2">
+          <div className="text-2xs uppercase tracking-wide text-muted-foreground">
+            Subtasks ({subtasks.length})
+          </div>
+          {subtasks.slice(0, SUBTASKS_SHOWN).map((s) => (
+            <SubtaskLine key={s.id} task={s} projects={projects} />
+          ))}
+          {subtasks.length > SUBTASKS_SHOWN && (
+            <div className="text-xs text-muted-foreground">
+              +{subtasks.length - SUBTASKS_SHOWN} more
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
-/** The chat's task-reference renderer (`TaskRefRendererContext`): a stable function. */
-export const renderTaskRefChip: TaskRefRenderer = (props) => <TaskRefChip {...props} />
+function SubtaskLine({
+  task,
+  projects
+}: {
+  task: Task
+  projects: readonly Project[]
+}): React.JSX.Element {
+  const state = useTaskChipState(task, projects)
+  return (
+    <div className="flex items-center gap-1.5 text-xs">
+      <RefDot tone={STATE_TONE[state]} />
+      <span className="truncate">{task.title}</span>
+    </div>
+  )
+}
+
+/** The task's newest status report (note, done, blocked): what its agent last said. */
+function LatestReport({ taskId }: { taskId: string }): React.JSX.Element | null {
+  const trpc = useTRPC()
+  const { data } = useQuery(trpc.reports.listForTask.queryOptions({ taskId }))
+  const latest = data?.headline
+  if (!latest?.text || !isStatusReportType(latest.type)) return null
+  return (
+    <div className="line-clamp-3 rounded-md bg-muted/50 px-2 py-1.5 text-xs text-foreground">
+      {statusLine(latest.type, latest.text)}
+    </div>
+  )
+}

@@ -60,6 +60,7 @@
     "@slayzone/dialogs": "workspace:*",
     "@slayzone/host-capabilities": "workspace:*",
     "@slayzone/platform": "workspace:*",
+    "@slayzone/refs": "workspace:*",
     "@slayzone/settings-core": "workspace:*",
     "@slayzone/telemetry": "workspace:*",
     "@slayzone/terminal-contracts": "workspace:*",

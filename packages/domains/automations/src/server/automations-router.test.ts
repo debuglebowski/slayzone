@@ -306,3 +306,11 @@ test('automations router: deleting project cascades to its automations', async (
   h.db.prepare('DELETE FROM projects WHERE id = ?').run(tempProjId)
   expect(await caller.get({ id: a.id })).toBeNull()
 })
+
+test('automations router: resolveRef finds an automation by whole id or short prefix', async () => {
+  const a = await mk({ name: 'Ref target' })
+  expect((await caller.resolveRef({ ref: a.id })).map((r) => r.id)).toEqual([a.id])
+  expect((await caller.resolveRef({ ref: a.id.slice(0, 8) })).map((r) => r.id)).toContain(a.id)
+  expect(await caller.resolveRef({ ref: 'ffffffff-0000' })).toEqual([])
+  await expect(caller.resolveRef({ ref: '%' })).rejects.toThrow()
+})

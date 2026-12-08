@@ -1,3 +1,4 @@
+import type { RefTarget } from '@slayzone/refs'
 import { ptyWrite, notifyOnPtyWriteFailure } from './direct-pty'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { ITheme, Terminal as XTerm } from '@xterm/xterm'
@@ -117,6 +118,7 @@ export interface TerminalInitContext {
   onFirstInputRef: RefObject<TerminalProps['onFirstInput']>
   onOpenUrlRef: RefObject<TerminalProps['onOpenUrl']>
   onOpenFileRef: RefObject<TerminalProps['onOpenFile']>
+  onOpenRefRef: RefObject<((target: RefTarget, opts: { background: boolean }) => void) | null>
   conversationIdRef: RefObject<TerminalProps['conversationId']>
   existingConversationIdRef: RefObject<TerminalProps['existingConversationId']>
   providerFlagsRef: RefObject<TerminalProps['providerFlags']>
@@ -176,6 +178,7 @@ export async function initTerminalSession(
     onFirstInputRef,
     onOpenUrlRef,
     onOpenFileRef,
+    onOpenRefRef,
     conversationIdRef,
     existingConversationIdRef,
     providerFlagsRef,
@@ -608,7 +611,8 @@ export async function initTerminalSession(
       sessionId,
       signal,
       getOnOpenUrl: () => onOpenUrlRef.current,
-      getOnOpenFile: () => onOpenFileRef.current
+      getOnOpenFile: () => onOpenFileRef.current,
+      getOnOpenRef: () => onOpenRefRef.current
     })
     if (!created) return
     timeline.mark('xterm_created')

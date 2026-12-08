@@ -15,6 +15,7 @@
     "./client": "./src/client/index.ts",
     "./client/useWorktreeColors": "./src/client/useWorktreeColors.ts",
     "./client/reviews": "./src/client/reviews/index.ts",
+    "./client/refs": "./src/client/refs/index.ts",
     "./hooks": "./src/client/hooks.ts",
     "./task-panels": "./src/client/task-panels.ts"
   },
@@ -37,6 +38,7 @@
     "@slayzone/markdown": "workspace:*",
     "@slayzone/platform": "workspace:*",
     "@slayzone/projects-contracts": "workspace:*",
+    "@slayzone/refs": "workspace:*",
     "@slayzone/settings-core": "workspace:*",
     "@slayzone/tabs-state": "workspace:*",
     "@slayzone/task": "workspace:*",

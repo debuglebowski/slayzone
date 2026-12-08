@@ -32,6 +32,7 @@ import {
 } from '@slayzone/task-contracts'
 import { router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
 import { overlayWorkspace, overlayWorkspaces } from './workspace-overlay'
+import { findTaskMentions } from './mentions'
 
 /** The acting user: tasks they read carry their own workspace (T-100). */
 const me = (ctx: Pick<TrpcContext, 'principal'>): string | null => ctx.principal?.userId ?? null
@@ -599,6 +600,14 @@ export const taskRouter = router({
         ? { ...result, tasks: await overlayWorkspaces(ctx.db, result.tasks, me(ctx)) }
         : result
     }),
+
+  // Backlinks: other tasks whose description or reports mention this one (`mentions.ts`),
+  // within the caller's projects.
+  mentions: publicProcedure
+    .input(z.object({ taskId: z.string().min(6) }))
+    .query(async ({ ctx, input }) =>
+      findTaskMentions(ctx.db, input.taskId, await getTaskSearchScope()(ctx))
+    ),
 
   // --- Subscription ---
   // Fires on any task mutation. Replaces the renderer's `tasks:changed` polling once

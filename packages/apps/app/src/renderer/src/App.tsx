@@ -78,7 +78,7 @@ import {
 } from '@slayzone/settings'
 import { setTabWorktreePathResolver, useTabStore } from '@slayzone/tabs-state'
 import { peekTaskPath, useTaskPathChanges } from '@slayzone/task/client/useTaskPath'
-import { resolveIdRef } from '@slayzone/task-terminals'
+import { resolveIdRef } from '@slayzone/refs'
 import { useDialogStore } from '@slayzone/dialogs'
 import { useTrack } from '@slayzone/telemetry/client'
 import {
@@ -138,6 +138,7 @@ import {
   type ViewBoard
 } from '@slayzone/task/client'
 import { ReviewNotifier } from '@slayzone/worktrees/client/reviews'
+import { AppRefs } from './app-shell/AppRefs'
 import { TriageNotifier } from '@slayzone/tasks/triage'
 import {
   BoardDataContext,
@@ -1505,6 +1506,12 @@ function App(): React.JSX.Element {
 
   return (
     <AppearanceProvider settingsRevision={settingsRevision}>
+      <AppRefs
+        data={{ tasks, projects, tags, hubIdByTask }}
+        openTask={openTask}
+        openTaskInBackground={openTaskInBackground}
+        openExternal={(url) => void trpcClient.app.shell.openExternal.mutate({ url })}
+      >
       <SidebarProvider defaultOpen={true}>
         <div id="app-shell" className="relative h-full w-full flex">
           <HubTaskEvents
@@ -2064,6 +2071,7 @@ function App(): React.JSX.Element {
           </HubScope>
         </div>
       </SidebarProvider>
+      </AppRefs>
     </AppearanceProvider>
   )
 }

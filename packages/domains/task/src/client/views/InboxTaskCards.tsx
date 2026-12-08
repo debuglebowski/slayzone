@@ -1,3 +1,4 @@
+import { RefText } from '@slayzone/refs/client'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { format, isToday, parseISO } from 'date-fns'
@@ -66,7 +67,7 @@ function TodosCard({ todos }: { todos: DerivedReports['todos'] }): React.JSX.Ele
                       t.state === 'done' ? 'text-muted-foreground' : 'text-foreground'
                     )}
                   >
-                    {t.text}
+                    <RefText text={t.text} />
                   </span>
                 </div>
               )

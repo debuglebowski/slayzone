@@ -43,6 +43,18 @@ export async function getAutomation(db: SlayzoneDb, id: string): Promise<Automat
   return row ? parseAutomationRow(row) : null
 }
 
+/**
+ * The automations a reference (`automation:<id or prefix>`, `@slayzone/refs`) may name:
+ * the exact id first, then up to one more the prefix matches (two = ambiguous).
+ */
+export async function resolveAutomationRef(db: SlayzoneDb, ref: string): Promise<Automation[]> {
+  const rows = await db.all<AutomationRow>(
+    `SELECT * FROM automations WHERE id LIKE ? || '%' ORDER BY (id = ?) DESC, id LIMIT 2`,
+    [ref, ref]
+  )
+  return rows.map(parseAutomationRow)
+}
+
 async function createAutomationRow(
   db: SlayzoneDb,
   data: CreateAutomationInput

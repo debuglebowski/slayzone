@@ -62,7 +62,10 @@ export function ProcessRow({
   const trpcClient = useTRPCClient()
   const serverUrl = proc.status === 'running' ? (proc.serverUrl ?? null) : null
   return (
-    <div className="rounded-lg border border-border bg-surface-3 overflow-hidden group/row">
+    <div
+      data-process-id={proc.id}
+      className="rounded-lg border border-border bg-surface-3 overflow-hidden group/row transition-shadow data-[flash=true]:ring-2 data-[flash=true]:ring-primary"
+    >
       <div className="flex items-center gap-3 px-3.5 py-3">
         {/* Label + command */}
         <div className="flex flex-col min-w-0 flex-1 gap-0.5">

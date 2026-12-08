@@ -31,6 +31,7 @@ import {
   isTextEntryElement
 } from '@slayzone/ui'
 import { useTRPC, type TaskTrpcClient } from '../trpc'
+import { RefScopeContext, RefText } from '@slayzone/refs/client'
 import { HubScope, useFederationOrNull } from '@slayzone/transport/client'
 import { PanelFrame } from '../layout/PanelFrame'
 import { useLayoutHost, type LayoutPanelProps } from '../layout/LayoutHostContext'
@@ -210,17 +211,23 @@ function AskArtifacts({
   )
 }
 
-/** `children` talking to `hubId` (a HubScope), or as they are when it is the hub here. */
+/**
+ * `children` talking to `hubId` (a HubScope), or as they are when it is the hub here.
+ * References in them (`@slayzone/refs`) resolve against the question's task and hub.
+ */
 function OnHub({
   hubId,
+  taskId,
   isHere,
   children
 }: {
   hubId: string
+  taskId: string
   isHere: boolean
   children: React.ReactNode
 }): React.ReactNode {
-  return isHere ? children : <HubScope hubId={hubId}>{children}</HubScope>
+  const scoped = <RefScopeContext value={{ taskId, hubId }}>{children}</RefScopeContext>
+  return isHere ? scoped : <HubScope hubId={hubId}>{scoped}</HubScope>
 }
 
 /** A key, as the card's hints and options show it. */
@@ -398,7 +405,9 @@ function AskCard({
             )}
           </div>
         )}
-        <div className="text-lg leading-snug font-semibold text-foreground">{ask.question}</div>
+        <div className="text-lg leading-snug font-semibold text-foreground">
+          <RefText text={ask.question} />
+        </div>
         {(latest || ask.context) && (
           <div
             data-testid="inbox-brief"
@@ -409,7 +418,9 @@ function AskCard({
                 <span className="pt-px text-[10px] tracking-wider text-muted-foreground uppercase">
                   Latest
                 </span>
-                <span className="text-foreground">{latest}</span>
+                <span className="text-foreground">
+                  <RefText text={latest} />
+                </span>
               </>
             )}
             {ask.context && (
@@ -419,7 +430,7 @@ function AskCard({
                 </span>
                 <span className="text-foreground">
                   <span className={cn(longContext && !moreContext && 'line-clamp-3')}>
-                    {ask.context}
+                    <RefText text={ask.context} />
                   </span>
                   {longContext && (
                     <button
@@ -438,7 +449,9 @@ function AskCard({
         {answered && ask.answer ? (
           <div className="rounded-md border border-border bg-muted/30 p-3 text-sm">
             <span className="text-muted-foreground">{whoAnswered(ask.answer)}: </span>
-            <span className="text-foreground">{ask.answer.text}</span>
+            <span className="text-foreground">
+              <RefText text={ask.answer.text} />
+            </span>
           </div>
         ) : fromHook ? (
           <div className="text-xs text-muted-foreground">
@@ -665,7 +678,7 @@ function AskSide({
           data-testid="inbox-activity"
           className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-1 pb-3"
         >
-          <OnHub hubId={ask.hubId} isHere={isHere}>
+          <OnHub hubId={ask.hubId} taskId={ask.taskId} isHere={isHere}>
             <InboxTaskCards key={ask.taskId} taskId={ask.taskId} askId={ask.id} />
           </OnHub>
         </div>
@@ -1131,7 +1144,11 @@ export function InboxPanel({ panelId, instance }: LayoutPanelProps): React.JSX.E
             {!showList && tooOld > 0 && <HubsTooOld hubIds={open.tooOld} />}
             {current ? (
               // The card talks to the question's hub (handoff targets, its chat, artifacts).
-              <OnHub hubId={current.hubId} isHere={current.hubId === hubs[0].hubId}>
+              <OnHub
+                hubId={current.hubId}
+                taskId={current.taskId}
+                isHere={current.hubId === hubs[0].hubId}
+              >
                 <AskStage
                   ask={current}
                   card={

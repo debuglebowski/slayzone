@@ -13,6 +13,8 @@ import { escapeBlurPlugin } from './milkdown-escape-blur'
 import { taskListPlugin } from './milkdown-task-list'
 import { htmlRenderPlugin } from './milkdown-html-render'
 import { createLinkClickPlugin, type LinkOpenTarget } from './milkdown-link-click'
+import { createRefLinkPlugin } from './milkdown-ref-link'
+import { useRefOpener, useRefScope } from '@slayzone/refs/client'
 import { mermaidRenderPlugin } from './milkdown-mermaid-render'
 import { remarkFrontmatterPlugin, frontmatterSchema, frontmatterView } from './milkdown-frontmatter'
 import {
@@ -137,6 +139,15 @@ export function useEditorSetup({
   useEffect(() => {
     onOpenLinkRef.current = onOpenLink
   })
+  // SlayZone references in the document open through the app's opener (`@slayzone/refs`).
+  const openRef = useRefOpener()
+  const refScope = useRefScope()
+  const openRefRef = useRef(openRef)
+  const refScopeRef = useRef(refScope)
+  useEffect(() => {
+    openRefRef.current = openRef
+    refScopeRef.current = refScope
+  })
 
   useEffect(() => {
     onChangeRef.current = onChange
@@ -218,6 +229,17 @@ export function useEditorSetup({
       onOpenLinkRef.current?.(href, target)
     )
 
+    const refLinkPlugin = createRefLinkPlugin((target, opts) => {
+      const open = openRefRef.current
+      if (!open) return false
+      open(target, {
+        ...opts,
+        taskId: refScopeRef.current.taskId ?? undefined,
+        hubId: refScopeRef.current.hubId ?? null
+      })
+      return true
+    })
+
     const searchPlugin = createSearchHighlightPlugin({
       onMatchCountChange: (n) => onSearchMatchCountChangeRef.current?.(n)
     })
@@ -296,6 +318,7 @@ export function useEditorSetup({
       .use(blurHandlerPlugin)
       .use(artifactPlugins.artifactLinkDecoPlugin)
       .use(artifactPlugins.artifactMentionPlugin)
+      .use(refLinkPlugin)
       .use(linkClickPlugin)
       .use(searchPlugin)
       .use(imagePastePlugin)

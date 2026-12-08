@@ -4,6 +4,7 @@ import { TRPCError } from '@trpc/server'
 import {
   listAutomationsByProject,
   getAutomation,
+  resolveAutomationRef,
   createAutomation,
   updateAutomation,
   deleteAutomation,
@@ -37,6 +38,11 @@ export const automationsRouter = router({
   get: publicProcedure
     .input(z.object({ id: z.string() }))
     .query(({ ctx, input }) => getAutomation(ctx.db, input.id)),
+
+  /** A reference's automation: by whole id or short prefix (one row names it). */
+  resolveRef: publicProcedure
+    .input(z.object({ ref: z.string().regex(/^[0-9a-fA-F][0-9a-fA-F-]{5,35}$/) }))
+    .query(({ ctx, input }) => resolveAutomationRef(ctx.db, input.ref.toLowerCase())),
 
   create: publicProcedure
     .input(createInput)

@@ -185,6 +185,20 @@ export function createArtifactStore(dataDir: string) {
       return parseArtifact(await getRow(db, id))
     },
 
+    /**
+     * The artifacts a reference (`artifact:<id or prefix>`, `@slayzone/refs`) may name: the
+     * one with that exact id first, then up to one more the prefix matches. One row back
+     * names it; two is ambiguous. `ref` is a lowercase hex id or prefix (the router checks).
+     */
+    async resolveArtifactRef(db: SlayzoneDb, ref: string): Promise<TaskArtifact[]> {
+      const rows = (await db
+        .prepare(
+          `SELECT * FROM task_artifacts WHERE id LIKE ? || '%' ORDER BY (id = ?) DESC, id LIMIT 2`
+        )
+        .all(ref, ref)) as Record<string, unknown>[]
+      return rows.map(parseArtifact).filter(Boolean) as TaskArtifact[]
+    },
+
     /** A new artifact from `content`. Takes no path: a client-named one is how the
      *  hub was made to read any file on its disk (round-8 P1). */
     async createArtifact(db: SlayzoneDb, data: CreateArtifactInput): Promise<TaskArtifact | null> {

@@ -89,8 +89,16 @@ export const GitDiffPanel = forwardRef<GitDiffPanelHandle, GitDiffPanelProps>(fu
   const { collapsedFiles, setCollapsedFiles } = useGitDiffCollapse(task)
 
   // Agent-turn selection + the sha range it scopes the snapshot to.
-  const { selectedTurnId, setSelectedTurnId, turns, fromSha, toSha, refreshTurns } =
-    useGitDiffTurns(task?.id ?? null, targetPath)
+  const {
+    selectedTurnId,
+    setSelectedTurnId,
+    turns,
+    fromSha,
+    toSha,
+    refreshTurns,
+    focusedCommit,
+    clearCommit
+  } = useGitDiffTurns(task?.id ?? null, targetPath)
 
   // Shared snapshot + the whole diff read pipeline.
   const {
@@ -382,6 +390,23 @@ export const GitDiffPanel = forwardRef<GitDiffPanelHandle, GitDiffPanelProps>(fu
           below (selecting a turn re-keys useGitDiffSnapshot → momentary snapshot=null
           → main split unmounts). Keep mounted across dirty↔clean transitions; the
           "All turns" button is always meaningful when continuous-flow is on. */}
+      {targetPath && focusedCommit && (
+        <div
+          data-testid="git-diff-focused-commit"
+          className="shrink-0 h-9 flex items-center gap-2 px-3 bg-muted/30 border-b text-xs"
+        >
+          <span className="text-muted-foreground">Commit</span>
+          <code className="font-mono text-foreground">{focusedCommit.slice(0, 7)}</code>
+          <button
+            type="button"
+            onClick={clearCommit}
+            className="ml-auto rounded px-2 h-6 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            Show changes
+          </button>
+        </div>
+      )}
+
       {targetPath && diffContinuousFlow && (
         <TooltipProvider delayDuration={300}>
           <div className="shrink-0 h-9 flex items-center px-2 bg-muted/30 border-b">
@@ -390,7 +415,7 @@ export const GitDiffPanel = forwardRef<GitDiffPanelHandle, GitDiffPanelProps>(fu
                 onClick={() => setSelectedTurnId('all')}
                 className={cn(
                   'shrink-0 inline-flex items-center justify-center px-3 h-6 rounded-full text-[11px] leading-none font-medium border transition-colors',
-                  selectedTurnId === 'all'
+                  selectedTurnId === 'all' && !focusedCommit
                     ? 'bg-muted text-foreground border-foreground/30'
                     : 'bg-background hover:bg-muted text-muted-foreground border-border'
                 )}
@@ -401,7 +426,7 @@ export const GitDiffPanel = forwardRef<GitDiffPanelHandle, GitDiffPanelProps>(fu
                 // Newest = highest number. With turns sorted oldest→newest,
                 // reversed iteration starts at newest (idx 0) → n = length - idx.
                 const n = turns.length - idx
-                const active = selectedTurnId === t.id
+                const active = selectedTurnId === t.id && !focusedCommit
                 const promptClean = t.prompt_preview ? cleanPromptForDisplay(t.prompt_preview) : ''
                 const hasTip = !!(t.task_title || promptClean)
                 return (

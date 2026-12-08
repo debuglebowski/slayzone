@@ -11,7 +11,8 @@
     "./server": "./src/server/index.ts",
     "./electron": "./src/electron/index.ts",
     "./db": "./src/server/worker-db.ts",
-    "./client": "./src/client/index.ts"
+    "./client": "./src/client/index.ts",
+    "./client/refs": "./src/client/AutomationRef.tsx"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"
@@ -20,6 +21,7 @@
     "@slayzone/computers": "workspace:*",
     "@slayzone/history": "workspace:*",
     "@slayzone/platform": "workspace:*",
+    "@slayzone/refs": "workspace:*",
     "@slayzone/tags": "workspace:*",
     "@slayzone/task": "workspace:*",
     "@slayzone/terminal": "workspace:*",

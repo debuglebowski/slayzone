@@ -1,4 +1,7 @@
+import { refOfHref, type RefTarget } from '@slayzone/refs'
 import { resolveCitedPath } from './codex-file-citations'
+
+export { resolveIdRef } from '@slayzone/refs'
 
 /**
  * What a link in a rendered chat message opens. Every anchor click in the chat
@@ -16,6 +19,8 @@ export type ChatLink =
   | { kind: 'artifact'; ref: string }
   /** `slayzone://task/<id>` — full id or a short prefix. */
   | { kind: 'task'; ref: string }
+  /** Any other `slayzone://<kind>/<id>` (`@slayzone/refs`): a project, a view, a panel… */
+  | { kind: 'ref'; target: RefTarget }
   /** A local file: absolute, relative to the chat's cwd, or `file://`. */
   | { kind: 'file'; path: string; line?: number; col?: number }
   | { kind: 'none' }
@@ -71,7 +76,9 @@ export function classifyChatLink(href: string): ChatLink {
     }
     case 'slayzone': {
       const m = /^slayzone:\/\/task\/([^/?#]+)\/?$/i.exec(href)
-      return m ? { kind: 'task', ref: m[1] } : { kind: 'none' }
+      if (m) return { kind: 'task', ref: m[1] }
+      const target = refOfHref(href)
+      return target ? { kind: 'ref', target } : { kind: 'none' }
     }
     case 'file':
       return fileLink(href.replace(/^file:\/\/(localhost)?/i, ''))
@@ -80,21 +87,6 @@ export function classifyChatLink(href: string): ChatLink {
   if (COLON_LINE.test(href) || HASH_LINE.test(href)) return fileLink(href)
   if (scheme) return { kind: 'none' }
   return fileLink(href)
-}
-
-/** Exact id, else the one id the prefix picks out; null when unknown or ambiguous. */
-export function resolveIdRef(ref: string, ids: Iterable<string>): string | null {
-  if (!ref) return null
-  let match: string | null = null
-  let ambiguous = false
-  for (const id of ids) {
-    if (id === ref) return id
-    if (id.startsWith(ref)) {
-      ambiguous = match !== null
-      match ??= id
-    }
-  }
-  return ambiguous ? null : match
 }
 
 export interface ChatLinkClick {
@@ -114,6 +106,8 @@ export interface ChatLinkActions {
   openFile: (absPath: string, line?: number, col?: number) => void
   openArtifact?: (ref: string) => void
   openTask?: (ref: string) => void
+  /** Any other app reference (the app's `RefOpenerContext`). */
+  openRef?: (target: RefTarget) => void
   /** In-app browser (⌘+click on a web link). */
   openUrl?: (url: string) => void
   openExternal: (url: string) => void
@@ -157,6 +151,9 @@ export function openChatLink(click: ChatLinkClick, actions: ChatLinkActions): vo
       return
     case 'task':
       actions.openTask?.(link.ref)
+      return
+    case 'ref':
+      actions.openRef?.(link.target)
       return
     case 'file':
       actions.openFile(resolveCitedPath(link.path, actions.cwd), link.line, link.col)

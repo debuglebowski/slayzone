@@ -208,3 +208,17 @@ test('artifacts router: readBase64 returns a small binary artifact, refuses a la
     code: 'PAYLOAD_TOO_LARGE'
   })
 })
+
+test('artifacts router: resolveRef finds an artifact by its whole id or a short prefix', async () => {
+  const a = await caller.create(mkArtifact('ref-target.md', 'x'))
+  const id = a!.id
+  expect((await caller.resolveRef({ ref: id })).map((r) => r.id)).toEqual([id])
+  expect((await caller.resolveRef({ ref: id.slice(0, 8) })).map((r) => r.id)).toContain(id)
+  expect(
+    (await caller.resolveRef({ ref: id.slice(0, 8).toUpperCase() })).map((r) => r.id)
+  ).toContain(id)
+  expect(await caller.resolveRef({ ref: 'ffffffff-0000' })).toEqual([])
+  // Not an id (LIKE wildcards, too short): refused.
+  await expect(caller.resolveRef({ ref: '%' })).rejects.toThrow()
+  await expect(caller.resolveRef({ ref: 'abc' })).rejects.toThrow()
+})

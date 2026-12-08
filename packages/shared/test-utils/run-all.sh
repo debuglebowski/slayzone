@@ -1361,6 +1361,7 @@ run_harness packages/apps/api/src/http/rest-api/tasks/reports.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/findings.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/controls.test.ts
 run_harness packages/domains/task/src/server/reports.test.ts
+run_harness packages/domains/task/src/server/mentions.test.ts
 run_harness packages/domains/task/src/server/reports-router.test.ts
 run_harness packages/apps/computer/src/handlers/agent-reports.test.ts
 run_harness packages/apps/hub/src/agent-reports-relay-consumer.test.ts
@@ -1860,7 +1861,6 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task-terminals/src/client/chat/AssistantAnswer.test.tsx \
   packages/domains/task-terminals/src/client/chat/codex-file-citations.test.tsx \
   packages/domains/task-terminals/src/client/chat/chat-link.test.ts \
-  packages/domains/task-terminals/src/client/chat/task-refs.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatSearch.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatDisplay.test.tsx \
   packages/domains/task-terminals/src/client/chat/tool-activity.test.ts \
@@ -2136,6 +2136,7 @@ run_package_tests packages/shared/platform @slayzone/platform
 run_package_tests packages/domains/task-artifacts @slayzone/task-artifacts
 run_package_tests packages/shared/layout @slayzone/layout
 run_package_tests packages/shared/markdown @slayzone/markdown
+run_package_tests packages/shared/refs @slayzone/refs
 run_package_tests packages/shared/shortcuts @slayzone/shortcuts
 run_package_tests packages/shared/ui @slayzone/ui
 # Theme presets + the colour converter the mobile app paints with: every preset colour

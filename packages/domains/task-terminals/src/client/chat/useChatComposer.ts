@@ -33,6 +33,8 @@ import { createAgentsSource } from './autocomplete/sources/agents'
 import { createBuiltinsSource } from './autocomplete/sources/builtins'
 import { availableBuiltins, builtinArgumentHint } from './autocomplete/builtins-registry'
 import { createFilesSource } from './autocomplete/sources/files'
+import { createRefsSource } from './autocomplete/sources/refs'
+import { useRefSuggester } from '@slayzone/refs/client'
 import { cliCommandItems, createCliCommandsSource } from './autocomplete/sources/cli-commands'
 import { usePromptHistory } from './usePromptHistory'
 import { useChatDraftPersistence } from './composer-state/useChatDraftPersistence'
@@ -472,6 +474,13 @@ export function useChatComposer({
   // (useAutocomplete fetches per source) — while only another source's inputs
   // change, e.g. when the models or the CLI snapshot land.
   const filesSource = useMemo(() => createFilesSource(listApi), [listApi])
+  // `@` also offers tasks, projects and views (the app's `RefSuggestContext`), above
+  // the files. Read at filter time, so the source keeps its identity.
+  const refSuggester = useRefSuggester()
+  const suggestRefs = useStableCallback((query: string, limit: number) =>
+    refSuggester ? refSuggester(query, limit) : []
+  )
+  const refsSource = useMemo(() => createRefsSource(() => suggestRefs), [suggestRefs])
   const nativeSlashCommands = capabilities.nativeSlashCommands
   const commandsSource = useMemo(
     () =>
@@ -489,6 +498,7 @@ export function useChatComposer({
   const sources = useMemo(
     () =>
       [
+        refsSource,
         filesSource,
         commandsSource,
         agentsSource,
@@ -496,7 +506,15 @@ export function useChatComposer({
         skillsSource,
         cliCommandsSource
       ] as AutocompleteSource[],
-    [filesSource, commandsSource, agentsSource, builtinsSource, skillsSource, cliCommandsSource]
+    [
+      refsSource,
+      filesSource,
+      commandsSource,
+      agentsSource,
+      builtinsSource,
+      skillsSource,
+      cliCommandsSource
+    ]
   )
 
   const autocomplete = useAutocomplete({

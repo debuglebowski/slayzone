@@ -4,8 +4,12 @@ import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import { mermaidCodeOverride } from './mermaidCodeOverride'
 import { markdownUrlTransform } from './markdown-url'
+import { remarkRefs, RefAnchor } from '@slayzone/refs/client'
 
-const baseComponents = { code: mermaidCodeOverride }
+// Every link goes through `RefAnchor`: a reference (`task:…`, `slayzone://…`, a GitHub PR
+// URL) renders through the host's `RefRendererContext`, anything else as a plain anchor.
+const baseComponents = { code: mermaidCodeOverride, a: RefAnchor }
+const plainComponents = { code: mermaidCodeOverride }
 
 const blockTags = [
   'p',
@@ -47,22 +51,31 @@ export interface MarkdownExtensions {
   components?: Options['components']
 }
 
+const GFM_REFS = [remarkGfm, remarkRefs]
 const GFM_ONLY = [remarkGfm]
 
 export function Markdown({
   children,
   attachSourceLines,
+  refs = true,
   remarkPlugins,
   components: extraComponents
 }: {
   children: string
   attachSourceLines?: boolean
+  /**
+   * References in prose (`task:1a2b3c4d`, `artifact:…`, a GitHub PR URL) render as the
+   * host's chips (`@slayzone/refs`). Off: they stay text and links stay plain anchors.
+   */
+  refs?: boolean
 } & MarkdownExtensions) {
-  const base = attachSourceLines ? { ...sourceLineComponents, ...baseComponents } : baseComponents
+  const own = refs ? baseComponents : plainComponents
+  const base = attachSourceLines ? { ...sourceLineComponents, ...own } : own
   const components = extraComponents ? { ...base, ...extraComponents } : base
+  const builtIn = refs ? GFM_REFS : GFM_ONLY
   return (
     <ReactMarkdown
-      remarkPlugins={remarkPlugins ? [remarkGfm, ...remarkPlugins] : GFM_ONLY}
+      remarkPlugins={remarkPlugins ? [...builtIn, ...remarkPlugins] : builtIn}
       rehypePlugins={[rehypeRaw]}
       components={components}
       urlTransform={markdownUrlTransform}

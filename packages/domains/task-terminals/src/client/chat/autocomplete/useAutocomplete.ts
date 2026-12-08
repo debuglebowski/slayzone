@@ -175,10 +175,12 @@ export function useAutocomplete(opts: UseAutocompleteOptions): UseAutocompleteRe
       const match = src.detect(draft, cursorPos)
       if (!match) continue
       if (!leadMatch) {
+        // Esc dismissed the menu at this token: every source merged into it stays
+        // hidden, not just the one that led it.
         if (
           dismissed &&
-          dismissed.source === src.id &&
-          dismissed.match.tokenStart === match.tokenStart
+          dismissed.match.tokenStart === match.tokenStart &&
+          dismissed.match.tokenEnd === match.tokenEnd
         ) {
           continue
         }

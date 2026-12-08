@@ -10,4 +10,6 @@ import type { AutomationsMounts } from '../server/automations-router'
  * typed against only the routers automations calls: its own `automations`, `history`,
  * `tags` and `pty`.
  */
-export const { useTRPC } = typedTrpc<AutomationsMounts & HistoryMounts & TagsMounts & PtyMounts>()
+export const { useTRPC, useTRPCClient } = typedTrpc<
+  AutomationsMounts & HistoryMounts & TagsMounts & PtyMounts
+>()
