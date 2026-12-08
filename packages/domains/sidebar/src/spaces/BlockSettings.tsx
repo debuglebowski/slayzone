@@ -40,7 +40,7 @@ import {
 } from '@slayzone/tabs-state'
 import { resolveColumns, type ColumnConfig, type Project } from '@slayzone/projects-contracts'
 import type { SidebarViewContext } from '../views/types'
-import { groupOrderSections } from '../views/taskLists'
+import { groupOrderSections, showsWaitingTime } from '../views/taskLists'
 import { GroupOrderField } from './GroupOrderField'
 import {
   ChoiceSelect,
@@ -387,7 +387,17 @@ function TasksFields({
                 aria: 'Show status line',
                 on: c.statusLine
               },
-              { key: 'reason', label: 'Reason', aria: 'Show reason', on: c.reason }
+              { key: 'reason', label: 'Reason', aria: 'Show reason', on: c.reason },
+              ...(showsWaitingTime({ ...c, waitingTime: true })
+                ? [
+                    {
+                      key: 'waitingTime',
+                      label: 'Waiting time',
+                      aria: 'Show waiting time',
+                      on: c.waitingTime
+                    }
+                  ]
+                : [])
             ],
             onChange: (next) => set(next)
           }}

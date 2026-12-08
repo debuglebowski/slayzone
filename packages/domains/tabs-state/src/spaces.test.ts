@@ -502,6 +502,14 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
   const block = (raw: Record<string, unknown>) =>
     parseSpaces([{ id: 's', name: 'S', blocks: [raw] }])[0].blocks[0]
 
+  test('a Tasks block: waiting time off only when saved off', () => {
+    const cfg = (waitingTime?: unknown) =>
+      (block({ id: 'b', type: 'tasks', config: { waitingTime } }) as TasksBlock).config.waitingTime
+    expect(cfg()).toBe(true)
+    expect(cfg(true)).toBe(true)
+    expect(cfg(false)).toBe(false)
+  })
+
   test('a Tasks block: bad entries dropped, the limit rounded into 0–999, flags only when true', () => {
     const tasks = block({
       id: 'b',
@@ -518,6 +526,7 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
         arrivals: 'sideways',
         limit: 2.6,
         statusLine: 'yes',
+        waitingTime: 'no',
         reason: 1,
         display: { treeShowTags: true, treeGroupBy: 'none', treeStatusFilter: ['x'] }
       }
@@ -536,6 +545,8 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
       limit: 3,
       statusLine: false,
       reason: false,
+      // Unknown: the default (waiting time shown).
+      waitingTime: true,
       groupOrder: {},
       // Only the settings a flat list uses; the tree's grouping and filters are not its.
       // Saved before separate groups applied to every grouping: off under `agent`.

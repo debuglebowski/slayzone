@@ -12,6 +12,7 @@ import {
   needsYouSince,
   sectionsForBlock,
   shortAgeLabel,
+  showsWaitingTime,
   tasksForBlock,
   WAITING_BUCKETS
 } from '../taskLists'
@@ -176,11 +177,13 @@ export function TasksBlock({
       )
     : undefined
   // How long each task has needed you ("4m", "2h", "3d"), ticking with `now`.
-  const waiting = needs
-    ? listed
-    : waitingSections
-      ? sections.flatMap((s) => (WAITING_BUCKETS.has(s.key) ? s.tasks : []))
-      : null
+  const waiting = !showsWaitingTime(config)
+    ? null
+    : needs
+      ? listed
+      : waitingSections
+        ? sections.flatMap((s) => (WAITING_BUCKETS.has(s.key) ? s.tasks : []))
+        : null
   const ages = waiting
     ? new Map(
         waiting.flatMap((t) => {

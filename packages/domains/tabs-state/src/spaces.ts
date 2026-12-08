@@ -183,6 +183,8 @@ export interface TasksBlockConfig {
   statusLine: boolean
   /** Why a task needs you (asks, unread, error, waiting) at the end of its row. */
   reason: boolean
+  /** How long each task has waited on you ("4m"), where the list knows it (Needs you, Idle). */
+  waitingTime: boolean
   groupOrder: TasksGroupOrder
   display: TaskListDisplay
 }
@@ -351,6 +353,7 @@ export function defaultTasksConfig(): TasksBlockConfig {
     limit: 0,
     statusLine: false,
     reason: false,
+    waitingTime: true,
     groupOrder: {},
     // A list splits nothing off until asked to (the tree's defaults split pinned and temporary).
     display: { ...pickTaskListDisplay(DEFAULT_TREE_DISPLAY), ...SEPARATE_GROUPS_OFF }
@@ -817,6 +820,7 @@ function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
     limit: Math.max(0, Math.min(999, Math.round(limit))),
     statusLine: raw.statusLine === true,
     reason: raw.reason === true,
+    waitingTime: bool(raw.waitingTime, d.waitingTime),
     groupOrder: parseGroupOrder(raw.groupOrder),
     display: separateGroupsAsShown(
       pickTaskListDisplay(parseTreeDisplay(isRecord(raw.display) ? raw.display : null)),

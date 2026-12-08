@@ -173,6 +173,15 @@ export function needsYouTasks(
   return [...orderWaiting(attention, arrivals), ...orderWaiting(idle, arrivals)]
 }
 
+/**
+ * Whether a Tasks block's rows carry how long each task has waited on you: the Needs you
+ * list, and the Needs you / Idle sections of the manual agent grouping — when switched on.
+ */
+export function showsWaitingTime(config: TasksBlockConfig): boolean {
+  if (!config.waitingTime) return false
+  return config.show === 'needs' || (config.groupBy === 'agent' && config.sort === 'manual')
+}
+
 /** How long ago `since` (epoch ms) was, at a glance: "now", "4m", "2h", "3d". */
 export function shortAgeLabel(since: number, now: number): string {
   const minutes = Math.floor(Math.max(0, now - since) / 60_000)

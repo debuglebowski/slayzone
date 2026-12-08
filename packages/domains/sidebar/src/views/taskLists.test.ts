@@ -23,6 +23,7 @@ import {
   orderSections,
   sectionsForBlock,
   shortAgeLabel,
+  showsWaitingTime,
   tasksForBlock,
   type TaskListInput,
   WAITING_BUCKETS
@@ -196,6 +197,20 @@ describe('needs you order', () => {
       'b',
       'new'
     ])
+  })
+})
+
+describe('waiting time', () => {
+  const cfg = (c: Partial<TasksBlockConfig>): TasksBlockConfig =>
+    ({ ...newBlock('tasks').config, ...c }) as TasksBlockConfig
+  test('on the Needs you list and the manual agent grouping, when switched on', () => {
+    expect(showsWaitingTime(cfg({ show: 'needs' }))).toBe(true)
+    expect(showsWaitingTime(cfg({ show: 'needs', sort: 'title' }))).toBe(true)
+    expect(showsWaitingTime(cfg({ groupBy: 'agent', sort: 'manual' }))).toBe(true)
+    expect(showsWaitingTime(cfg({ groupBy: 'agent', sort: 'title' }))).toBe(false)
+    expect(showsWaitingTime(cfg({ groupBy: 'status' }))).toBe(false)
+    expect(showsWaitingTime(cfg({ show: 'needs', waitingTime: false }))).toBe(false)
+    expect(showsWaitingTime(cfg({ groupBy: 'agent', waitingTime: false }))).toBe(false)
   })
 })
 
