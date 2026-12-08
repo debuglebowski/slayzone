@@ -274,16 +274,17 @@ test.describe('Custom keyboard shortcuts', () => {
     }
     mainWindow.on('pageerror', onError)
     try {
-      await rebind(mainWindow, 'Task Panels', 'Editor', `${MOD}+Shift+X`)
+      // A key no shortcut has (⇧⌘X toggles the Artifacts sidebar since 607d34616).
+      await rebind(mainWindow, 'Task Panels', 'Editor', `${MOD}+Shift+P`)
       await openTaskById(mainWindow, taskId)
       const editorPanel = mainWindow.locator(
         `[data-task-pane-id="${taskId}"]:not([inert]) [data-panel-id="editor"]:visible`
       )
       const shownBefore = (await editorPanel.count()) > 0
 
-      await mainWindow.keyboard.press(`${MOD}+Shift+X`)
+      await mainWindow.keyboard.press(`${MOD}+Shift+P`)
       await expect.poll(async () => (await editorPanel.count()) > 0).toBe(!shownBefore)
-      await mainWindow.keyboard.press(`${MOD}+Shift+X`)
+      await mainWindow.keyboard.press(`${MOD}+Shift+P`)
       await expect.poll(async () => (await editorPanel.count()) > 0).toBe(shownBefore)
       expect(errors).toEqual([])
     } finally {
