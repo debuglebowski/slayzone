@@ -48,7 +48,9 @@ export function SettingsView(pageProps: SettingsPagesProps) {
       role="region"
       aria-label="Settings"
       data-testid="settings-view"
-      className="absolute inset-0 z-30 flex bg-background text-foreground"
+      // Same scheme as the task view: gray sidebar, darker main area (surface-0), cards
+      // (bg-card) back in the sidebar's gray.
+      className="absolute inset-0 z-30 flex bg-surface-0 text-foreground"
     >
       <aside className="flex w-72 shrink-0 flex-col bg-sidebar">
         {/* Clears the window's traffic lights and keeps the strip draggable. */}
