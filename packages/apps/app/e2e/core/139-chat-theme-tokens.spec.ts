@@ -22,6 +22,11 @@ const OVERRIDE_THEME = 'dracula'
 
 async function revealFixture(page: Page): Promise<void> {
   const panel = page.locator('[data-chat-panel]:visible')
+  // The timeline shows before its history arrives from the chat's computer (after a
+  // reload, a cold read): wait for the rows, not just the scroller.
+  await expect(panel.getByRole('button', { name: /^Activities / }).first()).toBeVisible({
+    timeout: 20_000
+  })
   await expandActivities(panel, 'first')
   await expandActivities(panel)
   const ids = await panel
