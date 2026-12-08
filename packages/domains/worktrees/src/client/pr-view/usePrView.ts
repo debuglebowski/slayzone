@@ -112,6 +112,7 @@ export function usePrView({
   const addLineComment = useMutation(trpc.worktrees.addPrLineComment.mutationOptions())
   const updateBranch = useMutation(trpc.worktrees.updatePrBranch.mutationOptions())
   const setAutoMerge = useMutation(trpc.worktrees.setPrAutoMerge.mutationOptions())
+  const markReady = useMutation(trpc.worktrees.markPrReady.mutationOptions())
   const setViewed = useMutation(trpc.worktrees.setPrFileViewed.mutationOptions())
   const requestReviewers = useMutation(trpc.worktrees.requestPrReviewers.mutationOptions())
   const merge = useMutation(trpc.worktrees.mergePr.mutationOptions())
@@ -147,6 +148,8 @@ export function usePrView({
       act(enabled ? 'Enable auto-merge' : 'Disable auto-merge', () =>
         setAutoMerge.mutateAsync({ repoPath, prNumber, enabled, strategy })
       ),
+    markReady: () =>
+      act('Ready for review', () => markReady.mutateAsync({ repoPath, prNumber }), { pr: true }),
     setViewed: (prId: string, path: string, viewed: boolean) =>
       act('Mark viewed', () => setViewed.mutateAsync({ repoPath, prId, path, viewed })),
     requestReviewers: (logins: string[]) =>
@@ -172,6 +175,7 @@ export function usePrView({
       review: submitReview.isPending,
       updateBranch: updateBranch.isPending,
       autoMerge: setAutoMerge.isPending,
+      markReady: markReady.isPending,
       comment: addComment.isPending
     }
   }

@@ -98,6 +98,7 @@ export {
   addPrLineComment,
   updatePrBranch,
   setPrAutoMerge,
+  markPrReady,
   setPrFileViewed,
   requestPrReviewers,
   parseGhPrDetail,

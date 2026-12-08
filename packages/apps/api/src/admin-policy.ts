@@ -965,6 +965,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'worktrees.resolveCopyBehavior': 'user',
   'worktrees.revealInFinder': 'user',
   'worktrees.setPrAutoMerge': 'user',
+  'worktrees.markPrReady': 'user',
   'worktrees.getPrWatch': 'user',
   'worktrees.setPrWatch': 'user',
   'worktrees.setPrFileViewed': 'user',

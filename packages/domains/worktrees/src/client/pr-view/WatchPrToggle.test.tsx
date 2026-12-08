@@ -7,7 +7,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 vi.mock('@slayzone/ui', () => ({
   Button: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button {...props} />,
-  cn: (...c: unknown[]) => c.filter(Boolean).join(' ')
+  cn: (...c: unknown[]) => c.filter(Boolean).join(' '),
+  IconTip: ({ label, children }: { label: string; children: React.ReactNode }) => (
+    <span data-tip={label}>{children}</span>
+  )
 }))
 
 let watchQuery: {
@@ -61,7 +64,7 @@ describe('WatchPrToggle', () => {
     render(<WatchPrToggle taskId="t1" />)
     const button = screen.getByTestId('pr-watch-toggle')
     expect(button.getAttribute('aria-pressed')).toBe('true')
-    expect(button.getAttribute('title')).toMatch(/watching/i)
+    expect(button.parentElement?.getAttribute('data-tip')).toMatch(/watching/i)
     fireEvent.click(button)
     expect(mutate).toHaveBeenCalledWith({ taskId: 't1', enabled: false })
   })

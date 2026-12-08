@@ -1067,6 +1067,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'worktrees.resolveCopyBehavior': 'never',
   'worktrees.revealInFinder': 'never',
   'worktrees.setPrAutoMerge': 'never',
+  'worktrees.markPrReady': 'never',
   'worktrees.getPrWatch': 'never',
   'worktrees.setPrWatch': 'never',
   'worktrees.setPrFileViewed': 'never',

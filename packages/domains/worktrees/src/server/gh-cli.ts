@@ -1266,6 +1266,19 @@ export async function setPrAutoMerge(
   }
 }
 
+/** Take a draft PR out of draft: ready for review. */
+export async function markPrReady(repoPath: string, prNumber: number): Promise<void> {
+  assertPrNumber(prNumber)
+  const result = await spawnGh(['pr', 'ready', String(prNumber)], {
+    cwd: repoPath,
+    timeout: GH_LONG_TIMEOUT
+  })
+  if (result.status !== 0) {
+    const stderr = result.stderr?.trim() || 'Unknown error'
+    throw new Error(`gh pr ready failed: ${stderr}`)
+  }
+}
+
 /** Mark a file viewed / not viewed for the gh user (`prId`: the PR's node id). */
 export async function setPrFileViewed(
   repoPath: string,

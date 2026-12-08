@@ -32,6 +32,7 @@ import {
   addPrLineComment,
   updatePrBranch,
   setPrAutoMerge,
+  markPrReady,
   setPrFileViewed,
   requestPrReviewers
 } from './gh-cli'
@@ -529,6 +530,11 @@ export const worktreesRouter = router({
       scoped(ctx.db, input.target, 'setPrAutoMerge', () =>
         setPrAutoMerge(input.repoPath, input.prNumber, input.enabled, input.strategy)
       )
+    ),
+  markPrReady: publicProcedure
+    .input(obj({ repoPath: s, prNumber: prNumberInput, target: gitTarget }))
+    .mutation(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'markPrReady', () => markPrReady(input.repoPath, input.prNumber))
     ),
   /** Watch PR (pr-watch.ts): is the task's agent woken when its PR changes? Off by default. */
   getPrWatch: publicProcedure.input(obj({ taskId: s })).query(async ({ ctx, input }) => ({

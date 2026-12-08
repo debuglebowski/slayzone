@@ -19,6 +19,7 @@ const {
   requestPrReviewers,
   setGhExecutor,
   setPrAutoMerge,
+  markPrReady,
   setPrFileViewed,
   setPrThreadResolved,
   submitPrReview,
@@ -763,6 +764,12 @@ describe('PR mutations: argv', () => {
       ['pr', 'merge', '42', '--auto', '--rebase'],
       ['pr', 'merge', '42', '--disable-auto']
     ])
+  })
+
+  it('markPrReady: draft → ready for review', async () => {
+    const calls = okAll()
+    await markPrReady('/repo', 42)
+    expect(calls.map((c) => c.args)).toEqual([['pr', 'ready', '42']])
   })
 
   it('setPrFileViewed: mark / unmark by PR node id and path', async () => {

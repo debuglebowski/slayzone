@@ -1211,6 +1211,7 @@ export interface _LegacyElectronAPI {
       enabled: boolean,
       strategy: MergeStrategy
     ) => Promise<void>
+    markPrReady: (repoPath: string, prNumber: number) => Promise<void>
     setPrFileViewed: (
       repoPath: string,
       prId: string,

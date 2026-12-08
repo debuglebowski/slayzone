@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
-import { Button, cn } from '@slayzone/ui'
+import { Button, IconTip, cn } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
 
 /**
@@ -19,23 +19,26 @@ export function WatchPrToggle({ taskId }: { taskId: string }) {
   const on = watch.data?.enabled === true
   const Icon = on ? Eye : EyeOff
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      data-testid="pr-watch-toggle"
-      aria-pressed={on}
-      disabled={set.isPending}
-      title={
+    <IconTip
+      label={
         on
           ? "Watching: the task's agent is told when checks fail or pass, someone reviews or comments, the PR conflicts, merges or closes. Click to stop."
           : "Watch PR: tell the task's agent when checks fail or pass, someone reviews or comments, the PR conflicts, merges or closes"
       }
-      onClick={() => set.mutate({ taskId, enabled: !on })}
-      className={cn('h-7 gap-1.5 px-2.5 text-xs', on ? 'text-foreground' : 'text-muted-foreground')}
     >
-      <Icon className="h-3.5 w-3.5" />
-      <span className="@max-[520px]/pr:hidden">{on ? 'Watching' : 'Watch'}</span>
-    </Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        data-testid="pr-watch-toggle"
+        aria-pressed={on}
+        disabled={set.isPending}
+        onClick={() => set.mutate({ taskId, enabled: !on })}
+        className={cn('gap-1.5 px-2.5 text-xs', on ? 'text-foreground' : 'text-muted-foreground')}
+      >
+        <Icon className="h-3.5 w-3.5" />
+        <span className="@max-[520px]/pr:hidden">{on ? 'Watching' : 'Watch'}</span>
+      </Button>
+    </IconTip>
   )
 }

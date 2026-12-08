@@ -9,14 +9,22 @@ import {
   ChevronsUpDown,
   CircleCheck,
   Clock,
+  Copy,
   ExternalLink,
   FileDiff,
+  GitBranch,
   GitCommitHorizontal,
   GitMerge,
+  GitPullRequest,
+  Hash,
+  Link2,
   Loader2,
   MessageSquare,
   MessagesSquare,
-  MoreHorizontal
+  MoreHorizontal,
+  RefreshCw,
+  SquareTerminal,
+  Unlink
 } from 'lucide-react'
 import {
   AlertDialog,
@@ -34,9 +42,11 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  IconTip,
   Popover,
+  PopoverAnchor,
   PopoverContent,
-  PopoverTrigger,
+  Switch,
   Textarea,
   cn,
   safeClipboardWriteText,
@@ -112,7 +122,7 @@ export function PrHeader({
   /** A big PR's first read is showing: its long lists fill in when the full read lands. */
   partial?: { error: { message: string } | null } | null
   actions: PrViewActions
-  pending: { merge: boolean; review: boolean; autoMerge: boolean }
+  pending: { merge: boolean; review: boolean; autoMerge: boolean; markReady: boolean }
   onUnlink?: () => void
   onLinkOther?: () => void
   /** The task the PR is its: offers Watch PR (wake its agent on changes). */
@@ -133,19 +143,23 @@ export function PrHeader({
             </>
           }
         />
-        <div className="flex shrink-0 flex-wrap items-center gap-1">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {taskId && <WatchPrToggle taskId={taskId} />}
-          <OpenInGitHub url={pr.url} />
-          {open && detail && (
-            <ReviewPopover
-              detail={detail}
-              since={since ?? null}
-              actions={actions}
-              pending={pending.review}
-            />
-          )}
-          <MoreMenu pr={pr} actions={actions} onUnlink={onUnlink} onLinkOther={onLinkOther} />
-          {open && detail && <MergeAction detail={detail} actions={actions} pending={pending} />}
+          {open &&
+            detail &&
+            (detail.isDraft ? (
+              <ReadyForReview actions={actions} pending={pending.markReady} />
+            ) : (
+              <MergeControls detail={detail} actions={actions} pending={pending} />
+            ))}
+          <MoreMenu
+            pr={pr}
+            review={open && detail ? { detail, since: since ?? null } : null}
+            actions={actions}
+            reviewPending={pending.review}
+            onUnlink={onUnlink}
+            onLinkOther={onLinkOther}
+          />
         </div>
       </div>
       <div
@@ -389,7 +403,6 @@ function HeaderIconButton({
     <Button
       variant="ghost"
       size="icon-sm"
-      title={label}
       aria-label={label}
       className="text-muted-foreground hover:text-foreground"
       {...rest}
@@ -399,72 +412,115 @@ function HeaderIconButton({
   )
 }
 
-function OpenInGitHub({ url }: { url: string }) {
-  const trpc = useTRPC()
-  const openExternal = useMutation(trpc.app.shell.openExternal.mutationOptions())
-  return (
-    <HeaderIconButton label="Open in GitHub" onClick={() => openExternal.mutate({ url })}>
-      <ExternalLink className="h-4 w-4" />
-    </HeaderIconButton>
-  )
-}
-
+/**
+ * ⋯: GitHub, review (a popover anchored here), copy helpers, refresh, link / unlink.
+ * `review` is null when the PR can't take one (not open, or its detail not loaded).
+ */
 function MoreMenu({
   pr,
+  review,
   actions,
+  reviewPending,
   onUnlink,
   onLinkOther
 }: {
   pr: GhPullRequest
+  review: { detail: GhPrDetail; since: SinceReviewRange | null } | null
   actions: PrViewActions
+  reviewPending: boolean
   onUnlink?: () => void
   onLinkOther?: () => void
 }) {
   const trpc = useTRPC()
   const openExternal = useMutation(trpc.app.shell.openExternal.mutationOptions())
   const [unlinkOpen, setUnlinkOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const copy = (text: string, what: string) => {
     void safeClipboardWriteText(text).then(() => toast.success(`Copied ${what}`))
   }
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <HeaderIconButton label="PR actions" data-testid="pr-more">
-            <MoreHorizontal className="h-4 w-4" />
-          </HeaderIconButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onSelect={() => openExternal.mutate({ url: pr.url })}>
-            Open in GitHub
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => copy(pr.url, 'GitHub URL')}>
-            Copy GitHub URL
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => copy(pr.headRefName, 'branch name')}>
-            Copy branch name
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => copy(`gh pr checkout ${pr.number}`, 'checkout command')}
+      <Popover open={reviewOpen && review !== null} onOpenChange={setReviewOpen}>
+        <DropdownMenu>
+          <PopoverAnchor asChild>
+            <span className="inline-flex">
+              <IconTip label="PR actions">
+                <DropdownMenuTrigger asChild>
+                  <HeaderIconButton label="PR actions" data-testid="pr-more">
+                    <MoreHorizontal className="h-4 w-4" />
+                  </HeaderIconButton>
+                </DropdownMenuTrigger>
+              </IconTip>
+            </span>
+          </PopoverAnchor>
+          <DropdownMenuContent
+            align="end"
+            className="w-64"
+            // The review popover takes focus; handing it back to ⋯ would close it.
+            onCloseAutoFocus={(e) => {
+              if (reviewOpen) e.preventDefault()
+            }}
           >
-            Copy checkout command
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => copy(String(pr.number), 'PR number')}>
-            Copy PR number
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => void actions.refresh({ pr: true })}>
-            Refresh
-          </DropdownMenuItem>
-          {onLinkOther && (
-            <DropdownMenuItem onSelect={onLinkOther}>Link a different PR</DropdownMenuItem>
-          )}
-          {onUnlink && (
-            <DropdownMenuItem onSelect={() => setUnlinkOpen(true)}>Unlink PR</DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            <DropdownMenuItem onSelect={() => openExternal.mutate({ url: pr.url })}>
+              <ExternalLink className="h-4 w-4" />
+              Open in GitHub
+            </DropdownMenuItem>
+            {review && (
+              <DropdownMenuItem onSelect={() => setReviewOpen(true)}>
+                <MessageSquare className="h-4 w-4" />
+                Submit review…
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => copy(pr.url, 'GitHub URL')}>
+              <Copy className="h-4 w-4" />
+              Copy GitHub URL
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => copy(pr.headRefName, 'branch name')}>
+              <GitBranch className="h-4 w-4" />
+              Copy branch name
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => copy(`gh pr checkout ${pr.number}`, 'checkout command')}
+            >
+              <SquareTerminal className="h-4 w-4" />
+              Copy checkout command
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => copy(String(pr.number), 'PR number')}>
+              <Hash className="h-4 w-4" />
+              Copy PR number
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void actions.refresh({ pr: true })}>
+              <RefreshCw className="h-4 w-4" />
+              Refresh
+            </DropdownMenuItem>
+            {onLinkOther && (
+              <DropdownMenuItem onSelect={onLinkOther}>
+                <Link2 className="h-4 w-4" />
+                Link a different PR
+              </DropdownMenuItem>
+            )}
+            {onUnlink && (
+              <DropdownMenuItem onSelect={() => setUnlinkOpen(true)}>
+                <Unlink className="h-4 w-4" />
+                Unlink PR
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {review && (
+          <PopoverContent align="end" className="w-80 space-y-2 p-3">
+            <ReviewForm
+              detail={review.detail}
+              since={review.since}
+              actions={actions}
+              pending={reviewPending}
+              onDone={() => setReviewOpen(false)}
+            />
+          </PopoverContent>
+        )}
+      </Popover>
       <AlertDialog open={unlinkOpen} onOpenChange={setUnlinkOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -484,14 +540,32 @@ function MoreMenu({
   )
 }
 
+/** A draft's action: take it out of draft. Merging and auto-merge wait until then. */
+function ReadyForReview({ actions, pending }: { actions: PrViewActions; pending: boolean }) {
+  return (
+    <IconTip label="Take it out of draft so it can be reviewed and merged">
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        onClick={() => void actions.markReady()}
+      >
+        {pending ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <GitPullRequest className="h-4 w-4" />
+        )}
+        Ready for review
+      </Button>
+    </IconTip>
+  )
+}
+
 /**
- * The header's primary action. Ready → a split "Squash and merge" (the chosen
- * strategy, confirmed). Otherwise "Merge when ready" (auto-merge), or its
- * "Auto-merge on" state, which cancels it. The chevron always offers merging
- * now with any strategy (GitHub may still allow it, e.g. for admins), deleting
- * the branch after, and auto-merge.
+ * An open, non-draft PR's merge controls: the Auto merge switch and the split merge
+ * button, sharing the chosen strategy (auto-merge uses it when turned on).
  */
-function MergeAction({
+function MergeControls({
   detail,
   actions,
   pending
@@ -501,75 +575,137 @@ function MergeAction({
   pending: { merge: boolean; autoMerge: boolean }
 }) {
   const [strategy, setStrategy] = useState<MergeStrategy>(detail.autoMerge?.method ?? 'squash')
+  return (
+    <>
+      <AutoMergeSwitch
+        detail={detail}
+        strategy={strategy}
+        actions={actions}
+        pending={pending.autoMerge}
+      />
+      <MergeAction
+        detail={detail}
+        strategy={strategy}
+        onStrategy={setStrategy}
+        actions={actions}
+        pending={pending.merge}
+      />
+    </>
+  )
+}
+
+function AutoMergeSwitch({
+  detail,
+  strategy,
+  actions,
+  pending
+}: {
+  detail: GhPrDetail
+  strategy: MergeStrategy
+  actions: PrViewActions
+  pending: boolean
+}) {
+  const on = detail.autoMerge !== null
+  return (
+    <IconTip
+      label={
+        on
+          ? `Auto-merge on (${STRATEGY_LABEL[detail.autoMerge?.method ?? strategy].toLowerCase()}): merges once checks pass and it's approved`
+          : `Merge automatically (${STRATEGY_LABEL[strategy].toLowerCase()}) once checks pass and it's approved`
+      }
+    >
+      <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-input px-2.5 text-xs dark:bg-input/30">
+        <span className="@max-[640px]/pr:hidden">Auto merge</span>
+        <Switch
+          checked={on}
+          disabled={pending}
+          aria-label="Auto merge"
+          onCheckedChange={(v) =>
+            void actions.setAutoMerge(v, detail.autoMerge?.method ?? strategy)
+          }
+        />
+      </label>
+    </IconTip>
+  )
+}
+
+/**
+ * The split merge button: the chosen strategy, confirmed. Green when nothing is in the
+ * way; otherwise outlined, still offered (GitHub may allow it, e.g. for admins), and
+ * off for a conflicting PR. The chevron picks the strategy and whether the branch is
+ * deleted after.
+ */
+function MergeAction({
+  detail,
+  strategy,
+  onStrategy,
+  actions,
+  pending
+}: {
+  detail: GhPrDetail
+  strategy: MergeStrategy
+  onStrategy: (s: MergeStrategy) => void
+  actions: PrViewActions
+  pending: boolean
+}) {
   const [deleteBranch, setDeleteBranch] = useState(true)
   const [confirm, setConfirm] = useState<MergeStrategy | null>(null)
-  const blocked = detail.mergeable === 'CONFLICTING' || detail.isDraft
+  const blocked = detail.mergeable === 'CONFLICTING'
   const ready = readyToMerge(detail)
-  const autoOn = detail.autoMerge !== null
-  const toggleAuto = () => void actions.setAutoMerge(!autoOn, detail.autoMerge?.method ?? strategy)
   const tone = ready
     ? 'bg-success-emphasis text-success-contrast hover:bg-success-emphasis/90'
-    : autoOn
-      ? 'border border-input bg-transparent text-foreground hover:bg-accent dark:bg-input/30'
-      : undefined
+    : 'border border-input bg-transparent text-foreground hover:bg-accent dark:bg-input/30'
+  const status = prStatus(detail)
   return (
     <>
       <div className="inline-flex shrink-0">
-        {ready ? (
+        <IconTip
+          label={
+            blocked
+              ? 'Resolve the merge conflicts first'
+              : ready
+                ? `${STRATEGY_LABEL[strategy]} into ${detail.baseRefName}`
+                : `${status.detail}: GitHub may refuse the merge`
+          }
+        >
           <Button
             size="sm"
             className={cn('rounded-r-none', tone)}
-            disabled={pending.merge}
+            disabled={pending || blocked}
             onClick={() => setConfirm(strategy)}
           >
-            {pending.merge ? (
+            {pending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <GitMerge className="h-4 w-4" />
             )}
             <span className="@max-[520px]/pr:hidden">{STRATEGY_LABEL[strategy]}</span>
           </Button>
-        ) : (
-          <Button
-            size="sm"
-            className={cn('rounded-r-none', tone)}
-            disabled={pending.autoMerge}
-            onClick={toggleAuto}
-            title={
-              autoOn
-                ? `Auto-merge on (${detail.autoMerge?.method}) — click to cancel`
-                : 'Merge automatically once checks pass and the PR is approved'
-            }
-          >
-            {pending.autoMerge ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Clock className={cn('h-4 w-4', autoOn && 'text-success')} />
-            )}
-            <span className="@max-[520px]/pr:hidden">
-              {autoOn ? 'Auto-merge on' : 'Merge when ready'}
-            </span>
-          </Button>
-        )}
+        </IconTip>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              size="sm"
-              aria-label="Merge options"
-              title="Merge options"
-              disabled={pending.merge}
-              className={cn('rounded-l-none border-l border-l-background/25 px-2', tone)}
-            >
-              <ChevronDown className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
+          <IconTip label="Merge options">
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="sm"
+                aria-label="Merge options"
+                disabled={pending}
+                className={cn(
+                  'rounded-l-none border-l px-2',
+                  ready ? 'border-l-background/25' : 'border-l-0',
+                  tone
+                )}
+              >
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+          </IconTip>
           <DropdownMenuContent align="end" className="w-60">
             {(['squash', 'merge', 'rebase'] as const).map((s) => (
               <DropdownMenuItem
                 key={s}
                 disabled={blocked}
                 onSelect={() => {
-                  setStrategy(s)
+                  onStrategy(s)
                   setConfirm(s)
                 }}
               >
@@ -584,13 +720,6 @@ function MergeAction({
               onSelect={(e) => e.preventDefault()}
             >
               Delete branch after merge
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              checked={autoOn}
-              disabled={pending.autoMerge}
-              onCheckedChange={toggleAuto}
-            >
-              Auto-merge when ready
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -629,18 +758,19 @@ const REVIEW_OPTIONS: Array<{ event: GhPrReviewEvent; label: string; hint: strin
   { event: 'REQUEST_CHANGES', label: 'Request changes', hint: 'Must be addressed before merge' }
 ]
 
-function ReviewPopover({
+function ReviewForm({
   detail,
   since,
   actions,
-  pending
+  pending,
+  onDone
 }: {
   detail: GhPrDetail
   since: SinceReviewRange | null
   actions: PrViewActions
   pending: boolean
+  onDone: () => void
 }) {
-  const [open, setOpen] = useState(false)
   const [event, setEvent] = useState<GhPrReviewEvent>('COMMENT')
   const [body, setBody] = useState('')
   const own = detail.viewerLogin === detail.author
@@ -648,79 +778,65 @@ function ReviewPopover({
   const submit = async () => {
     if (await actions.review(event, body.trim())) {
       setBody('')
-      setOpen(false)
+      onDone()
     }
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <HeaderIconButton label="Submit review">
-          <MessageSquare className="h-4 w-4" />
-        </HeaderIconButton>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 space-y-2 p-3">
-        <Textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder={needsBody ? 'Leave a comment' : 'Leave a comment (optional)'}
-          className="min-h-20 text-xs"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
-          }}
-        />
-        <div className="space-y-0.5" role="radiogroup">
-          {REVIEW_OPTIONS.map((o) => {
-            const disabled = own && o.event !== 'COMMENT'
-            return (
-              <button
-                key={o.event}
-                type="button"
-                role="radio"
-                aria-checked={event === o.event}
-                disabled={disabled}
-                onClick={() => setEvent(o.event)}
-                title={disabled ? "You can't approve or request changes on your own PR" : undefined}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent"
+    <>
+      <Textarea
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        placeholder={needsBody ? 'Leave a comment' : 'Leave a comment (optional)'}
+        className="min-h-20 text-xs"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit()
+        }}
+      />
+      <div className="space-y-0.5" role="radiogroup">
+        {REVIEW_OPTIONS.map((o) => {
+          const disabled = own && o.event !== 'COMMENT'
+          return (
+            <button
+              key={o.event}
+              type="button"
+              role="radio"
+              aria-checked={event === o.event}
+              disabled={disabled}
+              onClick={() => setEvent(o.event)}
+              title={disabled ? "You can't approve or request changes on your own PR" : undefined}
+              className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent disabled:opacity-50 disabled:hover:bg-transparent"
+            >
+              <span
+                className={cn(
+                  'mt-0.5 grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-input',
+                  event === o.event && 'border-primary'
+                )}
               >
-                <span
-                  className={cn(
-                    'mt-0.5 grid h-3.5 w-3.5 shrink-0 place-items-center rounded-full border border-input',
-                    event === o.event && 'border-primary'
-                  )}
-                >
-                  {event === o.event && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
-                </span>
-                <span className="text-xs">
-                  {o.label}
-                  {o.event === 'APPROVE' && (
-                    <NewSinceReviewBadge since={since} className="ml-1.5" />
-                  )}
-                  <span className="block text-[11px] text-muted-foreground">{o.hint}</span>
-                </span>
-              </button>
-            )
-          })}
-        </div>
-        <div className="flex justify-end gap-1.5">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 text-xs"
-            onClick={() => setOpen(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="sm"
-            className="h-7 text-xs"
-            disabled={pending || (needsBody && !body.trim())}
-            onClick={() => void submit()}
-          >
-            {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            Submit
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
+                {event === o.event && <span className="h-1.5 w-1.5 rounded-full bg-primary" />}
+              </span>
+              <span className="text-xs">
+                {o.label}
+                {o.event === 'APPROVE' && <NewSinceReviewBadge since={since} className="ml-1.5" />}
+                <span className="block text-[11px] text-muted-foreground">{o.hint}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <div className="flex justify-end gap-1.5">
+        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          className="h-7 text-xs"
+          disabled={pending || (needsBody && !body.trim())}
+          onClick={() => void submit()}
+        >
+          {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          Submit
+        </Button>
+      </div>
+    </>
   )
 }
