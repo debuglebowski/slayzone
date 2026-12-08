@@ -176,9 +176,7 @@ test.describe('Chat prompt lifecycle', () => {
     await expect(t.panel.getByText('Stacked', { exact: true }).last()).toBeVisible()
   })
 
-  test('AskUserQuestion: Discuss hands the questions back to Claude', async ({
-    chat
-  }) => {
+  test('AskUserQuestion: Discuss hands the questions back to Claude', async ({ chat }) => {
     const QUESTION = {
       question: 'Which color do you prefer?',
       header: 'Color',

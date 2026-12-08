@@ -257,7 +257,10 @@ export function TaskHistoryPanel({ taskId }: TaskHistoryPanelProps): React.JSX.E
   useEffect(() => {
     let active = true
     trpcClient.history.listForTask
-      .query({ taskId, options: { limit: TASK_HISTORY_PAGE_SIZE, kinds: [...ACTIVITY_EVENT_KINDS] } })
+      .query({
+        taskId,
+        options: { limit: TASK_HISTORY_PAGE_SIZE, kinds: [...ACTIVITY_EVENT_KINDS] }
+      })
       .then((result) => {
         if (!active) return
         setList({ events: result.events, nextCursor: result.nextCursor, nextPageFailed: false })

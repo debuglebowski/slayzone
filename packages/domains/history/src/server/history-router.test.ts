@@ -10,7 +10,7 @@
  */
 import crypto from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
+import { createTestHarness } from '@slayzone/test-utils'
 import {
   ACTIVITY_EVENT_KINDS,
   LEGACY_ACTIVITY_EVENT_KINDS,

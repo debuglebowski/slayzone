@@ -69,10 +69,13 @@ test.describe('View panels: drag and drop', () => {
   test('a lone panel dragged by its header merges into another, and splits back out', async ({
     mainWindow: page
   }) => {
-    const { id, viewPage, frame, header } = await viewWith(page, 'Dnd view', ['activity', 'timeline'])
+    const { id, viewPage, frame, header } = await viewWith(page, 'Dnd view', [
+      'activity',
+      'timeline'
+    ])
     await expect.poll(() => shapeOf(page, id)).toEqual([[['activity']], [['timeline']]])
 
-        await dragTo(page, header('timeline'), frame('activity'), 0.5, 0.6)
+    await dragTo(page, header('timeline'), frame('activity'), 0.5, 0.6)
     await expect.poll(() => shapeOf(page, id)).toEqual([[['activity', 'timeline']]])
     await settled(page)
 
