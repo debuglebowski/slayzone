@@ -123,6 +123,7 @@ export {
   hubSupportsToolPreviews,
   knownApiIncompatibility
 } from './hubCapabilities'
+export { useHubHasFeature } from './useHubHasFeature'
 export { incompatibilityMessage } from './hubCompatLink'
 export { useHubRegistryStore, seedHubRegistry } from './hubRegistryStore'
 export {

@@ -19,6 +19,7 @@ import {
   getHubIdForProject,
   getHubIdForTask,
   HubScope,
+  hubHasFeature,
   useHubOwnershipStore,
   useReloadWhenHubDataReplaced
 } from '@slayzone/transport/client'
@@ -613,15 +614,18 @@ function App(): React.JSX.Element {
         }),
     [clientForTask]
   )
+  // A board mixes hubs: a hub without 'agent-pause' (no `pty.pauseTask`) gets no call.
   const pauseAgentForTask = useCallback(
-    (taskId: string): Promise<void> =>
-      clientForTask(taskId)
-        .pty.pauseTask.mutate({ taskId })
-        .catch((err: unknown) => {
-          toast.error(
-            `Couldn't pause the agent: ${err instanceof Error ? err.message : String(err)}`
-          )
-        }),
+    async (taskId: string): Promise<void> => {
+      const client = clientForTask(taskId)
+      if (!(await hubHasFeature(client, 'agent-pause'))) {
+        toast.error("This task's hub can't pause agents yet: update it")
+        return
+      }
+      await client.pty.pauseTask.mutate({ taskId }).catch((err: unknown) => {
+        toast.error(`Couldn't pause the agent: ${err instanceof Error ? err.message : String(err)}`)
+      })
+    },
     [clientForTask]
   )
   const [dismissedIdle, setDismissedIdle] = useState<Map<string, number>>(new Map())

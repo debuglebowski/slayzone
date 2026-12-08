@@ -18,6 +18,7 @@ import type {
   ArtifactTextRead
 } from '@slayzone/task-artifacts/shared'
 import { useTrack } from '@slayzone/telemetry/client'
+import { useHubHasFeature } from '@slayzone/transport/client'
 import { toast, useDepsChanged, useStableCallback } from '@slayzone/ui'
 import { exportArtifactOnThisDevice, type ArtifactExportFormat } from './artifact-export'
 import {
@@ -65,6 +66,9 @@ export interface UseArtifactsReturn {
   folders: ArtifactFolder[]
   /** Other tasks' entries shown here (artifact links): live, still their task's. */
   linked: TaskArtifactLinks
+  /** The hub has artifact links ('artifact-links'): an older hub has none, so the panel
+   *  offers no linking and reads no links. */
+  linksAvailable: boolean
   /** Own and linked artifacts: what the panel can show and open. */
   shownArtifacts: TaskArtifact[]
   isLoading: boolean
@@ -226,7 +230,9 @@ export function useArtifacts(
 
   // Linked entries: their own query, mirrored like the two above (an edit made here,
   // e.g. a view mode, shows at once).
-  const linksEnabled = !!taskId && withLinks
+  // Only on a hub with artifact links: an older hub has no `artifacts.linksByTask`.
+  const linksAvailable = useHubHasFeature('artifact-links') === true
+  const linksEnabled = !!taskId && withLinks && linksAvailable
   const linksQuery = useQuery(
     trpc.artifacts.linksByTask.queryOptions({ taskId: taskId ?? '' }, { enabled: linksEnabled })
   )
@@ -685,24 +691,28 @@ export function useArtifacts(
       targetTaskId: string,
       entries: { artifactIds?: string[]; folderIds?: string[] }
     ): Promise<boolean> =>
-      linkMutate({ taskId: targetTaskId, ...entries }).then(
-        () => true,
-        (e: unknown) => {
-          toast.error('Could not link', { description: e instanceof Error ? e.message : String(e) })
-          return false
-        }
-      ),
-    [linkMutate]
+      linksAvailable
+        ? linkMutate({ taskId: targetTaskId, ...entries }).then(
+            () => true,
+            (e: unknown) => {
+              toast.error('Could not link', {
+                description: e instanceof Error ? e.message : String(e)
+              })
+              return false
+            }
+          )
+        : Promise.resolve(false),
+    [linksAvailable, linkMutate]
   )
 
   const refreshLinks = useCallback(async (): Promise<TaskArtifactLinks> => {
-    if (!taskId) return NO_ARTIFACT_LINKS
+    if (!taskId || !linksAvailable) return NO_ARTIFACT_LINKS
     const next = await queryClient.fetchQuery(
       trpc.artifacts.linksByTask.queryOptions({ taskId }, { staleTime: 0 })
     )
     setLinked(next)
     return next
-  }, [taskId, queryClient, trpc])
+  }, [taskId, linksAvailable, queryClient, trpc])
 
   const linkHere = useCallback(
     async (entries: { artifactIds?: string[]; folderIds?: string[] }): Promise<boolean> => {
@@ -715,7 +725,7 @@ export function useArtifacts(
 
   const unlink = useCallback(
     async (linkId: string): Promise<void> => {
-      if (!taskId) return
+      if (!taskId || !linksAvailable) return
       const wasLinked = new Set(linked.artifacts.map((a) => a.id))
       await unlinkMutate({ taskId, linkIds: [linkId] })
       const next = await refreshLinks()
@@ -727,7 +737,7 @@ export function useArtifacts(
           : s
       )
     },
-    [taskId, linked.artifacts, unlinkMutate, refreshLinks]
+    [taskId, linksAvailable, linked.artifacts, unlinkMutate, refreshLinks]
   )
 
   const renameFolder = useCallback(
@@ -744,6 +754,7 @@ export function useArtifacts(
     artifacts,
     folders,
     linked,
+    linksAvailable,
     shownArtifacts,
     linkToTask,
     linkHere,

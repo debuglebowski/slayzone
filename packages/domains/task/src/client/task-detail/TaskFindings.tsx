@@ -16,6 +16,7 @@ import { useState, type ReactNode } from 'react'
 import { findingsSummary, type TaskFinding } from '@slayzone/task-contracts'
 import { cn, toast } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
+import { useHubHasFeature } from '../useHubHasFeature'
 
 /**
  * Task findings in the task's title row and above its panels (`@slayzone/task-contracts`
@@ -31,16 +32,27 @@ import { useTRPC } from '../trpc'
  *   issue or PR ("other links") sit collapsed in one row.
  */
 
-/** The task's findings the card shows (open, or handed to its agent). */
+/**
+ * The task's findings the card shows (open, or handed to its agent), and `record` for a
+ * finding the page itself notices. Only on a hub with the 'task-findings' feature: an
+ * older hub has no `findings.*`, so it shows none and records nothing.
+ */
 export function useTaskFindings(taskId: string, enabled: boolean) {
   const trpc = useTRPC()
-  const query = useQuery(trpc.findings.listForTask.queryOptions({ taskId }, { enabled }))
-  const findings = query.data ?? []
+  const available = useHubHasFeature('task-findings') === true
+  const query = useQuery(
+    trpc.findings.listForTask.queryOptions({ taskId }, { enabled: enabled && available })
+  )
+  const { mutate } = useMutation(trpc.findings.record.mutationOptions())
+  const findings = available ? (query.data ?? []) : []
   return {
     findings,
     summary: findingsSummary(findings),
     /** A finding that should open the card by itself (a shared folder switched branch). */
-    urgent: findings.some((f) => f.kind === 'branch_switch' && f.state === 'open')
+    urgent: findings.some((f) => f.kind === 'branch_switch' && f.state === 'open'),
+    record: (finding: Parameters<typeof mutate>[0]['finding']): void => {
+      if (available && taskId) mutate({ taskId, finding })
+    }
   }
 }
 

@@ -60,6 +60,7 @@ import {
 } from '@slayzone/ui'
 import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPicker'
 import { useTRPCClient } from '../../trpc'
+import { useAgentPause } from '../../useAgentPause'
 import { PanelFrame } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
@@ -167,6 +168,8 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
   // Pause only while the main agent runs (a 💤 or stopped one has nothing to pause).
   const mainAgentState = useSessionStateRaw(`${task.id}:${task.id}`)
   const mainAgentAlive = mainAgentState !== undefined && isAliveTerminalState(mainAgentState)
+  // Undefined on a hub without 'agent-pause' (no `pty.pauseTask`): no Pause button.
+  const pauseAgent = useAgentPause()
   const {
     sessionIdCommand,
     showSessionBanner,
@@ -178,7 +181,6 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
     handleUpdateSessionId,
     handleRestartTerminal,
     handleStopAgent,
-    handlePauseAgent,
     handleResetTerminal,
     handleSwitchSession,
     handleDeleteSession,
@@ -526,7 +528,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
                           </Tooltip>
                         )}
 
-                        {task.agent_id !== 'terminal' && mainAgentAlive && (
+                        {task.agent_id !== 'terminal' && mainAgentAlive && pauseAgent && (
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <IconButton
@@ -534,7 +536,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
                                 variant="ghost"
                                 className="size-7"
                                 aria-label="Pause agent"
-                                onClick={() => void handlePauseAgent()}
+                                onClick={() => pauseAgent(task.id)}
                               >
                                 <Pause className="size-3.5" />
                               </IconButton>

@@ -55,6 +55,8 @@ vi.mock('./trpc', () => {
   const artifacts = new Proxy({}, { get: (_t, proc: string) => procedure(proc) })
   return { useTRPC: () => ({ artifacts }) }
 })
+// A hub with every feature (artifact links included: `useHubHasFeature`).
+vi.mock('@slayzone/transport/client', () => ({ useHubHasFeature: () => true }))
 vi.mock('@slayzone/telemetry/client', () => {
   const tracker = {
     track: vi.fn(),

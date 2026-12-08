@@ -28,6 +28,8 @@ vi.stubGlobal(
 )
 
 const openExternal = vi.fn()
+// A current hub: it has Watch PR ('pr-watch'). PrViewHubFeatures.test.tsx covers an older one.
+vi.mock('../useHubFeature', () => ({ useHubFeature: () => true }))
 vi.mock('../trpc', () => ({
   useTRPC: () => ({
     app: { shell: { openExternal: { mutationOptions: () => ({ kind: 'openExternal' }) } } },

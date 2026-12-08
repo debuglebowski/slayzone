@@ -10,6 +10,7 @@ import { useBranchPr } from './useBranchPr'
 import { useTRPC } from './trpc'
 import { useCatchUpOnReveal } from './useCatchUpOnReveal'
 import { prefetchPrView } from './pr-view/pr-view-queries'
+import { useHubFeature } from './useHubFeature'
 
 const POLL_MS = 30_000
 /** Whether a repo has a GitHub remote barely changes: one read serves the chip and the Git panel. */
@@ -100,7 +101,9 @@ export function useTaskPr(
   })
   const pr = task.pr_url ? (linked.data ?? null) : branch.pr
 
-  const warm = visible && !panelOpen && !!projectPath && !!pr
+  // The panel's reads are 'pr-detail' procedures: an older hub has none to warm.
+  const hasPrDetail = useHubFeature('pr-detail') === true
+  const warm = hasPrDetail && visible && !panelOpen && !!projectPath && !!pr
   const number = pr?.number ?? 0
   const headRefName = pr?.headRefName ?? ''
   const state = pr?.state ?? 'OPEN'

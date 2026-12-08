@@ -22,6 +22,8 @@ let watchQuery: {
 }
 const queryInputs: unknown[] = []
 const mutate = vi.fn()
+// A current hub: it has Watch PR ('pr-watch'). PrViewHubFeatures.test.tsx covers an older one.
+vi.mock('../useHubFeature', () => ({ useHubFeature: () => true }))
 vi.mock('../trpc', () => ({
   useTRPC: () => ({
     worktrees: {

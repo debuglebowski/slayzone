@@ -4,8 +4,9 @@
  * more, ✕ dismisses, Let agent decide hands them to the agent, Link to task links a PR.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type React from 'react'
 import type { TaskFinding } from '@slayzone/task-contracts'
 
 const dismiss = vi.fn()
@@ -13,7 +14,14 @@ const delegate = vi.fn()
 const switchBack = vi.fn()
 const moveToWorktree = vi.fn()
 const resolve = vi.fn()
+const listForTask = vi.fn()
+const record = vi.fn()
 let changed: { path: string; status: string }[] = []
+// The hub's 'task-findings' feature (`useHubHasFeature`): an older hub has no findings.*.
+let hubHasFindings: boolean | undefined = true
+vi.mock('../useHubHasFeature', () => ({
+  useHubHasFeature: (feature: string) => (feature === 'task-findings' ? hubHasFindings : true)
+}))
 const mutation = (fn: typeof dismiss) => ({
   mutationOptions: (opts: object = {}) => ({
     ...opts,
@@ -26,7 +34,18 @@ const mutation = (fn: typeof dismiss) => ({
 vi.mock('../trpc', () => ({
   useTRPC: () => ({
     findings: {
-      listForTask: { queryFilter: () => ({ queryKey: ['findings'] }) },
+      listForTask: {
+        queryFilter: () => ({ queryKey: ['findings'] }),
+        queryOptions: (input: unknown, opts: object = {}) => ({
+          ...opts,
+          queryKey: ['findings', input],
+          queryFn: async () => {
+            listForTask(input)
+            return [pr(1)]
+          }
+        })
+      },
+      record: mutation(record),
       dismiss: mutation(dismiss),
       delegate: mutation(delegate),
       switchBack: mutation(switchBack),
@@ -42,7 +61,7 @@ vi.mock('../trpc', () => ({
   })
 }))
 
-const { TaskFindingsCard, TaskFindingsBadge } = await import('./TaskFindings')
+const { TaskFindingsCard, TaskFindingsBadge, useTaskFindings } = await import('./TaskFindings')
 
 const pr = (n: number, state: TaskFinding['state'] = 'open'): TaskFinding => ({
   id: `f${n}`,
@@ -261,5 +280,42 @@ describe('the issue chip', () => {
     expect(issueLabel('https://linear.app/acme/issue/eng-12/fix')).toBe('ENG-12')
     expect(issueLabel('https://acme.atlassian.net/browse/PROJ-42')).toBe('PROJ-42')
     expect(issueLabel('https://tracker.dev/x')).toBe('Issue')
+  })
+})
+
+const PR_PAYLOAD = { url: 'https://github.com/acme/app/pull/9', number: 9, repo: 'acme/app' }
+
+describe('useTaskFindings on a hub without findings', () => {
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+  )
+  afterEach(() => {
+    hubHasFindings = true
+    listForTask.mockClear()
+    record.mockClear()
+  })
+
+  it('a hub with findings: lists them and records one', async () => {
+    const { result } = renderHook(() => useTaskFindings('t1', true), { wrapper })
+    await waitFor(() => expect(result.current.findings).toHaveLength(1))
+    result.current.record({ kind: 'pr', source: 'branch', payload: PR_PAYLOAD })
+    await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
+  })
+
+  it('an older hub: no findings.* call, no card', async () => {
+    hubHasFindings = false
+    const { result } = renderHook(() => useTaskFindings('t1', true), { wrapper })
+    result.current.record({ kind: 'pr', source: 'branch', payload: PR_PAYLOAD })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(listForTask).not.toHaveBeenCalled()
+    expect(record).not.toHaveBeenCalled()
+    expect(result.current.summary).toBe('')
+  })
+
+  it('while the hub has not answered: no call yet', async () => {
+    hubHasFindings = undefined
+    renderHook(() => useTaskFindings('t1', true), { wrapper })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(listForTask).not.toHaveBeenCalled()
   })
 })

@@ -19,20 +19,7 @@ import { PrOverview } from './PrOverview'
 import { PrSidebar } from './PrSidebar'
 import { usePrView, usePrViewPrefs } from './usePrView'
 
-/**
- * A task's pull request: header (actions), then Overview (description,
- * activity, and the details sidebar), Diff, and Commits. Narrow panels move
- * the sidebar above the content as a collapsible Details section.
- */
-export function PrView({
-  pr,
-  projectPath,
-  visible,
-  onUnlink,
-  onLinkOther,
-  onRefreshPr,
-  taskId
-}: {
+export type PrViewProps = {
   pr: GhPullRequest
   projectPath: string
   visible: boolean
@@ -43,7 +30,23 @@ export function PrView({
   onRefreshPr: () => Promise<void>
   /** The task whose PR this is: offers Watch PR. None for a project's PR. */
   taskId?: string
-}) {
+}
+
+/**
+ * A task's pull request: header (actions), then Overview (description,
+ * activity, and the details sidebar), Diff, and Commits. Narrow panels move
+ * the sidebar above the content as a collapsible Details section. Needs the hub's
+ * 'pr-detail' procedures (`PrView` checks).
+ */
+export function PrViewPanel({
+  pr,
+  projectPath,
+  visible,
+  onUnlink,
+  onLinkOther,
+  onRefreshPr,
+  taskId
+}: PrViewProps) {
   const { detail, detailError, detailLoading, partial, partialError, timeline, actions, pending } =
     usePrView({
       pr,

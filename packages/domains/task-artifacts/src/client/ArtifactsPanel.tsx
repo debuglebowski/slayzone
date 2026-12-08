@@ -139,6 +139,7 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       artifacts,
       folders,
       linked,
+      linksAvailable,
       shownArtifacts,
       linkToTask,
       linkHere,
@@ -613,10 +614,11 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     }, [])
 
     // --- Artifact links ---
-    // A task's panel links (a view's has none); a View member's changes nothing.
+    // A task's panel links (a view's has none); a View member's changes nothing; a hub
+    // without artifact links offers none.
     const [linkDialog, setLinkDialog] = useState<LinkDialogState | null>(null)
     const linking: TreeLinking | undefined =
-      ownerKind === 'task' && !readOnly
+      ownerKind === 'task' && !readOnly && linksAvailable
         ? {
             taskId,
             linkTo: (entry, task) => {

@@ -13,6 +13,7 @@ import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActi
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
 import { useOtherHubProjects, useProjectsOnTaskHub } from './MoveTaskDialog'
+import { useAgentPause } from './useAgentPause'
 
 export interface TaskPageActionsInput {
   task: Task | null
@@ -61,7 +62,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const { mutateAsync: setTagsForTask } = useMutation(trpc.tags.setForTask.mutationOptions())
   // The page runs in its task's hub scope: these reach the hub that owns the task.
   const { mutateAsync: shutdownAgents } = useMutation(trpc.pty.killTask.mutationOptions())
-  const { mutateAsync: pauseAgent } = useMutation(trpc.pty.pauseTask.mutationOptions())
+  // Undefined on a hub without 'agent-pause': no Pause item there.
+  const pauseAgent = useAgentPause()
   const hasLiveAgent = useLiveSessionTaskIds().has(task?.id ?? '')
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
@@ -157,15 +159,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         void safeClipboardWriteText(`slayzone://task/${task.id}`)
       }}
       onPauseAgent={
-        hasLiveAgent && !input.readOnly
-          ? () => {
-              pauseAgent({ taskId: task.id }).catch((err: unknown) =>
-                toast.error(
-                  `Couldn't pause the agent: ${err instanceof Error ? err.message : String(err)}`
-                )
-              )
-            }
-          : undefined
+        hasLiveAgent && !input.readOnly && pauseAgent ? () => pauseAgent(task.id) : undefined
       }
       onShutdownAgent={
         hasLiveAgent && !input.readOnly

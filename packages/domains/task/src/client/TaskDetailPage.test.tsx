@@ -338,6 +338,8 @@ vi.mock('@slayzone/transport/client', () => {
       useClientForTask: () => proxy
     }),
     useClientForTask: () => proxy,
+    // The hub's optional features: not known yet (none offered).
+    useHubHasFeature: () => undefined,
     getClientForHub: () => proxy,
     getHubIdForTask: () => undefined,
     useHubId: () => null,

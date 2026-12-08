@@ -2197,6 +2197,7 @@ run_harness packages/domains/worktrees/src/server/pr-watch-store.test.ts
 run_harness packages/domains/worktrees/src/client/pr-view/pr-view-model.test.ts
 run_vitest_files 'pull requests: PR panel, chip, Watch PR, since review, Reviews reads' \
   packages/domains/worktrees/src/client/pr-view/PrHeader.test.tsx \
+  packages/domains/worktrees/src/client/pr-view/PrViewHubFeatures.test.tsx \
   packages/domains/worktrees/src/client/pr-view/SinceReview.test.tsx \
   packages/domains/worktrees/src/client/pr-view/WatchPrToggle.test.tsx \
   packages/domains/worktrees/src/client/pr-view/usePrView.speed.test.tsx \
@@ -2248,6 +2249,15 @@ run_harness packages/domains/voice/src/shared/resample.test.ts
 run_harness packages/shared/transport/src/client/hostResume.test.ts
 run_vitest_files 'browser panel bounds after overlay + task switch' \
   packages/domains/task-browser/src/client/useBrowserViewBounds.test.tsx
+
+# Hub feature gates (api-compat newClient): no call to a procedure an older hub lacks.
+run_vitest_files 'hub feature gates: triage, artifact links, agent pause' \
+  packages/domains/tasks/src/client/triage/useTriageAction.test.tsx \
+  packages/domains/task-artifacts/src/client/useArtifacts.links-gate.test.tsx \
+  packages/domains/task/src/client/useAgentPause.test.tsx
+
+# e2e: a private Xvfb when Linux has no display (fixtures/virtual-display.ts).
+run_harness packages/apps/app/e2e/fixtures/virtual-display.test.ts
 
 # Everything registered above runs here, in concurrent lanes (see runners.sh): the node
 # harness runs, ONE vitest run over every run_vitest_files group, and the package runs.

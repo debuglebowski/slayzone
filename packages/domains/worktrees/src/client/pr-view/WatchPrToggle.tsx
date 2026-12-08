@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { Button, IconTip, cn } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
+import { useHubFeature } from '../useHubFeature'
 
 /**
  * Watch PR: when on, the hub's PR sweep wakes the task's agent with what changed on
@@ -9,6 +10,11 @@ import { useTRPC } from '../trpc'
  * merge conflict, merged / closed (server pr-watch.ts). Off by default, per task.
  */
 export function WatchPrToggle({ taskId }: { taskId: string }) {
+  // An older hub has no Watch PR ('pr-watch'): not offered there, nothing asked.
+  return useHubFeature('pr-watch') === true ? <WatchPrSwitch taskId={taskId} /> : null
+}
+
+function WatchPrSwitch({ taskId }: { taskId: string }) {
   const trpc = useTRPC()
   const watch = useQuery(trpc.worktrees.getPrWatch.queryOptions({ taskId }))
   const set = useMutation(

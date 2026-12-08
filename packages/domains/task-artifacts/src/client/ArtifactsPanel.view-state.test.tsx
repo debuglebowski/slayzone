@@ -93,6 +93,7 @@ vi.mock('@slayzone/telemetry/client', () => {
 })
 vi.mock('@slayzone/transport/client', () => ({
   electronBootstrap: { getDropPaths: () => [] },
+  useHubHasFeature: () => true,
   useHubId: () => uploads.hubId,
   useHubRegistryStore: (select: (state: object) => unknown) =>
     select({

@@ -77,7 +77,24 @@ export const HUB_FEATURES = [
   'split-agent-pane',
   /** `reviews.list` / `reviews.projectRepos` / `reviews.taskLinks`: the review inbox —
    *  my PRs across GitHub from the default computer's gh, repos, task links. */
-  'reviews'
+  'reviews',
+  /** The PR panel's reads and actions: `worktrees.getPrDetail` / `getPrBehindBy` /
+   *  `getPrRangeDiff` and its review, thread, reviewer, auto-merge, ready, update-branch
+   *  and file-viewed mutations. An older hub has the PR tab's old reads only. */
+  'pr-detail',
+  /** `worktrees.getPrWatch` / `setPrWatch`: Watch PR wakes the task's agent when its PR
+   *  changes. */
+  'pr-watch',
+  /** `findings.*`: what an agent did outside SlayZone (PRs, worktrees, branch switches,
+   *  links), shown on the task with its actions. */
+  'task-findings',
+  /** `task.triage`: accept / snooze / decline a task in triage in one step. */
+  'task-triage',
+  /** `artifacts.link` / `unlink` / `linksByTask`: a task shows another task's artifact
+   *  entries, live. */
+  'artifact-links',
+  /** `pty.pauseTask`: hibernate a task's main agent now (it resumes on open). */
+  'agent-pause'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

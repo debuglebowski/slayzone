@@ -44,6 +44,8 @@ vi.mock('./trpc', () => {
   const trpc = { artifacts: namespace('artifacts'), app: { clipboard: namespace('app.clipboard') } }
   return { useTRPC: () => trpc }
 })
+// A hub with every feature (artifact links included: `useHubHasFeature`).
+vi.mock('@slayzone/transport/client', () => ({ useHubHasFeature: () => true }))
 vi.mock('@slayzone/telemetry/client', () => {
   const tracker = {
     track: vi.fn(),

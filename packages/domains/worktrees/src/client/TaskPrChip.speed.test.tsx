@@ -41,6 +41,10 @@ const procs = new Proxy(
   }
 )
 const trpc = { worktrees: procs }
+let hasPrDetail: boolean | undefined = true
+vi.mock('./useHubFeature', () => ({
+  useHubFeature: (feature: string) => (feature === 'pr-detail' ? hasPrDetail : undefined)
+}))
 vi.mock('./trpc', async () => (await import('./trpc.passthrough-mock')).trpcPassthroughMock())
 vi.mock('@slayzone/transport/client', () => ({
   useHubId: () => null,
@@ -90,6 +94,7 @@ const count = (name: string) => calls.filter((c) => c.name === name).length
 const tick = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
 
 beforeEach(() => {
+  hasPrDetail = true
   vi.useFakeTimers()
   handlers = {
     getPrByUrl: async () => pr,
@@ -153,5 +158,17 @@ describe('TaskPrChip: warms the Pull request panel', () => {
     setup({ visible: true, active: true })
     await tick(2_000)
     expect(count('getPrDetail')).toBe(0)
+  })
+
+  it("a hub without the panel's reads ('pr-detail'): no prefetch, and none while it is asked", async () => {
+    for (const answer of [false, undefined]) {
+      hasPrDetail = answer
+      const h = setup({ visible: true })
+      await tick(2_000)
+      h.unmount()
+    }
+    expect(count('getPrDetail')).toBe(0)
+    expect(count('getPrBehindBy')).toBe(0)
+    expect(count('getPrByUrl')).toBeGreaterThan(0)
   })
 })

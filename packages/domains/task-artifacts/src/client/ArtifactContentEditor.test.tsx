@@ -46,6 +46,7 @@ vi.mock('@slayzone/transport/client', () => ({
   },
   // No hub scope: previews are plain local `slz-file://` paths (`toArtifactFileUrl`).
   useHubId: () => hubId,
+  useHubHasFeature: () => true,
   electronBootstrap: { artifactDevicePreview: () => configureGuest }
 }))
 /** The host's device emulation for `<webview>` guests; null = iframe fallback. */

@@ -34,6 +34,8 @@ vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({})
 }))
 
+// A hub with every feature (artifact links included: `useHubHasFeature`).
+vi.mock('@slayzone/transport/client', () => ({ useHubHasFeature: () => true }))
 vi.mock('@slayzone/telemetry/client', () => {
   const tracker = {
     track: vi.fn(),

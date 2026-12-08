@@ -196,6 +196,7 @@ import { InstanceHandles } from './panels/instanceHandles'
 import { getTaskPanels, PANEL_KINDS, type PanelKind } from './panels/registry'
 import { TASK_PANEL_REGISTRY } from './panels/taskPanelRegistry'
 import { usePanelConfig } from './usePanelConfig'
+import { useAgentPause } from './useAgentPause'
 import { useSubTasks } from './useSubTasks'
 import { usePanelOwnership } from './usePanelOwnership'
 import { CornerDownRight, SquareArrowOutUpRight } from 'lucide-react'
@@ -995,7 +996,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   useEffect(() => {
     if (findingsUrgent) setFindingsOpen(true)
   }, [findingsUrgent])
-  const { mutate: recordFinding } = useMutation(trpc.findings.record.mutationOptions())
   const linkPr = (url: string): Promise<void> =>
     task?.id
       ? updateTaskAsync({ id: task.id, prUrl: url }).then((updated) => {
@@ -1114,10 +1114,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     getConversationIdForMode,
     handleRestartTerminal,
     handleStopAgent,
-    handlePauseAgent,
     handleResetTerminal,
     handleReattachTerminal
   } = terminalSession
+  // Pause = hibernate the main agent now (its session stays known: it turns 💤);
+  // undefined on a hub without 'agent-pause'.
+  const pauseAgent = useAgentPause()
 
   // Inject task title into the main agent's input (no execute)
   const handleInjectTitle = useCallback(async () => {
@@ -2552,7 +2554,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       else void trpcClient.app.taskWindows.open.mutate({ taskId })
     },
     onStopAgent: handleStopAgent,
-    onPauseAgent: handlePauseAgent,
+    // Absent on a hub without 'agent-pause' (no `pty.pauseTask`): no Pause agent command.
+    onPauseAgent: pauseAgent ? () => pauseAgent(taskId) : undefined,
     onResetTerminal: handleResetTerminal,
     onReattachTerminal: handleReattachTerminal,
     onCopyHistory: handleCopyHistory,
@@ -3338,14 +3341,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                     active={prPanelOnScreen}
                     onToggle={togglePrPanel}
                     onBranchPr={(pr) =>
-                      recordFinding({
-                        taskId: task.id,
-                        finding: {
-                          kind: 'pr',
-                          source: 'branch',
-                          payload: pr
-                        }
-                      })
+                      taskFindings.record({ kind: 'pr', source: 'branch', payload: pr })
                     }
                   />
                 </Suspense>
