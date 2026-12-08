@@ -12,6 +12,7 @@ import type {
   GhPrCheckState,
   GhPrReviewer,
   GhPrViewerReview,
+  GhPrPendingReview,
   GhPrDetailCommit,
   GhPrReviewThread,
   GhPrFileState,
@@ -647,6 +648,8 @@ interface RawThreadComment {
   author: { login: string } | null
   body: string
   createdAt: string
+  /** PENDING = a draft in the viewer's unsent review. */
+  state?: string | null
 }
 
 interface RawThread {
@@ -706,6 +709,15 @@ interface RawPrDetailNode {
       submittedAt?: string | null
     } | null> | null
   } | null
+  /** `reviews(states: PENDING)`: only the viewer's own is ever visible. */
+  pendingReview?: {
+    nodes?: Array<{
+      id: string
+      author: { login: string } | null
+      commit?: { oid: string } | null
+      comments?: { totalCount: number } | null
+    } | null> | null
+  } | null
   /** `commits(last: 1)`: the head commit, whose checks the PR shows. */
   headCommit?: {
     nodes?: Array<{ commit: { statusCheckRollup: RawRollup | null } } | null> | null
@@ -734,7 +746,7 @@ const COMMIT_FIELDS = `commit {
   author { name user { login } }
 }`
 const THREAD_FIELDS = `id isResolved isOutdated path line originalLine startLine diffSide
-  comments(first: 100) { nodes { id databaseId author { login } body createdAt } }`
+  comments(first: 100) { nodes { id databaseId author { login } body createdAt state } }`
 const FILE_FIELDS = 'path additions deletions viewerViewedState'
 
 const PR_DETAIL_QUERY = `query PrDetail($owner: String!, $name: String!, $number: Int!) {
@@ -758,6 +770,9 @@ const PR_DETAIL_QUERY = `query PrDetail($owner: String!, $name: String!, $number
         }
       }
       latestReviews(first: 100) { nodes { author { login } state commit { oid } submittedAt } }
+      pendingReview: reviews(states: [PENDING], first: 5) {
+        nodes { id author { login } commit { oid } comments { totalCount } }
+      }
       headCommit: commits(last: 1) {
         nodes { commit { statusCheckRollup { state contexts(first: 100) { ${PAGE_INFO} nodes { ${CHECK_FIELDS} } } } } }
       }
@@ -993,7 +1008,8 @@ function parseThread(t: RawThread | null): GhPrReviewThread | null {
       databaseId: c.databaseId,
       author: c.author?.login ?? 'ghost',
       body: c.body,
-      createdAt: c.createdAt
+      createdAt: c.createdAt,
+      pending: c.state === 'PENDING'
     }))
   }
 }
@@ -1064,7 +1080,20 @@ export function parseGhPrDetail(raw: RawGhPrDetailData): Omit<GhPrDetailRead, 'c
       viewed: f.viewerViewedState
     })),
     viewerLogin: raw.viewer?.login ?? '',
-    viewerLastReview: parseViewerLastReview(pr, raw.viewer?.login ?? '')
+    viewerLastReview: parseViewerLastReview(pr, raw.viewer?.login ?? ''),
+    pendingReview: parsePendingReview(pr, raw.viewer?.login ?? '')
+  }
+}
+
+/** The viewer's unsent review holding their draft line comments; null = none. */
+function parsePendingReview(pr: RawPrDetailNode, viewer: string): GhPrPendingReview | null {
+  if (!viewer) return null
+  const review = (pr.pendingReview?.nodes ?? []).find((r) => r?.author?.login === viewer)
+  if (!review) return null
+  return {
+    id: review.id,
+    commitOid: review.commit?.oid ?? null,
+    comments: review.comments?.totalCount ?? 0
   }
 }
 
@@ -1143,30 +1172,185 @@ export async function getPrDetail(
   }
 }
 
-const REVIEW_FLAG: Record<GhPrReviewEvent, string> = {
-  APPROVE: '--approve',
-  REQUEST_CHANGES: '--request-changes',
-  COMMENT: '--comment'
+const REVIEW_EVENTS: ReadonlySet<string> = new Set<GhPrReviewEvent>([
+  'APPROVE',
+  'REQUEST_CHANGES',
+  'COMMENT'
+])
+/** A full or abbreviated commit oid. */
+const COMMIT_OID = /^[0-9a-f]{7,40}$/i
+
+const PENDING_REVIEW_QUERY = `query PendingReview($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      id
+      reviews(states: [PENDING], first: 5) {
+        nodes { id viewerDidAuthor comments { totalCount } }
+      }
+    }
+  }
+}`
+
+interface RawPendingReviewData {
+  repository?: {
+    pullRequest?: {
+      id: string
+      reviews?: {
+        nodes?: Array<{
+          id: string
+          viewerDidAuthor: boolean
+          comments?: { totalCount: number } | null
+        } | null> | null
+      } | null
+    } | null
+  } | null
 }
 
-/** Submit a review. gh requires a body to request changes or comment. */
-export async function submitPrReview(input: SubmitPrReviewInput): Promise<void> {
-  assertPrNumber(input.prNumber)
-  if (!Object.hasOwn(REVIEW_FLAG, input.event)) {
-    throw new Error(`invalid review event: ${String(input.event)}`)
-  }
-  const hasBody = typeof input.body === 'string' && input.body.trim() !== ''
-  if (input.event !== 'APPROVE' && !hasBody) {
-    throw new Error('A review that requests changes or comments needs a body')
-  }
-  const args = ['pr', 'review', String(input.prNumber), REVIEW_FLAG[input.event]]
-  if (hasBody) args.push('--body', input.body)
+/**
+ * The gh user's pending (unsent) review of the PR, asked fresh: GitHub allows one per
+ * user per PR, and while it exists a plain review submit fails — so every review
+ * mutation goes through it when there is one.
+ */
+async function getPendingReview(
+  repoPath: string,
+  prNumber: number
+): Promise<{ id: string; comments: number } | null> {
+  const data = await ghGraphql<RawPendingReviewData>(
+    repoPath,
+    PENDING_REVIEW_QUERY,
+    { number: prNumber },
+    { repo: true }
+  )
+  const pr = data.repository?.pullRequest
+  if (!pr) throw new Error(`gh api graphql failed: pull request #${prNumber} not found`)
+  const own = (pr.reviews?.nodes ?? []).find((r) => r?.viewerDidAuthor)
+  return own ? { id: own.id, comments: own.comments?.totalCount ?? 0 } : null
+}
 
-  const result = await spawnGh(args, { cwd: input.repoPath, timeout: GH_LONG_TIMEOUT })
+/**
+ * `POST pulls/N/reviews` with a JSON body on stdin (no `-f` coercion: a body starting
+ * with `@` stays text, nested `comments` stay objects).
+ */
+async function postPrReview(
+  repoPath: string,
+  prNumber: number,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const result = await spawnGh(
+    ['api', '--method', 'POST', `repos/{owner}/{repo}/pulls/${prNumber}/reviews`, '--input', '-'],
+    { cwd: repoPath, timeout: GH_LONG_TIMEOUT, stdin: JSON.stringify(payload) }
+  )
   if (result.status !== 0) {
     const stderr = result.stderr?.trim() || 'Unknown error'
-    throw new Error(`gh pr review failed: ${stderr}`)
+    throw new Error(`gh api pulls reviews failed: ${stderr}`)
   }
+}
+
+/**
+ * Submit a review. With a pending review (the user's drafts), that review goes out with
+ * this event and body; otherwise a new review is recorded on `commitId` — the head the
+ * user reviewed — so commits pushed meanwhile read as "since my last review".
+ * Requesting changes or commenting needs a body, unless drafts go with it.
+ */
+export async function submitPrReview(input: SubmitPrReviewInput): Promise<void> {
+  assertPrNumber(input.prNumber)
+  if (!REVIEW_EVENTS.has(input.event)) {
+    throw new Error(`invalid review event: ${String(input.event)}`)
+  }
+  if (input.commitId !== undefined && !COMMIT_OID.test(input.commitId)) {
+    throw new Error(`invalid commit: ${JSON.stringify(input.commitId)}`)
+  }
+  const body = typeof input.body === 'string' ? input.body : ''
+  const hasBody = body.trim() !== ''
+  const review = await getPendingReview(input.repoPath, input.prNumber)
+
+  if (input.event !== 'APPROVE' && !hasBody && !(review && review.comments > 0)) {
+    throw new Error('A review that requests changes or comments needs a body')
+  }
+  if (review) {
+    await ghGraphql(
+      input.repoPath,
+      `mutation SubmitReview($reviewId: ID!, $event: PullRequestReviewEvent!, $body: String!) {
+  submitPullRequestReview(input: { pullRequestReviewId: $reviewId, event: $event, body: $body }) {
+    pullRequestReview { id state }
+  }
+}`,
+      { reviewId: review.id, event: input.event, body }
+    )
+    return
+  }
+  await postPrReview(input.repoPath, input.prNumber, {
+    event: input.event,
+    ...(hasBody ? { body } : {}),
+    ...(input.commitId ? { commit_id: input.commitId } : {})
+  })
+}
+
+/**
+ * Add a draft line comment to the gh user's pending review: the first one starts it
+ * (`POST pulls/N/reviews` without an event = PENDING), later ones join it. Nobody else
+ * sees them until the review is submitted.
+ */
+export async function addPrDraftComment(input: AddPrLineCommentInput): Promise<void> {
+  assertPrNumber(input.prNumber)
+  if (!Number.isInteger(input.line) || input.line <= 0) {
+    throw new Error(`invalid line: ${String(input.line)}`)
+  }
+  if (input.side !== 'LEFT' && input.side !== 'RIGHT') {
+    throw new Error(`invalid side: ${String(input.side)}`)
+  }
+  if (typeof input.body !== 'string' || input.body.trim() === '') {
+    throw new Error('A draft comment needs a body')
+  }
+  if (!COMMIT_OID.test(input.commitId)) {
+    throw new Error(`invalid commit: ${JSON.stringify(input.commitId)}`)
+  }
+  const review = await getPendingReview(input.repoPath, input.prNumber)
+  if (!review) {
+    await postPrReview(input.repoPath, input.prNumber, {
+      commit_id: input.commitId,
+      comments: [{ path: input.path, line: input.line, side: input.side, body: input.body }]
+    })
+    return
+  }
+  const data = await ghGraphql<{ addPullRequestReviewThread?: { thread: { id: string } | null } }>(
+    input.repoPath,
+    `mutation AddDraftThread($reviewId: ID!, $path: String!, $line: Int!, $side: DiffSide!, $body: String!) {
+  addPullRequestReviewThread(input: {
+    pullRequestReviewId: $reviewId, path: $path, line: $line, side: $side, body: $body
+  }) { thread { id } }
+}`,
+    { reviewId: review.id, path: input.path, line: input.line, side: input.side, body: input.body }
+  )
+  // GitHub answers a line outside the diff with no thread and no error.
+  if (!data.addPullRequestReviewThread?.thread) {
+    throw new Error(`${input.path}:${input.line} is not part of the diff`)
+  }
+}
+
+/** Throw away the gh user's pending review and every draft in it. None = nothing to do. */
+export async function discardPrPendingReview(repoPath: string, prNumber: number): Promise<void> {
+  assertPrNumber(prNumber)
+  const review = await getPendingReview(repoPath, prNumber)
+  if (!review) return
+  await ghGraphql(
+    repoPath,
+    `mutation DiscardReview($reviewId: ID!) {
+  deletePullRequestReview(input: { pullRequestReviewId: $reviewId }) { pullRequestReview { id } }
+}`,
+    { reviewId: review.id }
+  )
+}
+
+/** Delete one review comment of the gh user (a draft, by its node id). */
+export async function deletePrReviewComment(repoPath: string, commentId: string): Promise<void> {
+  await ghGraphql(
+    repoPath,
+    `mutation DeleteReviewComment($id: ID!) {
+  deletePullRequestReviewComment(input: { id: $id }) { clientMutationId }
+}`,
+    { id: commentId }
+  )
 }
 
 /** Resolve or unresolve a review thread (by its GraphQL node id). */

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Check, ChevronRight, FileCode, FileDiff, Loader2, Reply } from 'lucide-react'
+import { Check, ChevronRight, FileCode, FileDiff, Loader2, Reply, Trash2 } from 'lucide-react'
 import { Button, Textarea, cn } from '@slayzone/ui'
 import { PrMarkdown } from './PrMarkdown'
+import { isDraftOnly } from './pr-view-model'
 import type { GhPrReviewThread } from '../../shared/types'
 import { AuthorAvatar } from '../pr-avatars'
 import { formatRelativeTime } from '../pr-utils'
@@ -35,6 +36,13 @@ export function PrThread({
   const folded = foldedProp ?? (thread.isResolved && !expanded)
   const setFolded = onFold ?? ((f: boolean) => setExpanded(!f))
   const where = `${thread.path}${thread.line ? `:${thread.line}` : ''}`
+  // Only drafts: nobody else sees it yet, so nothing to reply to or resolve.
+  const draftOnly = isDraftOnly(thread)
+  const removeDraft = async (commentId: string) => {
+    setBusy(true)
+    await actions.deleteDraft(commentId)
+    setBusy(false)
+  }
 
   const send = async () => {
     if (!reply.trim()) return
@@ -110,23 +118,31 @@ export function PrThread({
           {onViewInDiff && !thread.isOutdated && (
             <ThreadButton icon={<FileDiff />} label="View in diff" onClick={onViewInDiff} />
           )}
-          <ThreadButton
-            icon={<Reply />}
-            label="Reply"
-            onClick={() => setReplying(true)}
-            disabled={busy}
-          />
-          <ThreadButton
-            icon={busy ? <Loader2 className="animate-spin" /> : <Check />}
-            label={thread.isResolved ? 'Unresolve' : 'Resolve'}
-            onClick={() => void resolve()}
-            disabled={busy}
-          />
+          {!draftOnly && (
+            <>
+              <ThreadButton
+                icon={<Reply />}
+                label="Reply"
+                onClick={() => setReplying(true)}
+                disabled={busy}
+              />
+              <ThreadButton
+                icon={busy ? <Loader2 className="animate-spin" /> : <Check />}
+                label={thread.isResolved ? 'Unresolve' : 'Resolve'}
+                onClick={() => void resolve()}
+                disabled={busy}
+              />
+            </>
+          )}
         </span>
       </div>
       <div className="divide-y divide-border">
         {thread.comments.map((c) => (
-          <div key={c.id} className="flex gap-2.5 px-3.5 py-3">
+          <div
+            key={c.id}
+            className="flex gap-2.5 px-3.5 py-3"
+            data-pending={c.pending ? 'true' : undefined}
+          >
             <AuthorAvatar name={c.author} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-[13px]">
@@ -134,6 +150,25 @@ export function PrThread({
                 <span className="text-xs text-muted-foreground">
                   {formatRelativeTime(c.createdAt)}
                 </span>
+                {c.pending && (
+                  <>
+                    <span
+                      className="rounded-full bg-warning/15 px-1.5 text-[10px] text-warning"
+                      title="In your pending review: only you see it until you submit the review"
+                      data-testid="pr-comment-pending"
+                    >
+                      Pending
+                    </span>
+                    <span className="ml-auto">
+                      <ThreadButton
+                        icon={<Trash2 />}
+                        label="Delete"
+                        onClick={() => void removeDraft(c.id)}
+                        disabled={busy}
+                      />
+                    </span>
+                  </>
+                )}
               </div>
               <div className="mt-0.5 text-[13px]">
                 <PrMarkdown>{c.body}</PrMarkdown>
@@ -231,21 +266,28 @@ export function ThreadButton({
   )
 }
 
-/** The inline composer for a new comment on a diff line. */
+/**
+ * The inline composer for a new comment on a diff line. Primary: hold it in the user's
+ * pending review ("Start a review", then "Add review comment") — sent together when they
+ * submit. Without a pending review it can also go out at once ("Add single comment").
+ */
 export function LineCommentComposer({
+  reviewing,
   onSubmit,
   onCancel
 }: {
-  onSubmit: (body: string) => Promise<boolean>
+  /** The user has a pending review: comments join it. */
+  reviewing: boolean
+  onSubmit: (body: string, mode: 'draft' | 'single') => Promise<boolean>
   onCancel: () => void
 }) {
   const [body, setBody] = useState('')
-  const [busy, setBusy] = useState(false)
-  const send = async () => {
+  const [busy, setBusy] = useState<'draft' | 'single' | null>(null)
+  const send = async (mode: 'draft' | 'single') => {
     if (!body.trim()) return
-    setBusy(true)
-    if (await onSubmit(body.trim())) onCancel()
-    setBusy(false)
+    setBusy(mode)
+    if (await onSubmit(body.trim(), mode)) onCancel()
+    setBusy(null)
   }
   return (
     <div className="rounded-xl border border-border bg-surface-2 p-3">
@@ -261,7 +303,7 @@ export function LineCommentComposer({
             onCancel()
           } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault()
-            void send()
+            void send('draft')
           }
         }}
       />
@@ -269,14 +311,30 @@ export function LineCommentComposer({
         <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" onClick={onCancel}>
           Cancel
         </Button>
+        {!reviewing && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 px-2 text-[11px]"
+            disabled={busy !== null || !body.trim()}
+            onClick={() => void send('single')}
+            title="Post this comment now, on its own"
+            data-testid="pr-line-comment-single"
+          >
+            {busy === 'single' && <Loader2 className="h-3 w-3 animate-spin" />}
+            Add single comment
+          </Button>
+        )}
         <Button
           size="sm"
           className="h-6 px-2 text-[11px]"
-          disabled={busy || !body.trim()}
-          onClick={() => void send()}
+          disabled={busy !== null || !body.trim()}
+          onClick={() => void send('draft')}
+          title="Held in your review until you submit it (⌘↵)"
+          data-testid="pr-line-comment-draft"
         >
-          {busy && <Loader2 className="h-3 w-3 animate-spin" />}
-          Comment
+          {busy === 'draft' && <Loader2 className="h-3 w-3 animate-spin" />}
+          {reviewing ? 'Add review comment' : 'Start a review'}
         </Button>
       </div>
     </div>

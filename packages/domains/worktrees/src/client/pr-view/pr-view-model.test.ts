@@ -24,7 +24,9 @@ import {
   canReapprove,
   startsMinimized,
   threadKey,
-  threadsByLine
+  threadsByLine,
+  isDraftOnly,
+  unresolvedCount
 } from './pr-view-model'
 
 const commit = (oid: string, parentOid: string | null): GhPrDetailCommit => ({
@@ -155,6 +157,27 @@ describe('commitRuns', () => {
     expect(commitRuns([commit('r', null), commit('s', 'r')], new Set(['r']), 'main')![0].base).toBe(
       'main'
     )
+  })
+})
+
+describe("draft-only threads (the viewer's pending review)", () => {
+  const draft = () => {
+    const t = thread('d')
+    t.comments = t.comments.map((c) => ({ ...c, pending: true }))
+    return t
+  }
+
+  it('isDraftOnly: every comment pending; a published thread with a pending reply is not', () => {
+    expect(isDraftOnly(draft())).toBe(true)
+    expect(isDraftOnly(thread('a'))).toBe(false)
+    const mixed = thread('m')
+    mixed.comments = [...mixed.comments, { ...mixed.comments[0], id: 'm2', pending: true }]
+    expect(isDraftOnly(mixed)).toBe(false)
+    expect(isDraftOnly(thread('e', { comments: [] }))).toBe(false)
+  })
+
+  it('unresolvedCount: open threads others can see; resolved and draft-only do not count', () => {
+    expect(unresolvedCount([thread('a'), thread('r', { isResolved: true }), draft()])).toBe(1)
   })
 })
 

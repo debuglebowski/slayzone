@@ -110,6 +110,9 @@ export function usePrView({
   const setResolved = useMutation(trpc.worktrees.setPrThreadResolved.mutationOptions())
   const replyThread = useMutation(trpc.worktrees.replyToPrThread.mutationOptions())
   const addLineComment = useMutation(trpc.worktrees.addPrLineComment.mutationOptions())
+  const addDraft = useMutation(trpc.worktrees.addPrDraftComment.mutationOptions())
+  const discardReview = useMutation(trpc.worktrees.discardPrPendingReview.mutationOptions())
+  const deleteDraft = useMutation(trpc.worktrees.deletePrReviewComment.mutationOptions())
   const updateBranch = useMutation(trpc.worktrees.updatePrBranch.mutationOptions())
   const setAutoMerge = useMutation(trpc.worktrees.setPrAutoMerge.mutationOptions())
   const markReady = useMutation(trpc.worktrees.markPrReady.mutationOptions())
@@ -125,8 +128,9 @@ export function usePrView({
       act('Comment', () => addComment.mutateAsync({ repoPath, prNumber, body })),
     editComment: (commentId: string, body: string) =>
       act('Edit comment', () => editComment.mutateAsync({ repoPath, commentId, body })),
-    review: (event: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT', body: string) =>
-      act('Review', () => submitReview.mutateAsync({ repoPath, prNumber, event, body }), {
+    /** `commitId`: the head the user reviewed (the review is recorded on it). */
+    review: (event: 'APPROVE' | 'REQUEST_CHANGES' | 'COMMENT', body: string, commitId?: string) =>
+      act('Review', () => submitReview.mutateAsync({ repoPath, prNumber, event, body, commitId }), {
         pr: true
       }),
     resolveThread: (threadId: string, resolved: boolean) =>
@@ -142,6 +146,18 @@ export function usePrView({
       side: 'LEFT' | 'RIGHT'
       body: string
     }) => act('Comment', () => addLineComment.mutateAsync({ repoPath, prNumber, ...c })),
+    /** A line comment held in the user's pending review until they submit it. */
+    draftComment: (c: {
+      commitId: string
+      path: string
+      line: number
+      side: 'LEFT' | 'RIGHT'
+      body: string
+    }) => act('Add to review', () => addDraft.mutateAsync({ repoPath, prNumber, ...c })),
+    discardReview: () =>
+      act('Discard review', () => discardReview.mutateAsync({ repoPath, prNumber })),
+    deleteDraft: (commentId: string) =>
+      act('Delete draft', () => deleteDraft.mutateAsync({ repoPath, commentId })),
     updateBranch: () =>
       act('Update branch', () => updateBranch.mutateAsync({ repoPath, prNumber }), { pr: true }),
     setAutoMerge: (enabled: boolean, strategy: 'merge' | 'squash' | 'rebase') =>

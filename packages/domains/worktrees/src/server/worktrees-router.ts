@@ -34,7 +34,10 @@ import {
   setPrAutoMerge,
   markPrReady,
   setPrFileViewed,
-  requestPrReviewers
+  requestPrReviewers,
+  addPrDraftComment,
+  discardPrPendingReview,
+  deletePrReviewComment
 } from './gh-cli'
 import { worktreesEvents } from './events'
 import type {
@@ -127,6 +130,18 @@ const scopedTop = <S extends z.ZodRawShape>(shape: S) =>
     z.infer<z.ZodObject<S>> & GitScope,
     z.input<z.ZodObject<S>> & GitScope
   >
+
+/**
+ * An in-app PR action just changed the PR (merged, reviewed, marked ready): check its
+ * task (or project) now rather than at the hub watcher's next sweep
+ * (pr-merge-done-watcher.ts). Fire-and-forget: never fails the action.
+ */
+function checkPrNow(target: Target): void {
+  if (!target) return
+  void requestPrMergeCheck(
+    target.taskId ? { taskId: target.taskId } : { projectId: target.projectId as string }
+  )
+}
 
 /** Run `fn` in the path scope `target` names (gh calls route by it). */
 const scoped = <T>(db: SlayzoneDb, target: Target, op: string, fn: () => Promise<T>) =>
@@ -436,11 +451,8 @@ export const worktreesRouter = router({
     .mutation(async ({ ctx, input: { target, ...input } }) => {
       await scoped(ctx.db, target, 'mergePr', () => mergePr(input))
       // Merged now (not queued with --auto): complete its task at once rather than at
-      // the next sweep (pr-merge-done-watcher.ts). Never fails the merge.
-      if (!input.auto && target)
-        void requestPrMergeCheck(
-          target.taskId ? { taskId: target.taskId } : { projectId: target.projectId as string }
-        )
+      // the next sweep.
+      if (!input.auto) checkPrNow(target)
     }),
   getPrDiff: publicProcedure
     .input(obj({ repoPath: s, prNumber: z.number(), target: gitTarget }))
@@ -491,9 +503,11 @@ export const worktreesRouter = router({
     ),
   submitPrReview: publicProcedure
     .input(scopedInput<SubmitPrReviewInput>())
-    .mutation(({ ctx, input: { target, ...input } }) =>
-      scoped(ctx.db, target, 'submitPrReview', () => submitPrReview(input))
-    ),
+    .mutation(async ({ ctx, input: { target, ...input } }) => {
+      await scoped(ctx.db, target, 'submitPrReview', () => submitPrReview(input))
+      // A review can change the PR's phase (approved, changes requested): move its task now.
+      checkPrNow(target)
+    }),
   setPrThreadResolved: publicProcedure
     .input(scopedInput<PrThreadInput & { resolved: boolean }>())
     .mutation(({ ctx, input: { target, ...input } }) =>
@@ -508,6 +522,26 @@ export const worktreesRouter = router({
     .input(scopedInput<AddPrLineCommentInput>())
     .mutation(({ ctx, input: { target, ...input } }) =>
       scoped(ctx.db, target, 'addPrLineComment', () => addPrLineComment(input))
+    ),
+  // Pending review: line comments held as drafts until the review is submitted.
+  addPrDraftComment: publicProcedure
+    .input(scopedInput<AddPrLineCommentInput>())
+    .mutation(({ ctx, input: { target, ...input } }) =>
+      scoped(ctx.db, target, 'addPrDraftComment', () => addPrDraftComment(input))
+    ),
+  discardPrPendingReview: publicProcedure
+    .input(obj({ repoPath: s, prNumber: prNumberInput, target: gitTarget }))
+    .mutation(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'discardPrPendingReview', () =>
+        discardPrPendingReview(input.repoPath, input.prNumber)
+      )
+    ),
+  deletePrReviewComment: publicProcedure
+    .input(obj({ repoPath: s, commentId: s, target: gitTarget }))
+    .mutation(({ ctx, input }) =>
+      scoped(ctx.db, input.target, 'deletePrReviewComment', () =>
+        deletePrReviewComment(input.repoPath, input.commentId)
+      )
     ),
   updatePrBranch: publicProcedure
     .input(obj({ repoPath: s, prNumber: prNumberInput, target: gitTarget }))
@@ -533,9 +567,13 @@ export const worktreesRouter = router({
     ),
   markPrReady: publicProcedure
     .input(obj({ repoPath: s, prNumber: prNumberInput, target: gitTarget }))
-    .mutation(({ ctx, input }) =>
-      scoped(ctx.db, input.target, 'markPrReady', () => markPrReady(input.repoPath, input.prNumber))
-    ),
+    .mutation(async ({ ctx, input }) => {
+      await scoped(ctx.db, input.target, 'markPrReady', () =>
+        markPrReady(input.repoPath, input.prNumber)
+      )
+      // Draft → ready moves its task (PR phase mapping): now, not at the next sweep.
+      checkPrNow(input.target)
+    }),
   /** Watch PR (pr-watch.ts): is the task's agent woken when its PR changes? Off by default. */
   getPrWatch: publicProcedure.input(obj({ taskId: s })).query(async ({ ctx, input }) => ({
     enabled: await createPrWatchStore(ctx.db).isWatching(input.taskId)

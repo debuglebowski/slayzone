@@ -241,8 +241,14 @@ export function threadsByLine(threads: GhPrReviewThread[]): Map<string, GhPrRevi
   return map
 }
 
+/** Only the viewer's drafts (their pending review): nobody else sees it yet. */
+export function isDraftOnly(thread: GhPrReviewThread): boolean {
+  return thread.comments.length > 0 && thread.comments.every((c) => c.pending === true)
+}
+
+/** Open threads others can see (a draft-only thread is not waiting on anyone). */
 export function unresolvedCount(threads: GhPrReviewThread[]): number {
-  return threads.filter((t) => !t.isResolved).length
+  return threads.filter((t) => !t.isResolved && !isDraftOnly(t)).length
 }
 
 // --- Activity ---

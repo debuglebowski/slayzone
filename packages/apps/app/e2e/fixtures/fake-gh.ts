@@ -8,6 +8,11 @@
  * one unresolved review thread on src/widget.ts:3, three checks, one approval
  * still requested from philip.
  *
+ * Reviews: `POST pulls/N/reviews` (JSON on stdin) records the viewer's latest review on
+ * its `commit_id`, or — without an event — starts their pending review; drafts are
+ * PENDING thread comments until `submitPullRequestReview` sends them (or
+ * `deletePullRequestReview` drops them).
+ *
  * The review inbox's account-level search (`query ReviewPrs`, three aliased searches)
  * answers `reviewSearch` (set with `setReviewSearch`; empty by default), whatever the
  * search strings — they are logged in `calls.log` for a spec to read.
@@ -132,6 +137,8 @@ function initialState() {
         nodes: [{ requestedReviewer: { __typename: 'User', login: 'philip' } }]
       },
       latestReviews: { nodes: [{ author: { login: 'maria' }, state: 'APPROVED' }] },
+      /** The viewer's pending review (its drafts live as PENDING thread comments). */
+      pendingReview: { nodes: [] },
       headCommit: {
         nodes: [
           {
@@ -271,8 +278,52 @@ const summary = () => ({
     state: c.conclusion || c.state
   }))
 })
+// Reviews: one latest review per user, on the commit it was made on; a pending review
+// holds the viewer's drafts (PENDING thread comments) until it is submitted.
+const now = () => new Date().toISOString()
+const uid = () => Date.now() + '' + Math.floor(Math.random() * 1e6)
+const REVIEW_STATE = { APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED', COMMENT: 'COMMENTED' }
+const pending = () => pr.pendingReview.nodes.find((r) => r.author.login === st.viewer) || null
+const recordReview = (event, oid) => {
+  pr.latestReviews.nodes = pr.latestReviews.nodes.filter((r) => r.author.login !== st.viewer)
+  pr.latestReviews.nodes.push({ author: { login: st.viewer }, state: REVIEW_STATE[event], commit: { oid }, submittedAt: now() })
+}
+const addDraft = (c) => {
+  pr.reviewThreads.nodes.push({
+    id: 'PRRT_' + uid(), isResolved: false, isOutdated: false, path: c.path, line: c.line,
+    originalLine: c.line, startLine: null, diffSide: c.side,
+    comments: { nodes: [{ id: 'PRRC_' + uid(), databaseId: Date.now(), author: { login: st.viewer }, body: c.body, createdAt: now(), state: 'PENDING' }] }
+  })
+  pending().comments.totalCount += 1
+}
+const endPending = (keep) => {
+  for (const t of pr.reviewThreads.nodes) {
+    t.comments.nodes = keep
+      ? t.comments.nodes.map((c) => (c.state === 'PENDING' ? { ...c, state: 'SUBMITTED' } : c))
+      : t.comments.nodes.filter((c) => c.state !== 'PENDING')
+  }
+  pr.reviewThreads.nodes = pr.reviewThreads.nodes.filter((t) => t.comments.nodes.length > 0)
+  pr.pendingReview.nodes = pr.pendingReview.nodes.filter((r) => r.author.login !== st.viewer)
+}
 const [a, b] = argv
 if (a === '--version') out('gh version 2.80.0 (fake)\n')
+// REST with a JSON body on stdin: POST pulls/N/reviews (no event = a pending review).
+if (a === 'api' && argv.includes('--input')) {
+  const route = argv.find((x) => x.startsWith('repos/')) || ''
+  const body = JSON.parse(fs.readFileSync(0, 'utf8') || '{}')
+  if (/\/pulls\/\d+\/reviews$/.test(route)) {
+    if (!body.event) {
+      if (pending()) fail('gh: User can only have one pending review per pull request (HTTP 422)')
+      pr.pendingReview.nodes.push({ id: 'PRR_' + uid(), author: { login: st.viewer }, commit: { oid: body.commit_id || pr.headRefOid }, comments: { totalCount: 0 } })
+      for (const c of body.comments || []) addDraft(c)
+    } else {
+      if (pending()) fail('gh: Unprocessable Entity (HTTP 422): pending review exists')
+      recordReview(body.event, body.commit_id || pr.headRefOid)
+    }
+    save(); out({ id: 1 })
+  }
+  fail('fake gh: unhandled --input ' + route)
+}
 if (a === 'repo' && b === 'view') out({ owner: { login: 'acme' }, name: 'widgets' })
 if (a === 'pr' && b === 'list') out([summary()])
 if (a === 'pr' && b === 'view') {
@@ -302,6 +353,33 @@ if (a === 'api' && b === 'user') out(st.viewer + '\n')
 if (a === 'api' && b === 'graphql') {
   const q = vars.query || ''
   const thread = () => pr.reviewThreads.nodes.find((t) => t.id === vars.threadId)
+  if (q.includes('query PendingReview')) {
+    out({ data: { repository: { pullRequest: { id: pr.id, reviews: { nodes: pr.pendingReview.nodes.map((r) => ({
+      id: r.id, viewerDidAuthor: r.author.login === st.viewer, comments: r.comments
+    })) } } } } })
+  }
+  if (q.includes('submitPullRequestReview(')) {
+    const review = pending()
+    endPending(true)
+    recordReview(vars.event, review.commit.oid)
+    save(); out({ data: { submitPullRequestReview: { pullRequestReview: { id: review.id, state: REVIEW_STATE[vars.event] } } } })
+  }
+  if (q.includes('addPullRequestReviewThread(')) {
+    if (!pending()) fail('gh: no pending review')
+    addDraft({ path: vars.path, line: Number(vars.line), side: vars.side, body: vars.body })
+    save(); out({ data: { addPullRequestReviewThread: { thread: { id: 'x' } } } })
+  }
+  if (q.includes('deletePullRequestReview(')) {
+    endPending(false)
+    save(); out({ data: { deletePullRequestReview: { pullRequestReview: { id: vars.reviewId } } } })
+  }
+  if (q.includes('deletePullRequestReviewComment(')) {
+    for (const t of pr.reviewThreads.nodes) t.comments.nodes = t.comments.nodes.filter((c) => c.id !== vars.id)
+    pr.reviewThreads.nodes = pr.reviewThreads.nodes.filter((t) => t.comments.nodes.length > 0)
+    const review = pending()
+    if (review) review.comments.totalCount = Math.max(0, review.comments.totalCount - 1)
+    save(); out({ data: { deletePullRequestReviewComment: { clientMutationId: null } } })
+  }
   if (q.includes('unresolveReviewThread')) { thread().isResolved = false; save(); out({ data: { unresolveReviewThread: { thread: { id: vars.threadId, isResolved: false } } } }) }
   if (q.includes('resolveReviewThread')) { thread().isResolved = true; save(); out({ data: { resolveReviewThread: { thread: { id: vars.threadId, isResolved: true } } } }) }
   if (q.includes('addPullRequestReviewThreadReply')) {

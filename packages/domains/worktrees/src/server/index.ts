@@ -101,6 +101,9 @@ export {
   markPrReady,
   setPrFileViewed,
   requestPrReviewers,
+  addPrDraftComment,
+  discardPrPendingReview,
+  deletePrReviewComment,
   parseGhPrDetail,
   setGhExecutor,
   type GhExecutor

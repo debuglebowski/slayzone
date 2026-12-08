@@ -69,3 +69,65 @@ describe('mergePr → mark the task done at once', () => {
     expect(checks).toEqual([])
   })
 })
+
+describe('submitPrReview → move the task with its PR at once', () => {
+  beforeEach(() => {
+    // gh: no pending review; the REST review POST answers with ghStatus.
+    setGhExecutor(async (args) =>
+      args.includes('graphql')
+        ? {
+            status: 0,
+            stdout: JSON.stringify({
+              data: { repository: { pullRequest: { id: 'PR_1', reviews: { nodes: [] } } } }
+            }),
+            stderr: ''
+          }
+        : { status: ghStatus, stdout: '{}', stderr: ghStatus ? 'nope' : '' }
+    )
+  })
+  const review = (over: Record<string, unknown> = {}) =>
+    caller.submitPrReview({
+      repoPath: '/repo',
+      prNumber: 1,
+      event: 'APPROVE',
+      body: '',
+      target: { taskId: 't1' },
+      ...over
+    } as never)
+
+  it("checks the reviewed PR's task (approved / changes requested moves it)", async () => {
+    await review()
+    expect(checks).toEqual([{ taskId: 't1' }])
+    await review({ target: { projectId: 'p1' } })
+    expect(checks).toEqual([{ taskId: 't1' }, { projectId: 'p1' }])
+  })
+
+  it('does not check a review that failed', async () => {
+    ghStatus = 1
+    await expect(review()).rejects.toThrow(/gh api pulls reviews failed/)
+    expect(checks).toEqual([])
+  })
+})
+
+describe('markPrReady → move the task with its PR at once', () => {
+  const ready = (over: Record<string, unknown> = {}) =>
+    caller.markPrReady({
+      repoPath: '/repo',
+      prNumber: 1,
+      target: { taskId: 't1' },
+      ...over
+    } as never)
+
+  it("checks the PR's task right after it leaves draft (draft → ready moves it)", async () => {
+    await ready()
+    expect(checks).toEqual([{ taskId: 't1' }])
+    await ready({ target: { projectId: 'p1' } })
+    expect(checks).toEqual([{ taskId: 't1' }, { projectId: 'p1' }])
+  })
+
+  it('does not check when gh fails', async () => {
+    ghStatus = 1
+    await expect(ready()).rejects.toThrow()
+    expect(checks).toEqual([])
+  })
+})

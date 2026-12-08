@@ -1204,6 +1204,9 @@ export interface _LegacyElectronAPI {
     setPrThreadResolved: (input: PrThreadInput & { resolved: boolean }) => Promise<void>
     replyToPrThread: (input: PrThreadInput & { body: string }) => Promise<void>
     addPrLineComment: (input: AddPrLineCommentInput) => Promise<void>
+    addPrDraftComment: (input: AddPrLineCommentInput) => Promise<void>
+    discardPrPendingReview: (repoPath: string, prNumber: number) => Promise<void>
+    deletePrReviewComment: (repoPath: string, commentId: string) => Promise<void>
     updatePrBranch: (repoPath: string, prNumber: number) => Promise<void>
     setPrAutoMerge: (
       repoPath: string,

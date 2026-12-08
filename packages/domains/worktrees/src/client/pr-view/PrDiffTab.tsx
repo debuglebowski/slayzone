@@ -342,16 +342,20 @@ export function PrDiffTab({
                             ))}
                             {isComposing && (
                               <LineCommentComposer
+                                reviewing={!!detail.pendingReview}
                                 onCancel={() => setComposing(null)}
-                                onSubmit={(body) =>
-                                  actions.lineComment({
+                                onSubmit={(body, mode) => {
+                                  const comment = {
                                     commitId: detail.headRefOid,
                                     path: f.path,
                                     line: n,
-                                    side: side === 'old' ? 'LEFT' : 'RIGHT',
+                                    side: side === 'old' ? ('LEFT' as const) : ('RIGHT' as const),
                                     body
-                                  })
-                                }
+                                  }
+                                  return mode === 'draft'
+                                    ? actions.draftComment(comment)
+                                    : actions.lineComment(comment)
+                                }}
                               />
                             )}
                           </div>

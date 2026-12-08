@@ -232,6 +232,11 @@ export interface GhPrThreadComment {
   author: string
   body: string
   createdAt: string
+  /**
+   * A draft in the gh user's pending review: only they see it until they submit.
+   * Optional: an older computer omits it (= not a draft).
+   */
+  pending?: boolean
 }
 
 /** A line-anchored review thread. */
@@ -290,6 +295,17 @@ export interface GhPrDetail extends GhPullRequest {
   viewerLogin: string
   /** The viewer's latest submitted review; null = none. Optional: an older computer omits it. */
   viewerLastReview?: GhPrViewerReview | null
+  /** The viewer's unsent review holding their draft comments; null = none. Optional: an older computer omits it. */
+  pendingReview?: GhPrPendingReview | null
+}
+
+/** The gh user's unsent review: their draft line comments wait in it. */
+export interface GhPrPendingReview {
+  /** GraphQL node id. */
+  id: string
+  commitOid: string | null
+  /** Draft comments in it. */
+  comments: number
 }
 
 /** A review the viewer submitted, and the head it reviewed. */
@@ -316,6 +332,12 @@ export interface SubmitPrReviewInput {
   prNumber: number
   event: GhPrReviewEvent
   body: string
+  /**
+   * Head the user reviewed: the review is recorded on it, so commits pushed while they
+   * read show as new since their review. Omitted = the PR's head at submit time. Not
+   * used when a pending review goes out (its drafts already sit on their commit).
+   */
+  commitId?: string
 }
 
 export interface PrThreadInput {

@@ -206,7 +206,7 @@ function Reviewers({
                   size="sm"
                   className="h-6 px-2 text-xs"
                   data-testid="pr-approve"
-                  onClick={() => void actions.review('APPROVE', '')}
+                  onClick={() => void actions.review('APPROVE', '', detail.headRefOid)}
                 >
                   {reapprove ? 'Re-approve' : 'Approve'}
                 </Button>

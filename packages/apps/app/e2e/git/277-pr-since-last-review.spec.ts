@@ -109,12 +109,16 @@ test.describe('PR since my last review', () => {
     const side = v.getByTestId('pr-sidebar')
     await expect(side.getByTestId('pr-new-since-review')).toHaveText('1 new commit')
     await side.getByTestId('pr-approve').click()
+    // Recorded on the head shown (not whatever the head is at submit): the badge goes.
     await expect
-      .poll(() =>
-        fakeGh
-          .calls()
-          .some((argv) => argv[0] === 'pr' && argv[1] === 'review' && argv.includes('--approve'))
-      )
-      .toBe(true)
+      .poll(() => {
+        const reviews = fakeGh.pr().latestReviews as {
+          nodes: { author: { login: string }; state: string; commit?: { oid: string } }[]
+        }
+        const mine = reviews.nodes.find((r) => r.author.login === 'maria')
+        return mine && `${mine.state}@${mine.commit?.oid}`
+      })
+      .toBe(`APPROVED@${FAKE_PR_COMMITS.head}`)
+    await expect(side.getByTestId('pr-new-since-review')).toBeHidden({ timeout: 10_000 })
   })
 })

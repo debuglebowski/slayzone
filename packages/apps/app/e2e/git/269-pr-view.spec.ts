@@ -208,6 +208,56 @@ test.describe('PR view', () => {
     await expect(side.getByText('Checks failing')).toBeVisible()
   })
 
+  test('line comments wait in one pending review and go out with it', async ({
+    mainWindow: page
+  }) => {
+    const v = view(page)
+    await v.getByRole('tab', { name: /Files/ }).click()
+    const files = v.getByTestId('pr-diff-file')
+    await expect(files).toHaveCount(3, { timeout: 15_000 })
+    const widget = files.filter({ hasText: 'src/widget.ts' }).filter({ hasNotText: 'test' })
+    /** Open the line composer on the diff row showing `text`. */
+    const commentOn = async (text: string) => {
+      const row = widget
+        .locator('div', { has: page.getByText(text, { exact: true }) })
+        .filter({ has: page.getByRole('button', { name: 'Comment on this line' }) })
+        .last()
+      await row.hover()
+      await row.getByRole('button', { name: 'Comment on this line' }).click()
+      return widget.getByPlaceholder('Comment on this line…')
+    }
+
+    // The first comment starts a review (REST: POST pulls/N/reviews, no event)…
+    await (await commentOn('const trimmed = name.trim()')).fill('Why trim here?')
+    await widget.getByTestId('pr-line-comment-draft').click()
+    await expect(widget.getByTestId('pr-comment-pending')).toHaveCount(1, { timeout: 10_000 })
+    await expect(v.getByTestId('pr-review-pending-count')).toHaveText('1')
+
+    // …later ones join it: no "single comment" while a review is open.
+    await commentOn('export const VERSION = 1')
+    await expect(widget.getByTestId('pr-line-comment-single')).toHaveCount(0)
+    await expect(widget.getByTestId('pr-line-comment-draft')).toHaveText('Add review comment')
+    await widget.getByPlaceholder('Comment on this line…').fill('Bump this?')
+    await widget.getByTestId('pr-line-comment-draft').click()
+    await expect(v.getByTestId('pr-review-pending-count')).toHaveText('2', { timeout: 10_000 })
+    expect(
+      (fakeGh.pr().pendingReview as { nodes: { comments: { totalCount: number } }[] }).nodes[0]
+        .comments.totalCount
+    ).toBe(2)
+    await shot(page, 'diff-pending-review')
+
+    // Finishing the review sends the drafts with it; a comment review needs no summary then.
+    await v.getByTestId('pr-review-finish').click()
+    await expect(page.getByTestId('pr-review-pending')).toContainText('2 pending comments')
+    await page.getByRole('button', { name: 'Submit', exact: true }).click()
+    await expect
+      .poll(() => (fakeGh.pr().pendingReview as { nodes: unknown[] }).nodes.length)
+      .toBe(0)
+    await expect(widget.getByTestId('pr-comment-pending')).toHaveCount(0, { timeout: 10_000 })
+    await expect(widget).toContainText('Why trim here?')
+    await expect(v.getByTestId('pr-review-pending-count')).toHaveCount(0)
+  })
+
   test('merging with "mark done when its PR merges" on moves the task to done', async ({
     mainWindow: page,
     electronApp

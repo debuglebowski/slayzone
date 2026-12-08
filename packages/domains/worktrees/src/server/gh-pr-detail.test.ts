@@ -9,7 +9,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('@slayzone/diagnostics/server', () => ({ recordDiagnosticEvent: () => undefined }))
 
 const {
+  addPrDraftComment,
   addPrLineComment,
+  deletePrReviewComment,
+  discardPrPendingReview,
   getPrBehindBy,
   getPrComments,
   getPrDetail,
@@ -28,14 +31,19 @@ const {
 type GhExecutor = import('./gh-cli').GhExecutor
 type RawGhPrDetailData = import('./gh-cli').RawGhPrDetailData
 
-type Call = { args: string[]; cwd?: string; timeout?: number }
+type Call = { args: string[]; cwd?: string; timeout?: number; stdin?: string }
 type Reply = { status: number | null; stdout: string; stderr?: string }
 
 /** A fake gh: `route` answers each call (by argv); every call is recorded. */
 function fakeGh(route: (args: string[]) => Reply) {
   const calls: Call[] = []
   const exec: GhExecutor = async (args, opts) => {
-    calls.push({ args, cwd: opts.cwd, timeout: opts.timeout })
+    calls.push({
+      args,
+      cwd: opts.cwd,
+      timeout: opts.timeout,
+      ...(opts.stdin === undefined ? {} : { stdin: opts.stdin })
+    })
     return { stderr: '', ...route(args) }
   }
   setGhExecutor(exec)
@@ -328,7 +336,8 @@ describe('parseGhPrDetail', () => {
             databaseId: 1001,
             author: 'bob',
             body: 'nit',
-            createdAt: '2026-12-01T10:00:00Z'
+            createdAt: '2026-12-01T10:00:00Z',
+            pending: false
           }
         ]
       }
@@ -384,6 +393,54 @@ describe('parseGhPrDetail', () => {
       reviewed({ author: { login: 'me' }, state: 'PENDING', commit: { oid: 'bbb2222' } })
     ).toBeNull()
     expect(reviewed({ author: { login: 'me' }, state: 'COMMENTED', commit: null })).toBeNull()
+  })
+
+  it("the viewer's pending (unsent) review, and which thread comments are its drafts", () => {
+    expect(d.pendingReview).toBeNull()
+    const draft = {
+      ...thread('T9', 'src/b.ts'),
+      comments: {
+        nodes: [
+          {
+            id: 'T9-c1',
+            databaseId: 9001,
+            author: { login: 'me' },
+            body: 'draft',
+            createdAt: '2026-12-02T10:00:00Z',
+            state: 'PENDING'
+          }
+        ]
+      }
+    }
+    const withPending = parseGhPrDetail(
+      detailData(
+        prNode({
+          reviewThreads: page([thread('T1', 'src/a.ts'), draft]),
+          pendingReview: {
+            nodes: [
+              // Another user's pending review is never visible; guard anyway.
+              {
+                id: 'PRR_x',
+                author: { login: 'eve' },
+                commit: { oid: 'x' },
+                comments: { totalCount: 9 }
+              },
+              {
+                id: 'PRR_me',
+                author: { login: 'me' },
+                commit: { oid: 'ccc3333' },
+                comments: { totalCount: 1 }
+              }
+            ]
+          }
+        })
+      )
+    )
+    expect(withPending.pendingReview).toEqual({ id: 'PRR_me', commitOid: 'ccc3333', comments: 1 })
+    expect(withPending.threads.map((t) => t.comments.map((c) => [c.id, c.pending]))).toEqual([
+      [['T1-c1', false]],
+      [['T9-c1', true]]
+    ])
   })
 
   it('has no behindBy: that is its own read (getPrBehindBy)', () => {
@@ -635,44 +692,6 @@ describe('getPrComments', () => {
 describe('PR mutations: argv', () => {
   const okAll = () => fakeGh(() => ({ status: 0, stdout: '{"data":{}}' }))
 
-  it('submitPrReview: approve without body, comment / request-changes with body', async () => {
-    const calls = okAll()
-    await submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'APPROVE', body: '' })
-    await submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'APPROVE', body: 'lgtm' })
-    await submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'COMMENT', body: 'hm' })
-    await submitPrReview({
-      repoPath: '/repo',
-      prNumber: 42,
-      event: 'REQUEST_CHANGES',
-      body: 'fix it'
-    })
-    expect(calls.map((c) => c.args)).toEqual([
-      ['pr', 'review', '42', '--approve'],
-      ['pr', 'review', '42', '--approve', '--body', 'lgtm'],
-      ['pr', 'review', '42', '--comment', '--body', 'hm'],
-      ['pr', 'review', '42', '--request-changes', '--body', 'fix it']
-    ])
-    expect(calls[0].cwd).toBe('/repo')
-  })
-
-  it('submitPrReview: a comment / request-changes without a body is refused before gh', async () => {
-    const calls = okAll()
-    await expect(
-      submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'COMMENT', body: '  ' })
-    ).rejects.toThrow(/body/)
-    await expect(
-      submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'BOGUS' as never, body: 'x' })
-    ).rejects.toThrow(/event/)
-    expect(calls).toEqual([])
-  })
-
-  it('submitPrReview: gh failure throws', async () => {
-    fakeGh(() => ({ status: 1, stdout: '', stderr: 'Can not approve your own pull request' }))
-    await expect(
-      submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'APPROVE', body: '' })
-    ).rejects.toThrow('gh pr review failed: Can not approve your own pull request')
-  })
-
   it('setPrThreadResolved: resolve / unresolve mutations by thread id', async () => {
     const calls = okAll()
     await setPrThreadResolved({ repoPath: '/repo', threadId: 'T1', resolved: true })
@@ -818,5 +837,165 @@ describe('PR mutations: argv', () => {
     await expect(getPrRangeDiff('/repo', 'a', 'b')).rejects.toThrow(
       'gh api compare failed: HTTP 404'
     )
+  })
+})
+
+describe('reviews: submit pinned to a head, drafts batched into one pending review', () => {
+  type Pending = { id: string; viewerDidAuthor: boolean; comments: { totalCount: number } }
+  /** gh with these pending reviews (the lookup), every other call `other`. */
+  const ghWith = (pending: Pending[], other: (args: string[]) => Reply = () => ok({})) =>
+    fakeGh((args) =>
+      queryOf(args).includes('query PendingReview')
+        ? ok({ repository: { pullRequest: { id: 'PR_kw42', reviews: { nodes: pending } } } })
+        : other(args)
+    )
+  const mine = (id: string, comments: number): Pending => ({
+    id,
+    viewerDidAuthor: true,
+    comments: { totalCount: comments }
+  })
+  const REVIEWS = 'repos/{owner}/{repo}/pulls/42/reviews'
+  const restCalls = (calls: Call[]) => calls.filter((c) => c.args.includes(REVIEWS))
+  const mutations = (calls: Call[]) => calls.filter((c) => queryOf(c.args).startsWith('mutation'))
+  const draft = {
+    repoPath: '/repo',
+    prNumber: 42,
+    commitId: 'ccc3333',
+    path: 'src/a.ts',
+    line: 12,
+    side: 'RIGHT' as const,
+    body: 'nit'
+  }
+
+  it('no pending review: REST POST reviews pinned to the head the user reviewed', async () => {
+    const calls = ghWith([])
+    await submitPrReview({
+      repoPath: '/repo',
+      prNumber: 42,
+      event: 'APPROVE',
+      body: '',
+      commitId: 'ccc3333'
+    })
+    await submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'COMMENT', body: '@hm' })
+    const rest = restCalls(calls)
+    expect(rest.map((c) => c.args)).toEqual([
+      ['api', '--method', 'POST', REVIEWS, '--input', '-'],
+      ['api', '--method', 'POST', REVIEWS, '--input', '-']
+    ])
+    // JSON on stdin: a body is never read as a file (`@`) or a number.
+    expect(rest.map((c) => JSON.parse(c.stdin ?? ''))).toEqual([
+      { event: 'APPROVE', commit_id: 'ccc3333' },
+      { event: 'COMMENT', body: '@hm' }
+    ])
+    expect(rest[0].cwd).toBe('/repo')
+    expect(mutations(calls)).toEqual([])
+  })
+
+  it("the viewer's pending review is submitted (its drafts go with it)", async () => {
+    const calls = ghWith([
+      // Never someone else's (GitHub hides them anyway).
+      { id: 'PRR_other', viewerDidAuthor: false, comments: { totalCount: 4 } },
+      mine('PRR_me', 2)
+    ])
+    await submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'REQUEST_CHANGES', body: '' })
+    expect(restCalls(calls)).toEqual([])
+    const [submit] = mutations(calls)
+    expect(queryOf(submit.args)).toContain('submitPullRequestReview(')
+    expect(fieldOf(submit.args, 'reviewId')).toBe('PRR_me')
+    expect(fieldOf(submit.args, 'event')).toBe('REQUEST_CHANGES')
+    expect(fieldOf(submit.args, 'body')).toBe('')
+  })
+
+  it('comment / request-changes need a body unless drafts go with it; bad input refused before gh', async () => {
+    let calls = ghWith([])
+    await expect(
+      submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'COMMENT', body: '  ' })
+    ).rejects.toThrow(/body/)
+    expect(restCalls(calls)).toEqual([])
+    calls = ghWith([mine('PRR_me', 0)])
+    await expect(
+      submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'REQUEST_CHANGES', body: '' })
+    ).rejects.toThrow(/body/)
+    expect(mutations(calls)).toEqual([])
+    calls = ghWith([])
+    await expect(
+      submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'BOGUS' as never, body: 'x' })
+    ).rejects.toThrow(/event/)
+    await expect(
+      submitPrReview({
+        repoPath: '/repo',
+        prNumber: 42,
+        event: 'APPROVE',
+        body: '',
+        commitId: '../x'
+      })
+    ).rejects.toThrow(/commit/)
+    expect(calls).toEqual([])
+  })
+
+  it('submit: gh failure throws with its stderr', async () => {
+    ghWith([], () => ({ status: 1, stdout: '', stderr: 'Can not approve your own pull request' }))
+    await expect(
+      submitPrReview({ repoPath: '/repo', prNumber: 42, event: 'APPROVE', body: '' })
+    ).rejects.toThrow('gh api pulls reviews failed: Can not approve your own pull request')
+  })
+
+  it('first draft starts a pending review: REST POST reviews, no event, one comment', async () => {
+    const calls = ghWith([])
+    await addPrDraftComment(draft)
+    const [rest] = restCalls(calls)
+    expect(rest.args).toEqual(['api', '--method', 'POST', REVIEWS, '--input', '-'])
+    expect(JSON.parse(rest.stdin ?? '')).toEqual({
+      commit_id: 'ccc3333',
+      comments: [{ path: 'src/a.ts', line: 12, side: 'RIGHT', body: 'nit' }]
+    })
+  })
+
+  it('later drafts join the pending review (addPullRequestReviewThread)', async () => {
+    const calls = ghWith([mine('PRR_me', 1)], () =>
+      ok({ addPullRequestReviewThread: { thread: { id: 'T2' } } })
+    )
+    await addPrDraftComment({ ...draft, side: 'LEFT', body: '@x' })
+    expect(restCalls(calls)).toEqual([])
+    const [add] = mutations(calls)
+    expect(queryOf(add.args)).toContain('addPullRequestReviewThread(')
+    expect(fieldOf(add.args, 'reviewId')).toBe('PRR_me')
+    expect(fieldOf(add.args, 'path')).toBe('src/a.ts')
+    expect(fieldOf(add.args, 'line')).toBe('12')
+    expect(add.args[add.args.indexOf('line=12') - 1]).toBe('-F')
+    expect(fieldOf(add.args, 'side')).toBe('LEFT')
+    expect(fieldOf(add.args, 'body')).toBe('@x')
+  })
+
+  it('a draft on a line outside the diff fails loudly (GitHub answers thread: null)', async () => {
+    ghWith([mine('PRR_me', 1)], () => ok({ addPullRequestReviewThread: { thread: null } }))
+    await expect(addPrDraftComment(draft)).rejects.toThrow(/not part of the diff/)
+  })
+
+  it('a draft refuses a bad side, line, body or commit before gh', async () => {
+    const calls = ghWith([])
+    await expect(addPrDraftComment({ ...draft, line: 0 })).rejects.toThrow(/line/)
+    await expect(addPrDraftComment({ ...draft, side: 'UP' as never })).rejects.toThrow(/side/)
+    await expect(addPrDraftComment({ ...draft, body: ' ' })).rejects.toThrow(/body/)
+    await expect(addPrDraftComment({ ...draft, commitId: '-x' })).rejects.toThrow(/commit/)
+    expect(calls).toEqual([])
+  })
+
+  it('discard deletes the pending review; none = nothing to do', async () => {
+    let calls = ghWith([mine('PRR_me', 3)])
+    await discardPrPendingReview('/repo', 42)
+    const [del] = mutations(calls)
+    expect(queryOf(del.args)).toContain('deletePullRequestReview(')
+    expect(fieldOf(del.args, 'reviewId')).toBe('PRR_me')
+    calls = ghWith([])
+    await discardPrPendingReview('/repo', 42)
+    expect(mutations(calls)).toEqual([])
+  })
+
+  it('deletePrReviewComment: one draft (or own comment) by node id', async () => {
+    const calls = fakeGh(() => ok({}))
+    await deletePrReviewComment('/repo', 'PRRC_1')
+    expect(queryOf(calls[0].args)).toContain('deletePullRequestReviewComment(')
+    expect(fieldOf(calls[0].args, 'id')).toBe('PRRC_1')
   })
 })

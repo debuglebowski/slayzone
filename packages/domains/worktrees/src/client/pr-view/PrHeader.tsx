@@ -23,6 +23,7 @@ import {
   MessagesSquare,
   MoreHorizontal,
   RefreshCw,
+  Send,
   SquareTerminal,
   Unlink
 } from 'lucide-react'
@@ -438,8 +439,28 @@ function MoreMenu({
   const copy = (text: string, what: string) => {
     void safeClipboardWriteText(text).then(() => toast.success(`Copied ${what}`))
   }
+  // Draft line comments wait in the viewer's pending review: finishing it is the next step.
+  const drafts = review?.detail.pendingReview?.comments ?? 0
   return (
     <>
+      {review && drafts > 0 && (
+        <Button
+          size="sm"
+          className="h-7 gap-1.5 px-2.5 text-xs"
+          onClick={() => setReviewOpen(true)}
+          title={`Submit your review with its ${drafts} pending comment${drafts === 1 ? '' : 's'}`}
+          data-testid="pr-review-finish"
+        >
+          <Send className="h-3.5 w-3.5" />
+          <span className="@max-[640px]/pr:hidden">Finish review</span>
+          <span
+            className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-primary-foreground/20 px-1 text-[10px] tabular-nums"
+            data-testid="pr-review-pending-count"
+          >
+            {drafts}
+          </span>
+        </Button>
+      )}
       <Popover open={reviewOpen && review !== null} onOpenChange={setReviewOpen}>
         <DropdownMenu>
           <PopoverAnchor asChild>
@@ -468,7 +489,7 @@ function MoreMenu({
             {review && (
               <DropdownMenuItem onSelect={() => setReviewOpen(true)}>
                 <MessageSquare className="h-4 w-4" />
-                Submit review…
+                {drafts > 0 ? `Submit review (${drafts} pending)…` : 'Submit review…'}
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
@@ -773,16 +794,47 @@ function ReviewForm({
 }) {
   const [event, setEvent] = useState<GhPrReviewEvent>('COMMENT')
   const [body, setBody] = useState('')
+  const [discarding, setDiscarding] = useState(false)
   const own = detail.viewerLogin === detail.author
-  const needsBody = event !== 'APPROVE'
+  const drafts = detail.pendingReview?.comments ?? 0
+  // The drafts are the review's content: no summary needed then.
+  const needsBody = event !== 'APPROVE' && drafts === 0
   const submit = async () => {
-    if (await actions.review(event, body.trim())) {
+    // Recorded on the head shown here: commits pushed meanwhile stay "new since my review".
+    if (await actions.review(event, body.trim(), detail.headRefOid)) {
       setBody('')
       onDone()
     }
   }
+  const discard = async () => {
+    setDiscarding(true)
+    await actions.discardReview()
+    setDiscarding(false)
+  }
   return (
     <>
+      {detail.pendingReview && (
+        <div
+          className="flex items-center gap-2 rounded-md bg-surface-2 px-2 py-1.5 text-[11px] text-muted-foreground"
+          data-testid="pr-review-pending"
+        >
+          <span className="flex-1">
+            {drafts} pending comment{drafts === 1 ? '' : 's'} will be submitted with this review
+          </span>
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto p-0 text-[11px] text-muted-foreground"
+            disabled={discarding || pending}
+            onClick={() => void discard()}
+            title="Delete your pending review and every comment in it"
+            data-testid="pr-review-discard"
+          >
+            {discarding && <Loader2 className="h-3 w-3 animate-spin" />}
+            Discard
+          </Button>
+        </div>
+      )}
       <Textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
