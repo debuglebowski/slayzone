@@ -5,6 +5,7 @@
  * the same 40-tab session, reload it with the boot probe installed, and read the
  * same census.
  */
+import os from 'node:os'
 import type { Page } from '@playwright/test'
 import { test, expect, seed, openTaskById, resetApp, TEST_PROJECT_PATH } from './electron'
 import { getMainSessionId, waitForPtySession } from './terminal'
@@ -209,6 +210,8 @@ export interface BootMeasurement {
   idleFraction: number
   bootBusyMs: number
   hiddenAnimations: string[]
+  /** Host run queue per core (1-minute load average / cores) right after the boot. */
+  hostLoadPerCore: number
   summary: string
 }
 
@@ -265,6 +268,7 @@ export async function measureBoot(page: Page, ids: string[]): Promise<BootMeasur
       performance.getEntriesByName('sz:activeTab:detail', 'mark')[0]?.startTime ?? -1
     )
   }))
+  const hostLoadPerCore = os.loadavg()[0] / os.cpus().length
   const early = probe.longTasks.filter((t) => t.start < 5_000)
   const maxLongTask = Math.max(0, ...early.map((t) => t.duration))
   const summary =
@@ -272,7 +276,8 @@ export async function measureBoot(page: Page, ids: string[]): Promise<BootMeasur
     `longTasks<5s n=${early.length} max=${maxLongTask}ms ` +
     `boot main-thread=${bootBusyMs}ms idle main-thread=${(idleFraction * 100).toFixed(1)}% ` +
     `over ${IDLE_WINDOW_MS}ms ` +
-    `hiddenAnimations=${hiddenAnimations.length}` +
+    `hiddenAnimations=${hiddenAnimations.length} ` +
+    `host load/core=${hostLoadPerCore.toFixed(2)}` +
     (hiddenAnimations.length ? ` ${JSON.stringify(hiddenAnimations.slice(0, 5))}` : '')
   test.info().annotations.push({ type: 'boot-budget', description: summary })
   console.log(summary)
@@ -282,6 +287,7 @@ export async function measureBoot(page: Page, ids: string[]): Promise<BootMeasur
     idleFraction,
     bootBusyMs,
     hiddenAnimations,
+    hostLoadPerCore,
     summary
   }
 }
@@ -298,12 +304,36 @@ export async function measureBoot(page: Page, ids: string[]): Promise<BootMeasur
  *
  * Only the active-tab bar is wall-clock sensitive, so the caller picks it: a
  * healthy boot measured 0.77-1.07s inside the busy parallel suite, ~0.8s alone.
+ *
+ * `scaleWithLoad` (the default suite's copy): on an oversubscribed host the bar
+ * grows with the run queue per core, up to {@link MAX_LOAD_SCALE}x. A suite run at
+ * load5 ~31 on 10 cores measured 4.8-5.9s for a boot that takes 0.76s alone, which
+ * a fixed 2s bar reports as a regression. Up to one runnable task per core the bar
+ * stays as given, so a real slowdown on a normally loaded box still fails. The
+ * quiet-box perf copy passes no scaling.
  */
-export function expectBootBudget(m: BootMeasurement, activeTabMs: number): void {
+export const MAX_LOAD_SCALE = 4
+
+export function activeTabBar(
+  m: Pick<BootMeasurement, 'hostLoadPerCore'>,
+  activeTabMs: number,
+  opts: { scaleWithLoad?: boolean } = {}
+): number {
+  if (!opts.scaleWithLoad) return activeTabMs
+  const scale = Math.min(MAX_LOAD_SCALE, Math.max(1, m.hostLoadPerCore))
+  return Math.round(activeTabMs * scale)
+}
+
+export function expectBootBudget(
+  m: BootMeasurement,
+  activeTabMs: number,
+  opts: { scaleWithLoad?: boolean } = {}
+): void {
   expect(m.bootBusyMs, m.summary).toBeGreaterThan(0)
   expect(m.activeReadyAt, m.summary).toBeGreaterThan(0)
-  // e2e-guardrail-allow: wall-clock — the caller's bar (2s in core 116) is ~2x a busy-suite boot; CI runs no e2e, so this is the only always-run boot check
-  expect(m.activeReadyAt, m.summary).toBeLessThan(activeTabMs)
+  const bar = activeTabBar(m, activeTabMs, opts)
+  // e2e-guardrail-allow: wall-clock — the caller's bar (2s in core 116, scaled by host load) is ~2x a busy-suite boot; CI runs no e2e, so this is the only always-run boot check
+  expect(m.activeReadyAt, `${m.summary} (active-tab bar ${bar}ms)`).toBeLessThan(bar)
   expect(m.maxLongTask, m.summary).toBeLessThanOrEqual(200)
   expect(m.idleFraction, m.summary).toBeLessThan(0.15)
   expect(m.hiddenAnimations, m.summary).toEqual([])

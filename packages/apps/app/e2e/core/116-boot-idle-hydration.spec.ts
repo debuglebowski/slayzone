@@ -14,7 +14,8 @@
  * after boot — hydration only defers, it never skips.
  *
  * This runs inside the busy 7-way parallel suite, so its one wall-clock bar is
- * load-tolerant (active tab within 2s). `perf/boot-budget.spec.ts` runs the same
+ * load-tolerant: active tab within 2s, scaled up on an oversubscribed host
+ * (`activeTabBar`). `perf/boot-budget.spec.ts` runs the same
  * budget with the strict quiet-box bar (1s).
  */
 import type { CDPSession } from '@playwright/test'
@@ -177,6 +178,6 @@ test.describe('boot idle hydration', () => {
     mainWindow
   }) => {
     test.setTimeout(240_000)
-    expectBootBudget(await measureBoot(mainWindow, taskIds), 2_000)
+    expectBootBudget(await measureBoot(mainWindow, taskIds), 2_000, { scaleWithLoad: true })
   })
 })
