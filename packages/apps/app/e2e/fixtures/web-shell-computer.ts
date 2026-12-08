@@ -23,6 +23,41 @@ export interface WebShellHub {
   owner: { email: string; token: string } | null
 }
 
+/**
+ * The base URL of a hub spawned with `SLAYZONE_HUB_LISTEN_ADDRESS=127.0.0.1:0`, from
+ * its `listening on` line. The OS picks the port as the hub binds it: picking a free
+ * port first and naming it races every other shard's hubs for it (the hub then exits
+ * on the collision and a /health poll waits out its whole deadline). Fails at once,
+ * with the hub's output, if it exits first.
+ */
+export function hubListening(proc: ChildProcess, timeoutMs = 30_000): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let out = ''
+    const done = (err: Error | null, base?: string) => {
+      clearTimeout(timer)
+      proc.stdout?.off('data', onData)
+      proc.stderr?.off('data', onData)
+      proc.off('exit', onExit)
+      if (err) reject(err)
+      else resolve(base as string)
+    }
+    const onData = (b: Buffer) => {
+      out = (out + b.toString()).slice(-8_000)
+      const m = out.match(/listening on (http:\/\/127\.0\.0\.1:\d+)/)
+      if (m) done(null, m[1])
+    }
+    const onExit = (code: number | null, signal: string | null) =>
+      done(new Error(`hub exited (${signal ?? code}) before listening:\n${out}`))
+    const timer = setTimeout(
+      () => done(new Error(`hub not listening after ${timeoutMs}ms:\n${out}`)),
+      timeoutMs
+    )
+    proc.stdout?.on('data', onData)
+    proc.stderr?.on('data', onData)
+    proc.once('exit', onExit)
+  })
+}
+
 export function scrubbedEnv(): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) {

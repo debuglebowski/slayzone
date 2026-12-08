@@ -1,12 +1,11 @@
 import { spawn, type ChildProcess } from 'child_process'
 import fs from 'fs'
-import net from 'net'
 import os from 'os'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { createRequire } from 'module'
 import { chromium, test, expect, type Browser } from '@playwright/test'
-import { attachComputer, scrubbedEnv, until } from '../fixtures/web-shell-computer'
+import { attachComputer, hubListening, scrubbedEnv, until } from '../fixtures/web-shell-computer'
 
 /**
  * The file editor in the REAL web shell bundle, served by a real hub, in a real
@@ -26,18 +25,6 @@ const HUB_DIR = path.resolve(__dirname, '..', '..', '..', 'hub')
 const HUB_BIN = path.join(HUB_DIR, 'dist', 'bin.cjs')
 const WEB_INDEX = path.join(HUB_DIR, 'dist', 'web', 'index.html')
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer()
-    srv.on('error', reject)
-    srv.listen(0, '127.0.0.1', () => {
-      const addr = srv.address()
-      const port = typeof addr === 'object' && addr ? addr.port : 0
-      srv.close(() => resolve(port))
-    })
-  })
-}
-
 interface Hub {
   base: string
   /** Temp dir holding this hub's state (`hub/`) and its seeded projects, side by side. */
@@ -55,22 +42,21 @@ async function spawnHub(requireLogin: boolean): Promise<Hub> {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'slz-web-shell-editor-'))
   const root = path.join(scratch, 'hub')
   fs.mkdirSync(root)
-  const port = await freePort()
   const proc: ChildProcess = spawn(require('electron') as unknown as string, [HUB_BIN], {
     env: {
       ...scrubbedEnv(),
       ELECTRON_RUN_AS_NODE: '1',
       PLAYWRIGHT: '1',
       SLAYZONE_ROOT: root,
-      SLAYZONE_HUB_LISTEN_ADDRESS: `127.0.0.1:${port}`,
+      SLAYZONE_HUB_LISTEN_ADDRESS: '127.0.0.1:0',
       SLAYZONE_HUB_REQUIRE_LOGIN: requireLogin ? '1' : '0',
       // Exercise a headless hub and prevent OS launches if link routing regresses.
       SLAYZONE_HUB_ENABLE_PROCESSES: '0'
     },
     stdio: ['pipe', 'pipe', 'pipe']
   })
-  proc.stdout?.on('data', () => undefined)
-  proc.stderr?.on('data', () => undefined)
+  // Drained once the hub listens (hubListening reads them until then).
+  const listening = hubListening(proc)
   const stop = (): Promise<void> =>
     new Promise<void>((resolve) => {
       if (proc.exitCode !== null || proc.signalCode !== null) return resolve()
@@ -81,8 +67,10 @@ async function spawnHub(requireLogin: boolean): Promise<Hub> {
       })
       proc.kill('SIGTERM')
     })
-  const base = `http://127.0.0.1:${port}`
   try {
+    const base = await listening
+    proc.stdout?.on('data', () => undefined)
+    proc.stderr?.on('data', () => undefined)
     await until(async () => ((await fetch(`${base}/health`)).ok ? true : null), 'hub /health')
     const owner = requireLogin
       ? await until(() => {
@@ -271,6 +259,8 @@ test.describe('web shell file editor — real hub, real browser', () => {
   })
 
   test("a signed-in browser session (login-required hub) edits its own task's files", async () => {
+    // Two hub + computer boots (beforeEach's, then a login-required one) and a sign-in.
+    test.setTimeout(60_000)
     await stopComputer?.()
     stopComputer = null
     await hub.stop()
