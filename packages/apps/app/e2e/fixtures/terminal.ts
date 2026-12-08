@@ -228,6 +228,9 @@ export async function switchAgent(page: Page, mode: AgentId): Promise<void> {
         if (await item.isVisible({ timeout: 800 }).catch(() => false)) {
           await item.click()
           await expect(trigger).toContainText(label)
+          // Return only once the menu is gone: while its close runs, the next click
+          // anywhere just dismisses it (spec 22 opened the panel menu into that).
+          await expect(page.getByRole('menu')).toHaveCount(0)
           return
         }
       }
