@@ -60,6 +60,7 @@ vi.mock('@slayzone/task/server', async () => {
     reportsRouter: router({}),
     controlsRouter: router({}),
     timelineRouter: router({}),
+    findingsRouter: router({}),
     // api follows assignee changes (access.ts) at load.
     taskEvents: new (await import('node:events')).EventEmitter(),
     // The automation engine builds its not-moving filter from this at load.
