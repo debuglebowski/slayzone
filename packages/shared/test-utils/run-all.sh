@@ -1355,6 +1355,7 @@ run_harness packages/apps/api/src/http/rest-api/tasks/blockers.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/blocking.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/blocked.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/reports.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/findings.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/controls.test.ts
 run_harness packages/domains/task/src/server/reports.test.ts
 run_harness packages/domains/task/src/server/reports-router.test.ts

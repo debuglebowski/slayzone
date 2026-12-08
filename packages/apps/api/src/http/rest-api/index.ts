@@ -35,6 +35,7 @@ import { registerTaskBlockersRoutes } from './tasks/blockers'
 import { registerTaskBlockingRoute } from './tasks/blocking'
 import { registerTaskBlockedRoutes } from './tasks/blocked'
 import { registerTaskReportRoutes } from './tasks/reports'
+import { registerTaskFindingRoutes } from './tasks/findings'
 import { registerTaskControlRoutes } from './tasks/controls'
 import { registerTaskWorktreeRoute } from './tasks/worktree'
 import { registerTaskTagsRoutes } from './tasks/tags'
@@ -145,6 +146,7 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   registerTaskBlockingRoute(app, deps)
   registerTaskBlockedRoutes(app, deps)
   registerTaskReportRoutes(app, deps)
+  registerTaskFindingRoutes(app, deps)
   registerTaskControlRoutes(app, deps)
   registerTaskTagsRoutes(app, deps)
   registerTaskResetConversationRoute(app, deps)

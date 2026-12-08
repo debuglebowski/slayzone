@@ -132,7 +132,10 @@ describe('findings', () => {
     const r = await findings.delegate({ taskId: t })
     expect(r).toEqual({ delivered: true, deliveryError: null })
     expect(delivered).toHaveLength(1)
-    expect(delivered[0].text).toContain('slay tasks update --pr https://github.com/acme/app/pull/7')
+    expect(delivered[0].text).toMatch(
+      /\[[\w-]+\] PR #7 .*https:\/\/github\.com\/acme\/app\/pull\/7 → link/
+    )
+    expect(delivered[0].text).toContain('slay tasks findings link <id>')
     expect(delivered[0].text).toContain('slay tasks findings dismiss')
     const [f] = await findings.listForTask({ taskId: t })
     expect(f.state).toBe('delegated')
@@ -290,5 +293,22 @@ describe('findings', () => {
     expect(
       await recordFindings(h.slayDb, t, [link('https://github.com/acme/app/issues/4', 'issue')])
     ).toBe(0)
+  })
+
+  it('a kind turned off is neither stored nor shown', async () => {
+    const t = task()
+    await recordFindings(h.slayDb, t, [pr(11)])
+    h.db
+      .prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
+      .run('task_findings_off', 'pr')
+    try {
+      expect(await findings.listForTask({ taskId: t })).toEqual([])
+      expect(await recordFindings(h.slayDb, t, [pr(12)])).toBe(0)
+    } finally {
+      h.db.prepare('DELETE FROM settings WHERE key = ?').run('task_findings_off')
+    }
+    expect((await findings.listForTask({ taskId: t })).map((f) => f.key)).toEqual([
+      'https://github.com/acme/app/pull/11'
+    ])
   })
 })

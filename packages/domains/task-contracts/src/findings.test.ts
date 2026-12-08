@@ -8,6 +8,8 @@ import {
   findingInput,
   findingKey,
   findingsSummary,
+  parseFindingKindsOff,
+  serializeFindingKindsOff,
   parseGithubPrUrl,
   type FindingKind,
   type FindingState
@@ -115,5 +117,13 @@ describe('extractUrls', () => {
   test('caps how many it returns', () => {
     const text = Array.from({ length: 10 }, (_, i) => `https://x${i}.dev`).join(' ')
     expect(extractUrls(text, 3)).toHaveLength(3)
+  })
+})
+
+describe('kinds turned off', () => {
+  test('round-trips, ignoring unknown kinds', () => {
+    expect(parseFindingKindsOff(null)).toEqual([])
+    expect(parseFindingKindsOff('url, pr,nope')).toEqual(['pr', 'url'])
+    expect(serializeFindingKindsOff(['url', 'worktree'])).toBe('worktree,url')
   })
 })

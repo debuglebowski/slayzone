@@ -373,8 +373,6 @@ export const worktreesRouter = router({
   getResolvedRecentCommits: gitQuery('getResolvedRecentCommits'),
   // Stashes
   listStashes: gitQuery('listStashes'),
-  // The files a shared folder has uncommitted (task findings' Move to task worktree).
-  listChangedFiles: gitQuery('listChangedFiles'),
   createStash: gitMutation('createStash'),
   applyStash: gitMutation('applyStash'),
   popStash: gitMutation('popStash'),

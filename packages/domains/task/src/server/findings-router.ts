@@ -38,7 +38,12 @@ export function setFindingsRouterDeps(next: FindingsRouterDeps): void {
 function toTrpc(err: unknown): never {
   if (err instanceof FindingError)
     throw new TRPCError({
-      code: err.status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST',
+      code:
+        err.status === 404
+          ? 'NOT_FOUND'
+          : err.status === 412
+            ? 'PRECONDITION_FAILED'
+            : 'BAD_REQUEST',
       message: err.message
     })
   throw err
@@ -49,21 +54,16 @@ const ids = z.array(z.string()).min(1).max(100)
 /** A pending branch switch of the task, with the folder and branch to act on. */
 async function branchSwitchOf(db: Parameters<typeof listFindings>[0], taskId: string, id: string) {
   const f = (await listFindings(db, taskId)).find((x) => x.id === id)
-  if (!f) throw new TRPCError({ code: 'NOT_FOUND', message: `No finding ${id} on this task` })
-  if (f.kind !== 'branch_switch')
-    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Not a branch switch' })
+  if (!f) throw new FindingError(404, `No finding ${id} on this task`)
+  if (f.kind !== 'branch_switch') throw new FindingError(400, 'Not a branch switch')
   const { folder, from, branch } = f.payload
   if (!folder || !from)
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'This branch switch does not say which folder or branch it left'
-    })
+    throw new FindingError(400, 'This branch switch does not say which folder or branch it left')
   return { finding: f, folder, from, branch }
 }
 
 function git(): NonNullable<FindingsRouterDeps['gitOp']> {
-  if (!deps?.gitOp)
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Connect a computer first' })
+  if (!deps?.gitOp) throw new FindingError(412, 'Connect a computer first')
   return deps.gitOp
 }
 
@@ -104,79 +104,42 @@ export const findingsRouter = router({
   /** The files a branch switch's folder has uncommitted (Move to task worktree's picker). */
   changedFiles: publicProcedure
     .input(z.object({ taskId: z.string(), id: z.string() }))
-    .query(async ({ ctx, input }) => {
-      const { folder } = await branchSwitchOf(ctx.db, input.taskId, input.id)
-      return (await git()(input.taskId, 'listChangedFiles', { repoPath: folder })) as {
-        path: string
-        status: string
-      }[]
-    }),
+    .query(({ ctx, input }) =>
+      branchSwitchOf(ctx.db, input.taskId, input.id)
+        .then(
+          ({ folder }) =>
+            git()(input.taskId, 'listChangedFiles', { repoPath: folder }) as Promise<
+              { path: string; status: string }[]
+            >
+        )
+        .catch(toTrpc)
+    ),
 
   /** Switch the shared folder back to the branch it was on. The agent's branch is kept. */
   switchBack: publicProcedure
     .input(z.object({ taskId: z.string(), id: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const { folder, from } = await branchSwitchOf(ctx.db, input.taskId, input.id)
+      const { folder, from } = await branchSwitchOf(ctx.db, input.taskId, input.id).catch(toTrpc)
       try {
         await git()(input.taskId, 'checkoutBranch', { path: folder, branch: from })
       } catch (err) {
+        if (err instanceof FindingError) toTrpc(err)
         throw new TRPCError({ code: 'BAD_REQUEST', message: gitMessage(err) })
       }
       await setFindingsState(ctx.db, input.taskId, [input.id], 'resolved')
       deps?.changed(input.taskId)
     }),
 
-  /**
-   * Move to task worktree: the agent's branch leaves the shared folder for a worktree of
-   * the task's own, and the folder goes back to the branch it was on. `files`: the
-   * uncommitted files that go along (the user picked them; the rest stay in the folder).
-   * They ride a commit on the branch that is undone in the new worktree, so they arrive
-   * uncommitted. A failed step undoes the ones before it.
-   */
+  /** Move to task worktree (`moveFindingToWorktree`). */
   moveToWorktree: publicProcedure
     .input(z.object({ taskId: z.string(), id: z.string(), files: z.array(z.string()).max(5000) }))
-    .mutation(async ({ ctx, input }) => {
-      const { folder, from, branch } = await branchSwitchOf(ctx.db, input.taskId, input.id)
-      const run = git()
-      if (!deps?.createWorktree)
-        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Connect a computer first' })
-      const subject = carrySubject(input.id)
-      const carried = input.files.length > 0
-      const fail = (err: unknown): never => {
+    .mutation(({ ctx, input }) =>
+      moveFindingToWorktree(ctx.db, input.taskId, input.id, input.files).catch((err) => {
+        if (err instanceof FindingError) toTrpc(err)
+        if (err instanceof TRPCError) throw err
         throw new TRPCError({ code: 'BAD_REQUEST', message: gitMessage(err) })
-      }
-      if (carried)
-        await run(input.taskId, 'commitPaths', {
-          repoPath: folder,
-          filePaths: input.files,
-          message: subject
-        }).catch(fail)
-      try {
-        await run(input.taskId, 'checkoutBranch', { path: folder, branch: from })
-      } catch (err) {
-        if (carried) await run(input.taskId, 'uncommitLast', { repoPath: folder, subject })
-        fail(err)
-      }
-      let worktreePath: string
-      try {
-        ;({ worktreePath } = await deps.createWorktree(input.taskId, branch))
-      } catch (err) {
-        // Put the folder back on the agent's branch, as it was.
-        await run(input.taskId, 'checkoutBranch', { path: folder, branch })
-        if (carried) await run(input.taskId, 'uncommitLast', { repoPath: folder, subject })
-        fail(err)
-        return
-      }
-      let carryUndone = true
-      if (carried)
-        carryUndone = (await run(input.taskId, 'uncommitLast', {
-          repoPath: worktreePath,
-          subject
-        }).catch(() => false)) as boolean
-      await setFindingsState(ctx.db, input.taskId, [input.id], 'resolved')
-      deps.changed(input.taskId)
-      return { worktreePath, carryUndone }
-    }),
+      })
+    ),
 
   /**
    * Let agent decide: the task's agent gets the findings with how to link each, and they
@@ -211,3 +174,50 @@ export type FindingsRouter = typeof findingsRouter
 
 /** Where this router sits in the app router (`@slayzone/api` mounts it at `findings`). */
 export type FindingsMounts = { findings: FindingsRouter }
+
+/**
+ * Move to task worktree: the agent's branch leaves the shared folder for a worktree of
+ * the task's own, and the folder goes back to the branch it was on. `files`: the
+ * uncommitted files that go along (the user or the agent picked them; the rest stay in
+ * the folder). They ride a commit on the branch that is undone in the new worktree, so
+ * they arrive uncommitted. A failed step undoes the ones before it and throws git's
+ * error. The card (`findings.moveToWorktree`) and `slay tasks findings link` run it.
+ */
+export async function moveFindingToWorktree(
+  db: Parameters<typeof listFindings>[0],
+  taskId: string,
+  id: string,
+  files: readonly string[]
+): Promise<{ worktreePath: string; carryUndone: boolean }> {
+  const { folder, from, branch } = await branchSwitchOf(db, taskId, id)
+  const run = git()
+  const createWorktree = deps?.createWorktree
+  if (!createWorktree) throw new FindingError(412, 'Connect a computer first')
+  const subject = carrySubject(id)
+  const carried = files.length > 0
+  if (carried)
+    await run(taskId, 'commitPaths', { repoPath: folder, filePaths: files, message: subject })
+  try {
+    await run(taskId, 'checkoutBranch', { path: folder, branch: from })
+  } catch (err) {
+    if (carried) await run(taskId, 'uncommitLast', { repoPath: folder, subject })
+    throw err
+  }
+  let worktreePath: string
+  try {
+    ;({ worktreePath } = await createWorktree(taskId, branch))
+  } catch (err) {
+    // Put the folder back on the agent's branch, as it was.
+    await run(taskId, 'checkoutBranch', { path: folder, branch })
+    if (carried) await run(taskId, 'uncommitLast', { repoPath: folder, subject })
+    throw err
+  }
+  let carryUndone = true
+  if (carried)
+    carryUndone = (await run(taskId, 'uncommitLast', { repoPath: worktreePath, subject }).catch(
+      () => false
+    )) as boolean
+  await setFindingsState(db, taskId, [id], 'resolved')
+  deps?.changed(taskId)
+  return { worktreePath, carryUndone }
+}

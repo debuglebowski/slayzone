@@ -1,8 +1,11 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import {
   type BranchSwitchFindingPayload,
+  FINDINGS_OFF_SETTING,
   findingInput,
   findingKey,
+  type FindingKind,
+  parseFindingKindsOff,
   FINDING_STATES,
   type FindingInput,
   type FindingState,
@@ -68,6 +71,14 @@ interface TaskLinks {
 }
 const TASK_LINKS = 'SELECT pr_url, issue_url, has_worktree FROM tasks WHERE id = ?'
 
+/** The kinds turned off on this hub (Settings → Tasks → Detected work). */
+async function kindsOff(db: SlayzoneDb): Promise<FindingKind[]> {
+  const row = await db.get<{ value: string | null }>('SELECT value FROM settings WHERE key = ?', [
+    FINDINGS_OFF_SETTING
+  ])
+  return parseFindingKindsOff(row?.value)
+}
+
 const same = (linked: string | null, url: string): boolean => !!linked && linked.trim() === url
 
 /**
@@ -85,7 +96,8 @@ function heldByTask(f: FindingInput, task: TaskLinks): boolean {
 /**
  * Store findings for a task: new ones open, known ones keep their state (a dismissed
  * finding found again stays dismissed) and take the newer payload. Returns how many
- * were new. A finding the task already holds is stored resolved.
+ * were new. A finding the task already holds is stored resolved; a kind turned off is
+ * not stored.
  */
 export async function recordFindings(
   db: SlayzoneDb,
@@ -94,10 +106,11 @@ export async function recordFindings(
 ): Promise<number> {
   const task = await db.get<TaskLinks>(TASK_LINKS, [taskId])
   if (!task) return 0
+  const off = await kindsOff(db)
   let added = 0
   for (const raw of inputs.slice(0, 100)) {
     const parsed = findingInput.safeParse(raw)
-    if (!parsed.success) continue
+    if (!parsed.success || off.includes(parsed.data.kind)) continue
     let input: FindingInput = parsed.data
     // A task with a worktree links no other one.
     if (input.kind === 'worktree' && task.has_worktree) continue
@@ -191,7 +204,7 @@ async function chainBranchSwitch(
 }
 
 /**
- * A task's findings, oldest first. Ones the task now holds are resolved on the way (and
+ * A task's findings, oldest first, but for kinds turned off. Ones the task now holds are resolved on the way (and
  * stored so). `pendingOnly`: just what the card shows (open or delegated).
  */
 export async function listFindings(
@@ -201,6 +214,7 @@ export async function listFindings(
 ): Promise<TaskFinding[]> {
   const task = await db.get<TaskLinks>(TASK_LINKS, [taskId])
   if (!task) return []
+  const off = await kindsOff(db)
   const rows = await db.all<FindingRow>(
     `SELECT ${COLS} FROM task_findings WHERE task_id = ? ORDER BY created_at, id`,
     [taskId]
@@ -208,7 +222,7 @@ export async function listFindings(
   const out: TaskFinding[] = []
   for (const row of rows) {
     const f = toFinding(row)
-    if (!f) continue
+    if (!f || off.includes(f.kind)) continue
     if ((f.state === 'open' || f.state === 'delegated') && heldByTask(f, task)) {
       await db.run(
         `UPDATE task_findings SET state = 'resolved', updated_at = ${NOW} WHERE id = ?`,
@@ -224,7 +238,8 @@ export async function listFindings(
 
 export class FindingError extends Error {
   constructor(
-    readonly status: 400 | 404,
+    /** 412: needs a connected computer. */
+    readonly status: 400 | 404 | 412,
     message: string
   ) {
     super(message)

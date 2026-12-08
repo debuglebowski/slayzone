@@ -50,6 +50,8 @@ import { registerOpenTaskRoute } from '../../../apps/api/src/http/rest-api/tasks
 // route (it must not open the hub's DB file), so that route has to be mounted here.
 import { registerGetTaskRoute } from '../../../apps/api/src/http/rest-api/tasks/get.js'
 import { registerTaskWorktreeRoute } from '../../../apps/api/src/http/rest-api/tasks/worktree.js'
+import { registerTaskFindingRoutes } from '../../../apps/api/src/http/rest-api/tasks/findings.js'
+import { recordFindings } from '../../../domains/task/src/server/findings.js'
 import { BrowserWindow, ipcMain } from '../../../shared/test-utils/mock-electron.js'
 
 const SLAY_BIN = path.resolve(import.meta.dirname, '../dist/slay.js')
@@ -165,6 +167,13 @@ registerTaskWorktreeRoute(app, {
     notifyCount++
   }
 })
+registerTaskFindingRoutes(app, {
+  db: slayDb,
+  taskBus,
+  notifyRenderer: () => {
+    notifyCount++
+  }
+} as never)
 registerGetTaskRoute(app, {
   db: slayDb,
   taskBus,
@@ -443,6 +452,63 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks update → REST', () => {
     r = await runCli(['tasks', 'update', id, '--no-issue'])
     expect(r.exitCode).toBe(0)
     expect(issueOf()).toBeNull()
+  })
+})
+
+describe.skipIf(!HAS_SLAY_BIN)('CLI tasks findings', () => {
+  test('list, link an issue, dismiss a link', async () => {
+    const id = crypto.randomUUID()
+    db.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, priority, "order") VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(id, projectId, 'Findings', 'todo', 3, 0)
+    await recordFindings(slayDb, id, [
+      {
+        kind: 'url',
+        source: 'hook',
+        payload: { url: 'https://github.com/acme/app/issues/8', category: 'issue' }
+      },
+      {
+        kind: 'url',
+        source: 'hook',
+        payload: { url: 'https://react.dev/learn', category: 'other' }
+      }
+    ])
+    const rows = db.prepare('SELECT id, key FROM task_findings WHERE task_id = ?').all(id) as {
+      id: string
+      key: string
+    }[]
+    const idOf = (key: string) => rows.find((r) => r.key === key)!.id
+
+    let r = await runCli(['tasks', 'findings', 'list', '--task', id])
+    expect(r.exitCode).toBe(0)
+    expect(r.stdout).toContain('issue https://github.com/acme/app/issues/8')
+    expect(r.stdout).toContain('link https://react.dev/learn')
+
+    r = await runCli([
+      'tasks',
+      'findings',
+      'link',
+      idOf('https://github.com/acme/app/issues/8').slice(0, 8),
+      '--task',
+      id
+    ])
+    expect(r.exitCode).toBe(0)
+    expect(
+      (db.prepare('SELECT issue_url FROM tasks WHERE id = ?').get(id) as { issue_url: string })
+        .issue_url
+    ).toBe('https://github.com/acme/app/issues/8')
+
+    r = await runCli([
+      'tasks',
+      'findings',
+      'dismiss',
+      idOf('https://react.dev/learn'),
+      '--task',
+      id
+    ])
+    expect(r.exitCode).toBe(0)
+    r = await runCli(['tasks', 'findings', 'list', '--task', id])
+    expect(r.stdout).toContain('No findings.')
   })
 })
 

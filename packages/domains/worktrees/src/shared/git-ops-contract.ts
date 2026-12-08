@@ -262,9 +262,10 @@ export const gitOpsContract = {
   startMergeNoCommit: op(z.object({ projectPath: s, parentBranch: s, sourceBranch: s }), [
     'projectPath'
   ]),
-  // Task findings' "Move to task worktree" (task findings-router): the files the agent
-  // left uncommitted in a shared folder, the ones the user picked committed onto its
-  // branch so they travel with it, and that commit undone in the new worktree.
+  // Task findings' "Move to task worktree" (task findings-router, run by the hub through
+  // executeGitOp; no procedure of their own): the files the agent left uncommitted in a
+  // shared folder, the ones the user picked committed onto its branch so they travel
+  // with it, and that commit undone in the new worktree.
   listChangedFiles: op(repo, ['repoPath']),
   commitPaths: op(
     z.object({ repoPath: s, filePaths: z.array(s).min(1).max(5000), message: s }),
@@ -283,6 +284,7 @@ export const GIT_INTERNAL_OPS: ReadonlySet<string> = new Set([
   'runWorktreeSetupScript',
   'listWorktrees',
   'startMergeNoCommit',
+  'listChangedFiles',
   'commitPaths',
   'uncommitLast'
 ])

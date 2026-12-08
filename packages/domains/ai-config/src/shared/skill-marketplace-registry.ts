@@ -211,6 +211,15 @@ A task's git panel, PR and diff follow the checkout linked to the task. A worktr
   - Refused when the task already has a worktree
 - A worktree that already exists: link it with \`slay tasks update --worktree-path <path>\`
 
+## Findings
+
+SlayZone notices work you did outside its own flow and offers it to the user as a yellow card on the task: a PR you opened, a branch switch in a shared project folder, a worktree no task links, and the links you printed (local servers, issues, PRs, other links). When the user hands them to you ("Let agent decide"), you get the list with each finding's id.
+
+- \`slay tasks findings list [--task <id>] [--all] [--json]\` — the task's pending findings (\`--all\`: dismissed and handled ones too).
+- \`slay tasks findings link <id> [--task <id>] [--file <path>]...\` — link a finding to the task, as the card's main action does: a PR or issue to the task's links, a worktree as the task's worktree, a branch switch moved to a worktree of the task (the shared folder goes back to its branch; \`--file\` for each uncommitted file that goes along, the rest stay). A local server or other link has nothing to link and is just marked handled.
+- \`slay tasks findings dismiss <id...> [--task <id>]\` — never suggested again.
+- Finding ids accept a unique prefix.
+
 ## Subtasks
 
 - \`slay tasks subtasks [id] [--json]\` — list subtasks of a task.

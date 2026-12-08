@@ -21,6 +21,7 @@ import { blockingAction } from './tasks/blocking'
 import { blockedAction } from './tasks/blocked'
 import { artifactsSubcommand } from './tasks/artifacts'
 import { triageSubcommand } from './tasks/triage'
+import { findingsSubcommand } from './tasks/findings'
 
 export function tasksCommand(): Command {
   const cmd = new Command('tasks')
@@ -268,6 +269,7 @@ export function tasksCommand(): Command {
   cmd.addCommand(browserCommand())
   cmd.addCommand(artifactsSubcommand())
   cmd.addCommand(triageSubcommand())
+  cmd.addCommand(findingsSubcommand())
 
   registerTaskTransfers(cmd)
   return cmd

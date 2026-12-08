@@ -34,6 +34,21 @@ export type FindingKind = (typeof FINDING_KINDS)[number]
 export const FINDING_STATES = ['open', 'delegated', 'resolved', 'dismissed'] as const
 export type FindingState = (typeof FINDING_STATES)[number]
 
+/**
+ * The hub setting naming the kinds turned off (Settings → Tasks → Detected work), comma
+ * separated; unset = all on. An off kind is neither stored nor shown.
+ */
+export const FINDINGS_OFF_SETTING = 'task_findings_off'
+
+export function parseFindingKindsOff(value: string | null | undefined): FindingKind[] {
+  if (!value) return []
+  return FINDING_KINDS.filter((k) => value.split(',').some((v) => v.trim() === k))
+}
+
+export function serializeFindingKindsOff(kinds: readonly FindingKind[]): string {
+  return FINDING_KINDS.filter((k) => kinds.includes(k)).join(',')
+}
+
 /** Where a finding came from. */
 export const FINDING_SOURCES = ['hook', 'chat', 'branch', 'git', 'output'] as const
 export type FindingSource = (typeof FINDING_SOURCES)[number]
@@ -230,17 +245,17 @@ export function extractUrls(text: string, max = 50): string[] {
 function findingLine(f: TaskFinding): string {
   switch (f.kind) {
     case 'pr':
-      return `- [${f.id}] PR #${f.payload.number} (${f.payload.repo})${f.payload.title ? ` "${f.payload.title}"` : ''}: ${f.payload.url} → link it: slay tasks update --pr ${f.payload.url}`
+      return `- [${f.id}] PR #${f.payload.number} (${f.payload.repo})${f.payload.title ? ` "${f.payload.title}"` : ''}: ${f.payload.url} → link: the task's PR`
     case 'branch_switch':
-      return `- [${f.id}] The shared project folder was switched to branch ${f.payload.branch}${f.payload.from ? ` (from ${f.payload.from})` : ''} → if the work belongs to this task, commit it and move it to a task worktree (slay tasks worktree --existing ${f.payload.branch}), then switch the folder back`
+      return `- [${f.id}] The shared project folder${f.payload.folder ? ` ${f.payload.folder}` : ''} was switched to branch ${f.payload.branch}${f.payload.from ? ` (from ${f.payload.from})` : ''} → link: the branch moves to a worktree of this task and the folder goes back${f.payload.from ? ` to ${f.payload.from}` : ''}; add --file <path> for each uncommitted file of yours that goes along`
     case 'worktree':
-      return `- [${f.id}] Worktree ${f.payload.path}${f.payload.branch ? ` (branch ${f.payload.branch})` : ''}, linked to no task → use it: slay tasks update --worktree-path ${f.payload.path}`
+      return `- [${f.id}] Worktree ${f.payload.path}${f.payload.branch ? ` (branch ${f.payload.branch})` : ''}, linked to no task → link: the task's worktree`
     case 'url':
       switch (f.payload.category) {
         case 'issue':
-          return `- [${f.id}] Issue ${f.payload.url} → if this task works on it, link it: slay tasks update --issue ${f.payload.url}`
+          return `- [${f.id}] Issue ${f.payload.url} → link: the issue this task works on`
         case 'pr':
-          return `- [${f.id}] PR ${f.payload.url} → if it is this task's PR, link it: slay tasks update --pr ${f.payload.url}`
+          return `- [${f.id}] PR ${f.payload.url} → link: the task's PR`
         case 'local':
           return `- [${f.id}] Local server ${f.payload.url} → nothing to link; dismiss it once it is of no further use`
         default:
@@ -258,6 +273,6 @@ export function findingsAgentPrompt(findings: readonly TaskFinding[]): string {
     'SlayZone found work you did outside SlayZone that is not linked to this task:',
     ...findings.map(findingLine),
     '',
-    'For each one: link it if it belongs to this task (the command after →); otherwise dismiss it with `slay tasks findings dismiss <id>`. Then end with one `slay report`.'
+    'For each one that belongs to this task: `slay tasks findings link <id>` (what linking does is after →). Otherwise: `slay tasks findings dismiss <id>`. Then end with one `slay report`.'
   ].join('\n')
 }
