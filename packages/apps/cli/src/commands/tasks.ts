@@ -140,6 +140,8 @@ export function tasksCommand(): Command {
     )
     .option('--pr <url>', "Link the task's pull request (shown on its card and git panel)")
     .option('--no-pr', "Unlink the task's pull request")
+    .option('--issue <url>', 'Link the issue the task works on')
+    .option('--no-issue', "Unlink the task's issue")
     .option(
       '--force',
       'With a done/canceled --status: complete even while an agent of the task is mid-reply (completion stops every agent)'

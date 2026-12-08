@@ -1631,6 +1631,10 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('pr_url = ?')
     values.push(data.prUrl)
   }
+  if (data.issueUrl !== undefined) {
+    fields.push('issue_url = ?')
+    values.push(data.issueUrl)
+  }
   // The PR phase is of the linked PR: a new link starts unknown (the watcher's next
   // check reads the new one).
   if (data.prState !== undefined || data.prUrl !== undefined) {

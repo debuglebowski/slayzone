@@ -1,5 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Check, FolderGit2, GitBranch, GitPullRequest, Link2, Sparkles, X } from 'lucide-react'
+import {
+  Bot,
+  Check,
+  ChevronRight,
+  CircleDot,
+  FolderGit2,
+  GitBranch,
+  GitPullRequest,
+  Globe,
+  Link2,
+  Sparkles,
+  X
+} from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { findingsSummary, type TaskFinding } from '@slayzone/task-contracts'
 import { cn, toast } from '@slayzone/ui'
@@ -15,7 +27,8 @@ import { useTRPC } from '../trpc'
  * - `TaskFindingsCard`: a yellow card, full width above the panels. Each finding is one
  *   row with its actions side by side (the main one first, then Let agent decide) and
  *   ✕ to dismiss it for good. With two or more, a header names them, hands them all to
- *   the agent, and closes the card.
+ *   the agent, and closes the card. Links come last; links that are no local server,
+ *   issue or PR ("other links") sit collapsed in one row.
  */
 
 /** The task's findings the card shows (open, or handed to its agent). */
@@ -115,9 +128,25 @@ function findingIcon(f: TaskFinding): ReactNode {
     case 'worktree':
       return <FolderGit2 aria-hidden className={cls} />
     case 'url':
-      return <Link2 aria-hidden className={cls} />
+      switch (f.payload.category) {
+        case 'local':
+          return <Globe aria-hidden className={cls} />
+        case 'issue':
+          return <CircleDot aria-hidden className={cls} />
+        case 'pr':
+          return <GitPullRequest aria-hidden className={cls} />
+        default:
+          return <Link2 aria-hidden className={cls} />
+      }
   }
 }
+
+const URL_DETAIL = {
+  local: 'local server',
+  issue: 'issue',
+  pr: 'pull request',
+  other: 'link'
+} as const
 
 /** What the row says, and the short detail after it. */
 function findingText(f: TaskFinding): { label: ReactNode; detail: string } {
@@ -155,7 +184,7 @@ function findingText(f: TaskFinding): { label: ReactNode; detail: string } {
     case 'url':
       return {
         label: <code className="font-mono text-[11px]">{f.payload.url}</code>,
-        detail: f.payload.title ?? f.payload.category
+        detail: f.payload.title ?? URL_DETAIL[f.payload.category]
       }
   }
 }
@@ -169,6 +198,10 @@ export interface TaskFindingsCardProps {
   onLinkPr: (url: string) => Promise<void>
   /** Link an existing worktree as the task's (the git panel's "Link to task"). */
   onLinkWorktree: (path: string, parentBranch: string | null) => Promise<void>
+  /** Link the issue the task works on (the task update that sets `issue_url`). */
+  onLinkIssue: (url: string) => Promise<void>
+  /** Open a URL in the task's browser panel. */
+  onOpenUrl: (url: string) => void
 }
 
 export function TaskFindingsCard({
@@ -177,13 +210,17 @@ export function TaskFindingsCard({
   summary,
   onClose,
   onLinkPr,
-  onLinkWorktree
+  onLinkWorktree,
+  onLinkIssue,
+  onOpenUrl
 }: TaskFindingsCardProps) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const refresh = () =>
     queryClient.invalidateQueries(trpc.findings.listForTask.queryFilter({ taskId }))
   const dismiss = useMutation(trpc.findings.dismiss.mutationOptions({ onSettled: refresh }))
+  const resolve = useMutation(trpc.findings.resolve.mutationOptions({ onSettled: refresh }))
+  const [othersOpen, setOthersOpen] = useState(false)
   const delegate = useMutation(
     trpc.findings.delegate.mutationOptions({
       onSuccess: (r) => {
@@ -264,10 +301,43 @@ export function TaskFindingsCard({
           },
           agent
         ]
-      default:
-        return [agent]
+      case 'url': {
+        const { url, category } = f.payload
+        const open: FindingAction = {
+          label: 'Open',
+          run: () => onOpenUrl(url)
+        }
+        // A local server or a plain link is done with once opened.
+        const openAndResolve: FindingAction = {
+          label: category === 'local' ? 'Open in browser' : 'Open',
+          run: () => {
+            onOpenUrl(url)
+            resolve.mutate({ taskId, ids: [f.id] })
+          }
+        }
+        if (category === 'issue')
+          return [
+            { label: 'Link to task', run: () => void onLinkIssue(url).then(refresh, failed) },
+            open,
+            agent
+          ]
+        if (category === 'pr')
+          return [
+            { label: 'Link to task', run: () => void onLinkPr(url).then(refresh, failed) },
+            open,
+            agent
+          ]
+        return [openAndResolve, agent]
+      }
     }
   }
+
+  const isOther = (f: TaskFinding) => f.kind === 'url' && f.payload.category === 'other'
+  // Links last, other links at the very end (collapsed).
+  const rank = (f: TaskFinding) => (f.kind !== 'url' ? 0 : isOther(f) ? 2 : 1)
+  const ordered = [...findings].sort((a, b) => rank(a) - rank(b))
+  const others = ordered.filter(isOther)
+  const shown = ordered.filter((f) => !isOther(f) || othersOpen || others.length === 1)
 
   return (
     <div
@@ -295,7 +365,7 @@ export function TaskFindingsCard({
           <DismissButton title="Close (the badge reopens it)" onClick={onClose} />
         </div>
       )}
-      {findings.map((f) => {
+      {shown.map((f) => {
         const { label, detail } = findingText(f)
         const busy =
           (move.isPending && move.variables?.id === f.id) ||
@@ -349,6 +419,30 @@ export function TaskFindingsCard({
           </div>
         )
       })}
+      {others.length > 1 && (
+        <div
+          data-testid="task-findings-other-links"
+          className="flex min-h-7 items-center gap-2.5 rounded-md px-1.5 py-0.5 text-[12.5px] hover:bg-warning/[0.06]"
+        >
+          <button
+            type="button"
+            aria-expanded={othersOpen}
+            onClick={() => setOthersOpen(!othersOpen)}
+            className="inline-flex min-w-0 items-center gap-2.5 text-muted-foreground hover:text-foreground cursor-pointer"
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn('size-3.5 shrink-0 transition-transform', othersOpen && 'rotate-90')}
+            />
+            {othersOpen ? 'Hide' : `${others.length} other links`}
+          </button>
+          <span className="flex-1" />
+          <DismissButton
+            title="Dismiss all other links: never suggested again"
+            onClick={() => dismiss.mutate({ taskId, ids: others.map((f) => f.id) })}
+          />
+        </div>
+      )}
     </div>
   )
 }

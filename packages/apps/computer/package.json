@@ -31,6 +31,7 @@
     "@slayzone/hooks": "workspace:*",
     "@slayzone/platform": "workspace:*",
     "@slayzone/processes": "workspace:*",
+    "@slayzone/task-contracts": "workspace:*",
     "@slayzone/terminal": "workspace:*",
     "@slayzone/terminal-contracts": "workspace:*",
     "@slayzone/test-panel": "workspace:*",

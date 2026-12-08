@@ -22,6 +22,8 @@ export interface UpdateOpts {
   worktreePath?: string
   /** The task's pull request URL; false (`--no-pr`) unlinks it. */
   pr?: string | false
+  /** The issue the task works on; false (`--no-issue`) unlinks it. */
+  issue?: string | false
   /** With a terminal --status: complete even while an agent is mid-reply. */
   force?: boolean
   /** The task's orchestrator (id or prefix); false (`--no-controlled-by`) clears it. */
@@ -63,10 +65,11 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     !opts.permanent &&
     opts.agent === undefined &&
     opts.worktreePath === undefined &&
-    opts.pr === undefined
+    opts.pr === undefined &&
+    opts.issue === undefined
   ) {
     console.error(
-      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --pr, --no-pr'
+      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --pr, --no-pr, --issue, --no-issue'
     )
     process.exit(1)
   }
@@ -105,15 +108,19 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
   // An agent switch on the hub: stops the live agent, clears conversations (task.switchMode).
   if (opts.agent !== undefined) body.agentId = opts.agent
 
-  if (opts.pr === false) body.prUrl = null
-  else if (opts.pr !== undefined) {
-    const url = opts.pr.trim()
+  const linkUrl = (value: string | false | undefined): string | null | undefined => {
+    if (value === undefined || value === false) return value === false ? null : undefined
+    const url = value.trim()
     if (!/^https?:\/\/\S+$/.test(url)) {
-      console.error(`Not a URL: ${opts.pr}`)
+      console.error(`Not a URL: ${value}`)
       process.exit(1)
     }
-    body.prUrl = url
+    return url
   }
+  const prUrl = linkUrl(opts.pr)
+  if (prUrl !== undefined) body.prUrl = prUrl
+  const issueUrl = linkUrl(opts.issue)
+  if (issueUrl !== undefined) body.issueUrl = issueUrl
 
   if (opts.worktreePath !== undefined) {
     // Worktree linking stays CLIENT-side: the git checks and the branch read are

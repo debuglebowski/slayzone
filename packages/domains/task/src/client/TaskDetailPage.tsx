@@ -238,6 +238,7 @@ import {
   TaskCompletedScreen,
   gitViewPath,
   TaskFindingsBadge,
+  TaskIssueChip,
   TaskFindingsCard,
   useTaskFindings,
   useTaskArtifacts,
@@ -998,6 +999,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const linkPr = (url: string): Promise<void> =>
     task?.id
       ? updateTaskAsync({ id: task.id, prUrl: url }).then((updated) => {
+          if (updated) onTaskUpdated(updated)
+        })
+      : Promise.resolve()
+  const linkIssue = (url: string): Promise<void> =>
+    task?.id
+      ? updateTaskAsync({ id: task.id, issueUrl: url }).then((updated) => {
           if (updated) onTaskUpdated(updated)
         })
       : Promise.resolve()
@@ -3343,6 +3350,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                   />
                 </Suspense>
               )}
+              <TaskIssueChip
+                url={task.issue_url}
+                onOpen={openDevServerInBrowser}
+                onUnlink={() =>
+                  void updateTaskAsync({ id: task.id, issueUrl: null }).then((updated) => {
+                    if (updated) onTaskUpdated(updated)
+                  })
+                }
+              />
               <TaskFindingsBadge
                 summary={taskFindings.summary}
                 urgent={findingsUrgent}
@@ -3403,6 +3419,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           onClose={() => setFindingsOpen(false)}
           onLinkPr={linkPr}
           onLinkWorktree={linkWorktree}
+          onLinkIssue={linkIssue}
+          onOpenUrl={openDevServerInBrowser}
         />
       )}
 

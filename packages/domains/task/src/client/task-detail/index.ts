@@ -16,6 +16,7 @@ export { useWorkspacePathProbe } from './useWorkspacePathProbe'
 export { TaskCompletedScreen } from './TaskCompletedScreen'
 export { gitViewPath } from './gitViewPath'
 export { TaskFindingsBadge, TaskFindingsCard, useTaskFindings } from './TaskFindings'
+export { TaskIssueChip } from './TaskIssueChip'
 export {
   useTaskArtifacts,
   useTaskProjectRepos,

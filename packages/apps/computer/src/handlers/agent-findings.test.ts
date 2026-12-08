@@ -8,6 +8,7 @@ import {
   createBranchMemory,
   createWorktreeMemory,
   findingsFromHook,
+  urlsFromHook,
   worktreesFromHook
 } from './agent-findings'
 
@@ -235,5 +236,64 @@ describe('worktreesFromHook', () => {
         payload: { path: '/wt/new', branch: 'n', parent: 'main' }
       }
     ])
+  })
+})
+
+describe('urlsFromHook', () => {
+  const stop = (message: unknown, over: Partial<ResolvedAgentHook> = {}) =>
+    ({
+      agentId: 'claude-code',
+      mode: 'claude-code',
+      hookEvent: 'Stop',
+      taskId: 'task-1',
+      raw: { last_assistant_message: message },
+      ...over
+    }) as ResolvedAgentHook
+
+  it('the last message: every link, classified', () => {
+    expect(
+      urlsFromHook(
+        stop(
+          'Running on http://localhost:5173. Fixes https://github.com/acme/app/issues/4, docs: https://react.dev/learn.'
+        )
+      ).map((f) => f.kind === 'url' && f.payload)
+    ).toEqual([
+      { url: 'http://localhost:5173', category: 'local' },
+      { url: 'https://github.com/acme/app/issues/4', category: 'issue' },
+      { url: 'https://react.dev/learn', category: 'other' }
+    ])
+  })
+
+  it("Codex's turn-complete message too", () => {
+    expect(
+      urlsFromHook(
+        stop(undefined, {
+          agentId: 'codex',
+          hookEvent: 'agent-turn-complete',
+          raw: { 'last-assistant-message': 'See https://linear.app/acme/issue/ENG-1' }
+        })
+      )
+    ).toHaveLength(1)
+  })
+
+  it('Bash output: local, issue and PR links only', () => {
+    expect(
+      urlsFromHook(
+        bash(
+          'gh issue create -t x',
+          'https://github.com/acme/app/issues/9\nnpm notice https://docs.npmjs.com/cli\nLocal: http://127.0.0.1:3000/'
+        )
+      ).map((f) => f.kind === 'url' && f.payload.url)
+    ).toEqual(['https://github.com/acme/app/issues/9', 'http://127.0.0.1:3000'])
+  })
+
+  it('leaves out the PR the agent opened, and hooks without a task', () => {
+    expect(
+      urlsFromHook(stop('Opened https://github.com/acme/app/pull/3'), [
+        'https://github.com/acme/app/pull/3'
+      ])
+    ).toEqual([])
+    expect(urlsFromHook(stop('https://x.dev', { taskId: undefined }))).toEqual([])
+    expect(urlsFromHook(stop(42))).toEqual([])
   })
 })

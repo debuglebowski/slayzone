@@ -17,7 +17,7 @@ import {
  *
  * Linking goes through the task's own fields, never through here: a PR is linked by the
  * task update that sets `pr_url` (the card's button, `slay tasks update --pr`, the git
- * panel). A finding the task already holds is resolved when read, so every way of
+ * panel), an issue by the one that sets `issue_url` (`--issue`). A finding the task already holds is resolved when read, so every way of
  * linking it clears it from the card.
  */
 
@@ -61,16 +61,24 @@ function toFinding(r: FindingRow): TaskFinding | null {
   } as TaskFinding
 }
 
+interface TaskLinks {
+  pr_url: string | null
+  issue_url: string | null
+  has_worktree: number | null
+}
+const TASK_LINKS = 'SELECT pr_url, issue_url, has_worktree FROM tasks WHERE id = ?'
+
+const same = (linked: string | null, url: string): boolean => !!linked && linked.trim() === url
+
 /**
- * Whether the task already holds what the finding offers: its PR is the linked one, or
- * (a worktree) it has a worktree now — a task links one, so the others are moot.
+ * Whether the task already holds what the finding offers: its PR or issue is the linked
+ * one, or (a worktree) it has a worktree now — a task links one, so the others are moot.
  */
-function heldByTask(
-  f: TaskFinding,
-  task: { pr_url: string | null; has_worktree: number | null }
-): boolean {
-  if (f.kind === 'pr') return !!task.pr_url && task.pr_url.trim() === f.payload.url
+function heldByTask(f: FindingInput, task: TaskLinks): boolean {
+  if (f.kind === 'pr') return same(task.pr_url, f.payload.url)
   if (f.kind === 'worktree') return !!task.has_worktree
+  if (f.kind === 'url' && f.payload.category === 'issue') return same(task.issue_url, f.payload.url)
+  if (f.kind === 'url' && f.payload.category === 'pr') return same(task.pr_url, f.payload.url)
   return false
 }
 
@@ -84,10 +92,7 @@ export async function recordFindings(
   taskId: string,
   inputs: readonly unknown[]
 ): Promise<number> {
-  const task = await db.get<{ pr_url: string | null; has_worktree: number | null }>(
-    'SELECT pr_url, has_worktree FROM tasks WHERE id = ?',
-    [taskId]
-  )
+  const task = await db.get<TaskLinks>(TASK_LINKS, [taskId])
   if (!task) return 0
   let added = 0
   for (const raw of inputs.slice(0, 100)) {
@@ -105,7 +110,18 @@ export async function recordFindings(
       input = { ...input, payload: chained }
     }
     const key = findingKey(input)
-    const held = input.kind === 'pr' && task.pr_url?.trim() === input.payload.url
+    // A PR link the agent printed is the PR it opened, when that is a finding already.
+    if (
+      input.kind === 'url' &&
+      input.payload.category === 'pr' &&
+      (await db.get('SELECT 1 FROM task_findings WHERE task_id = ? AND kind = ? AND key = ?', [
+        taskId,
+        'pr',
+        key
+      ]))
+    )
+      continue
+    const held = heldByTask(input, task)
     const existing = await db.get<{ id: string }>(
       'SELECT id FROM task_findings WHERE task_id = ? AND kind = ? AND key = ?',
       [taskId, input.kind, key]
@@ -183,10 +199,7 @@ export async function listFindings(
   taskId: string,
   opts: { pendingOnly?: boolean } = {}
 ): Promise<TaskFinding[]> {
-  const task = await db.get<{ pr_url: string | null; has_worktree: number | null }>(
-    'SELECT pr_url, has_worktree FROM tasks WHERE id = ?',
-    [taskId]
-  )
+  const task = await db.get<TaskLinks>(TASK_LINKS, [taskId])
   if (!task) return []
   const rows = await db.all<FindingRow>(
     `SELECT ${COLS} FROM task_findings WHERE task_id = ? ORDER BY created_at, id`,

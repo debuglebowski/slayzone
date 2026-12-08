@@ -425,6 +425,25 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks update → REST', () => {
     expect(r.exitCode).toBe(1)
     expect(prOf()).toBeNull()
   })
+
+  test('--issue links an issue; --no-issue unlinks', async () => {
+    const id = crypto.randomUUID()
+    db.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, priority, "order") VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(id, projectId, 'Link my issue', 'todo', 3, 0)
+    const issueOf = () =>
+      (
+        db.prepare('SELECT issue_url FROM tasks WHERE id = ?').get(id) as {
+          issue_url: string | null
+        }
+      ).issue_url
+    let r = await runCli(['tasks', 'update', id, '--issue', 'https://github.com/acme/app/issues/4'])
+    expect(r.exitCode).toBe(0)
+    expect(issueOf()).toBe('https://github.com/acme/app/issues/4')
+    r = await runCli(['tasks', 'update', id, '--no-issue'])
+    expect(r.exitCode).toBe(0)
+    expect(issueOf()).toBeNull()
+  })
 })
 
 describe.skipIf(!HAS_SLAY_BIN)('CLI tasks update --worktree-path', () => {

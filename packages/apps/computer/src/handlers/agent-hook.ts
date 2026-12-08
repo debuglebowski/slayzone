@@ -27,6 +27,7 @@ import {
   createBranchMemory,
   createWorktreeMemory,
   findingsFromHook,
+  urlsFromHook,
   gitBranchReader,
   gitWorktreeLister,
   worktreesFromHook,
@@ -235,7 +236,12 @@ export function createAgentHookServer(
           })
       }
       try {
-        relayFindings(findingsFromHook(hook))
+        const opened = findingsFromHook(hook)
+        const printed = urlsFromHook(
+          hook,
+          opened.flatMap((f) => (f.kind === 'pr' ? [f.payload.url] : []))
+        )
+        relayFindings([...opened, ...printed])
       } catch {
         ctx.log('agent-findings relay failed')
       }

@@ -14,7 +14,8 @@ import { z } from 'zod'
  * - `worktree`: the agent made a git worktree no task links. Action: use it as the
  *   task's worktree.
  * - `url`: a URL the agent printed: a local/preview server (open it in the task's
- *   browser), an issue (link it), or anything else (shown collapsed, never saved).
+ *   browser), an issue (link it: `tasks.issue_url`), a PR (link it: `tasks.pr_url`), or
+ *   anything else (open it; shown collapsed, never linked).
  *
  * One row per (task, kind, key): a finding found again is the same finding, so a
  * dismissed one stays dismissed. Findings are found on the computer that holds the
@@ -159,6 +160,72 @@ export function parseGithubPrUrl(
   return { repo: m[1], number, url: `https://github.com/${m[1]}/pull/${number}` }
 }
 
+const LOCAL_HOST = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|[\w.-]+\.localhost)$/i
+/** Pull/merge requests on the common forges. */
+const PR_PATH = [
+  /^\/[\w.-]+\/[\w.-]+\/pull\/\d+(?:\/|$)/, // GitHub
+  /\/-\/merge_requests\/\d+(?:\/|$)/, // GitLab
+  /^\/[\w.-]+\/[\w.-]+\/pull-requests\/\d+(?:\/|$)/ // Bitbucket
+]
+/** Issues on the common trackers. */
+const ISSUE_PATH = [
+  /^\/[\w.-]+\/[\w.-]+\/issues\/\d+(?:\/|$)/, // GitHub, Bitbucket
+  /\/-\/issues\/\d+(?:\/|$)/, // GitLab
+  /^\/[\w.-]+\/issue\/[A-Z][A-Z0-9]*-\d+(?:\/|$)/i, // Linear
+  /^\/browse\/[A-Z][A-Z0-9]*-\d+(?:\/|$)/i // Jira
+]
+
+/**
+ * What kind of link a URL is: a local server (`localhost`, `127.0.0.1`, `*.localhost`),
+ * a pull/merge request, an issue (GitHub, GitLab, Bitbucket, Linear, Jira), or other.
+ */
+export function classifyUrl(url: string): UrlCategory {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return 'other'
+  }
+  if (LOCAL_HOST.test(u.hostname)) return 'local'
+  if (PR_PATH.some((re) => re.test(u.pathname))) return 'pr'
+  if (ISSUE_PATH.some((re) => re.test(u.pathname))) return 'issue'
+  return 'other'
+}
+
+/**
+ * The http(s) URLs in a text, in order, each once: trailing punctuation and an unmatched
+ * closing bracket are not part of it (`see https://x.dev/a).`), `0.0.0.0` reads as
+ * `localhost`, and a bare trailing `/` is dropped so `x.dev` and `x.dev/` are one URL.
+ * Anything with a placeholder (`<port>`, `{id}`, `…`) or no real host is skipped.
+ */
+export function extractUrls(text: string, max = 50): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const m of text.matchAll(/\bhttps?:\/\/[^\s<>"'`\\\][{}|^]+/g)) {
+    // Cut short by a placeholder (`http://localhost:<port>`, `https://{host}/x`).
+    if (/^[<{[]/.test(text.slice(m.index + m[0].length))) continue
+    let url = m[0].replace(/[.,;:!?*_~]+$/, '')
+    // An unmatched `)` closes the prose around the URL, not the URL.
+    while (url.endsWith(')') && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0))
+      url = url.slice(0, -1).replace(/[.,;:!?*_~]+$/, '')
+    if (url.includes('…') || url.includes('...')) continue
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      continue
+    }
+    if (!parsed.hostname.includes('.') && !LOCAL_HOST.test(parsed.hostname)) continue
+    url = url.replace(/^(https?:\/\/)0\.0\.0\.0(?=[:/]|$)/i, '$1localhost')
+    if (/^https?:\/\/[^/]+\/$/.test(url)) url = url.slice(0, -1)
+    if (url.length > 2000 || seen.has(url)) continue
+    seen.add(url)
+    out.push(url)
+    if (out.length >= max) break
+  }
+  return out
+}
+
 /** One line per finding, as the agent's prompt lists it (with the id it acts on). */
 function findingLine(f: TaskFinding): string {
   switch (f.kind) {
@@ -169,7 +236,16 @@ function findingLine(f: TaskFinding): string {
     case 'worktree':
       return `- [${f.id}] Worktree ${f.payload.path}${f.payload.branch ? ` (branch ${f.payload.branch})` : ''}, linked to no task → use it: slay tasks update --worktree-path ${f.payload.path}`
     case 'url':
-      return `- [${f.id}] ${f.payload.category === 'local' ? 'Local server' : f.payload.category === 'issue' ? 'Issue' : 'Link'} ${f.payload.url}`
+      switch (f.payload.category) {
+        case 'issue':
+          return `- [${f.id}] Issue ${f.payload.url} → if this task works on it, link it: slay tasks update --issue ${f.payload.url}`
+        case 'pr':
+          return `- [${f.id}] PR ${f.payload.url} → if it is this task's PR, link it: slay tasks update --pr ${f.payload.url}`
+        case 'local':
+          return `- [${f.id}] Local server ${f.payload.url} → nothing to link; dismiss it once it is of no further use`
+        default:
+          return `- [${f.id}] Link ${f.payload.url} → nothing to link; dismiss it`
+      }
   }
 }
 

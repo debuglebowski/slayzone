@@ -74,6 +74,7 @@ export const updateTaskInputSchema = z
     snoozedUntil: z.string().nullable().optional(),
     duplicateOfId: z.string().nullable().optional(),
     prUrl: z.string().nullable().optional(),
+    issueUrl: z.string().nullable().optional(),
 
     // Temp
     isTemporary: z.boolean().optional(),

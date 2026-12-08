@@ -6427,6 +6427,14 @@ export const migrations: Migration[] = [
       // Carries a task_id: fenced like every such table.
       installContentErasureFences(db)
     }
+  },
+  {
+    // The issue a task works on (task findings: an issue link the agent printed, linked
+    // with one click; `slay tasks update --issue`). Its own slot next to `pr_url`.
+    version: 244,
+    up: (db) => {
+      db.exec(`ALTER TABLE tasks ADD COLUMN issue_url TEXT DEFAULT NULL;`)
+    }
   }
 ]
 

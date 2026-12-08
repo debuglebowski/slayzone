@@ -15,10 +15,18 @@
  *   there when the turn began, and that no task here links. Worktrees of Claude's
  *   Agent tool (`.claude/worktrees/agent-*`) are throwaway and never offered.
  *
+ * - The links the agent gave the user (its last message of a turn: the `Stop` hook's
+ *   `last_assistant_message`, Codex's `last-assistant-message`) → a `url` finding each:
+ *   a local server, an issue, a PR, or any other link.
+ * - Claude `Bash` output holding a local server, issue or PR link (`gh issue create`, a
+ *   dev server started in the background) → a `url` finding each. Other links in
+ *   command output (install logs, docs) are noise, never offered.
+ *
  * The command and its output stay on the computer; only the finding crosses to the hub
  * (`agent-findings` events), which validates it against `findingInput`.
  */
 import { execFile } from 'node:child_process'
+import { classifyUrl, extractUrls, type UrlCategory } from '@slayzone/task-contracts'
 import type { ResolvedAgentHook } from '@slayzone/terminal-contracts'
 
 /** A `FindingInput` (task-contracts), as far as this side builds one. */
@@ -37,6 +45,11 @@ export type HookFinding =
       kind: 'worktree'
       source: 'hook'
       payload: { path: string; branch?: string; parent?: string }
+    }
+  | {
+      kind: 'url'
+      source: 'hook'
+      payload: { url: string; category: UrlCategory }
     }
 
 interface BashHookRaw {
@@ -265,3 +278,42 @@ export const gitWorktreeLister: WorktreeLister = (cwd) =>
       }
     )
   })
+
+/** How many links one hook may offer: a message listing more is a reference list. */
+const MAX_URLS_PER_HOOK = 20
+
+const urlFinding = (url: string, category: UrlCategory): HookFinding => ({
+  kind: 'url',
+  source: 'hook',
+  payload: { url, category }
+})
+
+/**
+ * The links an agent printed (see the module comment). A PR link that `findingsFromHook`
+ * already offers as the PR the agent opened is left out (`skip`).
+ */
+export function urlsFromHook(hook: ResolvedAgentHook, skip: readonly string[] = []): HookFinding[] {
+  if (!hook.taskId || !hook.raw || typeof hook.raw !== 'object') return []
+  const raw = hook.raw as Record<string, unknown> & BashHookRaw
+  let text = ''
+  let wanted: (category: UrlCategory) => boolean = () => true
+  if (hook.hookEvent === 'Stop' || hook.hookEvent === 'agent-turn-complete') {
+    const message = raw.last_assistant_message ?? raw['last-assistant-message']
+    if (typeof message === 'string') text = message
+  } else if (
+    hook.agentId === 'claude-code' &&
+    hook.hookEvent === 'PostToolUse' &&
+    raw.tool_name === 'Bash'
+  ) {
+    text = outputOf(raw.tool_response)
+    wanted = (category) => category !== 'other'
+  }
+  if (!text) return []
+  const out: HookFinding[] = []
+  for (const url of extractUrls(text, MAX_URLS_PER_HOOK)) {
+    if (skip.includes(url)) continue
+    const category = classifyUrl(url)
+    if (wanted(category)) out.push(urlFinding(url, category))
+  }
+  return out
+}

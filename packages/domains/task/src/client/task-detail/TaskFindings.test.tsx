@@ -12,6 +12,7 @@ const dismiss = vi.fn()
 const delegate = vi.fn()
 const switchBack = vi.fn()
 const moveToWorktree = vi.fn()
+const resolve = vi.fn()
 let changed: { path: string; status: string }[] = []
 const mutation = (fn: typeof dismiss) => ({
   mutationOptions: (opts: object = {}) => ({
@@ -30,6 +31,7 @@ vi.mock('../trpc', () => ({
       delegate: mutation(delegate),
       switchBack: mutation(switchBack),
       moveToWorktree: mutation(moveToWorktree),
+      resolve: mutation(resolve),
       changedFiles: {
         queryOptions: (input: unknown) => ({
           queryKey: ['changed', input],
@@ -60,6 +62,8 @@ const pr = (n: number, state: TaskFinding['state'] = 'open'): TaskFinding => ({
 })
 
 const onLinkWorktree = vi.fn(async () => {})
+const onLinkIssue = vi.fn(async () => {})
+const onOpenUrl = vi.fn()
 const renderCard = (findings: TaskFinding[], onLinkPr = vi.fn(async () => {})) => {
   const onClose = vi.fn()
   render(
@@ -71,6 +75,8 @@ const renderCard = (findings: TaskFinding[], onLinkPr = vi.fn(async () => {})) =
         onClose={onClose}
         onLinkPr={onLinkPr}
         onLinkWorktree={onLinkWorktree}
+        onLinkIssue={onLinkIssue}
+        onOpenUrl={onOpenUrl}
       />
     </QueryClientProvider>
   )
@@ -195,5 +201,65 @@ describe('a worktree', () => {
     ])
     fireEvent.click(screen.getByText('Use as task worktree'))
     expect(onLinkWorktree).toHaveBeenCalledWith('/wt/x', 'main')
+  })
+})
+
+const link = (
+  id: string,
+  url: string,
+  category: 'local' | 'issue' | 'pr' | 'other'
+): TaskFinding => ({
+  id,
+  taskId: 't1',
+  kind: 'url',
+  key: url,
+  source: 'hook',
+  state: 'open',
+  createdAt: '',
+  updatedAt: '',
+  payload: { url, category }
+})
+
+describe('links', () => {
+  it('an issue: Link to task links it; Open opens it without resolving', () => {
+    renderCard([link('u1', 'https://github.com/acme/app/issues/4', 'issue')])
+    fireEvent.click(screen.getByText('Link to task'))
+    expect(onLinkIssue).toHaveBeenCalledWith('https://github.com/acme/app/issues/4')
+    fireEvent.click(screen.getByText('Open'))
+    expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/acme/app/issues/4')
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('a local server: Open in browser opens it and resolves it', async () => {
+    renderCard([link('u2', 'http://localhost:5173', 'local')])
+    fireEvent.click(screen.getByText('Open in browser'))
+    expect(onOpenUrl).toHaveBeenCalledWith('http://localhost:5173')
+    await vi.waitFor(() => expect(resolve).toHaveBeenCalledWith({ taskId: 't1', ids: ['u2'] }))
+  })
+
+  it('other links sit collapsed after everything else, and dismiss together', async () => {
+    renderCard([
+      link('o1', 'https://react.dev/a', 'other'),
+      link('o2', 'https://react.dev/b', 'other'),
+      pr(1)
+    ])
+    const rows = screen.getAllByTestId('task-finding')
+    expect(rows.map((r) => r.dataset.kind)).toEqual(['pr'])
+    fireEvent.click(screen.getByText('2 other links'))
+    expect(screen.getAllByTestId('task-finding')).toHaveLength(3)
+    fireEvent.click(screen.getByTitle('Dismiss all other links: never suggested again'))
+    await vi.waitFor(() =>
+      expect(dismiss).toHaveBeenCalledWith({ taskId: 't1', ids: ['o1', 'o2'] })
+    )
+  })
+})
+
+describe('the issue chip', () => {
+  it('names the issue by number or key', async () => {
+    const { issueLabel } = await import('./TaskIssueChip')
+    expect(issueLabel('https://github.com/acme/app/issues/4')).toBe('#4')
+    expect(issueLabel('https://linear.app/acme/issue/eng-12/fix')).toBe('ENG-12')
+    expect(issueLabel('https://acme.atlassian.net/browse/PROJ-42')).toBe('PROJ-42')
+    expect(issueLabel('https://tracker.dev/x')).toBe('Issue')
   })
 })

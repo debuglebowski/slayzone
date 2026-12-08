@@ -861,6 +861,9 @@ importers:
       '@slayzone/processes':
         specifier: workspace:*
         version: link:../../domains/processes
+      '@slayzone/task-contracts':
+        specifier: workspace:*
+        version: link:../../domains/task-contracts
       '@slayzone/terminal':
         specifier: workspace:*
         version: link:../../domains/terminal

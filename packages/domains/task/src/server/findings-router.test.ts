@@ -262,4 +262,33 @@ describe('findings', () => {
       await recordFindings(h.slayDb, t, [{ ...wt, payload: { ...wt.payload, path: '/wt/y' } }])
     ).toBe(0)
   })
+
+  it('a URL: an issue resolves once linked; a printed PR link of a PR finding is not offered twice', async () => {
+    const t = task()
+    const link = (url: string, category: 'issue' | 'pr' | 'local' | 'other') => ({
+      kind: 'url' as const,
+      source: 'hook' as const,
+      payload: { url, category }
+    })
+    await recordFindings(h.slayDb, t, [pr(5)])
+    expect(
+      await recordFindings(h.slayDb, t, [
+        link('https://github.com/acme/app/issues/4', 'issue'),
+        link('https://github.com/acme/app/pull/5', 'pr'),
+        link('http://localhost:5173', 'local')
+      ])
+    ).toBe(2)
+    h.db
+      .prepare('UPDATE tasks SET issue_url = ? WHERE id = ?')
+      .run('https://github.com/acme/app/issues/4', t)
+    const pending = await findings.listForTask({ taskId: t })
+    expect(pending.map((f) => f.key).sort()).toEqual([
+      'http://localhost:5173',
+      'https://github.com/acme/app/pull/5'
+    ])
+    // Linked already when found: stored resolved.
+    expect(
+      await recordFindings(h.slayDb, t, [link('https://github.com/acme/app/issues/4', 'issue')])
+    ).toBe(0)
+  })
 })

@@ -876,6 +876,8 @@ export interface Task {
   blocked_comment: string | null
   // Pull request
   pr_url: string | null
+  /** The issue the task works on (an issue tracker URL). Optional: an older hub has no column. */
+  issue_url?: string | null
   /**
    * The phase of the task's PR as the hub last saw it (pr-status.ts): the card shows
    * ✅ for approved and a flag for closed unmerged. Null = none seen. Optional: an
@@ -1068,6 +1070,8 @@ export interface UpdateTaskInput {
   duplicateOfId?: string | null
   // Pull request
   prUrl?: string | null
+  /** The issue the task works on; null unlinks it. */
+  issueUrl?: string | null
   /** The task's PR phase (hub PR watcher only). A changed `prUrl` clears it. */
   prState?: PrPhase | null
   /**
