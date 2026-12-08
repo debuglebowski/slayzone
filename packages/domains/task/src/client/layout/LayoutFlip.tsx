@@ -1,4 +1,5 @@
 import { Component, createRef, type ReactNode } from 'react'
+import { FLASH_MS, flashElement } from '@slayzone/ui'
 import { isOwnElement } from './layoutRoot'
 
 /**
@@ -11,7 +12,7 @@ export const LAYOUT_SETTLE_MS = 220
 export const DROP_SETTLE_MS = 170
 export const SETTLE_EASING = 'cubic-bezier(.2,.9,.25,1)'
 /** A panel that appears glows in the accent colour, fading out: the prototype's `.flash`. */
-export const FLASH_MS = 1600
+export { FLASH_MS }
 
 const PANELS = '[data-panel-id], [data-panel-tab]'
 const keyOf = (el: HTMLElement): string =>
@@ -87,17 +88,8 @@ export function settlePanels(
   return appeared
 }
 
-/** The accent ring and glow fading off a panel that just appeared. */
-export function flashPanel(el: HTMLElement): void {
-  const ring = getComputedStyle(el).getPropertyValue('--ring').trim() || 'currentColor'
-  el.animate(
-    [
-      { boxShadow: `0 0 0 2px ${ring}, 0 0 30px color-mix(in srgb, ${ring} 60%, transparent)` },
-      { boxShadow: '0 0 0 0 transparent' }
-    ],
-    { duration: FLASH_MS, easing: 'ease-out' }
-  )
-}
+/** The accent ring and glow fading off a panel that just appeared (`flashElement`). */
+export const flashPanel = flashElement
 
 const prefersReducedMotion = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches

@@ -515,6 +515,7 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
         groupBy: 'agent',
         sort: 'due_date',
         sortDir: 'sideways',
+        arrivals: 'sideways',
         limit: 2.6,
         statusLine: 'yes',
         reason: 1,
@@ -530,6 +531,8 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
       groupBy: 'agent',
       sort: 'due_date',
       sortDir: 'asc',
+      // Unknown: the default (arrivals on top).
+      arrivals: 'top',
       limit: 3,
       statusLine: false,
       reason: false,
@@ -1281,6 +1284,29 @@ describe('store: folded Tasks sections', () => {
       taskSectionsCollapsed: { 'agents:needs': ['status:todo', 7], 'gone-block': ['x'] }
     })
     expect(store.getState().taskSectionsCollapsed).toEqual({ 'agents:needs': ['status:todo'] })
+  })
+})
+
+describe('store: arrivals in Tasks sections', () => {
+  test('set per block, written, and load back only for blocks that still exist', () => {
+    load({ spacesEnabled: true })
+    store.getState().setTaskSectionArrivals('agents:needs', { running: { a: 0, b: 5 } })
+    expect(store.getState().taskSectionArrivals).toEqual({
+      'agents:needs': { running: { a: 0, b: 5 } }
+    })
+    const saved = persistedViewState(store.getState()) as Record<string, unknown>
+    expect(saved.taskSectionArrivals).toEqual({ 'agents:needs': { running: { a: 0, b: 5 } } })
+    store.setState(store.getInitialState())
+    load({
+      ...saved,
+      taskSectionArrivals: {
+        'agents:needs': { running: { a: 0, b: 5, bad: 'x', neg: -1 }, junk: 3 },
+        'gone-block': { running: { a: 0 } }
+      }
+    })
+    expect(store.getState().taskSectionArrivals).toEqual({
+      'agents:needs': { running: { a: 0, b: 5 } }
+    })
   })
 })
 

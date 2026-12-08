@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useWorktreeColors } from '@slayzone/worktrees/client/useWorktreeColors'
 import { useShownComputerPlaces } from './computer-places'
 import { cn, useNow } from '@slayzone/ui'
@@ -19,6 +19,7 @@ import { TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf, useTagsByTaskId, type SpaceData } from './space-data'
 import { useHeldOrder } from './useHeldOrder'
+import { useSectionArrivals } from './useSectionArrivals'
 
 const NO_TASKS: Task[] = []
 const NO_KEYS: string[] = []
@@ -82,10 +83,18 @@ export function TasksBlock({
     now: new Date(now)
   })
   const needs = config.show === 'needs'
-  // Grouped by agent with the manual order: its Needs you / Idle sections list newest first.
-  const waitingSections = config.groupBy === 'agent' && config.sort === 'manual'
-  // What needs you moves to the top as it arrives; it holds still while you're in it.
-  const { sections, handlers: holdHandlers } = useHeldOrder(
+  const manual = config.sort === 'manual' && config.groupBy !== 'recent'
+  // Grouped by agent with the manual order: Needs you / Idle placed by when each task
+  // started waiting on you (`sectionsForBlock`), with its age on the row.
+  const waitingSections = config.groupBy === 'agent' && manual
+  // Lists whose manual order is the tree's: tasks arriving in a section are placed as
+  // the block's `arrivals` says (pinned / open tabs keep their own order; what needs
+  // you is placed by the hub's times).
+  const placeArrivals = manual && (config.show === 'all' || config.show === 'running')
+  const listRef = useRef<HTMLDivElement>(null)
+  // Every arrival in a section glows; the list holds still while you're in it.
+  const placed = useSectionArrivals(
+    block.id,
     sectionsForBlock(listed, config, {
       stateOf,
       pinnedIds: data.pinnedSet,
@@ -93,7 +102,12 @@ export function TasksBlock({
       projects: data.sortedProjects,
       now: new Date(now)
     }),
-    (needs || waitingSections) && !host.preview
+    { place: placeArrivals, track: !host.preview, mode: config.arrivals },
+    listRef
+  )
+  const { sections, handlers: holdHandlers } = useHeldOrder(
+    placed,
+    (needs || waitingSections || (placeArrivals && config.arrivals !== 'in-place')) && !host.preview
   )
 
   const tagsByTaskId = useTagsByTaskId(display.treeShowTags, tags, taskTags)
@@ -231,7 +245,7 @@ export function TasksBlock({
       tone={needs ? 'warning' : undefined}
       className={cn('mb-3', needs && 'rounded-lg bg-surface-1 pb-1')}
     >
-      <div data-testid="tasks-block-list" {...holdHandlers}>
+      <div ref={listRef} data-testid="tasks-block-list" {...holdHandlers}>
         <TaskSections
           sections={sections}
           groupBy={config.groupBy}

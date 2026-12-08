@@ -101,6 +101,15 @@ export interface ProjectsBlockConfig {
 export const TASKS_SHOWS = ['all', 'needs', 'running', 'pinned', 'open'] as const
 export type TasksShow = (typeof TASKS_SHOWS)[number]
 
+/**
+ * Where tasks that arrive in a manually ordered list or section go: above the manual
+ * order (newest first), below it (newest last), or in their manual place. Arriving:
+ * entering the list or a section of it (an agent starts → Running; flagged unread →
+ * Needs you). Needs you / Idle place by when the task started waiting on you.
+ */
+export const TASKS_ARRIVALS = ['top', 'bottom', 'in-place'] as const
+export type TasksArrivals = (typeof TASKS_ARRIVALS)[number]
+
 /** `recent`: by the day of the last interaction (Today, Yesterday, This week, …). */
 export const TASKS_GROUPS = ['none', 'status', 'agent', 'project', 'priority', 'recent'] as const
 export type TasksGroupBy = (typeof TASKS_GROUPS)[number]
@@ -163,9 +172,11 @@ export interface TasksBlockConfig {
   /** Every project, the active and starred ones, or only these project ids. */
   projects: 'all' | 'active' | string[]
   groupBy: TasksGroupBy
-  /** `manual`: the show's own order (needs: longest waiting first; open: tab order). */
+  /** `manual`: the show's own order (pinned: pin order; open: tab order), arrivals placed by `arrivals`. */
   sort: TreeOrderBy
   sortDir: TreeOrderDir
+  /** With the manual order: where arriving tasks go (see `TASKS_ARRIVALS`). */
+  arrivals: TasksArrivals
   /** At most this many rows; 0 = no limit. */
   limit: number
   /** The agent's latest note under each row's title. */
@@ -336,6 +347,7 @@ export function defaultTasksConfig(): TasksBlockConfig {
     groupBy: 'none',
     sort: 'manual',
     sortDir: 'asc',
+    arrivals: 'top',
     limit: 0,
     statusLine: false,
     reason: false,
@@ -801,6 +813,7 @@ function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
     groupBy,
     sort: oneOf(TREE_ORDER_BYS, raw.sort, d.sort),
     sortDir: raw.sortDir === 'desc' ? 'desc' : 'asc',
+    arrivals: oneOf(TASKS_ARRIVALS, raw.arrivals, d.arrivals),
     limit: Math.max(0, Math.min(999, Math.round(limit))),
     statusLine: raw.statusLine === true,
     reason: raw.reason === true,

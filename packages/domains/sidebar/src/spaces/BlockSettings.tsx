@@ -28,6 +28,7 @@ import {
   type Space,
   type SpaceBlock,
   type TaskListDisplay,
+  type TasksArrivals,
   type TasksBlock,
   type TasksGroupBy,
   type TasksGroupOrder,
@@ -222,6 +223,11 @@ const SHOWS: ReadonlyArray<readonly [TasksShow, string]> = [
   ['pinned', 'Pinned'],
   ['open', 'Open tabs']
 ]
+const ARRIVALS: ReadonlyArray<readonly [TasksArrivals, string]> = [
+  ['top', 'Top'],
+  ['bottom', 'Bottom'],
+  ['in-place', 'In place']
+]
 const GROUPS: ReadonlyArray<readonly [TasksGroupBy, string]> = [
   ['none', 'None'],
   ['status', 'Status'],
@@ -328,12 +334,29 @@ function TasksFields({
         {c.groupBy !== 'recent' && (
           <OrderFields
             label="Order by"
-            hint="Manual: what needs you longest first, open tabs in tab order"
+            hint="Manual: the tree's order, pinned by pin order, open tabs in tab order"
             orderBy={c.sort}
             orderDir={c.sortDir}
             onChange={(sort, sortDir) => set({ sort, sortDir })}
           />
         )}
+        {c.groupBy !== 'recent' &&
+          c.sort === 'manual' &&
+          c.show !== 'pinned' &&
+          c.show !== 'open' && (
+            <Line
+              label="New arrivals"
+              hint="Tasks entering the list or a section; Needs you and Idle by when they started waiting"
+            >
+              <Seg<TasksArrivals>
+                fill
+                label="New arrivals"
+                value={c.arrivals}
+                options={ARRIVALS}
+                onChange={(arrivals) => set({ arrivals })}
+              />
+            </Line>
+          )}
         <Line label="Show at most">
           <Seg<string>
             fill

@@ -245,6 +245,7 @@ function TaskRowView({
         </span>
       )}
       <span
+        data-task-row-surface
         className={cn(
           'relative flex flex-1 items-center gap-2 px-1.5 min-w-0 transition-colors',
           dense ? 'py-0' : 'py-1',

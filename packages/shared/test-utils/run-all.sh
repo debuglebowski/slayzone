@@ -402,8 +402,11 @@ run_harness packages/domains/sidebar/src/views/projectGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/treeGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/projectDrop.test.ts
 run_harness packages/domains/sidebar/src/views/taskLists.test.ts
-run_vitest_files 'spaces: Needs-you list holds still while the pointer / keyboard is in it' \
-  packages/domains/sidebar/src/views/space-blocks/useHeldOrder.test.tsx
+# Tasks blocks: where tasks arriving in a section go (manual order), and their glow.
+run_harness packages/domains/sidebar/src/views/arrivals.test.ts
+run_vitest_files 'spaces: Needs-you list holds still; arrivals placed + glow' \
+  packages/domains/sidebar/src/views/space-blocks/useHeldOrder.test.tsx \
+  packages/domains/sidebar/src/views/space-blocks/useSectionArrivals.test.tsx
 run_harness packages/domains/sidebar/src/views/space-blocks/viewDrop.test.ts
 run_vitest_files 'spaces: builder undo / redo; a block hidden when empty, folded; group order' \
   packages/domains/sidebar/src/spaces/useSpacesHistory.test.tsx \

@@ -1,6 +1,6 @@
 import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import type { TasksBlockConfig } from '@slayzone/tabs-state'
+import type { TasksArrivals, TasksBlockConfig } from '@slayzone/tabs-state'
 import { computeVisibleTaskIds } from './treeVisibility'
 import {
   BLOCKED_GROUP_KEY,
@@ -135,18 +135,32 @@ export function byNeedsYouSince(a: Task, b: Task): number {
   return (b.created_at ?? '').localeCompare(a.created_at ?? '')
 }
 
+/**
+ * Tasks waiting on you (`tasks`, in their manual order) placed as `arrivals` says: newest
+ * first (top), oldest first (bottom), or left in the manual order.
+ */
+export function orderWaiting(tasks: readonly Task[], arrivals: TasksArrivals): Task[] {
+  if (arrivals === 'in-place') return [...tasks]
+  const newestFirst = [...tasks].sort(byNeedsYouSince)
+  if (arrivals === 'top') return newestFirst
+  // Oldest first; unknown times (last when newest first) lead.
+  const known = newestFirst.filter((t) => needsYouSince(t) != null).reverse()
+  return [...newestFirst.filter((t) => needsYouSince(t) == null), ...known]
+}
+
 /** Agent buckets of tasks waiting on you: unread / errored, and idle at the prompt. */
 export const WAITING_BUCKETS: ReadonlySet<string> = new Set<AgentBucket>(['needs-you', 'idle'])
 
 /**
- * Tasks waiting for the user, newest first: flagged unread / errored ones by when they
- * started needing you, then agents idle at their prompt by their last interaction.
- * From every project; archived and done left out.
+ * Tasks waiting for the user: flagged unread / errored ones, then agents idle at their
+ * prompt, each part placed by when it started waiting on you as `arrivals` says (top:
+ * newest first). From every project; archived and done left out.
  */
 export function needsYouTasks(
   tasks: readonly Task[],
   stateOf: (taskId: string) => TerminalState | undefined,
-  doneTaskIds?: ReadonlySet<string>
+  doneTaskIds?: ReadonlySet<string>,
+  arrivals: TasksArrivals = 'top'
 ): Task[] {
   const attention: Task[] = []
   const idle: Task[] = []
@@ -156,7 +170,7 @@ export function needsYouTasks(
     if (b === 'needs-you') attention.push(t)
     else if (b === 'idle') idle.push(t)
   }
-  return [...attention.sort(byNeedsYouSince), ...idle.sort(byNeedsYouSince)]
+  return [...orderWaiting(attention, arrivals), ...orderWaiting(idle, arrivals)]
 }
 
 /** How long ago `since` (epoch ms) was, at a glance: "now", "4m", "2h", "3d". */
@@ -240,7 +254,7 @@ export function tasksForBlock(config: TasksBlockConfig, input: TaskListInput): T
       break
     }
     case 'needs':
-      list = needsYouTasks(tasks, stateOf, doneTaskIds)
+      list = needsYouTasks(tasks, stateOf, doneTaskIds, config.arrivals)
       break
     case 'running':
       list = tasks.filter((t) => !t.archived_at && isRunning(stateOf(t.id)))
@@ -276,9 +290,9 @@ export function tasksForBlock(config: TasksBlockConfig, input: TaskListInput): T
     const projects = new Set(config.projects)
     list = list.filter((t) => projects.has(t.project_id))
   }
-  // Grouping by day lists by recency; otherwise "manual" keeps what needs you newest
-  // first (`needsYouTasks`) and open tabs in tab order, and is the tree's manual order
-  // elsewhere.
+  // Grouping by day lists by recency; otherwise "manual" keeps what needs you as
+  // `needsYouTasks` placed it and open tabs in tab order, and is the tree's manual order
+  // elsewhere (the block places arrivals on top of it).
   if (config.groupBy === 'recent') list = [...list].sort(byRecency)
   else if (!(config.sort === 'manual' && (config.show === 'needs' || config.show === 'open')))
     list = orderTreeRows(
@@ -462,7 +476,13 @@ function naturalSections(
   })
   return [
     ...leading.map(separate),
-    ...restSections(rest, config.groupBy, input, leading.length + trailing.length > 0, config.sort),
+    ...restSections(
+      rest,
+      config.groupBy,
+      input,
+      leading.length + trailing.length > 0,
+      config.sort === 'manual' ? config.arrivals : null
+    ),
     ...trailing.map(separate)
   ]
 }
@@ -473,7 +493,8 @@ function restSections(
   input: SectionInput,
   /** Some tasks split off: an ungrouped rest gets a header ("Other") to tell it apart. */
   splitOff: boolean,
-  sort: TasksBlockConfig['sort']
+  /** The manual order's arrivals setting; null: another order. */
+  arrivals: TasksArrivals | null
 ): TaskSection[] {
   switch (groupBy) {
     case 'none':
@@ -485,11 +506,8 @@ function restSections(
         key: g.key,
         kind: 'agent',
         label: g.label,
-        // Manual: what waits on you lists newest first, like the Needs-me list.
-        tasks:
-          sort === 'manual' && WAITING_BUCKETS.has(g.key)
-            ? [...g.tasks].sort(byNeedsYouSince)
-            : g.tasks,
+        // Manual: what waits on you is placed by when it started waiting (`orderWaiting`).
+        tasks: arrivals && WAITING_BUCKETS.has(g.key) ? orderWaiting(g.tasks, arrivals) : g.tasks,
         tone: g.key === 'needs-you' ? 'warning' : undefined
       }))
     case 'recent':

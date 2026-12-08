@@ -281,6 +281,16 @@ describe('Tasks block', () => {
       )
     })
     expect(ids(config({ show: 'needs' }), stamped)).toEqual(['unread', 'err', 'idle'])
+    expect(ids(config({ show: 'needs', arrivals: 'bottom' }), stamped)).toEqual([
+      'err',
+      'unread',
+      'idle'
+    ])
+    expect(ids(config({ show: 'needs', arrivals: 'in-place' }), stamped)).toEqual([
+      'err',
+      'unread',
+      'idle'
+    ])
     expect(ids(config({ show: 'needs', sort: 'title' }), stamped)).toEqual([
       'err',
       'idle',
@@ -334,6 +344,12 @@ describe('Tasks block', () => {
     const manual = run({})
     expect(manual['needs-you']).toEqual(['err', 'unread'])
     expect(manual.idle).toEqual(['idle2', 'idle'])
+    // Arrivals at the bottom: oldest first. In place: the manual order.
+    const bottom = run({ arrivals: 'bottom' })
+    expect(bottom['needs-you']).toEqual(['unread', 'err'])
+    expect(bottom.idle).toEqual(['idle', 'idle2'])
+    const inPlace = run({ arrivals: 'in-place' })
+    expect(inPlace.idle).toEqual(['idle', 'idle2'])
     const byTitle = run({ sort: 'title' })
     expect(byTitle['needs-you']).toEqual(['err', 'unread'])
     expect(byTitle.idle).toEqual(['idle', 'idle2'])

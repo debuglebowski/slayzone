@@ -98,6 +98,7 @@ export {
   type UseVisibleIntervalOptions
 } from './use-document-visibility'
 export { useNow, type UseNowOptions } from './use-now'
+export { FLASH_MS, flashElement } from './flash'
 export { depsChanged, useDepsChanged } from './use-deps-changed'
 
 // Components

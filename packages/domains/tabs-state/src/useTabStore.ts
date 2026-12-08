@@ -271,6 +271,10 @@ export interface TabState {
   // Tasks block id → the keys of its folded sections. Persisted like
   // `treeOpenProjects`: switching spaces or reloading keeps what was folded.
   taskSectionsCollapsed: Record<string, string[]>
+  // Tasks block id → section key → task id → when it arrived in that section (epoch
+  // ms; 0 = already there when tracking began). Places arrivals in a manual order
+  // (`TasksBlockConfig.arrivals`); persisted so a reload keeps them where they were.
+  taskSectionArrivals: Record<string, Record<string, Record<string, number>>>
   // projectId → the keys of its folded tree groups (status column id, `p<n>`
   // priority, pinned/blocked/temp/none). Persisted like `treeOpenProjects`.
   treeGroupsCollapsed: Record<string, string[]>
@@ -321,6 +325,11 @@ export interface TabState {
   moveBrowserToolbarPin: (id: string, overId: string) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
   setTaskSectionCollapsed: (blockId: string, sectionKey: string, collapsed: boolean) => void
+  /** Replace a Tasks block's arrivals (`taskSectionArrivals`). */
+  setTaskSectionArrivals: (
+    blockId: string,
+    arrivals: Record<string, Record<string, number>>
+  ) => void
   setTreeGroupCollapsed: (projectId: string, groupKey: string, collapsed: boolean) => void
   setTreeProjectsOpen: (projectIds: string[], open: boolean) => void
   // Views. `openView` shows one in the Home tab (null: the Home board).
@@ -459,6 +468,7 @@ export interface TabState {
     dashboardsMoved?: unknown
     treeOpenProjects?: Record<string, boolean>
     taskSectionsCollapsed?: unknown
+    taskSectionArrivals?: unknown
     treeGroupsCollapsed?: unknown
     sidebarHubOrder?: string[]
     importedProjectGroupHubs?: unknown[]
@@ -550,6 +560,7 @@ export const useTabStore = create<TabState>()(
     dashboardsMoved: false,
     treeOpenProjects: {},
     taskSectionsCollapsed: {},
+    taskSectionArrivals: {},
     treeGroupsCollapsed: {},
     sidebarHubOrder: [],
     importedProjectGroupHubs: [],
@@ -623,6 +634,8 @@ export const useTabStore = create<TabState>()(
       set((s) => ({
         taskSectionsCollapsed: toggleKey(s.taskSectionsCollapsed, blockId, sectionKey, collapsed)
       })),
+    setTaskSectionArrivals: (blockId, arrivals) =>
+      set((s) => ({ taskSectionArrivals: { ...s.taskSectionArrivals, [blockId]: arrivals } })),
     setTreeGroupCollapsed: (projectId, groupKey, collapsed) =>
       set((s) => ({
         treeGroupsCollapsed: toggleKey(s.treeGroupsCollapsed, projectId, groupKey, collapsed)
@@ -1074,6 +1087,7 @@ export const useTabStore = create<TabState>()(
             ? state.treeOpenProjects
             : {},
         taskSectionsCollapsed: parseTaskSectionsCollapsed(state.taskSectionsCollapsed, spaces),
+        taskSectionArrivals: parseTaskSectionArrivals(state.taskSectionArrivals, spaces),
         treeGroupsCollapsed: parseKeyLists(state.treeGroupsCollapsed),
         // Element-level validation: this JSON is on disk and a malformed entry
         // would flow straight into layout as an undefined task id.
@@ -1349,6 +1363,31 @@ function parseTaskSectionsCollapsed(
   return parseKeyLists(raw, (id) => blockIds.has(id))
 }
 
+/** Saved arrivals of Tasks sections, for blocks that still exist; malformed entries dropped. */
+function parseTaskSectionArrivals(
+  raw: unknown,
+  spaces: readonly Space[]
+): Record<string, Record<string, Record<string, number>>> {
+  const isObject = (v: unknown): v is Record<string, unknown> =>
+    !!v && typeof v === 'object' && !Array.isArray(v)
+  if (!isObject(raw)) return {}
+  const blockIds = new Set(spaces.flatMap((s) => s.blocks.map((b) => b.id)))
+  const out: Record<string, Record<string, Record<string, number>>> = {}
+  for (const [blockId, sections] of Object.entries(raw)) {
+    if (!blockIds.has(blockId) || !isObject(sections)) continue
+    const block: Record<string, Record<string, number>> = {}
+    for (const [key, stamps] of Object.entries(sections)) {
+      if (!isObject(stamps)) continue
+      const valid: Record<string, number> = {}
+      for (const [taskId, at] of Object.entries(stamps))
+        if (typeof at === 'number' && Number.isFinite(at) && at >= 0) valid[taskId] = at
+      block[key] = valid
+    }
+    out[blockId] = block
+  }
+  return out
+}
+
 /**
  * What `viewState` saves: the tabs, the sidebar's layout and its spaces, the views and
  * the task-header settings. Older releases also saved lenses and the `tree*` display
@@ -1368,6 +1407,7 @@ export function persistedViewState(state: TabState) {
     browserToolbarPins: state.browserToolbarPins,
     treeOpenProjects: state.treeOpenProjects,
     taskSectionsCollapsed: state.taskSectionsCollapsed,
+    taskSectionArrivals: state.taskSectionArrivals,
     treeGroupsCollapsed: state.treeGroupsCollapsed,
     spaces: state.spaces,
     activeSpaceId: state.activeSpaceId,
