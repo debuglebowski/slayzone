@@ -50,7 +50,15 @@
     {
       "description": "Expo SDK (mobile app): an SDK pins the versions of its expo-* modules, React Native and the native libraries it was tested with, so they move together in one PR, approved from the Dependency Dashboard. Each bump is a new native build (expo prebuild --clean). @react-native-community/* modules are pinned by the SDK too (expo install picks their versions). The mobile app's react is here too: React Native's renderer is built for one React minor, so react moves only with the SDK.",
       "matchFileNames": ["packages/apps/mobile/package.json"],
-      "matchPackageNames": ["expo", "expo-*", "@expo/*", "react-native", "react-native-*", "@react-native-community/*", "react"],
+      "matchPackageNames": [
+        "expo",
+        "expo-*",
+        "@expo/*",
+        "react-native",
+        "react-native-*",
+        "@react-native-community/*",
+        "react"
+      ],
       "groupName": "expo sdk",
       "groupSlug": "expo-sdk",
       "dependencyDashboardApproval": true
