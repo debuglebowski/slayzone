@@ -5,6 +5,7 @@
  * (`task_pr_merge_completions`, v237).
  */
 import type { SlayzoneDb } from '@slayzone/platform'
+import { forEachIsolated } from '@slayzone/platform/isolation'
 import {
   isTerminalStatus,
   parseColumnsConfig,
@@ -78,22 +79,28 @@ export function createPrMergeDoneStore(db: SlayzoneDb): PrMergeDoneStore {
       const projects = await db.all<{ id: string }>('SELECT id FROM projects ORDER BY id')
       const on: string[] = []
       const off: string[] = []
-      for (const p of projects) {
-        const value = await readEffectiveSettingValue(db, PR_MERGE_MARKS_DONE_SETTING, p.id)
-        ;(parsePrMergeMarksDone(value) ? on : off).push(p.id)
-      }
+      // A project whose setting can't be read keeps its watch row as it is.
+      await forEachIsolated(
+        projects,
+        { pass: 'pr-watch.read-setting', key: (p) => p.id },
+        async (p) => {
+          const value = await readEffectiveSettingValue(db, PR_MERGE_MARKS_DONE_SETTING, p.id)
+          ;(parsePrMergeMarksDone(value) ? on : off).push(p.id)
+        }
+      )
       if (off.length > 0)
         await db.run(
           `DELETE FROM project_pr_merge_watch WHERE project_id IN (${placeholders(off.length)})`,
           off
         )
       const since = new Date(now).toISOString()
-      for (const id of on)
-        await db.run(
+      await forEachIsolated(on, { pass: 'pr-watch.start', key: (id) => id }, (id) =>
+        db.run(
           `INSERT OR IGNORE INTO project_pr_merge_watch (project_id, since, status_since)
            VALUES (?, ?, ?)`,
           [id, since, since]
         )
+      )
       // Watching merges from before status moves existed: statuses start now.
       await db.run(
         'UPDATE project_pr_merge_watch SET status_since = ? WHERE status_since IS NULL',

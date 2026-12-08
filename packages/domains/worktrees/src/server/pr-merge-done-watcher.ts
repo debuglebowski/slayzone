@@ -36,6 +36,7 @@
  * mapping sends merges (default: the completed column; `stay` completes nothing).
  */
 import type { SlayzoneDb } from '@slayzone/platform'
+import { forEachIsolated } from '@slayzone/platform/isolation'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import type { DiagnosticSource } from '@slayzone/diagnostics/shared'
 import {
@@ -324,48 +325,53 @@ export function createPrMergeDoneWatcher(
       statusWatchingSince: since,
       lastSeen: await deps.lastSeenPhases(observations.map((o) => o.taskId))
     })
-    for (const change of changes) {
-      // Merges move through their own decision above; this only records them.
-      const target =
-        change.event && change.phase !== 'merged'
-          ? (mappingOf(change.taskId)?.[change.phase] ?? PR_TARGET_STAY)
-          : PR_TARGET_STAY
-      let result: PrPhaseApplyResult
-      try {
-        result = await deps.applyPhase({
-          ...change,
-          target: target === PR_TARGET_STAY ? null : target
-        })
-      } catch (error) {
-        deps.report({
-          level: 'warn',
-          source: 'task',
-          event: 'pr_status.apply_failed',
-          message: error instanceof Error ? error.message : String(error),
-          taskId: change.taskId,
-          payload: { ...change }
-        })
-        continue
+    // One task's failure never stops the others; its event is retried next sweep.
+    await forEachIsolated(
+      changes,
+      { pass: 'pr-status.sync', key: (c) => c.taskId, taskId: (c) => c.taskId },
+      async (change) => {
+        // Merges move through their own decision above; this only records them.
+        const target =
+          change.event && change.phase !== 'merged'
+            ? (mappingOf(change.taskId)?.[change.phase] ?? PR_TARGET_STAY)
+            : PR_TARGET_STAY
+        let result: PrPhaseApplyResult
+        try {
+          result = await deps.applyPhase({
+            ...change,
+            target: target === PR_TARGET_STAY ? null : target
+          })
+        } catch (error) {
+          deps.report({
+            level: 'warn',
+            source: 'task',
+            event: 'pr_status.apply_failed',
+            message: error instanceof Error ? error.message : String(error),
+            taskId: change.taskId,
+            payload: { ...change }
+          })
+          return
+        }
+        // Not recorded: the same event is seen again next sweep and retried.
+        if (result === 'deferred') {
+          outcome.deferred.push(change.taskId)
+          return
+        }
+        if (result === 'gone') return
+        await deps.recordPhase(change, deps.now()).catch(() => undefined)
+        if (result === 'moved') {
+          outcome.moved.push(change.taskId)
+          deps.report({
+            level: 'info',
+            source: 'task',
+            event: 'pr_status.moved',
+            message: `Task moved by PR #${change.prNumber}: ${change.phase}`,
+            taskId: change.taskId,
+            payload: { ...change, target }
+          })
+        }
       }
-      // Not recorded: the same event is seen again next sweep and retried.
-      if (result === 'deferred') {
-        outcome.deferred.push(change.taskId)
-        continue
-      }
-      if (result === 'gone') continue
-      await deps.recordPhase(change, deps.now()).catch(() => undefined)
-      if (result === 'moved') {
-        outcome.moved.push(change.taskId)
-        deps.report({
-          level: 'info',
-          source: 'task',
-          event: 'pr_status.moved',
-          message: `Task moved by PR #${change.prNumber}: ${change.phase}`,
-          taskId: change.taskId,
-          payload: { ...change, target }
-        })
-      }
-    }
+    )
   }
 
   const watchPrs = async (
