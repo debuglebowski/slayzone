@@ -916,6 +916,9 @@ run_harness packages/apps/api/src/routers/template.test.ts
 run_harness packages/domains/task-artifacts/src/server/artifacts-router.test.ts
 # Cross-domain: task+tags+history activity-event recording + cursor pagination.
 run_harness packages/apps/api/src/routers/history.test.ts
+# history.listForTask answers an app only the event kinds it can draw (`kinds`; an older
+# app, which throws on an unknown kind, gets LEGACY_ACTIVITY_EVENT_KINDS).
+run_harness packages/domains/history/src/server/history-router.test.ts
 # Browser relay: which client owns a task's tabs + slay browser request/reply — no DB
 run_harness packages/domains/task-browser/src/server/browser-relay.test.ts
 run_harness packages/domains/task-browser/src/shared/browser-partition.test.ts
@@ -2174,6 +2177,77 @@ run_harness packages/shared/build-guards/runtime-imports.test.ts
 # Sidecar dev watcher: rebuild hub/computer bin.cjs on ANY bundled input change,
 # incl. inlined workspace server code outside the package's own src/.
 run_harness packages/shared/build-guards/watch-inputs.test.ts
+
+# Pull requests: PR phase → task status, merged PR marks the task done, Watch PR, the
+# redesigned PR panel (and its reads that show without waiting on gh), since-review.
+run_harness packages/domains/task-contracts/src/pr-status.test.ts
+run_harness packages/domains/task-contracts/src/pr-merge-done.test.ts
+run_harness packages/domains/task/src/server/ops/pr-state.test.ts
+run_harness packages/domains/settings/src/client/view/pr-status-mapping.test.ts
+run_harness packages/domains/worktrees/src/server/pr-status-sync.test.ts
+run_harness packages/domains/worktrees/src/server/gh-pr-detail.test.ts
+run_harness packages/domains/worktrees/src/server/pr-merge-done.test.ts
+run_harness packages/domains/worktrees/src/server/pr-merge-done-gh.test.ts
+run_harness packages/domains/worktrees/src/server/pr-merge-done-router.test.ts
+run_harness packages/domains/worktrees/src/server/pr-merge-done-store.test.ts
+run_harness packages/domains/worktrees/src/server/pr-merge-done-watcher.test.ts
+run_harness packages/domains/worktrees/src/server/pr-watch.test.ts
+run_harness packages/domains/worktrees/src/server/pr-watch-gh.test.ts
+run_harness packages/domains/worktrees/src/server/pr-watch-store.test.ts
+run_harness packages/domains/worktrees/src/client/pr-view/pr-view-model.test.ts
+run_vitest_files 'pull requests: PR panel, chip, Watch PR, since review, Reviews reads' \
+  packages/domains/worktrees/src/client/pr-view/PrHeader.test.tsx \
+  packages/domains/worktrees/src/client/pr-view/SinceReview.test.tsx \
+  packages/domains/worktrees/src/client/pr-view/WatchPrToggle.test.tsx \
+  packages/domains/worktrees/src/client/pr-view/usePrView.speed.test.tsx \
+  packages/domains/worktrees/src/client/TaskPrChip.speed.test.tsx \
+  packages/domains/worktrees/src/client/usePullRequestTab.speed.test.tsx \
+  packages/domains/worktrees/src/client/reviews/useReviewPrs.test.tsx \
+  packages/domains/worktrees/src/client/LinkWorktreeDialog.test.tsx \
+  packages/domains/tasks/src/client/TaskPrStateChip.test.tsx \
+  packages/domains/task/src/client/views/acrossHubs.test.tsx \
+  packages/shared/diff-view/src/DiffView.line-after.test.tsx
+
+# Tasks: estimates, completing open subtasks with the parent, Mark read, the Portal panel,
+# view panel drag and drop, moves to another hub's project.
+run_harness packages/domains/projects-contracts/src/estimates.test.ts
+run_harness packages/domains/task-contracts/src/complete-subtasks.test.ts
+run_harness packages/domains/task/src/client/completeOpenSubtasks.test.ts
+run_harness packages/domains/task/src/client/layout/layoutRoot.test.ts
+run_harness packages/domains/projects-contracts/src/project-ref.test.ts
+run_harness packages/domains/tasks/src/client/cross-hub-moves.test.ts
+run_harness packages/apps/api/src/http/owner-scope-project-ref.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/worktree.test.ts
+run_vitest_files 'tasks: estimates, Complete dialog, Mark read, places, projects on other hubs' \
+  packages/domains/task/src/client/EstimateCard.test.tsx \
+  packages/domains/tasks/src/client/TaskEstimate.test.tsx \
+  packages/domains/task/src/client/CompleteTaskDialog.test.tsx \
+  packages/domains/task/src/client/layout/header/MarkReadButton.test.tsx \
+  packages/domains/task/src/client/places.test.tsx \
+  packages/domains/task/src/client/useOtherHubProjects.test.tsx
+
+# Sidebar: project folders per space, separators in the space switcher, SuperSlay queue
+# and footer pins.
+run_harness packages/domains/tabs-state/src/project-folders.test.ts
+run_harness packages/domains/tabs-state/src/project-folders-store.test.ts
+run_harness packages/domains/tabs-state/src/space-separators.test.ts
+run_harness packages/domains/sidebar/src/spaces/separator-drop.test.ts
+run_harness packages/domains/tabs-state/src/superslay.test.ts
+run_harness packages/domains/tabs-state/src/footer-pins.test.ts
+run_vitest_files 'sidebar: space switcher separators' \
+  packages/domains/sidebar/src/spaces/SpaceGap.test.tsx
+
+# Browser panel (wheel zoom, bounds after overlay + task switch), chat (fenced chat
+# reopen loop, Claude removal check, superseded copy of a moved chat), voice resampling,
+# hub reconnect after the host wakes.
+run_harness packages/domains/task-browser/src/client/site-zoom.test.ts
+run_harness packages/domains/task-terminals/src/client/chat/chat-open-waiting.test.ts
+run_harness packages/domains/terminal/src/server/agents/claude-removal-check.test.ts
+run_harness packages/apps/hub/src/computer-superseded-copy.test.ts
+run_harness packages/domains/voice/src/shared/resample.test.ts
+run_harness packages/shared/transport/src/client/hostResume.test.ts
+run_vitest_files 'browser panel bounds after overlay + task switch' \
+  packages/domains/task-browser/src/client/useBrowserViewBounds.test.tsx
 
 # Everything registered above runs here, in concurrent lanes (see runners.sh): the node
 # harness runs, ONE vitest run over every run_vitest_files group, and the package runs.

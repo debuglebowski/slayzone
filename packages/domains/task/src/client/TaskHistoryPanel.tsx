@@ -28,6 +28,7 @@ import type {
   AutomationActionRun,
   TaskAssignedPayload
 } from '@slayzone/history/shared'
+import { ACTIVITY_EVENT_KINDS } from '@slayzone/history/shared'
 import { useDirectory } from '@slayzone/projects/client'
 import { Button } from '@slayzone/ui'
 
@@ -256,7 +257,7 @@ export function TaskHistoryPanel({ taskId }: TaskHistoryPanelProps): React.JSX.E
   useEffect(() => {
     let active = true
     trpcClient.history.listForTask
-      .query({ taskId, options: { limit: TASK_HISTORY_PAGE_SIZE } })
+      .query({ taskId, options: { limit: TASK_HISTORY_PAGE_SIZE, kinds: [...ACTIVITY_EVENT_KINDS] } })
       .then((result) => {
         if (!active) return
         setList({ events: result.events, nextCursor: result.nextCursor, nextPageFailed: false })
@@ -310,7 +311,8 @@ export function TaskHistoryPanel({ taskId }: TaskHistoryPanelProps): React.JSX.E
           taskId,
           options: {
             limit: TASK_HISTORY_PAGE_SIZE,
-            before
+            before,
+            kinds: [...ACTIVITY_EVENT_KINDS]
           }
         })
         .catch(() => null)

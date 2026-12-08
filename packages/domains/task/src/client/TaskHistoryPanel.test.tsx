@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import React, { Activity } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ActivityEvent, ActivityEventCursor } from '@slayzone/history/shared'
+import { ACTIVITY_EVENT_KINDS } from '@slayzone/history/shared'
 
 // tRPC client mock — TaskHistoryPanel now calls trpcClient.history.* (imperative
 // vanilla client via useTRPCClient) instead of window.api.history.*. The mock
@@ -233,7 +234,10 @@ describe('TaskHistoryPanel across a tab switch', () => {
     view.rerender(<Tab mode="hidden" />)
     view.rerender(<Tab mode="visible" />)
     expect(calls).toHaveLength(2)
-    expect(calls[1].input).toEqual({ taskId: 'task-1', options: { limit: 50 } })
+    expect(calls[1].input).toEqual({
+      taskId: 'task-1',
+      options: { limit: 50, kinds: [...ACTIVITY_EVENT_KINDS] }
+    })
     await land(1, {
       events: [ev('e2', 'Added while away'), ev('e1', 'First change')],
       nextCursor: null
@@ -366,7 +370,10 @@ describe('TaskHistoryPanel when a load fails', () => {
     expect(loadingShown()).toBe(true)
     expect(errorShown()).toBe(false)
     expect(calls).toHaveLength(2)
-    expect(calls[1].input).toEqual({ taskId: 'task-1', options: { limit: 50 } })
+    expect(calls[1].input).toEqual({
+      taskId: 'task-1',
+      options: { limit: 50, kinds: [...ACTIVITY_EVENT_KINDS] }
+    })
     await land(1, { events: [ev('e1', 'First change')], nextCursor: null })
     expect(screen.getByText('First change')).toBeDefined()
     expect(errorShown()).toBe(false)

@@ -11,6 +11,7 @@ import type {
   ListTaskHistoryResult,
   TaskAssignedPayload
 } from '../shared/types'
+import { LEGACY_ACTIVITY_EVENT_KINDS } from '../shared/types'
 
 export const AUTOMATION_OUTPUT_TAIL_MAX = 4000
 export const ACTIVITY_EVENT_PAYLOAD_MAX_BYTES = 16_000
@@ -251,27 +252,40 @@ export async function listActivityEventsForTask(
 ): Promise<ListTaskHistoryResult> {
   const limit = clampTaskHistoryLimit(options.limit)
 
+  const kinds = options.kinds ?? LEGACY_ACTIVITY_EVENT_KINDS
+  if (kinds.length === 0) return { events: [], nextCursor: null }
+  const kindIn = `kind IN (${kinds.map(() => '?').join(', ')})`
+
   const rows = options.before
     ? ((await db.all(
         `
         SELECT *
         FROM activity_events
         WHERE task_id = ?
+          AND ${kindIn}
           AND (created_at < ? OR (created_at = ? AND id < ?))
         ORDER BY created_at DESC, id DESC
         LIMIT ?
       `,
-        [taskId, options.before.createdAt, options.before.createdAt, options.before.id, limit + 1]
+        [
+          taskId,
+          ...kinds,
+          options.before.createdAt,
+          options.before.createdAt,
+          options.before.id,
+          limit + 1
+        ]
       )) as ActivityEventRow[])
     : ((await db.all(
         `
         SELECT *
         FROM activity_events
         WHERE task_id = ?
+          AND ${kindIn}
         ORDER BY created_at DESC, id DESC
         LIMIT ?
       `,
-        [taskId, limit + 1]
+        [taskId, ...kinds, limit + 1]
       )) as ActivityEventRow[])
 
   const hasMore = rows.length > limit

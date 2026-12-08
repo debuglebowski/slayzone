@@ -9,7 +9,9 @@ const listForTaskInput = z.object({
   options: z
     .object({
       limit: z.number().optional(),
-      before: cursorInput.nullish()
+      before: cursorInput.nullish(),
+      // Plain strings: an app newer than this hub may name kinds it does not know.
+      kinds: z.array(z.string()).max(200).optional()
     })
     .optional()
 })
