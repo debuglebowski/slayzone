@@ -26,6 +26,7 @@
  * (`agent-findings` events), which validates it against `findingInput`.
  */
 import { execFile } from 'node:child_process'
+import { gitCommand } from '@slayzone/platform'
 import { classifyUrl, extractUrls, type UrlCategory } from '@slayzone/task-contracts'
 import type { ResolvedAgentHook } from '@slayzone/terminal-contracts'
 
@@ -162,7 +163,8 @@ export async function branchSwitchFromHook(
 function abbrevRef(cwd: string, rev: string): Promise<string | null> {
   return new Promise((resolve) => {
     execFile(
-      'git',
+      // By absolute path (cached): a bare `git` searches every PATH entry per spawn.
+      gitCommand(process.env),
       ['rev-parse', '--abbrev-ref', rev],
       { cwd, timeout: 3000, windowsHide: true },
       (err, stdout) => resolve(err ? null : stdout.trim() || null)
@@ -258,7 +260,8 @@ export async function worktreesFromHook(
 export const gitWorktreeLister: WorktreeLister = (cwd) =>
   new Promise((resolve) => {
     execFile(
-      'git',
+      // By absolute path (cached): a bare `git` searches every PATH entry per spawn.
+      gitCommand(process.env),
       ['worktree', 'list', '--porcelain'],
       { cwd, timeout: 5000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
       (err, stdout) => {
