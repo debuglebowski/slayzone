@@ -213,6 +213,7 @@ import {
   type TaskPaneEventPayloads
 } from './taskPaneEvents'
 import { TASK_TAB_PLACE, useAgentPlace, type AgentPlace } from './agentPlace'
+import { ownsTaskKeys, useTaskKeysOwner } from './taskKeysOwner'
 import { RefScopeContext } from '@slayzone/refs/client'
 import {
   useCanEdit,
@@ -392,9 +393,16 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const [computerMenuOpen, setComputerMenuOpen] = useState(false)
 
   // Owns keyboard shortcuts; falls back to isActive so non-explode callers need not set it.
-  // A page hosted outside its tab never does: they are the tab's (⌘W would close it), or
-  // the view's around a Portal.
-  const shortcutActive = embed ? false : (hasShortcutFocus ?? isActive)
+  // A page hosted outside its tab does not: they are the tab's (⌘W would close it), or
+  // the view's around a Portal. A place over the tabs that claims them (SuperSlay) takes
+  // them from the tab it covers (taskKeysOwner.ts).
+  const taskKeysOwner = useTaskKeysOwner()
+  const shortcutActive = ownsTaskKeys(
+    taskKeysOwner,
+    (embed?.place ?? TASK_TAB_PLACE).id,
+    !!isActive,
+    embed ? false : !!(hasShortcutFocus ?? isActive)
+  )
   // The one place in this window that mounts the task's agent (agentPlace.ts).
   const agentPlace = useAgentPlace(taskId, embed?.place ?? TASK_TAB_PLACE, !!isActive)
 

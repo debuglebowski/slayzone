@@ -58,6 +58,7 @@ import {
   TaskPageElsewhere,
   useTaskPagePlace
 } from '../taskPagePlace'
+import { useClaimTaskKeys } from '../taskKeysOwner'
 import { getClientForTask } from '../trpc'
 import { ViewTaskPage } from '../views/viewInjected'
 import { SuperSlayTimeline } from './SuperSlayTimeline'
@@ -151,6 +152,8 @@ export function SuperSlayView({
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
   const prevId = prevInQueue(queueIds, currentId)
+  // The task keys are the shown page's, not those of the tab under SuperSlay.
+  useClaimTaskKeys(PLACE.id)
   // "After 3 s": the task left the queue and SuperSlay moves on unless you stay.
   const [countdown, setCountdown] = useState<{ from: string } | null>(null)
 
