@@ -1008,10 +1008,22 @@ export function composeServer(opts: {
     // Same baseline as `resetForTest`: onboarding done, CLI prompt + tour toast off. Whether the
     // install prompt opens depends on the HOST's `slay`, so it must never be ambient
     // in e2e — specs that test it set `cli_install_dismissed` back themselves.
+    // `viewState` (specs were written against the projects rail) only on a DB that has none:
+    // it is the saved tabs and layout, and a spec that restarts the app (112's full app
+    // restart) must get back what it saved, as a real restart does.
     bootBestEffort('e2e-onboarding-seed', () =>
-      db.run(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES ('onboarding_completed', 'true'), ('cli_install_dismissed', 'true'), ('tutorial_prompted', 'true'), ('viewState', '{\"sidebarView\":\"projects\"}')"
-      )
+      db.batchTxn([
+        {
+          type: 'run',
+          sql: "INSERT OR REPLACE INTO settings (key, value) VALUES ('onboarding_completed', 'true'), ('cli_install_dismissed', 'true'), ('tutorial_prompted', 'true')",
+          params: []
+        },
+        {
+          type: 'run',
+          sql: 'INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)',
+          params: ['viewState', JSON.stringify({ sidebarView: 'projects' })]
+        }
+      ])
     )
   }
   // T-23: session content older than SLAYZONE_HUB_SESSION_RETENTION_DAYS goes, shortly
