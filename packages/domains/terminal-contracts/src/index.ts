@@ -40,6 +40,7 @@ export * from './bg-shell-helpers'
 export * from './chat-thread'
 export * from './chat-pinned-message'
 export * from './chat-side-question'
+export * from './composer-suggestions'
 export * from './workspace-changes'
 
 /**

@@ -1351,3 +1351,41 @@ describe('useChatComposer queue edit + send-now seam', () => {
     )
   })
 })
+
+describe('useChatComposer sendSuggestion (composer suggestion badges)', () => {
+  const pick = (prompt: string) => act(() => composer.sendSuggestion(prompt))
+
+  it('sends the prompt as a submit would, leaving the draft alone', async () => {
+    setup()
+    type('half typed')
+    await pick('  Review the diff  ')
+    expect(sendMessage).toHaveBeenCalledWith('Review the diff')
+    expect(mocks.history.record).toHaveBeenCalled()
+    expect(composer.draft).toBe('half typed')
+  })
+
+  it('expands a custom /command the way a submit does', async () => {
+    mocks.autocomplete.transformSubmit.mockReturnValue({ send: 'expanded template' })
+    setup()
+    await pick('/cmd arg')
+    expect(sendMessage).toHaveBeenCalledWith('expanded template')
+    expect(mocks.autocomplete.bumpUsageFromMessage).toHaveBeenCalledWith('/cmd arg')
+  })
+
+  it('queues behind a running turn', async () => {
+    setup({ inFlight: true })
+    await pick('Next step')
+    expect(mocks.queue.push).toHaveBeenCalledWith('Next step', 'Next step')
+    expect(sendMessage).not.toHaveBeenCalled()
+  })
+
+  it('sends nothing once the session ended, or for a blank prompt', async () => {
+    setup({ sessionEnded: true })
+    await pick('Hello')
+    cleanup()
+    setup()
+    await pick('   ')
+    expect(sendMessage).not.toHaveBeenCalled()
+    expect(mocks.queue.push).not.toHaveBeenCalled()
+  })
+})

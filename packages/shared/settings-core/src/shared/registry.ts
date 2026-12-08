@@ -72,6 +72,11 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   pr_status_mapping: overridable,
   // tasks made from outside the board land in triage (task ops create.ts intake)
   triage_external_tasks: overridable,
+  // chat composer suggestion badges (terminal-contracts composer-suggestions.ts): no
+  // server code acts on them, but they are one list for the hub's chats that a project
+  // replaces with its own, and only hub keys resolve per project (`settings.effective`,
+  // read by desktop's ChatPanel and the mobile chat).
+  chat_composer_suggestions: overridable,
   // test panel (test-panel-store.ts)
   test_profiles: hub,
   // diagnostics config (diagnostics-store.ts)

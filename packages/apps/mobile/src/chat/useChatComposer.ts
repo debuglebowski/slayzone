@@ -61,6 +61,11 @@ export interface ChatComposer {
   menu: SlashItem[] | null
   pick: (item: SlashItem) => void
   send: () => void
+  /**
+   * Send a composer suggestion's prompt the way a submit does (queued behind a
+   * turn, a custom `/command` expanded), leaving the draft as it is.
+   */
+  sendSuggestion: (prompt: string) => void
   stop: () => void
   /** Text or files a send would carry. */
   canSend: boolean
@@ -210,6 +215,31 @@ export function useChatComposer({
     [sessionEnded, models, caps, slash, notify, settings, sendDraft, setDraft, draftState]
   )
 
+  const sendSuggestion = useCallback(
+    (prompt: string): void => {
+      const original = prompt.trim()
+      if (sessionEnded || !original) return
+      const plan = planSend(
+        original,
+        { view: models, current: settings.model },
+        caps,
+        slash.commands
+      )
+      // Anything but a plain send (`/effort`, `/model`) goes as typed: a badge is a
+      // prompt, not a pill change (desktop's rule).
+      const toSend = plan.type === 'send' ? plan.text : original
+      void submitPrompt(toSend, original).then(
+        () => {
+          const used = usageTarget(original, slash.items, null)
+          if (used) slash.bump(used)
+        },
+        (err: unknown) =>
+          notify(`Could not queue the message: ${err instanceof Error ? err.message : String(err)}`)
+      )
+    },
+    [sessionEnded, models, settings.model, caps, slash, submitPrompt, notify]
+  )
+
   const chatActions: ChatActions = {
     kill: (tabId) => client.chat.kill.mutate({ tabId }).then(() => undefined),
     remove: (tabId) => client.chat.remove.mutate({ tabId }).then(() => undefined),
@@ -308,6 +338,7 @@ export function useChatComposer({
     menu: menu && menu.length > 0 ? menu : null,
     pick: (item) => run(acceptSlash(item, draft, caps), item),
     send,
+    sendSuggestion,
     stop,
     canSend: (draft.trim().length > 0 || attachments.length > 0) && !sessionEnded,
     pendingQueuedMessages: queue.pending,

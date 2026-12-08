@@ -1,7 +1,12 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { MessageCircleQuestion } from 'lucide-react'
 import { toast } from '@slayzone/ui'
-import type { ChatPrompt, TimelineItem, TimelineRows } from '@slayzone/terminal/client'
+import {
+  dockPrompts,
+  type ChatPrompt,
+  type TimelineItem,
+  type TimelineRows
+} from '@slayzone/terminal/client'
 import type { PermissionDecision } from '@slayzone/terminal-contracts'
 import { useChatProvider, useChatView } from '../ChatViewContext'
 import { PermissionPrompt } from './PermissionPrompt'
@@ -52,7 +57,7 @@ export function PromptDock({
     sendMessage
   } = useChatView()
   const provider = useChatProvider()
-  const pending = promptCards ? (prompts ?? []).filter((p) => p.status === 'pending') : []
+  const pending = dockPrompts(promptCards, prompts)
   const current = pending[0] ?? null
   const rootRef = useRef<HTMLElement | null>(null)
   const currentId = current?.requestId ?? null

@@ -18,7 +18,7 @@
  * up), it shrinks and its body scrolls, so the input is never pushed under the keyboard.
  */
 import type { PermissionDecision } from '@slayzone/terminal-contracts'
-import type { ChatPrompt } from '@slayzone/terminal/chat-prompts'
+import { dockPrompts, type ChatPrompt } from '@slayzone/terminal/chat-prompts'
 import type { TimelineRows } from '@slayzone/terminal/reducer'
 import {
   buildPermissionView,
@@ -67,7 +67,8 @@ export function PromptDock({
   agent?: string
 }) {
   const { s } = useThemedStyles(makeStyles)
-  const pending = prompts.filter((p) => p.status === 'pending')
+  // Only rendered for providers with prompt cards (ChatSession's `caps.promptCards`).
+  const pending = dockPrompts(true, prompts)
   const current = pending[0]
   if (!current) return null
   const busy = submitting.has(current.requestId)

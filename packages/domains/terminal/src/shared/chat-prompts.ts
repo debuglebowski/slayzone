@@ -189,6 +189,19 @@ export function hasPendingPrompt(state: PromptState): boolean {
 }
 
 /**
+ * The prompts a prompt dock answers: those still pending, oldest first — none for a
+ * provider without prompt cards. One function, so the dock (desktop and mobile) and
+ * what steps aside for it (the composer's suggestion badges) agree on when a
+ * question is open.
+ */
+export function dockPrompts(
+  promptCards: boolean | undefined,
+  prompts: readonly ChatPrompt[] | undefined
+): ChatPrompt[] {
+  return promptCards ? (prompts ?? []).filter((p) => p.status === 'pending') : []
+}
+
+/**
  * What the indexes should hold, rebuilt by scanning the prompts — empty when
  * they agree (the replay guard's check).
  */

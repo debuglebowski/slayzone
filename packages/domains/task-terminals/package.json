@@ -33,6 +33,7 @@
     "@slayzone/editor": "workspace:*",
     "@slayzone/host-capabilities": "workspace:*",
     "@slayzone/markdown": "workspace:*",
+    "@slayzone/notify": "workspace:*",
     "@slayzone/platform": "workspace:*",
     "@slayzone/settings-core": "workspace:*",
     "@slayzone/terminal": "workspace:*",

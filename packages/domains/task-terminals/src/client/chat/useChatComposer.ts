@@ -920,6 +920,24 @@ export function useChatComposer({
     await sendMessage(text)
   })
 
+  // A suggestion badge's prompt: sent the way a submit sends it — behind a running
+  // turn or a queue it waits in the queue, a custom `/command` expands, it lands in
+  // the ↑ history — without touching the draft the user is writing.
+  const sendSuggestion = useStableCallback(async (prompt: string): Promise<void> => {
+    const text = prompt.trim()
+    if (sessionEnded || !text) return
+    recordHistory(text)
+    const toSend = autocomplete.transformSubmit(text)?.send ?? text
+    void scrollToBottom()
+    if (inFlight || queuedMessages.length > 0 || pendingQueuedMessages.length > 0) {
+      await pushQueue(toSend, text).catch((err: unknown) => toast(queueFailureMessage(err)))
+      return
+    }
+    lastSentRef.current = { text, attachments: [], content: sentContent(toSend) }
+    await sendMessage(toSend)
+    void bumpUsageRef.current(text)
+  })
+
   // Editing a queued message: its files first, its text last (as a send).
   const saveQueued = useStableCallback(
     (id: string, text: string, files: ChatAttachment[]): Promise<boolean> =>
@@ -1007,6 +1025,7 @@ export function useChatComposer({
     handleStop,
     stopping,
     sendCommand,
+    sendSuggestion,
     onKeyDown,
     textareaRef,
     argumentHint,

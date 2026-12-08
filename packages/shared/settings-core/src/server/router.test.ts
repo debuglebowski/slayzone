@@ -201,6 +201,45 @@ test('settings router: effective resolves a task to its project', async () => {
   })
 })
 
+test('settings router: composer suggestions — a project list (even empty) replaces the hub list', async () => {
+  const key = 'chat_composer_suggestions'
+  await h.slayDb.run(
+    `INSERT OR IGNORE INTO projects (id, name, color) VALUES ('p-sug', 'S', '#000')`
+  )
+  await h.slayDb.run(
+    `INSERT OR IGNORE INTO tasks (id, project_id, title, status) VALUES ('t-sug', 'p-sug', 'x', 'todo')`
+  )
+  // Nothing set anywhere: no list.
+  expect(await caller.effective({ key, taskId: 't-sug' })).toEqual({
+    value: null,
+    source: 'default'
+  })
+  const hubList = JSON.stringify([{ id: 'h', label: 'Hub', prompt: 'hub', showIn: 'always' }])
+  await caller.set({ key, value: hubList })
+  expect(await caller.effective({ key, taskId: 't-sug' })).toEqual({
+    value: hubList,
+    source: 'hub'
+  })
+  const ownList = JSON.stringify([{ id: 'p', label: 'Own', prompt: 'own', showIn: 'new-chat' }])
+  await caller.setProjectOverride({ projectId: 'p-sug', key, value: ownList })
+  expect(await caller.effective({ key, taskId: 't-sug' })).toEqual({
+    value: ownList,
+    source: 'project'
+  })
+  // An empty own list is a list: the project shows no badges.
+  await caller.setProjectOverride({ projectId: 'p-sug', key, value: '[]' })
+  expect(await caller.effective({ key, taskId: 't-sug' })).toEqual({
+    value: '[]',
+    source: 'project'
+  })
+  // Reset: back to the hub's.
+  await caller.clearProjectOverride({ projectId: 'p-sug', key })
+  expect(await caller.effective({ key, taskId: 't-sug' })).toEqual({
+    value: hubList,
+    source: 'hub'
+  })
+})
+
 test('settings router: an unset key reports the built-in default', async () => {
   expect(await caller.effective({ key: 'chat_default_effort:codex', projectId: 'p-ovr' })).toEqual({
     value: null,
