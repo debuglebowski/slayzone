@@ -33,6 +33,8 @@ export interface SuperSlayData {
   openAsks: readonly BoardAsk[]
   /** Tasks whose agent is working now. */
   workingCount: number
+  /** Done, canceled, archived, or gone from the board. */
+  closed: (taskId: string) => boolean
   /** The board as a session counts it (`tallySession`). */
   snapshot: () => TallySnapshot
 }
@@ -65,8 +67,13 @@ export function useSuperSlayData(
   let workingCount = 0
   for (const t of board.tasks) if (!t.archived_at && isAgentRunning(stateOf(t.id))) workingCount++
 
+  const byId = new Map(board.tasks.map((t) => [t.id, t]))
+  const closed = (id: string): boolean => {
+    const t = byId.get(id)
+    return !t || !!t.archived_at || isClosed(t)
+  }
+
   const snapshot = (): TallySnapshot => {
-    const byId = new Map(board.tasks.map((t) => [t.id, t]))
     const openIds = new Set<string>()
     const doneIds = new Set<string>()
     for (const t of board.tasks) {
@@ -77,6 +84,7 @@ export function useSuperSlayData(
       waitingIds: new Set(waiting.map((w) => w.task.id)),
       openIds,
       doneIds,
+      closed: (id) => byId.has(id) && closed(id),
       // Dealt with: done, archived or canceled, or its agent working again (answered).
       settled: (id) => {
         const t = byId.get(id)
@@ -84,5 +92,5 @@ export function useSuperSlayData(
       }
     }
   }
-  return { waiting, queue, openAsks: reports.openAsks, workingCount, snapshot }
+  return { waiting, queue, openAsks: reports.openAsks, workingCount, closed, snapshot }
 }

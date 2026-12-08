@@ -1,6 +1,14 @@
-import { Settings, Keyboard, Megaphone, Trophy, BarChart3 } from 'lucide-react'
+import { Settings, Keyboard, Megaphone, Trophy, BarChart3, Zap } from 'lucide-react'
 import { TerminalStatusPopover } from '@slayzone/terminal'
-import { IconButton, Tooltip, TooltipTrigger, TooltipContent, cn } from '@slayzone/ui'
+import {
+  IconButton,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  cn,
+  useShortcutDisplay
+} from '@slayzone/ui'
+import { toggleSuperSlay, useSuperSlayButton } from '@slayzone/task/client'
 import { useDialogStore } from '@slayzone/dialogs'
 import type { ReactNode } from 'react'
 import type { Task } from '@slayzone/task-contracts'
@@ -53,6 +61,7 @@ export function SidebarFooterIcons({
       {actions}
       <TerminalStatusPopover tasks={tasks} onTaskClick={onTaskClick} side={tooltipSide} />
       {sharedSlot?.({ layout, tooltipSide })}
+      <SuperSlayButton layout={layout} tooltipSide={tooltipSide} />
 
       {onboardingChecklist && (
         <GettingStartedPopover
@@ -136,5 +145,46 @@ export function SidebarFooterIcons({
         <TooltipContent side={tooltipSide}>Settings</TooltipContent>
       </Tooltip>
     </div>
+  )
+}
+
+/** ⚡ SuperSlay, with the count of tasks it would take you through; none where no shell hosts it. */
+function SuperSlayButton({
+  layout,
+  tooltipSide
+}: {
+  layout: 'vertical' | 'horizontal'
+  tooltipSide: 'top' | 'right'
+}): React.JSX.Element | null {
+  const { available, count, open } = useSuperSlayButton(true)
+  const shortcut = useShortcutDisplay('superslay')
+  if (!available) return null
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="SuperSlay"
+          aria-pressed={open}
+          onClick={toggleSuperSlay}
+          data-testid="footer-superslay"
+          className={cn(
+            'relative inline-flex items-center justify-center rounded-lg transition-colors',
+            layout === 'horizontal' ? 'size-10' : 'h-11 w-11',
+            'text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-accent aria-pressed:text-foreground'
+          )}
+        >
+          <Zap className="size-5" />
+          {count > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
+              {count}
+            </span>
+          )}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side={tooltipSide}>
+        SuperSlay{shortcut ? ` (${shortcut})` : ''}
+      </TooltipContent>
+    </Tooltip>
   )
 }

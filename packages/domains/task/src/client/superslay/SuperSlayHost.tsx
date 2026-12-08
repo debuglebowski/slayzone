@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import { useTabStore } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
 import { useShortcutAction } from '@slayzone/ui'
 import { SuperSlayView } from './SuperSlayView'
@@ -11,7 +10,7 @@ import { useSuperSlaySettings } from './useSuperSlaySettings'
  * SuperSlay in a shell: mounted once, inside a `relative` container that it covers while
  * open (like Settings), and inside the contexts a view's task page needs. Offers SuperSlay
  * to the sidebar (its ⚡ footer button and badge) and binds its key (⇧⌘X). The badge's
- * count reads the open asks only while the button is pinned or SuperSlay is open.
+ * count reads the open asks only while a ⚡ button shows or SuperSlay is open.
  */
 export function SuperSlayHost({
   board,
@@ -22,9 +21,9 @@ export function SuperSlayHost({
   onTaskUpdated?: (task: Task) => void
 }): React.JSX.Element | null {
   const open = useSuperSlay((s) => s.open)
-  const pinned = useTabStore((s) => s.sidebarFooterPins.includes('superslay'))
+  const buttonShown = useSuperSlay((s) => s.buttons > 0)
   const { settings, update } = useSuperSlaySettings()
-  const data = useSuperSlayData(board, settings, { asks: open || pinned })
+  const data = useSuperSlayData(board, settings, { asks: open || buttonShown })
   const count = data.queue.length
 
   useEffect(() => {

@@ -193,6 +193,7 @@ export {
   parseSuperSlaySettings,
   prevInQueue,
   sessionLeftMs,
+  shownFate,
   startTally,
   superSlayQueue,
   tallySession,

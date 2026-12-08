@@ -253,6 +253,29 @@ export function prevInQueue(queueIds: readonly string[], currentId: string | nul
   return i > 0 ? queueIds[i - 1] : null
 }
 
+/**
+ * What becomes of the task shown when the queue changes. In the queue: it stays. Closed
+ * or gone, no longer taken by the settings though it still waits, or out of the queue
+ * after you acted on its page (replied, answered): SuperSlay moves on, as "After you
+ * reply" says. Stopped waiting without you: held, shown until you move on. That is its
+ * agent getting going by itself — above all a hibernated agent resuming as its page
+ * shows, which passes through running, and the hub clears unread on any start.
+ */
+export function shownFate(shown: {
+  /** In SuperSlay's queue (waiting, and taken by the settings). */
+  inQueue: boolean
+  /** Waiting on you, whatever the settings. */
+  waiting: boolean
+  /** Done, canceled, archived, or gone from the board. */
+  closed: boolean
+  /** You acted on its page since it was shown (typed, pressed a button). */
+  touched: boolean
+}): 'stays' | 'moves-on' | 'held' {
+  if (shown.inQueue) return 'stays'
+  if (shown.closed || shown.waiting || shown.touched) return 'moves-on'
+  return 'held'
+}
+
 /** A session's clock: when it started and the time "Keep going" added. */
 export interface SuperSlayClock {
   startedAt: number
@@ -287,10 +310,12 @@ export interface TallySnapshot {
   openIds: ReadonlySet<string>
   /** Tasks on the board that are done. */
   doneIds: ReadonlySet<string>
+  /** Done, canceled or archived. False for a task gone from the board. */
+  closed: (taskId: string) => boolean
   /**
-   * A task that stopped waiting was dealt with: done or archived, or its agent working
-   * again (you answered it). False for a task gone from the board or whose agent's state
-   * is unknown — out of sight, not slain.
+   * A task that stopped waiting was dealt with: closed, or its agent working again (you
+   * answered it). False for a task gone from the board or whose agent's state is
+   * unknown — out of sight, not slain.
    */
   settled: (taskId: string) => boolean
 }
@@ -303,11 +328,20 @@ export function startTally(now: TallySnapshot): SessionTally {
 /**
  * The tally after the board changed: a task that was waiting and stopped, dealt with, is
  * slain; a task seen open that is done now counts as done. Settings never change what
- * counts: waiting is judged on every task.
+ * counts: waiting is judged on every task. `untouched`: the task shown, while you have
+ * not acted on its page — its agent getting going is not you dealing with it (see
+ * `shownFate`), so only closing it slays it.
  */
-export function tallySession(prev: SessionTally, now: TallySnapshot): SessionTally {
+export function tallySession(
+  prev: SessionTally,
+  now: TallySnapshot,
+  untouched: string | null = null
+): SessionTally {
   const slainIds: string[] = []
-  for (const id of prev.waiting) if (!now.waitingIds.has(id) && now.settled(id)) slainIds.push(id)
+  for (const id of prev.waiting) {
+    if (now.waitingIds.has(id)) continue
+    if (id === untouched ? now.closed(id) : now.settled(id)) slainIds.push(id)
+  }
   let done = 0
   const open = new Set<string>()
   for (const id of prev.open) {

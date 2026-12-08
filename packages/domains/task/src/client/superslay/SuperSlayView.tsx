@@ -18,6 +18,7 @@ import {
   nextInQueue,
   prevInQueue,
   sessionLeftMs,
+  shownFate,
   startTally,
   SUPERSLAY_ADVANCES,
   SUPERSLAY_COUNTDOWN_MS,
@@ -104,6 +105,10 @@ function clockText(ms: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
+/** What, pressed on a task's page, is acting on it (answering an ask, sending). */
+const ACTING =
+  'button, a[href], input, select, [role="button"], [role="option"], [role="menuitem"], [role="radio"], [role="checkbox"]'
+
 /** Leave SuperSlay and show `taskId` in its tab. */
 function openInTab(taskId: string): void {
   requestTaskPage(taskId, TASK_TAB_PLACE.id)
@@ -152,7 +157,12 @@ export function SuperSlayView({
   const goTo = useStableCallback((taskId: string | null): void => {
     setCountdown(null)
     if (taskId) requestTaskPage(taskId, PLACE.id)
-    setSuperSlayState({ currentId: taskId, following: true })
+    setSuperSlayState({ currentId: taskId, following: true, touchedId: null })
+  })
+  // You acted on the shown task's page: its leaving the queue now is your doing.
+  const touch = useStableCallback((): void => {
+    const { currentId: id } = getSuperSlayState()
+    if (id) setSuperSlayState({ touchedId: id })
   })
 
   // Entering (the view mounts as SuperSlay opens): the task shown last time when it
@@ -163,18 +173,27 @@ export function SuperSlayView({
   })
   useEffect(() => start(), [start])
 
-  // Moving on, after every change: the task shown left the queue (you answered it, or
-  // it no longer fits the settings), or nothing is shown and a task waits.
+  // Moving on, after every change: the task shown is dealt with (`shownFate`: you
+  // answered it, it is done, or it no longer fits the settings), or nothing is shown
+  // (or the task shown is gone) and a task waits.
   const step = useStableCallback((): void => {
-    const { currentId: id, following: follow } = getSuperSlayState()
-    const shownInQueue = !!id && queueIds.includes(id)
-    if (countdown && (countdown.from !== id || shownInQueue || !follow)) setCountdown(null)
+    const { currentId: id, following: follow, touchedId } = getSuperSlayState()
+    const fate =
+      id && board.tasks.some((t) => t.id === id)
+        ? shownFate({
+            inQueue: queueIds.includes(id),
+            waiting: data.waiting.some((w) => w.task.id === id),
+            closed: data.closed(id),
+            touched: touchedId === id
+          })
+        : null
+    if (countdown && (countdown.from !== id || fate !== 'moves-on' || !follow)) setCountdown(null)
     if (!follow) return
-    if (!id || !board.tasks.some((t) => t.id === id)) {
+    if (!id || !fate) {
       if (queueIds[0] || id) goTo(queueIds[0] ?? null)
       return
     }
-    if (shownInQueue || settings.advance === 'manual') return
+    if (fate !== 'moves-on' || settings.advance === 'manual') return
     if (!queueIds[0]) setSuperSlayState({ currentId: null })
     else if (settings.advance === 'instant') goTo(queueIds[0])
     else if (!countdown) setCountdown({ from: id })
@@ -194,10 +213,11 @@ export function SuperSlayView({
 
   // The session's count of slain and done tasks, after every change of the board.
   useEffect(() => {
-    const s = getSuperSlayState().session
+    const { session: s, currentId: id, touchedId } = getSuperSlayState()
     if (!s) return
     const snapshot = data.snapshot()
-    const tally = s.tally ? tallySession(s.tally, snapshot) : startTally(snapshot)
+    const untouched = id !== touchedId ? id : null
+    const tally = s.tally ? tallySession(s.tally, snapshot, untouched) : startTally(snapshot)
     if (tally !== s.tally) setSuperSlayState({ session: { ...s, tally } })
   })
 
@@ -252,8 +272,6 @@ export function SuperSlayView({
   }, [onKey])
 
   const ended = !!session?.ended
-  const showEmpty =
-    !current || (queueIds.length === 0 && following && settings.advance !== 'manual')
   const tally = session?.tally
 
   return (
@@ -342,15 +360,22 @@ export function SuperSlayView({
       <div className="relative flex min-h-0 flex-1 gap-4 px-4 pb-4">
         <section
           data-testid="superslay-task"
-          data-task-id={showEmpty ? undefined : current?.id}
+          data-task-id={current?.id}
+          // Typing or pressing a button on the page: what you do to answer a task.
+          onKeyDownCapture={(e) => {
+            if ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Enter') touch()
+          }}
+          onPointerDownCapture={(e) => {
+            if (e.target instanceof Element && e.target.closest(ACTING)) touch()
+          }}
           className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-1"
         >
-          {showEmpty || !current ? (
+          {!current ? (
             <AllSlain working={data.workingCount} />
           ) : (
             <CurrentTaskPage key={current.id} taskId={current.id} onClose={closeCurrent} />
           )}
-          {countdown && nextId && !showEmpty && (
+          {countdown && nextId && current && (
             <NextToast
               title={board.tasks.find((t) => t.id === nextInQueue(queueIds, null))?.title ?? ''}
               onStay={() => {
@@ -613,7 +638,11 @@ function SuperSlayMenu({
           <span>SuperSlay settings…</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={!current} onSelect={onMarkDone} data-testid="superslay-done">
+        <DropdownMenuItem
+          disabled={!current}
+          onSelect={onMarkDone}
+          data-testid="superslay-mark-done"
+        >
           <CircleCheck />
           <span>Mark task done</span>
         </DropdownMenuItem>

@@ -165,5 +165,6 @@ export {
   closeSuperSlay,
   openSuperSlay,
   toggleSuperSlay,
-  useSuperSlay
+  useSuperSlay,
+  useSuperSlayButton
 } from './superslay/superSlayStore'

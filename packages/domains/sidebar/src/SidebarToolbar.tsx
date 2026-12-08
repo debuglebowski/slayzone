@@ -36,7 +36,7 @@ import {
   useShortcutDisplay
 } from '@slayzone/ui'
 import { useDialogStore } from '@slayzone/dialogs'
-import { toggleSuperSlay, useSuperSlay } from '@slayzone/task/client'
+import { toggleSuperSlay, useSuperSlayButton } from '@slayzone/task/client'
 import { primaryProjectsBlock, useTabStore, type Space } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import { SpaceMenu, useActiveSpace } from './spaces/SpaceMenu'
@@ -101,17 +101,15 @@ export function SidebarToolbar({
 }): React.JSX.Element {
   const searchShortcut = useShortcutDisplay('search')
   const settingsShortcut = useShortcutDisplay('global-settings')
-  const superSlayShortcut = useShortcutDisplay('superslay')
-  // Offered only where a shell hosts SuperSlay (it needs the app's task page).
-  const superSlayAvailable = useSuperSlay((s) => s.available)
-  const superSlayWaiting = useSuperSlay((s) => s.queueCount)
-  const superSlayOpen = useSuperSlay((s) => s.open)
   const sidebarView = useTabStore((s) => s.sidebarView)
   const activeSpace = useActiveSpace()
   const space = spaceOverride ?? activeSpace
   const spacesEnabled = useTabStore((s) => s.spacesEnabled)
   const switcher = useTabStore((s) => s.spaceSwitcher)
   const pins = useTabStore((s) => s.sidebarFooterPins)
+  // Offered only where a shell hosts SuperSlay (it needs the app's task page).
+  const superSlay = useSuperSlayButton(pins.includes('superslay'))
+  const superSlayShortcut = useShortcutDisplay('superslay')
   // Show all projects: the shown space's Projects block (none: no entry).
   const projectsBlock = primaryProjectsBlock(space)
   const showAll = projectsBlock?.config.projects === 'all'
@@ -174,15 +172,15 @@ export function SidebarToolbar({
           icon: CirclePlus,
           onSelect: () => useDialogStore.getState().openCreateProject()
         },
-    ...(superSlayAvailable
+    ...(superSlay.available
       ? [
           {
             id: 'superslay',
             section: 'create',
             label: 'SuperSlay',
             icon: Zap,
-            count: superSlayWaiting,
-            checked: superSlayOpen,
+            count: superSlay.count,
+            checked: superSlay.open,
             shortcut: superSlayShortcut,
             onSelect: toggleSuperSlay
           }

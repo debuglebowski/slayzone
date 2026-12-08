@@ -10,6 +10,7 @@ import {
   parseSuperSlaySettings,
   prevInQueue,
   sessionLeftMs,
+  shownFate,
   startTally,
   superSlayQueue,
   tallySession,
@@ -231,7 +232,18 @@ describe('session', () => {
     waitingIds: new Set(waiting),
     openIds: new Set(open),
     doneIds: new Set(done),
+    closed: (id: string) => done.includes(id),
     settled: (id: string) => done.includes(id) || working.includes(id)
+  })
+
+  it('the task shown, untouched, is not slain by its agent getting going on its own', () => {
+    // A hibernated agent resumes as its page shows; the hub clears unread on any start.
+    const t0 = startTally(snap(['a', 'b'], ['a', 'b']))
+    const t1 = tallySession(t0, snap(['b'], ['a', 'b'], [], ['a']), 'a')
+    expect(t1.slain).toBe(0)
+    // …but marked done it is, touched or not.
+    const t2 = tallySession(t0, snap(['b'], ['b'], ['a']), 'a')
+    expect([t2.slain, t2.done]).toEqual([1, 1])
   })
 
   it('a waiting task you answered (its agent working again) is slain', () => {
@@ -274,5 +286,31 @@ describe('session', () => {
     t = tallySession(t, snap([], ['a']))
     t = tallySession(t, snap([], [], ['a']))
     expect(t.done).toBe(2)
+  })
+})
+
+describe('the task shown, as the queue changes', () => {
+  const fate = (over: Partial<Parameters<typeof shownFate>[0]> = {}) =>
+    shownFate({ inQueue: false, waiting: false, closed: false, touched: false, ...over })
+
+  it('stays while it is in the queue', () => {
+    expect(fate({ inQueue: true, waiting: true })).toBe('stays')
+    expect(fate({ inQueue: true, waiting: true, touched: true })).toBe('stays')
+  })
+
+  it('moves on once you acted on its page and it stopped waiting (you replied)', () => {
+    expect(fate({ touched: true })).toBe('moves-on')
+  })
+
+  it('moves on when done, archived or gone, touched or not', () => {
+    expect(fate({ closed: true })).toBe('moves-on')
+  })
+
+  it('moves on when it still waits but the settings no longer take it', () => {
+    expect(fate({ waiting: true })).toBe('moves-on')
+  })
+
+  it('is held when it stopped waiting without you (its agent resumed as it showed)', () => {
+    expect(fate()).toBe('held')
   })
 })

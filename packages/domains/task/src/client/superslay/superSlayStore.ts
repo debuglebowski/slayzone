@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import type { SessionTally, SuperSlayClock } from '@slayzone/tabs-state'
 
 /**
@@ -19,21 +19,30 @@ export interface SuperSlayState {
   available: boolean
   /** How many tasks SuperSlay would take you through now: the ⚡ badge. */
   queueCount: number
+  /** ⚡ buttons on screen (`useSuperSlayButton`): the count reads the open asks while any is. */
+  buttons: number
   open: boolean
   session: SuperSlaySession | null
   /** The task shown; null: none (all slain). */
   currentId: string | null
   /** Moving on after a reply; false once "Stay" was pressed, until you move yourself. */
   following: boolean
+  /**
+   * The task shown, once you acted on its page (typed, pressed a button): leaving the
+   * queue then is your doing (`shownFate`). Null again as another task shows.
+   */
+  touchedId: string | null
 }
 
 let state: SuperSlayState = {
   available: false,
   queueCount: 0,
+  buttons: 0,
   open: false,
   session: null,
   currentId: null,
-  following: true
+  following: true,
+  touchedId: null
 }
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void): (() => void) => {
@@ -78,4 +87,25 @@ export function closeSuperSlay(): void {
 export function toggleSuperSlay(): void {
   if (state.open) closeSuperSlay()
   else openSuperSlay()
+}
+
+/**
+ * A sidebar's ⚡ button: whether a shell offers SuperSlay, its count, whether it is
+ * open. `shown`: the button is on screen — its count then includes the tasks waiting
+ * for an answer to an ask, which SuperSlay reads only while a button shows or it is open.
+ */
+export function useSuperSlayButton(shown: boolean): {
+  available: boolean
+  count: number
+  open: boolean
+} {
+  useEffect(() => {
+    if (!shown) return
+    setSuperSlayState((s) => ({ buttons: s.buttons + 1 }))
+    return () => setSuperSlayState((s) => ({ buttons: s.buttons - 1 }))
+  }, [shown])
+  const available = useSuperSlay((s) => s.available)
+  const count = useSuperSlay((s) => s.queueCount)
+  const open = useSuperSlay((s) => s.open)
+  return { available, count, open }
 }
