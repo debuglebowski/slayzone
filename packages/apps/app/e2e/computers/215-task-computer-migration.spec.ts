@@ -374,7 +374,7 @@ test.describe('Computer field: full task migration', () => {
       await begin(f)
       await held
       await f.restartApp()
-      await expect(f.page.getByText('Copying files', { exact: false })).toBeVisible({
+      await expect(computerField(f).getByText('Copying files', { exact: false })).toBeVisible({
         timeout: 15_000
       })
       await expect(
