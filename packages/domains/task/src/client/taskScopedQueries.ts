@@ -115,6 +115,24 @@ export function refreshTaskScopedQueries(
 }
 
 /**
+ * Drop the per-task queries of a task whose tab closed, keeping any that something
+ * still reads (the task shown in a view panel, or another tab instance).
+ *
+ * A closed tab's queries are no longer refreshed: a `tasks-changed` only marks them
+ * stale. And a reopened page READ that stale copy, since a cached query does not
+ * suspend: its full row (`task.get`) gave the panels the old saved state (the
+ * artifacts panel reopened on the artifact before the one saved at close), and a
+ * refetch landing after mount is not adopted as a selection. Dropped, a reopened tab
+ * loads them fresh, as on its first open.
+ */
+export function dropTaskScopedQueries(queryClient: QueryClient, taskId: string): void {
+  queryClient.removeQueries({
+    predicate: (q) => taskIdOfScopedQuery(q.queryKey) === taskId,
+    type: 'inactive'
+  })
+}
+
+/**
  * Register a task tab's visibility. While hidden, refreshes of its per-task
  * queries are deferred; on reveal, any that went stale refetch at once.
  */

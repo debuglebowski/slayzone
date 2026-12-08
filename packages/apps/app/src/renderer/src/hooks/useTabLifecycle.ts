@@ -3,9 +3,10 @@ import type { Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { useTabStore, type Tab } from '@slayzone/tabs-state'
 import { taskDetailCache } from '@slayzone/task/client/taskDetailCache'
+import { dropTaskScopedQueries } from '@slayzone/task/client/taskScopedQueries'
 import { useTrack } from '@slayzone/telemetry/client'
 import { getClientForHub } from '../trpc'
-import { useHubOwnershipStore } from '@slayzone/transport/client'
+import { useFederationOrNull, useHubOwnershipStore } from '@slayzone/transport/client'
 import { recordDiagnosticsTimeline } from '@/lib/diagnosticsClient'
 
 type TaskTab = Extract<Tab, { type: 'task' }>
@@ -115,7 +116,10 @@ export function useTabLifecycle({
   }, [tasks, projects, hubIdByProject])
 
   // Evict cache entries when task tabs close (prevent memory leaks). Multi-hub:
-  // evict the (taskId, hubId) slot so a remote task's cached detail is freed.
+  // evict the (taskId, hubId) slot so a remote task's cached detail is freed. The
+  // task's per-task queries go too (on its hub's QueryClient): nothing refreshes them
+  // once the tab is closed, and a reopened tab must not start from them.
+  const fed = useFederationOrNull()
   const prevTabsRef = useRef(tabs)
   useEffect(() => {
     const prev = prevTabsRef.current
@@ -123,10 +127,13 @@ export function useTabLifecycle({
     for (const tab of prev) {
       if (tab.type !== 'task') continue
       if (!tabs.some((t) => t.type === 'task' && t.taskId === tab.taskId)) {
-        taskDetailCache.evict('taskDetail', tab.taskId, hubIdByTask?.get(tab.taskId))
+        const hubId = hubIdByTask?.get(tab.taskId)
+        taskDetailCache.evict('taskDetail', tab.taskId, hubId)
+        const queryClient = fed?.resolve(hubId ?? defaultHubId)?.queryClient
+        if (queryClient) dropTaskScopedQueries(queryClient, tab.taskId)
       }
     }
-  }, [tabs, hubIdByTask])
+  }, [tabs, hubIdByTask, fed, defaultHubId])
 
   // Record a sharp drop in a loaded hub's task count (the 2026-10-31 wipe: the
   // merged list fell to one hub's tasks), with every hub's counts before/after.

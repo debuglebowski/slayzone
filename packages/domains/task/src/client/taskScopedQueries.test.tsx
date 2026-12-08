@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react
 import { createTrpcTest } from '@slayzone/transport/testing'
 import {
   __resetTaskScopedQueriesForTest,
+  dropTaskScopedQueries,
   refreshTaskScopedQueries,
   taskIdOfScopedQuery,
   useTaskScopedQueriesFreshOnReveal,
@@ -131,6 +132,36 @@ describe('taskScopedQueries', () => {
 // A renderer without the app shell (a task's own window) gets no board refresh, so
 // nothing refreshed its per-task queries: an artifact the CLI created never showed in
 // that window's open Artifacts panel until Reload (e2e 146).
+describe('dropTaskScopedQueries', () => {
+  it("drops a closed tab's per-task queries, so a reopened tab loads them fresh", () => {
+    const qc = new QueryClient()
+    const own = key('task.get', { id: 't1' })
+    const ownArtifacts = key('artifacts.getByTask', { taskId: 't1' })
+    const other = key('task.get', { id: 't2' })
+    const unscoped = key('settings.get', { key: 'x' })
+    for (const k of [own, ownArtifacts, other, unscoped]) qc.setQueryData(k, ['row'])
+
+    dropTaskScopedQueries(qc, 't1')
+
+    expect(qc.getQueryData(own)).toBeUndefined()
+    expect(qc.getQueryData(ownArtifacts)).toBeUndefined()
+    expect(qc.getQueryData(other)).toEqual(['row'])
+    expect(qc.getQueryData(unscoped)).toEqual(['row'])
+  })
+
+  it('keeps a query something still reads (the task shown elsewhere, e.g. a view panel)', async () => {
+    const qc = new QueryClient()
+    const own = key('task.get', { id: 't1' })
+    const { unsub } = observe(qc, own)
+    await settle()
+
+    dropTaskScopedQueries(qc, 't1')
+
+    expect(qc.getQueryData(own)).toEqual(['row'])
+    unsub()
+  })
+})
+
 describe('useTaskScopedQueriesFreshOnTasksChanged', () => {
   afterEach(() => __resetTaskScopedQueriesForTest())
 
