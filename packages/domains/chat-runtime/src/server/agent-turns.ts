@@ -151,6 +151,52 @@ export function agentTurnsStore(storage: ChatStorage) {
   }
 }
 
+/**
+ * The prompt that opened a chat tab's turn that just ended, from this computer's own
+ * copy of the chat. The hub passes a chat's prompt only when it relayed the tab's
+ * full events (a hub client watches it, docs/direct-link.md); a tab watched over the
+ * direct link reaches the hub as summaries only, so the preview is read here.
+ *
+ * The turn's prompt is the newest `user-message` that opened a turn (not one added to
+ * a running turn, not imported history), and only when at most one `result` (the
+ * turn's own) came after it: a turn no prompt opened (a hook's) has none. Empty when
+ * the tab has no active conversation here (a terminal tab).
+ */
+export function chatTurnPrompt(storage: ChatStorage, taskId: string, tabId: string): string {
+  return storage.compose((db) => {
+    const conversation = db
+      .prepare(
+        "SELECT id FROM conversations WHERE task_id=? AND tab_id=? AND state='active' ORDER BY rowid DESC LIMIT 1"
+      )
+      .get(taskId, tabId) as { id: string } | undefined
+    if (!conversation) return ''
+    // Markers index every user-message saved since they exist, so this turn's too.
+    const prompts = db.prepare(
+      `SELECT m.seq, json_extract(e.event,'$.text') AS text,
+              json_extract(e.event,'$.joinsTurn') AS joins, json_extract(e.event,'$.history') AS history
+         FROM event_markers m JOIN events e ON e.conversation_id=m.conversation_id AND e.seq=m.seq
+        WHERE m.conversation_id=? AND m.kind='user-message'
+        ORDER BY m.seq DESC`
+    )
+    for (const row of prompts.iterate(conversation.id) as Iterable<{
+      seq: number
+      text: unknown
+      joins: unknown
+      history: unknown
+    }>) {
+      if (row.joins || row.history) continue
+      const results = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM (SELECT 1 FROM events
+             WHERE conversation_id=? AND seq>? AND json_extract(event,'$.kind')='result' LIMIT 2)`
+        )
+        .get(conversation.id, row.seq) as { n: number }
+      return results.n <= 1 && typeof row.text === 'string' ? row.text : ''
+    }
+    return ''
+  })
+}
+
 /** Reject control bytes and ESC (raw terminal input), allow tab / LF / CR. */
 function isCleanPrompt(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
@@ -187,6 +233,8 @@ export function createAgentTurns(storage: ChatStorage, git: TurnGit) {
       return { recorded: false }
     }
     const createdAt = Date.now()
+    // The hub's, when it had the chat's full events; else this computer's own copy.
+    const prompt = input.promptPreview || chatTurnPrompt(storage, input.taskId, input.tabId)
     try {
       // Checked again: an erasure may have run while git did.
       if (storage.taskLifecycle(input.taskId).state === 'deleted') throw new Error('Task deleted')
@@ -197,8 +245,8 @@ export function createAgentTurns(storage: ChatStorage, git: TurnGit) {
         terminal_tab_id: input.tabId,
         snapshot_sha: snap.snapshotSha,
         head_sha_at_snap: snap.headSha,
-        prompt_preview: isCleanPrompt(input.promptPreview)
-          ? input.promptPreview.replace(/\s+/g, ' ').trim().slice(0, 200)
+        prompt_preview: isCleanPrompt(prompt)
+          ? prompt.replace(/\s+/g, ' ').trim().slice(0, 200)
           : '',
         created_at: createdAt
       })

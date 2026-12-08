@@ -38,8 +38,9 @@ test.describe('Chat turn snapshot', () => {
         },
         { timeout: 20_000 }
       )
-      // The chat is computer-owned: its prompt stays there (migration v187), so the
-      // hub's turn row carries no preview.
-      .toEqual([''])
+      // The turn's prompt is its preview whichever way the panel gets the chat: the
+      // hub passes it when it relays the tab's full events, else the computer reads
+      // it from its own copy (docs/direct-link.md: the hub then sees summaries only).
+      .toEqual(['edit the readme'])
   })
 })

@@ -124,6 +124,59 @@ describe('agent turns on the computer', () => {
     expect(listed.rows[0]).toMatchObject({ task_id: 't', prompt_preview: 'add a' })
   })
 
+  test("a chat turn without a prompt from the hub takes its opening prompt from the tab's chat", async () => {
+    // The hub sees a chat's prompt only when it relays the tab's full events (a hub
+    // client watches it); a client on the direct link gets them from here instead
+    // (docs/direct-link.md). The preview must not depend on which.
+    const storage = open()
+    const turns = createAgentTurns(storage, await localGit())
+    const dir = repo()
+    storage.createConversation({
+      id: 'c1',
+      taskId: 't',
+      tabId: 'tab',
+      mode: 'claude-chat',
+      epoch: 1
+    })
+    const record = async (file: string) => {
+      writeFileSync(join(dir, file), file)
+      return turns.handle({
+        op: 'record',
+        projectId: null,
+        taskId: 't',
+        tabId: 'tab',
+        repoPath: dir,
+        promptPreview: ''
+      })
+    }
+    const previews = async () =>
+      (
+        (await turns.handle({ op: 'list', taskId: 't', projectId: null, repoPath: dir })) as {
+          rows: Array<{ prompt_preview: string }>
+        }
+      ).rows.map((r) => r.prompt_preview)
+
+    // Turn 1: opened by a prompt; a message added while it runs does not replace it.
+    storage.append('c1', 1, { kind: 'user-message', text: 'edit   the\nreadme' } as never, 1)
+    storage.append(
+      'c1',
+      1,
+      { kind: 'user-message', text: 'also this', joinsTurn: true } as never,
+      2
+    )
+    storage.append('c1', 1, { kind: 'result' } as never, 3)
+    expect(await record('one.txt')).toMatchObject({ recorded: true })
+    // Turn 2: no prompt of its own (it ran from a hook): no preview, not turn 1's.
+    storage.append('c1', 1, { kind: 'result' } as never, 4)
+    expect(await record('two.txt')).toMatchObject({ recorded: true })
+    // Turn 3: imported history is not a prompt; the newest real one is.
+    storage.append('c1', 1, { kind: 'user-message', text: 'third' } as never, 5)
+    storage.append('c1', 1, { kind: 'user-message', text: 'old', history: true } as never, 6)
+    storage.append('c1', 1, { kind: 'result' } as never, 7)
+    expect(await record('three.txt')).toMatchObject({ recorded: true })
+    expect(await previews()).toEqual(['edit the readme', '', 'third'])
+  })
+
   test('a deleted task records nothing', async () => {
     const storage = open()
     const turns = createAgentTurns(storage, await localGit())
