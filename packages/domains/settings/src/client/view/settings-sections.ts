@@ -71,6 +71,13 @@ export const FIXED_SECTIONS: FixedSection[] = [
         testId: 'settings-nav-spaces',
         keywords:
           'space use spaces experimental lens sidebar blocks builder tasks projects views heading divider switcher tree preset group agent status recent dense filter display needs you'
+      },
+      {
+        route: prefs('superslay'),
+        label: 'SuperSlay',
+        testId: 'settings-nav-superslay',
+        keywords:
+          'superslay super slay focus queue waiting needs you asks questions next task advance countdown session pomodoro timer length slain done order oldest newest orchestrated'
       }
     ]
   },

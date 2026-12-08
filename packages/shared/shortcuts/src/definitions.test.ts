@@ -122,3 +122,23 @@ describe('back/forward shortcut defaults follow the platform convention', () => 
     }
   })
 })
+
+describe('SuperSlay shortcuts', () => {
+  it('entering SuperSlay takes keys no other default has', async () => {
+    for (const platform of ['mac', 'other'] as const) {
+      const d = await defaultsOn(platform)
+      expect(d.superslay).toBe('mod+shift+x')
+      const clash = Object.entries(d).filter(([id, k]) => id !== 'superslay' && k === d.superslay)
+      expect(clash).toEqual([])
+    }
+  })
+
+  it('previous / next task and open task inside SuperSlay: ⌘[ ⌘] ⌘O', async () => {
+    const d = await defaultsOn('mac')
+    expect([d['superslay-prev'], d['superslay-next'], d['superslay-open-task']]).toEqual([
+      'mod+bracketleft',
+      'mod+bracketright',
+      'mod+o'
+    ])
+  })
+})

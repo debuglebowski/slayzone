@@ -158,3 +158,12 @@ export {
   type TaskStatusChange
 } from './completeOpenSubtasks'
 export { CompleteTaskDialog } from './CompleteTaskDialog'
+export { SuperSlayHost } from './superslay/SuperSlayHost'
+export { SuperSlaySettingsPage } from './superslay/SuperSlaySettingsPage'
+export { SuperSlayBoardContext, type SuperSlayBoard } from './superslay/useSuperSlayData'
+export {
+  closeSuperSlay,
+  openSuperSlay,
+  toggleSuperSlay,
+  useSuperSlay
+} from './superslay/superSlayStore'

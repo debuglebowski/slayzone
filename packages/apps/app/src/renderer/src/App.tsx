@@ -128,7 +128,14 @@ import { FeedbackDialog } from '@slayzone/feedback/client'
 import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPicker'
 // Extracted hooks (self-contained, clean interfaces)
 import { useHomePanel } from '@slayzone/home/client'
-import { ViewBoardContext, ViewNotifier, ViewPage, type ViewBoard } from '@slayzone/task/client'
+import {
+  SuperSlayBoardContext,
+  SuperSlayHost,
+  ViewBoardContext,
+  ViewNotifier,
+  ViewPage,
+  type ViewBoard
+} from '@slayzone/task/client'
 import { ReviewNotifier } from '@slayzone/worktrees/client/reviews'
 import { TriageNotifier } from '@slayzone/tasks/triage'
 import {
@@ -1337,33 +1344,43 @@ function App(): React.JSX.Element {
   // `open-settings` and `open-project-settings` → the Settings view.
   useEffect(() => installSettingsEventBridge({ projects: true }), [])
 
+  // What a view's task pages and panels read: the board, a task page's actions, the
+  // selected project's folder. Shared by the Home tab's view and SuperSlay.
+  const withViewContexts = (children: React.ReactNode): React.JSX.Element => (
+    <BoardDataContext value={tasksData}>
+      <TaskPageActionsContext
+        value={{
+          onArchiveTask: archiveTask,
+          onDeleteTask: deleteTask,
+          onSetTaskPinned: setTaskPinned,
+          onConvertTask: handleConvertTask
+        }}
+      >
+        <ViewBoardContext value={viewBoard}>
+          <ViewProjectPathContext
+            value={{
+              projectId: selectedProjectId,
+              // Only a confirmed answer about the selected project's current folder.
+              missing: selectedProjectPathMissing === true,
+              refused: selectedProjectPathMissing === true && projectPathRefused,
+              fix: handleFixProjectPath
+            }}
+          >
+            {children}
+          </ViewProjectPathContext>
+        </ViewBoardContext>
+      </TaskPageActionsContext>
+    </BoardDataContext>
+  )
+  // SuperSlay's queue and Settings › SuperSlay's counts: the board, across hubs.
+  const superSlayBoard = { tasks, projects }
+
   const renderHome = (isViewActive: boolean, isHomeTabActive: boolean): React.JSX.Element =>
     // The Home tab shows the active view (docs/plans/spaces-and-views.md); none: the board.
     activeViewId ? (
-      <BoardDataContext value={tasksData}>
-        <TaskPageActionsContext
-          value={{
-            onArchiveTask: archiveTask,
-            onDeleteTask: deleteTask,
-            onSetTaskPinned: setTaskPinned,
-            onConvertTask: handleConvertTask
-          }}
-        >
-          <ViewBoardContext value={viewBoard}>
-            <ViewProjectPathContext
-              value={{
-                projectId: selectedProjectId,
-                // Only a confirmed answer about the selected project's current folder.
-                missing: selectedProjectPathMissing === true,
-                refused: selectedProjectPathMissing === true && projectPathRefused,
-                fix: handleFixProjectPath
-              }}
-            >
-              <ViewPage viewId={activeViewId} isActive={isViewActive && isHomeTabActive} />
-            </ViewProjectPathContext>
-          </ViewBoardContext>
-        </TaskPageActionsContext>
-      </BoardDataContext>
+      withViewContexts(
+        <ViewPage viewId={activeViewId} isActive={isViewActive && isHomeTabActive} />
+      )
     ) : (
       <HomeDetail
         durationLocked={durationLocked}
@@ -1920,23 +1937,29 @@ function App(): React.JSX.Element {
             </div>
           </div>
 
+          {/* SuperSlay: the waiting tasks one after another, full-window under Settings. */}
+          {withViewContexts(<SuperSlayHost board={superSlayBoard} onTaskUpdated={updateTask} />)}
+
           {/* Full-window Settings: covers sidebar + tab bar, panes stay mounted below. */}
           {settingsViewOpen && (
             <Suspense fallback={null}>
-              {/* Settings › Views names the views' projects and picks from them. */}
+              {/* Settings › Views names the views' projects and picks from them;
+                  Settings › SuperSlay counts the waiting tasks. */}
               <ViewBoardContext value={viewBoard}>
-                <SettingsView
-                  appBadgeProjects={projects}
-                  projects={projects}
-                  projectHost={{
-                    onUpdated: handleProjectUpdated,
-                    groupBy: testGroupBy,
-                    onGroupByChange: setTestGroupBy,
-                    renderTemplatesTab: (projectId) => (
-                      <TemplatesSettingsTab projectId={projectId} />
-                    )
-                  }}
-                />
+                <SuperSlayBoardContext value={superSlayBoard}>
+                  <SettingsView
+                    appBadgeProjects={projects}
+                    projects={projects}
+                    projectHost={{
+                      onUpdated: handleProjectUpdated,
+                      groupBy: testGroupBy,
+                      onGroupByChange: setTestGroupBy,
+                      renderTemplatesTab: (projectId) => (
+                        <TemplatesSettingsTab projectId={projectId} />
+                      )
+                    }}
+                  />
+                </SuperSlayBoardContext>
               </ViewBoardContext>
             </Suspense>
           )}

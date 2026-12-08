@@ -80,6 +80,14 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     scope: 'global'
   },
   {
+    // ⇧⌘S would read better, but it is the Artifacts sidebar's in a task.
+    id: 'superslay',
+    label: 'SuperSlay',
+    group: 'General',
+    defaultKeys: 'mod+shift+x',
+    scope: 'global'
+  },
+  {
     id: 'global-settings',
     label: 'Global Settings',
     group: 'General',
@@ -132,6 +140,29 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     defaultKeys: 'mod+shift+z',
     scope: 'global',
     customizable: false
+  },
+
+  // SuperSlay (while it is open; its own key handler, ahead of the task underneath)
+  {
+    id: 'superslay-prev',
+    label: 'Previous Task',
+    group: 'SuperSlay',
+    defaultKeys: 'mod+bracketleft',
+    scope: 'global'
+  },
+  {
+    id: 'superslay-next',
+    label: 'Next Task',
+    group: 'SuperSlay',
+    defaultKeys: 'mod+bracketright',
+    scope: 'global'
+  },
+  {
+    id: 'superslay-open-task',
+    label: 'Open Task',
+    group: 'SuperSlay',
+    defaultKeys: 'mod+o',
+    scope: 'global'
   },
 
   // Tabs (global scope)

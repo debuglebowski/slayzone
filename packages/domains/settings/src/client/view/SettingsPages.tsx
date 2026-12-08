@@ -13,7 +13,7 @@ import { LayoutSettingsTab } from '../tabs/LayoutSettingsTab'
 import { TaskPrefsSettingsTab } from '../tabs/TaskPrefsSettingsTab'
 import { VoiceSettingsTab } from '../tabs/VoiceSettingsTab'
 import { SpacesSettingsPage } from '@slayzone/sidebar/spaces'
-import { ViewsSettingsPage } from '@slayzone/task/client'
+import { SuperSlaySettingsPage, ViewsSettingsPage } from '@slayzone/task/client'
 import { PanelsSettingsTab } from '../tabs/PanelsSettingsTab'
 import { AiProvidersSettingsTab } from '../tabs/AiProvidersSettingsTab'
 import { WorktreesSettingsTab } from '../tabs/WorktreesSettingsTab'
@@ -73,6 +73,7 @@ export function SettingsPage({
       if (route.page === 'tasks') return <TaskPrefsSettingsTab />
       if (route.page === 'spaces') return <SpacesSettingsPage onDone={closeSettings} />
       if (route.page === 'views') return <ViewsSettingsPage />
+      if (route.page === 'superslay') return <SuperSlaySettingsPage />
       if (route.page === 'telemetry') return <TelemetryPage />
       if (route.page === 'voice') return <VoiceSettingsTab />
       return (

@@ -35,6 +35,7 @@ const PREFS_PAGES = new Set([
   'tasks',
   'spaces',
   'views',
+  'superslay',
   'panels',
   'voice',
   'telemetry'
