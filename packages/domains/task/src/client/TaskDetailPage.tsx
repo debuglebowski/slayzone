@@ -1001,6 +1001,16 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           if (updated) onTaskUpdated(updated)
         })
       : Promise.resolve()
+  const linkWorktree = (path: string, parentBranch: string | null): Promise<void> =>
+    task?.id
+      ? updateTaskAsync({
+          id: task.id,
+          worktreePath: path,
+          worktreeParentBranch: parentBranch
+        }).then((updated) => {
+          if (updated) onTaskUpdated(updated)
+        })
+      : Promise.resolve()
   const [gitDefaultTab, setGitDefaultTab] = useState<GitTabId>(
     () => task?.git_active_tab ?? 'general'
   )
@@ -3392,6 +3402,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           summary={taskFindings.summary}
           onClose={() => setFindingsOpen(false)}
           onLinkPr={linkPr}
+          onLinkWorktree={linkWorktree}
         />
       )}
 

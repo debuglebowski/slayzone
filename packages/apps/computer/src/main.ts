@@ -333,6 +333,8 @@ export interface HubRequestDispatch {
    *  (the port is ephemeral, resolved async after the dispatch is built). The
    *  ctx is shared by reference, so pty spawns issued after this see the URL. */
   captureAgentHook(hook: import('@slayzone/terminal-contracts').ResolvedAgentHook): Promise<void>
+  /** The task each of `paths` is the worktree of, from this hub's task paths here. */
+  worktreeTasks(paths: string[]): Promise<Record<string, string>>
   /** The warm (unadopted) process a hook came from, or null (warm-hook-origins.ts). */
   warmHookOrigin(hook: import('@slayzone/terminal-contracts').ResolvedAgentHook): string | null
   setAgentHookUrl(url: string): void
@@ -789,6 +791,7 @@ export function createHubRequestHandler(deps: HubRequestHandlerDeps): HubRequest
     setAgentHookUrl,
     hubDisconnected,
     captureAgentHook: chat.captureHook,
+    worktreeTasks: (paths) => chat.worktreeTasks(paths),
     warmHookOrigin: (hook) => pty.warmHookOrigin(hook),
     isIdle: () => inFlight === 0 && !pty.hasWork() && !proc.hasWork() && !chat.hasWork(),
     ownedPids: () => [...pty.ownedPids(), ...proc.ownedPids(), ...chat.ownedPids()]
@@ -1167,7 +1170,8 @@ export function startComputer(
     const agentHookReady = createAgentHookServer(
       { dialer, config, log },
       dispatch.captureAgentHook,
-      dispatch.warmHookOrigin
+      dispatch.warmHookOrigin,
+      { linkedWorktrees: dispatch.worktreeTasks }
     )
       .then((srv) => {
         dispatch.setAgentHookUrl(srv.url)

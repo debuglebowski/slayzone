@@ -61,9 +61,17 @@ function toFinding(r: FindingRow): TaskFinding | null {
   } as TaskFinding
 }
 
-/** Whether the task already holds what the finding offers (its PR is the linked one). */
-function heldByTask(f: TaskFinding, task: { pr_url: string | null }): boolean {
-  return f.kind === 'pr' && !!task.pr_url && task.pr_url.trim() === f.payload.url
+/**
+ * Whether the task already holds what the finding offers: its PR is the linked one, or
+ * (a worktree) it has a worktree now — a task links one, so the others are moot.
+ */
+function heldByTask(
+  f: TaskFinding,
+  task: { pr_url: string | null; has_worktree: number | null }
+): boolean {
+  if (f.kind === 'pr') return !!task.pr_url && task.pr_url.trim() === f.payload.url
+  if (f.kind === 'worktree') return !!task.has_worktree
+  return false
 }
 
 /**
@@ -86,6 +94,8 @@ export async function recordFindings(
     const parsed = findingInput.safeParse(raw)
     if (!parsed.success) continue
     let input: FindingInput = parsed.data
+    // A task with a worktree links no other one.
+    if (input.kind === 'worktree' && task.has_worktree) continue
     if (input.kind === 'branch_switch') {
       // Only a SHARED folder switching branch is a finding: a task's own worktree is its
       // to switch.
@@ -173,9 +183,10 @@ export async function listFindings(
   taskId: string,
   opts: { pendingOnly?: boolean } = {}
 ): Promise<TaskFinding[]> {
-  const task = await db.get<{ pr_url: string | null }>('SELECT pr_url FROM tasks WHERE id = ?', [
-    taskId
-  ])
+  const task = await db.get<{ pr_url: string | null; has_worktree: number | null }>(
+    'SELECT pr_url, has_worktree FROM tasks WHERE id = ?',
+    [taskId]
+  )
   if (!task) return []
   const rows = await db.all<FindingRow>(
     `SELECT ${COLS} FROM task_findings WHERE task_id = ? ORDER BY created_at, id`,

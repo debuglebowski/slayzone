@@ -3,7 +3,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { ResolvedAgentHook } from '@slayzone/terminal-contracts'
-import { branchSwitchFromHook, createBranchMemory, findingsFromHook } from './agent-findings'
+import {
+  branchSwitchFromHook,
+  createBranchMemory,
+  createWorktreeMemory,
+  findingsFromHook,
+  worktreesFromHook
+} from './agent-findings'
 
 const bash = (command: string, stdout: string, over: Partial<ResolvedAgentHook> = {}) =>
   ({
@@ -130,5 +136,104 @@ describe('branchSwitchFromHook', () => {
     expect(
       await branchSwitchFromHook(bash('git checkout abc123', '', { cwd: '/p' }), memory, read)
     ).toEqual([])
+  })
+})
+
+describe('worktreesFromHook', () => {
+  const prompt = () =>
+    ({
+      agentId: 'claude-code',
+      mode: 'claude-code',
+      hookEvent: 'UserPromptSubmit',
+      taskId: 'task-1',
+      sessionId: 'sess-1',
+      cwd: '/p',
+      raw: {}
+    }) as ResolvedAgentHook
+  const main = { path: '/p', branch: 'main', isMain: true }
+  const lister = (...lists: { path: string; branch?: string; isMain?: boolean }[][]) => {
+    const seq = [...lists]
+    return async () => seq.shift() ?? null
+  }
+  const none = async () => ({})
+
+  it('a worktree the agent added since the turn began → a finding with its parent', async () => {
+    const memory = createWorktreeMemory()
+    const list = lister([main], [main, { path: '/wt/x', branch: 'x' }])
+    expect(await worktreesFromHook(prompt(), memory, list, none)).toEqual([])
+    expect(
+      await worktreesFromHook(
+        bash('git worktree add ../wt/x -b x', '', { cwd: '/p' }),
+        memory,
+        list,
+        none
+      )
+    ).toEqual([
+      {
+        kind: 'worktree',
+        source: 'hook',
+        payload: { path: '/wt/x', branch: 'x', parent: 'main' }
+      }
+    ])
+  })
+
+  it('skips agent-tool worktrees and ones a task already links', async () => {
+    const memory = createWorktreeMemory()
+    const list = lister(
+      [main],
+      [
+        main,
+        { path: '/p/.claude/worktrees/agent-a1b2', branch: 'worktree-agent-a1b2' },
+        { path: '/wt/linked', branch: 'l' }
+      ]
+    )
+    await worktreesFromHook(prompt(), memory, list, none)
+    expect(
+      await worktreesFromHook(
+        bash('git worktree add ../wt/linked', '', { cwd: '/p' }),
+        memory,
+        list,
+        async () => ({
+          '/wt/linked': 'other-task'
+        })
+      )
+    ).toEqual([])
+  })
+
+  it('EnterWorktree (Claude’s own worktree tool) counts too; other tools do not', async () => {
+    const memory = createWorktreeMemory()
+    const list = lister(
+      [main],
+      [main, { path: '/p/.claude/worktrees/fix', branch: 'worktree-fix' }]
+    )
+    await worktreesFromHook(prompt(), memory, list, none)
+    const enter = {
+      ...bash('', ''),
+      cwd: '/p',
+      raw: { tool_name: 'EnterWorktree', tool_input: { name: 'fix' } }
+    } as ResolvedAgentHook
+    expect(await worktreesFromHook(enter, memory, list, none)).toHaveLength(1)
+    expect(await worktreesFromHook(bash('ls', '', { cwd: '/p' }), memory, lister(), none)).toEqual(
+      []
+    )
+  })
+
+  it('without a list from the turn start: only worktrees the command names', async () => {
+    const memory = createWorktreeMemory()
+    const list = lister([main, { path: '/wt/old', branch: 'o' }, { path: '/wt/new', branch: 'n' }])
+    expect(
+      await worktreesFromHook(
+        bash('git worktree add /wt/new', '', { cwd: '/p' }),
+        memory,
+        list,
+        none
+      )
+    ).toEqual([
+      {
+        kind: 'worktree',
+        source: 'hook',
+        payload: { path: '/wt/new', branch: 'n', parent: 'main' }
+      }
+    ])
   })
 })

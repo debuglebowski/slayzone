@@ -167,6 +167,8 @@ export interface TaskFindingsCardProps {
   onClose: () => void
   /** Link a PR to the task (the task update that sets `pr_url`). */
   onLinkPr: (url: string) => Promise<void>
+  /** Link an existing worktree as the task's (the git panel's "Link to task"). */
+  onLinkWorktree: (path: string, parentBranch: string | null) => Promise<void>
 }
 
 export function TaskFindingsCard({
@@ -174,7 +176,8 @@ export function TaskFindingsCard({
   findings,
   summary,
   onClose,
-  onLinkPr
+  onLinkPr,
+  onLinkWorktree
 }: TaskFindingsCardProps) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
@@ -250,6 +253,15 @@ export function TaskFindingsCard({
                 }
               ]
             : []),
+          agent
+        ]
+      case 'worktree':
+        return [
+          {
+            label: 'Use as task worktree',
+            run: () =>
+              void onLinkWorktree(f.payload.path, f.payload.parent ?? null).then(refresh, failed)
+          },
           agent
         ]
       default:

@@ -64,7 +64,9 @@ export const branchSwitchFindingPayload = z.object({
 })
 export const worktreeFindingPayload = z.object({
   path: text(2000),
-  branch: text(300).optional()
+  branch: text(300).optional(),
+  /** The branch the repo's main checkout is on: the worktree's parent when linked. */
+  parent: text(300).optional()
 })
 export const urlFindingPayload = z.object({
   url: httpUrl,

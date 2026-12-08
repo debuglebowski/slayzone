@@ -247,4 +247,19 @@ describe('findings', () => {
       ])
     })
   })
+
+  it('a worktree: offered while the task has none, resolved once it has one', async () => {
+    const t = task()
+    const wt = {
+      kind: 'worktree' as const,
+      source: 'hook' as const,
+      payload: { path: '/wt/x', branch: 'x', parent: 'main' }
+    }
+    expect(await recordFindings(h.slayDb, t, [wt])).toBe(1)
+    h.db.prepare('UPDATE tasks SET has_worktree = 1 WHERE id = ?').run(t)
+    expect(await findings.listForTask({ taskId: t })).toEqual([])
+    expect(
+      await recordFindings(h.slayDb, t, [{ ...wt, payload: { ...wt.payload, path: '/wt/y' } }])
+    ).toBe(0)
+  })
 })

@@ -59,6 +59,7 @@ const pr = (n: number, state: TaskFinding['state'] = 'open'): TaskFinding => ({
   }
 })
 
+const onLinkWorktree = vi.fn(async () => {})
 const renderCard = (findings: TaskFinding[], onLinkPr = vi.fn(async () => {})) => {
   const onClose = vi.fn()
   render(
@@ -69,6 +70,7 @@ const renderCard = (findings: TaskFinding[], onLinkPr = vi.fn(async () => {})) =
         summary="x"
         onClose={onClose}
         onLinkPr={onLinkPr}
+        onLinkWorktree={onLinkWorktree}
       />
     </QueryClientProvider>
   )
@@ -173,5 +175,25 @@ describe('TaskFindingsBadge', () => {
     expect(onToggle).toHaveBeenCalled()
     rerender(<TaskFindingsBadge summary="" urgent={false} open={false} onToggle={onToggle} />)
     expect(container.innerHTML).toBe('')
+  })
+})
+
+describe('a worktree', () => {
+  it('Use as task worktree links it with its parent branch', () => {
+    renderCard([
+      {
+        id: 'w1',
+        taskId: 't1',
+        kind: 'worktree',
+        key: '/wt/x',
+        source: 'hook',
+        state: 'open',
+        createdAt: '',
+        updatedAt: '',
+        payload: { path: '/wt/x', branch: 'x', parent: 'main' }
+      }
+    ])
+    fireEvent.click(screen.getByText('Use as task worktree'))
+    expect(onLinkWorktree).toHaveBeenCalledWith('/wt/x', 'main')
   })
 })

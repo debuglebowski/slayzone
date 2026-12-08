@@ -10,6 +10,10 @@
  *   branch is read in the agent's folder when each turn begins (UserPromptSubmit) and
  *   after each such command; the hub drops it for a task with its own worktree (only a
  *   SHARED folder switching branch is a finding).
+ * - Claude `Bash` running `git worktree add`, or Claude's own `EnterWorktree` tool
+ *   (PostToolUse) → a `worktree` finding for each worktree of the repo that was not
+ *   there when the turn began, and that no task here links. Worktrees of Claude's
+ *   Agent tool (`.claude/worktrees/agent-*`) are throwaway and never offered.
  *
  * The command and its output stay on the computer; only the finding crosses to the hub
  * (`agent-findings` events), which validates it against `findingInput`.
@@ -28,6 +32,11 @@ export type HookFinding =
       kind: 'branch_switch'
       source: 'hook'
       payload: { branch: string; from?: string; folder: string }
+    }
+  | {
+      kind: 'worktree'
+      source: 'hook'
+      payload: { path: string; branch?: string; parent?: string }
     }
 
 interface BashHookRaw {
@@ -153,3 +162,106 @@ export const gitBranchReader: BranchReader = async (cwd) => {
   const [current, previous] = await Promise.all([abbrevRef(cwd, 'HEAD'), abbrevRef(cwd, '@{-1}')])
   return { current, previous }
 }
+
+/** One `git worktree list` entry; the first is the repo's main checkout. */
+export interface WorktreeEntry {
+  path: string
+  branch?: string
+  isMain?: boolean
+}
+export type WorktreeLister = (cwd: string) => Promise<WorktreeEntry[] | null>
+/** The task each of `paths` is the worktree of, here (this computer's task paths). */
+export type LinkedWorktrees = (paths: string[]) => Promise<Record<string, string>>
+/** The worktrees each agent folder's repo had at its turn's start: `<task>\0<cwd>`. */
+export type WorktreeMemory = Map<string, Set<string>>
+
+export function createWorktreeMemory(): WorktreeMemory {
+  return new Map()
+}
+
+const GIT_WORKTREE_ADD = /(?:^|[\s;&|(])git\s+(?:-C\s+\S+\s+)?worktree\s+add\b/
+/** Claude's Agent tool isolates subagents in throwaway worktrees named `agent-<id>`. */
+const AGENT_TOOL_WORKTREE = /[\\/]\.claude[\\/]worktrees[\\/]agent-[^\\/]+$/
+
+const basename = (p: string) =>
+  p
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/]/)
+    .pop() ?? p
+
+export async function worktreesFromHook(
+  hook: ResolvedAgentHook,
+  memory: WorktreeMemory,
+  list: WorktreeLister,
+  linked: LinkedWorktrees
+): Promise<HookFinding[]> {
+  if (!hook.taskId || hook.agentId !== 'claude-code' || !hook.cwd) return []
+  const key = `${hook.taskId}\0${hook.cwd}`
+  if (hook.hookEvent === 'UserPromptSubmit') {
+    const entries = await list(hook.cwd)
+    if (entries) {
+      memory.delete(key)
+      memory.set(key, new Set(entries.map((e) => e.path)))
+      if (memory.size > MAX_BRANCH_FOLDERS) memory.delete(memory.keys().next().value as string)
+    }
+    return []
+  }
+  if (hook.hookEvent !== 'PostToolUse') return []
+  const raw = hook.raw as BashHookRaw | undefined
+  if (!raw || typeof raw !== 'object') return []
+  const command =
+    raw.tool_name === 'Bash' && typeof raw.tool_input?.command === 'string'
+      ? raw.tool_input.command
+      : ''
+  if (raw.tool_name !== 'EnterWorktree' && !GIT_WORKTREE_ADD.test(command)) return []
+  const entries = await list(hook.cwd)
+  if (!entries) return []
+  const before = memory.get(key)
+  memory.set(key, new Set(entries.map((e) => e.path)))
+  const main = entries.find((e) => e.isMain)
+  const fresh = entries.filter(
+    (e) =>
+      !e.isMain &&
+      !AGENT_TOOL_WORKTREE.test(e.path) &&
+      // Without the turn's starting list, only what the command itself names.
+      (before ? !before.has(e.path) : command.includes(basename(e.path)))
+  )
+  if (!fresh.length) return []
+  const taken = await linked(fresh.map((e) => e.path))
+  return fresh
+    .filter((e) => !taken[e.path])
+    .map((e) => ({
+      kind: 'worktree' as const,
+      source: 'hook' as const,
+      payload: {
+        path: e.path.slice(0, 2000),
+        ...(e.branch ? { branch: e.branch.slice(0, 300) } : {}),
+        ...(main?.branch ? { parent: main.branch.slice(0, 300) } : {})
+      }
+    }))
+}
+
+/** `git worktree list --porcelain` in `cwd`, or null (not a repo, slow). */
+export const gitWorktreeLister: WorktreeLister = (cwd) =>
+  new Promise((resolve) => {
+    execFile(
+      'git',
+      ['worktree', 'list', '--porcelain'],
+      { cwd, timeout: 5000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) return resolve(null)
+        const out: WorktreeEntry[] = []
+        for (const block of stdout.split(/\n\n+/)) {
+          const path = /^worktree (.+)$/m.exec(block)?.[1]
+          if (!path) continue
+          const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1]
+          out.push({
+            path,
+            ...(branch ? { branch } : {}),
+            ...(out.length === 0 ? { isMain: true } : {})
+          })
+        }
+        resolve(out)
+      }
+    )
+  })

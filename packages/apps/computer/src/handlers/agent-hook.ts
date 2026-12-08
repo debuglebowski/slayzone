@@ -25,9 +25,13 @@ import { createHookReportsMemory, reportsFromHook } from './agent-reports'
 import {
   branchSwitchFromHook,
   createBranchMemory,
+  createWorktreeMemory,
   findingsFromHook,
   gitBranchReader,
-  type HookFinding
+  gitWorktreeLister,
+  worktreesFromHook,
+  type HookFinding,
+  type LinkedWorktrees
 } from './agent-findings'
 
 /** Loopback path the overlaid SLAYZONE_AGENT_HOOK_URL points at. */
@@ -65,14 +69,21 @@ export function createAgentHookServer(
    * before the event is journaled, so a replay after reconnect still carries it.
    */
   warmOriginOf?: (hook: ResolvedAgentHook) => string | null,
-  /** `now`: the turn clock's time source (tests step through the nudge window). */
-  opts: { now?: () => number } = {}
+  /**
+   * `now`: the turn clock's time source (tests step through the nudge window).
+   * `linkedWorktrees`: the tasks this computer's worktrees belong to (task findings
+   * never offer a worktree a task already links).
+   */
+  opts: { now?: () => number; linkedWorktrees?: LinkedWorktrees } = {}
 ): Promise<AgentHookServer> {
   // Each task's last todo list (a TodoWrite reports only what changed), and the
   // native prompts each agent still shows (closed when it moves on).
   const reportsMemory = createHookReportsMemory()
   // The branch each agent's folder was on (task findings: a branch switch).
   const branchMemory = createBranchMemory()
+  // The worktrees each agent's repo had when its turn began (task findings).
+  const worktreeMemory = createWorktreeMemory()
+  const linkedWorktrees: LinkedWorktrees = opts.linkedWorktrees ?? (async () => ({}))
   // When each session's current turn began (its latest UserPromptSubmit), on THIS
   // computer's clock: the hub is sent the turn's age, so skew cannot matter.
   const turnClock = createAgentTurnClock(opts.now ? { now: opts.now } : {})
@@ -231,6 +242,9 @@ export function createAgentHookServer(
       void branchSwitchFromHook(hook, branchMemory, gitBranchReader)
         .then(relayFindings)
         .catch(() => ctx.log('agent-findings branch read failed'))
+      void worktreesFromHook(hook, worktreeMemory, gitWorktreeLister, linkedWorktrees)
+        .then(relayFindings)
+        .catch(() => ctx.log('agent-findings worktree read failed'))
       if (turnAgeMs !== null && nudge)
         answer(relayed ? await nudgeDecision(hook, relayed, turnAgeMs) : null)
       else if (turnAgeMs !== null) answer(relayed ? await stopDecision(relayed, turnAgeMs) : null)
