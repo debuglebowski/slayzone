@@ -402,6 +402,7 @@ run_harness packages/domains/sidebar/src/views/projectGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/treeGrouping.test.ts
 run_harness packages/domains/sidebar/src/views/projectDrop.test.ts
 run_harness packages/domains/sidebar/src/views/taskLists.test.ts
+run_harness packages/domains/sidebar/src/views/tree-view/task-lists.test.ts
 # Tasks blocks: where tasks arriving in a section go (manual order), and their glow.
 run_harness packages/domains/sidebar/src/views/arrivals.test.ts
 run_vitest_files 'spaces: Needs-you list holds still; arrivals placed + glow' \
