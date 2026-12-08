@@ -1,0 +1,321 @@
+/**
+ * Claude Code chat: switching to another task and back keeps the timeline where
+ * the user left it (the chat stays mounted, hidden with display:none). Reload and
+ * tab-group remounts: 163-chat-draft-scroll.spec.ts.
+ */
+import type { Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { openTaskById, resetApp, seed } from '../fixtures/electron'
+import { ev, expect, step, streamMessage, test, type ChatTask } from '../fixtures/chat'
+import { answeredLongSessionEvents, LAST_REPLY } from '../fixtures/chat-long-session'
+
+const RESULT = {
+  kind: 'result',
+  subtype: 'success',
+  isError: false,
+  durationMs: 1,
+  durationApiMs: 1,
+  numTurns: 1,
+  totalCostUsd: 0,
+  stopReason: null,
+  terminalReason: null,
+  modelUsage: {},
+  usage: { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 },
+  permissionDenials: []
+}
+
+function history(turns: number): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = []
+  for (let i = 0; i < turns; i++) {
+    const answer = Array.from({ length: 6 }, (_, l) => `answer ${i}, line ${l}`).join('\n\n')
+    out.push(
+      { kind: 'user-message', id: `u${i}`, text: `question ${i}` },
+      { kind: 'assistant-text', messageId: `a${i}`, text: answer },
+      { ...RESULT, text: answer }
+    )
+  }
+  return out
+}
+
+/** scrollTop of the visible timeline, and the row at its top. */
+function position(page: Page) {
+  return page.evaluate(() => {
+    const panel = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-panel]')).find(
+      (p) => p.offsetParent !== null
+    )
+    const scroller = panel?.querySelector<HTMLElement>('[data-testid="chat-timeline-scroller"]')
+    if (!scroller) return null
+    const top = scroller.getBoundingClientRect().top
+    for (const row of scroller.querySelectorAll<HTMLElement>('[data-anchor-key]')) {
+      const box = row.getBoundingClientRect()
+      if (box.bottom > top)
+        return {
+          scrollTop: Math.round(scroller.scrollTop),
+          key: row.dataset.anchorKey,
+          offset: Math.round(top - box.top)
+        }
+    }
+    return null
+  })
+}
+
+/** A second task in the same project, opened, then the chat task again. */
+async function switchTaskAndBack(t: ChatTask, otherId: string, dwellMs: number): Promise<void> {
+  await openTaskById(t.page, otherId)
+  await expect(t.panel).toHaveCount(0)
+  await t.page.waitForTimeout(dwellMs)
+  await openTaskById(t.page, t.taskId)
+  await expect(t.panel).toBeVisible()
+}
+
+async function otherTask(t: ChatTask, title: string): Promise<string> {
+  const task = await t.page.evaluate(
+    (id) => window.getTrpcVanillaClient().task.get.query({ id }),
+    t.taskId
+  )
+  const s = seed(t.page)
+  const other = await s.createTask({
+    projectId: (task as { project_id: string }).project_id,
+    title,
+    status: 'todo',
+    agentId: 'claude-chat'
+  })
+  await s.refreshData()
+  return other.id
+}
+
+test.describe('Claude chat: scroll position survives a task switch', () => {
+  test.beforeAll(async ({ mainWindow }) => {
+    await resetApp(mainWindow)
+  })
+
+  for (const settleMs of [1_200, 0]) {
+    test(`scrolled up, switch task and back (save settled ${settleMs} ms)`, async ({ chat }) => {
+      const t = await chat.openTask({
+        title: `Switch keeps place ${settleMs}`,
+        spawn: 'on-send',
+        seedEvents: history(30),
+        scenario: { processes: [] }
+      })
+      const otherId = await otherTask(t, `Other task ${settleMs}`)
+      const scroller = t.panel.getByTestId('chat-timeline-scroller')
+      await expect(t.panel.getByText('question 29')).toBeVisible()
+      await scroller.hover()
+      for (let i = 0; i < 8; i++) await t.page.mouse.wheel(0, -600)
+      await expect.poll(async () => (await position(t.page))?.key ?? null).not.toBeNull()
+      await t.page.waitForTimeout(settleMs || 300)
+      const before = await position(t.page)
+      expect(before?.key).not.toMatch(/^text:a29(:|$)/)
+
+      for (let round = 0; round < 3; round++) {
+        await switchTaskAndBack(t, otherId, 400)
+        await t.page.waitForTimeout(800)
+        expect(await position(t.page), `round ${round}`).toEqual(before)
+      }
+    })
+  }
+
+  // The agent keeps writing while the user is on the other task.
+  for (const { name, upPx, dwellMs } of [
+    { name: 'far up in the history', upPx: 4_800, dwellMs: 3_000 },
+    { name: 'a little above the end', upPx: 300, dwellMs: 3_000 },
+    { name: 'far up, reply ends while away', upPx: 4_800, dwellMs: 12_000 }
+  ]) {
+    test(`streaming, scrolled ${name}: switch task and back`, async ({ chat }) => {
+      test.setTimeout(120_000)
+      const conversationId = randomUUID()
+      const tokens = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the reply.\n\n`)
+      const t = await chat.openTask({
+        title: `Switch streaming ${name}`,
+        conversationId,
+        seedEvents: history(30).map((e) =>
+          e.kind === 'turn-init' ? { ...e, sessionId: conversationId } : e
+        ),
+        scenario: {
+          processes: [
+            {
+              turns: [
+                [
+                  step.emit(ev.init()),
+                  ...streamMessage('msg_215', [{ text: tokens }], { gapMs: 250 }),
+                  step.emit(ev.result({ text: tokens.join('') }))
+                ]
+              ]
+            }
+          ]
+        }
+      })
+      const otherId = await otherTask(t, `Other streaming ${name}`)
+      await expect(t.panel.getByText('question 29')).toBeVisible()
+      await t.send('stream many lines')
+      const progress = t.panel.getByLabel('Message', { exact: true })
+      await expect(progress).toBeVisible({ timeout: 5_000 })
+      if (await progress.evaluate((el) => el.tagName === 'BUTTON')) await progress.click()
+      await expect(t.panel.getByText('Line 4 of the reply.', { exact: true })).toBeVisible({
+        timeout: 10_000
+      })
+      await t.panel.getByTestId('chat-timeline-scroller').hover()
+      for (let left = upPx; left > 0; left -= 600) await t.page.mouse.wheel(0, -Math.min(600, left))
+      await t.page.waitForTimeout(800)
+      const before = await position(t.page)
+      expect(before?.key).toBeTruthy()
+
+      await openTaskById(t.page, otherId)
+      await expect(t.panel).toHaveCount(0)
+      await t.page.waitForTimeout(dwellMs)
+      await openTaskById(t.page, t.taskId)
+      await expect(t.panel).toBeVisible()
+      await t.page.waitForTimeout(800)
+      const after = await position(t.page)
+      expect({ key: after?.key, offset: after?.offset }).toEqual({
+        key: before?.key,
+        offset: before?.offset
+      })
+    })
+  }
+
+  // A reload remounts every chat; a task that is not on screen mounts hidden
+  // (idle hydration) or on the switch to it. Either way it opens where it was.
+  for (const { when, size } of [
+    { when: 'hydrated hidden', size: 'short' },
+    { when: 'mounted on the switch', size: 'short' },
+    { when: 'hydrated hidden', size: 'long' },
+    { when: 'mounted on the switch', size: 'long' }
+  ] as const) {
+    test(`scrolled up, reload while on another task, switch back (${when}, ${size})`, async ({
+      chat
+    }) => {
+      test.setTimeout(120_000)
+      const long = size === 'long'
+      const t = await chat.openTask({
+        title: `Reload keeps place ${when} ${size}`,
+        spawn: 'on-send',
+        seedEvents: long ? answeredLongSessionEvents(10_000) : history(30),
+        scenario: { processes: [] }
+      })
+      const otherId = await otherTask(t, `Other reload ${when} ${size}`)
+      const scroller = t.panel.getByTestId('chat-timeline-scroller')
+      await expect(t.panel.getByText(long ? LAST_REPLY : 'question 29')).toBeVisible({
+        timeout: 20_000
+      })
+      await scroller.hover()
+      for (let i = 0; i < (long ? 40 : 8); i++) {
+        await t.page.mouse.wheel(0, -600)
+        if (long) await t.page.waitForTimeout(50)
+      }
+      await t.page.waitForTimeout(1_200)
+      const before = await position(t.page)
+      expect(before?.key).not.toMatch(/^text:a29(:|$)/)
+
+      await openTaskById(t.page, otherId)
+      await expect(t.panel).toHaveCount(0)
+      await t.page.reload({ waitUntil: 'domcontentloaded' })
+      await openTaskById(t.page, otherId)
+      const hidden = t.page.locator(`[data-chat-panel][data-chat-tab-id="${t.tabId}"]`)
+      if (when === 'hydrated hidden') {
+        await expect(hidden).toHaveCount(1, { timeout: 15_000 })
+        await t.page.waitForTimeout(2_500)
+      }
+      await openTaskById(t.page, t.taskId)
+      await expect(t.panel).toBeVisible()
+      await t.page.waitForTimeout(long ? 3_000 : 1_500)
+      const after = await position(t.page)
+      // The same row. Remounted, the restore can land up to ~17 px off inside
+      // it (its neighbours settle after the hold): a separate imprecision.
+      expect(after?.key).toBe(before?.key)
+      expect(Math.abs((after?.offset ?? 0) - (before?.offset ?? 0))).toBeLessThanOrEqual(20)
+    })
+  }
+
+  // Losing the direct link to the computer reloads every chat's history (its
+  // rows unmount while it loads). Seen live: a burst of hidden chats reloading,
+  // each then opening at the bottom.
+  for (const where of ['on screen', 'on another task'] as const) {
+    test(`scrolled up, the chat reloads its history (${where})`, async ({ chat, mainWindow }) => {
+      test.setTimeout(90_000)
+      const sockets: Array<{ close: () => Promise<void> }> = []
+      let allowDirect = true
+      await mainWindow.routeWebSocket(/\/direct\/v1/, (ws) => {
+        // Once the link is cut, it stays cut: the chats go back to the hub.
+        if (!allowDirect) return void ws.close()
+        ws.connectToServer()
+        sockets.push(ws)
+      })
+      // A link opened before the route (an earlier test) would bypass it.
+      await mainWindow.reload({ waitUntil: 'domcontentloaded' })
+      try {
+        const t = await chat.openTask({
+          title: `Reload history ${where}`,
+          spawn: 'on-send',
+          seedEvents: history(30),
+          scenario: { processes: [] }
+        })
+        const otherId = await otherTask(t, `Other history ${where}`)
+        const direct = () =>
+          t.page.evaluate(
+            () =>
+              (
+                window as unknown as { __slayzone_directChat?: () => { tabIds: string[] } | null }
+              ).__slayzone_directChat?.()?.tabIds ?? []
+          )
+        await expect
+          .poll(async () => (await direct()).includes(t.tabId), { timeout: 20_000 })
+          .toBe(true)
+        expect(sockets.length).toBeGreaterThan(0)
+        const scroller = t.panel.getByTestId('chat-timeline-scroller')
+        await expect(t.panel.getByText('question 29')).toBeVisible()
+        await scroller.hover()
+        for (let i = 0; i < 8; i++) await t.page.mouse.wheel(0, -600)
+        await t.page.waitForTimeout(1_200)
+        const before = await position(t.page)
+        expect(before?.key).not.toMatch(/^text:a29(:|$)/)
+
+        if (where === 'on another task') {
+          await openTaskById(t.page, otherId)
+          await expect(t.panel).toHaveCount(0)
+        }
+        const panel = t.page.locator(`[data-chat-panel][data-chat-tab-id="${t.tabId}"]`)
+        await panel.evaluate((el) => {
+          const w = window as unknown as { __sawLoading?: boolean }
+          w.__sawLoading = false
+          const mo = new MutationObserver(() => {
+            if (el.querySelector('[aria-label="Loading chat"]') === null) return
+            w.__sawLoading = true
+            mo.disconnect()
+          })
+          mo.observe(el, { subtree: true, childList: true })
+        })
+        const reloads = expect
+          .poll(
+            async () => {
+              const saw = await t.page.evaluate(
+                () => (window as unknown as { __sawLoading?: boolean }).__sawLoading
+              )
+              return saw
+            },
+            { timeout: 20_000, intervals: [500] }
+          )
+          .toBe(true)
+        allowDirect = false
+        for (const ws of sockets.splice(0)) await ws.close()
+        await reloads
+        await expect(panel.locator('[data-chat-scroll-content]')).toHaveCount(1, {
+          timeout: 15_000
+        })
+        if (where === 'on another task') {
+          await t.page.waitForTimeout(1_000)
+          await openTaskById(t.page, t.taskId)
+          await expect(t.panel).toBeVisible()
+        }
+        await t.page.waitForTimeout(1_500)
+        const after = await position(t.page)
+        expect({ key: after?.key, offset: after?.offset }).toEqual({
+          key: before?.key,
+          offset: before?.offset
+        })
+      } finally {
+        await mainWindow.unrouteAll({ behavior: 'ignoreErrors' })
+      }
+    })
+  }
+})

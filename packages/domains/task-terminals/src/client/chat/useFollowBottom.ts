@@ -97,6 +97,8 @@ function createFollowBottomController(
   const lastTopRef = { current: 0 }
   /** A press on the scroller (its scrollbar) is held: a move up is a drag. */
   const pointerHeldRef = { current: false }
+  /** The scroller's scrollHeight at the last scroll event. */
+  const lastHeightRef = { current: 0 }
 
   /**
    * Let go when the view is where following never puts it — the user moved
@@ -131,7 +133,9 @@ function createFollowBottomController(
     // Scroll events update the UI indicator, let go on a move by the user, and
     // re-engage on a move TOWARD the end that lands within THRESHOLD_PX of it
     // — so a small scroll up that stays near the end does not re-stick on its
-    // own event.
+    // own event. Not when the content shrank: the browser clamped the view (the
+    // rows unmounted while the history reloads: the view lands at the top of an
+    // empty scroller, "at the end"), nobody scrolled.
     const handleScroll = () => {
       const el = scrollRef.current
       if (!el) return
@@ -140,9 +144,11 @@ function createFollowBottomController(
       const target = getFollowBottomOffset(el)
       const dist = target - top
       const prevDist = target - lastTopRef.current
+      const shrank = el.scrollHeight < lastHeightRef.current - 1
       lastTopRef.current = top
+      lastHeightRef.current = el.scrollHeight
       setIsAtBottom(dist <= THRESHOLD_PX)
-      if (stuckRef.current || heldRef.current) return
+      if (stuckRef.current || heldRef.current || shrank) return
       if (Math.abs(dist) <= THRESHOLD_PX && Math.abs(dist) < Math.abs(prevDist)) {
         stuckRef.current = true
       }
@@ -200,6 +206,7 @@ function createFollowBottomController(
       ref.current = el
       if (el) {
         lastTopRef.current = el.scrollTop
+        lastHeightRef.current = el.scrollHeight
         resizeObserverRef.current?.observe(el)
         el.addEventListener('scroll', handleScroll, { passive: true })
         el.addEventListener('wheel', handleWheel, { passive: true })

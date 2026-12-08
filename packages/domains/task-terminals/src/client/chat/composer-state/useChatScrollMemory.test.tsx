@@ -39,8 +39,12 @@ vi.mock('../../trpc', () => ({
 
 import { useChatScrollMemory } from './useChatScrollMemory'
 
+/** The timeline's scroller, its rows showing (`[data-chat-scroll-content]`). */
 function scroller(): CallbackRef<HTMLElement> {
   const el = document.createElement('div')
+  const content = document.createElement('div')
+  content.setAttribute('data-chat-scroll-content', '')
+  el.appendChild(content)
   document.body.appendChild(el)
   const ref = ((e: HTMLElement | null) => {
     ref.current = e
@@ -147,6 +151,58 @@ describe('useChatScrollMemory', () => {
     fireEvent.scroll(el)
     await act(() => vi.advanceTimersByTimeAsync(600))
     expect(server.saves.at(-1)).toEqual({ atBottom: true })
+  })
+
+  it('a history reload in the mounted panel puts the view back where it was', async () => {
+    const { hook, api, el } = setup({ anchor: { atBottom: true } })
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    const anchor: ChatScrollAnchor = { atBottom: false, key: 'text:a12:0', offsetPx: 30, row: 36 }
+    api.captureAnchor.mockReturnValue(anchor)
+    fireEvent.scroll(el)
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    // The reload: the rows unmount; the browser drops the view (its scroll event
+    // must not overwrite where the user was).
+    hook.rerender({ ready: false })
+    el.querySelector('[data-chat-scroll-content]')!.remove()
+    api.captureAnchor.mockReturnValue({ atBottom: true })
+    fireEvent.scroll(el)
+    await act(() => vi.advanceTimersByTimeAsync(700))
+    expect(server.saves).not.toContainEqual({ atBottom: true })
+    const content = document.createElement('div')
+    content.setAttribute('data-chat-scroll-content', '')
+    el.appendChild(content)
+    hook.rerender({ ready: true })
+    await vi.waitFor(() => expect(api.restoreAnchor).toHaveBeenCalledWith(anchor))
+    expect(api.revealKey).toHaveBeenCalledWith('text:a12:0', 36)
+  })
+
+  it('a history reload while following the bottom: nothing to put back', async () => {
+    const { hook, api, el } = setup({ anchor: { atBottom: true } })
+    fireEvent.scroll(el)
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    hook.rerender({ ready: false })
+    hook.rerender({ ready: true })
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    expect(api.restoreAnchor).not.toHaveBeenCalled()
+  })
+
+  it('a reload also restores where saving is off (Codex)', async () => {
+    const { hook, api, el } = setup({
+      enabled: false,
+      anchor: { atBottom: false, key: 'user:u4', offsetPx: 0 }
+    })
+    fireEvent.scroll(el)
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    hook.rerender({ ready: false })
+    hook.rerender({ ready: true })
+    await vi.waitFor(() =>
+      expect(api.restoreAnchor).toHaveBeenCalledWith({
+        atBottom: false,
+        key: 'user:u4',
+        offsetPx: 0
+      })
+    )
+    expect(server.saves).toEqual([])
   })
 
   it('disabled (Codex): no restore, no save', async () => {

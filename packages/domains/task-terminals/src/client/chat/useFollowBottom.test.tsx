@@ -361,6 +361,19 @@ describe('useFollowBottom stick', () => {
     expect(dims.scrollTop).toBe(bottom(dims))
   })
 
+  it('does not re-stick when the rows unmount (a history reload) and the browser clamps the view', () => {
+    const { el, dims } = setup()
+    fireEvent.wheel(el, { deltaY: -400 })
+    scrollTo(el, dims, 200)
+    // The rows unmount: the content is empty, the browser puts the view at 0 —
+    // "at the end" of an empty scroller, a move toward it nobody made.
+    dims.scrollHeight = dims.clientHeight
+    scrollTo(el, dims, 0)
+    // The rows are back: the view must not be pulled to the end.
+    grow(dims, 1500)
+    expect(dims.scrollTop).toBe(0)
+  })
+
   it('does not follow growth while the user selects text inside the content', () => {
     const { dims, content } = setup()
     dims.scrollTop = 0

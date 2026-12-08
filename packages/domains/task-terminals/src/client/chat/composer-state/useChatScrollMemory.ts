@@ -80,11 +80,21 @@ function watchScrollPauses(el: HTMLElement, onPause: () => void): () => void {
   }
 }
 
+/** The timeline's rows are rendered (a history load unmounts them). */
+function showsRows(el: HTMLElement): boolean {
+  return el.querySelector('[data-chat-scroll-content]') !== null
+}
+
 /**
  * Keeps where a chat tab's timeline was scrolled across remounts and reloads
  * (plan item 4.2), saved per tab next to the draft (`chat.tabState`). The
  * position is an anchor on a row with a stable key, not a pixel offset: rows
  * above it may load or page differently after a reload.
+ *
+ * Also across a reload of the history in a mounted panel (a lost link, a
+ * reopen: `ready` goes false, then true): the rows unmount while it loads and
+ * the browser drops the view to the top. The anchor taken at the last scroll
+ * goes back once the rows are there again — every mode, saved or not.
  */
 export function useChatScrollMemory({
   tabId,
@@ -154,12 +164,56 @@ export function useChatScrollMemory({
 
   useEffect(() => () => cancelRestoreRef.current?.(), [])
 
+  // Where the view is, taken at every scroll (and restore) while the rows show:
+  // a history reload unmounts them before anything could read it.
+  const liveAnchorRef = useRef<ChatScrollAnchor | null>(null)
+  /** `ready` seen so far: never yet, ready, or ready before and loading again. */
+  const phaseRef = useRef<'opening' | 'ready' | 'reloading'>('opening')
+  useEffect(() => {
+    if (!ready) {
+      if (phaseRef.current === 'ready') {
+        phaseRef.current = 'reloading'
+        cancelRestoreRef.current?.()
+        cancelRestoreRef.current = null
+      }
+      return
+    }
+    const reloaded = phaseRef.current === 'reloading'
+    phaseRef.current = 'ready'
+    const anchor = liveAnchorRef.current
+    // At the bottom: the follow lock (still engaged) keeps it there.
+    if (!reloaded || !anchor || anchor.atBottom) return
+    revealKey(anchor.key, anchor.row)
+    cancelRestoreRef.current = restoreWhenRendered(anchor, restoreAnchor, scrollRef.current)
+  }, [ready, restoreAnchor, revealKey, scrollRef])
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    let frame: number | null = null
+    const capture = (): void => {
+      frame = null
+      if (phaseRef.current !== 'ready' || !showsRows(el)) return
+      const anchor = captureAnchor()
+      if (anchor) liveAnchorRef.current = anchor
+    }
+    const onScroll = (): void => {
+      if (frame === null) frame = requestAnimationFrame(capture)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [scrollRef, captureAnchor])
+
   // Save where the user scrolled, once scrolling pauses (and on leaving). The
   // listener lives for the mount; what a pause does is refreshed every render.
   const onPauseRef = useRef<() => void>(() => undefined)
   useEffect(() => {
     onPauseRef.current = () => {
-      if (!restoredRef.current) return
+      if (!restoredRef.current || !ready) return
+      const el = scrollRef.current
+      if (!el || !showsRows(el)) return
       const anchor = captureAnchor()
       if (!anchor) return
       const key = JSON.stringify(anchor)
