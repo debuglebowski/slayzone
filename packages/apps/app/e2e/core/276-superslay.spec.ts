@@ -92,10 +92,14 @@ test.describe('SuperSlay', () => {
   test('the toggle key enters and Esc leaves', async ({ mainWindow }) => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(superslay(mainWindow)).toBeVisible()
-    // Esc in a terminal or field is the agent's (the task page may focus its terminal).
-    await mainWindow.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    await mainWindow.keyboard.press('Escape')
-    await expect(superslay(mainWindow)).toBeHidden()
+    // Esc in a terminal or field is the agent's. The task page focuses its terminal
+    // once that attaches, which can land after a blur (late under load): press Esc
+    // with focus outside any field, again if the terminal took it meanwhile.
+    await expect(async () => {
+      await mainWindow.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await mainWindow.keyboard.press('Escape')
+      await expect(superslay(mainWindow)).toBeHidden({ timeout: 1_000 })
+    }).toPass({ timeout: 10_000 })
   })
 
   test('Mark done counts the task and moves on after the countdown', async ({ mainWindow }) => {
