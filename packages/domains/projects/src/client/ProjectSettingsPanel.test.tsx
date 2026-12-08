@@ -101,7 +101,12 @@ const ui = (p: Project) => (
 )
 const lockText = () => screen.getByTestId('columns-lock').textContent
 
+// jsdom lays nothing out and has no scrollIntoView; the panel scrolls the selected tab
+// into view on every tab change.
+const scrollIntoView = vi.fn()
+const originalScrollIntoView = Element.prototype.scrollIntoView
 beforeEach(() => {
+  Element.prototype.scrollIntoView = scrollIntoView
   mountedTabs = []
   locks = {}
   isPlaywright = false
@@ -109,7 +114,10 @@ beforeEach(() => {
   lookup.mockClear()
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  Element.prototype.scrollIntoView = originalScrollIntoView
+})
 
 describe('ProjectSettingsPanel status lock', () => {
   // Which provider wins and how a failed lookup reads live with the lookup itself
