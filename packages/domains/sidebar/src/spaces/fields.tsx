@@ -431,12 +431,16 @@ function SeparateGroupsField({
   onChange: DisplayChange
 }): React.JSX.Element {
   return (
-    <Line label="Separate groups" hint="Pinned, blocked or temporary tasks in a group of their own">
+    <Line
+      label="Separate groups"
+      hint="Pinned, blocked, snoozed or temporary tasks in a group of their own"
+    >
       <FlagSelect
         label="Separate groups"
         flags={displayFlags(display, [
           ['treeGroupPinned', 'Pinned', 'Group pinned tasks'],
           ['treeGroupBlocked', 'Blocked', 'Group blocked tasks'],
+          ['treeGroupSnoozed', 'Snoozed', 'Group snoozed tasks'],
           ['treeGroupTemporary', 'Temporary', 'Group temporary tasks']
         ])}
         onChange={onChange}

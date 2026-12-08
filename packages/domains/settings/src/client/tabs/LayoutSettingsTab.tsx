@@ -200,6 +200,7 @@ export function LayoutSettingsTab() {
     treeOrderDir,
     treeGroupTemporary,
     treeGroupBlocked,
+    treeGroupSnoozed,
     treeGroupPinned,
     treeShowEmptyGroups
   } = display
@@ -208,6 +209,7 @@ export function LayoutSettingsTab() {
   const setTreeOrderDir = (v: TreeOrderDir) => setDisplay({ treeOrderDir: v })
   const setTreeGroupTemporary = (v: boolean) => setDisplay({ treeGroupTemporary: v })
   const setTreeGroupBlocked = (v: boolean) => setDisplay({ treeGroupBlocked: v })
+  const setTreeGroupSnoozed = (v: boolean) => setDisplay({ treeGroupSnoozed: v })
   const setTreeGroupPinned = (v: boolean) => setDisplay({ treeGroupPinned: v })
   const setTreeShowEmptyGroups = (v: boolean) => setDisplay({ treeShowEmptyGroups: v })
   const setTreeShowStatus = (v: boolean) => setDisplay({ treeShowStatus: v })
@@ -399,6 +401,12 @@ export function LayoutSettingsTab() {
                 tip="Show blocked tasks in their own section"
                 checked={treeGroupBlocked}
                 onChange={setTreeGroupBlocked}
+              />
+              <ToggleRow
+                label="Group snoozed tasks"
+                tip="Show snoozed tasks in their own section at the bottom"
+                checked={treeGroupSnoozed}
+                onChange={setTreeGroupSnoozed}
               />
               <ToggleRow
                 label="Group temporary tasks"

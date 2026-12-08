@@ -6,7 +6,13 @@ import {
   type DragMoveEvent
 } from '@dnd-kit/core'
 import type { Task } from '@slayzone/task-contracts'
-import { BLOCKED_GROUP_KEY, NONE_GROUP_KEY, PINNED_GROUP_KEY } from '../treeGrouping'
+import {
+  BLOCKED_GROUP_KEY,
+  isSnoozedAt,
+  NONE_GROUP_KEY,
+  PINNED_GROUP_KEY,
+  SNOOZED_GROUP_KEY
+} from '../treeGrouping'
 import { pointerYFromEvent, resolveDropMode, type DropInput } from '../projectDrop'
 import type { ProjectDragData, ProjectGroupDragData, ProjDropMode } from './tree-view.types'
 
@@ -82,16 +88,26 @@ export function treeProjectDropMode(event: DragMoveEvent | DragEndEvent): ProjDr
   })
 }
 
+export interface RowGroupOpts {
+  groupPinned: boolean
+  pinnedIds: ReadonlySet<string>
+  groupBlocked?: boolean
+  blockedIds?: ReadonlySet<string>
+  groupSnoozed?: boolean
+  /** What "snoozed" is measured against. Default: the clock. */
+  now?: Date
+}
+
+/** The group a root row sits in — the same precedence as `splitSeparateGroups`. */
 export function rowGroupValue(
   task: Task,
   groupBy: 'none' | 'status' | 'priority',
-  groupPinned: boolean,
-  pinnedSet: Set<string>,
-  groupBlocked = false,
-  blockedIds?: ReadonlySet<string>
+  opts: RowGroupOpts
 ): string {
-  if (groupPinned && pinnedSet.has(task.id)) return PINNED_GROUP_KEY
-  if (groupBlocked && (task.is_blocked || blockedIds?.has(task.id))) return BLOCKED_GROUP_KEY
+  if (opts.groupPinned && opts.pinnedIds.has(task.id)) return PINNED_GROUP_KEY
+  if (opts.groupSnoozed && isSnoozedAt(task, opts.now ?? new Date())) return SNOOZED_GROUP_KEY
+  if (opts.groupBlocked && (task.is_blocked || opts.blockedIds?.has(task.id)))
+    return BLOCKED_GROUP_KEY
   if (groupBy === 'none') return NONE_GROUP_KEY
   if (groupBy === 'priority') return `p${typeof task.priority === 'number' ? task.priority : 5}`
   return task.status

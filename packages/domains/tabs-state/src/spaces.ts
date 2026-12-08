@@ -134,29 +134,33 @@ export const TASK_LIST_DISPLAY_KEYS = [
   'treeGroupTemporary',
   'treeGroupPinned',
   'treeGroupBlocked',
+  'treeGroupSnoozed',
   'treeShowEmptyGroups'
 ] as const satisfies ReadonlyArray<keyof TreeDisplay>
 export type TaskListDisplay = Pick<TreeDisplay, (typeof TASK_LIST_DISPLAY_KEYS)[number]>
 
 /**
- * The display flags that split pinned, blocked and temporary tasks into groups of their
- * own, above (pinned, blocked) or below (temporary) the block's grouping, whatever it is.
+ * The display flags that split pinned, blocked, snoozed and temporary tasks into groups
+ * of their own, above (pinned, blocked) or below (snoozed, temporary) the block's
+ * grouping, whatever it is.
  */
 export const SEPARATE_GROUP_FLAGS = [
   'treeGroupPinned',
   'treeGroupBlocked',
+  'treeGroupSnoozed',
   'treeGroupTemporary'
 ] as const satisfies ReadonlyArray<keyof TaskListDisplay>
 
 const SEPARATE_GROUPS_OFF = {
   treeGroupPinned: false,
   treeGroupBlocked: false,
+  treeGroupSnoozed: false,
   treeGroupTemporary: false
 } as const satisfies Partial<TaskListDisplay>
 
 /**
  * The order of a Tasks block's groups, per grouping (absent = the grouping's own order):
- * section keys, the split-off groups' (`__pinned__`, `__blocked__`, `__temporary__`)
+ * section keys, the split-off groups' (`__pinned__`, `__blocked__`, `__snoozed__`, `__temporary__`)
  * among them. Groups it doesn't name keep their natural place (see `orderSections`).
  */
 export type TasksGroupOrder = Partial<Record<TasksGroupBy, string[]>>

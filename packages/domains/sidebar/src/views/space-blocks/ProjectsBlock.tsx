@@ -49,9 +49,11 @@ import {
 } from '@slayzone/tabs-state'
 import {
   groupTreeRows,
+  isSnoozedAt,
   orderTreeRows,
   BLOCKED_GROUP_KEY,
   PINNED_GROUP_KEY,
+  SNOOZED_GROUP_KEY,
   type TreeGroup
 } from '../treeGrouping'
 import { useStaleSkillCounts } from '@slayzone/ai-config/client/hooks'
@@ -248,6 +250,7 @@ export function ProjectsBlock({
   const treeOrderDir = display.treeOrderDir
   const treeGroupTemporary = display.treeGroupTemporary
   const treeGroupBlocked = display.treeGroupBlocked
+  const treeGroupSnoozed = display.treeGroupSnoozed
   const treeGroupPinned = display.treeGroupPinned
   const treeShowEmptyGroups = display.treeShowEmptyGroups
 
@@ -391,6 +394,7 @@ export function ProjectsBlock({
         groupPinned: treeGroupPinned,
         groupBlocked: treeGroupBlocked,
         blockedIds: blockedTaskIds,
+        groupSnoozed: treeGroupSnoozed,
         pinnedIds: pinnedSet
       })
       // The pinned group's manual order is task-intrinsic (`pin_order`), not the
@@ -411,6 +415,7 @@ export function ProjectsBlock({
     treeGroupTemporary,
     treeGroupPinned,
     treeGroupBlocked,
+    treeGroupSnoozed,
     blockedTaskIds,
     pinnedSet,
     treeOrderBy,
@@ -795,7 +800,7 @@ export function ProjectsBlock({
         if (!newGroupKey) newGroupKey = overData.groupValue
 
         const newGroup = groupByKey.get(newGroupKey)
-        if (!newGroup || newGroup.isTemp || newGroup.isBlocked) return
+        if (!newGroup || newGroup.isTemp || newGroup.isBlocked || newGroup.isSnoozed) return
 
         // Drop into the pinned bucket → pin the moved task(s). Status /
         // priority unchanged (pinning is independent). For sources already
@@ -895,14 +900,13 @@ export function ProjectsBlock({
       let siblings: Task[]
       let targetGroupKey: string | null = null
       if (targetParent === null) {
-        targetGroupKey = rowGroupValue(
-          target,
-          treeGroupBy,
-          treeGroupPinned,
-          pinnedSet,
-          treeGroupBlocked,
-          blockedTaskIds
-        )
+        targetGroupKey = rowGroupValue(target, treeGroupBy, {
+          groupPinned: treeGroupPinned,
+          pinnedIds: pinnedSet,
+          groupBlocked: treeGroupBlocked,
+          blockedIds: blockedTaskIds,
+          groupSnoozed: treeGroupSnoozed
+        })
         const g = groupByKey.get(targetGroupKey)
         if (!g || g.isTemp) return
         if (
@@ -910,6 +914,16 @@ export function ProjectsBlock({
           movedIds.some((id) => {
             const task = tasksById.get(id)
             return !task?.is_blocked && !blockedTaskIds?.has(id)
+          })
+        )
+          return
+        // Only snoozed tasks reorder within the snoozed bucket; dropping another task
+        // there has nothing to set (snoozing needs a wake time).
+        if (
+          g.isSnoozed &&
+          movedIds.some((id) => {
+            const task = tasksById.get(id)
+            return !task || !isSnoozedAt(task, new Date())
           })
         )
           return
@@ -1016,6 +1030,7 @@ export function ProjectsBlock({
             targetParent === null &&
             targetGroupKey !== null &&
             targetGroupKey !== BLOCKED_GROUP_KEY &&
+            targetGroupKey !== SNOOZED_GROUP_KEY &&
             activeData.groupValue !== targetGroupKey
           ) {
             // `moveTask`'s targetIndex is in the STATUS-filtered task list
@@ -1053,7 +1068,8 @@ export function ProjectsBlock({
         if (
           targetParent === null &&
           targetGroupKey !== null &&
-          targetGroupKey !== BLOCKED_GROUP_KEY
+          targetGroupKey !== BLOCKED_GROUP_KEY &&
+          targetGroupKey !== SNOOZED_GROUP_KEY
         ) {
           const fieldUpdate: Partial<Task> =
             treeGroupBy === 'status'
@@ -1077,7 +1093,8 @@ export function ProjectsBlock({
       if (
         targetParent === null &&
         targetGroupKey !== null &&
-        targetGroupKey !== BLOCKED_GROUP_KEY
+        targetGroupKey !== BLOCKED_GROUP_KEY &&
+        targetGroupKey !== SNOOZED_GROUP_KEY
       ) {
         const fieldUpdate: Partial<Task> =
           treeGroupBy === 'status'
@@ -1112,6 +1129,7 @@ export function ProjectsBlock({
       treeGroupBy,
       treeGroupPinned,
       treeGroupBlocked,
+      treeGroupSnoozed,
       blockedTaskIds,
       treeOrderBy,
       pinnedSet,
@@ -1207,6 +1225,7 @@ export function ProjectsBlock({
     treeGroupBy,
     treeGroupPinned,
     treeGroupBlocked,
+    treeGroupSnoozed,
     blockedTaskIds,
     onTaskClick,
     onRowSelectClick: handleRowSelectClick,

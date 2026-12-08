@@ -5,6 +5,7 @@ import type { TreeGroupBy, TreeOrderBy, TreeOrderDir } from '@slayzone/tabs-stat
 export const TEMP_GROUP_KEY = '__temporary__'
 export const PINNED_GROUP_KEY = '__pinned__'
 export const BLOCKED_GROUP_KEY = '__blocked__'
+export const SNOOZED_GROUP_KEY = '__snoozed__'
 export const NONE_GROUP_KEY = '__none__'
 
 export interface TreeGroup {
@@ -13,6 +14,7 @@ export interface TreeGroup {
   isTemp: boolean
   isPinned: boolean
   isBlocked?: boolean
+  isSnoozed?: boolean
   /** Ungrouped bucket — `groupBy === 'none'`. Suppresses header + add-button. */
   isNone?: boolean
   tasks: Task[]
@@ -77,6 +79,14 @@ export interface SeparateGroupOpts {
   pinnedIds: ReadonlySet<string>
   groupBlocked?: boolean
   blockedIds?: ReadonlySet<string>
+  groupSnoozed?: boolean
+  /** What "snoozed" is measured against (`snoozed_until` after it). Default: the clock. */
+  now?: Date
+}
+
+/** Snoozed: `snoozed_until` is still ahead of `now`. */
+export function isSnoozedAt(task: Task, now: Date): boolean {
+  return !!task.snoozed_until && new Date(task.snoozed_until).getTime() > now.getTime()
 }
 
 export interface GroupOpts extends SeparateGroupOpts {
@@ -85,7 +95,7 @@ export interface GroupOpts extends SeparateGroupOpts {
 }
 
 export interface SeparateGroups {
-  /** Pinned (leads), blocked (next), temporary (trails); empty ones left out. */
+  /** Pinned (leads), blocked (next); snoozed, then temporary (trail); empty ones left out. */
   leading: TreeGroup[]
   trailing: TreeGroup[]
   /** The tasks left for the grouping itself, in their order. */
@@ -93,9 +103,9 @@ export interface SeparateGroups {
 }
 
 /**
- * Split pinned, blocked and temporary tasks off, each into a group of its own when its
- * toggle is on. A task in more than one goes to the first of pinned, temporary, blocked
- * (blocked counts tasks blocked by open dependencies, `blockedIds`).
+ * Split pinned, blocked, snoozed and temporary tasks off, each into a group of its own
+ * when its toggle is on. A task in more than one goes to the first of pinned, temporary,
+ * snoozed, blocked (blocked counts tasks blocked by open dependencies, `blockedIds`).
  */
 export function splitSeparateGroups(
   tasks: readonly Task[],
@@ -104,10 +114,13 @@ export function splitSeparateGroups(
   const pinnedTasks: Task[] = []
   const tempTasks: Task[] = []
   const blockedTasks: Task[] = []
+  const snoozedTasks: Task[] = []
   const rest: Task[] = []
+  const now = opts.now ?? new Date()
   for (const t of tasks) {
     if (opts.groupPinned && opts.pinnedIds.has(t.id)) pinnedTasks.push(t)
     else if (opts.groupTemporary && t.is_temporary) tempTasks.push(t)
+    else if (opts.groupSnoozed && isSnoozedAt(t, now)) snoozedTasks.push(t)
     else if (opts.groupBlocked && (t.is_blocked || opts.blockedIds?.has(t.id))) blockedTasks.push(t)
     else rest.push(t)
   }
@@ -122,10 +135,17 @@ export function splitSeparateGroups(
       isBlocked: true,
       tasks: blockedTasks
     })
-  const trailing: TreeGroup[] =
-    tempTasks.length > 0
-      ? [{ key: TEMP_GROUP_KEY, isTemp: true, isPinned: false, tasks: tempTasks }]
-      : []
+  const trailing: TreeGroup[] = []
+  if (snoozedTasks.length > 0)
+    trailing.push({
+      key: SNOOZED_GROUP_KEY,
+      isTemp: false,
+      isPinned: false,
+      isSnoozed: true,
+      tasks: snoozedTasks
+    })
+  if (tempTasks.length > 0)
+    trailing.push({ key: TEMP_GROUP_KEY, isTemp: true, isPinned: false, tasks: tempTasks })
   return { leading, trailing, rest }
 }
 
@@ -133,8 +153,9 @@ export function splitSeparateGroups(
  * Bucket roots into groups according to `groupBy`. Pinned tasks split into
  * their own group when `groupPinned` is on (winning over temp). Temp tasks
  * split into their own group when `groupTemporary` is on. Otherwise mixed
- * into their natural status/priority bucket. Remaining blocked tasks split
- * when `groupBlocked` is on, including tasks blocked by open dependencies.
+ * into their natural status/priority bucket. Snoozed tasks split when
+ * `groupSnoozed` is on (ahead of the temporary group). Remaining blocked tasks
+ * split when `groupBlocked` is on, including tasks blocked by open dependencies.
  *
  * When `showEmpty` is on:
  * - groupBy='status': render every column from `columns` even if empty, but
@@ -151,8 +172,8 @@ export function groupTreeRows(
   const { leading, trailing, rest: persistent } = splitSeparateGroups(roots, opts)
   const groups: TreeGroup[] = [...leading]
 
-  // Temporary group renders last — append right before each return path.
-  const appendTemp = (): TreeGroup[] => {
+  // Snoozed + temporary groups render last — append right before each return path.
+  const appendTrailing = (): TreeGroup[] => {
     groups.push(...trailing)
     return groups
   }
@@ -169,7 +190,7 @@ export function groupTreeRows(
         tasks: persistent
       })
     }
-    return appendTemp()
+    return appendTrailing()
   }
 
   if (groupBy === 'status') {
@@ -191,7 +212,7 @@ export function groupTreeRows(
     for (const [key, tasks] of byKey) {
       groups.push({ key, isTemp: false, isPinned: false, tasks })
     }
-    return appendTemp()
+    return appendTrailing()
   }
 
   // groupBy === 'priority'
@@ -210,5 +231,5 @@ export function groupTreeRows(
     if (!opts.showEmpty && arr.length === 0) continue
     groups.push({ key: `p${p}`, isTemp: false, isPinned: false, tasks: arr })
   }
-  return appendTemp()
+  return appendTrailing()
 }

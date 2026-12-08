@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Ban, ChevronDown, Clock, Pin } from 'lucide-react'
+import { AlarmClockOff, Ban, ChevronDown, Clock, Pin } from 'lucide-react'
 import { cn, getColumnStatusStyle, PriorityIcon } from '@slayzone/ui'
 import { PRIORITY_LABELS } from '@slayzone/tasks'
 import type { TasksGroupBy } from '@slayzone/tabs-state'
@@ -25,6 +25,11 @@ export function sectionHeader(s: TaskSection): SectionHeader | null {
     return { label: 'Temporary', icon: <Clock className="size-3 text-muted-foreground/60" /> }
   if (g?.isBlocked)
     return { label: 'Blocked', icon: <Ban className="size-3 text-muted-foreground/60" /> }
+  if (g?.isSnoozed)
+    return {
+      label: 'Snoozed',
+      icon: <AlarmClockOff className="size-3 text-muted-foreground/60" />
+    }
   if (s.kind === 'status') {
     const style = getColumnStatusStyle(s.key, null)
     const Icon = style?.icon

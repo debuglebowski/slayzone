@@ -68,6 +68,8 @@ export interface TreeDisplay {
   treeGroupPinned: boolean
   // Blocked tasks in their own group, including dependency blockers.
   treeGroupBlocked: boolean
+  // Snoozed tasks (`snoozed_until` ahead) in their own group, ahead of Temporary at the bottom.
+  treeGroupSnoozed: boolean
   // Group headers for groups with zero tasks (respecting treeStatusFilter).
   treeShowEmptyGroups: boolean
 }
@@ -96,6 +98,7 @@ export const TREE_DISPLAY_KEYS = [
   'treeGroupTemporary',
   'treeGroupPinned',
   'treeGroupBlocked',
+  'treeGroupSnoozed',
   'treeShowEmptyGroups'
 ] as const satisfies ReadonlyArray<keyof TreeDisplay>
 
@@ -123,6 +126,7 @@ export const DEFAULT_TREE_DISPLAY: TreeDisplay = {
   treeGroupTemporary: true,
   treeGroupPinned: true,
   treeGroupBlocked: false,
+  treeGroupSnoozed: false,
   treeShowEmptyGroups: false
 }
 
@@ -209,6 +213,7 @@ export function parseTreeDisplay(raw: Record<string, unknown> | null | undefined
     treeGroupTemporary: bool(s.treeGroupTemporary, d.treeGroupTemporary),
     treeGroupPinned: bool(s.treeGroupPinned, d.treeGroupPinned),
     treeGroupBlocked: bool(s.treeGroupBlocked, d.treeGroupBlocked),
+    treeGroupSnoozed: bool(s.treeGroupSnoozed, d.treeGroupSnoozed),
     treeShowEmptyGroups: bool(s.treeShowEmptyGroups, d.treeShowEmptyGroups)
   }
 }

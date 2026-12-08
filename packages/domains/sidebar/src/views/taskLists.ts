@@ -7,6 +7,7 @@ import {
   groupTreeRows,
   orderTreeRows,
   PINNED_GROUP_KEY,
+  SNOOZED_GROUP_KEY,
   splitSeparateGroups,
   TEMP_GROUP_KEY,
   type TreeGroup
@@ -326,7 +327,7 @@ export interface TaskSection {
   tone?: 'warning'
   /** Project sections: its color. */
   color?: string
-  /** A split-off section (pinned, temporary, blocked) or a status / priority one: its group. */
+  /** A split-off section (pinned, blocked, snoozed, temporary) or a status / priority one: its group. */
   group?: TreeGroup
 }
 
@@ -341,7 +342,7 @@ export interface SectionInput {
 
 /**
  * The listed tasks in the block's sections, in order; empty sections left out. Pinned,
- * blocked and temporary tasks split into sections of their own when the block's
+ * blocked, snoozed and temporary tasks split into sections of their own when the block's
  * display says so, whatever the grouping; the block's group order (for its grouping)
  * then orders every section.
  */
@@ -356,8 +357,8 @@ export function sectionsForBlock(
 /**
  * `sections` in `order` (section keys). The ones it doesn't name (new since it was
  * saved: a status, a project, a group split off later) keep their natural place:
- * pinned and blocked lead, temporary trails, any other right after the section that
- * naturally comes before it (first when none does).
+ * pinned and blocked lead, snoozed and temporary trail, any other right after the
+ * section that naturally comes before it (first when none does).
  */
 export function orderSections<S extends { key: string }>(
   sections: readonly S[],
@@ -375,7 +376,7 @@ export function orderSections<S extends { key: string }>(
     const separate = SEPARATE_KEYS.has(s.key)
     if (rank.has(s.key)) {
       if (!separate) prev = s
-    } else if (s.key === TEMP_GROUP_KEY) trailing.push(s)
+    } else if (TRAILING_KEYS.has(s.key)) trailing.push(s)
     else if (separate) leading.push(s)
     else {
       out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, s)
@@ -385,7 +386,14 @@ export function orderSections<S extends { key: string }>(
   return [...leading, ...out, ...trailing]
 }
 
-const SEPARATE_KEYS = new Set([PINNED_GROUP_KEY, BLOCKED_GROUP_KEY, TEMP_GROUP_KEY])
+const SEPARATE_KEYS = new Set([
+  PINNED_GROUP_KEY,
+  BLOCKED_GROUP_KEY,
+  SNOOZED_GROUP_KEY,
+  TEMP_GROUP_KEY
+])
+/** Split-off groups that trail the rest (the others lead). */
+const TRAILING_KEYS = new Set([SNOOZED_GROUP_KEY, TEMP_GROUP_KEY])
 
 /**
  * Every section the block's grouping can show (empty: no tasks), in the block's order:
@@ -449,13 +457,14 @@ export function groupOrderSections(
       ...(d.treeGroupPinned ? [separate(PINNED_GROUP_KEY, { isPinned: true })] : []),
       ...(d.treeGroupBlocked ? [separate(BLOCKED_GROUP_KEY, { isBlocked: true })] : []),
       ...rest,
+      ...(d.treeGroupSnoozed ? [separate(SNOOZED_GROUP_KEY, { isSnoozed: true })] : []),
       ...(d.treeGroupTemporary ? [separate(TEMP_GROUP_KEY, { isTemp: true })] : [])
     ],
     config.groupOrder[config.groupBy]
   )
 }
 
-/** The rest of the tasks, once pinned / blocked / temporary split off, in sections. */
+/** The rest of the tasks, once pinned / blocked / snoozed / temporary split off, in sections. */
 function naturalSections(
   tasks: Task[],
   config: TasksBlockConfig,
@@ -467,7 +476,9 @@ function naturalSections(
     groupPinned: d.treeGroupPinned,
     pinnedIds: input.pinnedIds,
     groupBlocked: d.treeGroupBlocked,
-    blockedIds: input.blockedIds
+    blockedIds: input.blockedIds,
+    groupSnoozed: d.treeGroupSnoozed,
+    now: input.now
   }
   if (config.groupBy === 'status' || config.groupBy === 'priority') {
     const kind = config.groupBy

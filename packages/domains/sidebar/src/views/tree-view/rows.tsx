@@ -470,14 +470,13 @@ function SortableTaskRow(props: TaskRowProps): ReactNode {
   const dragData: TaskRowDragData = {
     kind: 'task',
     projectId: task.project_id,
-    groupValue: rowGroupValue(
-      task,
-      ctx.treeGroupBy,
-      ctx.treeGroupPinned,
-      ctx.pinnedSet,
-      ctx.treeGroupBlocked,
-      ctx.blockedTaskIds
-    ),
+    groupValue: rowGroupValue(task, ctx.treeGroupBy, {
+      groupPinned: ctx.treeGroupPinned,
+      pinnedIds: ctx.pinnedSet,
+      groupBlocked: ctx.treeGroupBlocked,
+      blockedIds: ctx.blockedTaskIds,
+      groupSnoozed: ctx.treeGroupSnoozed
+    }),
     parentId: task.parent_id ?? null
   }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({

@@ -63,6 +63,7 @@ export interface TaskBranchCtx {
   treeCrossOutDone: boolean
   treeGroupBy: 'none' | 'status' | 'priority'
   treeGroupBlocked: boolean
+  treeGroupSnoozed: boolean
   blockedTaskIds?: Set<string>
   treeGroupPinned: boolean
   onTaskClick?: (taskId: string) => void

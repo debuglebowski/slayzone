@@ -478,6 +478,46 @@ describe('Tasks block', () => {
       ])
     })
 
+    test('snoozed tasks split off, ahead of temporary, whatever the grouping', () => {
+      const c = (groupBy: TasksBlockConfig['groupBy']) =>
+        config({
+          groupBy,
+          display: { ...separate(true), treeShowSnoozed: true, treeGroupSnoozed: true }
+        })
+      const tasks = [
+        task('unread', { needs_attention: true }),
+        task('snoozedUnread', { needs_attention: true, snoozed_until: '2027-01-01T00:00:00Z' }),
+        task('tmp', { is_temporary: true })
+      ]
+      for (const groupBy of ['agent', 'none', 'status', 'project', 'recent'] as const) {
+        const sections = sectionsForBlock(tasks, c(groupBy), {
+          stateOf: () => undefined,
+          pinnedIds: new Set(),
+          projects: [{ id: 'p1', name: 'One', color: '#fff' }],
+          now: new Date(2026, 0, 1)
+        })
+        expect(sections.slice(-2).map((s) => [s.key, s.tasks.map((t) => t.id)])).toEqual([
+          ['__snoozed__', ['snoozedUnread']],
+          ['__temporary__', ['tmp']]
+        ])
+        expect(sections.at(-2)?.group?.isSnoozed).toBe(true)
+      }
+      // Snoozed after the order was saved: it trails, ahead of temporary.
+      const saved = config({
+        groupBy: 'agent',
+        display: { ...separate(true), treeGroupSnoozed: true },
+        groupOrder: { agent: ['needs-you', 'none', '__temporary__'] }
+      })
+      expect(
+        sectionsForBlock(tasks, saved, {
+          stateOf: () => undefined,
+          pinnedIds: new Set(),
+          projects: [],
+          now: new Date(2026, 0, 1)
+        }).map((s) => s.key)
+      ).toEqual(['needs-you', '__temporary__', '__snoozed__'])
+    })
+
     test('ungrouped: the rest is "Other" once a group splits off, headerless otherwise', () => {
       const c = config({ show: 'running', display: separate(true) })
       expect(
@@ -560,6 +600,9 @@ describe('Tasks block', () => {
     // Ungrouped: only something to order once a group splits off.
     expect(keys({ groupBy: 'none' })).toEqual(['all'])
     expect(keys({ groupBy: 'none', display: on })).toEqual(['__pinned__', 'all', '__temporary__'])
+    expect(
+      keys({ groupBy: 'agent', display: { ...config().display, treeGroupSnoozed: true } })
+    ).toEqual(['needs-you', 'running', 'idle', 'paused', 'none', '__snoozed__'])
   })
 
   test('orderSections: saved order first, unnamed ones after their natural predecessor', () => {

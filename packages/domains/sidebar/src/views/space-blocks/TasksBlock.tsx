@@ -212,6 +212,7 @@ export function TasksBlock({
     treeGroupBy: 'none',
     treeGroupPinned: display.treeGroupPinned,
     treeGroupBlocked: display.treeGroupBlocked,
+    treeGroupSnoozed: display.treeGroupSnoozed,
     blockedTaskIds,
     onTaskClick: ctx.onTaskClick,
     onRowSelectClick,
