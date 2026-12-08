@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import * as esbuild from 'esbuild'
 import { runtimeImportsEsbuildPlugin } from '@slayzone/build-guards/runtime-imports'
 import { watchBundleInputs } from '@slayzone/build-guards/watch-inputs'
+import { COMPUTER_NATIVE_EXTERNALS } from './src/native-externals.mjs'
 
 const require = createRequire(import.meta.url)
 const pkg = require('./package.json')
@@ -75,21 +76,8 @@ const options = {
       optionalExternals: ['bufferutil', 'utf-8-validate']
     })
   ],
-  // node-pty is a native addon (loads a prebuilt .node binary) and cannot be
-  // bundled; keep it external and resolve it from node_modules at runtime.
-  // bufferutil/utf-8-validate are optional native ws accelerators.
-  // node-datachannel (WebRTC, docs/direct-link.md) is native too, and optional at
-  // runtime: without it the computer offers no WebRTC (rtc-runtime.ts).
-  // @reflink/reflink (APFS folder clone, tree-clone.ts) is native and optional too:
-  // without it a worktree's ignored files are cloned with `cp -cR`, file by file.
-  external: [
-    'node-pty',
-    'better-sqlite3',
-    'node-datachannel',
-    '@reflink/reflink',
-    'bufferutil',
-    'utf-8-validate'
-  ],
+  // Native addons and optional native accelerators (src/native-externals.mjs).
+  external: COMPUTER_NATIVE_EXTERNALS,
   // Shebang must stay the first line.
   banner: {
     js: "#!/usr/bin/env node\nconst __slayzoneImportMetaUrl = require('node:url').pathToFileURL(__filename).href;"

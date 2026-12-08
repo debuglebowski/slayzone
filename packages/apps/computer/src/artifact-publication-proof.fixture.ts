@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import assert from 'node:assert/strict'
+import { COMPUTER_NATIVE_EXTERNALS } from './native-externals.mjs'
 
 // The proof child owns its budget; the vitest timeout covers that budget plus cc/esbuild
 // setup. execFileSync blocks the loop, so a shorter outer timeout fails completed proofs.
@@ -49,7 +50,7 @@ export async function runPublicationProof(mode: string) {
       platform: 'node',
       format: 'cjs',
       target: 'node24',
-      external: ['better-sqlite3', 'node-pty', 'node-datachannel', 'bufferutil', 'utf-8-validate'],
+      external: COMPUTER_NATIVE_EXTERNALS,
       logLevel: 'silent',
       plugins: [
         {

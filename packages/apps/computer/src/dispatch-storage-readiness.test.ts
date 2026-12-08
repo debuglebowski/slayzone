@@ -12,6 +12,7 @@ import { HubToComputerMethods } from '@slayzone/computer-transport/shared'
 import * as chatHandlers from './handlers/chat-runtime'
 import { createHubRequestHandler } from './main'
 import type { ScopeJail } from './path-jail'
+import { COMPUTER_NATIVE_EXTERNALS } from './native-externals.mjs'
 
 const actor = {
   userId: 'fixture',
@@ -233,7 +234,7 @@ async function nativeProof(proof: string, lifetimeCase?: string) {
       platform: 'node',
       format: 'cjs',
       target: 'node24',
-      external: ['better-sqlite3', 'node-pty', 'node-datachannel', 'bufferutil', 'utf-8-validate'],
+      external: COMPUTER_NATIVE_EXTERNALS,
       logLevel: 'silent',
       plugins: [
         {
