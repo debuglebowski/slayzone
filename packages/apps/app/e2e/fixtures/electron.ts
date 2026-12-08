@@ -291,6 +291,27 @@ export function emitClientEvent(page: Page, event: string, payload?: unknown) {
   })
 }
 
+/**
+ * Every e2e app runs with the view switch animation off. Its default (crossfade, since
+ * bbd4bcb9c) keeps the pane being left painted for up to 400ms after a tab switch, so
+ * a strict `:visible` locator right after a switch matched BOTH tabs' headers and
+ * failed at once (strict mode does not retry). Specs about the animation set it
+ * themselves (267-view-switch-animation). A hub setting: `resetApp` wipes it, so it is
+ * set again after every reset.
+ */
+async function quietViewSwitch(page: Page): Promise<void> {
+  // The renderer's main module installs the client; right after a reload it may not have run yet.
+  await page.waitForFunction(() => typeof window.getTrpcVanillaClient === 'function', null, {
+    timeout: 10_000
+  })
+  await page.evaluate(async () => {
+    await window
+      .getTrpcVanillaClient()
+      .settings.set.mutate({ key: 'view_switch_animation', value: 'off' })
+    window.dispatchEvent(new CustomEvent('sz:settings-changed'))
+  })
+}
+
 export async function resetApp(page: Page): Promise<void> {
   // Quiesce the renderer's debounced `viewState` write first. Otherwise a tab change
   // the previous spec made <500ms before this call is written AFTER the wipe below,
@@ -319,6 +340,7 @@ export async function resetApp(page: Page): Promise<void> {
   })
   await page.reload({ waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#root', { timeout: 10_000 })
+  await quietViewSwitch(page)
 
   // The side-car restart inside `app:reset-for-test` builds a fresh computer
   // gateway; the handler itself now returns only once the local computer is usable
@@ -998,6 +1020,7 @@ export const test = base.extend<ElectronFixtures, ElectronWorkerFixtures>({
       if (!sharedPage) {
         const resolved = await resolveMainWindow(electronApp, 20_000)
         sharedPage = resolved.page
+        await quietViewSwitch(sharedPage)
       }
 
       // Resize the actual BrowserWindow so the app fills the viewport
