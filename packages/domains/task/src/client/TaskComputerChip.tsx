@@ -51,8 +51,9 @@ export function useShowsComputerChip(): boolean {
 
 /**
  * Title-row chip showing which computer the task runs on, with a menu to switch it.
- * Switching goes through the same preview/confirm dialog as Settings → Computer, so a
- * move that copies files is never started by one click. Renders nothing unless more
+ * Picking a computer switches at once when nothing has to travel; a move that copies
+ * files, or a switch something blocks, opens the same preview/confirm dialog as
+ * Settings → Computer, so a move that copies files is never started by one click. Renders nothing unless more
  * than one computer exists: with none everything runs locally, and with one there is
  * nothing to switch to.
  */
@@ -69,12 +70,28 @@ function TaskComputerChipControls({
   ...props
 }: TaskComputerChipProps & { computers: ComputerListItem[] }): React.JSX.Element {
   const shortcut = useShortcutDisplay('task-computer')
-  const { effectiveId, nameFor, options, inheritValue, moving, move, openDialog, dialog } =
-    useTaskComputerControls(props)
+  const {
+    effectiveId,
+    nameFor,
+    options,
+    inheritValue,
+    moving,
+    move,
+    openDialog,
+    pick,
+    switchingTo,
+    dialog
+  } = useTaskComputerControls(props)
   const current = props.taskComputerId ?? inheritValue
   const Icon = effectiveId == null ? Laptop : Server
+  const switching = switchingTo !== undefined
+  const busy = moving || switching
   const label =
-    moving && move ? `Moving to ${nameFor(move.destinationComputerId)}` : nameFor(effectiveId)
+    moving && move
+      ? `Moving to ${nameFor(move.destinationComputerId)}`
+      : switching
+        ? `Switching to ${nameFor(switchingTo ?? props.projectDefaultComputerId)}`
+        : nameFor(effectiveId)
 
   return (
     <>
@@ -92,7 +109,7 @@ function TaskComputerChipControls({
               'inline-flex h-7 max-w-48 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 px-2 text-xs text-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent window-no-drag'
             )}
           >
-            {moving ? (
+            {busy ? (
               <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
             ) : (
               <Icon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -119,10 +136,10 @@ function TaskComputerChipControls({
                 <DropdownMenuItem
                   // The inherit row shows only the default's name; say what it is to a screen reader.
                   aria-label={inherit ? option.label : undefined}
-                  disabled={moving || ('disabled' in option && option.disabled)}
+                  disabled={busy || ('disabled' in option && option.disabled)}
                   onSelect={() => {
                     if (option.value === current) return
-                    openDialog(inherit ? null : option.value)
+                    void pick(inherit ? null : option.value)
                   }}
                 >
                   {inherit ? <FolderOpen className="size-4" /> : <Server className="size-4" />}
@@ -136,7 +153,7 @@ function TaskComputerChipControls({
             )
           })}
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={moving} onSelect={() => openDialog()}>
+          <DropdownMenuItem disabled={busy} onSelect={() => openDialog()}>
             <ArrowRightLeft className="size-4" />
             <span>Change computer…</span>
             {shortcut && <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut>}
@@ -144,8 +161,8 @@ function TaskComputerChipControls({
           <DropdownMenuSeparator />
           {/* `w-0 min-w-full`: the hint wraps to the menu's width instead of setting it. */}
           <p className="col-span-full w-0 min-w-full px-2 pb-1 pt-0.5 text-[11px] leading-snug text-muted-foreground">
-            New agents and terminals start there. Moving a task with work in progress copies its
-            files first.
+            New agents and terminals start there. A task with work in progress asks before its
+            files are copied.
           </p>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -466,19 +466,73 @@ describe('TaskComputerChip', () => {
     expect(screen.getByRole('button', { name: 'Computer: mac-studio' })).toBeDefined()
   })
 
-  it('picking another computer opens the change dialog with it chosen, saving nothing yet', async () => {
+  const twoComputers = () => {
     computersData = [
       { id: 'computer-a', name: 'mac-studio' },
       { id: 'computer-b', name: 'golden-comet' }
     ]
     resolvedComputerId = 'computer-a'
+  }
+
+  it('picking another computer switches at once when nothing has to travel', async () => {
+    twoComputers()
     chip({ taskComputerId: 'computer-a' })
     fireEvent.click(screen.getByRole('menuitem', { name: /golden-comet/ }))
-    expect(await screen.findByRole('dialog')).toBeDefined()
     await waitFor(() =>
-      expect(previewSpy).toHaveBeenCalledWith({ taskId: 'task-1', computerId: 'computer-b' })
+      expect(setTaskComputerSpy).toHaveBeenCalledWith({
+        taskId: 'task-1',
+        computerId: 'computer-b'
+      })
     )
+    expect(previewSpy).toHaveBeenCalledWith({ taskId: 'task-1', computerId: 'computer-b' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('picking a computer for a task with work in progress opens the move dialog, saving nothing', async () => {
+    twoComputers()
+    previewSpy.mockResolvedValue({
+      sourceComputerId: 'computer-a',
+      destinationComputerId: 'computer-b',
+      requiresMigration: true,
+      hasFiles: true,
+      ready: true,
+      blockers: [],
+      agents: []
+    })
+    chip({ taskComputerId: 'computer-a' })
+    fireEvent.click(screen.getByRole('menuitem', { name: /golden-comet/ }))
+    expect(await screen.findByRole('button', { name: 'Move to golden-comet' })).toBeDefined()
+    expect(previewSpy).toHaveBeenCalledTimes(1)
     expect(setTaskComputerSpy).not.toHaveBeenCalled()
+    expect(beginMoveSpy).not.toHaveBeenCalled()
+  })
+
+  it('picking a computer the task cannot switch to opens the dialog with the reason', async () => {
+    twoComputers()
+    previewSpy.mockResolvedValue({
+      sourceComputerId: 'computer-a',
+      destinationComputerId: 'computer-b',
+      requiresMigration: false,
+      hasFiles: false,
+      ready: false,
+      blockers: ['golden-comet must be online to move this task.'],
+      agents: []
+    })
+    chip({ taskComputerId: 'computer-a' })
+    fireEvent.click(screen.getByRole('menuitem', { name: /golden-comet/ }))
+    expect(await screen.findByText('golden-comet must be online to move this task.')).toBeDefined()
+    expect(screen.getByRole('dialog')).toBeDefined()
+    expect(setTaskComputerSpy).not.toHaveBeenCalled()
+  })
+
+  it('a failed instant switch opens the dialog with the error', async () => {
+    twoComputers()
+    setTaskComputerSpy.mockRejectedValue(new Error('hub unreachable'))
+    chip({ taskComputerId: 'computer-a' })
+    fireEvent.click(screen.getByRole('menuitem', { name: /golden-comet/ }))
+    expect(await screen.findByRole('alert')).toBeDefined()
+    expect(screen.getByRole('alert').textContent).toBe('hub unreachable')
+    expect(screen.getByRole('dialog')).toBeDefined()
   })
 
   it('picking the current computer does nothing', () => {

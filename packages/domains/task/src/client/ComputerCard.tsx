@@ -119,6 +119,8 @@ export function useTaskComputerControls({
   const [allowFresh, setAllowFresh] = useState(false)
   const [preparing, setPreparing] = useState(false)
   const [saving, setSaving] = useState(false)
+  // A one-step switch from the menu is under way to this binding (null = inherit).
+  const [switchingTo, setSwitchingTo] = useState<string | null | undefined>(undefined)
   const moving = isComputerMoveUnfinished(moveQuery.data)
 
   const nameFor = (id: string | null): string => computerName(computers, id)
@@ -139,6 +141,42 @@ export function useTaskComputerControls({
     setOpen(false)
     setPreview(null)
     setError(null)
+  }
+
+  /**
+   * Switch to `computerId` in one step when nothing has to travel: no files, agents,
+   * sessions or running work on the way, and nothing blocking. Anything else (a move
+   * that copies, a blocker, a destination to set up, an error) opens the dialog with
+   * that answer, so a move that copies files is still never started by one click.
+   */
+  const pick = async (computerId: string | null): Promise<void> => {
+    if (computerId === taskComputerId || switchingTo !== undefined) return
+    setSwitchingTo(computerId)
+    const show = (next: ComputerMovePreview | null, err: string | null): void => {
+      setChoice(computerId)
+      setPreview(next)
+      setError(err)
+      setAllowFresh(false)
+      setOpen(true)
+    }
+    const run = async (): Promise<void> => {
+      const next = await client.task.computerMovePreview.query({ taskId, computerId })
+      if (currentTask.current !== taskId) return
+      if (next.requiresMigration || !next.ready) return show(next, null)
+      await setTaskComputer
+        .mutateAsync({ taskId, computerId })
+        .then(() => resolvedQuery.refetch())
+        .catch((err: unknown) => {
+          if (currentTask.current === taskId) show(next, messageOf(err))
+        })
+    }
+    await run()
+      .catch((err: unknown) => {
+        if (currentTask.current === taskId) show(null, messageOf(err))
+      })
+      .then(() => {
+        if (currentTask.current === taskId) setSwitchingTo(undefined)
+      })
   }
 
   /** Ask the hub what moving to `computerId` takes; stale answers are dropped. */
@@ -290,6 +328,8 @@ export function useTaskComputerControls({
     retryPending: retryMove.isPending,
     cancelPending: cancelMove.isPending,
     openDialog,
+    pick,
+    switchingTo,
     dialog
   }
 }
