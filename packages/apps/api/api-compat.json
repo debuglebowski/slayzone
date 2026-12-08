@@ -97,6 +97,9 @@
     "artifacts.linksByTask added": "Gated: useArtifacts reads a task's links only when the hub has 'artifact-links'; an older hub shows no Linked section.",
     "artifacts.link added": "Gated: linking and unlinking do nothing on a hub without 'artifact-links', and the Artifacts panel offers no Link to task / Link from task there.",
     "artifacts.unlink added": "Gated: linking and unlinking do nothing on a hub without 'artifact-links', and the Artifacts panel offers no Link to task / Link from task there.",
-    "pty.pauseTask added": "Gated: Pause agent (task menu, agent panel button, palette) is offered only when the hub has 'agent-pause' (useAgentPause). The board's per-task Pause checks the task's own hub (hubHasFeature) and makes no call on an older hub."
+    "pty.pauseTask added": "Gated: Pause agent (task menu, agent panel button, palette) is offered only when the hub has 'agent-pause' (useAgentPause). The board's per-task Pause checks the task's own hub (hubHasFeature) and makes no call on an older hub.",
+    "artifacts.resolveRef added": "Gated: an artifact reference chip (`ArtifactRefChip`) asks the hub only when it has the 'refs' feature (`hubFeatureOrThrow`); on an older hub a reference to another task's artifact stays as written.",
+    "automations.resolveRef added": "Gated: an automation reference chip (`AutomationRefChip` / `AutomationEditHost`) asks the hub only when it has the 'refs' feature (`hubFeatureOrThrow`); on an older hub the reference stays as written.",
+    "task.mentions added": "Gated: the task page's Mentioned in card (`MentionedInCard`) asks the hub only when it has the 'refs' feature (`hubFeatureOrThrow`); on an older hub it shows nothing."
   }
 }
