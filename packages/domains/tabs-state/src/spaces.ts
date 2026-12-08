@@ -189,6 +189,11 @@ export interface TasksBlockConfig {
   reason: boolean
   /** Each row's time ("4m"): waiting on you, in its agent's state, else its last activity. */
   time: boolean
+  /**
+   * Sub-tasks under their parent (the tree's hierarchy) when both are listed in the same
+   * section; under the nearest listed ancestor when the parent itself isn't. Off: flat.
+   */
+  nestSubtasks: boolean
   groupOrder: TasksGroupOrder
   display: TaskListDisplay
 }
@@ -358,6 +363,7 @@ export function defaultTasksConfig(): TasksBlockConfig {
     statusLine: false,
     reason: false,
     time: true,
+    nestSubtasks: false,
     groupOrder: {},
     // A list splits nothing off until asked to (the tree's defaults split pinned and temporary).
     display: { ...pickTaskListDisplay(DEFAULT_TREE_DISPLAY), ...SEPARATE_GROUPS_OFF }
@@ -834,6 +840,7 @@ function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
     reason: raw.reason === true,
     // A saved config always has `show`; without it nothing was saved: the default.
     time: bool(raw.time, 'show' in raw ? timeAsBefore(raw) : d.time),
+    nestSubtasks: raw.nestSubtasks === true,
     groupOrder: parseGroupOrder(raw.groupOrder),
     display: separateGroupsAsShown(
       pickTaskListDisplay(parseTreeDisplay(isRecord(raw.display) ? raw.display : null)),

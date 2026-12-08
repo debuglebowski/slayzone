@@ -538,6 +538,7 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
         statusLine: 'yes',
         time: 'no',
         reason: 1,
+        nestSubtasks: 'yes',
         display: { treeShowTags: true, treeGroupBy: 'none', treeStatusFilter: ['x'] }
       }
     }) as TasksBlock
@@ -557,6 +558,7 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
       reason: false,
       // Unknown: as it showed before (only waiting on you).
       time: false,
+      nestSubtasks: false,
       groupOrder: {},
       // Only the settings a flat list uses; the tree's grouping and filters are not its.
       // Saved before separate groups applied to every grouping: off under `agent`.
@@ -571,6 +573,16 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
     const limit = (v: unknown) =>
       (block({ id: 'b', type: 'tasks', config: { limit: v } }) as TasksBlock).config.limit
     expect([5000, -3, Number.NaN, Infinity, '5', null].map(limit)).toEqual([999, 0, 0, 0, 0, 0])
+  })
+
+  test('a Tasks block: sub-tasks nested under their parent only when saved on', () => {
+    const nest = (config: Record<string, unknown>) =>
+      (block({ id: 'b', type: 'tasks', config }) as TasksBlock).config.nestSubtasks
+    expect(nest({ nestSubtasks: true })).toBe(true)
+    expect(nest({ nestSubtasks: false })).toBe(false)
+    // Saved before the setting: flat, as it showed.
+    expect(nest({ show: 'needs' })).toBe(false)
+    expect(newBlock('tasks').config.nestSubtasks).toBe(false)
   })
 
   test("a Tasks block's group order: per grouping, known groupings only, strings only, each once", () => {

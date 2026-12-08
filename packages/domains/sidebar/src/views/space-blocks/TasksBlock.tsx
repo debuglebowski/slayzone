@@ -10,12 +10,13 @@ import type { SidebarViewContext } from '../types'
 import {
   agentBucket,
   needsReason,
+  nestSections,
   rowTimeSince,
   sectionsForBlock,
   shortAgeLabel,
   tasksForBlock
 } from '../taskLists'
-import { TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
+import { sectionRows, TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf, useTagsByTaskId, type SpaceData } from './space-data'
 import { useHeldOrder } from './useHeldOrder'
@@ -27,9 +28,6 @@ const NO_STATES: Record<string, TerminalState> = {}
 const EMPTY_SET: Set<string> = new Set()
 const EMPTY_MAP: Map<string, Task[]> = new Map()
 const EMPTY_SESSION_TASK_IDS = new Set<string>()
-const NOOP = (): void => {
-  // List rows have no sub-tasks to fold.
-}
 
 /**
  * A space's Tasks block: a list of tasks from every project (see `TasksBlockConfig`) —
@@ -107,10 +105,18 @@ export function TasksBlock({
     { place: placeArrivals, track: !host.preview, mode: config.arrivals },
     listRef
   )
-  const { sections, handlers: holdHandlers } = useHeldOrder(
+  const { sections: heldSections, handlers: holdHandlers } = useHeldOrder(
     placed,
     (needs || waitingSections || (placeArrivals && config.arrivals !== 'in-place')) && !host.preview
   )
+  // Sub-tasks under their parents (`nestSections`); a folded parent's (the tree's own
+  // `tree_collapsed`) left out of what's drawn, its chevron kept.
+  const nested = config.nestSubtasks ? nestSections(heldSections, data.tasksById) : null
+  const sections = nested?.sections ?? heldSections
+  const tasksWithChildren = nested ? new Set(nested.childrenByParent.keys()) : EMPTY_SET
+  const childrenByParent = nested
+    ? new Map([...nested.childrenByParent].filter(([id]) => !data.collapsedSet.has(id)))
+    : EMPTY_MAP
 
   const tagsByTaskId = useTagsByTaskId(display.treeShowTags, tags, taskTags)
   const worktreeColors = useWorktreeColors(display.treeShowWorktree ? tasks : NO_TASKS, projects)
@@ -134,7 +140,8 @@ export function TasksBlock({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [hasSelection])
 
-  const flatIds = sections.flatMap((s) => s.tasks.map((t) => t.id))
+  // Rows top to bottom (a ⇧-click range is a run of them); a folded parent's sub-tasks left out.
+  const flatIds = sections.flatMap((s) => sectionRows(s, childrenByParent).map((r) => r.task.id))
   const onRowSelectClick = (event: ReactMouseEvent<HTMLButtonElement>, taskId: string): void => {
     if (host.preview) return
     if (event.shiftKey && anchorId && anchorId !== taskId) {
@@ -191,7 +198,7 @@ export function TasksBlock({
     : undefined
 
   const rowCtx: TaskBranchCtx = {
-    childrenByParent: EMPTY_MAP,
+    childrenByParent,
     activeTaskId: data.activeTaskId,
     openTabTaskIds: data.openTabTaskIds,
     doneTaskIds,
@@ -226,9 +233,12 @@ export function TasksBlock({
     onStartEdit: (id) => !host.preview && setEditingTaskId(id),
     onCommitEdit: commitEdit,
     onCancelEdit: () => setEditingTaskId(null),
-    tasksWithChildren: EMPTY_SET,
-    collapsedTaskIds: EMPTY_SET,
-    onToggleCollapse: NOOP,
+    tasksWithChildren,
+    collapsedTaskIds: data.collapsedSet,
+    onToggleCollapse: (id) => {
+      if (!host.preview) ctx.onSetCollapsed?.(id, !data.collapsedSet.has(id))
+    },
+    guideRootDepth: nested ? 1 : 0,
     rowHeight: TG_ROW_HEIGHT,
     projectsById: data.projectsById,
     statusLines,

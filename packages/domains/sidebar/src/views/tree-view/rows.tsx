@@ -205,7 +205,12 @@ function TaskRowView({
       {...attributes}
       {...listeners}
     >
-      <TreeGuides depth={depth} ancestorFlags={ancestorFlags} height={rowHeight} />
+      <TreeGuides
+        depth={depth}
+        ancestorFlags={ancestorFlags}
+        height={rowHeight}
+        rootDepth={ctx.guideRootDepth}
+      />
       {ctx.tasksWithChildren.has(task.id) && (
         <span
           role="button"

@@ -20,12 +20,14 @@ import {
   needsReason,
   needsYouSince,
   needsYouTasks,
+  nestSections,
   orderSections,
   sectionsForBlock,
   shortAgeLabel,
   rowTimeSince,
   tasksForBlock,
   type TaskListInput,
+  type TaskSection,
   WAITING_BUCKETS
 } from './taskLists'
 import { computeVisibleTaskIds } from './treeVisibility'
@@ -630,6 +632,67 @@ describe('Tasks block', () => {
     const running = builtinSpace('agents').blocks[1]
     if (running.type !== 'tasks') throw new Error('not a tasks block')
     expect(ids(running.config)).toEqual(['run'])
+  })
+})
+
+describe('Tasks block: sub-tasks nested under their parent', () => {
+  const section = (key: string, tasks: Task[]): TaskSection => ({
+    key,
+    kind: 'agent',
+    label: key,
+    tasks
+  })
+  const ids = (list: readonly Task[] | undefined) => (list ?? []).map((t) => t.id)
+  const byId = (list: Task[]) => new Map(list.map((t) => [t.id, t]))
+
+  test("a sub-task listed in its parent's section goes under it, in the section's order", () => {
+    const parent = task('parent')
+    const a = task('a', { parent_id: 'parent' })
+    const b = task('b', { parent_id: 'parent' })
+    const other = task('other')
+    // A sub-task listed above its parent still goes under it.
+    const all = [b, other, parent, a]
+    const { sections, childrenByParent } = nestSections([section('s', all)], byId(all))
+    expect(ids(sections[0].roots)).toEqual(['other', 'parent'])
+    expect(ids(childrenByParent.get('parent'))).toEqual(['b', 'a'])
+    // Every listed task is still the section's (counts, selection ranges).
+    expect(ids(sections[0].tasks)).toEqual(['b', 'other', 'parent', 'a'])
+  })
+
+  test('nested to any depth; under the nearest listed ancestor when its parent is not listed', () => {
+    const root = task('root')
+    const mid = task('mid', { parent_id: 'root' })
+    const leaf = task('leaf', { parent_id: 'mid' })
+    const orphan = task('orphan', { parent_id: 'hidden' })
+    const hidden = task('hidden', { parent_id: 'root' })
+    const listed = [root, mid, leaf, orphan]
+    const { sections, childrenByParent } = nestSections(
+      [section('s', listed)],
+      byId([...listed, hidden])
+    )
+    expect(ids(sections[0].roots)).toEqual(['root'])
+    expect(ids(childrenByParent.get('root'))).toEqual(['mid', 'orphan'])
+    expect(ids(childrenByParent.get('mid'))).toEqual(['leaf'])
+  })
+
+  test('a parent in another section leaves its sub-task at the top of its own', () => {
+    const parent = task('parent')
+    const child = task('child', { parent_id: 'parent' })
+    const { sections, childrenByParent } = nestSections(
+      [section('running', [parent]), section('needs-you', [child])],
+      byId([parent, child])
+    )
+    expect(ids(sections[0].roots)).toEqual(['parent'])
+    expect(ids(sections[1].roots)).toEqual(['child'])
+    expect(childrenByParent.size).toBe(0)
+  })
+
+  test('a parent cycle (bad data) lists both at the top, never neither', () => {
+    const a = task('a', { parent_id: 'b' })
+    const b = task('b', { parent_id: 'a' })
+    const { sections, childrenByParent } = nestSections([section('s', [a, b])], byId([a, b]))
+    expect(ids(sections[0].roots)).toEqual(['a', 'b'])
+    expect(childrenByParent.size).toBe(0)
   })
 })
 

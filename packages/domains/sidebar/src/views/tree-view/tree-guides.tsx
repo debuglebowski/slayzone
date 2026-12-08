@@ -14,14 +14,17 @@ export const tgPaddingLeft = (depth: number) =>
 export function TreeGuides({
   depth,
   ancestorFlags,
-  height = TG_ROW_HEIGHT
+  height = TG_ROW_HEIGHT,
+  rootDepth = 0
 }: {
   depth: number
   ancestorFlags: boolean[]
   /** Row height (the dense look's rows are shorter). */
   height?: number
+  /** Rows at this depth are top-level: no guide up to a parent, none of theirs below. */
+  rootDepth?: number
 }): ReactNode {
-  if (depth <= 0) return null
+  if (depth <= rootDepth) return null
   const parentX = tgGuideX(depth - 1)
   const mid = height / 2
   const r = TG_CURVE_R
@@ -41,7 +44,7 @@ export function TreeGuides({
       {ancestorFlags
         .slice(0, -1)
         .map((flag, a) =>
-          flag ? (
+          flag && a >= rootDepth ? (
             <line
               key={a}
               x1={tgGuideX(a)}

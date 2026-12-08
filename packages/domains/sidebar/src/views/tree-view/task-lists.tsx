@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { AlarmClockOff, Ban, ChevronDown, Clock, Pin } from 'lucide-react'
 import { cn, getColumnStatusStyle, PriorityIcon } from '@slayzone/ui'
 import { PRIORITY_LABELS } from '@slayzone/tasks'
+import type { Task } from '@slayzone/task-contracts'
 import type { TasksGroupBy } from '@slayzone/tabs-state'
 import type { TaskSection } from '../taskLists'
 import { TaskRow } from './rows'
@@ -63,6 +64,8 @@ export function sectionHeader(s: TaskSection): SectionHeader | null {
  * A Tasks block's rows in their sections (one headerless section when ungrouped). Rows
  * are the tree's own task rows, outside drag-and-drop, each led by its project's color
  * dot. Which sections are folded is the host's (kept across reloads and space switches).
+ * A nested section (`roots`, see `nestSections`) draws its sub-tasks under their parents
+ * as the tree does, from `ctx.childrenByParent` (folded parents left out of it).
  */
 export function TaskSections({
   sections,
@@ -96,12 +99,12 @@ export function TaskSections({
               />
             )}
             {!isCollapsed &&
-              s.tasks.map((t) => (
+              sectionRows(s, ctx.childrenByParent).map((row) => (
                 <TaskRow
-                  key={t.id}
-                  task={t}
-                  depth={0}
-                  ancestorFlags={[]}
+                  key={row.task.id}
+                  task={row.task}
+                  depth={row.depth}
+                  ancestorFlags={row.ancestorFlags}
                   inTempGroup
                   inPinnedGroup={s.group?.isPinned === true}
                   ctx={ctx}
@@ -112,6 +115,32 @@ export function TaskSections({
       })}
     </div>
   )
+}
+
+interface SectionRow {
+  task: Task
+  depth: number
+  ancestorFlags: boolean[]
+}
+
+/**
+ * A section's rows top to bottom: flat at depth 0, or (nested) each top-level row at
+ * depth 1 with its sub-tasks walked under it, as the tree lays them out.
+ */
+export function sectionRows(
+  section: TaskSection,
+  childrenByParent: ReadonlyMap<string, Task[]>
+): SectionRow[] {
+  if (!section.roots) return section.tasks.map((task) => ({ task, depth: 0, ancestorFlags: [] }))
+  const rows: SectionRow[] = []
+  const walk = (task: Task, depth: number, ancestorFlags: boolean[]): void => {
+    rows.push({ task, depth, ancestorFlags })
+    const kids = childrenByParent.get(task.id) ?? []
+    kids.forEach((k, i) => walk(k, depth + 1, [...ancestorFlags, i < kids.length - 1]))
+  }
+  // Top-level rows have no guide between them (`guideRootDepth`).
+  for (const t of section.roots) walk(t, 1, [false])
+  return rows
 }
 
 function ListHeader({

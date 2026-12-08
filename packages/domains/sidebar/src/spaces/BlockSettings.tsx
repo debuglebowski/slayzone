@@ -366,6 +366,13 @@ function TasksFields({
             onChange={(v) => set({ limit: Number(v) })}
           />
         </Line>
+        <SwitchLine
+          id={`${block.id}-nest-subtasks`}
+          label="Sub-task hierarchy"
+          hint="Sub-tasks under their parent when both are in the same section"
+          checked={c.nestSubtasks}
+          onChange={(nestSubtasks) => set({ nestSubtasks })}
+        />
         <GroupFields
           display={c.display}
           onChange={setDisplay}

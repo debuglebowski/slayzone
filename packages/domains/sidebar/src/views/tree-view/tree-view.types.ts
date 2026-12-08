@@ -84,6 +84,11 @@ export interface TaskBranchCtx {
   tasksWithChildren: Set<string>
   collapsedTaskIds: Set<string>
   onToggleCollapse: (taskId: string) => void
+  /**
+   * Rows at this depth are top-level: no guide up to a parent (default 0). A nested Tasks
+   * block's rows start at 1, keeping the gutter the tree's chevrons sit in.
+   */
+  guideRootDepth?: number
   /** Row height in px (default `TG_ROW_HEIGHT`); the dense look passes a shorter one. */
   rowHeight?: number
   /** Cross-project lists: each row leads with its project's color dot. */

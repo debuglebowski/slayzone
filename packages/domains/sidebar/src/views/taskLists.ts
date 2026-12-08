@@ -323,12 +323,71 @@ export interface TaskSection {
   kind: TaskSectionKind
   /** A status, priority or recency label, or the project's name. Null: no header. */
   label: string | null
+  /** Every listed task, in order (nested ones too: counts, selection ranges). */
   tasks: Task[]
+  /** Nested (`nestSections`): the top-level rows; the rest go under them. Absent: every task. */
+  roots?: Task[]
   tone?: 'warning'
   /** Project sections: its color. */
   color?: string
   /** A split-off section (pinned, blocked, snoozed, temporary) or a status / priority one: its group. */
   group?: TreeGroup
+}
+
+export interface NestedSections {
+  /** The sections, each with its top-level rows (`roots`). */
+  sections: TaskSection[]
+  /** A listed task's id → the listed tasks nested right under it, in their section's order. */
+  childrenByParent: Map<string, Task[]>
+}
+
+/**
+ * The tree's sub-task hierarchy inside each section: a task goes under its nearest
+ * ancestor listed in the same section (its parent, else the parent's parent, …), and is
+ * a top-level row when none is. Sections keep their order and their `tasks`; a parent
+ * cycle (bad data) leaves the tasks on it at the top level.
+ */
+export function nestSections(
+  sections: readonly TaskSection[],
+  /** Every task, listed or not: to walk up past an unlisted parent. */
+  tasksById: ReadonlyMap<string, Task>
+): NestedSections {
+  const childrenByParent = new Map<string, Task[]>()
+  const out = sections.map((s) => {
+    const inSection = new Set(s.tasks.map((t) => t.id))
+    const roots: Task[] = []
+    for (const t of s.tasks) {
+      const parentId = nearestListedAncestor(t, inSection, tasksById)
+      if (parentId === null) {
+        roots.push(t)
+        continue
+      }
+      const kids = childrenByParent.get(parentId) ?? []
+      kids.push(t)
+      childrenByParent.set(parentId, kids)
+    }
+    return { ...s, roots }
+  })
+  return { sections: out, childrenByParent }
+}
+
+/** The id of `task`'s nearest ancestor in `listed`; null when none is, or on a cycle. */
+function nearestListedAncestor(
+  task: Task,
+  listed: ReadonlySet<string>,
+  tasksById: ReadonlyMap<string, Task>
+): string | null {
+  const seen = new Set([task.id])
+  let nearest: string | null = null
+  let id = task.parent_id
+  while (id) {
+    // A cycle: whatever the nearest one, nesting under it would loop back here.
+    if (seen.has(id)) return null
+    seen.add(id)
+    if (nearest === null && listed.has(id)) nearest = id
+    id = tasksById.get(id)?.parent_id ?? null
+  }
+  return nearest
 }
 
 export interface SectionInput {
