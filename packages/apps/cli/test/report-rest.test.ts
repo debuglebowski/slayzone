@@ -174,7 +174,7 @@ describe.skipIf(!HAS_SLAY_BIN)('slay report', () => {
   test('bad input fails with the rule it broke', async () => {
     const r = await runCli(['report', 'note'], agentEnv(worker))
     expect(r.exitCode).not.toBe(0)
-    expect(r.stderr).toMatch(/note needs text/)
+    expect(r.stderr).toMatch(/a note report needs text/)
   })
 
   test('ask --wait blocks until answered and prints the answer', async () => {

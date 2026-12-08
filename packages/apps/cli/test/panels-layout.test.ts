@@ -157,8 +157,10 @@ describe.skipIf(!HAS_SLAY_BIN)('slay panels layout → REST', () => {
     expect(closed.stdout.trim()).toBe(`Closed panel ${id}`)
     expect(storedLayout().instances[id]).toBeUndefined()
 
+    // A built-in panel closes like any other (its task-level state stays for the next one).
     const primary = await runCli(['panels', 'layout', 'close', 'browser', '-t', taskId])
-    expect(primary.stdout.trim()).toBe('Hid panel browser')
+    expect(primary.stdout.trim()).toBe('Closed panel browser')
+    expect(storedLayout().instances.browser).toBeUndefined()
   })
 
   test('apply switches layouts; an unknown one fails with the list', async () => {
