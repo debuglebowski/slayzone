@@ -141,15 +141,42 @@ test.describe('Claude chat: a 10,000-event session', () => {
     await t.page.waitForTimeout(1_200)
     const before = await topRow(t.page)
     expect(before?.key).toBeTruthy()
+    // The position is saved once scrolling pauses, through the hub. A reload before
+    // that save lands restores the previous one (under suite load: the search hit,
+    // 14-201px off), so wait until the hub holds this one.
+    await expect
+      .poll(
+        () =>
+          t.page
+            .evaluate(
+              (tabId) => window.getTrpcVanillaClient().chat.tabState.get.query({ tabId }),
+              t.tabId
+            )
+            .then((state) =>
+              state?.scroll && !state.scroll.atBottom
+                ? { key: state.scroll.key, offset: state.scroll.offsetPx }
+                : null
+            ),
+        { timeout: 15_000 }
+      )
+      .toEqual({ key: before?.key, offset: before?.offset })
 
-    // A reload remounts the panel: the saved anchor's row is far from the end.
+    // A reload remounts the panel: the saved anchor's row is far from the end. The
+    // restore holds the anchor while the rows around it are measured, so the row is
+    // on top first and at its offset a few frames later (~0.6s alone, longer under
+    // load): wait for both.
     await t.reload()
     await expect
-      .poll(async () => (await topRow(t.page))?.key, { timeout: 15_000 })
-      .toBe(before?.key)
-    expect(
-      Math.abs(((await topRow(t.page))?.offset ?? 0) - (before?.offset ?? 0))
-    ).toBeLessThanOrEqual(2)
+      .poll(
+        async () => {
+          const row = await topRow(t.page)
+          return (
+            row?.key === before?.key && Math.abs((row?.offset ?? 0) - (before?.offset ?? 0)) <= 2
+          )
+        },
+        { timeout: 15_000 }
+      )
+      .toBe(true)
 
     // Another task's tab in front: this one stays mounted, hidden (display:none).
     const s = seed(t.page)
