@@ -64,454 +64,333 @@ function ThemeSelect({ value, onChange }: { value: string; onChange: (id: string
   )
 }
 
-export function AppearanceSettingsTab({
-  appBadgeProjects
+const SIZE_CHOICES = [10, 11, 12, 13, 14, 15, 16, 18, 20]
+
+type Choice = { value: string; label: string }
+
+const sizeChoices = (extra?: string): Choice[] => {
+  const sizes = new Set(SIZE_CHOICES)
+  const parsed = extra === undefined ? Number.NaN : Number(extra)
+  if (Number.isFinite(parsed) && parsed > 0) sizes.add(parsed)
+  return [...sizes].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${n}px` }))
+}
+
+const MODE_CHOICES: Choice[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light (Beta)' },
+  { value: 'system', label: 'System (Beta)' }
+]
+const FONT_FAMILY_CHOICES: Choice[] = [
+  { value: 'sans', label: 'Sans-serif' },
+  { value: 'mono', label: 'Monospace' }
+]
+const READABILITY_CHOICES: Choice[] = [
+  { value: 'normal', label: 'Normal' },
+  { value: 'compact', label: 'Compact' }
+]
+const NOTES_WIDTH_CHOICES: Choice[] = [
+  { value: 'narrow', label: 'Narrow' },
+  { value: 'wide', label: 'Wide' }
+]
+const CHAT_WIDTH_CHOICES: Choice[] = [
+  { value: 'narrow', label: 'Default' },
+  { value: 'wide', label: 'Full width' }
+]
+const ANIMATION_CHOICES: Choice[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'slide', label: 'Slide' },
+  { value: 'settle', label: 'Settle' },
+  { value: 'crossfade', label: 'Crossfade' }
+]
+
+type SettingsSnapshot = Record<string, string> | null | undefined
+
+/**
+ * Pending local writes, tagged with the server snapshot they were made against.
+ * A different snapshot object means fresh data arrived, so the writes are dropped
+ * and every control shows the server value again.
+ */
+type LocalWrites = { against: SettingsSnapshot; values: Record<string, string> }
+
+function SettingRow({
+  label,
+  tip,
+  children
 }: {
-  /** Projects for the app icon badge card; absent = this host has no app icon. */
-  appBadgeProjects?: Project[]
-} = {}) {
-  const trpc = useTRPC()
-  const allSettingsQuery = useQuery(trpc.settings.getAll.queryOptions())
-  const setSettingMutation = useMutation(trpc.settings.set.mutationOptions())
-  const projectScopedTabs = useTabStore((s) => s.projectScopedTabs)
-  const {
-    preference,
-    setPreference,
-    themeId,
-    setThemeId,
-    splitThemes,
-    setSplitThemes,
-    themeIdDark,
-    setThemeIdDark,
-    themeIdLight,
-    setThemeIdLight,
-    terminalOverrideThemeId,
-    setTerminalOverrideThemeId,
-    editorOverrideThemeId,
-    setEditorOverrideThemeId
-  } = useTheme()
-
-  const [projectColorTints, setProjectColorTints] = useState(true)
-  const [showContextManager, setShowContextManager] = useState(true)
-  const [terminalFontSize, setTerminalFontSize] = useState('13')
-  const [editorFontSize, setEditorFontSize] = useState('13')
-  const [reduceMotion, setReduceMotion] = useState(false)
-  const [viewSwitchAnimation, setViewSwitchAnimation] = useState<ViewSwitchAnimation>(
-    appearanceDefaults.viewSwitchAnimation
+  label: string
+  tip: string
+  children: React.ReactNode
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-6">
+      <SettingLabel tip={tip}>{label}</SettingLabel>
+      <div className="flex justify-end">{children}</div>
+    </div>
   )
-  const [notesFontFamily, setNotesFontFamily] = useState<'sans' | 'mono'>('sans')
-  const [notesReadability, setNotesReadability] = useState<'compact' | 'normal'>('normal')
-  const [notesWidth, setNotesWidth] = useState<'narrow' | 'wide'>('narrow')
-  const [notesCheckedHighlight, setNotesCheckedHighlight] = useState(false)
-  const [notesShowToolbar, setNotesShowToolbar] = useState(false)
-  const [notesSpellcheck, setNotesSpellcheck] = useState(true)
-  const [chatWidth, setChatWidth] = useState<'narrow' | 'wide'>('narrow')
-  const [chatFontSize, setChatFontSize] = useState('13')
+}
 
-  // Each new settings snapshot re-seeds the controls (which local edits override in
-  // between) — adjusted while rendering.
-  const [seenSettings, setSeenSettings] = useState<typeof allSettingsQuery.data>()
-  const all = allSettingsQuery.data
-  if (all !== seenSettings) {
-    setSeenSettings(all)
-    if (all) {
-      setProjectColorTints(all['project_color_tints_enabled'] !== '0')
-      setShowContextManager(all['show_context_manager'] !== '0')
-      setTerminalFontSize(all['terminal_font_size'] ?? '13')
-      setEditorFontSize(all['editor_font_size'] ?? '13')
-      setReduceMotion(all['reduce_motion'] === '1')
-      const viewSwitch = all['view_switch_animation'] as ViewSwitchAnimation | undefined
-      setViewSwitchAnimation(
-        viewSwitch && VIEW_SWITCH_ANIMATIONS.includes(viewSwitch)
-          ? viewSwitch
-          : appearanceDefaults.viewSwitchAnimation
-      )
-      setNotesFontFamily(all['notes_font_family'] === 'mono' ? 'mono' : 'sans')
-      const readabilityValue = all['notes_readability'] || all['notes_line_spacing']
-      setNotesReadability(readabilityValue === 'compact' ? 'compact' : 'normal')
-      setNotesWidth(all['notes_width'] === 'wide' ? 'wide' : 'narrow')
-      setNotesCheckedHighlight(all['notes_checked_highlight'] === '1')
-      setNotesShowToolbar(all['notes_show_toolbar'] === '1')
-      setNotesSpellcheck(all['notes_spellcheck'] !== '0')
-      setChatWidth(all['chat_width'] === 'wide' ? 'wide' : 'narrow')
-      // Unset follows the terminal's size (what chats used before their own).
-      setChatFontSize(all['chat_font_size'] || all['terminal_font_size'] || '13')
-    }
+function ChoiceSelect({
+  value,
+  choices,
+  onPick,
+  testId
+}: {
+  value: string
+  choices: Choice[]
+  onPick: (value: string) => void
+  testId?: string
+}) {
+  return (
+    <Select value={value} onValueChange={onPick}>
+      <SelectTrigger className="w-48" data-testid={testId}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="popper" side="bottom">
+        {choices.map((c) => (
+          <SelectItem key={c.value} value={c.value}>
+            {c.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function SettingsCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">{title}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">{children}</CardContent>
+    </Card>
+  )
+}
+
+const flag = (on: boolean) => (on ? '1' : '0')
+
+export function AppearanceSettingsTab({ appBadgeProjects }: { appBadgeProjects?: Project[] } = {}) {
+  const trpc = useTRPC()
+  const theme = useTheme()
+  const projectScopedTabs = useTabStore((s) => s.projectScopedTabs)
+  const snapshot: SettingsSnapshot = useQuery(trpc.settings.getAll.queryOptions()).data
+  const saveSetting = useMutation(trpc.settings.set.mutationOptions())
+  const [writes, setWrites] = useState<LocalWrites>({ against: undefined, values: {} })
+
+  const pending = writes.against === snapshot ? writes.values : {}
+  const read = (key: string): string | undefined => pending[key] ?? snapshot?.[key]
+
+  const write = (key: string, value: string) => {
+    setWrites((prev) => ({
+      against: snapshot,
+      values: prev.against === snapshot ? { ...prev.values, [key]: value } : { [key]: value }
+    }))
+    saveSetting.mutate({ key, value })
   }
 
+  const terminalSize = read('terminal_font_size') ?? '13'
+  const chatSize = read('chat_font_size') ?? read('terminal_font_size') ?? '13'
+  const storedAnimation = read('view_switch_animation')
+  const animation: ViewSwitchAnimation =
+    storedAnimation !== undefined &&
+    (VIEW_SWITCH_ANIMATIONS as readonly string[]).includes(storedAnimation)
+      ? (storedAnimation as ViewSwitchAnimation)
+      : appearanceDefaults.viewSwitchAnimation
+
+  const switchRow = (key: string, label: string, tip: string, on: boolean) => (
+    <SettingRow label={label} tip={tip}>
+      <Switch id={key} checked={on} onCheckedChange={(next) => write(key, flag(next))} />
+    </SettingRow>
+  )
+
   return (
-    <>
+    <div className="space-y-6">
       <SettingsTabIntro
         title="Appearance"
         description="Control theme visuals, typography, and motion behavior."
       />
 
-      {/* Application */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Application</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Choose between dark, light, or system-matched color scheme">
-              Mode
-            </SettingLabel>
-            <Select
-              value={preference}
-              onValueChange={(v) => setPreference(v as 'light' | 'dark' | 'system')}
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                <SelectItem value="dark">Dark</SelectItem>
-                <SelectItem value="light">Light (Beta)</SelectItem>
-                <SelectItem value="system">System (Beta)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          {!splitThemes && (
-            <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-              <SettingLabel tip="Color theme for the entire app — terminal, editor, and chrome">
-                Color theme
-              </SettingLabel>
-              <ThemeSelect value={themeId} onChange={setThemeId} />
-            </div>
-          )}
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Choose different themes for dark and light mode">
-              Separate dark/light themes
-            </SettingLabel>
-            <Switch checked={splitThemes} onCheckedChange={setSplitThemes} />
-          </div>
-          {splitThemes && (
-            <>
-              <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-                <SettingLabel tip="Theme used when in dark mode">Dark theme</SettingLabel>
-                <ThemeSelect value={themeIdDark} onChange={setThemeIdDark} />
-              </div>
-              <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-                <SettingLabel tip="Theme used when in light mode">Light theme</SettingLabel>
-                <ThemeSelect value={themeIdLight} onChange={setThemeIdLight} />
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <SettingsCard title="Application">
+        <SettingRow label="Mode" tip="Choose between dark, light, or system-matched color scheme">
+          <ChoiceSelect
+            value={theme.preference}
+            choices={MODE_CHOICES}
+            onPick={(v) => void theme.setPreference(v as 'dark' | 'light' | 'system')}
+          />
+        </SettingRow>
+        {!theme.splitThemes && (
+          <SettingRow
+            label="Color theme"
+            tip="Color theme for the entire app — terminal, editor, and chrome"
+          >
+            <ThemeSelect value={theme.themeId} onChange={theme.setThemeId} />
+          </SettingRow>
+        )}
+        <SettingRow
+          label="Separate dark/light themes"
+          tip="Choose different themes for dark and light mode"
+        >
+          <Switch checked={theme.splitThemes} onCheckedChange={theme.setSplitThemes} />
+        </SettingRow>
+        {theme.splitThemes && (
+          <>
+            <SettingRow label="Dark theme" tip="Theme used when in dark mode">
+              <ThemeSelect value={theme.themeIdDark} onChange={theme.setThemeIdDark} />
+            </SettingRow>
+            <SettingRow label="Light theme" tip="Theme used when in light mode">
+              <ThemeSelect value={theme.themeIdLight} onChange={theme.setThemeIdLight} />
+            </SettingRow>
+          </>
+        )}
+      </SettingsCard>
 
-      {/* Terminal */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Terminal</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Text size in terminal panels">Font size</SettingLabel>
-            <Select
-              value={terminalFontSize}
-              onValueChange={(v) => {
-                setTerminalFontSize(v)
-                setSettingMutation.mutate({ key: 'terminal_font_size', value: v })
-              }}
-            >
-              <SelectTrigger className="w-24">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                {[10, 11, 12, 13, 14, 15, 16, 18, 20].map((s) => (
-                  <SelectItem key={s} value={String(s)}>
-                    {s}px
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Color theme for terminal panels — defaults to the application theme">
-              Terminal theme
-            </SettingLabel>
-            <OverrideThemeSelect
-              value={terminalOverrideThemeId}
-              onChange={setTerminalOverrideThemeId}
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsCard title="Terminal">
+        <SettingRow label="Font size" tip="Text size in terminal panels">
+          <ChoiceSelect
+            value={terminalSize}
+            choices={sizeChoices()}
+            onPick={(v) => write('terminal_font_size', v)}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Terminal theme"
+          tip="Color theme for terminal panels — defaults to the application theme"
+        >
+          <OverrideThemeSelect
+            value={theme.terminalOverrideThemeId}
+            onChange={theme.setTerminalOverrideThemeId}
+          />
+        </SettingRow>
+      </SettingsCard>
 
-      {/* Editor */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Editor & Artifacts</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Text size in the code and notes editor">Font size</SettingLabel>
-            <Select
-              value={editorFontSize}
-              onValueChange={(v) => {
-                setEditorFontSize(v)
-                setSettingMutation.mutate({ key: 'editor_font_size', value: v })
-              }}
-            >
-              <SelectTrigger className="w-24">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                {[10, 11, 12, 13, 14, 15, 16, 18, 20].map((s) => (
-                  <SelectItem key={s} value={String(s)}>
-                    {s}px
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Color theme for code and notes editors — defaults to the application theme">
-              Editor theme
-            </SettingLabel>
-            <OverrideThemeSelect
-              value={editorOverrideThemeId}
-              onChange={setEditorOverrideThemeId}
-            />
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Typeface used in the notes editor">Font family</SettingLabel>
-            <Select
-              value={notesFontFamily}
-              onValueChange={(v) => {
-                setNotesFontFamily(v as 'sans' | 'mono')
-                setSettingMutation.mutate({ key: 'notes_font_family', value: v })
-              }}
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                <SelectItem value="sans">Sans-serif</SelectItem>
-                <SelectItem value="mono">Monospace</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Vertical density of rendered markdown — text size, line height, and vertical padding">
-              Readability
-            </SettingLabel>
-            <Select
-              value={notesReadability}
-              onValueChange={(v) => {
-                setNotesReadability(v as 'compact' | 'normal')
-                setSettingMutation.mutate({ key: 'notes_readability', value: v })
-              }}
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                <SelectItem value="normal">Normal</SelectItem>
-                <SelectItem value="compact">Compact</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Horizontal width of rendered markdown — column max-width and horizontal padding">
-              Width
-            </SettingLabel>
-            <Select
-              value={notesWidth}
-              onValueChange={(v) => {
-                setNotesWidth(v as 'narrow' | 'wide')
-                setSettingMutation.mutate({ key: 'notes_width', value: v })
-              }}
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                <SelectItem value="narrow">Narrow</SelectItem>
-                <SelectItem value="wide">Wide</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Visually highlight completed checklist items in notes">
-              Highlight checked items
-            </SettingLabel>
-            <Switch
-              checked={notesCheckedHighlight}
-              onCheckedChange={(checked) => {
-                setNotesCheckedHighlight(checked)
-                setSettingMutation.mutate({
-                  key: 'notes_checked_highlight',
-                  value: checked ? '1' : '0'
-                })
-              }}
-            />
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Display a WYSIWYG formatting toolbar above the notes editor">
-              Show formatting toolbar
-            </SettingLabel>
-            <Switch
-              checked={notesShowToolbar}
-              onCheckedChange={(checked) => {
-                setNotesShowToolbar(checked)
-                setSettingMutation.mutate({
-                  key: 'notes_show_toolbar',
-                  value: checked ? '1' : '0'
-                })
-              }}
-            />
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Enable browser spellcheck in the notes editor">
-              Spellcheck
-            </SettingLabel>
-            <Switch
-              checked={notesSpellcheck}
-              onCheckedChange={(checked) => {
-                setNotesSpellcheck(checked)
-                setSettingMutation.mutate({ key: 'notes_spellcheck', value: checked ? '1' : '0' })
-              }}
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsCard title="Editor & Artifacts">
+        <SettingRow label="Font size" tip="Text size in the code and notes editor">
+          <ChoiceSelect
+            value={read('editor_font_size') ?? '13'}
+            choices={sizeChoices()}
+            onPick={(v) => write('editor_font_size', v)}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Editor theme"
+          tip="Color theme for code and notes editors — defaults to the application theme"
+        >
+          <OverrideThemeSelect
+            value={theme.editorOverrideThemeId}
+            onChange={theme.setEditorOverrideThemeId}
+          />
+        </SettingRow>
+        <SettingRow label="Font family" tip="Typeface used in the notes editor">
+          <ChoiceSelect
+            value={read('notes_font_family') ?? 'sans'}
+            choices={FONT_FAMILY_CHOICES}
+            onPick={(v) => write('notes_font_family', v)}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Readability"
+          tip="Vertical density of rendered markdown — text size, line height, and vertical padding"
+        >
+          <ChoiceSelect
+            value={read('notes_readability') ?? read('notes_line_spacing') ?? 'normal'}
+            choices={READABILITY_CHOICES}
+            onPick={(v) => write('notes_readability', v)}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Width"
+          tip="Horizontal width of rendered markdown — column max-width and horizontal padding"
+        >
+          <ChoiceSelect
+            value={read('notes_width') ?? 'narrow'}
+            choices={NOTES_WIDTH_CHOICES}
+            onPick={(v) => write('notes_width', v)}
+          />
+        </SettingRow>
+        {switchRow(
+          'notes_checked_highlight',
+          'Highlight checked items',
+          'Visually highlight completed checklist items in notes',
+          read('notes_checked_highlight') === '1'
+        )}
+        {switchRow(
+          'notes_show_toolbar',
+          'Show formatting toolbar',
+          'Display a WYSIWYG formatting toolbar above the notes editor',
+          read('notes_show_toolbar') === '1'
+        )}
+        {switchRow(
+          'notes_spellcheck',
+          'Spellcheck',
+          'Enable browser spellcheck in the notes editor',
+          read('notes_spellcheck') !== '0'
+        )}
+      </SettingsCard>
 
-      {/* Chat */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Chat</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Horizontal width of agent chat messages">Width</SettingLabel>
-            <Select
-              value={chatWidth}
-              onValueChange={(v) => {
-                setChatWidth(v as 'narrow' | 'wide')
-                setSettingMutation.mutate({ key: 'chat_width', value: v })
-              }}
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                <SelectItem value="narrow">Default</SelectItem>
-                <SelectItem value="wide">Full width</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Default text size in agent chats. A chat can use its own size from the font size button in its tab bar.">
-              Font size
-            </SettingLabel>
-            <Select
-              value={chatFontSize}
-              onValueChange={(v) => {
-                setChatFontSize(v)
-                setSettingMutation.mutate({ key: 'chat_font_size', value: v })
-              }}
-            >
-              <SelectTrigger className="w-24" data-testid="settings-chat-font-size">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                {/* A size saved from a chat's own control may sit outside the list. */}
-                {[...new Set([10, 11, 12, 13, 14, 15, 16, 18, 20, Number(chatFontSize)])]
-                  .sort((a, b) => a - b)
-                  .map((s) => (
-                    <SelectItem key={s} value={String(s)}>
-                      {s}px
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsCard title="Chat">
+        <SettingRow label="Width" tip="Horizontal width of agent chat messages">
+          <ChoiceSelect
+            value={read('chat_width') ?? 'narrow'}
+            choices={CHAT_WIDTH_CHOICES}
+            onPick={(v) => write('chat_width', v)}
+          />
+        </SettingRow>
+        <SettingRow
+          label="Font size"
+          tip="Default text size in agent chats. A chat can use its own size from the font size button in its tab bar."
+        >
+          <ChoiceSelect
+            value={chatSize}
+            choices={sizeChoices(chatSize)}
+            onPick={(v) => write('chat_font_size', v)}
+            testId="settings-chat-font-size"
+          />
+        </SettingRow>
+      </SettingsCard>
 
-      {/* Other */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Other</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Tint the UI with each project's assigned color">
-              Project color tints
-            </SettingLabel>
-            <Switch
-              checked={projectColorTints}
-              onCheckedChange={(checked) => {
-                setProjectColorTints(checked)
-                setSettingMutation.mutate({
-                  key: 'project_color_tints_enabled',
-                  value: checked ? '1' : '0'
-                })
-              }}
-            />
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Disable animations throughout the app">Reduce motion</SettingLabel>
-            <Switch
-              checked={reduceMotion}
-              onCheckedChange={(checked) => {
-                setReduceMotion(checked)
-                setSettingMutation.mutate({ key: 'reduce_motion', value: checked ? '1' : '0' })
-              }}
-            />
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="How the main view animates in when you switch tabs or go back/forward. Off while Reduce motion is on">
-              View switch animation
-            </SettingLabel>
-            <Select
-              value={viewSwitchAnimation}
-              onValueChange={(value) => {
-                setViewSwitchAnimation(value as ViewSwitchAnimation)
-                setSettingMutation.mutate({ key: 'view_switch_animation', value })
-              }}
-            >
-              <SelectTrigger className="w-48" data-testid="view-switch-animation-select">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" side="bottom" className="max-h-none">
-                <SelectItem value="off">Off</SelectItem>
-                <SelectItem value="slide">Slide</SelectItem>
-                <SelectItem value="settle">Settle</SelectItem>
-                <SelectItem value="crossfade">Crossfade</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Only show tabs from the active project in the tab bar">
-              Project-scoped tabs
-            </SettingLabel>
-            <Switch
-              checked={projectScopedTabs}
-              onCheckedChange={(checked) => useTabStore.getState().setProjectScopedTabs(checked)}
-            />
-          </div>
-          <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-            <SettingLabel tip="Show the Context Manager button in the tab bar">
-              Context Manager
-            </SettingLabel>
-            <Switch
-              checked={showContextManager}
-              onCheckedChange={(checked) => {
-                setShowContextManager(checked)
-                setSettingMutation.mutate({
-                  key: 'show_context_manager',
-                  value: checked ? '1' : '0'
-                })
-              }}
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <SettingsCard title="Other">
+        {switchRow(
+          'project_color_tints_enabled',
+          'Project color tints',
+          "Tint the UI with each project's assigned color",
+          read('project_color_tints_enabled') !== '0'
+        )}
+        {switchRow(
+          'reduce_motion',
+          'Reduce motion',
+          'Disable animations throughout the app',
+          read('reduce_motion') === '1'
+        )}
+        <SettingRow
+          label="View switch animation"
+          tip="How the main view animates in when you switch tabs or go back/forward. Off while Reduce motion is on"
+        >
+          <ChoiceSelect
+            value={animation}
+            choices={ANIMATION_CHOICES}
+            onPick={(v) => write('view_switch_animation', v)}
+            testId="view-switch-animation-select"
+          />
+        </SettingRow>
+        <SettingRow
+          label="Project-scoped tabs"
+          tip="Only show tabs from the active project in the tab bar"
+        >
+          <Switch
+            checked={projectScopedTabs}
+            onCheckedChange={(next) => useTabStore.getState().setProjectScopedTabs(next)}
+          />
+        </SettingRow>
+        {switchRow(
+          'show_context_manager',
+          'Context Manager',
+          'Show the Context Manager button in the tab bar',
+          read('show_context_manager') !== '0'
+        )}
+      </SettingsCard>
 
       {appBadgeProjects && <AppBadgeSettingsCard projects={appBadgeProjects} />}
-    </>
+    </div>
   )
 }
 

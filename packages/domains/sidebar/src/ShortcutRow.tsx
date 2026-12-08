@@ -1,144 +1,179 @@
+import type { ReactNode } from 'react'
 import {
-  Tooltip,
-  TooltipTrigger,
-  TooltipContent,
+  Button,
   cn,
   formatKeysForDisplay,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   type ShortcutDefinition
 } from '@slayzone/ui'
 
-export function ShortcutRow({
-  def,
-  effectiveKeys,
-  isRecordingThis,
-  onStartRecording,
-  onCancelRecording,
-  onClear,
-  conflictAction,
-  shadowAction,
-  onConfirmReassign,
-  onCancelConflict,
-  onDismissShadow
-}: {
+interface ShortcutRowProps {
   def: ShortcutDefinition
+  /** The binding in force: the user's override, else the default. `null` = unbound. */
   effectiveKeys: string | null
+  /** The dialog is capturing a combo for this row. */
   isRecordingThis: boolean
   onStartRecording: () => void
   onCancelRecording: () => void
   onClear: () => void
+  /** Same-scope shortcut already holding the captured combo (swap pending). */
   conflictAction: ShortcutDefinition | null
+  /** Other-scope shortcut that also answers the saved combo. */
   shadowAction: ShortcutDefinition | null
   onConfirmReassign: () => void
   onCancelConflict: () => void
   onDismissShadow: () => void
-}) {
-  const customizable = def.customizable !== false
-  const isBound = effectiveKeys !== null
+}
+
+/** A tiny `✕` control; `muted` renders it as inert (still hoverable, for its tooltip). */
+function CrossGlyph({ muted }: { muted?: boolean }): ReactNode {
+  return (
+    <span
+      aria-hidden
+      className={cn('text-[10px] leading-none', muted ? 'opacity-40' : 'opacity-70')}
+    >
+      ✕
+    </span>
+  )
+}
+
+const CROSS_BUTTON =
+  'inline-flex size-5 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
+
+/** Right-hand side of the row: what the shortcut is bound to and how to change it. */
+function BindingCell(props: ShortcutRowProps): ReactNode {
+  const { def, effectiveKeys, isRecordingThis } = props
+  const editable = def.customizable !== false
+
+  if (isRecordingThis) {
+    return (
+      <div className="flex items-center gap-1">
+        <span className="animate-pulse rounded-md border border-ring bg-accent px-2 py-0.5 text-xs text-accent-foreground">
+          Press keys...
+        </span>
+        <button
+          type="button"
+          className={CROSS_BUTTON}
+          aria-label="Cancel recording"
+          onClick={props.onCancelRecording}
+        >
+          <CrossGlyph />
+        </button>
+      </div>
+    )
+  }
+
+  const shown = formatKeysForDisplay(effectiveKeys)
+  const clickable = editable ? props.onStartRecording : undefined
+  const binding =
+    shown === null ? (
+      <span
+        onClick={clickable}
+        className={cn(
+          'rounded-md border border-dashed border-border px-2 py-0.5 text-xs italic text-muted-foreground/60',
+          editable && 'cursor-pointer hover:border-ring hover:text-muted-foreground'
+        )}
+      >
+        Unbound
+      </span>
+    ) : (
+      <span
+        onClick={clickable}
+        className={cn(
+          'rounded-md border border-border bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground',
+          editable && 'cursor-pointer hover:border-ring hover:text-foreground'
+        )}
+      >
+        {shown}
+      </span>
+    )
+
+  let removal: ReactNode = null
+  if (shown !== null) {
+    removal = editable ? (
+      <button
+        type="button"
+        className={CROSS_BUTTON}
+        aria-label={`Clear shortcut for ${def.label}`}
+        title="Clear shortcut"
+        onClick={props.onClear}
+      >
+        <CrossGlyph />
+      </button>
+    ) : (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex size-5 cursor-not-allowed items-center justify-center text-muted-foreground">
+            <CrossGlyph muted />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="left">This shortcut cannot be removed</TooltipContent>
+      </Tooltip>
+    )
+  }
 
   return (
-    <div>
-      <div className="flex items-center justify-between px-3 py-2 gap-2">
-        <span className="text-sm">{def.label}</span>
-        {isRecordingThis ? (
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground bg-primary/10 border border-primary/30 px-2.5 py-0.5 rounded-md font-[system-ui] animate-pulse">
-              Press keys...
-            </span>
-            <button
-              type="button"
-              onClick={onCancelRecording}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
-              ✕
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5">
-            {effectiveKeys !== null ? (
-              <span
-                className={cn(
-                  'text-base text-muted-foreground bg-muted border px-2.5 py-0.5 rounded-md font-[system-ui] shadow-[0_1px_0_0_rgba(0,0,0,0.05)]',
-                  customizable && 'cursor-pointer'
-                )}
-                onClick={customizable ? onStartRecording : undefined}
-              >
-                {formatKeysForDisplay(effectiveKeys)}
-              </span>
-            ) : (
-              <span
-                className={cn(
-                  'text-xs italic text-muted-foreground/60 px-2.5 py-0.5 rounded-md border border-dashed',
-                  customizable && 'cursor-pointer hover:text-muted-foreground'
-                )}
-                onClick={customizable ? onStartRecording : undefined}
-              >
-                Unbound
-              </span>
-            )}
-            {isBound &&
-              (customizable ? (
-                <button
-                  type="button"
-                  onClick={onClear}
-                  aria-label={`Clear shortcut for ${def.label}`}
-                  title="Clear shortcut"
-                  className="text-xs text-muted-foreground/60 hover:text-foreground px-1"
-                >
-                  ✕
-                </button>
-              ) : (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
-                      aria-disabled="true"
-                      className="text-xs text-muted-foreground/30 px-1 cursor-not-allowed"
-                    >
-                      ✕
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="left">This shortcut cannot be removed</TooltipContent>
-                </Tooltip>
-              ))}
-          </div>
-        )}
-      </div>
-      {conflictAction && (
-        <div className="flex items-center justify-between px-3 pb-2 gap-2">
-          <span className="text-xs text-amber-400">
-            Already bound to <strong>{conflictAction.label}</strong> — it will be swapped
-          </span>
-          <div className="flex gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onCancelConflict}
-              className="text-xs px-2 py-0.5 rounded border border-border bg-muted text-muted-foreground hover:text-foreground"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={onConfirmReassign}
-              className="text-xs px-2 py-0.5 rounded bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              Reassign
-            </button>
-          </div>
-        </div>
-      )}
-      {shadowAction && !conflictAction && (
-        <div className="flex items-center justify-between px-3 pb-2 gap-2">
-          <span className="text-xs text-muted-foreground">
-            Also used by <strong>{shadowAction.label}</strong> ({shadowAction.group})
-          </span>
-          <button
-            type="button"
-            onClick={onDismissShadow}
-            className="text-xs px-2 py-0.5 rounded border border-border bg-muted text-muted-foreground hover:text-foreground shrink-0"
+    <div className="flex items-center gap-1">
+      {binding}
+      {removal}
+    </div>
+  )
+}
+
+/** One shortcut of the Keyboard Shortcuts dialog: label, binding, and any pending notice. */
+export function ShortcutRow(props: ShortcutRowProps): ReactNode {
+  const { def, conflictAction, shadowAction } = props
+
+  let notice: ReactNode = null
+  if (conflictAction) {
+    notice = (
+      <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-border bg-surface-2 px-2.5 py-1.5 text-xs">
+        <p className="text-foreground">
+          Already bound to <strong className="font-semibold">{conflictAction.label}</strong> — it
+          will be swapped
+        </p>
+        <div className="flex shrink-0 gap-1.5">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-6 px-2 text-xs"
+            onClick={props.onCancelConflict}
           >
-            OK
-          </button>
+            Cancel
+          </Button>
+          <Button size="sm" className="h-6 px-2 text-xs" onClick={props.onConfirmReassign}>
+            Reassign
+          </Button>
         </div>
-      )}
+      </div>
+    )
+  } else if (shadowAction) {
+    notice = (
+      <div className="mt-1.5 flex items-center justify-between gap-2 rounded-md bg-surface-1 px-2.5 py-1.5 text-xs text-muted-foreground">
+        <p>
+          Also used by {shadowAction.label} ({shadowAction.group})
+        </p>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 shrink-0 px-2 text-xs"
+          onClick={props.onDismissShadow}
+        >
+          OK
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="py-1">
+      <div className="flex min-h-7 items-center justify-between gap-4">
+        <span className="text-sm">{def.label}</span>
+        <BindingCell {...props} />
+      </div>
+      {notice}
     </div>
   )
 }

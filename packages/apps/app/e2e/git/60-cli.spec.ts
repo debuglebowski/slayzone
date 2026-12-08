@@ -750,32 +750,36 @@ test.describe('CLI: slay', () => {
       expect(subtasks.some((t: { title: string }) => t.title === 'CLI seeded subtask')).toBe(true)
     })
 
-    test('subtask-add creates a subtask', () => {
-      const title = `CLI new subtask ${Date.now()}`
-      const r = runCli('tasks', 'subtask-add', title, '--parent', parentTaskId.slice(0, 8))
-      expect(r.status).toBe(0)
-      expect(r.stdout).toContain('Created subtask:')
+    /** Titles of the parent's subtasks, as the CLI reports them in JSON. */
+    const listSubtaskTitles = (): string[] => {
+      const listed = runCli('tasks', 'subtasks', parentTaskId.slice(0, 8), '--json')
+      expect(listed.status).toBe(0)
+      return (JSON.parse(listed.stdout) as Array<{ title: string }>).map((t) => t.title)
+    }
 
-      const r2 = runCli('tasks', 'subtasks', parentTaskId.slice(0, 8), '--json')
-      const subtasks = JSON.parse(r2.stdout) as { title: string }[]
-      expect(subtasks.some((t) => t.title === title)).toBe(true)
+    test('subtask-add attaches the new subtask to the --parent prefix', () => {
+      const title = `CLI explicit-parent subtask ${Date.now()}`
+      const created = runCli('tasks', 'subtask-add', title, '--parent', parentTaskId.slice(0, 8))
+      expect(created.status).toBe(0)
+      expect(created.stdout).toContain('Created subtask:')
+      expect(listSubtaskTitles()).toContain(title)
     })
 
-    test('subtask-add defaults parent to $SLAYZONE_TASK_ID', () => {
-      const title = `CLI env-default subtask ${Date.now()}`
-      const r = spawnSync('node', [SLAY_JS, 'tasks', 'subtask-add', title], {
-        env: {
-          ...cliEnv(rootDir),
-          SLAYZONE_TASK_ID: parentTaskId
-        },
+    test('subtask-add without --parent falls back to $SLAYZONE_TASK_ID', () => {
+      const title = `CLI env-parent subtask ${Date.now()}`
+      // runCli strips SLAYZONE_TASK_ID, so launch the CLI with it set explicitly.
+      const env: Record<string, string> = {
+        ...cliEnv(rootDir),
+        SLAYZONE_TASK_ID: parentTaskId
+      }
+      delete env.SLAYZONE_PROJECT_ID
+      const created = spawnSync('node', [SLAY_JS, 'tasks', 'subtask-add', title], {
+        env,
         encoding: 'utf8'
       })
-      expect(r.status).toBe(0)
-      expect(r.stdout).toContain('Created subtask:')
-
-      const r2 = runCli('tasks', 'subtasks', parentTaskId.slice(0, 8), '--json')
-      const subtasks = JSON.parse(r2.stdout) as { title: string }[]
-      expect(subtasks.some((t) => t.title === title)).toBe(true)
+      expect(created.status, created.stderr).toBe(0)
+      expect(created.stdout).toContain('Created subtask:')
+      expect(listSubtaskTitles()).toContain(title)
     })
 
     test('subtask-add --external-id deduplicates', () => {
@@ -808,22 +812,23 @@ test.describe('CLI: slay', () => {
       expect(r2.stdout).toContain(title)
     })
 
-    test('subtask-add populates provider_config with default flags', async ({ mainWindow }) => {
-      const title = `CLI subtask flags ${Date.now()}`
-      const r = runCli('tasks', 'subtask-add', title, '--parent', parentTaskId.slice(0, 8))
-      expect(r.status).toBe(0)
+    test('subtask-add snapshots default provider flags into provider_config', async ({
+      mainWindow
+    }) => {
+      const title = `CLI provider-flags subtask ${Date.now()}`
+      const created = runCli('tasks', 'subtask-add', title, '--parent', parentTaskId.slice(0, 8))
+      expect(created.status).toBe(0)
 
-      const subtasks = (await mainWindow.evaluate(
-        (pid) => window.getTrpcVanillaClient().task.getSubTasks.query({ parentId: pid }),
+      const children = await mainWindow.evaluate(
+        (parentId: string) => window.getTrpcVanillaClient().task.getSubTasks.query({ parentId }),
         parentTaskId
-      )) as { title: string; provider_config: Record<string, { flags?: string }> }[]
-      const subtask = subtasks.find((t) => t.title === title)!
-      expect(subtask).toBeTruthy()
-      expect(subtask.provider_config).toBeTruthy()
-      expect(subtask.provider_config['claude-code']?.flags).toContain(
-        '--allow-dangerously-skip-permissions'
       )
-      expect(subtask.provider_config['codex']?.flags).toContain('--sandbox workspace-write')
+      const sub = children.find((t) => t.title === title)
+      expect(sub, `subtask "${title}" not returned by task.getSubTasks`).toBeTruthy()
+
+      const cfg = sub!.provider_config as Record<string, { flags?: string } | undefined>
+      expect(cfg['claude-code']?.flags ?? '').toContain('--allow-dangerously-skip-permissions')
+      expect(cfg['codex']?.flags ?? '').toContain('--sandbox workspace-write')
     })
 
     test('search finds tasks by title', () => {

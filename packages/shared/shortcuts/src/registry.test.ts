@@ -12,17 +12,18 @@ afterAll(() => {
   Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
 })
 
+/** A keydown stand-in: nothing held and no key unless overridden; both cancel calls are spies. */
 function makeKeyEvent(overrides: Partial<KeyboardEvent>): KeyboardEvent {
-  return {
+  const blank = {
     key: '',
+    code: '',
     metaKey: false,
     ctrlKey: false,
     shiftKey: false,
-    altKey: false,
-    preventDefault: vi.fn(),
-    stopPropagation: vi.fn(),
-    ...overrides
-  } as unknown as KeyboardEvent
+    altKey: false
+  }
+  const spies = { preventDefault: vi.fn(), stopPropagation: vi.fn() }
+  return { ...blank, ...spies, ...overrides } as unknown as KeyboardEvent
 }
 
 describe('ShortcutRegistry', () => {

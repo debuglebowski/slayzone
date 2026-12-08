@@ -62,17 +62,35 @@ export function normalizeHotkeyString(keys: string): string {
     .join('+')
 }
 
-export function formatKeysForDisplay(keys: string | null, platform?: Platform): string | null {
+/** First letter upper-cased; a single character simply becomes its capital. */
+function capitalise(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+/**
+ * Render each `+`-separated part through `labels` (falling back to the capitalised
+ * name) and glue the results with `glue`. The shared core of both display formats.
+ */
+function renderShortcut(
+  keys: string | null,
+  labels: Record<string, string>,
+  glue: string
+): string | null {
   if (keys === null) return null
-  const map = (platform ?? detectPlatform()) === 'mac' ? DISPLAY_MAP_MAC : DISPLAY_MAP_OTHER
-  return keys
-    .split('+')
-    .map((part) => {
-      const mapped = map[part]
-      if (mapped) return mapped
-      return part.length === 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1)
-    })
-    .join('')
+  const rendered: string[] = []
+  for (const part of keys.split('+')) rendered.push(labels[part] ?? capitalise(part))
+  return rendered.join(glue)
+}
+
+/**
+ * Compact badge/tooltip text for a shortcut: glyphs on macOS (`mod+shift+d` → ⌘⇧D),
+ * words run together elsewhere (CtrlShiftD). `null` (unbound) stays `null`.
+ */
+export function formatKeysForDisplay(
+  keys: string | null,
+  platform: Platform = detectPlatform()
+): string | null {
+  return renderShortcut(keys, platform === 'mac' ? DISPLAY_MAP_MAC : DISPLAY_MAP_OTHER, '')
 }
 
 /**
@@ -110,33 +128,32 @@ const VERBOSE_MAP_OTHER: Record<string, string> = {
   bracketright: ']'
 }
 
-/** Verbose display: spelled-out modifiers joined with `+` (e.g. "Ctrl+.", "Cmd+Shift+."). */
-export function formatKeysVerbose(keys: string | null, platform?: Platform): string | null {
-  if (keys === null) return null
-  const map = (platform ?? detectPlatform()) === 'mac' ? VERBOSE_MAP_MAC : VERBOSE_MAP_OTHER
-  return keys
-    .split('+')
-    .map((part) => {
-      const mapped = map[part]
-      if (mapped) return mapped
-      return part.length === 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1)
-    })
-    .join('+')
+/**
+ * Spelled-out shortcut text for prose, menus and hints: `Cmd+Shift+.` on macOS,
+ * `Ctrl+.` elsewhere. `null` (unbound) stays `null`.
+ */
+export function formatKeysVerbose(
+  keys: string | null,
+  platform: Platform = detectPlatform()
+): string | null {
+  return renderShortcut(keys, platform === 'mac' ? VERBOSE_MAP_MAC : VERBOSE_MAP_OTHER, '+')
 }
 
+/** Shortcut-string tokens whose Electron accelerator spelling is not just capitalised. */
+const ACCELERATOR_TOKENS: Record<string, string> = {
+  ...NAME_TO_PUNCT,
+  mod: 'CmdOrCtrl',
+  shift: 'Shift',
+  alt: 'Alt',
+  ctrl: 'Ctrl'
+}
+
+/** A shortcut string as an Electron menu accelerator (`mod+shift+d` → `CmdOrCtrl+Shift+D`). */
 export function toElectronAccelerator(keys: string | null): string | null {
   if (keys === null) return null
   return keys
     .split('+')
-    .map((part) => {
-      if (part === 'mod') return 'CmdOrCtrl'
-      if (part === 'shift') return 'Shift'
-      if (part === 'alt') return 'Alt'
-      if (part === 'ctrl') return 'Ctrl'
-      const punct = NAME_TO_PUNCT[part]
-      if (punct) return punct
-      return part.length === 1 ? part.toUpperCase() : part.charAt(0).toUpperCase() + part.slice(1)
-    })
+    .map((token) => ACCELERATOR_TOKENS[token] ?? capitalise(token))
     .join('+')
 }
 
@@ -163,39 +180,96 @@ export function movesTextCaret(keys: string | null): boolean {
   return CARET_KEYS.has(parts[parts.length - 1] ?? '')
 }
 
+/** The physical modifier keys a shortcut demands, plus its one non-modifier key. */
+interface Chord {
+  meta: boolean
+  control: boolean
+  shift: boolean
+  alt: boolean
+  /** Lower-cased, punctuation names already turned into their literal character. */
+  key: string
+}
+
+/** One key press as both matchers see it, whatever API it came from. */
+interface Press {
+  meta: boolean
+  control: boolean
+  shift: boolean
+  alt: boolean
+  key: string
+  /** The un-composed character under the finger, when the physical code names one. */
+  physical: string | undefined
+}
+
 /**
- * Check if a KeyboardEvent matches a shortcut string like "mod+g" or "mod+shift+g".
- * Used by raw keydown handlers that can't use react-hotkeys-hook.
- * Returns false when keys is null (unbound shortcut).
+ * Turn a shortcut string into the chord it means on `platform`. On macOS `mod` is
+ * Command and `ctrl` is Control; elsewhere both are Control and Meta is never wanted.
+ */
+function chordFor(keys: string, platform: Platform): Chord {
+  const chord: Chord = { meta: false, control: false, shift: false, alt: false, key: '' }
+  for (const token of keys.toLowerCase().split('+')) {
+    if (token === 'mod') {
+      if (platform === 'mac') chord.meta = true
+      else chord.control = true
+    } else if (token === 'ctrl') chord.control = true
+    else if (token === 'shift') chord.shift = true
+    else if (token === 'alt') chord.alt = true
+    else chord.key = NAME_TO_PUNCT[token] ?? token
+  }
+  return chord
+}
+
+/**
+ * `KeyA` → `a`, and with `digits` also `Digit7` → `7`. Anything else (or no code at all)
+ * names no single character.
+ */
+function characterOfCode(code: string | undefined, digits: boolean): string | undefined {
+  if (!code) return undefined
+  const letter = /^Key([A-Z])$/.exec(code)
+  if (letter) return letter[1].toLowerCase()
+  if (!digits) return undefined
+  const digit = /^Digit(\d)$/.exec(code)
+  return digit ? digit[1] : undefined
+}
+
+function pressFits(press: Press, chord: Chord, platform: Platform): boolean {
+  if (
+    press.meta !== chord.meta ||
+    press.control !== chord.control ||
+    press.shift !== chord.shift ||
+    press.alt !== chord.alt
+  ) {
+    return false
+  }
+  // macOS Option composes another character (⌥R types ®), so `key` is useless for an
+  // Option chord on a character key: trust the physical key when there is one.
+  const composed = platform === 'mac' && chord.alt && chord.key.length === 1
+  if (composed && press.physical !== undefined) return press.physical === chord.key
+  return press.key.toLowerCase() === chord.key
+}
+
+/**
+ * True when a DOM keydown is exactly the shortcut `keys` on this platform: the same
+ * key (case-insensitive, punctuation names accepted) with precisely the shortcut's
+ * modifiers, no more and no fewer. An unbound shortcut (`null`) matches nothing.
+ * Off macOS a held Win/Super (Meta) key always rules a match out. For raw listeners
+ * that cannot go through the shortcut registry.
  */
 export function matchesShortcut(e: KeyboardEvent, keys: string | null): boolean {
-  if (keys === null) return false
-  const parts = keys.split('+')
-  const key = parts[parts.length - 1]
-  const wantMod = parts.includes('mod')
-  const wantShift = parts.includes('shift')
-  const wantAlt = parts.includes('alt')
-  const wantCtrl = parts.includes('ctrl')
-
-  const isMac = detectPlatform() === 'mac'
-
-  if (isMac) {
-    if (wantMod !== e.metaKey) return false
-    if (wantCtrl !== e.ctrlKey) return false
-  } else {
-    if ((wantMod || wantCtrl) !== e.ctrlKey) return false
-    if (e.metaKey) return false
-  }
-  if (wantShift !== e.shiftKey) return false
-  if (wantAlt !== e.altKey) return false
-
-  // On macOS, Alt produces special characters (e.g. Alt+R → ®), so e.key won't
-  // match the shortcut letter. Fall back to e.code (e.g. "KeyR" → "r") when Alt is held.
-  if (wantAlt && isMac && e.code && key.length === 1) {
-    return e.code.replace(/^(Key|Digit)/, '').toLowerCase() === key
-  }
-  const expectedKey = NAME_TO_PUNCT[key] ?? key
-  return e.key.toLowerCase() === expectedKey
+  if (!keys) return false
+  const platform = detectPlatform()
+  return pressFits(
+    {
+      meta: e.metaKey,
+      control: e.ctrlKey,
+      shift: e.shiftKey,
+      alt: e.altKey,
+      key: e.key ?? '',
+      physical: characterOfCode(e.code, true)
+    },
+    chordFor(keys, platform),
+    platform
+  )
 }
 
 /** Electron's before-input-event Input shape (subset we need). */
@@ -210,40 +284,26 @@ export interface ElectronInput {
 }
 
 /**
- * Check if an Electron before-input-event Input matches a shortcut string.
- * Same logic as matchesShortcut but for Electron's Input type.
+ * `matchesShortcut` for Electron's `before-input-event`, where the main process sees
+ * keys before the page does. Only a `keyDown` can match; modifiers must be exactly the
+ * shortcut's. With macOS Option held, letter keys are compared by their physical code.
  */
 export function matchesElectronInput(
   input: ElectronInput,
   keys: string | null,
   platform: Platform = detectPlatform()
 ): boolean {
-  if (keys === null) return false
-  if (input.type !== 'keyDown') return false
-
-  const parts = keys.split('+')
-  const key = parts[parts.length - 1]
-  const wantMod = parts.includes('mod')
-  const wantShift = parts.includes('shift')
-  const wantAlt = parts.includes('alt')
-  const wantCtrl = parts.includes('ctrl')
-
-  const isMac = platform === 'mac'
-
-  if (isMac) {
-    if (wantMod !== input.meta) return false
-    if (wantCtrl !== input.control) return false
-  } else {
-    if ((wantMod || wantCtrl) !== input.control) return false
-    if (input.meta) return false
-  }
-  if (wantShift !== input.shift) return false
-  if (wantAlt !== input.alt) return false
-
-  // On macOS, Alt produces special characters (e.g. Alt+R → ®). Fall back to code.
-  if (wantAlt && isMac && input.code && key.length === 1) {
-    return input.code.replace(/^Key/, '').toLowerCase() === key
-  }
-  const expectedKey = NAME_TO_PUNCT[key] ?? key
-  return input.key.toLowerCase() === expectedKey
+  if (!keys || input.type !== 'keyDown') return false
+  return pressFits(
+    {
+      meta: input.meta,
+      control: input.control,
+      shift: input.shift,
+      alt: input.alt,
+      key: input.key,
+      physical: characterOfCode(input.code, false)
+    },
+    chordFor(keys, platform),
+    platform
+  )
 }

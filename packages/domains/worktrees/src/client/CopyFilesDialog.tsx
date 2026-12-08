@@ -1,36 +1,45 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+/**
+ * "Copy files to worktree": before a task branches into a new worktree, pick which
+ * git-ignored files (env files, caches, docs…) travel along.
+ *
+ * The ignored files come from a lazy index (`useIgnoredTree`): only the root page is
+ * there at first, a folder's children load when it is expanded. The selection is a
+ * set of ROOTS (see `CopyFilesDialog.utils`), so presets and whole-folder checks never
+ * need the unloaded parts of the tree.
+ */
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useTRPC } from './trpc'
-import { Loader2, Folder, File, ChevronRight } from 'lucide-react'
+import { ChevronRight, File, Folder, Loader2 } from 'lucide-react'
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
   Button,
   Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue
+  SelectValue,
+  cn,
+  useDepsChanged
 } from '@slayzone/ui'
-import { cn } from '@slayzone/ui'
-import type { IgnoredEntry, WorktreeCopyPreset } from '../shared/types'
-import { DEFAULT_COPY_PRESETS } from '../shared/types'
+import { useTRPC } from './trpc'
+import { useIgnoredTree } from './useIgnoredTree'
+import type { IgnoredDir, IgnoredTreeLoader } from './ignored-tree-loader'
 import {
   ancestorRootOf,
   chainDirs,
   indexSelection,
-  type Selection,
-  type SelectionIndex,
   selectedCountOf,
   stateOf,
-  toggleSelection
+  toggleSelection,
+  type NodeState,
+  type Selection
 } from './CopyFilesDialog.utils'
-import type { IgnoredDir } from './ignored-tree-loader'
-import { useIgnoredTree } from './useIgnoredTree'
+import { DEFAULT_COPY_PRESETS, type IgnoredEntry, type WorktreeCopyPreset } from '../shared/types'
 
 export type CopyChoice = { mode: 'none' } | { mode: 'custom'; paths: string[] }
 
@@ -41,392 +50,420 @@ interface CopyFilesDialogProps {
   onConfirm: (choice: CopyChoice) => void
 }
 
-const NO_SELECTION: Selection = new Map()
+const PRESETS_SETTING = 'worktree_copy_presets'
+/** The picker's value once the user hand-edits the selection. */
+const CUSTOM = 'custom'
+const NO_ROOTS: Selection = new Map()
+const NO_FOLDERS: ReadonlySet<string> = new Set()
 
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB']
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
-  const val = bytes / Math.pow(1024, i)
-  return `${val < 10 ? val.toFixed(1) : Math.round(val)} ${units[i]}`
+// Row geometry (px). A row is: indent, checkbox, chevron slot, icon, text.
+const ROW_PAD = 8
+const LEVEL_STEP = 16
+const GAP = 6
+const TEXT_INSET = 16 + GAP + 14 + GAP + 14 + GAP
+
+const rowIndent = (depth: number): number => ROW_PAD + depth * LEVEL_STEP
+
+function isPreset(value: unknown): value is WorktreeCopyPreset {
+  if (typeof value !== 'object' || value === null) return false
+  const v = value as Record<string, unknown>
+  return (
+    typeof v.id === 'string' &&
+    typeof v.name === 'string' &&
+    Array.isArray(v.pathGlobs) &&
+    v.pathGlobs.every((g) => typeof g === 'string')
+  )
 }
 
-interface TreeProps {
-  dirs: ReadonlyMap<string, IgnoredDir>
-  selection: SelectionIndex
-  expanded: Set<string>
-  onToggle: (entry: IgnoredEntry) => void
-  onToggleExpand: (path: string) => void
-  onLoadMore: (dir: string) => void
+/** The stored preset list, or the defaults when it is missing, empty or malformed. */
+function readPresets(stored: unknown): WorktreeCopyPreset[] {
+  if (typeof stored !== 'string' || stored === '') return DEFAULT_COPY_PRESETS
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(stored)
+  } catch {
+    return DEFAULT_COPY_PRESETS
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0 || !parsed.every(isPreset))
+    return DEFAULT_COPY_PRESETS
+  return parsed
 }
 
-/** The rows after a folder's loaded children: loading, a way to the next page, or a retry. */
-function DirFooter({
-  dir,
-  state,
-  depth,
-  onLoadMore
-}: {
-  dir: string
-  state: IgnoredDir | undefined
-  depth: number
-  onLoadMore: (dir: string) => void
-}) {
-  const pad = { paddingLeft: `${depth * 16 + 8 + 22}px` }
-  if (!state || (state.loading && state.items.length === 0))
-    return (
-      <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground" style={pad}>
-        <Loader2 className="h-3 w-3 animate-spin" />
-        Loading…
-      </div>
-    )
-  if (state.failed)
-    return (
-      <button
-        type="button"
-        className="py-1 text-xs text-muted-foreground hover:text-foreground"
-        style={pad}
-        onClick={() => onLoadMore(dir)}
-      >
-        Could not load. Retry
-      </button>
-    )
-  if (state.nextCursor !== null)
-    return (
-      <button
-        type="button"
-        className="py-1 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
-        style={pad}
-        disabled={state.loading}
-        onClick={() => onLoadMore(dir)}
-      >
-        Load more
-      </button>
-    )
+const countLabel = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+const SIZE_UNITS = ['B', 'KB', 'MB', 'GB'] as const
+
+function humanSize(bytes: number): string {
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < SIZE_UNITS.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  const digits = unit > 0 && value < 10 ? value.toFixed(1) : String(Math.round(value))
+  return `${digits} ${SIZE_UNITS[unit]}`
+}
+
+const checkedValue = (state: NodeState): boolean | 'indeterminate' =>
+  state === 'indeterminate' ? 'indeterminate' : state === 'checked'
+
+type FooterKind = 'loading' | 'failed' | 'more'
+
+type TreeRow =
+  | { kind: 'entry'; entry: IgnoredEntry; depth: number }
+  | { kind: 'footer'; dir: string; depth: number; footer: FooterKind; busy: boolean }
+
+function footerFor(dir: IgnoredDir | undefined): FooterKind | null {
+  if (!dir || (dir.loading && dir.items.length === 0)) return 'loading'
+  if (dir.failed) return 'failed'
+  if (dir.nextCursor !== null) return 'more'
   return null
 }
 
-function NodeRow({ node, depth, ...tree }: TreeProps & { node: IgnoredEntry; depth: number }) {
-  const state = stateOf(tree.selection, node)
-  const isExpanded = tree.expanded.has(node.path)
-  const checked: boolean | 'indeterminate' =
-    state === 'checked' ? true : state === 'indeterminate' ? 'indeterminate' : false
-  const selectedCount = selectedCountOf(tree.selection, node)
-  const children = node.isDirectory && isExpanded ? tree.dirs.get(node.path) : undefined
-
-  return (
-    <>
-      <div
-        className="flex items-center gap-2 py-1 rounded hover:bg-muted transition-colors"
-        style={{ paddingLeft: `${depth * 16 + 8}px`, paddingRight: 8 }}
-      >
-        <Checkbox checked={checked} onCheckedChange={() => tree.onToggle(node)} />
-        {node.isDirectory ? (
-          <button
-            type="button"
-            onClick={() => tree.onToggleExpand(node.path)}
-            className="flex items-center gap-1.5 flex-1 min-w-0 text-left"
-          >
-            <ChevronRight
-              className={cn(
-                'h-3.5 w-3.5 text-muted-foreground shrink-0 transition-transform',
-                isExpanded && 'rotate-90'
-              )}
-            />
-            <Folder className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-            <span className="text-sm font-mono flex-1 truncate">{node.name}/</span>
-            <span className="text-xs text-muted-foreground shrink-0">
-              {node.fileCount} file{node.fileCount !== 1 ? 's' : ''}
-              {selectedCount > 0 && selectedCount < node.fileCount && (
-                <span className="text-primary"> ({selectedCount} selected)</span>
-              )}
-            </span>
-          </button>
-        ) : (
-          <span className="flex items-center gap-1.5 flex-1 min-w-0">
-            <span className="w-3.5" />
-            <File className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-            <span className="text-sm font-mono flex-1 truncate">{node.name}</span>
-            {node.size > 0 && (
-              <span className="text-xs text-muted-foreground shrink-0">
-                {formatBytes(node.size)}
-              </span>
-            )}
-          </span>
-        )}
-      </div>
-      {node.isDirectory && isExpanded && (
-        <>
-          {children?.items.map((child) => (
-            <NodeRow key={child.path} node={child} depth={depth + 1} {...tree} />
-          ))}
-          <DirFooter
-            dir={node.path}
-            state={children}
-            depth={depth + 1}
-            onLoadMore={tree.onLoadMore}
-          />
-        </>
-      )}
-    </>
-  )
+/**
+ * The visible tree, top to bottom, plus the expanded folders the index has never
+ * been asked about (they need their first page).
+ */
+function layoutTree(
+  dirs: ReadonlyMap<string, IgnoredDir>,
+  expanded: ReadonlySet<string>
+): { rows: TreeRow[]; unrequested: string[] } {
+  const rows: TreeRow[] = []
+  const unrequested: string[] = []
+  const walk = (dirPath: string, depth: number): void => {
+    const dir = dirs.get(dirPath)
+    if (!dir) unrequested.push(dirPath)
+    for (const entry of dir?.items ?? []) {
+      rows.push({ kind: 'entry', entry, depth })
+      if (entry.isDirectory && expanded.has(entry.path)) walk(entry.path, depth + 1)
+    }
+    const footer = footerFor(dir)
+    if (footer) rows.push({ kind: 'footer', dir: dirPath, depth, footer, busy: !!dir?.loading })
+  }
+  walk('', 0)
+  return { rows, unrequested }
 }
 
 export function CopyFilesDialog({ open, onOpenChange, repoPath, onConfirm }: CopyFilesDialogProps) {
   const trpc = useTRPC()
-  const [presets, setPresets] = useState<WorktreeCopyPreset[]>([])
-  const [selectedPresetId, setSelectedPresetId] = useState<string>('')
-  const [selected, setSelected] = useState<Selection>(NO_SELECTION)
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  // Bumped by every selection change; an async selection (a preset's match, an
-  // uncheck that first loads folders) applies only if nothing changed meanwhile.
-  const generation = useRef(0)
-  /** The preset match that failed (a host error): show a retry, not an empty selection. */
-  const [failedMatch, setFailedMatch] = useState<{ presetId: string; attempt: number } | null>(null)
-  /** Bumped by that retry: runs the match again for the same preset. */
-  const [matchAttempt, setMatchAttempt] = useState(0)
-
-  // Presets settings + the ignored-file index. Both follow `open`: a fresh index
-  // (a new scan) each time the dialog opens, as the whole-tree query refetched.
   const presetsQuery = useQuery(
-    trpc.settings.get.queryOptions({ key: 'worktree_copy_presets' }, { enabled: open })
+    trpc.settings.get.queryOptions({ key: PRESETS_SETTING }, { enabled: open })
   )
+  const storedPresets: unknown = presetsQuery.data
+  const presets = useMemo(() => readPresets(storedPresets), [storedPresets])
+
   const { loader, snapshot } = useIgnoredTree(repoPath, open)
-  const loading = open && snapshot.status === 'loading'
-  const ready = open && snapshot.status === 'ready'
-  const root = snapshot.dirs.get('')
 
-  // Reset transient selection/expansion on open. Runs while rendering whenever
-  // `open` changes (null = not yet synced, so the first render syncs too), so no
-  // commit shows the previous open's state.
-  const [resetForOpen, setResetForOpen] = useState<boolean | null>(null)
-  if (resetForOpen !== open) {
-    setResetForOpen(open)
-    if (open) {
-      setExpanded(new Set())
-      setSelected(NO_SELECTION)
-    }
+  const [choice, setChoice] = useState<string>(() => presets[0]?.id ?? CUSTOM)
+  const [roots, setRoots] = useState<Selection>(NO_ROOTS)
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(NO_FOLDERS)
+  const [matchFailed, setMatchFailed] = useState(false)
+  const [matchAttempt, setMatchAttempt] = useState(0)
+  /** Bumped by every user intent; an async result applies only if still the latest. */
+  const intentSeq = useRef(0)
+
+  // Each open starts over: first preset, empty selection, everything collapsed.
+  const opened = useDepsChanged([open], true)
+  if (opened && open) {
+    setChoice(presets[0]?.id ?? CUSTOM)
+    setRoots(NO_ROOTS)
+    setExpanded(NO_FOLDERS)
+    setMatchFailed(false)
+  }
+  // The stored list changed while open: it applies, from its first preset.
+  const presetsChanged = useDepsChanged([presets])
+  if (presetsChanged && open && !opened) {
+    setChoice(presets[0]?.id ?? CUSTOM)
+    setMatchFailed(false)
   }
 
-  const presetsInput = {
-    open,
-    isFetched: presetsQuery.isFetched,
-    data: presetsQuery.data
-  }
-  const [presetsSyncedFor, setPresetsSyncedFor] = useState<typeof presetsInput | null>(null)
-  if (
-    presetsSyncedFor === null ||
-    presetsSyncedFor.open !== presetsInput.open ||
-    presetsSyncedFor.isFetched !== presetsInput.isFetched ||
-    presetsSyncedFor.data !== presetsInput.data
-  ) {
-    setPresetsSyncedFor(presetsInput)
-    if (open && presetsQuery.isFetched) {
-      let list: WorktreeCopyPreset[]
-      try {
-        const raw = presetsQuery.data
-        const parsed = raw ? (JSON.parse(raw) as WorktreeCopyPreset[]) : null
-        list = parsed && parsed.length > 0 ? parsed : DEFAULT_COPY_PRESETS
-      } catch {
-        list = DEFAULT_COPY_PRESETS
+  const activePreset = presets.find((p) => p.id === choice) ?? null
+  const scanReady = snapshot.status === 'ready'
+
+  // The selection follows the picked preset, matched by the index across all depths.
+  useEffect(() => {
+    if (!loader || !scanReady || !activePreset) return
+    const mine = ++intentSeq.current
+    let live = true
+    loader.match(activePreset.pathGlobs).then(
+      (found) => {
+        if (!live || intentSeq.current !== mine) return
+        setRoots(new Map(found.map((m) => [m.path, m.fileCount])))
+        setMatchFailed(false)
+      },
+      () => {
+        if (!live || intentSeq.current !== mine) return
+        setMatchFailed(true)
       }
-      setPresets(list)
-      setSelectedPresetId(list[0].id)
+    )
+    return () => {
+      live = false
     }
+  }, [loader, scanReady, activePreset, matchAttempt])
+
+  const { rows, unrequested } = layoutTree(snapshot.dirs, expanded)
+  const unrequestedKey = unrequested.join('\n')
+
+  // Expanded folders the (possibly reopened) index has not loaded yet: first page.
+  useEffect(() => {
+    if (!loader || !scanReady || unrequestedKey === '') return
+    for (const dir of unrequestedKey.split('\n')) void loader.loadMore(dir)
+  }, [loader, scanReady, unrequestedKey])
+
+  const index = indexSelection(roots)
+  const total = index.total
+  const rootDir = snapshot.dirs.get('')
+  const topLevel = rootDir?.items ?? []
+  const rootComplete =
+    !!rootDir && !rootDir.loading && !rootDir.failed && rootDir.nextCursor === null
+  const everythingChecked =
+    rootComplete && topLevel.length > 0 && topLevel.every((e) => stateOf(index, e) === 'checked')
+  const hasFiles = scanReady && snapshot.totalFiles > 0
+
+  const beginManualEdit = (): number => {
+    setChoice(CUSTOM)
+    setMatchFailed(false)
+    intentSeq.current += 1
+    return intentSeq.current
   }
 
-  // The selection follows the selected preset: matched by the index (every ignored
-  // file, at any depth) whenever the preset, the preset list or the index changes.
-  // A manual toggle switches to 'custom', which matches no preset.
-  useEffect(() => {
-    const preset = ready ? presets.find((p) => p.id === selectedPresetId) : undefined
-    if (!preset || !loader) return
-    // A newer change (another preset, a manual toggle) wins over this match.
-    const gen = ++generation.current
-    loader
-      .match(preset.pathGlobs)
-      .then((roots) => {
-        if (generation.current !== gen) return
-        setSelected(new Map(roots.map((r) => [r.path, r.fileCount])))
-        setFailedMatch(null)
-      })
-      .catch(() => {
-        // The selection is not the preset's: say so, with a retry.
-        if (generation.current === gen)
-          setFailedMatch({ presetId: preset.id, attempt: matchAttempt })
-      })
-  }, [selectedPresetId, presets, loader, ready, matchAttempt])
+  const pickPreset = (value: string) => {
+    if (value === CUSTOM) return
+    setChoice(value)
+    setMatchFailed(false)
+  }
 
-  // An expanded folder with nothing loaded (just expanded, or the index was
-  // reopened after it expired) loads its first page.
-  useEffect(() => {
-    if (!loader || !ready) return
-    for (const dir of expanded) if (!snapshot.dirs.has(dir)) void loader.loadMore(dir)
-  }, [expanded, snapshot, loader, ready])
+  const retryMatch = () => {
+    setMatchFailed(false)
+    setMatchAttempt((n) => n + 1)
+  }
 
-  const selection = useMemo(() => indexSelection(selected), [selected])
+  const applyToggle = (tree: IgnoredTreeLoader | null, entry: IgnoredEntry) =>
+    setRoots((current) =>
+      toggleSelection(current, entry, stateOf(indexSelection(current), entry), (dir) =>
+        tree ? tree.childrenOf(dir) : []
+      )
+    )
 
-  const toggle = (entry: IgnoredEntry): void => {
+  const onToggle = (entry: IgnoredEntry) => {
+    const mine = beginManualEdit()
+    const holder = ancestorRootOf(roots, entry.path)
+    const splitsAncestor = holder !== null && holder !== entry.path
+    if (!splitsAncestor || !loader) {
+      applyToggle(loader, entry)
+      return
+    }
+    // Siblings along the way stay selected: every folder on the path must be complete.
+    Promise.all(chainDirs(holder, entry.path).map((dir) => loader.loadAll(dir))).then(
+      () => {
+        if (intentSeq.current === mine) applyToggle(loader, entry)
+      },
+      () => undefined
+    )
+  }
+
+  const onSelectAll = () => {
     if (!loader) return
-    const state = stateOf(selection, entry)
-    const gen = ++generation.current
-    setSelectedPresetId('custom')
-    const holder = state === 'checked' ? ancestorRootOf(selected, entry.path) : null
-    const apply = () =>
-      setSelected((prev) => toggleSelection(prev, entry, state, (dir) => loader.childrenOf(dir)))
-    if (holder === null || holder === entry.path) {
-      apply()
-      return
-    }
-    // Unchecking inside a selected folder keeps every sibling along the way: load
-    // those folders completely first.
-    Promise.all(chainDirs(holder, entry.path).map((dir) => loader.loadAll(dir)))
-      .then(() => {
-        if (generation.current === gen) apply()
-      })
-      .catch(() => {
-        /* a folder could not load: the selection stays as it was */
-      })
+    const mine = beginManualEdit()
+    loader.loadAll('').then(
+      (items) => {
+        if (intentSeq.current !== mine) return
+        setRoots(new Map(items.map((e) => [e.path, e.fileCount])))
+      },
+      () => undefined
+    )
   }
 
-  const allTopSelected =
-    !!root &&
-    root.items.length > 0 &&
-    root.nextCursor === null &&
-    root.items.every((n) => stateOf(selection, n) === 'checked')
-
-  const toggleAll = (): void => {
-    const gen = ++generation.current
-    setSelectedPresetId('custom')
-    if (allTopSelected || !loader) {
-      setSelected(NO_SELECTION)
-      return
-    }
-    loader
-      .loadAll('')
-      .then((items) => {
-        if (generation.current === gen)
-          setSelected(new Map(items.map((e) => [e.path, e.fileCount])))
-      })
-      .catch(() => {
-        /* the root could not load completely: keep the selection */
-      })
+  const onDeselectAll = () => {
+    beginManualEdit()
+    setRoots(NO_ROOTS)
   }
 
-  const toggleExpand = (path: string): void => {
-    setExpanded((prev) => {
-      const next = new Set(prev)
+  const onFolderClick = (path: string) =>
+    setExpanded((current) => {
+      const next = new Set(current)
       if (next.has(path)) next.delete(path)
       else next.add(path)
       return next
     })
-  }
 
-  const loadMore = (dir: string): void => {
-    void loader?.loadMore(dir)
-  }
+  const confirmCustom = () => onConfirm({ mode: 'custom', paths: [...roots.keys()] })
 
-  const selectedFileCount = selection.total
-
-  const handleConfirm = () => {
-    if (selectedFileCount === 0) {
-      onConfirm({ mode: 'none' })
-    } else {
-      onConfirm({ mode: 'custom', paths: [...selected.keys()] })
+  const renderEntry = (entry: IgnoredEntry, depth: number) => {
+    const state = stateOf(index, entry)
+    const checkbox = (
+      <Checkbox checked={checkedValue(state)} onCheckedChange={() => onToggle(entry)} />
+    )
+    if (!entry.isDirectory) {
+      return (
+        <div
+          key={`f:${entry.path}`}
+          className="flex items-center gap-1.5 py-0.5 pr-2 text-sm"
+          style={{ paddingLeft: rowIndent(depth) }}
+        >
+          {checkbox}
+          <span className="w-3.5 shrink-0" />
+          <File className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+          {entry.size > 0 && (
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {humanSize(entry.size)}
+            </span>
+          )}
+        </div>
+      )
     }
+    const isOpen = expanded.has(entry.path)
+    const picked = selectedCountOf(index, entry)
+    const partial = picked > 0 && picked < entry.fileCount
+    return (
+      <div
+        key={`d:${entry.path}`}
+        className="flex items-center gap-1.5 py-0.5 pr-2 text-sm"
+        style={{ paddingLeft: rowIndent(depth) }}
+      >
+        {checkbox}
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm text-left hover:bg-muted/50"
+          onClick={() => onFolderClick(entry.path)}
+        >
+          <ChevronRight
+            className={cn(
+              'size-3.5 shrink-0 text-muted-foreground transition-transform',
+              isOpen && 'rotate-90'
+            )}
+          />
+          <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{entry.name}/</span>{' '}
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {countLabel(entry.fileCount, 'file')}
+            {partial && <span className="text-primary"> ({picked} selected)</span>}
+          </span>
+        </button>
+      </div>
+    )
   }
 
-  const handleSkip = () => {
-    onConfirm({ mode: 'none' })
+  const renderFooter = (row: Extract<TreeRow, { kind: 'footer' }>) => {
+    const style = { paddingLeft: rowIndent(row.depth) + TEXT_INSET }
+    const key = `${row.footer}:${row.dir}`
+    if (row.footer === 'loading') {
+      return (
+        <div
+          key={key}
+          className="flex items-center gap-1.5 py-0.5 text-xs text-muted-foreground"
+          style={style}
+        >
+          <Loader2 className="size-3 animate-spin" />
+          Loading…
+        </div>
+      )
+    }
+    const action =
+      row.footer === 'failed' ? (
+        <button
+          type="button"
+          className="text-destructive hover:underline"
+          onClick={() => void loader?.loadMore(row.dir)}
+        >
+          Could not load. Retry
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="text-primary hover:underline disabled:opacity-50"
+          disabled={row.busy}
+          onClick={() => void loader?.loadMore(row.dir)}
+        >
+          Load more
+        </button>
+      )
+    return (
+      <div key={key} className="py-0.5 text-xs" style={style}>
+        {action}
+      </div>
+    )
   }
 
-  const tree: TreeProps = {
-    dirs: snapshot.dirs,
-    selection,
-    expanded,
-    onToggle: toggle,
-    onToggleExpand: toggleExpand,
-    onLoadMore: loadMore
+  let treeBody: ReactNode
+  if (snapshot.status === 'loading') {
+    treeBody = (
+      <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        Scanning ignored files…
+      </div>
+    )
+  } else if (!hasFiles) {
+    treeBody = (
+      <div className="py-8 text-center text-sm text-muted-foreground">No ignored files found.</div>
+    )
+  } else {
+    treeBody = rows.map((row) =>
+      row.kind === 'entry' ? renderEntry(row.entry, row.depth) : renderFooter(row)
+    )
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[80vh] max-w-lg flex flex-col">
-        <DialogHeader className="space-y-1">
+      <DialogContent className="flex max-h-[85vh] flex-col gap-4 sm:max-w-lg">
+        <DialogHeader>
           <DialogTitle>Copy files to worktree</DialogTitle>
           <DialogDescription>
             Select which ignored files to include in the new worktree.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-muted-foreground">Preset</label>
-            <Select value={selectedPresetId} onValueChange={setSelectedPresetId}>
-              <SelectTrigger className="h-8 text-xs w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {presets.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-                {selectedPresetId === 'custom' && <SelectItem value="custom">Custom</SelectItem>}
-              </SelectContent>
-            </Select>
-            {failedMatch?.presetId === selectedPresetId && failedMatch.attempt === matchAttempt && (
-              <button
-                type="button"
-                className="text-xs text-destructive hover:text-foreground"
-                onClick={() => setMatchAttempt((n) => n + 1)}
-              >
-                Could not apply the preset. Retry
-              </button>
-            )}
-          </div>
-
-          {loading ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-8 rounded-lg border bg-muted/20">
-              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-              <span className="text-xs text-muted-foreground">Scanning ignored files…</span>
-            </div>
-          ) : !ready || snapshot.totalFiles === 0 ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">
-              No ignored files found.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-2 min-h-0 flex-1">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-muted-foreground">
-                  {selectedFileCount} file{selectedFileCount !== 1 ? 's' : ''} selected
-                </span>
-                <button
-                  type="button"
-                  onClick={toggleAll}
-                  className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {allTopSelected ? 'Deselect all' : 'Select all'}
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border py-1 max-h-[40vh]">
-                {root?.items.map((node) => (
-                  <NodeRow key={node.path} node={node} depth={0} {...tree} />
-                ))}
-                {root && root.nextCursor !== null && (
-                  <DirFooter dir="" state={root} depth={-1} onLoadMore={loadMore} />
-                )}
-              </div>
-            </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Preset</span>
+          <Select value={choice} onValueChange={pickPreset}>
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {presets.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+              {choice === CUSTOM && <SelectItem value={CUSTOM}>Custom</SelectItem>}
+            </SelectContent>
+          </Select>
+          {matchFailed && choice !== CUSTOM && (
+            <button
+              type="button"
+              className="self-start text-xs text-destructive hover:underline"
+              onClick={retryMatch}
+            >
+              Could not apply the preset. Retry
+            </button>
           )}
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" size="sm" onClick={handleSkip}>
+        <div className="flex min-h-0 flex-col gap-1">
+          {hasFiles && (
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>{countLabel(total, 'file')} selected</span>
+              <button
+                type="button"
+                className="text-primary hover:underline"
+                onClick={everythingChecked ? onDeselectAll : onSelectAll}
+              >
+                {everythingChecked ? 'Deselect all' : 'Select all'}
+              </button>
+            </div>
+          )}
+          <div className="max-h-[40vh] min-h-0 overflow-y-auto rounded-md border border-border py-1">
+            {treeBody}
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => onConfirm({ mode: 'none' })}>
             Skip
           </Button>
-          <Button size="sm" onClick={handleConfirm} disabled={selectedFileCount === 0}>
-            Copy {selectedFileCount} file{selectedFileCount !== 1 ? 's' : ''}
+          <Button disabled={total === 0} onClick={confirmCustom}>
+            Copy {countLabel(total, 'file')}
           </Button>
         </div>
       </DialogContent>

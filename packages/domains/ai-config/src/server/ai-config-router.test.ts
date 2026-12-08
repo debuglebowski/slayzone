@@ -1587,22 +1587,13 @@ describe('checkSyncStatus', () => {
 
 describe('discoverMcpConfigs', () => {
   test('returns entries for supported providers (codex disabled)', async () => {
-    const results = (await caller.discoverMcpConfigs({
+    const found = (await caller.discoverMcpConfigs({
       projectId: 'p-test',
       projectPath: root
-    })) as {
-      provider: string
-      exists: boolean
-      servers: Record<string, unknown>
-    }[]
-    expect(results.length).toBe(5) // claude, cursor, gemini, opencode, copilot
-    const providers = results.map((r) => r.provider).sort()
-    expect(providers).toContain('claude')
-    expect(providers).toContain('cursor')
-    expect(providers).toContain('gemini')
-    expect(providers).toContain('opencode')
-    expect(providers).toContain('copilot')
-    expect(providers.includes('codex')).toBe(false)
+    })) as { provider: string }[]
+    const providers = found.map((entry) => entry.provider)
+    expect([...providers].sort()).toEqual(['claude', 'copilot', 'cursor', 'gemini', 'opencode'])
+    expect(providers).not.toContain('codex')
   })
 
   test('detects existing config files', async () => {

@@ -240,6 +240,175 @@ export function renderRootCreateInput(ctx: FileTreeRenderCtx, creating: Creating
   )
 }
 
+function indentStyle(depth: number): React.CSSProperties {
+  return { paddingLeft: BASE_PAD + depth * INDENT_PX }
+}
+
+/** Visual state shared by file and folder rows. */
+function rowStateClasses(ctx: FileTreeRenderCtx, entry: DirEntry): string {
+  const isSelected = ctx.selectedPaths.has(entry.path)
+  const isCut = ctx.clipboard?.mode === 'cut' && ctx.clipboard.paths.includes(entry.path)
+  const isOpenFile = entry.type === 'file' && ctx.activeFilePath === entry.path
+  return cn(
+    'w-full flex items-center gap-1.5 py-0.5 pr-2 text-left rounded-sm outline-none',
+    isSelected ? 'bg-primary/15 text-foreground' : 'hover:bg-muted/50',
+    !isSelected && isOpenFile && 'bg-muted',
+    ctx.focusedPath === entry.path && 'ring-1 ring-inset ring-ring',
+    (isCut || entry.ignored) && 'opacity-50'
+  )
+}
+
+function SymlinkMark() {
+  return (
+    <span title="Symbolic link" className="shrink-0 text-muted-foreground">
+      <ArrowUpRight className="size-3" />
+    </span>
+  )
+}
+
+interface RowVisuals {
+  icon: React.ReactNode
+  label: string
+  status: GitFileStatus | undefined
+  onClick: (e: React.MouseEvent) => void
+}
+
+/** The draggable row button wrapped in its own context menu. */
+function renderRow(ctx: FileTreeRenderCtx, entry: DirEntry, depth: number, visuals: RowVisuals) {
+  const isFolder = entry.type === 'directory'
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <button
+          type="button"
+          data-path={entry.path}
+          draggable
+          onDragStart={(e) => ctx.handleDragStart(e, entry)}
+          onDragEnd={ctx.handleDragEnd}
+          onClick={visuals.onClick}
+          className={rowStateClasses(ctx, entry)}
+          style={indentStyle(depth)}
+        >
+          {visuals.icon}
+          <span
+            className={cn(
+              'truncate font-mono text-xs',
+              entry.ignored && 'italic',
+              gitStatusColor(visuals.status)
+            )}
+          >
+            {visuals.label}
+          </span>
+          {entry.isSymlink && <SymlinkMark />}
+          <GitStatusBadge status={visuals.status} />
+        </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent onCloseAutoFocus={ctx.preventAutoFocus}>
+        {renderContextMenuItems(ctx, entry, isFolder)}
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+/** Inline "new file / new folder" input shown inside an expanded folder. */
+function renderNestedCreateInput(ctx: FileTreeRenderCtx, depth: number) {
+  const pending = ctx.creating
+  if (!pending) return null
+  const wantsFile = pending.type === 'file'
+  const submit = (raw: string) => {
+    const trimmed = raw.trim()
+    if (trimmed) ctx.handleCreate(trimmed)
+  }
+  return (
+    <div className="flex items-center gap-1.5 py-0.5 pr-2" style={indentStyle(depth)}>
+      {wantsFile ? (
+        <File className="size-4 shrink-0 text-muted-foreground" />
+      ) : (
+        <Folder className="size-4 shrink-0 text-amber-500/80" />
+      )}
+      <Input
+        ref={ctx.createInputRef}
+        placeholder={wantsFile ? 'filename' : 'folder name'}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            ctx.setCreating(null)
+          } else if (e.key === 'Enter') {
+            ctx.handleCreate(e.currentTarget.value)
+          }
+        }}
+        onBlur={(e) => submit(e.currentTarget.value)}
+        className="h-6 text-xs font-mono py-0 px-1 border-0 focus-visible:ring-0 shadow-none"
+      />
+    </div>
+  )
+}
+
+function renderFolder(
+  ctx: FileTreeRenderCtx,
+  folder: DirEntry,
+  depth: number,
+  label: string,
+  chain: string[] | undefined
+) {
+  const open = ctx.expandedFolders.has(folder.path)
+  const isDropHover = ctx.dropTarget === folder.path
+  const isRenaming = ctx.renaming === folder.path
+  const FolderGlyph = open ? FolderOpen : Folder
+
+  const header = isRenaming ? (
+    <div className="flex items-center gap-1.5 py-0.5 pr-2" style={indentStyle(depth)}>
+      <Folder className="size-4 shrink-0 text-amber-500/80" />
+      {renderRenameInput(ctx, folder.path)}
+    </div>
+  ) : (
+    renderRow(ctx, folder, depth, {
+      icon: <FolderGlyph className="size-4 shrink-0 text-amber-500/80" />,
+      label,
+      status: ctx.dirGitStatus.get(folder.path),
+      onClick: (e) => ctx.handleEntryClick(e, folder, chain)
+    })
+  )
+
+  return (
+    <div
+      key={`dir:${folder.path}`}
+      className={cn(isDropHover && 'bg-primary/5 ring-1 ring-inset ring-primary/20 rounded-sm')}
+      onDragOver={(e) => ctx.handleFolderDragOver(e, folder.path)}
+      onDragEnter={(e) => ctx.handleFolderDragEnter(e, folder.path)}
+      onDragLeave={(e) => ctx.handleFolderDragLeave(e, folder.path)}
+      onDrop={(e) => ctx.handleFolderDrop(e, folder.path)}
+    >
+      {header}
+      {open &&
+        compactChildren(folder.path, ctx.dirContents).map((child) =>
+          renderEntry(ctx, child.entry, depth + 1, child.displayName, child.chainPaths)
+        )}
+      {ctx.creating?.parentPath === folder.path && renderNestedCreateInput(ctx, depth + 1)}
+    </div>
+  )
+}
+
+function renderFile(ctx: FileTreeRenderCtx, file: DirEntry, depth: number, label: string) {
+  if (ctx.renaming === file.path) {
+    return (
+      <div key={`file:${file.path}`} className="py-0.5 pr-2" style={indentStyle(depth)}>
+        {renderRenameInput(ctx, file.path)}
+      </div>
+    )
+  }
+  return (
+    <div key={`file:${file.path}`}>
+      {renderRow(ctx, file, depth, {
+        icon: <FileIcon fileName={file.name} className="size-4 shrink-0" />,
+        label,
+        status: ctx.gitStatus.get(file.path),
+        onClick: (e) => ctx.handleEntryClick(e, file)
+      })}
+    </div>
+  )
+}
+
+/** Render one tree entry (and, for an expanded folder, its subtree). */
 export function renderEntry(
   ctx: FileTreeRenderCtx,
   entry: DirEntry,
@@ -247,188 +416,8 @@ export function renderEntry(
   displayName?: string,
   chainPaths?: string[]
 ) {
-  const {
-    selectedPaths,
-    focusedPath,
-    clipboard,
-    expandedFolders,
-    dropTarget,
-    renaming,
-    handleFolderDragOver,
-    handleFolderDragEnter,
-    handleFolderDragLeave,
-    handleFolderDrop,
-    handleDragStart,
-    handleDragEnd,
-    handleEntryClick,
-    dirGitStatus,
-    preventAutoFocus,
-    dirContents,
-    creating,
-    createInputRef,
-    handleCreate,
-    setCreating,
-    gitStatus,
-    activeFilePath
-  } = ctx
-  const pad = depth * INDENT_PX + BASE_PAD
-  const isSelected = selectedPaths.has(entry.path)
-  const isFocused = focusedPath === entry.path
-  const isCut = clipboard?.mode === 'cut' && clipboard.paths.includes(entry.path)
   const label = displayName ?? entry.name
-
-  if (entry.type === 'directory') {
-    const expanded = expandedFolders.has(entry.path)
-    const isDropHover = dropTarget === entry.path
-    return (
-      <div
-        key={`d:${entry.path}`}
-        onDragOver={(e) => handleFolderDragOver(e, entry.path)}
-        onDragEnter={(e) => handleFolderDragEnter(e, entry.path)}
-        onDragLeave={(e) => handleFolderDragLeave(e, entry.path)}
-        onDrop={(e) => handleFolderDrop(e, entry.path)}
-        className={cn(isDropHover && 'bg-primary/10 ring-1 ring-primary/30 rounded')}
-      >
-        {renaming === entry.path ? (
-          <div style={{ paddingLeft: pad }} className="flex items-center gap-1.5 py-0.5">
-            <Folder className="size-4 shrink-0 text-amber-500/80" />
-            {renderRenameInput(ctx, entry.path)}
-          </div>
-        ) : (
-          <ContextMenu>
-            <ContextMenuTrigger asChild>
-              <button
-                draggable
-                onDragStart={(e) => handleDragStart(e, entry)}
-                onDragEnd={handleDragEnd}
-                data-path={entry.path}
-                className={cn(
-                  'group/folder flex w-full select-none items-center gap-1.5 rounded px-1 py-1 text-xs hover:bg-muted/50',
-                  isSelected && 'bg-primary/15',
-                  isFocused && 'ring-1 ring-primary/40',
-                  isCut && 'opacity-40',
-                  entry.ignored && 'opacity-40'
-                )}
-                style={{ paddingLeft: pad }}
-                onClick={(e) => handleEntryClick(e, entry, chainPaths)}
-              >
-                {expanded ? (
-                  <FolderOpen className="size-4 shrink-0 text-amber-400" />
-                ) : (
-                  <Folder className="size-4 shrink-0 text-amber-500/80" />
-                )}
-                <span
-                  className={cn(
-                    'truncate font-mono',
-                    gitStatusColor(dirGitStatus.get(entry.path)),
-                    entry.ignored && 'italic'
-                  )}
-                >
-                  {label}
-                </span>
-                <GitStatusBadge status={dirGitStatus.get(entry.path)} />
-                {entry.isSymlink && (
-                  <span title="Symbolic link">
-                    <ArrowUpRight className="size-3 shrink-0 text-muted-foreground/60" />
-                  </span>
-                )}
-              </button>
-            </ContextMenuTrigger>
-            <ContextMenuContent onCloseAutoFocus={preventAutoFocus}>
-              {renderContextMenuItems(ctx, entry, true)}
-            </ContextMenuContent>
-          </ContextMenu>
-        )}
-
-        {expanded &&
-          compactChildren(entry.path, dirContents).map((c) =>
-            renderEntry(ctx, c.entry, depth + 1, c.displayName, c.chainPaths)
-          )}
-
-        {/* Inline create input inside this folder */}
-        {creating && creating.parentPath === entry.path && (
-          <div
-            style={{ paddingLeft: (depth + 1) * INDENT_PX + BASE_PAD }}
-            className="flex items-center gap-1.5 py-0.5"
-          >
-            {creating.type === 'file' ? (
-              <File className="size-4 shrink-0 text-muted-foreground" />
-            ) : (
-              <Folder className="size-4 shrink-0 text-amber-500/80" />
-            )}
-            <Input
-              ref={createInputRef}
-              placeholder={creating.type === 'file' ? 'filename' : 'folder name'}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleCreate((e.target as HTMLInputElement).value)
-                if (e.key === 'Escape') setCreating(null)
-              }}
-              onBlur={(e) => {
-                const v = (e.target as HTMLInputElement).value.trim()
-                if (v) handleCreate(v)
-              }}
-              className="h-6 text-xs font-mono py-0 px-1 border-0 focus-visible:ring-0 shadow-none"
-            />
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // File entry
-  if (renaming === entry.path) {
-    return (
-      <div key={`f:${entry.path}`} style={{ paddingLeft: pad }}>
-        {renderRenameInput(ctx, entry.path)}
-      </div>
-    )
-  }
-
-  return (
-    <div key={`f:${entry.path}`}>
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <button
-            draggable
-            onDragStart={(e) => handleDragStart(e, entry)}
-            onDragEnd={handleDragEnd}
-            data-path={entry.path}
-            className={cn(
-              'flex w-full items-center gap-1.5 rounded px-1 py-1 text-xs hover:bg-muted/50',
-              isSelected && 'bg-primary/15',
-              entry.path === activeFilePath && !isSelected && 'bg-muted text-foreground',
-              isFocused && 'ring-1 ring-primary/40',
-              isCut && 'opacity-40',
-              entry.ignored && 'opacity-40'
-            )}
-            style={{ paddingLeft: pad }}
-            onClick={(e) => handleEntryClick(e, entry)}
-          >
-            <FileIcon
-              fileName={entry.name}
-              className="size-4 shrink-0 flex items-center [&>svg]:size-full"
-            />
-            <span
-              className={cn(
-                'truncate font-mono',
-                gitStatusColor(gitStatus.get(entry.path)),
-                entry.ignored && 'italic'
-              )}
-            >
-              {entry.name}
-            </span>
-            <GitStatusBadge status={gitStatus.get(entry.path)} />
-            {entry.isSymlink && (
-              <span title="Symbolic link">
-                <ArrowUpRight className="size-3 shrink-0 text-muted-foreground/60" />
-              </span>
-            )}
-          </button>
-        </ContextMenuTrigger>
-        <ContextMenuContent onCloseAutoFocus={preventAutoFocus}>
-          {renderContextMenuItems(ctx, entry, false)}
-        </ContextMenuContent>
-      </ContextMenu>
-    </div>
-  )
+  return entry.type === 'directory'
+    ? renderFolder(ctx, entry, depth, label, chainPaths)
+    : renderFile(ctx, entry, depth, label)
 }

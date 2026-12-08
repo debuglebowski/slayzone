@@ -22,6 +22,7 @@ import { useTRPC, useTRPCClient } from './trpc'
 import { Terminal as XTerm } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import {
+  detectPlatform,
   matchesShortcut,
   yieldsToText,
   useShortcutStore,
@@ -87,6 +88,14 @@ import type { SeqChunk } from './catch-up-merge'
 import { createCatchUpController } from './catch-up-controller'
 
 export type { TerminalProps, TerminalHandle } from './Terminal.types'
+
+/** App shortcuts that win over the terminal even while it has focus. */
+const APP_KEYS_OVER_TERMINAL = [
+  'next-task-tab',
+  'prev-task-tab',
+  'nav-back',
+  'nav-forward'
+] as const
 
 /** Host style for a terminal nobody can see — see the host `<div>` below. */
 const HIDDEN_HOST_STYLE = { contentVisibility: 'hidden' } as const
@@ -388,90 +397,85 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     clearBuffer: clearBufferWithoutRestart
   }))
 
+  // Bytes this component types into its own pty; a lost write is reported.
+  const sendToPty = useCallback(
+    (data: string): void => {
+      notifyOnPtyWriteFailure(sessionId, data, ptyWrite(trpcClient, sessionId, data))
+    },
+    [sessionId, trpcClient]
+  )
+
+  // xterm's custom key filter: `false` = xterm ignores the key (the app, or this
+  // handler, owns it); `true` = xterm processes it as terminal input. Bindings are
+  // read from the store per keystroke, so a rebind applies without a re-init.
   const handleTerminalKeyEvent = useCallback(
     (e: KeyboardEvent): boolean => {
-      // macOS Option: Meta or a composed character (@ on Swedish Option+2) —
-      // resolved per keystroke, before xterm reads `macOptionIsMeta`.
-      syncMacOptionIsMeta(terminalRef.current, e, optionAsMetaRef.current)
+      const term = terminalRef.current
+      // Which Option key means Meta depends on the very key pressed.
+      syncMacOptionIsMeta(term, e, optionAsMetaRef.current)
+      const pressed = e.type === 'keydown'
+
+      // Ctrl+Tab / Ctrl+Shift+Tab: the app's tab cycling.
       if (e.ctrlKey && e.key === 'Tab') return false
-      // Task-tab switching (⌘⌥←/→, Ctrl+PgUp/PgDn off macOS) belongs to the app even
-      // from a focused terminal — xterm would send the keys to the shell instead. So does
-      // back/forward, unless it is on caret keys (⌘←/→, the default): the shell keeps those.
-      const { getKeys } = useShortcutStore.getState()
-      const appKeys = ['next-task-tab', 'prev-task-tab', 'nav-back', 'nav-forward'] as const
-      if (
-        appKeys.some((id) => {
-          const keys = getKeys(id)
-          return !yieldsToText(id, keys) && matchesShortcut(e, keys)
-        })
-      )
-        return false
-      // Shift+Enter in AI modes: send kitty protocol sequence so CLI apps
-      // can insert a newline instead of submitting.
-      if (mode === 'claude-code' && e.shiftKey && e.key === 'Enter') {
-        e.preventDefault()
-        e.stopPropagation()
-        if (e.type === 'keydown') {
-          notifyOnPtyWriteFailure(
-            sessionId,
-            KITTY_SHIFT_ENTER,
-            ptyWrite(trpcClient, sessionId, KITTY_SHIFT_ENTER)
-          )
-        }
+
+      const { getKeys, isRecording } = useShortcutStore.getState()
+      for (const id of APP_KEYS_OVER_TERMINAL) {
+        const keys = getKeys(id)
+        // Caret-moving bindings (⌘←) stay with the shell's line editing.
+        if (matchesShortcut(e, keys) && !yieldsToText(id, keys)) return false
+      }
+
+      // Claude Code: Shift+Enter is a newline in its prompt, sent as the kitty sequence.
+      const plainShiftEnter =
+        e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey
+      if (mode === 'claude-code' && plainShiftEnter) {
+        if (pressed) sendToPty(KITTY_SHIFT_ENTER)
         return false
       }
-      if (e.type === 'keydown' && !useShortcutStore.getState().isRecording) {
-        if (matchesShortcut(e, useShortcutStore.getState().getKeys('terminal-search'))) {
+
+      if (pressed && !isRecording) {
+        if (matchesShortcut(e, getKeys('terminal-search'))) {
           setSearchOpen(true)
-          setSearchFocusToken((t) => t + 1)
+          setSearchFocusToken((n) => n + 1)
           track('terminal_search_used')
           return false
         }
-        if (matchesShortcut(e, useShortcutStore.getState().getKeys('terminal-clear'))) {
+        if (matchesShortcut(e, getKeys('terminal-clear'))) {
           void clearBufferWithoutRestart()
           return false
         }
       }
-      // Ctrl+Shift+C/V handled via DOM keydown listener (useEffect below)
-      // to work reliably regardless of xterm.js internal event handling.
-      if (
-        e.ctrlKey &&
-        e.shiftKey &&
-        (e.code === 'KeyC' || e.code === 'KeyV') &&
-        e.type === 'keydown'
-      ) {
+
+      // Linux/Windows copy & paste: the container's capture listener handles them.
+      if (pressed && e.ctrlKey && e.shiftKey && (e.code === 'KeyC' || e.code === 'KeyV')) {
         return false
       }
-      // macOS: Option+Arrow word navigation, whatever the Option-as-Meta setting
-      // (arrows compose nothing). xterm.js sends \x1b[1;3D (CSI modifier form)
-      // but macOS shells bind \x1bb/\x1bf (Meta-b/f) for word nav. Match iTerm2.
+
+      // macOS Option+←/→: readline's word jumps (ESC b / ESC f).
       if (
-        navigator.platform.startsWith('Mac') &&
+        pressed &&
         e.altKey &&
         !e.metaKey &&
         !e.ctrlKey &&
-        e.type === 'keydown'
+        detectPlatform() === 'mac' &&
+        (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
       ) {
-        if (e.key === 'ArrowLeft') {
-          notifyOnPtyWriteFailure(sessionId, '\x1bb', ptyWrite(trpcClient, sessionId, '\x1bb'))
-          return false
-        }
-        if (e.key === 'ArrowRight') {
-          notifyOnPtyWriteFailure(sessionId, '\x1bf', ptyWrite(trpcClient, sessionId, '\x1bf'))
-          return false
-        }
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'ArrowUp' && e.type === 'keydown') {
-        terminalRef.current?.scrollToTop()
+        sendToPty(e.key === 'ArrowLeft' ? '\x1bb' : '\x1bf')
         return false
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'ArrowDown' && e.type === 'keydown') {
-        terminalRef.current?.scrollToBottom()
+
+      // Cmd/Ctrl+↑/↓: jump to either end of the scrollback.
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        if (pressed) {
+          if (e.key === 'ArrowUp') term?.scrollToTop()
+          else term?.scrollToBottom()
+        }
         return false
       }
+
       return true
     },
-    [mode, sessionId, clearBufferWithoutRestart, trpcClient, track]
+    [mode, sendToPty, track, clearBufferWithoutRestart]
   )
 
   // Catch-ups from the scrollback (tab activation, a computer reconnect): one at a
@@ -875,28 +879,17 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     wasActiveRef.current = isActive
   }, [isActive, ensureFit, sessionId])
 
-  // Re-fit terminal when PTY dimensions need resync (e.g., after floating agent
-  // reattach). Server fan-out is global; filter by sessionId. The follow-up
-  // resize uses the tRPC mutation.
-  const handleResizeNeeded = useStableCallback(({ sessionId: sid }: { sessionId: string }) => {
-    if (sid !== sessionId || !fitAddonRef.current || !terminalRef.current) return
-    fitAddonRef.current.fit()
-    diag(sessionId, 'fit', {
-      site: 'resize-needed',
-      terminal: terminalRef.current
-    })
-    scheduleAtlasCorrection('fit:resize-needed')
-    void trpcClient.pty.resize.mutate({
-      sessionId,
-      cols: terminalRef.current.cols,
-      rows: terminalRef.current.rows
-    })
+  // The backend asks a session's terminal to re-sync its size (e.g. a floating agent
+  // panel reattached elsewhere): re-measure against the container and tell the pty.
+  // Sent even when xterm's size held: the pty itself may no longer match it.
+  const resyncSize = useStableCallback(({ sessionId: target }: { sessionId: string }) => {
+    if (target !== sessionId || !initializedRef.current) return
+    const term = terminalRef.current
+    if (!term) return
+    ensureFit('resize-needed')
+    void trpcClient.pty.resize.mutate({ sessionId, cols: term.cols, rows: term.rows })
   })
-  useSubscription(
-    trpc.pty.onResizeNeeded.subscriptionOptions(undefined, {
-      onData: handleResizeNeeded
-    })
-  )
+  useSubscription(trpc.pty.onResizeNeeded.subscriptionOptions(undefined, { onData: resyncSize }))
 
   // Safety net: prevent permanent 'starting' state after init completes.
   // If the backend dies or IPC events are lost, this watchdog transitions

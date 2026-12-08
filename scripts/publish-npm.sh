@@ -91,7 +91,7 @@ publish_manifest() {
       into[n]=src.dependencies[n];
     }
     const out={
-      name, version, description: desc, license:"GPL-3.0-only", private:false,
+      name, version, description: desc, license:"Apache-2.0", private:false,
       type:"module", bin:{[bin]:entry}, main:entry,
       files:["dist/","README.md"], engines:{node:">=24"},
       repository:{type:"git",url:"git+https://github.com/debuglebowski/slayzone.git"},
@@ -175,7 +175,7 @@ Switches (`0` or `1`; anything else refuses to start), each also a boolean in
 Today the hub validates and reports every switch (`/health`) and enforces
 `REQUIRE_LOGIN`; enforcing the others follows.
 
-GPL-3.0-only. Source: https://github.com/debuglebowski/slayzone
+Apache-2.0. Source: https://github.com/debuglebowski/slayzone
 EOF
 cat > packages/apps/computer/README.md <<'EOF'
 # @slayzone/computer (SlayZone computer)
@@ -222,7 +222,7 @@ start again after logout or reboot. To install it as a supervised service instea
     npm install -g @slayzone/cli
     slay computer create <name> --token <token from the hub>
 
-GPL-3.0-only. Source: https://github.com/debuglebowski/slayzone
+Apache-2.0. Source: https://github.com/debuglebowski/slayzone
 EOF
 cat > packages/apps/cli/README.md <<'EOF'
 # @slayzone/cli (`slay`)
@@ -273,7 +273,7 @@ revoke it on the hub; revoke it there if the machine is going away.
     slay hub current            # which hub am I pointed at?
     slay --hub staging tasks list   # one-off override
 
-GPL-3.0-only. Source: https://github.com/debuglebowski/slayzone
+Apache-2.0. Source: https://github.com/debuglebowski/slayzone
 EOF
 
 # --- pack all three ---

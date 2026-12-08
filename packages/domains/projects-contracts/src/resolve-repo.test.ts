@@ -1,56 +1,55 @@
-/**
- * Tests for resolveRepoPath
- */
 import { describe, expect, test } from 'vitest'
 import { resolveRepoPath } from './resolve-repo'
+import type { DetectedRepo } from './types'
 
-const repos = [
-  { name: 'browser-manage', path: '/code/sandbox/browser-manage' },
-  { name: 'memory-system', path: '/code/sandbox/memory-system' }
-]
+const SANDBOX = '/sandbox/workspace'
+const api: DetectedRepo = { name: 'api', path: `${SANDBOX}/api`, kind: 'child-repo' }
+const web: DetectedRepo = { name: 'web', path: `${SANDBOX}/web`, kind: 'child-repo' }
+const children = [api, web]
 
 describe('resolveRepoPath', () => {
-  // No detected repos → single-repo mode
-  test('no child repos → returns projectPath', () => {
-    expect(resolveRepoPath('/code/myproject', [], null).path).toBe('/code/myproject')
-  })
-  test('no child repos → not stale', () => {
-    expect(resolveRepoPath('/code/myproject', [], null).stale).toBe(false)
+  test.each([
+    {
+      when: 'a folder without child repos, nothing saved',
+      args: [SANDBOX, [], null] as const,
+      want: { path: SANDBOX, stale: false }
+    },
+    {
+      when: 'a folder without child repos, a name saved anyway',
+      args: [SANDBOX, [], 'api'] as const,
+      want: { path: SANDBOX, stale: false }
+    },
+    {
+      when: 'the saved name is one of the child repos',
+      args: [SANDBOX, children, 'web'] as const,
+      want: { path: web.path, stale: false }
+    },
+    {
+      when: 'the saved name is gone (renamed or deleted repo)',
+      args: [SANDBOX, children, 'mobile'] as const,
+      want: { path: api.path, stale: true }
+    },
+    {
+      // Regression: a project with child repos but no pick must not land in the first child.
+      when: 'child repos exist but no name was ever saved',
+      args: [SANDBOX, children, null] as const,
+      want: { path: SANDBOX, stale: false }
+    },
+    {
+      when: 'no project folder, no child repos',
+      args: [null, [], null] as const,
+      want: { path: null, stale: false }
+    },
+    {
+      when: 'no project folder, child repos, no name saved',
+      args: [null, children, null] as const,
+      want: { path: null, stale: false }
+    }
+  ])('$when', ({ args: [folder, repos, name], want }) => {
+    expect(resolveRepoPath(folder, [...repos], name)).toEqual(want)
   })
 
-  // repoName matches a detected repo
-  test('repoName match → returns matched repo path', () => {
-    expect(resolveRepoPath('/code/sandbox', repos, 'memory-system').path).toBe(
-      '/code/sandbox/memory-system'
-    )
-  })
-  test('repoName match → not stale', () => {
-    expect(resolveRepoPath('/code/sandbox', repos, 'memory-system').stale).toBe(false)
-  })
-
-  // repoName set but no match (stale)
-  test('stale repoName → falls back to first repo', () => {
-    expect(resolveRepoPath('/code/sandbox', repos, 'deleted-repo').path).toBe(
-      '/code/sandbox/browser-manage'
-    )
-  })
-  test('stale repoName → flagged stale', () => {
-    expect(resolveRepoPath('/code/sandbox', repos, 'deleted-repo').stale).toBe(true)
-  })
-
-  // BUG FIX: repoName null with child repos → should return projectPath, NOT first child repo
-  test('repoName null + child repos → returns projectPath (not first child)', () => {
-    expect(resolveRepoPath('/code/sandbox', repos, null).path).toBe('/code/sandbox')
-  })
-  test('repoName null + child repos → not stale', () => {
-    expect(resolveRepoPath('/code/sandbox', repos, null).stale).toBe(false)
-  })
-
-  // Edge: projectPath null
-  test('null projectPath, no repos → returns null', () => {
-    expect(resolveRepoPath(null, [], null).path).toBe(null)
-  })
-  test('null projectPath, child repos, no repoName → returns null', () => {
-    expect(resolveRepoPath(null, repos, null).path).toBe(null)
+  test('the stale fallback follows detection order', () => {
+    expect(resolveRepoPath(SANDBOX, [web, api], 'gone')).toEqual({ path: web.path, stale: true })
   })
 })

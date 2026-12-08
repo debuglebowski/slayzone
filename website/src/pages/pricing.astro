@@ -13,13 +13,13 @@ const includedFeatures = [
   'MCP server + slay CLI for agent and shell automation',
   'Local-first SQLite — no cloud account, no telemetry account',
   'macOS, Windows, and Linux builds',
-  'Full source code (GPL-3.0) — fork it, audit it, ship it'
+  'Full source code (Apache-2.0) — fork it, audit it, ship it'
 ]
 
 const pricingFaq = [
   {
     q: 'Will SlayZone ever introduce a paid tier?',
-    a: 'No. SlayZone is fully free and open source under GPL-3.0. There is no Pro, no Premium, no Team plan, no usage caps, no feature gating. The entire app is the free version.'
+    a: 'No. SlayZone is fully free and open source under Apache-2.0. There is no Pro, no Premium, no Team plan, no usage caps, no feature gating. The entire app is the free version.'
   },
   {
     q: 'Do I need to create an account?',
@@ -31,7 +31,7 @@ const pricingFaq = [
   },
   {
     q: 'Can I use SlayZone commercially?',
-    a: 'Yes. GPL-3.0 permits commercial use. Use it inside your company, on client work, or as part of a paid product — the license terms apply to the SlayZone source itself, not to the code you write inside SlayZone.'
+    a: 'Yes. Apache-2.0 permits commercial use. Use it inside your company, on client work, or as part of a paid product — the license terms apply to the SlayZone source itself, not to the code you write inside SlayZone.'
   },
   {
     q: 'Do I pay for the AI agents?',
@@ -53,7 +53,7 @@ const pricingFaqSchemaJson = JSON.stringify(pricingFaqSchema).replace(/</g, '\\u
 
 <BaseLayout
   title="SlayZone — Pricing"
-  description="SlayZone is free and open source under GPL-3.0. No paid tier, no account, no usage caps. Desktop kanban for AI coding agents — every feature included."
+  description="SlayZone is free and open source under Apache-2.0. No paid tier, no account, no usage caps. Desktop kanban for AI coding agents — every feature included."
   canonicalPath="/pricing"
 >
   <Fragment slot="head">
@@ -66,7 +66,7 @@ const pricingFaqSchemaJson = JSON.stringify(pricingFaqSchema).replace(/</g, '\\u
   <section class="pricing-intro">
     <h1>Free. <span class="gradient">Forever.</span></h1>
     <p class="subtitle">
-      SlayZone is fully open source under GPL-3.0. No paid tier, no account, no caps.
+      SlayZone is fully open source under Apache-2.0. No paid tier, no account, no caps.
     </p>
   </section>
 
@@ -90,7 +90,7 @@ const pricingFaqSchemaJson = JSON.stringify(pricingFaqSchema).replace(/</g, '\\u
       <a href="https://github.com/debuglebowski/SlayZone" target="_blank" rel="noopener" class="btn btn-ghost">View source on GitHub</a>
     </div>
     <p class="meta-row">
-      <span>GPL-3.0 licensed</span>
+      <span>Apache-2.0 licensed</span>
       <span aria-hidden="true">·</span>
       <span>Local-first SQLite</span>
       <span aria-hidden="true">·</span>
@@ -103,7 +103,7 @@ const pricingFaqSchemaJson = JSON.stringify(pricingFaqSchema).replace(/</g, '\\u
     <div class="why-grid">
       <article>
         <h3>Built in the open</h3>
-        <p>The full source lives on GitHub. You can read it, fork it, audit it, or ship a private build. The license is GPL-3.0 — the same one that backs Linux, GIMP, and Inkscape.</p>
+        <p>The full source lives on GitHub. You can read it, fork it, audit it, or ship a private build. The license is Apache-2.0 — the same one that backs Kubernetes, Android, and Swift.</p>
       </article>
       <article>
         <h3>No billing surface</h3>

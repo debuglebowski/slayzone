@@ -63,8 +63,8 @@ describe('AntigravityAdapter.detectError', () => {
   })
 
   test('detects rate limit', () => {
-    const result = adapter.detectError('429 Too Many Requests')
-    expect(result?.code).toBe('RATE_LIMIT')
+    const info = adapter.detectError('upstream responded 429 Too Many Requests')
+    expect(info?.code).toBe('RATE_LIMIT')
   })
 
   test('returns null for normal output', () => {

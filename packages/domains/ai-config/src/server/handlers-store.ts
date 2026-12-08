@@ -870,41 +870,37 @@ export function createAiConfigOps(db: SlayzoneDb, fs: AiConfigFs = localAiConfig
         .run(projectId, itemId)
       return result.changes > 0
     },
-    discoverContextFiles: async (projectPath: string) => {
-      const results: ContextFileInfo[] = []
-
-      // Project-specific files (only if project path provided)
+    discoverContextFiles: async (projectPath: string): Promise<ContextFileInfo[]> => {
+      const home = fs.homedir()
+      const candidates: Array<Omit<ContextFileInfo, 'exists'>> = []
       if (projectPath) {
-        const resolvedProject = path.resolve(projectPath)
-        for (const spec of KNOWN_CONTEXT_FILES) {
-          const filePath = path.join(resolvedProject, spec.relative)
-          results.push({
-            path: filePath,
-            name: spec.name,
-            exists: await fs.exists(filePath),
-            category: spec.category
+        for (const known of KNOWN_CONTEXT_FILES) {
+          candidates.push({
+            path: path.resolve(projectPath, known.relative),
+            name: known.name,
+            category: known.category
           })
         }
       }
-
-      // ~/.claude/CLAUDE.md (always shown — computer-level config)
-      const computerClaude = path.join(fs.homedir(), '.claude', 'CLAUDE.md')
-      results.push({
-        path: computerClaude,
-        name: '~/.claude/CLAUDE.md',
-        exists: await fs.exists(computerClaude),
-        category: 'claude'
-      })
-
-      const computerCopilot = path.join(fs.homedir(), '.copilot', 'AGENTS.md')
-      results.push({
-        path: computerCopilot,
-        name: '~/.copilot/AGENTS.md',
-        exists: await fs.exists(computerCopilot),
-        category: 'agents'
-      })
-
-      return results
+      // Computer-level files apply to every project, so they always follow.
+      candidates.push(
+        {
+          path: path.join(home, '.claude', 'CLAUDE.md'),
+          name: '~/.claude/CLAUDE.md',
+          category: 'claude'
+        },
+        {
+          path: path.join(home, '.copilot', 'AGENTS.md'),
+          name: '~/.copilot/AGENTS.md',
+          category: 'agents'
+        }
+      )
+      return Promise.all(
+        candidates.map(async (candidate) => ({
+          ...candidate,
+          exists: await fs.exists(candidate.path)
+        }))
+      )
     },
     getComputerFiles: async () => {
       const home = fs.homedir()

@@ -26,6 +26,40 @@ import { useGitPanelContext } from './git-panel-context'
 import type { WorktreeNode } from './WorktreesTab.types'
 import { GroupedTaskList } from './GroupedTaskList'
 
+const DEPTH_STEP_PX = 20
+
+interface WorktreeCardProps {
+  node: WorktreeNode
+  worktreeColor?: string
+  isExpanded: boolean
+  onToggleExpand: () => void
+  onRemove: () => void
+  onAssign: () => void
+}
+
+function Pill({ children, tone }: { children: React.ReactNode; tone: 'primary' | 'muted' }) {
+  return (
+    <span
+      className={cn(
+        'shrink-0 rounded-full px-1.5 py-px text-[10px] font-medium leading-tight',
+        tone === 'primary' ? 'bg-primary/15 text-primary' : 'bg-muted text-muted-foreground'
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+/** Main repo owns every task without a worktree; any other card owns the tasks in its path. */
+function ownsWorktreePath(isMain: boolean, cardPath: string, taskPath: string | undefined) {
+  return isMain ? !taskPath : taskPath === cardPath
+}
+
+function cardTitle(node: WorktreeNode): string {
+  if (node.isMain) return 'Main Repository'
+  return node.branch ?? 'detached HEAD'
+}
+
 export function WorktreeCard({
   node,
   worktreeColor,
@@ -33,195 +67,127 @@ export function WorktreeCard({
   onToggleExpand,
   onRemove,
   onAssign
-}: {
-  node: WorktreeNode
-  worktreeColor?: string
-  isExpanded: boolean
-  onToggleExpand: () => void
-  onRemove: () => void
-  onAssign: () => void
-}) {
+}: WorktreeCardProps) {
   const trpc = useTRPC()
-  const revealInFinderMutation = useMutation(trpc.worktrees.revealInFinder.mutationOptions())
+  const reveal = useMutation(trpc.worktrees.revealInFinder.mutationOptions())
   const { tasks, activeTask, worktreeOf } = useGitPanelContext()
-  const displayTitle = node.isMain ? 'Main Repository' : node.branch || 'detached HEAD'
-  const isActive =
-    (!!activeTask && worktreeOf(activeTask) === node.path) ||
-    (node.isMain && !activeTask?.has_worktree && activeTask)
 
-  const associatedTasks = useMemo(() => {
-    return tasks.filter((t) => {
-      if (t.archived_at) return false
-      if (node.isMain) return !t.has_worktree
-      return worktreeOf(t) === node.path
-    })
-  }, [tasks, node.path, node.isMain, worktreeOf])
+  const { isMain, path } = node
+  const linkedTasks = useMemo(
+    () => tasks.filter((t) => !t.archived_at && ownsWorktreePath(isMain, path, worktreeOf(t))),
+    [tasks, worktreeOf, isMain, path]
+  )
+
+  const isActive = !!activeTask && ownsWorktreePath(isMain, path, worktreeOf(activeTask))
+  const taskCount = linkedTasks.length
+  const ExpandChevron = isExpanded ? ChevronDown : ChevronRight
 
   return (
-    <div className="group relative">
-      {/* Indentation arrow */}
+    <div className="relative" style={{ marginLeft: node.depth * DEPTH_STEP_PX }}>
       {node.depth > 0 && (
-        <div
-          className="absolute top-0 bottom-0 left-0 flex items-start pt-[1.125rem]"
-          style={{ transform: `translateX(${(node.depth - 1) * 20 + 6}px)` }}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -left-4 top-3 select-none text-xs text-muted-foreground/40"
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 20 20"
-            className="text-muted-foreground/30"
-            fill="none"
-          >
-            <path
-              d="M1 0 v6 c0 3 3 3 6 3 h2"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-            <path d="M9 6.5 l4 2.5 l-4 2.5 Z" fill="currentColor" />
-            <circle cx="1" cy="0" r="1.5" fill="currentColor" />
-          </svg>
-        </div>
+          └
+        </span>
       )}
-
       <div
         className={cn(
-          'mb-1 rounded-lg border transition-all',
+          'overflow-hidden rounded-md border',
           isActive
-            ? 'border-primary/50 bg-primary/10 shadow-md ring-1 ring-primary/20'
+            ? 'border-primary/50 bg-primary/5'
             : node.isMain
-              ? 'border-primary/20 bg-primary/5 shadow-sm'
-              : 'border-border bg-surface-1 hover:border-border/80 hover:shadow-sm'
+              ? 'border-border bg-surface-2'
+              : 'border-border bg-surface-1',
+          worktreeColor && 'border-l-2'
         )}
-        style={{
-          marginLeft: node.depth * 20,
-          ...(worktreeColor && {
-            borderLeftWidth: 3,
-            borderLeftColor: worktreeColor
-          })
-        }}
+        style={worktreeColor ? { borderLeftColor: worktreeColor } : undefined}
       >
-        <div className="p-3 space-y-2">
-          <div className="flex items-center gap-2">
-            <div
-              className={cn(
-                'p-1.5 rounded-md border shrink-0 relative',
-                isActive
-                  ? 'bg-primary/20 border-primary/30'
-                  : node.isMain
-                    ? 'bg-primary/10 border-primary/20'
-                    : 'bg-muted/50'
-              )}
-            >
-              <FolderGit2
-                className={cn(
-                  'h-3.5 w-3.5',
-                  isActive || node.isMain ? 'text-primary' : 'text-muted-foreground'
-                )}
+        <div className="flex items-start gap-3 p-3">
+          <div className="relative mt-0.5 shrink-0">
+            <FolderGit2
+              className={cn('size-4', isActive ? 'text-primary' : 'text-muted-foreground')}
+            />
+            {node.isDirty && (
+              <span
+                title="Uncommitted changes"
+                className="absolute -right-1 -top-1 size-1.5 rounded-full bg-primary"
               />
-              {node.isDirty && (
-                <span
-                  className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-orange-500 border-2 border-surface-1"
-                  title="Uncommitted changes"
-                />
-              )}
-            </div>
-
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={cn(
-                    'text-xs font-semibold truncate max-w-[180px]',
-                    isActive && 'text-primary'
-                  )}
-                >
-                  {displayTitle}
-                </span>
-                {node.isMain && (
-                  <>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-primary/20 text-primary font-bold uppercase shrink-0">
-                      Main
-                    </span>
-                    <div className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground bg-muted/40 px-1.5 py-0.5 rounded border border-border/50 shrink-0">
-                      <GitBranch className="h-2.5 w-2.5" />
-                      <span>{node.branch}</span>
-                    </div>
-                  </>
-                )}
-                {isActive && (
-                  <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-primary/20 text-primary font-bold uppercase shrink-0">
-                    Active
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground font-mono truncate">
-                <span className="opacity-60">{node.path}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1">
-              {associatedTasks.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={cn(
-                    'h-7 px-2 gap-1.5 text-[10px] font-medium transition-colors',
-                    isExpanded
-                      ? 'bg-primary/10 text-primary hover:bg-primary/20'
-                      : 'text-muted-foreground hover:bg-muted'
-                  )}
-                  onClick={onToggleExpand}
-                >
-                  {associatedTasks.length} {associatedTasks.length === 1 ? 'task' : 'tasks'}
-                  {isExpanded ? (
-                    <ChevronDown className="h-3 w-3" />
-                  ) : (
-                    <ChevronRight className="h-3 w-3" />
-                  )}
-                </Button>
-              )}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton
-                    aria-label="Worktree actions"
-                    variant="ghost"
-                    className="h-7 w-7 transition-opacity"
-                  >
-                    <MoreVertical className="h-3.5 w-3.5" />
-                  </IconButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem
-                    onClick={() => revealInFinderMutation.mutate({ path: node.path })}
-                  >
-                    <FolderSearch className="h-3.5 w-3.5 mr-2" /> Reveal in Finder
-                  </DropdownMenuItem>
-                  {!node.task && (
-                    <>
-                      <DropdownMenuItem onClick={onAssign}>
-                        <Link className="h-3.5 w-3.5 mr-2" /> Assign to Task
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => useDialogStore.getState().openCreateTask()}>
-                        <PlusCircle className="h-3.5 w-3.5 mr-2" /> Create Task from here
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                  {!node.isMain && (
-                    <DropdownMenuItem className="text-destructive" onClick={onRemove}>
-                      <Trash2 className="h-3.5 w-3.5 mr-2" /> Remove Worktree
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            )}
           </div>
 
-          {isExpanded && associatedTasks.length > 0 && (
-            <div className="mt-2 pl-[34px] space-y-2">
-              <GroupedTaskList tasks={associatedTasks} />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="truncate text-sm font-medium">{cardTitle(node)}</span>
+              {node.isMain && <Pill tone="muted">Main</Pill>}
+              {isActive && <Pill tone="primary">Active</Pill>}
+              {node.isMain && node.branch && (
+                <span className="inline-flex min-w-0 items-center gap-1 rounded bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
+                  <GitBranch className="size-3 shrink-0" />
+                  <span className="truncate">{node.branch}</span>
+                </span>
+              )}
             </div>
-          )}
+            <div className="truncate font-mono text-[11px] text-muted-foreground">{node.path}</div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            {taskCount > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 gap-1 px-1.5 text-xs text-muted-foreground"
+                onClick={onToggleExpand}
+              >
+                <ExpandChevron className="size-3" />
+                {taskCount === 1 ? '1 task' : `${taskCount} tasks`}
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  aria-label="Worktree actions"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="size-6"
+                >
+                  <MoreVertical className="size-3.5" />
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => reveal.mutate({ path: node.path })}>
+                  <FolderSearch className="size-3.5" />
+                  Reveal in Finder
+                </DropdownMenuItem>
+                {!node.task && (
+                  <>
+                    <DropdownMenuItem onSelect={onAssign}>
+                      <Link className="size-3.5" />
+                      Assign to Task
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => useDialogStore.getState().openCreateTask()}>
+                      <PlusCircle className="size-3.5" />
+                      Create Task from here
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {!node.isMain && (
+                  <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+                    <Trash2 className="size-3.5" />
+                    Remove Worktree
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
+
+        {isExpanded && taskCount > 0 && (
+          <div className="border-t border-border px-2 py-1.5">
+            <GroupedTaskList tasks={linkedTasks} />
+          </div>
+        )}
       </div>
     </div>
   )

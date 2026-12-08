@@ -42,8 +42,9 @@ describe('getTabLabel', () => {
     expect(getTabLabel(makeTab({ isMain: true, mode: 'codex' }))).toBe('Codex')
   })
 
-  test('main tab shows Copilot for copilot mode', () => {
-    expect(getTabLabel(makeTab({ isMain: true, mode: 'copilot' }))).toBe('Copilot')
+  test('unlabelled main copilot tab reads Copilot', () => {
+    const tab = makeTab({ mode: 'copilot', isMain: true })
+    expect(getTabLabel(tab)).toBe('Copilot')
   })
 
   test('main tab shows Terminal for terminal mode', () => {

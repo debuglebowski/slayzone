@@ -29,114 +29,74 @@ afterAll(() => {
 })
 
 describe('toElectronAccelerator', () => {
-  it('converts mod+n', () => {
-    expect(toElectronAccelerator('mod+n')).toBe('CmdOrCtrl+N')
-  })
-
-  it('converts mod+shift+d', () => {
-    expect(toElectronAccelerator('mod+shift+d')).toBe('CmdOrCtrl+Shift+D')
-  })
-
-  it('converts mod+,', () => {
-    expect(toElectronAccelerator('mod+,')).toBe('CmdOrCtrl+,')
-  })
-
-  it('converts alt+shift+k', () => {
-    expect(toElectronAccelerator('alt+shift+k')).toBe('Alt+Shift+K')
-  })
-
-  it('converts escape', () => {
-    expect(toElectronAccelerator('escape')).toBe('Escape')
-  })
-
-  it('converts ctrl+tab', () => {
-    expect(toElectronAccelerator('ctrl+tab')).toBe('Ctrl+Tab')
-  })
-
-  it('converts mod+shift+n', () => {
-    expect(toElectronAccelerator('mod+shift+n')).toBe('CmdOrCtrl+Shift+N')
+  it.each([
+    ['mod+n', 'CmdOrCtrl+N'],
+    ['mod+shift+d', 'CmdOrCtrl+Shift+D'],
+    ['mod+shift+n', 'CmdOrCtrl+Shift+N'],
+    ['mod+,', 'CmdOrCtrl+,'],
+    ['alt+shift+k', 'Alt+Shift+K'],
+    ['ctrl+tab', 'Ctrl+Tab'],
+    ['escape', 'Escape']
+  ])('%s becomes %s', (shortcut, accelerator) => {
+    expect(toElectronAccelerator(shortcut)).toBe(accelerator)
   })
 })
 
 describe('matchesShortcut', () => {
-  function makeKeyEvent(overrides: Partial<KeyboardEvent>): KeyboardEvent {
-    return {
-      key: '',
-      metaKey: false,
-      ctrlKey: false,
-      shiftKey: false,
-      altKey: false,
-      ...overrides
-    } as KeyboardEvent
+  type Held = Partial<Record<'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey', boolean>>
+
+  /** A keydown with `key`, the given modifiers held, and optionally a physical `code`. */
+  function keydown(key: string, held: Held = {}, code?: string): KeyboardEvent {
+    const event = { key, code, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
+    return Object.assign(event, held) as unknown as KeyboardEvent
   }
 
-  it('matches mod+k on macOS (metaKey)', () => {
-    expect(matchesShortcut(makeKeyEvent({ key: 'k', metaKey: true }), 'mod+k')).toBe(true)
+  const cmd = { metaKey: true }
+  const cmdShift = { metaKey: true, shiftKey: true }
+
+  it('mod+k needs Cmd', () => {
+    expect(matchesShortcut(keydown('k', cmd), 'mod+k')).toBe(true)
+    expect(matchesShortcut(keydown('k'), 'mod+k')).toBe(false)
   })
 
-  it('does not match mod+k without modifier', () => {
-    expect(matchesShortcut(makeKeyEvent({ key: 'k' }), 'mod+k')).toBe(false)
+  it('mod+shift+d needs both Cmd and Shift', () => {
+    expect(matchesShortcut(keydown('d', cmdShift), 'mod+shift+d')).toBe(true)
+    expect(matchesShortcut(keydown('d', cmd), 'mod+shift+d')).toBe(false)
   })
 
-  it('matches mod+shift+d', () => {
-    expect(
-      matchesShortcut(makeKeyEvent({ key: 'd', metaKey: true, shiftKey: true }), 'mod+shift+d')
-    ).toBe(true)
+  it('a bare escape only matches with nothing held', () => {
+    expect(matchesShortcut(keydown('Escape'), 'escape')).toBe(true)
+    expect(matchesShortcut(keydown('Escape', { shiftKey: true }), 'escape')).toBe(false)
   })
 
-  it('does not match mod+shift+d without shift', () => {
-    expect(matchesShortcut(makeKeyEvent({ key: 'd', metaKey: true }), 'mod+shift+d')).toBe(false)
+  it('ignores the case of the key', () => {
+    expect(matchesShortcut(keydown('K', cmd), 'mod+k')).toBe(true)
+    expect(matchesShortcut(keydown('D', cmdShift), 'mod+shift+d')).toBe(true)
   })
 
-  it('matches escape without modifiers', () => {
-    expect(matchesShortcut(makeKeyEvent({ key: 'Escape' }), 'escape')).toBe(true)
+  it('rejects a press with modifiers the shortcut lacks', () => {
+    expect(matchesShortcut(keydown('k', cmdShift), 'mod+k')).toBe(false)
+    expect(matchesShortcut(keydown('k', { metaKey: true, altKey: true }), 'mod+k')).toBe(false)
+    expect(matchesShortcut(keydown('k', { metaKey: true, ctrlKey: true }), 'mod+k')).toBe(false)
   })
 
-  it('does not match escape when shift is held', () => {
-    expect(matchesShortcut(makeKeyEvent({ key: 'Escape', shiftKey: true }), 'escape')).toBe(false)
-  })
+  describe('Option chords on macOS go by the physical key', () => {
+    const cmdOpt = { metaKey: true, altKey: true }
+    const ctrlOpt = { ctrlKey: true, altKey: true }
 
-  it('key comparison is case-insensitive', () => {
-    expect(matchesShortcut(makeKeyEvent({ key: 'K', metaKey: true }), 'mod+k')).toBe(true)
-  })
+    it('mod+alt+r fires although Option turned R into ®', () => {
+      expect(matchesShortcut(keydown('®', cmdOpt, 'KeyR'), 'mod+alt+r')).toBe(true)
+    })
 
-  it('does not match mod+k when extra modifiers pressed', () => {
-    expect(
-      matchesShortcut(makeKeyEvent({ key: 'k', metaKey: true, shiftKey: true }), 'mod+k')
-    ).toBe(false)
-  })
+    it('mod+alt+r also fires when the key arrives uncomposed', () => {
+      expect(matchesShortcut(keydown('r', cmdOpt, 'KeyR'), 'mod+alt+r')).toBe(true)
+      expect(matchesShortcut(keydown('r', cmdOpt), 'mod+alt+r')).toBe(true)
+    })
 
-  it('matches mod+alt+r via e.code when macOS Alt produces dead key (®)', () => {
-    expect(
-      matchesShortcut(
-        makeKeyEvent({ key: '®', code: 'KeyR', metaKey: true, altKey: true }),
-        'mod+alt+r'
-      )
-    ).toBe(true)
-  })
-
-  it('matches ctrl+alt+1 via e.code when macOS Alt composes the digit (¡)', () => {
-    expect(
-      matchesShortcut(
-        makeKeyEvent({ key: '¡', code: 'Digit1', ctrlKey: true, altKey: true }),
-        'ctrl+alt+1'
-      )
-    ).toBe(true)
-    expect(
-      matchesShortcut(
-        makeKeyEvent({ key: '™', code: 'Digit2', ctrlKey: true, altKey: true }),
-        'ctrl+alt+1'
-      )
-    ).toBe(false)
-  })
-
-  it('matches mod+alt+r when e.key is already correct', () => {
-    expect(
-      matchesShortcut(
-        makeKeyEvent({ key: 'r', code: 'KeyR', metaKey: true, altKey: true }),
-        'mod+alt+r'
-      )
-    ).toBe(true)
+    it('ctrl+alt+1 fires on Digit1 (¡) but not on Digit2', () => {
+      expect(matchesShortcut(keydown('¡', ctrlOpt, 'Digit1'), 'ctrl+alt+1')).toBe(true)
+      expect(matchesShortcut(keydown('™', ctrlOpt, 'Digit2'), 'ctrl+alt+1')).toBe(false)
+    })
   })
 })
 
@@ -384,32 +344,37 @@ describe('getBlockedWebPanelKeys', () => {
 })
 
 describe('webPanelShortcutKeys', () => {
-  const key = (overrides: Partial<KeyboardEvent>): KeyboardEvent =>
-    ({
-      key: 'y',
-      metaKey: false,
-      ctrlKey: false,
-      shiftKey: false,
-      altKey: false,
-      ...overrides
-    }) as KeyboardEvent
-
-  it('binds the stored letter to the primary modifier', () => {
+  it('binds the stored letter under the primary modifier', () => {
     expect(webPanelShortcutKeys('y')).toBe('mod+y')
+    expect(webPanelShortcutKeys('g')).toBe('mod+g')
   })
 
-  it('is null for a panel without a shortcut', () => {
+  it('has no shortcut without a letter', () => {
     expect(webPanelShortcutKeys(undefined)).toBeNull()
+    expect(webPanelShortcutKeys(null)).toBeNull()
     expect(webPanelShortcutKeys('')).toBeNull()
   })
 
-  it('matches only what the tab label shows (⌘Y on macOS)', () => {
+  it('on macOS reads ⌘Y and fires on Cmd+Y alone', () => {
     const keys = webPanelShortcutKeys('y')
     expect(formatKeysForDisplay(keys)).toBe('⌘Y')
-    expect(matchesShortcut(key({ metaKey: true }), keys)).toBe(true)
-    expect(matchesShortcut(key({}), keys)).toBe(false)
-    expect(matchesShortcut(key({ ctrlKey: true }), keys)).toBe(false)
-    expect(matchesShortcut(key({ key: 'Y', shiftKey: true }), keys)).toBe(false)
+
+    const press = (held: Partial<KeyboardEvent>): boolean =>
+      matchesShortcut(
+        {
+          key: 'y',
+          metaKey: false,
+          ctrlKey: false,
+          shiftKey: false,
+          altKey: false,
+          ...held
+        } as KeyboardEvent,
+        keys
+      )
+    expect(press({ metaKey: true })).toBe(true)
+    expect(press({})).toBe(false)
+    expect(press({ ctrlKey: true })).toBe(false)
+    expect(press({ metaKey: true, shiftKey: true })).toBe(false)
   })
 })
 

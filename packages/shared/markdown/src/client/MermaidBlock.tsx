@@ -1,5 +1,4 @@
-import { useState, useEffect, useRef, useSyncExternalStore, useMemo } from 'react'
-import { useDepsChanged } from '@slayzone/ui'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { MediaView } from './MediaView'
 import { mermaidInitOptions } from '../mermaid-config'
 
@@ -56,85 +55,98 @@ export interface MermaidBlockProps {
   fill?: boolean
 }
 
+/** Renders already in flight, keyed like `svgCache` — one render per diagram. */
+const pendingRenders = new Map<string, Promise<string | null>>()
+
+const diagramKey = (theme: 'dark' | 'light', code: string) => `${theme}\u0000${code}`
+
+function rememberSvg(key: string, svg: string) {
+  svgCache.delete(key)
+  svgCache.set(key, svg)
+  while (svgCache.size > MAX_CACHE) {
+    const oldest = svgCache.keys().next().value
+    if (oldest === undefined) break
+    svgCache.delete(oldest)
+  }
+}
+
+/** Resolves to the SVG markup, or `null` when Mermaid rejects or yields nothing. */
+function renderDiagram(key: string, code: string, theme: 'dark' | 'light'): Promise<string | null> {
+  const pending = pendingRenders.get(key)
+  if (pending) return pending
+  const job = getMermaid(theme)
+    .then((mermaid) => mermaid.render(`slz-mermaid-${++mermaidIdCounter}`, code))
+    .then(({ svg }) => {
+      if (!svg) throw new Error('Mermaid produced an empty diagram')
+      rememberSvg(key, svg)
+      return svg
+    })
+    .catch((err: unknown) => {
+      console.warn('[MermaidBlock] could not render diagram:', err)
+      return null
+    })
+    .finally(() => pendingRenders.delete(key))
+  pendingRenders.set(key, job)
+  return job
+}
+
+/** Outcome of the last finished render, tagged with the diagram it belongs to. */
+interface Rendered {
+  key: string
+  svg: string | null
+}
+
 export function MermaidBlock({ code, fill = false }: MermaidBlockProps) {
   const theme = useThemeVariant()
-  const cacheKey = `${theme}::${code}`
-  const [svg, setSvg] = useState<string | null>(() => svgCache.get(cacheKey) ?? null)
-  const [hasError, setHasError] = useState(false)
-  const svgHostRef = useRef<HTMLDivElement>(null)
+  const key = diagramKey(theme, code)
+  const [rendered, setRendered] = useState<Rendered | null>(null)
 
-  // New code or theme: show its cached diagram, else the loading box, from this very
-  // render — never the previous diagram (or error) for one frame.
-  if (useDepsChanged([cacheKey])) {
-    setSvg(svgCache.get(cacheKey) ?? null)
-    setHasError(false)
-  }
+  // Only an outcome for *this* key counts — a stale diagram/error is never shown.
+  const cachedSvg = svgCache.get(key)
+  const own = rendered?.key === key ? rendered : null
+  const svg = cachedSvg ?? own?.svg ?? null
+  const failed = cachedSvg === undefined && own !== null && own.svg === null
 
   useEffect(() => {
-    if (svgCache.has(cacheKey)) return
-    let cancelled = false
-    getMermaid(theme)
-      .then(async (m) => {
-        const id = `mermaid-shared-${++mermaidIdCounter}`
-        const { svg: rendered } = await m.render(id, code)
-        if (cancelled) return
-        if (rendered) {
-          if (svgCache.size >= MAX_CACHE) {
-            const firstKey = svgCache.keys().next().value
-            if (firstKey !== undefined) svgCache.delete(firstKey)
-          }
-          svgCache.set(cacheKey, rendered)
-          setSvg(rendered)
-        } else {
-          setHasError(true)
-        }
-      })
-      .catch((err) => {
-        console.warn('[MermaidBlock] render failed:', err)
-        if (!cancelled) setHasError(true)
-      })
+    if (svgCache.has(key)) return
+    let current = true
+    void renderDiagram(key, code, theme).then((out) => {
+      if (current) setRendered({ key, svg: out })
+    })
     return () => {
-      cancelled = true
+      current = false
     }
-  }, [code, theme, cacheKey])
+  }, [key, code, theme])
 
-  useEffect(() => {
-    if (fill || !svg || !svgHostRef.current) return
-    const svgEl = svgHostRef.current.querySelector('svg') as SVGSVGElement | null
-    if (!svgEl) return
-    svgEl.style.backgroundColor = 'transparent'
-    svgEl.style.maxWidth = '100%'
-    svgEl.removeAttribute('height')
-  }, [svg, fill])
-
-  if (hasError) {
+  if (failed) {
     return (
-      <pre className="text-[11px] bg-muted rounded-md p-3 overflow-x-auto text-foreground">
+      <pre className="my-2 overflow-x-auto rounded-md border border-border bg-muted/30 p-3 text-xs">
         <code>{code}</code>
       </pre>
     )
   }
 
-  if (!svg) {
+  if (svg === null) {
     return (
       <div
+        aria-busy="true"
         className={
           fill
-            ? 'flex-1 bg-muted/30 animate-pulse'
-            : 'my-2 h-12 rounded-md bg-muted/30 animate-pulse'
+            ? 'flex-1 min-h-0 animate-pulse bg-muted/40'
+            : 'my-2 h-12 w-full animate-pulse rounded-md bg-muted/40'
         }
       />
     )
   }
 
-  if (fill) {
-    return <FillMermaid svg={svg} />
-  }
+  if (fill) return <FillMermaid svg={svg} />
 
   return (
-    <div className="my-2 overflow-hidden rounded-md border bg-muted/30 p-4">
-      <div ref={svgHostRef} dangerouslySetInnerHTML={{ __html: svg }} />
-    </div>
+    <div
+      className="my-2 overflow-x-auto rounded-md border border-border bg-muted/30 p-3 [&>svg]:h-auto! [&>svg]:w-full! [&>svg]:max-w-full! [&>svg]:bg-transparent!"
+      // Mermaid output, rendered with securityLevel 'strict'
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
   )
 }
 

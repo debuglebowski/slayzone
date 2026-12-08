@@ -69,7 +69,6 @@
   "packages/domains/worktrees/src/client/CommitGraph.tsx": ["CommitGraphImpl"],
   "packages/domains/worktrees/src/client/ConflictFileView.tsx": ["ConflictFileView"],
   "packages/domains/worktrees/src/client/ConflictPhaseContent.tsx": ["ConflictPhaseContent"],
-  "packages/domains/worktrees/src/client/CopyFilesDialog.tsx": ["CopyFilesDialog"],
   "packages/domains/worktrees/src/client/CreateWorktreeDialog.tsx": ["CreateWorktreeDialog"],
   "packages/domains/worktrees/src/client/GeneralTabContent.tsx": ["GeneralTabContent"],
   "packages/domains/worktrees/src/client/GitDiffPanel.tsx": ["GitDiffPanel"],
@@ -88,6 +87,5 @@
   "packages/shared/diff-view/src/DiffView.virtual.tsx": ["VirtualRowList"],
   "packages/shared/editor/src/use-click-to-focus.ts": ["useClickToFocus"],
   "packages/shared/editor/src/use-image-paste-drop.ts": ["useImagePasteDrop"],
-  "packages/shared/markdown/src/client/MermaidBlock.tsx": ["MermaidBlock"],
   "packages/shared/ui/src/calendar.tsx": ["Calendar"]
 }

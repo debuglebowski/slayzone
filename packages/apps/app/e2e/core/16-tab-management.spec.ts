@@ -4,313 +4,247 @@ import {
   expect,
   seed,
   goHome,
-  clickProject,
   resetApp,
-  openTaskById
+  openTaskById,
+  TEST_PROJECT_PATH
 } from '../fixtures/electron'
-import { TEST_PROJECT_PATH } from '../fixtures/electron'
 import { waitForPtySession } from '../fixtures/terminal'
+import { shortcutKey } from '../fixtures/shortcuts'
 
-/**
- * The renderer exposes the zustand tab store on `window` purely for E2E driving
- * (Meta+Shift+T and friends are flaky through the OS menu). Only the members
- * these tests actually call are declared.
- */
-type TabStoreWindow = {
-  __slayzone_tabStore: {
-    getState: () => {
-      tabs: { type: string; title?: string }[]
-      activeTabIndex: number
-      closeTab: (index: number) => void
-      reopenClosedTab: () => void
-    }
+/** The primary modifier as Playwright names it. */
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+const NEXT_TASK_TAB = shortcutKey('next-task-tab')
+const PREV_TASK_TAB = shortcutKey('prev-task-tab')
+
+interface TabRow {
+  type: string
+  title: string | null
+  taskId: string | null
+}
+interface TabView {
+  tabs: TabRow[]
+  active: number
+}
+interface ExposedTabStore {
+  getState: () => {
+    tabs: Array<{ type: string; title?: string; taskId?: string }>
+    activeTabIndex: number
+    closeTab: (index: number) => void
+    reopenClosedTab: () => Promise<void>
   }
+  setState: (patch: Record<string, unknown>) => void
 }
 
-/** Get the value of the first visible input on the page */
-async function getVisibleInputValue(page: import('@playwright/test').Page): Promise<string | null> {
+/** The renderer's tab bar as data: every tab (in strip order) and which one is active. */
+function readTabs(page: Page): Promise<TabView> {
   return page.evaluate(() => {
-    const inputs = document.querySelectorAll('input')
-    for (const input of inputs) {
-      if (input.offsetParent !== null && input.value) return input.value
+    const store = (window as unknown as { __slayzone_tabStore: ExposedTabStore })
+      .__slayzone_tabStore
+    const { tabs, activeTabIndex } = store.getState()
+    return {
+      tabs: tabs.map((t) => ({ type: t.type, title: t.title ?? null, taskId: t.taskId ?? null })),
+      active: activeTabIndex
     }
-    return null
   })
 }
 
-/** Task-tab titles in tab-bar order. */
-function getTaskTabTitles(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    (window as unknown as TabStoreWindow).__slayzone_tabStore
-      .getState()
-      .tabs.flatMap((tab) => (tab.type === 'task' ? [tab.title ?? ''] : []))
-  )
+async function activeTab(page: Page): Promise<TabRow | null> {
+  const view = await readTabs(page)
+  return view.tabs[view.active] ?? null
 }
 
-/** The active tab's title, or null when the active tab is home. */
-function getActiveTaskTabTitle(page: Page): Promise<string | null> {
-  return page.evaluate(() => {
-    const s = (window as unknown as TabStoreWindow).__slayzone_tabStore.getState()
-    const tab = s.tabs[s.activeTabIndex]
-    return tab?.type === 'task' ? (tab.title ?? '') : null
-  })
+/** Task ids of the open task tabs, left to right. */
+async function taskStrip(page: Page): Promise<string[]> {
+  const { tabs } = await readTabs(page)
+  return tabs.flatMap((t) => (t.type === 'task' && t.taskId ? [t.taskId] : []))
 }
 
-function expectActiveTaskTab(page: Page, title: string): Promise<void> {
-  return expect.poll(() => getActiveTaskTabTitle(page), { timeout: 3_000 }).toBe(title)
+function expectActiveTask(page: Page, taskId: string): Promise<void> {
+  return expect.poll(async () => (await activeTab(page))?.taskId ?? null).toBe(taskId)
 }
 
-test.describe('Tab management & keyboard shortcuts', () => {
-  let projectAbbrev: string
-  let projectId: string
-  const taskIds: string[] = []
+test.describe('Tab management', () => {
+  const titles = ['Tab task A', 'Tab task B', 'Tab task C'] as const
+  const ids: Record<(typeof titles)[number], string> = {
+    'Tab task A': '',
+    'Tab task B': '',
+    'Tab task C': ''
+  }
+  let projectId = ''
+
+  /** Open A, B and C (re-using any tab they already have); returns the task strip. */
+  async function openAll(page: Page): Promise<string[]> {
+    for (const title of titles) await openTaskById(page, ids[title])
+    const strip = await taskStrip(page)
+    for (const title of titles) expect(strip).toContain(ids[title])
+    return strip
+  }
 
   test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
     const s = seed(mainWindow)
-    const p = await s.createProject({
-      name: 'Shortcut Test',
-      color: '#f59e0b',
+    const project = await s.createProject({
+      name: 'Tab Strip',
+      color: '#0ea5e9',
       path: TEST_PROJECT_PATH
     })
-    projectAbbrev = p.name.slice(0, 2).toUpperCase()
-    projectId = p.id
-
-    for (const title of ['Tab task A', 'Tab task B', 'Tab task C']) {
-      const task = await s.createTask({ projectId: p.id, title, status: 'in_progress' })
-      taskIds.push(task.id)
+    projectId = project.id
+    for (const title of titles) {
+      const task = await s.createTask({ projectId, title, status: 'in_progress' })
+      ids[title] = task.id
     }
     await s.refreshData()
-
+    // Ctrl+Tab walks the tree sidebar's rows when that sidebar is shown; these
+    // specs exercise the tab strip, so show the projects rail.
+    await mainWindow.evaluate(() => {
+      ;(window as unknown as { __slayzone_tabStore: ExposedTabStore }).__slayzone_tabStore.setState(
+        { sidebarView: 'projects' }
+      )
+    })
     await goHome(mainWindow)
-    await clickProject(mainWindow, projectAbbrev)
-    await expect(mainWindow.getByText('Tab task A').first()).toBeVisible({ timeout: 5_000 })
   })
 
-  test('open multiple tasks as tabs', async ({ mainWindow }) => {
-    await mainWindow.getByText('Tab task A').first().click()
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    await goHome(mainWindow)
-    await expect(mainWindow.getByText('Tab task A').first()).toBeVisible({ timeout: 5_000 })
-    await mainWindow.getByText('Tab task B').first().click()
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    await goHome(mainWindow)
-    await expect(mainWindow.getByText('Tab task B').first()).toBeVisible({ timeout: 5_000 })
-    await mainWindow.getByText('Tab task C').first().click()
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    // All tasks should be in DOM (tab bar + content)
-    await expect(mainWindow.getByText('Tab task A').first()).toBeAttached()
-    await expect(mainWindow.getByText('Tab task B').first()).toBeAttached()
-    await expect(mainWindow.getByText('Tab task C').first()).toBeAttached()
+  test('every opened task gets a tab', async ({ mainWindow }) => {
+    await openAll(mainWindow)
+    await expect
+      .poll(async () => (await readTabs(mainWindow)).tabs.map((t) => t.title))
+      .toEqual(expect.arrayContaining([...titles]))
   })
 
-  test('Cmd+1 switches to first task tab', async ({ mainWindow }) => {
-    // Cmd+N maps to index N, so Cmd+1 = index 1 = first task tab
-    await goHome(mainWindow)
-    await expect(mainWindow.getByText('Tab task A').first()).toBeVisible({ timeout: 5_000 })
-
-    await mainWindow.keyboard.press('Meta+1')
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    // Should be on a task tab (visible input with a title)
-    const value = await getVisibleInputValue(mainWindow)
-    expect(value).toBeTruthy()
+  test('Cmd+1 and Cmd+2 pick the tabs right of Home', async ({ mainWindow }) => {
+    await openAll(mainWindow)
+    const { tabs } = await readTabs(mainWindow)
+    expect(tabs[0]?.type).toBe('home')
+    await mainWindow.keyboard.press(`${MOD}+1`)
+    await expect.poll(async () => (await readTabs(mainWindow)).active).toBe(1)
+    expect((await activeTab(mainWindow))?.type).toBe('task')
+    await mainWindow.keyboard.press(`${MOD}+2`)
+    await expect.poll(async () => (await readTabs(mainWindow)).active).toBe(2)
+    expect((await activeTab(mainWindow))?.taskId).toBe(tabs[2]?.taskId)
   })
 
-  test('Cmd+2 switches to second task tab', async ({ mainWindow }) => {
-    await mainWindow.keyboard.press('Meta+2')
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    const value = await getVisibleInputValue(mainWindow)
-    expect(value).toBeTruthy()
-  })
-
-  test('Ctrl+Tab cycles to next tab', async ({ mainWindow }) => {
+  test('Ctrl+Tab goes from Home to a task tab', async ({ mainWindow }) => {
+    await openAll(mainWindow)
     await goHome(mainWindow)
-    await expect(mainWindow.getByText('Tab task A').first()).toBeVisible({ timeout: 5_000 })
-
     await mainWindow.keyboard.press('Control+Tab')
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    // Should be on a task tab (visible input with a title)
-    const value = await getVisibleInputValue(mainWindow)
-    expect(value).toBeTruthy()
+    await expect.poll(async () => (await activeTab(mainWindow))?.type).toBe('task')
   })
 
-  test('Ctrl+Shift+Tab cycles backward', async ({ mainWindow }) => {
+  test('Ctrl+Shift+Tab goes back to Home', async ({ mainWindow }) => {
+    // From the first task tab, one step back is Home.
+    const [first] = await openAll(mainWindow)
+    await openTaskById(mainWindow, first)
+    await expectActiveTask(mainWindow, first)
     await mainWindow.keyboard.press('Control+Shift+Tab')
-
-    // Should cycle backward — back to home tab
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeAttached({
-      timeout: 3_000
-    })
+    await expect.poll(async () => (await activeTab(mainWindow))?.type).toBe('home')
+    await expect(mainWindow.getByTestId('home-tab').first()).toHaveAttribute('data-active', 'true')
   })
 
-  test('reopens closed tab', async ({ mainWindow }) => {
-    // Open a known task tab directly
-    await goHome(mainWindow)
-    await expect(mainWindow.getByText('Tab task C').first()).toBeVisible({ timeout: 5_000 })
-    await mainWindow.getByText('Tab task C').first().click()
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
+  test('a closed task tab comes back with its title', async ({ mainWindow }) => {
+    const target = ids['Tab task B']
+    await openAll(mainWindow)
+    await openTaskById(mainWindow, target)
+    await mainWindow.evaluate((taskId) => {
+      const state = (
+        window as unknown as { __slayzone_tabStore: ExposedTabStore }
+      ).__slayzone_tabStore.getState()
+      state.closeTab(state.tabs.findIndex((t) => t.taskId === taskId))
+    }, target)
+    await expect.poll(() => taskStrip(mainWindow)).not.toContain(target)
 
-    const closedTitle = await getVisibleInputValue(mainWindow)
-    expect(closedTitle).toBeTruthy()
-
-    await mainWindow.evaluate(() => {
-      const store = (window as unknown as TabStoreWindow).__slayzone_tabStore.getState()
-      store.closeTab(store.activeTabIndex)
-    })
-    await expect
-      .poll(
-        async () => {
-          return await mainWindow
-            .evaluate(() =>
-              (window as unknown as TabStoreWindow).__slayzone_tabStore
-                .getState()
-                .tabs.some((tab) => tab.type === 'task' && tab.title === 'Tab task C')
-            )
-            .catch(() => false)
-        },
-        { timeout: 5_000 }
-      )
-      .toBe(false)
-
-    await mainWindow.evaluate(() => {
-      ;(window as unknown as TabStoreWindow).__slayzone_tabStore.getState().reopenClosedTab()
-    })
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    const reopenedTitle = await getVisibleInputValue(mainWindow)
-    expect(reopenedTitle).toBe(closedTitle)
+    await mainWindow.evaluate(() =>
+      (window as unknown as { __slayzone_tabStore: ExposedTabStore }).__slayzone_tabStore
+        .getState()
+        .reopenClosedTab()
+    )
+    await expect.poll(() => taskStrip(mainWindow)).toContain(target)
+    const reopened = (await readTabs(mainWindow)).tabs.find((t) => t.taskId === target)
+    expect(reopened?.title).toBe('Tab task B')
   })
 
-  test('opening same task twice does not duplicate tab', async ({ mainWindow }) => {
-    await goHome(mainWindow)
-    await expect(mainWindow.getByText('Tab task A').first()).toBeVisible({ timeout: 5_000 })
-
-    await mainWindow.getByText('Tab task A').first().click()
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    await goHome(mainWindow)
-    await expect(mainWindow.getByText('Tab task A').first()).toBeVisible({ timeout: 5_000 })
-    await mainWindow.getByText('Tab task A').first().click()
-    await expect(mainWindow.locator('[data-testid="agent-trigger"]:visible').first()).toBeVisible({
-      timeout: 5_000
-    })
-
-    const value = await getVisibleInputValue(mainWindow)
-    expect(value).toBe('Tab task A')
+  test('opening a task that already has a tab reuses it', async ({ mainWindow }) => {
+    const before = (await openAll(mainWindow)).length
+    await openTaskById(mainWindow, ids['Tab task A'])
+    await expectActiveTask(mainWindow, ids['Tab task A'])
+    const strip = await taskStrip(mainWindow)
+    expect(strip).toHaveLength(before)
+    expect(strip.filter((id) => id === ids['Tab task A'])).toHaveLength(1)
   })
 
-  // ⌘⌥← / ⌘⌥→ (#98): the task tab physically left/right in the tab bar, wrapping at
-  // the edges, skipping the home tab.
-  test('Cmd+Option+Right/Left switch to the adjacent task tab, wrapping at the edges', async ({
-    mainWindow
-  }) => {
-    for (const id of taskIds) await openTaskById(mainWindow, id)
-    const order = await getTaskTabTitles(mainWindow)
-    expect(order).toHaveLength(3)
+  test('next/previous task tab walk the strip and wrap at both ends', async ({ mainWindow }) => {
+    const strip = await openAll(mainWindow)
+    expect(strip.length).toBeGreaterThanOrEqual(3)
+    const last = strip.length - 1
+    await openTaskById(mainWindow, strip[0])
 
-    await mainWindow.keyboard.press('Meta+1')
-    await expectActiveTaskTab(mainWindow, order[0])
-
-    for (const title of [order[1], order[2], order[0]]) {
-      await mainWindow.keyboard.press('Meta+Alt+ArrowRight')
-      await expectActiveTaskTab(mainWindow, title)
+    for (let i = 1; i <= last; i++) {
+      await mainWindow.keyboard.press(NEXT_TASK_TAB)
+      await expectActiveTask(mainWindow, strip[i])
     }
-    for (const title of [order[2], order[1], order[0]]) {
-      await mainWindow.keyboard.press('Meta+Alt+ArrowLeft')
-      await expectActiveTaskTab(mainWindow, title)
-    }
+    // Past the right end: back to the first.
+    await mainWindow.keyboard.press(NEXT_TASK_TAB)
+    await expectActiveTask(mainWindow, strip[0])
+    // Before the left end: round to the last.
+    await mainWindow.keyboard.press(PREV_TASK_TAB)
+    await expectActiveTask(mainWindow, strip[last])
+    await mainWindow.keyboard.press(PREV_TASK_TAB)
+    await expectActiveTask(mainWindow, strip[last - 1])
   })
 
-  test('from the home tab, Cmd+Option+Right opens the first task tab, Left the last', async ({
-    mainWindow
-  }) => {
-    for (const id of taskIds) await openTaskById(mainWindow, id)
-    const order = await getTaskTabTitles(mainWindow)
+  test('from Home, next is the first task tab and previous the last', async ({ mainWindow }) => {
+    const strip = await openAll(mainWindow)
+    await goHome(mainWindow)
+    await mainWindow.keyboard.press(NEXT_TASK_TAB)
+    await expectActiveTask(mainWindow, strip[0])
 
     await goHome(mainWindow)
-    await mainWindow.keyboard.press('Meta+Alt+ArrowRight')
-    await expectActiveTaskTab(mainWindow, order[0])
-
-    await goHome(mainWindow)
-    await mainWindow.keyboard.press('Meta+Alt+ArrowLeft')
-    await expectActiveTaskTab(mainWindow, order[order.length - 1])
+    await mainWindow.keyboard.press(PREV_TASK_TAB)
+    await expectActiveTask(mainWindow, strip[strip.length - 1])
   })
 
-  // ⌘⌥←/→ is not text navigation (⌥←/→ is), and a task's terminal holds focus almost
-  // permanently — so the shortcut must work from a focused text field and terminal.
-  test('Cmd+Option+Right works with focus in a text field', async ({ mainWindow }) => {
-    for (const id of taskIds) await openTaskById(mainWindow, id)
-    const order = await getTaskTabTitles(mainWindow)
-    await mainWindow.keyboard.press('Meta+1')
-    await expectActiveTaskTab(mainWindow, order[0])
+  test('next task tab fires while a text field has focus', async ({ mainWindow }) => {
+    const strip = await openAll(mainWindow)
+    await openTaskById(mainWindow, strip[0])
+    // A plain text input inside the shown task page, focused.
+    await mainWindow.evaluate((taskId) => {
+      const pane = document.querySelector(`[data-task-pane-id="${taskId}"]:not([inert])`)
+      if (!pane) throw new Error('task pane not shown')
+      const field = document.createElement('input')
+      field.type = 'text'
+      field.dataset.testid = 'tab-nav-probe'
+      pane.appendChild(field)
+      field.focus()
+    }, strip[0])
+    await expect(mainWindow.getByTestId('tab-nav-probe')).toBeFocused()
 
-    // The active task's title field. Polled: the pane is revealed a frame after the
-    // tab switch (deferred active index), and a hidden input has no offsetParent.
-    await expect
-      .poll(() =>
-        mainWindow.evaluate((title) => {
-          const input = [...document.querySelectorAll('input')].find(
-            (el) => el.offsetParent !== null && el.value === title
-          )
-          input?.focus()
-          return !!input && document.activeElement === input
-        }, order[0])
-      )
-      .toBe(true)
-
-    await mainWindow.keyboard.press('Meta+Alt+ArrowRight')
-    await expectActiveTaskTab(mainWindow, order[1])
+    await mainWindow.keyboard.press(NEXT_TASK_TAB)
+    await expectActiveTask(mainWindow, strip[1])
+    await mainWindow.evaluate(() =>
+      document.querySelector('[data-testid="tab-nav-probe"]')?.remove()
+    )
   })
 
-  test('Cmd+Option+Right works with focus in a terminal', async ({ mainWindow }) => {
+  test('next task tab fires while a terminal has focus', async ({ mainWindow }) => {
     const scratch = await seed(mainWindow).createTask({
       projectId,
-      title: 'Tab scratch',
+      title: 'Tab scratch terminal',
       status: 'in_progress',
       isTemporary: true,
       agentId: 'terminal'
     })
     await seed(mainWindow).refreshData()
-    for (const id of taskIds) await openTaskById(mainWindow, id)
     await openTaskById(mainWindow, scratch.id)
     await waitForPtySession(mainWindow, `${scratch.id}:${scratch.id}`)
 
-    const order = await getTaskTabTitles(mainWindow)
-    const from = order.indexOf((await getActiveTaskTabTitle(mainWindow)) ?? '')
-    expect(from).toBeGreaterThanOrEqual(0)
-    const target = order[(from + 1) % order.length]
-    expect(target).not.toBe(order[from])
-
-    await mainWindow.locator('.xterm:visible').first().click()
+    const xterm = mainWindow.locator(`[data-task-pane-id="${scratch.id}"]:not([inert]) .xterm`)
+    await xterm.first().click()
     await expect
       .poll(() => mainWindow.evaluate(() => !!document.activeElement?.closest('.xterm')))
       .toBe(true)
 
-    await mainWindow.keyboard.press('Meta+Alt+ArrowRight')
-    await expectActiveTaskTab(mainWindow, target)
+    const strip = await taskStrip(mainWindow)
+    const expected = strip[(strip.indexOf(scratch.id) + 1) % strip.length]
+    await mainWindow.keyboard.press(NEXT_TASK_TAB)
+    await expectActiveTask(mainWindow, expected)
   })
 })

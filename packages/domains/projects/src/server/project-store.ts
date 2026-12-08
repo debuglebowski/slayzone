@@ -449,21 +449,29 @@ export async function relocateProjectIcons(db: SlayzoneDb, iconsDir: string): Pr
   return moved
 }
 
+/**
+ * Persist the sidebar's project order: each id's `sort_order` becomes its position
+ * in `projectIds`. The list has to cover the hub's whole visible project set (the
+ * rows `listAllProjects` returns, so not the ones moving between hubs); a shorter or
+ * longer one is refused rather than leaving two projects on the same rank. Nothing
+ * given is nothing to do.
+ */
 export async function reorderProjects(db: SlayzoneDb, projectIds: string[]): Promise<void> {
   if (!Array.isArray(projectIds) || projectIds.length === 0) return
-  // The client orders the projects it lists: one in transit between hubs is not one.
-  const { count } = (await db.get<{ count: number }>(
-    `SELECT COUNT(*) AS count FROM projects p WHERE ${projectNotInTransitSql('p')}`
-  )) as {
-    count: number
+  const visible = await db.get<{ total: number }>(
+    `SELECT COUNT(*) AS total FROM projects p WHERE ${projectNotInTransitSql('p')}`
+  )
+  const expected = visible?.total ?? 0
+  if (projectIds.length !== expected) {
+    throw new Error(
+      `Project reorder needs all ${expected} project ids, but ${projectIds.length} were given`
+    )
   }
-  if (projectIds.length !== count)
-    throw new Error(`Expected ${count} project IDs, got ${projectIds.length}`)
   await db.batchTxn(
-    projectIds.map((id, index) => ({
+    projectIds.map((id, rank) => ({
       type: 'run' as const,
       sql: "UPDATE projects SET sort_order = ?, updated_at = datetime('now') WHERE id = ?",
-      params: [index, id]
+      params: [rank, id]
     }))
   )
 }

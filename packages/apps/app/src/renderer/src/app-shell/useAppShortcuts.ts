@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, type Dispatch, type SetStateAction } from 'react'
 import {
   useGuardedHotkeys,
   matchesShortcut,
@@ -6,6 +6,7 @@ import {
   resolveShortcutKeys,
   yieldsToText,
   withModalGuard,
+  useStableCallback,
   toast
 } from '@slayzone/ui'
 import { useUndo, focusOwnsUndoKey } from '@slayzone/ui'
@@ -61,472 +62,327 @@ export interface AppShortcutsDeps {
   testsPanelEnabled: boolean
 }
 
-// All global keyboard shortcuts: the react-hotkeys registrations plus the
-// home-tab panel keydown listener. Owns key resolution (`getKeys`) and the
-// home file-palette context; everything else is wired in via deps.
+interface KeyBindingOptions {
+  /** Extra condition, besides "bound" and "not recording". */
+  active?: boolean
+  /** Fire while a text field, a contenteditable or the terminal has focus (default true). */
+  inText?: boolean
+  /** Leave the event's default alone; the handler decides (default: prevented). */
+  keepDefault?: boolean
+}
+
+/**
+ * One app hotkey through `useGuardedHotkeys`: bound to `keys` (nothing when unbound)
+ * and silent while the Keyboard Shortcuts dialog records a combo.
+ */
+function useKeyBinding(
+  keys: string | null,
+  run: (e: KeyboardEvent, keys: string) => void,
+  { active = true, inText = true, keepDefault = false }: KeyBindingOptions = {}
+): void {
+  const recording = useShortcutStore((s) => s.isRecording)
+  const fire = useStableCallback((e: KeyboardEvent) => {
+    if (!keys) return
+    if (!keepDefault) e.preventDefault()
+    run(e, keys)
+  })
+  const live = active && !recording && !!keys
+  useGuardedHotkeys(keys ?? '', fire, {
+    enabled: live,
+    enableOnFormTags: inText,
+    enableOnContentEditable: inText
+  })
+}
+
+/** The user's binding for registry shortcut `id`, kept current with their overrides. */
+function useBoundKeys(id: string): string | null {
+  return useShortcutStore((s) => resolveShortcutKeys(s.overrides, id))
+}
+
+/** `prefix+1,…,prefix+9`: the nine digit chords of a `…1-9` binding. */
+function digitChords(prefix: string): string {
+  return Array.from({ length: 9 }, (_, i) => `${prefix}${i + 1}`).join(',')
+}
+
+/** Which digit 1–9 a key event pressed, by physical key (Shift turns 1 into !). */
+function pressedDigit(e: KeyboardEvent): number | null {
+  const fromCode = /^Digit([1-9])$/.exec(e.code)?.[1]
+  const raw = fromCode ?? (/^[1-9]$/.test(e.key) ? e.key : null)
+  return raw === null ? null : Number(raw)
+}
+
+/** Next position in a ring of `size`, or its first/last end when `from` is outside it. */
+function ringStep(from: number, size: number, dir: 1 | -1): number {
+  if (from < 0) return dir === 1 ? 0 : size - 1
+  return (from + dir + size) % size
+}
+
+type HomePanelKind = 'git' | 'editor' | 'processes' | 'tests' | 'automations'
+
 export function useAppShortcuts(deps: AppShortcutsDeps): void {
   const { track, trackShortcut } = useTrack()
-  const {
-    projects,
-    homePanel,
-    selectedProjectId,
-    visibleTabs,
-    toFullIndex,
-    toVisibleIndex,
-    tabCycleOrder,
-    setActiveTabIndex,
-    setSelectedProjectId,
-    reopenClosedTab,
-    openTask,
-    undo,
-    redo,
-    zenMode,
-    setZenMode,
-    explodeMode,
-    setExplodeMode,
-    openTaskIds,
-    globalAgentPanelState,
-    setGlobalAgentPanelState,
-    agentStatusState,
-    setAgentStatusState,
-    isHomePanelEnabled,
-    testsPanelEnabled
-  } = deps
+  const { homePanel, selectedProjectId, isHomePanelEnabled, testsPanelEnabled } = deps
+  // Named refs, so they read as refs (mutable `.current`), not as plain props.
+  const { homeEditorRef, homeGitPanelRef, pendingHomeEditorFileRef, pendingHomeSearchToggleRef } =
+    homePanel
 
-  // Shortcut store (dynamic hotkey bindings)
-  const overrides = useShortcutStore((s) => s.overrides)
-  const isRecording = useShortcutStore((s) => s.isRecording)
-  // Resolve effective keys from overrides + defaults. Subscribing to `overrides` above
-  // ensures re-render when shortcuts change, so useHotkeys picks up new key strings.
-  // Unbound (cleared) resolves to '', which binds nothing.
-  const getKeys = useCallback(
-    (id: string): string => resolveShortcutKeys(overrides, id) ?? '',
-    [overrides]
-  )
+  // Overrides come from the hub/client config; read them once the shell mounts.
   useEffect(() => {
-    useShortcutStore.getState().load()
+    void useShortcutStore.getState().load()
   }, [])
 
-  // Keyboard shortcuts
-  useGuardedHotkeys(
-    getKeys('new-task'),
-    (e) => {
-      if (projects.length > 0) {
-        e.preventDefault()
-        trackShortcut(getKeys('new-task'))
-        useDialogStore.getState().openCreateTask()
-      }
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
+  // ── Home: opening a file from the search palette ──────────────────────────────
+  const openInHomeEditor = useStableCallback((filePath: string) => {
+    const editor = homeEditorRef.current
+    if (editor) editor.openFile(filePath)
+    else pendingHomeEditorFileRef.current = filePath
+    homePanel.setHomePanelVisibility((shown) => ({ ...shown, editor: true }))
+  })
 
-  // Build a snapshot of the home file-open context for the unified palette.
-  // Captured into the dialog payload at the moment the shortcut fires; cleared on close.
-  const buildHomeFileContext = useCallback((): SearchFileContext | undefined => {
-    // The Home tab shows a view: a project dashboard's (or a one-project view's) files open
-    // in its Editor; a view of several or every project has no editor, so no files.
+  /** What the palette searches from Home: the project it shows, if exactly one. */
+  const homeFileContext = useStableCallback((): SearchFileContext | undefined => {
     const { activeViewId, views } = useTabStore.getState()
-    if (activeViewId) {
-      const projectId = viewProjectOf(views, activeViewId)
-      const viewProject = projectId ? projects.find((p) => p.id === projectId) : undefined
-      const viewPath = defaultProjectRoot(viewProject)
-      if (!viewProject || !viewPath) return undefined
+    const rootOf = (projectId: string): string | null =>
+      defaultProjectRoot(deps.projects.find((p) => p.id === projectId))
+    if (activeViewId !== null) {
+      const viewProject = viewProjectOf(views, activeViewId)
+      const root = viewProject ? rootOf(viewProject) : null
+      if (!viewProject || !root) return undefined
       return {
-        target: { projectId: viewProject.id },
-        projectPath: viewPath,
+        target: { projectId: viewProject },
+        projectPath: root,
         openFile: (filePath) => viewCommands(activeViewId)?.openFile(filePath)
       }
     }
-    const project = projects.find((p) => p.id === selectedProjectId)
-    const projectPath = defaultProjectRoot(project)
-    if (!project || !projectPath) return undefined
+    const root = selectedProjectId ? rootOf(selectedProjectId) : null
+    if (!root) return undefined
     return {
-      target: { projectId: project.id },
-      projectPath,
-      openFile: (filePath) => {
-        if (homePanel.homeEditorRef.current) {
-          if (!homePanel.homePanelVisibility.editor) {
-            homePanel.setHomePanelVisibility((prev) => ({ ...prev, editor: true }))
-          }
-          homePanel.homeEditorRef.current.openFile(filePath)
-        } else {
-          homePanel.pendingHomeEditorFileRef.current = filePath
-          homePanel.setHomePanelVisibility((prev) => ({ ...prev, editor: true }))
-        }
-      }
-    }
-  }, [projects, selectedProjectId, homePanel])
-
-  useGuardedHotkeys(
-    getKeys('search'),
-    (e) => {
-      // Only fire on home tab; TaskDetailPage owns the search shortcut when a task tab is active.
-      if (activeTabType() !== 'home') return
-      e.preventDefault()
-      trackShortcut(getKeys('search'))
-      useDialogStore.getState().openSearch({ fileContext: buildHomeFileContext() })
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    'mod+z',
-    async (e) => {
-      if (focusOwnsUndoKey(e)) return
-      e.preventDefault()
-      const label = await undo()
-      if (label) {
-        track('undo_used')
-        toast(`Undid: ${label}`)
-      }
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    'mod+shift+z',
-    async (e) => {
-      if (focusOwnsUndoKey(e)) return
-      e.preventDefault()
-      const label = await redo()
-      if (label) {
-        track('redo_used')
-        toast(`Redid: ${label}`)
-      }
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    'mod+1,mod+2,mod+3,mod+4,mod+5,mod+6,mod+7,mod+8,mod+9',
-    (e) => {
-      e.preventDefault()
-      const num = parseInt(e.key, 10)
-      if (num < visibleTabs.length) setActiveTabIndex(toFullIndex(num))
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    'mod+shift+1,mod+shift+2,mod+shift+3,mod+shift+4,mod+shift+5,mod+shift+6,mod+shift+7,mod+shift+8,mod+shift+9',
-    (e) => {
-      e.preventDefault()
-      const num = parseInt(e.code.replace('Digit', ''), 10)
-      if (num > 0 && num <= projects.length) {
-        setSelectedProjectId(projects[num - 1].id)
-        setActiveTabIndex(0)
-      }
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  // Sidebar spaces 1–9, in switcher order (⌃1–9 on macOS, Alt+1–9 elsewhere). With
-  // spaces off the keys are left alone.
-  const spacesEnabled = useTabStore((s) => s.spacesEnabled)
-  const spaceKeyPrefix = getKeys('switch-space-1-9').replace(/1-9$/, '')
-  useGuardedHotkeys(
-    spaceKeyPrefix
-      ? Array.from({ length: 9 }, (_, i) => `${spaceKeyPrefix}${i + 1}`).join(',')
-      : '',
-    (e) => {
-      const num = parseInt(e.code.replace('Digit', ''), 10)
-      if (!(num >= 1 && num <= 9)) return
-      e.preventDefault()
-      useTabStore.getState().applySpaceAt(num - 1)
-    },
-    { enableOnFormTags: true, enabled: !isRecording && spacesEnabled && spaceKeyPrefix !== '' }
-  )
-
-  const navigateCycle = useCallback(
-    (direction: 1 | -1) => {
-      const cycle = tabCycleOrder.filter((i) => toVisibleIndex(i) >= 0)
-      if (cycle.length === 0) return
-      const { activeTabIndex: idx, activeView: view } = useTabStore.getState()
-      const pos = view === 'context' ? -1 : cycle.indexOf(idx)
-      const current = pos >= 0 ? pos : 0
-      const target = cycle[(current + direction + cycle.length) % cycle.length]
-      useTabStore.getState().setActiveView('tabs')
-      setActiveTabIndex(target)
-    },
-    [tabCycleOrder, toVisibleIndex, setActiveTabIndex]
-  )
-
-  const cycleSidebarTreeItems = useCallback(
-    (direction: 1 | -1) => {
-      const items = Array.from(
-        document.querySelectorAll<HTMLElement>('[data-sidebar-tree-item="task"][data-task-id]')
-      )
-      if (items.length === 0) return
-      const activeIdx = items.findIndex((el) => el.dataset.active === 'true')
-      const nextIdx =
-        activeIdx === -1
-          ? direction === 1
-            ? 0
-            : items.length - 1
-          : (activeIdx + direction + items.length) % items.length
-      const id = items[nextIdx]?.dataset.taskId
-      if (id) openTask(id)
-    },
-    [openTask]
-  )
-
-  useGuardedHotkeys(
-    getKeys('next-tab'),
-    (e) => {
-      e.preventDefault()
-      const { sidebarView: sv } = useTabStore.getState()
-      if (sv === 'tree') cycleSidebarTreeItems(1)
-      else navigateCycle(1)
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('prev-tab'),
-    (e) => {
-      e.preventDefault()
-      const { sidebarView: sv } = useTabStore.getState()
-      if (sv === 'tree') cycleSidebarTreeItems(-1)
-      else navigateCycle(-1)
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  // The task tab physically left/right of the active one (home skipped), wrapping at
-  // the edges. Off a task tab (home, or a full-page view) → lands on the first task
-  // tab, ← on the last. Fires from text fields and terminals too: ⌘⌥←/→ isn't text
-  // navigation (⌥←/→ is), and a task's terminal holds focus almost permanently.
-  const navigateTaskTabs = useCallback(
-    (direction: 1 | -1) => {
-      const taskTabs = visibleTabs.flatMap((tab, i) => (tab.type === 'task' ? [i] : []))
-      if (taskTabs.length === 0) return
-      const { activeTabIndex, activeView } = useTabStore.getState()
-      const pos = activeView === 'tabs' ? taskTabs.indexOf(toVisibleIndex(activeTabIndex)) : -1
-      const next =
-        pos === -1
-          ? direction === 1
-            ? 0
-            : taskTabs.length - 1
-          : (pos + direction + taskTabs.length) % taskTabs.length
-      setActiveTabIndex(toFullIndex(taskTabs[next]))
-    },
-    [visibleTabs, toFullIndex, toVisibleIndex, setActiveTabIndex]
-  )
-
-  useGuardedHotkeys(
-    getKeys('next-task-tab'),
-    (e) => {
-      e.preventDefault()
-      navigateTaskTabs(1)
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('prev-task-tab'),
-    (e) => {
-      e.preventDefault()
-      navigateTaskTabs(-1)
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('nav-back'),
-    (e) => {
-      e.preventDefault()
-      navigateBack()
-    },
-    // On ⌘←/→ (the default), text fields keep the keys: react-hotkeys-hook skips form
-    // fields, the xterm textarea and contenteditable (the editor) unless enabled there.
-    { enableOnFormTags: !yieldsToText('nav-back', getKeys('nav-back')), enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('nav-forward'),
-    (e) => {
-      e.preventDefault()
-      navigateForward()
-    },
-    // On ⌘←/→ (the default), text fields keep the keys: react-hotkeys-hook skips form
-    // fields, the xterm textarea and contenteditable (the editor) unless enabled there.
-    {
-      enableOnFormTags: !yieldsToText('nav-forward', getKeys('nav-forward')),
-      enabled: !isRecording
-    }
-  )
-
-  useGuardedHotkeys(
-    getKeys('reopen-closed-tab'),
-    (e) => {
-      e.preventDefault()
-      track('tab_reopened')
-      void reopenClosedTab()
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('toggle-project-tabs'),
-    (e) => {
-      e.preventDefault()
-      trackShortcut(getKeys('toggle-project-tabs'))
-      useTabStore.getState().toggleProjectScopedTabs()
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('complete-close-tab'),
-    (e) => {
-      e.preventDefault()
-      if (activeTabType() === 'task') useDialogStore.getState().requestCompleteActiveTask()
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('zen-mode'),
-    (e) => {
-      e.preventDefault()
-      track('zen_mode_toggled')
-      trackShortcut(getKeys('zen-mode'))
-      setZenMode((prev) => !prev)
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('sidebar-auto-hide'),
-    (e) => {
-      e.preventDefault()
-      trackShortcut(getKeys('sidebar-auto-hide'))
-      useTabStore.getState().setSidebarAutoHide(!useTabStore.getState().sidebarAutoHide)
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('explode-mode'),
-    (e) => {
-      e.preventDefault()
-      if (openTaskIds.length >= 2) {
-        track('explode_mode_toggled')
-        trackShortcut(getKeys('explode-mode'))
-        setExplodeMode((prev) => !prev)
-      }
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('exit-zen-explode'),
-    () => {
-      if (explodeMode) setExplodeMode(false)
-      else if (zenMode) setZenMode(false)
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('global-agent-panel'),
-    (e) => {
-      e.preventDefault()
-      trackShortcut(getKeys('global-agent-panel'))
-      if (selectedProjectId) setGlobalAgentPanelState({ isOpen: !globalAgentPanelState.isOpen })
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  useGuardedHotkeys(
-    getKeys('agent-status-panel'),
-    (e) => {
-      e.preventDefault()
-      trackShortcut(getKeys('agent-status-panel'))
-      setAgentStatusState({ isLocked: !agentStatusState.isLocked })
-    },
-    { enableOnFormTags: true, enabled: !isRecording }
-  )
-
-  // Home tab panel shortcuts. An Effect Event: a key reads the current project,
-  // panel visibility, panel config and bindings — the listener is added once.
-  const { pendingHomeSearchToggleRef } = homePanel
-  const onHomeKeyDown = useEffectEvent((e: KeyboardEvent): void => {
-    if (activeTabType() !== 'home') return
-    // The Home tab shows a view: its own panels answer these keys (ViewPage).
-    if (useTabStore.getState().activeViewId) return
-    if (!selectedProjectId) return
-    if (isRecording) return
-
-    // These shortcuts work even inside editors (no binding conflict)
-    if (matchesShortcut(e, getKeys('editor-search')) && isHomePanelEnabled('editor', 'home')) {
-      e.preventDefault()
-      if (homePanel.homeEditorRef.current) {
-        if (!homePanel.homePanelVisibility.editor)
-          homePanel.setHomePanelVisibility((prev) => ({ ...prev, editor: true }))
-        homePanel.homeEditorRef.current.toggleSearch()
-      } else {
-        pendingHomeSearchToggleRef.current = true
-        homePanel.setHomePanelVisibility((prev) => ({ ...prev, editor: true }))
-      }
-      return
-    }
-
-    // Git Diff (panel-git-diff)
-    if (matchesShortcut(e, getKeys('panel-git-diff')) && isHomePanelEnabled('git', 'home')) {
-      e.preventDefault()
-      if (!homePanel.homePanelVisibility.git) {
-        homePanel.setHomeGitDefaultTab('changes')
-        homePanel.setHomePanelVisibility((prev) => ({ ...prev, git: true }))
-      } else if (homePanel.homeGitPanelRef.current?.getActiveTab() === 'changes') {
-        homePanel.setHomePanelVisibility((prev) => ({ ...prev, git: false }))
-      } else {
-        homePanel.homeGitPanelRef.current?.switchToTab('changes')
-      }
-      return
-    }
-
-    // Git (panel-git)
-    if (matchesShortcut(e, getKeys('panel-git')) && isHomePanelEnabled('git', 'home')) {
-      e.preventDefault()
-      if (!homePanel.homePanelVisibility.git) {
-        homePanel.setHomeGitDefaultTab('general')
-        homePanel.setHomePanelVisibility((prev) => ({ ...prev, git: true }))
-      } else if (homePanel.homeGitPanelRef.current?.getActiveTab() === 'general') {
-        homePanel.setHomePanelVisibility((prev) => ({ ...prev, git: false }))
-      } else {
-        homePanel.homeGitPanelRef.current?.switchToTab('general')
-      }
-    } else if (
-      matchesShortcut(e, getKeys('panel-editor')) &&
-      isHomePanelEnabled('editor', 'home')
-    ) {
-      e.preventDefault()
-      homePanel.setHomePanelVisibility((prev) => ({ ...prev, editor: !prev.editor }))
-    } else if (
-      matchesShortcut(e, getKeys('panel-processes')) &&
-      isHomePanelEnabled('processes', 'home')
-    ) {
-      e.preventDefault()
-      homePanel.setHomePanelVisibility((prev) => ({ ...prev, processes: !prev.processes }))
-    } else if (
-      matchesShortcut(e, getKeys('panel-tests')) &&
-      testsPanelEnabled &&
-      isHomePanelEnabled('tests', 'home')
-    ) {
-      e.preventDefault()
-      homePanel.setHomePanelVisibility((prev) => ({ ...prev, tests: !prev.tests }))
-    } else if (
-      matchesShortcut(e, getKeys('panel-automations')) &&
-      isHomePanelEnabled('automations', 'home')
-    ) {
-      e.preventDefault()
-      homePanel.setHomePanelVisibility((prev) => ({ ...prev, automations: !prev.automations }))
+      target: { projectId: selectedProjectId },
+      projectPath: root,
+      openFile: openInHomeEditor
     }
   })
+
+  // ── Customisable app shortcuts ────────────────────────────────────────────────
+  useKeyBinding(useBoundKeys('new-task'), (_e, keys) => {
+    if (deps.projects.length === 0) return
+    trackShortcut(keys)
+    useDialogStore.getState().openCreateTask()
+  })
+
+  // A task page answers search itself, with its own files.
+  useKeyBinding(
+    useBoundKeys('search'),
+    (e, keys) => {
+      if (activeTabType() !== 'home') return
+      e.preventDefault()
+      trackShortcut(keys)
+      useDialogStore.getState().openSearch({ fileContext: homeFileContext() })
+    },
+    { keepDefault: true }
+  )
+
+  // Task undo/redo — unless the focused field keeps its own text history.
+  const runHistory = (e: KeyboardEvent, which: 'undo' | 'redo'): void => {
+    if (focusOwnsUndoKey(e)) return
+    e.preventDefault()
+    const step = which === 'undo' ? deps.undo : deps.redo
+    void step().then((label) => {
+      if (!label) return
+      track(which === 'undo' ? 'undo_used' : 'redo_used')
+      toast(`${which === 'undo' ? 'Undid' : 'Redid'}: ${label}`)
+    })
+  }
+  useKeyBinding('mod+z', (e) => runHistory(e, 'undo'), { keepDefault: true })
+  useKeyBinding('mod+shift+z', (e) => runHistory(e, 'redo'), { keepDefault: true })
+
+  // ⌘1–9: the N-th visible tab, counting Home as 0.
+  useKeyBinding(digitChords('mod+'), (e) => {
+    const n = pressedDigit(e)
+    if (n !== null && n < deps.visibleTabs.length) deps.setActiveTabIndex(deps.toFullIndex(n))
+  })
+
+  // ⌘⇧1–9: the N-th project, shown on Home.
+  useKeyBinding(digitChords('mod+shift+'), (e) => {
+    const n = pressedDigit(e)
+    const project = n === null ? undefined : deps.projects[n - 1]
+    if (!project) return
+    deps.setSelectedProjectId(project.id)
+    const home = useTabStore.getState().tabs.findIndex((t) => t.type === 'home')
+    if (home >= 0) deps.setActiveTabIndex(home)
+  })
+
+  // Sidebar spaces by switcher position (only while spaces are on).
+  const spacesEnabled = useTabStore((s) => s.spacesEnabled)
+  const spaceKeys = useBoundKeys('switch-space-1-9')
+  const spacePrefix = spaceKeys?.endsWith('1-9') ? spaceKeys.slice(0, -3) : null
+  useKeyBinding(
+    spacePrefix === null ? null : digitChords(spacePrefix),
+    (e) => {
+      const n = pressedDigit(e)
+      if (n !== null) useTabStore.getState().applySpaceAt(n - 1)
+    },
+    { active: spacesEnabled }
+  )
+
+  // Ctrl+Tab family. The tree sidebar cycles its own task rows; otherwise the tabs.
+  const cycle = useStableCallback((dir: 1 | -1) => {
+    const tabState = useTabStore.getState()
+    if (tabState.sidebarView === 'tree') {
+      const rows = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-sidebar-tree-item="task"][data-task-id]')
+      )
+      if (rows.length > 0) {
+        const at = rows.findIndex((row) => row.dataset.active === 'true')
+        const taskId = rows[ringStep(at, rows.length, dir)].dataset.taskId
+        if (taskId) deps.openTask(taskId)
+        tabState.setActiveView('tabs')
+        return
+      }
+    }
+    const ring = deps.tabCycleOrder.filter((full) => deps.toVisibleIndex(full) >= 0)
+    if (ring.length === 0) return
+    const at = tabState.activeView === 'tabs' ? ring.indexOf(tabState.activeTabIndex) : -1
+    deps.setActiveTabIndex(ring[ringStep(at, ring.length, dir)])
+    useTabStore.getState().setActiveView('tabs')
+  })
+  useKeyBinding(useBoundKeys('next-tab'), () => cycle(1))
+  useKeyBinding(useBoundKeys('prev-tab'), () => cycle(-1))
+
+  // The task tab beside the active one in the strip (Home and other tabs skipped).
+  const stepTaskTab = useStableCallback((dir: 1 | -1) => {
+    const strip: number[] = []
+    deps.visibleTabs.forEach((tab, visible) => {
+      if (tab.type === 'task') strip.push(deps.toFullIndex(visible))
+    })
+    if (strip.length === 0) return
+    const { activeView, activeTabIndex } = useTabStore.getState()
+    const at = activeView === 'tabs' ? strip.indexOf(activeTabIndex) : -1
+    deps.setActiveTabIndex(strip[ringStep(at, strip.length, dir)])
+  })
+  useKeyBinding(useBoundKeys('next-task-tab'), () => stepTaskTab(1))
+  useKeyBinding(useBoundKeys('prev-task-tab'), () => stepTaskTab(-1))
+
+  // Back / forward through what the window showed. On caret keys they leave text alone.
+  const backKeys = useBoundKeys('nav-back')
+  useKeyBinding(backKeys, () => navigateBack(), { inText: !yieldsToText('nav-back', backKeys) })
+  const forwardKeys = useBoundKeys('nav-forward')
+  useKeyBinding(forwardKeys, () => navigateForward(), {
+    inText: !yieldsToText('nav-forward', forwardKeys)
+  })
+
+  useKeyBinding(useBoundKeys('reopen-closed-tab'), () => {
+    void deps.reopenClosedTab()
+    track('tab_reopened')
+  })
+
+  useKeyBinding(useBoundKeys('toggle-project-tabs'), (_e, keys) => {
+    trackShortcut(keys)
+    useTabStore.getState().toggleProjectScopedTabs()
+  })
+
+  useKeyBinding(useBoundKeys('complete-close-tab'), () => {
+    if (activeTabType() === 'task') useDialogStore.getState().requestCompleteActiveTask()
+  })
+
+  useKeyBinding(useBoundKeys('zen-mode'), (_e, keys) => {
+    trackShortcut(keys)
+    track('zen_mode_toggled')
+    deps.setZenMode((on) => !on)
+  })
+
+  useKeyBinding(useBoundKeys('sidebar-auto-hide'), (_e, keys) => {
+    trackShortcut(keys)
+    const { sidebarAutoHide, setSidebarAutoHide } = useTabStore.getState()
+    setSidebarAutoHide(!sidebarAutoHide)
+  })
+
+  // Explode lays open tasks side by side: pointless with fewer than two.
+  useKeyBinding(useBoundKeys('explode-mode'), (_e, keys) => {
+    if (deps.openTaskIds.length < 2) return
+    trackShortcut(keys)
+    track('explode_mode_toggled')
+    deps.setExplodeMode((on) => !on)
+  })
+
+  useKeyBinding(
+    useBoundKeys('exit-zen-explode'),
+    () => {
+      if (deps.explodeMode) deps.setExplodeMode(false)
+      else if (deps.zenMode) deps.setZenMode(false)
+    },
+    { keepDefault: true }
+  )
+
+  useKeyBinding(useBoundKeys('global-agent-panel'), (_e, keys) => {
+    if (!selectedProjectId) return
+    trackShortcut(keys)
+    deps.setGlobalAgentPanelState({ isOpen: !deps.globalAgentPanelState.isOpen })
+  })
+
+  useKeyBinding(useBoundKeys('agent-status-panel'), (_e, keys) => {
+    trackShortcut(keys)
+    deps.setAgentStatusState({ isLocked: !deps.agentStatusState.isLocked })
+  })
+
+  // ── Home-tab panel keys ───────────────────────────────────────────────────────
+  // One window listener for the life of the shell; the handler reads the latest
+  // render's panel settings and state when a key fires.
+  const onHomePanelKey = useStableCallback((e: KeyboardEvent) => {
+    const { tabs, activeTabIndex, activeViewId } = useTabStore.getState()
+    if (tabs[activeTabIndex]?.type !== 'home' || activeViewId !== null) return
+    if (!selectedProjectId) return
+    const { isRecording, overrides } = useShortcutStore.getState()
+    if (isRecording) return
+    const pressed = (id: string): boolean => matchesShortcut(e, resolveShortcutKeys(overrides, id))
+    const allowed = (kind: HomePanelKind): boolean => isHomePanelEnabled(kind, 'home')
+    const setShown = homePanel.setHomePanelVisibility
+    const flip = (kind: HomePanelKind): void =>
+      setShown((shown) => ({ ...shown, [kind]: !shown[kind] }))
+
+    type GitTab = Parameters<typeof homePanel.setHomeGitDefaultTab>[0]
+    const gitOn = (tab: GitTab): void => {
+      if (!homePanel.homePanelVisibility.git) {
+        homePanel.setHomeGitDefaultTab(tab)
+        setShown((shown) => ({ ...shown, git: true }))
+        return
+      }
+      const git = homeGitPanelRef.current
+      const showing = git?.getActiveTab() ?? homePanel.homeGitDefaultTab
+      if (showing === tab) {
+        setShown((shown) => ({ ...shown, git: false }))
+        return
+      }
+      git?.switchToTab(tab)
+      homePanel.setHomeGitDefaultTab(tab)
+    }
+
+    const actions: Array<[id: string, ok: boolean, run: () => void]> = [
+      [
+        'editor-search',
+        allowed('editor'),
+        () => {
+          const editor = homeEditorRef.current
+          if (editor) editor.toggleSearch()
+          else pendingHomeSearchToggleRef.current = true
+          setShown((shown) => ({ ...shown, editor: true }))
+        }
+      ],
+      ['panel-git-diff', allowed('git'), () => gitOn('changes')],
+      ['panel-git', allowed('git'), () => gitOn('general')],
+      ['panel-editor', allowed('editor'), () => flip('editor')],
+      ['panel-processes', allowed('processes'), () => flip('processes')],
+      ['panel-automations', allowed('automations'), () => flip('automations')],
+      ['panel-tests', testsPanelEnabled && allowed('tests'), () => flip('tests')]
+    ]
+    const hit = actions.find(([id, ok]) => ok && pressed(id))
+    if (!hit) return
+    e.preventDefault()
+    hit[2]()
+  })
   useEffect(() => {
-    const handleKeyDown = withModalGuard((e: KeyboardEvent): void => onHomeKeyDown(e))
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [])
+    const listener = withModalGuard(onHomePanelKey)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [onHomePanelKey])
 }

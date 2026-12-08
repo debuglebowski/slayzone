@@ -1,81 +1,65 @@
+import { detectTuiPrompt, stripTerminalControl } from './tui-text'
 import {
-  defaultEncodeSubmit,
-  type TerminalAdapter,
-  type PromptInfo,
   type ActivityState,
+  type DoctorBinaryRequirement,
+  defaultEncodeSubmit,
   type ErrorInfo,
-  type DoctorBinaryRequirement
+  type PromptInfo,
+  type TerminalAdapter
 } from './types'
 
+interface ErrorRule {
+  matches: (text: string) => RegExpMatchArray | null
+  build: (match: RegExpMatchArray) => ErrorInfo
+}
+
+function fixed(pattern: RegExp, code: string, message: string, recoverable: boolean): ErrorRule {
+  return {
+    matches: (text) => text.match(pattern),
+    build: () => ({ code, message, recoverable })
+  }
+}
+
+/** Ordered: the first rule that matches decides. */
+const COPILOT_ERROR_RULES: readonly ErrorRule[] = [
+  // `--resume <id>` with an id Copilot no longer has on disk.
+  fixed(
+    /no saved session found with id|no conversation found with (?:session )?id|\bsession\s+\S+\s+not found/i,
+    'SESSION_NOT_FOUND',
+    'Session not found',
+    false
+  ),
+  fixed(
+    /not authenticated|authentication failed|please run\W{0,2}copilot login|login required|unable to authenticate/i,
+    'AUTH_ERROR',
+    'Authentication failed',
+    false
+  ),
+  fixed(
+    /\b429\b|too many requests|rate limit|quota exceeded/i,
+    'RATE_LIMIT',
+    'Rate limit exceeded',
+    true
+  ),
+  {
+    matches: (text) => text.match(/\bERROR:[ \t]*([^\r\n]*\S)/i),
+    build: (match) => ({ code: 'CLI_ERROR', message: match[1].trim(), recoverable: true })
+  }
+]
+
 /**
- * Adapter for GitHub Copilot CLI.
- * Copilot CLI is a full-screen TUI; activity is best inferred from input + idle timeout.
+ * GitHub Copilot CLI (`copilot`), a full-screen TUI.
+ *
+ * Its constant redraws make output a poor activity signal, so this adapter
+ * never reports activity from output: a submitted prompt flips the task to
+ * running (pty-manager's input transition) and a short idle timeout flips it
+ * back once the screen goes quiet.
  */
 export class CopilotAdapter implements TerminalAdapter {
   readonly mode = 'copilot' as const
   readonly idleTimeoutMs = 2500
 
   encodeSubmit = defaultEncodeSubmit
-
-  private static stripAnsi(data: string): string {
-    return data
-      .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '') // OSC sequences
-      .replace(/\x1b\[[?0-9;:]*[ -/]*[@-~]/g, '') // CSI sequences
-      .replace(/\x1b[()][AB012]/g, '') // Character set
-  }
-
-  detectActivity(_data: string, _current: ActivityState): ActivityState | null {
-    // Copilot's TUI redraw behavior makes output-only detection noisy.
-    // We rely on transitionOnInput + idleTimeoutMs in pty-manager.
-    return null
-  }
-
-  detectError(data: string): ErrorInfo | null {
-    const stripped = CopilotAdapter.stripAnsi(data)
-
-    if (
-      /no saved session found with id|no conversation found with (?:session )?id|session \S+ not found/i.test(
-        stripped
-      )
-    ) {
-      return {
-        code: 'SESSION_NOT_FOUND',
-        message: 'Session not found',
-        recoverable: false
-      }
-    }
-
-    if (
-      /not authenticated|authentication failed|please run\s+copilot\s+login|login required|unable to authenticate/i.test(
-        stripped
-      )
-    ) {
-      return {
-        code: 'AUTH_ERROR',
-        message: 'Authentication failed',
-        recoverable: false
-      }
-    }
-
-    if (/\b429\b|too many requests|rate limit|quota exceeded/i.test(stripped)) {
-      return {
-        code: 'RATE_LIMIT',
-        message: 'Rate limit exceeded',
-        recoverable: true
-      }
-    }
-
-    const errorMatch = stripped.match(/\bERROR:\s*(.+)/i)
-    if (errorMatch) {
-      return {
-        code: 'CLI_ERROR',
-        message: errorMatch[1].trim(),
-        recoverable: true
-      }
-    }
-
-    return null
-  }
 
   readonly doctorRequirements: readonly DoctorBinaryRequirement[] = [
     {
@@ -85,34 +69,20 @@ export class CopilotAdapter implements TerminalAdapter {
     }
   ]
 
-  detectPrompt(data: string): PromptInfo | null {
-    const stripped = CopilotAdapter.stripAnsi(data)
-
-    if (/\[Y\/n\]|\[y\/N\]/i.test(stripped)) {
-      return {
-        type: 'permission',
-        text: data,
-        position: 0
-      }
-    }
-
-    if (/(?:^|\n|\r)❯\s*\d+\./m.test(stripped)) {
-      return {
-        type: 'input',
-        text: data,
-        position: 0
-      }
-    }
-
-    const questionMatch = stripped.match(/[^\n]*\?\s*$/m)
-    if (questionMatch) {
-      return {
-        type: 'question',
-        text: questionMatch[0].trim(),
-        position: data.indexOf(questionMatch[0])
-      }
-    }
-
+  detectActivity(_data: string, _current: ActivityState): ActivityState | null {
     return null
+  }
+
+  detectError(data: string): ErrorInfo | null {
+    const text = stripTerminalControl(data)
+    for (const rule of COPILOT_ERROR_RULES) {
+      const match = rule.matches(text)
+      if (match) return rule.build(match)
+    }
+    return null
+  }
+
+  detectPrompt(data: string): PromptInfo | null {
+    return detectTuiPrompt(data, stripTerminalControl(data))
   }
 }

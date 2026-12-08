@@ -63,11 +63,10 @@ test('projects router: create defaults / path / columns reindex / sort_order at 
   expect(zeta.sort_order).toBe(last.sort_order + 1)
 })
 
-test('projects router: list ordered by sort_order (non-decreasing)', async () => {
-  const all = await caller.list()
-  for (let i = 1; i < all.length; i++) {
-    expect(all[i].sort_order).toBeGreaterThanOrEqual(all[i - 1].sort_order)
-  }
+test('projects router: list comes back by rising sort_order', async () => {
+  const ranks = (await caller.list()).map((p) => p.sort_order)
+  expect(ranks.length).toBeGreaterThan(1)
+  expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
 })
 
 test('projects router: update name / path / autoCreateWorktree set + null / no-op', async () => {
@@ -169,20 +168,21 @@ test('projects router: delete true/false', async () => {
   expect(await caller.delete({ id: 'nope' })).toBe(false)
 })
 
-test('projects router: reorder reverse / partial throws / empty no-op', async () => {
-  const before = await caller.list()
-  const reversed = [...before].reverse().map((p) => p.id)
-  await caller.reorder({ projectIds: reversed })
-  const after = await caller.list()
-  expect(after.map((p) => p.id)).toEqual(reversed)
-  expect(after[0].sort_order).toBe(0)
-  expect(after[1].sort_order).toBe(1)
+test('projects router: reorder rewrites sort_order / refuses a partial list / ignores an empty one', async () => {
+  const idsNow = async (): Promise<string[]> => (await caller.list()).map((p) => p.id)
 
-  expect(await didThrow(() => caller.reorder({ projectIds: [before[0].id] }))).toBe(true)
+  const flipped = (await idsNow()).reverse()
+  await caller.reorder({ projectIds: flipped })
+  const afterFlip = await caller.list()
+  expect(afterFlip.map((p) => p.id)).toEqual(flipped)
+  afterFlip.forEach((p, rank) => expect(p.sort_order).toBe(rank))
 
-  const beforeEmpty = await caller.list()
+  const partial = flipped.slice(1)
+  expect(await didThrow(() => caller.reorder({ projectIds: partial }))).toBe(true)
+  expect(await idsNow()).toEqual(flipped)
+
   await caller.reorder({ projectIds: [] })
-  expect((await caller.list()).map((p) => p.id)).toEqual(beforeEmpty.map((p) => p.id))
+  expect(await idsNow()).toEqual(flipped)
 })
 
 test('projects router: first project gets sort_order 0', async () => {

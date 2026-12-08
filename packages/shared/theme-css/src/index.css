@@ -1104,13 +1104,14 @@
   text-decoration: none;
 }
 
-/* ---- Checked task highlight modifier (Milkdown only) ---- */
-.mk-doc[data-checked-highlight="true"] .ProseMirror li[data-item-type="task"][data-checked="true"] > span,
-.mk-doc[data-checked-highlight="true"] .ProseMirror li[data-item-type="task"][data-checked="true"] > div,
-.mk-doc[data-checked-highlight="true"] .ProseMirror li[data-item-type="task"][data-checked="true"] > p {
-  color: #4ade80;
-  text-decoration: line-through;
-  text-decoration-color: #4ade8080;
+/* ---- Milkdown: "Highlight checked items" ---- */
+.mk-doc[data-checked-highlight="true"]
+  .ProseMirror
+  li[data-item-type="task"][data-checked="true"]
+  > :is(span, div, p) {
+  color: var(--success-foreground);
+  text-decoration-line: line-through;
+  text-decoration-color: color-mix(in srgb, var(--success-foreground) 45%, transparent);
 }
 
 /* Prevent Tailwind .visible/.invisible class names from colliding with xterm's

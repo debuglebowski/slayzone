@@ -143,13 +143,11 @@ test('upgrade from 0.36.2: every project keeps its folder, agents start in it', 
         .getTrpcVanillaClient()
         .settings.set.mutate({ key: 'terminal_agent_startup', value: 'instant' })
     )
+    /** An in-progress task in `p` that runs this test's shell mode; its id. */
     const taskIn = async (p: Seeded, title: string): Promise<string> => {
-      const task = await s.createTask({ projectId: p.id, title, status: 'in_progress' })
-      await page.evaluate(
-        ({ id, m }) => window.getTrpcVanillaClient().task.update.mutate({ id, agentId: m }),
-        { id: task.id, m: modeId }
-      )
-      return task.id
+      const { id } = await s.createTask({ projectId: p.id, title, status: 'in_progress' })
+      await s.updateTask({ id, agentId: modeId })
+      return id
     }
 
     for (const p of [projects.hadReadyCopy, projects.noCopy, projects.outside]) {

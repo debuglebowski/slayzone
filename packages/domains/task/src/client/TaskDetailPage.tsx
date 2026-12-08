@@ -1180,37 +1180,44 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
   }, [descriptionValue])
 
-  // Cmd+I (title), Cmd+Shift+I (description)
-  // Note: Cmd+Shift+K (clear buffer) is handled per-terminal in Terminal.tsx via attachCustomKeyEventHandler
+  // Keys that act on the agent: typing the task's text into it, and restarting it.
+  // Capture phase, so they win over xterm, which would otherwise consume them.
+  const agentKeysOn = !!shortcutActive
   useEffect(() => {
-    // Hidden tabs register nothing: every open tab used to run this on every keystroke.
-    if (!shortcutActive) return
-    // An agent pane owns focus: a terminal (xterm) or a chat panel.
-    const isTerminalFocused = (): boolean => {
-      const active = document.activeElement as HTMLElement | null
-      if (!active) return false
-      if (active.classList.contains('xterm-helper-textarea')) return true
-      return !!active.closest('.xterm, [data-chat-panel]')
+    if (!agentKeysOn) return
+    const agentHasFocus = (): boolean => {
+      const el = document.activeElement
+      if (!(el instanceof HTMLElement)) return false
+      return (
+        el.classList.contains('xterm-helper-textarea') ||
+        el.closest('.xterm') !== null ||
+        el.closest('[data-chat-panel]') !== null
+      )
     }
-
-    const handleKeyDown = withModalGuard((e: KeyboardEvent): void => {
-      if (useShortcutStore.getState().isRecording) return
-      if (matchesShortcut(e, useShortcutStore.getState().getKeys('terminal-inject-desc'))) {
-        if (!isTerminalFocused()) return
-        e.preventDefault()
-        handleInjectDescription()
-      } else if (matchesShortcut(e, useShortcutStore.getState().getKeys('terminal-inject-title'))) {
-        if (!isTerminalFocused()) return
-        e.preventDefault()
-        handleInjectTitle()
-      } else if (matchesShortcut(e, useShortcutStore.getState().getKeys('terminal-restart'))) {
-        e.preventDefault()
-        handleRestartTerminal()
+    const claim = (e: KeyboardEvent): void => {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    const onKey = withModalGuard((e: KeyboardEvent): void => {
+      const { getKeys, isRecording } = useShortcutStore.getState()
+      if (isRecording) return
+      if (matchesShortcut(e, getKeys('terminal-restart'))) {
+        claim(e)
+        void handleRestartTerminal()
+        return
       }
+      const inject = matchesShortcut(e, getKeys('terminal-inject-desc'))
+        ? handleInjectDescription
+        : matchesShortcut(e, getKeys('terminal-inject-title'))
+          ? handleInjectTitle
+          : null
+      if (!inject || !agentHasFocus()) return
+      claim(e)
+      void inject()
     })
-    window.addEventListener('keydown', handleKeyDown, { capture: true })
-    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true })
-  }, [shortcutActive, handleInjectTitle, handleInjectDescription, handleRestartTerminal])
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
+  }, [agentKeysOn, handleInjectDescription, handleInjectTitle, handleRestartTerminal])
 
   // Screenshot trigger (terminal-screenshot shortcut) from main process
   const handleScreenshotTrigger = useStableCallback(() => {
@@ -1805,53 +1812,56 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
   })
 
-  // Cmd+W: close focused sub-item (terminal group, browser tab, editor file),
-  // or fall through to close the task tab if nothing to close
-  const handleCloseCurrentFocus = useStableCallback(async () => {
-    const panel = lastFocusedPanelRef.current
-    // The instance the sub-item belongs to: the panel focused last, if of that kind.
+  // ⌘W, step 1: close the innermost item of the panel focused last — a terminal
+  // group, an editor file, a browser tab. Resolves whether something closed.
+  const closeInnermost = useStableCallback(async (): Promise<boolean> => {
     const focusedId = lastFocusedPanelIdRef.current
     const focusedKind = focusedId ? kindOfPanel(focusedId) : null
-    const instanceOf = (...kinds: LayoutPanelKind[]): string | null =>
-      focusedId && focusedKind && kinds.includes(focusedKind) ? focusedId : null
-    if (panel === 'terminal') {
-      const id = instanceOf('agent', 'terminal') ?? 'terminal'
-      const closed = (await terminalHandles.get(id)?.closeActiveGroup()) ?? true
-      if (closed) return
-    } else if (panel === 'editor') {
-      const closed = editorHandles
-        .get(instanceOf('editor') ?? targetOf('editor'))
-        ?.closeActiveFile()
-      if (closed) return
-    } else if (panel === 'browser') {
-      const id = instanceOf('browser') ?? targetOf('browser')
-      const bt = browserTabsForInstance(
-        browserTabsRef.current,
-        id,
-        id === PRIMARY_INSTANCE_IDS.browser
-      )
-      if (bt.tabs.length > 1) {
-        const idx = bt.tabs.findIndex((t) => t.id === bt.activeTabId)
-        const newTabs = bt.tabs.filter((t) => t.id !== bt.activeTabId)
-        const newActiveId = newTabs[Math.min(idx, newTabs.length - 1)]?.id ?? null
-        void handleBrowserTabsChange(id, { tabs: newTabs, activeTabId: newActiveId })
-        return
-      } else if (bt.tabs.length === 1) {
-        void handleBrowserTabsChange(id, { tabs: [], activeTabId: null })
-        handlePanelToggle(id, false)
-        return
-      }
+    const panelOr = (fallback: string, ...kinds: string[]): string =>
+      focusedId && focusedKind && kinds.includes(focusedKind) ? focusedId : fallback
+
+    const closer = lastFocusedPanelRef.current
+    if (closer === 'terminal') {
+      const handle = terminalHandles.get(panelOr(targetOf('agent'), 'agent', 'terminal'))
+      return handle ? handle.closeActiveGroup() : false
     }
-    // No sub-item closed: close the focused panel's tab when it sits in a tab
-    // strip (a group of several tabs, or a named one) — else the task tab.
-    const panelId = lastFocusedPanelIdRef.current
-    if (panelId && isInTabStrip(taskLayout.layout, panelId)) {
-      requestClosePanelTab(panelId)
-      return
+    if (closer === 'editor') {
+      return editorHandles.get(panelOr(targetOf('editor'), 'editor'))?.closeActiveFile() ?? false
     }
-    onCloseTab?.(taskId)
+    if (closer !== 'browser') return false
+
+    const browserId = panelOr(targetOf('browser'), 'browser')
+    const isPrimary = browserId === PRIMARY_INSTANCE_IDS.browser
+    const { tabs, activeTabId } = browserTabsForInstance(
+      browserTabsRef.current,
+      browserId,
+      isPrimary
+    )
+    if (tabs.length === 0) return false
+    if (tabs.length === 1) {
+      void handleBrowserTabsChange(browserId, { tabs: [], activeTabId: null })
+      void handlePanelToggle(browserId, false)
+      return true
+    }
+    const at = tabs.findIndex((t) => t.id === activeTabId)
+    if (at < 0) return true
+    const kept = tabs.filter((_, i) => i !== at)
+    const successor = kept[Math.min(at, kept.length - 1)]
+    void handleBrowserTabsChange(browserId, { tabs: kept, activeTabId: successor.id })
+    return true
   })
-  useClientHostEvent('close-current-focus', handleCloseCurrentFocus, { enabled: !!shortcutActive })
+
+  // ⌘W, step 2 (nothing inner closed): the focused panel's tab when it sits in a
+  // strip (through the close request, which may confirm), else the task tab itself.
+  const handleCloseCurrentFocus = useStableCallback(async (): Promise<void> => {
+    if (await closeInnermost()) return
+    const focusedId = lastFocusedPanelIdRef.current
+    if (focusedId && isInTabStrip(taskLayout.layout, focusedId)) requestClosePanelTab(focusedId)
+    else onCloseTab(taskId)
+  })
+  useClientHostEvent('close-current-focus', () => void handleCloseCurrentFocus(), {
+    enabled: !!shortcutActive
+  })
 
   const handleOpenArtifact = useStableCallback(
     (payload: TaskPaneEventPayloads['open-artifact']) => {
@@ -1921,137 +1931,104 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
   })
 
-  // Cmd+T/B/G/S/E/P + web panel shortcuts for panel toggles
+  // Panel keys of a task page. Most work even inside the editor; the few that would
+  // shadow ordinary CodeMirror typing yield to it there. A key does one thing at most.
+  const panelKeysOn = !!shortcutActive
   useEffect(() => {
-    // Hidden tabs register nothing: every open tab used to run this on every keystroke.
-    if (!shortcutActive) return
-    const handleKeyDown = withModalGuard((e: KeyboardEvent): void => {
-      // Cmd+Shift+G: git diff tab toggle
-      if (useShortcutStore.getState().isRecording) return
-      const keys = (id: string) => useShortcutStore.getState().getKeys(id)
+    if (!panelKeysOn) return
+    type PanelKey = {
+      keys: string | null
+      /** The panel this key drives is enabled (and shown, where that matters). */
+      when: () => boolean
+      run: () => void
+      /** Leave the key to a focused CodeMirror editor (and, if `rich`, any contenteditable). */
+      yields?: 'editor' | 'rich'
+    }
+    const builtin = (kind: string) => (): boolean => isBuiltinEnabled(kind, 'task')
+    const browserShown = (): boolean =>
+      isBuiltinEnabled('browser', 'task') && isInstanceShown(targetOf('browser'))
+    const browser = (): BrowserPanelHandle | null => browserHandles.get(targetOf('browser'))
 
-      if (matchesShortcut(e, keys('editor-search')) && isBuiltinEnabled('editor', 'task')) {
-        e.preventDefault()
-        const id = targetOf('editor')
-        if (!isInstanceShown(id)) handlePanelToggle(id, true)
-        editorHandles.whenReady(id, (h) => h.toggleSearch())
-        return
-      }
-      const browserId = targetOf('browser')
-      const browserShown = isBuiltinEnabled('browser', 'task') && isInstanceShown(browserId)
-      if (matchesShortcut(e, keys('browser-element-picker')) && browserShown) {
-        e.preventDefault()
-        browserHandles.get(browserId)?.pickElement()
-        return
-      }
-      if (matchesShortcut(e, keys('browser-focus-url')) && browserShown) {
-        e.preventDefault()
-        browserHandles.get(browserId)?.focusUrlBar()
-        return
-      }
-      if (matchesShortcut(e, keys('panel-git-diff')) && isBuiltinEnabled('diff', 'task')) {
-        e.preventDefault()
-        toggleGitTab('changes')
-        return
-      }
+    const onKey = withModalGuard((e: KeyboardEvent): void => {
+      const { getKeys, isRecording } = useShortcutStore.getState()
+      if (isRecording) return
+      const bound = (
+        id: string,
+        when: PanelKey['when'],
+        run: PanelKey['run'],
+        yields?: PanelKey['yields']
+      ): PanelKey => ({ keys: getKeys(id), when, run, yields })
 
-      // Cmd+P: unified palette (files + tasks + projects) — task owns this when active
-      if (matchesShortcut(e, keys('search'))) {
-        e.preventDefault()
-        useDialogStore.getState().openSearch({ fileContext: buildTaskFileContext() })
-        return
-      }
+      const table: PanelKey[] = [
+        bound('editor-search', builtin('editor'), () => {
+          const id = targetOf('editor')
+          if (!isInstanceShown(id)) void handlePanelToggle(id, true)
+          editorHandles.whenReady(id, (h) => h.toggleSearch())
+        }),
+        bound('browser-element-picker', browserShown, () => browser()?.pickElement()),
+        bound('browser-focus-url', browserShown, () => browser()?.focusUrlBar()),
+        bound('panel-git-diff', builtin('diff'), () => toggleGitTab('changes')),
+        bound(
+          'search',
+          () => true,
+          () => useDialogStore.getState().openSearch({ fileContext: buildTaskFileContext() })
+        ),
+        bound('panel-editor', builtin('editor'), () => togglePanelKind('editor')),
+        bound('panel-git', builtin('diff'), () => toggleGitTab('general')),
+        bound('browser-new-tab', browserShown, () => {
+          const handle = browser()
+          handle?.newTab()
+          requestAnimationFrame(() => handle?.focusUrlBar())
+        }),
+        bound('panel-terminal', builtin('terminal'), () => togglePanelKind('terminal')),
+        bound('panel-processes', builtin('processes'), () => togglePanelKind('processes')),
+        bound('panel-artifacts', builtin('artifacts'), () => togglePanelKind('artifacts')),
+        bound('panel-tests', builtin('tests'), () => togglePanelKind('tests')),
+        bound('panel-browser', builtin('browser'), () => togglePanelKind('browser'), 'rich'),
+        bound('panel-settings', builtin('settings'), () => togglePanelKind('settings'), 'editor'),
+        bound(
+          'task-computer',
+          () => true,
+          () => setComputerMenuOpen((open) => !open),
+          'editor'
+        ),
+        ...enabledWebPanels.map(
+          (wp): PanelKey => ({
+            keys: webPanelShortcutKeys(wp.shortcut),
+            when: () => true,
+            run: () => togglePanelKind(wp.id),
+            yields: 'editor'
+          })
+        )
+      ]
 
-      // Cmd+E: toggle editor panel — works even inside CodeMirror
-      if (matchesShortcut(e, keys('panel-editor')) && isBuiltinEnabled('editor', 'task')) {
+      const target = e.target instanceof Element ? e.target : null
+      const inEditor = !!target?.closest('.cm-editor')
+      const inRichText = !!target?.closest('[contenteditable="true"]')
+      for (const entry of table) {
+        if (!matchesShortcut(e, entry.keys)) continue
+        if (entry.yields && inEditor) continue
+        if (entry.yields === 'rich' && inRichText) continue
+        if (!entry.when()) continue
         e.preventDefault()
-        togglePanelKind('editor')
+        entry.run()
         return
-      }
-
-      // Safe panel toggles — work even inside CodeMirror / contenteditable
-      if (matchesShortcut(e, keys('panel-git')) && isBuiltinEnabled('diff', 'task')) {
-        e.preventDefault()
-        toggleGitTab('general')
-        return
-      }
-      // Cmd+T: new browser tab when browser panel is open
-      if (matchesShortcut(e, keys('browser-new-tab')) && browserShown) {
-        e.preventDefault()
-        const handle = browserHandles.get(browserId)
-        handle?.newTab()
-        requestAnimationFrame(() => handle?.focusUrlBar())
-        return
-      }
-      if (matchesShortcut(e, keys('panel-terminal')) && isBuiltinEnabled('terminal', 'task')) {
-        e.preventDefault()
-        togglePanelKind('terminal')
-        return
-      }
-      if (matchesShortcut(e, keys('panel-processes')) && isBuiltinEnabled('processes', 'task')) {
-        e.preventDefault()
-        togglePanelKind('processes')
-        return
-      }
-      if (matchesShortcut(e, keys('panel-tests')) && isBuiltinEnabled('tests', 'task')) {
-        e.preventDefault()
-        handlePanelToggle('tests', !panelVisibility.tests)
-        return
-      }
-      if (matchesShortcut(e, keys('panel-artifacts')) && isBuiltinEnabled('artifacts', 'task')) {
-        e.preventDefault()
-        togglePanelKind('artifacts')
-        return
-      }
-      // Skip shortcuts inside CodeMirror / contenteditable so editor bindings (e.g. Mod+B) win
-      const target = e.target as HTMLElement
-      const inEditor = target?.closest?.('[contenteditable="true"]')
-      const inCodeMirror = target?.closest?.('.cm-editor')
-      if (inCodeMirror) return
-
-      if (
-        matchesShortcut(e, keys('panel-browser')) &&
-        !inEditor &&
-        isBuiltinEnabled('browser', 'task')
-      ) {
-        e.preventDefault()
-        togglePanelKind('browser')
-      } else if (
-        matchesShortcut(e, keys('panel-settings')) &&
-        isBuiltinEnabled('settings', 'task')
-      ) {
-        e.preventDefault()
-        handlePanelToggle('settings', !isInstanceShown('settings'))
-      } else if (matchesShortcut(e, keys('task-computer'))) {
-        e.preventDefault()
-        setComputerMenuOpen((open) => !open)
-      } else {
-        // Web panel shortcuts (not in registry — dynamic per-project config):
-        // primary modifier + the panel's letter, exactly as its tab label shows it.
-        for (const wp of enabledWebPanels) {
-          if (matchesShortcut(e, webPanelShortcutKeys(wp.shortcut))) {
-            e.preventDefault()
-            handlePanelToggle(wp.id, !isInstanceShown(wp.id))
-            return
-          }
-        }
       }
     })
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [
-    shortcutActive,
-    panelVisibility,
-    handlePanelToggle,
-    isBuiltinEnabled,
+    panelKeysOn,
     enabledWebPanels,
+    isBuiltinEnabled,
     buildTaskFileContext,
-    toggleGitTab,
-    togglePanelKind,
+    handlePanelToggle,
     targetOf,
     isInstanceShown,
-    editorHandles,
-    browserHandles
+    togglePanelKind,
+    toggleGitTab,
+    browserHandles,
+    editorHandles
   ])
 
   const handleCreateSubTask = async (title: string): Promise<void> => {

@@ -250,12 +250,13 @@ test.describe('Session ID banners', () => {
 
   test('cursor: shows unavailable banner (not detect banner)', async ({ mainWindow }) => {
     test.setTimeout(45_000)
-    const banner = mainWindow.getByText(/Session ID detection not available/)
-    await openBannerTask(mainWindow, 'BT cursor task', banner)
+    const unavailable = mainWindow.getByText(/Session ID detection not available/)
+    await openBannerTask(mainWindow, 'BT cursor task', unavailable)
+
+    // Cursor can't resume, so the banner warns instead of offering detection.
     await expect(mainWindow.getByText(/don't close the tab/)).toBeVisible()
     await expect(mainWindow.getByText(/Claude Code, Codex, Gemini, Qwen, Copilot/)).toBeVisible()
-    // No detect button
-    await expect(mainWindow.getByRole('button', { name: /Run \/status/ })).not.toBeVisible()
+    await expect(mainWindow.getByRole('button', { name: /Run \/status/ })).toHaveCount(0)
   })
 
   test('cursor: unavailable banner is closable', async ({ mainWindow }) => {

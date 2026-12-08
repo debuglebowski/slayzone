@@ -1,25 +1,47 @@
-import { Maximize2, Frame, X } from 'lucide-react'
+import type { ReactNode } from 'react'
 import type { TerminalState } from '@slayzone/terminal-contracts'
+import { Maximize2, RotateCcw, X } from 'lucide-react'
+import { FloatingPanelIconButton } from './FloatingPanelIconButton'
 
-interface Props {
-  state: TerminalState
-  onExpand: () => void
-  onResetSize: () => void
-  onClose: () => void
-  showClose: boolean
-  showReset: boolean
+/** How the collapsed widgets show an agent state: dot colour, pulse, words. */
+export interface FloatingStatusLook {
+  dotClass: string
+  pulses: boolean
+  caption: string
 }
 
-const STATUS_MAP: Record<TerminalState, { color: string; pulse: boolean; text: string }> = {
-  starting: { color: '#fbbf24', pulse: true, text: 'starting...' },
-  running: { color: '#fbbf24', pulse: true, text: 'working...' },
-  // Main agent done, background subagents still working — same hue as `running`
-  // (work in flight) but no pulse, so it doesn't read as "needs you".
-  background: { color: '#fbbf24', pulse: false, text: 'background work' },
-  idle: { color: '#4ade80', pulse: false, text: 'idle' },
-  error: { color: '#ef4444', pulse: false, text: 'error' },
-  dead: { color: '#666', pulse: false, text: 'session ended' },
-  hibernated: { color: '#a78bfa', pulse: false, text: 'paused' }
+// `background` shares the working hue but does not pulse: subagents are busy,
+// nothing is asked of the person, so it must not read as needing attention.
+const LOOK_BY_STATE: Record<TerminalState, FloatingStatusLook> = {
+  starting: { dotClass: 'bg-warning', pulses: true, caption: 'starting...' },
+  running: { dotClass: 'bg-warning', pulses: true, caption: 'working...' },
+  background: { dotClass: 'bg-warning', pulses: false, caption: 'background work' },
+  idle: { dotClass: 'bg-success', pulses: false, caption: 'idle' },
+  error: { dotClass: 'bg-destructive', pulses: false, caption: 'error' },
+  dead: { dotClass: 'bg-muted-foreground', pulses: false, caption: 'session ended' },
+  hibernated: { dotClass: 'bg-agent', pulses: false, caption: 'paused' }
+}
+
+/** Unknown states read as an ended session. */
+export function floatingStatusLook(state: TerminalState): FloatingStatusLook {
+  return Object.hasOwn(LOOK_BY_STATE, state) ? LOOK_BY_STATE[state] : LOOK_BY_STATE.dead
+}
+
+/** The round status dot both collapsed widgets show. */
+export function FloatingStatusDot({
+  state,
+  className = ''
+}: {
+  state: TerminalState
+  className?: string
+}): ReactNode {
+  const look = floatingStatusLook(state)
+  return (
+    <span
+      aria-hidden
+      className={`shrink-0 rounded-full ${look.dotClass} ${look.pulses ? 'animate-pulse' : ''} ${className}`}
+    />
+  )
 }
 
 export function FloatingGlobalAgentPanelCollapsed({
@@ -29,66 +51,51 @@ export function FloatingGlobalAgentPanelCollapsed({
   onClose,
   showClose,
   showReset
-}: Props) {
-  const status = STATUS_MAP[state] ?? STATUS_MAP.dead
-
+}: {
+  state: TerminalState
+  onExpand: () => void
+  onResetSize: () => void
+  onClose: () => void
+  showClose: boolean
+  showReset: boolean
+}): ReactNode {
+  const { caption } = floatingStatusLook(state)
   return (
-    <div className="h-screen w-screen flex flex-col bg-surface-1 cursor-pointer transition-all duration-150 ease-out hover:brightness-125 active:brightness-100 overflow-hidden">
-      {/* Header — draggable */}
-      <div
-        className="flex items-center px-4 pt-2.5 pb-2 gap-2 border-b border-border select-none w-full"
-        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-      >
-        <div
-          className={`w-2.5 h-2.5 rounded-full shrink-0${status.pulse ? ' animate-pulse' : ''}`}
-          style={{ backgroundColor: status.color }}
-        />
-        <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-widest leading-none">
-          Global Agent
-        </span>
-        <div className="ml-auto flex items-center gap-0.5">
-          {showReset && (
-            <button
-              className="w-5 h-5 flex items-center justify-center rounded text-muted-foreground hover:bg-surface-2 hover:text-foreground transition-colors"
-              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              onClick={onResetSize}
-              aria-label="Reset size and position"
-              title="Reset size & position"
+    <div className="flex h-screen w-screen select-none flex-col overflow-hidden rounded-lg border border-border bg-surface-1 text-foreground transition-colors hover:bg-surface-2">
+      <header className="flex h-7 shrink-0 items-center gap-2 pl-2.5 pr-1.5 [-webkit-app-region:drag]">
+        <FloatingStatusDot state={state} className="size-2" />
+        <span className="truncate text-xs font-medium">Global Agent</span>
+        <div className="ml-auto flex items-center gap-0.5 [-webkit-app-region:no-drag]">
+          {showReset ? (
+            <FloatingPanelIconButton
+              label="Reset size and position"
+              hint="Reset size & position"
+              onPress={onResetSize}
             >
-              <Frame className="size-3" />
-            </button>
-          )}
-          <button
-            className="w-5 h-5 flex items-center justify-center rounded text-muted-foreground hover:bg-surface-2 hover:text-foreground transition-colors"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-            onClick={onExpand}
-            aria-label="Expand"
-            title="Expand"
-          >
+              <RotateCcw className="size-3" />
+            </FloatingPanelIconButton>
+          ) : null}
+          <FloatingPanelIconButton label="Expand" hint="Expand" onPress={onExpand}>
             <Maximize2 className="size-3" />
-          </button>
-          {showClose && (
-            <button
-              className="w-5 h-5 flex items-center justify-center rounded text-muted-foreground hover:bg-red-500/20 hover:text-red-500 transition-colors"
-              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              onClick={onClose}
-              aria-label="Close (reattach to sidebar)"
-              title="Close"
+          </FloatingPanelIconButton>
+          {showClose ? (
+            <FloatingPanelIconButton
+              label="Close (reattach to sidebar)"
+              hint="Close"
+              onPress={onClose}
+              danger
             >
               <X className="size-3" />
-            </button>
-          )}
+            </FloatingPanelIconButton>
+          ) : null}
         </div>
-      </div>
-      {/* Body — click to expand */}
+      </header>
       <button
-        className="flex-1 flex items-center px-4 w-full border-none bg-transparent cursor-pointer"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+        type="button"
         onClick={onExpand}
+        className="flex min-h-0 flex-1 items-center px-2.5 text-left font-mono text-[11px] text-muted-foreground [-webkit-app-region:no-drag]"
       >
-        <span className="text-[12px] font-mono text-muted-foreground truncate leading-none">
-          {status.text}
-        </span>
+        {caption}
       </button>
     </div>
   )

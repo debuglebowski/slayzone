@@ -1563,32 +1563,37 @@ export const migrations: Migration[] = [
     }
   },
   {
+    // Qwen Code joins the provider list, off by default.
     version: 79,
     up: (db) => {
-      // Seed Qwen Code as a new CLI provider in the Context Manager
-      db.prepare(
-        `INSERT OR IGNORE INTO ai_config_sources (id, name, kind, enabled, status) VALUES (?, ?, ?, ?, ?)`
-      ).run('provider-qwen', 'Qwen Code', 'qwen', 0, 'active')
+      db.exec(`
+        INSERT INTO ai_config_sources (id, name, kind, enabled, status)
+        VALUES ('provider-qwen', 'Qwen Code', 'qwen', 0, 'active')
+        ON CONFLICT DO NOTHING
+      `)
     }
   },
   {
+    // Projects become manually orderable; existing ones start alphabetical.
     version: 80,
     up: (db) => {
-      db.exec(`ALTER TABLE projects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`)
-      const rows = db.prepare('SELECT id FROM projects ORDER BY name').all() as { id: string }[]
-      const update = db.prepare('UPDATE projects SET sort_order = ? WHERE id = ?')
-      for (let i = 0; i < rows.length; i++) {
-        update.run(i, rows[i].id)
-      }
+      db.exec(`
+        ALTER TABLE projects ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+        UPDATE projects
+        SET sort_order = ranked.pos
+        FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY name) - 1 AS pos FROM projects) AS ranked
+        WHERE projects.id = ranked.id;
+      `)
     }
   },
   {
+    // GitHub Copilot CLI joins the provider list, off by default.
     version: 81,
     up: (db) => {
-      const stmt = db.prepare(
-        `INSERT OR IGNORE INTO ai_config_sources (id, name, kind, enabled, status) VALUES (?, ?, ?, ?, ?)`
-      )
-      stmt.run('provider-copilot', 'Copilot', 'copilot', 0, 'active')
+      db.exec(`
+        INSERT OR IGNORE INTO ai_config_sources (id, name, kind, enabled, status)
+        VALUES ('provider-copilot', 'Copilot', 'copilot', 0, 'active')
+      `)
     }
   },
   {

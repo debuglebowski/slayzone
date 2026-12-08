@@ -39,6 +39,7 @@ export {
 } from './milkdown-search-highlight'
 export type { ArtifactPickerItem } from './ArtifactPicker'
 export { type EditorThemeColors } from './editor-themes'
+export { buildEditorThemeStyle } from './rich-text-editor.utils'
 export {
   editorThemes,
   darkEditorThemes,

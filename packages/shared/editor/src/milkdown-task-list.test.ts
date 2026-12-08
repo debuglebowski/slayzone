@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { Editor, rootCtx, defaultValueCtx } from '@milkdown/core'
+import { Editor, rootCtx, defaultValueCtx, editorViewCtx, serializerCtx } from '@milkdown/core'
 import { commonmark } from '@milkdown/preset-commonmark'
 import { gfm } from '@milkdown/preset-gfm'
 import { history } from '@milkdown/plugin-history'
@@ -134,6 +134,46 @@ describe('Milkdown task list rendering', () => {
 
     expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1)
 
+    await editor.destroy()
+  })
+})
+
+describe('Milkdown task list checkbox interaction', () => {
+  it('clicking the checkbox flips checked in the doc, DOM and markdown', async () => {
+    const { editor, container } = await createFullEditor('- [ ] flip me')
+    const box = () => container.querySelector('input[type="checkbox"]') as HTMLInputElement
+    const item = () => container.querySelector('li[data-item-type="task"]') as HTMLElement
+
+    expect(item().getAttribute('data-checked')).toBe('false')
+    expect(item().getAttribute('data-list-type')).toBe('bullet')
+    expect(box().parentElement).toBe(item())
+    expect(item().firstElementChild).toBe(box())
+
+    box().click()
+
+    expect(box().checked).toBe(true)
+    expect(item().getAttribute('data-checked')).toBe('true')
+    const markdown = editor.action((ctx) =>
+      ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc)
+    )
+    expect(markdown).toContain('[x] flip me')
+
+    await editor.destroy()
+  })
+
+  it('a task item rendered back to a plain item loses its checkbox', async () => {
+    const { editor, container } = await createFullEditor('- [x] soon plain')
+    editor.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      let pos = -1
+      view.state.doc.descendants((n, p) => {
+        if (pos < 0 && n.type.name === 'list_item') pos = p
+      })
+      const node = view.state.doc.nodeAt(pos)!
+      view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: null }))
+    })
+    expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
+    expect(container.querySelector('li[data-item-type="task"]')).toBeNull()
     await editor.destroy()
   })
 })

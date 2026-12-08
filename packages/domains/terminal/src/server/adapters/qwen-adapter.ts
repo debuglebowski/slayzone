@@ -1,83 +1,38 @@
+import { detectTuiPrompt, stripTerminalControl, terminalLines } from './tui-text'
 import {
-  defaultEncodeSubmit,
-  type TerminalAdapter,
-  type PromptInfo,
   type ActivityState,
+  type DoctorBinaryRequirement,
+  defaultEncodeSubmit,
   type ErrorInfo,
-  type DoctorBinaryRequirement
+  type PromptInfo,
+  type TerminalAdapter
 } from './types'
 
+/** The braille frames Qwen's busy indicator cycles through. */
+const SPINNER_FRAMES = new Set(['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'])
+
+const SESSION_MISSING = /No conversation found with session ID:/
+const AUTH_PROBLEM = /authentication failed|not authenticated|please\b[^\r\n]{0,40}?\blog\s?in\b/i
+const THROTTLED = /\b429\b|too many requests|rate.?limit|quota exceeded/i
+const ERROR_LINE = /^error:(.*)$/im
+
+/** Escape-free text with the leading blank space removed. */
+function visibleText(data: string): string {
+  return stripTerminalControl(data).trimStart()
+}
+
 /**
- * Adapter for Qwen Code CLI (Alibaba).
- * Fork of Claude Code — shares identical session flags (--session-id, --resume, --yolo).
+ * Qwen Code (`qwen`), Alibaba's fork of Claude Code.
  *
- * Note: SlayZone uses `--session-id` when starting a *new* session and `--resume` when resuming.
- * If Qwen ever changes `--session-id` semantics to mean "resume only", initial launches would fail.
- *
- * Qwen uses braille spinner characters (⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏) instead of Claude's symbols.
+ * Being a fork, it keeps Claude Code's session flags: `--session-id <uuid>`
+ * starts a new session and `--resume <uuid>` reopens one. The launch config
+ * relies on that — revisit it if Qwen ever diverges.
  */
 export class QwenAdapter implements TerminalAdapter {
   readonly mode = 'qwen-code' as const
-  readonly idleTimeoutMs = null // default 60 s
+  readonly idleTimeoutMs = null
 
   encodeSubmit = defaultEncodeSubmit
-
-  private static stripAnsi(data: string): string {
-    return data
-      .replace(/\x1b\]([^\x07\x1b]|\x1b(?!\\))*(\x07|\x1b\\|\x9c)/g, '') // OSC sequences (BEL or ST)
-      .replace(/\x1b\[[?0-9;]*[A-Za-z]/g, '') // CSI sequences
-      .replace(/\x1b[()][AB012]/g, '') // Character set
-      .trimStart()
-  }
-
-  detectActivity(data: string, _current: ActivityState): ActivityState | null {
-    const s = QwenAdapter.stripAnsi(data)
-    if (/^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/m.test(s)) return 'working'
-    return null
-  }
-
-  detectError(data: string): ErrorInfo | null {
-    const s = QwenAdapter.stripAnsi(data)
-
-    if (/No conversation found with session ID:/.test(s)) {
-      return { code: 'SESSION_NOT_FOUND', message: 'Session not found', recoverable: false }
-    }
-
-    if (/authentication.*failed|not authenticated|please.*log in/i.test(s)) {
-      return {
-        code: 'NOT_AUTHENTICATED',
-        message: 'Not authenticated — run `qwen` once to log in',
-        recoverable: false
-      }
-    }
-
-    if (/429|Too Many Requests|rate.?limit|quota exceeded/i.test(s)) {
-      return { code: 'RATE_LIMIT', message: 'API rate limit exceeded', recoverable: true }
-    }
-
-    const errorMatch = s.match(/^Error:\s*(.+)/im)
-    if (errorMatch) {
-      return { code: 'CLI_ERROR', message: errorMatch[1].trim(), recoverable: true }
-    }
-
-    return null
-  }
-
-  detectPrompt(data: string): PromptInfo | null {
-    const s = QwenAdapter.stripAnsi(data)
-
-    if (/\[Y\/n\]|\[y\/N\]/i.test(s)) {
-      return { type: 'permission', text: data, position: 0 }
-    }
-    if (/(?:^|\n|\r)❯\s*\d+\./m.test(s)) {
-      return { type: 'input', text: data, position: 0 }
-    }
-    const q = s.match(/[^\n]*\?\s*$/m)
-    if (q) {
-      return { type: 'question', text: q[0].trim(), position: data.indexOf(q[0]) }
-    }
-    return null
-  }
 
   readonly doctorRequirements: readonly DoctorBinaryRequirement[] = [
     {
@@ -86,4 +41,37 @@ export class QwenAdapter implements TerminalAdapter {
       fix: 'Install qwen-code (e.g. npm install -g @qwen-code/qwen-code)'
     }
   ]
+
+  detectActivity(data: string, _current: ActivityState): ActivityState | null {
+    const spinning = terminalLines(visibleText(data)).some((line) =>
+      SPINNER_FRAMES.has(line.trimStart().charAt(0))
+    )
+    return spinning ? 'working' : null
+  }
+
+  detectError(data: string): ErrorInfo | null {
+    const text = visibleText(data)
+    if (SESSION_MISSING.test(text)) {
+      return { code: 'SESSION_NOT_FOUND', message: 'Session not found', recoverable: false }
+    }
+    if (AUTH_PROBLEM.test(text)) {
+      return {
+        code: 'NOT_AUTHENTICATED',
+        message: 'Not authenticated — run `qwen` once to log in',
+        recoverable: false
+      }
+    }
+    if (THROTTLED.test(text)) {
+      return { code: 'RATE_LIMIT', message: 'API rate limit exceeded', recoverable: true }
+    }
+    const errorLine = ERROR_LINE.exec(text)
+    if (errorLine) {
+      return { code: 'CLI_ERROR', message: errorLine[1].trim(), recoverable: true }
+    }
+    return null
+  }
+
+  detectPrompt(data: string): PromptInfo | null {
+    return detectTuiPrompt(data, visibleText(data))
+  }
 }

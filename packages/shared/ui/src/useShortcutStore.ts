@@ -1,48 +1,32 @@
 import { create } from 'zustand'
 import {
-  shortcutDefinitions,
   normalizeShortcutOverrides,
   resolveShortcutKeys,
+  shortcutDefinitions,
   type ShortcutDefinition,
   type ShortcutOverrides,
   type ShortcutScope
 } from '@slayzone/shortcuts'
 
-// Persistence seam, injected at boot by the host. @slayzone/ui is the base
-// design-system layer and deliberately has NO transport dependency, so the backend
-// is passed in rather than imported. The renderer wires it to THIS device's client
-// host (client.config.json on the desktop), which also rebuilds the native menu.
+/**
+ * Where the overrides live. The host app supplies one at boot (this package knows
+ * no transport): `load` returns the stored map or null, `save` writes the whole map,
+ * and `onChanged`, when present, reports a map another window wrote.
+ */
 export interface ShortcutBackend {
-  /** The stored override map (null when none is stored). */
   load: () => Promise<ShortcutOverrides | null>
-  /** Persist the whole map. `userEdit`: the person changed it (not load-time
-   *  normalization) — the host then never lets the hub's older map replace it. */
   save: (overrides: ShortcutOverrides, opts?: { userEdit?: boolean }) => Promise<void>
-  /** Another window (or the one-time hub adoption) changed the stored map. */
   onChanged?: (listener: (overrides: ShortcutOverrides) => void) => () => void
 }
 
-let backend: ShortcutBackend | null = null
-let offChanged: (() => void) | null = null
-
-/** Wire the shortcut persistence backend. Call once at renderer boot, before
- *  the store's `load()` runs. */
-export function setShortcutBackend(b: ShortcutBackend): void {
-  backend = b
-  offChanged?.()
-  offChanged =
-    b.onChanged?.((next) => {
-      useShortcutStore.setState({ overrides: normalizeShortcutOverrides(next).overrides })
-    }) ?? null
-}
-
-interface ShortcutState {
-  /** User overrides. `null` value means explicitly cleared (unbound). */
+interface ShortcutStoreState {
+  /** Shortcut id → its combo, or `null` when the user unbound it. */
   overrides: Record<string, string | null>
+  /** The shortcuts dialog is capturing a combo: every app shortcut stays inert. */
   isRecording: boolean
+  /** `load` has finished (whether or not anything was stored). */
   loaded: boolean
   load: () => Promise<void>
-  /** Returns the effective key combo for a shortcut. `null` means unbound. */
   getKeys: (id: string) => string | null
   findConflict: (keys: string, scope: ShortcutScope) => ShortcutDefinition | undefined
   findShadow: (keys: string, scope: ShortcutScope) => ShortcutDefinition | undefined
@@ -52,67 +36,85 @@ interface ShortcutState {
   setRecording: (recording: boolean) => void
 }
 
-const persist = async (overrides: ShortcutOverrides, userEdit: boolean): Promise<void> => {
-  await backend?.save(overrides, { userEdit })
+/** Until a host injects a backend, nothing is stored and writes go nowhere. */
+const detachedBackend: ShortcutBackend = {
+  load: async () => null,
+  save: () => Promise.resolve()
 }
 
-export const useShortcutStore = create<ShortcutState>((set, get) => ({
-  overrides: {},
-  isRecording: false,
-  loaded: false,
+let backend: ShortcutBackend = detachedBackend
+let stopListening: (() => void) | undefined
 
-  load: async () => {
-    const stored = await (backend?.load() ?? Promise.resolve(null)).catch(() => null)
-    // Renames, retired defaults and legacy '' clears (@slayzone/shortcuts) — the same
-    // rules main applies when it builds the native menu from the file.
-    const { overrides, changed } = normalizeShortcutOverrides(stored)
-    if (changed) await persist(overrides, false).catch(() => undefined)
-    set({ overrides, loaded: true })
-  },
+/** Scopes that belong to one focused component; they are never active together. */
+const COMPONENT_SCOPES: ReadonlySet<ShortcutScope> = new Set(['editor', 'terminal', 'browser'])
 
-  getKeys: (id: string) => resolveShortcutKeys(get().overrides, id),
+/** Whether a binding in `a` and one in `b` can both be live, so one hides the other. */
+function scopesOverlap(a: ShortcutScope, b: ShortcutScope): boolean {
+  return !(COMPONENT_SCOPES.has(a) && COMPONENT_SCOPES.has(b))
+}
 
-  findConflict: (keys: string, scope: ShortcutScope) => {
+export const useShortcutStore = create<ShortcutStoreState>()((set, get) => {
+  /** A user edit: show `next` at once, then persist the whole map. */
+  const commit = (next: Record<string, string | null>): Promise<void> => {
+    set({ overrides: next })
+    return backend.save(next, { userEdit: true })
+  }
+
+  /** The first registry entry passing `accept` whose effective combo is `keys`. */
+  const firstBoundTo = (
+    keys: string,
+    accept: (def: ShortcutDefinition) => boolean
+  ): ShortcutDefinition | undefined => {
     const { overrides } = get()
-    return shortcutDefinitions.find((d) => {
-      if (d.scope !== scope) return false
-      const effective = resolveShortcutKeys(overrides, d.id)
-      return effective !== null && effective === keys
-    })
-  },
+    return shortcutDefinitions.find(
+      (def) => accept(def) && resolveShortcutKeys(overrides, def.id) === keys
+    )
+  }
 
-  // Find a shortcut in a different scope that would be shadowed by this binding.
-  // Higher-priority scopes shadow lower ones. Same-priority component scopes
-  // (editor/terminal/browser) don't shadow each other — only one has focus.
-  findShadow: (keys: string, scope: ShortcutScope) => {
-    const { overrides } = get()
-    const componentScopes: ShortcutScope[] = ['editor', 'terminal', 'browser']
-    return shortcutDefinitions.find((d) => {
-      if (d.scope === scope) return false // same-scope is handled by findConflict
-      // Component scopes at same priority don't shadow each other
-      if (componentScopes.includes(scope) && componentScopes.includes(d.scope)) return false
-      // Only warn when one scope can shadow the other (different priority levels)
-      const effective = resolveShortcutKeys(overrides, d.id)
-      return effective !== null && effective === keys
-    })
-  },
+  return {
+    overrides: {},
+    isRecording: false,
+    loaded: false,
 
-  setOverride: async (id: string, keys: string | null) => {
-    const newOverrides = { ...get().overrides, [id]: keys }
-    set({ overrides: newOverrides })
-    await persist(newOverrides, true)
-  },
+    load: async () => {
+      const stored = await Promise.resolve()
+        .then(() => backend.load())
+        .catch(() => null)
+      const { overrides, changed } = normalizeShortcutOverrides(stored)
+      // Write the brought-up-to-date map back once, so the rewrite isn't redone each
+      // boot. Not a user edit; a failed write just retries next load.
+      if (changed) await backend.save(overrides, { userEdit: false }).catch(() => undefined)
+      set({ overrides, loaded: true })
+    },
 
-  batchSetOverrides: async (entries: Record<string, string | null>) => {
-    const newOverrides = { ...get().overrides, ...entries }
-    set({ overrides: newOverrides })
-    await persist(newOverrides, true)
-  },
+    // Any override, even a raw legacy '', beats the default (see resolveShortcutKeys).
+    getKeys: (id) => resolveShortcutKeys(get().overrides, id),
 
-  resetAll: async () => {
-    set({ overrides: {} })
-    await persist({}, true)
-  },
+    findConflict: (keys, scope) => firstBoundTo(keys, (def) => def.scope === scope),
 
-  setRecording: (recording: boolean) => set({ isRecording: recording })
-}))
+    findShadow: (keys, scope) =>
+      firstBoundTo(keys, (def) => def.scope !== scope && scopesOverlap(def.scope, scope)),
+
+    setOverride: (id, keys) => commit({ ...get().overrides, [id]: keys }),
+
+    batchSetOverrides: (entries) => commit({ ...get().overrides, ...entries }),
+
+    resetAll: () => commit({}),
+
+    setRecording: (recording) => set({ isRecording: recording })
+  }
+})
+
+/**
+ * Install the persistence backend. Replaces any earlier one, including its change
+ * subscription; maps the new backend reports from other windows are adopted
+ * (normalised) without being saved back.
+ */
+export function setShortcutBackend(b: ShortcutBackend): void {
+  stopListening?.()
+  stopListening = undefined
+  backend = b
+  stopListening = b.onChanged?.((incoming) => {
+    useShortcutStore.setState({ overrides: normalizeShortcutOverrides(incoming).overrides })
+  })
+}

@@ -387,37 +387,30 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       return () => unsubs.forEach((u) => u())
     }, [tabs, getSessionId, subscribeTitle])
 
-    // Keyboard shortcuts
+    // ⌘T / ⌘D (or their rebinds) while this panel owns the shortcuts: open a new
+    // terminal group, or split the shown group beside its last pane.
     useEffect(() => {
       if (!shortcutActive) return
-      if (useShortcutStore.getState().isRecording) return
-
-      const handleKeyDown = withModalGuard((e: KeyboardEvent) => {
-        if (useShortcutStore.getState().isRecording) return
-        // New group
-        if (matchesShortcut(e, useShortcutStore.getState().getKeys('terminal-new-group'))) {
+      const onKey = withModalGuard((e: KeyboardEvent): void => {
+        const { getKeys, isRecording } = useShortcutStore.getState()
+        if (isRecording) return
+        if (matchesShortcut(e, getKeys('terminal-new-group'))) {
           e.preventDefault()
           claimFocus(true)
-          createTab()
+          void createTab()
+          return
         }
-        // Split current group
-        if (
-          matchesShortcut(e, useShortcutStore.getState().getKeys('terminal-split')) &&
-          activeGroup
-        ) {
-          e.preventDefault()
-          const lastPane = activeGroup.tabs[activeGroup.tabs.length - 1]
-          if (lastPane) {
-            splitTab(lastPane.id).then((newTab) => {
-              if (newTab) claimFocus(getSessionId(newTab.id))
-            })
-          }
-        }
+        if (!matchesShortcut(e, getKeys('terminal-split'))) return
+        e.preventDefault()
+        const edge = activeGroup?.tabs.at(-1)
+        if (!edge) return
+        void splitTab(edge.id).then((added) => {
+          if (added) claimFocus(getSessionId(added.id))
+        })
       })
-
-      window.addEventListener('keydown', handleKeyDown)
-      return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [shortcutActive, activeGroup, createTab, splitTab, getSessionId, claimFocus])
+      window.addEventListener('keydown', onKey)
+      return () => window.removeEventListener('keydown', onKey)
+    }, [shortcutActive, activeGroup, createTab, splitTab, claimFocus, getSessionId])
 
     // Split the active group — add a new pane
     const handleSplitGroup = useCallback(

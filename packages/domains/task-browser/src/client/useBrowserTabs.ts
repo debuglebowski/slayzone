@@ -1,4 +1,3 @@
-import { useCallback } from 'react'
 import { useTrack } from '@slayzone/telemetry/client'
 import { useSensor, useSensors, PointerSensor, type DragEndEvent } from '@dnd-kit/core'
 import type { BrowserTab, BrowserTabsState } from '../shared'
@@ -11,6 +10,48 @@ interface UseBrowserTabsParams {
   browserDefaultUrl: string
 }
 
+/** Pixels a pointer must travel on a tab header before it counts as a drag. */
+const TAB_DRAG_THRESHOLD_PX = 4
+
+/** Tab list after dropping `tabId`, plus who should be active afterwards. */
+function withoutTab(state: BrowserTabsState, tabId: string): BrowserTabsState {
+  const at = state.tabs.findIndex((t) => t.id === tabId)
+  if (at === -1) return state
+  const remaining = state.tabs.filter((t) => t.id !== tabId)
+  let activeTabId = state.activeTabId
+  if (activeTabId === tabId) {
+    // The tab sliding into the closed slot, else the new last one, else none.
+    const successor = remaining[Math.min(at, remaining.length - 1)]
+    activeTabId = successor ? successor.id : null
+  }
+  return { ...state, tabs: remaining, activeTabId }
+}
+
+/** `fromId` moved into `toId`'s slot; null when nothing would change. */
+function withTabMoved(
+  state: BrowserTabsState,
+  fromId: string,
+  toId: string
+): BrowserTabsState | null {
+  if (fromId === toId) return null
+  const from = state.tabs.findIndex((t) => t.id === fromId)
+  const to = state.tabs.findIndex((t) => t.id === toId)
+  if (from === -1 || to === -1) return null
+  const reordered = [...state.tabs]
+  const [moved] = reordered.splice(from, 1)
+  reordered.splice(to, 0, moved)
+  return { ...state, tabs: reordered }
+}
+
+/** Id of the tab `step` places away from the active one, wrapping at both ends. */
+function cycledTabId(state: BrowserTabsState, step: 1 | -1): string | null {
+  const count = state.tabs.length
+  if (count === 0) return null
+  const current = state.tabs.findIndex((t) => t.id === state.activeTabId)
+  const base = current === -1 ? (step === 1 ? -1 : 0) : current
+  return state.tabs[(base + step + count) % count].id
+}
+
 export function useBrowserTabs({
   tabs,
   onTabsChange,
@@ -18,101 +59,65 @@ export function useBrowserTabs({
   browserDefaultUrl
 }: UseBrowserTabsParams) {
   const { track } = useTrack()
-  // Tab callbacks
   const newTabUrl = browserDefaultUrl || 'about:blank'
-  const createNewTab = useCallback(
-    (url?: string, id?: string, opts?: { isolated?: boolean }) => {
-      const tabUrl = url ?? newTabUrl
-      const newTab: BrowserTab = {
-        // `id` is given when main opens the tab and must find its view (extension tabs).
-        id: id ?? generateTabId(),
-        url: tabUrl,
-        title: tabUrl === 'about:blank' ? 'New Tab' : tabUrl,
-        ...(opts?.isolated ? { isolated: true } : {})
-      }
-      onTabsChange({
-        tabs: [...tabs.tabs, newTab],
-        activeTabId: newTab.id
+
+  const activate = (tabId: string | null) => {
+    if (tabId === null || tabId === tabs.activeTabId) return
+    onTabsChange({ ...tabs, activeTabId: tabId })
+  }
+
+  const createNewTab = (url?: string, id?: string, opts?: { isolated?: boolean }) => {
+    const target = url || newTabUrl
+    const tab: BrowserTab = {
+      id: id ?? generateTabId(),
+      url: target,
+      title: target === 'about:blank' ? 'New Tab' : target,
+      ...(opts?.isolated ? { isolated: true } : {})
+    }
+    onTabsChange({ ...tabs, tabs: [...tabs.tabs, tab], activeTabId: tab.id })
+    track('web_panel_tab_added', { predefined_vs_custom: 'custom' })
+  }
+
+  const closeTab = (tabId: string) => {
+    const next = withoutTab(tabs, tabId)
+    if (next === tabs) return
+    onTabsChange(next)
+    track('browser_tab_closed')
+    if (next.tabs.length === 0) onRequestHide?.()
+  }
+
+  const switchToTab = (tabId: string) => activate(tabId)
+
+  const renameTab = (tabId: string, name: string) => {
+    onTabsChange({
+      ...tabs,
+      tabs: tabs.tabs.map((t) => {
+        if (t.id !== tabId) return t
+        const { customName: _previous, ...rest } = t
+        return name ? { ...rest, customName: name } : rest
       })
-      track('web_panel_tab_added', { predefined_vs_custom: 'custom' })
-    },
-    [tabs, onTabsChange, newTabUrl, track]
+    })
+  }
+
+  const reorderTabs = (fromId: string, toId: string) => {
+    const next = withTabMoved(tabs, fromId, toId)
+    if (!next) return
+    onTabsChange(next)
+    track('web_panel_tab_reordered')
+  }
+
+  const tabSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: TAB_DRAG_THRESHOLD_PX } })
   )
 
-  const closeTab = useCallback(
-    (tabId: string) => {
-      const idx = tabs.tabs.findIndex((t) => t.id === tabId)
-      const newTabs = tabs.tabs.filter((t) => t.id !== tabId)
+  const handleTabDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over) return
+    reorderTabs(String(active.id), String(over.id))
+  }
 
-      let newActiveId = tabs.activeTabId
-      if (tabId === tabs.activeTabId) {
-        if (newTabs.length === 0) {
-          onTabsChange({ tabs: [], activeTabId: null })
-          track('browser_tab_closed')
-          onRequestHide?.()
-          return
-        }
-        newActiveId = newTabs[Math.min(idx, newTabs.length - 1)]?.id || null
-      }
-
-      onTabsChange({ tabs: newTabs, activeTabId: newActiveId })
-      track('browser_tab_closed')
-    },
-    [tabs, onTabsChange, onRequestHide, track]
-  )
-
-  const switchToTab = useCallback(
-    (tabId: string) => {
-      onTabsChange({ ...tabs, activeTabId: tabId })
-    },
-    [tabs, onTabsChange]
-  )
-
-  const renameTab = useCallback(
-    (tabId: string, name: string) => {
-      const next = tabs.tabs.map((t) =>
-        t.id === tabId ? { ...t, customName: name || undefined } : t
-      )
-      onTabsChange({ ...tabs, tabs: next })
-    },
-    [tabs, onTabsChange]
-  )
-
-  const reorderTabs = useCallback(
-    (fromId: string, toId: string) => {
-      if (fromId === toId) return
-      const fromIdx = tabs.tabs.findIndex((t) => t.id === fromId)
-      const toIdx = tabs.tabs.findIndex((t) => t.id === toId)
-      if (fromIdx === -1 || toIdx === -1) return
-      const next = [...tabs.tabs]
-      const [moved] = next.splice(fromIdx, 1)
-      next.splice(toIdx, 0, moved)
-      onTabsChange({ ...tabs, tabs: next })
-      track('web_panel_tab_reordered')
-    },
-    [tabs, onTabsChange, track]
-  )
-
-  const tabSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }))
-
-  const handleTabDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event
-      if (!over) return
-      reorderTabs(active.id as string, over.id as string)
-    },
-    [reorderTabs]
-  )
-
-  const switchToNextTab = useCallback(() => {
-    const idx = tabs.tabs.findIndex((t) => t.id === tabs.activeTabId)
-    switchToTab(tabs.tabs[(idx + 1) % tabs.tabs.length].id)
-  }, [tabs, switchToTab])
-
-  const switchToPrevTab = useCallback(() => {
-    const idx = tabs.tabs.findIndex((t) => t.id === tabs.activeTabId)
-    switchToTab(tabs.tabs[(idx - 1 + tabs.tabs.length) % tabs.tabs.length].id)
-  }, [tabs, switchToTab])
+  const switchToNextTab = () => activate(cycledTabId(tabs, 1))
+  const switchToPrevTab = () => activate(cycledTabId(tabs, -1))
 
   return {
     newTabUrl,

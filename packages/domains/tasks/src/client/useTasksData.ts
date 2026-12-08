@@ -20,7 +20,6 @@ import {
   decodeBoard,
   type BoardPart,
   type Task,
-  type TaskStatus,
   type TasksChangedEvent
 } from '@slayzone/task-contracts'
 import {
@@ -37,6 +36,17 @@ import { toast, useStableCallback } from '@slayzone/ui'
 import { confirmTaskCompletion, type CompletionGate } from '@slayzone/task/client'
 import type { GroupKey } from './kanban'
 import { useBoardRefresh, type BoardRefreshTarget } from './useBoardRefresh'
+import {
+  addToEdits,
+  applyRowEdits,
+  arrangeRows,
+  columnAfterDrop,
+  columnValueOf,
+  overlayRows,
+  rankEdits,
+  type ColumnValue,
+  type RowEdits
+} from './optimistic-rows'
 import { reportBoardLoad, type BoardLoadReason } from './board-load-report'
 import { ArchivedRows, liveRowsOf } from './archived-rows'
 import { useBoardRoles, useSharingLiveUpdates } from '@slayzone/projects/client'
@@ -90,6 +100,9 @@ function hasTaskIdentity(task: Task | null | undefined): task is Task {
  *  row is attributed to "the one hub" and all routing falls through to the
  *  ambient client — byte-identical to the pre-federation single-client world. */
 const LOCAL_FALLBACK_HUB_ID = 'local'
+
+/** What a completion gate that threw stands for: nothing proceeds, nothing to finish. */
+const GATE_FAILED: CompletionGate = { proceed: false, afterComplete: () => Promise.resolve() }
 
 /** Live reads of the cross-hub ownership maps. Module scope so the mutation
  *  callbacks below keep their existing dep lists (a `.getState()` read is not a
@@ -1051,218 +1064,121 @@ export function useTasksData(): UseTasksDataReturn {
       )
   )
 
-  // Move task between columns (status/priority)
-  const moveTask = useCallback(
+  // ── Board drags ───────────────────────────────────────────────────────────
+  // Every drag below shows its result at once (`overlayRows`) and writes it to the
+  // hub that owns the first dragged task. A write that fails, or a completion the
+  // user cancels, lays the replaced values back.
+
+  /**
+   * Drop `ids` (consecutively, in that order) into a status or priority column at
+   * `index`. The column is the first task's project's: its tasks are renumbered
+   * around the drop. `writeValue` persists the column's status / priority.
+   */
+  const dropIntoColumn = useStableCallback(
+    async (
+      ids: string[],
+      columnId: string,
+      index: number,
+      groupBy: GroupKey,
+      writeValue: (client: TasksTrpcClient, value: ColumnValue) => Promise<unknown>
+    ): Promise<void> => {
+      const value = columnValueOf(groupBy, columnId)
+      if (value === null || ids.length === 0) return
+      const lead = tasks.find((t) => t.id === ids[0])
+      if (!lead) return
+      const column = columnAfterDrop(tasks, lead.project_id, value, ids, index)
+      const edits = rankEdits<Task>(column, 'order')
+      addToEdits<Task>(edits, ids, value)
+      const undo = overlayRows(setTasks, edits)
+      // Completing a task with open subtasks asks first (reads the board before this drop).
+      // A gate that fails to answer counts as a cancel: the drop is taken back.
+      const status = 'status' in value ? value.status : null
+      const gate =
+        status === null
+          ? null
+          : await Promise.resolve()
+              .then(() => gateCompletion(ids, status))
+              .catch((): CompletionGate => GATE_FAILED)
+      if (gate && !gate.proceed) {
+        undo()
+        return
+      }
+      const client = clientForTask(lead.id)
+      const saved = await Promise.all([
+        writeValue(client, value),
+        client.task.reorder.mutate({ taskIds: column })
+      ]).then(
+        () => true,
+        () => false
+      )
+      if (!saved) undo()
+      else if (gate) void gate.afterComplete()
+    }
+  )
+
+  const moveTask = useStableCallback(
     (taskId: string, newColumnId: string, targetIndex: number, groupBy: GroupKey) => {
-      if (groupBy === 'due_date') return
-
-      const fieldUpdate =
-        groupBy === 'status'
-          ? { status: newColumnId as TaskStatus }
-          : { priority: parseInt(newColumnId.slice(1), 10) }
-
-      let snapshot: Task[] = []
-      let newColumnTaskIds: string[] = []
-
-      setTasks((prevTasks) => {
-        snapshot = prevTasks
-
-        const targetColumnTasks = prevTasks.filter((t) => {
-          if (t.id === taskId) return false
-          if (groupBy === 'status') return t.status === newColumnId
-          return t.priority === parseInt(newColumnId.slice(1), 10)
-        })
-
-        newColumnTaskIds = [...targetColumnTasks.map((t) => t.id)]
-        newColumnTaskIds.splice(targetIndex, 0, taskId)
-
-        return prevTasks.map((t) => {
-          if (t.id === taskId) {
-            return { ...t, ...fieldUpdate, order: targetIndex }
-          }
-          const newOrder = newColumnTaskIds.indexOf(t.id)
-          if (newOrder >= 0) {
-            return { ...t, order: newOrder }
-          }
-          return t
-        })
-      })
-
-      const updatePayload =
-        groupBy === 'status'
-          ? { id: taskId, status: newColumnId as TaskStatus }
-          : { id: taskId, priority: parseInt(newColumnId.slice(1), 10) }
-
-      const c = clientForTask(taskId)
-      // The card lands at once; a completion the user cancels in the dialog snaps back.
-      const gate =
-        groupBy === 'status'
-          ? gateCompletion([taskId], newColumnId)
-          : Promise.resolve<CompletionGate | null>(null)
-      void gate.then((g) => {
-        if (g && !g.proceed) {
-          setTasks(snapshot)
-          return
-        }
-        Promise.all([
-          c.task.update.mutate(updatePayload),
-          c.task.reorder.mutate({ taskIds: newColumnTaskIds })
-        ]).then(
-          () => void g?.afterComplete(),
-          () => {
-            setTasks(snapshot)
-          }
-        )
-      })
-    },
-    [clientForTask, gateCompletion]
+      void dropIntoColumn([taskId], newColumnId, targetIndex, groupBy, (client, value) =>
+        client.task.update.mutate({ id: taskId, ...value })
+      )
+    }
   )
 
-  // Move multiple tasks to another column at targetIndex (cross-column).
-  // Inserts ids consecutively at targetIndex preserving their input order.
-  const bulkMove = useCallback(
+  const bulkMove = useStableCallback(
     (taskIds: string[], newColumnId: string, targetIndex: number, groupBy: GroupKey) => {
-      if (groupBy === 'due_date' || taskIds.length === 0) return
+      void dropIntoColumn(taskIds, newColumnId, targetIndex, groupBy, (client, value) =>
+        client.task.updateMany.mutate({ ids: taskIds, updates: value })
+      )
+    }
+  )
 
-      const idSet = new Set(taskIds)
-      const fieldUpdate =
-        groupBy === 'status'
-          ? { status: newColumnId as TaskStatus }
-          : { priority: parseInt(newColumnId.slice(1), 10) }
+  // Manual order inside one column: each listed task takes its list position.
+  const reorderTasks = useStableCallback((taskIds: string[]) => {
+    if (taskIds.length === 0) return
+    const undo = overlayRows(setTasks, rankEdits<Task>(taskIds, 'order'))
+    clientForTask(taskIds[0]).task.reorder.mutate({ taskIds }).catch(undo)
+  })
 
-      let snapshot: Task[] = []
-      let newColumnTaskIds: string[] = []
-
-      setTasks((prevTasks) => {
-        snapshot = prevTasks
-
-        const targetColumnTasks = prevTasks.filter((t) => {
-          if (idSet.has(t.id)) return false
-          if (groupBy === 'status') return t.status === newColumnId
-          return t.priority === parseInt(newColumnId.slice(1), 10)
-        })
-
-        newColumnTaskIds = [...targetColumnTasks.map((t) => t.id)]
-        newColumnTaskIds.splice(targetIndex, 0, ...taskIds)
-
-        return prevTasks.map((t) => {
-          if (idSet.has(t.id)) {
-            const newOrder = newColumnTaskIds.indexOf(t.id)
-            return { ...t, ...fieldUpdate, order: newOrder }
-          }
-          const newOrder = newColumnTaskIds.indexOf(t.id)
-          if (newOrder >= 0) return { ...t, order: newOrder }
-          return t
-        })
-      })
-
-      const updatePayload =
-        groupBy === 'status'
-          ? { status: newColumnId as TaskStatus }
-          : { priority: parseInt(newColumnId.slice(1), 10) }
-
-      const c = clientForTask(taskIds[0])
-      const gate =
-        groupBy === 'status'
-          ? gateCompletion(taskIds, newColumnId)
-          : Promise.resolve<CompletionGate | null>(null)
-      void gate.then((g) => {
-        if (g && !g.proceed) {
-          setTasks(snapshot)
-          return
-        }
-        Promise.all([
-          c.task.updateMany.mutate({ ids: taskIds, updates: updatePayload }),
-          c.task.reorder.mutate({ taskIds: newColumnTaskIds })
-        ]).then(
-          () => void g?.afterComplete(),
-          () => {
-            setTasks(snapshot)
-          }
+  /**
+   * Hang `ids` under `parentId` (null: top level) and number the new sibling list.
+   * A moved task missing from `siblings` keeps its order. `writeParent` persists the
+   * parent; the sibling order is written once it landed.
+   */
+  const moveUnderParent = useStableCallback(
+    (
+      ids: string[],
+      parentId: string | null,
+      siblings: string[],
+      writeParent: (client: TasksTrpcClient) => Promise<unknown>
+    ) => {
+      const edits = rankEdits<Task>(siblings, 'order')
+      addToEdits<Task>(edits, ids, { parent_id: parentId })
+      const undo = overlayRows(setTasks, edits)
+      const client = clientForTask(ids[0])
+      writeParent(client)
+        .then(() =>
+          siblings.length > 0 ? client.task.reorder.mutate({ taskIds: siblings }) : undefined
         )
-      })
-    },
-    [clientForTask, gateCompletion]
+        .catch(undo)
+    }
   )
 
-  // Reorder tasks within column
-  const reorderTasks = useCallback(
-    (taskIds: string[]) => {
-      let snapshot: Task[] = []
-
-      setTasks((prevTasks) => {
-        snapshot = prevTasks
-        return prevTasks.map((t) => {
-          const newOrder = taskIds.indexOf(t.id)
-          if (newOrder >= 0) {
-            return { ...t, order: newOrder }
-          }
-          return t
-        })
-      })
-
-      clientForTask(taskIds[0])
-        .task.reorder.mutate({ taskIds })
-        .catch(() => {
-          setTasks(snapshot)
-        })
-    },
-    [clientForTask]
-  )
-
-  // Reparent task + reorder its new sibling list. Used by tree drag-into-task.
-  const reparentTask = useCallback(
+  const reparentTask = useStableCallback(
     (taskId: string, newParentId: string | null, newSiblingTaskIds: string[]) => {
-      let snapshot: Task[] = []
-      setTasks((prevTasks) => {
-        snapshot = prevTasks
-        return prevTasks.map((t) => {
-          if (t.id === taskId) {
-            const newOrder = newSiblingTaskIds.indexOf(taskId)
-            return { ...t, parent_id: newParentId, order: newOrder >= 0 ? newOrder : t.order }
-          }
-          const idx = newSiblingTaskIds.indexOf(t.id)
-          if (idx >= 0) return { ...t, order: idx }
-          return t
-        })
-      })
-      const c = clientForTask(taskId)
-      Promise.all([
-        c.task.update.mutate({ id: taskId, parentId: newParentId }),
-        c.task.reorder.mutate({ taskIds: newSiblingTaskIds })
-      ]).catch(() => setTasks(snapshot))
-    },
-    [clientForTask]
+      moveUnderParent([taskId], newParentId, newSiblingTaskIds, (client) =>
+        client.task.update.mutate({ id: taskId, parentId: newParentId })
+      )
+    }
   )
 
-  // Bulk variant — used when dragging a multi-selection in the tree view.
-  // All `taskIds` get the same `newParentId`; `newSiblingTaskIds` is the new
-  // ordered sibling list under that parent (which contains the moved ids in
-  // their target positions plus any pre-existing siblings).
-  const bulkReparent = useCallback(
+  // A tree multi-selection dropped under one parent.
+  const bulkReparent = useStableCallback(
     (taskIds: string[], newParentId: string | null, newSiblingTaskIds: string[]) => {
       if (taskIds.length === 0) return
-      const idSet = new Set(taskIds)
-      let snapshot: Task[] = []
-      setTasks((prevTasks) => {
-        snapshot = prevTasks
-        return prevTasks.map((t) => {
-          if (idSet.has(t.id)) {
-            const newOrder = newSiblingTaskIds.indexOf(t.id)
-            return { ...t, parent_id: newParentId, order: newOrder >= 0 ? newOrder : t.order }
-          }
-          const idx = newSiblingTaskIds.indexOf(t.id)
-          if (idx >= 0) return { ...t, order: idx }
-          return t
-        })
-      })
-      const c = clientForTask(taskIds[0])
-      Promise.all([
-        c.task.updateMany.mutate({ ids: taskIds, updates: { parentId: newParentId } }),
-        c.task.reorder.mutate({ taskIds: newSiblingTaskIds })
-      ]).catch(() => setTasks(snapshot))
-    },
-    [clientForTask]
+      moveUnderParent(taskIds, newParentId, newSiblingTaskIds, (client) =>
+        client.task.updateMany.mutate({ ids: taskIds, updates: { parentId: newParentId } })
+      )
+    }
   )
 
   // Archive single task
@@ -1578,58 +1494,35 @@ export function useTasksData(): UseTasksDataReturn {
     [clientForTask]
   )
 
-  // Reorder projects
-  const reorderProjects = useCallback(
-    (projectIds: string[]) => {
-      let snapshot: Project[] = []
-
-      setProjects((prev) => {
-        snapshot = prev
-        const byId = new Map(prev.map((p) => [p.id, p]))
-        const reordered = projectIds
-          .map((id, index) => {
-            const p = byId.get(id)
-            return p ? { ...p, sort_order: index } : null
-          })
-          .filter((p): p is Project => p !== null)
-        const seen = new Set(projectIds)
-        const rest = prev.filter((p) => !seen.has(p.id))
-        return [...reordered, ...rest]
-      })
-
-      // Cross-hub reorder is meaningless (sort_order is per-DB) — reject it.
-      if (spansHubs(projectIds, ownedProjects())) {
-        setProjects(snapshot)
-        return
-      }
-      clientForProject(projectIds[0])
-        .projects.reorder.mutate({ projectIds })
-        .catch(() => {
-          setProjects(snapshot)
-        })
-    },
-    [clientForProject, spansHubs]
-  )
+  /**
+   * Sidebar drag: the listed projects lead, ranked by list position; the rest keep
+   * their order behind them. `sort_order` belongs to one hub's database, so a list
+   * that mixes hubs is refused and the sidebar keeps the order it had.
+   */
+  const reorderProjects = useStableCallback((projectIds: string[]) => {
+    if (projectIds.length === 0 || spansHubs(projectIds, ownedProjects())) return
+    const ranks = rankEdits<Project>(projectIds, 'sort_order')
+    const replaced: RowEdits<Project> = new Map()
+    let orderBefore: string[] = []
+    setProjects((rows) => {
+      orderBefore = rows.map((p) => p.id)
+      return applyRowEdits(arrangeRows(rows, projectIds), ranks, replaced)
+    })
+    clientForProject(projectIds[0])
+      .projects.reorder.mutate({ projectIds })
+      .catch(() => setProjects((rows) => applyRowEdits(arrangeRows(rows, orderBefore), replaced)))
+  })
 
   // Update project in state
   const updateProject = useCallback((project: Project) => {
     setProjects((prev) => prev.map((p) => (p.id === project.id ? project : p)))
   }, [])
 
-  // Star/unstar a project — exempts it from the sidebar tree's "hide inactive" collapse
-  const setProjectStarred = useCallback(
-    (projectId: string, starred: boolean) => {
-      let snapshot: Project[] = []
-      setProjects((prev) => {
-        snapshot = prev
-        return prev.map((p) => (p.id === projectId ? { ...p, starred } : p))
-      })
-      clientForProject(projectId)
-        .projects.update.mutate({ id: projectId, starred })
-        .catch(() => setProjects(snapshot))
-    },
-    [clientForProject]
-  )
+  // Starred projects stay visible when the sidebar tree hides inactive ones.
+  const setProjectStarred = useStableCallback((projectId: string, starred: boolean) => {
+    const undo = overlayRows<Project>(setProjects, new Map([[projectId, { starred }]]))
+    clientForProject(projectId).projects.update.mutate({ id: projectId, starred }).catch(undo)
+  })
 
   // Delete project and its tasks
   const deleteProject = useCallback(

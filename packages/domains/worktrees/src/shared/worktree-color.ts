@@ -13,10 +13,18 @@ export const WORKTREE_COLORS = [
   '#84cc16'
 ]
 
+/**
+ * Stable non-negative number for a worktree path (picks its palette slot).
+ * Equals |Java String.hashCode(path)| over UTF-16 code units — existing
+ * worktree colours depend on these exact numbers, so never change the math.
+ */
 export function hashStr(path: string): number {
-  let h = 0
-  for (let i = 0; i < path.length; i++) h = ((h << 5) - h + path.charCodeAt(i)) | 0
-  return Math.abs(h)
+  let acc = 0
+  for (let i = 0; i < path.length; i++) {
+    // acc * 31 + c, wrapped to a signed 32-bit int
+    acc = (Math.imul(acc, 31) + path.charCodeAt(i)) | 0
+  }
+  return Math.abs(acc)
 }
 
 export function assignWorktreeColors(paths: string[]): Map<string, string> {

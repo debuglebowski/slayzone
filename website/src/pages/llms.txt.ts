@@ -32,7 +32,7 @@ SlayZone treats the kanban board as the primary control surface for parallel age
 ## Docs
 - [Documentation](${url('/docs')}): Install, projects, kanban, terminals, browser, git, AI modes, \`slay\` CLI, Linear sync, privacy
 - [FAQ](${url('/faq')}): Common questions about SlayZone
-- [Pricing](${url('/pricing')}): SlayZone is free and open source under GPL-3.0 — no paid tier, no account, no caps
+- [Pricing](${url('/pricing')}): SlayZone is free and open source under Apache-2.0 — no paid tier, no account, no caps
 
 ## Features
 - [All features](${url('/features')}): Overview of SlayZone's feature surface

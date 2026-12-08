@@ -1,136 +1,178 @@
-import { test, expect, seed, goHome, clickProject, resetApp } from '../fixtures/electron'
-import { TEST_PROJECT_PATH } from '../fixtures/electron'
+import type { ElectronApplication, Page } from '@playwright/test'
+import {
+  clickProject,
+  expect,
+  goHome,
+  resetApp,
+  seed,
+  TEST_PROJECT_PATH,
+  test
+} from '../fixtures/electron'
+
+/**
+ * The kanban board must keep real (thin) scrollbars wherever it overflows: the
+ * board scrolls sideways when the columns don't fit, and a column scrolls down
+ * when its cards don't. A `scrollbar-hide` style would leave mouse-only users
+ * with no visible cue and no handle to drag.
+ */
+
+type Bounds = { x: number; y: number; width: number; height: number }
+
+/** What the probe reads off one scroller, along the axis that should scroll. */
+interface ScrollerReport {
+  thin: boolean
+  hidden: boolean
+  overflowStyle: string
+  contentSize: number
+  boxSize: number
+  moved: boolean
+}
+
+type ScrollerKind = 'board' | 'inbox-column'
+
+/**
+ * The app window's bounds (not a blank helper or data: window), after applying
+ * `next` when given.
+ */
+function appWindowBounds(app: ElectronApplication, next?: Bounds): Promise<Bounds | null> {
+  return app.evaluate(({ BrowserWindow }, target) => {
+    const win = BrowserWindow.getAllWindows().find((w) => {
+      if (w.isDestroyed()) return false
+      const url = w.webContents.getURL()
+      return url !== 'about:blank' && !url.startsWith('data:')
+    })
+    if (!win) return null
+    if (target) win.setBounds(target)
+    return win.getBounds()
+  }, next)
+}
+
+/**
+ * Inspect the scroller of the visible board's Inbox column (boards of other tabs
+ * stay mounted with `display: none`, so only a rendered column counts). Nudges
+ * the scroll position to prove it really moves, then puts it back.
+ */
+function probeScroller(page: Page, kind: ScrollerKind): Promise<ScrollerReport | null> {
+  return page.evaluate((which) => {
+    const inbox = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-testid="kanban-column"]')
+    ).find(
+      (column) =>
+        column.offsetParent !== null &&
+        /^Inbox\b/.test(column.querySelector('h3')?.textContent?.trim() ?? '')
+    )
+    if (!inbox) return null
+
+    const scroller =
+      which === 'board'
+        ? inbox.closest<HTMLElement>('.overflow-x-auto.scrollbar-thin')
+        : inbox.querySelector<HTMLElement>('.overflow-y-auto.scrollbar-thin')
+    if (!scroller) return null
+
+    const sideways = which === 'board'
+    const style = getComputedStyle(scroller)
+    const read = () => (sideways ? scroller.scrollLeft : scroller.scrollTop)
+    const write = (value: number) => {
+      if (sideways) scroller.scrollLeft = value
+      else scroller.scrollTop = value
+    }
+    const start = read()
+    write(start + 150)
+    const moved = read() !== start
+    write(start)
+
+    return {
+      thin: scroller.classList.contains('scrollbar-thin'),
+      hidden: scroller.classList.contains('scrollbar-hide'),
+      overflowStyle: sideways ? style.overflowX : style.overflowY,
+      contentSize: sideways ? scroller.scrollWidth : scroller.scrollHeight,
+      boxSize: sideways ? scroller.clientWidth : scroller.clientHeight,
+      moved
+    }
+  }, kind)
+}
+
+/** Wait (layout settles after a resize) until the scroller overflows and scrolls. */
+async function expectScrollableWithThinBar(page: Page, kind: ScrollerKind): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const report = await probeScroller(page, kind)
+        return report !== null && report.contentSize > report.boxSize && report.moved
+      },
+      { timeout: 10_000, message: `${kind} should overflow and scroll` }
+    )
+    .toBe(true)
+
+  const report = await probeScroller(page, kind)
+  expect(report).not.toBeNull()
+  expect(report?.thin).toBe(true)
+  expect(report?.hidden).toBe(false)
+  expect(['auto', 'scroll']).toContain(report?.overflowStyle)
+  expect(report?.contentSize ?? 0).toBeGreaterThan(report?.boxSize ?? 0)
+  expect(report?.moved).toBe(true)
+}
+
+/**
+ * Inbox is a triage column, which a board leaves out by default (the Triage view
+ * works it). Turn it on through the board's Display menu.
+ */
+async function showTriageOnBoard(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Display' }).filter({ visible: true }).first().click()
+  const toggle = page.locator('#display-triage')
+  await expect(toggle).toBeVisible({ timeout: 5_000 })
+  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
+  await expect(toggle).toBeHidden()
+}
 
 test.describe('Kanban scrollbars', () => {
-  let projectAbbrev: string
+  let originalBounds: Bounds | null = null
 
-  test.beforeAll(async ({ mainWindow }) => {
+  test.beforeAll(async ({ electronApp, mainWindow }) => {
+    originalBounds = await appWindowBounds(electronApp)
     await resetApp(mainWindow)
+
     const s = seed(mainWindow)
-    const p = await s.createProject({
-      name: 'Kanban Scroll',
+    const project = await s.createProject({
+      name: 'Scrollbar Board',
       color: '#0ea5e9',
       path: TEST_PROJECT_PATH
     })
-    projectAbbrev = p.name.slice(0, 2).toUpperCase()
-
-    for (let i = 1; i <= 24; i++) {
-      await s.createTask({ projectId: p.id, title: `Inbox overflow ${i}`, status: 'inbox' })
+    // Enough cards that the Inbox column can't show them all in a short window.
+    for (let n = 1; n <= 24; n++) {
+      await s.createTask({ projectId: project.id, title: `Overflow card ${n}`, status: 'inbox' })
     }
-
     await s.refreshData()
+
     await goHome(mainWindow)
-    await clickProject(mainWindow, projectAbbrev)
-    await expect(mainWindow.locator('h3').getByText('Inbox', { exact: true })).toBeVisible({
-      timeout: 5_000
-    })
+    await clickProject(mainWindow, project.name.slice(0, 2).toUpperCase())
+    await showTriageOnBoard(mainWindow)
+    await expect(
+      mainWindow.getByText('Overflow card 1', { exact: true }).filter({ visible: true }).first()
+    ).toBeVisible({ timeout: 10_000 })
   })
 
   test.afterAll(async ({ electronApp }) => {
-    await electronApp.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0]
-      win.setSize(1920, 1200)
-      win.center()
-    })
+    if (originalBounds) await appWindowBounds(electronApp, originalBounds)
   })
 
-  test('board shows usable horizontal overflow only when columns exceed width', async ({
-    mainWindow,
-    electronApp
+  test('board scrolls sideways with a thin scrollbar in a narrow window', async ({
+    electronApp,
+    mainWindow
   }) => {
-    await electronApp.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0]
-      win.setSize(900, 800)
-    })
-    await expect
-      .poll(
-        async () => {
-          return await electronApp.evaluate(({ BrowserWindow }) => {
-            const win = BrowserWindow.getAllWindows()[0]
-            return win.getSize()
-          })
-        },
-        { timeout: 2000 }
-      )
-      .toEqual([900, 800])
-
-    // The board's own horizontal scroller carries `scrollbar-thin`. Home now wraps
-    // the panel row in an outer `overflow-x-auto` (panel overflow), so match the
-    // inner scroller specifically rather than the first overflow-x-auto ancestor.
-    const boardScroller = mainWindow
-      .locator('div.overflow-x-auto.scrollbar-thin')
-      .filter({
-        has: mainWindow.locator('h3').getByText('Inbox', { exact: true })
-      })
-      .first()
-
-    const state = await boardScroller.evaluate((el) => {
-      const node = el as HTMLDivElement
-      const before = node.scrollLeft
-      node.scrollLeft = 240
-      return {
-        className: node.className,
-        overflowX: window.getComputedStyle(node).overflowX,
-        scrollWidth: node.scrollWidth,
-        clientWidth: node.clientWidth,
-        scrollLeftBefore: before,
-        scrollLeftAfter: node.scrollLeft
-      }
-    })
-
-    expect(state.className).toContain('scrollbar-thin')
-    expect(state.className).not.toContain('scrollbar-hide')
-    expect(['auto', 'scroll']).toContain(state.overflowX)
-    expect(state.scrollWidth).toBeGreaterThan(state.clientWidth)
-    expect(state.scrollLeftAfter).toBeGreaterThan(state.scrollLeftBefore)
+    const base = originalBounds ?? { x: 0, y: 0, width: 1280, height: 800 }
+    await appWindowBounds(electronApp, { ...base, width: 820, height: 760 })
+    await expectScrollableWithThinBar(mainWindow, 'board')
   })
 
-  test('column shows usable vertical overflow only when cards exceed height', async ({
-    mainWindow,
-    electronApp
+  test('Inbox column scrolls down with a thin scrollbar in a short window', async ({
+    electronApp,
+    mainWindow
   }) => {
-    await electronApp.evaluate(({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0]
-      win.setSize(900, 650)
-    })
-    await expect
-      .poll(
-        async () => {
-          return await electronApp.evaluate(({ BrowserWindow }) => {
-            const win = BrowserWindow.getAllWindows()[0]
-            return win.getSize()
-          })
-        },
-        { timeout: 2000 }
-      )
-      .toEqual([900, 650])
-
-    const inboxColumn = mainWindow
-      .locator('[data-testid="kanban-column"]')
-      .filter({
-        has: mainWindow.locator('h3').getByText('Inbox', { exact: true })
-      })
-      .first()
-    const inboxScroller = inboxColumn.locator('div.overflow-y-auto').first()
-
-    const state = await inboxScroller.evaluate((el) => {
-      const node = el as HTMLDivElement
-      const before = node.scrollTop
-      node.scrollTop = 320
-      return {
-        className: node.className,
-        overflowY: window.getComputedStyle(node).overflowY,
-        scrollHeight: node.scrollHeight,
-        clientHeight: node.clientHeight,
-        scrollTopBefore: before,
-        scrollTopAfter: node.scrollTop
-      }
-    })
-
-    expect(state.className).toContain('scrollbar-thin')
-    expect(state.className).not.toContain('scrollbar-hide')
-    expect(['auto', 'scroll']).toContain(state.overflowY)
-    expect(state.scrollHeight).toBeGreaterThan(state.clientHeight)
-    expect(state.scrollTopAfter).toBeGreaterThan(state.scrollTopBefore)
+    const base = originalBounds ?? { x: 0, y: 0, width: 1280, height: 800 }
+    await appWindowBounds(electronApp, { ...base, width: 1280, height: 480 })
+    await expectScrollableWithThinBar(mainWindow, 'inbox-column')
   })
 })

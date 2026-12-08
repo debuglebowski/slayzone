@@ -1,79 +1,63 @@
 import { $prose } from '@milkdown/utils'
-import { Plugin, PluginKey, TextSelection } from '@milkdown/prose/state'
+import { keymap } from '@milkdown/prose/keymap'
 import { Fragment } from '@milkdown/prose/model'
-import type { EditorState } from '@milkdown/prose/state'
-import type { EditorView } from '@milkdown/prose/view'
+import { type Command, TextSelection } from '@milkdown/prose/state'
 
-const LIST_ITEM_TYPES = ['list_item']
+type Direction = 'up' | 'down'
 
-function moveListItem(
-  state: EditorState,
-  dispatch: EditorView['dispatch'] | undefined,
-  direction: 'up' | 'down'
-): boolean {
-  const { $from } = state.selection
+/**
+ * Swap the list item holding the selection with its previous/next sibling.
+ * The item carries its nested content along; the caret keeps its offset
+ * inside the item. Returns false (key not consumed) at either end of the list
+ * or outside a list.
+ */
+function shiftListItem(direction: Direction): Command {
+  return (state, dispatch) => {
+    const { selection } = state
+    const { $from } = selection
 
-  let depth: number | null = null
-  for (let d = $from.depth; d > 0; d--) {
-    if (LIST_ITEM_TYPES.includes($from.node(d).type.name)) {
-      depth = d
-      break
-    }
+    // Innermost list_item around the caret.
+    let depth = $from.depth
+    while (depth > 0 && $from.node(depth).type.name !== 'list_item') depth--
+    if (depth === 0) return false
+
+    const item = $from.node(depth)
+    const list = $from.node(depth - 1)
+    const index = $from.index(depth - 1)
+    const neighbourIndex = direction === 'up' ? index - 1 : index + 1
+    if (neighbourIndex < 0 || neighbourIndex >= list.childCount) return false
+
+    // Everything selected must stay inside the item we move.
+    const itemFrom = $from.before(depth)
+    const itemTo = itemFrom + item.nodeSize
+    if (selection.to > itemTo) return false
+    if (!dispatch) return true
+
+    const neighbour = list.child(neighbourIndex)
+    // [rangeFrom, rangeTo) spans both items; the new order replaces it.
+    const rangeFrom = direction === 'up' ? itemFrom - neighbour.nodeSize : itemFrom
+    const rangeTo = direction === 'up' ? itemTo : itemTo + neighbour.nodeSize
+    const reordered =
+      direction === 'up' ? Fragment.from([item, neighbour]) : Fragment.from([neighbour, item])
+    const shift = direction === 'up' ? -neighbour.nodeSize : neighbour.nodeSize
+
+    const tr = state.tr.replaceWith(rangeFrom, rangeTo, reordered)
+    const anchor = selection.anchor + shift
+    const head = selection.head + shift
+    tr.setSelection(
+      selection instanceof TextSelection
+        ? TextSelection.create(tr.doc, anchor, head)
+        : TextSelection.near(tr.doc.resolve(Math.min(anchor, head)))
+    )
+    dispatch(tr.scrollIntoView())
+    return true
   }
-  if (depth === null) return false
-
-  const parent = $from.node(depth - 1)
-  const itemIndex = $from.index(depth - 1)
-
-  if (direction === 'up' && itemIndex === 0) return false
-  if (direction === 'down' && itemIndex === parent.childCount - 1) return false
-
-  const parentContentStart = $from.start(depth - 1)
-  const positions: { from: number; to: number }[] = []
-  parent.forEach((child, offset) => {
-    positions.push({
-      from: parentContentStart + offset,
-      to: parentContentStart + offset + child.nodeSize
-    })
-  })
-
-  const targetIndex = direction === 'up' ? itemIndex - 1 : itemIndex + 1
-  const currentPos = positions[itemIndex]
-  const targetPos = positions[targetIndex]
-
-  const rangeFrom = Math.min(currentPos.from, targetPos.from)
-  const rangeTo = Math.max(currentPos.to, targetPos.to)
-
-  const currentNode = parent.child(itemIndex)
-  const targetNode = parent.child(targetIndex)
-
-  const swapped =
-    direction === 'up'
-      ? Fragment.from([currentNode, targetNode])
-      : Fragment.from([targetNode, currentNode])
-
-  if (dispatch) {
-    const { tr } = state
-    tr.replaceWith(rangeFrom, rangeTo, swapped)
-    const offsetInItem = $from.pos - currentPos.from
-    const newItemStart = direction === 'up' ? rangeFrom : rangeFrom + targetNode.nodeSize
-    const newPos = Math.min(newItemStart + offsetInItem, newItemStart + currentNode.nodeSize - 1)
-    tr.setSelection(TextSelection.create(tr.doc, newPos))
-    dispatch(tr)
-  }
-  return true
 }
 
-export const listItemMovePlugin = $prose(() => {
-  return new Plugin({
-    key: new PluginKey('listItemMove'),
-    props: {
-      handleKeyDown(view, event) {
-        if (!event.altKey) return false
-        if (event.key === 'ArrowUp') return moveListItem(view.state, view.dispatch, 'up')
-        if (event.key === 'ArrowDown') return moveListItem(view.state, view.dispatch, 'down')
-        return false
-      }
-    }
+/** Alt+ArrowUp / Alt+ArrowDown reorder the list item under the caret. */
+export const listItemMovePlugin = $prose(() =>
+  keymap({
+    'Alt-ArrowUp': shiftListItem('up'),
+    'Alt-ArrowDown': shiftListItem('down')
   })
-})
+)

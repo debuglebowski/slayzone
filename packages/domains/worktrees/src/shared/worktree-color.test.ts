@@ -18,6 +18,19 @@ describe('hashStr', () => {
   })
 })
 
+describe('hashStr matches |Java String.hashCode|', () => {
+  it.each([
+    ['', 0],
+    ['hello', 99162322],
+    // hashCode is Integer.MIN_VALUE: abs must still be non-negative
+    ['polygenelubricants', 2147483648],
+    // non-ASCII + surrogate pair: hashed per UTF-16 code unit
+    ['/Users/me/wt/feature-\u00e4\u{1F600}', 677459359]
+  ])('%j -> %d', (input, expected) => {
+    expect(hashStr(input)).toBe(expected)
+  })
+})
+
 describe('assignWorktreeColors', () => {
   it('assigns a palette color to every input path', () => {
     const paths = ['/a', '/b', '/c']

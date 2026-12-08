@@ -1,7 +1,7 @@
 {
   "name": "slayzone-monorepo",
   "private": true,
-  "license": "GPL-3.0-only",
+  "license": "Apache-2.0",
   "scripts": {
     "postinstall": "node scripts/postinstall.js",
     "dev": "pnpm --filter @slayzone/app dev",

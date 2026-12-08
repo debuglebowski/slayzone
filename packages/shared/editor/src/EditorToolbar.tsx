@@ -1,135 +1,147 @@
-import { type ReactNode, type ButtonHTMLAttributes } from 'react'
+import type { ReactNode } from 'react'
 import {
-  toggleStrongCommand,
   toggleEmphasisCommand,
+  toggleStrongCommand,
   wrapInBulletListCommand,
   wrapInOrderedListCommand
 } from '@milkdown/preset-commonmark'
 import { cn } from '@slayzone/ui'
-import type { FormatState } from './rich-text-editor.types'
 import { toggleTaskListCommand } from './editor-commands'
+import type { FormatState } from './rich-text-editor.types'
 
-// The only keys this toolbar can emit. Derived from the command values rather
-// than spelled out as `CmdKey<T>` so adding a button here is a type error until
-// the union is widened, and so each key keeps its own payload type.
-type ToolbarCommandKey =
+/** Every command key a toolbar button can emit. */
+export type ToolbarCommand =
   | typeof toggleStrongCommand.key
   | typeof toggleEmphasisCommand.key
   | typeof wrapInBulletListCommand.key
   | typeof wrapInOrderedListCommand.key
   | typeof toggleTaskListCommand.key
 
-export function EditorToolbar({
-  formatState,
-  onCommand
-}: {
-  formatState: FormatState
-  onCommand: (cmd: ToolbarCommandKey) => void
-}) {
+interface ToolbarItem {
+  label: string
+  command: ToolbarCommand
+  activeWhen: keyof FormatState
+  glyph: ReactNode
+}
+
+/** 14px stroked glyph in the current text colour. */
+function StrokeIcon({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-0.5 border-b border-border/50 px-1 py-1 shrink-0">
-      <ToolbarButton
-        active={formatState.bold}
-        onClick={() => onCommand(toggleStrongCommand.key)}
-        aria-label="Bold"
-        title="Bold"
-      >
-        B
-      </ToolbarButton>
-      <ToolbarButton
-        active={formatState.italic}
-        onClick={() => onCommand(toggleEmphasisCommand.key)}
-        aria-label="Italic"
-        title="Italic"
-      >
-        <span className="italic">I</span>
-      </ToolbarButton>
-      <div className="mx-1 h-4 w-px bg-border/50" />
-      <ToolbarButton
-        active={formatState.bulletList}
-        onClick={() => onCommand(wrapInBulletListCommand.key)}
-        aria-label="Bullet list"
-        title="Bullet list"
-      >
-        <svg className="size-3.5" viewBox="0 0 16 16" fill="currentColor">
-          <circle cx="3" cy="4" r="1.5" />
-          <circle cx="3" cy="8" r="1.5" />
-          <circle cx="3" cy="12" r="1.5" />
-          <rect x="6" y="3" width="9" height="2" rx="0.5" />
-          <rect x="6" y="7" width="9" height="2" rx="0.5" />
-          <rect x="6" y="11" width="9" height="2" rx="0.5" />
-        </svg>
-      </ToolbarButton>
-      <ToolbarButton
-        active={formatState.orderedList}
-        onClick={() => onCommand(wrapInOrderedListCommand.key)}
-        aria-label="Ordered list"
-        title="Ordered list"
-      >
-        <svg className="size-3.5" viewBox="0 0 16 16" fill="currentColor">
-          <text x="1" y="5.5" fontSize="5" fontFamily="sans-serif">
-            1
-          </text>
-          <text x="1" y="9.5" fontSize="5" fontFamily="sans-serif">
-            2
-          </text>
-          <text x="1" y="13.5" fontSize="5" fontFamily="sans-serif">
-            3
-          </text>
-          <rect x="6" y="3" width="9" height="2" rx="0.5" />
-          <rect x="6" y="7" width="9" height="2" rx="0.5" />
-          <rect x="6" y="11" width="9" height="2" rx="0.5" />
-        </svg>
-      </ToolbarButton>
-      <ToolbarButton
-        active={formatState.taskList}
-        onClick={() => onCommand(toggleTaskListCommand.key)}
-        aria-label="Checkbox list"
-        title="Checkbox list"
-      >
-        <svg
-          className="size-3.5"
-          viewBox="0 0 16 16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-        >
-          <rect x="1" y="2" width="4" height="4" rx="0.75" />
-          <rect x="1" y="6" width="4" height="4" rx="0.75" />
-          <rect x="1" y="10" width="4" height="4" rx="0.75" />
-          <path d="M2 8.5 3 9.5 4.5 7.5" strokeLinecap="round" strokeLinejoin="round" />
-          <line x1="7" y1="4" x2="15" y2="4" />
-          <line x1="7" y1="8" x2="15" y2="8" />
-          <line x1="7" y1="12" x2="15" y2="12" />
-        </svg>
-      </ToolbarButton>
-    </div>
+    <svg
+      viewBox="0 0 16 16"
+      width={14}
+      height={14}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
   )
 }
 
-function ToolbarButton({
-  active,
-  onClick,
-  children,
-  ...props
-}: {
-  active: boolean
-  onClick: () => void
-  children: ReactNode
-} & ButtonHTMLAttributes<HTMLButtonElement>) {
+const BULLETS_GLYPH = (
+  <StrokeIcon>
+    <circle cx="3" cy="4" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="3" cy="8" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="3" cy="12" r="0.9" fill="currentColor" stroke="none" />
+    <path d="M6.5 4h7M6.5 8h7M6.5 12h7" />
+  </StrokeIcon>
+)
+
+const NUMBERS_GLYPH = (
+  <StrokeIcon>
+    <path d="M2.5 2.75 3.5 2.25v3.5" strokeWidth={1.1} />
+    <path d="M2.4 9.6c.2-.5.6-.8 1.1-.8.6 0 1 .4 1 .9 0 .8-2.1 1.6-2.1 2.6h2.2" strokeWidth={1.1} />
+    <path d="M7 4h6.5M7 8h6.5M7 12h6.5" />
+  </StrokeIcon>
+)
+
+const CHECKS_GLYPH = (
+  <StrokeIcon>
+    <rect x="1.75" y="2.25" width="4" height="4" rx="0.8" />
+    <path d="m2.6 4.3.9.9 1.5-1.7" strokeWidth={1.1} />
+    <rect x="1.75" y="9.75" width="4" height="4" rx="0.8" />
+    <path d="M8 4.25h5.5M8 11.75h5.5" />
+  </StrokeIcon>
+)
+
+const INLINE_ITEMS: ToolbarItem[] = [
+  {
+    label: 'Bold',
+    command: toggleStrongCommand.key,
+    activeWhen: 'bold',
+    glyph: <span className="text-[13px] font-bold leading-none">B</span>
+  },
+  {
+    label: 'Italic',
+    command: toggleEmphasisCommand.key,
+    activeWhen: 'italic',
+    glyph: <span className="font-serif text-[13px] italic leading-none">I</span>
+  }
+]
+
+const BLOCK_ITEMS: ToolbarItem[] = [
+  {
+    label: 'Bullet list',
+    command: wrapInBulletListCommand.key,
+    activeWhen: 'bulletList',
+    glyph: BULLETS_GLYPH
+  },
+  {
+    label: 'Ordered list',
+    command: wrapInOrderedListCommand.key,
+    activeWhen: 'orderedList',
+    glyph: NUMBERS_GLYPH
+  },
+  {
+    label: 'Checkbox list',
+    command: toggleTaskListCommand.key,
+    activeWhen: 'taskList',
+    glyph: CHECKS_GLYPH
+  }
+]
+
+interface EditorToolbarProps {
+  formatState: FormatState
+  onCommand: (cmd: ToolbarCommand) => void
+}
+
+/** Optional WYSIWYG formatting strip above the notes editor. */
+export function EditorToolbar({ formatState, onCommand }: EditorToolbarProps) {
+  const renderItem = (item: ToolbarItem) => {
+    const on = formatState[item.activeWhen]
+    return (
+      <button
+        key={item.label}
+        type="button"
+        aria-label={item.label}
+        title={item.label}
+        aria-pressed={on}
+        // Keep focus (and the caret) in the editor: a focused button would blur it,
+        // firing the editor's onBlur and sending further typing nowhere.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => onCommand(item.command)}
+        className={cn(
+          'inline-flex size-6 items-center justify-center rounded transition-colors',
+          on
+            ? 'bg-accent text-accent-foreground'
+            : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+        )}
+      >
+        {item.glyph}
+      </button>
+    )
+  }
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'flex items-center justify-center size-7 rounded text-xs font-semibold transition-colors',
-        active
-          ? 'bg-accent text-accent-foreground'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-      )}
-      {...props}
-    >
-      {children}
-    </button>
+    <div className="flex items-center gap-0.5 border-b border-border/60 px-2 py-1">
+      {INLINE_ITEMS.map(renderItem)}
+      <span aria-hidden="true" className="mx-1 h-4 w-px bg-border" />
+      {BLOCK_ITEMS.map(renderItem)}
+    </div>
   )
 }

@@ -1,188 +1,190 @@
-import { useCallback, useMemo, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
-import * as Collapsible from '@radix-ui/react-collapsible'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 import {
+  Button,
+  cn,
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
-  shortcutDefinitions,
   resolveShortcutKeys,
+  shortcutDefinitions,
   useShortcutStore,
   type ShortcutDefinition
 } from '@slayzone/ui'
 import { ShortcutRow } from './ShortcutRow'
 import type { KeyRecorderComponent } from './types'
 
+interface ShortcutsDialogProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  keyRecorder: KeyRecorderComponent
+}
+
+/** Registry shortcuts bucketed by `group`, buckets in the order the registry first names them. */
+const SECTIONS: ReadonlyArray<{ title: string; items: ShortcutDefinition[] }> = (() => {
+  const byTitle = new Map<string, ShortcutDefinition[]>()
+  for (const def of shortcutDefinitions) {
+    const bucket = byTitle.get(def.group)
+    if (bucket) bucket.push(def)
+    else byTitle.set(def.group, [def])
+  }
+  return [...byTitle].map(([title, items]) => ({ title, items }))
+})()
+
+/**
+ * Where the dialog's editing flow stands. Only one row is ever involved:
+ * - `listening`: waiting for the user's combo
+ * - `clash`: the combo is taken in the same scope; the user picks swap or abandon
+ * - `overlap`: saved, but another scope also answers it (an informational note)
+ */
+type Flow =
+  | { step: 'idle' }
+  | { step: 'listening'; rowId: string }
+  | { step: 'clash'; rowId: string; combo: string; holder: ShortcutDefinition }
+  | { step: 'overlap'; rowId: string; other: ShortcutDefinition }
+
+const IDLE: Flow = { step: 'idle' }
+
+const definitionOf = (id: string): ShortcutDefinition | undefined =>
+  shortcutDefinitions.find((d) => d.id === id)
+
+/** The Keyboard Shortcuts dialog: browse every shortcut and rebind, clear or reset them. */
 export function ShortcutsDialog({
   open,
   onOpenChange,
-  keyRecorder: KeyRecorder
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  /** App injects its `KeyRecorder`; renderless hotkey capture while recording. */
-  keyRecorder: KeyRecorderComponent
-}) {
-  const [openShortcutGroup, setOpenShortcutGroup] = useState<string | null>(
-    () => shortcutDefinitions[0]?.group ?? null
-  )
-  const [recordingId, setRecordingId] = useState<string | null>(null)
-  const [pendingKeys, setPendingKeys] = useState<string | null>(null)
-  const [pendingConflict, setPendingConflict] = useState<ShortcutDefinition | null>(null)
-  const [shadowWarning, setShadowWarning] = useState<{
-    defId: string
-    shadow: ShortcutDefinition
-  } | null>(null)
-
+  keyRecorder: Recorder
+}: ShortcutsDialogProps): ReactNode {
   const overrides = useShortcutStore((s) => s.overrides)
-  const {
-    getKeys,
-    findConflict,
-    findShadow,
-    setOverride,
-    batchSetOverrides,
-    resetAll,
-    setRecording
-  } = useShortcutStore()
+  const [expanded, setExpanded] = useState<string | null>(SECTIONS[0]?.title ?? null)
+  const [flow, setFlow] = useState<Flow>(IDLE)
 
-  const effectiveKeysMap = useMemo(() => {
-    const map: Record<string, string | null> = {}
-    for (const def of shortcutDefinitions) {
-      map[def.id] = resolveShortcutKeys(overrides, def.id)
+  // Every transition goes through here so the store's recording flag (which mutes
+  // all app shortcuts) always matches whether a combo is still being decided.
+  const moveTo = (next: Flow): void => {
+    setFlow(next)
+    useShortcutStore.getState().setRecording(next.step === 'listening' || next.step === 'clash')
+  }
+
+  const onCapture = (combo: string): void => {
+    if (flow.step !== 'listening') return
+    const def = definitionOf(flow.rowId)
+    if (!def) {
+      moveTo(IDLE)
+      return
     }
-    return map
-  }, [overrides])
-
-  const shortcutGroups = useMemo(() => {
-    const groups: { heading: string; items: ShortcutDefinition[] }[] = []
-    for (const def of shortcutDefinitions) {
-      let group = groups.find((g) => g.heading === def.group)
-      if (!group) {
-        group = { heading: def.group, items: [] }
-        groups.push(group)
-      }
-      group.items.push(def)
+    const store = useShortcutStore.getState()
+    const holder = store.findConflict(combo, def.scope)
+    if (holder && holder.id !== def.id) {
+      moveTo({ step: 'clash', rowId: def.id, combo, holder })
+      return
     }
-    return groups
-  }, [])
+    void store.setOverride(def.id, combo)
+    const other = store.findShadow(combo, def.scope)
+    moveTo(other && other.id !== def.id ? { step: 'overlap', rowId: def.id, other } : IDLE)
+  }
 
-  const handleCapture = useCallback(
-    (keys: string) => {
-      if (!recordingId) return
-      const def = shortcutDefinitions.find((d) => d.id === recordingId)
-      if (!def) return
+  const swapWithHolder = (): void => {
+    if (flow.step !== 'clash') return
+    const store = useShortcutStore.getState()
+    // The holder inherits what the edited row had before (maybe nothing at all).
+    const vacated = store.getKeys(flow.rowId)
+    void store.batchSetOverrides({ [flow.rowId]: flow.combo, [flow.holder.id]: vacated })
+    moveTo(IDLE)
+  }
 
-      const conflict = findConflict(keys, def.scope)
-      if (conflict && conflict.id !== recordingId) {
-        setPendingKeys(keys)
-        setPendingConflict(conflict)
-        return
-      }
+  // However the dialog goes away (its own close, the dialog store closing it, or the
+  // sidebar unmounting), drop any half-done edit: a recording flag left set would
+  // mute every app shortcut.
+  useEffect(() => {
+    if (!open) return
+    return () => {
+      setFlow(IDLE)
+      useShortcutStore.getState().setRecording(false)
+    }
+  }, [open])
 
-      const shadow = findShadow(keys, def.scope)
+  const toggleSection = (title: string): void => {
+    setExpanded((current) => (current === title ? null : title))
+  }
 
-      setOverride(recordingId, keys)
-      setRecording(false)
-      setPendingKeys(null)
-      setPendingConflict(null)
-
-      if (shadow && shadow.id !== recordingId) {
-        setShadowWarning({ defId: recordingId, shadow })
-        setRecordingId(null)
-      } else {
-        setRecordingId(null)
-      }
-    },
-    [recordingId, findConflict, findShadow, setOverride, setRecording]
-  )
-
-  const handleCancelRecording = useCallback(() => {
-    setRecordingId(null)
-    setRecording(false)
-    setPendingKeys(null)
-    setPendingConflict(null)
-    setShadowWarning(null)
-  }, [setRecording])
-
-  const handleConfirmReassign = useCallback(async () => {
-    if (!recordingId || !pendingKeys || !pendingConflict) return
-    const previousKeys = getKeys(recordingId)
-    await batchSetOverrides({ [pendingConflict.id]: previousKeys, [recordingId]: pendingKeys })
-    setRecordingId(null)
-    setRecording(false)
-    setPendingKeys(null)
-    setPendingConflict(null)
-  }, [recordingId, pendingKeys, pendingConflict, getKeys, batchSetOverrides, setRecording])
+  const rowFlow = (id: string): Flow => (flow.step !== 'idle' && flow.rowId === id ? flow : IDLE)
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next)
-        if (!next) handleCancelRecording()
-      }}
-    >
-      <DialogContent className="max-h-[80vh] flex flex-col">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[80vh] flex-col gap-3 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Keyboard Shortcuts</DialogTitle>
-          <DialogDescription className="sr-only">List of keyboard shortcuts</DialogDescription>
+          <DialogDescription className="sr-only">
+            Every keyboard shortcut of the app. Click a binding to record a new key combination.
+          </DialogDescription>
         </DialogHeader>
-        <KeyRecorder
-          active={recordingId !== null && !pendingConflict}
-          onCapture={handleCapture}
-          onCancel={handleCancelRecording}
+
+        <Recorder
+          active={flow.step === 'listening'}
+          onCapture={onCapture}
+          onCancel={() => moveTo(IDLE)}
         />
-        <div className="space-y-1 overflow-y-auto scrollbar-thin">
-          {shortcutGroups.map((group) => (
-            <Collapsible.Root
-              key={group.heading}
-              open={openShortcutGroup === group.heading}
-              onOpenChange={(open) => setOpenShortcutGroup(open ? group.heading : null)}
-            >
-              <Collapsible.Trigger className="flex w-full items-center justify-between px-3 py-2 rounded-lg bg-muted hover:bg-accent hover:text-accent-foreground transition-colors group/trigger">
-                <p className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground">
-                  {group.heading}
-                </p>
-                <ChevronDown className="size-3.5 text-muted-foreground transition-transform duration-200 group-data-[state=open]/trigger:rotate-180" />
-              </Collapsible.Trigger>
-              <Collapsible.Content className="data-[state=closed]:hidden">
-                <div className="rounded-lg border divide-y mb-3">
-                  {group.items.map((def) => (
-                    <ShortcutRow
-                      key={def.id}
-                      def={def}
-                      effectiveKeys={effectiveKeysMap[def.id]}
-                      isRecordingThis={recordingId === def.id}
-                      onStartRecording={() => {
-                        handleCancelRecording()
-                        setRecordingId(def.id)
-                        setRecording(true)
-                      }}
-                      onCancelRecording={handleCancelRecording}
-                      onClear={() => setOverride(def.id, null)}
-                      conflictAction={recordingId === def.id ? pendingConflict : null}
-                      shadowAction={shadowWarning?.defId === def.id ? shadowWarning.shadow : null}
-                      onConfirmReassign={handleConfirmReassign}
-                      onCancelConflict={handleCancelRecording}
-                      onDismissShadow={() => setShadowWarning(null)}
-                    />
-                  ))}
-                </div>
-              </Collapsible.Content>
-            </Collapsible.Root>
-          ))}
+
+        {/* The list spans the dialog's horizontal padding so its scrollbar (an overlay
+            one on macOS) sits in that padding, not over the clear buttons at the
+            right edge of each row. */}
+        <div className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6 [scrollbar-gutter:stable]">
+          {SECTIONS.map((section) => {
+            const isOpen = expanded === section.title
+            return (
+              <section key={section.title} className="border-b border-border last:border-b-0">
+                <button
+                  type="button"
+                  data-state={isOpen ? 'open' : 'closed'}
+                  aria-expanded={isOpen}
+                  onClick={() => toggleSection(section.title)}
+                  className="flex w-full items-center justify-between py-2.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase hover:text-foreground"
+                >
+                  {section.title}
+                  <ChevronRight
+                    className={cn('size-3.5 transition-transform', isOpen && 'rotate-90')}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="pb-2">
+                    {section.items.map((def) => {
+                      const mine = rowFlow(def.id)
+                      return (
+                        <ShortcutRow
+                          key={def.id}
+                          def={def}
+                          effectiveKeys={resolveShortcutKeys(overrides, def.id)}
+                          isRecordingThis={mine.step === 'listening'}
+                          onStartRecording={() => moveTo({ step: 'listening', rowId: def.id })}
+                          onCancelRecording={() => moveTo(IDLE)}
+                          onClear={() => void useShortcutStore.getState().setOverride(def.id, null)}
+                          conflictAction={mine.step === 'clash' ? mine.holder : null}
+                          shadowAction={mine.step === 'overlap' ? mine.other : null}
+                          onConfirmReassign={swapWithHolder}
+                          onCancelConflict={() => moveTo(IDLE)}
+                          onDismissShadow={() => moveTo(IDLE)}
+                        />
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
+            )
+          })}
         </div>
-        <div className="flex justify-center pt-2 pb-1">
-          <button
-            type="button"
-            onClick={resetAll}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void useShortcutStore.getState().resetAll()}
           >
             Reset to Defaults
-          </button>
-        </div>
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

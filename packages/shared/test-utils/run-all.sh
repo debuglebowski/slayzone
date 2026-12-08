@@ -2050,6 +2050,16 @@ run_vitest_files "vitest (swept-in suites)" \
   packages/shared/transport/src/client/useHubReopen.test.tsx \
   packages/apps/api/src/txns/txns.test.ts
 
+# Floating agent panel placement, optimistic task rows, browser tabs, markdown preview,
+# notes toolbar and list moves.
+run_vitest_files "vitest (panel, optimistic rows, editor)" \
+  packages/apps/app/src/main/floating-global-agent-panel.test.ts \
+  packages/domains/tasks/src/client/optimistic-rows.test.ts \
+  packages/domains/task-browser/src/client/useBrowserTabs.test.tsx \
+  packages/domains/file-editor/src/client/MarkdownSplitView.test.tsx \
+  packages/shared/editor/src/EditorToolbar.test.tsx \
+  packages/shared/editor/src/milkdown-list-move.test.ts
+
 # tasks-changed refresh: per-subscriber burst coalescing, board row patching, the
 # per-task query refresh that defers hidden tabs until they are revealed, the one
 # shared panel config, and the first-paint theme cache.

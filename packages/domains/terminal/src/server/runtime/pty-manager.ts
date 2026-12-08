@@ -1608,8 +1608,12 @@ async function createPtyImpl(
       error: 'Cannot create PTY while app is shutting down.'
     }
   }
-  // Dynamic window lookup: allows redirectSessionWindow() to reroute events at runtime.
-  const getWin = (): PtySessionWindow => sessions.get(sessionId)?.win ?? originalWin
+  // The window this session's events go to now. Resolved on every call (never
+  // captured): `redirectSessionWindow` re-points a running session's record.
+  function getWin(): PtySessionWindow {
+    const live = sessions.get(sessionId)
+    return live === undefined ? originalWin : live.win
+  }
   // Register the session-identity seam: prefer explicit task/tab (opaque-id path);
   // fall back to splitting a legacy `taskId:tabId` sessionId. A null taskId
   // (pooled) is stored as '' so it never decodes to a bogus uuid-as-taskId.
@@ -2649,126 +2653,122 @@ async function createPtyImpl(
     }
 
     let finalized = false
+    /** How long an ended session stays registered so trailing output still lands. */
+    const EXIT_DRAIN_MS = 100
+    /**
+     * Ends this launch, whichever road got here (the process exited, `killPty`
+     * gave up waiting for it, or it never started). Idempotent: every caller may
+     * race, only the first one acts. Effects on the session record apply only
+     * while the record still holds THIS launch's process — a record taken over by
+     * a later launch at the same id is that launch's to end.
+     */
     const finalizeSessionExit = (exitCode: number): void => {
       if (finalized) return
       finalized = true
-      const exiting = sessions.get(sessionId)
-      if (exiting && exiting.pty === ptyProcess) {
-        exiting.exited = true
-        refuseHeldInput(exiting)
+      clearStartupTimeout()
+      clearEarlyExitWatchdog()
+
+      const candidate = sessions.get(sessionId)
+      const own: PtySession | undefined =
+        candidate !== undefined && candidate.pty === ptyProcess ? candidate : undefined
+      if (own) {
+        own.exited = true
+        refuseHeldInput(own)
+        if (own.sessionIdAutoDetectTimer) {
+          clearTimeout(own.sessionIdAutoDetectTimer)
+          own.sessionIdAutoDetectTimer = undefined
+        }
+        stopTitlePolling(own)
       }
-      // Drop THIS launch's pending-spawn provenance row (by id: a sibling tab of
-      // the same mode keeps its own). A row that isn't pruned here cannot match
-      // a later launch's token, but pruning keeps the ledger small.
-      if (ledger && pendingRowIds.length) {
-        void ledger.prunePendingSpawns({ computerId, ids: pendingRowIds }).catch(() => {
-          // Best-effort — a leaked token-bearing row cannot claim a later spawn.
+
+      // Dead means dead: no agent may outlive the session that reported it gone.
+      try {
+        ptyProcess.kill()
+      } catch {
+        // The process is already gone.
+      }
+
+      if (ledger && pendingRowIds.length > 0) {
+        const spent = pendingRowIds.splice(0)
+        void ledger.prunePendingSpawns({ computerId, ids: spent }).catch(() => {
+          // Best-effort: a stale pending row ages out on its own.
         })
       }
-      // Record how the agent ended — UNLESS we're in app shutdown, in which case
-      // the row deliberately stays `running` so the next boot restarts it.
-      const endState = hibernatingSessions.delete(sessionId) ? 'auto_stopped' : 'stopped'
+
+      // How the tab's agent ended. Skipped while quitting: the row stays
+      // `running` so the next boot brings this agent back.
       if (!isShuttingDown) {
+        const endState = hibernatingSessions.delete(sessionId) ? 'auto_stopped' : 'stopped'
         try {
           agentStateRecorder?.(resolveTabRowId(sessionId), endState)
         } catch {
-          // Diagnostic logging here would compete with the exit-time race; swallow.
+          // Persisting the end state must never block the exit path.
         }
       }
-      clearStartupTimeout()
-      clearEarlyExitWatchdog()
-      // Clear pending timers
-      const exitSession = sessions.get(sessionId)
-      // Declaring a session dead and leaving its process running are not allowed
-      // to be different things. On a natural exit this is a no-op (the process is
-      // already gone, and a remote kill for an unknown session is dropped by the
-      // computer); on any premature or mistaken finalize it is what stops an agent
-      // from surviving as an orphan — still burning tokens, still holding a
-      // conversation id, attached to nothing that could ever show its output.
-      if (exitSession) {
-        try {
-          exitSession.pty.kill()
-        } catch {
-          // Already dead, or a handle whose owner is unreachable — either way
-          // there is nothing left to reclaim, and the exit must still complete.
-        }
-      }
-      if (exitSession?.sessionIdAutoDetectTimer) {
-        clearTimeout(exitSession.sessionIdAutoDetectTimer)
-      }
-      if (exitSession) stopTitlePolling(exitSession)
-      if (exitSession?.shutdownWaiters) {
-        for (const waiter of exitSession.shutdownWaiters) {
+
+      const waiters = own?.shutdownWaiters
+      if (waiters) {
+        const pending = [...waiters]
+        waiters.clear()
+        for (const wake of pending) {
           try {
-            waiter(exitCode)
+            wake(exitCode)
           } catch (err) {
             recordPtyCallbackError(sessionId, taskId, 'shutdown-waiter', err)
           }
         }
-        exitSession.shutdownWaiters.clear()
       }
-      if (exitSession)
-        exitSession.pendingTransitionTrigger = {
-          source: 'pty-exit',
-          preview: `exitCode=${exitCode}`
-        }
-      transitionState(sessionId, 'dead')
+
+      if (own) {
+        own.pendingTransitionTrigger = { source: 'pty-exit', preview: `exit code ${exitCode}` }
+        transitionState(sessionId, 'dead')
+      }
       recordDiagnosticEvent({
         level: 'info',
         source: 'pty',
         event: 'pty.exit',
         sessionId,
-        taskId: taskIdFromSessionId(sessionId),
+        taskId,
         payload: {
           exitCode,
-          ...(lastExitReason ? { reason: lastExitReason } : {}),
-          ...(lastExitDetail ? { detail: lastExitDetail } : {})
+          ...(lastExitReason !== undefined ? { reason: lastExitReason } : {}),
+          ...(lastExitDetail !== undefined ? { detail: lastExitDetail } : {})
         }
       })
-      // Delay session cleanup so any trailing onData events (buffered in the PTY fd)
-      // can still be processed and forwarded to the renderer before we drop the session.
+
+      // Linger briefly so output still in flight reaches the renderer, then
+      // forget the session — unless a restart or agent switch re-registered the
+      // id meanwhile. Scheduled after the `dead` transition (same debounce), so
+      // that transition lands before the state machine forgets the session.
       setTimeout(() => {
-        // Replaced meanwhile (agent switch, restart): the id and every map keyed by
-        // it belong to the NEW session now. Clearing them here dropped it — exists
-        // false, its process running attached to nothing.
-        exitSession?.replyMirror.dispose()
-        if (sessions.get(sessionId) !== exitSession) return
-        dataListeners.delete(sessionId)
+        own?.replyMirror.dispose()
+        if (own === undefined || sessions.get(sessionId) !== own) return
         sessions.delete(sessionId)
+        dataListeners.delete(sessionId)
         sessionTaskMap.delete(sessionId)
         sessionTabMap.delete(sessionId)
         stateMachine.unregister(sessionId)
         clearSessionUserInputMark(sessionId)
         notifySessionChange()
-      }, 100)
+      }, EXIT_DRAIN_MS)
+
+      const errorCode = own?.error?.code ?? null
       ptyEvents.emit('title-change', sessionId, '')
       ptyEvents.emit(
         'exit',
         sessionId,
         exitCode,
-        exitSession?.error?.code ?? null,
+        errorCode,
         lastExitReason ?? null,
         lastExitDetail ?? null
       )
-      const exitWin = getWin()
-      if (!exitWin.isDestroyed()) {
-        try {
-          exitWin.webContents.send('pty:title-change', sessionId, '')
-        } catch {
-          /* Window destroyed */
-        }
-        try {
-          // Carry the structured error code (e.g. SESSION_NOT_FOUND) so the
-          // renderer's dead overlay can render an error-specific message.
-          exitWin.webContents.send(
-            'pty:exit',
-            sessionId,
-            exitCode,
-            exitSession?.error?.code ?? null
-          )
-        } catch {
-          // Window destroyed, ignore
-        }
+      const target = getWin()
+      if (target.isDestroyed()) return
+      try {
+        target.webContents.send('pty:title-change', sessionId, '')
+        target.webContents.send('pty:exit', sessionId, exitCode, errorCode)
+      } catch {
+        // The window closed while we were reporting.
       }
     }
 
@@ -4184,57 +4184,48 @@ export function getPtySize(sessionId: string): { cols: number; rows: number } | 
   return session ? { cols: session.cols, rows: session.rows } : null
 }
 
+/**
+ * Ask a session's process to die and let its exit run the ONE exit path
+ * (`finalizer`), so the renderer always sees `pty:exit` and the `dead` state.
+ * The record stays registered until then: dropping it here would make the exit
+ * handler disown the exit. False when no such session exists.
+ */
 export function killPty(sessionId: string): boolean {
-  // Test-only (PLAYWRIGHT): record the kill CALL while the create capture is on
-  // (the stubbed create never registers a session, so record before the lookup).
-  if (process.env.PLAYWRIGHT === '1' && ptyCreateCaptureOn) {
+  if (process.env.PLAYWRIGHT === '1' && ptyCreateCaptureOn)
     ptyKillCapturedSessionIds.push(sessionId)
-  }
   const session = sessions.get(sessionId)
-  if (!session) {
+  const taskId = taskIdFromSessionId(sessionId)
+  if (session === undefined) {
     recordDiagnosticEvent({
       level: 'warn',
       source: 'pty',
       event: 'pty.kill_missing',
       sessionId,
-      taskId: taskIdFromSessionId(sessionId)
+      taskId
     })
     return false
   }
-  recordDiagnosticEvent({
-    level: 'info',
-    source: 'pty',
-    event: 'pty.kill',
-    sessionId,
-    taskId: session.taskId
-  })
+  recordDiagnosticEvent({ level: 'info', source: 'pty', event: 'pty.kill', sessionId, taskId })
   session.killRequested = true
   refuseHeldInput(session)
-  // Clear any pending timeouts to prevent orphaned callbacks
   stopSessionTimers(session)
-  // Note: we intentionally do NOT eagerly delete from sessions/dataListeners
-  // here. Doing so causes the node-pty onExit handler's guard
-  // (`if (!session || session.pty !== target) return`) to fire, which would
-  // skip finalizeSessionExit and prevent pty:exit / pty:state-change('dead')
-  // from reaching the renderer (GitHub issue #77). Instead, SIGKILL first and
-  // let the natural onExit path run through finalizeSessionExit; the 100 ms
-  // trailing cleanup inside finalizeSessionExit handles map deletion.
-  const finalizer = session.finalizer
+
+  const endNow = (): void => session.finalizer?.(PTY_EXIT_KILLED_BY_HOST)
   try {
     session.pty.kill('SIGKILL')
   } catch {
-    // Process already exited (e.g. Windows). onExit may not fire — finalize
-    // explicitly so the renderer is still notified.
-    finalizer?.(PTY_EXIT_KILLED_BY_HOST)
+    // Already gone (Windows reports no exit for a dead process): end it here.
+    endNow()
     return true
   }
-  // Watchdog: if onExit doesn't deliver within KILL_FINALIZE_WATCHDOG_MS,
-  // invoke the finalizer directly. `finalized` flag makes double-invocation safe.
-  setTimeout(() => {
-    if (sessions.get(sessionId) === session) {
-      finalizer?.(PTY_EXIT_KILLED_BY_HOST)
-    }
+  // An exit that never arrives must not leave a zombie session behind.
+  const killedProcess = session.pty
+  const watchdog = setTimeout(() => {
+    const still = sessions.get(sessionId)
+    if (still !== session || still.pty !== killedProcess || still.exited) return
+    endNow()
   }, KILL_FINALIZE_WATCHDOG_MS)
+  watchdog.unref?.()
   return true
 }
 
@@ -4522,11 +4513,14 @@ export function getState(sessionId: string): TerminalState | null {
   return session?.state ?? null
 }
 
-/** Redirect a PTY session's event output to a different BrowserWindow. */
+/**
+ * Send a running session's events to another window from now on (the floating
+ * global agent panel detaching / reattaching). False for an unknown session.
+ */
 export function redirectSessionWindow(sessionId: string, newWin: PtySessionWindow): boolean {
-  const session = sessions.get(sessionId)
-  if (!session) return false
-  session.win = newWin
+  const record = sessions.get(sessionId)
+  if (record === undefined) return false
+  record.win = newWin
   return true
 }
 

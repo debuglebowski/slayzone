@@ -118,27 +118,29 @@ describe('load', () => {
 })
 
 describe('getKeys', () => {
-  it('returns default keys when no override', () => {
-    expect(useShortcutStore.getState().getKeys('search')).toBe('mod+k')
+  const keysOf = (id: string): string | null => useShortcutStore.getState().getKeys(id)
+
+  it('falls back to the default while nothing is overridden', () => {
+    expect(keysOf('search')).toBe('mod+k')
   })
 
-  it('returns override when set', () => {
-    useShortcutStore.setState({ overrides: { search: 'mod+shift+p' } })
-    expect(useShortcutStore.getState().getKeys('search')).toBe('mod+shift+p')
+  it('prefers the override', () => {
+    useShortcutStore.setState({ overrides: { search: 'mod+alt+s' } })
+    expect(keysOf('search')).toBe('mod+alt+s')
   })
 
-  it('returns null for unknown id', () => {
-    expect(useShortcutStore.getState().getKeys('nonexistent')).toBeNull()
+  it('knows no keys for an id outside the registry', () => {
+    expect(keysOf('no-such-shortcut')).toBeNull()
   })
 
-  it('returns null when override explicitly cleared', () => {
+  it('treats a null override as unbound', () => {
     useShortcutStore.setState({ overrides: { search: null } })
-    expect(useShortcutStore.getState().getKeys('search')).toBeNull()
+    expect(keysOf('search')).toBeNull()
   })
 
-  it("returns '' (not the default) for a legacy '' clear", () => {
+  it("returns a legacy '' clear verbatim instead of the default", () => {
     useShortcutStore.setState({ overrides: { search: '' } })
-    expect(useShortcutStore.getState().getKeys('search')).toBe('')
+    expect(keysOf('search')).toBe('')
   })
 })
 
