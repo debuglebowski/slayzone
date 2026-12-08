@@ -290,15 +290,15 @@ describe('NewTaskScreen', () => {
     await user().press(screen.getByTestId('new-task-project'))
     await user().press(screen.getByTestId(`project-${homeHub.id}-hp`))
     expect(screen.getByTestId('new-task-project')).toHaveTextContent('Chores')
-    // Home's project has the default workflow.
-    expect(screen.getByTestId('new-task-status')).toHaveTextContent('Inbox')
+    // Home's project has the default workflow: new tasks start past triage (Inbox).
+    expect(screen.getByTestId('new-task-status')).toHaveTextContent('Backlog')
     await user().type(screen.getByTestId('new-task-title'), 'Home thing')
     await user().press(screen.getByText('Create'))
     await waitFor(() =>
       expect(creates(home)).toEqual([
         {
           path: 'task.create',
-          input: { projectId: 'hp', title: 'Home thing', status: 'inbox', priority: 3 }
+          input: { projectId: 'hp', title: 'Home thing', status: 'backlog', priority: 3 }
         }
       ])
     )
