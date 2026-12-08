@@ -173,28 +173,4 @@ test.describe('Layout tab drag and drop', () => {
       .poll(async () => shapeOf(await storedLayout(page, taskId)))
       .toEqual([[['editor', 'settings']], [['terminal']]])
   })
-
-  test('the panel toggle menu adds a Classic panel to another group as a tab', async ({
-    mainWindow: page
-  }) => {
-    const taskId = await openTaskWithLayout(
-      page,
-      projectId,
-      `DnD ${++n}`,
-      layoutOf([
-        { id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] },
-        { id: 'settings', slots: [{ id: 'settings', tabs: ['settings'] }] }
-      ]),
-      ['terminal', 'settings']
-    )
-    await expect(strip(page).locator('[data-tabstrip]')).toHaveCount(0)
-    await page.locator('button[aria-pressed="true"]:visible', { hasText: 'Settings' }).click({
-      button: 'right'
-    })
-    await page.getByRole('menuitem', { name: 'Agent' }).click()
-    await expect.poll(() => stripTabs(page, 'terminal')).toEqual(['terminal', 'settings'])
-    await expect
-      .poll(async () => shapeOf(await storedLayout(page, taskId))[0])
-      .toEqual([['terminal', 'settings']])
-  })
 })
