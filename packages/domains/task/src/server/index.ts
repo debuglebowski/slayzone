@@ -26,7 +26,8 @@ export {
   closeOpenAgentStates,
   listAgentStates,
   pruneAgentStates,
-  recordAgentState
+  recordAgentState,
+  stampAgentStateAt
 } from './agent-states'
 export {
   ControlError,

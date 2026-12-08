@@ -117,12 +117,23 @@ export function groupByRecent(tasks: readonly Task[], now: Date): ListGroup<Rece
 
 /**
  * Since when (epoch ms) `task` needs you: when it was flagged unread
- * (`needs_attention_at`), else (an agent waiting or errored, or a hub too old to say
- * when it flagged) its last interaction. Null: unknown.
+ * (`needs_attention_at`), else (an agent waiting or errored) when its agent got there
+ * (`agent_state_at`), else (a hub too old to say) its last interaction. Null: unknown.
  */
 export function needsYouSince(task: Task): number | null {
   if (task.needs_attention && task.needs_attention_at != null) return task.needs_attention_at
-  return task.last_interaction_at ?? null
+  return task.agent_state_at ?? task.last_interaction_at ?? null
+}
+
+/**
+ * Since when a row's time counts (`shortAgeLabel`), by its agent's state: waiting on you
+ * ({@link needsYouSince}), in its state (running, idle, stopped), else (no agent) its last
+ * activity. Before the hub stamped the state: the last activity.
+ */
+export function rowTimeSince(task: Task, bucket: AgentBucket): number | null {
+  if (bucket === 'needs-you') return needsYouSince(task)
+  if (bucket === 'none') return task.last_interaction_at ?? null
+  return task.agent_state_at ?? task.last_interaction_at ?? null
 }
 
 /** Newest first by {@link needsYouSince}; unknown last, newest created first. */
@@ -171,15 +182,6 @@ export function needsYouTasks(
     else if (b === 'idle') idle.push(t)
   }
   return [...orderWaiting(attention, arrivals), ...orderWaiting(idle, arrivals)]
-}
-
-/**
- * Whether a Tasks block's rows carry how long each task has waited on you: the Needs you
- * list, and the Needs you / Idle sections of the manual agent grouping — when switched on.
- */
-export function showsWaitingTime(config: TasksBlockConfig): boolean {
-  if (!config.waitingTime) return false
-  return config.show === 'needs' || (config.groupBy === 'agent' && config.sort === 'manual')
 }
 
 /** How long ago `since` (epoch ms) was, at a glance: "now", "4m", "2h", "3d". */

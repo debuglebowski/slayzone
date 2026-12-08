@@ -23,7 +23,7 @@ import {
   orderSections,
   sectionsForBlock,
   shortAgeLabel,
-  showsWaitingTime,
+  rowTimeSince,
   tasksForBlock,
   type TaskListInput,
   WAITING_BUCKETS
@@ -154,7 +154,7 @@ describe('needs you order', () => {
     ).toEqual(['unreadNew', 'err', 'unreadOld', 'idleNew', 'idleOld', 'idleNever'])
   })
 
-  test('since: the unread stamp, else (waiting, errored, older hub) the last interaction', () => {
+  test('since: the unread stamp, else (waiting, errored) when the agent got there, else (older hub) the last interaction', () => {
     expect(
       needsYouSince(
         task('a', { needs_attention: true, needs_attention_at: 5, last_interaction_at: 9 })
@@ -162,6 +162,7 @@ describe('needs you order', () => {
     ).toBe(5)
     expect(needsYouSince(task('a', { needs_attention: true, last_interaction_at: 9 }))).toBe(9)
     expect(needsYouSince(task('a', { needs_attention_at: 5, last_interaction_at: 9 }))).toBe(9)
+    expect(needsYouSince(task('a', { agent_state_at: 7, last_interaction_at: 9 }))).toBe(7)
     expect(needsYouSince(task('a'))).toBeNull()
   })
 
@@ -200,17 +201,25 @@ describe('needs you order', () => {
   })
 })
 
-describe('waiting time', () => {
-  const cfg = (c: Partial<TasksBlockConfig>): TasksBlockConfig =>
-    ({ ...newBlock('tasks').config, ...c }) as TasksBlockConfig
-  test('on the Needs you list and the manual agent grouping, when switched on', () => {
-    expect(showsWaitingTime(cfg({ show: 'needs' }))).toBe(true)
-    expect(showsWaitingTime(cfg({ show: 'needs', sort: 'title' }))).toBe(true)
-    expect(showsWaitingTime(cfg({ groupBy: 'agent', sort: 'manual' }))).toBe(true)
-    expect(showsWaitingTime(cfg({ groupBy: 'agent', sort: 'title' }))).toBe(false)
-    expect(showsWaitingTime(cfg({ groupBy: 'status' }))).toBe(false)
-    expect(showsWaitingTime(cfg({ show: 'needs', waitingTime: false }))).toBe(false)
-    expect(showsWaitingTime(cfg({ groupBy: 'agent', waitingTime: false }))).toBe(false)
+describe('row time', () => {
+  const t = task('a', {
+    needs_attention: true,
+    needs_attention_at: 1,
+    agent_state_at: 2,
+    last_interaction_at: 3
+  })
+  test('waiting on you since, in its state since, else the last activity', () => {
+    expect(rowTimeSince(t, 'needs-you')).toBe(1)
+    expect(rowTimeSince(t, 'running')).toBe(2)
+    expect(rowTimeSince(t, 'idle')).toBe(2)
+    expect(rowTimeSince(t, 'paused')).toBe(2)
+    expect(rowTimeSince(t, 'none')).toBe(3)
+  })
+  test('before the hub stamped its state: the last activity', () => {
+    const old = task('b', { last_interaction_at: 3 })
+    expect(rowTimeSince(old, 'running')).toBe(3)
+    expect(rowTimeSince(old, 'idle')).toBe(3)
+    expect(rowTimeSince(task('c'), 'none')).toBeNull()
   })
 })
 

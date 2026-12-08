@@ -8,13 +8,12 @@ import { useTerminalStateStore } from '@slayzone/terminal'
 import { useTabStore, type TasksBlock as TasksBlockDef } from '@slayzone/tabs-state'
 import type { SidebarViewContext } from '../types'
 import {
+  agentBucket,
   needsReason,
-  needsYouSince,
+  rowTimeSince,
   sectionsForBlock,
   shortAgeLabel,
-  showsWaitingTime,
-  tasksForBlock,
-  WAITING_BUCKETS
+  tasksForBlock
 } from '../taskLists'
 import { TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
@@ -59,13 +58,15 @@ export function TasksBlock({
   const collapsedSections = useMemo(() => new Set(foldedKeys), [foldedKeys])
   const { tasks, projects, doneTaskIds, taskTags, tags, blockedTaskIds } = ctx
   const sessionTaskIds = ctx.sessionTaskIds ?? EMPTY_SESSION_TASK_IDS
-  // Agent states matter to what needs you, running agents, the agent grouping and the
-  // reason; otherwise a stable empty map, so terminal changes don't re-render the list.
+  // Agent states matter to what needs you, running agents, the agent grouping, the
+  // reason and the rows' time; otherwise a stable empty map, so terminal changes don't
+  // re-render the list.
   const needsStates =
     config.show === 'needs' ||
     config.show === 'running' ||
     config.groupBy === 'agent' ||
-    config.reason
+    config.reason ||
+    config.time
   const liveStates = useTerminalStateStore((s) =>
     needsStates && !agentStates ? s.byId : NO_STATES
   )
@@ -86,7 +87,7 @@ export function TasksBlock({
   const needs = config.show === 'needs'
   const manual = config.sort === 'manual' && config.groupBy !== 'recent'
   // Grouped by agent with the manual order: Needs you / Idle placed by when each task
-  // started waiting on you (`sectionsForBlock`), with its age on the row.
+  // started waiting on you (`sectionsForBlock`).
   const waitingSections = config.groupBy === 'agent' && manual
   // Lists whose manual order is the tree's: tasks arriving in a section are placed as
   // the block's `arrivals` says (pinned / open tabs keep their own order; what needs
@@ -176,20 +177,16 @@ export function TasksBlock({
         })
       )
     : undefined
-  // How long each task has needed you ("4m", "2h", "3d"), ticking with `now`.
-  const waiting = !showsWaitingTime(config)
-    ? null
-    : needs
-      ? listed
-      : waitingSections
-        ? sections.flatMap((s) => (WAITING_BUCKETS.has(s.key) ? s.tasks : []))
-        : null
-  const ages = waiting
+  // Each row's time ("4m", "2h", "3d"), ticking with `now`: waiting on you, in its
+  // agent's state, else its last activity (`rowTimeSince`).
+  const ages = config.time
     ? new Map(
-        waiting.flatMap((t) => {
-          const since = needsYouSince(t)
-          return since != null ? [[t.id, shortAgeLabel(since, now)] as const] : []
-        })
+        sections.flatMap((s) =>
+          s.tasks.flatMap((t) => {
+            const since = rowTimeSince(t, agentBucket(t, stateOf(t.id)))
+            return since != null ? [[t.id, shortAgeLabel(since, now)] as const] : []
+          })
+        )
       )
     : undefined
 

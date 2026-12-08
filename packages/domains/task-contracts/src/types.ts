@@ -904,6 +904,12 @@ export interface Task {
    * with the flag, never sent by a client. Optional: an older hub has no column.
    */
   needs_attention_at?: number | null
+  /**
+   * Epoch ms the task's main agent entered its current state (running, idle, stopped):
+   * the time a sidebar row shows. Stamped by the hub on each change, never sent by a
+   * client; null until its next change. Optional: an older hub has no column.
+   */
+  agent_state_at?: number | null
   // True once user dismisses the dev-server URL toast for this task — toast never
   // reappears for the task again.
   dev_url_toast_dismissed: boolean

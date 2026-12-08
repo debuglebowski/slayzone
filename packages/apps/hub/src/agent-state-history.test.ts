@@ -73,6 +73,27 @@ describe('wireAgentStateHistory', () => {
     expect(bus.size()).toBe(0)
   })
 
+  it('stamps when the main agent entered its state, and refreshes the task', async () => {
+    const t = task()
+    const bus = stateBus()
+    const notified: string[][] = []
+    const history = wireAgentStateHistory({
+      db: h.slayDb,
+      onGlobalStateChange: bus.onGlobalStateChange,
+      notifyRenderer: (c) => notified.push(c.taskIds),
+      now: () => 5_000
+    })
+    await history.ready
+    await bus.emit(`${t}:${t}`, 'idle', 'running')
+    expect(h.db.prepare('SELECT agent_state_at FROM tasks WHERE id = ?').get(t)).toEqual({
+      agent_state_at: 5_000
+    })
+    expect(notified).toEqual([[t]])
+    await bus.emit(`${t}:tab2`, 'idle', 'running')
+    expect(notified).toEqual([[t]])
+    history.stop()
+  })
+
   it('at boot, ends spans the last run left open and prunes old ones', async () => {
     const t = task()
     const now = Date.UTC(2026, 11, 1, 12)
@@ -123,10 +144,13 @@ describe('wireAgentStateHistory', () => {
       { type: 'hook', id: 'claude-code' }
     )
     await bus.emit(`${t}:${t}`, 'running', 'idle')
-    expect(notified).toEqual([])
+    // Its time changed.
+    expect(notified).toEqual([{ taskIds: [t] }])
+    notified.length = 0
     await bus.emit(`${t}:${t}`, 'dead', 'running')
     const data = await readTaskReports(h.slayDb, t)
     expect(data.asks.find((a) => a.id === ask.report.id)?.answer?.text).toBe('Agent stopped')
+    // Once, for its time and its asks.
     expect(notified).toEqual([{ taskIds: [t] }])
     // The exit ended the span; no new one began.
     expect(spans(t)).toMatchObject([{ state: 'running', ended_at: expect.any(String) }])

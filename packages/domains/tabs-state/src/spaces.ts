@@ -183,8 +183,8 @@ export interface TasksBlockConfig {
   statusLine: boolean
   /** Why a task needs you (asks, unread, error, waiting) at the end of its row. */
   reason: boolean
-  /** How long each task has waited on you ("4m"), where the list knows it (Needs you, Idle). */
-  waitingTime: boolean
+  /** Each row's time ("4m"): waiting on you, in its agent's state, else its last activity. */
+  time: boolean
   groupOrder: TasksGroupOrder
   display: TaskListDisplay
 }
@@ -353,7 +353,7 @@ export function defaultTasksConfig(): TasksBlockConfig {
     limit: 0,
     statusLine: false,
     reason: false,
-    waitingTime: true,
+    time: true,
     groupOrder: {},
     // A list splits nothing off until asked to (the tree's defaults split pinned and temporary).
     display: { ...pickTaskListDisplay(DEFAULT_TREE_DISPLAY), ...SEPARATE_GROUPS_OFF }
@@ -769,6 +769,14 @@ const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean'
  * Releases before group orders split pinned, blocked and temporary tasks off only under
  * status and priority; under any other grouping the flags (on by the tree's defaults)
  * did nothing. A block saved then (no `groupOrder`, which is always saved since) has
+/**
+ * A Tasks block saved before its rows' time applied to every row: on where it showed
+ * then (what waits on you: the Needs you list, the manual agent grouping), unless off.
+ */
+const timeAsBefore = (raw: Record<string, unknown>): boolean =>
+  raw.waitingTime !== false &&
+  (raw.show === 'needs' || (raw.groupBy === 'agent' && (raw.sort ?? 'manual') === 'manual'))
+
  * them off under those groupings, so it looks as it did.
  */
 function separateGroupsAsShown(
@@ -820,7 +828,8 @@ function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
     limit: Math.max(0, Math.min(999, Math.round(limit))),
     statusLine: raw.statusLine === true,
     reason: raw.reason === true,
-    waitingTime: bool(raw.waitingTime, d.waitingTime),
+    // A saved config always has `show`; without it nothing was saved: the default.
+    time: bool(raw.time, 'show' in raw ? timeAsBefore(raw) : d.time),
     groupOrder: parseGroupOrder(raw.groupOrder),
     display: separateGroupsAsShown(
       pickTaskListDisplay(parseTreeDisplay(isRecord(raw.display) ? raw.display : null)),

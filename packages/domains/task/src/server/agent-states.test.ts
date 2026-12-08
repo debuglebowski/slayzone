@@ -9,7 +9,8 @@ import {
   closeOpenAgentStates,
   listAgentStates,
   pruneAgentStates,
-  recordAgentState
+  recordAgentState,
+  stampAgentStateAt
 } from './agent-states'
 import { addReport, closeHookAsksOfTab, readTaskReports } from './reports'
 import { readTimeline } from './timeline'
@@ -145,6 +146,46 @@ describe('agent state history', () => {
       [a, 'idle', '2030-01-01T09:00:00.000Z'],
       [a, 'running', '2030-01-01T10:00:00.000Z']
     ])
+  })
+})
+
+describe('when the main agent entered its state (tasks.agent_state_at)', () => {
+  const at = (id: string) =>
+    (
+      h.db.prepare('SELECT agent_state_at FROM tasks WHERE id = ?').get(id) as {
+        agent_state_at: number | null
+      }
+    ).agent_state_at
+
+  it('stamps the main tab entering another state; returns whether it did', async () => {
+    const t = task('Stamped')
+    expect(await stampAgentStateAt(h.slayDb, `${t}:${t}`, 'running', 'starting', 1_000)).toBe(false)
+    expect(at(t)).toBeNull()
+    expect(await stampAgentStateAt(h.slayDb, `${t}:${t}`, 'idle', 'running', 2_000)).toBe(true)
+    expect(at(t)).toBe(2_000)
+    expect(await stampAgentStateAt(h.slayDb, t, 'running', 'idle', 3_000)).toBe(true)
+    expect(at(t)).toBe(3_000)
+    expect(await stampAgentStateAt(h.slayDb, `${t}:${t}`, 'dead', 'running', 4_000)).toBe(true)
+    expect(at(t)).toBe(4_000)
+  })
+
+  it('running, background and starting are one state: still running', async () => {
+    const t = task('Working')
+    await stampAgentStateAt(h.slayDb, `${t}:${t}`, 'running', 'idle', 1_000)
+    expect(await stampAgentStateAt(h.slayDb, `${t}:${t}`, 'background', 'running', 2_000)).toBe(
+      false
+    )
+    expect(await stampAgentStateAt(h.slayDb, `${t}:${t}`, 'running', 'background', 3_000)).toBe(
+      false
+    )
+    expect(at(t)).toBe(1_000)
+  })
+
+  it('another tab of the task, or no such task, stamps nothing', async () => {
+    const t = task('Panes')
+    expect(await stampAgentStateAt(h.slayDb, `${t}:tab2`, 'idle', 'running', 1_000)).toBe(false)
+    expect(at(t)).toBeNull()
+    expect(await stampAgentStateAt(h.slayDb, 'nope:nope', 'idle', 'running', 1_000)).toBe(false)
   })
 })
 

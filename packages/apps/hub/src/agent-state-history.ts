@@ -5,7 +5,8 @@ import {
   closeHookAsksOfTab,
   closeOpenAgentStates,
   pruneAgentStates,
-  recordAgentState
+  recordAgentState,
+  stampAgentStateAt
 } from '@slayzone/task/server'
 
 /**
@@ -15,6 +16,9 @@ import {
  * agent alike — passes through the terminal runtime's global state listeners in THIS
  * process (`onGlobalStateChange`; chat via `notifyGlobalStateListeners`), so one
  * listener records them all: the tab's open span ends and the new state's begins.
+ *
+ * The same change stamps when the task's main agent entered its state
+ * (`tasks.agent_state_at`, the time a sidebar row shows).
  *
  * Also here, off the hot path: at boot, spans the previous run left open end at boot
  * (agents it adopts begin new spans with their next change); spans that ended over 30
@@ -68,12 +72,22 @@ export function wireAgentStateHistory(deps: AgentStateHistoryDeps): AgentStateHi
     await recordAgentState(deps.db, sessionId, newState, at).catch(
       failed('task.agent_state_record_failed', taskId)
     )
-    if (newState !== 'dead') return
-    await closeHookAsksOfTab(deps.db, taskId, tabId, at)
-      .then((closed) => {
-        if (closed > 0) deps.notifyRenderer({ taskIds: [taskId] })
-      })
-      .catch(failed('task.hook_asks_close_failed', taskId))
+    // The row's time: when its main agent entered this state.
+    const stamped = await stampAgentStateAt(deps.db, sessionId, newState, oldState, now()).catch(
+      (err: unknown) => {
+        failed('task.agent_state_at_failed', taskId)(err)
+        return false
+      }
+    )
+    const closed =
+      newState === 'dead'
+        ? await closeHookAsksOfTab(deps.db, taskId, tabId, at).catch((err: unknown) => {
+            failed('task.hook_asks_close_failed', taskId)(err)
+            return 0
+          })
+        : 0
+    // The task's row changed (its time, its asks): refresh it, once.
+    if (stamped || closed > 0) deps.notifyRenderer({ taskIds: [taskId] })
   })
 
   const prune = (): Promise<void> =>

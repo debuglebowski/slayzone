@@ -691,6 +691,8 @@ run_harness packages/shared/db-migrations/src/v241-task-estimates-migration.test
 run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.test.ts
 # v243: tasks.needs_attention_at (Needs-you order + age), backfilled for flagged tasks.
 run_harness packages/shared/db-migrations/src/v243-task-needs-attention-at-migration.test.ts
+# v244: tasks.agent_state_at (when the main agent entered its state: a row's time).
+run_harness packages/shared/db-migrations/src/v244-task-agent-state-at-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
 run_harness packages/shared/db-migrations/src/v213-drop-chat-session-tab-recovery-migration.test.ts
 run_harness packages/apps/api/src/owner-policy-path-ratchet.test.ts

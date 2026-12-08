@@ -6393,6 +6393,15 @@ export const migrations: Migration[] = [
         ) WHERE needs_attention = 1;
       `)
     }
+  },
+  {
+    // When the task's main agent entered its current state (running, idle, stopped):
+    // epoch ms, the time a sidebar row shows. Stamped by the hub on each change; null
+    // until the next one (rows fall back to the last interaction).
+    version: 244,
+    up: (db) => {
+      db.exec('ALTER TABLE tasks ADD COLUMN agent_state_at INTEGER DEFAULT NULL;')
+    }
   }
 ]
 

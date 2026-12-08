@@ -62,6 +62,29 @@ export async function recordAgentState(
   await db.batchTxn(ops)
 }
 
+/** Running, in the background or starting are one state to a row's time: working. */
+const stateClass = (state: string): string =>
+  state === 'background' || state === 'starting' ? 'running' : state
+
+/**
+ * `tasks.agent_state_at`: when the task's main agent entered its current state (epoch
+ * ms `now`), stamped as `sessionId`, if it is the main tab, enters another one (running,
+ * background and starting are one). Returns whether it stamped; the task's row changed.
+ */
+export async function stampAgentStateAt(
+  db: SlayzoneDb,
+  sessionId: string,
+  newState: string,
+  oldState: string,
+  now: number
+): Promise<boolean> {
+  const { taskId, tabId } = agentStateSessionParts(sessionId)
+  if (!taskId || tabId !== taskId) return false
+  if (stateClass(newState) === stateClass(oldState)) return false
+  const res = await db.run('UPDATE tasks SET agent_state_at = ? WHERE id = ?', [now, taskId])
+  return res.changes > 0
+}
+
 /**
  * End every span still open that began before `at`: at hub boot, what the previous run
  * knew of live agents is over (spans begun after `at` are this run's own).
