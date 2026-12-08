@@ -31,8 +31,11 @@ export function HubScope({ hubId, fallback = null, children }: HubScopeProps): R
   const { resolve } = useFederation()
   const resolved = resolve(hubId)
   if (!resolved) return <>{fallback}</>
+  // Keyed by hub: a hub change remounts the subtree. React Query binds each mounted
+  // query/mutation to the QueryClient it first saw, so a scope switched in place (a
+  // task moved to another hub, an open tab) kept reading the old hub's cache.
   return (
-    <HubIdContext.Provider value={hubId}>
+    <HubIdContext.Provider key={hubId} value={hubId}>
       <QueryClientProvider client={resolved.queryClient}>
         <TRPCProvider trpcClient={resolved.ws.client} queryClient={resolved.queryClient}>
           {children}

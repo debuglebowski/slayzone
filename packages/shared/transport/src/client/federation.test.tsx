@@ -137,6 +137,24 @@ describe('federation: per-hub client + cache isolation', () => {
     expect(describeCalls['remote-a']).toBeGreaterThanOrEqual(1)
   })
 
+  it('a HubScope whose hub changes reads the NEW hub (a task moved to another hub)', async () => {
+    // React Query binds a mounted useQuery to the QueryClient it first saw; a scope
+    // switched in place must not leave its subtree reading the old hub's cache.
+    const tree = (hubId: string): React.ReactElement => (
+      <FederationProvider hubs={HUBS} defaultHubId="local">
+        <div data-testid="scope">
+          <HubScope hubId={hubId}>
+            <HubLabel />
+          </HubScope>
+        </div>
+      </FederationProvider>
+    )
+    const { rerender } = render(tree('remote-a'))
+    await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe('hub:remote-a'))
+    rerender(tree('local'))
+    await waitFor(() => expect(screen.getByTestId('scope').textContent).toBe('hub:local'))
+  })
+
   it('an unresolvable hub id renders the fallback', () => {
     render(
       <FederationProvider hubs={HUBS} defaultHubId="local">
