@@ -554,11 +554,11 @@ base.describe('Multi-hub federation (2 hubs)', () => {
               const raw = await window
                 .getTrpcVanillaClient()
                 .settings.get.query({ key: 'viewState' })
-              return raw
-                ? (JSON.parse(raw) as TabState).tabs
-                    .flatMap((tab) => (tab.type === 'task' ? [tab.taskId!] : []))
-                    .sort()
-                : []
+              // Until the tab store's first save, the stored state may have no tabs yet.
+              const tabs = raw ? (JSON.parse(raw) as Partial<TabState>).tabs : undefined
+              return (tabs ?? [])
+                .flatMap((tab) => (tab.type === 'task' ? [tab.taskId!] : []))
+                .sort()
             })
           )
           .toEqual(expected)
