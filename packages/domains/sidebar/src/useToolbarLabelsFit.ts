@@ -7,9 +7,9 @@ const ICON_LABEL_GAP = 6
 const LABEL_MAX = 120
 
 /**
- * Whether the toolbar row fits every button with its label. Measured from the
- * scroller's width and the row's actual content (pinned buttons, the space's name,
- * host slots), so it switches to icons only exactly when the labels stop fitting, and
+ * Whether the toolbar row fits its buttons with their labels (only active buttons have
+ * one, `data-toolbar-label`). Measured from the scroller's width and the row's actual
+ * content (pinned buttons, which one is active, host slots), so it switches to icons only exactly when the labels stop fitting, and
  * back. Past that the scroller scrolls sideways; a vertical wheel scrolls it too.
  *
  * Labels hidden for lack of room stay in the DOM as `sr-only` (`data-toolbar-label`),

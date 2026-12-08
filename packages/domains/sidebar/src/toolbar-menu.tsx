@@ -35,6 +35,8 @@ export interface SidebarMenuAction extends SidebarMenuEntryBase {
   keepOpen?: boolean
   /** A toggle's state: a check in the menu, a pressed footer button. */
   checked?: boolean
+  /** Its page is the one shown: the footer button is current and shows its label. */
+  current?: boolean
   /** Shown as a pill in the menu and a badge on the footer button. */
   count?: number
   shortcut?: string | null

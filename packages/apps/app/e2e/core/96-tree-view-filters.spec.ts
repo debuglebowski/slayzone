@@ -238,15 +238,11 @@ test.describe('TreeView setting combinations', () => {
     await mainWindow.keyboard.press('Escape')
   })
 
-  test('footer shows labels while they fit, icons only once they do not', async ({
-    mainWindow
-  }) => {
+  test('footer: only the active button shows its label, while it fits', async ({ mainWindow }) => {
     const footer = mainWindow.locator('[data-sidebar="footer"]')
     const row = footer.getByTestId('sidebar-toolbar')
-    // More is always there, pinned buttons or not.
-    const moreLabel = footer
-      .getByRole('button', { name: 'More', exact: true })
-      .locator('[data-toolbar-label]')
+    const usage = footer.getByTestId('footer-pin-usage-analytics')
+    const usageLabel = usage.locator('[data-toolbar-label]')
     const setStore = (patch: Record<string, unknown>) =>
       mainWindow.evaluate(
         (p) =>
@@ -256,37 +252,32 @@ test.describe('TreeView setting combinations', () => {
         patch
       )
     try {
-      // Wide, few buttons: labels.
-      await setStore({ sidebarWidth: 560, sidebarFooterPins: [] })
+      // Nothing active: icons only, however wide.
+      await setStore({ sidebarWidth: 560, sidebarFooterPins: ['usage-analytics'] })
+      await expect(row.locator('[data-toolbar-label]')).toHaveCount(0)
+      await expect(footer.getByRole('button', { name: 'More', exact: true })).toBeVisible()
+      // Its page open: the button is current and shows its label, the rest stay icons.
+      await setStore({ activeView: 'usage-analytics' })
+      await expect(usage).toHaveAttribute('aria-current', 'page')
+      await expect(row.locator('[data-toolbar-label]')).toHaveCount(1)
       await expect(row).not.toHaveAttribute('data-compact')
-      await expect(moreLabel).toHaveCSS('position', 'static')
-      // Same width, many pinned buttons: icons only.
-      await setStore({
-        sidebarFooterPins: [
-          'whats-new',
-          'usage-analytics',
-          'settings',
-          'keyboard-shortcuts',
-          'active-terminals',
-          'agent-status-panel'
-        ]
-      })
-      await expect(row).toHaveAttribute('data-compact', '')
-      // Hidden for sight only (`sr-only`), still there for screen readers.
-      await expect(moreLabel).toHaveCSS('position', 'absolute')
-      // Nothing overflows the row.
-      const overflow = await row.evaluate((el) => el.scrollWidth - el.clientWidth)
-      expect(overflow).toBeLessThanOrEqual(0)
-      // Unpinned again: labels come back.
-      await setStore({ sidebarFooterPins: [] })
-      await expect(row).not.toHaveAttribute('data-compact')
-      await expect(moreLabel).toHaveCSS('position', 'static')
-      // Narrow, few buttons: icons only too.
+      await expect(usageLabel).toHaveCSS('position', 'static')
+      // Narrow: no room for the label, so it hides too.
       await setStore({ sidebarWidth: 200 })
       await expect(row).toHaveAttribute('data-compact', '')
+      // Hidden for sight only (`sr-only`).
+      await expect(usageLabel).toHaveCSS('position', 'absolute')
+      // Wide again: the label comes back.
+      await setStore({ sidebarWidth: 560 })
+      await expect(row).not.toHaveAttribute('data-compact')
+      await expect(usageLabel).toHaveCSS('position', 'static')
+      // Page closed: icon again.
+      await setStore({ activeView: 'tabs' })
+      await expect(row.locator('[data-toolbar-label]')).toHaveCount(0)
       // Narrow, many buttons: even icons don't fit, so the row scrolls sideways,
       // starting at its first button, and its last one can be scrolled to.
       await setStore({
+        sidebarWidth: 200,
         sidebarFooterPins: [
           'whats-new',
           'usage-analytics',
@@ -305,7 +296,7 @@ test.describe('TreeView setting combinations', () => {
       await expect(mainWindow.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
       await mainWindow.keyboard.press('Escape')
     } finally {
-      await setStore({ sidebarWidth: null, sidebarFooterPins: DEFAULT_PINS })
+      await setStore({ sidebarWidth: null, sidebarFooterPins: DEFAULT_PINS, activeView: 'tabs' })
     }
   })
 

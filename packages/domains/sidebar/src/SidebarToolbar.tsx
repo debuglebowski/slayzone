@@ -60,8 +60,9 @@ import {
  * The tree view's bottom toolbar: the pinned More entries (by default New, Search,
  * Usage Analytics and Leaderboard), then Space (when spaces switch from a footer menu)
  * or View (the tree's settings, while spaces are off), Setup and More, evenly spaced.
- * Every button shows its label while all of them fit the row, and only its icon once
- * they don't (`useToolbarLabelsFit`: the row's width against its actual content). Everything the old footer icon row and its More menu offered lives
+ * Buttons are icons; the active one (its page shown, or a toggle that is on) adds its
+ * label while the row has room for it (`useToolbarLabelsFit`: the row's width against
+ * its actual content). Everything the old footer icon row and its More menu offered lives
  * here; host-only entries (explode mode, agent panels, restart to update) come in
  * through `moreItems`. Any More entry can be pinned to the row as a button of its own
  * (`sidebarFooterPins`); pinned ones lead the row, in pin order, reordered by drag.
@@ -102,6 +103,7 @@ export function SidebarToolbar({
   const searchShortcut = useShortcutDisplay('search')
   const settingsShortcut = useShortcutDisplay('global-settings')
   const sidebarView = useTabStore((s) => s.sidebarView)
+  const activeView = useTabStore((s) => s.activeView)
   const activeSpace = useActiveSpace()
   const space = spaceOverride ?? activeSpace
   const spacesEnabled = useTabStore((s) => s.spacesEnabled)
@@ -314,6 +316,7 @@ export function SidebarToolbar({
       section: 'info',
       label: 'Usage Analytics',
       icon: BarChart3,
+      current: activeView === 'usage-analytics',
       onSelect: onUsageAnalytics
     },
     ...(convexConfigured
@@ -323,6 +326,7 @@ export function SidebarToolbar({
             section: 'info',
             label: 'Leaderboard',
             icon: Trophy,
+            current: activeView === 'leaderboard',
             onSelect: onLeaderboard,
             decorateButton: leaderboardButtonSlot
           }
@@ -556,6 +560,7 @@ function PinnedActionButton({ entry }: { entry: SidebarMenuAction }): React.JSX.
       title={entry.shortcut ? `${entry.label} (${entry.shortcut})` : entry.label}
       badge={entry.count}
       pressed={entry.checked}
+      current={entry.current}
       disabled={entry.disabled}
       data-testid={`footer-pin-${entry.id}`}
       className={entry.className}
@@ -566,7 +571,8 @@ function PinnedActionButton({ entry }: { entry: SidebarMenuAction }): React.JSX.
 }
 
 /**
- * One toolbar button: an icon, plus its label while the row fits every label.
+ * One toolbar button: an icon, plus its label when active (`current`, or `pressed`) and
+ * the row has room for it; otherwise the label is only the accessible name.
  * Forwards props so it can be a Radix trigger (`asChild`). `ariaLabel` names it when the
  * visible label varies (the Space button shows the space's name).
  */
@@ -577,6 +583,7 @@ function ToolbarButton({
   title,
   badge,
   pressed,
+  current,
   className,
   ...props
 }: {
@@ -587,26 +594,31 @@ function ToolbarButton({
   badge?: number
   /** A toggle's state; undefined = not a toggle. */
   pressed?: boolean
+  /** Opens the page that is shown now. */
+  current?: boolean
 } & React.ComponentProps<'button'>): React.JSX.Element {
   return (
     <button
       type="button"
       aria-label={ariaLabel ?? label}
       aria-pressed={pressed}
+      aria-current={current ? 'page' : undefined}
       title={title}
       className={cn(
-        'relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-accent aria-pressed:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground [&_svg]:size-4',
+        'relative inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-accent aria-pressed:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground [&_svg]:size-4',
         className
       )}
       {...props}
     >
       {icon}
-      <span
-        data-toolbar-label
-        className="inline-block max-w-[120px] truncate group-data-[compact]/toolbar:sr-only"
-      >
-        {label}
-      </span>
+      {(current || pressed) && (
+        <span
+          data-toolbar-label
+          className="inline-block max-w-[120px] truncate group-data-[compact]/toolbar:sr-only"
+        >
+          {label}
+        </span>
+      )}
       {badge != null && badge > 0 && (
         <span className="absolute -top-0.5 right-0 min-w-4 rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
           {badge}
