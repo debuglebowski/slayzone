@@ -79,11 +79,11 @@ export function useAppBadge({
         .filter(
           (task) =>
             !task.archived_at &&
-            !isTerminalStatus(task.status, columnsByProjectId.get(task.project_id)) &&
             taskAgentGroup(
               task,
               s.byId[`${task.id}:${task.id}`],
-              blockedTaskIds.has(task.id) || (openAskTaskIds?.has(task.id) ?? false)
+              blockedTaskIds.has(task.id) || (openAskTaskIds?.has(task.id) ?? false),
+              isTerminalStatus(task.status, columnsByProjectId.get(task.project_id))
             ) === 'needs-you'
         )
         .map((task) => task.id)

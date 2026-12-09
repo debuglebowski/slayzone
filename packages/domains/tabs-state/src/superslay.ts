@@ -190,11 +190,14 @@ export type SuperSlayTask = Pick<
 export function waitReason(
   task: Pick<Task, 'needs_attention' | 'acknowledged'>,
   mainState: string | undefined,
-  blocked: boolean
+  blocked: boolean,
+  done: boolean
 ): SuperSlayReason | null {
+  // A done task never waits on you (`agentGroup`).
+  if (done) return null
   if (blocked) return 'asks'
   const state = mainState as Parameters<typeof taskAgentGroup>[1]
-  if (taskAgentGroup(task, state, false) !== 'needs-you') return null
+  if (taskAgentGroup(task, state, false, false) !== 'needs-you') return null
   return mainState === 'error' ? 'error' : 'finished'
 }
 
@@ -238,7 +241,7 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
     if (task.archived_at || input.isDone(task)) continue
     const blocked =
       input.openAskTaskIds.has(task.id) || (input.blockedTaskIds?.has(task.id) ?? false)
-    const reason = waitReason(task, input.stateOf(task.id), blocked)
+    const reason = waitReason(task, input.stateOf(task.id), blocked, false)
     if (reason) out.push({ task, reason, since: needsYouSince(task) })
   }
   return out

@@ -44,20 +44,27 @@ const settings = (over: Partial<SuperSlaySettings> = {}): SuperSlaySettings => (
 
 describe('waitReason', () => {
   const unacked = { needs_attention: false, acknowledged: false }
+  it('a done task never waits on you, blocked or not', () => {
+    expect(waitReason(unacked, 'idle', false, true)).toBeNull()
+    expect(waitReason(unacked, 'error', true, true)).toBeNull()
+  })
+
   it('a blocker (open ask, question, permission) wins, then an error, then a stop', () => {
-    expect(waitReason({ needs_attention: true }, 'error', true)).toBe('asks')
-    expect(waitReason({ ...unacked, acknowledged: true }, 'running', true)).toBe('asks')
-    expect(waitReason(unacked, 'error', false)).toBe('error')
-    expect(waitReason(unacked, 'idle', false)).toBe('finished')
-    expect(waitReason(unacked, 'background', false)).toBe('finished')
+    expect(waitReason({ needs_attention: true }, 'error', true, false)).toBe('asks')
+    expect(waitReason({ ...unacked, acknowledged: true }, 'running', true, false)).toBe('asks')
+    expect(waitReason(unacked, 'error', false, false)).toBe('error')
+    expect(waitReason(unacked, 'idle', false, false)).toBe('finished')
+    expect(waitReason(unacked, 'background', false, false)).toBe('finished')
   })
 
   it('an acknowledged stop is not waiting on you; unread alone does not decide', () => {
     for (const state of ['idle', 'error', 'background'])
-      expect(waitReason({ needs_attention: true, acknowledged: true }, state, false)).toBeNull()
+      expect(
+        waitReason({ needs_attention: true, acknowledged: true }, state, false, false)
+      ).toBeNull()
     // An older hub (no `acknowledged`): NOT unread stands in for it.
-    expect(waitReason({ needs_attention: true }, 'idle', false)).toBe('finished')
-    expect(waitReason({ needs_attention: false }, 'idle', false)).toBeNull()
+    expect(waitReason({ needs_attention: true }, 'idle', false, false)).toBe('finished')
+    expect(waitReason({ needs_attention: false }, 'idle', false, false)).toBeNull()
   })
 
   it('SUPERSLAY_REASONS lists the reasons in the order it tries them (Settings says so)', () => {
@@ -66,7 +73,7 @@ describe('waitReason', () => {
 
   it('a working agent, a paused one or none is not waiting on you', () => {
     for (const state of ['running', 'starting', 'hibernated', 'dead', undefined])
-      expect(waitReason(unacked, state, false)).toBeNull()
+      expect(waitReason(unacked, state, false, false)).toBeNull()
   })
 })
 

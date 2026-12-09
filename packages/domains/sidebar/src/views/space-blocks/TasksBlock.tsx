@@ -79,6 +79,8 @@ export function TasksBlock({
   const openAsks = ctx.taskOpenAsks
   const blockedOf = (taskId: string): boolean =>
     (!agentStates && blockedSessions.has(taskId)) || (openAsks?.has(taskId) ?? false)
+  // A done task never needs you (`agentGroup`).
+  const doneOf = (taskId: string): boolean => doneTaskIds?.has(taskId) ?? false
   const now = useNow(60_000)
 
   const listed = tasksForBlock(config, {
@@ -110,6 +112,7 @@ export function TasksBlock({
     sectionsForBlock(listed, config, {
       stateOf,
       blockedOf,
+      doneTaskIds,
       pinnedIds: data.pinnedSet,
       blockedIds: blockedTaskIds,
       projects: data.sortedProjects,
@@ -193,7 +196,7 @@ export function TasksBlock({
   const reasons = config.reason
     ? new Map(
         listed.flatMap((t) => {
-          const why = needsReason(t, stateOf(t.id), blockedOf(t.id))
+          const why = needsReason(t, stateOf(t.id), blockedOf(t.id), doneOf(t.id))
           return why ? [[t.id, why] as const] : []
         })
       )
@@ -204,7 +207,10 @@ export function TasksBlock({
     ? new Map(
         sections.flatMap((s) =>
           s.tasks.flatMap((t) => {
-            const since = rowTimeSince(t, agentBucket(t, stateOf(t.id), blockedOf(t.id)))
+            const since = rowTimeSince(
+              t,
+              agentBucket(t, stateOf(t.id), blockedOf(t.id), doneOf(t.id))
+            )
             return since != null ? [[t.id, shortAgeLabel(since, now)] as const] : []
           })
         )

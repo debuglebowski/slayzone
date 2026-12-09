@@ -29,8 +29,12 @@ import { updateTask } from './ops/shared.js'
  * Acknowledged (MAIN session only — `taskId` or `taskId:taskId`):
  * - `* → running` with user input (a new user turn): clear it, so the next stop
  *   puts the task back in Needs you. Without user input (a spawn settle, a resume)
- *   it stays — that is not a turn the user started. Other tabs' agents, background
- *   work (`→ background`) and stops never touch it.
+ *   it stays — that is not a turn the user started.
+ * - The unread gate above (a user turn ending): clear it too. A turn's running
+ *   edge can come before its input mark (a chat's first message: the CLI's own
+ *   turn-started beats the outbox's), so the end is where a user turn is sure to
+ *   be seen — an unread stop of the main agent always needs you.
+ * - Other tabs' agents and background work (`→ background`) never touch it.
  *
  * Returns true if either value changed, false otherwise.
  */
@@ -65,8 +69,14 @@ export async function handleAttentionTransition(
   if (oldState !== 'running' && oldState !== 'background') return false
   if (newState !== 'idle' && newState !== 'error') return false
   if (!hasUserInput) return false
-  if (row.needs_attention) return false
+  const setUnread = !row.needs_attention
+  const clearAck = isMain && !!row.acknowledged
+  if (!setUnread && !clearAck) return false
 
-  await updateTask(db, { id: taskId, needsAttention: true })
+  await updateTask(db, {
+    id: taskId,
+    ...(setUnread ? { needsAttention: true } : {}),
+    ...(clearAck ? { acknowledged: false } : {})
+  })
   return true
 }

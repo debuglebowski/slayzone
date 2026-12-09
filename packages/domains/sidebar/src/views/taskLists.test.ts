@@ -64,31 +64,41 @@ describe('agent buckets', () => {
     task(id, { acknowledged: false, ...extra })
   test('a stopped main agent needs you until acknowledged; running/starting run', () => {
     for (const s of ['idle', 'error', 'background'] as TerminalState[]) {
-      expect(agentBucket(unacked('a'), s)).toBe('needs-you')
-      expect(agentBucket(task('a', { acknowledged: true }), s)).toBe('idle')
+      expect(agentBucket(unacked('a'), s, false, false)).toBe('needs-you')
+      expect(agentBucket(task('a', { acknowledged: true }), s, false, false)).toBe('idle')
     }
     for (const s of ['running', 'starting'] as TerminalState[])
-      expect(agentBucket(unacked('a'), s)).toBe('running')
-    expect(agentBucket(unacked('a'), 'hibernated')).toBe('paused')
+      expect(agentBucket(unacked('a'), s, false, false)).toBe('running')
+    expect(agentBucket(unacked('a'), 'hibernated', false, false)).toBe('paused')
     for (const s of [undefined, 'dead'] as Array<TerminalState | undefined>)
-      expect(agentBucket(unacked('a'), s)).toBe('none')
+      expect(agentBucket(unacked('a'), s, false, false)).toBe('none')
   })
 
   test('unread alone no longer decides the bucket', () => {
-    expect(agentBucket(task('a', { needs_attention: true, acknowledged: true }), 'idle')).toBe(
-      'idle'
+    expect(
+      agentBucket(task('a', { needs_attention: true, acknowledged: true }), 'idle', false, false)
+    ).toBe('idle')
+    expect(agentBucket(task('a', { needs_attention: true }), 'hibernated', false, false)).toBe(
+      'paused'
     )
-    expect(agentBucket(task('a', { needs_attention: true }), 'hibernated')).toBe('paused')
     // An older hub sends no `acknowledged`: NOT unread stands in for it.
-    expect(agentBucket(task('a', { needs_attention: true }), 'idle')).toBe('needs-you')
-    expect(agentBucket(task('a'), 'idle')).toBe('idle')
+    expect(agentBucket(task('a', { needs_attention: true }), 'idle', false, false)).toBe(
+      'needs-you'
+    )
+    expect(agentBucket(task('a'), 'idle', false, false)).toBe('idle')
+  })
+
+  test('a done task never needs you: a stop reads idle, a blocker nothing', () => {
+    expect(agentBucket(task('a', { acknowledged: false }), 'idle', false, true)).toBe('idle')
+    expect(agentBucket(task('a', { acknowledged: false }), 'error', true, true)).toBe('idle')
+    expect(agentBucket(task('a', { acknowledged: false }), 'running', true, true)).toBe('running')
   })
 
   test('a blocker (question, permission, open ask) needs you whatever the state', () => {
     for (const s of ['running', 'idle', 'hibernated', undefined] as Array<
       TerminalState | undefined
     >)
-      expect(agentBucket(task('a', { acknowledged: true }), s, true)).toBe('needs-you')
+      expect(agentBucket(task('a', { acknowledged: true }), s, true, false)).toBe('needs-you')
   })
 
   test('groups come in bucket order, empty ones left out', () => {
@@ -277,17 +287,24 @@ describe('row time', () => {
 
 describe('needs reason', () => {
   test('a blocker (open ask, question, permission) wins, then error, then a finished turn', () => {
-    expect(needsReason(task('a'), 'idle', true)).toBe('asks')
-    expect(needsReason(task('a'), 'running', true)).toBe('asks')
-    expect(needsReason(task('a', { needs_attention: true }), 'error', false)).toBe('error')
-    expect(needsReason(task('a', { needs_attention: true }), 'idle', false)).toBe('finished')
-    expect(needsReason(task('a', { acknowledged: false }), 'background', false)).toBe('finished')
+    expect(needsReason(task('a'), 'idle', true, false)).toBe('asks')
+    expect(needsReason(task('a'), 'running', true, false)).toBe('asks')
+    expect(needsReason(task('a', { needs_attention: true }), 'error', false, false)).toBe('error')
+    expect(needsReason(task('a', { needs_attention: true }), 'idle', false, false)).toBe('finished')
+    expect(needsReason(task('a', { acknowledged: false }), 'background', false, false)).toBe(
+      'finished'
+    )
+  })
+
+  test('nothing for a done task, blocked or not', () => {
+    expect(needsReason(task('a', { acknowledged: false }), 'idle', false, true)).toBeNull()
+    expect(needsReason(task('a'), 'idle', true, true)).toBeNull()
   })
 
   test('nothing when it does not need you: running, or acknowledged', () => {
-    expect(needsReason(task('a', { acknowledged: false }), 'running', false)).toBeNull()
-    expect(needsReason(task('a'), 'idle', false)).toBeNull()
-    expect(needsReason(task('a', { acknowledged: true }), 'error', false)).toBeNull()
+    expect(needsReason(task('a', { acknowledged: false }), 'running', false, false)).toBeNull()
+    expect(needsReason(task('a'), 'idle', false, false)).toBeNull()
+    expect(needsReason(task('a', { acknowledged: true }), 'error', false, false)).toBeNull()
   })
 })
 
@@ -419,6 +436,29 @@ describe('Tasks block', () => {
     expect(ids(config({ projects: 'active' }))).toEqual(['todo2', 'run'])
     // An erased project filter (every id removed) lists nothing, not everything.
     expect(ids(config({ projects: [] }))).toEqual([])
+  })
+
+  test('a done task never needs you: Idle when stopped unacknowledged, out of a Needs-you list', () => {
+    const st: Record<string, TerminalState> = { ...states, done: 'idle' }
+    const withUnackedDone = tasks.map((t) => (t.id === 'done' ? { ...t, acknowledged: false } : t))
+    const i = input({ tasks: withUnackedDone, stateOf: (id) => st[id] })
+    const c = config({ groupBy: 'agent', show: 'all' })
+    const sections = Object.fromEntries(
+      sectionsForBlock(tasksForBlock(c, i), c, {
+        stateOf: (id) => st[id],
+        doneTaskIds: i.doneTaskIds,
+        pinnedIds: new Set(),
+        projects: [],
+        now: new Date()
+      }).map((s) => [s.key, s.tasks.map((t) => t.id)])
+    )
+    expect(sections['needs-you']).toEqual(['err', 'unread'])
+    expect(sections.idle).toContain('done')
+    // A list of what needs you leaves it out, with or without a "not done" condition.
+    expect(ids(config({ show: 'needs' }), i)).toEqual(['err', 'unread'])
+    expect(needsYouTasks(withUnackedDone, (id) => st[id], i.doneTaskIds)).not.toContainEqual(
+      expect.objectContaining({ id: 'done' })
+    )
   })
 
   test('grouped by agent, manual: Needs you newest first, Idle in manual order; other orders as before', () => {

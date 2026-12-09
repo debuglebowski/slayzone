@@ -19,6 +19,7 @@
 import { AGENT_GROUPS, type AgentGroup, taskAgentGroup } from '@slayzone/task-contracts'
 import { isSessionBlocked, type TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal/terminal-state'
+import { isTerminalStatus } from '@slayzone/workflow'
 import type { BoardProject, BoardTask, HubFeed } from '../hub-board'
 import { rowKey } from '../hub-board'
 
@@ -73,16 +74,23 @@ export function taskBlocked(feed: HubFeed, taskId: string, asks: OpenAskKeys = N
   return asks.has(rowKey(feed.hub.id, taskId)) || sessionsBlocked(feed.agents.state, taskId)
 }
 
+/** Whether the task is done (its status is a closed column of its project on `feed`'s hub). */
+export function taskDoneOn(feed: HubFeed, task: Pick<BoardTask, 'status' | 'project_id'>): boolean {
+  const project = feed.board.data?.projects.find((p) => p?.id === task.project_id)
+  return isTerminalStatus(task.status, project?.columns_config)
+}
+
 /** The task's agent group (`taskAgentGroup`) from what `feed`'s hub says. */
 export function taskGroupOf(
   feed: HubFeed,
-  task: Pick<BoardTask, 'id' | 'acknowledged' | 'needs_attention'>,
+  task: Pick<BoardTask, 'id' | 'acknowledged' | 'needs_attention' | 'status' | 'project_id'>,
   asks: OpenAskKeys = NO_OPEN_ASKS
 ): AgentGroup {
   return taskAgentGroup(
     task,
     taskMainState(feed.agents.state, task.id),
-    taskBlocked(feed, task.id, asks)
+    taskBlocked(feed, task.id, asks),
+    taskDoneOn(feed, task)
   )
 }
 
@@ -203,7 +211,12 @@ export function mergeHubAgents(
         sessionId: shown.sessionId,
         state: shown.state,
         mainState,
-        group: taskAgentGroup(task, mainState, blocked),
+        group: taskAgentGroup(
+          task,
+          mainState,
+          blocked,
+          isTerminalStatus(task.status, projects.get(task.project_id)?.columns_config)
+        ),
         blocked,
         unread: Boolean(task.needs_attention),
         backgroundJobs: own.reduce((n, s) => n + s.backgroundJobs, 0),

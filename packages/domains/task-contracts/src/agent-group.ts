@@ -19,6 +19,9 @@ import type { Task } from './types'
  * - `paused`: hibernated (paused by the user or idle-closed), resumes on reopen.
  * - `none`: no live agent.
  *
+ * A done task never needs you: it groups as if acknowledged with nothing blocking
+ * (a stop reads `idle`), on every surface alike.
+ *
  * Unread (`needs_attention`, the dot) is a separate fact and never decides the group.
  */
 export type AgentGroup = 'needs-you' | 'running' | 'idle' | 'paused' | 'none'
@@ -40,9 +43,17 @@ export interface AgentGroupFacts {
   /** Any agent of the task is clearly blocked on the user, or an ask is open
    *  (`isSessionBlocked` over its sessions, plus open `slay report ask`s). */
   blocked: boolean
+  /** The task is done (its status is in a completed column): never needs you. */
+  done: boolean
 }
 
-export function agentGroup({ mainState, acknowledged, blocked }: AgentGroupFacts): AgentGroup {
+export function agentGroup({
+  mainState,
+  acknowledged,
+  blocked,
+  done
+}: AgentGroupFacts): AgentGroup {
+  if (done) return agentGroup({ mainState, acknowledged: true, blocked: false, done: false })
   if (blocked) return 'needs-you'
   switch (mainState) {
     case 'running':
@@ -77,14 +88,15 @@ export function canAcknowledge(
   task: Pick<Task, 'acknowledged' | 'needs_attention'>,
   mainState: TerminalState | undefined
 ): boolean {
-  return taskAgentGroup(task, mainState, false) === 'needs-you'
+  return taskAgentGroup(task, mainState, false, false) === 'needs-you'
 }
 
-/** {@link agentGroup} for a task row. */
+/** {@link agentGroup} for a task row; `done`: its status is in a completed column. */
 export function taskAgentGroup(
   task: Pick<Task, 'acknowledged' | 'needs_attention'>,
   mainState: TerminalState | undefined,
-  blocked: boolean
+  blocked: boolean,
+  done: boolean
 ): AgentGroup {
-  return agentGroup({ mainState, acknowledged: isAcknowledged(task), blocked })
+  return agentGroup({ mainState, acknowledged: isAcknowledged(task), blocked, done })
 }

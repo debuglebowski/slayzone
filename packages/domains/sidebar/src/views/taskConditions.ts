@@ -21,13 +21,15 @@ export type AgentBucket = AgentGroup
  *  (`isSessionBlocked` over its sessions, plus its open `slay report ask`s). */
 export type BlockedOf = (taskId: string) => boolean
 
-/** A task's agent group, by its main agent's state and whether anything blocks it. */
+/** A task's agent group, by its main agent's state, whether anything blocks it and
+ *  whether it is done (a done task never needs you). */
 export function agentBucket(
   task: Task,
   mainState: TerminalState | undefined,
-  blocked = false
+  blocked: boolean | undefined,
+  done: boolean
 ): AgentBucket {
-  return taskAgentGroup(task, mainState, blocked)
+  return taskAgentGroup(task, mainState, blocked ?? false, done)
 }
 
 /** What a Tasks block's conditions (`@slayzone/tabs-state` `task-conditions.ts`) read besides the task. */
@@ -61,7 +63,14 @@ function valuesOf(c: TaskCondition, task: Task, input: ConditionInput): readonly
     case 'tags':
       return input.taskTags?.get(task.id) ?? []
     case 'agent':
-      return [agentBucket(task, input.stateOf(task.id), input.blockedOf?.(task.id))]
+      return [
+        agentBucket(
+          task,
+          input.stateOf(task.id),
+          input.blockedOf?.(task.id),
+          input.doneTaskIds?.has(task.id) ?? false
+        )
+      ]
     default:
       return []
   }

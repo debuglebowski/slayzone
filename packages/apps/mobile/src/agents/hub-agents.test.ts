@@ -3,7 +3,7 @@ import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal
 import type { BoardData, BoardTask, HubFeed } from '../hub-board'
 import { rowKey } from '../hub-board'
 import { hubEntryOf } from '../hub-session'
-import { mergeHubAgents, tabIdOfSession, taskAgentSessions } from './hub-agents'
+import { mergeHubAgents, tabIdOfSession, taskAgentSessions, taskGroupOf } from './hub-agents'
 
 const home = hubEntryOf('home.example')
 const work = hubEntryOf('work.example')
@@ -128,6 +128,13 @@ describe('mergeHubAgents', () => {
       ['Unread', 'needs-you'],
       ['Read', 'idle']
     ])
+  })
+
+  it('a done task never needs you: its stopped, unacknowledged agent reads idle', () => {
+    const done = task('d', 'Done one', { status: 'done', acknowledged: false })
+    const f = feed(home, board(done), sessions({ 'd:d': 'idle' }))
+    expect(mergeHubAgents([f])[0]).toMatchObject({ group: 'idle' })
+    expect(taskGroupOf(f, done)).toBe('idle')
   })
 
   it('follows the MAIN agent: another tab running does not make the task run', () => {

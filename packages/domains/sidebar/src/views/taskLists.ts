@@ -48,11 +48,12 @@ export interface ListGroup<K extends string = string> {
 export function groupByAgent(
   tasks: readonly Task[],
   stateOf: (taskId: string) => TerminalState | undefined,
-  blockedOf: BlockedOf = NOT_BLOCKED
+  blockedOf: BlockedOf = NOT_BLOCKED,
+  doneTaskIds?: ReadonlySet<string>
 ): ListGroup<AgentBucket>[] {
   const byBucket = new Map<AgentBucket, Task[]>()
   for (const t of tasks) {
-    const b = agentBucket(t, stateOf(t.id), blockedOf(t.id))
+    const b = agentBucket(t, stateOf(t.id), blockedOf(t.id), doneTaskIds?.has(t.id) ?? false)
     const list = byBucket.get(b) ?? []
     list.push(t)
     byBucket.set(b, list)
@@ -166,7 +167,7 @@ export function needsYouTasks(
     (t) =>
       !t.archived_at &&
       !doneTaskIds?.has(t.id) &&
-      agentBucket(t, stateOf(t.id), blockedOf(t.id)) === 'needs-you'
+      agentBucket(t, stateOf(t.id), blockedOf(t.id), false) === 'needs-you'
   )
   return orderWaiting(waiting, arrivals)
 }
@@ -202,9 +203,10 @@ export function holdOrder(tasks: readonly Task[], shownIds: readonly string[]): 
 export function needsReason(
   task: Task,
   mainState: TerminalState | undefined,
-  blocked: boolean
+  blocked: boolean,
+  done: boolean
 ): string | null {
-  return waitReason(task, mainState, blocked)
+  return waitReason(task, mainState, blocked, done)
 }
 
 export interface TaskListInput extends ConditionInput {
@@ -272,7 +274,12 @@ function orderTasks(list: Task[], config: TasksBlockConfig, input: TaskListInput
       const idle: Task[] = []
       const rest: Task[] = []
       for (const t of orderTreeRows(list, 'manual', 'asc')) {
-        const b = agentBucket(t, input.stateOf(t.id), input.blockedOf?.(t.id))
+        const b = agentBucket(
+          t,
+          input.stateOf(t.id),
+          input.blockedOf?.(t.id),
+          input.doneTaskIds?.has(t.id) ?? false
+        )
         if (b === 'needs-you') attention.push(t)
         else if (b === 'idle') idle.push(t)
         else rest.push(t)
@@ -378,6 +385,8 @@ export interface SectionInput {
   stateOf: (taskId: string) => TerminalState | undefined
   /** Blockers per task (see {@link BlockedOf}); absent: none known. */
   blockedOf?: BlockedOf
+  /** Done tasks: never in Needs you. */
+  doneTaskIds?: ReadonlySet<string>
   pinnedIds: ReadonlySet<string>
   blockedIds?: ReadonlySet<string>
   /** Projects in sidebar order, for project sections. */
@@ -573,7 +582,7 @@ function restSections(
         ? [{ key: 'all', kind: 'all', label: splitOff ? 'Other' : null, tasks }]
         : []
     case 'agent':
-      return groupByAgent(tasks, input.stateOf, input.blockedOf).map((g) => ({
+      return groupByAgent(tasks, input.stateOf, input.blockedOf, input.doneTaskIds).map((g) => ({
         key: g.key,
         kind: 'agent',
         label: g.label,
