@@ -1,5 +1,4 @@
 import { Fragment } from 'react'
-import { format } from 'date-fns'
 import {
   AlarmClock,
   Archive,
@@ -28,7 +27,7 @@ import { buildStatusOptions, getColumnStatusStyle, PriorityIcon, type MenuKit } 
 import type { Task } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
-import { getSnoozePresets } from './SnoozePicker'
+import { formatSnoozeWhen, getSnoozePresets } from './SnoozePicker'
 import type { OtherHubProjects } from './MoveTaskDialog'
 
 const PRIORITY_LABELS: Record<number, string> = {
@@ -263,12 +262,10 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
             const Icon = preset.icon
             const date = preset.getDate()
             return (
-              <M.Item key={preset.label} onSelect={() => props.onSnooze(date)}>
+              <M.Item key={preset.id} onSelect={() => props.onSnooze(date)}>
                 <Icon className="mr-2 size-3.5" />
                 <span className="flex-1">{preset.label}</span>
-                <span className="ml-4 text-xs text-muted-foreground">
-                  {format(date, 'EEE, MMM d')}
-                </span>
+                <span className="ml-4 text-xs text-muted-foreground">{formatSnoozeWhen(date)}</span>
               </M.Item>
             )
           })}

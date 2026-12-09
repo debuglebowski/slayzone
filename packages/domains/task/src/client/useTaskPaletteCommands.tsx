@@ -422,7 +422,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
           title: 'Snooze',
           items: [
             ...getSnoozePresets().map((preset) => ({
-              id: `snooze:${preset.label}`,
+              id: `snooze:${preset.id}`,
               label: preset.label,
               icon: preset.icon,
               run: () => {

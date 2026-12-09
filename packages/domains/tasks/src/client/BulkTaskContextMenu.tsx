@@ -41,8 +41,12 @@ import {
   Trash2,
   ShieldAlert
 } from 'lucide-react'
-import { format } from 'date-fns'
-import { getSnoozePresets, MoveTaskDialog, useProjectsOnTaskHub } from '@slayzone/task/client'
+import {
+  formatSnoozeWhen,
+  getSnoozePresets,
+  MoveTaskDialog,
+  useProjectsOnTaskHub
+} from '@slayzone/task/client'
 import { useCrossHubMoveTargets } from './useCrossHubMoveTargets'
 
 interface BulkTaskContextMenuProps {
@@ -313,11 +317,11 @@ export function BulkTaskContextMenu({
                 const Icon = preset.icon
                 const date = preset.getDate()
                 return (
-                  <ContextMenuItem key={preset.label} onSelect={() => handleSnooze(date)}>
+                  <ContextMenuItem key={preset.id} onSelect={() => handleSnooze(date)}>
                     <Icon className="mr-2 size-3.5" />
                     <span className="flex-1">{preset.label}</span>
                     <span className="ml-4 text-xs text-muted-foreground">
-                      {format(date, 'EEE, MMM d')}
+                      {formatSnoozeWhen(date)}
                     </span>
                   </ContextMenuItem>
                 )

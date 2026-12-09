@@ -34,6 +34,7 @@ import {
   Textarea,
   useNow
 } from '@slayzone/ui'
+import { formatSnoozeTime, formatSnoozeWhen } from '@slayzone/task/client'
 import {
   clearTriageRequest,
   selectTriageTask,
@@ -71,9 +72,10 @@ export function triageAge(createdAt: string, now: number): string {
 /** The snooze times offered (S): ids are test ids too. */
 export function triageSnoozeOptions(now: Date): { id: string; label: string; at: Date }[] {
   const nineAm = (d: Date): Date => setMinutes(setHours(startOfDay(d), 9), 0)
+  const tomorrow = nineAm(addDays(now, 1))
   return [
     { id: '3h', label: 'In 3 hours', at: addHours(now, 3) },
-    { id: 'tomorrow', label: 'Tomorrow', at: nineAm(addDays(now, 1)) },
+    { id: 'tomorrow', label: `Tomorrow ${formatSnoozeTime(tomorrow)}`, at: tomorrow },
     { id: 'next-week', label: 'Next week', at: nineAm(nextMonday(now)) },
     { id: 'month', label: 'In a month', at: nineAm(addDays(now, 30)) }
   ]
@@ -492,15 +494,7 @@ function SnoozeDialog({
               onClick={() => task && onPick(task, o.at)}
             >
               <span>{o.label}</span>
-              <span className="text-xs text-muted-foreground">
-                {o.at.toLocaleString(undefined, {
-                  weekday: 'short',
-                  month: 'short',
-                  day: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit'
-                })}
-              </span>
+              <span className="text-xs text-muted-foreground">{formatSnoozeWhen(o.at)}</span>
             </Button>
           ))}
         </div>

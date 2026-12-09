@@ -14,25 +14,40 @@ import {
 } from '@slayzone/ui'
 
 export interface SnoozePreset {
+  /** Stable id (palette values, keys): the label carries a clock time, so it changes. */
+  id: string
   label: string
   icon: LucideIcon
   getDate: () => Date
 }
 
-export function getSnoozePresets(): SnoozePreset[] {
-  const now = new Date()
+/** A wake time in the user's locale: "09:00" (sv), "09:00 AM" (en-US). */
+export function formatSnoozeTime(date: Date): string {
+  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+}
+
+/** A wake moment for a preset's side hint: "Thu, Dec 10 · 09:00". */
+export function formatSnoozeWhen(date: Date): string {
+  return `${format(date, 'EEE, MMM d')} · ${formatSnoozeTime(date)}`
+}
+
+export function getSnoozePresets(now: Date = new Date()): SnoozePreset[] {
+  const tomorrow = setMinutes(setHours(addDays(now, 1), 9), 0)
   return [
     {
+      id: '1h',
       label: 'In 1 hour',
       icon: Clock,
       getDate: () => addHours(now, 1)
     },
     {
+      id: '3h',
       label: 'In 3 hours',
       icon: Clock3,
       getDate: () => addHours(now, 3)
     },
     {
+      id: 'later-today',
       label: 'Later today',
       icon: Sun,
       getDate: () => {
@@ -41,11 +56,13 @@ export function getSnoozePresets(): SnoozePreset[] {
       }
     },
     {
-      label: 'Tomorrow',
+      id: 'tomorrow',
+      label: `Tomorrow ${formatSnoozeTime(tomorrow)}`,
       icon: Moon,
-      getDate: () => setMinutes(setHours(addDays(now, 1), 9), 0)
+      getDate: () => tomorrow
     },
     {
+      id: 'next-week',
       label: 'Next week',
       icon: CalendarIcon,
       getDate: () => setMinutes(setHours(nextMonday(now), 9), 0)
@@ -162,14 +179,14 @@ export function SnoozePicker({ onSnooze, onClose }: SnoozePickerProps): React.JS
           const Icon = preset.icon
           return (
             <button
-              key={preset.label}
+              key={preset.id}
               onClick={() => handlePreset(preset)}
               className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
             >
               <Icon className="size-3.5" />
               <span className="flex-1 text-left">{preset.label}</span>
               <span className="text-xs text-muted-foreground">
-                {format(preset.getDate(), 'EEE, MMM d · h:mm a')}
+                {formatSnoozeWhen(preset.getDate())}
               </span>
             </button>
           )

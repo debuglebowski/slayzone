@@ -131,7 +131,7 @@ test.describe('Cmd+K task commands', () => {
 
     await openPalette(mainWindow)
     await mainWindow.keyboard.type('snooze tomorrow')
-    await expect.poll(() => selected(mainWindow)).toBe('task-command:cmd:snooze:Tomorrow')
+    await expect.poll(() => selected(mainWindow)).toBe('task-command:cmd:snooze:tomorrow')
     await mainWindow.keyboard.press('Enter')
     await expect.poll(async () => !!(await getTask(mainWindow, taskA))?.snoozed_until).toBe(true)
 
@@ -158,7 +158,7 @@ test.describe('Cmd+K task commands', () => {
     await mainWindow.keyboard.type('snooze')
     const values = palette(mainWindow).locator('[cmdk-item]')
     await expect(values.first()).toHaveAttribute('data-value', 'task-command:cmd:snooze')
-    await expect(values.nth(1)).toHaveAttribute('data-value', 'task-command:cmd:snooze:In 1 hour')
+    await expect(values.nth(1)).toHaveAttribute('data-value', 'task-command:cmd:snooze:1h')
     await expect(values.nth(1)).toHaveText('In 1 hour')
     await mainWindow.keyboard.press('Escape')
   })
