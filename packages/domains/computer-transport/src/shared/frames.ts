@@ -1382,11 +1382,15 @@ export type PtyBackgroundJobsParams = z.infer<typeof ptyBackgroundJobsParamsSche
 
 /** `supported: false` — the computer can't inspect processes on its platform;
  *  the hub then treats every job as finished rather than show one forever.
- *  `alive` is empty for a session the computer no longer holds. */
+ *  `alive` is empty for a session the computer no longer holds.
+ *  `listening`: job id → TCP ports in LISTEN state under that job's own process
+ *  subtree (sorted, deduped), only for alive jobs that have any. Absent from an
+ *  older computer = no ports known. */
 export const ptyBackgroundJobsResultSchema = z.object({
   ok: z.literal(true),
   supported: z.boolean(),
-  alive: z.array(z.string())
+  alive: z.array(z.string()),
+  listening: z.record(z.string(), z.array(z.number().int().min(1).max(65535))).optional()
 })
 export type PtyBackgroundJobsResult = z.infer<typeof ptyBackgroundJobsResultSchema>
 

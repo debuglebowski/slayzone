@@ -98,7 +98,16 @@ export function stampWarmHookContext<E extends Record<string, string> | undefine
 export function sanitizeAgentHook(hook: ResolvedAgentHook) {
   const r = record(hook.raw) ?? {},
     raw: Record<string, unknown> = {}
-  for (const key of ['tool_name', 'agent_id', 'agent_type', 'source'])
+  // `notification_type` / `mcp_server_name`: what the agent waits on (agent-tree
+  // `waitingOn`). Never `message` / `title` / `url` — those are content.
+  for (const key of [
+    'tool_name',
+    'agent_id',
+    'agent_type',
+    'source',
+    'notification_type',
+    'mcp_server_name'
+  ])
     if (typeof r[key] === 'string') raw[key] = r[key]
   if (typeof r.stop_hook_active === 'boolean') raw.stop_hook_active = r.stop_hook_active
   if (['Bash', 'Monitor', 'TaskStop', 'KillShell'].includes(String(r.tool_name))) {

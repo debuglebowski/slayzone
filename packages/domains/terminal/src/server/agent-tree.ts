@@ -1,4 +1,4 @@
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import type { AgentWaitingOn, BackgroundServer, TerminalState } from '@slayzone/terminal-contracts'
 
 /**
  * The claude agent TREE — the model behind `TerminalState` for hook-driven claude
@@ -72,6 +72,22 @@ export interface AgentTree {
    *  hook when a job exits on its own, so the hook route prunes this against the
    *  computer's process table ({@link dropBackgroundJobs}). */
   backgroundJobs: Map<string, BackgroundJob>
+
+  // ── Waiting-on facts ───────────────────────────────────────────────────────
+  // DATA ONLY: published as the session's `waitingOn` ({@link waitingOnOf}),
+  // never read by {@link resolveState}, `awaitingUser`, or any guard.
+
+  /** Main loop's pending `PermissionRequest`. Claude fires it the moment it asks
+   *  (the `permission_prompt` Notification only ~6 s later). Allow → that tool's
+   *  PostToolUse/PostToolUseFailure; deny → the loop's next PreToolUse or Stop. */
+  pendingPermission: { toolName: string | null; since: number } | null
+  /** Main loop's pending MCP `Elicitation`, until `ElicitationResult` or resume. */
+  pendingElicitation: { server?: string; since: number } | null
+  /** Subagents (by `agent_id`) parked on a PermissionRequest/Elicitation, in the
+   *  order they started waiting. */
+  subagentsWaiting: Set<string>
+  /** Latest `Notification`, verbatim type, until the next main UserPromptSubmit. */
+  lastNotification: { type: string | null; at: number } | null
 }
 
 export type BackgroundJobKind = 'shell' | 'monitor'
@@ -83,6 +99,10 @@ export interface BackgroundJob {
    *  stdout is a pipe, so only its command line identifies it. */
   kind: BackgroundJobKind
   command: string | null
+  /** TCP ports its process subtree listens on (sorted, deduped), per the last
+   *  liveness probe; absent until one answered. Data only — never part of
+   *  {@link resolveState}. */
+  listening?: number[]
 }
 
 /** One hook, reduced to only what the tree cares about. */
@@ -94,6 +114,13 @@ export interface AgentHookSignal {
    *  ABSENT ⇒ it came from the main loop. The discriminator the whole model
    *  rests on; main-loop payloads never carry it. */
   subagentId?: string | undefined
+  /** `notification_type` of a `Notification`. */
+  notificationType?: string | undefined
+  /** `mcp_server_name` of an `Elicitation`. */
+  mcpServerName?: string | undefined
+  /** When the hook arrived (epoch ms) — stamps the waiting-on facts. Defaults to
+   *  `Date.now()`; tests pin it. */
+  at?: number | undefined
 }
 
 export function createAgentTree(): AgentTree {
@@ -101,7 +128,25 @@ export function createAgentTree(): AgentTree {
     mainWorking: false,
     awaitingUser: false,
     subagents: new Set(),
-    backgroundJobs: new Map()
+    backgroundJobs: new Map(),
+    pendingPermission: null,
+    pendingElicitation: null,
+    subagentsWaiting: new Set(),
+    lastNotification: null
+  }
+}
+
+/** Reduce a raw claude hook payload to the tree's signal. The ONE place the
+ *  payload's field names are read for the tree. */
+export function agentHookSignalOf(hookEvent: string, raw: unknown, at?: number): AgentHookSignal {
+  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  return {
+    hookEvent,
+    toolName: str(r.tool_name) ?? undefined,
+    subagentId: subagentIdOf(raw),
+    notificationType: str(r.notification_type) ?? undefined,
+    mcpServerName: str(r.mcp_server_name) ?? undefined,
+    ...(at !== undefined ? { at } : {})
   }
 }
 
@@ -133,6 +178,7 @@ export function resolveState(tree: AgentTree): TerminalState {
  *   - `SessionStart` / `PreCompact` (mid-turn or PTY-owned settle)
  */
 export function applyAgentHook(tree: AgentTree, sig: AgentHookSignal): TerminalState | null {
+  applyWaitingOn(tree, sig)
   // ── Background subagent ────────────────────────────────────────────────────
   // Track liveness ONLY. A subagent must never speak for the main loop: it may
   // not set mainWorking and it may not clear awaitingUser. That restraint IS the
@@ -197,6 +243,82 @@ export function applyAgentHook(tree: AgentTree, sig: AgentHookSignal): TerminalS
   }
 }
 
+/** Main-loop events after which the loop is no longer parked on a permission
+ *  prompt or an elicitation: it ran/failed a tool, started the next one (a deny
+ *  goes straight here), got a new prompt, or ended. */
+const MAIN_RESUME_EVENTS: ReadonlySet<string> = new Set([
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PreToolUse',
+  'UserPromptSubmit',
+  'Stop',
+  'SessionEnd'
+])
+
+/** Subagent events that set (not clear) its wait. A `Notification` is the late
+ *  (~6 s) echo of the same prompt, so it neither sets nor clears. */
+const WAIT_EVENTS: ReadonlySet<string> = new Set(['PermissionRequest', 'Elicitation'])
+
+/**
+ * Fold one hook into the waiting-on facts (see {@link AgentTree}). Never touches
+ * `mainWorking` / `awaitingUser` / `subagents` — data only.
+ *
+ * Subagent waits are NOT cleared by the main loop's Stop: `subagents` itself
+ * outlives Stop (helpers surface as 'background'), and a waiting helper is still
+ * waiting. SessionEnd evicts the whole tree in the hook route, which is where
+ * every other fact ends too.
+ */
+function applyWaitingOn(tree: AgentTree, sig: AgentHookSignal): void {
+  const at = sig.at ?? Date.now()
+  const ev = sig.hookEvent
+
+  if (ev === 'Notification') {
+    tree.lastNotification = { type: sig.notificationType ?? null, at }
+  }
+
+  if (sig.subagentId) {
+    if (WAIT_EVENTS.has(ev)) {
+      // Re-adding keeps the original position: the order is when each started waiting.
+      tree.subagentsWaiting.add(sig.subagentId)
+    } else if (ev !== 'Notification') {
+      tree.subagentsWaiting.delete(sig.subagentId)
+    }
+    return
+  }
+
+  if (MAIN_RESUME_EVENTS.has(ev)) {
+    tree.pendingPermission = null
+    tree.pendingElicitation = null
+    if (ev === 'UserPromptSubmit') tree.lastNotification = null
+    return
+  }
+  switch (ev) {
+    case 'PermissionRequest':
+      tree.pendingPermission = { toolName: sig.toolName ?? null, since: at }
+      return
+    case 'Elicitation':
+      tree.pendingElicitation = {
+        ...(sig.mcpServerName ? { server: sig.mcpServerName } : {}),
+        since: at
+      }
+      return
+    case 'ElicitationResult':
+      tree.pendingElicitation = null
+      return
+  }
+}
+
+/** The session's waiting-on facts as a fresh snapshot, or undefined when there
+ *  are none (the published shape never carries an empty `{}`). */
+export function waitingOnOf(tree: AgentTree): AgentWaitingOn | undefined {
+  const out: AgentWaitingOn = {}
+  if (tree.pendingPermission) out.permission = { ...tree.pendingPermission }
+  if (tree.pendingElicitation) out.elicitation = { ...tree.pendingElicitation }
+  if (tree.subagentsWaiting.size > 0) out.subagents = [...tree.subagentsWaiting]
+  if (tree.lastNotification) out.lastNotification = { ...tree.lastNotification }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 /** Tools that stop a background job by id. `KillShell` is the pre-`TaskStop` name. */
 const BACKGROUND_JOB_STOP_TOOLS: ReadonlySet<string> = new Set(['TaskStop', 'KillShell'])
 
@@ -251,4 +373,35 @@ export function dropBackgroundJobs(tree: AgentTree, deadIds: Iterable<string>): 
   let changed = false
   for (const id of deadIds) changed = tree.backgroundJobs.delete(id) || changed
   return changed
+}
+
+/** Store each probed job's listening ports on the tracked job (untracked ids are
+ *  ignored — a job dropped meanwhile stays dropped). Returns whether any changed. */
+export function noteBackgroundJobPorts(
+  tree: AgentTree,
+  live: Iterable<{ id: string; listening: readonly number[] }>
+): boolean {
+  let changed = false
+  for (const { id, listening } of live) {
+    const job = tree.backgroundJobs.get(id)
+    if (!job) continue
+    const prev = job.listening
+    if (prev && prev.length === listening.length && prev.every((p, i) => p === listening[i])) {
+      continue
+    }
+    job.listening = [...listening]
+    changed = true
+  }
+  return changed
+}
+
+/** The tracked jobs currently listening on TCP, in start order. */
+export function backgroundServersOf(tree: AgentTree): BackgroundServer[] {
+  const out: BackgroundServer[] = []
+  for (const job of tree.backgroundJobs.values()) {
+    if (job.listening && job.listening.length > 0) {
+      out.push({ jobId: job.id, ports: [...job.listening] })
+    }
+  }
+  return out
 }

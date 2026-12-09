@@ -765,6 +765,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'pty.onUnattachedChange': 'agent',
   'pty.onAgentStarts': 'agent',
   'pty.onBackgroundJobs': 'agent',
+  'pty.onWaitingOn': 'agent',
   'pty.onResize': 'agent',
   'pty.onData': 'agent',
   'pty.onDevServerDetected': 'agent',

@@ -13,10 +13,14 @@ import {
 import {
   isHookDrivenMode,
   applyAgentHook,
+  agentHookSignalOf,
   applyBackgroundJobHook,
+  backgroundServersOf,
   dropBackgroundJobs,
+  noteBackgroundJobPorts,
   createAgentTree,
   subagentIdOf,
+  waitingOnOf,
   unadoptedWarmAgent,
   type AgentTree
 } from '@slayzone/terminal/hub'
@@ -94,10 +98,12 @@ function stopBackgroundJobPoll(sessionId: string): void {
   backgroundJobPolls.delete(sessionId)
 }
 
-/** Publish the session's job count and (re)arm or stop its poll to match. */
+/** Publish the session's job count + listening jobs, and (re)arm or stop its
+ *  poll to match. */
 function syncBackgroundJobs(sessionId: string, bridge: TerminalStateBridge): void {
-  const count = agentTrees.get(sessionId)?.backgroundJobs.size ?? 0
-  bridge.noteBackgroundJobs?.(sessionId, count)
+  const tree = agentTrees.get(sessionId)
+  const count = tree?.backgroundJobs.size ?? 0
+  bridge.noteBackgroundJobs?.(sessionId, count, tree ? backgroundServersOf(tree) : [])
   if (count === 0) {
     stopBackgroundJobPoll(sessionId)
     return
@@ -114,22 +120,30 @@ function syncBackgroundJobs(sessionId: string, bridge: TerminalStateBridge): voi
 async function pollBackgroundJobs(sessionId: string, bridge: TerminalStateBridge): Promise<void> {
   const tree = agentTrees.get(sessionId)
   if (!tree || !bridge.probeBackgroundJobs) return
-  const asked = [...tree.backgroundJobs.values()]
-  let alive: string[] | null
+  // Identity only: the stored ports are the answer, not part of the question.
+  const asked = [...tree.backgroundJobs.values()].map(({ id, kind, command }) => ({
+    id,
+    kind,
+    command
+  }))
+  let live: ReadonlyArray<{ id: string; listening: readonly number[] }> | null
   try {
-    alive = await bridge.probeBackgroundJobs(sessionId, asked)
+    live = await bridge.probeBackgroundJobs(sessionId, asked)
   } catch {
-    // Transient (lost connection): keep what we have and ask again. A computer
-    // that is gone for good ends in pty exit → eviction, which stops the chain.
-    alive = asked.map((j) => j.id)
+    // Transient (lost connection): keep what we have (jobs AND their last known
+    // ports) and ask again. A computer that is gone for good ends in pty exit →
+    // eviction, which stops the chain.
+    if (agentTrees.get(sessionId) === tree) syncBackgroundJobs(sessionId, bridge)
+    return
   }
   // Evicted / replaced while the probe was in flight: that tree is not ours.
   if (agentTrees.get(sessionId) !== tree) return
-  const aliveSet = new Set(alive ?? [])
+  const aliveSet = new Set((live ?? []).map((j) => j.id))
   dropBackgroundJobs(
     tree,
     asked.filter((j) => !aliveSet.has(j.id)).map((j) => j.id)
   )
+  noteBackgroundJobPorts(tree, live ?? [])
   syncBackgroundJobs(sessionId, bridge)
 }
 
@@ -172,12 +186,7 @@ function claudeCodeHookToTerminalState(
   hookEvent: string,
   raw?: unknown
 ): TerminalState | null {
-  const toolName = (raw as { tool_name?: unknown } | undefined)?.tool_name
-  const state = applyAgentHook(treeFor(sessionId), {
-    hookEvent,
-    toolName: typeof toolName === 'string' ? toolName : undefined,
-    subagentId: subagentIdOf(raw)
-  })
+  const state = applyAgentHook(treeFor(sessionId), agentHookSignalOf(hookEvent, raw))
   // Session over — drop the tree so a long-lived app doesn't accumulate one per
   // session. Routed through the same `evictAgentTree` the pty-exit paths use
   // (rather than an inline delete) so there is exactly one place that can ever
@@ -697,7 +706,16 @@ export async function processAgentHook(
       }
       // SessionEnd evicted the tree (and its jobs) above; the PTY may live on
       // (`/clear`), so its published count must not outlive the tree.
-      if (hook.hookEvent === 'SessionEnd') bridge.noteBackgroundJobs?.(sessionId, 0)
+      if (hook.hookEvent === 'SessionEnd') bridge.noteBackgroundJobs?.(sessionId, 0, [])
+
+      // What the agent waits on the user for (permission / elicitation / helper
+      // prompts / last notification) — data only, see agent-tree.ts. Published
+      // after every claude hook (the PTY side drops unchanged snapshots); after
+      // SessionEnd the tree is gone, so this publishes "nothing".
+      if (hook.agentId === 'claude-code') {
+        const tree = agentTrees.get(sessionId)
+        bridge.noteWaitingOn?.(sessionId, tree ? waitingOnOf(tree) : undefined)
+      }
 
       // Feed the idle-close gate the authoritative "blocked on user" signal —
       // distinguishes a paused-mid-interaction agent (don't hibernate) from a

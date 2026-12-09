@@ -17,8 +17,18 @@ const markActiveSpy = vi.fn<(sessionId: string) => boolean>()
 const noteConversationIdSpy = vi.fn<(sessionId: string, conversationId: string | null) => void>()
 const noteAwaitingInputSpy = vi.fn<(sessionId: string, awaiting: boolean) => void>()
 const noteBackgroundJobsSpy = vi.fn<(sessionId: string, count: number) => void>()
+const noteBackgroundServersSpy =
+  vi.fn<(sessionId: string, servers: ReadonlyArray<{ jobId: string; ports: number[] }>) => void>()
+const noteWaitingOnSpy = vi.fn<(sessionId: string, waitingOn: unknown) => void>()
 const probeBackgroundJobsSpy =
-  vi.fn<(sessionId: string, jobs: Array<{ id: string }>) => Promise<string[] | null>>()
+  vi.fn<
+    (
+      sessionId: string,
+      jobs: Array<{ id: string }>
+    ) => Promise<Array<{ id: string; listening: number[] }> | null>
+  >()
+/** Probe answer: these ids alive, no ports. */
+const alive = (...ids: string[]) => ids.map((id) => ({ id, listening: [] as number[] }))
 // The warm pool's view of a task id: a warm agent that booted with it and has not
 // been adopted yet. Defaults to none — every agent is an ordinary one.
 const unadoptedWarmAgentSpy = vi.fn<
@@ -46,6 +56,10 @@ vi.mock('@slayzone/terminal/hub', async () => {
     subagentIdOf: agentTree.subagentIdOf,
     applyBackgroundJobHook: agentTree.applyBackgroundJobHook,
     dropBackgroundJobs: agentTree.dropBackgroundJobs,
+    noteBackgroundJobPorts: agentTree.noteBackgroundJobPorts,
+    backgroundServersOf: agentTree.backgroundServersOf,
+    agentHookSignalOf: agentTree.agentHookSignalOf,
+    waitingOnOf: agentTree.waitingOnOf,
     CLAUDE_BLOCKING_TOOLS: agentTree.CLAUDE_BLOCKING_TOOLS,
     unadoptedWarmAgent: (taskId: string) => unadoptedWarmAgentSpy(taskId)
   }
@@ -126,7 +140,11 @@ function startServer(deps?: {
       noteConversationId: (sessionId, conversationId) =>
         noteConversationIdSpy(sessionId, conversationId),
       noteAwaitingInput: (sessionId, awaiting) => noteAwaitingInputSpy(sessionId, awaiting),
-      noteBackgroundJobs: (sessionId, count) => noteBackgroundJobsSpy(sessionId, count),
+      noteBackgroundJobs: (sessionId, count, servers) => {
+        noteBackgroundJobsSpy(sessionId, count)
+        noteBackgroundServersSpy(sessionId, servers)
+      },
+      noteWaitingOn: (sessionId, waitingOn) => noteWaitingOnSpy(sessionId, waitingOn),
       probeBackgroundJobs: (sessionId, jobs) => probeBackgroundJobsSpy(sessionId, [...jobs])
     }
   })
@@ -182,6 +200,8 @@ describe('POST /api/agent-hook', () => {
     noteConversationIdSpy.mockReset()
     noteAwaitingInputSpy.mockReset()
     noteBackgroundJobsSpy.mockReset()
+    noteBackgroundServersSpy.mockReset()
+    noteWaitingOnSpy.mockReset()
     probeBackgroundJobsSpy.mockReset()
     recordHookSpy.mockReset()
     // Default: the computer accepts it, on the hook's tab (else the main tab).
@@ -369,7 +389,7 @@ describe('POST /api/agent-hook', () => {
 
     test('a started job is counted, probed, and cleared once its process is gone', async () => {
       findSessionSpy.mockReturnValue('task-bg')
-      probeBackgroundJobsSpy.mockResolvedValueOnce(['job1']).mockResolvedValueOnce([])
+      probeBackgroundJobsSpy.mockResolvedValueOnce(alive('job1')).mockResolvedValueOnce([])
       const srv = await startServer()
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       try {
@@ -431,7 +451,7 @@ describe('POST /api/agent-hook', () => {
 
     test('TaskStop clears the job at once', async () => {
       findSessionSpy.mockReturnValue('task-bg-stop')
-      probeBackgroundJobsSpy.mockResolvedValue(['j'])
+      probeBackgroundJobsSpy.mockResolvedValue(alive('j'))
       const srv = await startServer()
       try {
         await postJson(srv.port, bgPost('task-bg-stop', 'j'))
@@ -454,7 +474,7 @@ describe('POST /api/agent-hook', () => {
 
     test('SessionEnd resets the published count with the tree', async () => {
       findSessionSpy.mockReturnValue('task-bg-end')
-      probeBackgroundJobsSpy.mockResolvedValue(['j'])
+      probeBackgroundJobsSpy.mockResolvedValue(alive('j'))
       const srv = await startServer()
       try {
         await postJson(srv.port, bgPost('task-bg-end', 'j'))
@@ -469,6 +489,59 @@ describe('POST /api/agent-hook', () => {
       }
     })
 
+    test("a job's listening ports are stored and published with the count", async () => {
+      findSessionSpy.mockReturnValue('task-bg-srv')
+      probeBackgroundJobsSpy
+        .mockResolvedValueOnce([{ id: 'dev', listening: [5173] }])
+        .mockResolvedValueOnce([{ id: 'dev', listening: [] }])
+      const srv = await startServer()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        await postJson(srv.port, bgPost('task-bg-srv', 'dev'))
+        expect(noteBackgroundServersSpy).toHaveBeenLastCalledWith('task-bg-srv', [])
+
+        await vi.advanceTimersByTimeAsync(3_000)
+        expect(noteBackgroundJobsSpy).toHaveBeenLastCalledWith('task-bg-srv', 1)
+        expect(noteBackgroundServersSpy).toHaveBeenLastCalledWith('task-bg-srv', [
+          { jobId: 'dev', ports: [5173] }
+        ])
+
+        // The probe is asked with the job's identity only, never its stored ports.
+        await vi.advanceTimersByTimeAsync(3_000)
+        expect(probeBackgroundJobsSpy).toHaveBeenLastCalledWith('task-bg-srv', [
+          { id: 'dev', kind: 'shell', command: 'pnpm dev' }
+        ])
+        // Stopped listening, job still alive: still a job, no longer a server.
+        expect(noteBackgroundJobsSpy).toHaveBeenLastCalledWith('task-bg-srv', 1)
+        expect(noteBackgroundServersSpy).toHaveBeenLastCalledWith('task-bg-srv', [])
+      } finally {
+        vi.useRealTimers()
+        evictAgentTree('task-bg-srv')
+        await srv.close()
+      }
+    })
+
+    test('a failed probe keeps the last known ports', async () => {
+      findSessionSpy.mockReturnValue('task-bg-srv-err')
+      probeBackgroundJobsSpy
+        .mockResolvedValueOnce([{ id: 'dev', listening: [3000] }])
+        .mockRejectedValueOnce(new Error('disposed'))
+      const srv = await startServer()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        await postJson(srv.port, bgPost('task-bg-srv-err', 'dev'))
+        await vi.advanceTimersByTimeAsync(6_000)
+        expect(probeBackgroundJobsSpy).toHaveBeenCalledTimes(2)
+        expect(noteBackgroundServersSpy).toHaveBeenLastCalledWith('task-bg-srv-err', [
+          { jobId: 'dev', ports: [3000] }
+        ])
+      } finally {
+        vi.useRealTimers()
+        evictAgentTree('task-bg-srv-err')
+        await srv.close()
+      }
+    })
+
     test('the TerminalState is untouched by a background job', async () => {
       findSessionSpy.mockReturnValue('task-bg-state')
       const srv = await startServer()
@@ -477,6 +550,127 @@ describe('POST /api/agent-hook', () => {
         expect(transitionSpy).not.toHaveBeenCalled()
       } finally {
         evictAgentTree('task-bg-state')
+        await srv.close()
+      }
+    })
+  })
+
+  describe('claude waiting-on facts (data only)', () => {
+    const hook = (taskId: string, hookEvent: string, raw?: Record<string, unknown>) => ({
+      agentId: 'claude-code',
+      hookEvent,
+      taskId,
+      ...(raw ? { raw } : {})
+    })
+
+    test('PermissionRequest publishes the pending permission; the next PostToolUse clears it', async () => {
+      findSessionSpy.mockReturnValue('task-wo-perm')
+      const srv = await startServer()
+      try {
+        await postJson(srv.port, hook('task-wo-perm', 'UserPromptSubmit'))
+        transitionSpy.mockReset()
+        noteAwaitingInputSpy.mockReset()
+        await postJson(srv.port, hook('task-wo-perm', 'PermissionRequest', { tool_name: 'Bash' }))
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-perm', {
+          permission: { toolName: 'Bash', since: expect.any(Number) }
+        })
+        // Data only: no state transition, the awaiting-input gate is not told "blocked".
+        expect(transitionSpy).not.toHaveBeenCalled()
+        expect(noteAwaitingInputSpy).not.toHaveBeenCalledWith('task-wo-perm', true)
+
+        await postJson(srv.port, hook('task-wo-perm', 'PostToolUse', { tool_name: 'Bash' }))
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-perm', undefined)
+      } finally {
+        evictAgentTree('task-wo-perm')
+        await srv.close()
+      }
+    })
+
+    test('Elicitation carries the MCP server; ElicitationResult clears it', async () => {
+      findSessionSpy.mockReturnValue('task-wo-eli')
+      const srv = await startServer()
+      try {
+        await postJson(
+          srv.port,
+          hook('task-wo-eli', 'Elicitation', { mcp_server_name: 'linear', message: 'x' })
+        )
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-eli', {
+          elicitation: { server: 'linear', since: expect.any(Number) }
+        })
+        await postJson(
+          srv.port,
+          hook('task-wo-eli', 'ElicitationResult', { mcp_server_name: 'linear', action: 'accept' })
+        )
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-eli', undefined)
+      } finally {
+        evictAgentTree('task-wo-eli')
+        await srv.close()
+      }
+    })
+
+    test('a subagent permission prompt lists that subagent', async () => {
+      findSessionSpy.mockReturnValue('task-wo-sub')
+      const srv = await startServer()
+      try {
+        await postJson(
+          srv.port,
+          hook('task-wo-sub', 'PermissionRequest', { tool_name: 'Bash', agent_id: 'sub1' })
+        )
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-sub', { subagents: ['sub1'] })
+        await postJson(srv.port, hook('task-wo-sub', 'SubagentStop', { agent_id: 'sub1' }))
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-sub', undefined)
+      } finally {
+        evictAgentTree('task-wo-sub')
+        await srv.close()
+      }
+    })
+
+    test('Notification publishes its type; UserPromptSubmit clears it', async () => {
+      findSessionSpy.mockReturnValue('task-wo-note')
+      const srv = await startServer()
+      try {
+        await postJson(
+          srv.port,
+          hook('task-wo-note', 'Notification', { notification_type: 'idle_prompt', message: 'm' })
+        )
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-note', {
+          lastNotification: { type: 'idle_prompt', at: expect.any(Number) }
+        })
+        await postJson(srv.port, hook('task-wo-note', 'UserPromptSubmit'))
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-note', undefined)
+      } finally {
+        evictAgentTree('task-wo-note')
+        await srv.close()
+      }
+    })
+
+    test('SessionEnd clears the published facts with the tree', async () => {
+      findSessionSpy.mockReturnValue('task-wo-end')
+      const srv = await startServer()
+      try {
+        await postJson(
+          srv.port,
+          hook('task-wo-end', 'PermissionRequest', { tool_name: 'Bash', agent_id: 'sub1' })
+        )
+        await postJson(srv.port, hook('task-wo-end', 'SessionEnd'))
+        expect(noteWaitingOnSpy).toHaveBeenLastCalledWith('task-wo-end', undefined)
+      } finally {
+        await srv.close()
+      }
+    })
+
+    test('codex PermissionRequest publishes nothing (claude-only facts)', async () => {
+      findSessionSpy.mockReturnValue('task-wo-codex')
+      const srv = await startServer()
+      try {
+        await postJson(srv.port, {
+          agentId: 'codex',
+          hookEvent: 'PermissionRequest',
+          taskId: 'task-wo-codex'
+        })
+        expect(noteWaitingOnSpy).not.toHaveBeenCalled()
+        expect(noteAwaitingInputSpy).toHaveBeenCalledWith('task-wo-codex', true)
+      } finally {
         await srv.close()
       }
     })

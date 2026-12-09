@@ -1,5 +1,5 @@
 import { TypedEmitter } from '@slayzone/platform/events'
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import type { AgentWaitingOn, BackgroundServer, TerminalState } from '@slayzone/terminal-contracts'
 
 /**
  * The session event stream every `pty.*` subscription reads (the composition root
@@ -40,8 +40,13 @@ export type PtyEventMap = {
   // finally arrives).
   replacing: [sessionId: string]
   /** Count of claude background jobs (Bash run_in_background / Monitor) still
-   *  running under the session — a separate fact from `state` (see agent-tree.ts). */
-  'background-jobs': [sessionId: string, count: number]
+   *  running under the session — a separate fact from `state` (see agent-tree.ts).
+   *  `servers`: those of them listening on TCP; omitted by emitters that can't
+   *  tell (chat sessions) = none. */
+  'background-jobs': [sessionId: string, count: number, servers?: BackgroundServer[]]
+  /** What a claude session waits on the user for (agent-tree `waitingOn`);
+   *  undefined = nothing. Data only — a separate fact from `state`. */
+  'waiting-on': [sessionId: string, waitingOn: AgentWaitingOn | undefined]
   prompt: [sessionId: string, prompt: unknown]
   'session-detected': [sessionId: string, conversationId: string]
   'dev-server-detected': [sessionId: string, url: string]

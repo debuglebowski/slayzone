@@ -15,11 +15,15 @@ export {
 } from './agent-lifecycle-router'
 export {
   type AgentTree,
+  agentHookSignalOf,
   applyAgentHook,
   applyBackgroundJobHook,
+  backgroundServersOf,
   createAgentTree,
   dropBackgroundJobs,
-  subagentIdOf
+  noteBackgroundJobPorts,
+  subagentIdOf,
+  waitingOnOf
 } from './agent-tree'
 export {
   type ChatMounts,
@@ -96,6 +100,7 @@ export {
   setRemoteMcpEnvProvider,
   setSessionAwaitingInput,
   setSessionBackgroundJobs,
+  setSessionWaitingOn,
   startIdleChecker,
   stopIdleChecker,
   submitPty,

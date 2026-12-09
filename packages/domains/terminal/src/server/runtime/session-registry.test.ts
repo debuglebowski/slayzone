@@ -53,6 +53,38 @@ test('mergeSessions: drops chat dup on collision, keeps PTY', () => {
   }
 })
 
+test("mergeSessions: carries a PTY session's listening background jobs; omits none", () => {
+  const servers = [{ jobId: 'dev', ports: [5173] }]
+  expect(
+    mergeSessions({
+      ptys: [
+        { sessionId: 'a', state: 'idle', backgroundJobs: 1, backgroundServers: servers },
+        { sessionId: 'b', state: 'idle', backgroundJobs: 1, backgroundServers: [] }
+      ],
+      chats: []
+    })
+  ).toEqual([
+    { sessionId: 'a', state: 'idle', kind: 'pty', backgroundJobs: 1, backgroundServers: servers },
+    { sessionId: 'b', state: 'idle', kind: 'pty', backgroundJobs: 1 }
+  ])
+})
+
+test("mergeSessions: carries a PTY session's waiting-on facts; omits none", () => {
+  const waitingOn = { permission: { toolName: 'Bash', since: 1 } }
+  expect(
+    mergeSessions({
+      ptys: [
+        { sessionId: 'a', state: 'idle', waitingOn },
+        { sessionId: 'b', state: 'idle' }
+      ],
+      chats: []
+    })
+  ).toEqual([
+    { sessionId: 'a', state: 'idle', kind: 'pty', waitingOn },
+    { sessionId: 'b', state: 'idle', kind: 'pty' }
+  ])
+})
+
 test('mergeSessions: empty inputs → empty output', () => {
   const out = mergeSessions({ ptys: [], chats: [] })
   expect(out.length).toBe(0)

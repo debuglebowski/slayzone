@@ -663,6 +663,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'pty.onUnattachedChange': 'user',
   'pty.onAgentStarts': 'user',
   'pty.onBackgroundJobs': 'user',
+  'pty.onWaitingOn': 'user',
   'pty.onResize': 'user',
   'pty.onData': 'user',
   'pty.onDevServerDetected': 'user',

@@ -401,6 +401,44 @@ export interface PtyInfo {
   state: TerminalState
   /** Claude background jobs (Bash run_in_background / Monitor) still running. */
   backgroundJobs: number
+  /** The subset of those jobs listening on TCP ports; absent = none (or a peer
+   *  that predates it). */
+  backgroundServers?: BackgroundServer[]
+  /** What the claude agent is waiting on the user for; absent = nothing known. */
+  waitingOn?: AgentWaitingOn
+}
+
+/**
+ * What a hook-driven claude session is waiting on the user for, per its hooks.
+ * DATA ONLY: none of it feeds the TerminalState, `needs_attention`, or the
+ * hibernate/pause guards (those still read the agent tree's `awaitingUser`).
+ * Every field is optional; an empty set of facts is sent as an absent
+ * `waitingOn`, never `{}`. Times are hub epoch ms (when the hook arrived).
+ */
+export interface AgentWaitingOn {
+  /** The main loop asked permission for a tool (`PermissionRequest`) and has not
+   *  moved on. `toolName` null = the payload carried none. */
+  permission?: { toolName: string | null; since: number }
+  /** An MCP server asked the user for input in the main loop (`Elicitation`) and
+   *  no `ElicitationResult` / resume has followed. `server` = `mcp_server_name`. */
+  elicitation?: { server?: string; since: number }
+  /** `agent_id`s of background subagents with a pending `PermissionRequest` /
+   *  `Elicitation`, in the order they started waiting; never empty. */
+  subagents?: string[]
+  /** The latest `Notification` (main loop or subagent), until the next user
+   *  prompt. `type` = claude's `notification_type` verbatim (`idle_prompt`,
+   *  `permission_prompt`, …); null = the relay carried none (older computer). */
+  lastNotification?: { type: string | null; at: number }
+}
+
+/** A claude background job whose process subtree listens on TCP (a dev server).
+ *  Detected by the computer that owns the process tree; data only — it does not
+ *  feed the TerminalState. */
+export interface BackgroundServer {
+  /** claude's task id of the job (`bg7siv1aw`). */
+  jobId: string
+  /** TCP ports in LISTEN state, sorted ascending, deduped, never empty. */
+  ports: number[]
 }
 
 /**
@@ -415,6 +453,11 @@ export interface SessionInfo {
   kind: 'pty' | 'chat'
   /** Claude background jobs still running; absent = none. */
   backgroundJobs?: number
+  /** Those jobs listening on TCP ports; absent = none. */
+  backgroundServers?: BackgroundServer[]
+  /** What the agent is waiting on the user for (see {@link AgentWaitingOn});
+   *  absent = nothing known. */
+  waitingOn?: AgentWaitingOn
 }
 
 /** Snapshot of one live chat session (transport: streaming JSON to subprocess). */

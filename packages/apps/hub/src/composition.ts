@@ -247,6 +247,7 @@ import {
   noteSessionConversationId,
   setSessionAwaitingInput,
   setSessionBackgroundJobs,
+  setSessionWaitingOn,
   probeSessionBackgroundJobs,
   configurePtyHost,
   onTaskReachedTerminal,
@@ -2055,6 +2056,7 @@ export function composeServer(opts: {
     noteConversationId: noteSessionConversationId,
     noteAwaitingInput: setSessionAwaitingInput,
     noteBackgroundJobs: setSessionBackgroundJobs,
+    noteWaitingOn: setSessionWaitingOn,
     probeBackgroundJobs: (
       sessionId: string,
       jobs: ReadonlyArray<{

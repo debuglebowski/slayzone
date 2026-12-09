@@ -1,7 +1,18 @@
-import type { SessionInfo, TerminalState } from '@slayzone/terminal-contracts'
+import type {
+  AgentWaitingOn,
+  BackgroundServer,
+  SessionInfo,
+  TerminalState
+} from '@slayzone/terminal-contracts'
 
 interface MergeInputs {
-  ptys: ReadonlyArray<{ sessionId: string; state: TerminalState; backgroundJobs?: number }>
+  ptys: ReadonlyArray<{
+    sessionId: string
+    state: TerminalState
+    backgroundJobs?: number
+    backgroundServers?: BackgroundServer[]
+    waitingOn?: AgentWaitingOn
+  }>
   chats: ReadonlyArray<{ sessionId: string; state: TerminalState; backgroundJobs?: number }>
 }
 
@@ -25,7 +36,9 @@ export function mergeSessions({ ptys, chats }: MergeInputs): SessionInfo[] {
       sessionId: p.sessionId,
       state: p.state,
       kind: 'pty',
-      ...(p.backgroundJobs ? { backgroundJobs: p.backgroundJobs } : {})
+      ...(p.backgroundJobs ? { backgroundJobs: p.backgroundJobs } : {}),
+      ...(p.backgroundServers?.length ? { backgroundServers: p.backgroundServers } : {}),
+      ...(p.waitingOn ? { waitingOn: p.waitingOn } : {})
     })
     seen.add(p.sessionId)
   }
