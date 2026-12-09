@@ -23,3 +23,50 @@ export function isSessionBlocked(waiting: SessionWaiting | undefined): boolean {
     !!waiting.awaitingUser || !!w?.permission || !!w?.elicitation || (w?.subagents?.length ?? 0) > 0
   )
 }
+
+/**
+ * Is `value` a well-formed {@link AgentWaitingOn} as it travels between peers (a
+ * computer's chat relays it to its hub)? Unknown extra keys pass, so a newer
+ * peer's additions reach an older reader intact.
+ */
+export function isAgentWaitingOn(value: unknown): value is AgentWaitingOn {
+  if (!isRecord(value)) return false
+  const { permission, elicitation, subagents, lastNotification } = value
+  if (
+    permission !== undefined &&
+    !(
+      isRecord(permission) &&
+      (permission.toolName === null || typeof permission.toolName === 'string') &&
+      typeof permission.since === 'number'
+    )
+  )
+    return false
+  if (
+    elicitation !== undefined &&
+    !(
+      isRecord(elicitation) &&
+      (elicitation.server === undefined || typeof elicitation.server === 'string') &&
+      typeof elicitation.since === 'number'
+    )
+  )
+    return false
+  if (
+    subagents !== undefined &&
+    !(Array.isArray(subagents) && subagents.every((s) => typeof s === 'string'))
+  )
+    return false
+  if (
+    lastNotification !== undefined &&
+    !(
+      isRecord(lastNotification) &&
+      (lastNotification.type === null || typeof lastNotification.type === 'string') &&
+      typeof lastNotification.at === 'number'
+    )
+  )
+    return false
+  return true
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}

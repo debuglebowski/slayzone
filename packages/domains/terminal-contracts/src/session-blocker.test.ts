@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { isSessionBlocked } from './session-blocker'
+import { isAgentWaitingOn, isSessionBlocked } from './session-blocker'
 
 test('nothing known, or nothing pending: not blocked', () => {
   expect(isSessionBlocked(undefined)).toBe(false)
@@ -20,4 +20,29 @@ test('a question, a permission prompt, an elicitation, or a waiting subagent blo
   expect(isSessionBlocked({ waitingOn: { permission: { toolName: 'Bash', since: 1 } } })).toBe(true)
   expect(isSessionBlocked({ waitingOn: { elicitation: { server: 'x', since: 1 } } })).toBe(true)
   expect(isSessionBlocked({ waitingOn: { subagents: ['agent-1'] } })).toBe(true)
+})
+
+test('isAgentWaitingOn: the wire shape of a relayed waitingOn', () => {
+  expect(isAgentWaitingOn({})).toBe(true)
+  expect(
+    isAgentWaitingOn({
+      permission: { toolName: null, since: 1 },
+      elicitation: { since: 2 },
+      subagents: ['a'],
+      lastNotification: { type: null, at: 3 }
+    })
+  ).toBe(true)
+  expect(isAgentWaitingOn({ elicitation: { server: 'linear', since: 2 } })).toBe(true)
+  for (const bad of [
+    null,
+    'x',
+    [],
+    { permission: { toolName: 1, since: 1 } },
+    { permission: { toolName: 'Bash' } },
+    { elicitation: { server: 3, since: 1 } },
+    { subagents: 'a' },
+    { subagents: [1] },
+    { lastNotification: { type: 'x' } }
+  ])
+    expect(isAgentWaitingOn(bad)).toBe(false)
 })

@@ -142,3 +142,19 @@ test("mergeSessions: carries a PTY session's awaitingUser; omits false", () => {
     { sessionId: 'b', state: 'idle', kind: 'pty' }
   ])
 })
+
+test("mergeSessions: carries a chat session's waitingOn + awaitingUser; omits false", () => {
+  const waitingOn = { permission: { toolName: 'Bash', since: 5 } }
+  expect(
+    mergeSessions({
+      ptys: [],
+      chats: [
+        { sessionId: 'a', state: 'idle', waitingOn, awaitingUser: true },
+        { sessionId: 'b', state: 'idle', awaitingUser: false }
+      ]
+    })
+  ).toEqual([
+    { sessionId: 'a', state: 'idle', kind: 'chat', waitingOn, awaitingUser: true },
+    { sessionId: 'b', state: 'idle', kind: 'chat' }
+  ])
+})

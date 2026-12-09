@@ -47,7 +47,8 @@ export type PtyEventMap = {
   /** What a session waits on the user for — a separate fact from `state`:
    *  `waitingOn` (claude's agent tree; undefined = nothing) and `awaitingUser`
    *  (the lifecycle hook's "blocked on a question/permission", every hook-driven
-   *  provider). Emitted when either changes; clients read both as blockers. */
+   *  provider; a chat's pending prompts, `chat-waiting.ts`). Emitted when either
+   *  changes; clients read both as blockers. */
   'waiting-on': [sessionId: string, waitingOn: AgentWaitingOn | undefined, awaitingUser: boolean]
   prompt: [sessionId: string, prompt: unknown]
   'session-detected': [sessionId: string, conversationId: string]

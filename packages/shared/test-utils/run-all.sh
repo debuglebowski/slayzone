@@ -1274,6 +1274,8 @@ run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-shadow.t
 run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-strict.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-fuzz.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-background-work.test.ts
+run_harness packages/domains/terminal/src/server/runtime/chat-transport-waiting.test.ts
+run_harness packages/domains/terminal/src/server/runtime/chat-waiting.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-history.test.ts
 run_harness packages/domains/terminal/src/server/runtime/cli-version.test.ts
 

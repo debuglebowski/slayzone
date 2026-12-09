@@ -413,7 +413,8 @@ export interface PtyInfo {
 }
 
 /**
- * What a hook-driven claude session is waiting on the user for, per its hooks.
+ * What a session is waiting on the user for: a hook-driven claude terminal, per
+ * its hooks, or a chat (claude or codex), per its pending prompts (`chat-waiting.ts`).
  * None of it feeds the TerminalState, `needs_attention`, or the hibernate/pause
  * guards (those still read the agent tree's `awaitingUser`). Clients read a
  * pending `permission`, `elicitation` or waiting `subagents` as a blocker for the
@@ -480,6 +481,12 @@ export interface ChatSessionStateEntry {
   state: TerminalState
   /** Background commands still running (the jobs orbit); absent = none. */
   backgroundJobs?: number
+  /** What the chat agent waits on the user for — its pending prompts (see
+   *  {@link AgentWaitingOn}); absent = nothing. Older computers never send it. */
+  waitingOn?: AgentWaitingOn
+  /** The chat's main loop is parked on a prompt (permission, question, plan
+   *  approval, MCP input); absent = not. */
+  awaitingUser?: boolean
 }
 
 // Buffer chunk with sequence number for ordering

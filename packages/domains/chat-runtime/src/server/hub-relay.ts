@@ -18,7 +18,9 @@ import {
   type ChatReplayLive,
   type ChatReplayPage,
   type ChatSavedSummary,
-  type ChatSessionStateEntry
+  type ChatSessionStateEntry,
+  isAgentWaitingOn,
+  type AgentWaitingOn
 } from '@slayzone/terminal-contracts'
 import type {
   ChatTerminalState,
@@ -194,6 +196,13 @@ export function createHubChatRelay(opts: {
   ): void | Promise<void>
   /** A session's count of background commands still running changed. */
   onBackgroundJobs?(sessionId: string, count: number): void | Promise<void>
+  /** What a session waits on the user for changed (its pending prompts): the
+   *  full current pair, as a terminal agent's `'waiting-on'` carries it. */
+  onWaitingOn?(
+    sessionId: string,
+    waitingOn: AgentWaitingOn | undefined,
+    awaitingUser: boolean
+  ): void | Promise<void>
 }) {
   const { db, ownership } = opts
   const providerTransitions = createHubProviderTransitions({
@@ -2048,7 +2057,8 @@ export function createHubChatRelay(opts: {
           // An outbox write can now be saved while the process waits for RAM.
           if (p.newState === 'starting') opening.get(owner.tabId)?.hydrated?.()
           if (p.newState !== 'not-spawned' && p.newState !== 'dead') {
-            const jobs = sessionMirror.get(String(p.sessionId))?.backgroundJobs
+            const prior = sessionMirror.get(String(p.sessionId))
+            const jobs = prior?.backgroundJobs
             sessionMirror.set(String(p.sessionId), {
               sessionId: String(p.sessionId),
               taskId: owner.taskId,
@@ -2057,7 +2067,9 @@ export function createHubChatRelay(opts: {
               lastOutputTime: Date.now(),
               computerId,
               providerSessionId: p.providerSessionId as string | null,
-              ...(jobs ? { backgroundJobs: jobs } : {})
+              ...(jobs ? { backgroundJobs: jobs } : {}),
+              ...(prior?.waitingOn ? { waitingOn: prior.waitingOn } : {}),
+              ...(prior?.awaitingUser ? { awaitingUser: true } : {})
             })
           } else sessionMirror.delete(String(p.sessionId))
           await opts.onState?.(
@@ -2085,6 +2097,29 @@ export function createHubChatRelay(opts: {
             )
           }
           await opts.onBackgroundJobs?.(String(p.sessionId), count)
+          break
+        }
+        // Newer computers only: an older hub ignores the frame (no case), an
+        // older computer never sends it.
+        case 'waiting-on': {
+          const waitingOn = p.waitingOn
+          if (
+            p.sessionId !== `${owner.taskId}:${owner.tabId}` ||
+            (waitingOn !== undefined && !isAgentWaitingOn(waitingOn)) ||
+            (p.awaitingUser !== undefined && typeof p.awaitingUser !== 'boolean')
+          )
+            throw new Error('Invalid chat waiting-on notification')
+          const awaitingUser = p.awaitingUser === true
+          const row = sessionMirror.get(String(p.sessionId))
+          if (row) {
+            const { waitingOn: _w, awaitingUser: _a, ...rest } = row
+            sessionMirror.set(String(p.sessionId), {
+              ...rest,
+              ...(waitingOn ? { waitingOn } : {}),
+              ...(awaitingUser ? { awaitingUser: true } : {})
+            })
+          }
+          await opts.onWaitingOn?.(String(p.sessionId), waitingOn, awaitingUser)
           break
         }
       }

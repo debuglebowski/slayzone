@@ -14,7 +14,13 @@ interface MergeInputs {
     waitingOn?: AgentWaitingOn
     awaitingUser?: boolean
   }>
-  chats: ReadonlyArray<{ sessionId: string; state: TerminalState; backgroundJobs?: number }>
+  chats: ReadonlyArray<{
+    sessionId: string
+    state: TerminalState
+    backgroundJobs?: number
+    waitingOn?: AgentWaitingOn
+    awaitingUser?: boolean
+  }>
 }
 
 /**
@@ -56,7 +62,9 @@ export function mergeSessions({ ptys, chats }: MergeInputs): SessionInfo[] {
       sessionId: c.sessionId,
       state: c.state,
       kind: 'chat',
-      ...(c.backgroundJobs ? { backgroundJobs: c.backgroundJobs } : {})
+      ...(c.backgroundJobs ? { backgroundJobs: c.backgroundJobs } : {}),
+      ...(c.waitingOn ? { waitingOn: c.waitingOn } : {}),
+      ...(c.awaitingUser ? { awaitingUser: true } : {})
     })
   }
 

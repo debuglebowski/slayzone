@@ -28,7 +28,8 @@ import {
   terminalAgentIdForChat,
   type ChatComputerOps,
   type ChatAttachment,
-  type UserContentBlock
+  type UserContentBlock,
+  type AgentWaitingOn
 } from '@slayzone/terminal-contracts'
 import {
   applyComputerRetirements,
@@ -200,6 +201,11 @@ export function createComputerChatServices(opts: {
     hasUserInput: boolean
   ): void | Promise<void>
   onBackgroundJobs?(sessionId: string, count: number): void | Promise<void>
+  onWaitingOn?(
+    sessionId: string,
+    waitingOn: AgentWaitingOn | undefined,
+    awaitingUser: boolean
+  ): void | Promise<void>
 }) {
   const ownership = createChatOwnershipStore(opts.db)
   const folderDeletions = createChatFolderDeletions(opts.db)
