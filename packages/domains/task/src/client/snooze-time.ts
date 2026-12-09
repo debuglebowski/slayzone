@@ -4,40 +4,56 @@
  * parser and the dialog share one definition.
  */
 import {
-  format,
-  setHours,
-  setMinutes,
-  addHours,
   addDays,
+  addHours,
   addMonths,
-  nextMonday,
+  format,
   isAfter,
-  startOfDay
+  isSameDay,
+  nextMonday,
+  nextSaturday,
+  setHours,
+  startOfDay,
+  startOfMinute
 } from 'date-fns'
-import type { LucideIcon } from 'lucide-react'
-import { Clock, Clock3, Sun, Sunrise, Calendar as CalendarIcon, CalendarClock } from 'lucide-react'
 
 export interface SnoozePreset {
-  /** Stable id (palette values, keys): the label carries a clock time, so it changes. */
+  /** Stable id (row test ids, keys): the label may carry a clock time. */
   id: string
+  /** Lowercase, as the dialog lists it: "next week". */
   label: string
-  /** Extra words the palette matches on ("tomorrow" for "Next 08:00 · Thu"). */
+  /** Extra words typing matches on ("tomorrow" for "next 08:00"). */
   keywords?: string
-  icon: LucideIcon
   getDate: () => Date
 }
 
-/** A wake time in the user's locale: "09:00" (sv), "09:00 AM" (en-US). */
+/** A wake time in the user's locale: "08:00" (sv, en-GB), "8:00 AM" (en-US). */
 export function formatSnoozeTime(date: Date): string {
-  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  // 24-hour clocks keep the leading zero ("08:00"); 12-hour ones drop it ("8:00 AM").
+  const hour12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12
+  return date.toLocaleTimeString(undefined, {
+    hour: hour12 ? 'numeric' : '2-digit',
+    minute: '2-digit'
+  })
 }
 
-/** A wake moment for a preset's side hint: "Thu, Dec 10 · 09:00". */
+/** A wake moment in full: "Thu, Dec 10 · 08:00". */
 export function formatSnoozeWhen(date: Date): string {
   return `${format(date, 'EEE, MMM d')} · ${formatSnoozeTime(date)}`
 }
 
-/** The hour a day-anchored snooze ("Next 08:00", "Next week") wakes at. */
+/**
+ * A wake moment as a dialog row's right column says it, short: "15:00" today, "Thu,
+ * 08:00" within the week, "Jan 9, 08:00" further out.
+ */
+export function formatSnoozeAt(date: Date, now: Date): string {
+  const time = formatSnoozeTime(date)
+  if (isSameDay(date, now)) return time
+  if (date.getTime() - now.getTime() < 6 * 86_400_000) return `${format(date, 'EEE')}, ${time}`
+  return `${format(date, 'MMM d')}, ${time}`
+}
+
+/** The hour a day-anchored snooze ("next 08:00", "next week") wakes at. */
 export const SNOOZE_WAKE_HOUR = 8
 
 /** `day` at the wake hour, on the minute (no stray seconds). */
@@ -54,53 +70,35 @@ export function nextSnoozeMorning(now: Date): Date {
   return isAfter(today, now) ? today : snoozeWakeOn(addDays(now, 1))
 }
 
-/** "Next 08:00 · Thu": the time and the day, so it never reads as a day too late. */
-export function nextSnoozeMorningLabel(at: Date): string {
-  return `Next ${formatSnoozeTime(at)} · ${format(at, 'EEE')}`
-}
-
+/** The presets, soonest first. "later today" is left out once it is just "in 3 hours". */
 export function getSnoozePresets(now: Date = new Date()): SnoozePreset[] {
+  const minute = startOfMinute(now)
   const nextMorning = nextSnoozeMorning(now)
+  const fourPm = setHours(startOfDay(now), 16)
   return [
-    {
-      id: '1h',
-      label: 'In 1 hour',
-      icon: Clock,
-      getDate: () => addHours(now, 1)
-    },
-    {
-      id: '3h',
-      label: 'In 3 hours',
-      icon: Clock3,
-      getDate: () => addHours(now, 3)
-    },
-    {
-      id: 'later-today',
-      label: 'Later today',
-      icon: Sun,
-      getDate: () => {
-        const fourPm = setMinutes(setHours(now, 16), 0)
-        return isAfter(fourPm, addHours(now, 1)) ? fourPm : addHours(now, 3)
-      }
-    },
+    { id: '1h', label: 'in 1 hour', getDate: () => addHours(minute, 1) },
+    { id: '3h', label: 'in 3 hours', getDate: () => addHours(minute, 3) },
+    ...(isAfter(fourPm, addHours(now, 1))
+      ? [{ id: 'later-today', label: 'later today', getDate: () => fourPm }]
+      : []),
     {
       id: 'next-morning',
-      label: nextSnoozeMorningLabel(nextMorning),
+      label: `next ${formatSnoozeTime(nextMorning)}`,
       keywords: 'tomorrow morning',
-      icon: Sunrise,
       getDate: () => nextMorning
     },
     {
-      id: 'next-week',
-      label: 'Next week',
-      icon: CalendarIcon,
-      getDate: () => snoozeWakeOn(nextMonday(now))
+      id: 'weekend',
+      label: 'this weekend',
+      keywords: 'saturday',
+      getDate: () => snoozeWakeOn(nextSaturday(now))
     },
     {
-      id: 'month',
-      label: 'In a month',
-      icon: CalendarClock,
-      getDate: () => snoozeWakeOn(addMonths(now, 1))
-    }
+      id: 'next-week',
+      label: 'next week',
+      keywords: 'monday',
+      getDate: () => snoozeWakeOn(nextMonday(now))
+    },
+    { id: 'month', label: 'in a month', getDate: () => snoozeWakeOn(addMonths(now, 1)) }
   ]
 }

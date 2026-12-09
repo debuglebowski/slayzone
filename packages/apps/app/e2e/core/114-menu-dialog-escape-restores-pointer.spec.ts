@@ -49,7 +49,7 @@ test.describe('Menu-opened dialogs closed with Escape', () => {
     }[] = [
       {
         name: 'snooze',
-        text: 'Snooze until',
+        text: 'pick date & time…',
         open: async (i) => {
           const menu = await openMenu(i)
           await menu.getByRole('menuitem', { name: 'Snooze…' }).click()

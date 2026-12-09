@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { format, setHours, setMinutes } from 'date-fns'
-import { AlarmClock, ArrowLeft, Calendar as CalendarIcon, CornerDownLeft, X } from 'lucide-react'
+import { setHours, setMinutes } from 'date-fns'
+import { AlarmClock, ArrowLeft } from 'lucide-react'
 import {
   Button,
   Calendar,
@@ -8,19 +8,12 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogHeader,
   DialogTitle,
   Input,
-  Label,
   useNow
 } from '@slayzone/ui'
 import { parseSnoozeText } from './snooze-text'
-import {
-  formatSnoozeTime,
-  formatSnoozeWhen,
-  getSnoozePresets,
-  SNOOZE_WAKE_HOUR
-} from './snooze-time'
+import { formatSnoozeAt, getSnoozePresets, SNOOZE_WAKE_HOUR } from './snooze-time'
 
 export interface SnoozeDialogProps {
   open: boolean
@@ -30,22 +23,23 @@ export interface SnoozeDialogProps {
   /** The current snooze: the dialog says until when and offers Unsnooze. */
   snoozedUntil?: string | null
   onUnsnooze?: () => void
-  /** What is snoozed, under the title: a task's title, "3 tasks". */
+  /** What is snoozed, beside the title: a task's title, "3 tasks". */
   description?: string
 }
 
-interface SnoozeOption {
-  id: string
-  label: string
-  icon: typeof AlarmClock
-  /** The wake moment, or null for "Pick date & time…" (opens the calendar). */
-  at: Date | null
-}
+type SnoozeOption =
+  | { id: string; label: string; kind: 'at'; at: Date }
+  | { id: 'unsnooze'; label: string; kind: 'unsnooze'; until: Date }
+  | { id: 'calendar'; label: string; kind: 'calendar' }
+
+/** One row: lowercase label left, the wake moment right in small caps; full-bleed highlight. */
+const ROW = 'flex w-full items-center gap-4 px-9 py-3.5 text-left font-mono text-[15px]'
+const ROW_HINT = 'shrink-0 text-xs uppercase tracking-wide'
 
 /**
  * The one snooze dialog, opened from every snooze entry point (task menus, the header
- * button, ⌘K, Triage): type a time ("tue 3pm", "in 2 days", "fri 15.30") or pick a
- * preset, ↑/↓ and Enter, or pick a date and time on a calendar.
+ * button, ⌘K, Triage), after Superhuman's "Remind me": type a time ("tue 3pm", "in 2
+ * days", "fri 15.30") or pick a preset, ↑/↓ and Enter, or pick a date on a calendar.
  */
 export function SnoozeDialog({
   open,
@@ -67,16 +61,20 @@ export function SnoozeDialog({
   const query = text.trim().toLowerCase()
   const typed = parseSnoozeText(text, now)
   const typedIsPast = !!typed && typed.getTime() <= nowMs
-  const presets = getSnoozePresets(now).filter(
-    (p) => !query || `${p.label} ${p.keywords ?? ''}`.toLowerCase().includes(query)
-  )
+  const matches = (label: string): boolean => !query || label.toLowerCase().includes(query)
+  const presets = getSnoozePresets(now).filter((p) => matches(`${p.label} ${p.keywords ?? ''}`))
   const options: SnoozeOption[] = [
     // The typed time first, unless a listed preset already lands on it.
     ...(typed && !typedIsPast && !presets.some((p) => p.getDate().getTime() === typed.getTime())
-      ? [{ id: 'typed', label: formatSnoozeWhen(typed), icon: CornerDownLeft, at: typed }]
+      ? [{ id: 'typed', label: query, kind: 'at' as const, at: typed }]
       : []),
-    ...presets.map((p) => ({ id: p.id, label: p.label, icon: p.icon, at: p.getDate() })),
-    { id: 'calendar', label: 'Pick date & time…', icon: CalendarIcon, at: null }
+    ...presets.map((p) => ({ id: p.id, label: p.label, kind: 'at' as const, at: p.getDate() })),
+    ...(isSnoozed && until && onUnsnooze && matches('unsnooze wake')
+      ? [{ id: 'unsnooze' as const, label: 'unsnooze', kind: 'unsnooze' as const, until }]
+      : []),
+    ...(matches('pick date time calendar')
+      ? [{ id: 'calendar' as const, label: 'pick date & time…', kind: 'calendar' as const }]
+      : [])
   ]
   const active = Math.min(selected, options.length - 1)
 
@@ -89,17 +87,19 @@ export function SnoozeDialog({
     onOpenChange(next)
   }
 
-  const pick = (option: SnoozeOption): void => {
-    if (!option.at) {
+  const pick = (option: SnoozeOption | undefined): void => {
+    if (!option) return
+    if (option.kind === 'calendar') {
       setCalendarOpen(true)
       return
     }
-    onSnooze(option.at.toISOString())
+    if (option.kind === 'unsnooze') onUnsnooze?.()
+    else onSnooze(option.at.toISOString())
     close(false)
   }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (options.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
       const step = e.key === 'ArrowDown' ? 1 : -1
       setSelected((active + step + options.length) % options.length)
@@ -109,37 +109,26 @@ export function SnoozeDialog({
     }
   }
 
+  const hint = typedIsPast
+    ? 'that time has passed'
+    : query && options.length === 0
+      ? `no time in “${text.trim()}”`
+      : null
+
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent style={{ maxWidth: 420 }} className="gap-0 overflow-hidden p-0">
-        <DialogHeader className="px-5 pt-5 pb-3">
-          <DialogTitle>Snooze until…</DialogTitle>
-          <DialogDescription className="truncate text-xs">
-            {description ?? 'Type a time, or pick one.'}
+      <DialogContent
+        showCloseButton={false}
+        style={{ maxWidth: 680 }}
+        className="gap-0 overflow-hidden rounded-xl p-0 shadow-2xl"
+      >
+        <div className="mx-9 flex items-center gap-3 border-b border-border pt-6 pb-4">
+          <AlarmClock className="size-4 shrink-0 text-muted-foreground" />
+          <DialogTitle className="shrink-0 text-[15px] font-normal">Snooze</DialogTitle>
+          <DialogDescription className="min-w-0 flex-1 truncate text-right text-xs">
+            {description ?? (isSnoozed && until ? `until ${formatSnoozeAt(until, now)}` : '')}
           </DialogDescription>
-        </DialogHeader>
-
-        {isSnoozed && until && (
-          <div className="mx-5 mb-3 flex items-center gap-2 rounded-md bg-muted/40 px-3 py-2 text-sm">
-            <AlarmClock className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="flex-1 truncate">Snoozed until {formatSnoozeWhen(until)}</span>
-            {onUnsnooze && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-xs"
-                data-testid="snooze-unsnooze"
-                onClick={() => {
-                  onUnsnooze()
-                  close(false)
-                }}
-              >
-                <X className="size-3" />
-                Unsnooze
-              </Button>
-            )}
-          </div>
-        )}
+        </div>
 
         {calendarOpen ? (
           <CalendarPicker
@@ -151,57 +140,53 @@ export function SnoozeDialog({
           />
         ) : (
           <>
-            <div className="px-5 pb-2">
-              <Input
+            <div className="flex items-center gap-4 border-l-2 border-primary py-4 pr-9 pl-[34px]">
+              <input
                 autoFocus
                 data-testid="snooze-input"
                 aria-label="When"
-                placeholder="tue 3pm, in 2 days, dec 24…"
+                placeholder="Try: 8 am, 3 days, aug 7"
                 value={text}
                 onChange={(e) => {
                   setText(e.target.value)
                   setSelected(0)
                 }}
                 onKeyDown={onKeyDown}
+                className="min-w-0 flex-1 bg-transparent font-mono text-xl text-foreground outline-none placeholder:text-muted-foreground/60"
               />
-              <div
-                className="mt-1.5 h-4 px-1 text-xs text-muted-foreground"
-                data-testid="snooze-hint"
-              >
-                {typedIsPast
-                  ? 'That time has already passed'
-                  : query && !typed && presets.length === 0
-                    ? `No time in “${text.trim()}”`
-                    : null}
-              </div>
+              {hint && (
+                <span
+                  data-testid="snooze-hint"
+                  className="shrink-0 font-mono text-xs text-muted-foreground"
+                >
+                  {hint}
+                </span>
+              )}
             </div>
-            <div role="listbox" aria-label="Snooze times" className="px-3 pb-3">
-              {options.map((option, i) => {
-                const Icon = option.icon
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    role="option"
-                    aria-selected={i === active}
-                    data-testid={`snooze-option-${option.id}`}
-                    onMouseMove={() => setSelected(i)}
-                    onClick={() => pick(option)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm',
-                      i === active && 'bg-accent text-accent-foreground'
-                    )}
-                  >
-                    <Icon className="size-3.5 shrink-0" />
-                    <span className="flex-1 truncate">{option.label}</span>
-                    {option.at && option.id !== 'typed' && (
-                      <span className="text-xs text-muted-foreground">
-                        {formatSnoozeWhen(option.at)}
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
+            <div role="listbox" aria-label="Snooze times" className="pb-2">
+              {options.map((option, i) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="option"
+                  aria-selected={i === active}
+                  data-testid={`snooze-option-${option.id}`}
+                  onMouseMove={() => setSelected(i)}
+                  onClick={() => pick(option)}
+                  className={cn(
+                    ROW,
+                    i === active ? 'bg-accent text-foreground' : 'text-muted-foreground'
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {option.kind === 'at' && (
+                    <span className={ROW_HINT}>{formatSnoozeAt(option.at, now)}</span>
+                  )}
+                  {option.kind === 'unsnooze' && (
+                    <span className={ROW_HINT}>was {formatSnoozeAt(option.until, now)}</span>
+                  )}
+                </button>
+              ))}
             </div>
           </>
         )}
@@ -210,7 +195,7 @@ export function SnoozeDialog({
   )
 }
 
-/** A date on a calendar and a time: the dialog's "Pick date & time…". */
+/** A date on a calendar and a time: the dialog's "pick date & time…". */
 function CalendarPicker({
   onBack,
   onPick
@@ -227,30 +212,31 @@ function CalendarPicker({
 
   return (
     <>
-      <div className="space-y-4 px-5 pb-4">
-        <div className="flex justify-center">
-          <Calendar
-            mode="single"
-            selected={date}
-            onSelect={setDate}
-            disabled={{ before: new Date(now) }}
+      <div className="flex items-start gap-6 px-9 py-5">
+        <Calendar
+          mode="single"
+          selected={date}
+          onSelect={setDate}
+          disabled={{ before: new Date(now) }}
+          className="p-0"
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+          <span className="font-mono text-xs uppercase tracking-wide text-muted-foreground">
+            time
+          </span>
+          <Input
+            type="time"
+            aria-label="Time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            className="font-mono"
           />
+          <span className="pt-2 font-mono text-xs uppercase tracking-wide text-muted-foreground">
+            {at ? (isPast ? 'that time has passed' : formatSnoozeAt(at, new Date(now))) : '\u00a0'}
+          </span>
         </div>
-        <div className="space-y-1.5">
-          <Label className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            Time
-          </Label>
-          <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-        </div>
-        {at && (
-          <div className="rounded-md border border-border/40 bg-muted/30 px-3 py-2 text-center text-sm font-medium">
-            {isPast
-              ? 'That time has already passed'
-              : `${format(at, 'EEEE, MMMM d')} · ${formatSnoozeTime(at)}`}
-          </div>
-        )}
       </div>
-      <div className="flex justify-between gap-2 border-t border-border px-5 py-3">
+      <div className="flex justify-between gap-2 border-t border-border px-9 py-3">
         <Button variant="ghost" size="sm" onClick={onBack}>
           <ArrowLeft className="size-3.5" />
           Back

@@ -159,7 +159,7 @@ test.describe('Kanban card dialogs mount on open', () => {
     // Snooze…: the snooze dialog, its time field focused.
     menu = await openMenu(5)
     await menu.getByRole('menuitem', { name: 'Snooze…' }).click()
-    await expect(dialog()).toContainText('Snooze until')
+    await expect(dialog()).toContainText('Snooze')
     await expect(dialog().getByTestId('snooze-input')).toBeFocused()
     await mainWindow.keyboard.press('Escape')
     await expect(dialog()).toHaveCount(0)

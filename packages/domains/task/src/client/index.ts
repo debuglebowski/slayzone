@@ -46,7 +46,7 @@ export {
   formatSnoozeWhen,
   snoozeWakeOn,
   nextSnoozeMorning,
-  nextSnoozeMorningLabel,
+  formatSnoozeAt,
   type SnoozePreset
 } from './snooze-time'
 export { parseSnoozeText } from './snooze-text'
