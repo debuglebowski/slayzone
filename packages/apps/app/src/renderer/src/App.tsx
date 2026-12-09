@@ -132,6 +132,7 @@ import { useHomePanel } from '@slayzone/home/client'
 import {
   SuperSlayBoardContext,
   SuperSlayHost,
+  useSuperSlay,
   ViewBoardContext,
   ViewNotifier,
   ViewPage,
@@ -1456,6 +1457,15 @@ function App(): React.JSX.Element {
     const pos = sidebarView === 'tree' ? { x: 22, y: 20 } : { x: 9, y: 15 }
     void trpcClient.app.window.setTrafficLightPosition.mutate({ pos })
   }, [sidebarView, trpcClient])
+  // The macOS window buttons: shown as the sidebar wants (zen mode, auto-hide), and hidden
+  // while SuperSlay covers the window — its title sits where they would be. Settings opened
+  // over SuperSlay gets them back.
+  const superSlayOpen = useSuperSlay((s) => s.open)
+  const [sidebarWindowButtons, setSidebarWindowButtons] = useState(true)
+  const windowButtonsVisible = sidebarWindowButtons && (!superSlayOpen || settingsViewOpen)
+  useEffect(() => {
+    void trpcClient.app.window.setWindowButtonVisibility.mutate({ visible: windowButtonsVisible })
+  }, [windowButtonsVisible, trpcClient])
   const activePtyCount = usePtyStatus().size
   const tabBarRightContent = (
     <div className="flex items-center gap-1">
@@ -1571,9 +1581,7 @@ function App(): React.JSX.Element {
               }}
               zenMode={zenMode}
               onboardingChecklist={onboardingChecklist}
-              onSetWindowButtonVisibility={(v) =>
-                void trpcClient.app.window.setWindowButtonVisibility.mutate({ visible: v })
-              }
+              onSetWindowButtonVisibility={setSidebarWindowButtons}
               convexConfigured={leaderboardAuth.configured}
               feedbackSlot={
                 <ConvexScope>

@@ -285,9 +285,8 @@ export function SuperSlayView({
       className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground"
     >
       <header
-        className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 pt-4 pr-4 pb-3"
-        // Clears the window's macOS buttons, as the sidebar's top row does.
-        style={{ paddingLeft: 84 }}
+        // Starts at the window's left edge: the app hides the macOS window buttons while SuperSlay is open.
+        className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 pt-4 pb-3"
       >
         <span className="truncate text-2xl leading-8 font-bold" data-testid="superslay-title">
           SuperSlay
