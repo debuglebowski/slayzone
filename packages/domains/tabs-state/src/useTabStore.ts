@@ -69,11 +69,6 @@ export type { TreeGroupBy, TreeOrderBy, TreeOrderDir }
 
 export type TaskHeaderPanelMode = 'tabs' | 'menu'
 export type TaskHeaderAlign = 'left' | 'right'
-/**
- * How an unread task becomes read: `manual` = the task header's Mark read button
- * clears the flag; `auto` = navigating into the task clears it.
- */
-export type MarkReadMode = 'manual' | 'auto'
 
 // Tab type (matches TabBar.tsx in app)
 export type Tab =
@@ -292,8 +287,6 @@ export interface TabState {
   taskHeaderTitleAlign: TaskHeaderAlign
   /** Switching layout with live panels it has no place for: ask, or always keep as tabs / close. */
   layoutSwitchLeftovers: LayoutLeftoversPreference
-  /** How an unread task becomes read (see `MarkReadMode`). */
-  markReadMode: MarkReadMode
   /** The task title row shows the task's pull request chip (default on). */
   taskHeaderShowPrChip: boolean
   // projectId → taskId of last active task tab, or 'home' if home tab was last active
@@ -421,7 +414,6 @@ export interface TabState {
   setTaskHeaderPanelAlign: (align: TaskHeaderAlign) => void
   setTaskHeaderTitleAlign: (align: TaskHeaderAlign) => void
   setLayoutSwitchLeftovers: (pref: LayoutLeftoversPreference) => void
-  setMarkReadMode: (mode: MarkReadMode) => void
   setTaskHeaderShowPrChip: (show: boolean) => void
   setTabs: (tabs: Tab[]) => void
   reorderTabs: (from: number, to: number) => void
@@ -478,7 +470,6 @@ export interface TabState {
     taskHeaderPanelAlign?: TaskHeaderAlign
     taskHeaderTitleAlign?: TaskHeaderAlign
     layoutSwitchLeftovers?: LayoutLeftoversPreference
-    markReadMode?: MarkReadMode
     taskHeaderShowPrChip?: boolean
     projectLastActiveTab?: Record<string, string>
     closedTabs?: ClosedTab[]
@@ -571,7 +562,6 @@ export const useTabStore = create<TabState>()(
     taskHeaderPanelAlign: 'right',
     taskHeaderTitleAlign: 'left',
     layoutSwitchLeftovers: 'ask',
-    markReadMode: 'manual',
     taskHeaderShowPrChip: true,
     projectLastActiveTab: {},
     _taskLookup: { tasks: [], projects: [] },
@@ -904,7 +894,6 @@ export const useTabStore = create<TabState>()(
     setTaskHeaderPanelAlign: (align) => set({ taskHeaderPanelAlign: align }),
     setTaskHeaderTitleAlign: (align) => set({ taskHeaderTitleAlign: align }),
     setLayoutSwitchLeftovers: (pref) => set({ layoutSwitchLeftovers: pref }),
-    setMarkReadMode: (mode) => set({ markReadMode: mode }),
     setTaskHeaderShowPrChip: (show) => set({ taskHeaderShowPrChip: show }),
 
     setTabs: (tabs) => set({ tabs }),
@@ -1104,7 +1093,6 @@ export const useTabStore = create<TabState>()(
           state.layoutSwitchLeftovers === 'tabs' || state.layoutSwitchLeftovers === 'close'
             ? state.layoutSwitchLeftovers
             : 'ask',
-        markReadMode: state.markReadMode === 'auto' ? 'auto' : 'manual',
         taskHeaderShowPrChip: state.taskHeaderShowPrChip !== false,
         projectLastActiveTab:
           state.projectLastActiveTab && typeof state.projectLastActiveTab === 'object'
@@ -1422,7 +1410,6 @@ export function persistedViewState(state: TabState) {
     taskHeaderPanelAlign: state.taskHeaderPanelAlign,
     taskHeaderTitleAlign: state.taskHeaderTitleAlign,
     layoutSwitchLeftovers: state.layoutSwitchLeftovers,
-    markReadMode: state.markReadMode,
     taskHeaderShowPrChip: state.taskHeaderShowPrChip,
     projectLastActiveTab: state.projectLastActiveTab,
     closedTabs: state.closedTabs,

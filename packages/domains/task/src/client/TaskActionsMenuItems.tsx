@@ -306,7 +306,7 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
             </M.Item>
           )}
           {/* Mark as unread — re-arms the unread dot only (the group stays). Read
-              again via Acknowledge (or on open, with "Mark read automatically"). */}
+              again on the next open, or via Acknowledge. */}
           {props.onMarkUnread && (
             <M.Item onSelect={props.onMarkUnread} data-testid="task-actions-mark-unread">
               <Bell className="mr-2 size-3.5" />

@@ -57,11 +57,9 @@ export const ActiveTabSync = memo(function ActiveTabSync({
     })
   }, [activeTaskId, trpcClient])
 
-  // With "Mark read automatically" (Settings › Layout › Task header), mark a task
-  // "read" (clear needs_attention) when the user *navigates into* it — i.e. it
-  // becomes the active tab. Off (the default), opening leaves the flag alone: the
-  // task header's Mark read button clears it. Switching the mode to automatic while
-  // an unread task is active clears that task (the user is looking at it).
+  // Mark a task "read" (clear needs_attention, the unread dot) when the user
+  // *navigates into* it — i.e. it becomes the active tab. Reading does not move the
+  // task out of Needs you: that is Acknowledge.
   // Deliberately NOT cleared while the task merely stays active: that is what lets
   // "Mark as unread" stick even though the task is on screen. Two refs handle the
   // timing:
@@ -70,7 +68,6 @@ export const ActiveTabSync = memo(function ActiveTabSync({
   //    activation. Ensures a late tasksMap update (task data arriving after the tab
   //    switch) still clears exactly once, and a tasksMap update caused by a later
   //    "Mark as unread" does NOT re-clear it.
-  const markReadMode = useTabStore((s) => s.markReadMode)
   const activatedTaskRef = useRef<string | null>(null)
   const readConsumedRef = useRef<string | null>(null)
   useEffect(() => {
@@ -83,7 +80,6 @@ export const ActiveTabSync = memo(function ActiveTabSync({
       activatedTaskRef.current = activeTaskId
       readConsumedRef.current = null
     }
-    if (markReadMode !== 'auto') return
     if (readConsumedRef.current === activeTaskId) return
     const task = tasksMap.get(activeTaskId)
     if (!task) return // data not loaded yet — wait for the next tasksMap update
@@ -97,7 +93,7 @@ export const ActiveTabSync = memo(function ActiveTabSync({
         // dot survives until the next activation, which retries.
       })
     }
-  }, [activeTaskId, tasksMap, trpcClient, markReadMode])
+  }, [activeTaskId, tasksMap, trpcClient])
 
   // Auto-switch project when activating a task tab
   const activeTaskProjectId = activeTaskId ? tasksMap.get(activeTaskId)?.project_id : undefined

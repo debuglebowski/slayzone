@@ -425,7 +425,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   } = useAppearance()
   const taskHeaderPanelMode = useTabStore((s) => s.taskHeaderPanelMode)
   const taskHeaderPanelAlign = useTabStore((s) => s.taskHeaderPanelAlign)
-  const markReadMode = useTabStore((s) => s.markReadMode)
   const showPrChip = useTabStore((s) => s.taskHeaderShowPrChip)
   const showsComputerChip = useShowsComputerChip()
   const taskHeaderTitleAlign = useTabStore((s) => s.taskHeaderTitleAlign)
@@ -2702,28 +2701,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
     return null
   }
-  // Acknowledge: while the stopped agent still needs you (Needs you → Idle), or — marked
-  // read by hand (the default) — while the task is unread (it clears that too). Its
-  // right-click menu turns on "Mark read automatically" then. Automatic: opening the
-  // task cleared the unread mark already; acknowledging stays a choice.
-  const manualRead = markReadMode === 'manual'
-  const showAcknowledge =
-    (taskActions.acknowledgeable || (task.needs_attention && manualRead)) && canEdit && !embedded
+  // Acknowledge: while the stopped agent still needs you (Needs you → Idle). Opening
+  // the task already cleared its unread mark.
+  const showAcknowledge = taskActions.acknowledgeable && canEdit && !embedded
   const markReadButton = showAcknowledge ? (
-    <AcknowledgeButton
-      onAcknowledge={taskActions.acknowledge}
-      onEnableAuto={
-        manualRead
-          ? () => {
-              track('mark_read_auto_enabled')
-              useTabStore.getState().setMarkReadMode('auto')
-              // The user is looking at it: read now, in whichever window this is
-              // (ActiveTabSync's own clear runs in the main window only).
-              if (task.needs_attention) taskActions.markRead()
-            }
-          : undefined
-      }
-    />
+    <AcknowledgeButton onAcknowledge={taskActions.acknowledge} />
   ) : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">

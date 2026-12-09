@@ -53,8 +53,6 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   acknowledge: () => void
   /** Acknowledging would move it out of Needs you (`canAcknowledge`). */
   acknowledgeable: boolean
-  /** Clears the task's unread flag only (the group stays). */
-  markRead: () => void
 } {
   const { task } = input
   const trpc = useTRPC()
@@ -80,8 +78,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       items: null,
       dialogs: null,
       acknowledge: () => undefined,
-      acknowledgeable: false,
-      markRead: () => undefined
+      acknowledgeable: false
     }
   const acknowledgeable = canAcknowledge(task, mainState)
 
@@ -243,12 +240,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     </>
   )
 
-  const markRead = (): void => {
-    trackTask(task.id, 'task_marked_read')
-    update({ needsAttention: false })
-  }
-
-  return { items, dialogs, acknowledge, acknowledgeable, markRead }
+  return { items, dialogs, acknowledge, acknowledgeable }
 }
 
 /**
