@@ -39,7 +39,7 @@ export const FULL_BLEED = '-mx-[var(--settings-px,1rem)] px-[var(--settings-px,1
 /**
  * A titled group of settings that folds: the title toggles it; folded, the header shows
  * `summary` (what the settings are set to), open, `action` (e.g. "+ Add condition").
- * A full-width rule above every group but the first.
+ * Sections sit 6px apart, no rules between them.
  */
 export function Section({
   title,
@@ -61,10 +61,7 @@ export function Section({
     <section
       data-testid={`settings-section-${title}`}
       data-open={open}
-      className={cn(
-        FULL_BLEED,
-        'mt-1.5 border-border border-t pt-1.5 first:mt-0 first:border-t-0 first:pt-0'
-      )}
+      className={cn(FULL_BLEED, 'mt-1.5 first:mt-0')}
     >
       <div className="flex h-8 items-center gap-2 pl-1.5">
         <span className="flex min-w-0 items-center">
