@@ -34,7 +34,12 @@ import {
   Textarea,
   useNow
 } from '@slayzone/ui'
-import { formatSnoozeTime, formatSnoozeWhen, snoozeWakeOn } from '@slayzone/task/client'
+import {
+  formatSnoozeWhen,
+  nextSnoozeMorning,
+  nextSnoozeMorningLabel,
+  snoozeWakeOn
+} from '@slayzone/task/client'
 import {
   clearTriageRequest,
   selectTriageTask,
@@ -71,10 +76,10 @@ export function triageAge(createdAt: string, now: number): string {
 
 /** The snooze times offered (S): ids are test ids too. */
 export function triageSnoozeOptions(now: Date): { id: string; label: string; at: Date }[] {
-  const tomorrow = snoozeWakeOn(addDays(now, 1))
+  const nextMorning = nextSnoozeMorning(now)
   return [
     { id: '3h', label: 'In 3 hours', at: addHours(now, 3) },
-    { id: 'tomorrow', label: `Tomorrow ${formatSnoozeTime(tomorrow)}`, at: tomorrow },
+    { id: 'next-morning', label: nextSnoozeMorningLabel(nextMorning), at: nextMorning },
     { id: 'next-week', label: 'Next week', at: snoozeWakeOn(nextMonday(now)) },
     { id: 'month', label: 'In a month', at: snoozeWakeOn(addDays(now, 30)) }
   ]

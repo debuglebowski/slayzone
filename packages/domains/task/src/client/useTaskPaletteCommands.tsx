@@ -424,6 +424,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
             ...getSnoozePresets().map((preset) => ({
               id: `snooze:${preset.id}`,
               label: preset.label,
+              keywords: preset.keywords,
               icon: preset.icon,
               run: () => {
                 trackTask(task.id, 'task_snoozed')

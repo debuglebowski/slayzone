@@ -1,27 +1,43 @@
 /**
- * Snooze presets: a preset that wakes at a set clock time says the time in its label
- * ("Tomorrow 08:00"), so a snooze for "Tomorrow" never hides when it comes back.
+ * Snooze presets: "Next 08:00 · Thu" wakes at the next 08:00 — this morning when
+ * snoozed after midnight, else tomorrow — and its label names the time and the day.
  */
 import { describe, expect, it } from 'vitest'
+import { format } from 'date-fns'
 import { getSnoozePresets } from './SnoozePicker'
 
-describe('getSnoozePresets', () => {
-  const now = new Date(2026, 11, 9, 14, 30) // Wed 2026-12-09 14:30 local
+const nextMorning = (now: Date) => getSnoozePresets(now).find((p) => p.id === 'next-morning')!
 
-  it('Tomorrow says its wake time', () => {
-    const tomorrow = getSnoozePresets(now).find((p) => p.id === 'tomorrow')!
-    const at = tomorrow.getDate()
-    expect([at.getDate(), at.getHours(), at.getMinutes(), at.getSeconds()]).toEqual([10, 8, 0, 0])
-    expect(tomorrow.label).toMatch(/^Tomorrow 0?8[:.]00/)
+describe('getSnoozePresets', () => {
+  it('in the evening, next 08:00 is tomorrow', () => {
+    const preset = nextMorning(new Date(2026, 11, 8, 23, 30)) // Tue 23:30
+    const at = preset.getDate()
+    expect([at.getDate(), at.getHours(), at.getMinutes(), at.getSeconds()]).toEqual([9, 8, 0, 0])
+    expect(preset.label).toMatch(/^Next 08[:.]00/)
+    expect(preset.label.endsWith(` · ${format(at, 'EEE')}`)).toBe(true)
+  })
+
+  it('after midnight, next 08:00 is this morning', () => {
+    const at = nextMorning(new Date(2026, 11, 9, 0, 42)).getDate() // Wed 00:42
+    expect([at.getDate(), at.getHours()]).toEqual([9, 8])
+  })
+
+  it('at 08:00 sharp, next 08:00 is tomorrow', () => {
+    const at = nextMorning(new Date(2026, 11, 9, 8, 0)).getDate()
+    expect([at.getDate(), at.getHours()]).toEqual([10, 8])
   })
 
   it('ids stay stable while labels carry the time', () => {
-    expect(getSnoozePresets(now).map((p) => p.id)).toEqual([
+    expect(getSnoozePresets(new Date(2026, 11, 9, 14, 30)).map((p) => p.id)).toEqual([
       '1h',
       '3h',
       'later-today',
-      'tomorrow',
+      'next-morning',
       'next-week'
     ])
+  })
+
+  it('still found by "tomorrow"', () => {
+    expect(nextMorning(new Date()).keywords).toContain('tomorrow')
   })
 })

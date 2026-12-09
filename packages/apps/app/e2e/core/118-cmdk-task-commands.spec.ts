@@ -131,7 +131,7 @@ test.describe('Cmd+K task commands', () => {
 
     await openPalette(mainWindow)
     await mainWindow.keyboard.type('snooze tomorrow')
-    await expect.poll(() => selected(mainWindow)).toBe('task-command:cmd:snooze:tomorrow')
+    await expect.poll(() => selected(mainWindow)).toBe('task-command:cmd:snooze:next-morning')
     await mainWindow.keyboard.press('Enter')
     await expect.poll(async () => !!(await getTask(mainWindow, taskA))?.snoozed_until).toBe(true)
 

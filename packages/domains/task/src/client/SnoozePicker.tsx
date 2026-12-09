@@ -10,7 +10,7 @@ import {
   startOfDay
 } from 'date-fns'
 import type { LucideIcon } from 'lucide-react'
-import { AlarmClock, Clock, Clock3, Sun, Moon, Calendar as CalendarIcon } from 'lucide-react'
+import { AlarmClock, Clock, Clock3, Sun, Sunrise, Calendar as CalendarIcon } from 'lucide-react'
 import {
   Calendar,
   Button,
@@ -26,6 +26,8 @@ export interface SnoozePreset {
   /** Stable id (palette values, keys): the label carries a clock time, so it changes. */
   id: string
   label: string
+  /** Extra words the palette matches on ("tomorrow" for "Next 08:00 · Thu"). */
+  keywords?: string
   icon: LucideIcon
   getDate: () => Date
 }
@@ -40,7 +42,7 @@ export function formatSnoozeWhen(date: Date): string {
   return `${format(date, 'EEE, MMM d')} · ${formatSnoozeTime(date)}`
 }
 
-/** The hour a day-anchored snooze ("Tomorrow", "Next week") wakes at. */
+/** The hour a day-anchored snooze ("Next 08:00", "Next week") wakes at. */
 export const SNOOZE_WAKE_HOUR = 8
 
 /** `day` at the wake hour, on the minute (no stray seconds). */
@@ -48,8 +50,22 @@ export function snoozeWakeOn(day: Date): Date {
   return setHours(startOfDay(day), SNOOZE_WAKE_HOUR)
 }
 
+/**
+ * The next wake hour after `now`: this morning when it is still ahead (snoozed after
+ * midnight), else tomorrow's. "Tomorrow" at 00:42 would skip a whole day.
+ */
+export function nextSnoozeMorning(now: Date): Date {
+  const today = snoozeWakeOn(now)
+  return isAfter(today, now) ? today : snoozeWakeOn(addDays(now, 1))
+}
+
+/** "Next 08:00 · Thu": the time and the day, so it never reads as a day too late. */
+export function nextSnoozeMorningLabel(at: Date): string {
+  return `Next ${formatSnoozeTime(at)} · ${format(at, 'EEE')}`
+}
+
 export function getSnoozePresets(now: Date = new Date()): SnoozePreset[] {
-  const tomorrow = snoozeWakeOn(addDays(now, 1))
+  const nextMorning = nextSnoozeMorning(now)
   return [
     {
       id: '1h',
@@ -73,10 +89,11 @@ export function getSnoozePresets(now: Date = new Date()): SnoozePreset[] {
       }
     },
     {
-      id: 'tomorrow',
-      label: `Tomorrow ${formatSnoozeTime(tomorrow)}`,
-      icon: Moon,
-      getDate: () => tomorrow
+      id: 'next-morning',
+      label: nextSnoozeMorningLabel(nextMorning),
+      keywords: 'tomorrow morning',
+      icon: Sunrise,
+      getDate: () => nextMorning
     },
     {
       id: 'next-week',
