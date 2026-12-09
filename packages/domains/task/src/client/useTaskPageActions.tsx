@@ -50,6 +50,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   dialogs: ReactNode
   /** Clears the task's unread flag (the header's Mark read). */
   markRead: () => void
+  /** Snoozes the task until `until`; null wakes it (the header's Snooze). */
+  snooze: (until: Date | null) => void
 } {
   const { task } = input
   const trpc = useTRPC()
@@ -69,7 +71,9 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
 
-  if (!task) return { items: null, dialogs: null, markRead: () => undefined }
+  if (!task) {
+    return { items: null, dialogs: null, markRead: () => undefined, snooze: () => undefined }
+  }
 
   const update = (
     patch: Omit<Parameters<typeof updateTask>[0], 'id'>,
@@ -81,6 +85,11 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         onDone?.()
       })
       .catch(() => toast.error("Couldn't update the task"))
+  }
+
+  const snooze = (until: Date | null): void => {
+    trackTask(task.id, until ? 'task_snoozed' : 'task_unsnoozed')
+    update({ snoozedUntil: until ? until.toISOString() : null })
   }
 
   const toggleTag = (tagId: string, checked: boolean): void => {
@@ -137,14 +146,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       }}
       onSetBlocker={() => setBlockerDialogOpen(true)}
       onBlockedComment={() => setCommentDialogOpen(true)}
-      onSnooze={(until) => {
-        trackTask(task.id, 'task_snoozed')
-        update({ snoozedUntil: until.toISOString() })
-      }}
-      onUnsnooze={() => {
-        trackTask(task.id, 'task_unsnoozed')
-        update({ snoozedUntil: null })
-      }}
+      onSnooze={snooze}
+      onUnsnooze={() => snooze(null)}
       onCustomSnooze={input.onCustomSnooze}
       onTogglePin={input.onSetPinned ? () => input.onSetPinned?.(task.id, !task.pinned) : undefined}
       onCopyToProject={() => input.onMoveToProject(task.project_id, 'copy')}
@@ -220,7 +223,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     update({ needsAttention: false })
   }
 
-  return { items, dialogs, markRead }
+  return { items, dialogs, markRead, snooze }
 }
 
 /**

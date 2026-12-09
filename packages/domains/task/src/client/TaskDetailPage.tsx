@@ -178,6 +178,7 @@ import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsD
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { MarkReadButton } from './layout/header/MarkReadButton'
+import { SnoozeButton } from './layout/header/SnoozeButton'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -2725,6 +2726,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       }}
     />
   ) : null
+  // Snooze, beside Mark read (shown with it): the other way to deal with an unread task.
+  const snoozeButton = showMarkRead ? (
+    <SnoozeButton
+      snoozedUntil={task.snoozed_until}
+      onSnooze={taskActions.snooze}
+      onUnsnooze={() => taskActions.snooze(null)}
+      onCustom={() => setSnoozeDialogOpen(true)}
+    />
+  ) : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
       <GroupToggles
@@ -3386,9 +3396,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
               )}
             >
-              {/* Mark read, set apart from the computer chip by the tabs' dot (on the
-                    title's side of it in either alignment). */}
-              {markReadButton}
+              {/* Mark read + Snooze, set apart from the computer chip by the tabs' dot
+                    (on the title's side of it in either alignment; one pair, so Mark read
+                    stays first in both). */}
+              {markReadButton && (
+                <div className="flex shrink-0 items-center gap-1">
+                  {markReadButton}
+                  {snoozeButton}
+                </div>
+              )}
               {markReadButton && (
                 <span
                   aria-hidden
