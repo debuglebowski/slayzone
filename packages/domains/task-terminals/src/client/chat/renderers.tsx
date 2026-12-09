@@ -853,17 +853,7 @@ export function ToolCallAskUserQuestion({ invocation, timestamp }: ToolProps) {
           const picked = answer?.split(', ') ?? []
           const note = notes[q.question]
           const right =
-            outcome.kind === 'answered' ? (
-              answer !== undefined && (
-                <span className="flex min-w-0 max-w-[50%] items-baseline gap-1.5">
-                  <CheckIcon
-                    data-testid="ask-answer-check"
-                    className="size-3 shrink-0 translate-y-0.5 text-info-foreground"
-                  />
-                  <span className="min-w-0 break-words font-medium text-foreground">{answer}</span>
-                </span>
-              )
-            ) : qi > 0 ? null : waiting ? (
+            outcome.kind === 'answered' || qi > 0 ? null : waiting ? (
               <span className="flex shrink-0 items-center gap-1.5 text-2xs text-info-foreground">
                 <span aria-hidden className="size-1.5 rounded-full bg-info animate-pulse" />
                 Waiting
@@ -873,15 +863,42 @@ export function ToolCallAskUserQuestion({ invocation, timestamp }: ToolProps) {
                 {status[outcome.kind].label}
               </span>
             )
-          const row = (
-            <>
-              <span className="min-w-0 flex-1 text-muted-foreground">{q.question}</span>
-              {right}
-              {q.header && <QuestionTag>{q.header}</QuestionTag>}
-            </>
+          // Answered: answer first, then the question; collapsed both truncate to
+          // one line and the header tag waits for the open state.
+          const row =
+            answer !== undefined ? (
+              <>
+                <CheckIcon
+                  data-testid="ask-answer-check"
+                  className="size-3 shrink-0 translate-y-0.5 text-info-foreground"
+                />
+                <span
+                  className={cn(
+                    'font-medium text-foreground',
+                    hidden ? 'max-w-[60%] shrink-0 truncate' : 'min-w-0 break-words'
+                  )}
+                >
+                  {answer}
+                </span>
+                <span aria-hidden className="shrink-0 text-muted-foreground/50">
+                  ·
+                </span>
+                <span className={cn('min-w-0 flex-1 text-muted-foreground', hidden && 'truncate')}>
+                  {q.question}
+                </span>
+                {!hidden && q.header && <QuestionTag>{q.header}</QuestionTag>}
+              </>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 text-muted-foreground">{q.question}</span>
+                {right}
+                {q.header && <QuestionTag>{q.header}</QuestionTag>}
+              </>
+            )
+          const rowClass = cn(
+            'flex w-full items-baseline px-3 py-1.5 text-left text-xs leading-snug',
+            answer !== undefined ? cn('gap-2', !hidden && 'flex-wrap') : 'gap-2.5'
           )
-          const rowClass =
-            'flex w-full items-baseline gap-2.5 px-3 py-1.5 text-left text-xs leading-snug'
           return (
             <div key={qi} className={cn(qi > 0 && 'border-t border-border')}>
               {waiting ? (

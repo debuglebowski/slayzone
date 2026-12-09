@@ -138,6 +138,27 @@ describe('AskUserQuestion card', () => {
     expect(screen.getByText('Pick red')).toBeTruthy()
   })
 
+  it('answered, collapsed: answer leads the row, no header tag until opened', () => {
+    const inv = ask({ status: 'done' } as Partial<ToolInvocation>)
+    renderAsk(inv, [
+      promptFor(
+        inv,
+        'resolved',
+        {
+          behavior: 'allow',
+          updatedInput: { questions: [COLOR], answers: { 'Which color do you prefer?': 'Blue' } }
+        },
+        'answer'
+      )
+    ])
+    const answer = screen.getByText('Blue')
+    const question = screen.getByText('Which color do you prefer?')
+    expect(answer.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByText('Color')).toBeNull()
+    fireEvent.click(question)
+    expect(screen.getByText('Color')).toBeTruthy()
+  })
+
   it('notes on a preview show with the options', () => {
     const inv = ask({ status: 'done' } as Partial<ToolInvocation>)
     renderAsk(inv, [
