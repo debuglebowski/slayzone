@@ -9,21 +9,29 @@ import {
   View
 } from 'react-native'
 import { agentDotOf } from '../board/card-model'
+import { useOpenAskKeys } from '../views/open-asks'
 import type { AgentRow } from '../agents/hub-agents'
 import type { HubFeed } from '../hub-board'
 import { useHubFeeds } from '../hub-connections'
 import type { ProjectRef } from '../projects/hub-projects'
 import { type ChromeColors, useTheme } from '../theme'
 import { BottomSheet, Pill } from '../ui-kit/Chrome'
-import { AgentDot } from '../ui-kit/TaskGlyphs'
-import { attentionLoad, attentionRows, attentionSections, attentionSubtitle } from './attention'
+import { AgentDot, UnreadDot } from '../ui-kit/TaskGlyphs'
+import {
+  attentionLoad,
+  attentionRows,
+  attentionSections,
+  attentionSubtitle,
+  offersAcknowledge
+} from './attention'
 
 /**
  * The 🔔 sheet — desktop's bell + agent status panel: every hub's agents under a header
- * per group, the ones ready for review first, for all projects or the board's project.
- * Until the hubs' agents are in it says so (and why, when they could not be read),
- * rather than "No agents". Tap one: into its task. × on an unread one: dismissed (the
- * task is marked read on its hub, as opening it would; desktop's "mark as read").
+ * per group (the shared agent group: Needs you first), for all projects or the board's
+ * project. Until the hubs' agents are in it says so (and why, when they could not be
+ * read), rather than "No agents". Tap one: into its task. ✓ on one whose stopped agent
+ * needs you (or that is unread): Acknowledge — it moves to Idle and is read (desktop's
+ * Acknowledge). An unread task shows the unread dot beside its agent's.
  */
 export function AttentionSheet({
   feeds,
@@ -44,15 +52,16 @@ export function AttentionSheet({
   const styles = makeStyles(theme)
   const { clientFor } = useHubFeeds()
   const [onlyProject, setOnlyProject] = useState(false)
-  const rows = attentionRows(feeds, onlyProject && project ? project : null)
+  const asks = useOpenAskKeys()
+  const rows = attentionRows(feeds, onlyProject && project ? project : null, asks)
   const load = attentionLoad(feeds)
   const severalHubs = feeds.length > 1
 
-  const dismiss = (row: AgentRow) => {
+  const acknowledge = (row: AgentRow) => {
     clientFor(row.hubId)
-      .task.update.mutate({ id: row.task.id, needsAttention: false })
+      .task.update.mutate({ id: row.task.id, acknowledged: true, needsAttention: false })
       .catch((error: unknown) =>
-        Alert.alert("Couldn't dismiss", error instanceof Error ? error.message : String(error))
+        Alert.alert("Couldn't acknowledge", error instanceof Error ? error.message : String(error))
       )
   }
 
@@ -93,7 +102,7 @@ export function AttentionSheet({
               {section.title}
             </Text>
             {section.rows.map((row) => {
-              const dot = agentDotOf(row.state, row.unread)
+              const dot = agentDotOf(row.state, row.group === 'needs-you')
               return (
                 <View key={row.key} style={styles.row}>
                   <Pressable
@@ -107,24 +116,31 @@ export function AttentionSheet({
                   >
                     <View style={styles.dot}>{dot ? <AgentDot kind={dot} /> : null}</View>
                     <View style={styles.text}>
-                      <Text style={styles.title} numberOfLines={1}>
-                        {row.task.title}
-                      </Text>
+                      <View style={styles.titleRow}>
+                        <Text style={styles.title} numberOfLines={1}>
+                          {row.task.title}
+                        </Text>
+                        {row.unread ? (
+                          <View testID={`attention-unread-${row.task.id}`}>
+                            <UnreadDot size={6} />
+                          </View>
+                        ) : null}
+                      </View>
                       <Text style={styles.sub} numberOfLines={1}>
                         {attentionSubtitle(row, severalHubs)}
                       </Text>
                     </View>
                   </Pressable>
-                  {row.unread ? (
+                  {offersAcknowledge(row) ? (
                     <Pressable
-                      onPress={() => dismiss(row)}
+                      onPress={() => acknowledge(row)}
                       style={styles.dismissButton}
                       accessibilityRole="button"
-                      accessibilityLabel={`Dismiss ${row.task.title}`}
-                      testID={`attention-dismiss-${row.task.id}`}
+                      accessibilityLabel={`Acknowledge ${row.task.title}`}
+                      testID={`attention-acknowledge-${row.task.id}`}
                     >
                       <Text style={styles.dismiss} maxFontSizeMultiplier={1.4}>
-                        ✕
+                        ✓
                       </Text>
                     </Pressable>
                   ) : null}
@@ -163,7 +179,8 @@ const makeStyles = (t: ChromeColors) =>
     rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
     dot: { width: 12, alignItems: 'center' },
     text: { flex: 1 },
-    title: { fontSize: 15, color: t.foreground },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    title: { flexShrink: 1, fontSize: 15, color: t.foreground },
     sub: { fontSize: 12, color: t.mutedForeground, marginTop: 2 },
     dismissButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     dismiss: { fontSize: 14, color: t.mutedForeground }

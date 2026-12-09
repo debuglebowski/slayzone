@@ -2,17 +2,25 @@
  * Every signed-in hub's agents in one list, as plain data. Each hub's feed carries its
  * agent sessions (`HubAgentSessions`: the shared terminal-state rules applied to that
  * hub's pushes and snapshots, `use-hub-agent-sessions.ts`) beside its board; a row
- * joins a task's sessions with the task's board row (title, unread).
+ * joins a task's sessions with the task's board row (title, unread, acknowledged).
+ *
+ * A task's group is the shared rule (`taskAgentGroup`, `@slayzone/task-contracts`):
+ * it follows the MAIN agent's state and whether the user acknowledged it, and any
+ * blocker puts the task in Needs you — a session clearly blocked on the user
+ * (`isSessionBlocked` over the hub's `waitingById`) or an open `slay report ask`
+ * (`OpenAskKeys`, from the views' questions). Unread is a dot of its own; it never
+ * decides the group. A hub too old to send blockers or `acknowledged` keeps working:
+ * nothing blocks, and `isAcknowledged` falls back to "not unread".
  *
  * Session ids are `<task id>:<tab id>`; a task's main tab has the task's id, so its
  * main session is `<task id>:<task id>`. Rows are keyed by hub AND task (hubs may
  * share task ids, see `hub-board.ts`).
  */
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import { AGENT_GROUPS, type AgentGroup, taskAgentGroup } from '@slayzone/task-contracts'
+import { isSessionBlocked, type TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal/terminal-state'
 import type { BoardProject, BoardTask, HubFeed } from '../hub-board'
 import { rowKey } from '../hub-board'
-import { AGENT_GROUP_ORDER, type AgentGroup, agentGroup } from './agent-status'
 
 /** One hub's agent sessions. */
 export interface HubAgentSessions {
@@ -41,6 +49,50 @@ export const tabIdOfSession = (sessionId: string): string => {
 }
 
 export const sessionIdOf = (taskId: string, tabId: string): string => `${taskId}:${tabId}`
+
+/** Tasks with an open `slay report ask`, by `rowKey(hubId, taskId)` (hubs may share ids). */
+export type OpenAskKeys = ReadonlySet<string>
+
+export const NO_OPEN_ASKS: OpenAskKeys = new Set()
+
+/** The state of the task's MAIN agent (`<task id>:<task id>`); undefined = none known. */
+export function taskMainState(state: TerminalStateData, taskId: string): TerminalState | undefined {
+  return state.byId[sessionIdOf(taskId, taskId)]
+}
+
+/** Whether a session of the task is clearly blocked on the user (`isSessionBlocked`). */
+export function sessionsBlocked(state: TerminalStateData, taskId: string): boolean {
+  for (const [sessionId, waiting] of Object.entries(state.waitingById ?? {})) {
+    if (taskIdOfSession(sessionId) === taskId && isSessionBlocked(waiting)) return true
+  }
+  return false
+}
+
+/** A blocker of the task on `feed`'s hub: a blocked session, or an open ask. */
+export function taskBlocked(feed: HubFeed, taskId: string, asks: OpenAskKeys = NO_OPEN_ASKS) {
+  return asks.has(rowKey(feed.hub.id, taskId)) || sessionsBlocked(feed.agents.state, taskId)
+}
+
+/** The task's agent group (`taskAgentGroup`) from what `feed`'s hub says. */
+export function taskGroupOf(
+  feed: HubFeed,
+  task: Pick<BoardTask, 'id' | 'acknowledged' | 'needs_attention'>,
+  asks: OpenAskKeys = NO_OPEN_ASKS
+): AgentGroup {
+  return taskAgentGroup(
+    task,
+    taskMainState(feed.agents.state, task.id),
+    taskBlocked(feed, task.id, asks)
+  )
+}
+
+/** The groups' display order (`AGENT_GROUPS`). */
+export const agentGroupRank = (group: AgentGroup): number =>
+  AGENT_GROUPS.findIndex((g) => g.key === group)
+
+/** A group's title ("Needs you", "Running" …). */
+export const agentGroupTitle = (group: AgentGroup): string =>
+  AGENT_GROUPS.find((g) => g.key === group)?.label ?? group
 
 /** One of a task's agent sessions. */
 export interface TaskAgentSession {
@@ -76,8 +128,13 @@ export interface AgentRow {
   /** The session the row shows: the task's most active one (see `mergeHubAgents`). */
   sessionId: string
   state: TerminalState
+  /** The MAIN agent's state (what the group follows); undefined = no main session. */
+  mainState: TerminalState | undefined
+  /** The shared agent group (`taskAgentGroup`). */
   group: AgentGroup
-  /** The task's `needs_attention`. */
+  /** A session is blocked on the user, or an ask is open. */
+  blocked: boolean
+  /** The task's `needs_attention` (the dot only). */
   unread: boolean
   /** Background jobs still running across the task's sessions. */
   backgroundJobs: number
@@ -95,15 +152,20 @@ const ACTIVITY: Readonly<Record<TerminalState, number>> = {
 }
 
 /**
- * Every task with an agent session on any hub, one row per task: what needs the
- * user first (`AGENT_GROUP_ORDER`), then hubs in sign-in order, then each hub's
- * board order. A task shows its most active session (the main tab's on a tie); a
- * session whose task is not on the board (yet) is left out — it has no title to show.
+ * Every task with an agent session on any hub, one row per task: in the shared
+ * groups' order (`AGENT_GROUPS`: Needs you first), then hubs in sign-in order, then
+ * each hub's board order. A task shows its most active session (the main tab's on a
+ * tie) while its group follows its main agent; a session whose task is not on the
+ * board (yet) is left out — it has no title to show.
  */
-export function mergeHubAgents(feeds: readonly HubFeed[]): AgentRow[] {
+export function mergeHubAgents(
+  feeds: readonly HubFeed[],
+  asks: OpenAskKeys = NO_OPEN_ASKS
+): AgentRow[] {
   const rows: Array<AgentRow & { order: number }> = []
   let order = 0
-  for (const { hub, board, agents } of feeds) {
+  for (const feed of feeds) {
+    const { hub, board, agents } = feed
     const data = board.data
     if (!data) continue
     const byTask = new Map<string, TaskAgentSession[]>()
@@ -130,7 +192,8 @@ export function mergeHubAgents(feeds: readonly HubFeed[]): AgentRow[] {
           ACTIVITY[a.state] - ACTIVITY[b.state] ||
           Number(b.tabId === task.id) - Number(a.tabId === task.id)
       )[0]
-      const unread = Boolean(task.needs_attention)
+      const mainState = taskMainState(agents.state, task.id)
+      const blocked = taskBlocked(feed, task.id, asks)
       rows.push({
         key: rowKey(hub.id, task.id),
         hubId: hub.id,
@@ -139,14 +202,15 @@ export function mergeHubAgents(feeds: readonly HubFeed[]): AgentRow[] {
         project: projects.get(task.project_id),
         sessionId: shown.sessionId,
         state: shown.state,
-        group: agentGroup(shown.state, unread),
-        unread,
+        mainState,
+        group: taskAgentGroup(task, mainState, blocked),
+        blocked,
+        unread: Boolean(task.needs_attention),
         backgroundJobs: own.reduce((n, s) => n + s.backgroundJobs, 0),
         order
       })
     }
   }
-  const rank = (g: AgentGroup): number => AGENT_GROUP_ORDER.indexOf(g)
-  rows.sort((a, b) => rank(a.group) - rank(b.group) || a.order - b.order)
+  rows.sort((a, b) => agentGroupRank(a.group) - agentGroupRank(b.group) || a.order - b.order)
   return rows.map(({ order: _order, ...row }) => row)
 }

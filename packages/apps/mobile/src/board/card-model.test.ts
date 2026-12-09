@@ -22,10 +22,12 @@ const agents = (byId: Record<string, TerminalState>) => ({
 const project = projectOf('p')
 
 describe('agentDotOf', () => {
-  it("is desktop's dot: amber when the agent waits for the user, else its state", () => {
+  it("is desktop's dot: amber when the task needs you, else its state", () => {
     expect(agentDotOf('idle', true)).toBe('attention')
     expect(agentDotOf('idle', false)).toBe('idle')
-    expect(agentDotOf('running', true)).toBe('running')
+    // Blocked while running (a question from a subagent): it needs you.
+    expect(agentDotOf('running', true)).toBe('attention')
+    expect(agentDotOf('running', false)).toBe('running')
     expect(agentDotOf('starting', false)).toBe('running')
     expect(agentDotOf('background', false)).toBe('background')
     expect(agentDotOf('error', false)).toBe('error')
@@ -43,6 +45,43 @@ describe('taskAgentDot', () => {
     })
     expect(taskAgentDot(feed, task)).toBe('running')
     expect(taskAgentDot(feed, taskOf('c'))).toBeNull()
+  })
+
+  it('is amber while the task is in Needs you (the main agent stopped, not acknowledged)', () => {
+    const waiting = taskOf('a', { acknowledged: false } as never)
+    const seen = taskOf('b', {
+      acknowledged: true,
+      needs_attention: true
+    } as never)
+    const feed = feedOf(homeHub, boardOf({ projects: [project], tasks: [waiting, seen] }), {
+      agents: agents({ 'a:a': 'idle', 'b:b': 'idle' })
+    })
+    expect(taskAgentDot(feed, waiting)).toBe('attention')
+    // Acknowledged: unread is only the dot beside the title, not the agent's.
+    expect(taskAgentDot(feed, seen)).toBe('idle')
+    expect(cardModel(feed, seen, project).unread).toBe(true)
+    expect(cardModel(feed, waiting, project).unread).toBe(false)
+  })
+
+  it('is amber when an agent is blocked or an ask is open', () => {
+    const task = taskOf('a', { acknowledged: true } as never)
+    const blocked = feedOf(homeHub, boardOf({ projects: [project], tasks: [task] }), {
+      agents: {
+        state: {
+          ...EMPTY_TERMINAL_STATE,
+          byId: { 'a:a': 'running' },
+          waitingById: { 'a:a': { awaitingUser: true } }
+        },
+        loaded: true,
+        error: null
+      }
+    })
+    expect(taskAgentDot(blocked, task)).toBe('attention')
+    const plain = feedOf(homeHub, boardOf({ projects: [project], tasks: [task] }), {
+      agents: agents({ 'a:a': 'running' })
+    })
+    expect(taskAgentDot(plain, task)).toBe('running')
+    expect(taskAgentDot(plain, task, new Set([`${homeHub.id}\na`]))).toBe('attention')
   })
 })
 
@@ -120,6 +159,27 @@ describe('waiting counts', () => {
     expect(counts.get(`${workHub.id}\np`)).toBeUndefined()
     expect(waitingAgentCount(feeds())).toBe(2)
   })
+
+  it('counts the Needs-you group: acknowledged stops do not count, open asks do', () => {
+    const list = [
+      feedOf(
+        homeHub,
+        boardOf({
+          projects: [project],
+          tasks: [
+            taskOf('a', { acknowledged: true, needs_attention: true } as never),
+            taskOf('b', { acknowledged: false } as never),
+            taskOf('c', { acknowledged: true } as never)
+          ]
+        }),
+        { agents: agents({ 'a:a': 'idle', 'b:b': 'error', 'c:c': 'running' }) }
+      )
+    ]
+    expect(waitingAgentCount(list)).toBe(1)
+    const asks = new Set([`${homeHub.id}\nc`])
+    expect(waitingAgentCount(list, asks)).toBe(2)
+    expect(projectWaitingCounts(list, asks).get(`${homeHub.id}\np`)).toBe(2)
+  })
 })
 
 describe('statusCategoryOf', () => {
@@ -154,6 +214,7 @@ describe('cardModel estimate', () => {
 describe('cardAccessibilityLabel', () => {
   const model = {
     dot: null,
+    unread: false,
     assignee: null,
     subtasks: null,
     tags: [],
@@ -198,5 +259,15 @@ describe('cardAccessibilityLabel', () => {
         '2026-10-30'
       )
     ).toBe('Fix, Queued, Medium, overdue Oct 1, blocked, 1 of 3 sub-tasks done, agent needs you')
+  })
+
+  it('says unread apart from the agent', () => {
+    expect(
+      cardAccessibilityLabel(
+        taskOf('t', { title: 'Seen', priority: 3 }),
+        { ...model, dot: 'idle', unread: true },
+        'Doing'
+      )
+    ).toBe('Seen, Doing, Medium, agent idle, unread')
   })
 })

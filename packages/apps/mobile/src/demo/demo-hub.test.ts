@@ -182,6 +182,28 @@ describe('demo hub: tRPC', () => {
     expect(states.at(-1)).toBe('running')
   })
 
+  it('a new turn of the main agent clears acknowledged (as the hub does): the task needs you again', async () => {
+    const hub = demo()
+    const client = clientOf(hub)
+    await client.task.update.mutate({
+      id: DEMO_IDS.darkMode,
+      acknowledged: true
+    })
+    await client.chat.send.mutate({
+      tabId: DEMO_IDS.darkMode,
+      message: { id: 'm1', content: [{ type: 'text', text: 'Again' }] }
+    })
+    const task = (await client.task.loadBoardData.query()).tasks.find(
+      (t) => t.id === DEMO_IDS.darkMode
+    )
+    expect(task?.acknowledged).toBe(false)
+    hub.dispose()
+  })
+
+  it('serves the blockers push (the demo’s agents never block)', () => {
+    expect(demo().backend.subscriptions?.['pty.onWaitingOn']).toBeInstanceOf(Function)
+  })
+
   it('a chat’s computer is ready, even for a tab it never saw', async () => {
     const client = clientOf(demo())
     const known = await client.chat.availability.query({ tabId: DEMO_IDS.darkMode })

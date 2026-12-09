@@ -225,14 +225,14 @@ try {
     'each row tagged with the hub that owns it'
   )
 
-  // 6. Stop from the phone: the exit push moves the row to "done" on that hub only.
+  // 6. Stop from the phone: the exit push moves the row to "No agent" on that hub only.
   await stopAgent(a, { taskId: hubs[0].taskId, tabId: hubs[0].taskId, mode: 'terminal' })
   await until('exit push', () => states[0].byId[sid(0)] === 'dead')
   rows = mergeHubAgents(await feeds())
   const rowA = rows.find((r) => r.hubId === hubs[0].phone.entry.id)
   const rowB = rows.find((r) => r.hubId === hubs[1].phone.entry.id)
   check(
-    rowA?.state === 'dead' && rowA.group === 'done',
+    rowA?.state === 'dead' && rowA.group === 'none',
     `hub a's agent stopped → ${rowA?.state}/${rowA?.group}`
   )
   check(rowB !== undefined && rowB.state !== 'dead', `hub b's agent untouched (${rowB?.state})`)

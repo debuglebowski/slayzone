@@ -1,8 +1,10 @@
 /**
  * What a board card shows beyond its title, as plain data — desktop's `KanbanCard`:
  * the agent dot (`agentDotOf`, desktop's `TerminalProgressDot` + the amber "needs you"
- * cue), the subtask ring (done/total; done = a completed column), the task's tags in
- * its own order, Blocked, overdue (a due date before today on a task not finished).
+ * cue: the task is in the shared Needs-you group, `taskGroupOf`), the unread dot (its
+ * own fact, never the group), the subtask ring (done/total; done = a completed
+ * column), the task's tags in its own order, Blocked, overdue (a due date before today
+ * on a task not finished).
  * Plus the attention counts the header's 🔔 and the project switcher show.
  */
 import { initialsOf, PRIORITY_LABELS, todayISO } from '@slayzone/tasks/board'
@@ -15,17 +17,24 @@ import {
   type WorkflowCategory
 } from '@slayzone/workflow'
 import { formatEstimate, parseEstimateScale } from '@slayzone/projects-contracts'
-import { agentGroup } from '../agents/agent-status'
-import { mergeHubAgents, taskAgentSessions, taskIdOfSession } from '../agents/hub-agents'
+import {
+  mergeHubAgents,
+  NO_OPEN_ASKS,
+  type OpenAskKeys,
+  taskAgentSessions,
+  taskGroupOf,
+  taskIdOfSession
+} from '../agents/hub-agents'
 import { type BoardProject, type BoardTask, type HubFeed, rowKey } from '../hub-board'
 import { dueDayLabel } from '../task-edit/fields'
 
-/** Desktop's agent dot: amber = waits for you, green = running (dim: subagents), sky = idle. */
+/** Desktop's agent dot: amber = needs you, green = running (dim: subagents), sky = idle. */
 export type AgentDot = 'attention' | 'running' | 'background' | 'idle' | 'error' | 'hibernated'
 
-export function agentDotOf(state: TerminalState | undefined, unread: boolean): AgentDot | null {
+/** The dot of an agent in `state`; amber whenever its task is in Needs you (`needsYou`). */
+export function agentDotOf(state: TerminalState | undefined, needsYou: boolean): AgentDot | null {
   if (!state) return null
-  if (agentGroup(state, unread) === 'waiting') return 'attention'
+  if (needsYou) return 'attention'
   switch (state) {
     case 'starting':
     case 'running':
@@ -75,8 +84,12 @@ export function aliveTaskIds(feed: HubFeed): Set<string> {
   return ids
 }
 
-export function taskAgentDot(feed: HubFeed, task: BoardTask): AgentDot | null {
-  return agentDotOf(taskAgentState(feed, task.id), Boolean(task.needs_attention))
+export function taskAgentDot(
+  feed: HubFeed,
+  task: BoardTask,
+  asks: OpenAskKeys = NO_OPEN_ASKS
+): AgentDot | null {
+  return agentDotOf(taskAgentState(feed, task.id), taskGroupOf(feed, task, asks) === 'needs-you')
 }
 
 export interface CardTag {
@@ -102,6 +115,8 @@ export interface CardPeople {
 
 export interface CardModel {
   dot: AgentDot | null
+  /** The task's `needs_attention`: a dot of its own, beside the agent's. */
+  unread: boolean
   /** null = nobody assigned, or a hub without people. */
   assignee: CardAssignee | null
   /** null = no subtasks. */
@@ -118,7 +133,8 @@ export function cardModel(
   task: BoardTask,
   project: BoardProject | undefined,
   today: string = todayISO(),
-  people?: CardPeople | null
+  people?: CardPeople | null,
+  asks: OpenAskKeys = NO_OPEN_ASKS
 ): CardModel {
   const data = feed.board.data
   const columns = project?.columns_config
@@ -136,7 +152,8 @@ export function cardModel(
   const assigned = (task as { assignee_user_id?: string | null }).assignee_user_id ?? null
   const assigneeName = assigned && people ? people.nameOf(assigned) : null
   return {
-    dot: taskAgentDot(feed, task),
+    dot: taskAgentDot(feed, task, asks),
+    unread: Boolean(task.needs_attention),
     assignee:
       assigned && assigneeName
         ? {
@@ -162,20 +179,26 @@ export function cardModel(
   }
 }
 
-/** Agents waiting for the user, per project: by `rowKey(hubId, projectId)`. */
-export function projectWaitingCounts(feeds: readonly HubFeed[]): Map<string, number> {
+/** Agents in Needs you, per project: by `rowKey(hubId, projectId)`. */
+export function projectWaitingCounts(
+  feeds: readonly HubFeed[],
+  asks: OpenAskKeys = NO_OPEN_ASKS
+): Map<string, number> {
   const counts = new Map<string, number>()
-  for (const row of mergeHubAgents(feeds)) {
-    if (row.group !== 'waiting') continue
+  for (const row of mergeHubAgents(feeds, asks)) {
+    if (row.group !== 'needs-you') continue
     const key = rowKey(row.hubId, row.task.project_id)
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   return counts
 }
 
-/** The 🔔 count: agents of every hub waiting for the user. */
-export function waitingAgentCount(feeds: readonly HubFeed[]): number {
-  return mergeHubAgents(feeds).filter((r) => r.group === 'waiting').length
+/** The 🔔 count: agents of every hub in Needs you. */
+export function waitingAgentCount(
+  feeds: readonly HubFeed[],
+  asks: OpenAskKeys = NO_OPEN_ASKS
+): number {
+  return mergeHubAgents(feeds, asks).filter((r) => r.group === 'needs-you').length
 }
 
 export interface StatusLook {
@@ -220,6 +243,7 @@ export function cardAccessibilityLabel(
   if (model.blocked) parts.push('blocked')
   if (model.subtasks) parts.push(`${model.subtasks.done} of ${model.subtasks.total} sub-tasks done`)
   if (model.dot) parts.push(AGENT_SPOKEN[model.dot])
+  if (model.unread) parts.push('unread')
   if (model.assignee) parts.push(`assigned to ${model.assignee.mine ? 'you' : model.assignee.name}`)
   return parts.join(', ')
 }

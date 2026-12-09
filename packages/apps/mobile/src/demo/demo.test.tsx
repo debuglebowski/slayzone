@@ -114,14 +114,15 @@ describe('the demo', () => {
     const board = tab('board')
     expect(board.getByTestId('demo-banner')).toBeOnTheScreen()
     expect(await board.findByText('API v2')).toBeOnTheScreen()
-    // A running terminal agent, a finished chat agent waiting for review, an idle one.
+    // Agents with an open question (a blocker: Needs you), an idle one, a paused one.
     await press(board.getByTestId('bell'))
     const sheet = within(await screen.findByTestId('attention-sheet'))
     expect(await sheet.findByText('Search endpoint')).toBeOnTheScreen()
     expect(sheet.getByText('Auth refactor: session middleware')).toBeOnTheScreen()
     expect(sheet.getByText('Dark mode')).toBeOnTheScreen()
-    // Each row: its project and its agent's state.
-    expect(sheet.getAllByText(/API v2 · Active/).length).toBeGreaterThan(0)
+    // Each row: its project and its agent's state (or that it waits for the user).
+    expect(sheet.getByRole('header', { name: 'Needs you' })).toBeOnTheScreen()
+    expect(sheet.getAllByText(/API v2 · Waiting for you/).length).toBeGreaterThan(0)
     expect(mockKeychain.save).not.toHaveBeenCalled()
   })
 

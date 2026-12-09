@@ -4,8 +4,10 @@
  * the rules desktop's store runs) over
  *
  * - pushes: `pty.onStateChange` (terminal and chat agents), `pty.onExit`,
- *   `pty.onBackgroundJobs`, `pty.onHibernated`;
- * - snapshots: `pty.sessionList` + the persisted hibernated set
+ *   `pty.onBackgroundJobs`, `pty.onWaitingOn` (what a session waits on the user for:
+ *   the blockers of the agent group), `pty.onHibernated`;
+ * - snapshots: `pty.sessionList` (with each session's `waitingOn` / `awaitingUser`;
+ *   an older hub sends neither: nothing waits) + the persisted hibernated set
  *   (`taskTerminals.listHibernatedSessions`), reconciled the way desktop's 15s
  *   self-heal does: at mount, when the socket comes back (pushes sent while it was
  *   down are lost: the feed reloads every query of the hub then, this snapshot too —
@@ -21,6 +23,7 @@ import {
   applyExit,
   applyHibernated,
   applyStateChange,
+  applyWaiting,
   EMPTY_TERMINAL_STATE,
   reconcile,
   type TerminalStateData,
@@ -90,6 +93,12 @@ export function useHubAgentSessions(): HubAgentSessions {
     trpc.pty.onBackgroundJobs.subscriptionOptions(undefined, {
       onData: ({ sessionId, count }) =>
         dispatch((s) => applyBackgroundJobs(s, sessionId, count, Date.now()))
+    })
+  )
+  useSubscription(
+    trpc.pty.onWaitingOn.subscriptionOptions(undefined, {
+      onData: ({ sessionId, waitingOn, awaitingUser }) =>
+        dispatch((s) => applyWaiting(s, sessionId, { waitingOn, awaitingUser }, Date.now()))
     })
   )
   useSubscription(

@@ -10,7 +10,14 @@ import {
 } from 'react-native'
 import type { BoardTask } from '../hub-board'
 import { type ChromeColors, useTheme } from '../theme'
-import { AgentDot, PriorityIcon, StatusIcon, SubtaskRing, TagPills } from '../ui-kit/TaskGlyphs'
+import {
+  AgentDot,
+  PriorityIcon,
+  StatusIcon,
+  SubtaskRing,
+  TagPills,
+  UnreadDot
+} from '../ui-kit/TaskGlyphs'
 import { dueDayLabel } from '../task-edit/fields'
 import { type CardModel, cardAccessibilityLabel, type StatusLook } from './card-model'
 
@@ -26,8 +33,8 @@ export interface CardMoves {
 
 /**
  * A task on the board — desktop's `KanbanCard` (kanban) or `KanbanListRow` (list):
- * priority icon, title (3 lines), agent dot; under it the subtask ring, the first tag
- * as a pill and the rest as dots, Blocked, the due date (red when overdue, and the card
+ * priority icon, title (3 lines), the unread dot (its own fact, never the agent's group),
+ * agent dot; under it the subtask ring, the first tag as a pill and the rest as dots, Blocked, the due date (red when overdue, and the card
  * gets a red border; "Today", "Tomorrow", else "Nov 18"). VoiceOver reads all of it
  * (`cardAccessibilityLabel`). Tap opens the task; long-press starts a drag (`onLongPress`, with
  * where the finger is). Moves are accessibility actions too (VoiceOver: Move to …,
@@ -171,6 +178,11 @@ export function TaskCard({
             </Text>
           ) : null}
         </View>
+        {model.unread ? (
+          <View style={styles.dot}>
+            <UnreadDot />
+          </View>
+        ) : null}
         {model.dot ? (
           <View style={styles.dot}>
             <AgentDot kind={model.dot} />

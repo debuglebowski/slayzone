@@ -1,24 +1,39 @@
 /**
  * The 🔔 sheet's rows, as plain data — desktop's agent status panel: every hub's agents
- * (`mergeHubAgents`: ready for review first, then errors, running, paused, done), for
- * all projects or one project of one hub; in sections per group (`attentionSections`),
- * and whether the hubs' agents are in yet (`attentionLoad`) — "No agents" only when
- * they are.
+ * (`mergeHubAgents`, in the shared groups' order: Needs you, Running, Idle, Paused, No
+ * agent), for all projects or one project of one hub; in sections per group
+ * (`attentionSections`), and whether the hubs' agents are in yet (`attentionLoad`) —
+ * "No agents" only when they are.
  */
-import { type AgentGroup, agentStateLabel, AGENT_GROUP_TITLES } from '../agents/agent-status'
-import { type AgentRow, mergeHubAgents } from '../agents/hub-agents'
+import { type AgentGroup, canAcknowledge } from '@slayzone/task-contracts'
+import { agentStateLabel } from '../agents/agent-status'
+import {
+  type AgentRow,
+  agentGroupTitle,
+  mergeHubAgents,
+  NO_OPEN_ASKS,
+  type OpenAskKeys
+} from '../agents/hub-agents'
 import type { HubFeed } from '../hub-board'
 import type { ProjectRef } from '../projects/hub-projects'
 
-export function attentionRows(feeds: readonly HubFeed[], scope: ProjectRef | null): AgentRow[] {
-  const rows = mergeHubAgents(feeds)
+export function attentionRows(
+  feeds: readonly HubFeed[],
+  scope: ProjectRef | null,
+  asks: OpenAskKeys = NO_OPEN_ASKS
+): AgentRow[] {
+  const rows = mergeHubAgents(feeds, asks)
   if (!scope) return rows
   return rows.filter((r) => r.hubId === scope.hubId && r.task.project_id === scope.projectId)
 }
 
-/** `Website · Ready for review` (with several hubs, the hub too). */
+/**
+ * `Website · Idle` (with several hubs, the hub too): the state of the main agent (the
+ * one the group follows; else the session the row shows), or "Waiting for you" while
+ * an agent is blocked on the user (a question, a permission, an open ask).
+ */
 export function attentionSubtitle(row: AgentRow, showHub: boolean): string {
-  const state = row.group === 'waiting' ? AGENT_GROUP_TITLES.waiting : agentStateLabel(row.state)
+  const state = row.blocked ? 'Waiting for you' : agentStateLabel(row.mainState ?? row.state)
   return [row.project?.name ?? 'Unknown project', showHub ? row.hubLabel : null, state]
     .filter(Boolean)
     .join(' · ')
@@ -37,7 +52,7 @@ export function attentionSections(rows: readonly AgentRow[]): AttentionSection[]
   for (const row of rows) {
     const last = sections.at(-1)
     if (last?.group === row.group) last.rows.push(row)
-    else sections.push({ group: row.group, title: AGENT_GROUP_TITLES[row.group], rows: [row] })
+    else sections.push({ group: row.group, title: agentGroupTitle(row.group), rows: [row] })
   }
   return sections
 }
@@ -62,4 +77,12 @@ export function attentionLoad(feeds: readonly HubFeed[]): AttentionLoad {
     if (board.data === undefined || !agents.loaded) loading = true
   }
   return loading ? { kind: 'loading' } : { kind: 'ready' }
+}
+
+/**
+ * Whether the row offers Acknowledge: its stopped main agent still needs the user
+ * (`canAcknowledge`), or it is unread (acknowledging reads it too).
+ */
+export function offersAcknowledge(row: AgentRow): boolean {
+  return row.unread || canAcknowledge(row.task, row.mainState)
 }
