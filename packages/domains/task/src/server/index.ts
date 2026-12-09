@@ -194,7 +194,8 @@ export type {
 } from './ops/shared'
 export { taskOps } from './task-ops-bundle'
 export type { TaskOps } from './task-ops-bundle'
-export { handleAttentionTransition } from './attention'
+export { handleAttentionTransition, handleBlockerTransition } from './attention'
+export { createAgentFacts, type AgentFacts, type BlockerEdge } from './agent-facts'
 // Conversation self-heal + resolver. Registered by BOTH composition roots (the
 // Electron main process and the slice-9 sidecar that owns the pty runtime) so
 // the healer/resolver seams `createPty` calls are never left null. Both only

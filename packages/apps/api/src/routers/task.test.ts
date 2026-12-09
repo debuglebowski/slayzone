@@ -44,6 +44,7 @@ import {
   configureTaskRuntimeAdapters,
   updateTask,
   handleAttentionTransition,
+  handleBlockerTransition,
   taskEvents,
   setTaskSessionLedger
 } from '@slayzone/task/server'
@@ -1383,6 +1384,122 @@ test('acknowledged: another tab’s agent stopping keeps it (the group follows t
   await handleAttentionTransition(h.slayDb, `${id}:tab1`, 'idle', 'running', true)
   expect(readFlag(id)).toBe(1)
   expect(readAck(id)).toBe(1)
+})
+
+// ---------------------------------------------------------------------------
+// Needs you → unread: every task that enters Needs you is marked unread, on purpose
+// (`attention.ts`). A comeback (restart, resume, respawn) is not an entry.
+// ---------------------------------------------------------------------------
+function seedUnacked(status = 'todo'): string {
+  const id = seedAttnTask()
+  h.db.prepare('UPDATE tasks SET acknowledged = 0, status = ? WHERE id = ?').run(status, id)
+  return id
+}
+
+test('needs you → unread: a working main agent stopping into Needs you, even with no typed input', async () => {
+  for (const [from, to] of [
+    ['running', 'idle'],
+    ['running', 'error'],
+    // Only subagents left: Needs you already (`agentGroup`).
+    ['running', 'background']
+  ] as const) {
+    const id = seedUnacked()
+    const changed = await handleAttentionTransition(h.slayDb, `${id}:${id}`, to, from, false)
+    expect(changed).toBe(true)
+    expect(readFlag(id)).toBe(1)
+  }
+})
+
+test('needs you → unread: a comeback (restart, resume, respawn) never marks', async () => {
+  for (const from of ['dead', 'starting', 'hibernated', 'idle', 'error'] as const)
+    for (const input of [false, true]) {
+      const id = seedUnacked()
+      await handleAttentionTransition(h.slayDb, id, 'idle', from, input)
+      expect(readFlag(id), `${from} input=${input}`).toBe(0)
+    }
+})
+
+test('needs you → unread: no entry, no mark (acknowledged, done, already blocked)', async () => {
+  const acked = seedAttnTask()
+  await handleAttentionTransition(h.slayDb, acked, 'idle', 'running', false)
+  expect(readFlag(acked)).toBe(0)
+  const done = seedUnacked('done')
+  await handleAttentionTransition(h.slayDb, done, 'idle', 'running', false)
+  expect(readFlag(done)).toBe(0)
+  // A blocker already put it in Needs you (and marked it then).
+  const blocked = seedUnacked()
+  await handleAttentionTransition(h.slayDb, blocked, 'idle', 'running', false, true)
+  expect(readFlag(blocked)).toBe(0)
+  // Only subagents left → idle: it entered Needs you at `→ background` already.
+  const helpers = seedUnacked()
+  await handleAttentionTransition(h.slayDb, helpers, 'idle', 'background', false)
+  expect(readFlag(helpers)).toBe(0)
+  // Another tab's agent: the group follows the main agent.
+  const side = seedUnacked()
+  await handleAttentionTransition(h.slayDb, `${side}:tab1`, 'idle', 'running', false)
+  expect(readFlag(side)).toBe(0)
+})
+
+test('needs you → unread: a blocker appearing marks the task it brings into Needs you', async () => {
+  const id = seedAttnTask()
+  expect(
+    await handleBlockerTransition(h.slayDb, {
+      taskId: id,
+      mainState: 'running',
+      before: false,
+      after: true,
+      live: true
+    })
+  ).toBe(true)
+  expect(readFlag(id)).toBe(1)
+})
+
+test('needs you → unread: a comeback’s blocker (session not seen live) never marks', async () => {
+  const id = seedAttnTask()
+  const edge = {
+    taskId: id,
+    mainState: 'running',
+    before: false,
+    after: true,
+    live: false
+  } as const
+  expect(await handleBlockerTransition(h.slayDb, edge)).toBe(false)
+  expect(readFlag(id)).toBe(0)
+})
+
+test('needs you → unread: a blocker on a task already in Needs you, done, or going away: no mark', async () => {
+  const waiting = seedUnacked()
+  expect(
+    await handleBlockerTransition(h.slayDb, {
+      taskId: waiting,
+      mainState: 'idle',
+      before: false,
+      after: true,
+      live: true
+    })
+  ).toBe(false)
+  const done = seedAttnTask()
+  h.db.prepare("UPDATE tasks SET status = 'done' WHERE id = ?").run(done)
+  expect(
+    await handleBlockerTransition(h.slayDb, {
+      taskId: done,
+      mainState: 'running',
+      before: false,
+      after: true,
+      live: true
+    })
+  ).toBe(false)
+  const cleared = seedAttnTask()
+  expect(
+    await handleBlockerTransition(h.slayDb, {
+      taskId: cleared,
+      mainState: 'running',
+      before: true,
+      after: false,
+      live: true
+    })
+  ).toBe(false)
+  for (const id of [waiting, done, cleared]) expect(readFlag(id)).toBe(0)
 })
 
 // ===========================================================================

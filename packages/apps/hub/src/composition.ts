@@ -196,6 +196,8 @@ import {
   configureTaskRuntimeAdapters,
   startArtifactWatcher,
   handleAttentionTransition,
+  handleBlockerTransition,
+  createAgentFacts,
   registerConversationHealer,
   registerConversationResolver,
   setTaskSessionLedger,
@@ -289,6 +291,7 @@ import {
   AGENT_STARTUP_SETTING,
   parseAgentStartupMode,
   warmPoolEnabled,
+  isSessionBlocked,
   type TerminalState
 } from '@slayzone/terminal-contracts'
 import type { AgentId } from '@slayzone/terminal-contracts'
@@ -925,7 +928,32 @@ export function composeServer(opts: {
       })
   })
 
+  // Each task's live agent facts (main state, blockers): the Needs-you → unread rule
+  // reads them (`attention.ts`: every task entering Needs you is marked unread).
+  const agentFacts = createAgentFacts()
+  // A blocker appearing (any session, chat or terminal): the task it brings into
+  // Needs you is marked unread.
+  ptyEvents.on('waiting-on', (sessionId, waitingOn, awaitingUser) => {
+    const edge = agentFacts.noteWaiting(sessionId, isSessionBlocked({ waitingOn, awaitingUser }))
+    if (!edge) return
+    handleBlockerTransition(db, edge)
+      .then((changed) => {
+        if (changed) notifyTasksChanged({ taskIds: [edge.taskId] })
+      })
+      .catch((err: unknown) =>
+        recordDiagnosticEvent({
+          level: 'error',
+          source: 'task',
+          event: 'task.blocker_attention_failed',
+          sessionId,
+          taskId: edge.taskId,
+          message: (err as Error).message
+        })
+      )
+  })
+
   onGlobalStateChange(async (sessionId, newState, oldState) => {
+    agentFacts.noteState(sessionId, newState, oldState)
     await handleTerminalStateChange(
       db,
       sessionId,
@@ -935,9 +963,9 @@ export function composeServer(opts: {
       onTaskReachedTerminal
     )
 
-    // Attention flag: PTY finished a turn (running → idle|error). Gated on
-    // hasSessionUserInput so a spawn/banner settle never flags the task; the
-    // renderer clears the flag when the user navigates into the task.
+    // Attention flags (`attention.ts`): a stop entering Needs you, or a user turn
+    // ending, marks the task unread; a spawn/banner settle never does. The renderer
+    // clears the flag when the user navigates into the task.
     try {
       const hasUserInput = hasSessionUserInput(sessionId)
       const changed = await handleAttentionTransition(
@@ -945,7 +973,8 @@ export function composeServer(opts: {
         sessionId,
         newState,
         oldState,
-        hasUserInput
+        hasUserInput,
+        agentFacts.blocked(sessionId.split(':')[0] ?? sessionId)
       )
       // Every attention decision is recorded: the set path failed silently for
       // months (no observable trace between "turn ended" and "flag in DB"), so
