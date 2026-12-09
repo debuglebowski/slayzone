@@ -278,4 +278,80 @@ test.describe('Chat prompt lifecycle', () => {
     await expect(t.panel.getByText('Build done.')).toBeVisible({ timeout: 10_000 })
     await expect.poll(flag).toBe(1)
   })
+
+  test('agent group: a pending prompt keeps the task in Needs you, even acknowledged; answering clears it', async ({
+    chat,
+    mainWindow
+  }) => {
+    // The count is app-wide: start from no other task (earlier tests leave stopped ones).
+    await resetApp(mainWindow)
+    const t = await chat.openTask({
+      title: 'Prompt blocks group',
+      scenario: {
+        processes: [
+          {
+            turns: [
+              [
+                step.emit(ev.init(), ev.toolUse({ id: 'toolu_build', name: 'Bash', input: BUILD })),
+                step.request(
+                  { tool_name: 'Bash', input: BUILD, tool_use_id: 'toolu_build' },
+                  {
+                    allow: [
+                      step.sleep(4_000),
+                      step.emit(
+                        ev.toolResult({ toolUseId: 'toolu_build', content: 'built' }),
+                        ev.text('Build done.'),
+                        ev.result({ text: 'Build done.' })
+                      )
+                    ]
+                  }
+                )
+              ]
+            ]
+          }
+        ]
+      }
+    })
+    const sid = `${t.taskId}:${t.tabId}`
+    // The ⚡ SuperSlay count: the tasks in Needs you.
+    await t.page.evaluate(
+      (p) =>
+        (
+          window as unknown as { __slayzone_tabStore: { setState: (s: unknown) => void } }
+        ).__slayzone_tabStore.setState({ sidebarFooterPins: p }),
+      ['new', 'superslay', 'search']
+    )
+    const needsYou = t.page.locator('[data-sidebar="footer"]').getByTestId('footer-superslay')
+    const waiting = () =>
+      t.page.evaluate(
+        (id) =>
+          (
+            window as unknown as {
+              __slayzone_terminalStateStore: {
+                getState: () => { waitingById: Record<string, unknown> }
+              }
+            }
+          ).__slayzone_terminalStateStore.getState().waitingById[id] ?? null,
+        sid
+      )
+
+    await t.send('build it')
+    await expect(t.panel.getByText('Bash command')).toBeVisible()
+    // The chat publishes its pending prompt as a blocker (`pty.onWaitingOn`).
+    await expect
+      .poll(waiting)
+      .toMatchObject({ awaitingUser: true, waitingOn: { permission: { toolName: 'Bash' } } })
+    // Acknowledging does not move a blocked task out of Needs you.
+    await t.page.evaluate(
+      (id) => window.getTrpcVanillaClient().task.update.mutate({ id, acknowledged: true }),
+      t.taskId
+    )
+    await expect(needsYou).toHaveText('1')
+
+    // Answered: nothing blocks, the agent works again (the tool runs ~4 s).
+    await t.panel.getByRole('button', { name: /^Yes$/ }).click()
+    await expect.poll(waiting, { timeout: 3_000 }).toBeNull()
+    await expect(needsYou).toHaveText('', { timeout: 3_000 })
+    await expect(t.panel.getByText('Build done.')).toBeVisible({ timeout: 10_000 })
+  })
 })
