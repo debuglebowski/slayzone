@@ -202,7 +202,7 @@ import { usePanelOwnership } from './usePanelOwnership'
 import { CornerDownRight, SquareArrowOutUpRight } from 'lucide-react'
 import { useTaskTagIds } from './useTaskTagIds'
 import { useTaskPaletteCommands, type PalettePanel } from './useTaskPaletteCommands'
-import { CustomSnoozeDialog } from './SnoozePicker'
+import { SnoozeDialog } from './SnoozeDialog'
 import { useTaskScopedQueriesFreshOnReveal } from './taskScopedQueries'
 import {
   markTaskPaneLive,
@@ -666,7 +666,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const [moveTargetId, setMoveTargetId] = useState<string | null>(null)
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false)
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
-  // Custom snooze date/time, opened from Cmd+K (Snooze → Pick date & time…).
+  // The snooze dialog: the header's Snooze, the ⋮ menu's Snooze… and Cmd+K's Snooze….
   const [snoozeDialogOpen, setSnoozeDialogOpen] = useState(false)
 
   // Templates for temporary tasks
@@ -2558,7 +2558,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onInjectTitle: handleInjectTitle,
     onInjectDescription: handleInjectDescription,
     onCopyConversationId: handleCopyConversationId,
-    onCustomSnooze: () => setSnoozeDialogOpen(true),
+    onOpenSnooze: () => setSnoozeDialogOpen(true),
     parentTask,
     templates,
     windowAction: isSecondaryWindow ? 'reattach' : hasOpenSecondary ? null : 'detach',
@@ -2618,7 +2618,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       setMoveTargetId(id)
     },
     onDuplicate: () => setDuplicateDialogOpen(true),
-    onCustomSnooze: () => setSnoozeDialogOpen(true),
+    onOpenSnooze: () => setSnoozeDialogOpen(true),
     onArchive: () => setArchiveDialogOpen(true),
     onUnarchive: () => void handleUnarchive(),
     onDelete: () => setDeleteDialogOpen(true),
@@ -2728,12 +2728,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   ) : null
   // Snooze, beside Mark read (shown with it): the other way to deal with an unread task.
   const snoozeButton = showMarkRead ? (
-    <SnoozeButton
-      snoozedUntil={task.snoozed_until}
-      onSnooze={taskActions.snooze}
-      onUnsnooze={() => taskActions.snooze(null)}
-      onCustom={() => setSnoozeDialogOpen(true)}
-    />
+    <SnoozeButton snoozedUntil={task.snoozed_until} onOpen={() => setSnoozeDialogOpen(true)} />
   ) : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
@@ -3609,12 +3604,18 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       />
 
       <MountWhenOpened open={snoozeDialogOpen}>
-        <CustomSnoozeDialog
+        <SnoozeDialog
           open={snoozeDialogOpen}
           onOpenChange={setSnoozeDialogOpen}
+          description={task.title}
+          snoozedUntil={task.snoozed_until}
           onSnooze={async (until) => {
             trackTask(task.id, 'task_snoozed')
             handleTaskUpdate(await updateTaskAsync({ id: task.id, snoozedUntil: until }))
+          }}
+          onUnsnooze={async () => {
+            trackTask(task.id, 'task_unsnoozed')
+            handleTaskUpdate(await updateTaskAsync({ id: task.id, snoozedUntil: null }))
           }}
         />
       </MountWhenOpened>

@@ -7,7 +7,7 @@ import {
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 
-// Dialogs opened from a kanban card's context menu (custom snooze, archive,
+// Dialogs opened from a kanban card's context menu (snooze, archive,
 // blocker, new tag, ...) and then dismissed with Escape must hand pointer
 // events back to the app. A leaked `pointer-events: none` on <body> (Radix's
 // modal layer bookkeeping) silently freezes every click in the window.
@@ -48,12 +48,11 @@ test.describe('Menu-opened dialogs closed with Escape', () => {
       text: string
     }[] = [
       {
-        name: 'custom snooze',
+        name: 'snooze',
         text: 'Snooze until',
         open: async (i) => {
           const menu = await openMenu(i)
-          await menu.getByRole('menuitem', { name: 'Snooze' }).hover()
-          await mainWindow.getByRole('menuitem', { name: 'Custom...' }).click()
+          await menu.getByRole('menuitem', { name: 'Snooze…' }).click()
         }
       },
       {

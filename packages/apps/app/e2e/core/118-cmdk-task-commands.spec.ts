@@ -126,14 +126,25 @@ test.describe('Cmd+K task commands', () => {
       .toEqual(['CK sub one'])
   })
 
-  test('snooze preset, blocked and due date write the task', async ({ mainWindow }) => {
+  test('snooze (typed time), blocked and due date write the task', async ({ mainWindow }) => {
     await openTaskById(mainWindow, taskA)
 
+    // Snooze… opens the snooze dialog; a typed time snoozes to it.
     await openPalette(mainWindow)
-    await mainWindow.keyboard.type('snooze tomorrow')
-    await expect.poll(() => selected(mainWindow)).toBe('task-command:cmd:snooze:next-morning')
+    await mainWindow.keyboard.type('snooze')
+    await expect.poll(() => selected(mainWindow)).toBe('task-command:cmd:snooze')
     await mainWindow.keyboard.press('Enter')
-    await expect.poll(async () => !!(await getTask(mainWindow, taskA))?.snoozed_until).toBe(true)
+    const input = mainWindow.getByTestId('snooze-input')
+    await expect(input).toBeFocused()
+    await mainWindow.keyboard.type('in 3 days 3pm')
+    await mainWindow.keyboard.press('Enter')
+    await expect(input).toHaveCount(0)
+    await expect
+      .poll(async () => {
+        const until = (await getTask(mainWindow, taskA))?.snoozed_until
+        return until ? new Date(until).getHours() : null
+      })
+      .toBe(15)
 
     await openPalette(mainWindow)
     await mainWindow.keyboard.type('mark blocked')
@@ -155,11 +166,11 @@ test.describe('Cmd+K task commands', () => {
   }) => {
     await openTaskById(mainWindow, taskB)
     await openPalette(mainWindow)
-    await mainWindow.keyboard.type('snooze')
+    await mainWindow.keyboard.type('due date')
     const values = palette(mainWindow).locator('[cmdk-item]')
-    await expect(values.first()).toHaveAttribute('data-value', 'task-command:cmd:snooze')
-    await expect(values.nth(1)).toHaveAttribute('data-value', 'task-command:cmd:snooze:1h')
-    await expect(values.nth(1)).toHaveText('In 1 hour')
+    await expect(values.first()).toHaveAttribute('data-value', 'task-command:cmd:due-date')
+    await expect(values.nth(1)).toHaveAttribute('data-value', 'task-command:cmd:due:today')
+    await expect(values.nth(1)).toHaveText('Today')
     await mainWindow.keyboard.press('Escape')
   })
 

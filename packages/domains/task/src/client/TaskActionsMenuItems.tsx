@@ -27,7 +27,6 @@ import { buildStatusOptions, getColumnStatusStyle, PriorityIcon, type MenuKit } 
 import type { Task } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
-import { formatSnoozeWhen, getSnoozePresets } from './SnoozePicker'
 import type { OtherHubProjects } from './MoveTaskDialog'
 
 const PRIORITY_LABELS: Record<number, string> = {
@@ -69,9 +68,9 @@ export interface TaskActionsMenuItemsProps {
   onToggleBlocked: () => void
   onSetBlocker: () => void
   onBlockedComment: () => void
-  onSnooze: (until: Date) => void
   onUnsnooze: () => void
-  onCustomSnooze: () => void
+  /** Opens the snooze dialog. */
+  onOpenSnooze: () => void
   /** Absent: no Pin item. */
   onTogglePin?: () => void
   /** Absent: no "Mark as unread" item. */
@@ -126,7 +125,6 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
 
   const statusOptions = buildStatusOptions(columns)
   const isSnoozed = !!task.snoozed_until && new Date(task.snoozed_until) > new Date()
-  const snoozePresets = getSnoozePresets()
   const isArchived = !!task.archived_at
   const { tags, onTagToggle, onNewTag } = props
 
@@ -242,40 +240,17 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
         </M.SubContent>
       </M.Sub>
 
-      {/* Snooze submenu */}
-      <M.Sub>
-        <M.SubTrigger data-testid="task-actions-snooze">
-          <AlarmClock className="mr-2 size-3.5" />
-          {isSnoozed ? 'Snoozed' : 'Snooze'}
-        </M.SubTrigger>
-        <M.SubContent>
-          {isSnoozed && (
-            <>
-              <M.Item onSelect={props.onUnsnooze}>
-                <X className="mr-2 size-3.5" />
-                Unsnooze
-              </M.Item>
-              <M.Separator />
-            </>
-          )}
-          {snoozePresets.map((preset) => {
-            const Icon = preset.icon
-            const date = preset.getDate()
-            return (
-              <M.Item key={preset.id} onSelect={() => props.onSnooze(date)}>
-                <Icon className="mr-2 size-3.5" />
-                <span className="flex-1">{preset.label}</span>
-                <span className="ml-4 text-xs text-muted-foreground">{formatSnoozeWhen(date)}</span>
-              </M.Item>
-            )
-          })}
-          <M.Separator />
-          <M.Item onSelect={props.onCustomSnooze}>
-            <AlarmClock className="mr-2 size-3.5" />
-            Custom...
-          </M.Item>
-        </M.SubContent>
-      </M.Sub>
+      {/* Snooze: the snooze dialog (type a time, or a preset) */}
+      <M.Item data-testid="task-actions-snooze" onSelect={props.onOpenSnooze}>
+        <AlarmClock className="mr-2 size-3.5" />
+        {isSnoozed ? 'Snoozed…' : 'Snooze…'}
+      </M.Item>
+      {isSnoozed && (
+        <M.Item onSelect={props.onUnsnooze}>
+          <X className="mr-2 size-3.5" />
+          Unsnooze
+        </M.Item>
+      )}
 
       {(props.onTogglePin || props.onMarkUnread) && (
         <>

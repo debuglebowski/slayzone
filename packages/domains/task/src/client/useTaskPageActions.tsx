@@ -30,7 +30,7 @@ export interface TaskPageActionsInput {
   /** The page's own dialogs (the palette opens the same ones). */
   onMoveToProject: (projectId: string, mode: 'move' | 'copy') => void
   onDuplicate: () => void
-  onCustomSnooze: () => void
+  onOpenSnooze: () => void
   onArchive: () => void
   onUnarchive: () => void
   onDelete: () => void
@@ -41,7 +41,7 @@ export interface TaskPageActionsInput {
 /**
  * The task page's ⋮ task actions: the list a task's right-click menu offers
  * (`TaskActionsMenuItems`), for the dropdown, wired to the page. Archive, Delete,
- * Move/Copy, Duplicate and a custom snooze open the page's own dialogs — the ones
+ * Move/Copy, Duplicate and Snooze… open the page's own dialogs — the ones
  * Cmd+K opens; the dialogs only this menu opens (blocking task, blocked comment,
  * new tag) come back as `dialogs`, to render outside the menu.
  */
@@ -50,8 +50,6 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   dialogs: ReactNode
   /** Clears the task's unread flag (the header's Mark read). */
   markRead: () => void
-  /** Snoozes the task until `until`; null wakes it (the header's Snooze). */
-  snooze: (until: Date | null) => void
 } {
   const { task } = input
   const trpc = useTRPC()
@@ -72,7 +70,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
 
   if (!task) {
-    return { items: null, dialogs: null, markRead: () => undefined, snooze: () => undefined }
+    return { items: null, dialogs: null, markRead: () => undefined }
   }
 
   const update = (
@@ -87,9 +85,9 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       .catch(() => toast.error("Couldn't update the task"))
   }
 
-  const snooze = (until: Date | null): void => {
-    trackTask(task.id, until ? 'task_snoozed' : 'task_unsnoozed')
-    update({ snoozedUntil: until ? until.toISOString() : null })
+  const unsnooze = (): void => {
+    trackTask(task.id, 'task_unsnoozed')
+    update({ snoozedUntil: null })
   }
 
   const toggleTag = (tagId: string, checked: boolean): void => {
@@ -146,9 +144,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       }}
       onSetBlocker={() => setBlockerDialogOpen(true)}
       onBlockedComment={() => setCommentDialogOpen(true)}
-      onSnooze={snooze}
-      onUnsnooze={() => snooze(null)}
-      onCustomSnooze={input.onCustomSnooze}
+      onUnsnooze={unsnooze}
+      onOpenSnooze={input.onOpenSnooze}
       onTogglePin={input.onSetPinned ? () => input.onSetPinned?.(task.id, !task.pinned) : undefined}
       onCopyToProject={() => input.onMoveToProject(task.project_id, 'copy')}
       onMoveToProject={(projectId) => input.onMoveToProject(projectId, 'move')}
@@ -223,7 +220,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     update({ needsAttention: false })
   }
 
-  return { items, dialogs, markRead, snooze }
+  return { items, dialogs, markRead }
 }
 
 /**

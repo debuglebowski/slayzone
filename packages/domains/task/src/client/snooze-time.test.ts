@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { format } from 'date-fns'
-import { getSnoozePresets } from './SnoozePicker'
+import { getSnoozePresets } from './snooze-time'
 
 const nextMorning = (now: Date) => getSnoozePresets(now).find((p) => p.id === 'next-morning')!
 
@@ -33,7 +33,8 @@ describe('getSnoozePresets', () => {
       '3h',
       'later-today',
       'next-morning',
-      'next-week'
+      'next-week',
+      'month'
     ])
   })
 

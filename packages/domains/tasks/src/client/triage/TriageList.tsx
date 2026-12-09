@@ -16,7 +16,6 @@
  * @module tasks/client/triage/TriageList
  */
 import { useEffect, useRef, useState } from 'react'
-import { addDays, addHours, nextMonday } from 'date-fns'
 import { AlarmClock, Check, Copy, Inbox, X } from 'lucide-react'
 import type { Project } from '@slayzone/projects-contracts'
 import { triageTasks, timeOf, type Task, type TriageInput } from '@slayzone/task-contracts'
@@ -34,12 +33,7 @@ import {
   Textarea,
   useNow
 } from '@slayzone/ui'
-import {
-  formatSnoozeWhen,
-  nextSnoozeMorning,
-  nextSnoozeMorningLabel,
-  snoozeWakeOn
-} from '@slayzone/task/client'
+import { SnoozeDialog } from '@slayzone/task/client'
 import {
   clearTriageRequest,
   selectTriageTask,
@@ -74,17 +68,6 @@ export function triageAge(createdAt: string, now: number): string {
   return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`
 }
 
-/** The snooze times offered (S): ids are test ids too. */
-export function triageSnoozeOptions(now: Date): { id: string; label: string; at: Date }[] {
-  const nextMorning = nextSnoozeMorning(now)
-  return [
-    { id: '3h', label: 'In 3 hours', at: addHours(now, 3) },
-    { id: 'next-morning', label: nextSnoozeMorningLabel(nextMorning), at: nextMorning },
-    { id: 'next-week', label: 'Next week', at: snoozeWakeOn(nextMonday(now)) },
-    { id: 'month', label: 'In a month', at: snoozeWakeOn(addDays(now, 30)) }
-  ]
-}
-
 const ACTIONS: { key: string; label: string; testId: string; icon: typeof Check }[] = [
   { key: 'A', label: 'Accept', testId: 'triage-accept', icon: Check },
   { key: 'D', label: 'Decline', testId: 'triage-decline', icon: X },
@@ -109,6 +92,7 @@ export function TriageList({
   const selected = useTriageSelection()
   const request = useTriageRequest()
   const [dialog, setDialog] = useState<Dialog>(null)
+  const snoozeTask = dialog?.kind === 'snooze' ? dialog.task : null
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -293,12 +277,13 @@ export function TriageList({
         }}
       />
       <SnoozeDialog
-        task={dialog?.kind === 'snooze' ? dialog.task : null}
-        now={now}
-        onClose={() => setDialog(null)}
-        onPick={(task, at) => {
-          setDialog(null)
-          run(task, { action: 'snooze', until: at.toISOString() })
+        open={snoozeTask !== null}
+        onOpenChange={(open) => {
+          if (!open) setDialog(null)
+        }}
+        description={snoozeTask?.title}
+        onSnooze={(until) => {
+          if (snoozeTask) run(snoozeTask, { action: 'snooze', until })
         }}
       />
     </div>
@@ -453,65 +438,6 @@ function DuplicateDialog({
               </span>
             </button>
           ))}
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function SnoozeDialog({
-  task,
-  now,
-  onClose,
-  onPick
-}: {
-  task: Task | null
-  now: number
-  onClose: () => void
-  onPick: (task: Task, at: Date) => void
-}): React.JSX.Element {
-  const [custom, setCustom] = useState('')
-  const customAt = custom ? new Date(custom) : null
-  const customOk = !!customAt && !Number.isNaN(customAt.getTime()) && customAt.getTime() > now
-  return (
-    <Dialog
-      open={!!task}
-      onOpenChange={(open) => {
-        if (!open) {
-          setCustom('')
-          onClose()
-        }
-      }}
-    >
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Snooze until…</DialogTitle>
-          <DialogDescription className="truncate">{task?.title}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-1">
-          {triageSnoozeOptions(new Date(now)).map((o) => (
-            <Button
-              key={o.id}
-              variant="ghost"
-              className="justify-between"
-              data-testid={`triage-snooze-${o.id}`}
-              onClick={() => task && onPick(task, o.at)}
-            >
-              <span>{o.label}</span>
-              <span className="text-xs text-muted-foreground">{formatSnoozeWhen(o.at)}</span>
-            </Button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <Input
-            type="datetime-local"
-            data-testid="triage-snooze-custom"
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-          />
-          <Button disabled={!customOk} onClick={() => task && customAt && onPick(task, customAt)}>
-            Snooze
-          </Button>
         </div>
       </DialogContent>
     </Dialog>

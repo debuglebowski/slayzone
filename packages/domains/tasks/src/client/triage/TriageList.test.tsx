@@ -126,7 +126,7 @@ describe('TriageList', () => {
   it('S offers snooze times; a pick snoozes until then', async () => {
     const keys = renderList()
     fireEvent.keyDown(keys, { key: 's' })
-    fireEvent.click(await screen.findByTestId('triage-snooze-next-morning'))
+    fireEvent.click(await screen.findByTestId('snooze-option-next-morning'))
     await waitFor(() => expect(onTriage).toHaveBeenCalledTimes(1))
     const [, input] = onTriage.mock.calls[0] as unknown as [Task, { action: string; until: string }]
     expect(input.action).toBe('snooze')
