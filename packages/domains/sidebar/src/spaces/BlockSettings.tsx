@@ -1,16 +1,14 @@
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, Copy, PanelTop, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react'
 import {
   Button,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
   Input,
-  MultiSelect,
-  Popover,
-  PopoverContent,
-  PopoverTrigger
+  MultiSelect
 } from '@slayzone/ui'
 import {
   BLOCK_NAMES,
@@ -32,7 +30,9 @@ import {
   type TasksBlock,
   type TasksGroupBy,
   type TasksGroupOrder,
-  type TasksShow,
+  type TasksOrderBy,
+  type TasksSubtasks,
+  countConditions,
   type TreeDisplay,
   type TreeGroupBy,
   type ViewsBlock,
@@ -41,9 +41,11 @@ import {
 import { resolveColumns, type ColumnConfig, type Project } from '@slayzone/projects-contracts'
 import type { SidebarViewContext } from '../views/types'
 import { groupOrderSections } from '../views/taskLists'
+import { AddCondition, ConditionBuilder, useConditionEditor } from './ConditionBuilder'
 import { GroupOrderField } from './GroupOrderField'
 import {
   ChoiceSelect,
+  FULL_BLEED,
   GroupFields,
   IncludeFields,
   Line,
@@ -57,10 +59,10 @@ import {
 } from './fields'
 
 /**
- * A block's settings (the builder's popover): what the block shows, in titled sections
- * with every control in one column; the footer holds the block's frame ("Block…": title,
- * title row, collapsible, when empty) and Move / Duplicate / Remove. Every change
- * applies at once; the builder's undo takes it back.
+ * A block's settings (the builder's popover): the block's frame (title, title row,
+ * collapsible, when empty; folded), then what the block shows, in folding sections with
+ * every control in one column; the footer moves, duplicates or removes the block. Every
+ * change applies at once; the builder's undo takes it back.
  */
 export function BlockSettings({
   space,
@@ -101,16 +103,18 @@ export function BlockSettings({
   }
   const framed = block.type !== 'heading' && block.type !== 'divider'
   return (
-    <div className="space-y-3" data-testid="block-settings" data-block-type={block.type}>
-      <div>
+    <div data-testid="block-settings" data-block-type={block.type}>
+      <div className={cn(FULL_BLEED, 'border-b border-border pb-4')}>
         <div className="text-sm font-semibold">{blockTitle(block)}</div>
-        <div className="text-xs text-muted-foreground">
+        <div className="mt-1 text-xs text-muted-foreground">
           {BLOCK_NAMES[block.type]} block in {space.name}
         </div>
       </div>
-      <div className="space-y-3">{content}</div>
-      <div className="flex items-center gap-0.5 border-t border-border pt-2">
-        {framed && <FrameSettings block={block} update={update} />}
+      <div className="py-1.5">
+        {framed && <FrameSection block={block} update={update} />}
+        {content}
+      </div>
+      <div className={cn(FULL_BLEED, 'flex items-center gap-0.5 border-t border-border pt-3')}>
         <span className="flex-1" />
         <Button
           size="icon"
@@ -159,74 +163,68 @@ export function BlockSettings({
   )
 }
 
-/** The block's frame — title, title row, collapsible, when empty — behind "Block…". */
-function FrameSettings({
+/** The block's frame — title, title row, collapsible, when empty — folded at the top. */
+function FrameSection({
   block,
   update
 }: {
   block: SpaceBlock
   update: (patch: BlockPatch) => void
 }): React.JSX.Element {
+  const defaultTitle = blockTitle({ ...block, title: null } as SpaceBlock)
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2 text-xs">
-          <PanelTop className="size-4" />
-          Block…
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        side="top"
-        align="start"
-        className="w-[400px] p-3"
-        data-testid="block-frame-settings"
-      >
-        <Section title="Block">
-          <Line label="Title">
-            <Input
-              aria-label="Block title"
-              value={block.title ?? ''}
-              placeholder={blockTitle({ ...block, title: null } as SpaceBlock)}
-              onChange={(e) => update({ title: e.target.value || null })}
-              className="h-8 w-full text-xs"
-            />
-          </Line>
-          <SwitchLine
-            id={`${block.id}-title-row`}
-            label="Title row"
-            checked={block.showTitle}
-            onChange={(showTitle) => update({ showTitle })}
-          />
-          <SwitchLine
-            id={`${block.id}-collapsible`}
-            label="Collapsible"
-            hint="The title row folds the block"
-            checked={block.collapsible}
-            onChange={(collapsible) => update({ collapsible, collapsed: false })}
-          />
-          <SwitchLine
-            id={`${block.id}-hide-empty`}
-            label="Hide when empty"
-            checked={block.hideWhenEmpty}
-            onChange={(hideWhenEmpty) => update({ hideWhenEmpty })}
-          />
-        </Section>
-      </PopoverContent>
-    </Popover>
+    <Section
+      title="Block"
+      defaultOpen={false}
+      summary={[
+        block.title || defaultTitle,
+        !block.showTitle && 'no title row',
+        block.showTitle && block.collapsible && 'collapsible',
+        block.hideWhenEmpty && 'hides when empty'
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    >
+      <Line label="Title">
+        <Input
+          aria-label="Block title"
+          value={block.title ?? ''}
+          placeholder={defaultTitle}
+          onChange={(e) => update({ title: e.target.value || null })}
+          className="h-8 w-full text-xs"
+        />
+      </Line>
+      <SwitchLine
+        id={`${block.id}-title-row`}
+        label="Title row"
+        info="showTitle"
+        checked={block.showTitle}
+        onChange={(showTitle) => update({ showTitle })}
+      />
+      {block.showTitle && (
+        <SwitchLine
+          id={`${block.id}-collapsible`}
+          label="Collapsible"
+          info="collapsible"
+          checked={block.collapsible}
+          onChange={(collapsible) => update({ collapsible, collapsed: false })}
+        />
+      )}
+      <SwitchLine
+        id={`${block.id}-hide-empty`}
+        label="Hide when empty"
+        info="hideWhenEmpty"
+        checked={block.hideWhenEmpty}
+        onChange={(hideWhenEmpty) => update({ hideWhenEmpty })}
+      />
+    </Section>
   )
 }
 
-const SHOWS: ReadonlyArray<readonly [TasksShow, string]> = [
-  ['all', 'All'],
-  ['needs', 'Needs me'],
-  ['running', 'Running'],
-  ['pinned', 'Pinned'],
-  ['open', 'Open tabs']
-]
 const ARRIVALS: ReadonlyArray<readonly [TasksArrivals, string]> = [
   ['top', 'Top'],
   ['bottom', 'Bottom'],
-  ['in-place', 'In place']
+  ['in-place', 'Its spot in the order']
 ]
 const GROUPS: ReadonlyArray<readonly [TasksGroupBy, string]> = [
   ['none', 'None'],
@@ -236,13 +234,37 @@ const GROUPS: ReadonlyArray<readonly [TasksGroupBy, string]> = [
   ['priority', 'Priority'],
   ['recent', 'Day']
 ]
-const LIMITS: ReadonlyArray<readonly [string, string]> = [
-  ['0', 'All'],
-  ['3', '3'],
-  ['5', '5'],
-  ['10', '10'],
-  ['20', '20']
+const SUBTASKS: ReadonlyArray<readonly [TasksSubtasks, string]> = [
+  ['none', 'None'],
+  ['matching', 'Matching the conditions'],
+  ['undone', 'Not done'],
+  ['all', 'All']
 ]
+const TASK_ORDERS: ReadonlyArray<readonly [TasksOrderBy, string]> = [
+  ['manual', 'Manual'],
+  ['waiting', 'Waiting since'],
+  ['pinned', 'Pin order'],
+  ['tab', 'Tab order'],
+  ['priority', 'Priority'],
+  ['due_date', 'Due date'],
+  ['title', 'Title'],
+  ['created', 'Created'],
+  ['last_interaction', 'Last interaction']
+]
+const LIMITS = [0, 3, 5, 10, 20]
+const limitLabel = (n: number): string => (n === 0 ? 'All tasks' : `${n} tasks`)
+const labelOf = <T extends string>(list: ReadonlyArray<readonly [T, string]>, v: T): string =>
+  list.find(([k]) => k === v)?.[1] ?? v
+
+/** Row details a Tasks block can show (its own, then the tree's). */
+const ROW_DETAIL_KEYS = [
+  'treeShowStatus',
+  'treeShowPriority',
+  'treeShowWorktree',
+  'treeShowComputer',
+  'treeShowTags',
+  'treeShowBlockedBadge'
+] as const
 
 function TasksFields({
   block,
@@ -256,74 +278,55 @@ function TasksFields({
   const c = block.config
   const set = (config: Partial<TasksBlock['config']>): void => update({ config })
   const setDisplay = (display: Partial<TaskListDisplay>): void => update({ config: { display } })
-  const projectMode = Array.isArray(c.projects) ? 'pick' : c.projects
-  const picked = Array.isArray(c.projects) ? c.projects : []
-  const tags = data?.tags ?? []
+  const editor = useConditionEditor(c.conditions, (conditions) => set({ conditions }), {
+    projects: data?.projects ?? [],
+    tags: data?.tags ?? []
+  })
+  const count = countConditions(c.conditions)
+  const byDay = c.groupBy === 'recent'
+  const limits = LIMITS.includes(c.limit) ? LIMITS : [...LIMITS, c.limit].sort((a, b) => a - b)
+  const details =
+    [c.statusLine, c.reason, c.time].filter(Boolean).length +
+    ROW_DETAIL_KEYS.filter((k) => c.display[k]).length
   return (
     <>
-      <Section title="Tasks shown">
-        <Line label="Show">
-          <ChoiceSelect<TasksShow>
-            label="Show"
-            value={c.show}
-            options={SHOWS}
-            onChange={(show) => set({ show })}
+      <Section
+        title="Show tasks where"
+        info="conditions"
+        summary={count === 0 ? 'Every task' : `${count} condition${count === 1 ? '' : 's'}`}
+        action={c.conditions.items.length > 0 && <AddCondition editor={editor} />}
+      >
+        <ConditionBuilder editor={editor} />
+      </Section>
+      <Section
+        title="Sub-tasks"
+        summary={[
+          labelOf(SUBTASKS, c.subtasks),
+          c.subtasks !== 'none' && c.nestSubtasks && 'indented'
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      >
+        <Line label="Show sub-tasks" info="subtasks">
+          <ChoiceSelect<TasksSubtasks>
+            label="Show sub-tasks"
+            value={c.subtasks}
+            options={SUBTASKS}
+            onChange={(subtasks) => set({ subtasks })}
           />
         </Line>
-        <Line label="Projects">
-          <ChoiceSelect<'all' | 'active' | 'pick'>
-            label="Projects"
-            value={projectMode}
-            onChange={(v) => set({ projects: v === 'pick' ? picked : v })}
-            options={[
-              ['all', 'All'],
-              ['active', 'Active & starred'],
-              ['pick', 'Pick…']
-            ]}
+        {c.subtasks !== 'none' && (
+          <SwitchLine
+            id={`${block.id}-nest-subtasks`}
+            label="Indent under their parent"
+            info="nest"
+            checked={c.nestSubtasks}
+            onChange={(nestSubtasks) => set({ nestSubtasks })}
           />
-        </Line>
-        {projectMode === 'pick' && (
-          <Line label="Only these projects">
-            <MultiSelect
-              className="w-full max-w-none"
-              label="Only these projects"
-              value={picked}
-              onChange={(projects) => set({ projects })}
-              options={projectOptions(data?.projects ?? [])}
-            />
-          </Line>
-        )}
-        <Line label="Status" hint="None = any">
-          <StatusSelect value={c.status} onChange={(status) => set({ status })} />
-        </Line>
-        <Line label="Priority" hint="None = any">
-          <PrioritySelect value={c.priority} onChange={(priority) => set({ priority })} />
-        </Line>
-        <Line label="Tags" hint="None = any">
-          {tags.length === 0 ? (
-            <span className="text-xs text-muted-foreground">No tags yet</span>
-          ) : (
-            <MultiSelect
-              className="w-full max-w-none"
-              label="Tags"
-              emptyLabel="Any"
-              value={c.tagIds}
-              onChange={(tagIds) => set({ tagIds })}
-              options={tags.map((tag) => ({
-                value: tag.id,
-                label: tag.name,
-                ariaLabel: `Tag ${tag.name}`,
-                icon: <Dot color={tag.color} />
-              }))}
-            />
-          )}
-        </Line>
-        {c.show === 'all' && (
-          <IncludeFields display={c.display} onChange={setDisplay} idPrefix={block.id} />
         )}
       </Section>
-      <Section title="Grouping & order">
-        <Line label="Group by">
+      <Section title="Grouping" summary={labelOf(GROUPS, c.groupBy)}>
+        <Line label="Group by" info="groupBy">
           <ChoiceSelect<TasksGroupBy>
             label="Group by"
             value={c.groupBy}
@@ -331,57 +334,60 @@ function TasksFields({
             onChange={(groupBy) => set({ groupBy })}
           />
         </Line>
-        {c.groupBy !== 'recent' && (
-          <OrderFields
-            label="Order by"
-            hint="Manual: the tree's order, pinned by pin order, open tabs in tab order"
-            orderBy={c.sort}
-            orderDir={c.sortDir}
-            onChange={(sort, sortDir) => set({ sort, sortDir })}
-          />
-        )}
-        {c.groupBy !== 'recent' &&
-          c.sort === 'manual' &&
-          c.show !== 'pinned' &&
-          c.show !== 'open' && (
-            <Line
-              label="New arrivals"
-              hint="Tasks entering the list or a section; Needs you by when they started waiting"
-            >
-              <Seg<TasksArrivals>
-                fill
-                label="New arrivals"
-                value={c.arrivals}
-                options={ARRIVALS}
-                onChange={(arrivals) => set({ arrivals })}
-              />
-            </Line>
-          )}
-        <Line label="Show at most">
-          <Seg<string>
-            fill
-            label="Show at most"
-            value={String(c.limit)}
-            options={LIMITS}
-            onChange={(v) => set({ limit: Number(v) })}
-          />
-        </Line>
-        <SwitchLine
-          id={`${block.id}-nest-subtasks`}
-          label="Sub-task hierarchy"
-          hint="Sub-tasks under their parent when both are in the same section"
-          checked={c.nestSubtasks}
-          onChange={(nestSubtasks) => set({ nestSubtasks })}
-        />
+        <TasksGroupOrder config={c} data={data} onChange={(groupOrder) => set({ groupOrder })} />
         <GroupFields
           display={c.display}
           onChange={setDisplay}
           idPrefix={block.id}
           emptyGroups={c.groupBy === 'status' || c.groupBy === 'priority'}
         />
-        <TasksGroupOrder config={c} data={data} onChange={(groupOrder) => set({ groupOrder })} />
       </Section>
-      <Section title="Rows">
+      <Section
+        title="Order"
+        summary={
+          byDay
+            ? limitLabel(c.limit)
+            : `${labelOf(TASK_ORDERS, c.sort)} · ${c.sortDir === 'asc' ? 'Ascending' : 'Descending'}`
+        }
+      >
+        {!byDay && (
+          <OrderFields<TasksOrderBy>
+            label="Order by"
+            info="sort"
+            orderBy={c.sort}
+            orderDir={c.sortDir}
+            options={TASK_ORDERS}
+            onChange={(sort, sortDir) => set({ sort, sortDir })}
+          />
+        )}
+        {!byDay && c.sort === 'manual' && (
+          <Line label="New tasks go to" info="arrivals">
+            <ChoiceSelect<TasksArrivals>
+              label="New tasks go to"
+              value={c.arrivals}
+              options={ARRIVALS}
+              onChange={(arrivals) => set({ arrivals })}
+            />
+          </Line>
+        )}
+        <Line label="Show at most" info="limit">
+          <ChoiceSelect<string>
+            label="Show at most"
+            value={String(c.limit)}
+            options={limits.map((n) => [String(n), limitLabel(n)] as const)}
+            onChange={(v) => set({ limit: Number(v) })}
+          />
+        </Line>
+      </Section>
+      <Section
+        title="Rows"
+        summary={[
+          details === 0 ? 'No details' : `${details} detail${details === 1 ? '' : 's'}`,
+          c.display.treeCrossOutDone && 'strike through'
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      >
         <RowFields
           display={c.display}
           onChange={setDisplay}

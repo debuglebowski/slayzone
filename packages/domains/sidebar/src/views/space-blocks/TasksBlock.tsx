@@ -5,7 +5,11 @@ import { cn, useNow } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
-import { useTabStore, type TasksBlock as TasksBlockDef } from '@slayzone/tabs-state'
+import {
+  listsWhatWaitsOnYou,
+  useTabStore,
+  type TasksBlock as TasksBlockDef
+} from '@slayzone/tabs-state'
 import type { SidebarViewContext } from '../types'
 import {
   agentBucket,
@@ -16,6 +20,7 @@ import {
   shortAgeLabel,
   tasksForBlock
 } from '../taskLists'
+import { usesAgentState } from '../taskConditions'
 import { sectionRows, TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf, useTagsByTaskId, type SpaceData } from './space-data'
@@ -55,13 +60,12 @@ export function TasksBlock({
   const foldedKeys = useTabStore((s) => s.taskSectionsCollapsed[block.id] ?? NO_KEYS)
   const collapsedSections = useMemo(() => new Set(foldedKeys), [foldedKeys])
   const { tasks, projects, doneTaskIds, taskTags, tags, blockedTaskIds } = ctx
-  const sessionTaskIds = ctx.sessionTaskIds ?? EMPTY_SESSION_TASK_IDS
-  // Agent states matter to what needs you, running agents, the agent grouping, the
-  // reason and the rows' time; otherwise a stable empty map, so terminal changes don't
-  // re-render the list.
+  // Agent states matter to conditions on agents, the waiting order, the agent grouping,
+  // the reason and the rows' time; otherwise a stable empty map, so terminal changes
+  // don't re-render the list.
   const needsStates =
-    config.show === 'needs' ||
-    config.show === 'running' ||
+    usesAgentState(config.conditions) ||
+    config.sort === 'waiting' ||
     config.groupBy === 'agent' ||
     config.reason ||
     config.time
@@ -82,22 +86,23 @@ export function TasksBlock({
     stateOf,
     blockedOf,
     pinnedIds: data.pinnedSet,
-    sessionTaskIds,
+    sessionTaskIds: ctx.sessionTaskIds ?? EMPTY_SESSION_TASK_IDS,
     openTabTaskIds: data.openTabOrder,
     doneTaskIds,
     taskTags,
     activeProjectIds: data.activeProjectIds,
     now: new Date(now)
   })
-  const needs = config.show === 'needs'
+  // Ordered by when each task started waiting on you: held still while you're in it.
+  const waiting = config.sort === 'waiting' && config.groupBy !== 'recent'
+  const waitsOnYou = listsWhatWaitsOnYou(config.conditions)
   const manual = config.sort === 'manual' && config.groupBy !== 'recent'
   // Grouped by agent with the manual order: Needs you placed by when each task started
   // waiting on you (`sectionsForBlock`).
   const waitingSections = config.groupBy === 'agent' && manual
-  // Lists whose manual order is the tree's: tasks arriving in a section are placed as
-  // the block's `arrivals` says (pinned / open tabs keep their own order; what needs
-  // you is placed by the hub's times).
-  const placeArrivals = manual && (config.show === 'all' || config.show === 'running')
+  // The manual order is the tree's: tasks arriving in a section are placed as the
+  // block's `arrivals` says.
+  const placeArrivals = manual
   const listRef = useRef<HTMLDivElement>(null)
   // Every arrival in a section glows; the list holds still while you're in it.
   const placed = useSectionArrivals(
@@ -115,7 +120,8 @@ export function TasksBlock({
   )
   const { sections: heldSections, handlers: holdHandlers } = useHeldOrder(
     placed,
-    (needs || waitingSections || (placeArrivals && config.arrivals !== 'in-place')) && !host.preview
+    (waiting || waitingSections || (placeArrivals && config.arrivals !== 'in-place')) &&
+      !host.preview
   )
   // Sub-tasks under their parents (`nestSections`); a folded parent's (the tree's own
   // `tree_collapsed`) left out of what's drawn, its chevron kept.
@@ -261,8 +267,8 @@ export function TasksBlock({
       count={listed.length}
       empty={listed.length === 0}
       emptyText="Nothing to show"
-      tone={needs ? 'warning' : undefined}
-      className={cn('mb-3', needs && 'rounded-lg bg-surface-1 pb-1')}
+      tone={waitsOnYou ? 'warning' : undefined}
+      className={cn('mb-3', waitsOnYou && 'rounded-lg bg-surface-1 pb-1')}
     >
       <div ref={listRef} data-testid="tasks-block-list" {...holdHandlers}>
         <TaskSections

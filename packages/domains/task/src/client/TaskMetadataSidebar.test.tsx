@@ -60,6 +60,8 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
     DialogHeader: Passthrough,
     DialogTitle: ({ children }: MockChildren) => <div>{children}</div>,
     Calendar: () => null,
+    MountWhenOpened: ({ open, children }: MockChildren & { open: boolean }) =>
+      open ? <>{children}</> : null,
     Button,
     Input,
     Textarea,
@@ -111,7 +113,7 @@ vi.mock('@slayzone/projects/client', () => ({ TaskSharingCard: () => null }))
 vi.mock('./AssigneeCard', () => ({ AssigneeCard: () => null }))
 vi.mock('./DuplicateLinksCard', () => ({ DuplicateLinksCard: () => null }))
 vi.mock('./MentionedInCard', () => ({ MentionedInCard: () => null }))
-vi.mock('./SnoozePicker', () => ({ SnoozePicker: () => null }))
+vi.mock('./SnoozeDialog', () => ({ SnoozeDialog: () => null }))
 // ComputerCard -> ChangeComputerDialog -> WorkspaceDirPicker, whose module binds the
 // file-editor typed client (typedTrpc) at import. The picker is out of scope here.
 vi.mock('@slayzone/file-editor/client/WorkspaceDirPicker', () => ({

@@ -28,9 +28,8 @@ function open(props: Partial<TaskActionsMenuItemsProps> = {}) {
     onToggleBlocked: vi.fn(),
     onSetBlocker: vi.fn(),
     onBlockedComment: vi.fn(),
-    onSnooze: vi.fn(),
     onUnsnooze: vi.fn(),
-    onCustomSnooze: vi.fn(),
+    onOpenSnooze: vi.fn(),
     onTogglePin: vi.fn(),
     onCopyToProject: vi.fn(),
     onMoveToProject: vi.fn(),
@@ -85,6 +84,7 @@ describe('TaskActionsMenuItems in the ⋮ task menu', () => {
   })
 
   it.each([
+    ['snooze', 'onOpenSnooze'],
     ['pin', 'onTogglePin'],
     ['copy-to-project', 'onCopyToProject'],
     ['duplicate', 'onDuplicate'],

@@ -41,8 +41,7 @@ import {
   Trash2,
   ShieldAlert
 } from 'lucide-react'
-import { format } from 'date-fns'
-import { getSnoozePresets, MoveTaskDialog, useProjectsOnTaskHub } from '@slayzone/task/client'
+import { MoveTaskDialog, SnoozeDialog, useProjectsOnTaskHub } from '@slayzone/task/client'
 import { useCrossHubMoveTargets } from './useCrossHubMoveTargets'
 
 interface BulkTaskContextMenuProps {
@@ -89,6 +88,7 @@ export function BulkTaskContextMenu({
 }: BulkTaskContextMenuProps): React.JSX.Element {
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [snoozeOpen, setSnoozeOpen] = useState(false)
   /** The project picked in "Move to": the move dialog confirms it. */
   const [moveMode, setMoveMode] = useState<'move' | 'copy'>('move')
   const [moveTargetId, setMoveTargetId] = useState<string | null>(null)
@@ -149,8 +149,8 @@ export function BulkTaskContextMenu({
     }
   }
 
-  const handleSnooze = (date: Date): void => {
-    onBulkUpdate(taskIds, { snoozed_until: date.toISOString() } as Partial<Task>)
+  const handleSnooze = (until: string): void => {
+    onBulkUpdate(taskIds, { snoozed_until: until } as Partial<Task>)
   }
 
   const handleUnsnooze = (): void => {
@@ -182,7 +182,6 @@ export function BulkTaskContextMenu({
     setDeleteOpen(false)
   }
 
-  const snoozePresets = getSnoozePresets()
   const blockedLabel = allBlocked ? 'Blocked' : noneBlocked ? 'Block' : 'Block (mixed)'
 
   return (
@@ -293,37 +292,17 @@ export function BulkTaskContextMenu({
             <span className="flex-1">{blockedLabel}</span>
           </ContextMenuItem>
 
-          {/* Snooze */}
-          <ContextMenuSub>
-            <ContextMenuSubTrigger>
-              <AlarmClock className="mr-2 size-3.5" />
-              {isSnoozedAll ? 'Snoozed' : 'Snooze'}
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent>
-              {tasks.some((t) => t.snoozed_until && new Date(t.snoozed_until) > new Date()) && (
-                <>
-                  <ContextMenuItem onSelect={handleUnsnooze}>
-                    <X className="mr-2 size-3.5" />
-                    Unsnooze
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                </>
-              )}
-              {snoozePresets.map((preset) => {
-                const Icon = preset.icon
-                const date = preset.getDate()
-                return (
-                  <ContextMenuItem key={preset.label} onSelect={() => handleSnooze(date)}>
-                    <Icon className="mr-2 size-3.5" />
-                    <span className="flex-1">{preset.label}</span>
-                    <span className="ml-4 text-xs text-muted-foreground">
-                      {format(date, 'EEE, MMM d')}
-                    </span>
-                  </ContextMenuItem>
-                )
-              })}
-            </ContextMenuSubContent>
-          </ContextMenuSub>
+          {/* Snooze: the snooze dialog (type a time, or a preset) */}
+          <ContextMenuItem onSelect={() => setSnoozeOpen(true)}>
+            <AlarmClock className="mr-2 size-3.5" />
+            {isSnoozedAll ? 'Snoozed…' : 'Snooze…'}
+          </ContextMenuItem>
+          {tasks.some((t) => t.snoozed_until && new Date(t.snoozed_until) > new Date()) && (
+            <ContextMenuItem onSelect={handleUnsnooze}>
+              <X className="mr-2 size-3.5" />
+              Unsnooze
+            </ContextMenuItem>
+          )}
 
           <ContextMenuSeparator />
 
@@ -408,6 +387,15 @@ export function BulkTaskContextMenu({
           initialProjectId={moveTargetId}
           otherHubProjects={otherHubProjects}
           onMoveToOtherHub={onMoveToOtherHub}
+        />
+      )}
+
+      {snoozeOpen && (
+        <SnoozeDialog
+          open={snoozeOpen}
+          onOpenChange={setSnoozeOpen}
+          description={`${taskIds.length} tasks`}
+          onSnooze={handleSnooze}
         />
       )}
 

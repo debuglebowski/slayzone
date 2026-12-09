@@ -16,8 +16,6 @@ minimumReleaseAgeExclude:
   - react
   - react-dom
   - scheduler
-  # 2.1.0 (2026-11-19) for the v2 component rewrite; clears the gate 2026-12-03, remove then.
-  - '@convex-dev/auth'
 
 # Electron's ABI and electron-builder need a flat node_modules (no symlinked tree).
 nodeLinker: hoisted
@@ -53,6 +51,11 @@ overrides:
   'electron-chrome-web-store>adm-zip': '^0.6.1'
   'prosemirror-view': '^1.43.0'
   'prosemirror-model': '^1.25.12'
+  # GHSA-37g9-w4hg-h9qr (ws pong DoS): convex pins 8.21, Expo dev-middleware 7.5.13.
+  'ws@7': '^7.5.14'
+  'ws@8': '^8.23.0'
+  # GHSA-6jpm-p5cq-9q44 (terser sourcemap leak): vite resolves 5.51.2.
+  'terser@5': '^5.51.3'
 
 # expo-router depends on react-native-drawer-layout for `expo-router/drawer` only, which
 # the mobile app does not use. Its required peers (react-native-reanimated,

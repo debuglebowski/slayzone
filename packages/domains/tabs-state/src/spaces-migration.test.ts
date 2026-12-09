@@ -16,6 +16,7 @@ import {
   type TasksBlock
 } from './spaces.js'
 import { builtinLens, type Lens } from './legacy-lenses.js'
+import { legacyTasksFilter } from './task-conditions.js'
 import { DEFAULT_TREE_DISPLAY, pickTreeDisplay, type TreeDisplay } from './tree-display.js'
 import { persistedViewState, useTabStore } from './useTabStore.js'
 
@@ -86,7 +87,9 @@ const spaceById = (spaces: readonly Space[], id: string): Space => {
   return space
 }
 const shape = (space: Space) =>
-  space.blocks.map((b: SpaceBlock) => (b.type === 'tasks' ? `tasks:${b.config.show}` : b.type))
+  space.blocks.map((b: SpaceBlock) =>
+    b.type === 'tasks' ? `tasks:${b.config.sort === 'waiting' ? 'needs' : 'all'}` : b.type
+  )
 const tasksBlock = (space: Space, n = 0): TasksBlock =>
   space.blocks.filter((b): b is TasksBlock => b.type === 'tasks')[n]
 const OPEN_STATUSES = ['inbox', 'backlog', 'todo', 'in_progress', 'review']
@@ -260,18 +263,18 @@ describe('an older release with lenses', () => {
       // A full-height list, as the lens was: no title row, and it says when it is empty.
       expect(block).toMatchObject({ id: `${id}:tasks`, showTitle: false, hideWhenEmpty: false })
       expect(block.config).toMatchObject({
-        show: 'all',
         groupBy,
-        sort,
-        sortDir: 'asc',
-        status: OPEN_STATUSES,
-        priority: [1, 2, 3, 4, 5],
-        tagIds: [],
-        projects: 'all',
-        limit: 0
+        limit: 0,
+        ...legacyTasksFilter({
+          show: 'all',
+          sort,
+          status: OPEN_STATUSES,
+          priority: [1, 2, 3, 4, 5],
+          display: DEFAULT_TREE_DISPLAY
+        })
       })
-      // The open statuses were picked: "only active" stays as the lens had it.
-      expect(block.config.display.treeShowOnlyActive).toBe(false)
+      // The open statuses were picked: "only active" stays as the lens had it (the filter branch).
+      expect(JSON.stringify(block.config.conditions)).toContain('"status"')
     }
   })
 
@@ -318,13 +321,17 @@ describe('an older release with lenses', () => {
     const agents = tasksBlock(spaceById(spaces, 'lens-agents'))
     expect(agents.config).toMatchObject({
       groupBy: 'agent',
-      projects: 'active',
-      status: ['todo'],
-      priority: [1, 2],
-      sort: 'priority',
-      sortDir: 'desc'
+      ...legacyTasksFilter({
+        show: 'all',
+        projects: 'active',
+        status: ['todo'],
+        priority: [1, 2],
+        sort: 'priority',
+        sortDir: 'desc',
+        display: { ...DEFAULT_TREE_DISPLAY, treeShowClosedTemporary: false }
+      })
     })
-    expect(agents.config.display.treeShowClosedTemporary).toBe(false)
+    expect(JSON.stringify(agents.config.conditions)).toContain('"temporary"')
 
     expect(shape(spaceById(spaces, 'lens-status'))).toEqual(['tasks:needs', 'tasks:all'])
     expect(tasksBlock(spaceById(spaces, 'lens-status'), 1).config.groupBy).toBe('status')
@@ -417,8 +424,8 @@ describe('an older release with lenses', () => {
     const today = spaceById(toList.spaces, 'today')
     expect(shape(today)).toEqual(['views', 'tasks:all'])
     // No status picked showed only active tasks; an empty list means any status now.
-    expect(tasksBlock(today).config).toMatchObject({ groupBy: 'status', status: [] })
-    expect(tasksBlock(today).config.display.treeShowOnlyActive).toBe(true)
+    expect(tasksBlock(today).config).toMatchObject({ groupBy: 'status' })
+    expect(JSON.stringify(tasksBlock(today).config.conditions)).not.toContain('"status"')
   })
 
   test('unreadable lenses are dropped; unknown values take defaults; a duplicate keeps the first', () => {
@@ -497,7 +504,8 @@ describe('an older release with lenses', () => {
     expect(loaded.activeSpaceId).toBe('today')
     const today = spaceById(loaded.spaces, 'today')
     expect(shape(today)).toEqual(['views', 'tasks:all'])
-    expect(tasksBlock(today).config).toMatchObject({ groupBy: 'agent', status: ['todo'] })
+    expect(tasksBlock(today).config).toMatchObject({ groupBy: 'agent' })
+    expect(JSON.stringify(tasksBlock(today).config.conditions)).toContain('"values":["todo"]')
   })
 })
 

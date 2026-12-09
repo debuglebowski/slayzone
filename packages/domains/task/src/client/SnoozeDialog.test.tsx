@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+/**
+ * The snooze dialog: type a time or pick a preset (↑/↓, Enter), pick on a calendar,
+ * and — while snoozed — unsnooze. Clock pinned to Wed 2026-12-09 11:30.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { SnoozeDialog } from './SnoozeDialog'
+
+const NOW = new Date(2026, 11, 9, 11, 30)
+
+function setup(props: Partial<React.ComponentProps<typeof SnoozeDialog>> = {}) {
+  const h = { onSnooze: vi.fn(), onOpenChange: vi.fn(), onUnsnooze: vi.fn() }
+  render(<SnoozeDialog open {...h} {...props} />)
+  return { ...h, input: screen.getByTestId('snooze-input') }
+}
+
+const options = () =>
+  screen
+    .queryAllByRole('option')
+    .map((o) => o.getAttribute('data-testid')?.replace('snooze-option-', ''))
+const snoozedTo = (h: { onSnooze: ReturnType<typeof vi.fn> }) =>
+  new Date(h.onSnooze.mock.calls[0][0] as string)
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+describe('SnoozeDialog', () => {
+  it('lists the presets soonest first, then the calendar', () => {
+    setup()
+    expect(options()).toEqual([
+      '1h',
+      '3h',
+      'later-today',
+      'next-morning',
+      'weekend',
+      'next-week',
+      'month',
+      'calendar'
+    ])
+  })
+
+  it('a typed time comes first, labelled as typed; Enter snoozes to it and closes', () => {
+    const h = setup()
+    fireEvent.change(h.input, { target: { value: 'In 5 days 3pm' } })
+    expect(options()[0]).toBe('typed')
+    expect(screen.getByTestId('snooze-option-typed').textContent).toContain('in 5 days 3pm')
+    fireEvent.keyDown(h.input, { key: 'Enter' })
+    expect(snoozedTo(h)).toEqual(new Date(2026, 11, 14, 15, 0))
+    expect(h.onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('typing filters the presets', () => {
+    const h = setup()
+    fireEvent.change(h.input, { target: { value: 'week' } })
+    expect(options()).toEqual(['weekend', 'next-week'])
+  })
+
+  it('↓ then Enter picks the second row', () => {
+    const h = setup()
+    fireEvent.keyDown(h.input, { key: 'ArrowDown' })
+    fireEvent.keyDown(h.input, { key: 'Enter' })
+    expect(snoozedTo(h)).toEqual(new Date(2026, 11, 9, 14, 30))
+  })
+
+  it('a past time is refused, saying why', () => {
+    const h = setup()
+    fireEvent.change(h.input, { target: { value: 'yesterday' } })
+    expect(screen.getByTestId('snooze-hint').textContent).toBe('that time has passed')
+    expect(options()).not.toContain('typed')
+  })
+
+  it('text with no time says so', () => {
+    const h = setup()
+    fireEvent.change(h.input, { target: { value: 'banana' } })
+    expect(options()).toEqual([])
+    expect(screen.getByTestId('snooze-hint').textContent).toBe('no time in “banana”')
+    fireEvent.keyDown(h.input, { key: 'Enter' })
+    expect(h.onSnooze).not.toHaveBeenCalled()
+  })
+
+  it('pick date & time… opens the calendar', () => {
+    setup()
+    fireEvent.click(screen.getByTestId('snooze-option-calendar'))
+    expect(screen.queryByTestId('snooze-input')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Snooze' })).toBeTruthy()
+  })
+
+  it('names what is snoozed', () => {
+    setup({ description: 'Ship it' })
+    expect(screen.getByText('Ship it')).toBeTruthy()
+  })
+
+  it('a snoozed task offers unsnooze', () => {
+    const h = setup({ snoozedUntil: new Date(2026, 11, 10, 8).toISOString() })
+    fireEvent.click(screen.getByTestId('snooze-option-unsnooze'))
+    expect(h.onUnsnooze).toHaveBeenCalledTimes(1)
+    expect(h.onSnooze).not.toHaveBeenCalled()
+    expect(h.onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('no unsnooze once the snooze has woken', () => {
+    setup({ snoozedUntil: new Date(2026, 11, 9, 9).toISOString() })
+    expect(options()).not.toContain('unsnooze')
+  })
+})

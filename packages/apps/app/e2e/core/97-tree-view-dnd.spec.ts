@@ -418,7 +418,7 @@ test.describe('TreeView drag and drop', () => {
     try {
       await patchStore(mainWindow, { treeShowBlocked: true })
       await seed(mainWindow).refreshData()
-      await toggleProjectsBlockSwitch(mainWindow, 'Separate groups', 'Group blocked tasks')
+      await toggleProjectsBlockSwitch(mainWindow, 'Own group for', 'Group blocked tasks')
       const header = mainWindow.locator(
         `[data-sidebar-tree-item="header"][data-project-id="${projectId}"][data-group-key="__blocked__"]`
       )
@@ -443,7 +443,7 @@ test.describe('TreeView drag and drop', () => {
         expect(task?.status).toBe('in_progress')
         expect(task?.priority).toBe(3)
       }
-      await toggleProjectsBlockSwitch(mainWindow, 'Separate groups', 'Group blocked tasks')
+      await toggleProjectsBlockSwitch(mainWindow, 'Own group for', 'Group blocked tasks')
       await expect(header).toHaveCount(0)
       await expect(taskRow(mainWindow, rootB)).toBeVisible()
     } finally {

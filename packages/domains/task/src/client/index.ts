@@ -39,12 +39,17 @@ export { ResizeHandle } from './ResizeHandle'
 export { usePanelSizes } from './usePanelSizes'
 export { usePanelConfig } from './usePanelConfig'
 export { TemplatesSettingsTab } from './TemplatesSettingsTab'
+export { SnoozeDialog, type SnoozeDialogProps } from './SnoozeDialog'
 export {
-  SnoozePicker,
-  CustomSnoozeDialog,
   getSnoozePresets,
+  formatSnoozeTime,
+  formatSnoozeWhen,
+  snoozeWakeOn,
+  nextSnoozeMorning,
+  formatSnoozeAt,
   type SnoozePreset
-} from './SnoozePicker'
+} from './snooze-time'
+export { parseSnoozeText } from './snooze-text'
 export { TaskProgressPopover } from './TaskProgressPopover'
 export { usePanelOwnership } from './usePanelOwnership'
 export { PanelOwnerStub } from './PanelOwnerStub'

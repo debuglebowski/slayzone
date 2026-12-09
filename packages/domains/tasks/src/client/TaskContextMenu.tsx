@@ -33,7 +33,7 @@ import { useIsTaskViewOnly } from '@slayzone/projects/client'
 import { useCrossHubMoveTargets } from './useCrossHubMoveTargets'
 import {
   BlockedCommentDialog,
-  CustomSnoozeDialog,
+  SnoozeDialog,
   BlockerDialog,
   DuplicateTaskDialog,
   MoveTaskDialog,
@@ -99,7 +99,7 @@ export function TaskContextMenu({
   const offerMarkUnread = !unread && !isTaskSnoozed(task)
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false)
+  const [snoozeOpen, setSnoozeOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
@@ -132,11 +132,6 @@ export function TaskContextMenu({
   const handleProjectChange = (projectId: string): void => {
     setMoveMode('move')
     setMoveTargetId(projectId)
-  }
-
-  const handleSnooze = (date: Date): void => {
-    trackTask(task.id, 'task_snoozed')
-    onUpdateTask(task.id, { snoozed_until: date.toISOString() } as Partial<Task>)
   }
 
   const handleUnsnooze = (): void => {
@@ -219,9 +214,8 @@ export function TaskContextMenu({
       onToggleBlocked={handleToggleBlocked}
       onSetBlocker={() => setBlockerDialogOpen(true)}
       onBlockedComment={() => setCommentDialogOpen(true)}
-      onSnooze={handleSnooze}
       onUnsnooze={handleUnsnooze}
-      onCustomSnooze={() => setCustomSnoozeOpen(true)}
+      onOpenSnooze={() => setSnoozeOpen(true)}
       onTogglePin={onTogglePin}
       onAcknowledge={offerAcknowledge ? handleAcknowledge : undefined}
       onMarkUnread={offerMarkUnread ? handleMarkUnread : undefined}
@@ -300,15 +294,18 @@ export function TaskContextMenu({
         </AlertDialog>
       </MountWhenOpened>
 
-      {/* Custom snooze dialog */}
-      <MountWhenOpened open={customSnoozeOpen}>
-        <CustomSnoozeDialog
-          open={customSnoozeOpen}
-          onOpenChange={setCustomSnoozeOpen}
+      {/* Snooze dialog */}
+      <MountWhenOpened open={snoozeOpen}>
+        <SnoozeDialog
+          open={snoozeOpen}
+          onOpenChange={setSnoozeOpen}
+          description={task.title}
+          snoozedUntil={task.snoozed_until}
           onSnooze={(until) => {
             trackTask(task.id, 'task_snoozed')
             onUpdateTask(task.id, { snoozed_until: until } as Partial<Task>)
           }}
+          onUnsnooze={handleUnsnooze}
         />
       </MountWhenOpened>
 

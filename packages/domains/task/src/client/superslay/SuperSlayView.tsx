@@ -58,6 +58,7 @@ import {
   TaskPageElsewhere,
   useTaskPagePlace
 } from '../taskPagePlace'
+import { useClaimTaskKeys } from '../taskKeysOwner'
 import { getClientForTask } from '../trpc'
 import { ViewTaskPage } from '../views/viewInjected'
 import { SuperSlayTimeline } from './SuperSlayTimeline'
@@ -151,6 +152,8 @@ export function SuperSlayView({
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
   const prevId = prevInQueue(queueIds, currentId)
+  // The task keys are the shown page's, not those of the tab under SuperSlay.
+  useClaimTaskKeys(PLACE.id)
   // "After 3 s": the task left the queue and SuperSlay moves on unless you stay.
   const [countdown, setCountdown] = useState<{ from: string } | null>(null)
 
@@ -279,12 +282,11 @@ export function SuperSlayView({
       role="region"
       aria-label="SuperSlay"
       data-testid="superslay"
-      className="absolute inset-0 z-20 flex flex-col bg-background text-foreground"
+      className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground"
     >
       <header
-        className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 pt-4 pr-4 pb-3"
-        // Clears the window's macOS buttons, as the sidebar's top row does.
-        style={{ paddingLeft: 84 }}
+        // Starts at the window's left edge: the app hides the macOS window buttons while SuperSlay is open.
+        className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 pt-4 pb-3"
       >
         <span className="truncate text-2xl leading-8 font-bold" data-testid="superslay-title">
           SuperSlay
@@ -368,7 +370,7 @@ export function SuperSlayView({
           onPointerDownCapture={(e) => {
             if (e.target instanceof Element && e.target.closest(ACTING)) touch()
           }}
-          className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-1"
+          className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-0"
         >
           {!current ? (
             <AllSlain working={data.workingCount} />

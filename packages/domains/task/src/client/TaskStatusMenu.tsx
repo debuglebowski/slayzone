@@ -26,7 +26,7 @@ import { Circle, ShieldAlert, AlarmClock, Check, ListChecks, MessageSquare } fro
 import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { useTrack } from '@slayzone/telemetry/client'
-import { CustomSnoozeDialog } from './SnoozePicker'
+import { SnoozeDialog } from './SnoozeDialog'
 import { BlockerDialog } from './BlockerDialog'
 
 interface TaskStatusMenuProps {
@@ -184,14 +184,20 @@ export function TaskStatusMenu({
         />
       </MountWhenOpened>
 
-      {/* Snooze date/time dialog */}
+      {/* Snooze dialog */}
       <MountWhenOpened open={snoozeOpen}>
-        <CustomSnoozeDialog
+        <SnoozeDialog
           open={snoozeOpen}
           onOpenChange={setSnoozeOpen}
+          description={task.title}
+          snoozedUntil={task.snoozed_until}
           onSnooze={(until) => {
             trackTask(task.id, 'task_snoozed')
             update({ snoozedUntil: until })
+          }}
+          onUnsnooze={() => {
+            trackTask(task.id, 'task_unsnoozed')
+            update({ snoozedUntil: null })
           }}
         />
       </MountWhenOpened>

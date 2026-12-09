@@ -685,7 +685,10 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
     )
 
     const handlePanelKeyDown = (e: React.KeyboardEvent) => {
-      const meta = e.metaKey || e.ctrlKey
+      // Bare Cmd/Ctrl only: Shift/Alt variants are app shortcuts (⇧⌘X sidebar, ⇧⌘A
+      // artifacts, ⇧⌘D complete, ⇧⌘F editor search). Chromium on macOS reports
+      // ⌘⇧+letter lowercase, so `key` alone can't tell them apart.
+      const meta = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey
       const target = e.target as HTMLElement
       const inEditableField =
         target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable

@@ -1,5 +1,5 @@
 import { use, type ReactNode } from 'react'
-import { Check, ChevronDown, Info } from 'lucide-react'
+import { ChevronDown, Info, MessageCircleQuestion } from 'lucide-react'
 import {
   SUPERSLAY_ADVANCES,
   SUPERSLAY_ORDERS,
@@ -15,6 +15,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Checkbox,
   cn,
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -27,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
+  TerminalProgressDot,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -151,39 +153,30 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
               </DropdownMenuContent>
             </DropdownMenu>
           </Line>
-          <Line label="Waiting because" tip="Why the task is waiting on you">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {SUPERSLAY_REASONS.map((r) => {
-                const on = settings.reasons.includes(r.key)
-                const n = waitingFor(r.key)
-                return (
-                  <button
-                    key={r.key}
-                    type="button"
-                    aria-pressed={on}
-                    data-testid={`superslay-settings-reason-${r.key}`}
-                    onClick={() =>
-                      update((s) => ({
-                        reasons: on
-                          ? s.reasons.filter((x) => x !== r.key)
-                          : SUPERSLAY_REASONS.map((x) => x.key).filter(
-                              (k) => k === r.key || s.reasons.includes(k)
-                            )
-                      }))
-                    }
-                    className={cn(
-                      'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
-                      on
-                        ? 'border-border bg-accent text-foreground'
-                        : 'border-dashed border-border text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    {on && <Check className="size-3" />}
-                    {r.label}
-                    {n > 0 && <span className="tabular-nums text-muted-foreground">{n}</span>}
-                  </button>
-                )
-              })}
+          <Line
+            label="Waiting because"
+            tip="Why the task waits on you. A task counts once: under the first reason that fits, top to bottom."
+            alignTop
+          >
+            <div
+              className="max-w-sm divide-y divide-border overflow-hidden rounded-md border border-border"
+              data-testid="superslay-settings-reasons"
+            >
+              {SUPERSLAY_REASONS.map((r) => (
+                <ReasonRow
+                  key={r.key}
+                  reason={r}
+                  on={settings.reasons.includes(r.key)}
+                  count={waitingFor(r.key)}
+                  onToggle={(on) =>
+                    update((s) => ({
+                      reasons: SUPERSLAY_REASONS.map((x) => x.key).filter((k) =>
+                        k === r.key ? on : s.reasons.includes(k)
+                      )
+                    }))
+                  }
+                />
+              ))}
             </div>
           </Line>
           <Line
@@ -257,15 +250,23 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
 function Line({
   label,
   tip,
+  alignTop = false,
   children
 }: {
   label: string
   tip: string
+  /** The label sits at the top of a tall control (a list), not beside its middle. */
+  alignTop?: boolean
   children: ReactNode
 }): React.JSX.Element {
   return (
-    <div className="grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4">
-      <span className="flex items-center gap-1.5 text-sm">
+    <div
+      className={cn(
+        'grid grid-cols-[220px_minmax(0,1fr)] gap-4',
+        alignTop ? 'items-start' : 'items-center'
+      )}
+    >
+      <span className={cn('flex items-center gap-1.5 text-sm', alignTop && 'pt-2.5')}>
         {label}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -278,6 +279,69 @@ function Line({
       </span>
       {children}
     </div>
+  )
+}
+
+/** The mark a task carries elsewhere in the app (tab, sidebar) when it waits for `reason`. */
+function ReasonMark({ reason }: { reason: SuperSlayReason }): React.JSX.Element {
+  if (reason === 'asks') return <MessageCircleQuestion className="size-3.5 text-warning" />
+  return (
+    <TerminalProgressDot
+      state={reason === 'finished' ? undefined : reason}
+      needsAttention={reason === 'finished'}
+      noTooltip
+      size={10}
+    />
+  )
+}
+
+/** One reason a task waits on you: tick it to take those tasks, with how many wait now. */
+function ReasonRow({
+  reason,
+  on,
+  count,
+  onToggle
+}: {
+  reason: { key: SuperSlayReason; label: string; hint: string }
+  on: boolean
+  count: number
+  onToggle: (on: boolean) => void
+}): React.JSX.Element {
+  const id = `superslay-reason-${reason.key}`
+  return (
+    <label
+      htmlFor={id}
+      className="flex h-9 cursor-pointer items-center gap-3 px-3 transition-colors hover:bg-accent/50"
+    >
+      <Checkbox
+        id={id}
+        checked={on}
+        onCheckedChange={(v) => onToggle(v === true)}
+        data-testid={`superslay-settings-reason-${reason.key}`}
+      />
+      <span className={cn('flex w-4 shrink-0 justify-center', !on && 'opacity-40')}>
+        <ReasonMark reason={reason.key} />
+      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className={cn('min-w-0 flex-1 truncate text-sm', !on && 'text-muted-foreground')}>
+            {reason.label}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          {reason.hint}
+        </TooltipContent>
+      </Tooltip>
+      <span
+        className={cn(
+          'shrink-0 text-xs tabular-nums',
+          on && count > 0 ? 'text-foreground' : 'text-muted-foreground'
+        )}
+        data-testid={`superslay-settings-reason-${reason.key}-count`}
+      >
+        {count}
+      </span>
+    </label>
   )
 }
 

@@ -58,7 +58,7 @@ New work nobody has looked at yet sits in triage (a project's `triage` column, I
 - `slay tasks triage accept [id]` — accept: to the project's default column (Backlog by default).
 - `slay tasks triage decline [id] [--reason <text>]` — decline: to canceled; the reason is kept in the task's history.
 - `slay tasks triage duplicate [id] --of <id>` — mark a duplicate of another task: canceled, linked to it in history.
-- `slay tasks triage snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>` — hide from triage until then (a date means 09:00 local).
+- `slay tasks triage snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>` — hide from triage until then (a date means 08:00 local).
 - Every action refuses a task that is not in triage.
 
 ## Worktrees

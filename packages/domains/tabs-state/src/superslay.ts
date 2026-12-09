@@ -20,10 +20,30 @@ import { taskAgentGroup, type Task } from '@slayzone/task-contracts'
  */
 export type SuperSlayReason = 'asks' | 'finished' | 'error'
 
-export const SUPERSLAY_REASONS: ReadonlyArray<{ key: SuperSlayReason; label: string }> = [
-  { key: 'asks', label: 'Asks you something' },
-  { key: 'finished', label: 'Finished its turn' },
-  { key: 'error', label: 'Stopped with an error' }
+/**
+ * The reasons, in the order `waitReason` tries them: a task waiting for several counts
+ * under the first that fits. `hint`: what the reason means, one line.
+ */
+export const SUPERSLAY_REASONS: ReadonlyArray<{
+  key: SuperSlayReason
+  label: string
+  hint: string
+}> = [
+  {
+    key: 'asks',
+    label: 'Question or permission',
+    hint: 'An agent asked you something or waits for a permission, or an ask is open in the Inbox'
+  },
+  {
+    key: 'error',
+    label: 'Error',
+    hint: "Its agent hit an error and stopped; you haven't acknowledged it"
+  },
+  {
+    key: 'finished',
+    label: 'Finished, not acknowledged',
+    hint: "Its agent stopped and you haven't acknowledged it yet"
+  }
 ]
 
 export type SuperSlayOrder = 'oldest' | 'newest'

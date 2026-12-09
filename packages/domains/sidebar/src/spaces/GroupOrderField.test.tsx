@@ -51,7 +51,7 @@ const orderKeys = () =>
 describe('Tasks block settings: separate groups and group order', () => {
   it('offers separate groups under the agent grouping, without "show empty groups"', () => {
     settings()
-    expect(screen.getByLabelText('Separate groups')).toBeTruthy()
+    expect(screen.getByLabelText('Own group for')).toBeTruthy()
     expect(screen.queryByText('Show empty groups')).toBeNull()
   })
 
@@ -81,7 +81,8 @@ describe('Tasks block settings: separate groups and group order', () => {
     const space = agents()
     if (!space) throw new Error('no Agents space')
     rerender(<BlockSettings space={space} block={byAgent()} data={null} />)
-    expect(screen.getByTestId('group-order-trigger').textContent).toContain('Running, Needs you')
+    expect(screen.getByTestId('group-order-trigger').textContent).toContain('Custom')
+    expect(screen.getByTestId('group-order-trigger').title).toContain('Running, Needs you')
     expect(orderKeys()).toEqual(['running', 'needs-you', 'idle', 'paused', 'none'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))

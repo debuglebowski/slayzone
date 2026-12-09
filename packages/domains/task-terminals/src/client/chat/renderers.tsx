@@ -853,17 +853,7 @@ export function ToolCallAskUserQuestion({ invocation, timestamp }: ToolProps) {
           const picked = answer?.split(', ') ?? []
           const note = notes[q.question]
           const right =
-            outcome.kind === 'answered' ? (
-              answer !== undefined && (
-                <span className="flex min-w-0 max-w-[50%] items-baseline gap-1.5">
-                  <CheckIcon
-                    data-testid="ask-answer-check"
-                    className="size-3 shrink-0 translate-y-0.5 text-info-foreground"
-                  />
-                  <span className="min-w-0 break-words font-medium text-foreground">{answer}</span>
-                </span>
-              )
-            ) : qi > 0 ? null : waiting ? (
+            outcome.kind === 'answered' || qi > 0 ? null : waiting ? (
               <span className="flex shrink-0 items-center gap-1.5 text-2xs text-info-foreground">
                 <span aria-hidden className="size-1.5 rounded-full bg-info animate-pulse" />
                 Waiting
@@ -873,15 +863,30 @@ export function ToolCallAskUserQuestion({ invocation, timestamp }: ToolProps) {
                 {status[outcome.kind].label}
               </span>
             )
-          const row = (
+          // Answered: the row is the answer, open or not; opening adds the
+          // question, its tag and the options below it.
+          const answered = answer !== undefined
+          const row = answered ? (
+            <>
+              <CheckIcon
+                data-testid="ask-answer-check"
+                className="size-3 shrink-0 translate-y-0.5 text-info-foreground"
+              />
+              <span className="min-w-0 flex-1 break-words font-medium text-foreground">
+                {answer}
+              </span>
+            </>
+          ) : (
             <>
               <span className="min-w-0 flex-1 text-muted-foreground">{q.question}</span>
               {right}
               {q.header && <QuestionTag>{q.header}</QuestionTag>}
             </>
           )
-          const rowClass =
-            'flex w-full items-baseline gap-2.5 px-3 py-1.5 text-left text-xs leading-snug'
+          const rowClass = cn(
+            'flex w-full items-baseline px-3 py-1.5 text-left text-xs leading-snug',
+            answered ? 'gap-2' : 'gap-2.5'
+          )
           return (
             <div key={qi} className={cn(qi > 0 && 'border-t border-border')}>
               {waiting ? (
@@ -891,38 +896,53 @@ export function ToolCallAskUserQuestion({ invocation, timestamp }: ToolProps) {
                   type="button"
                   aria-expanded={!hidden}
                   onClick={() => setHidden(!hidden)}
+                  title={answered && hidden ? q.question : undefined}
                   className={cn(rowClass, 'transition-colors hover:bg-accent/40')}
                 >
                   {row}
                 </button>
               )}
               {!waiting && !hidden && (
-                <ul className="grid gap-1 px-3 pb-2.5 pl-6 text-xs">
-                  {q.options.map((opt) => (
-                    <li key={opt.label} className="flex items-baseline gap-1.5">
-                      <span aria-hidden className="flex w-3 shrink-0 justify-center">
-                        {picked.includes(opt.label) && (
-                          <CheckIcon className="size-3 translate-y-0.5 text-info-foreground" />
-                        )}
-                      </span>
-                      <span className="flex min-w-0 flex-col">
-                        <span
-                          className={
-                            picked.includes(opt.label)
-                              ? 'font-medium text-foreground'
-                              : 'text-muted-foreground'
-                          }
+                <div className={cn('grid gap-2 pb-2.5 pr-3 text-xs', answered ? 'pl-8' : 'pl-3')}>
+                  {answered && (
+                    <div className="flex items-baseline gap-2 text-muted-foreground">
+                      <span className="min-w-0 flex-1">{q.question}</span>
+                      {q.header && <QuestionTag>{q.header}</QuestionTag>}
+                    </div>
+                  )}
+                  <ul
+                    data-testid="ask-options"
+                    className="divide-y divide-border/50 overflow-hidden rounded-md border border-border/50"
+                  >
+                    {q.options.map((opt) => {
+                      const on = picked.includes(opt.label)
+                      return (
+                        <li
+                          key={opt.label}
+                          className={cn(
+                            'flex items-baseline gap-2.5 px-2.5 py-1',
+                            on && 'bg-info/10'
+                          )}
                         >
-                          {opt.label}
-                        </span>
-                        {opt.description && (
-                          <span className="text-2xs text-muted-foreground">{opt.description}</span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                  {note && <li className="pl-4.5 text-muted-foreground">{`Notes: ${note}`}</li>}
-                </ul>
+                          <span
+                            className={cn(
+                              'min-w-0 break-words',
+                              on ? 'font-medium text-foreground' : 'text-muted-foreground'
+                            )}
+                          >
+                            {opt.label}
+                          </span>
+                          {opt.description && (
+                            <span className="ml-auto min-w-0 text-right text-muted-foreground/60">
+                              {opt.description}
+                            </span>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  {note && <div className="text-muted-foreground">{`Notes: ${note}`}</div>}
+                </div>
               )}
             </div>
           )

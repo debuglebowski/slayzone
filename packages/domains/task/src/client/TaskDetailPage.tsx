@@ -178,6 +178,7 @@ import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsD
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
+import { SnoozeButton } from './layout/header/SnoozeButton'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -201,7 +202,7 @@ import { usePanelOwnership } from './usePanelOwnership'
 import { CornerDownRight, SquareArrowOutUpRight } from 'lucide-react'
 import { useTaskTagIds } from './useTaskTagIds'
 import { useTaskPaletteCommands, type PalettePanel } from './useTaskPaletteCommands'
-import { CustomSnoozeDialog } from './SnoozePicker'
+import { SnoozeDialog } from './SnoozeDialog'
 import { useTaskScopedQueriesFreshOnReveal } from './taskScopedQueries'
 import {
   markTaskPaneLive,
@@ -213,6 +214,7 @@ import {
   type TaskPaneEventPayloads
 } from './taskPaneEvents'
 import { TASK_TAB_PLACE, useAgentPlace, type AgentPlace } from './agentPlace'
+import { ownsTaskKeys, useTaskKeysOwner } from './taskKeysOwner'
 import { RefScopeContext } from '@slayzone/refs/client'
 import {
   useCanEdit,
@@ -392,9 +394,16 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const [computerMenuOpen, setComputerMenuOpen] = useState(false)
 
   // Owns keyboard shortcuts; falls back to isActive so non-explode callers need not set it.
-  // A page hosted outside its tab never does: they are the tab's (⌘W would close it), or
-  // the view's around a Portal.
-  const shortcutActive = embed ? false : (hasShortcutFocus ?? isActive)
+  // A page hosted outside its tab does not: they are the tab's (⌘W would close it), or
+  // the view's around a Portal. A place over the tabs that claims them (SuperSlay) takes
+  // them from the tab it covers (taskKeysOwner.ts).
+  const taskKeysOwner = useTaskKeysOwner()
+  const shortcutActive = ownsTaskKeys(
+    taskKeysOwner,
+    (embed?.place ?? TASK_TAB_PLACE).id,
+    !!isActive,
+    embed ? false : !!(hasShortcutFocus ?? isActive)
+  )
   // The one place in this window that mounts the task's agent (agentPlace.ts).
   const agentPlace = useAgentPlace(taskId, embed?.place ?? TASK_TAB_PLACE, !!isActive)
 
@@ -656,7 +665,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const [moveTargetId, setMoveTargetId] = useState<string | null>(null)
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false)
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
-  // Custom snooze date/time, opened from Cmd+K (Snooze → Pick date & time…).
+  // The snooze dialog: the header's Snooze, the ⋮ menu's Snooze… and Cmd+K's Snooze….
   const [snoozeDialogOpen, setSnoozeDialogOpen] = useState(false)
 
   // Templates for temporary tasks
@@ -2548,7 +2557,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onInjectTitle: handleInjectTitle,
     onInjectDescription: handleInjectDescription,
     onCopyConversationId: handleCopyConversationId,
-    onCustomSnooze: () => setSnoozeDialogOpen(true),
+    onOpenSnooze: () => setSnoozeDialogOpen(true),
     parentTask,
     templates,
     windowAction: isSecondaryWindow ? 'reattach' : hasOpenSecondary ? null : 'detach',
@@ -2608,7 +2617,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       setMoveTargetId(id)
     },
     onDuplicate: () => setDuplicateDialogOpen(true),
-    onCustomSnooze: () => setSnoozeDialogOpen(true),
+    onOpenSnooze: () => setSnoozeDialogOpen(true),
     onArchive: () => setArchiveDialogOpen(true),
     onUnarchive: () => void handleUnarchive(),
     onDelete: () => setDeleteDialogOpen(true),
@@ -2706,6 +2715,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const showAcknowledge = taskActions.acknowledgeable && canEdit && !embedded
   const markReadButton = showAcknowledge ? (
     <AcknowledgeButton onAcknowledge={taskActions.acknowledge} />
+  ) : null
+  // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
+  const snoozeButton = showAcknowledge ? (
+    <SnoozeButton snoozedUntil={task.snoozed_until} onOpen={() => setSnoozeDialogOpen(true)} />
   ) : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
@@ -3368,9 +3381,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
               )}
             >
-              {/* Mark read, set apart from the computer chip by the tabs' dot (on the
-                    title's side of it in either alignment). */}
-              {markReadButton}
+              {/* Acknowledge + Snooze, set apart from the computer chip by the tabs' dot
+                    (on the title's side of it in either alignment; one pair, so Acknowledge
+                    stays first in both). */}
+              {markReadButton && (
+                <div className="flex shrink-0 items-center gap-1">
+                  {markReadButton}
+                  {snoozeButton}
+                </div>
+              )}
               {markReadButton && (
                 <span
                   aria-hidden
@@ -3575,12 +3594,18 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       />
 
       <MountWhenOpened open={snoozeDialogOpen}>
-        <CustomSnoozeDialog
+        <SnoozeDialog
           open={snoozeDialogOpen}
           onOpenChange={setSnoozeDialogOpen}
+          description={task.title}
+          snoozedUntil={task.snoozed_until}
           onSnooze={async (until) => {
             trackTask(task.id, 'task_snoozed')
             handleTaskUpdate(await updateTaskAsync({ id: task.id, snoozedUntil: until }))
+          }}
+          onUnsnooze={async () => {
+            trackTask(task.id, 'task_unsnoozed')
+            handleTaskUpdate(await updateTaskAsync({ id: task.id, snoozedUntil: null }))
           }}
         />
       </MountWhenOpened>

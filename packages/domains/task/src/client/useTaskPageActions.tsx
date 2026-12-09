@@ -30,7 +30,7 @@ export interface TaskPageActionsInput {
   /** The page's own dialogs (the palette opens the same ones). */
   onMoveToProject: (projectId: string, mode: 'move' | 'copy') => void
   onDuplicate: () => void
-  onCustomSnooze: () => void
+  onOpenSnooze: () => void
   onArchive: () => void
   onUnarchive: () => void
   onDelete: () => void
@@ -41,7 +41,7 @@ export interface TaskPageActionsInput {
 /**
  * The task page's ⋮ task actions: the list a task's right-click menu offers
  * (`TaskActionsMenuItems`), for the dropdown, wired to the page. Archive, Delete,
- * Move/Copy, Duplicate and a custom snooze open the page's own dialogs — the ones
+ * Move/Copy, Duplicate and Snooze… open the page's own dialogs — the ones
  * Cmd+K opens; the dialogs only this menu opens (blocking task, blocked comment,
  * new tag) come back as `dialogs`, to render outside the menu.
  */
@@ -95,6 +95,11 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         onDone?.()
       })
       .catch(() => toast.error("Couldn't update the task"))
+  }
+
+  const unsnooze = (): void => {
+    trackTask(task.id, 'task_unsnoozed')
+    update({ snoozedUntil: null })
   }
 
   const acknowledge = (): void => {
@@ -156,15 +161,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       }}
       onSetBlocker={() => setBlockerDialogOpen(true)}
       onBlockedComment={() => setCommentDialogOpen(true)}
-      onSnooze={(until) => {
-        trackTask(task.id, 'task_snoozed')
-        update({ snoozedUntil: until.toISOString() })
-      }}
-      onUnsnooze={() => {
-        trackTask(task.id, 'task_unsnoozed')
-        update({ snoozedUntil: null })
-      }}
-      onCustomSnooze={input.onCustomSnooze}
+      onUnsnooze={unsnooze}
+      onOpenSnooze={input.onOpenSnooze}
       onTogglePin={input.onSetPinned ? () => input.onSetPinned?.(task.id, !task.pinned) : undefined}
       onAcknowledge={acknowledgeable || unread ? acknowledge : undefined}
       onMarkUnread={

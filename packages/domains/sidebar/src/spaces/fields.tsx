@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronRight } from 'lucide-react'
 import {
   buildStatusOptions,
   cn,
@@ -13,7 +14,8 @@ import {
   Switch
 } from '@slayzone/ui'
 import { PRIORITY_LABELS } from '@slayzone/tasks'
-import type { TaskListDisplay, TreeOrderBy, TreeOrderDir } from '@slayzone/tabs-state'
+import type { TaskListDisplay, TreeDisplay, TreeOrderBy, TreeOrderDir } from '@slayzone/tabs-state'
+import { InfoIcon, type ExplainerKey } from './Explainer'
 
 /**
  * The controls of a block's settings, and the groups of tree display settings the
@@ -27,20 +29,67 @@ export const PRIORITIES = [1, 2, 3, 4, 5] as const
 /** The width of every setting's control, so the controls line up in one column. */
 const CONTROL = 'w-[210px]'
 
-/** A titled group of settings; a rule above every group but the first. */
+/**
+ * A rule between settings groups runs the full width of the popover: it bleeds through
+ * the popover's padding, `--settings-px` (PopoverContent's p-4 unless the popover says
+ * otherwise), and pads its content back in.
+ */
+export const FULL_BLEED = '-mx-[var(--settings-px,1rem)] px-[var(--settings-px,1rem)]'
+
+/**
+ * A titled group of settings that folds: the title toggles it; folded, the header shows
+ * `summary` (what the settings are set to), open, `action` (e.g. "+ Add condition").
+ * Sections sit 6px apart, no rules between them.
+ */
 export function Section({
   title,
+  info,
+  summary,
+  action,
+  defaultOpen = true,
   children
 }: {
   title: string
+  info?: ExplainerKey
+  summary?: ReactNode
+  action?: ReactNode
+  defaultOpen?: boolean
   children: ReactNode
 }): React.JSX.Element {
+  const [open, setOpen] = useState(defaultOpen)
   return (
-    <section className="space-y-1 border-border border-t pt-3 first:border-t-0 first:pt-0">
-      <h3 className="pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        {title}
-      </h3>
-      {children}
+    <section
+      data-testid={`settings-section-${title}`}
+      data-open={open}
+      className={cn(FULL_BLEED, 'mt-1.5 first:mt-0')}
+    >
+      <div className="flex h-8 items-center gap-2 pl-1.5">
+        <span className="flex min-w-0 items-center">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            className="relative flex items-center text-[13px] font-semibold text-foreground outline-none focus-visible:underline"
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'absolute -left-4 size-3 text-muted-foreground transition-transform duration-150',
+                open && 'rotate-90'
+              )}
+            />
+            {title}
+          </button>
+          {info && <InfoIcon k={info} />}
+        </span>
+        <span className="min-w-0 flex-1" />
+        {open
+          ? action
+          : summary && (
+              <span className="min-w-0 truncate text-xs text-muted-foreground">{summary}</span>
+            )}
+      </div>
+      {open && <div className="space-y-0.5 pb-1.5 pl-1.5">{children}</div>}
     </section>
   )
 }
@@ -52,24 +101,33 @@ export function Section({
 export function Line({
   label,
   hint,
+  info,
   htmlFor,
   children
 }: {
   label: string
   hint?: string
+  /** The setting's explainer, behind an info icon after the label. */
+  info?: ExplainerKey
   /** The control's id, when it is a switch or input the label should name. */
   htmlFor?: string
   children: ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex min-h-9 items-center justify-between gap-3">
-      <Label
-        htmlFor={htmlFor}
-        title={hint}
-        className={cn('min-w-0 text-sm font-normal', htmlFor && 'cursor-pointer')}
-      >
-        {label}
-      </Label>
+      <span className="flex min-w-0 items-center">
+        <Label
+          htmlFor={htmlFor}
+          title={hint}
+          className={cn(
+            'min-w-0 text-[13px] font-normal text-muted-foreground',
+            htmlFor && 'cursor-pointer'
+          )}
+        >
+          {label}
+        </Label>
+        {info && <InfoIcon k={info} />}
+      </span>
       <div className={cn(CONTROL, 'flex shrink-0 justify-end')}>{children}</div>
     </div>
   )
@@ -80,17 +138,19 @@ export function SwitchLine({
   id,
   label,
   hint,
+  info,
   checked,
   onChange
 }: {
   id: string
   label: string
   hint?: string
+  info?: ExplainerKey
   checked: boolean
   onChange: (v: boolean) => void
 }): React.JSX.Element {
   return (
-    <Line label={label} hint={hint} htmlFor={id}>
+    <Line label={label} hint={hint} info={info} htmlFor={id}>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </Line>
   )
@@ -265,9 +325,9 @@ export function FlagSelect({
 }
 
 /** Flags that are display settings: `key` is the display field. */
-const displayFlags = (
-  display: TaskListDisplay,
-  list: ReadonlyArray<readonly [keyof TaskListDisplay, string, string]>
+const displayFlags = <D extends object>(
+  display: D,
+  list: ReadonlyArray<readonly [keyof D & string, string, string]>
 ): Flag[] => list.map(([key, label, aria]) => ({ key, label, aria, on: display[key] === true }))
 
 const ORDER_OPTIONS: ReadonlyArray<readonly [TreeOrderBy, string]> = [
@@ -279,62 +339,100 @@ const ORDER_OPTIONS: ReadonlyArray<readonly [TreeOrderBy, string]> = [
   ['last_interaction', 'Last interaction']
 ]
 
-export function OrderFields({
+export function OrderFields<T extends string = TreeOrderBy>({
   label,
   hint,
+  info,
   orderBy,
   orderDir,
+  options = ORDER_OPTIONS as unknown as ReadonlyArray<readonly [T, string]>,
   onChange
 }: {
   label: string
   hint?: string
-  orderBy: TreeOrderBy
+  info?: ExplainerKey
+  orderBy: T
   orderDir: TreeOrderDir
-  onChange: (orderBy: TreeOrderBy, orderDir: TreeOrderDir) => void
+  options?: ReadonlyArray<readonly [T, string]>
+  onChange: (orderBy: T, orderDir: TreeOrderDir) => void
 }): React.JSX.Element {
   return (
-    <Line label={label} hint={hint}>
+    <Line label={label} hint={hint} info={info}>
       <div className="flex w-full items-center gap-1.5">
-        <Select value={orderBy} onValueChange={(v) => onChange(v as TreeOrderBy, orderDir)}>
+        <Select value={orderBy} onValueChange={(v) => onChange(v as T, orderDir)}>
           <SelectTrigger aria-label={label} size="sm" className="min-w-0 flex-1 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {ORDER_OPTIONS.map(([v, l]) => (
+            {options.map(([v, l]) => (
               <SelectItem key={v} value={v}>
                 {l}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <Seg<TreeOrderDir>
+        <DirectionToggle
           label={`${label} direction`}
           value={orderDir}
-          onChange={(v) => onChange(orderBy, v)}
-          options={[
-            ['asc', 'Asc'],
-            ['desc', 'Desc']
-          ]}
+          onChange={(dir) => onChange(orderBy, dir)}
         />
       </div>
     </Line>
   )
 }
 
+/** Ascending / descending as one icon button that flips it. */
+export function DirectionToggle({
+  label,
+  value,
+  onChange
+}: {
+  label: string
+  value: TreeOrderDir
+  onChange: (dir: TreeOrderDir) => void
+}): React.JSX.Element {
+  const asc = value === 'asc'
+  const Icon = asc ? ArrowUpNarrowWide : ArrowDownWideNarrow
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={asc ? 'Ascending' : 'Descending'}
+      data-dir={value}
+      onClick={() => onChange(asc ? 'desc' : 'asc')}
+      className="grid size-8 shrink-0 place-items-center rounded-md border border-input text-foreground transition-colors hover:bg-accent dark:bg-input/30 dark:hover:bg-input/50"
+    >
+      <Icon className="size-4" />
+    </button>
+  )
+}
+
 type DisplayChange = (patch: Partial<TaskListDisplay>) => void
 
+/** The project tree's inclusion flags (a Tasks block says this with its conditions). */
+type IncludeDisplay = Pick<
+  TreeDisplay,
+  | 'treeShowOnlyActive'
+  | 'treeShowAllOpen'
+  | 'treeShowClosedTemporary'
+  | 'treeShowBlocked'
+  | 'treeShowSnoozed'
+  | 'treeShowSubtasks'
+  | 'treeShowAllSubtasks'
+  | 'treeShowAllUndoneSubtasks'
+>
+
 /**
- * Which tasks a filtered list (the project tree, or a Tasks block showing everything)
- * lets through besides its filters: only live agents, open tabs, temporary / blocked /
- * snoozed tasks, sub-tasks.
+ * Which tasks the project tree lets through besides its filters: only live agents, open
+ * tabs, temporary / blocked / snoozed tasks, sub-tasks.
  */
 export function IncludeFields({
   display,
   onChange,
   idPrefix
 }: {
-  display: TaskListDisplay
-  onChange: DisplayChange
+  display: IncludeDisplay
+  onChange: (patch: Partial<IncludeDisplay>) => void
   /** Makes the switches' ids unique (the block's id). */
   idPrefix: string
 }): React.JSX.Element {
@@ -347,19 +445,19 @@ export function IncludeFields({
     <>
       <SwitchLine
         id={`${idPrefix}-only-active`}
-        label="Only running agents"
-        hint="Only tasks with an active agent session (or pinned)"
+        label="Only with a running agent"
+        hint="Hides every task without a running agent; pinned tasks and open tabs still show"
         checked={display.treeShowOnlyActive}
         onChange={(treeShowOnlyActive) => onChange({ treeShowOnlyActive })}
       />
       <SwitchLine
         id={`${idPrefix}-all-open`}
-        label="Open tabs ignore filters"
-        hint="Tasks with an open tab show whatever the filters say"
+        label="Always show open tabs"
+        hint="A task with an open tab shows even when the status, blocked, snoozed or temporary filters would hide it (priority still applies)"
         checked={display.treeShowAllOpen}
         onChange={(treeShowAllOpen) => onChange({ treeShowAllOpen })}
       />
-      <Line label="Also show">
+      <Line label="Also show" hint="Hidden unless picked here">
         <FlagSelect
           label="Also show"
           flags={displayFlags(display, [
@@ -372,9 +470,12 @@ export function IncludeFields({
         />
       </Line>
       {display.treeShowSubtasks && (
-        <Line label="Sub-tasks of a match" hint="Which descendants of a matching parent show">
+        <Line
+          label="Sub-tasks shown"
+          hint="When a parent matches, which of its sub-tasks show with it"
+        >
           <ChoiceSelect<'matching' | 'undone' | 'all'>
-            label="Sub-tasks of a match"
+            label="Sub-tasks shown"
             value={subMode}
             onChange={(v) =>
               onChange({
@@ -383,8 +484,8 @@ export function IncludeFields({
               })
             }
             options={[
-              ['matching', 'Only matching'],
-              ['undone', 'All undone'],
+              ['matching', 'Matching the filters'],
+              ['undone', 'Not done'],
               ['all', 'All']
             ]}
           />
@@ -414,7 +515,7 @@ export function GroupFields({
         <SwitchLine
           id={`${idPrefix}-show-empty-groups`}
           label="Show empty groups"
-          hint="Section headers even when the group has no tasks"
+          info="emptyGroups"
           checked={display.treeShowEmptyGroups}
           onChange={(v) => onChange({ treeShowEmptyGroups: v })}
         />
@@ -431,12 +532,9 @@ function SeparateGroupsField({
   onChange: DisplayChange
 }): React.JSX.Element {
   return (
-    <Line
-      label="Separate groups"
-      hint="Pinned, blocked, snoozed or temporary tasks in a group of their own"
-    >
+    <Line label="Own group for" info="own">
       <FlagSelect
-        label="Separate groups"
+        label="Own group for"
         flags={displayFlags(display, [
           ['treeGroupPinned', 'Pinned', 'Group pinned tasks'],
           ['treeGroupBlocked', 'Blocked', 'Group blocked tasks'],
@@ -473,7 +571,7 @@ export function RowFields({
   const extraKeys = new Set(extra?.flags.map((f) => f.key))
   return (
     <>
-      <Line label="Row details">
+      <Line label="Row details" info="rows">
         <FlagSelect
           label="Row details"
           flags={[...(extra?.flags ?? []), ...own]}
@@ -489,7 +587,8 @@ export function RowFields({
       </Line>
       <SwitchLine
         id={`${idPrefix}-cross-out`}
-        label="Cross out done"
+        label="Strike through done"
+        info="crossOut"
         checked={display.treeCrossOutDone}
         onChange={(treeCrossOutDone) => onChange({ treeCrossOutDone })}
       />

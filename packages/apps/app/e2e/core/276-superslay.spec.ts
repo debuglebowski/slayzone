@@ -15,7 +15,8 @@ import {
   cliRoot,
   cliEnv
 } from '../fixtures/electron'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { shortcutKey } from '../fixtures/shortcuts'
 
 const DEFAULT_PINS = ['new', 'superslay', 'search', 'usage-analytics', 'leaderboard']
 
@@ -24,6 +25,16 @@ const superslay = (page: Page) => page.getByTestId('superslay')
 const button = (page: Page) =>
   page.locator('[data-sidebar="footer"]').getByTestId('footer-superslay')
 const shownTaskId = (page: Page) => page.getByTestId('superslay-task').getAttribute('data-task-id')
+
+// A task page's Settings panel toggle (the panel shortcut ⌘J drives).
+const settingsToggle = (scope: Locator) =>
+  scope
+    .locator('[data-testid="panel-toggles"]')
+    .filter({ has: scope.page().locator('button:has-text("Agent")') })
+    .locator('button:has-text("Settings")')
+    .first()
+const isOn = async (toggle: Locator) =>
+  /(?:^|\s)bg-surface-3(?:\s|$)/.test((await toggle.getAttribute('class')) ?? '')
 
 async function openMenuItem(page: Page, testId: string) {
   await page.getByTestId('superslay-menu').click()
@@ -109,13 +120,48 @@ test.describe('SuperSlay', () => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(superslay(mainWindow)).toBeVisible()
     // Esc in a terminal or field is the agent's. The task page focuses its terminal
-    // once that attaches, which can land after a blur (late under load): press Esc
-    // with focus outside any field, again if the terminal took it meanwhile.
+    // once that attaches (late under load), and takes focus back from a blur to
+    // nowhere: press Esc with focus on a control of SuperSlay's, again if the
+    // terminal took it meanwhile.
     await expect(async () => {
-      await mainWindow.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await mainWindow.getByTestId('superslay-advance').focus()
       await mainWindow.keyboard.press('Escape')
       await expect(superslay(mainWindow)).toBeHidden({ timeout: 1_000 })
     }).toPass({ timeout: 10_000 })
+  })
+
+  test("a task key acts on SuperSlay's task page, not the tab under it", async ({ mainWindow }) => {
+    // A's tab under SuperSlay (on B), its page mounted. (A tab opened on a task not
+    // waiting would start its agent, and the task with it would wait.)
+    await mainWindow.evaluate(
+      (id) =>
+        (
+          window as unknown as {
+            __slayzone_tabStore: { getState: () => { openTask: (id: string) => void } }
+          }
+        ).__slayzone_tabStore
+          .getState()
+          .openTask(id),
+      first
+    )
+    const tabSettings = settingsToggle(mainWindow.locator(`[data-task-pane-id="${first}"]`))
+    await expect(tabSettings).toBeVisible()
+    const tabWasOn = await isOn(tabSettings)
+
+    await button(mainWindow).click()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
+    const slaySettings = settingsToggle(mainWindow.getByTestId('superslay-task'))
+    await expect(slaySettings).toBeVisible()
+    const slayWasOn = await isOn(slaySettings)
+
+    // Wherever focus is (its terminal, as a rule), the page's panel key is the page's.
+    await mainWindow.keyboard.press(shortcutKey('panel-settings'))
+    await expect.poll(() => isOn(slaySettings)).toBe(!slayWasOn)
+
+    await mainWindow.getByTestId('superslay-exit').click()
+    await expect(superslay(mainWindow)).toBeHidden()
+    await expect(tabSettings).toBeVisible()
+    expect(await isOn(tabSettings)).toBe(tabWasOn)
   })
 
   test('Mark done counts the task and moves on after the countdown', async ({ mainWindow }) => {
@@ -140,11 +186,11 @@ test.describe('SuperSlay', () => {
     await expect(page.getByTestId('superslay-settings-count')).toHaveText('1 of 1 waiting tasks')
 
     const finished = page.getByTestId('superslay-settings-reason-finished')
-    await expect(finished).toHaveAttribute('aria-pressed', 'true')
+    await expect(finished).toHaveAttribute('aria-checked', 'true')
     await finished.click()
-    await expect(finished).toHaveAttribute('aria-pressed', 'false')
+    await expect(finished).toHaveAttribute('aria-checked', 'false')
     await finished.click()
-    await expect(finished).toHaveAttribute('aria-pressed', 'true')
+    await expect(finished).toHaveAttribute('aria-checked', 'true')
 
     // Not the project's tasks: none left to slay.
     await page.getByTestId('superslay-settings-projects').click()

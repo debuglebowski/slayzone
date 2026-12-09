@@ -6,6 +6,7 @@ import {
   builtinSpace,
   DEFAULT_TREE_DISPLAY,
   newBlock,
+  parseBlock,
   useTabStore,
   type TasksBlockConfig,
   type TreeDisplay
@@ -311,9 +312,30 @@ describe('needs reason', () => {
   })
 })
 
+/**
+ * A Tasks block as releases before conditions saved it (`show`, `status`, `priority`,
+ * `tagIds`, `projects`, the tree's include flags), read as a saved block is: converted to
+ * conditions. These tests predate conditions; each checks the converted block lists what
+ * the old one did.
+ */
+const legacyConfig = (patch: Record<string, unknown> = {}): TasksBlockConfig => {
+  const block = parseBlock({
+    id: 'b',
+    type: 'tasks',
+    config: {
+      show: 'all',
+      time: true,
+      groupOrder: {},
+      ...patch,
+      display: { ...newBlock('tasks').config.display, ...(patch.display as object | undefined) }
+    }
+  })
+  if (block?.type !== 'tasks') throw new Error('not a Tasks block')
+  return block.config
+}
+
 describe('Tasks block', () => {
-  const config = (patch: Partial<TasksBlockConfig> = {}): TasksBlockConfig =>
-    ({ ...newBlock('tasks').config, ...patch }) as TasksBlockConfig
+  const config = legacyConfig
   // A stopped agent needs you until acknowledged: `err` and `unread` (an older row's
   // unread stands in for "not acknowledged") are stopped and not acknowledged; `idle`
   // is acknowledged.
@@ -373,7 +395,9 @@ describe('Tasks block', () => {
     // Pinned tasks pass the status filter; the priority filter applies to everything.
     const c = config({ status: ['in_progress'] })
     expect(ids(c, input({ openTabTaskIds: [] }))).toEqual(['prog', 'run', 'pin'])
-    expect(ids({ ...c, priority: [1] }, input({ openTabTaskIds: [] }))).toEqual(['prog'])
+    expect(
+      ids(config({ status: ['in_progress'], priority: [1] }), input({ openTabTaskIds: [] }))
+    ).toEqual(['prog'])
     const withTemp = config({ display: { ...config().display, treeShowClosedTemporary: true } })
     expect(ids(withTemp)).toContain('tmp')
   })
@@ -432,7 +456,7 @@ describe('Tasks block', () => {
       { ...task('idle'), order: 6, last_interaction_at: 3 }
     ].filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
     const st: Record<string, TerminalState> = { ...states, idle2: 'idle' }
-    const run = (patch: Partial<TasksBlockConfig>) => {
+    const run = (patch: Record<string, unknown>) => {
       const c = config({ groupBy: 'agent', ...patch })
       const i = input({ tasks: withIdle, stateOf: (id) => st[id] })
       return Object.fromEntries(
@@ -459,7 +483,7 @@ describe('Tasks block', () => {
   })
 
   test('sections: by status with own groups, by agent, by project, by priority', () => {
-    const run = (patch: Partial<TasksBlockConfig>) => {
+    const run = (patch: Record<string, unknown>) => {
       const c = config(patch)
       return sectionsForBlock(tasksForBlock(c, input()), c, {
         stateOf: (id) => states[id],
@@ -506,7 +530,7 @@ describe('Tasks block', () => {
       treeGroupBlocked: on
     })
     const blockedIds = new Set(['todo1'])
-    const run = (patch: Partial<TasksBlockConfig>, more: Record<string, TerminalState> = {}) => {
+    const run = (patch: Record<string, unknown>, more: Record<string, TerminalState> = {}) => {
       const c = config(patch)
       const stateOf = (id: string) => more[id] ?? states[id]
       return sectionsForBlock(tasksForBlock(c, input({ stateOf })), c, {
@@ -621,7 +645,7 @@ describe('Tasks block', () => {
 
     test("the block's group order wins; groups it doesn't name keep their natural place", () => {
       const agentOrder = ['running', 'needs-you', 'idle', 'none']
-      const keys = (patch: Partial<TasksBlockConfig>) => run(patch).map(([k]) => k)
+      const keys = (patch: Record<string, unknown>) => run(patch).map(([k]) => k)
       expect(keys({ groupBy: 'agent', groupOrder: { agent: agentOrder } })).toEqual(agentOrder)
       // Groups split off after the order was saved: pinned and blocked lead, temporary trails.
       expect(
@@ -646,7 +670,7 @@ describe('Tasks block', () => {
   })
 
   test("the group order editor lists every group the block's grouping can show, in the block's order", () => {
-    const keys = (patch: Partial<TasksBlockConfig>) =>
+    const keys = (patch: Record<string, unknown>) =>
       groupOrderSections(config(patch), {
         projects: [
           { id: 'p2', name: 'Two', color: '#000' },
@@ -771,8 +795,7 @@ describe('Tasks block: sub-tasks nested under their parent', () => {
 })
 
 describe('Tasks block: order, limit and filters on every show', () => {
-  const config = (patch: Partial<TasksBlockConfig> = {}): TasksBlockConfig =>
-    ({ ...newBlock('tasks').config, ...patch }) as TasksBlockConfig
+  const config = legacyConfig
   // Three todo tasks whose every order disagrees with the others. `a` (idle) and `c`
   // (errored) are stopped and not acknowledged: they need you.
   const tasks = [
@@ -878,7 +901,7 @@ describe('Tasks block: order, limit and filters on every show', () => {
     })
     for (const show of ['needs', 'running', 'pinned', 'open'] as const) {
       const all = ids(config({ show }), p2)
-      const by = (patch: Partial<TasksBlockConfig>) => ids(config({ show, ...patch }), p2)
+      const by = (patch: Record<string, unknown>) => ids(config({ show, ...patch }), p2)
       expect(by({ status: ['review'] }), show).toEqual(all.filter((id) => id === 'c'))
       expect(by({ priority: [1] }), show).toEqual(all.filter((id) => id === 'b'))
       expect(by({ tagIds: ['bug'] }), show).toEqual(all.filter((id) => id === 'a'))

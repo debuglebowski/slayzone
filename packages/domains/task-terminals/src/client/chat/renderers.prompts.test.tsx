@@ -133,9 +133,33 @@ describe('AskUserQuestion card', () => {
     expect(screen.getByText('Blue')).toBeTruthy()
     expect(screen.getByTestId('ask-answer-check')).toBeTruthy()
     expect(screen.queryByText('Red')).toBeNull()
-    fireEvent.click(screen.getByText('Which color do you prefer?'))
+    fireEvent.click(screen.getByText('Blue'))
     expect(screen.getByText('Red')).toBeTruthy()
     expect(screen.getByText('Pick red')).toBeTruthy()
+  })
+
+  it('answered, collapsed: only the answer; question + tag once opened', () => {
+    const inv = ask({ status: 'done' } as Partial<ToolInvocation>)
+    renderAsk(inv, [
+      promptFor(
+        inv,
+        'resolved',
+        {
+          behavior: 'allow',
+          updatedInput: { questions: [COLOR], answers: { 'Which color do you prefer?': 'Blue' } }
+        },
+        'answer'
+      )
+    ])
+    expect(screen.getByText('Blue')).toBeTruthy()
+    expect(screen.queryByText('Which color do you prefer?')).toBeNull()
+    expect(screen.queryByText('Color')).toBeNull()
+    fireEvent.click(screen.getByText('Blue'))
+    expect(screen.getByText('Which color do you prefer?')).toBeTruthy()
+    expect(screen.getByText('Color')).toBeTruthy()
+    // The answer row stays as it was; the question + options open below it.
+    expect(screen.getByTestId('ask-answer-check')).toBeTruthy()
+    expect(screen.getByTestId('ask-options').textContent).toContain('Pick red')
   })
 
   it('notes on a preview show with the options', () => {
@@ -155,7 +179,7 @@ describe('AskUserQuestion card', () => {
         'answer'
       )
     ])
-    fireEvent.click(screen.getByText('Which color do you prefer?'))
+    fireEvent.click(screen.getByText('Blue'))
     expect(screen.getByText('Notes: darker')).toBeTruthy()
   })
 

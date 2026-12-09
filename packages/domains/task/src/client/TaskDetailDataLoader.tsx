@@ -4,6 +4,7 @@ import { useHubId } from '@slayzone/transport/client'
 import { isFullTaskRow, type Task } from '@slayzone/task-contracts'
 import { TaskDetailPage, type TaskDetailPageProps } from './TaskDetailPage'
 import { taskDetailCache, type TaskDetailData } from './taskDetailCache'
+import { taskFullRowQuery } from './taskPageLoad'
 import { clearTerminalFirst } from './terminal-first'
 import { useTRPC } from './trpc'
 
@@ -44,12 +45,7 @@ function WithFullRow({
   ...props
 }: TaskDetailDataLoaderProps & { data: TaskDetailData }): React.JSX.Element {
   const trpc = useTRPC()
-  const { data: full } = useSuspenseQuery(
-    trpc.task.get.queryOptions(
-      { id: props.taskId },
-      { staleTime: Infinity, refetchOnWindowFocus: false }
-    )
-  )
+  const { data: full } = useSuspenseQuery(taskFullRowQuery(trpc, props.taskId))
   // Gone meanwhile (null): the page shows what it has, as without a full row.
   const initialData = useMemo(
     () => (full ? { ...data, task: { ...data.task, ...(full as Task) } } : data),

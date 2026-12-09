@@ -65,7 +65,6 @@ import type { Tag } from '@slayzone/tags/shared'
 import type { AgentDefinition } from '@slayzone/terminal-contracts'
 import { isTerminalStatus, type ColumnConfig } from '@slayzone/projects-contracts'
 import { priorityOptions, type Task, type TaskTemplate } from '@slayzone/task-contracts'
-import { getSnoozePresets } from './SnoozePicker'
 import { useBoardTasks } from './useBoardTasks'
 
 // Module-level so each priority keeps one component identity across rebuilds.
@@ -118,7 +117,7 @@ interface UseTaskPaletteCommandsParams {
   onCopyConversationId: () => void
   onTogglePanel: (panelId: string) => void
   /** Opens the page's custom snooze date/time dialog. */
-  onCustomSnooze: () => void
+  onOpenSnooze: () => void
   parentTask: { id: string; title: string } | null
   /** Templates offered to a temporary task. */
   templates: TaskTemplate[]
@@ -192,7 +191,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
   const onInjectDescription = useStableCallback(params.onInjectDescription)
   const onCopyConversationId = useStableCallback(params.onCopyConversationId)
   const onTogglePanel = useStableCallback(params.onTogglePanel)
-  const onCustomSnooze = useStableCallback(params.onCustomSnooze)
+  const onOpenSnooze = useStableCallback(params.onOpenSnooze)
   const onConvertToTask = useStableCallback(params.onConvertToTask)
   const onApplyTemplate = useStableCallback(params.onApplyTemplate)
   const onNavigateToTask = useStableCallback(params.onNavigateToTask)
@@ -417,28 +416,9 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
         label: isSnoozed ? 'Change snooze…' : 'Snooze…',
         keywords: 'snooze later remind defer',
         icon: AlarmClock,
-        page: {
-          kind: 'list',
-          title: 'Snooze',
-          items: [
-            ...getSnoozePresets().map((preset) => ({
-              id: `snooze:${preset.label}`,
-              label: preset.label,
-              icon: preset.icon,
-              run: () => {
-                trackTask(task.id, 'task_snoozed')
-                return update({ snoozedUntil: preset.getDate().toISOString() })
-              }
-            })),
-            {
-              id: 'snooze:custom',
-              label: 'Pick date & time…',
-              icon: CalendarDays,
-              takesFocus: true,
-              run: onCustomSnooze
-            }
-          ]
-        }
+        // The snooze dialog: type a time ("tue 3pm") or pick a preset.
+        takesFocus: true,
+        run: onOpenSnooze
       })
       if (isSnoozed) {
         commands.push({

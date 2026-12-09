@@ -19,7 +19,7 @@ import {
 const DIALOG_COMPONENTS = [
   'AlertDialog',
   'Dialog',
-  'CustomSnoozeDialog',
+  'SnoozeDialog',
   'CreateTagDialog',
   'BlockerDialog'
 ] as const
@@ -156,12 +156,12 @@ test.describe('Kanban card dialogs mount on open', () => {
     await expect(dialog()).toHaveCount(0)
     await expect(cardRoot(4).getByTitle('Blocked')).toBeVisible()
 
-    // Snooze → Custom...: calendar dialog.
+    // Snooze…: the snooze dialog, its time field focused.
     menu = await openMenu(5)
-    await menu.getByRole('menuitem', { name: 'Snooze' }).hover()
-    await mainWindow.getByRole('menuitem', { name: 'Custom...' }).click()
-    await expect(dialog()).toContainText('Snooze until')
-    await dialog().getByRole('button', { name: 'Cancel' }).click()
+    await menu.getByRole('menuitem', { name: 'Snooze…' }).click()
+    await expect(dialog()).toContainText('Snooze')
+    await expect(dialog().getByTestId('snooze-input')).toBeFocused()
+    await mainWindow.keyboard.press('Escape')
     await expect(dialog()).toHaveCount(0)
 
     // Tags → New tag: create-tag dialog; the new tag lands on the card.
@@ -185,7 +185,7 @@ test.describe('Kanban card dialogs mount on open', () => {
 
     // Only the cards whose dialogs were opened carry them now.
     const after = await contextMenuSubtrees(mainWindow)
-    expect(after.byName.CustomSnoozeDialog).toBe(1)
+    expect(after.byName.SnoozeDialog).toBe(1)
     expect(after.byName.CreateTagDialog).toBe(1)
     expect(after.byName.BlockerDialog).toBe(1)
   })
