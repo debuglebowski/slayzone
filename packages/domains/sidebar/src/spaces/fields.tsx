@@ -20,8 +20,17 @@ import { InfoIcon, type ExplainerKey } from './Explainer'
  * block settings write them into the block.
  */
 
-/** The width of every setting's control, so the controls line up in one column. */
-const CONTROL = 'w-[210px]'
+/**
+ * The width of every setting's control, so the controls line up in one column. Conditions
+ * use the same column ({@link CONDITIONS_COLUMN}).
+ */
+const CONTROL = 'w-[340px]'
+
+/**
+ * The conditions' column: the controls' column, with the "and" / "or" between them hanging
+ * just left of it (a 24px slot and a 6px gap), so each condition is as wide as a control.
+ */
+export const CONDITIONS_COLUMN = 'ml-auto w-[370px]'
 
 /**
  * A rule between settings groups runs the full width of the popover: it bleeds through

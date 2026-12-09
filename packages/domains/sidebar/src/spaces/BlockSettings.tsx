@@ -50,6 +50,7 @@ import {
 import { GroupOrderField } from './GroupOrderField'
 import {
   ChoiceSelect,
+  CONDITIONS_COLUMN,
   FULL_BLEED,
   GroupFields,
   Line,
@@ -498,7 +499,9 @@ function ConditionsSection({
       summary={count === 0 ? 'Every task' : plural(count, 'condition')}
       action={editor.value.items.length > 0 && <AddCondition editor={editor} />}
     >
-      <ConditionBuilder editor={editor} />
+      <div className={CONDITIONS_COLUMN}>
+        <ConditionBuilder editor={editor} />
+      </div>
     </Section>
   )
 }

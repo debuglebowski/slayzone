@@ -301,7 +301,8 @@ export function ConditionBuilder({ editor }: { editor: ConditionEditor }): React
     return (
       <div
         data-testid="conditions-empty"
-        className="flex items-center gap-2.5 rounded-[9px] border border-dashed border-border py-2.5 pr-2.5 pl-3"
+        // Past the join slot, so it lines up with the conditions it stands in for.
+        className="ml-[30px] flex items-center gap-2.5 rounded-[9px] border border-dashed border-border py-2.5 pr-2.5 pl-3"
       >
         <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
           <Filter className="size-3.5" />
@@ -339,18 +340,13 @@ function Rows({
         const at = [...path, i]
         return (
           <div key={i} className="flex items-start gap-1.5" data-testid="condition-row">
-            <span className="flex h-[26px] shrink-0 items-center">
-              {i === 0 ? (
-                group.items.length > 1 && (
-                  // Holds the join's width so the first row lines up with the rest.
-                  <span aria-hidden className="invisible text-xs">
-                    {group.op}
-                  </span>
-                )
-              ) : (
-                <Join editor={editor} group={group} path={path} />
-              )}
-            </span>
+            {/* The join's slot: always at the top (the conditions hang it left of the
+                controls' column), in a group only once it joins something. */}
+            {(path.length === 0 || group.items.length > 1) && (
+              <span className="flex h-[26px] w-6 shrink-0 items-center justify-end">
+                {i > 0 && <Join editor={editor} group={group} path={path} />}
+              </span>
+            )}
             {isConditionGroup(node) ? (
               <GroupPanel editor={editor} group={node} path={at} />
             ) : (
@@ -507,7 +503,7 @@ function Chip({
         )
       ) : (
         <>
-          <span className={cn(SEG, 'w-[124px] shrink-0 hover:bg-transparent')}>
+          <span className={cn(SEG, 'shrink-0 hover:bg-transparent')}>
             <Icon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate">{def.label}</span>
           </span>
@@ -515,7 +511,7 @@ function Chip({
             <button
               type="button"
               aria-label={`${def.label} operator`}
-              className={cn(SEG, 'w-[84px] shrink-0 text-muted-foreground')}
+              className={cn(SEG, 'shrink-0 text-muted-foreground')}
             >
               {opLabel(cond.op)}
             </button>
@@ -536,7 +532,7 @@ function Chip({
         onClick={remove}
         className={cn(
           SEG,
-          'w-[35px] shrink-0 justify-center px-0 text-muted-foreground hover:text-foreground'
+          'w-[26px] shrink-0 justify-center px-0 text-muted-foreground hover:text-foreground'
         )}
       >
         <X className="size-3" />
