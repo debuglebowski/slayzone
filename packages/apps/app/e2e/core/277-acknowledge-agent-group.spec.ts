@@ -20,8 +20,27 @@ const superslayCount = (page: Page) =>
 const acknowledge = (page: Page, taskId: string) =>
   page.locator(`[data-task-pane-id="${taskId}"]:not([inert])`).getByTestId('acknowledge')
 
-const unreadBadge = (page: Page, taskId: string) =>
-  page.locator(`[data-task-id="${taskId}"]`).getByText('Unread', { exact: true }).first()
+/** The sidebar's open task (Tabs view): its dot names it Unread, or its agent's state. */
+const sidebarTab = (page: Page, title: string) =>
+  page.getByRole('button', { name: new RegExp(`^\\w+ ${title}$`) }).first()
+
+/** The tree's task row Unread badge (tree view), shown or not. */
+async function treeUnreadBadge(page: Page, taskId: string): Promise<boolean> {
+  const setView = (view: string) =>
+    page.evaluate(
+      (v) =>
+        (
+          window as unknown as { __slayzone_tabStore: { setState: (s: unknown) => void } }
+        ).__slayzone_tabStore.setState({ sidebarView: v }),
+      view
+    )
+  await setView('tree')
+  const row = page.locator(`[data-task-id="${taskId}"]`).first()
+  await expect(row).toBeVisible()
+  const shown = await row.getByText('Unread', { exact: true }).isVisible()
+  await setView('tabs')
+  return shown
+}
 
 async function dbRow(
   electronApp: ElectronApplication,
@@ -205,17 +224,18 @@ test.describe('Acknowledge and the agent groups', () => {
       acknowledged: false
     })
     await expect(superslayCount(mainWindow)).toHaveText('1')
-    await expect(unreadBadge(mainWindow, snoozy.id)).toBeVisible()
+    await expect(sidebarTab(mainWindow, 'Snoozed turn')).toHaveAccessibleName('Unread Snoozed turn')
+    expect(await treeUnreadBadge(mainWindow, snoozy.id)).toBe(true)
 
     // Snoozed: just snoozed. The stored flags stay; nothing shows them.
-    const wakeAt = Date.now() + 6_000
+    const wakeAt = Date.now() + 8_000
     await s.updateTask({
       id: snoozy.id,
       snoozedUntil: new Date(wakeAt).toISOString()
     })
     await expect(superslayCount(mainWindow)).toHaveText('')
-    await expect(mainWindow.locator(`[data-task-id="${snoozy.id}"]`).first()).toBeVisible()
-    await expect(unreadBadge(mainWindow, snoozy.id)).toBeHidden()
+    await expect(sidebarTab(mainWindow, 'Snoozed turn')).toHaveAccessibleName('Idle Snoozed turn')
+    expect(await treeUnreadBadge(mainWindow, snoozy.id)).toBe(false)
     expect(await dbRow(electronApp, snoozy.id)).toEqual({
       acknowledged: 0,
       needs_attention: 1
@@ -229,7 +249,8 @@ test.describe('Acknowledge and the agent groups', () => {
       needs_attention: 1
     })
     await expect(superslayCount(mainWindow)).toHaveText('1')
-    await expect(unreadBadge(mainWindow, snoozy.id)).toBeVisible()
+    await expect(sidebarTab(mainWindow, 'Snoozed turn')).toHaveAccessibleName('Unread Snoozed turn')
+    expect(await treeUnreadBadge(mainWindow, snoozy.id)).toBe(true)
 
     // Seen and acknowledged, snoozed again, then unsnoozed by hand: the same wake.
     await s.updateTask({
@@ -247,6 +268,6 @@ test.describe('Acknowledge and the agent groups', () => {
       .poll(() => dbRow(electronApp, snoozy.id))
       .toEqual({ acknowledged: 0, needs_attention: 1 })
     await expect(superslayCount(mainWindow)).toHaveText('1')
-    await expect(unreadBadge(mainWindow, snoozy.id)).toBeVisible()
+    await expect(sidebarTab(mainWindow, 'Snoozed turn')).toHaveAccessibleName('Unread Snoozed turn')
   })
 })
