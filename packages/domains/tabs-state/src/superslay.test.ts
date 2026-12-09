@@ -9,6 +9,7 @@ import {
   nextInQueue,
   parseSuperSlaySettings,
   prevInQueue,
+  SUPERSLAY_REASONS,
   sessionLeftMs,
   shownFate,
   startTally,
@@ -47,6 +48,10 @@ describe('waitReason', () => {
     expect(waitReason({ needs_attention: true }, 'error', false)).toBe('error')
     expect(waitReason({ needs_attention: true }, 'idle', false)).toBe('finished')
     expect(waitReason({ needs_attention: false }, 'idle', false)).toBe('idle')
+  })
+
+  it('SUPERSLAY_REASONS lists the reasons in the order it tries them (Settings says so)', () => {
+    expect(SUPERSLAY_REASONS.map((r) => r.key)).toEqual(['asks', 'error', 'finished', 'idle'])
   })
 
   it('a working agent, a paused one or none is not waiting on you', () => {
@@ -164,7 +169,7 @@ describe('settings', () => {
     expect(parseSuperSlaySettings(undefined)).toEqual(DEFAULT_SUPERSLAY_SETTINGS)
     expect(DEFAULT_SUPERSLAY_SETTINGS).toMatchObject({
       projectIds: null,
-      reasons: ['asks', 'finished', 'error', 'idle'],
+      reasons: ['asks', 'error', 'finished', 'idle'],
       skipControlled: false,
       order: 'oldest',
       advance: 'countdown',

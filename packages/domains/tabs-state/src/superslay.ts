@@ -13,11 +13,27 @@ import type { Task } from '@slayzone/task-contracts'
 /** Why a task waits on you. */
 export type SuperSlayReason = 'asks' | 'finished' | 'error' | 'idle'
 
-export const SUPERSLAY_REASONS: ReadonlyArray<{ key: SuperSlayReason; label: string }> = [
-  { key: 'asks', label: 'Asks you something' },
-  { key: 'finished', label: 'Finished its turn' },
-  { key: 'error', label: 'Stopped with an error' },
-  { key: 'idle', label: 'Idle at its prompt' }
+/**
+ * The reasons, in the order `waitReason` tries them: a task waiting for several counts
+ * under the first that fits. `hint`: what the reason means, one line.
+ */
+export const SUPERSLAY_REASONS: ReadonlyArray<{
+  key: SuperSlayReason
+  label: string
+  hint: string
+}> = [
+  { key: 'asks', label: 'Question in Inbox', hint: 'Its agent asked you something in the Inbox' },
+  { key: 'error', label: 'Error', hint: 'Its agent hit an error and stopped' },
+  {
+    key: 'finished',
+    label: 'Unread reply',
+    hint: "Its agent replied and you haven't opened the task since, or you marked it unread"
+  },
+  {
+    key: 'idle',
+    label: 'Seen, not answered',
+    hint: "You've read its reply but haven't answered yet"
+  }
 ]
 
 export type SuperSlayOrder = 'oldest' | 'newest'

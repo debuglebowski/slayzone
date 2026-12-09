@@ -170,11 +170,11 @@ test.describe('SuperSlay', () => {
     await expect(page.getByTestId('superslay-settings-count')).toHaveText('1 of 1 waiting tasks')
 
     const finished = page.getByTestId('superslay-settings-reason-finished')
-    await expect(finished).toHaveAttribute('aria-pressed', 'true')
+    await expect(finished).toHaveAttribute('aria-checked', 'true')
     await finished.click()
-    await expect(finished).toHaveAttribute('aria-pressed', 'false')
+    await expect(finished).toHaveAttribute('aria-checked', 'false')
     await finished.click()
-    await expect(finished).toHaveAttribute('aria-pressed', 'true')
+    await expect(finished).toHaveAttribute('aria-checked', 'true')
 
     // Not the project's tasks: none left to slay.
     await page.getByTestId('superslay-settings-projects').click()
