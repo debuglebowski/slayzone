@@ -45,8 +45,37 @@ describe('attentionRows', () => {
 
   it('says project and state', () => {
     const [landing] = attentionRows(feeds(), null)
-    expect(attentionSubtitle(landing, false)).toBe('Website · Ready for review')
-    expect(attentionSubtitle(landing, true)).toBe(`Website · ${homeHub.label} · Ready for review`)
+    expect(attentionSubtitle(landing, false)).toBe('Website · Idle')
+    expect(attentionSubtitle(landing, true)).toBe(`Website · ${homeHub.label} · Idle`)
+  })
+
+  it('says when an agent waits for an answer', () => {
+    const feed = feedOf(
+      homeHub,
+      boardOf({
+        projects: [projectOf('p', { name: 'Website' })],
+        tasks: [taskOf('q')]
+      }),
+      {
+        agents: {
+          state: {
+            ...EMPTY_TERMINAL_STATE,
+            byId: { 'q:q': 'running' },
+            waitingById: { 'q:q': { awaitingUser: true } }
+          },
+          loaded: true,
+          error: null
+        }
+      }
+    )
+    const [row] = attentionRows([feed], null)
+    expect(row.group).toBe('needs-you')
+    expect(attentionSubtitle(row, false)).toBe('Website · Waiting for you')
+  })
+
+  it('counts open asks as blockers', () => {
+    const asks = new Set([`${homeHub.id}\nrun`])
+    expect(attentionRows(feeds(), null, asks)[0].task.title).toBe('Cookie banner')
   })
 })
 
@@ -54,9 +83,9 @@ describe('attentionSections', () => {
   it('groups the rows under a header per group, in the rows’ order', () => {
     const sections = attentionSections(attentionRows(feeds(), null))
     expect(sections.map((s) => [s.title, s.rows.map((r) => r.task.title)])).toEqual([
-      ['Ready for review', ['Landing', 'Migrate']],
+      ['Needs you', ['Landing', 'Migrate']],
       ['Running', ['Cookie banner']],
-      ['Done', ['x']]
+      ['Idle', ['x']]
     ])
   })
 })

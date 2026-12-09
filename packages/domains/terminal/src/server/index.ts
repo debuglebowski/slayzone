@@ -15,12 +15,16 @@ export { isHookDrivenMode, HOOK_DRIVEN_MODES } from './adapters'
 // PTY). Pure model behind TerminalState for hook-driven claude sessions — keeps a
 // helper's tool call from overwriting "the main agent is waiting for your answer".
 export {
+  agentHookSignalOf,
   applyAgentHook,
   applyBackgroundJobHook,
+  backgroundServersOf,
   dropBackgroundJobs,
+  noteBackgroundJobPorts,
   createAgentTree,
   resolveState,
   subagentIdOf,
+  waitingOnOf,
   CLAUDE_BLOCKING_TOOLS,
   type AgentTree,
   type AgentHookSignal,
@@ -107,6 +111,7 @@ export {
   type PtyReattachRefusal,
   type UntrackedPtySession,
   type BackgroundJobQuery,
+  type BackgroundJobLiveness,
   type ComputerDoctorFacts,
   type PtyBackend,
   type PtyExit,
@@ -192,6 +197,7 @@ export {
   noteSessionConversationId,
   setSessionAwaitingInput,
   setSessionBackgroundJobs,
+  setSessionWaitingOn,
   probeSessionBackgroundJobs,
   killPtysByTaskId,
   hibernatePtyNow,

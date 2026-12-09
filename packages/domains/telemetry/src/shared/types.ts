@@ -54,6 +54,7 @@ export type TelemetryEventName =
   | 'task_unblocked'
   | 'task_marked_unread'
   | 'task_marked_read'
+  | 'task_acknowledged'
   | 'mark_read_auto_enabled'
   | 'due_date_set'
   | 'copy_title'
@@ -173,6 +174,7 @@ export type TaskTelemetryEvent =
   | 'task_unblocked'
   | 'task_marked_unread'
   | 'task_marked_read'
+  | 'task_acknowledged'
   | 'due_date_set'
   | 'copy_title'
   | 'copy_link'
@@ -252,6 +254,7 @@ export interface TelemetryEventProps {
   task_unblocked: Record<string, never>
   task_marked_unread: Record<string, never>
   task_marked_read: Record<string, never>
+  task_acknowledged: Record<string, never>
   mark_read_auto_enabled: Record<string, never>
   due_date_set: Record<string, never>
   copy_title: Record<string, never>

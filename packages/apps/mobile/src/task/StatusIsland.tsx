@@ -1,7 +1,8 @@
 /**
  * The phone task page's status island: the agent's state in one glass capsule at the
  * top right — its dot (a spinner while an action runs or the state loads) and its state
- * in desktop's words ("Active", "Idle" …; "Needs you" while a chat waits for an answer)
+ * in desktop's words ("Active", "Idle" …; "Needs you" while an agent is blocked on the
+ * user — a question, a permission, an open ask — or a chat waits for an answer)
  * — with what to do about it right in it: Stop (asks first) while the agent works,
  * Start while it can start. A tap on the rest opens the agent card (`AgentCard`).
  */

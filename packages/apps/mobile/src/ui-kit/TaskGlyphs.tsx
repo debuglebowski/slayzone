@@ -147,7 +147,7 @@ export function PriorityIcon({ priority, size = 14 }: { priority: number; size?:
 }
 
 const DOT_LABELS: Readonly<Record<AgentDotKind, string>> = {
-  attention: 'Ready for review',
+  attention: 'Needs you',
   running: 'Running',
   background: 'Subagents working',
   idle: 'Idle',
@@ -216,6 +216,21 @@ export function AgentDot({ kind, size = 9 }: { kind: AgentDotKind; size?: number
         backgroundColor: color,
         opacity: animated ? pulse : 1
       }}
+    />
+  )
+}
+
+/**
+ * The task is unread (`needs_attention`): a small dot in the primary colour — its own
+ * fact, beside the agent's dot; it never says which group the agent is in.
+ */
+export function UnreadDot({ size = 7 }: { size?: number }) {
+  const theme = useTheme()
+  return (
+    <View
+      testID="unread-dot"
+      accessibilityLabel="Unread"
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.primary }}
     />
   )
 }

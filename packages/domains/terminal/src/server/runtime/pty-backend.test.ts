@@ -24,7 +24,10 @@ import {
   setDatabase,
   ptyEvents,
   getState,
-  onPtyInputSubmit
+  onPtyInputSubmit,
+  listPtys,
+  setSessionAwaitingInput,
+  setSessionWaitingOn
 } from './pty-manager'
 import {
   setPtyBackend,
@@ -207,6 +210,38 @@ test('fake backend: createPty routes spawn; onData→ptyEvents data (monotonic s
   ptyEvents.off('data', dh)
   ptyEvents.off('exit', eh)
   setPtyBackend(null)
+})
+
+test('blockers reach clients: awaitingUser and waitingOn share one `waiting-on` event and the snapshot', async () => {
+  const handle = makeFakeHandle()
+  setPtyBackend({ spawn: () => handle })
+  const sid = 'blockerTask:blockerTask'
+  await createPty({ win: fakeWin, sessionId: sid, cwd: '/tmp', mode: 'terminal', type: 'terminal' })
+  const events: unknown[][] = []
+  const listener = (...args: unknown[]): void => void events.push(args)
+  ptyEvents.on('waiting-on', listener)
+  try {
+    setSessionAwaitingInput(sid, true)
+    setSessionAwaitingInput(sid, true) // unchanged: no event
+    const waitingOn = { permission: { toolName: 'Bash', since: 1 } }
+    setSessionWaitingOn(sid, waitingOn)
+    expect((await listPtys()).find((p) => p.sessionId === sid)).toMatchObject({
+      awaitingUser: true,
+      waitingOn
+    })
+    setSessionAwaitingInput(sid, false)
+    expect(events).toEqual([
+      [sid, undefined, true],
+      [sid, waitingOn, true],
+      [sid, waitingOn, false]
+    ])
+    expect((await listPtys()).find((p) => p.sessionId === sid)?.awaitingUser).toBeUndefined()
+  } finally {
+    ptyEvents.off('waiting-on', listener)
+    killPty(sid)
+    handle.emitExit(-2)
+    setPtyBackend(null)
+  }
 })
 
 test('fake backend: killPty reaches the handle', async () => {

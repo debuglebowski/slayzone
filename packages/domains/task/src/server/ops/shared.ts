@@ -414,6 +414,7 @@ export function parseTask(row: Record<string, unknown> | undefined): Task | null
     active_artifact_id: (row.active_artifact_id as string) ?? null,
     artifacts_sidebar: safeJsonParse(row.artifacts_sidebar),
     needs_attention: Boolean(row.needs_attention),
+    acknowledged: Boolean(row.acknowledged ?? !row.needs_attention),
     dev_url_toast_dismissed: Boolean(row.dev_url_toast_dismissed),
     pinned: Boolean(row.pinned),
     tree_collapsed: Boolean(row.tree_collapsed),
@@ -1777,6 +1778,10 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
         : 'needs_attention_at = ?'
     )
     values.push(data.needsAttention ? Date.now() : null)
+  }
+  if (data.acknowledged !== undefined) {
+    fields.push('acknowledged = ?')
+    values.push(data.acknowledged ? 1 : 0)
   }
   if (data.devUrlToastDismissed !== undefined) {
     fields.push('dev_url_toast_dismissed = ?')

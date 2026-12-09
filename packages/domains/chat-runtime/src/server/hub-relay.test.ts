@@ -1515,3 +1515,78 @@ test('a relay with no control authorizer refuses controls (fail closed), zero fr
     h.cleanup()
   }
 })
+
+test("a chat's waiting-on pair reaches the hub's stream and its session mirror", async () => {
+  const h = await createTestHarness()
+  try {
+    h.db.exec(
+      "INSERT INTO projects(id,name,color) VALUES('p','P','#000'); INSERT INTO tasks(id,project_id,title) VALUES('task','p','T'); INSERT INTO terminal_tabs(id,task_id,mode,position) VALUES('tab','task','claude-chat',0)"
+    )
+    const ownership = createChatOwnershipStore(h.slayDb)
+    await ownership.register({
+      id: 'c',
+      taskId: 'task',
+      tabId: 'tab',
+      mode: 'claude-chat',
+      computerId: 'pc',
+      epoch: 1
+    })
+    const seen: unknown[][] = []
+    const relay = createHubChatRelay({
+      db: h.slayDb,
+      ownership,
+      request: async () => {
+        throw new Error('Unexpected request')
+      },
+      bootstrap: async () => {
+        throw new Error('Unexpected bootstrap')
+      },
+      resolveComputer: async () => 'pc',
+      defaultComputer: async () => 'pc',
+      migrate: async () => {
+        throw new Error('Unexpected migration')
+      },
+      onWaitingOn: (...args) => {
+        seen.push(args)
+      }
+    })
+    const frame = { conversationId: 'c', epoch: 1, tabId: 'tab', sessionId: 'task:tab' }
+    await relay.receive('pc', {
+      ...frame,
+      type: 'state',
+      oldState: 'starting',
+      newState: 'running'
+    })
+    const waitingOn = { permission: { toolName: 'Bash', since: 5 } }
+    await relay.receive('pc', { ...frame, type: 'waiting-on', waitingOn, awaitingUser: true })
+    expect(seen).toEqual([['task:tab', waitingOn, true]])
+    // A later state change keeps the pair in the mirror.
+    await relay.receive('pc', { ...frame, type: 'state', oldState: 'running', newState: 'idle' })
+    expect(relay.sessions.list()).toMatchObject([
+      { sessionId: 'task:tab', state: 'idle', waitingOn, awaitingUser: true }
+    ])
+
+    await relay.receive('pc', { ...frame, type: 'waiting-on', awaitingUser: false })
+    expect(seen.at(-1)).toEqual(['task:tab', undefined, false])
+    const row = relay.sessions.list()[0]
+    expect(row.waitingOn).toBeUndefined()
+    expect(row.awaitingUser).toBeUndefined()
+
+    await expect(
+      relay.receive('pc', { ...frame, type: 'waiting-on', waitingOn: 'nope', awaitingUser: true })
+    ).rejects.toThrow('Invalid chat waiting-on notification')
+    await expect(
+      relay.receive('pc', { ...frame, type: 'waiting-on', waitingOn: [], awaitingUser: true })
+    ).rejects.toThrow('Invalid chat waiting-on notification')
+    await expect(
+      relay.receive('pc', {
+        ...frame,
+        sessionId: 'task:other',
+        type: 'waiting-on',
+        awaitingUser: true
+      })
+    ).rejects.toThrow('Invalid chat waiting-on notification')
+  } finally {
+    h.cleanup()
+  }
+})

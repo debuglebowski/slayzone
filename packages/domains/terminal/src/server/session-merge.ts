@@ -1,8 +1,26 @@
-import type { SessionInfo, TerminalState } from '@slayzone/terminal-contracts'
+import type {
+  AgentWaitingOn,
+  BackgroundServer,
+  SessionInfo,
+  TerminalState
+} from '@slayzone/terminal-contracts'
 
 interface MergeInputs {
-  ptys: ReadonlyArray<{ sessionId: string; state: TerminalState; backgroundJobs?: number }>
-  chats: ReadonlyArray<{ sessionId: string; state: TerminalState; backgroundJobs?: number }>
+  ptys: ReadonlyArray<{
+    sessionId: string
+    state: TerminalState
+    backgroundJobs?: number
+    backgroundServers?: BackgroundServer[]
+    waitingOn?: AgentWaitingOn
+    awaitingUser?: boolean
+  }>
+  chats: ReadonlyArray<{
+    sessionId: string
+    state: TerminalState
+    backgroundJobs?: number
+    waitingOn?: AgentWaitingOn
+    awaitingUser?: boolean
+  }>
 }
 
 /**
@@ -25,7 +43,10 @@ export function mergeSessions({ ptys, chats }: MergeInputs): SessionInfo[] {
       sessionId: p.sessionId,
       state: p.state,
       kind: 'pty',
-      ...(p.backgroundJobs ? { backgroundJobs: p.backgroundJobs } : {})
+      ...(p.backgroundJobs ? { backgroundJobs: p.backgroundJobs } : {}),
+      ...(p.backgroundServers?.length ? { backgroundServers: p.backgroundServers } : {}),
+      ...(p.waitingOn ? { waitingOn: p.waitingOn } : {}),
+      ...(p.awaitingUser ? { awaitingUser: true } : {})
     })
     seen.add(p.sessionId)
   }
@@ -41,7 +62,9 @@ export function mergeSessions({ ptys, chats }: MergeInputs): SessionInfo[] {
       sessionId: c.sessionId,
       state: c.state,
       kind: 'chat',
-      ...(c.backgroundJobs ? { backgroundJobs: c.backgroundJobs } : {})
+      ...(c.backgroundJobs ? { backgroundJobs: c.backgroundJobs } : {}),
+      ...(c.waitingOn ? { waitingOn: c.waitingOn } : {}),
+      ...(c.awaitingUser ? { awaitingUser: true } : {})
     })
   }
 

@@ -1,13 +1,18 @@
 import { act, render, screen } from '@testing-library/react-native'
 import { AccessibilityInfo, Animated } from 'react-native'
-import { AgentDot } from './TaskGlyphs'
+import { AgentDot, UnreadDot } from './TaskGlyphs'
 
 describe('AgentDot', () => {
   afterEach(() => jest.restoreAllMocks())
 
-  it('names a finished, unread agent "Ready for review"', async () => {
+  it('names a task in the Needs-you group "Needs you"', async () => {
     await render(<AgentDot kind="attention" />)
-    expect(screen.getByLabelText('Ready for review')).toBeOnTheScreen()
+    expect(screen.getByLabelText('Needs you')).toBeOnTheScreen()
+  })
+
+  it('the unread dot is its own, named "Unread"', async () => {
+    await render(<UnreadDot />)
+    expect(screen.getByLabelText('Unread')).toBeOnTheScreen()
   })
 
   it('pulses a running agent', async () => {

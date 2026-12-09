@@ -56,6 +56,35 @@ test('sanitized lifecycle preserves blocking tool and background-job identities'
   expect(safe.raw).toMatchObject({ tool_name: 'Bash', tool_response: { backgroundTaskId: 'job' } })
   expect(JSON.stringify(safe)).not.toContain('private')
 })
+test('sanitized lifecycle keeps the notification type and elicitation server, not their text', () => {
+  const notification = sanitizeAgentHook(
+    resolveAgentHook({
+      agentId: 'claude-code',
+      taskId: 't',
+      hookEvent: 'Notification',
+      raw: {
+        notification_type: 'permission_prompt',
+        message: 'private message',
+        title: 'private title'
+      }
+    })!
+  )
+  expect(notification.raw).toEqual({ notification_type: 'permission_prompt' })
+  const elicitation = sanitizeAgentHook(
+    resolveAgentHook({
+      agentId: 'claude-code',
+      taskId: 't',
+      hookEvent: 'Elicitation',
+      raw: {
+        mcp_server_name: 'linear',
+        message: 'private ask',
+        url: 'https://private.example',
+        requested_schema: { private: true }
+      }
+    })!
+  )
+  expect(elicitation.raw).toEqual({ mcp_server_name: 'linear' })
+})
 test('a warm agent’s per-process id rides the hook context, but is never relayed', () => {
   const hook = resolveAgentHook({
     agentId: 'claude-code',

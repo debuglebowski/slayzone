@@ -8,11 +8,14 @@
  * - `PartSegments`: the segmented control between the parts shown (Details, Artifacts —
  *   with how many);
  * - `DetailsPanel`: desktop's Settings panel — description, sub-tasks, the details list;
- * - `TaskMenu`: the task's ⋯ (keep a temporary task, mark unread, archive, delete) —
+ * - `TaskMenu`: the task's ⋯ (keep a temporary task, acknowledge, mark unread, archive,
+ *   delete) —
  *   its items (`useTaskMenuItems`) are the phone's agent card's Task section too;
  * - `KeptPart`: a part kept mounted while another is shown.
  */
+import { canAcknowledge } from '@slayzone/task-contracts'
 import { keepScratchTaskInput, todayISO } from '@slayzone/tasks/board'
+import type { TerminalState } from '@slayzone/terminal-contracts'
 import type { ColumnConfig } from '@slayzone/workflow'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -30,6 +33,7 @@ import { type ChromeColors, useTheme } from '../theme'
 import { useTRPCClient } from '../trpc'
 import { BottomSheet } from '../ui-kit/Chrome'
 import { PriorityIcon, StatusIcon, TagPills } from '../ui-kit/TaskGlyphs'
+import { useOpenAskKeys } from '../views/open-asks'
 
 /**
  * A part of the page kept mounted while hidden: laid out in place (its views keep their
@@ -124,7 +128,8 @@ export function TitleBlock({
   const styles = makeStyles(useTheme())
   const { task } = writes
   const look = statusCategoryOf(task.status, row.project)
-  const model = cardModel(feed, task, row.project)
+  const openAsks = useOpenAskKeys()
+  const model = cardModel(feed, task, row.project, undefined, null, openAsks)
   const due = task.due_date ? dueLabel(task.due_date, todayISO()) : null
   return (
     <View style={[styles.titleBlock, flush && styles.flush]}>
@@ -274,31 +279,42 @@ export interface TaskMenuItem {
   destructive?: boolean
 }
 
-/** The task's actions: keep a temporary task, mark unread, archive / unarchive, delete. */
+/**
+ * The task's actions: keep a temporary task, Acknowledge (while its stopped main agent
+ * still needs the user — `canAcknowledge` — or it is unread: Needs you → Idle, and read),
+ * Mark as unread (the dot only; the group stays), archive / unarchive, delete.
+ */
 export function useTaskMenuItems(
   writes: TaskWrites,
   /** The task's project's columns ("Keep as task" moves it to the first started one). */
   columns: ColumnConfig[] | null | undefined,
-  onDeleted: () => void
+  onDeleted: () => void,
+  /** The state of the task's main agent (`taskMainState`); undefined = none known. */
+  mainState: TerminalState | undefined
 ): TaskMenuItem[] {
   const client = useTRPCClient()
   const actions = useTaskActions(writes, onDeleted)
+  const { task } = writes
   const items: TaskMenuItem[] = []
-  if (writes.task.is_temporary)
+  if (task.is_temporary)
     items.push({
       label: 'Keep as task',
       onPress: () =>
+        void writes.run(() => client.task.update.mutate(keepScratchTaskInput(task.id, columns)))
+    })
+  if (task.needs_attention || canAcknowledge(task, mainState))
+    items.push({
+      label: 'Acknowledge',
+      onPress: () =>
         void writes.run(() =>
-          client.task.update.mutate(keepScratchTaskInput(writes.task.id, columns))
+          client.task.update.mutate({ id: task.id, acknowledged: true, needsAttention: false })
         )
     })
-  if (!writes.task.needs_attention)
+  if (!task.needs_attention)
     items.push({
       label: 'Mark as unread',
       onPress: () =>
-        void writes.run(() =>
-          client.task.update.mutate({ id: writes.task.id, needsAttention: true })
-        )
+        void writes.run(() => client.task.update.mutate({ id: task.id, needsAttention: true }))
     })
   items.push({ label: actions.archived ? 'Unarchive' : 'Archive', onPress: actions.toggleArchive })
   items.push({ label: 'Delete', onPress: actions.remove, destructive: true })
@@ -307,21 +323,16 @@ export function useTaskMenuItems(
 
 export function TaskMenu({
   visible,
-  writes,
-  columns,
-  onDeleted,
+  items,
   onClose
 }: {
   visible: boolean
-  writes: TaskWrites
-  /** The task's project's columns ("Keep as task" moves it to the first started one). */
-  columns: ColumnConfig[] | null | undefined
-  onDeleted: () => void
+  /** The task's actions (`useTaskMenuItems`). */
+  items: readonly TaskMenuItem[]
   onClose: () => void
 }) {
   const theme = useTheme()
   const styles = makeStyles(theme)
-  const items = useTaskMenuItems(writes, columns, onDeleted)
   return (
     <BottomSheet visible={visible} onClose={onClose} testID="task-menu-sheet">
       {items.map((item) => (

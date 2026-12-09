@@ -1267,7 +1267,9 @@ export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyB
           jobs
         })
         const parsed = ptyBackgroundJobsResultSchema.parse(res)
-        return parsed.supported ? parsed.alive : null
+        if (!parsed.supported) return null
+        // An older computer sends no `listening`: alive, no ports known.
+        return parsed.alive.map((id) => ({ id, listening: parsed.listening?.[id] ?? [] }))
       } catch (err) {
         // A computer that predates the request can never answer: same as "can't tell".
         if (err instanceof RpcError && err.code === ComputerTransportErrorCodes.unimplemented) {

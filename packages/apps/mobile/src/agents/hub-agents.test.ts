@@ -1,13 +1,14 @@
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal/terminal-state'
 import type { BoardData, BoardTask, HubFeed } from '../hub-board'
+import { rowKey } from '../hub-board'
 import { hubEntryOf } from '../hub-session'
 import { mergeHubAgents, tabIdOfSession, taskAgentSessions } from './hub-agents'
 
 const home = hubEntryOf('home.example')
 const work = hubEntryOf('work.example')
 
-const task = (id: string, title: string, needsAttention = false): BoardTask =>
+const task = (id: string, title: string, fields: Record<string, unknown> = {}): BoardTask =>
   ({
     id,
     title,
@@ -15,8 +16,9 @@ const task = (id: string, title: string, needsAttention = false): BoardTask =>
     priority: 2,
     project_id: 'p1',
     parent_id: null,
-    needs_attention: needsAttention,
-    agent_id: 'claude-code'
+    needs_attention: false,
+    agent_id: 'claude-code',
+    ...fields
   }) as unknown as BoardTask
 
 const board = (...tasks: BoardTask[]): BoardData =>
@@ -59,15 +61,16 @@ describe('mergeHubAgents', () => {
     expect(new Set(rows.map((r) => r.key)).size).toBe(2)
   })
 
-  it('puts what needs the user first: waiting, error, running, paused, done', () => {
+  it('groups by the shared rule, in its order: needs you, running, idle, paused, no agent', () => {
     const rows = mergeHubAgents([
       feed(
         home,
         board(
           task('done', 'Done one'),
           task('run', 'Running one'),
-          task('wait', 'Waiting one', true),
-          task('err', 'Broken one'),
+          task('wait', 'Finished one', { acknowledged: false }),
+          task('err', 'Broken one', { acknowledged: false }),
+          task('seen', 'Seen one', { acknowledged: true }),
           task('hib', 'Paused one')
         ),
         sessions({
@@ -75,18 +78,124 @@ describe('mergeHubAgents', () => {
           'run:run': 'running',
           'wait:wait': 'idle',
           'err:err': 'error',
+          'seen:seen': 'idle',
           'hib:hib': 'hibernated'
         })
       )
     ])
-    expect(rows.map((r) => r.task.title)).toEqual([
-      'Waiting one',
-      'Broken one',
-      'Running one',
-      'Paused one',
-      'Done one'
+    expect(rows.map((r) => [r.task.title, r.group])).toEqual([
+      ['Finished one', 'needs-you'],
+      ['Broken one', 'needs-you'],
+      ['Running one', 'running'],
+      ['Seen one', 'idle'],
+      ['Paused one', 'paused'],
+      ['Done one', 'none']
     ])
-    expect(rows[0]).toMatchObject({ group: 'waiting', unread: true })
+  })
+
+  it('unread is only the dot: it never decides the group', () => {
+    const rows = mergeHubAgents([
+      feed(
+        home,
+        board(
+          task('a', 'Acked but unread', {
+            acknowledged: true,
+            needs_attention: true
+          }),
+          task('b', 'Read, not acked', {
+            acknowledged: false,
+            needs_attention: false
+          })
+        ),
+        sessions({ 'a:a': 'idle', 'b:b': 'idle' })
+      )
+    ])
+    expect(rows.map((r) => [r.task.title, r.group, r.unread])).toEqual([
+      ['Read, not acked', 'needs-you', false],
+      ['Acked but unread', 'idle', true]
+    ])
+  })
+
+  it('an older hub (no acknowledged field) groups by unread, as before', () => {
+    const rows = mergeHubAgents([
+      feed(
+        home,
+        board(task('u', 'Unread', { needs_attention: true }), task('r', 'Read')),
+        sessions({ 'u:u': 'idle', 'r:r': 'idle' })
+      )
+    ])
+    expect(rows.map((r) => [r.task.title, r.group])).toEqual([
+      ['Unread', 'needs-you'],
+      ['Read', 'idle']
+    ])
+  })
+
+  it('follows the MAIN agent: another tab running does not make the task run', () => {
+    const rows = mergeHubAgents([
+      feed(
+        home,
+        board(task('t', 'Two tabs', { acknowledged: false })),
+        sessions({ 't:t': 'idle', 't:side': 'running' })
+      )
+    ])
+    expect(rows[0]).toMatchObject({ group: 'needs-you', mainState: 'idle' })
+  })
+
+  it('a blocker on any session puts the task in needs you, whatever its state', () => {
+    const rows = mergeHubAgents([
+      feed(
+        home,
+        board(
+          task('q', 'Asking', { acknowledged: true }),
+          task('p', 'Permission', { acknowledged: true }),
+          task('n', 'Notified only', { acknowledged: true })
+        ),
+        sessions(
+          {
+            'q:q': 'running',
+            'p:p': 'idle',
+            'p:side': 'running',
+            'n:n': 'idle'
+          },
+          {
+            waitingById: {
+              'q:q': { awaitingUser: true },
+              'p:side': {
+                waitingOn: { permission: { toolName: 'Bash', since: 1 } }
+              },
+              // The last notification alone (a finished turn) is not a blocker.
+              'n:n': {
+                waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } }
+              }
+            }
+          }
+        )
+      )
+    ])
+    expect(rows.map((r) => [r.task.title, r.group, r.blocked])).toEqual([
+      ['Asking', 'needs-you', true],
+      ['Permission', 'needs-you', true],
+      ['Notified only', 'idle', false]
+    ])
+  })
+
+  it('an open ask (by hub + task) is a blocker', () => {
+    const asks = new Set([rowKey(home.id, 'a')])
+    const rows = mergeHubAgents(
+      [
+        feed(
+          home,
+          board(task('a', 'Asked', { acknowledged: true })),
+          sessions({ 'a:a': 'running' })
+        ),
+        feed(work, board(task('a', 'Same id elsewhere')), sessions({ 'a:a': 'running' }))
+      ],
+      asks
+    )
+    expect(rows.map((r) => [r.hubId, r.group])).toEqual([
+      [home.id, 'needs-you'],
+      [work.id, 'running']
+    ])
   })
 
   it("shows a task by its most active session (the main tab's on a tie)", () => {

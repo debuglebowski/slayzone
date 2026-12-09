@@ -16,6 +16,9 @@ const cases: Array<[string, ReturnType<typeof mapEventType>]> = [
   ['SubagentStop', 'agent-stop'],
   ['Notification', 'permission-request'],
   ['PreCompact', 'agent-stop'],
+  // MCP elicitation: asks the user / user answered.
+  ['Elicitation', 'permission-request'],
+  ['ElicitationResult', 'agent-start'],
 
   // Case variants.
   ['sessionstart', 'session-start'],

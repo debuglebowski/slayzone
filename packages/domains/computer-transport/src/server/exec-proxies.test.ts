@@ -1416,7 +1416,8 @@ describe('createRoutingPtyBackend', () => {
     gateway.onMethod('pty.backgroundJobs', () => ({
       ok: true,
       supported: true,
-      alive: ['j1']
+      alive: ['j1', 'j2'],
+      listening: { j1: [3000, 5173] }
     }))
     const backend = createRoutingPtyBackend({
       gateway,
@@ -1430,11 +1431,20 @@ describe('createRoutingPtyBackend', () => {
     await expect(backend.probeBackgroundJobs?.('sess-1', jobs)).resolves.toBeNull()
 
     await (backend.spawn(ptySpec()) as PtyHandle).whenSpawned
-    await expect(backend.probeBackgroundJobs?.('sess-1', jobs)).resolves.toEqual(['j1'])
+    await expect(backend.probeBackgroundJobs?.('sess-1', jobs)).resolves.toEqual([
+      { id: 'j1', listening: [3000, 5173] },
+      { id: 'j2', listening: [] }
+    ])
     expect(requireCall(gateway, 'pty.backgroundJobs').params).toMatchObject({
       sessionId: 'sess-1',
       jobs
     })
+
+    // An older computer sends no `listening`: alive, no ports known.
+    gateway.onMethod('pty.backgroundJobs', () => ({ ok: true, supported: true, alive: ['j2'] }))
+    await expect(backend.probeBackgroundJobs?.('sess-1', jobs)).resolves.toEqual([
+      { id: 'j2', listening: [] }
+    ])
   })
 
   it("doctor asks the task's computer about itself: node-pty, the shell, the binaries", async () => {

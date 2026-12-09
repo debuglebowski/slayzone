@@ -436,9 +436,14 @@ export interface PtyBackend {
    * then treats every job as finished. Rejects on a transient failure (lost
    * connection): the caller keeps what it had and asks again.
    *
+   * Each alive job carries the TCP ports its process subtree listens on.
+   *
    * Optional: only the routing backend can answer; agents never run hub-local.
    */
-  probeBackgroundJobs?(sessionId: string, jobs: BackgroundJobQuery[]): Promise<string[] | null>
+  probeBackgroundJobs?(
+    sessionId: string,
+    jobs: BackgroundJobQuery[]
+  ): Promise<BackgroundJobLiveness[] | null>
   /**
    * Doctor's facts about `computerId`, the machine the agent starts on: what is
    * wrong with its node-pty install, whether `shell` exists there, and where each
@@ -485,6 +490,13 @@ export interface BackgroundJobQuery {
   id: string
   kind: 'shell' | 'monitor'
   command: string | null
+}
+
+/** One job the probe found alive, with the TCP ports in LISTEN state under its
+ *  own process subtree (sorted, deduped; empty = none known). */
+export interface BackgroundJobLiveness {
+  id: string
+  listening: number[]
 }
 
 /**

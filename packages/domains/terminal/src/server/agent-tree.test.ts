@@ -17,10 +17,14 @@ import assert from 'node:assert/strict'
 import {
   applyAgentHook,
   applyBackgroundJobHook,
+  backgroundServersOf,
   createAgentTree,
+  noteBackgroundJobPorts,
   resolveState,
   dropBackgroundJobs,
-  subagentIdOf
+  subagentIdOf,
+  agentHookSignalOf,
+  waitingOnOf
 } from './agent-tree'
 import type { AgentTree } from './agent-tree'
 
@@ -304,4 +308,247 @@ test('dropBackgroundJobs removes exactly the given ids', () => {
   assert.equal(dropBackgroundJobs(t, ['not-tracked']), false)
   assert.equal(dropBackgroundJobs(t, ['a1']), true)
   assert.deepEqual([...t.backgroundJobs.keys()], ['m1'])
+})
+
+test("noteBackgroundJobPorts stores each job's listening ports; servers are the jobs that have any", () => {
+  const t = createAgentTree()
+  applyBackgroundJobHook(t, 'PostToolUse', bgBashPost('dev', 'pnpm dev'))
+  applyBackgroundJobHook(t, 'PostToolUse', monitorPost('m1'))
+  assert.deepEqual(backgroundServersOf(t), [])
+
+  assert.equal(
+    noteBackgroundJobPorts(t, [
+      { id: 'dev', listening: [5173, 24678] },
+      { id: 'm1', listening: [] },
+      { id: 'untracked', listening: [80] }
+    ]),
+    true
+  )
+  assert.deepEqual(t.backgroundJobs.get('dev')?.listening, [5173, 24678])
+  assert.deepEqual(t.backgroundJobs.get('m1')?.listening, [])
+  assert.deepEqual(backgroundServersOf(t), [{ jobId: 'dev', ports: [5173, 24678] }])
+
+  // Same ports again: nothing changed.
+  assert.equal(noteBackgroundJobPorts(t, [{ id: 'dev', listening: [5173, 24678] }]), false)
+  // The server stopped listening but the job lives on.
+  assert.equal(noteBackgroundJobPorts(t, [{ id: 'dev', listening: [] }]), true)
+  assert.deepEqual(backgroundServersOf(t), [])
+})
+
+test('a listening job never changes the TerminalState ladder either', () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  applyBackgroundJobHook(t, 'PostToolUse', bgBashPost('dev'))
+  noteBackgroundJobPorts(t, [{ id: 'dev', listening: [3000] }])
+  assert.equal(main(t, 'Stop'), 'idle')
+  assert.equal(resolveState(t), 'idle')
+})
+
+// --- agent-tree: waiting-on facts (data only — never part of the ladder) ---
+
+const at = (
+  tree: AgentTree,
+  hookEvent: string,
+  when: number,
+  extra: Partial<Parameters<typeof applyAgentHook>[1]> = {}
+): ReturnType<typeof applyAgentHook> => applyAgentHook(tree, { hookEvent, at: when, ...extra })
+
+test('agentHookSignalOf lifts tool, subagent, notification type and MCP server from the raw payload', () => {
+  assert.deepEqual(
+    agentHookSignalOf('PermissionRequest', { tool_name: 'Bash', agent_id: SUB }, 5),
+    {
+      hookEvent: 'PermissionRequest',
+      toolName: 'Bash',
+      subagentId: SUB,
+      notificationType: undefined,
+      mcpServerName: undefined,
+      at: 5
+    }
+  )
+  const n = agentHookSignalOf('Notification', { notification_type: 'idle_prompt' }, 6)
+  assert.equal(n.notificationType, 'idle_prompt')
+  const e = agentHookSignalOf('Elicitation', { mcp_server_name: 'linear' }, 7)
+  assert.equal(e.mcpServerName, 'linear')
+  assert.equal(agentHookSignalOf('Stop', undefined, 8).toolName, undefined)
+})
+
+test('fresh tree waits on nothing', () => {
+  assert.equal(waitingOnOf(createAgentTree()), undefined)
+})
+
+test('main PermissionRequest records the pending permission without touching the ladder', () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  main(t, 'PreToolUse', 'Bash')
+  assert.equal(at(t, 'PermissionRequest', 1000, { toolName: 'Bash' }), null)
+  assert.equal(t.awaitingUser, false)
+  assert.equal(t.mainWorking, true)
+  assert.equal(resolveState(t), 'running')
+  assert.deepEqual(waitingOnOf(t), { permission: { toolName: 'Bash', since: 1000 } })
+})
+
+for (const [event, tool] of [
+  ['PostToolUse', 'Bash'],
+  ['PostToolUseFailure', 'Bash'],
+  ['PreToolUse', 'Read'],
+  ['UserPromptSubmit', undefined],
+  ['Stop', undefined],
+  ['SessionEnd', undefined]
+] as const) {
+  test(`main ${event} clears a pending permission`, () => {
+    const t = createAgentTree()
+    main(t, 'UserPromptSubmit')
+    at(t, 'PermissionRequest', 1000, { toolName: 'Bash' })
+    main(t, event, tool)
+    assert.equal(waitingOnOf(t), undefined)
+  })
+}
+
+test('a later PermissionRequest replaces the earlier one', () => {
+  const t = createAgentTree()
+  at(t, 'PermissionRequest', 1, { toolName: 'Bash' })
+  at(t, 'PermissionRequest', 2, { toolName: 'Edit' })
+  assert.deepEqual(waitingOnOf(t)?.permission, { toolName: 'Edit', since: 2 })
+})
+
+test('a main PermissionRequest with no tool name still records the prompt', () => {
+  const t = createAgentTree()
+  at(t, 'PermissionRequest', 3)
+  assert.deepEqual(waitingOnOf(t)?.permission, { toolName: null, since: 3 })
+})
+
+test('main Notification and subagent hooks do not clear a main permission', () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  at(t, 'PermissionRequest', 1, { toolName: 'Bash' })
+  at(t, 'Notification', 2, { notificationType: 'permission_prompt' })
+  sub(t, 'PreToolUse', SUB, 'Read')
+  sub(t, 'PostToolUse', SUB, 'Read')
+  sub(t, 'SubagentStop')
+  assert.deepEqual(waitingOnOf(t)?.permission, { toolName: 'Bash', since: 1 })
+})
+
+test('main Elicitation records the pending elicitation; ElicitationResult clears it', () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  assert.equal(at(t, 'Elicitation', 10, { mcpServerName: 'linear' }), null)
+  assert.equal(resolveState(t), 'running')
+  assert.deepEqual(waitingOnOf(t), { elicitation: { server: 'linear', since: 10 } })
+  assert.equal(main(t, 'ElicitationResult'), null)
+  assert.equal(waitingOnOf(t), undefined)
+})
+
+test('an Elicitation without a server name omits `server`', () => {
+  const t = createAgentTree()
+  at(t, 'Elicitation', 11)
+  assert.deepEqual(waitingOnOf(t), { elicitation: { since: 11 } })
+})
+
+for (const [event, tool] of [
+  ['PostToolUse', 'mcp__linear__create_issue'],
+  ['PostToolUseFailure', 'mcp__linear__create_issue'],
+  ['PreToolUse', 'Read'],
+  ['UserPromptSubmit', undefined],
+  ['Stop', undefined],
+  ['SessionEnd', undefined]
+] as const) {
+  test(`main ${event} clears a pending elicitation`, () => {
+    const t = createAgentTree()
+    at(t, 'Elicitation', 10, { mcpServerName: 'linear' })
+    main(t, event, tool)
+    assert.equal(waitingOnOf(t), undefined)
+  })
+}
+
+test('subagent PermissionRequest / Elicitation mark that subagent waiting, not the main loop', () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  sub(t, 'PreToolUse', SUB, 'Bash')
+  at(t, 'PermissionRequest', 1, { subagentId: SUB, toolName: 'Bash' })
+  at(t, 'Elicitation', 2, { subagentId: SUB2, mcpServerName: 'linear' })
+  assert.deepEqual(waitingOnOf(t), { subagents: [SUB, SUB2] })
+  // Subagent bookkeeping is unchanged: both are in flight.
+  assert.deepEqual([...t.subagents].sort(), [SUB, SUB2].sort())
+  assert.equal(resolveState(t), 'running')
+})
+
+test("a subagent's next hook clears only its own wait", () => {
+  const t = createAgentTree()
+  at(t, 'PermissionRequest', 1, { subagentId: SUB, toolName: 'Bash' })
+  at(t, 'PermissionRequest', 1, { subagentId: SUB2, toolName: 'Edit' })
+  sub(t, 'PostToolUse', SUB, 'Bash')
+  assert.deepEqual(waitingOnOf(t), { subagents: [SUB2] })
+  sub(t, 'SubagentStop', SUB2)
+  assert.equal(waitingOnOf(t), undefined)
+})
+
+test("a subagent's Notification (the late echo of its own prompt) keeps it waiting", () => {
+  const t = createAgentTree()
+  at(t, 'PermissionRequest', 1, { subagentId: SUB, toolName: 'Bash' })
+  at(t, 'Notification', 2, { subagentId: SUB, notificationType: 'permission_prompt' })
+  assert.deepEqual(waitingOnOf(t)?.subagents, [SUB])
+})
+
+test('main Stop leaves subagent waits alone, exactly as it leaves `subagents` alone', () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  at(t, 'PermissionRequest', 1, { subagentId: SUB, toolName: 'Bash' })
+  main(t, 'Stop')
+  assert.deepEqual(waitingOnOf(t)?.subagents, [SUB])
+  assert.equal(resolveState(t), 'background')
+  main(t, 'UserPromptSubmit')
+  main(t, 'PreToolUse', 'Read')
+  assert.deepEqual(waitingOnOf(t)?.subagents, [SUB])
+})
+
+test('Notification records the latest type as-is; main UserPromptSubmit clears it', () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  at(t, 'Notification', 1, { notificationType: 'permission_prompt' })
+  assert.deepEqual(waitingOnOf(t), { lastNotification: { type: 'permission_prompt', at: 1 } })
+  at(t, 'Notification', 2, { notificationType: 'quota_auto_resume_fired' })
+  assert.deepEqual(waitingOnOf(t)?.lastNotification, { type: 'quota_auto_resume_fired', at: 2 })
+  // Untyped (a relaying computer from before the field was forwarded): null, not dropped.
+  at(t, 'Notification', 3)
+  assert.deepEqual(waitingOnOf(t)?.lastNotification, { type: null, at: 3 })
+  // Turn end and tool calls do not clear it.
+  main(t, 'Stop')
+  assert.deepEqual(waitingOnOf(t)?.lastNotification, { type: null, at: 3 })
+  main(t, 'UserPromptSubmit')
+  assert.equal(waitingOnOf(t), undefined)
+})
+
+test("a subagent's Notification is recorded too, and does not change the ladder's answer", () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  assert.equal(
+    at(t, 'Notification', 4, { subagentId: SUB, notificationType: 'idle_prompt' }),
+    'running'
+  )
+  assert.deepEqual(waitingOnOf(t)?.lastNotification, { type: 'idle_prompt', at: 4 })
+})
+
+test('waitingOnOf returns copies — mutating the snapshot does not reach the tree', () => {
+  const t = createAgentTree()
+  at(t, 'PermissionRequest', 1, { subagentId: SUB, toolName: 'Bash' })
+  at(t, 'PermissionRequest', 2, { toolName: 'Edit' })
+  const snap = waitingOnOf(t)!
+  snap.subagents!.push('x')
+  snap.permission!.toolName = 'mutated'
+  assert.deepEqual(waitingOnOf(t), {
+    permission: { toolName: 'Edit', since: 2 },
+    subagents: [SUB]
+  })
+})
+
+test('the waiting-on facts never change the TerminalState ladder', () => {
+  const t = createAgentTree()
+  main(t, 'UserPromptSubmit')
+  main(t, 'Stop')
+  assert.equal(at(t, 'PermissionRequest', 1, { toolName: 'Bash' }), null)
+  assert.equal(at(t, 'Elicitation', 2, { mcpServerName: 's' }), null)
+  assert.equal(main(t, 'ElicitationResult'), null)
+  assert.equal(main(t, 'PostToolUseFailure', 'Bash'), null)
+  assert.equal(t.awaitingUser, false)
+  assert.equal(resolveState(t), 'idle')
 })

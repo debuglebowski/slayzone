@@ -15,6 +15,8 @@ import {
 } from '@slayzone/terminal-contracts'
 import type {
   AgentState,
+  AgentWaitingOn,
+  BackgroundServer,
   TerminalState,
   PtyInfo,
   BufferSinceResult
@@ -33,6 +35,7 @@ import {
   type PtyReattachRefusal,
   type PtySpawnConfirmation,
   type BackgroundJobQuery,
+  type BackgroundJobLiveness,
   type PtyExit,
   type PtyHandle,
   type PtyDetectionSpec,
@@ -374,6 +377,13 @@ interface PtySession {
   // per the agent-hook route. Sidebar indicator + blocks hibernation (the kill
   // would take the jobs down with it).
   backgroundJobs?: number
+  // The subset of those jobs listening on TCP (dev servers). Data only: the
+  // hibernate/pause guards keep reading `backgroundJobs`.
+  backgroundServers?: BackgroundServer[]
+  // What the claude agent waits on the user for (agent-hook route → agent tree).
+  // No guard, state, or attention path reads it; clients read it (with
+  // `awaitingUser`) as a blocker for the task's agent group.
+  waitingOn?: AgentWaitingOn
   // Armed cancellable timer between hibernate-warn and the kill.
   hibernateTimer?: NodeJS.Timeout
   // Set the instant the process's exit is finalized. The session then lingers
@@ -1235,19 +1245,76 @@ export function noteSessionConversationId(sessionId: string, conversationId: str
 export function setSessionAwaitingInput(sessionId: string, awaiting: boolean): void {
   const session = sessions.get(sessionId)
   if (!session) return
-  session.awaitingUser = awaiting
   if (awaiting) cancelHibernateCountdown(session)
+  noteAwaitingUser(session, awaiting)
 }
 
-/** Claude background-job count from the agent-hook route (it alone knows the
- *  job set). Broadcast as its own event; a running job also aborts a pending
- *  hibernate countdown. */
-export function setSessionBackgroundJobs(sessionId: string, count: number): void {
+/** Set `awaitingUser` and, when it changed, publish it to clients with the
+ *  session's `waitingOn` (one `waiting-on` event carries both blocker facts; the
+ *  task's agent group reads them — `agentGroup` in `@slayzone/task-contracts`). */
+function noteAwaitingUser(session: PtySession, awaiting: boolean): void {
+  if (!!session.awaitingUser === awaiting) {
+    session.awaitingUser = awaiting
+    return
+  }
+  session.awaitingUser = awaiting
+  ptyEvents.emit('waiting-on', session.sessionId, session.waitingOn, awaiting)
+}
+
+/** Claude background-job count + which of those jobs listen on TCP, from the
+ *  agent-hook route (it alone knows the job set). Broadcast as its own event; a
+ *  running job also aborts a pending hibernate countdown. */
+export function setSessionBackgroundJobs(
+  sessionId: string,
+  count: number,
+  servers: readonly BackgroundServer[] = []
+): void {
   const session = sessions.get(sessionId)
-  if (!session || (session.backgroundJobs ?? 0) === count) return
+  if (!session) return
+  const prevServers = session.backgroundServers ?? []
+  if ((session.backgroundJobs ?? 0) === count && sameBackgroundServers(prevServers, servers)) {
+    return
+  }
   session.backgroundJobs = count
+  session.backgroundServers = servers.length > 0 ? servers.map(copyBackgroundServer) : undefined
   if (count > 0) cancelHibernateCountdown(session)
-  ptyEvents.emit('background-jobs', sessionId, count)
+  ptyEvents.emit('background-jobs', sessionId, count, session.backgroundServers ?? [])
+}
+
+function copyBackgroundServer(s: BackgroundServer): BackgroundServer {
+  return { jobId: s.jobId, ports: [...s.ports] }
+}
+
+function sameBackgroundServers(
+  a: readonly BackgroundServer[],
+  b: readonly BackgroundServer[]
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (x, i) =>
+        x.jobId === b[i].jobId &&
+        x.ports.length === b[i].ports.length &&
+        x.ports.every((p, j) => p === b[i].ports[j])
+    )
+  )
+}
+
+/** What the claude agent is waiting on the user for, from the agent-hook route
+ *  (it alone holds the agent tree). Broadcast as its own `waiting-on` event when
+ *  it changes (with the session's `awaitingUser`); undefined = nothing. Never
+ *  touches state, the hibernate/pause guards, or `awaitingUser`; clients read it
+ *  as a blocker for the task's agent group. */
+export function setSessionWaitingOn(
+  sessionId: string,
+  waitingOn: AgentWaitingOn | undefined
+): void {
+  const session = sessions.get(sessionId)
+  if (!session) return
+  // A small, plain-JSON record built in one fixed key order by `waitingOnOf`.
+  if (JSON.stringify(session.waitingOn) === JSON.stringify(waitingOn)) return
+  session.waitingOn = waitingOn ? structuredClone(waitingOn) : undefined
+  ptyEvents.emit('waiting-on', sessionId, session.waitingOn, !!session.awaitingUser)
 }
 
 /** Ask whoever owns the session's process which of `jobs` are still alive —
@@ -1255,7 +1322,7 @@ export function setSessionBackgroundJobs(sessionId: string, count: number): void
 export function probeSessionBackgroundJobs(
   sessionId: string,
   jobs: BackgroundJobQuery[]
-): Promise<string[] | null> {
+): Promise<BackgroundJobLiveness[] | null> {
   return getPtyBackend().probeBackgroundJobs?.(sessionId, jobs) ?? Promise.resolve(null)
 }
 
@@ -3008,7 +3075,7 @@ async function createPtyImpl(
         if (detectedActivity) {
           session.activity = detectedActivity
           // A working agent is, by definition, not blocked awaiting the user.
-          if (detectedActivity === 'working') session.awaitingUser = false
+          if (detectedActivity === 'working') noteAwaitingUser(session, false)
           // Clear error state on valid activity (recovery from error)
           if (session.error && detectedActivity !== 'unknown') {
             session.error = null
@@ -4485,7 +4552,12 @@ export async function listPtys(): Promise<PtyInfo[]> {
       createdAt: session.createdAt,
       mode: session.mode,
       state: session.state,
-      backgroundJobs: session.backgroundJobs ?? 0
+      backgroundJobs: session.backgroundJobs ?? 0,
+      ...(session.backgroundServers?.length
+        ? { backgroundServers: session.backgroundServers.map(copyBackgroundServer) }
+        : {}),
+      ...(session.waitingOn ? { waitingOn: structuredClone(session.waitingOn) } : {}),
+      ...(session.awaitingUser ? { awaitingUser: true } : {})
     })
   }
   return ptyEnricher ? await ptyEnricher(raw) : raw

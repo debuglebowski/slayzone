@@ -378,6 +378,9 @@ export function createChatRuntimeHandlers(opts: {
           }),
         onBackgroundJobsChange: (sessionId, count) =>
           publish('background-jobs', { sessionId, count }),
+        // Optional fields: an older hub ignores the frame type altogether.
+        onWaitingOnChange: (sessionId, waitingOn, awaitingUser) =>
+          publish('waiting-on', { sessionId, ...(waitingOn ? { waitingOn } : {}), awaitingUser }),
         workspaceCapture: {
           begin: async (ctx) =>
             workspaceCaptureBeginSchema.parse(

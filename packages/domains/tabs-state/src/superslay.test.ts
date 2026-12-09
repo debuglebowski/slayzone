@@ -43,20 +43,30 @@ const settings = (over: Partial<SuperSlaySettings> = {}): SuperSlaySettings => (
 })
 
 describe('waitReason', () => {
-  it('an open ask wins, then an error, then the unread flag, then an idle agent', () => {
+  const unacked = { needs_attention: false, acknowledged: false }
+  it('a blocker (open ask, question, permission) wins, then an error, then a stop', () => {
     expect(waitReason({ needs_attention: true }, 'error', true)).toBe('asks')
-    expect(waitReason({ needs_attention: true }, 'error', false)).toBe('error')
+    expect(waitReason({ ...unacked, acknowledged: true }, 'running', true)).toBe('asks')
+    expect(waitReason(unacked, 'error', false)).toBe('error')
+    expect(waitReason(unacked, 'idle', false)).toBe('finished')
+    expect(waitReason(unacked, 'background', false)).toBe('finished')
+  })
+
+  it('an acknowledged stop is not waiting on you; unread alone does not decide', () => {
+    for (const state of ['idle', 'error', 'background'])
+      expect(waitReason({ needs_attention: true, acknowledged: true }, state, false)).toBeNull()
+    // An older hub (no `acknowledged`): NOT unread stands in for it.
     expect(waitReason({ needs_attention: true }, 'idle', false)).toBe('finished')
-    expect(waitReason({ needs_attention: false }, 'idle', false)).toBe('idle')
+    expect(waitReason({ needs_attention: false }, 'idle', false)).toBeNull()
   })
 
   it('SUPERSLAY_REASONS lists the reasons in the order it tries them (Settings says so)', () => {
-    expect(SUPERSLAY_REASONS.map((r) => r.key)).toEqual(['asks', 'error', 'finished', 'idle'])
+    expect(SUPERSLAY_REASONS.map((r) => r.key)).toEqual(['asks', 'error', 'finished'])
   })
 
   it('a working agent, a paused one or none is not waiting on you', () => {
-    for (const state of ['running', 'starting', 'background', 'hibernated', undefined])
-      expect(waitReason({ needs_attention: false }, state, false)).toBeNull()
+    for (const state of ['running', 'starting', 'hibernated', 'dead', undefined])
+      expect(waitReason(unacked, state, false)).toBeNull()
   })
 })
 
@@ -73,21 +83,38 @@ describe('needsYouSince', () => {
 
 describe('waitingTasks', () => {
   const states: Record<string, string> = { a: 'idle', b: 'running', c: 'error', d: 'idle' }
-  const input = (tasks: SuperSlayTask[], asks: string[] = []) => ({
+  const input = (tasks: SuperSlayTask[], asks: string[] = [], blocked: string[] = []) => ({
     tasks,
     stateOf: (id: string) => states[id],
     openAskTaskIds: new Set(asks),
+    blockedTaskIds: new Set(blocked),
     isDone: (t: SuperSlayTask) => t.status === 'done'
   })
 
   it('every task waiting on you, with why and since when', () => {
     const out = waitingTasks(
-      input([task('a', { agent_state_at: 1 }), task('b'), task('c', { agent_state_at: 2 })], ['b'])
+      input(
+        [
+          task('a', { agent_state_at: 1, acknowledged: false }),
+          task('b'),
+          task('c', { agent_state_at: 2, acknowledged: false }),
+          task('d', { acknowledged: true })
+        ],
+        ['b']
+      )
     )
     expect(out.map((w) => [w.task.id, w.reason, w.since])).toEqual([
-      ['a', 'idle', 1],
+      ['a', 'finished', 1],
       ['b', 'asks', null],
       ['c', 'error', 2]
+    ])
+  })
+
+  it("an agent blocked on a question or permission asks, whatever it's acknowledged", () => {
+    const out = waitingTasks(input([task('b'), task('d', { acknowledged: true })], [], ['b', 'd']))
+    expect(out.map((w) => [w.task.id, w.reason])).toEqual([
+      ['b', 'asks'],
+      ['d', 'asks']
     ])
   })
 
@@ -131,7 +158,7 @@ describe('superSlayQueue', () => {
   })
 
   it('only the chosen reasons', () => {
-    const list = [w('a', 1, {}, 'asks'), w('b', 2, {}, 'idle')]
+    const list = [w('a', 1, {}, 'asks'), w('b', 2, {}, 'finished')]
     expect(
       superSlayQueue(list, settings({ reasons: ['asks'] }), new Set()).map((x) => x.task.id)
     ).toEqual(['a'])
@@ -169,7 +196,7 @@ describe('settings', () => {
     expect(parseSuperSlaySettings(undefined)).toEqual(DEFAULT_SUPERSLAY_SETTINGS)
     expect(DEFAULT_SUPERSLAY_SETTINGS).toMatchObject({
       projectIds: null,
-      reasons: ['asks', 'error', 'finished', 'idle'],
+      reasons: ['asks', 'error', 'finished'],
       skipControlled: false,
       order: 'oldest',
       advance: 'countdown',
@@ -177,6 +204,12 @@ describe('settings', () => {
       whenUp: 'ask',
       timeline: true
     })
+  })
+
+  it("drops the retired 'idle' reason (an acknowledged agent no longer waits on you)", () => {
+    expect(parseSuperSlaySettings(JSON.stringify({ reasons: ['idle', 'error'] })).reasons).toEqual([
+      'error'
+    ])
   })
 
   it('keeps every valid value and drops the rest', () => {

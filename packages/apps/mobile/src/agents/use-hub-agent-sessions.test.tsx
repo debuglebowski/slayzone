@@ -26,7 +26,8 @@ function hub(initial: { sessions?: unknown[]; hibernated?: string[] } = {}) {
       'pty.onStateChange': sub('state'),
       'pty.onExit': sub('exit'),
       'pty.onBackgroundJobs': sub('jobs'),
-      'pty.onHibernated': sub('hibernated')
+      'pty.onHibernated': sub('hibernated'),
+      'pty.onWaitingOn': sub('waiting')
     }
   })
   const emit = async (name: string, data: unknown) => {
@@ -73,6 +74,38 @@ describe('useHubAgentSessions', () => {
     expect(result.current.state.byId['b:b']).toBe('hibernated')
   })
 
+  it('keeps what each session waits on the user for: snapshot, then pushes', async () => {
+    const h = hub({
+      sessions: [
+        { sessionId: 'a:a', state: 'idle', kind: 'pty', awaitingUser: true },
+        {
+          sessionId: 'b:b',
+          state: 'running',
+          kind: 'pty',
+          waitingOn: { permission: { toolName: 'Bash', since: 1 } }
+        },
+        // An older hub sends neither field: nothing waits.
+        { sessionId: 'c:c', state: 'idle', kind: 'pty' }
+      ]
+    })
+    const { result } = await renderHook(() => useHubAgentSessions(), {
+      wrapper: h.wrapper
+    })
+    await waitFor(() => expect(result.current.loaded).toBe(true))
+    expect(result.current.state.waitingById).toEqual({
+      'a:a': { awaitingUser: true },
+      'b:b': { waitingOn: { permission: { toolName: 'Bash', since: 1 } } }
+    })
+
+    // Each push is the session's full current value: an empty one clears it.
+    await h.emit('waiting', { sessionId: 'a:a' })
+    expect(result.current.state.waitingById['a:a']).toBeUndefined()
+    await h.emit('waiting', { sessionId: 'c:c', awaitingUser: true })
+    expect(result.current.state.waitingById['c:c']).toEqual({
+      awaitingUser: true
+    })
+  })
+
   it('reports why the snapshot failed', async () => {
     const h = trpcTest({
       procedures: {
@@ -85,7 +118,8 @@ describe('useHubAgentSessions', () => {
         'pty.onStateChange': () => undefined,
         'pty.onExit': () => undefined,
         'pty.onBackgroundJobs': () => undefined,
-        'pty.onHibernated': () => undefined
+        'pty.onHibernated': () => undefined,
+        'pty.onWaitingOn': () => undefined
       }
     })
     const { result } = await renderHook(() => useHubAgentSessions(), { wrapper: h.wrapper })

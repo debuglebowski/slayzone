@@ -48,7 +48,7 @@ import type {
   StopResult,
   UserContentBlock
 } from '@slayzone/terminal-contracts'
-import type { ChatSessionStateEntry } from '@slayzone/terminal-contracts'
+import type { AgentWaitingOn, ChatSessionStateEntry } from '@slayzone/terminal-contracts'
 import type {
   ChatEventPage,
   ChatHistoryPageBudget,
@@ -98,6 +98,14 @@ import {
 } from '../user-input-tracker'
 import type { AgentStateRecorder } from './pty-manager'
 import { ptyEvents } from './pty-events'
+import {
+  chatWaitingOf,
+  NOT_WAITING,
+  pendingPromptOf,
+  sameChatWaiting,
+  type ChatWaiting,
+  type PendingPrompt
+} from './chat-waiting'
 import { registerLocalChatRuntime } from './local-chat-runtime'
 import { agentStarts } from './agent-starts'
 import {
@@ -280,6 +288,22 @@ export interface TransportDeps {
   broadcastBackgroundJobs: (sessionId: string, count: number) => void
   /** The same count for a host that relays it (the computer → its hub). Default none. */
   onBackgroundJobsChange?: (sessionId: string, count: number) => void
+  /**
+   * Broadcast what the session waits on the user for (`chat-waiting.ts`): the
+   * default publishes it on the pty event stream (`'waiting-on'` →
+   * `pty.onWaitingOn`), as a terminal agent's is. Called when it changes.
+   */
+  broadcastWaitingOn: (
+    sessionId: string,
+    waitingOn: AgentWaitingOn | undefined,
+    awaitingUser: boolean
+  ) => void
+  /** The same pair for a host that relays it (the computer → its hub). Default none. */
+  onWaitingOnChange?: (
+    sessionId: string,
+    waitingOn: AgentWaitingOn | undefined,
+    awaitingUser: boolean
+  ) => void
   /**
    * Notify main-process global state listeners (e.g. task-automation). Default
    * no-op. chat-handlers wires this to pty-manager's listener set so chat
@@ -465,6 +489,11 @@ interface ChatTab {
   statusKey: string
   /** The background-job count clients were last told. */
   reportedJobs: number
+  /** What was recorded of each prompt in `pendingPrompts` (and the model's pending
+   *  ids) when it arrived: who raised it, what for, since when. */
+  promptDetails: Map<string, PendingPrompt>
+  /** What clients were last told the tab waits on the user for. */
+  reportedWaiting: ChatWaiting
   /** The current process was spawned with --resume. */
   usedResume: boolean
   /** A fresh-start retry after a failed resume is already scheduled. */
@@ -787,6 +816,9 @@ export function createChatTransport(
     },
     broadcastBackgroundJobs: (sessionId, count) => {
       ptyEvents.emit('background-jobs', sessionId, count)
+    },
+    broadcastWaitingOn: (sessionId, waitingOn, awaitingUser) => {
+      ptyEvents.emit('waiting-on', sessionId, waitingOn, awaitingUser)
     },
     persistEvent: () => {
       // No-op default: side effects are wired in main via configureTransport().
@@ -1270,7 +1302,28 @@ export function createChatTransport(
       deps.broadcastBackgroundJobs(sessionId, jobs)
       deps.onBackgroundJobsChange?.(sessionId, jobs)
     }
+    publishWaiting(tab, sessionId)
     publishStatus(tab)
+  }
+
+  /**
+   * Tell clients what the tab waits on the user for, when it changed: its pending
+   * prompts (the set that parks the turn), read as `awaitingUser` + `waitingOn`.
+   * Nothing once the tab is closed, ended or dormant.
+   */
+  function publishWaiting(tab: ChatTab, sessionId: string): void {
+    const pending = statusOf(tab).pendingRequestIds
+    // Details of prompts no longer pending go (answered, withdrawn, turn over).
+    for (const id of tab.promptDetails.keys())
+      if (!pending.includes(id) && !tab.pendingPrompts.has(id)) tab.promptDetails.delete(id)
+    const next =
+      tab.closed || tab.ended || tab.hibernated
+        ? NOT_WAITING
+        : chatWaitingOf(pending, tab.promptDetails)
+    if (sameChatWaiting(next, tab.reportedWaiting)) return
+    tab.reportedWaiting = next
+    deps.broadcastWaitingOn(sessionId, next.waitingOn, next.awaitingUser)
+    deps.onWaitingOnChange?.(sessionId, next.waitingOn, next.awaitingUser)
   }
 
   /**
@@ -1743,6 +1796,7 @@ export function createChatTransport(
       // queued user-message doesn't interleave with the SDK's pending tool_result.
       if (tab.terminalState === 'running') tab.promptParkedTurn = true
       tab.pendingPrompts.add(event.requestId)
+      tab.promptDetails.set(event.requestId, pendingPromptOf(event, at ?? Date.now()))
       transitionState(tab, 'idle')
     } else {
       // Only a prompt's own answer (`permission-resolved`) or withdrawal
@@ -2731,6 +2785,8 @@ export function createChatTransport(
       statusRevision: 0,
       statusKey: '',
       reportedJobs: 0,
+      promptDetails: new Map(),
+      reportedWaiting: NOT_WAITING,
       usedResume: Boolean(opts.conversationId),
       retryScheduled: false,
       respawnOpts: opts,
@@ -5258,7 +5314,11 @@ export function createChatTransport(
         mode: tab.mode,
         lastOutputTime: tab.lastOutputTime,
         state,
-        ...(tab.reportedJobs > 0 ? { backgroundJobs: tab.reportedJobs } : {})
+        ...(tab.reportedJobs > 0 ? { backgroundJobs: tab.reportedJobs } : {}),
+        ...(tab.reportedWaiting.waitingOn
+          ? { waitingOn: structuredClone(tab.reportedWaiting.waitingOn) }
+          : {}),
+        ...(tab.reportedWaiting.awaitingUser ? { awaitingUser: true } : {})
       })
     }
     return result

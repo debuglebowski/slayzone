@@ -140,7 +140,7 @@ describe('a Tasks block saved before conditions', () => {
     expect(needs()).toEqual({
       conditions: {
         op: 'and',
-        items: [condition('agent', 'is', ['needs-you', 'idle']), condition('done', 'not')]
+        items: [condition('agent', 'is', ['needs-you']), condition('done', 'not')]
       },
       subtasks: 'matching',
       sort: 'waiting',

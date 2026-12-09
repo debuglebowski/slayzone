@@ -108,3 +108,4 @@ export {
 export * from './chat-command-schemas'
 export * from './chat-saved-summary'
 export * from './chat-history-pages'
+export * from './session-blocker'

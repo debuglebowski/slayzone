@@ -17,6 +17,8 @@
  * that hub says tasks changed (`notify.onTasksChanged`: a question asked or answered
  * pings its task), when its socket comes back, and when the app returns to the
  * foreground. Answered ones load only while a screen shows them (`useAnsweredAsks`).
+ * Which tasks have an open one is provided to the whole app too (`useOpenAskKeys`,
+ * `open-asks.ts`): an open ask is a blocker of the agent group.
  */
 import type { HubEntry } from '@slayzone/platform/hub-registry'
 import { HubScope, hubFeatureOrThrow, useSubscription } from '@slayzone/transport/client'
@@ -30,6 +32,7 @@ import {
   useMemo,
   useState
 } from 'react'
+import { NO_OPEN_ASKS, type OpenAskKeys } from '../agents/hub-agents'
 import { useHubFeeds } from '../hub-connections'
 import { useTRPC, useTRPCClient } from '../trpc'
 import {
@@ -46,6 +49,7 @@ import {
   mergeAsks,
   phoneBadgeCount
 } from './view-asks'
+import { OpenAsksContext, openAskKeysOf } from './open-asks'
 
 /** The setting desktop keeps the views in (with its tabs and spaces). */
 const VIEW_STATE = { key: 'viewState' } as const
@@ -170,16 +174,25 @@ export function PhoneViewsProvider({ children }: { children: ReactNode }) {
     }),
     [viewsHub, views, hubs, reports, holdAnswered]
   )
+  // The tasks with an open question (a blocker of the agent group): a new set only when
+  // which tasks have one changes, not on every reload of the lists.
+  const askSignature = [...openAskKeysOf(value.hubs)].sort().join('\u0000')
+  const openAsks = useMemo<OpenAskKeys>(
+    () => (askSignature ? new Set(askSignature.split('\u0000')) : NO_OPEN_ASKS),
+    [askSignature]
+  )
 
   return (
     <PhoneViewsContext.Provider value={value}>
-      {hubs.map((hub) => (
-        <HubScope key={hub.id} hubId={hub.id}>
-          <HubAsksSource hub={hub} answered={holds > 0} onAsks={reportAsks} />
-          <ViewStateSource hub={hub} onViewState={reportViewState} />
-        </HubScope>
-      ))}
-      {children}
+      <OpenAsksContext.Provider value={openAsks}>
+        {hubs.map((hub) => (
+          <HubScope key={hub.id} hubId={hub.id}>
+            <HubAsksSource hub={hub} answered={holds > 0} onAsks={reportAsks} />
+            <ViewStateSource hub={hub} onViewState={reportViewState} />
+          </HubScope>
+        ))}
+        {children}
+      </OpenAsksContext.Provider>
     </PhoneViewsContext.Provider>
   )
 }

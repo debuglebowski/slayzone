@@ -1,4 +1,4 @@
-import type { Task } from '@slayzone/task-contracts'
+import { taskAgentGroup, type AgentGroup, type Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import {
   ACTIVE_PROJECTS,
@@ -11,26 +11,30 @@ import {
 } from '@slayzone/tabs-state'
 
 /**
- * Where a task's agent stands, from the user's point of view. `needs-you`: the task
- * is flagged unread (the agent finished or asked before the user looked) or the agent
- * errored. `running`: working (or starting, or only background subagents left).
- * `idle`: alive and waiting at its prompt. `paused`: hibernated (paused by the user or
- * idle-closed), resumes on reopen. `none`: no live agent.
+ * Where a task's agent stands, from the user's point of view: the shared agent group
+ * (`agentGroup`, `@slayzone/task-contracts` agent-group.ts — the one rule SuperSlay,
+ * the app badge and the rest follow too).
  */
-export type AgentBucket = 'needs-you' | 'running' | 'idle' | 'paused' | 'none'
+export type AgentBucket = AgentGroup
 
-export function agentBucket(task: Task, mainState: TerminalState | undefined): AgentBucket {
-  if (task.needs_attention || mainState === 'error') return 'needs-you'
-  if (mainState === 'running' || mainState === 'background' || mainState === 'starting')
-    return 'running'
-  if (mainState === 'idle') return 'idle'
-  if (mainState === 'hibernated') return 'paused'
-  return 'none'
+/** Whether any of a task's agents is clearly blocked on the user, or an ask is open
+ *  (`isSessionBlocked` over its sessions, plus its open `slay report ask`s). */
+export type BlockedOf = (taskId: string) => boolean
+
+/** A task's agent group, by its main agent's state and whether anything blocks it. */
+export function agentBucket(
+  task: Task,
+  mainState: TerminalState | undefined,
+  blocked = false
+): AgentBucket {
+  return taskAgentGroup(task, mainState, blocked)
 }
 
 /** What a Tasks block's conditions (`@slayzone/tabs-state` `task-conditions.ts`) read besides the task. */
 export interface ConditionInput {
   stateOf: (taskId: string) => TerminalState | undefined
+  /** Blockers per task (see {@link BlockedOf}); absent: none known. */
+  blockedOf?: BlockedOf
   pinnedIds: ReadonlySet<string>
   /** Open task tabs (`TaskListInput.openTabTaskIds` as a set when absent). */
   openTabSet?: ReadonlySet<string>
@@ -57,7 +61,7 @@ function valuesOf(c: TaskCondition, task: Task, input: ConditionInput): readonly
     case 'tags':
       return input.taskTags?.get(task.id) ?? []
     case 'agent':
-      return [agentBucket(task, input.stateOf(task.id))]
+      return [agentBucket(task, input.stateOf(task.id), input.blockedOf?.(task.id))]
     default:
       return []
   }

@@ -72,8 +72,8 @@ export function placeArrivals(
 
 /**
  * Every section with its arrivals placed (`placeArrivals`), but the pinned one (its
- * order is the pin order) and Needs you / Idle (placed by when the task started waiting
- * on you, `sectionsForBlock`).
+ * order is the pin order) and Needs you (placed by when the task started waiting on
+ * you, `sectionsForBlock`).
  */
 export function placeSectionArrivals(
   sections: readonly TaskSection[],

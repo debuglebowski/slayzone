@@ -43,6 +43,8 @@ vi.mock('@slayzone/terminal/hub', async () => {
     createAgentTree: agentTree.createAgentTree,
     resolveState: agentTree.resolveState,
     subagentIdOf: agentTree.subagentIdOf,
+    agentHookSignalOf: agentTree.agentHookSignalOf,
+    waitingOnOf: agentTree.waitingOnOf,
     CLAUDE_BLOCKING_TOOLS: agentTree.CLAUDE_BLOCKING_TOOLS,
     unadoptedWarmAgent: () => null
   }

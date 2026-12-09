@@ -60,26 +60,59 @@ const task = (id: string, extra: Partial<Task> = {}): Task =>
   }) as Task
 
 describe('agent buckets', () => {
-  test('unread or errored needs you; running/starting/background run; idle waits', () => {
-    expect(agentBucket(task('a', { needs_attention: true }), 'idle')).toBe('needs-you')
-    expect(agentBucket(task('a'), 'error')).toBe('needs-you')
-    for (const s of ['running', 'starting', 'background'] as TerminalState[])
-      expect(agentBucket(task('a'), s)).toBe('running')
-    expect(agentBucket(task('a'), 'idle')).toBe('idle')
-    expect(agentBucket(task('a'), 'hibernated')).toBe('paused')
-    expect(agentBucket(task('a', { needs_attention: true }), 'hibernated')).toBe('needs-you')
+  const unacked = (id: string, extra: Partial<Task> = {}) =>
+    task(id, { acknowledged: false, ...extra })
+  test('a stopped main agent needs you until acknowledged; running/starting run', () => {
+    for (const s of ['idle', 'error', 'background'] as TerminalState[]) {
+      expect(agentBucket(unacked('a'), s)).toBe('needs-you')
+      expect(agentBucket(task('a', { acknowledged: true }), s)).toBe('idle')
+    }
+    for (const s of ['running', 'starting'] as TerminalState[])
+      expect(agentBucket(unacked('a'), s)).toBe('running')
+    expect(agentBucket(unacked('a'), 'hibernated')).toBe('paused')
     for (const s of [undefined, 'dead'] as Array<TerminalState | undefined>)
-      expect(agentBucket(task('a'), s)).toBe('none')
+      expect(agentBucket(unacked('a'), s)).toBe('none')
+  })
+
+  test('unread alone no longer decides the bucket', () => {
+    expect(agentBucket(task('a', { needs_attention: true, acknowledged: true }), 'idle')).toBe(
+      'idle'
+    )
+    expect(agentBucket(task('a', { needs_attention: true }), 'hibernated')).toBe('paused')
+    // An older hub sends no `acknowledged`: NOT unread stands in for it.
+    expect(agentBucket(task('a', { needs_attention: true }), 'idle')).toBe('needs-you')
+    expect(agentBucket(task('a'), 'idle')).toBe('idle')
+  })
+
+  test('a blocker (question, permission, open ask) needs you whatever the state', () => {
+    for (const s of ['running', 'idle', 'hibernated', undefined] as Array<
+      TerminalState | undefined
+    >)
+      expect(agentBucket(task('a', { acknowledged: true }), s, true)).toBe('needs-you')
   })
 
   test('groups come in bucket order, empty ones left out', () => {
-    const states: Record<string, TerminalState> = { r: 'running', i: 'idle', p: 'hibernated' }
+    const states: Record<string, TerminalState> = {
+      r: 'running',
+      i: 'idle',
+      p: 'hibernated',
+      b: 'running',
+      u: 'idle'
+    }
     const groups = groupByAgent(
-      [task('p'), task('i'), task('n'), task('r'), task('u', { needs_attention: true })],
-      (id) => states[id]
+      [
+        task('p'),
+        task('i'),
+        task('n'),
+        task('r'),
+        task('b'),
+        unacked('u', { needs_attention: true })
+      ],
+      (id) => states[id],
+      (id) => id === 'b'
     )
     expect(groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([
-      ['needs-you', ['u']],
+      ['needs-you', ['b', 'u']],
       ['running', ['r']],
       ['idle', ['i']],
       ['paused', ['p']],
@@ -114,20 +147,34 @@ describe('recent', () => {
 })
 
 describe('needs you', () => {
-  test('unread first, then idle; archived and done left out', () => {
-    const states: Record<string, TerminalState> = { idle: 'idle', run: 'running', gone: 'idle' }
+  test('only the Needs-you group: acknowledged idle and running left out, blocked in; archived and done left out', () => {
+    const states: Record<string, TerminalState> = {
+      idle: 'idle',
+      acked: 'idle',
+      run: 'running',
+      asks: 'running',
+      gone: 'idle',
+      done: 'idle'
+    }
     const list = needsYouTasks(
       [
-        task('idle'),
-        task('run'),
-        task('unread', { needs_attention: true }),
-        task('gone', { archived_at: '2026-01-01' }),
-        task('done', { needs_attention: true })
+        task('idle', { acknowledged: false }),
+        task('acked', { acknowledged: true, needs_attention: true }),
+        task('run', { acknowledged: false }),
+        task('asks', { acknowledged: true }),
+        task('gone', { acknowledged: false, archived_at: '2026-01-01' }),
+        task('done', { acknowledged: false })
       ],
       (id) => states[id],
-      new Set(['done'])
+      new Set(['done']),
+      'in-place',
+      (id) => id === 'asks'
     )
-    expect(list.map((t) => t.id)).toEqual(['unread', 'idle'])
+    expect(list.map((t) => t.id)).toEqual(['idle', 'asks'])
+  })
+
+  test('only Needs you waits on you (Idle is acknowledged)', () => {
+    expect([...WAITING_BUCKETS]).toEqual(['needs-you'])
   })
 })
 
@@ -138,23 +185,25 @@ describe('needs you order', () => {
     idleNever: 'idle',
     err: 'error'
   }
-  const list = (tasks: Task[]) => needsYouTasks(tasks, (id) => states[id]).map((t) => t.id)
+  // Every agent stopped (idle unless named); unread ones from an older hub are not acknowledged.
+  const list = (tasks: Task[]) =>
+    needsYouTasks(tasks, (id) => states[id] ?? 'idle').map((t) => t.id)
 
-  test('unread / errored newest first, then idle newest first', () => {
+  test('newest first by when each started waiting on you; unacknowledged idle among them', () => {
     expect(
       list([
-        task('idleOld', { last_interaction_at: 100 }),
+        task('idleOld', { acknowledged: false, last_interaction_at: 100 }),
         task('unreadOld', {
           needs_attention: true,
           needs_attention_at: 200,
           last_interaction_at: 900
         }),
-        task('idleNever'),
-        task('err', { last_interaction_at: 300 }),
-        task('idleNew', { last_interaction_at: 500 }),
+        task('idleNever', { acknowledged: false }),
+        task('err', { acknowledged: false, last_interaction_at: 300 }),
+        task('idleNew', { acknowledged: false, last_interaction_at: 500 }),
         task('unreadNew', { needs_attention: true, needs_attention_at: 400 })
       ])
-    ).toEqual(['unreadNew', 'err', 'unreadOld', 'idleNew', 'idleOld', 'idleNever'])
+    ).toEqual(['idleNew', 'unreadNew', 'err', 'unreadOld', 'idleOld', 'idleNever'])
   })
 
   test('since: the unread stamp, else (waiting, errored) when the agent got there, else (older hub) the last interaction', () => {
@@ -227,12 +276,18 @@ describe('row time', () => {
 })
 
 describe('needs reason', () => {
-  test('an open ask wins, then error, unread, waiting at the prompt', () => {
+  test('a blocker (open ask, question, permission) wins, then error, then a finished turn', () => {
     expect(needsReason(task('a'), 'idle', true)).toBe('asks')
+    expect(needsReason(task('a'), 'running', true)).toBe('asks')
     expect(needsReason(task('a', { needs_attention: true }), 'error', false)).toBe('error')
-    expect(needsReason(task('a', { needs_attention: true }), 'idle', false)).toBe('unread')
-    expect(needsReason(task('a'), 'idle', false)).toBe('waiting')
-    expect(needsReason(task('a'), 'running', false)).toBeNull()
+    expect(needsReason(task('a', { needs_attention: true }), 'idle', false)).toBe('finished')
+    expect(needsReason(task('a', { acknowledged: false }), 'background', false)).toBe('finished')
+  })
+
+  test('nothing when it does not need you: running, or acknowledged', () => {
+    expect(needsReason(task('a', { acknowledged: false }), 'running', false)).toBeNull()
+    expect(needsReason(task('a'), 'idle', false)).toBeNull()
+    expect(needsReason(task('a', { acknowledged: true }), 'error', false)).toBeNull()
   })
 })
 
@@ -260,7 +315,15 @@ const legacyConfig = (patch: Record<string, unknown> = {}): TasksBlockConfig => 
 
 describe('Tasks block', () => {
   const config = legacyConfig
-  const states: Record<string, TerminalState> = { run: 'running', idle: 'idle', err: 'error' }
+  // A stopped agent needs you until acknowledged: `err` and `unread` (an older row's
+  // unread stands in for "not acknowledged") are stopped and not acknowledged; `idle`
+  // is acknowledged.
+  const states: Record<string, TerminalState> = {
+    run: 'running',
+    idle: 'idle',
+    err: 'error',
+    unread: 'idle'
+  }
   const tasks = [
     task('todo1', { order: 2, priority: 2 }),
     task('todo2', { order: 1, priority: 4, project_id: 'p2' }),
@@ -268,7 +331,7 @@ describe('Tasks block', () => {
     task('done', { status: 'done', order: 4 }),
     task('run', { status: 'in_progress', order: 5, project_id: 'p2' }),
     task('idle', { order: 6 }),
-    task('err', { order: 7 }),
+    task('err', { order: 7, acknowledged: false }),
     task('unread', { needs_attention: true, order: 8 }),
     task('pin', { order: 9, pin_order: 1 }),
     task('arch', { archived_at: '2026-01-01', order: 10 }),
@@ -318,9 +381,9 @@ describe('Tasks block', () => {
     expect(ids(withTemp)).toContain('tmp')
   })
 
-  test('needs: unread and errored first, then idle; filters narrow it', () => {
-    expect(ids(config({ show: 'needs' }))).toEqual(['err', 'unread', 'idle'])
-    // Manual: newest first within each part; another sort still applies.
+  test('needs: the Needs-you group only (acknowledged idle left out); filters narrow it', () => {
+    expect(ids(config({ show: 'needs' }))).toEqual(['err', 'unread'])
+    // Manual: newest first; another sort still applies.
     const stamped = input({
       tasks: tasks.map((t) =>
         t.id === 'unread'
@@ -330,25 +393,17 @@ describe('Tasks block', () => {
             : t
       )
     })
-    expect(ids(config({ show: 'needs' }), stamped)).toEqual(['unread', 'err', 'idle'])
-    expect(ids(config({ show: 'needs', arrivals: 'bottom' }), stamped)).toEqual([
-      'err',
-      'unread',
-      'idle'
-    ])
-    // In place: the manual order (before conditions: unread and errored, then idle, each so).
-    expect(ids(config({ show: 'needs', arrivals: 'in-place' }), stamped)).toEqual([
-      'idle',
+    expect(ids(config({ show: 'needs' }), stamped)).toEqual(['unread', 'err'])
+    expect(ids(config({ show: 'needs', arrivals: 'bottom' }), stamped)).toEqual(['err', 'unread'])
+    expect(ids(config({ show: 'needs', arrivals: 'in-place' }), stamped)).toEqual(['err', 'unread'])
+    expect(ids(config({ show: 'needs', sort: 'title' }), stamped)).toEqual(['err', 'unread'])
+    expect(ids(config({ show: 'needs', limit: 1 }))).toEqual(['err'])
+    // A blocked task (open ask, question, permission) needs you whatever its state.
+    expect(ids(config({ show: 'needs' }), input({ blockedOf: (id) => id === 'run' }))).toEqual([
+      'run',
       'err',
       'unread'
     ])
-    expect(ids(config({ show: 'needs', sort: 'title' }), stamped)).toEqual([
-      'err',
-      'idle',
-      'unread'
-    ])
-    expect(ids(config({ show: 'needs', limit: 2 }))).toEqual(['err', 'unread'])
-    expect(ids(config({ show: 'needs', sort: 'title' }))).toEqual(['err', 'idle', 'unread'])
   })
 
   test('running, pinned and open tabs', () => {
@@ -366,7 +421,7 @@ describe('Tasks block', () => {
     expect(ids(config({ projects: [] }))).toEqual([])
   })
 
-  test('grouped by agent, manual: Needs you and Idle newest first; other orders as before', () => {
+  test('grouped by agent, manual: Needs you newest first, Idle in manual order; other orders as before', () => {
     const stamped = tasks.map((t) =>
       t.id === 'unread'
         ? { ...t, needs_attention_at: 1 }
@@ -394,7 +449,7 @@ describe('Tasks block', () => {
     }
     const manual = run({})
     expect(manual['needs-you']).toEqual(['err', 'unread'])
-    expect(manual.idle).toEqual(['idle2', 'idle'])
+    expect(manual.idle).toEqual(['idle', 'idle2'])
     // Arrivals at the bottom: oldest first. In place: the manual order.
     const bottom = run({ arrivals: 'bottom' })
     expect(bottom['needs-you']).toEqual(['unread', 'err'])
@@ -436,10 +491,7 @@ describe('Tasks block', () => {
       ['done', ['done']],
       ['__temporary__', ['tmp']]
     ])
-    expect(run({ show: 'needs', groupBy: 'agent' })).toEqual([
-      ['Needs you', ['err', 'unread']],
-      ['Idle', ['idle']]
-    ])
+    expect(run({ show: 'needs', groupBy: 'agent' })).toEqual([['Needs you', ['err', 'unread']]])
     expect(run({ show: 'open', groupBy: 'project' })).toEqual([
       ['Two', ['todo2']],
       ['One', ['idle', 'done']]
@@ -537,7 +589,7 @@ describe('Tasks block', () => {
       })
       expect(
         sectionsForBlock(tasks, saved, {
-          stateOf: () => undefined,
+          stateOf: () => 'idle',
           pinnedIds: new Set(),
           projects: [],
           now: new Date(2026, 0, 1)
@@ -723,9 +775,11 @@ describe('Tasks block: sub-tasks nested under their parent', () => {
 
 describe('Tasks block: order, limit and filters on every show', () => {
   const config = legacyConfig
-  // Three todo tasks whose every order disagrees with the others.
+  // Three todo tasks whose every order disagrees with the others. `a` (idle) and `c`
+  // (errored) are stopped and not acknowledged: they need you.
   const tasks = [
     task('a', {
+      acknowledged: false,
       title: 'Charlie',
       priority: 3,
       order: 1,
@@ -744,6 +798,7 @@ describe('Tasks block: order, limit and filters on every show', () => {
       last_interaction_at: 300
     }),
     task('c', {
+      acknowledged: false,
       title: 'Bravo',
       priority: 2,
       order: 3,
@@ -788,7 +843,8 @@ describe('Tasks block: order, limit and filters on every show', () => {
     expect(ids(config({ show: 'open' }))).toEqual(['c', 'a', 'b'])
     expect(ids(config({ show: 'open', sortDir: 'desc' }))).toEqual(['c', 'a', 'b'])
     expect(ids(config({ show: 'open', sort: 'title' }))).toEqual(['b', 'c', 'a'])
-    expect(ids(config({ show: 'needs', sortDir: 'desc' }))).toEqual(['c', 'a'])
+    // One list by when each started waiting (c's time unknown: last).
+    expect(ids(config({ show: 'needs', sortDir: 'desc' }))).toEqual(['a', 'c'])
     expect(ids(config({ show: 'needs', sort: 'priority', sortDir: 'desc' }))).toEqual(['a', 'c'])
   })
 

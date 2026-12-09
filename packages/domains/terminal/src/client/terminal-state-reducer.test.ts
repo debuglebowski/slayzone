@@ -7,6 +7,9 @@
 import { expect, test } from 'vitest'
 import {
   applyExit,
+  applyWaiting,
+  blockedTaskIds,
+  clearSession,
   applyHibernated,
   applyStateChange,
   EMPTY_TERMINAL_STATE,
@@ -83,4 +86,60 @@ test('a partial list (a hub did not answer) marks nothing dead and keeps job cou
   // A complete list converges as before.
   s = apply(s, reconcile(s, []))
   expect(sessionStateOf(s, 'a:a')).toBe('dead')
+})
+
+test('waiting: a push replaces the pair; nothing pending drops the entry', () => {
+  let s: TerminalStateData = EMPTY_TERMINAL_STATE
+  const waitingOn = { permission: { toolName: 'Bash', since: 1 } }
+  s = apply(s, applyWaiting(s, 'a:a', { waitingOn, awaitingUser: true }, 10))
+  expect(s.waitingById['a:a']).toEqual({ waitingOn, awaitingUser: true })
+  expect(s.lastPushedAt['a:a']).toBe(10)
+  s = apply(s, applyWaiting(s, 'a:a', { awaitingUser: true }, 11))
+  expect(s.waitingById['a:a']).toEqual({ awaitingUser: true })
+  s = apply(s, applyWaiting(s, 'a:a', {}, 12))
+  expect('a:a' in s.waitingById).toBe(false)
+})
+
+test('waiting: an exit or a forgotten session drops it', () => {
+  let s: TerminalStateData = EMPTY_TERMINAL_STATE
+  s = apply(s, applyWaiting(s, 'a:a', { awaitingUser: true }, 1))
+  s = apply(s, applyWaiting(s, 'b:b', { awaitingUser: true }, 1))
+  s = apply(s, applyExit(s, 'a:a', 2))
+  expect('a:a' in s.waitingById).toBe(false)
+  s = apply(s, clearSession(s, 'b:b'))
+  expect('b:b' in s.waitingById).toBe(false)
+})
+
+test('waiting: hydrate fills it, reconcile converges to the list (fresher pushes kept)', () => {
+  let s: TerminalStateData = EMPTY_TERMINAL_STATE
+  s = apply(s, hydrate(s, [{ sessionId: 'a:a', state: 'idle', awaitingUser: true }]))
+  expect(s.waitingById['a:a']).toEqual({ awaitingUser: true })
+  // The list says nothing pending any more.
+  s = apply(s, reconcile(s, [{ sessionId: 'a:a', state: 'idle' }]))
+  expect('a:a' in s.waitingById).toBe(false)
+  const waitingOn = { subagents: ['x'] }
+  s = apply(s, reconcile(s, [{ sessionId: 'a:a', state: 'idle', waitingOn }]))
+  expect(s.waitingById['a:a']).toEqual({ waitingOn })
+  // A push newer than the fetch wins over the snapshot.
+  s = apply(s, applyWaiting(s, 'a:a', {}, 100))
+  s = apply(s, reconcile(s, [{ sessionId: 'a:a', state: 'idle', waitingOn }], undefined, 50))
+  expect('a:a' in s.waitingById).toBe(false)
+  // A partial list keeps what it lacks.
+  s = apply(s, applyWaiting(s, 'b:b', { awaitingUser: true }, 200))
+  s = apply(s, reconcile(s, [], undefined, 300, { complete: false }))
+  expect(s.waitingById['b:b']).toEqual({ awaitingUser: true })
+})
+
+test('blockedTaskIds: tasks with any blocked session (main or another tab), sorted', () => {
+  let s: TerminalStateData = EMPTY_TERMINAL_STATE
+  s = apply(s, applyWaiting(s, 't2:t2', { awaitingUser: true }, 1))
+  s = apply(
+    s,
+    applyWaiting(s, 't1:tab', { waitingOn: { permission: { toolName: null, since: 1 } } }, 1)
+  )
+  s = apply(
+    s,
+    applyWaiting(s, 't3:t3', { waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } }, 1)
+  )
+  expect(blockedTaskIds(s.waitingById)).toEqual(['t1', 't2'])
 })

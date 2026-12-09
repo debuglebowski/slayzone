@@ -4,6 +4,7 @@ import { router, publicProcedure } from '@slayzone/trpc-server'
 import { getPtyDeps } from './pty-router-deps'
 import { TRPCError } from '@trpc/server'
 import { PtyOutputUnavailableError } from './runtime/pty-output-unavailable'
+import type { AgentWaitingOn, BackgroundServer } from '@slayzone/terminal-contracts'
 
 /** A read of scrollback held by an offline computer: SERVICE_UNAVAILABLE, not a crash. */
 async function scrollback<T>(read: () => Promise<T> | T): Promise<T> {
@@ -275,13 +276,37 @@ export const ptyRouter = router({
       return () => ev.off('state-change', handler)
     })
   ),
-  /** Claude background-job count per session (Bash run_in_background / Monitor). */
+  /** Claude background-job count per session (Bash run_in_background / Monitor),
+   *  plus the jobs among them listening on TCP (`servers`; absent = none). */
   onBackgroundJobs: publicProcedure.subscription(() =>
-    observable<{ sessionId: string; count: number }>((emit) => {
-      const handler = (sessionId: string, count: number): void => emit.next({ sessionId, count })
+    observable<{ sessionId: string; count: number; servers?: BackgroundServer[] }>((emit) => {
+      const handler = (sessionId: string, count: number, servers?: BackgroundServer[]): void =>
+        emit.next({ sessionId, count, ...(servers?.length ? { servers } : {}) })
       const ev = getPtyDeps().events
       ev.on('background-jobs', handler)
       return () => ev.off('background-jobs', handler)
+    })
+  ),
+  /** What a session waits on the user for: claude's `waitingOn` (pending
+   *  permission / elicitation, waiting subagents, last notification; absent =
+   *  nothing) and the hook's `awaitingUser` (a question / permission prompt, any
+   *  hook-driven provider; absent = false). Each event is the full current pair.
+   *  Snapshot: `sessionList` carries the same per session. */
+  onWaitingOn: publicProcedure.subscription(() =>
+    observable<{ sessionId: string; waitingOn?: AgentWaitingOn; awaitingUser?: true }>((emit) => {
+      const handler = (
+        sessionId: string,
+        waitingOn: AgentWaitingOn | undefined,
+        awaitingUser: boolean
+      ): void =>
+        emit.next({
+          sessionId,
+          ...(waitingOn ? { waitingOn } : {}),
+          ...(awaitingUser ? { awaitingUser: true as const } : {})
+        })
+      const ev = getPtyDeps().events
+      ev.on('waiting-on', handler)
+      return () => ev.off('waiting-on', handler)
     })
   ),
   /** A session's terminal size changed (`pty.resize`): what `attach.size` reports now. */

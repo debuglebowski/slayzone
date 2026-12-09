@@ -1439,6 +1439,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // still sent when it changes the caller's view ("none of yours are starting").
   'pty.onAgentStarts': streamed(snapshotRows('sessionId', 'session')),
   'pty.onBackgroundJobs': streamed(on('sessionId', 'session')),
+  'pty.onWaitingOn': streamed(on('sessionId', 'session')),
   'pty.onResize': streamed(on('sessionId', 'session')),
   'pty.onTitleChange': streamed(on('sessionId', 'session')),
   'pty.onExit': streamed(on('sessionId', 'session')),

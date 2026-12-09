@@ -330,6 +330,11 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     const log = chats.get(tabId)
     if (!log) return
     const sessionId = `${log.taskId}:${tabId}`
+    // The user started a turn of the main agent: as the hub does, the task's
+    // acknowledgement ends (it needs the user again once the turn is over).
+    const task = tasks.get(log.taskId)
+    if (task?.acknowledged && tabs.some((t) => t.id === tabId && t.isMain))
+      touch(task, { acknowledged: false })
     setState(sessionId, 'running')
     chatAppend(tabId, {
       kind: 'turn-init',
@@ -468,6 +473,7 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
         fields.needs_attention = input.needsAttention
         fields.needs_attention_at = needsAttentionAtAfter(task, input.needsAttention, Date.now())
       }
+      if (input.acknowledged !== undefined) fields.acknowledged = input.acknowledged
       if (input.isBlocked !== undefined) fields.is_blocked = input.isBlocked
       if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
       if (input.snoozedUntil !== undefined) fields.snoozed_until = input.snoozedUntil
@@ -830,6 +836,8 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
     'pty.onExit': (_input, push) => listen('pty.onExit', push as Listener),
     'pty.onBackgroundJobs': (_input, push) => listen('pty.onBackgroundJobs', push as Listener),
     'pty.onHibernated': (_input, push) => listen('pty.onHibernated', push as Listener),
+    // The demo's agents never block on the user: a subscription with nothing to say.
+    'pty.onWaitingOn': (_input, push) => listen('pty.onWaitingOn', push as Listener),
     'pty.onResize': (_input, push) => listen('pty.onResize', push as Listener),
     // The demo's computer never goes offline: a subscription with nothing to say.
     'pty.onOutputAvailability': (_input, push) =>

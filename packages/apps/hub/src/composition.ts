@@ -247,6 +247,7 @@ import {
   noteSessionConversationId,
   setSessionAwaitingInput,
   setSessionBackgroundJobs,
+  setSessionWaitingOn,
   probeSessionBackgroundJobs,
   configurePtyHost,
   onTaskReachedTerminal,
@@ -1396,6 +1397,10 @@ export function composeServer(opts: {
     // A chat agent's background commands: the same stream a terminal agent's count is on.
     onBackgroundJobs: (sessionId, count) => {
       ptyEvents.emit('background-jobs', sessionId, count)
+    },
+    // What a chat agent waits on the user for: the stream a terminal agent's is on.
+    onWaitingOn: (sessionId, waitingOn, awaitingUser) => {
+      ptyEvents.emit('waiting-on', sessionId, waitingOn, awaitingUser)
     }
   })
   // Computer-only data (robustness plan §9, P0): what the hub still holds of it goes
@@ -2055,6 +2060,7 @@ export function composeServer(opts: {
     noteConversationId: noteSessionConversationId,
     noteAwaitingInput: setSessionAwaitingInput,
     noteBackgroundJobs: setSessionBackgroundJobs,
+    noteWaitingOn: setSessionWaitingOn,
     probeBackgroundJobs: (
       sessionId: string,
       jobs: ReadonlyArray<{

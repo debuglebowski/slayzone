@@ -344,7 +344,7 @@ describe('BoardHome: the board (phone)', () => {
     // VoiceOver reads what the card shows, not just its title.
     expect(
       screen.getByLabelText(
-        'Alpha, Queued, Urgent, overdue Jan 1, 2000, blocked, 0 of 1 sub-tasks done'
+        'Alpha, Queued, Urgent, overdue Jan 1, 2000, blocked, 0 of 1 sub-tasks done, unread'
       )
     ).toBeOnTheScreen()
   })
@@ -1007,7 +1007,13 @@ describe('BoardHome: 🔔 and the project switcher', () => {
             feedOf(homeHub, homeBoard()),
             feedOf(workHub, waiting(), {
               agents: {
-                state: { byId: { 'a:t2': 'idle' }, hibernated: {}, lastPushedAt: {}, jobsById: {} },
+                state: {
+                  byId: { 'a:t2': 'idle' },
+                  hibernated: {},
+                  lastPushedAt: {},
+                  jobsById: {},
+                  waitingById: {}
+                },
                 loaded: true,
                 error: null
               } as never

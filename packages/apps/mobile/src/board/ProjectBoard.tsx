@@ -38,6 +38,7 @@ import { dragAllowed, type Grouping, planDrop, planStatusChange, reorderAllowed 
 import { type CardMoves, TaskCard } from './TaskCard'
 import { useBoardMoves } from './use-board-moves'
 import { useScratchTask } from './use-scratch-task'
+import { useOpenAskKeys } from '../views/open-asks'
 
 /** Measures a view in window coordinates (null = not on screen). Injected by tests. */
 export type Measure = (view: HostInstance) => Promise<Rect | null>
@@ -170,6 +171,7 @@ export function ProjectBoard({
   // Who is looking and who the project's people are (a hub with login): the assignee
   // filter's "me" and the cards' badges.
   const { viewer, cardPeople } = useHubPeople(project.id)
+  const openAsks = useOpenAskKeys()
   const theme = useTheme()
   const styles = makeStyles(theme)
   const move = useBoardMoves()
@@ -416,7 +418,7 @@ export function ProjectBoard({
       <View key={task.id} style={depth > 0 ? { paddingLeft: depth * 18 } : undefined}>
         <TaskCard
           task={task}
-          model={cardModel(feed, task, project, undefined, cardPeople)}
+          model={cardModel(feed, task, project, undefined, cardPeople, openAsks)}
           status={variant === 'row' ? statusCategoryOf(task.status, project) : undefined}
           variant={variant}
           meta={depth > 0 ? (statusLabel.get(task.status) ?? task.status) : null}

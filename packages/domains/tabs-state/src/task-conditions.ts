@@ -48,8 +48,9 @@ export const isListField = (field: ConditionField): field is ListConditionField 
 export const ACTIVE_PROJECTS = '@active'
 
 /**
- * An agent condition's values: where the task's agent stands (`agentBucket` in the
- * sidebar): needs you (unread or errored), running, idle at its prompt, paused, none.
+ * An agent condition's values: where the task's agent stands, the shared agent group
+ * (`agentGroup`, `@slayzone/task-contracts`): needs you (blocked, or stopped and not
+ * acknowledged), running, idle (stopped, acknowledged), paused, none.
  */
 export const AGENT_STATES = ['needs-you', 'running', 'idle', 'paused', 'none'] as const
 export type AgentState = (typeof AGENT_STATES)[number]
@@ -137,8 +138,8 @@ export function pickedValues(group: ConditionGroup, field: ListConditionField): 
 }
 
 /**
- * Whether the conditions list only what waits on you: an "Agent is any of" needs you /
- * idle that every listed task meets. Such a list draws as a warning card.
+ * Whether the conditions list only what waits on you: an "Agent is any of" needs you
+ * (an older saved block: needs you / idle) that every listed task meets. Such a list draws as a warning card.
  */
 export function listsWhatWaitsOnYou(group: ConditionGroup): boolean {
   if (group.op === 'or' && group.items.length > 1) return false
@@ -227,7 +228,7 @@ function joined(op: 'and' | 'or', nodes: ConditionNode[]): ConditionNode | null 
  *   blocked / snoozed / temporary unless included — or, whatever it says, a pinned task,
  *   a live agent, an open tab (when open tabs show whatever the filters say). "Only with
  *   a running agent" keeps only those. The priority filter held for all of them.
- * - **Needs me**: agents waiting on you (needs you, idle), not done; ordered by when
+ * - **Needs me**: the Needs-you agent group, not done; ordered by when
  *   each started waiting, as its "new tasks go to" placed them.
  * - **Running** / **Pinned** / **Open tabs**: those tasks; pinned in pin order, open tabs
  *   in tab order.
@@ -299,7 +300,7 @@ export function legacyTasksFilter(raw: LegacyTasksFilter): TasksFilter {
     conditions = isConditionGroup(top) ? top : { op: 'and', items: [top] }
   } else {
     const base: Record<string, TaskCondition[]> = {
-      needs: [condition('agent', 'is', ['needs-you', 'idle']), condition('done', 'not')],
+      needs: [condition('agent', 'is', ['needs-you']), condition('done', 'not')],
       running: [condition('agent', 'is', ['running'])],
       pinned: [condition('pinned')],
       open: [condition('open')]

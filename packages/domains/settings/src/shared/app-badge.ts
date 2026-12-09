@@ -7,13 +7,15 @@
  * Stored as hub settings next to Appearance (shared, not per machine).
  */
 
-export type AppBadgeSource = 'unread' | 'idle'
+/** `needs-you`: tasks in the Needs-you agent group (`agentGroup`, `@slayzone/task-contracts`);
+ *  `idle`: idle agents (the bell's list). */
+export type AppBadgeSource = 'needs-you' | 'idle'
 /** count = distinct tasks matching any source; separate = one number per source; dot = no number. */
 export type AppBadgeStyle = 'count' | 'separate' | 'dot'
 export type AppBadgeScope = 'all' | 'selected'
 
 export interface AppBadgeSettings {
-  /** Fixed order (unread, idle). Empty = badge off. */
+  /** Fixed order (needs-you, idle). Empty = badge off. */
   sources: AppBadgeSource[]
   style: AppBadgeStyle
   scope: AppBadgeScope
@@ -44,7 +46,10 @@ export const APP_BADGE_KEYS = {
   openTabsOnly: 'app_badge_open_tabs_only'
 } as const
 
-export const APP_BADGE_SOURCES: readonly AppBadgeSource[] = ['unread', 'idle']
+export const APP_BADGE_SOURCES: readonly AppBadgeSource[] = ['needs-you', 'idle']
+/** Sources saved under an older name: the badge counted unread tasks before it counted
+ *  Needs you, and a saved choice keeps its place. */
+const LEGACY_SOURCES: Readonly<Record<string, AppBadgeSource>> = { unread: 'needs-you' }
 const STYLES: readonly AppBadgeStyle[] = ['count', 'separate', 'dot']
 const MAX_SHOWN = 99
 
@@ -63,7 +68,9 @@ function parseStringArray(value: string | undefined): string[] {
 }
 
 export function parseAppBadgeSettings(all: Record<string, string>): AppBadgeSettings {
-  const saved = new Set(parseStringArray(all[APP_BADGE_KEYS.sources]))
+  const saved = new Set(
+    parseStringArray(all[APP_BADGE_KEYS.sources]).map((s) => LEGACY_SOURCES[s] ?? s)
+  )
   const style = all[APP_BADGE_KEYS.style] as AppBadgeStyle
   return {
     sources: APP_BADGE_SOURCES.filter((s) => saved.has(s)),

@@ -1,7 +1,7 @@
 /**
  * The rules of a client's terminal-state view, as plain functions: which state each
  * agent session is in, given the hub's pushes (`pty.onStateChange` / `onExit` /
- * `onBackgroundJobs` / `onHibernated`) and its snapshots (`pty.sessionList` + the
+ * `onBackgroundJobs` / `onWaitingOn` / `onHibernated`) and its snapshots (`pty.sessionList` + the
  * persisted hibernated set). Each takes the current state and an event and returns
  * a PATCH (the changed fields only; `{}` = nothing changed), never mutating its input.
  *
@@ -10,7 +10,13 @@
  * with React state — one set of rules for both. The clock is a parameter (`now`), so
  * the rules are deterministic.
  */
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import {
+  isSessionBlocked,
+  type AgentWaitingOn,
+  type SessionWaiting,
+  type TerminalState
+} from '@slayzone/terminal-contracts'
+import { taskIdFromSessionId } from './session-id'
 
 /** A session as `pty.sessionList` reports it. */
 export interface SessionInfoLite {
@@ -18,6 +24,10 @@ export interface SessionInfoLite {
   state: TerminalState
   /** Claude background jobs still running; absent = none. */
   backgroundJobs?: number
+  /** What the agent waits on the user for; absent = nothing. */
+  waitingOn?: AgentWaitingOn
+  /** Blocked on the user per the lifecycle hook; absent = not. */
+  awaitingUser?: boolean
 }
 
 export interface TerminalStateData {
@@ -33,6 +43,10 @@ export interface TerminalStateData {
   /** sessionId -> claude background jobs (Bash run_in_background / Monitor) still
    *  running. Absent = none. A separate fact from `byId`. */
   jobsById: Record<string, number>
+  /** sessionId -> what the session waits on the user for (`waitingOn` +
+   *  `awaitingUser`, `pty.onWaitingOn`). Absent = nothing. A separate fact from
+   *  `byId`; the agent group reads it as a blocker (`isSessionBlocked`). */
+  waitingById: Record<string, SessionWaiting>
 }
 
 export type TerminalStatePatch = Partial<TerminalStateData>
@@ -41,7 +55,8 @@ export const EMPTY_TERMINAL_STATE: TerminalStateData = {
   byId: {},
   hibernated: {},
   lastPushedAt: {},
-  jobsById: {}
+  jobsById: {},
+  waitingById: {}
 }
 
 // `background` (main agent done, its background subagents still working) is as
@@ -81,9 +96,13 @@ export function applyExit(
   now: number
 ): TerminalStatePatch {
   const lastPushedAt = { ...s.lastPushedAt, [sessionId]: now }
-  // A dead pty took its background jobs with it.
+  // A dead pty took its background jobs and pending questions with it.
   const { [sessionId]: _j, ...jobsById } = s.jobsById
-  const jobs = sessionId in s.jobsById ? { jobsById } : {}
+  const { [sessionId]: _w, ...waitingById } = s.waitingById
+  const jobs = {
+    ...(sessionId in s.jobsById ? { jobsById } : {}),
+    ...(sessionId in s.waitingById ? { waitingById } : {})
+  }
   if (s.hibernated[sessionId]) return { lastPushedAt, ...jobs } // keep 'hibernated', not 'dead'
   if (s.byId[sessionId] === 'dead') return { lastPushedAt, ...jobs }
   return {
@@ -111,6 +130,42 @@ export function applyBackgroundJobs(
   return { jobsById, lastPushedAt }
 }
 
+/** The pair as stored: only what is pending; null = nothing (no entry). */
+function normalizeWaiting(w: SessionWaiting | undefined): SessionWaiting | null {
+  if (!w) return null
+  const out: SessionWaiting = {
+    ...(w.waitingOn ? { waitingOn: w.waitingOn } : {}),
+    ...(w.awaitingUser ? { awaitingUser: true } : {})
+  }
+  return out.waitingOn || out.awaitingUser ? out : null
+}
+
+const sameWaiting = (a: SessionWaiting | null | undefined, b: SessionWaiting | null): boolean =>
+  JSON.stringify(a ?? null) === JSON.stringify(b)
+
+/** pty:waiting-on → adopt the pair (each push is the full current value). */
+export function applyWaiting(
+  s: TerminalStateData,
+  sessionId: string,
+  waiting: SessionWaiting,
+  now: number
+): TerminalStatePatch {
+  const lastPushedAt = { ...s.lastPushedAt, [sessionId]: now }
+  const next = normalizeWaiting(waiting)
+  if (sameWaiting(s.waitingById[sessionId], next)) return { lastPushedAt }
+  if (next) return { waitingById: { ...s.waitingById, [sessionId]: next }, lastPushedAt }
+  const { [sessionId]: _w, ...waitingById } = s.waitingById
+  return { waitingById, lastPushedAt }
+}
+
+/** Pure: sorted, deduped task ids with a session blocked on the user (any tab). */
+export function blockedTaskIds(waitingById: Readonly<Record<string, SessionWaiting>>): string[] {
+  const seen = new Set<string>()
+  for (const sid in waitingById)
+    if (isSessionBlocked(waitingById[sid])) seen.add(taskIdFromSessionId(sid))
+  return [...seen].sort()
+}
+
 /** pty:hibernated → 'hibernated'. */
 export function applyHibernated(
   s: TerminalStateData,
@@ -130,7 +185,8 @@ export function clearSession(s: TerminalStateData, sessionId: string): TerminalS
   const { [sessionId]: _h, ...hibernated } = s.hibernated
   const { [sessionId]: _p, ...lastPushedAt } = s.lastPushedAt
   const { [sessionId]: _j, ...jobsById } = s.jobsById
-  return { byId, hibernated, lastPushedAt, jobsById }
+  const { [sessionId]: _w, ...waitingById } = s.waitingById
+  return { byId, hibernated, lastPushedAt, jobsById, waitingById }
 }
 
 /** Seed from the session list — fill-only, never overwrite a known value. */
@@ -140,8 +196,9 @@ export function hydrate(
 ): TerminalStatePatch {
   const byId = { ...s.byId }
   const jobsById = { ...s.jobsById }
+  const waitingById = { ...s.waitingById }
   let changed = false
-  for (const { sessionId, state, backgroundJobs } of sessions) {
+  for (const { sessionId, state, backgroundJobs, waitingOn, awaitingUser } of sessions) {
     if (byId[sessionId] === undefined) {
       byId[sessionId] = state
       changed = true
@@ -150,8 +207,13 @@ export function hydrate(
       jobsById[sessionId] = backgroundJobs
       changed = true
     }
+    const waiting = normalizeWaiting({ waitingOn, awaitingUser })
+    if (waiting && waitingById[sessionId] === undefined) {
+      waitingById[sessionId] = waiting
+      changed = true
+    }
   }
-  return changed ? { byId, jobsById } : {}
+  return changed ? { byId, jobsById, waitingById } : {}
 }
 
 /**
@@ -259,5 +321,25 @@ export function reconcile(
     changed = true
   }
 
-  return changed ? { byId, hibernated, jobsById } : {}
+  // Pass 4 — what sessions wait on the user for: same authority as the job counts.
+  const waitingById = { ...s.waitingById }
+  const listedWaiting = new Map(
+    sessions.map((x) => [
+      x.sessionId,
+      normalizeWaiting({ waitingOn: x.waitingOn, awaitingUser: x.awaitingUser })
+    ])
+  )
+  for (const sid of new Set([
+    ...(complete ? Object.keys(waitingById) : []),
+    ...listedWaiting.keys()
+  ])) {
+    if (isStale(sid)) continue
+    const want = listedWaiting.get(sid) ?? null
+    if (sameWaiting(waitingById[sid], want)) continue
+    if (want) waitingById[sid] = want
+    else delete waitingById[sid]
+    changed = true
+  }
+
+  return changed ? { byId, hibernated, jobsById, waitingById } : {}
 }

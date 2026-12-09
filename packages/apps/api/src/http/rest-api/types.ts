@@ -4,6 +4,7 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import type { TypedEmitter } from '@slayzone/platform/events'
 import type {
   AgentId,
+  AgentWaitingOn,
   BufferSinceResult,
   TerminalState,
   PtyInfo
@@ -69,17 +70,26 @@ export interface TerminalStateBridge {
    *  same 'idle' state as a completed turn). Optional for test stubs. */
   noteAwaitingInput?: (sessionId: string, awaiting: boolean) => void
   /** Publish how many claude background jobs (Bash run_in_background / Monitor)
-   *  are still running — sidebar indicator + idle-close guard. Optional for test
-   *  stubs. */
-  noteBackgroundJobs?: (sessionId: string, count: number) => void
+   *  are still running — sidebar indicator + idle-close guard — and which of them
+   *  listen on TCP (`servers`, data only). Optional for test stubs. */
+  noteBackgroundJobs?: (
+    sessionId: string,
+    count: number,
+    servers: ReadonlyArray<{ jobId: string; ports: number[] }>
+  ) => void
+  /** Publish what the claude agent is waiting on the user for (agent-tree
+   *  `waitingOnOf`; undefined = nothing). Data only — never a state or guard
+   *  input. Optional for test stubs. */
+  noteWaitingOn?: (sessionId: string, waitingOn: AgentWaitingOn | undefined) => void
   /** Which of `jobs` still have a live process (claude fires no hook when one
-   *  exits). `null` = can't tell → treat all as finished; reject = transient →
-   *  ask again. Absent → background jobs are not tracked at all (an indicator
-   *  nothing could ever clear is worse than none). */
+   *  exits), each with the TCP ports its process subtree listens on. `null` =
+   *  can't tell → treat all as finished; reject = transient → ask again. Absent →
+   *  background jobs are not tracked at all (an indicator nothing could ever
+   *  clear is worse than none). */
   probeBackgroundJobs?: (
     sessionId: string,
     jobs: ReadonlyArray<{ id: string; kind: 'shell' | 'monitor'; command: string | null }>
-  ) => Promise<string[] | null>
+  ) => Promise<ReadonlyArray<{ id: string; listening: readonly number[] }> | null>
 }
 
 /** Structural completion-event bus the task ops emit on (Electron host passes

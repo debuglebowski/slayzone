@@ -1,4 +1,5 @@
 import { act, render, screen, userEvent, waitFor, within } from '@testing-library/react-native'
+import { EMPTY_TERMINAL_STATE } from '@slayzone/terminal/terminal-state'
 import type { ReactNode } from 'react'
 import { Alert, type AlertButton } from 'react-native'
 import type { AgentPanelProps } from '../agents/AgentPanel'
@@ -101,11 +102,14 @@ function rowFrom(hub: typeof workHub, board: BoardData): TaskRow {
 async function show({
   wide = false,
   segment = 'agent',
-  board = boardWith()
+  board = boardWith(),
+  agents
 }: {
   wide?: boolean
   segment?: TaskSegment
   board?: BoardData
+  /** The work hub's agent sessions (none by default). */
+  agents?: HubFeed['agents']
 } = {}) {
   const work = serveTaskHub(mockHubs, workHub.id)
   serveTaskHub(mockHubs, homeHub.id)
@@ -117,7 +121,7 @@ async function show({
   }
   const props = (shown: TaskSegment, isWide = wide): TaskPageProps => ({
     row: rowFrom(workHub, board),
-    feed: feedOf(workHub, board),
+    feed: feedOf(workHub, board, agents ? { agents } : {}),
     session: { entry: hubEntryOf(workHub.label), token: 't' } as never,
     showHub: true,
     wide: isWide,
@@ -190,6 +194,65 @@ describe('TaskPage on an iPad (wide): Agent and Details side by side', () => {
     await user().press(within(screen.getByTestId('task-menu-sheet')).getByText('Archive'))
     await waitFor(() =>
       expect(writes(work)).toEqual([{ path: 'task.archive', input: { id: 't1' } }])
+    )
+  })
+})
+
+describe('the task menu: Acknowledge and Mark as unread', () => {
+  const idleMain = (): HubFeed['agents'] => ({
+    state: { ...EMPTY_TERMINAL_STATE, byId: { 't1:t1': 'idle' } },
+    loaded: true,
+    error: null
+  })
+  const items = async () => {
+    await user().press(screen.getByTestId('task-menu'))
+    return within(screen.getByTestId('task-menu-sheet'))
+  }
+
+  it('offers Acknowledge while the stopped main agent needs you; it acknowledges and reads', async () => {
+    const { work } = await show({
+      wide: true,
+      segment: 'details',
+      board: boardWith({ acknowledged: false } as never),
+      agents: idleMain()
+    })
+    const sheet = await items()
+    expect(sheet.getByText('Mark as unread')).toBeOnTheScreen()
+    await user().press(sheet.getByText('Acknowledge'))
+    await waitFor(() =>
+      expect(writes(work)).toEqual([
+        {
+          path: 'task.update',
+          input: { id: 't1', acknowledged: true, needsAttention: false }
+        }
+      ])
+    )
+  })
+
+  it('no Acknowledge once acknowledged (and read), nor while the agent runs', async () => {
+    await show({
+      wide: true,
+      segment: 'details',
+      board: boardWith({ acknowledged: true } as never),
+      agents: idleMain()
+    })
+    const sheet = await items()
+    expect(sheet.queryByText('Acknowledge')).toBeNull()
+    expect(sheet.getByText('Mark as unread')).toBeOnTheScreen()
+  })
+
+  it('Mark as unread sets only the dot', async () => {
+    const { work } = await show({
+      wide: true,
+      segment: 'details',
+      board: boardWith({ acknowledged: true } as never),
+      agents: idleMain()
+    })
+    await user().press((await items()).getByText('Mark as unread'))
+    await waitFor(() =>
+      expect(writes(work)).toEqual([
+        { path: 'task.update', input: { id: 't1', needsAttention: true } }
+      ])
     )
   })
 })

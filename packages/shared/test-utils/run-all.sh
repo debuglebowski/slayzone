@@ -104,6 +104,9 @@ run_vitest_files 'task delete confirmation + result handling' \
   packages/domains/task/src/client/useTaskPath.test.tsx \
   packages/domains/task/src/client/task-detail/TaskOverviewRow.test.tsx \
   packages/domains/tasks/src/client/TaskContextMenu.delete.test.tsx
+# Task context menu: Acknowledge (Needs you → Idle) and Mark as unread (dot only).
+run_vitest_files 'task context menu: acknowledge + mark unread' \
+  packages/domains/tasks/src/client/TaskContextMenu.acknowledge.test.tsx
 run_harness packages/domains/task/src/server/artifact-watcher.test.ts
 run_harness packages/domains/task/src/server/artifact-watcher.linux.test.ts
 run_harness packages/domains/task/src/client/views/viewPanelCommands.test.ts
@@ -426,6 +429,7 @@ run_harness packages/domains/tasks/src/client/scratch-task.test.ts
 # Triage: intake/actions schema, view model, board hiding, Triage view + sidebar block + project setting.
 run_harness packages/domains/task-contracts/src/triage.test.ts
 run_harness packages/domains/task-contracts/src/needs-attention.test.ts
+run_harness packages/domains/task-contracts/src/agent-group.test.ts
 run_harness packages/domains/tabs-state/src/triage-view.test.ts
 run_harness packages/domains/tasks/src/client/triage-filter.test.ts
 run_harness packages/domains/tasks/src/client/triage/triage-model.test.ts
@@ -697,6 +701,8 @@ run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.t
 run_harness packages/shared/db-migrations/src/v243-task-needs-attention-at-migration.test.ts
 # v244: tasks.agent_state_at (when the main agent entered its state: a row's time).
 run_harness packages/shared/db-migrations/src/v244-task-agent-state-at-migration.test.ts
+# v247: tasks.acknowledged (Needs you → Idle), backfilled = NOT needs_attention.
+run_harness packages/shared/db-migrations/src/v247-task-acknowledged-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
 run_harness packages/shared/db-migrations/src/v213-drop-chat-session-tab-recovery-migration.test.ts
 run_harness packages/apps/api/src/owner-policy-path-ratchet.test.ts
@@ -1145,6 +1151,7 @@ run_harness packages/domains/voice/src/shared/voice-loop.test.ts
 run_harness packages/apps/hub/src/store-rollback-recovery.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-hook.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-stop-gate.test.ts
+run_harness packages/domains/terminal-contracts/src/session-blocker.test.ts
 run_harness packages/domains/chat-runtime/src/server/backups.test.ts
 run_harness packages/domains/chat-runtime/src/server/archive-privacy.test.ts
 run_harness packages/domains/chat-runtime/src/server/byte-ranges.test.ts
@@ -1267,6 +1274,8 @@ run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-shadow.t
 run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-strict.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-lifecycle-fuzz.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-background-work.test.ts
+run_harness packages/domains/terminal/src/server/runtime/chat-transport-waiting.test.ts
+run_harness packages/domains/terminal/src/server/runtime/chat-waiting.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-history.test.ts
 run_harness packages/domains/terminal/src/server/runtime/cli-version.test.ts
 
@@ -2231,11 +2240,11 @@ run_harness packages/domains/projects-contracts/src/project-ref.test.ts
 run_harness packages/domains/tasks/src/client/cross-hub-moves.test.ts
 run_harness packages/apps/api/src/http/owner-scope-project-ref.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/worktree.test.ts
-run_vitest_files 'tasks: estimates, Complete dialog, Mark read, places, projects on other hubs' \
+run_vitest_files 'tasks: estimates, Complete dialog, Acknowledge, places, projects on other hubs' \
   packages/domains/task/src/client/EstimateCard.test.tsx \
   packages/domains/tasks/src/client/TaskEstimate.test.tsx \
   packages/domains/task/src/client/CompleteTaskDialog.test.tsx \
-  packages/domains/task/src/client/layout/header/MarkReadButton.test.tsx \
+  packages/domains/task/src/client/layout/header/AcknowledgeButton.test.tsx \
   packages/domains/task/src/client/places.test.tsx \
   packages/domains/task/src/client/useOtherHubProjects.test.tsx
 

@@ -401,6 +401,51 @@ export interface PtyInfo {
   state: TerminalState
   /** Claude background jobs (Bash run_in_background / Monitor) still running. */
   backgroundJobs: number
+  /** The subset of those jobs listening on TCP ports; absent = none (or a peer
+   *  that predates it). */
+  backgroundServers?: BackgroundServer[]
+  /** What the claude agent is waiting on the user for; absent = nothing known. */
+  waitingOn?: AgentWaitingOn
+  /** The lifecycle hook says the agent is blocked on the user (a question,
+   *  ExitPlanMode, a permission prompt — claude, codex, antigravity); absent =
+   *  not. A blocker for the task's agent group (`agentGroup`). */
+  awaitingUser?: boolean
+}
+
+/**
+ * What a session is waiting on the user for: a hook-driven claude terminal, per
+ * its hooks, or a chat (claude or codex), per its pending prompts (`chat-waiting.ts`).
+ * None of it feeds the TerminalState, `needs_attention`, or the hibernate/pause
+ * guards (those still read the agent tree's `awaitingUser`). Clients read a
+ * pending `permission`, `elicitation` or waiting `subagents` as a blocker for the
+ * task's agent group (`agentGroup` in `@slayzone/task-contracts`).
+ * Every field is optional; an empty set of facts is sent as an absent
+ * `waitingOn`, never `{}`. Times are hub epoch ms (when the hook arrived).
+ */
+export interface AgentWaitingOn {
+  /** The main loop asked permission for a tool (`PermissionRequest`) and has not
+   *  moved on. `toolName` null = the payload carried none. */
+  permission?: { toolName: string | null; since: number }
+  /** An MCP server asked the user for input in the main loop (`Elicitation`) and
+   *  no `ElicitationResult` / resume has followed. `server` = `mcp_server_name`. */
+  elicitation?: { server?: string; since: number }
+  /** `agent_id`s of background subagents with a pending `PermissionRequest` /
+   *  `Elicitation`, in the order they started waiting; never empty. */
+  subagents?: string[]
+  /** The latest `Notification` (main loop or subagent), until the next user
+   *  prompt. `type` = claude's `notification_type` verbatim (`idle_prompt`,
+   *  `permission_prompt`, …); null = the relay carried none (older computer). */
+  lastNotification?: { type: string | null; at: number }
+}
+
+/** A claude background job whose process subtree listens on TCP (a dev server).
+ *  Detected by the computer that owns the process tree; data only — it does not
+ *  feed the TerminalState. */
+export interface BackgroundServer {
+  /** claude's task id of the job (`bg7siv1aw`). */
+  jobId: string
+  /** TCP ports in LISTEN state, sorted ascending, deduped, never empty. */
+  ports: number[]
 }
 
 /**
@@ -415,6 +460,14 @@ export interface SessionInfo {
   kind: 'pty' | 'chat'
   /** Claude background jobs still running; absent = none. */
   backgroundJobs?: number
+  /** Those jobs listening on TCP ports; absent = none. */
+  backgroundServers?: BackgroundServer[]
+  /** What the agent is waiting on the user for (see {@link AgentWaitingOn});
+   *  absent = nothing known. */
+  waitingOn?: AgentWaitingOn
+  /** Blocked on the user per the lifecycle hook (see {@link PtyInfo.awaitingUser});
+   *  absent = not. */
+  awaitingUser?: boolean
 }
 
 /** Snapshot of one live chat session (transport: streaming JSON to subprocess). */
@@ -428,6 +481,12 @@ export interface ChatSessionStateEntry {
   state: TerminalState
   /** Background commands still running (the jobs orbit); absent = none. */
   backgroundJobs?: number
+  /** What the chat agent waits on the user for — its pending prompts (see
+   *  {@link AgentWaitingOn}); absent = nothing. Older computers never send it. */
+  waitingOn?: AgentWaitingOn
+  /** The chat's main loop is parked on a prompt (permission, question, plan
+   *  approval, MCP input); absent = not. */
+  awaitingUser?: boolean
 }
 
 // Buffer chunk with sequence number for ordering

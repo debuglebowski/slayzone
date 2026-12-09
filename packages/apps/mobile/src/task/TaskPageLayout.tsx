@@ -21,6 +21,7 @@
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { AgentNav } from '../agents/AgentPanel'
+import { taskMainState } from '../agents/hub-agents'
 import { ArtifactsScreen } from '../artifacts/ArtifactsScreen'
 import { useTaskArtifacts } from '../artifacts/use-task-artifacts'
 import { statusCategoryOf } from '../board/card-model'
@@ -94,7 +95,12 @@ export function TaskPageLayout({
   const [card, setCard] = useState(false)
   const [menu, setMenu] = useState(false)
   const { artifacts } = useTaskArtifacts(row.task.id)
-  const taskItems = useTaskMenuItems(writes, row.project?.columns_config, page.onDeleted)
+  const taskItems = useTaskMenuItems(
+    writes,
+    row.project?.columns_config,
+    page.onDeleted,
+    taskMainState(page.feed.agents.state, row.task.id)
+  )
 
   // Where the chat's timeline was, read in its scroll handler only.
   const scroll = useRef({ last: 0, mark: 0 })
@@ -256,13 +262,7 @@ export function TaskPageLayout({
       </TaskChromeProvider>
 
       {wide ? (
-        <TaskMenu
-          visible={menu}
-          writes={writes}
-          columns={row.project?.columns_config}
-          onDeleted={page.onDeleted}
-          onClose={() => setMenu(false)}
-        />
+        <TaskMenu visible={menu} items={taskItems} onClose={() => setMenu(false)} />
       ) : agent ? (
         <>
           <View style={styles.top} pointerEvents="box-none">

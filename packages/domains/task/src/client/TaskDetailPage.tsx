@@ -177,7 +177,7 @@ import { panelDetail } from './layout/header/panelDetail'
 import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsDialog'
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
-import { MarkReadButton } from './layout/header/MarkReadButton'
+import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
 import { SnoozeButton } from './layout/header/SnoozeButton'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
@@ -2711,23 +2711,31 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
     return null
   }
-  // Unread, marked read by hand (the default): Mark read, its right-click menu turns on "Mark read
-  // automatically". Automatic: opening the task cleared it already.
-  const showMarkRead = task.needs_attention && markReadMode === 'manual' && canEdit && !embedded
-  const markReadButton = showMarkRead ? (
-    <MarkReadButton
-      onMarkRead={taskActions.markRead}
-      onEnableAuto={() => {
-        track('mark_read_auto_enabled')
-        useTabStore.getState().setMarkReadMode('auto')
-        // The user is looking at it: read now, in whichever window this is
-        // (ActiveTabSync's own clear runs in the main window only).
-        taskActions.markRead()
-      }}
+  // Acknowledge: while the stopped agent still needs you (Needs you → Idle), or — marked
+  // read by hand (the default) — while the task is unread (it clears that too). Its
+  // right-click menu turns on "Mark read automatically" then. Automatic: opening the
+  // task cleared the unread mark already; acknowledging stays a choice.
+  const manualRead = markReadMode === 'manual'
+  const showAcknowledge =
+    (taskActions.acknowledgeable || (task.needs_attention && manualRead)) && canEdit && !embedded
+  const markReadButton = showAcknowledge ? (
+    <AcknowledgeButton
+      onAcknowledge={taskActions.acknowledge}
+      onEnableAuto={
+        manualRead
+          ? () => {
+              track('mark_read_auto_enabled')
+              useTabStore.getState().setMarkReadMode('auto')
+              // The user is looking at it: read now, in whichever window this is
+              // (ActiveTabSync's own clear runs in the main window only).
+              if (task.needs_attention) taskActions.markRead()
+            }
+          : undefined
+      }
     />
   ) : null
-  // Snooze, beside Mark read (shown with it): the other way to deal with an unread task.
-  const snoozeButton = showMarkRead ? (
+  // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
+  const snoozeButton = showAcknowledge ? (
     <SnoozeButton snoozedUntil={task.snoozed_until} onOpen={() => setSnoozeDialogOpen(true)} />
   ) : null
   const titleRowPanels = (
@@ -3391,8 +3399,8 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 taskHeaderPanelAlign === 'left' && 'flex-row-reverse'
               )}
             >
-              {/* Mark read + Snooze, set apart from the computer chip by the tabs' dot
-                    (on the title's side of it in either alignment; one pair, so Mark read
+              {/* Acknowledge + Snooze, set apart from the computer chip by the tabs' dot
+                    (on the title's side of it in either alignment; one pair, so Acknowledge
                     stays first in both). */}
               {markReadButton && (
                 <div className="flex shrink-0 items-center gap-1">

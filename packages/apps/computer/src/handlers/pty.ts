@@ -1302,10 +1302,11 @@ export function createPtyHandlers(
         ? session.proc.pid
         : undefined
     if (pid === undefined) return { ok: true, supported: true, alive: [] }
-    const alive = await probeBackgroundJobs(pid, params.jobs)
-    return alive === null
-      ? { ok: true, supported: false, alive: [] }
-      : { ok: true, supported: true, alive }
+    const live = await probeBackgroundJobs(pid, params.jobs)
+    if (live === null) return { ok: true, supported: false, alive: [] }
+    const listening: Record<string, number[]> = {}
+    for (const job of live) if (job.listening.length > 0) listening[job.id] = job.listening
+    return { ok: true, supported: true, alive: live.map((j) => j.id), listening }
   }
 
   /** Doctor's facts about this computer (see `ptyDoctorResultSchema`). */

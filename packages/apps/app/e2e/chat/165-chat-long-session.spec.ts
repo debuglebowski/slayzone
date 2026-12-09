@@ -34,7 +34,9 @@ const session = () =>
 function mountedRows(page: Page): Promise<number> {
   return page.evaluate(() => {
     const panel = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-panel]')).find(
-      (p) => p.offsetParent !== null
+      // An inactive task pane is `invisible` + `content-visibility: hidden`: laid
+      // out (offsetParent set) but not shown.
+      (p) => p.checkVisibility({ visibilityProperty: true })
     )
     return panel?.querySelectorAll('[data-virtual-list] > [data-index]').length ?? -1
   })
@@ -44,7 +46,9 @@ function mountedRows(page: Page): Promise<number> {
 function topRow(page: Page) {
   return page.evaluate(() => {
     const panel = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-panel]')).find(
-      (p) => p.offsetParent !== null
+      // An inactive task pane is `invisible` + `content-visibility: hidden`: laid
+      // out (offsetParent set) but not shown.
+      (p) => p.checkVisibility({ visibilityProperty: true })
     )
     const scroller = panel?.querySelector('[data-testid="chat-timeline-scroller"]')
     if (!scroller) return null
@@ -266,7 +270,9 @@ test.describe('Claude chat: a 10,000-event session', () => {
     await t.page.evaluate(() => {
       const w = window as Window & { __gaps165?: number[]; __stop165?: () => void }
       const panel = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-panel]')).find(
-        (p) => p.offsetParent !== null
+        // An inactive task pane is `invisible` + `content-visibility: hidden`: laid
+        // out (offsetParent set) but not shown.
+        (p) => p.checkVisibility({ visibilityProperty: true })
       )
       const el = panel!.querySelector<HTMLElement>('[data-testid="chat-timeline-scroller"]')!
       const gaps: number[] = []
@@ -286,7 +292,9 @@ test.describe('Claude chat: a 10,000-event session', () => {
     const progress = t.panel.getByLabel('Message', { exact: true })
     await expect(progress).toBeVisible({ timeout: 5_000 })
     if (await progress.evaluate((el) => el.tagName === 'BUTTON')) await progress.click()
-    await expect(t.panel.getByText('word39')).toBeVisible({ timeout: 20_000 })
+    // The last paragraph itself: until the turn completes, the expanded preview's
+    // one-line summary holds the whole text too.
+    await expect(t.panel.getByText('word39', { exact: true })).toBeVisible({ timeout: 20_000 })
     await expect(t.panel.locator('[data-chat-text][data-streaming="true"]')).toHaveCount(0, {
       timeout: 10_000
     })

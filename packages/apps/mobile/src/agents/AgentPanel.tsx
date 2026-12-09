@@ -44,7 +44,8 @@ import { type AgentDot as AgentDotKind, agentDotOf } from '../board/card-model'
 import { BottomSheet } from '../ui-kit/Chrome'
 import { AgentDot } from '../ui-kit/TaskGlyphs'
 import { agentStateLabel } from './agent-status'
-import { sessionIdOf } from './hub-agents'
+import { sessionIdOf, taskBlocked, taskGroupOf } from './hub-agents'
+import { useOpenAskKeys } from '../views/open-asks'
 import { claimOpening } from './opening-reads'
 import { AGENT_SNAPSHOT_QUERY_KEY } from './use-hub-agent-sessions'
 import {
@@ -103,7 +104,8 @@ export interface AgentNav {
   dot: AgentDotKind | null
   /** It works (starting, running, subagents): Stop is up front. */
   working: boolean
-  /** A chat's agent waits for the user's answer. */
+  /** An agent of the task is blocked on the user (a question, a permission, an open
+   *  ask — the hub's blockers), or a chat's agent waits for the user's answer. */
   waiting: boolean
   /** An action runs, or the agents' states are still loading. */
   busy: boolean
@@ -337,7 +339,10 @@ export function AgentPanel({
   if (unread) statusParts.push('Unread')
   if (jobs > 0) statusParts.push(`${jobs} background ${jobs === 1 ? 'job' : 'jobs'}`)
   if (showHub) statusParts.push(feed.hub.label)
-  const dot = agentDotOf(state, unread)
+  // The task's agent group (the shared rule): amber while it needs the user.
+  const openAsks = useOpenAskKeys()
+  const dot = agentDotOf(state, taskGroupOf(feed, task, openAsks) === 'needs-you')
+  const blocked = taskBlocked(feed, taskId, openAsks)
 
   const actions: Array<{
     name: string
@@ -641,7 +646,7 @@ export function AgentPanel({
         stateLabel,
         dot,
         working,
-        waiting: chat && (chatChrome?.waiting ?? false),
+        waiting: blocked || (chat && (chatChrome?.waiting ?? false)),
         busy: busy !== null || (!loaded && !loadError),
         start: start && busy === null ? start.onPress : null,
         stop: working && stop && busy === null ? stop.onPress : null,

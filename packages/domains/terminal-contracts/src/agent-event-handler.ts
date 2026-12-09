@@ -55,6 +55,11 @@ const ALIAS_TABLE: Record<string, AgentLifecycleEventType> = {
   notification: 'permission-request',
   permissionrequest: 'permission-request',
   precompact: 'agent-stop',
+  // MCP elicitation (an MCP server asks the user for input / the user answered).
+  // Mapped so the hook reaches the agent tree's `waitingOn` facts; the tree gives
+  // neither a state opinion (markActive only).
+  elicitation: 'permission-request',
+  elicitationresult: 'agent-start',
 
   // Codex / generic aliases. Codex now emits the standard Claude-style names
   // (SessionStart/UserPromptSubmit/Stop/PermissionRequest) via its native
