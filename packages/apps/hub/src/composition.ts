@@ -196,6 +196,7 @@ import {
   configureTaskRuntimeAdapters,
   startArtifactWatcher,
   handleAttentionTransition,
+  createSnoozeWaker,
   registerConversationHealer,
   registerConversationResolver,
   setTaskSessionLedger,
@@ -1714,6 +1715,25 @@ export function composeServer(opts: {
   // A task whose phones were told it needs attention, and no longer does: tell them
   // to drop it (attention-push.ts).
   notifyEvents.on('tasks-changed', (change) => void attentionPush.onTasksChanged(change?.taskIds))
+  // Snoozed tasks wake here, as their snooze runs out — one authority, with or without
+  // a client open (snooze-wake.ts). A woken task is unread and unacknowledged: Needs
+  // you. Boot wakes what ran out while the hub was down; every task write looks again
+  // for the nearest snooze (a snooze set, changed or cleared).
+  const snoozeWaker = createSnoozeWaker({
+    db,
+    onWoken: (taskIds) => notifyTasksChanged({ taskIds }),
+    onError: (err) =>
+      recordDiagnosticEvent({
+        level: 'warn',
+        source: 'task',
+        event: 'task.snooze_wake_failed',
+        message: err instanceof Error ? err.message : String(err)
+      })
+  })
+  bootBestEffort('snooze-wake-start', () => snoozeWaker.start())
+  notifyEvents.on('tasks-changed', (change) => {
+    if (!change || change.taskIds.length > 0) snoozeWaker.reschedule()
+  })
   // Covers startup purges, offline deletions and legacy tasks never opened in this boot.
   const chatLifecycleTimer = setInterval(syncChatLifecycle, 10_000)
   chatLifecycleTimer.unref()

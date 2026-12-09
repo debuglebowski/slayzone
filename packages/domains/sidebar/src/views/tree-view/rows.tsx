@@ -17,7 +17,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from '@slayzone/ui'
-import { type Task } from '@slayzone/task-contracts'
+import { isUnread, type Task } from '@slayzone/task-contracts'
 import type { TaskComputerPlace } from '@slayzone/task/client/task-computer-place'
 import type { Tag } from '@slayzone/tags/shared'
 import type { TaskBranchCtx, TaskRowDragData } from './tree-view.types'
@@ -163,6 +163,8 @@ function TaskRowView({
   const isOpenTab = ctx.openTabTaskIds.has(task.id)
   const isSelected = ctx.selectedTaskIds.has(task.id)
   const termState = useSessionStateRaw(`${task.id}:${task.id}`)
+  // The Unread dot and badge: masked while the task is snoozed (`isUnread`).
+  const unread = isUnread(task)
   const backgroundJobs = useSessionBackgroundJobs(`${task.id}:${task.id}`)
   const progress = ctx.taskProgress?.get(task.id)
   const isDone = ctx.doneTaskIds?.has(task.id) ?? false
@@ -276,7 +278,7 @@ function TaskRowView({
           state={termState}
           progress={progress}
           isDone={isDone}
-          needsAttention={Boolean(task.needs_attention)}
+          needsAttention={unread}
           pauseOverridesAttention
           backgroundJobs={backgroundJobs}
           alwaysShow
@@ -357,7 +359,7 @@ function TaskRowView({
           <Ban aria-label="Blocked" className="size-3.5 shrink-0 text-warning-foreground" />
         )}
         <MovingMark taskId={task.id} />
-        {task.needs_attention && (
+        {unread && (
           <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-600 dark:text-amber-400">
             Unread
           </span>

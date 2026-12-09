@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
-import { canAcknowledge, type Task } from '@slayzone/task-contracts'
+import { canAcknowledge, isTaskSnoozed, isUnread, type Task } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
@@ -81,6 +81,9 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       acknowledgeable: false
     }
   const acknowledgeable = canAcknowledge(task, mainState)
+  // Snoozed: neither unread nor unacknowledged (snooze.ts), so neither action is offered.
+  const unread = isUnread(task)
+  const offerMarkUnread = !unread && !isTaskSnoozed(task)
 
   const update = (
     patch: Omit<Parameters<typeof updateTask>[0], 'id'>,
@@ -163,14 +166,14 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       }}
       onCustomSnooze={input.onCustomSnooze}
       onTogglePin={input.onSetPinned ? () => input.onSetPinned?.(task.id, !task.pinned) : undefined}
-      onAcknowledge={acknowledgeable || task.needs_attention ? acknowledge : undefined}
+      onAcknowledge={acknowledgeable || unread ? acknowledge : undefined}
       onMarkUnread={
-        task.needs_attention
-          ? undefined
-          : () => {
+        offerMarkUnread
+          ? () => {
               trackTask(task.id, 'task_marked_unread')
               update({ needsAttention: true })
             }
+          : undefined
       }
       onCopyToProject={() => input.onMoveToProject(task.project_id, 'copy')}
       onMoveToProject={(projectId) => input.onMoveToProject(projectId, 'move')}

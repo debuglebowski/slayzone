@@ -13,7 +13,7 @@
  *   its items (`useTaskMenuItems`) are the phone's agent card's Task section too;
  * - `KeptPart`: a part kept mounted while another is shown.
  */
-import { canAcknowledge } from '@slayzone/task-contracts'
+import { canAcknowledge, isTaskSnoozed, isUnread } from '@slayzone/task-contracts'
 import { keepScratchTaskInput, todayISO } from '@slayzone/tasks/board'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import type { ColumnConfig } from '@slayzone/workflow'
@@ -282,7 +282,8 @@ export interface TaskMenuItem {
 /**
  * The task's actions: keep a temporary task, Acknowledge (while its stopped main agent
  * still needs the user — `canAcknowledge` — or it is unread: Needs you → Idle, and read),
- * Mark as unread (the dot only; the group stays), archive / unarchive, delete.
+ * Mark as unread (the dot only; the group stays), archive / unarchive, delete. A snoozed
+ * task offers neither Acknowledge nor Mark as unread: it is just snoozed until it wakes.
  */
 export function useTaskMenuItems(
   writes: TaskWrites,
@@ -302,7 +303,8 @@ export function useTaskMenuItems(
       onPress: () =>
         void writes.run(() => client.task.update.mutate(keepScratchTaskInput(task.id, columns)))
     })
-  if (task.needs_attention || canAcknowledge(task, mainState))
+  const unread = isUnread(task)
+  if (unread || canAcknowledge(task, mainState))
     items.push({
       label: 'Acknowledge',
       onPress: () =>
@@ -310,7 +312,7 @@ export function useTaskMenuItems(
           client.task.update.mutate({ id: task.id, acknowledged: true, needsAttention: false })
         )
     })
-  if (!task.needs_attention)
+  if (!unread && !isTaskSnoozed(task))
     items.push({
       label: 'Mark as unread',
       onPress: () =>

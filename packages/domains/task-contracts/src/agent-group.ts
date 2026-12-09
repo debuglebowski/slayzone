@@ -1,4 +1,5 @@
 import type { TerminalState } from '@slayzone/terminal-contracts'
+import { isTaskSnoozed } from './snooze'
 import type { Task } from './types'
 
 /**
@@ -20,6 +21,9 @@ import type { Task } from './types'
  * - `none`: no live agent.
  *
  * Unread (`needs_attention`, the dot) is a separate fact and never decides the group.
+ *
+ * Snoozed (`snooze.ts`): a task is neither unacknowledged nor blocked while snoozed —
+ * never Needs you — and its agent shows where it stands otherwise (`taskAgentGroup`).
  */
 export type AgentGroup = 'needs-you' | 'running' | 'idle' | 'paused' | 'none'
 
@@ -59,12 +63,17 @@ export function agentGroup({ mainState, acknowledged, blocked }: AgentGroupFacts
   }
 }
 
+/** The task fields the agent group reads. */
+export type AgentGroupTask = Pick<Task, 'acknowledged' | 'needs_attention' | 'snoozed_until'>
+
 /**
- * Whether the user acknowledged the task's stopped agent. A hub too old to send the
- * field: NOT unread — how the column was backfilled, so such a hub's tasks group as
- * they did before acknowledging existed.
+ * Whether the user acknowledged the task's stopped agent. A snoozed task counts as
+ * acknowledged (`snooze.ts`: nothing needs you until it wakes). A hub too old to send
+ * the field: NOT unread — how the column was backfilled, so such a hub's tasks group as
+ * they did before acknowledging existed. `now`: epoch ms (default: the clock).
  */
-export function isAcknowledged(task: Pick<Task, 'acknowledged' | 'needs_attention'>): boolean {
+export function isAcknowledged(task: AgentGroupTask, now: number = Date.now()): boolean {
+  if (isTaskSnoozed(task, now)) return true
   return task.acknowledged ?? !task.needs_attention
 }
 
@@ -74,17 +83,26 @@ export function isAcknowledged(task: Pick<Task, 'acknowledged' | 'needs_attentio
  * A blocker keeps the task in Needs you either way; it is not part of this.
  */
 export function canAcknowledge(
-  task: Pick<Task, 'acknowledged' | 'needs_attention'>,
-  mainState: TerminalState | undefined
+  task: AgentGroupTask,
+  mainState: TerminalState | undefined,
+  now: number = Date.now()
 ): boolean {
-  return taskAgentGroup(task, mainState, false) === 'needs-you'
+  return taskAgentGroup(task, mainState, false, now) === 'needs-you'
 }
 
-/** {@link agentGroup} for a task row. */
+/**
+ * {@link agentGroup} for a task row. Snoozed at `now`: acknowledged and not blocked, so
+ * never Needs you (`snooze.ts`).
+ */
 export function taskAgentGroup(
-  task: Pick<Task, 'acknowledged' | 'needs_attention'>,
+  task: AgentGroupTask,
   mainState: TerminalState | undefined,
-  blocked: boolean
+  blocked: boolean,
+  now: number = Date.now()
 ): AgentGroup {
-  return agentGroup({ mainState, acknowledged: isAcknowledged(task), blocked })
+  return agentGroup({
+    mainState,
+    acknowledged: isAcknowledged(task, now),
+    blocked: blocked && !isTaskSnoozed(task, now)
+  })
 }

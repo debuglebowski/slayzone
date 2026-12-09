@@ -172,6 +172,27 @@ describe('needs you', () => {
     expect(list.map((t) => t.id)).toEqual(['idle', 'asks'])
   })
 
+  test('a snoozed task is not in Needs you — stopped, unacknowledged, unread or blocked', () => {
+    const snoozed = {
+      snoozed_until: '2099-01-01T00:00:00Z',
+      acknowledged: false
+    }
+    const list = needsYouTasks(
+      [
+        task('stopped', snoozed),
+        task('unread', { ...snoozed, needs_attention: true }),
+        task('blocked', snoozed),
+        task('woke', { ...snoozed, snoozed_until: null })
+      ],
+      () => 'idle',
+      undefined,
+      'in-place',
+      (id) => id === 'blocked'
+    )
+    expect(list.map((t) => t.id)).toEqual(['woke'])
+    expect(agentBucket(task('a', snoozed), 'idle')).toBe('idle')
+  })
+
   test('only Needs you waits on you (Idle is acknowledged)', () => {
     expect([...WAITING_BUCKETS]).toEqual(['needs-you'])
   })

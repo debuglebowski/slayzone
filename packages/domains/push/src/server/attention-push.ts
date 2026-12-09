@@ -1,4 +1,5 @@
 import type { SlayzoneDb } from '@slayzone/platform'
+import { isTaskSnoozed, isUnread } from '@slayzone/task-contracts'
 import type { AttentionClearedPushData, AttentionPushData, PushKind } from '../index'
 import { forgetToken, markDelivered, pushRecipients, type PushRecipient } from './device-store'
 import type { ExpoPushClient, ExpoPushMessage } from './expo-client'
@@ -22,6 +23,10 @@ import type { ExpoPushClient, ExpoPushMessage } from './expo-client'
  *
  * REDACTED (`SLAYZONE_HUB_REQUIRE_PUSH_REDACTED=1`): no task or project name leaves
  * the hub; the phone shows the names once it opens.
+ *
+ * SNOOZED (`snooze.ts` in @slayzone/task-contracts): a snoozed task is neither unread
+ * nor waiting on anyone, so it never notifies, and snoozing one its phones were told
+ * about clears it like reading it does.
  *
  * At most one notification per task per `debounceMs` (reset when it clears), so a
  * chatty agent does not buzz the phone. Never throws: a push failure must not disturb
@@ -180,12 +185,13 @@ export function createAttentionPush(deps: {
           title: string
           project_id: string
           project_name: string | null
+          snoozed_until: string | null
         }>(
-          `SELECT t.title, t.project_id, p.name AS project_name
+          `SELECT t.title, t.project_id, p.name AS project_name, t.snoozed_until
              FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`,
           [taskId]
         )
-        if (!task) return
+        if (!task || isTaskSnoozed(task)) return
         const kind: PushKind = state === 'error' ? 'error' : 'ready'
         const recipients = await pushRecipients(deps.db, await recipientsOf(taskId, tabId), kind)
         if (recipients.length === 0) return
@@ -234,9 +240,10 @@ export function createAttentionPush(deps: {
       const ids = (taskIds ?? [...told.keys()]).filter((id) => told.has(id))
       for (const taskId of ids) {
         const row = await deps.db
-          .get<{ needs_attention: number }>('SELECT needs_attention FROM tasks WHERE id = ?', [
-            taskId
-          ])
+          .get<{
+            needs_attention: number
+            snoozed_until: string | null
+          }>('SELECT needs_attention, snoozed_until FROM tasks WHERE id = ?', [taskId])
           .catch(() => undefined)
         // A read that failed proves nothing: keep it for the next change.
         if (row === undefined) {
@@ -244,7 +251,7 @@ export function createAttentionPush(deps: {
             .get<{ n: number }>('SELECT count(*) AS n FROM tasks WHERE id = ?', [taskId])
             .catch(() => null)
           if (gone?.n !== 0) continue
-        } else if (row.needs_attention) continue
+        } else if (isUnread({ ...row, needs_attention: !!row.needs_attention })) continue
         const phones = told.get(taskId)
         if (phones) await clear(taskId, phones)
       }

@@ -7,7 +7,7 @@ import {
   parseAppBadgeSettings,
   type AppBadgeTask
 } from '@slayzone/settings'
-import { taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed, taskAgentGroup, type Task } from '@slayzone/task-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { useShallow } from 'zustand/react/shallow'
 import { isTerminalStatus, type ColumnConfig } from '@slayzone/projects-contracts'
@@ -105,7 +105,8 @@ export function useAppBadge({
       settings,
       {
         'needs-you': tasks.filter((t) => needsYou.has(t.id)).map(toBadgeTask),
-        idle: idleTasks.map((t) => toBadgeTask(t.task))
+        // Snoozed tasks never count (snooze.ts): they are just snoozed until they wake.
+        idle: idleTasks.filter((t) => !isTaskSnoozed(t.task)).map((t) => toBadgeTask(t.task))
       },
       new Set(openTaskIds)
     )

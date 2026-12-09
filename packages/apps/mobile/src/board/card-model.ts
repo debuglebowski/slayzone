@@ -17,6 +17,7 @@ import {
   type WorkflowCategory
 } from '@slayzone/workflow'
 import { formatEstimate, parseEstimateScale } from '@slayzone/projects-contracts'
+import { isUnread } from '@slayzone/task-contracts'
 import {
   mergeHubAgents,
   NO_OPEN_ASKS,
@@ -153,7 +154,7 @@ export function cardModel(
   const assigneeName = assigned && people ? people.nameOf(assigned) : null
   return {
     dot: taskAgentDot(feed, task, asks),
-    unread: Boolean(task.needs_attention),
+    unread: isUnread(task),
     assignee:
       assigned && assigneeName
         ? {

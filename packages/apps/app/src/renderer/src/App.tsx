@@ -27,7 +27,7 @@ import { useTRPC, useTRPCClient, getClientForHub } from './trpc'
 import { useComputerConnectRefetch } from './app-shell/computer-connect-refetch'
 import { HubTaskEvents } from './app-shell/HubTaskEvents'
 import { useAppBadge } from './hooks/useAppBadge'
-import type { Task } from '@slayzone/task-contracts'
+import { isUnread, type Task } from '@slayzone/task-contracts'
 import type { Project, ColumnConfig } from '@slayzone/projects-contracts'
 import { globalAgentPanelSessionId } from '@slayzone/terminal-contracts'
 import { isCompletedStatus, defaultProjectRoot, placementOn } from '@slayzone/projects-contracts'
@@ -45,7 +45,7 @@ import {
   applyFilters,
   getViewConfig,
   useAssigneeViewer,
-  useSnoozeWakeUp,
+  useSnoozeWakeNotifier,
   BulkTaskContextMenu,
   TaskContextMenu,
   TaskMovesPanel
@@ -263,8 +263,8 @@ function App(): React.JSX.Element {
     refreshErrors
   } = tasksData
 
-  // Snooze wake-up timer — clears snooze + notifies when expiry passes
-  useSnoozeWakeUp(tasks)
+  // A desktop notification when the hub wakes a snoozed task (the hub does the waking)
+  useSnoozeWakeNotifier(tasks)
 
   // Undo/redo stack
   const { push: pushUndo, undo, redo } = useUndo()
@@ -495,7 +495,7 @@ function App(): React.JSX.Element {
       if (typeof task.progress === 'number' && task.progress > 0)
         progress.set(task.id, task.progress)
       if (isCompletedStatus(task.status, columnsByProject.get(task.project_id))) done.add(task.id)
-      if (task.needs_attention) attention.add(task.id)
+      if (isUnread(task)) attention.add(task.id)
     }
     return { taskProgress: progress, doneTaskIds: done, attentionTaskIds: attention }
   }, [tasks, projects])

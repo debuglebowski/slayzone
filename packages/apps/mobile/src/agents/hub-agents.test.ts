@@ -116,6 +116,31 @@ describe('mergeHubAgents', () => {
     ])
   })
 
+  it('a snoozed task is just snoozed: not unread, not Needs you, blocked or not', () => {
+    const snoozed = {
+      acknowledged: false,
+      needs_attention: true,
+      snoozed_until: '2099-01-01T00:00:00Z'
+    }
+    const rows = mergeHubAgents([
+      feed(
+        home,
+        board(
+          task('s', 'Snoozed', snoozed),
+          task('w', 'Woken', { ...snoozed, snoozed_until: null })
+        ),
+        sessions(
+          { 's:s': 'idle', 'w:w': 'idle' },
+          { waitingById: { 's:s': { awaitingUser: true } } }
+        )
+      )
+    ])
+    expect(rows.map((r) => [r.task.title, r.group, r.unread])).toEqual([
+      ['Woken', 'needs-you', true],
+      ['Snoozed', 'idle', false]
+    ])
+  })
+
   it('an older hub (no acknowledged field) groups by unread, as before', () => {
     const rows = mergeHubAgents([
       feed(

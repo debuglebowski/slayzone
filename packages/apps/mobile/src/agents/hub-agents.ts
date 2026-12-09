@@ -16,7 +16,7 @@
  * main session is `<task id>:<task id>`. Rows are keyed by hub AND task (hubs may
  * share task ids, see `hub-board.ts`).
  */
-import { AGENT_GROUPS, type AgentGroup, taskAgentGroup } from '@slayzone/task-contracts'
+import { AGENT_GROUPS, type AgentGroup, isUnread, taskAgentGroup } from '@slayzone/task-contracts'
 import { isSessionBlocked, type TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal/terminal-state'
 import type { BoardProject, BoardTask, HubFeed } from '../hub-board'
@@ -76,7 +76,7 @@ export function taskBlocked(feed: HubFeed, taskId: string, asks: OpenAskKeys = N
 /** The task's agent group (`taskAgentGroup`) from what `feed`'s hub says. */
 export function taskGroupOf(
   feed: HubFeed,
-  task: Pick<BoardTask, 'id' | 'acknowledged' | 'needs_attention'>,
+  task: Pick<BoardTask, 'id' | 'acknowledged' | 'needs_attention' | 'snoozed_until'>,
   asks: OpenAskKeys = NO_OPEN_ASKS
 ): AgentGroup {
   return taskAgentGroup(
@@ -205,7 +205,7 @@ export function mergeHubAgents(
         mainState,
         group: taskAgentGroup(task, mainState, blocked),
         blocked,
-        unread: Boolean(task.needs_attention),
+        unread: isUnread(task),
         backgroundJobs: own.reduce((n, s) => n + s.backgroundJobs, 0),
         order
       })

@@ -159,22 +159,24 @@ export type SuperSlayTask = Pick<
   | 'agent_state_at'
   | 'last_interaction_at'
   | 'created_at'
+  | 'snoozed_until'
 >
 
 /**
  * Why a task waits on you, by the shared agent group (`agentGroup`); null when it
  * doesn't. `blocked` (an open ask, or an agent blocked on a question / permission)
  * wins, then an unacknowledged error, then any other unacknowledged stop. Unread
- * alone never makes a task wait on you.
+ * alone never makes a task wait on you, and a snoozed one waits on no one, blocked or
+ * not (`snooze.ts` in @slayzone/task-contracts).
  */
 export function waitReason(
-  task: Pick<Task, 'needs_attention' | 'acknowledged'>,
+  task: Pick<Task, 'needs_attention' | 'acknowledged' | 'snoozed_until'>,
   mainState: string | undefined,
   blocked: boolean
 ): SuperSlayReason | null {
-  if (blocked) return 'asks'
   const state = mainState as Parameters<typeof taskAgentGroup>[1]
-  if (taskAgentGroup(task, state, false) !== 'needs-you') return null
+  if (taskAgentGroup(task, state, blocked) !== 'needs-you') return null
+  if (blocked) return 'asks'
   return mainState === 'error' ? 'error' : 'finished'
 }
 

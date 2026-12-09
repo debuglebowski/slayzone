@@ -65,3 +65,16 @@ it('unread: Acknowledge offered (it clears the dot), Mark as unread not', () => 
   expect(screen.getByTestId('task-actions-acknowledge')).toBeTruthy()
   expect(screen.queryByTestId('task-actions-mark-unread')).toBeNull()
 })
+
+it('snoozed: neither unread nor unacknowledged, so neither action is offered', () => {
+  open(
+    {
+      acknowledged: false,
+      needs_attention: true,
+      snoozed_until: '2099-01-01T00:00:00Z'
+    },
+    'idle'
+  )
+  expect(screen.queryByTestId('task-actions-acknowledge')).toBeNull()
+  expect(screen.queryByTestId('task-actions-mark-unread')).toBeNull()
+})

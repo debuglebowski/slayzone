@@ -195,6 +195,7 @@ export type {
 export { taskOps } from './task-ops-bundle'
 export type { TaskOps } from './task-ops-bundle'
 export { handleAttentionTransition } from './attention'
+export { createSnoozeWaker, MAX_TIMER_MS, type SnoozeWaker } from './snooze-wake'
 // Conversation self-heal + resolver. Registered by BOTH composition roots (the
 // Electron main process and the slice-9 sidecar that owns the pty runtime) so
 // the healer/resolver seams `createPty` calls are never left null. Both only

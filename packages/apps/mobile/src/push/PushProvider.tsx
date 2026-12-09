@@ -15,6 +15,7 @@
 import { usePathname, useRouter } from 'expo-router'
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
 import { AppState } from 'react-native'
+import { isUnread } from '@slayzone/task-contracts'
 import { useHubFeeds } from '../hub-connections'
 import type { HubSession } from '../hub-session'
 import { useHubSessions } from '../hub-sessions'
@@ -128,7 +129,8 @@ export function PushProvider({
     const board = feeds.find((f) => f.hub.id === session.entry.id)?.board.data
     if (!board) return 'unknown'
     const task = board.tasks.find((row) => row.id === t.taskId)
-    return Boolean(task?.needs_attention)
+    // Kept while it is unread (a snoozed task is not: `isUnread`).
+    return !!task && isUnread(task)
   }
   const tidying = useRef<{ running: boolean; again: boolean }>({ running: false, again: false })
   // One pass, with the boards as they are when it runs (a stable callback).

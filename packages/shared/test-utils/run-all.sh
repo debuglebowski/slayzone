@@ -426,10 +426,14 @@ run_vitest_files 'spaces: Reviews block (list, one row, clicks)' \
 run_harness packages/domains/tasks/src/client/sidebar-order.test.ts
 run_harness packages/domains/tasks/src/client/insert-created-row.test.ts
 run_harness packages/domains/tasks/src/client/scratch-task.test.ts
+# The desktop notification for a task the hub woke from its snooze.
+run_harness packages/domains/tasks/src/client/snooze-wake-notice.test.ts
 # Triage: intake/actions schema, view model, board hiding, Triage view + sidebar block + project setting.
 run_harness packages/domains/task-contracts/src/triage.test.ts
 run_harness packages/domains/task-contracts/src/needs-attention.test.ts
 run_harness packages/domains/task-contracts/src/agent-group.test.ts
+# Snooze masks unread + unacknowledged; waking sets both (snooze.ts).
+run_harness packages/domains/task-contracts/src/snooze.test.ts
 run_harness packages/domains/tabs-state/src/triage-view.test.ts
 run_harness packages/domains/tasks/src/client/triage-filter.test.ts
 run_harness packages/domains/tasks/src/client/triage/triage-model.test.ts
@@ -1542,6 +1546,8 @@ run_harness packages/domains/task-terminals/src/client/get-tab-label.test.ts
 run_harness packages/domains/task/src/server/ops/create-project-guard.test.ts
 run_harness packages/domains/task/src/server/ops/create-warm-reserve.test.ts
 run_harness packages/domains/task/src/server/ops/triage.test.ts
+# Snooze waking: clearing a snooze wakes the task (unread + unacknowledged); the hub scheduler.
+run_harness packages/domains/task/src/server/snooze-wake.test.ts
 run_harness packages/domains/task/src/server/ops/chat-flag-seeding.test.ts
 run_harness packages/domains/task/src/server/ops/chat-starting-values.test.ts
 run_harness packages/domains/task/src/server/ops/task-paths-delegate.test.ts

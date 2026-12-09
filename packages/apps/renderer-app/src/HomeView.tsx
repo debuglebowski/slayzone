@@ -101,6 +101,7 @@ import {
 import { TaskDetailView } from './TaskDetailView'
 import { OverlayViewRouter } from './OverlayViewRouter'
 import { AppDialogs } from './AppDialogs'
+import { isUnread } from '@slayzone/task-contracts'
 
 function Centered({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
@@ -667,7 +668,7 @@ export function HomeView({
     [allIdleTasks, agentStatusState.filterCurrentProject, selectedProjectId]
   )
   const attentionTaskIds = useMemo(
-    () => new Set(data.tasks.filter((t) => t.needs_attention).map((t) => t.id)),
+    () => new Set(data.tasks.filter((t) => isUnread(t)).map((t) => t.id)),
     [data.tasks]
   )
 

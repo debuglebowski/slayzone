@@ -18,6 +18,7 @@ import {
   estimateSchema,
   validateReparent,
   reparentErrorMessage,
+  wakesFromSnooze,
   type ReparentTaskRow
 } from '@slayzone/task-contracts'
 import { resetConversation } from './task-conversations.js'
@@ -1090,8 +1091,15 @@ export async function assertAssigneeInProject(
     throw new InvalidTaskUpdateError(ASSIGNEE_OUTSIDE_PROJECT)
 }
 
+interface UpdateTargetRow {
+  project_id: string
+  status: string
+  is_temporary: number
+  snoozed_until: string | null
+}
+
 interface UpdateTarget {
-  existing: { project_id: string; status: string; is_temporary: number } | undefined
+  existing: UpdateTargetRow | undefined
   targetProjectId: string | undefined
   targetColumns: ColumnConfig[] | null
   projectChanged: boolean
@@ -1100,8 +1108,8 @@ interface UpdateTarget {
 }
 
 async function readUpdateTarget(db: SlayzoneDb, data: UpdateTaskInput): Promise<UpdateTarget> {
-  const existing = await db.get<{ project_id: string; status: string; is_temporary: number }>(
-    'SELECT project_id, status, is_temporary FROM tasks WHERE id = ?',
+  const existing = await db.get<UpdateTargetRow>(
+    'SELECT project_id, status, is_temporary, snoozed_until FROM tasks WHERE id = ?',
     [data.id]
   )
   const targetProjectId = data.projectId ?? existing?.project_id
@@ -1766,6 +1774,22 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (data.artifactsSidebar !== undefined) {
     fields.push('artifacts_sidebar = ?')
     values.push(data.artifactsSidebar ? JSON.stringify(data.artifactsSidebar) : null)
+  }
+  // Clearing a snooze the task had wakes it (`snooze.ts`, @slayzone/task-contracts): the
+  // user unsnoozing it, or the hub's scheduler when it runs out (`snooze-wake.ts`). It
+  // wakes unread, stamped now, and unacknowledged — in this same write. Closing the task
+  // (done, canceled) is no wake; a flag the caller sets itself wins.
+  const closing =
+    normalizedStatusForWrite !== undefined &&
+    isTerminalStatus(normalizedStatusForWrite, targetColumns)
+  const wakes = !!existing && !closing && wakesFromSnooze(existing.snoozed_until, data.snoozedUntil)
+  if (wakes && data.needsAttention === undefined) {
+    fields.push('needs_attention = ?', 'needs_attention_at = ?')
+    values.push(1, Date.now())
+  }
+  if (wakes && data.acknowledged === undefined) {
+    fields.push('acknowledged = ?')
+    values.push(0)
   }
   if (data.needsAttention !== undefined) {
     fields.push('needs_attention = ?')

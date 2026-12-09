@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { TerminalProgressDot } from '@slayzone/ui'
-import { type Task } from '@slayzone/task-contracts'
+import { isUnread, type Task } from '@slayzone/task-contracts'
 
 // Floating drag preview — renders portal'd to document.body via DragOverlay,
 // so it escapes the project's `overflow-hidden` collapsible wrapper. Without
@@ -32,7 +32,7 @@ export function TaskDragPreview({ tasks }: { tasks: Task[] }): ReactNode {
           state={undefined}
           progress={undefined}
           isDone={false}
-          needsAttention={Boolean(lead.needs_attention)}
+          needsAttention={isUnread(lead)}
           alwaysShow
         />
         <span className="truncate max-w-[260px]">{lead.title || 'Untitled'}</span>

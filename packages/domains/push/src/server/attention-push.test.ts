@@ -285,3 +285,33 @@ test('an unnamed change checks every task told about; a deleted task clears too'
   expect(client.sent).toHaveLength(2)
   expect((client.sent[1][0].data as { kind: string }).kind).toBe('attention-cleared')
 })
+
+test('a snoozed task never notifies; snoozing one its phones were told about clears it', async () => {
+  const snooze = (id: string, until: string | null): void =>
+    void h.db.prepare('UPDATE tasks SET snoozed_until = ? WHERE id = ?').run(until, id)
+  const taskId = newTask(newProject('owner'))
+  await registerDevice(db, 'owner', {
+    deviceId: 'p',
+    token: token('o'),
+    hubRef: 'hub-a'
+  })
+  const p = push()
+  setAttention(taskId, true)
+  snooze(taskId, '2099-01-01T00:00:00.000Z')
+  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  expect(client.sent).toHaveLength(0)
+
+  // A snooze already run out (not woken yet) masks nothing.
+  snooze(taskId, '2020-01-01T00:00:00.000Z')
+  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  expect(client.sent).toHaveLength(1)
+
+  snooze(taskId, '2099-01-01T00:00:00.000Z')
+  await p.onTasksChanged([taskId])
+  expect(client.sent).toHaveLength(2)
+  expect(client.sent[1][0].data).toEqual({
+    kind: 'attention-cleared',
+    taskId,
+    hubRef: 'hub-a'
+  })
+})

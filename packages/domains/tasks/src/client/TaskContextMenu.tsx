@@ -17,6 +17,8 @@ import {
 } from '@slayzone/ui'
 import {
   canAcknowledge,
+  isTaskSnoozed,
+  isUnread,
   needsAttentionAtAfter,
   type Task,
   type TaskStatus
@@ -89,9 +91,12 @@ export function TaskContextMenu({
   const { trackTask } = useTrack()
   // Acknowledge: offered while the stopped main agent still needs you, or the task is
   // unread (it clears that too). Mark as unread: whenever it isn't unread — it sets the
-  // dot only, never the group.
+  // dot only, never the group. A snoozed task is neither (snooze.ts): it offers neither;
+  // waking makes it unread and unacknowledged anyway.
   const mainState = useSessionStateRaw(`${task.id}:${task.id}`)
-  const offerAcknowledge = canAcknowledge(task, mainState) || task.needs_attention
+  const unread = isUnread(task)
+  const offerAcknowledge = canAcknowledge(task, mainState) || unread
+  const offerMarkUnread = !unread && !isTaskSnoozed(task)
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false)
@@ -219,7 +224,7 @@ export function TaskContextMenu({
       onCustomSnooze={() => setCustomSnoozeOpen(true)}
       onTogglePin={onTogglePin}
       onAcknowledge={offerAcknowledge ? handleAcknowledge : undefined}
-      onMarkUnread={task.needs_attention ? undefined : handleMarkUnread}
+      onMarkUnread={offerMarkUnread ? handleMarkUnread : undefined}
       onShutdownAgent={onShutdownAgent}
       onPauseAgent={onPauseAgent}
       onCopyToProject={() => {

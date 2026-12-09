@@ -91,14 +91,30 @@ describe('agentGroup', () => {
 
 describe('isAcknowledged', () => {
   test('the stored flag when the hub sends it; else NOT unread (how the column was backfilled)', () => {
-    expect(isAcknowledged({ acknowledged: true, needs_attention: true })).toBe(true)
-    expect(isAcknowledged({ acknowledged: false, needs_attention: false })).toBe(false)
-    expect(isAcknowledged({ needs_attention: true })).toBe(false)
-    expect(isAcknowledged({ needs_attention: false })).toBe(true)
+    expect(
+      isAcknowledged({
+        acknowledged: true,
+        needs_attention: true,
+        snoozed_until: null
+      })
+    ).toBe(true)
+    expect(
+      isAcknowledged({
+        acknowledged: false,
+        needs_attention: false,
+        snoozed_until: null
+      })
+    ).toBe(false)
+    expect(isAcknowledged({ needs_attention: true, snoozed_until: null })).toBe(false)
+    expect(isAcknowledged({ needs_attention: false, snoozed_until: null })).toBe(true)
   })
 
   test('unread alone never decides the group', () => {
-    const t = { acknowledged: true, needs_attention: true }
+    const t = {
+      acknowledged: true,
+      needs_attention: true,
+      snoozed_until: null
+    }
     expect(taskAgentGroup(t, 'idle', false)).toBe('idle')
     expect(
       taskAgentGroup({ ...t, acknowledged: false, needs_attention: false }, 'idle', false)
@@ -108,7 +124,11 @@ describe('isAcknowledged', () => {
 
 describe('canAcknowledge', () => {
   test('only a stopped main agent not yet acknowledged (what Acknowledge moves to Idle)', () => {
-    const unacked = { acknowledged: false, needs_attention: false }
+    const unacked = {
+      acknowledged: false,
+      needs_attention: false,
+      snoozed_until: null
+    }
     for (const s of ['idle', 'error', 'background'] as const) {
       expect(canAcknowledge(unacked, s)).toBe(true)
       expect(canAcknowledge({ ...unacked, acknowledged: true }, s)).toBe(false)

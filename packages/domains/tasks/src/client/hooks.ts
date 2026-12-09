@@ -17,7 +17,7 @@ export {
   type GroupOpts
 } from './kanban'
 export { getViewConfig, type FilterState, type ViewConfig, type SortKey } from './FilterState'
-export { useSnoozeWakeUp } from './useSnoozeWakeUp'
+export { useSnoozeWakeNotifier } from './useSnoozeWakeNotifier'
 export { TaskContextMenu } from './TaskContextMenu'
 export { BulkTaskContextMenu } from './BulkTaskContextMenu'
 // Moving tasks to another hub: the progress panel, and which tasks are moving.

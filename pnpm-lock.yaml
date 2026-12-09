@@ -2477,6 +2477,9 @@ importers:
       '@slayzone/platform':
         specifier: workspace:*
         version: link:../../shared/platform
+      '@slayzone/task-contracts':
+        specifier: workspace:*
+        version: link:../task-contracts
       '@slayzone/trpc-server':
         specifier: workspace:*
         version: link:../../shared/trpc-server

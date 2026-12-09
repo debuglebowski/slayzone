@@ -33,6 +33,7 @@ const task = (id: string, over: Partial<SuperSlayTask> = {}): SuperSlayTask => (
   agent_state_at: null,
   last_interaction_at: null,
   created_at: '2026-01-01T00:00:00Z',
+  snoozed_until: null,
   ...over
 })
 
@@ -42,9 +43,13 @@ const settings = (over: Partial<SuperSlaySettings> = {}): SuperSlaySettings => (
 })
 
 describe('waitReason', () => {
-  const unacked = { needs_attention: false, acknowledged: false }
+  const unacked = {
+    needs_attention: false,
+    acknowledged: false,
+    snoozed_until: null
+  }
   it('a blocker (open ask, question, permission) wins, then an error, then a stop', () => {
-    expect(waitReason({ needs_attention: true }, 'error', true)).toBe('asks')
+    expect(waitReason({ needs_attention: true, snoozed_until: null }, 'error', true)).toBe('asks')
     expect(waitReason({ ...unacked, acknowledged: true }, 'running', true)).toBe('asks')
     expect(waitReason(unacked, 'error', false)).toBe('error')
     expect(waitReason(unacked, 'idle', false)).toBe('finished')
@@ -53,10 +58,27 @@ describe('waitReason', () => {
 
   it('an acknowledged stop is not waiting on you; unread alone does not decide', () => {
     for (const state of ['idle', 'error', 'background'])
-      expect(waitReason({ needs_attention: true, acknowledged: true }, state, false)).toBeNull()
+      expect(
+        waitReason({ needs_attention: true, acknowledged: true, snoozed_until: null }, state, false)
+      ).toBeNull()
     // An older hub (no `acknowledged`): NOT unread stands in for it.
-    expect(waitReason({ needs_attention: true }, 'idle', false)).toBe('finished')
-    expect(waitReason({ needs_attention: false }, 'idle', false)).toBeNull()
+    expect(waitReason({ needs_attention: true, snoozed_until: null }, 'idle', false)).toBe(
+      'finished'
+    )
+    expect(waitReason({ needs_attention: false, snoozed_until: null }, 'idle', false)).toBeNull()
+  })
+
+  it('a snoozed task waits on no one, blocked or not, until it wakes', () => {
+    const snoozed = {
+      ...unacked,
+      needs_attention: true,
+      snoozed_until: '2099-01-01T00:00:00Z'
+    }
+    for (const state of ['idle', 'error', 'background', 'running'])
+      for (const blocked of [false, true]) expect(waitReason(snoozed, state, blocked)).toBeNull()
+    expect(waitReason({ ...snoozed, snoozed_until: '2020-01-01T00:00:00Z' }, 'idle', false)).toBe(
+      'finished'
+    )
   })
 
   it('a working agent, a paused one or none is not waiting on you', () => {
@@ -111,6 +133,15 @@ describe('waitingTasks', () => {
       ['b', 'asks'],
       ['d', 'asks']
     ])
+  })
+
+  it('leaves out snoozed tasks, even blocked ones', () => {
+    const snoozed = {
+      snoozed_until: '2099-01-01T00:00:00Z',
+      acknowledged: false
+    }
+    const out = waitingTasks(input([task('a', snoozed), task('b', snoozed)], ['b'], ['b']))
+    expect(out).toEqual([])
   })
 
   it('leaves out archived and done tasks', () => {
