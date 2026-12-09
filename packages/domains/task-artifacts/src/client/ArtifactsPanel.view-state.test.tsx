@@ -801,6 +801,46 @@ describe('ArtifactsPanel sidebar shortcut', () => {
     expect(screen.getByTestId('artifacts-sidebar')).toBeTruthy()
   })
 
+  // The sidebar's own file keys (⌘C/X/V/D/A) and the panel's ⌘F are bare-modifier
+  // only. Chromium on macOS reports ⌘⇧+letter lowercase, so a check on `key` alone
+  // took ⇧⌘X as Cut and ate the toggle — and ⇧⌘A/D/F from the app likewise.
+  it('toggles from a focused sidebar row; shifted keys are never the sidebar’s own', async () => {
+    await mountLoaded()
+    const press = (key: string, shiftKey: boolean) => {
+      const rowButton = within(screen.getByTestId('artifacts-sidebar')).getAllByRole('button')[0]
+      rowButton.focus()
+      let reachedWindow: boolean | null = null
+      const probe = (e: KeyboardEvent) => {
+        reachedWindow = !e.defaultPrevented
+      }
+      window.addEventListener('keydown', probe, true)
+      const init = {
+        key,
+        metaKey: detectPlatform() === 'mac',
+        ctrlKey: detectPlatform() !== 'mac',
+        shiftKey
+      }
+      let notPrevented = true
+      act(() => {
+        notPrevented = fireEvent.keyDown(rowButton, init)
+      })
+      window.removeEventListener('keydown', probe, true)
+      return { notPrevented, reachedWindow }
+    }
+
+    expect(press('x', true).notPrevented).toBe(false)
+    expect(screen.queryByTestId('artifacts-sidebar')).toBeNull()
+    act(() => pressSidebarShortcut())
+    expect(screen.getByTestId('artifacts-sidebar')).toBeTruthy()
+
+    for (const key of ['c', 'v', 'd', 'a', 'f']) {
+      expect(press(key, true), `⇧+mod+${key}`).toEqual({ notPrevented: true, reachedWindow: true })
+    }
+    expect(findInput()).toBeNull()
+    // Unshifted, the sidebar keeps its own: ⌘C copies the selected artifact.
+    expect(press('c', false).notPrevented).toBe(false)
+  })
+
   it('unregisters while the task tab is hidden and rebinds on show', async () => {
     const view = await mountLoaded()
     view.rerender(<Tab mode="hidden" />)
