@@ -28,9 +28,12 @@ import {
  */
 export function AcknowledgeButton({
   onAcknowledge,
-  onEnableAuto
+  onEnableAuto,
+  keyHint
 }: {
   onAcknowledge: () => void
+  /** The key that presses it, shown on it (SuperSlay's A). */
+  keyHint?: string
   /** Absent: tasks are read on open already — no right-click menu. */
   onEnableAuto?: () => void
 }): React.JSX.Element {
@@ -44,6 +47,11 @@ export function AcknowledgeButton({
     >
       <CheckCheck className="size-3.5" />
       Acknowledge
+      {keyHint && (
+        <kbd className="ml-1 inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
+          {keyHint}
+        </kbd>
+      )}
     </button>
   )
   const tip = (

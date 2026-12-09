@@ -1232,3 +1232,70 @@
 .dark .tok-escape, .dark .tok-special.tok-string { color: #56b6c2; }
 .dark .tok-punctuation, .dark .tok-bracket, .dark .tok-paren, .dark .tok-brace, .dark .tok-squareBracket, .dark .tok-angleBracket, .dark .tok-separator { color: #abb2bf; }
 .dark .tok-invalid { color: #e06c75; }
+
+/* ───────────── SuperSlay: the project glow ─────────────
+ * The glow behind SuperSlay's panels, in the shown task's project color
+ * (`--superslay-glow`, set on [data-superslay]): two soft lights drifting
+ * (aurora — the second turned on the hue wheel), moved by transform and opacity
+ * only (compositor, no repaint). Keys on the task (data-mode=task): the glow
+ * doubles and the task's frame takes its color.
+ */
+@property --superslay-glow { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --superslay-glow-a { syntax: '<percentage>'; inherits: true; initial-value: 30%; }
+[data-superslay] {
+  --superslay-glow-base: 30%;
+  --superslay-glow-speed: 4;
+  --superslay-glow-a: var(--superslay-glow-base);
+  transition: --superslay-glow .6s ease, --superslay-glow-a .5s ease;
+}
+[data-superslay][data-mode='task'] { --superslay-glow-a: calc(var(--superslay-glow-base) * 2); }
+[data-superslay-body] { isolation: isolate; overflow: clip; }
+[data-superslay-body]::before,
+[data-superslay-body]::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -12%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+[data-superslay-body]::before {
+  background: radial-gradient(46% 54% at 50% 42%, color-mix(in oklab, var(--superslay-glow) var(--superslay-glow-a), transparent), transparent 72%);
+  animation:
+    superslay-glow-drift calc(26s / var(--superslay-glow-speed)) ease-in-out infinite,
+    superslay-glow-pulse calc(11s / var(--superslay-glow-speed)) ease-in-out infinite;
+}
+[data-superslay-body]::after {
+  mix-blend-mode: screen;
+  background: radial-gradient(34% 40% at 64% 62%, color-mix(in oklab, oklch(from var(--superslay-glow) l c calc(h + 70)) calc(var(--superslay-glow-a) * .8), transparent), transparent 72%);
+  animation:
+    superslay-glow-drift-b calc(37s / var(--superslay-glow-speed)) ease-in-out infinite,
+    superslay-glow-pulse calc(13s / var(--superslay-glow-speed)) ease-in-out infinite reverse;
+}
+@keyframes superslay-glow-pulse { 0%, 100% { opacity: .78; } 50% { opacity: 1; } }
+@keyframes superslay-glow-drift {
+  0%, 100% { transform: translate3d(-2.5%, -1.5%, 0) scale(1); }
+  25% { transform: translate3d(2%, -2.5%, 0) scale(1.04); }
+  50% { transform: translate3d(3%, 1.5%, 0) scale(.98); }
+  75% { transform: translate3d(-1.5%, 2.5%, 0) scale(1.03); }
+}
+@keyframes superslay-glow-drift-b {
+  0%, 100% { transform: translate3d(4%, 2%, 0) scale(1.02); }
+  33% { transform: translate3d(-5%, 4%, 0) scale(.95); }
+  66% { transform: translate3d(-2%, -4%, 0) scale(1.06); }
+}
+[data-superslay] [data-superslay-frame='task'] { transition: border-color .25s ease; }
+[data-superslay][data-mode='task'] [data-superslay-frame='task'] {
+  border-color: color-mix(in oklab, var(--superslay-glow) 55%, var(--border));
+}
+/* A panel being moved: a line where it lands; a gap being dragged: lit. */
+[data-superslay-drop] { box-shadow: 0 0 14px 2px var(--superslay-glow); }
+[data-superslay-split]:hover > span,
+[data-superslay-split][data-dragging] > span {
+  opacity: .9;
+  box-shadow: 0 0 10px var(--superslay-glow);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-superslay-body]::before,
+  [data-superslay-body]::after { animation: none; }
+}

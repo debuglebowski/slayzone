@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_SUPERSLAY_SETTINGS,
+  moveSuperSlayPanel,
   needsYouSince,
   nextInQueue,
   parseSuperSlaySettings,
@@ -13,8 +14,10 @@ import {
   sessionLeftMs,
   shownFate,
   startTally,
+  superSlayFlexPanel,
   superSlayQueue,
   tallySession,
+  toggleSuperSlayPanel,
   waitReason,
   waitingTasks,
   withProjectToggled,
@@ -209,7 +212,12 @@ describe('settings', () => {
       advance: 'countdown',
       sessionMinutes: 25,
       whenUp: 'ask',
-      timeline: true
+      agentTaskId: null,
+      panels: {
+        order: ['queue', 'task', 'agent', 'timeline'],
+        shown: ['queue', 'task', 'agent'],
+        widths: { queue: 300, agent: 480, timeline: 420 }
+      }
     })
   })
 
@@ -229,8 +237,13 @@ describe('settings', () => {
         advance: 'sideways',
         sessionMinutes: 50,
         whenUp: 'end',
-        timeline: false,
-        timelineSettings: { range: 'today' }
+        timelineSettings: { range: 'today' },
+        agentTaskId: 't9',
+        panels: {
+          order: ['agent', 'nope', 'task', 'agent'],
+          shown: ['task', 'timeline', 'nope'],
+          widths: { agent: 520.4, queue: 'wide', timeline: 50 }
+        }
       })
     )
     expect(parsed).toEqual({
@@ -241,9 +254,38 @@ describe('settings', () => {
       advance: 'countdown',
       sessionMinutes: 50,
       whenUp: 'end',
-      timeline: false,
-      timelineSettings: { range: 'today' }
+      timelineSettings: { range: 'today' },
+      agentTaskId: 't9',
+      panels: {
+        // Unknown and repeated panels dropped, missing ones after the rest.
+        order: ['agent', 'task', 'queue', 'timeline'],
+        shown: ['task', 'timeline'],
+        // Whole pixels, never under the least a panel takes; anything else: its default.
+        widths: { queue: 300, agent: 520, timeline: 220 }
+      }
     })
+  })
+
+  it('panels kept before there were panels: the Timeline as it was switched', () => {
+    expect(parseSuperSlaySettings('{"timeline": true}').panels.shown).toEqual([
+      'queue',
+      'task',
+      'agent',
+      'timeline'
+    ])
+    expect(parseSuperSlaySettings('{"timeline": false}').panels.shown).toEqual([
+      'queue',
+      'task',
+      'agent'
+    ])
+  })
+
+  it('no panel shown is no choice: the default panels', () => {
+    expect(parseSuperSlaySettings('{"panels": {"shown": []}}').panels.shown).toEqual([
+      'queue',
+      'task',
+      'agent'
+    ])
   })
 
   it('an unknown session length or broken JSON falls back to the defaults', () => {
@@ -257,6 +299,46 @@ describe('settings', () => {
     expect(withProjectToggled(null, 'p2', all)).toEqual(['p1', 'p3'])
     expect(withProjectToggled(['p1', 'p3'], 'p2', all)).toBeNull()
     expect(withProjectToggled(['p1'], 'p1', all)).toEqual([])
+  })
+})
+
+describe('panels', () => {
+  const panels = DEFAULT_SUPERSLAY_SETTINGS.panels
+
+  it('toggles a panel on and off, but never the last one shown off', () => {
+    const noQueue = toggleSuperSlayPanel(panels, 'queue')
+    expect(noQueue.shown).toEqual(['task', 'agent'])
+    expect(toggleSuperSlayPanel(noQueue, 'queue').shown).toEqual(['queue', 'task', 'agent'])
+    const alone = { ...panels, shown: ['agent' as const] }
+    expect(toggleSuperSlayPanel(alone, 'agent')).toBe(alone)
+  })
+
+  it('moves a panel before another, or to the end', () => {
+    expect(moveSuperSlayPanel(panels, 'agent', 'queue').order).toEqual([
+      'agent',
+      'queue',
+      'task',
+      'timeline'
+    ])
+    expect(moveSuperSlayPanel(panels, 'queue', null).order).toEqual([
+      'task',
+      'agent',
+      'timeline',
+      'queue'
+    ])
+    expect(moveSuperSlayPanel(panels, 'task', 'task')).toBe(panels)
+  })
+
+  it('the task takes the room left; without it, the last panel shown does', () => {
+    expect(superSlayFlexPanel(panels)).toBe('task')
+    expect(superSlayFlexPanel({ ...panels, shown: ['queue', 'agent'] })).toBe('agent')
+    expect(
+      superSlayFlexPanel({
+        ...panels,
+        order: ['agent', 'queue', 'task', 'timeline'],
+        shown: ['agent', 'queue']
+      })
+    ).toBe('queue')
   })
 })
 

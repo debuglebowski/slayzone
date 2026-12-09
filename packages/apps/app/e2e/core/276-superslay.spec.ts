@@ -36,6 +36,8 @@ const settingsToggle = (scope: Locator) =>
 const isOn = async (toggle: Locator) =>
   /(?:^|\s)bg-surface-3(?:\s|$)/.test((await toggle.getAttribute('class')) ?? '')
 
+const panel = (page: Page, p: string) => page.locator(`[data-superslay-panel="${p}"]`)
+
 async function openMenuItem(page: Page, testId: string) {
   await page.getByTestId('superslay-menu').click()
   await page.getByTestId(testId).click()
@@ -107,7 +109,9 @@ test.describe('SuperSlay', () => {
     // A 25 min session by default.
     await expect(mainWindow.getByTestId('superslay-time-left-value')).toHaveText(/^2[45]:\d\d$/)
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
-    await expect(mainWindow.getByTestId('superslay-timeline')).toBeVisible()
+    // Queue, Task and Agent by default; the Timeline only when switched on.
+    for (const p of ['queue', 'task', 'agent']) await expect(panel(mainWindow, p)).toBeVisible()
+    await expect(mainWindow.getByTestId('superslay-timeline')).toHaveCount(0)
 
     await openMenuItem(mainWindow, 'superslay-next')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
@@ -124,10 +128,91 @@ test.describe('SuperSlay', () => {
     // nowhere: press Esc with focus on a control of SuperSlay's, again if the
     // terminal took it meanwhile.
     await expect(async () => {
-      await mainWindow.getByTestId('superslay-advance').focus()
+      await mainWindow.getByTestId('superslay-exit').focus()
       await mainWindow.keyboard.press('Escape')
       await expect(superslay(mainWindow)).toBeHidden({ timeout: 1_000 })
     }).toPass({ timeout: 10_000 })
+  })
+
+  test("the panels' keys switch them, J / K and the queue move, ⏎ and ⌃Esc hand the keys over", async ({
+    mainWindow
+  }) => {
+    await button(mainWindow).click()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
+    const needsYou = mainWindow.getByTestId('superslay-queue-needs-you')
+    await expect(needsYou.getByTestId(`superslay-queue-row-${first}`)).toBeVisible()
+    await expect(needsYou.getByTestId(`superslay-queue-row-${second}`)).toHaveAttribute(
+      'data-active',
+      ''
+    )
+    // A key on SuperSlay's own control: what the page's terminal does with focus is beside it.
+    const press = async (key: string) => {
+      await mainWindow.getByTestId('superslay-exit').focus()
+      await mainWindow.keyboard.press(key)
+    }
+
+    await press('q')
+    await expect(panel(mainWindow, 'queue')).toHaveCount(0)
+    await expect(mainWindow.getByTestId('superslay-toggle-queue')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
+    await press('l')
+    await expect(mainWindow.getByTestId('superslay-timeline')).toBeVisible()
+    await press('l')
+    await press('g')
+    await expect(panel(mainWindow, 'agent')).toHaveCount(0)
+    // The last panel shown stays.
+    await press('t')
+    await expect(panel(mainWindow, 'task')).toBeVisible()
+    await press('q')
+    await press('g')
+    for (const p of ['queue', 'task', 'agent']) await expect(panel(mainWindow, p)).toBeVisible()
+    await expect(mainWindow.getByTestId('superslay-timeline')).toHaveCount(0)
+
+    await press('k')
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await press('j')
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
+    await needsYou.getByTestId(`superslay-queue-row-${first}`).click()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await needsYou.getByTestId(`superslay-queue-row-${second}`).click()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
+
+    // H presses the page's Snooze (its key shown on it), as A its Acknowledge.
+    const page = mainWindow.getByTestId('superslay-task')
+    await expect(page.getByTestId('acknowledge').locator('kbd')).toHaveText('A')
+    await expect(page.getByTestId('snooze').locator('kbd')).toHaveText('H')
+    await press('h')
+    await expect(mainWindow.getByTestId('snooze-input')).toBeVisible()
+    await mainWindow.keyboard.press('Escape')
+    await expect(mainWindow.getByTestId('snooze-input')).toBeHidden()
+    await expect(superslay(mainWindow)).toBeVisible()
+
+    await press('?')
+    await expect(mainWindow.getByTestId('superslay-keys')).toBeVisible()
+    await mainWindow.keyboard.press('Escape')
+    await expect(mainWindow.getByTestId('superslay-keys')).toBeHidden()
+    await expect(superslay(mainWindow)).toBeVisible()
+
+    // ⏎: the keys are the task's (Esc too); ⌃Esc takes them back.
+    const exit = mainWindow.getByTestId('superslay-exit')
+    await press('Enter')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await expect(exit).toContainText('Back')
+    await mainWindow.keyboard.press('Escape')
+    await expect(superslay(mainWindow)).toBeVisible()
+    await mainWindow.keyboard.press('Control+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    await expect(exit).toContainText('Exit')
+    // A press in the task hands it the keys; one elsewhere on SuperSlay takes them back.
+    await mainWindow.getByTestId('superslay-task').click({ position: { x: 300, y: 300 } })
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await mainWindow.getByTestId('superslay-stats').click()
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+
+    await exit.click()
+    await expect(superslay(mainWindow)).toBeHidden()
   })
 
   test("a task key acts on SuperSlay's task page, not the tab under it", async ({ mainWindow }) => {

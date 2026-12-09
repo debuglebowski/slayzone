@@ -10,10 +10,13 @@ import { formatSnoozeWhen } from '../../snooze-time'
  */
 export function SnoozeButton({
   snoozedUntil,
-  onOpen
+  onOpen,
+  keyHint
 }: {
   snoozedUntil: string | null
   onOpen: () => void
+  /** The key that presses it, shown on it (SuperSlay's H). */
+  keyHint?: string
 }): React.JSX.Element {
   const until = snoozedUntil ? new Date(snoozedUntil) : null
   // A minute's clock: a snooze that lapses turns back into Snooze.
@@ -30,6 +33,11 @@ export function SnoozeButton({
         >
           <AlarmClock className="size-3.5" />
           {isSnoozed ? 'Snoozed' : 'Snooze'}
+          {keyHint && (
+            <kbd className="ml-1 inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
+              {keyHint}
+            </kbd>
+          )}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">

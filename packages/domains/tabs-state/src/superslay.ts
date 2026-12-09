@@ -72,6 +72,21 @@ export const SUPERSLAY_SESSION_LENGTHS: readonly number[] = [0, 15, 25, 50, 90]
 /** How long "After 3 s" waits before moving on. */
 export const SUPERSLAY_COUNTDOWN_MS = 3_000
 
+/** SuperSlay's panels, side by side: the queue, the task's page, an agent, the Timeline. */
+export type SuperSlayPanel = 'queue' | 'task' | 'agent' | 'timeline'
+export const SUPERSLAY_PANELS: readonly SuperSlayPanel[] = ['queue', 'task', 'agent', 'timeline']
+/** The least a panel is dragged down to. */
+export const SUPERSLAY_PANEL_MIN_WIDTH = 220
+
+export interface SuperSlayPanels {
+  /** Left to right; every panel once, shown or not. */
+  order: SuperSlayPanel[]
+  /** The panels on screen, never none. */
+  shown: SuperSlayPanel[]
+  /** A panel's width in px; the one taking the room left (`superSlayFlexPanel`) has none. */
+  widths: Partial<Record<SuperSlayPanel, number>>
+}
+
 export interface SuperSlaySettings {
   /** Only waiting tasks of these projects; null: every project, new ones included. */
   projectIds: string[] | null
@@ -86,10 +101,11 @@ export interface SuperSlaySettings {
   sessionMinutes: number
   /** When time is up: ask to keep going, or end the session. */
   whenUp: SuperSlayWhenUp
-  /** The Timeline panel shows beside the task. */
-  timeline: boolean
   /** The Timeline panel's own settings (range, grouping), as a view panel keeps them. */
   timelineSettings: Record<string, unknown>
+  /** The task whose agent the Agent panel shows; null: none picked yet. */
+  agentTaskId: string | null
+  panels: SuperSlayPanels
 }
 
 /** The per-user setting SuperSlay's settings are kept under (JSON). */
@@ -103,8 +119,71 @@ export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   advance: 'countdown',
   sessionMinutes: 25,
   whenUp: 'ask',
-  timeline: true,
-  timelineSettings: {}
+  timelineSettings: {},
+  agentTaskId: null,
+  panels: {
+    order: [...SUPERSLAY_PANELS],
+    shown: ['queue', 'task', 'agent'],
+    widths: { queue: 300, agent: 480, timeline: 420 }
+  }
+}
+
+const isPanel = (v: unknown): v is SuperSlayPanel =>
+  typeof v === 'string' && SUPERSLAY_PANELS.includes(v as SuperSlayPanel)
+
+/** The stored panels, checked; settings from before panels keep the Timeline as switched. */
+function parsePanels(value: unknown, legacyTimeline: unknown): SuperSlayPanels {
+  const d = DEFAULT_SUPERSLAY_SETTINGS.panels
+  const raw = isRecord(value) ? value : {}
+  const list = (v: unknown): SuperSlayPanel[] | null =>
+    Array.isArray(v) ? [...new Set(v.filter(isPanel))] : null
+  const known = list(raw.order) ?? []
+  const order = [...known, ...SUPERSLAY_PANELS.filter((p) => !known.includes(p))]
+  let shown = list(raw.shown)
+  if (!shown && typeof legacyTimeline === 'boolean')
+    shown = legacyTimeline ? [...d.shown, 'timeline'] : d.shown
+  if (!shown?.length) shown = d.shown
+  const storedWidths = isRecord(raw.widths) ? raw.widths : {}
+  const widths: Partial<Record<SuperSlayPanel, number>> = {}
+  for (const p of SUPERSLAY_PANELS) {
+    const w = storedWidths[p]
+    const fallback = d.widths[p]
+    if (typeof w === 'number' && Number.isFinite(w))
+      widths[p] = Math.max(SUPERSLAY_PANEL_MIN_WIDTH, Math.round(w))
+    else if (fallback !== undefined) widths[p] = fallback
+  }
+  return { order, shown: order.filter((p) => shown.includes(p)), widths }
+}
+
+/** `panel` on or off; the last panel shown stays (the same panels back). */
+export function toggleSuperSlayPanel(
+  panels: SuperSlayPanels,
+  panel: SuperSlayPanel
+): SuperSlayPanels {
+  const on = panels.shown.includes(panel)
+  if (on && panels.shown.length === 1) return panels
+  const shown = on ? panels.shown.filter((p) => p !== panel) : [...panels.shown, panel]
+  return { ...panels, shown: panels.order.filter((p) => shown.includes(p)) }
+}
+
+/** `panel` moved before `before` (null: to the end); the same panels back when it stays. */
+export function moveSuperSlayPanel(
+  panels: SuperSlayPanels,
+  panel: SuperSlayPanel,
+  before: SuperSlayPanel | null
+): SuperSlayPanels {
+  if (panel === before) return panels
+  const rest = panels.order.filter((p) => p !== panel)
+  const at = before ? rest.indexOf(before) : rest.length
+  rest.splice(at < 0 ? rest.length : at, 0, panel)
+  if (rest.every((p, i) => p === panels.order[i])) return panels
+  return { ...panels, order: rest, shown: rest.filter((p) => panels.shown.includes(p)) }
+}
+
+/** The panel that takes the room the others leave: the task, else the last one shown. */
+export function superSlayFlexPanel(panels: SuperSlayPanels): SuperSlayPanel {
+  if (panels.shown.includes('task')) return 'task'
+  return panels.order.filter((p) => panels.shown.includes(p)).at(-1) ?? 'task'
 }
 
 const oneOf = <K extends string>(
@@ -144,8 +223,11 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
         ? value.sessionMinutes
         : d.sessionMinutes,
     whenUp: oneOf(SUPERSLAY_WHEN_UP, value.whenUp, d.whenUp),
-    timeline: typeof value.timeline === 'boolean' ? value.timeline : d.timeline,
-    timelineSettings: isRecord(value.timelineSettings) ? value.timelineSettings : d.timelineSettings
+    timelineSettings: isRecord(value.timelineSettings)
+      ? value.timelineSettings
+      : d.timelineSettings,
+    agentTaskId: typeof value.agentTaskId === 'string' ? value.agentTaskId : d.agentTaskId,
+    panels: parsePanels(value.panels, value.timeline)
   }
 }
 

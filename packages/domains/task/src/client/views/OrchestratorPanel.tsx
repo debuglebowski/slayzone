@@ -38,7 +38,7 @@ interface Candidates {
 /** The tasks a pick offers: orchestrators (with how many they control), then the rest. */
 export function orchestratorCandidates(
   tasks: readonly Task[],
-  projects: readonly Project[],
+  projects: readonly Pick<Project, 'id' | 'columns_config'>[],
   controls: readonly { taskId: string; controllerId: string }[]
 ): Candidates {
   const controlled = new Map<string, number>()
@@ -54,7 +54,8 @@ export function orchestratorCandidates(
   }
 }
 
-function TaskList({
+/** The pick: orchestrators first, then any task; a search on top. */
+export function OrchestratorTaskList({
   candidates,
   current,
   onPick
@@ -155,7 +156,7 @@ export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): Reac
             </button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-0">
-            <TaskList candidates={candidates} current={taskId} onPick={pick} />
+            <OrchestratorTaskList candidates={candidates} current={taskId} onPick={pick} />
           </PopoverContent>
         </Popover>
         <span className="flex-1" />
@@ -191,7 +192,7 @@ export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): Reac
             </div>
             {canPick && board && (
               <div className="w-72 overflow-hidden rounded-md border border-border bg-popover">
-                <TaskList candidates={candidates} current={taskId} onPick={pick} />
+                <OrchestratorTaskList candidates={candidates} current={taskId} onPick={pick} />
               </div>
             )}
           </div>

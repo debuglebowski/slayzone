@@ -179,6 +179,7 @@ import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
 import { SnoozeButton } from './layout/header/SnoozeButton'
+import { useSuperSlayPageAction } from './superslay/superSlayPage'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -2624,6 +2625,25 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onDelete: () => setDeleteDialogOpen(true),
     onSetPinned: onSetTaskPinned
   })
+  // Acknowledge: while the stopped agent still needs you (Needs you → Idle), or — marked
+  // read by hand (the default) — while the task is unread (it clears that too). Its
+  // right-click menu turns on "Mark read automatically" then. Automatic: opening the
+  // task cleared the unread mark already; acknowledging stays a choice.
+  const manualRead = markReadMode === 'manual'
+  const showAcknowledge =
+    !!task &&
+    (taskActions.acknowledgeable || (task.needs_attention && manualRead)) &&
+    canEdit &&
+    !embedded
+  // Shown by SuperSlay: its A and H keys press Acknowledge and Snooze.
+  const acknowledgeKey = useSuperSlayPageAction(
+    'acknowledge',
+    showAcknowledge ? taskActions.acknowledge : null
+  )
+  const snoozeKey = useSuperSlayPageAction(
+    'snooze',
+    showAcknowledge ? () => setSnoozeDialogOpen(true) : null
+  )
 
   if (!task) {
     return (
@@ -2711,15 +2731,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
     return null
   }
-  // Acknowledge: while the stopped agent still needs you (Needs you → Idle), or — marked
-  // read by hand (the default) — while the task is unread (it clears that too). Its
-  // right-click menu turns on "Mark read automatically" then. Automatic: opening the
-  // task cleared the unread mark already; acknowledging stays a choice.
-  const manualRead = markReadMode === 'manual'
-  const showAcknowledge =
-    (taskActions.acknowledgeable || (task.needs_attention && manualRead)) && canEdit && !embedded
   const markReadButton = showAcknowledge ? (
     <AcknowledgeButton
+      keyHint={acknowledgeKey}
       onAcknowledge={taskActions.acknowledge}
       onEnableAuto={
         manualRead
@@ -2736,7 +2750,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   ) : null
   // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
   const snoozeButton = showAcknowledge ? (
-    <SnoozeButton snoozedUntil={task.snoozed_until} onOpen={() => setSnoozeDialogOpen(true)} />
+    <SnoozeButton
+      snoozedUntil={task.snoozed_until}
+      keyHint={snoozeKey}
+      onOpen={() => setSnoozeDialogOpen(true)}
+    />
   ) : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">

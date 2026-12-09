@@ -1,13 +1,16 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ChevronDown,
+  AppWindow,
+  Bot,
+  ChartGantt,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
   Ellipsis,
   ExternalLink,
-  FastForward,
   Hourglass,
+  Keyboard,
+  LayoutList,
   LogOut,
   Settings,
   Sword,
@@ -24,9 +27,11 @@ import {
   SUPERSLAY_COUNTDOWN_MS,
   SUPERSLAY_ORDERS,
   tallySession,
+  toggleSuperSlayPanel,
   useTabStore,
   type SuperSlayAdvance,
   type SuperSlayOrder,
+  type SuperSlayPanel,
   type SuperSlaySettings
 } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
@@ -61,12 +66,18 @@ import {
 import { useClaimTaskKeys } from '../taskKeysOwner'
 import { getClientForTask } from '../trpc'
 import { ViewTaskPage } from '../views/viewInjected'
+import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
+import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
+import { SuperSlayPanels } from './SuperSlayPanels'
+import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
 import { SuperSlayTimeline } from './SuperSlayTimeline'
+import { createSuperSlayPageBridge, SuperSlayPageContext } from './superSlayPage'
 import {
   closeSuperSlay,
   getSuperSlayState,
   setSuperSlayState,
   useSuperSlay,
+  type SuperSlayMode,
   type SuperSlaySession
 } from './superSlayStore'
 import type { SuperSlayBoard, SuperSlayData } from './useSuperSlayData'
@@ -132,11 +143,56 @@ export interface SuperSlayViewProps {
   onTaskUpdated?: (task: Task) => void
 }
 
+/** The panel toggles in the header, and the single key of each. */
+const PANEL_TOGGLES: ReadonlyArray<{
+  panel: SuperSlayPanel
+  label: string
+  keyHint: string
+  icon: ReactNode
+}> = [
+  {
+    panel: 'queue',
+    label: 'Queue',
+    keyHint: 'Q',
+    icon: <LayoutList className="size-4 text-chart-2" />
+  },
+  { panel: 'task', label: 'Task', keyHint: 'T', icon: <AppWindow className="size-4 text-info" /> },
+  { panel: 'agent', label: 'Agent', keyHint: 'G', icon: <Bot className="size-4 text-agent" /> },
+  {
+    panel: 'timeline',
+    label: 'Timeline',
+    keyHint: 'L',
+    icon: <ChartGantt className="size-4 text-chart-4" />
+  }
+]
+const PANEL_KEYS: Record<string, SuperSlayPanel> = {
+  q: 'queue',
+  t: 'task',
+  g: 'agent',
+  l: 'timeline'
+}
+
+/** What the task page takes focus on when the keys go to it: its question, its chat, its terminal. */
+function focusTaskPage(page: Element | null | undefined): void {
+  const target =
+    page?.querySelector<HTMLElement>('[data-question-composer]') ??
+    page?.querySelector<HTMLElement>('[data-chat-panel] textarea') ??
+    page?.querySelector<HTMLElement>('.xterm-helper-textarea') ??
+    page?.querySelector<HTMLElement>('textarea')
+  target?.focus({ preventScroll: true })
+}
+
 /**
  * SuperSlay, open: the window taken over by the tasks waiting on you, one whole task page
- * at a time (the Portal panel's page), the Timeline beside it. Answer the task and it is
- * slain; SuperSlay moves on as "After you reply" says. Esc (outside a terminal or field)
- * or Exit leaves; "Open task" (⌘O) leaves to the task's tab.
+ * at a time, beside the queue, an agent of your choosing and (when shown) the Timeline —
+ * panels you move, resize and switch on and off. Answer the task and it is slain;
+ * SuperSlay moves on as "Move on after you reply" says.
+ *
+ * Keys come in two modes. On SuperSlay (control) single keys steer: J / K, 1–9 answer, A
+ * acknowledge, H snooze, Q T G L the panels, O open the task's tab, ⏎ into the task, ?
+ * the shortcuts, Esc exit. In the task (after ⏎ or a click in it) every key is the task's
+ * but ⌃Esc, which comes back. The glow behind the panels is the task's project color,
+ * brighter while the keys are the task's.
  */
 export function SuperSlayView({
   board,
@@ -148,6 +204,7 @@ export function SuperSlayView({
   const currentId = useSuperSlay((s) => s.currentId)
   const following = useSuperSlay((s) => s.following)
   const session = useSuperSlay((s) => s.session)
+  const mode = useSuperSlay((s) => s.mode)
   const queueIds = data.queue.map((w) => w.task.id)
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
@@ -156,6 +213,13 @@ export function SuperSlayView({
   useClaimTaskKeys(PLACE.id)
   // "After 3 s": the task left the queue and SuperSlay moves on unless you stay.
   const [countdown, setCountdown] = useState<{ from: string } | null>(null)
+  const [keysOpen, setKeysOpen] = useState(false)
+  const [resizing, setResizing] = useState(false)
+  // The page's Acknowledge and Snooze, pressed by A and H.
+  const [page] = useState(createSuperSlayPageBridge)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const taskPanel = (): Element | null =>
+    rootRef.current?.querySelector('[data-superslay-panel="task"]') ?? null
 
   const goTo = useStableCallback((taskId: string | null): void => {
     setCountdown(null)
@@ -167,6 +231,16 @@ export function SuperSlayView({
     const { currentId: id } = getSuperSlayState()
     if (id) setSuperSlayState({ touchedId: id })
   })
+  // Keys to the task (focus on its question, chat or terminal), or back to SuperSlay.
+  const setMode = useStableCallback((next: SuperSlayMode): void => {
+    setSuperSlayState({ mode: next })
+    if (next === 'task') focusTaskPage(taskPanel())
+    else if (taskPanel()?.contains(document.activeElement))
+      rootRef.current?.focus({ preventScroll: true })
+  })
+  const togglePanel = useStableCallback((panel: SuperSlayPanel): void =>
+    update((s) => ({ panels: toggleSuperSlayPanel(s.panels, panel) }))
+  )
 
   // Entering (the view mounts as SuperSlay opens): the task shown last time when it
   // still waits, else the first in line.
@@ -248,26 +322,67 @@ export function SuperSlayView({
       .catch(() => toast.error("Couldn't mark the task done"))
   })
 
-  // Esc (not in a terminal or field), ⌘[ ⌘] ⌘O: ahead of the task underneath and its tab.
+  // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O always; then the mode's keys.
   const onKey = useStableCallback((e: KeyboardEvent): void => {
-    if (somethingAbove() || isModalDialogOpen(e)) return
+    // A key SuperSlay passes on itself (a digit to the task's question) is not its own.
+    if (!e.isTrusted || somethingAbove() || isModalDialogOpen(e)) return
     const { isRecording, getKeys } = useShortcutStore.getState()
     if (isRecording) return
-    let act: (() => void) | null = null
-    if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      if (keyBelongsToFocus(e.target)) return
-      act = closeSuperSlay
-    } else if (matchesShortcut(e, getKeys('superslay-prev'))) {
-      act = () => prevId && goTo(prevId)
-    } else if (matchesShortcut(e, getKeys('superslay-next'))) {
-      act = () => nextId && goTo(nextId)
-    } else if (matchesShortcut(e, getKeys('superslay-open-task'))) {
-      act = () => currentId && openInTab(currentId)
+    const take = (act: () => void): void => {
+      e.preventDefault()
+      e.stopPropagation()
+      act()
     }
-    if (!act) return
-    e.preventDefault()
-    e.stopPropagation()
-    act()
+    if (matchesShortcut(e, getKeys('superslay-prev'))) return take(() => prevId && goTo(prevId))
+    if (matchesShortcut(e, getKeys('superslay-next'))) return take(() => nextId && goTo(nextId))
+    if (matchesShortcut(e, getKeys('superslay-open-task')))
+      return take(() => currentId && openInTab(currentId))
+
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey
+    if (getSuperSlayState().mode === 'task') {
+      if (e.key === 'Escape' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)
+        take(() => setMode('control'))
+      return
+    }
+    if (!plain) return
+    const target = e.target instanceof Element ? e.target : null
+    const task = taskPanel()
+    const inTask = !!(target && task?.contains(target))
+    // Typing elsewhere (the Agent panel's chat, a search): those keys are the field's.
+    if (!inTask && keyBelongsToFocus(target)) return
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    if (/^[1-9]$/.test(k)) {
+      // The task's question takes the digit: it picks that answer.
+      const question = task?.querySelector<HTMLElement>('[data-question-composer]')
+      if (!question) return inTask ? take(() => undefined) : undefined
+      touch()
+      question.focus({ preventScroll: true })
+      return
+    }
+    const act: (() => void) | null =
+      k === 'Escape'
+        ? closeSuperSlay
+        : k === 'j'
+          ? () => nextId && goTo(nextId)
+          : k === 'k'
+            ? () => prevId && goTo(prevId)
+            : k === 'a' || k === 'h'
+              ? () => {
+                  touch()
+                  page.run(k === 'a' ? 'acknowledge' : 'snooze')
+                }
+              : k in PANEL_KEYS
+                ? () => togglePanel(PANEL_KEYS[k])
+                : k === 'o'
+                  ? () => currentId && openInTab(currentId)
+                  : k === 'Enter'
+                    ? () => current && setMode('task')
+                    : k === '?'
+                      ? () => setKeysOpen(true)
+                      : null
+    if (act) return take(act)
+    // Keys are SuperSlay's: none types into the task.
+    if (inTask && e.key.length === 1) take(() => undefined)
   })
   useEffect(() => {
     window.addEventListener('keydown', onKey, { capture: true })
@@ -276,13 +391,30 @@ export function SuperSlayView({
 
   const ended = !!session?.ended
   const tally = session?.tally
+  const glow =
+    (current && board.projects.find((p) => p.id === current.project_id)?.color) || 'var(--ring)'
+  const shown = settings.panels.shown
+  const inTask = mode === 'task'
 
   return (
     <div
+      ref={rootRef}
       role="region"
       aria-label="SuperSlay"
+      tabIndex={-1}
       data-testid="superslay"
-      className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground"
+      data-superslay=""
+      data-mode={mode}
+      style={{ '--superslay-glow': glow } as React.CSSProperties}
+      // A press in the task hands it the keys; anywhere else on SuperSlay takes them back.
+      onPointerDownCapture={(e) => {
+        if (!(e.target instanceof Element)) return
+        if (e.target.closest('[data-testid="superslay-exit"]')) return
+        const inside = !!e.target.closest('[data-superslay-panel="task"]')
+        if (inside !== (getSuperSlayState().mode === 'task'))
+          setSuperSlayState({ mode: inside ? 'task' : 'control' })
+      }}
+      className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground outline-none"
     >
       <header
         // Starts at the window's left edge: the app hides the macOS window buttons while SuperSlay is open.
@@ -323,87 +455,150 @@ export function SuperSlayView({
           />
         </div>
         <div className="window-no-drag flex min-w-0 items-center justify-end gap-1">
-          <AdvanceMenu
-            advance={settings.advance}
-            following={following}
-            onPick={(advance) => {
-              update({ advance })
-              setSuperSlayState({ following: true })
-            }}
-          />
+          <div data-testid="superslay-panel-toggles" className="flex items-center gap-1">
+            {PANEL_TOGGLES.map(({ panel, label, keyHint, icon }) => {
+              const on = shown.includes(panel)
+              return (
+                <button
+                  key={panel}
+                  type="button"
+                  title={`${label} (${keyHint})`}
+                  aria-pressed={on}
+                  data-testid={`superslay-toggle-${panel}`}
+                  onClick={() => togglePanel(panel)}
+                  className={cn(
+                    'relative grid size-7 shrink-0 place-items-center rounded-md border transition-colors active:translate-y-px',
+                    on
+                      ? 'border-ring/55 bg-surface-3 text-foreground'
+                      : 'border-transparent bg-surface-1 text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+                  )}
+                >
+                  {icon}
+                  <span className="sr-only">{label}</span>
+                </button>
+              )
+            })}
+          </div>
           <Dot />
           <button
             type="button"
-            onClick={closeSuperSlay}
+            onClick={() => (inTask ? setMode('control') : closeSuperSlay())}
+            title={inTask ? 'Back to SuperSlay' : 'Exit SuperSlay'}
             data-testid="superslay-exit"
             className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs text-foreground transition-colors hover:bg-accent"
           >
-            Exit
+            {inTask ? 'Back' : 'Exit'}
             <kbd className="inline-flex h-4 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground">
-              Esc
+              {inTask ? '⌃Esc' : 'Esc'}
             </kbd>
           </button>
           <Dot />
           <SuperSlayMenu
             settings={settings}
+            following={following}
             hasPrev={!!prevId}
             hasNext={!!nextId}
             current={current}
             onPrev={() => prevId && goTo(prevId)}
             onNext={() => nextId && goTo(nextId)}
+            onAdvance={(advance) => {
+              update({ advance })
+              setSuperSlayState({ following: true })
+            }}
             onOrder={(order) => update({ order })}
-            onTimeline={(timeline) => update({ timeline })}
+            onTimeline={() => togglePanel('timeline')}
+            onKeys={() => setKeysOpen(true)}
             onMarkDone={() => current && markDone(current)}
             onOpenTask={() => current && openInTab(current.id)}
           />
         </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1 gap-4 px-4 pb-4">
-        <section
-          data-testid="superslay-task"
-          data-task-id={current?.id}
-          // Typing or pressing a button on the page: what you do to answer a task.
-          onKeyDownCapture={(e) => {
-            if ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Enter') touch()
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <SuperSlayPanels
+          panels={settings.panels}
+          onChange={(panels) => update({ panels })}
+          onResizing={setResizing}
+          content={{
+            queue: () => (
+              <SuperSlayQueuePanel
+                queue={data.queue}
+                working={data.working}
+                projects={board.projects}
+                currentId={currentId}
+                order={settings.order}
+                onOrder={(order) => update({ order })}
+                onPick={goTo}
+              />
+            ),
+            task: () => (
+              <section
+                data-testid="superslay-task"
+                data-task-id={current?.id}
+                data-superslay-frame="task"
+                // Typing or pressing a button on the page: what you do to answer a task.
+                onKeyDownCapture={(e) => {
+                  if ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Enter') touch()
+                }}
+                onPointerDownCapture={(e) => {
+                  if (e.target instanceof Element && e.target.closest(ACTING)) touch()
+                }}
+                className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border-3 border-border bg-surface-0"
+              >
+                {!current ? (
+                  <AllSlain working={data.workingCount} />
+                ) : (
+                  <SuperSlayPageContext value={page.bridge}>
+                    <CurrentTaskPage
+                      key={current.id}
+                      taskId={current.id}
+                      isResizing={resizing}
+                      onClose={closeCurrent}
+                    />
+                  </SuperSlayPageContext>
+                )}
+                {countdown && nextId && current && (
+                  <NextToast
+                    title={
+                      board.tasks.find((t) => t.id === nextInQueue(queueIds, null))?.title ?? ''
+                    }
+                    onStay={() => {
+                      setCountdown(null)
+                      setSuperSlayState({ following: false })
+                    }}
+                    onGo={fire}
+                  />
+                )}
+              </section>
+            ),
+            agent: () => (
+              <SuperSlayAgentPanel
+                board={board}
+                taskId={settings.agentTaskId}
+                isActive
+                isResizing={resizing}
+                onPick={(agentTaskId) => update({ agentTaskId })}
+                onOpen={openInTab}
+              />
+            ),
+            timeline: () => (
+              <div className="flex min-w-0 flex-1" data-testid="superslay-timeline">
+                <SuperSlayTimeline
+                  settings={settings.timelineSettings}
+                  onSettings={(patch) =>
+                    update((s) => ({ timelineSettings: { ...s.timelineSettings, ...patch } }))
+                  }
+                  projectIds={settings.projectIds ?? []}
+                  isActive
+                  onAnswer={(askId) => {
+                    const ask = data.openAsks.find((a) => a.id === askId)
+                    if (ask) goTo(ask.taskId)
+                  }}
+                />
+              </div>
+            )
           }}
-          onPointerDownCapture={(e) => {
-            if (e.target instanceof Element && e.target.closest(ACTING)) touch()
-          }}
-          className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-0"
-        >
-          {!current ? (
-            <AllSlain working={data.workingCount} />
-          ) : (
-            <CurrentTaskPage key={current.id} taskId={current.id} onClose={closeCurrent} />
-          )}
-          {countdown && nextId && current && (
-            <NextToast
-              title={board.tasks.find((t) => t.id === nextInQueue(queueIds, null))?.title ?? ''}
-              onStay={() => {
-                setCountdown(null)
-                setSuperSlayState({ following: false })
-              }}
-              onGo={fire}
-            />
-          )}
-        </section>
-        {settings.timeline && (
-          <div className="flex min-w-0 flex-1" data-testid="superslay-timeline">
-            <SuperSlayTimeline
-              settings={settings.timelineSettings}
-              onSettings={(patch) =>
-                update((s) => ({ timelineSettings: { ...s.timelineSettings, ...patch } }))
-              }
-              projectIds={settings.projectIds ?? []}
-              isActive
-              onAnswer={(askId) => {
-                const ask = data.openAsks.find((a) => a.id === askId)
-                if (ask) goTo(ask.taskId)
-              }}
-            />
-          </div>
-        )}
+        />
         {ended && settings.whenUp === 'ask' && settings.sessionMinutes > 0 && session && (
           <SessionOverCard
             minutes={settings.sessionMinutes}
@@ -412,6 +607,7 @@ export function SuperSlayView({
           />
         )}
       </div>
+      <SuperSlayKeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
     </div>
   )
 }
@@ -419,9 +615,11 @@ export function SuperSlayView({
 /** The task's whole page, held here while SuperSlay shows it. */
 function CurrentTaskPage({
   taskId,
+  isResizing,
   onClose
 }: {
   taskId: string
+  isResizing: boolean
   onClose: () => void
 }): React.JSX.Element {
   const page = useTaskPagePlace(taskId, PLACE)
@@ -432,7 +630,7 @@ function CurrentTaskPage({
           taskId={taskId}
           place={PLACE}
           isActive
-          isResizing={false}
+          isResizing={isResizing}
           titleAccessory={null}
           onClose={onClose}
         />
@@ -514,76 +712,33 @@ function Dot(): React.JSX.Element {
   return <span aria-hidden className="mx-2 size-1 shrink-0 rounded-full bg-muted-foreground/30" />
 }
 
-/** "After you reply": when SuperSlay moves on; "Staying" after Stay. */
-function AdvanceMenu({
-  advance,
-  following,
-  onPick
-}: {
-  advance: SuperSlayAdvance
-  following: boolean
-  onPick: (advance: SuperSlayAdvance) => void
-}): React.JSX.Element {
-  const label = following
-    ? (SUPERSLAY_ADVANCES.find((a) => a.key === advance)?.label ?? '')
-    : 'Staying'
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          title="Move on after you reply"
-          data-testid="superslay-advance"
-          className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground data-[state=open]:bg-accent/50 data-[state=open]:text-foreground"
-        >
-          <FastForward className="size-3.5" />
-          {label}
-          <ChevronDown className="size-3 opacity-60" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-          Move on after you reply
-        </DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={following ? advance : ''}
-          onValueChange={(v) => onPick(v as SuperSlayAdvance)}
-        >
-          <DropdownMenuRadioItem value="instant">Instantly</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="countdown">
-            After 3 seconds
-            <span className="ml-auto text-xs text-muted-foreground">Stay or Go</span>
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="manual">
-            Manually
-            <span className="ml-auto text-xs text-muted-foreground">Next ›</span>
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
 function SuperSlayMenu({
   settings,
+  following,
   hasPrev,
   hasNext,
   current,
   onPrev,
   onNext,
+  onAdvance,
   onOrder,
   onTimeline,
+  onKeys,
   onMarkDone,
   onOpenTask
 }: {
   settings: SuperSlaySettings
+  /** False after Stay: no way of moving on is ticked until you move yourself. */
+  following: boolean
   hasPrev: boolean
   hasNext: boolean
   current: Task | null
   onPrev: () => void
   onNext: () => void
+  onAdvance: (advance: SuperSlayAdvance) => void
   onOrder: (order: SuperSlayOrder) => void
-  onTimeline: (on: boolean) => void
+  onTimeline: () => void
+  onKeys: () => void
   onMarkDone: () => void
   onOpenTask: () => void
 }): React.JSX.Element {
@@ -615,6 +770,25 @@ function SuperSlayMenu({
           {nextKeys && <DropdownMenuShortcut>{nextKeys}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuLabel>
+          Move on after you reply
+          {!following && <span className="ml-1 font-normal text-muted-foreground">· Staying</span>}
+        </DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={following ? settings.advance : ''}
+          onValueChange={(v) => onAdvance(v as SuperSlayAdvance)}
+        >
+          {SUPERSLAY_ADVANCES.map((a) => (
+            <DropdownMenuRadioItem
+              key={a.key}
+              value={a.key}
+              data-testid={`superslay-advance-${a.key}`}
+            >
+              {a.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
         <DropdownMenuLabel>Order</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={settings.order}
@@ -628,13 +802,18 @@ function SuperSlayMenu({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem
-          checked={settings.timeline}
-          onCheckedChange={(on) => onTimeline(on === true)}
+          checked={settings.panels.shown.includes('timeline')}
+          onCheckedChange={onTimeline}
           data-testid="superslay-timeline-toggle"
         >
           Timeline
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onKeys} data-testid="superslay-shortcuts">
+          <Keyboard />
+          <span>Shortcuts</span>
+          <DropdownMenuShortcut>?</DropdownMenuShortcut>
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={openSuperSlaySettings} data-testid="superslay-settings">
           <Settings />
           <span>SuperSlay settings…</span>

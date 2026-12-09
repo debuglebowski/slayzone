@@ -32,7 +32,14 @@ export interface SuperSlayState {
    * queue then is your doing (`shownFate`). Null again as another task shows.
    */
   touchedId: string | null
+  /**
+   * Where keys go: SuperSlay's single keys (control), or the task shown (task) — after
+   * ⏎ or a click in it, until ⌃Esc or a click outside it.
+   */
+  mode: SuperSlayMode
 }
+
+export type SuperSlayMode = 'control' | 'task'
 
 let state: SuperSlayState = {
   available: false,
@@ -42,7 +49,8 @@ let state: SuperSlayState = {
   session: null,
   currentId: null,
   following: true,
-  touchedId: null
+  touchedId: null,
+  mode: 'control'
 }
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void): (() => void) => {
@@ -74,6 +82,7 @@ export function openSuperSlay(now = Date.now()): void {
   setSuperSlayState({
     open: true,
     following: true,
+    mode: 'control',
     session: { startedAt: now, extendedMs: 0, ended: false, tally: null }
   })
 }

@@ -31,7 +31,9 @@ export interface SuperSlayData {
   queue: WaitingTask<Task>[]
   /** Every open ask (the Inbox's), oldest first. */
   openAsks: readonly BoardAsk[]
-  /** Tasks whose agent is working now. */
+  /** Tasks whose agent is working now, of SuperSlay's projects, in board order. */
+  working: Task[]
+  /** Tasks whose agent is working now (every project). */
   workingCount: number
   /** Done, canceled, archived, or gone from the board. */
   closed: (taskId: string) => boolean
@@ -73,7 +75,12 @@ export function useSuperSlayData(
   const controlledIds = new Set(reports.controls.map((c) => c.taskId))
   const queue = superSlayQueue(waiting, settings, controlledIds)
   let workingCount = 0
-  for (const t of board.tasks) if (!t.archived_at && isAgentRunning(stateOf(t.id))) workingCount++
+  const working: Task[] = []
+  for (const t of board.tasks) {
+    if (t.archived_at || !isAgentRunning(stateOf(t.id))) continue
+    workingCount++
+    if (!settings.projectIds || settings.projectIds.includes(t.project_id)) working.push(t)
+  }
 
   const byId = new Map(board.tasks.map((t) => [t.id, t]))
   const closed = (id: string): boolean => {
@@ -104,5 +111,5 @@ export function useSuperSlayData(
       }
     }
   }
-  return { waiting, queue, openAsks: reports.openAsks, workingCount, closed, snapshot }
+  return { waiting, queue, openAsks: reports.openAsks, working, workingCount, closed, snapshot }
 }
