@@ -1,5 +1,14 @@
 import { useState } from 'react'
-import { format, setHours, setMinutes, addHours, addDays, nextMonday, isAfter } from 'date-fns'
+import {
+  format,
+  setHours,
+  setMinutes,
+  addHours,
+  addDays,
+  nextMonday,
+  isAfter,
+  startOfDay
+} from 'date-fns'
 import type { LucideIcon } from 'lucide-react'
 import { AlarmClock, Clock, Clock3, Sun, Moon, Calendar as CalendarIcon } from 'lucide-react'
 import {
@@ -31,8 +40,16 @@ export function formatSnoozeWhen(date: Date): string {
   return `${format(date, 'EEE, MMM d')} · ${formatSnoozeTime(date)}`
 }
 
+/** The hour a day-anchored snooze ("Tomorrow", "Next week") wakes at. */
+export const SNOOZE_WAKE_HOUR = 8
+
+/** `day` at the wake hour, on the minute (no stray seconds). */
+export function snoozeWakeOn(day: Date): Date {
+  return setHours(startOfDay(day), SNOOZE_WAKE_HOUR)
+}
+
 export function getSnoozePresets(now: Date = new Date()): SnoozePreset[] {
-  const tomorrow = setMinutes(setHours(addDays(now, 1), 9), 0)
+  const tomorrow = snoozeWakeOn(addDays(now, 1))
   return [
     {
       id: '1h',
@@ -65,7 +82,7 @@ export function getSnoozePresets(now: Date = new Date()): SnoozePreset[] {
       id: 'next-week',
       label: 'Next week',
       icon: CalendarIcon,
-      getDate: () => setMinutes(setHours(nextMonday(now), 9), 0)
+      getDate: () => snoozeWakeOn(nextMonday(now))
     }
   ]
 }
@@ -84,7 +101,7 @@ export function CustomSnoozeDialog({
   onSnooze
 }: CustomSnoozeDialogProps): React.JSX.Element {
   const [date, setDate] = useState<Date | undefined>()
-  const [time, setTime] = useState('09:00')
+  const [time, setTime] = useState(`${String(SNOOZE_WAKE_HOUR).padStart(2, '0')}:00`)
 
   const resolvedDate = date
     ? setMinutes(setHours(date, Number(time.split(':')[0])), Number(time.split(':')[1]))

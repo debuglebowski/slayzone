@@ -45,6 +45,7 @@ export {
   getSnoozePresets,
   formatSnoozeTime,
   formatSnoozeWhen,
+  snoozeWakeOn,
   type SnoozePreset
 } from './SnoozePicker'
 export { TaskProgressPopover } from './TaskProgressPopover'

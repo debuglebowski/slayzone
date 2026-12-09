@@ -16,7 +16,7 @@
  * @module tasks/client/triage/TriageList
  */
 import { useEffect, useRef, useState } from 'react'
-import { addDays, addHours, nextMonday, setHours, setMinutes, startOfDay } from 'date-fns'
+import { addDays, addHours, nextMonday } from 'date-fns'
 import { AlarmClock, Check, Copy, Inbox, X } from 'lucide-react'
 import type { Project } from '@slayzone/projects-contracts'
 import { triageTasks, timeOf, type Task, type TriageInput } from '@slayzone/task-contracts'
@@ -34,7 +34,7 @@ import {
   Textarea,
   useNow
 } from '@slayzone/ui'
-import { formatSnoozeTime, formatSnoozeWhen } from '@slayzone/task/client'
+import { formatSnoozeTime, formatSnoozeWhen, snoozeWakeOn } from '@slayzone/task/client'
 import {
   clearTriageRequest,
   selectTriageTask,
@@ -71,13 +71,12 @@ export function triageAge(createdAt: string, now: number): string {
 
 /** The snooze times offered (S): ids are test ids too. */
 export function triageSnoozeOptions(now: Date): { id: string; label: string; at: Date }[] {
-  const nineAm = (d: Date): Date => setMinutes(setHours(startOfDay(d), 9), 0)
-  const tomorrow = nineAm(addDays(now, 1))
+  const tomorrow = snoozeWakeOn(addDays(now, 1))
   return [
     { id: '3h', label: 'In 3 hours', at: addHours(now, 3) },
     { id: 'tomorrow', label: `Tomorrow ${formatSnoozeTime(tomorrow)}`, at: tomorrow },
-    { id: 'next-week', label: 'Next week', at: nineAm(nextMonday(now)) },
-    { id: 'month', label: 'In a month', at: nineAm(addDays(now, 30)) }
+    { id: 'next-week', label: 'Next week', at: snoozeWakeOn(nextMonday(now)) },
+    { id: 'month', label: 'In a month', at: snoozeWakeOn(addDays(now, 30)) }
   ]
 }
 

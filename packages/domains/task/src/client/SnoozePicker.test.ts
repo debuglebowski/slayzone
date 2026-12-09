@@ -1,6 +1,6 @@
 /**
  * Snooze presets: a preset that wakes at a set clock time says the time in its label
- * ("Tomorrow 09:00"), so a snooze for "Tomorrow" never hides when it comes back.
+ * ("Tomorrow 08:00"), so a snooze for "Tomorrow" never hides when it comes back.
  */
 import { describe, expect, it } from 'vitest'
 import { getSnoozePresets } from './SnoozePicker'
@@ -11,8 +11,8 @@ describe('getSnoozePresets', () => {
   it('Tomorrow says its wake time', () => {
     const tomorrow = getSnoozePresets(now).find((p) => p.id === 'tomorrow')!
     const at = tomorrow.getDate()
-    expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([10, 9, 0])
-    expect(tomorrow.label).toMatch(/^Tomorrow 0?9[:.]00/)
+    expect([at.getDate(), at.getHours(), at.getMinutes(), at.getSeconds()]).toEqual([10, 8, 0, 0])
+    expect(tomorrow.label).toMatch(/^Tomorrow 0?8[:.]00/)
   })
 
   it('ids stay stable while labels carry the time', () => {

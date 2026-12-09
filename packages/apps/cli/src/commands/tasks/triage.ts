@@ -22,7 +22,7 @@ interface TriagedTask {
   snoozed_until: string | null
 }
 
-/** `+3d` / `+12h` from now, a date (`YYYY-MM-DD`: 09:00 local), or any ISO time. */
+/** `+3d` / `+12h` from now, a date (`YYYY-MM-DD`: 08:00 local, like the app's snooze presets), or any ISO time. */
 export function parseSnoozeUntil(input: string, now = new Date()): string | null {
   const rel = input.trim().match(/^\+(\d+)\s*([dh])$/i)
   if (rel) {
@@ -31,7 +31,7 @@ export function parseSnoozeUntil(input: string, now = new Date()): string | null
   }
   if (/^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
     const [y, m, d] = input.trim().split('-').map(Number)
-    return new Date(y, m - 1, d, 9, 0, 0).toISOString()
+    return new Date(y, m - 1, d, 8, 0, 0).toISOString()
   }
   const ms = Date.parse(input)
   return Number.isNaN(ms) ? null : new Date(ms).toISOString()
@@ -102,7 +102,7 @@ export function triageSubcommand(): Command {
   cmd
     .command('snooze [id]')
     .description('Hide from triage until a time')
-    .requiredOption('--until <when>', 'YYYY-MM-DD (09:00), an ISO time, or +Nd / +Nh')
+    .requiredOption('--until <when>', 'YYYY-MM-DD (08:00), an ISO time, or +Nd / +Nh')
     .action((id: string | undefined, opts: { until: string }) => {
       const until = parseSnoozeUntil(opts.until)
       if (!until) {
