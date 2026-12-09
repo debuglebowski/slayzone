@@ -103,14 +103,14 @@ export function BlockSettings({
   }
   const framed = block.type !== 'heading' && block.type !== 'divider'
   return (
-    <div className="space-y-4" data-testid="block-settings" data-block-type={block.type}>
+    <div data-testid="block-settings" data-block-type={block.type}>
       <div className={cn(FULL_BLEED, 'border-b border-border pb-4')}>
         <div className="text-sm font-semibold">{blockTitle(block)}</div>
         <div className="mt-1 text-xs text-muted-foreground">
           {BLOCK_NAMES[block.type]} block in {space.name}
         </div>
       </div>
-      <div>
+      <div className="py-1.5">
         {framed && <FrameSection block={block} update={update} />}
         {content}
       </div>
