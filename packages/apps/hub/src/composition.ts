@@ -59,7 +59,7 @@ import { resolveHubName } from '@slayzone/platform/slayzone-config'
 import { detectHubRespawner, hasHubRestartHandler, requestHubRestart } from './hub-restart'
 import type { ApplyRestoreResult } from './restore-swap'
 import { acceptComputerGeneration } from '@slayzone/computers/server'
-import { setChatSessionSource } from '@slayzone/terminal/hub'
+import { getSessionMode, setChatSessionSource } from '@slayzone/terminal/hub'
 import {
   setAgentPromptReader,
   agentPromptsEvents,
@@ -936,18 +936,18 @@ export function composeServer(opts: {
       onTaskReachedTerminal
     )
 
-    // Attention flag: PTY finished a turn (running → idle|error). Gated on
-    // hasSessionUserInput so a spawn/banner settle never flags the task; the
-    // renderer clears the flag when the user navigates into the task.
+    // Attention flags: a turn ended (running → idle|error) sets unread; the main agent
+    // starting one clears acknowledged. Only a real turn counts: one after user input,
+    // or any turn of an agent that reports only real turns (claude, whose states come
+    // from its hooks / stream — `reportsOnlyRealTurns`), so a spawn/banner settle never
+    // does. The renderer clears unread when the user navigates into the task.
     try {
       const hasUserInput = hasSessionUserInput(sessionId)
-      const changed = await handleAttentionTransition(
-        db,
-        sessionId,
-        newState,
-        oldState,
-        hasUserInput
-      )
+      const mode = getSessionMode(sessionId)
+      const changed = await handleAttentionTransition(db, sessionId, newState, oldState, {
+        hasUserInput,
+        mode
+      })
       // Every attention decision is recorded: the set path failed silently for
       // months (no observable trace between "turn ended" and "flag in DB"), so
       // gate inputs + outcome must be visible in Diagnostics. Low frequency —
@@ -959,7 +959,7 @@ export function composeServer(opts: {
         sessionId,
         taskId: sessionId.split(':')[0],
         message: `${oldState} -> ${newState}`,
-        payload: { hasUserInput, changed }
+        payload: { hasUserInput, mode, changed }
       })
       // `needs_attention` lives on this task's row only.
       if (changed) notifyTasksChanged({ taskIds: [sessionId.split(':')[0]] })

@@ -3,7 +3,7 @@ import type {
   TerminalState,
   ChatSessionStateEntry
 } from '@slayzone/terminal-contracts'
-import { listPtys, getState as getPtyState } from './pty-manager'
+import { listPtys, getState as getPtyState, getPtyMode } from './pty-manager'
 import { localChatRuntime } from './local-chat-runtime'
 import { mergeSessions } from '../session-merge'
 
@@ -40,4 +40,13 @@ export function getSessionState(sessionId: string): TerminalState | null {
     : (localChatRuntime()?.getChatSessionState(sessionId) ?? null)
   if (chatState === 'not-spawned') return null
   return chatState
+}
+
+/** The agent mode a live session runs, terminal or chat; null: no such session. */
+export function getSessionMode(sessionId: string): string | null {
+  return (
+    getPtyMode(sessionId) ??
+    listChatSessionEntries().find((e) => e.sessionId === sessionId)?.mode ??
+    null
+  )
 }

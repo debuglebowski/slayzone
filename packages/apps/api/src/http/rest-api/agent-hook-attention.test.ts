@@ -6,7 +6,8 @@
  *   - Stop hook with user input flags the task
  *   - Notification hook (permission request) flags the task
  *   - PostToolUse fires no state transition (no flag flicker mid-turn)
- *   - Stop without user input does NOT flag (boot/banner gate)
+ *   - Stop without user input flags a claude session too (its hooks report only
+ *     real turns); an agent mode that is gated does NOT flag (boot/banner gate)
  *   - UserPromptSubmit clears an existing flag (running clears attention)
  *
  * State-machine drive is injected via the TerminalStateBridge dep so this test
@@ -58,6 +59,8 @@ function readFlag(id: string): number {
 //   - markActive tracks the silence-timer clock refreshes hooks should drive.
 let currentState: TerminalState = 'idle'
 let hasUserInput = false
+/** The session's agent mode, as the hub reads it (`getSessionMode`). */
+let sessionMode: string | null = 'claude-code'
 let lastActivityAt = 0
 const pendingAttention: Promise<unknown>[] = []
 async function settleAttention(): Promise<void> {
@@ -77,7 +80,10 @@ const bridge: TerminalStateBridge = {
     // races the write (lost under vitest, where the first namedTxn's lazy
     // registry import outlasts the HTTP round trip).
     pendingAttention.push(
-      handleAttentionTransition(h.slayDb, sessionId, newState, prev, hasUserInput)
+      handleAttentionTransition(h.slayDb, sessionId, newState, prev, {
+        hasUserInput,
+        mode: sessionMode
+      })
     )
     return true
   },
@@ -162,12 +168,36 @@ describe('POST /api/agent-hook → handleAttentionTransition', () => {
     expect(activityLog[0].kind).toBe('markActive')
   })
 
-  test('Stop hook WITHOUT user input → flag stays 0 (boot/banner gate)', async () => {
+  test('Stop hook WITHOUT user input → claude flags it (a turn it started by itself)', async () => {
     const id = seedTask()
     currentState = 'running'
     hasUserInput = false
     expect(await postHook(id, 'Stop')).toBe(200)
-    expect(readFlag(id)).toBe(0)
+    expect(readFlag(id)).toBe(1)
+  })
+
+  test('a claude turn the agent starts by itself clears Acknowledge', async () => {
+    const id = seedTask()
+    currentState = 'idle'
+    hasUserInput = false
+    expect(await postHook(id, 'PreToolUse', { tool_name: 'Bash' })).toBe(200)
+    const row = h.db.prepare('SELECT acknowledged FROM tasks WHERE id = ?').get(id) as {
+      acknowledged: number
+    }
+    expect(row.acknowledged).toBe(0)
+  })
+
+  test('Stop hook WITHOUT user input, gated mode → flag stays 0 (boot/banner gate)', async () => {
+    const id = seedTask()
+    currentState = 'running'
+    hasUserInput = false
+    sessionMode = null
+    try {
+      expect(await postHook(id, 'Stop')).toBe(200)
+      expect(readFlag(id)).toBe(0)
+    } finally {
+      sessionMode = 'claude-code'
+    }
   })
 
   test('UserPromptSubmit clears existing needs_attention (resumes work)', async () => {
