@@ -35,11 +35,17 @@ export {
 } from './spaces-studio'
 export {
   DEFAULT_TREE_DISPLAY,
+  PROJECTS_DISPLAY_KEYS,
   TREE_DISPLAY_KEYS,
+  TREE_FILTER_KEYS,
   TREE_ORDER_BYS,
+  pickProjectsDisplay,
   pickTreeDisplay,
   treeDisplayEqual,
-  type TreeDisplay
+  type ProjectsDisplay,
+  type TreeDisplay,
+  type TreeFilterDisplay,
+  type TreeFilterKey
 } from './tree-display'
 export {
   NO_PROJECT_FOLDERS,
@@ -75,6 +81,7 @@ export {
   isConditionGroup,
   isListField,
   legacyTasksFilter,
+  legacyTreeFilter,
   listsWhatWaitsOnYou,
   parseConditions,
   pickedValues,
@@ -86,6 +93,7 @@ export {
   type ListConditionField,
   type TaskCondition,
   type TasksFilter,
+  type TreeFilter,
   type TasksOrderBy,
   type TasksSubtasks
 } from './task-conditions'

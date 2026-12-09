@@ -39,6 +39,7 @@ import { useDialogStore } from '@slayzone/dialogs'
 import { toggleSuperSlay, useSuperSlayButton } from '@slayzone/task/client'
 import { primaryProjectsBlock, useTabStore, type Space } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
+import type { Tag } from '@slayzone/tags/shared'
 import { SpaceMenu, useActiveSpace } from './spaces/SpaceMenu'
 import { folderActions, sidebarOrder } from './views/blockFolders'
 import { SpaceIconView } from './spaces/space-icons'
@@ -69,6 +70,7 @@ import {
  */
 export function SidebarToolbar({
   projects,
+  tags,
   onboardingChecklist,
   onSettings,
   onUsageAnalytics,
@@ -82,6 +84,8 @@ export function SidebarToolbar({
   space: spaceOverride
 }: {
   projects: Project[]
+  /** Every tag: what the tree's View settings can name in a condition. */
+  tags?: Tag[]
   onboardingChecklist: OnboardingChecklistState | null
   onSettings: () => void
   onUsageAnalytics: () => void
@@ -403,6 +407,7 @@ export function SidebarToolbar({
         {!spacesEnabled && (
           <TreeViewSettings
             projects={projects}
+            tags={tags}
             trigger={
               <ToolbarButton
                 icon={<SlidersHorizontal />}

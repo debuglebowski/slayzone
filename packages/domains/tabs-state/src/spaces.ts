@@ -7,7 +7,8 @@
  *   open tabs), filters (status, priority, tag, project), grouping, order, a limit,
  *   and what each row shows. The "Needs you" strip and the agent / status / recent
  *   lists of the old lenses are all Tasks blocks.
- * - **Projects**: the project tree, with its look and the full tree display settings.
+ * - **Projects**: the project tree: its look, which tasks it shows (conditions, as a
+ *   Tasks block's) and how each row looks.
  * - **Views**: the user's views (`views.ts`).
  * - **Heading** and **Divider**.
  *
@@ -25,7 +26,8 @@
 import {
   DEFAULT_TREE_DISPLAY,
   parseTreeDisplay,
-  pickTreeDisplay,
+  pickProjectsDisplay,
+  type ProjectsDisplay,
   type TreeDisplay,
   type TreeOrderDir
 } from './tree-display'
@@ -44,6 +46,7 @@ import {
   condition,
   isConditionGroup,
   legacyTasksFilter,
+  legacyTreeFilter,
   parseConditions,
   TASKS_ORDER_BYS,
   TASKS_SUBTASKS,
@@ -94,7 +97,14 @@ export interface ProjectsBlockConfig {
    * these project ids (drawn in the sidebar's own project order).
    */
   projects: 'active' | 'all' | string[]
-  display: TreeDisplay
+  /** Which tasks the tree shows (`task-conditions.ts`); none = every task. Archived never. */
+  conditions: ConditionGroup
+  /**
+   * Which sub-tasks: none (top-level tasks only), those meeting the conditions, or every
+   * (undone) one of a task that does. A shown task's parents show with it.
+   */
+  subtasks: TasksSubtasks
+  display: ProjectsDisplay
   /** This block's project folders and its top-level order (`project-folders.ts`). */
   folders: ProjectFolder[]
   order: string[]
@@ -361,7 +371,8 @@ export function defaultProjectsConfig(): ProjectsBlockConfig {
   return {
     look: 'cards',
     projects: 'active',
-    display: pickTreeDisplay(DEFAULT_TREE_DISPLAY),
+    ...legacyTreeFilter(DEFAULT_TREE_DISPLAY),
+    display: pickProjectsDisplay(DEFAULT_TREE_DISPLAY),
     folders: [],
     order: []
   }
@@ -861,7 +872,12 @@ function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
   }
 }
 
+/**
+ * A saved Projects block's config. One saved before conditions gets the conditions and
+ * sub-tasks that show the same tasks (`legacyTreeFilter`, from its display settings).
+ */
 function parseProjectsConfig(raw: Record<string, unknown>): ProjectsBlockConfig {
+  const display = parseTreeDisplay(isRecord(raw.display) ? raw.display : null)
   return {
     look: oneOf(PROJECTS_LOOKS, raw.look, 'cards'),
     projects: Array.isArray(raw.projects)
@@ -869,7 +885,13 @@ function parseProjectsConfig(raw: Record<string, unknown>): ProjectsBlockConfig 
       : raw.projects === 'all'
         ? 'all'
         : 'active',
-    display: parseTreeDisplay(isRecord(raw.display) ? raw.display : null),
+    ...('conditions' in raw
+      ? {
+          conditions: parseConditions(raw.conditions),
+          subtasks: oneOf(TASKS_SUBTASKS, raw.subtasks, 'matching')
+        }
+      : legacyTreeFilter(display)),
+    display: pickProjectsDisplay(display),
     ...parseProjectFolders(raw.folders, raw.order)
   }
 }
@@ -1061,7 +1083,8 @@ export function spaceFromLens(lens: Lens): Space {
           // The accordion look is gone: its cards stay, just not one-open-at-a-time.
           look: spec.look === 'accordion' ? 'cards' : spec.look,
           projects: spec.projects,
-          display: pickTreeDisplay(spec.display)
+          ...legacyTreeFilter(spec.display),
+          display: pickProjectsDisplay(spec.display)
         }
       })
     )
@@ -1135,7 +1158,8 @@ export function loadClassicSpace(saved: Record<string, unknown>, spaces: readonl
     return classicSpace({
       ...defaultProjectsConfig(),
       projects: spec.projects,
-      display: pickTreeDisplay(spec.display)
+      ...legacyTreeFilter(spec.display),
+      display: pickProjectsDisplay(spec.display)
     })
   }
   const today = primaryProjectsBlock(spaces.find((x) => x.id === TODAY_SPACE_ID))

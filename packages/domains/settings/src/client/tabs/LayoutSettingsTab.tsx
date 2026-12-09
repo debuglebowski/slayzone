@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import {
   Info,
   AlignLeft,
@@ -23,24 +22,11 @@ import {
   Tooltip,
   TooltipTrigger,
   TooltipContent,
-  buildStatusOptions,
   cn
 } from '@slayzone/ui'
-import {
-  DEFAULT_TREE_DISPLAY,
-  primaryProjectsBlock,
-  shownSpace,
-  useTabStore
-} from '@slayzone/tabs-state'
-import type {
-  TreeDisplay,
-  TreeGroupBy,
-  TreeOrderBy,
-  TreeOrderDir,
-  TaskHeaderPanelMode,
-  TaskHeaderAlign,
-  MarkReadMode
-} from '@slayzone/tabs-state'
+import { primaryProjectsBlock, shownSpace, useTabStore } from '@slayzone/tabs-state'
+import { ShownTreeSettings } from '@slayzone/sidebar/spaces'
+import type { TaskHeaderPanelMode, TaskHeaderAlign, MarkReadMode } from '@slayzone/tabs-state'
 import type { LayoutLeftoversPreference } from '@slayzone/task-contracts'
 import { SettingsTabIntro } from './SettingsTabIntro'
 
@@ -178,63 +164,6 @@ export function LayoutSettingsTab() {
   // The tree's settings are the shown space's Projects block's (none: no tree settings).
   const activeSpace = useTabStore(shownSpace)
   const projectsBlock = primaryProjectsBlock(activeSpace)
-  const display = projectsBlock?.config.display ?? DEFAULT_TREE_DISPLAY
-  const setDisplay = (patch: Partial<TreeDisplay>): void =>
-    useTabStore.getState().updateActiveProjectsBlock({ display: patch })
-  const {
-    treeShowStatus,
-    treeShowPriority,
-    treeShowSubtasks,
-    treeShowAllSubtasks,
-    treeShowAllUndoneSubtasks,
-    treeCrossOutDone,
-    treeShowOnlyActive,
-    treeShowClosedTemporary,
-    treeShowWorktree,
-    treeShowComputer,
-    treeShowTags,
-    treeShowBlockedBadge,
-    treeStatusFilter,
-    treeGroupBy,
-    treeOrderBy,
-    treeOrderDir,
-    treeGroupTemporary,
-    treeGroupBlocked,
-    treeGroupSnoozed,
-    treeGroupPinned,
-    treeShowEmptyGroups
-  } = display
-  const setTreeGroupBy = (v: TreeGroupBy) => setDisplay({ treeGroupBy: v })
-  const setTreeOrderBy = (v: TreeOrderBy) => setDisplay({ treeOrderBy: v })
-  const setTreeOrderDir = (v: TreeOrderDir) => setDisplay({ treeOrderDir: v })
-  const setTreeGroupTemporary = (v: boolean) => setDisplay({ treeGroupTemporary: v })
-  const setTreeGroupBlocked = (v: boolean) => setDisplay({ treeGroupBlocked: v })
-  const setTreeGroupSnoozed = (v: boolean) => setDisplay({ treeGroupSnoozed: v })
-  const setTreeGroupPinned = (v: boolean) => setDisplay({ treeGroupPinned: v })
-  const setTreeShowEmptyGroups = (v: boolean) => setDisplay({ treeShowEmptyGroups: v })
-  const setTreeShowStatus = (v: boolean) => setDisplay({ treeShowStatus: v })
-  const setTreeShowPriority = (v: boolean) => setDisplay({ treeShowPriority: v })
-  const setTreeShowSubtasks = (v: boolean) => setDisplay({ treeShowSubtasks: v })
-  const setTreeShowAllSubtasks = (v: boolean) => setDisplay({ treeShowAllSubtasks: v })
-  const setTreeShowAllUndoneSubtasks = (v: boolean) => setDisplay({ treeShowAllUndoneSubtasks: v })
-  const setTreeCrossOutDone = (v: boolean) => setDisplay({ treeCrossOutDone: v })
-  const setTreeShowOnlyActive = (v: boolean) => setDisplay({ treeShowOnlyActive: v })
-  const setTreeShowClosedTemporary = (v: boolean) => setDisplay({ treeShowClosedTemporary: v })
-  const setTreeShowWorktree = (v: boolean) => setDisplay({ treeShowWorktree: v })
-  const setTreeShowComputer = (v: boolean) => setDisplay({ treeShowComputer: v })
-  const setTreeShowTags = (v: boolean) => setDisplay({ treeShowTags: v })
-  const setTreeShowBlockedBadge = (v: boolean) => setDisplay({ treeShowBlockedBadge: v })
-  const setTreeStatusFilter = (v: string[]) => setDisplay({ treeStatusFilter: v })
-
-  const statusOptions = useMemo(() => buildStatusOptions(null), [])
-  const selectedStatusSet = useMemo(() => new Set(treeStatusFilter), [treeStatusFilter])
-  const toggleStatus = (value: string) => {
-    setTreeStatusFilter(
-      treeStatusFilter.includes(value)
-        ? treeStatusFilter.filter((s) => s !== value)
-        : [...treeStatusFilter, value]
-    )
-  }
 
   // Tree settings: the shown space's Projects block (Settings › Spaces has every block's).
   const isTree = sidebarView === 'tree' && projectsBlock !== null
@@ -345,215 +274,10 @@ export function LayoutSettingsTab() {
           </p>
           <Card>
             <CardHeader>
-              <CardTitle>Groups</CardTitle>
+              <CardTitle>Project tree</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <Row label="Group by" tip="How root tasks are bucketed into sections">
-                <SelectChoice
-                  value={treeGroupBy}
-                  onChange={(v) => setTreeGroupBy(v as TreeGroupBy)}
-                  options={[
-                    { value: 'none', label: 'None' },
-                    { value: 'status', label: 'Status' },
-                    { value: 'priority', label: 'Priority' }
-                  ]}
-                />
-              </Row>
-              <Row label="Order by" tip="Row order within each group">
-                <SelectChoice
-                  value={treeOrderBy}
-                  onChange={(v) => setTreeOrderBy(v as TreeOrderBy)}
-                  options={[
-                    { value: 'manual', label: 'Manual' },
-                    { value: 'priority', label: 'Priority' },
-                    { value: 'due_date', label: 'Due date' },
-                    { value: 'title', label: 'Title' },
-                    { value: 'created', label: 'Created' },
-                    { value: 'last_interaction', label: 'Last interaction' }
-                  ]}
-                />
-              </Row>
-              <Row label="Order direction" tip="Ascending or descending">
-                <SelectChoice
-                  value={treeOrderDir}
-                  onChange={(v) => setTreeOrderDir(v as TreeOrderDir)}
-                  options={[
-                    { value: 'asc', label: 'Ascending' },
-                    { value: 'desc', label: 'Descending' }
-                  ]}
-                  width="w-32"
-                />
-              </Row>
-              <ToggleRow
-                label="Show empty groups"
-                tip="Render section headers even when the group has no tasks"
-                checked={treeShowEmptyGroups}
-                onChange={setTreeShowEmptyGroups}
-              />
-              <ToggleRow
-                label="Group pinned tasks"
-                tip="Show pinned tasks in their own section at the top"
-                checked={treeGroupPinned}
-                onChange={setTreeGroupPinned}
-              />
-              <ToggleRow
-                label="Group blocked tasks"
-                tip="Show blocked tasks in their own section"
-                checked={treeGroupBlocked}
-                onChange={setTreeGroupBlocked}
-              />
-              <ToggleRow
-                label="Group snoozed tasks"
-                tip="Show snoozed tasks in their own section at the bottom"
-                checked={treeGroupSnoozed}
-                onChange={setTreeGroupSnoozed}
-              />
-              <ToggleRow
-                label="Group temporary tasks"
-                tip="Show temporary tasks in their own section at the top"
-                checked={treeGroupTemporary}
-                onChange={setTreeGroupTemporary}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Tasks */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Tasks</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <ToggleRow
-                label="Show only active"
-                tip="Only tasks with an active PTY or chat session"
-                checked={treeShowOnlyActive}
-                onChange={setTreeShowOnlyActive}
-              />
-              <ToggleRow
-                label="Show closed temporary"
-                tip="Temporary tasks with no open tab or live agent"
-                checked={treeShowClosedTemporary}
-                onChange={setTreeShowClosedTemporary}
-              />
-              <ToggleRow
-                label="Show sub-tasks"
-                tip="Render children under matching parents"
-                checked={treeShowSubtasks}
-                onChange={setTreeShowSubtasks}
-              />
-              {treeShowSubtasks && (
-                <div className="pl-4 border-l border-border/40 space-y-3">
-                  <ToggleRow
-                    label="Show all sub-tasks"
-                    tip="Include every descendant of a matching parent, even non-matches"
-                    checked={treeShowAllSubtasks}
-                    onChange={setTreeShowAllSubtasks}
-                  />
-                  <ToggleRow
-                    label="Show all undone sub-tasks"
-                    tip="Include every non-completed descendant of a matching parent"
-                    checked={treeShowAllUndoneSubtasks}
-                    onChange={setTreeShowAllUndoneSubtasks}
-                    disabled={treeShowAllSubtasks}
-                  />
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Task row */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Task</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <ToggleRow
-                label="Show status"
-                tip="Status icon after the title"
-                checked={treeShowStatus}
-                onChange={setTreeShowStatus}
-              />
-              <ToggleRow
-                label="Show priority"
-                tip="Priority icon after the title"
-                checked={treeShowPriority}
-                onChange={setTreeShowPriority}
-              />
-              <ToggleRow
-                label="Show worktree"
-                tip="Branch icon when task has a worktree"
-                checked={treeShowWorktree}
-                onChange={setTreeShowWorktree}
-              />
-              <ToggleRow
-                label="Show computer"
-                tip="Laptop on this device, cloud on a remote computer"
-                checked={treeShowComputer}
-                onChange={setTreeShowComputer}
-              />
-              <ToggleRow
-                label="Show tags"
-                tip="Tag chips after the title"
-                checked={treeShowTags}
-                onChange={setTreeShowTags}
-              />
-              <ToggleRow
-                label="Show blocked badge"
-                tip="Blocked icon after the title"
-                checked={treeShowBlockedBadge}
-                onChange={setTreeShowBlockedBadge}
-              />
-              <ToggleRow
-                label="Cross out completed"
-                tip="Strikethrough done tasks"
-                checked={treeCrossOutDone}
-                onChange={setTreeCrossOutDone}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Filters */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Filters</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground/80 leading-snug">
-                Limit by status. Pinned and open tasks always show.
-              </p>
-              <div className="flex flex-wrap gap-1">
-                {statusOptions.map((opt) => {
-                  const Icon = opt.icon
-                  const checked = selectedStatusSet.has(opt.value)
-                  const button = (
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      aria-label={opt.label}
-                      onClick={() => toggleStatus(opt.value)}
-                      className={cn(
-                        'inline-flex items-center justify-center rounded-md border transition-colors',
-                        checked
-                          ? 'border-border bg-accent/60 text-foreground hover:border-foreground/40 gap-1.5 px-2 h-7 text-xs'
-                          : 'border-transparent bg-input/30 text-muted-foreground/70 hover:text-foreground hover:border-border size-7'
-                      )}
-                    >
-                      <Icon
-                        className={cn('size-3.5 shrink-0', checked ? opt.iconClass : 'opacity-50')}
-                      />
-                      {checked && <span>{opt.label}</span>}
-                    </button>
-                  )
-                  if (checked) return <span key={opt.value}>{button}</span>
-                  return (
-                    <Tooltip key={opt.value} delayDuration={300}>
-                      <TooltipTrigger asChild>{button}</TooltipTrigger>
-                      <TooltipContent side="top">{opt.label}</TooltipContent>
-                    </Tooltip>
-                  )
-                })}
-              </div>
+            <CardContent className="[--settings-px:1.5rem]">
+              <ShownTreeSettings />
             </CardContent>
           </Card>
         </>

@@ -486,6 +486,79 @@ export const EXPLAINERS = {
       },
       { l: 'On', rows: [titleRow('t2', 'Inbox'), task('b', 'Plan launch', 'todo')] }
     ]
+  },
+  whichProjects: {
+    control: {
+      kind: 'select',
+      label: 'Which projects',
+      values: { Active: 'Active & starred', Pick: 'Pick…' }
+    },
+    text: 'Active = a project with an open tab or a live agent, or one you starred. Pick… = only the projects you choose.',
+    states: [
+      {
+        l: 'Active',
+        rows: [
+          titleRow('p1', 'SlayZone'),
+          task('a', 'Fix login', 'in_progress'),
+          titleRow('p2', 'Website'),
+          task('b', 'New pricing page', 'in_progress')
+        ]
+      },
+      {
+        l: 'All',
+        rows: [
+          titleRow('p1', 'SlayZone'),
+          task('a', 'Fix login', 'in_progress'),
+          titleRow('p2', 'Website'),
+          task('b', 'New pricing page', 'in_progress'),
+          titleRow('p3', 'Docs'),
+          task('c', 'Write guides', 'todo')
+        ]
+      },
+      {
+        l: 'Pick',
+        rows: [titleRow('p3', 'Docs'), task('c', 'Write guides', 'todo')]
+      }
+    ]
+  },
+  viewCounts: {
+    control: { kind: 'switch', label: 'Show counts' },
+    text: "Each view's badge: how many tasks it holds. A view's own settings say what it counts.",
+    states: [
+      {
+        l: 'On',
+        rows: [
+          task('v1', 'This week', undefined, { meta: pill('4') }),
+          task('v2', 'Bugs', undefined, { meta: pill('12') })
+        ]
+      },
+      { l: 'Off', rows: [task('v1', 'This week', undefined), task('v2', 'Bugs', undefined)] }
+    ]
+  },
+  prShow: {
+    control: {
+      kind: 'select',
+      label: 'Show',
+      values: { 'Needs me': 'Needs me', All: 'All my PRs' }
+    },
+    text: 'Needs me = review requests, and your own PRs returned to you. All = every one of your pull requests.',
+    states: [
+      {
+        l: 'Needs me',
+        rows: [
+          task('r1', 'Add billing API', undefined, { meta: pill('Review') }),
+          task('r2', 'Fix sync', undefined, { meta: pill('Changes') })
+        ]
+      },
+      {
+        l: 'All',
+        rows: [
+          task('r1', 'Add billing API', undefined, { meta: pill('Review') }),
+          task('r2', 'Fix sync', undefined, { meta: pill('Changes') }),
+          task('r3', 'Bump deps', undefined, { meta: pill('Open') })
+        ]
+      }
+    ]
   }
 } satisfies Record<string, Scene>
 

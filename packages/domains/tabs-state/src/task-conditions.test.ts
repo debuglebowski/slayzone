@@ -3,6 +3,7 @@ import {
   condition,
   countConditions,
   legacyTasksFilter,
+  legacyTreeFilter,
   parseConditions,
   pickedValues,
   type ConditionGroup
@@ -193,5 +194,74 @@ describe('a Tasks block saved before conditions', () => {
     expect(legacy({ show: 'open', projects: [] }).conditions.items).toContainEqual(
       condition('project', 'is', [])
     )
+  })
+})
+
+describe('a project tree saved before conditions', () => {
+  const tree = (d: Partial<TreeDisplay> = {}) => legacyTreeFilter({ ...DEFAULT_TREE_DISPLAY, ...d })
+
+  test('as shipped: in progress and not temporary, or pinned, a live agent, an open tab', () => {
+    expect(tree()).toEqual({
+      conditions: {
+        op: 'or',
+        items: [
+          {
+            op: 'and',
+            items: [condition('status', 'is', ['in_progress']), condition('temporary', 'not')]
+          },
+          ...ALWAYS
+        ]
+      },
+      subtasks: 'matching'
+    })
+  })
+
+  test('no status picked: only what always shows; priority holds for every branch', () => {
+    expect(tree({ treeStatusFilter: [], treePriorityFilter: [1, 2] }).conditions).toEqual({
+      op: 'or',
+      items: ALWAYS.map((c) => ({
+        op: 'and',
+        items: [c, condition('priority', 'is', ['1', '2'])]
+      }))
+    })
+  })
+
+  test('include flags and open tabs', () => {
+    expect(
+      tree({
+        treeShowClosedTemporary: true,
+        treeShowBlocked: false,
+        treeShowSnoozed: false,
+        treeShowAllOpen: false
+      }).conditions
+    ).toEqual({
+      op: 'or',
+      items: [
+        {
+          op: 'and',
+          items: [
+            condition('status', 'is', ['in_progress']),
+            condition('blocked', 'not'),
+            condition('snoozed', 'not')
+          ]
+        },
+        ALWAYS[0],
+        ALWAYS[1]
+      ]
+    })
+  })
+
+  test('only active: just what always shows, its sub-tasks the matching ones', () => {
+    expect(tree({ treeShowOnlyActive: true, treeShowAllSubtasks: true })).toEqual({
+      conditions: { op: 'or', items: ALWAYS },
+      subtasks: 'matching'
+    })
+  })
+
+  test('sub-tasks: none, every one, every undone one, else the matching ones', () => {
+    expect(tree({ treeShowSubtasks: false, treeShowAllSubtasks: true }).subtasks).toBe('none')
+    expect(tree({ treeShowAllSubtasks: true }).subtasks).toBe('all')
+    expect(tree({ treeShowAllUndoneSubtasks: true }).subtasks).toBe('undone')
+    expect(tree().subtasks).toBe('matching')
   })
 })

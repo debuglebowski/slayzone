@@ -41,8 +41,11 @@ import {
   TooltipTrigger
 } from '@slayzone/ui'
 import { type Task } from '@slayzone/task-contracts'
+import type { TerminalState } from '@slayzone/terminal-contracts'
+import { useTerminalStateStore } from '@slayzone/terminal'
 import {
   dashboardProjectOf,
+  pickedValues,
   useTabStore,
   viewProjectOf,
   type ProjectsBlock as ProjectsBlockDef
@@ -58,7 +61,8 @@ import {
 } from '../treeGrouping'
 import { useStaleSkillCounts } from '@slayzone/ai-config/client/hooks'
 import { buildTopLevelEntries, entriesToRefs } from '../projectGrouping'
-import { computeVisibleTaskIds } from '../treeVisibility'
+import { visibleTreeTaskIds } from '../treeVisibility'
+import { usesAgentState } from '../taskConditions'
 import { resolveProjectDrop, applyProjectDrop } from '../projectDrop'
 import { folderActions } from '../blockFolders'
 import type { SidebarViewContext } from '../types'
@@ -85,7 +89,7 @@ import {
   type ProjectGroupDragData
 } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
-import { useTagsByTaskId, type SpaceData } from './space-data'
+import { mainStateOf, useTagsByTaskId, type SpaceData } from './space-data'
 
 type RowItem =
   | {
@@ -108,6 +112,7 @@ type RowItem =
     }
 
 const EMPTY_SESSION_TASK_IDS = new Set<string>()
+const NO_STATES: Record<string, TerminalState> = {}
 const EMPTY_BLOCKED_IDS: ReadonlySet<string> = new Set<string>()
 
 const NO_TASKS: Task[] = []
@@ -185,20 +190,17 @@ export function ProjectsBlock({
   const onReorderProjectsInGroup = folderOps?.reorderFolder
   const look = block.config.look
   const display = block.config.display
-  const treeStatusFilter = display.treeStatusFilter
-  const statusFilter = useMemo(() => new Set(treeStatusFilter), [treeStatusFilter])
-  const treePriorityFilter = display.treePriorityFilter
+  const conditions = block.config.conditions
+  const subtasks = block.config.subtasks
+  const showSubtasks = subtasks !== 'none'
+  // A status grouping's empty groups: the statuses the conditions name (none: every one).
+  const statusFilter = useMemo(
+    () => new Set(pickedValues(conditions, 'status') ?? []),
+    [conditions]
+  )
   const treeShowStatus = display.treeShowStatus
   const treeShowPriority = display.treeShowPriority
-  const treeShowSubtasks = display.treeShowSubtasks
-  const treeIncludeAllSubtasks = display.treeShowAllSubtasks
-  const treeIncludeAllUndoneSubtasks = display.treeShowAllUndoneSubtasks
   const treeCrossOutDone = display.treeCrossOutDone
-  const treeShowOnlyActive = display.treeShowOnlyActive
-  const treeShowClosedTemporary = display.treeShowClosedTemporary
-  const treeShowBlocked = display.treeShowBlocked
-  const treeShowSnoozed = display.treeShowSnoozed
-  const treeShowAllOpen = display.treeShowAllOpen
   const treeShowWorktree = display.treeShowWorktree
   // Worktree pill colours, matched in the client (§9 Phase 7d): read only while shown.
   const worktreeColors = useWorktreeColors(treeShowWorktree ? tasks : NO_TASKS, projects)
@@ -254,45 +256,36 @@ export function ProjectsBlock({
   const treeGroupPinned = display.treeGroupPinned
   const treeShowEmptyGroups = display.treeShowEmptyGroups
 
-  // A task is "visible" if it passes the filter OR if any descendant in the same
-  // project does (see `computeVisibleTaskIds`).
+  // Agent states only when the conditions ask about agents; otherwise a stable empty
+  // map, so terminal changes don't re-render the tree.
+  const liveStates = useTerminalStateStore((s) => (usesAgentState(conditions) ? s.byId : NO_STATES))
+  const { activeProjectIds } = data
+  // What the conditions select, with the parents of every shown task (see `visibleTreeTaskIds`).
   const visibleTaskIds = useMemo(
     () =>
-      computeVisibleTaskIds({
+      visibleTreeTaskIds({
         tasks,
-        display: {
-          treeStatusFilter,
-          treePriorityFilter,
-          treeShowSubtasks,
-          treeShowAllSubtasks: treeIncludeAllSubtasks,
-          treeShowAllUndoneSubtasks: treeIncludeAllUndoneSubtasks,
-          treeShowOnlyActive,
-          treeShowClosedTemporary,
-          treeShowBlocked,
-          treeShowSnoozed,
-          treeShowAllOpen
-        },
+        conditions,
+        subtasks,
+        stateOf: mainStateOf(liveStates),
         pinnedIds: pinnedSet,
         sessionTaskIds,
-        openTabTaskIds,
-        doneTaskIds
+        openTabSet: openTabTaskIds,
+        doneTaskIds,
+        taskTags,
+        activeProjectIds
       }),
     [
       tasks,
-      treeStatusFilter,
-      treePriorityFilter,
-      treeShowSubtasks,
-      treeIncludeAllSubtasks,
-      treeIncludeAllUndoneSubtasks,
-      treeShowOnlyActive,
-      treeShowClosedTemporary,
-      treeShowBlocked,
-      treeShowSnoozed,
-      treeShowAllOpen,
+      conditions,
+      subtasks,
+      liveStates,
       pinnedSet,
       sessionTaskIds,
       openTabTaskIds,
-      doneTaskIds
+      doneTaskIds,
+      taskTags,
+      activeProjectIds
     ]
   )
 
@@ -323,7 +316,7 @@ export function ProjectsBlock({
   // drops entries for collapsed parents so render + drag-flat skip those
   // subtrees in one sweep.
   const allChildrenByParent = useMemo(() => {
-    if (!treeShowSubtasks) return new Map<string, Task[]>()
+    if (!showSubtasks) return new Map<string, Task[]>()
     const m = new Map<string, Task[]>()
     for (const arr of tasksByProject.values()) {
       for (const t of arr) {
@@ -336,7 +329,7 @@ export function ProjectsBlock({
       }
     }
     return m
-  }, [tasksByProject, visibleTaskIds, treeShowSubtasks])
+  }, [tasksByProject, visibleTaskIds, showSubtasks])
 
   const tasksWithChildren = useMemo(() => {
     const s = new Set<string>()
@@ -373,13 +366,13 @@ export function ProjectsBlock({
       const roots: Task[] = []
       for (const t of arr) {
         // When subtasks hidden, render every matched task at the root level.
-        const isOrphan = !treeShowSubtasks || !t.parent_id || !visibleTaskIds.has(t.parent_id)
+        const isOrphan = !showSubtasks || !t.parent_id || !visibleTaskIds.has(t.parent_id)
         if (isOrphan) roots.push(t)
       }
       m.set(pid, roots)
     }
     return m
-  }, [tasksByProject, visibleTaskIds, treeShowSubtasks])
+  }, [tasksByProject, visibleTaskIds, showSubtasks])
 
   // Root tasks grouped by treeGroupBy per project. groupTreeRows handles
   // temp segregation + empty-group rendering.
@@ -436,8 +429,6 @@ export function ProjectsBlock({
   const projectIsActive = (pid: string) =>
     (activeTabType === 'home' && shownProjectId === pid) ||
     (selectedProjectId === pid && activeView === 'context')
-
-  const { activeProjectIds } = data
 
   // Persisted in the tab store (not component state) so a remount — renderer
   // reload, wake from sleep — doesn't reset every project row to collapsed.

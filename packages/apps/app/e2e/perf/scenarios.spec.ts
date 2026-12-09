@@ -10,7 +10,7 @@ import {
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { profileScenario, defaultResultsDir, type ScenarioDefinition } from './harness'
-import { showProjectsTreeOnly } from '../fixtures/tree-store'
+import { patchTreeStore, showProjectsTreeOnly } from '../fixtures/tree-store'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 void __dirname
@@ -50,7 +50,6 @@ interface PerfStoreWindow extends Window {
       openTaskInBackground(taskId: string): void
       closeTabByTaskId(taskId: string): void
       setActiveTabIndex(index: number): void
-      updateActiveProjectsBlock(update: { display?: Record<string, unknown> }): void
     }
     setState(partial: Record<string, unknown>): void
   }
@@ -213,6 +212,8 @@ test.describe
         description: 'Click a closed task row in the sidebar tree, wait for task detail mount.',
         iterations: ITERATIONS,
         beforeEach: async (page) => {
+          // The tree's settings are the shown space's Projects block's.
+          await patchTreeStore(page, { treeStatusFilter: ['in_progress'], treeShowAllOpen: true })
           await page.evaluate(
             ({ anchorId, targetId, pid }) => {
               const storeApi = (window as unknown as PerfStoreWindow).__slayzone_tabStore
@@ -221,10 +222,6 @@ test.describe
                 sidebarView: 'tree',
                 selectedProjectId: pid,
                 treeOpenProjects: { [pid]: true }
-              })
-              // The tree's display settings are the shown space's Projects block's.
-              store.updateActiveProjectsBlock({
-                display: { treeStatusFilter: ['in_progress'], treeShowAllOpen: true }
               })
               store.openTaskInBackground(anchorId)
               store.closeTabByTaskId(targetId)

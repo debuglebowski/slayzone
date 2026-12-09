@@ -1,38 +1,70 @@
 import type { Page } from '@playwright/test'
+import { legacyTreeFilter, type TreeFilter } from '@slayzone/tabs-state/task-conditions'
+import {
+  DEFAULT_TREE_DISPLAY,
+  TREE_FILTER_KEYS,
+  type TreeFilterDisplay
+} from '@slayzone/tabs-state/tree-display'
+
+/**
+ * The tree filter settings each page's tree was last patched to. A Projects block says
+ * which tasks it shows with conditions; specs still patch the old `tree*` filter keys,
+ * so each patch merges into these and the block gets the conditions that show the same
+ * tasks (`legacyTreeFilter`).
+ */
+const treeFilters = new WeakMap<Page, TreeFilterDisplay>()
+
+const FILTER_KEYS = new Set<string>(TREE_FILTER_KEYS)
 
 /**
  * Patch the tab store for a tree-sidebar spec. Since spaces (docs/plans/
- * spaces-and-views.md, phase 3) the project tree's display settings are its Projects
- * block's, in the shown space (with spaces off, the default, the plain tree's): `tree*` keys (and `treeShowAllProjects`, the block's
- * `projects`) go there through `updateActiveProjectsBlock`; everything else
- * (`sidebarView`, `tabs`, `treeOpenProjects`, …) is set on the store as is.
+ * spaces-and-views.md, phase 3) the project tree's settings are its Projects block's,
+ * in the shown space (with spaces off, the default, the plain tree's): `tree*` keys (and
+ * `treeShowAllProjects`, the block's `projects`) go there through
+ * `updateActiveProjectsBlock` — the filter ones as conditions (see `treeFilters`), the
+ * rest as display settings; everything else (`sidebarView`, `tabs`,
+ * `treeOpenProjects`, …) is set on the store as is.
  */
 export async function patchTreeStore(page: Page, patch: Record<string, unknown>): Promise<void> {
-  await page.evaluate((p) => {
-    type Store = {
-      setState: (s: unknown) => void
-      getState: () => {
-        updateActiveProjectsBlock: (u: {
-          projects?: 'all' | 'active'
-          display?: Record<string, unknown>
-        }) => void
+  const filterPatch = Object.fromEntries(Object.entries(patch).filter(([k]) => FILTER_KEYS.has(k)))
+  let filter: TreeFilter | null = null
+  if (Object.keys(filterPatch).length > 0) {
+    const next = { ...(treeFilters.get(page) ?? DEFAULT_TREE_DISPLAY), ...filterPatch }
+    treeFilters.set(page, next)
+    filter = legacyTreeFilter(next)
+  }
+  await page.evaluate(
+    ({ p, filter, filterKeys }) => {
+      type Store = {
+        setState: (s: unknown) => void
+        getState: () => {
+          updateActiveProjectsBlock: (u: {
+            projects?: 'all' | 'active'
+            conditions?: unknown
+            subtasks?: string
+            display?: Record<string, unknown>
+          }) => void
+        }
       }
-    }
-    const store = (window as unknown as { __slayzone_tabStore?: Store }).__slayzone_tabStore
-    if (!store) throw new Error('__slayzone_tabStore not exposed')
-    const ui = new Set(['treeOpenProjects'])
-    const display: Record<string, unknown> = {}
-    const rest: Record<string, unknown> = {}
-    let projects: 'all' | 'active' | undefined
-    for (const [key, value] of Object.entries(p)) {
-      if (key === 'treeShowAllProjects') projects = value ? 'all' : 'active'
-      else if (key.startsWith('tree') && !ui.has(key)) display[key] = value
-      else rest[key] = value
-    }
-    if (Object.keys(rest).length > 0) store.setState(rest)
-    if (projects || Object.keys(display).length > 0)
-      store.getState().updateActiveProjectsBlock({ projects, display })
-  }, patch)
+      const store = (window as unknown as { __slayzone_tabStore?: Store }).__slayzone_tabStore
+      if (!store) throw new Error('__slayzone_tabStore not exposed')
+      const ui = new Set(['treeOpenProjects'])
+      const skip = new Set(filterKeys)
+      const display: Record<string, unknown> = {}
+      const rest: Record<string, unknown> = {}
+      let projects: 'all' | 'active' | undefined
+      for (const [key, value] of Object.entries(p)) {
+        if (key === 'treeShowAllProjects') projects = value ? 'all' : 'active'
+        else if (skip.has(key)) continue
+        else if (key.startsWith('tree') && !ui.has(key)) display[key] = value
+        else rest[key] = value
+      }
+      if (Object.keys(rest).length > 0) store.setState(rest)
+      if (projects || filter || Object.keys(display).length > 0)
+        store.getState().updateActiveProjectsBlock({ projects, ...(filter ?? {}), display })
+    },
+    { p: patch, filter, filterKeys: [...FILTER_KEYS] }
+  )
 }
 
 /** The shown space's Projects block's display settings (what the tree draws with). */

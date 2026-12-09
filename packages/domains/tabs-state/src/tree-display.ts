@@ -102,6 +102,40 @@ export const TREE_DISPLAY_KEYS = [
   'treeShowEmptyGroups'
 ] as const satisfies ReadonlyArray<keyof TreeDisplay>
 
+/**
+ * The settings that decided which tasks the tree showed, before a Projects block said
+ * so with conditions (`task-conditions.ts` `legacyTreeFilter`). Read only from what
+ * older releases saved.
+ */
+export const TREE_FILTER_KEYS = [
+  'treeStatusFilter',
+  'treePriorityFilter',
+  'treeShowSubtasks',
+  'treeShowAllSubtasks',
+  'treeShowAllUndoneSubtasks',
+  'treeShowOnlyActive',
+  'treeShowClosedTemporary',
+  'treeShowBlocked',
+  'treeShowSnoozed',
+  'treeShowAllOpen'
+] as const satisfies ReadonlyArray<keyof TreeDisplay>
+export type TreeFilterKey = (typeof TREE_FILTER_KEYS)[number]
+export type TreeFilterDisplay = Pick<TreeDisplay, TreeFilterKey>
+
+/** The display settings a Projects block holds: how the tree looks (its conditions say which tasks). */
+export type ProjectsDisplay = Omit<TreeDisplay, TreeFilterKey>
+export const PROJECTS_DISPLAY_KEYS = TREE_DISPLAY_KEYS.filter(
+  (k): k is Exclude<(typeof TREE_DISPLAY_KEYS)[number], TreeFilterKey> =>
+    !(TREE_FILTER_KEYS as readonly string[]).includes(k)
+)
+
+/** The look settings among display settings (the filter ones dropped). */
+export function pickProjectsDisplay(source: ProjectsDisplay): ProjectsDisplay {
+  const out = {} as Record<keyof ProjectsDisplay, unknown>
+  for (const key of PROJECTS_DISPLAY_KEYS) out[key] = source[key]
+  return out as ProjectsDisplay
+}
+
 export const DEFAULT_TREE_DISPLAY: TreeDisplay = {
   treeStatusFilter: ['in_progress'],
   treePriorityFilter: [1, 2, 3, 4, 5],

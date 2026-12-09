@@ -19,10 +19,9 @@ import {
   type ProjectsBlock,
   type ProjectsLook,
   type ReviewsBlock,
+  type ProjectsDisplay,
   type ReviewsShow,
-  type ReviewsStyle,
   type TriageBlock,
-  type TriageStyle,
   type Space,
   type SpaceBlock,
   type TaskListDisplay,
@@ -33,28 +32,30 @@ import {
   type TasksOrderBy,
   type TasksSubtasks,
   countConditions,
-  type TreeDisplay,
   type TreeGroupBy,
+  type TreeOrderBy,
+  type TreeOrderDir,
   type ViewsBlock,
   type ViewsStyle
 } from '@slayzone/tabs-state'
 import { resolveColumns, type ColumnConfig, type Project } from '@slayzone/projects-contracts'
 import type { SidebarViewContext } from '../views/types'
 import { groupOrderSections } from '../views/taskLists'
-import { AddCondition, ConditionBuilder, useConditionEditor } from './ConditionBuilder'
+import {
+  AddCondition,
+  ConditionBuilder,
+  useConditionEditor,
+  type ConditionData
+} from './ConditionBuilder'
 import { GroupOrderField } from './GroupOrderField'
 import {
   ChoiceSelect,
   FULL_BLEED,
   GroupFields,
-  IncludeFields,
   Line,
   OrderFields,
-  PrioritySelect,
   RowFields,
   Section,
-  Seg,
-  StatusSelect,
   SwitchLine
 } from './fields'
 
@@ -83,7 +84,13 @@ export function BlockSettings({
       content = <TasksFields block={block} update={update} data={data} />
       break
     case 'projects':
-      content = <ProjectsFields block={block} update={update} projects={data?.projects ?? []} />
+      content = (
+        <ProjectsFields
+          block={block}
+          update={update}
+          data={{ projects: data?.projects ?? [], tags: data?.tags ?? [] }}
+        />
+      )
       break
     case 'views':
       content = <ViewsFields block={block} update={update} />
@@ -255,6 +262,8 @@ const LIMITS = [0, 3, 5, 10, 20]
 const limitLabel = (n: number): string => (n === 0 ? 'All tasks' : `${n} tasks`)
 const labelOf = <T extends string>(list: ReadonlyArray<readonly [T, string]>, v: T): string =>
   list.find(([k]) => k === v)?.[1] ?? v
+const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+const direction = (dir: TreeOrderDir): string => (dir === 'asc' ? 'Ascending' : 'Descending')
 
 /** Row details a Tasks block can show (its own, then the tree's). */
 const ROW_DETAIL_KEYS = [
@@ -282,7 +291,6 @@ function TasksFields({
     projects: data?.projects ?? [],
     tags: data?.tags ?? []
   })
-  const count = countConditions(c.conditions)
   const byDay = c.groupBy === 'recent'
   const limits = LIMITS.includes(c.limit) ? LIMITS : [...LIMITS, c.limit].sort((a, b) => a - b)
   const details =
@@ -290,14 +298,7 @@ function TasksFields({
     ROW_DETAIL_KEYS.filter((k) => c.display[k]).length
   return (
     <>
-      <Section
-        title="Show tasks where"
-        info="conditions"
-        summary={count === 0 ? 'Every task' : `${count} condition${count === 1 ? '' : 's'}`}
-        action={c.conditions.items.length > 0 && <AddCondition editor={editor} />}
-      >
-        <ConditionBuilder editor={editor} />
-      </Section>
+      <ConditionsSection editor={editor} />
       <Section
         title="Sub-tasks"
         summary={[
@@ -345,9 +346,7 @@ function TasksFields({
       <Section
         title="Order"
         summary={
-          byDay
-            ? limitLabel(c.limit)
-            : `${labelOf(TASK_ORDERS, c.sort)} · ${c.sortDir === 'asc' ? 'Ascending' : 'Descending'}`
+          byDay ? limitLabel(c.limit) : `${labelOf(TASK_ORDERS, c.sort)} · ${direction(c.sortDir)}`
         }
       >
         {!byDay && (
@@ -382,7 +381,7 @@ function TasksFields({
       <Section
         title="Rows"
         summary={[
-          details === 0 ? 'No details' : `${details} detail${details === 1 ? '' : 's'}`,
+          details === 0 ? 'No details' : plural(details, 'detail'),
           c.display.treeCrossOutDone && 'strike through'
         ]
           .filter(Boolean)
@@ -461,50 +460,92 @@ function workflowStatuses(
   return [...out]
 }
 
+const LOOKS: ReadonlyArray<readonly [ProjectsLook, string]> = [
+  ['cards', 'Cards'],
+  ['flat', 'Flat'],
+  ['dense', 'Dense']
+]
+const WHICH_PROJECTS: ReadonlyArray<readonly ['active' | 'all' | 'pick', string]> = [
+  ['active', 'Active & starred'],
+  ['all', 'All'],
+  ['pick', 'Pick…']
+]
+const TREE_GROUPS: ReadonlyArray<readonly [TreeGroupBy, string]> = [
+  ['none', 'None'],
+  ['status', 'Status'],
+  ['priority', 'Priority']
+]
+const TREE_ORDERS: ReadonlyArray<readonly [TreeOrderBy, string]> = [
+  ['manual', 'Manual'],
+  ['priority', 'Priority'],
+  ['due_date', 'Due date'],
+  ['title', 'Title'],
+  ['created', 'Created'],
+  ['last_interaction', 'Last interaction']
+]
+
+/** "Show tasks where": the conditions, folded to their count. */
+function ConditionsSection({
+  editor
+}: {
+  editor: ReturnType<typeof useConditionEditor>
+}): React.JSX.Element {
+  const count = countConditions(editor.value)
+  return (
+    <Section
+      title="Show tasks where"
+      info="conditions"
+      summary={count === 0 ? 'Every task' : plural(count, 'condition')}
+      action={editor.value.items.length > 0 && <AddCondition editor={editor} />}
+    >
+      <ConditionBuilder editor={editor} />
+    </Section>
+  )
+}
+
 /** A Projects block's settings; also the footer's View settings while spaces are off. */
 export function ProjectsFields({
   block,
   update,
-  projects
+  data
 }: {
   block: ProjectsBlock
   update: (patch: BlockPatch) => void
-  /** Every project, for picking which ones the block shows. */
-  projects: readonly Project[]
+  /** Every project and tag: which projects the block shows, and what conditions name. */
+  data: ConditionData
 }): React.JSX.Element {
   const c = block.config
   const d = c.display
   const set = (config: Partial<ProjectsBlock['config']>): void => update({ config })
-  const setDisplay = (display: Partial<TreeDisplay>): void => update({ config: { display } })
+  const setDisplay = (display: Partial<ProjectsDisplay>): void => update({ config: { display } })
+  const editor = useConditionEditor(c.conditions, (conditions) => set({ conditions }), data)
   const projectMode = Array.isArray(c.projects) ? 'pick' : c.projects
   const picked = Array.isArray(c.projects) ? c.projects : []
+  const details = ROW_DETAIL_KEYS.filter((k) => d[k]).length
   return (
     <>
-      <Section title="Appearance">
+      <Section
+        title="Projects"
+        summary={`${labelOf(LOOKS, c.look)} · ${
+          projectMode === 'pick'
+            ? plural(picked.length, 'project')
+            : labelOf(WHICH_PROJECTS, projectMode)
+        }`}
+      >
         <Line label="Look">
-          <Seg<ProjectsLook>
-            fill
+          <ChoiceSelect<ProjectsLook>
             label="Look"
             value={c.look}
+            options={LOOKS}
             onChange={(look) => set({ look })}
-            options={[
-              ['cards', 'Cards'],
-              ['flat', 'Flat'],
-              ['dense', 'Dense']
-            ]}
           />
         </Line>
-        <Line label="Which projects">
-          <Seg<'active' | 'all' | 'pick'>
-            fill
+        <Line label="Which projects" info="whichProjects">
+          <ChoiceSelect<'active' | 'all' | 'pick'>
             label="Which projects"
             value={projectMode}
+            options={WHICH_PROJECTS}
             onChange={(v) => set({ projects: v === 'pick' ? picked : v })}
-            options={[
-              ['active', 'Active & starred'],
-              ['all', 'All'],
-              ['pick', 'Pick…']
-            ]}
           />
         </Line>
         {projectMode === 'pick' && (
@@ -514,14 +555,17 @@ export function ProjectsFields({
               label="Only these projects"
               value={picked}
               onChange={(next) => set({ projects: next })}
-              options={projectOptions(projects)}
+              options={projectOptions(data.projects)}
             />
           </Line>
         )}
       </Section>
-      <Section title="Folders">
+      <Section
+        title="Folders"
+        summary={c.folders.length === 0 ? 'None' : plural(c.folders.length, 'folder')}
+      >
         <Line
-          label={c.folders.length === 1 ? '1 folder' : `${c.folders.length} folders`}
+          label={plural(c.folders.length, 'folder')}
           hint="This block's own: drop a project on another to make one"
         >
           <CopyFoldersFrom
@@ -535,51 +579,67 @@ export function ProjectsFields({
           />
         </Line>
       </Section>
-      <Section title="Tasks shown">
-        <Line label="Status" hint="Pinned tasks and active sessions show regardless of status">
-          <StatusSelect
-            emptyLabel="None"
-            value={d.treeStatusFilter}
-            onChange={(treeStatusFilter) => setDisplay({ treeStatusFilter })}
+      <ConditionsSection editor={editor} />
+      <Section title="Sub-tasks" summary={labelOf(SUBTASKS, c.subtasks)}>
+        <Line label="Show sub-tasks" info="subtasks">
+          <ChoiceSelect<TasksSubtasks>
+            label="Show sub-tasks"
+            value={c.subtasks}
+            options={SUBTASKS}
+            onChange={(subtasks) => set({ subtasks })}
           />
         </Line>
-        <Line label="Priority" hint="None = any">
-          <PrioritySelect
-            value={d.treePriorityFilter}
-            onChange={(treePriorityFilter) => setDisplay({ treePriorityFilter })}
-          />
-        </Line>
-        <IncludeFields display={d} onChange={setDisplay} idPrefix={block.id} />
       </Section>
-      <Section title="Grouping & order">
-        <Line label="Group by" hint="How root tasks are bucketed in each project">
-          <Seg<TreeGroupBy>
-            fill
+      <Section title="Grouping" summary={labelOf(TREE_GROUPS, d.treeGroupBy)}>
+        <Line label="Group by" info="groupBy">
+          <ChoiceSelect<TreeGroupBy>
             label="Group by"
             value={d.treeGroupBy}
+            options={TREE_GROUPS}
             onChange={(treeGroupBy) => setDisplay({ treeGroupBy })}
-            options={[
-              ['status', 'Status'],
-              ['priority', 'Priority'],
-              ['none', 'None']
-            ]}
           />
         </Line>
+        <GroupFields
+          display={d}
+          onChange={setDisplay}
+          idPrefix={block.id}
+          emptyGroups={d.treeGroupBy !== 'none'}
+        />
+      </Section>
+      <Section
+        title="Order"
+        summary={`${labelOf(TREE_ORDERS, d.treeOrderBy)} · ${direction(d.treeOrderDir)}`}
+      >
         <OrderFields
           label="Order by"
-          hint="Row order within each group"
+          info="sort"
           orderBy={d.treeOrderBy}
           orderDir={d.treeOrderDir}
+          options={TREE_ORDERS}
           onChange={(treeOrderBy, treeOrderDir) => setDisplay({ treeOrderBy, treeOrderDir })}
         />
-        <GroupFields display={d} onChange={setDisplay} idPrefix={block.id} />
       </Section>
-      <Section title="Rows">
+      <Section
+        title="Rows"
+        summary={[
+          details === 0 ? 'No details' : plural(details, 'detail'),
+          d.treeCrossOutDone && 'strike through'
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      >
         <RowFields display={d} onChange={setDisplay} idPrefix={block.id} />
       </Section>
     </>
   )
 }
+
+const VIEW_STYLES: ReadonlyArray<readonly [ViewsStyle, string]> = [
+  ['list', 'List'],
+  ['cards', 'Cards'],
+  ['chips', 'Chips'],
+  ['tabs', 'Tabs']
+]
 
 function ViewsFields({
   block,
@@ -589,21 +649,25 @@ function ViewsFields({
   update: (patch: BlockPatch) => void
 }): React.JSX.Element {
   const views = useTabStore((s) => s.views)
-  const picked = block.config.viewIds
+  const c = block.config
+  const picked = c.viewIds
   return (
-    <Section title="Views">
+    <Section
+      title="Views"
+      summary={[
+        labelOf(VIEW_STYLES, c.style),
+        picked === null ? 'All views' : plural(picked.length, 'view'),
+        c.counts && 'counts'
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    >
       <Line label="Style">
-        <Seg<ViewsStyle>
-          fill
+        <ChoiceSelect<ViewsStyle>
           label="Style"
-          value={block.config.style}
+          value={c.style}
+          options={VIEW_STYLES}
           onChange={(style) => update({ config: { style } })}
-          options={[
-            ['list', 'List'],
-            ['cards', 'Cards'],
-            ['chips', 'Chips'],
-            ['tabs', 'Tabs']
-          ]}
         />
       </Line>
       <Line label="Which views" hint="None picked = every view">
@@ -619,26 +683,119 @@ function ViewsFields({
       <SwitchLine
         id={`${block.id}-counts`}
         label="Show counts"
-        hint="Each view's sidebar badge (set in Configure view)"
-        checked={block.config.counts}
+        info="viewCounts"
+        checked={c.counts}
         onChange={(counts) => update({ config: { counts } })}
       />
       <SwitchLine
         id={`${block.id}-card`}
         label="Card"
         hint="Framed in a card, like the project cards"
-        checked={block.config.card}
+        checked={c.card}
         onChange={(card) => update({ config: { card } })}
       />
     </Section>
   )
 }
 
-const REVIEW_LIMITS = [
+const ROW_STYLES: ReadonlyArray<readonly ['list' | 'row', string]> = [
+  ['list', 'List'],
+  ['row', 'One row']
+]
+const REVIEW_SHOWS: ReadonlyArray<readonly [ReviewsShow, string]> = [
+  ['needs', 'Needs me'],
+  ['all', 'All my PRs']
+]
+const ITEM_LIMITS: ReadonlyArray<readonly [string, string]> = [
   ['3', '3'],
   ['5', '5'],
   ['10', '10']
-] as const
+]
+
+/**
+ * The settings Reviews and Triage share: list or one row, which projects, and how many
+ * rows the list shows.
+ */
+function ItemListFields({
+  style,
+  projectIds,
+  limit,
+  projects,
+  onChange
+}: {
+  style: 'list' | 'row'
+  projectIds: string[] | null
+  limit: number
+  projects: readonly Project[]
+  onChange: (patch: {
+    style?: 'list' | 'row'
+    projectIds?: string[] | null
+    limit?: number
+  }) => void
+}): React.JSX.Element {
+  const picked = projectIds ?? []
+  const limits = ITEM_LIMITS.some(([v]) => v === String(limit))
+    ? ITEM_LIMITS
+    : [...ITEM_LIMITS, [String(limit), String(limit)] as const]
+  return (
+    <>
+      <Line label="Style">
+        <ChoiceSelect<'list' | 'row'>
+          label="Style"
+          value={style}
+          options={ROW_STYLES}
+          onChange={(next) => onChange({ style: next })}
+        />
+      </Line>
+      <Line label="Projects">
+        <ChoiceSelect<'all' | 'pick'>
+          label="Projects"
+          value={projectIds === null ? 'all' : 'pick'}
+          onChange={(v) => onChange({ projectIds: v === 'pick' ? picked : null })}
+          options={[
+            ['all', 'All'],
+            ['pick', 'Pick…']
+          ]}
+        />
+      </Line>
+      {projectIds !== null && (
+        <Line label="Only these projects">
+          <MultiSelect
+            className="w-full max-w-none"
+            label="Only these projects"
+            value={picked}
+            onChange={(next) => onChange({ projectIds: next })}
+            options={projectOptions(projects)}
+          />
+        </Line>
+      )}
+      {style === 'list' && (
+        <Line label="Show at most">
+          <ChoiceSelect<string>
+            label="Show at most"
+            value={String(limit)}
+            options={limits}
+            onChange={(v) => onChange({ limit: Number(v) })}
+          />
+        </Line>
+      )}
+    </>
+  )
+}
+
+/** "List · All projects · 5": an item list's settings, folded. */
+const itemListSummary = (
+  style: 'list' | 'row',
+  projectIds: string[] | null,
+  limit: number
+): string =>
+  [
+    labelOf(ROW_STYLES, style),
+    projectIds === null ? 'All projects' : plural(projectIds.length, 'project'),
+    style === 'list' && `at most ${limit}`
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 function ReviewsFields({
   block,
@@ -651,66 +808,26 @@ function ReviewsFields({
 }): React.JSX.Element {
   const c = block.config
   const set = (config: Partial<ReviewsBlock['config']>): void => update({ config })
-  const picked = c.projectIds ?? []
   return (
-    <Section title="Pull requests">
-      <Line label="Style">
-        <Seg<ReviewsStyle>
-          fill
-          label="Style"
-          value={c.style}
-          onChange={(style) => set({ style })}
-          options={[
-            ['list', 'List'],
-            ['row', 'One row']
-          ]}
-        />
-      </Line>
-      <Line label="Show" hint="Needs me: review requests and PRs returned to you">
-        <Seg<ReviewsShow>
-          fill
+    <Section
+      title="Pull requests"
+      summary={`${labelOf(REVIEW_SHOWS, c.show)} · ${itemListSummary(c.style, c.projectIds, c.limit)}`}
+    >
+      <Line label="Show" info="prShow">
+        <ChoiceSelect<ReviewsShow>
           label="Show"
           value={c.show}
+          options={REVIEW_SHOWS}
           onChange={(show) => set({ show })}
-          options={[
-            ['needs', 'Needs me'],
-            ['all', 'All my PRs']
-          ]}
         />
       </Line>
-      <Line label="Projects">
-        <ChoiceSelect<'all' | 'pick'>
-          label="Projects"
-          value={c.projectIds === null ? 'all' : 'pick'}
-          onChange={(v) => set({ projectIds: v === 'pick' ? picked : null })}
-          options={[
-            ['all', 'All'],
-            ['pick', 'Pick…']
-          ]}
-        />
-      </Line>
-      {c.projectIds !== null && (
-        <Line label="Only these projects">
-          <MultiSelect
-            className="w-full max-w-none"
-            label="Only these projects"
-            value={picked}
-            onChange={(projectIds) => set({ projectIds })}
-            options={projectOptions(projects)}
-          />
-        </Line>
-      )}
-      {c.style === 'list' && (
-        <Line label="Show at most">
-          <Seg<string>
-            fill
-            label="Show at most"
-            value={String(c.limit)}
-            options={REVIEW_LIMITS}
-            onChange={(v) => set({ limit: Number(v) })}
-          />
-        </Line>
-      )}
+      <ItemListFields
+        style={c.style}
+        projectIds={c.projectIds}
+        limit={c.limit}
+        projects={projects}
+        onChange={set}
+      />
     </Section>
   )
 }
@@ -726,54 +843,15 @@ function TriageFields({
 }): React.JSX.Element {
   const c = block.config
   const set = (config: Partial<TriageBlock['config']>): void => update({ config })
-  const picked = c.projectIds ?? []
   return (
-    <Section title="Triage">
-      <Line label="Style">
-        <Seg<TriageStyle>
-          fill
-          label="Style"
-          value={c.style}
-          onChange={(style) => set({ style })}
-          options={[
-            ['list', 'List'],
-            ['row', 'One row']
-          ]}
-        />
-      </Line>
-      <Line label="Projects">
-        <ChoiceSelect<'all' | 'pick'>
-          label="Projects"
-          value={c.projectIds === null ? 'all' : 'pick'}
-          onChange={(v) => set({ projectIds: v === 'pick' ? picked : null })}
-          options={[
-            ['all', 'All'],
-            ['pick', 'Pick…']
-          ]}
-        />
-      </Line>
-      {c.projectIds !== null && (
-        <Line label="Only these projects">
-          <MultiSelect
-            className="w-full max-w-none"
-            label="Only these projects"
-            value={picked}
-            onChange={(projectIds) => set({ projectIds })}
-            options={projectOptions(projects)}
-          />
-        </Line>
-      )}
-      {c.style === 'list' && (
-        <Line label="Show at most">
-          <Seg<string>
-            fill
-            label="Show at most"
-            value={String(c.limit)}
-            options={REVIEW_LIMITS}
-            onChange={(v) => set({ limit: Number(v) })}
-          />
-        </Line>
-      )}
+    <Section title="Triage" summary={itemListSummary(c.style, c.projectIds, c.limit)}>
+      <ItemListFields
+        style={c.style}
+        projectIds={c.projectIds}
+        limit={c.limit}
+        projects={projects}
+        onChange={set}
+      />
     </Section>
   )
 }
@@ -786,7 +864,7 @@ function HeadingFields({
   update: (patch: BlockPatch) => void
 }): React.JSX.Element {
   return (
-    <Section title="Heading">
+    <Section title="Heading" summary={block.config.text}>
       <Line label="Text">
         <Input
           aria-label="Heading text"

@@ -16,13 +16,24 @@ import {
   type TasksBlock
 } from './spaces.js'
 import { builtinLens, type Lens } from './legacy-lenses.js'
-import { legacyTasksFilter } from './task-conditions.js'
-import { DEFAULT_TREE_DISPLAY, pickTreeDisplay, type TreeDisplay } from './tree-display.js'
+import { condition, legacyTasksFilter, legacyTreeFilter } from './task-conditions.js'
+import {
+  DEFAULT_TREE_DISPLAY,
+  pickProjectsDisplay,
+  pickTreeDisplay,
+  type TreeDisplay
+} from './tree-display.js'
 import { persistedViewState, useTabStore } from './useTabStore.js'
 
 const quietTrpc = (): void =>
   _setTrpcClientSingleton({ settings: { set: { mutate: async () => {} } } } as never)
 quietTrpc()
+
+/** A Projects block showing what a tree with these display settings showed. */
+const treeOf = (display: TreeDisplay) => ({
+  ...legacyTreeFilter(display),
+  display: pickProjectsDisplay(display)
+})
 
 const store = useTabStore
 beforeEach(() => store.setState(store.getInitialState()))
@@ -246,13 +257,13 @@ describe('an older release with lenses', () => {
     expect(today.blocks[1]).toMatchObject({
       id: 'today:projects',
       showTitle: false,
-      config: { look: 'cards', projects: 'active', display: DEFAULT_TREE_DISPLAY }
+      config: { look: 'cards', projects: 'active', ...treeOf(DEFAULT_TREE_DISPLAY) }
     })
     // The accordion look is gone: the Accordion lens's space shows cards.
     expect(spaceById(loaded.spaces, 'accordion').blocks[0].config).toMatchObject({
       look: 'cards',
       projects: 'all',
-      display: DEFAULT_TREE_DISPLAY
+      ...treeOf(DEFAULT_TREE_DISPLAY)
     })
     for (const [id, groupBy, sort] of [
       ['agent-status', 'agent', 'manual'],
@@ -312,7 +323,7 @@ describe('an older release with lenses', () => {
     expect(tree.blocks[1].config).toEqual({
       look: 'dense',
       projects: 'all',
-      display: { ...DEFAULT_TREE_DISPLAY, treeGroupBy: 'priority', treeShowTags: true },
+      ...treeOf({ ...DEFAULT_TREE_DISPLAY, treeGroupBy: 'priority', treeShowTags: true }),
       ...NO_PROJECT_FOLDERS
     })
     // The strip drew its rows like the lens's tree.
@@ -396,15 +407,18 @@ describe('an older release with lenses', () => {
     expect(shown.blocks[0].config).toMatchObject({
       look: 'flat',
       projects: 'all',
-      display: { treeShowTags: true, treeStatusFilter: ['review'] }
+      display: { treeShowTags: true }
     })
+    expect(
+      JSON.stringify((shown.blocks[0].config as { conditions: unknown }).conditions)
+    ).toContain(JSON.stringify(condition('status', 'is', ['review'])))
     // Same saved lens, not shown: as saved.
     const twin = spaceById(loaded.spaces, 'lens-twin')
     expect(shape(twin)).toEqual(['tasks:needs', 'projects'])
     expect(twin.blocks[1].config).toEqual({
       look: 'dense',
       projects: 'active',
-      display: DEFAULT_TREE_DISPLAY,
+      ...treeOf(DEFAULT_TREE_DISPLAY),
       ...NO_PROJECT_FOLDERS
     })
   })
@@ -472,7 +486,7 @@ describe('an older release with lenses', () => {
     expect(weird.blocks[0].config).toEqual({
       look: 'cards',
       projects: 'active',
-      display: DEFAULT_TREE_DISPLAY,
+      ...treeOf(DEFAULT_TREE_DISPLAY),
       ...NO_PROJECT_FOLDERS
     })
     expect(loaded.activeSpaceId).toBe('recent')
@@ -538,7 +552,7 @@ describe('a release from before lenses', () => {
     expect(today.blocks[2].config).toEqual({
       look: 'cards',
       projects: 'active',
-      display,
+      ...treeOf(display),
       ...NO_PROJECT_FOLDERS
     })
     expect(loaded).toMatchObject({ activeSpaceId: 'today', spaceSwitcher: 'footer' })
@@ -562,7 +576,7 @@ describe('a release from before lenses', () => {
     expect(today.blocks[1].config).toEqual({
       look: 'cards',
       projects: 'active',
-      display: DEFAULT_TREE_DISPLAY,
+      ...treeOf(DEFAULT_TREE_DISPLAY),
       ...NO_PROJECT_FOLDERS
     })
   })

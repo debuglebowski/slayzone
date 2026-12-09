@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server/index.ts",
-    "./views": "./src/views.ts"
+    "./views": "./src/views.ts",
+    "./task-conditions": "./src/task-conditions.ts",
+    "./tree-display": "./src/tree-display.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"

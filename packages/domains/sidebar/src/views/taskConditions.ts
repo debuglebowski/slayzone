@@ -7,7 +7,8 @@ import {
   isListField,
   type ConditionGroup,
   type ConditionNode,
-  type TaskCondition
+  type TaskCondition,
+  type TasksSubtasks
 } from '@slayzone/tabs-state'
 
 /**
@@ -128,4 +129,41 @@ export function usesAgentState(group: ConditionGroup): boolean {
   return group.items.some((it) =>
     isConditionGroup(it) ? usesAgentState(it) : it.field === 'agent'
   )
+}
+
+/**
+ * The ids of the tasks that meet the conditions (archived never), with their sub-tasks:
+ * none (top-level tasks only), the ones meeting the conditions, or every (undone)
+ * descendant of a task that does — a done one left out with what's under it.
+ */
+export function selectTasks(
+  tasks: readonly Task[],
+  conditions: ConditionGroup,
+  subtasks: TasksSubtasks,
+  input: ConditionInput
+): Set<string> {
+  const live = tasks.filter((t) => !t.archived_at)
+  const matched = live.filter(
+    (t) => (subtasks !== 'none' || !t.parent_id) && taskMatches(conditions, t, input)
+  )
+  const listed = new Set(matched.map((t) => t.id))
+  if (subtasks !== 'undone' && subtasks !== 'all') return listed
+  const childrenOf = new Map<string, Task[]>()
+  for (const t of live) {
+    if (!t.parent_id) continue
+    const kids = childrenOf.get(t.parent_id) ?? []
+    kids.push(t)
+    childrenOf.set(t.parent_id, kids)
+  }
+  const stack = [...matched]
+  while (stack.length > 0) {
+    const cur = stack.pop() as Task
+    for (const kid of childrenOf.get(cur.id) ?? []) {
+      if (listed.has(kid.id)) continue
+      if (subtasks === 'undone' && input.doneTaskIds?.has(kid.id)) continue
+      listed.add(kid.id)
+      stack.push(kid)
+    }
+  }
+  return listed
 }

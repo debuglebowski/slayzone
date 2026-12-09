@@ -10,7 +10,7 @@ import {
 } from '@slayzone/tabs-state'
 import {
   agentBucket,
-  taskMatches,
+  selectTasks,
   type AgentBucket,
   type BlockedOf,
   type ConditionInput
@@ -226,34 +226,8 @@ export function tasksForBlock(config: TasksBlockConfig, input: TaskListInput): T
     ...input,
     openTabSet: input.openTabSet ?? new Set(input.openTabTaskIds)
   }
-  const live = tasks.filter((t) => !t.archived_at)
-  const matches = (t: Task): boolean => taskMatches(config.conditions, t, ctx)
-  let list: Task[]
-  if (config.subtasks === 'none') list = live.filter((t) => !t.parent_id && matches(t))
-  else if (config.subtasks === 'matching') list = live.filter(matches)
-  else {
-    const childrenOf = new Map<string, Task[]>()
-    for (const t of live) {
-      if (!t.parent_id) continue
-      const kids = childrenOf.get(t.parent_id) ?? []
-      kids.push(t)
-      childrenOf.set(t.parent_id, kids)
-    }
-    const listed = new Set<string>()
-    const stack = live.filter(matches)
-    for (const t of stack) listed.add(t.id)
-    while (stack.length > 0) {
-      const cur = stack.pop() as Task
-      for (const kid of childrenOf.get(cur.id) ?? []) {
-        if (listed.has(kid.id)) continue
-        // Not done: a done sub-task stays out, and what's under it with it.
-        if (config.subtasks === 'undone' && input.doneTaskIds?.has(kid.id)) continue
-        listed.add(kid.id)
-        stack.push(kid)
-      }
-    }
-    list = live.filter((t) => listed.has(t.id))
-  }
+  const listed = selectTasks(tasks, config.conditions, config.subtasks, ctx)
+  let list = tasks.filter((t) => listed.has(t.id))
   list = orderTasks(list, config, input)
   return config.limit > 0 ? list.slice(0, config.limit) : list
 }

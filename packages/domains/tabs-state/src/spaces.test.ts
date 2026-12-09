@@ -11,6 +11,7 @@ import {
   blockTitle,
   builtinSpace,
   CLASSIC_SPACE_ID,
+  defaultProjectsConfig,
   defaultSpaces,
   isSpaceEdited,
   loadSpaces,
@@ -28,8 +29,15 @@ import {
   type TasksBlock
 } from './spaces.js'
 import { builtinLens, parseLiveLensFields, liveSpec } from './legacy-lenses.js'
-import { DEFAULT_TREE_DISPLAY, parseTreeDisplay } from './tree-display.js'
-import { condition, emptyConditions, legacyTasksFilter } from './task-conditions.js'
+import { DEFAULT_TREE_DISPLAY, parseTreeDisplay, pickProjectsDisplay } from './tree-display.js'
+
+const PROJECTS_DISPLAY = pickProjectsDisplay(DEFAULT_TREE_DISPLAY)
+import {
+  condition,
+  emptyConditions,
+  legacyTasksFilter,
+  legacyTreeFilter
+} from './task-conditions.js'
 import { persistedViewState, useTabStore } from './useTabStore.js'
 
 // `_loadState` arms the debounced view-state write; give it somewhere to go.
@@ -71,7 +79,7 @@ describe('built-in spaces', () => {
     expect(blockTitle(needs)).toBe('Needs you')
     const projects = blockOf(today, 'projects')
     expect(projects.config).toMatchObject({ look: 'cards', projects: 'active' })
-    expect(projects.config.display).toEqual(DEFAULT_TREE_DISPLAY)
+    expect(projects.config.display).toEqual(PROJECTS_DISPLAY)
     expect(projects.showTitle).toBe(false)
     // Views as a list with counts; the Views space shows them as cards.
     expect(blockOf(today, 'views').config).toEqual({
@@ -248,7 +256,10 @@ describe('migration from lenses', () => {
     expect(today.blocks.map((b) => b.type)).toEqual(['views', 'projects'])
     const projects = blockOf(today, 'projects').config
     expect(projects.projects).toBe('all')
-    expect(projects.display.treeStatusFilter).toEqual(['todo', 'review'])
+    expect(projects.conditions.items[0]).toEqual({
+      op: 'and',
+      items: [condition('status', 'is', ['todo', 'review']), condition('temporary', 'not')]
+    })
     expect(projects.display.treeShowTags).toBe(true)
     expect(projects.display.treeGroupBy).toBe('priority')
   })
@@ -261,7 +272,7 @@ describe('migration from lenses', () => {
       treeShowOnlyActive: true
     })
     const today = spaceById('today', loadSpaces({ treeSubtaskMode: 'hide' }).spaces)
-    expect(blockOf(today, 'projects').config.display.treeShowSubtasks).toBe(false)
+    expect(blockOf(today, 'projects').config.subtasks).toBe('none')
   })
 
   test('each lens keeps its id, name, order and whether it is hidden', () => {
@@ -298,7 +309,8 @@ describe('migration from lenses', () => {
     const config = blockOf(space, 'projects').config
     // The accordion look is gone: its space shows cards.
     expect(config).toMatchObject({ look: 'cards', projects: 'all' })
-    expect(config.display).toEqual(lens.spec.display)
+    expect(config.display).toEqual(pickProjectsDisplay(lens.spec.display))
+    expect(config).toMatchObject(legacyTreeFilter(lens.spec.display))
   })
 
   test('agent / status / recent lenses: one Tasks block with that grouping and the same filters', () => {
@@ -394,9 +406,9 @@ describe('migration from lenses', () => {
     })
     const s = store.getState()
     expect(s.activeSpaceId).toBe('today')
-    expect(blockOf(spaceById('today'), 'projects').config.display.treeStatusFilter).toEqual([
-      'todo'
-    ])
+    expect(JSON.stringify(blockOf(spaceById('today'), 'projects').config.conditions)).toContain(
+      JSON.stringify(condition('status', 'is', ['todo']))
+    )
     const saved = persistedViewState(s) as Record<string, unknown>
     expect(saved.spaces).toBe(s.spaces)
     expect(saved).toMatchObject({ activeSpaceId: 'today', spaceSwitcher: 'footer' })
@@ -500,7 +512,7 @@ describe('store: blocks', () => {
     expect(block.collapsed).toBe(true)
     expect(block.config.look).toBe('dense')
     expect(block.config.display.treeShowTags).toBe(true)
-    expect(block.config.display.treeStatusFilter).toEqual(DEFAULT_TREE_DISPLAY.treeStatusFilter)
+    expect(block.config.conditions).toEqual(defaultProjectsConfig().conditions)
   })
 
   test('move within a space and across spaces', () => {
@@ -780,8 +792,16 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
     expect(
       block({ id: 'b', type: 'projects', config: { look: 'dense', projects: 'some' } })
     ).toMatchObject({
-      config: { look: 'dense', projects: 'active', display: DEFAULT_TREE_DISPLAY }
+      config: { ...defaultProjectsConfig(), look: 'dense' }
     })
+    // Conditions saved: read as saved; a malformed sub-tasks takes the matching ones.
+    expect(
+      block({
+        id: 'b',
+        type: 'projects',
+        config: { conditions: { op: 'or', items: [condition('open')] }, subtasks: 'some' }
+      }).config
+    ).toMatchObject({ conditions: { op: 'or', items: [condition('open')] }, subtasks: 'matching' })
     expect(block({ id: 'b', type: 'projects', config: { projects: 'all' } }).config).toMatchObject({
       projects: 'all'
     })
@@ -918,7 +938,9 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
             config: {
               look: 'flat',
               projects: 'all',
-              display: { ...DEFAULT_TREE_DISPLAY, treeGroupBy: 'none', treeOrderDir: 'desc' }
+              conditions: { op: 'and', items: [condition('pinned', 'not')] },
+              subtasks: 'all',
+              display: { ...PROJECTS_DISPLAY, treeGroupBy: 'none', treeOrderDir: 'desc' }
             }
           }),
           newBlock('views', { id: 'v', collapsible: false, config: { viewIds: ['v1'] } }),
@@ -1181,7 +1203,7 @@ describe('store: every block action', () => {
       (b): b is ProjectsBlock => b.type === 'projects'
     )
     expect(first.config.look).toBe('dense')
-    expect(first.config.display).toEqual({ ...DEFAULT_TREE_DISPLAY, treeShowTags: true })
+    expect(first.config.display).toEqual({ ...PROJECTS_DISPLAY, treeShowTags: true })
     expect(other.id).toBe(second)
     expect(other.config).toEqual(newBlock('projects').config)
     // Other spaces' Projects blocks are not "the tree" being edited.
@@ -1274,9 +1296,7 @@ describe('store: spaces off (the default)', () => {
     expect(shown.id).toBe(CLASSIC_SPACE_ID)
     expect(shown.blocks.map((b) => b.type)).toEqual(['projects'])
     expect(blockOf(shown, 'projects').config).toEqual({
-      look: 'cards',
-      projects: 'active',
-      display: DEFAULT_TREE_DISPLAY,
+      ...defaultProjectsConfig(),
       ...NO_PROJECT_FOLDERS
     })
     s.applySpaceAt(1)
@@ -1338,11 +1358,10 @@ describe('store: spaces off (the default)', () => {
     load({ treeGroupBy: 'priority', treeShowTags: true, treeStatusFilter: ['todo'] })
     const config = blockOf(store.getState().classicSpace, 'projects').config
     expect(config.look).toBe('cards')
-    expect(config.display).toMatchObject({
-      treeGroupBy: 'priority',
-      treeShowTags: true,
-      treeStatusFilter: ['todo']
-    })
+    expect(config.display).toMatchObject({ treeGroupBy: 'priority', treeShowTags: true })
+    expect(JSON.stringify(config.conditions)).toContain(
+      JSON.stringify(condition('status', 'is', ['todo']))
+    )
   })
 
   test("saved spaces and no plain tree yet: it starts as the Today space's tree", () => {

@@ -18,7 +18,7 @@
  *
  * Pure; the sidebar evaluates conditions against tasks (`taskConditions.ts`).
  */
-import type { TreeDisplay, TreeOrderBy } from './tree-display'
+import type { TreeDisplay, TreeFilterDisplay, TreeOrderBy } from './tree-display'
 
 export const CONDITION_FIELDS = [
   'project',
@@ -243,21 +243,9 @@ export function legacyTasksFilter(raw: LegacyTasksFilter): TasksFilter {
       ? raw.show
       : 'all'
   const status = strings(raw.status)
-  const priority = Array.isArray(raw.priority)
-    ? [
-        ...new Set(
-          raw.priority.filter(
-            (p): p is number => typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 5
-          )
-        )
-      ]
-    : []
   const tagIds = strings(raw.tagIds)
   // Every priority picked filtered nothing.
-  const prioCond =
-    priority.length > 0 && priority.length < 5
-      ? [condition('priority', 'is', priority.map(String))]
-      : []
+  const prioCond = priorityCondition(raw.priority)
   const statusCond = status.length > 0 ? [condition('status', 'is', status)] : []
   // Every task the block lists meets these.
   const everywhere: TaskCondition[] = []
@@ -276,28 +264,13 @@ export function legacyTasksFilter(raw: LegacyTasksFilter): TasksFilter {
   let conditions: ConditionGroup
 
   if (show === 'all') {
-    if (!d.treeShowSubtasks) subtasks = 'none'
-    else if (!d.treeShowOnlyActive && d.treeShowAllSubtasks) subtasks = 'all'
-    else if (!d.treeShowOnlyActive && d.treeShowAllUndoneSubtasks) subtasks = 'undone'
-    const filter: TaskCondition[] = [
-      ...(statusCond.length > 0 ? statusCond : [condition('done', 'not')]),
-      ...prioCond,
-      ...(d.treeShowClosedTemporary ? [] : [condition('temporary', 'not')]),
-      ...(d.treeShowBlocked ? [] : [condition('blocked', 'not')]),
-      ...(d.treeShowSnoozed ? [] : [condition('snoozed', 'not')]),
-      ...everywhere
-    ]
-    const always: TaskCondition[] = [
-      condition('pinned'),
-      condition('live'),
-      ...(d.treeShowAllOpen ? [condition('open')] : [])
-    ]
-    const branches: ConditionNode[] = [
-      ...(d.treeShowOnlyActive ? [] : [joined('and', filter) as ConditionNode]),
-      ...always.map((c) => joined('and', [c, ...prioCond, ...everywhere]) as ConditionNode)
-    ]
-    const top = joined('or', branches) as ConditionNode
-    conditions = isConditionGroup(top) ? top : { op: 'and', items: [top] }
+    subtasks = treeSubtasks(d)
+    conditions = treeConditions(
+      d,
+      statusCond.length > 0 ? statusCond : [condition('done', 'not')],
+      prioCond,
+      everywhere
+    )
   } else {
     const base: Record<string, TaskCondition[]> = {
       needs: [condition('agent', 'is', ['needs-you']), condition('done', 'not')],
@@ -321,6 +294,87 @@ export function legacyTasksFilter(raw: LegacyTasksFilter): TasksFilter {
     }
   }
   return { conditions, subtasks, sort, sortDir }
+}
+
+/** The tree's sub-tasks: none, every (undone) one of a matching task, else the matching ones. */
+function treeSubtasks(d: TreeFilterDisplay): TasksSubtasks {
+  if (!d.treeShowSubtasks) return 'none'
+  if (!d.treeShowOnlyActive && d.treeShowAllSubtasks) return 'all'
+  if (!d.treeShowOnlyActive && d.treeShowAllUndoneSubtasks) return 'undone'
+  return 'matching'
+}
+
+/**
+ * The tree's filter as conditions: `status` (null: no task passes it), the include
+ * flags — or, whatever they say, a pinned task, a live agent, an open tab (when open
+ * tabs show whatever the filters say). "Only with a running agent" keeps only those.
+ * `prio` and `everywhere` hold for every branch.
+ */
+function treeConditions(
+  d: TreeFilterDisplay,
+  status: TaskCondition[] | null,
+  prio: TaskCondition[],
+  everywhere: TaskCondition[]
+): ConditionGroup {
+  const filter: TaskCondition[] | null = status && [
+    ...status,
+    ...prio,
+    ...(d.treeShowClosedTemporary ? [] : [condition('temporary', 'not')]),
+    ...(d.treeShowBlocked ? [] : [condition('blocked', 'not')]),
+    ...(d.treeShowSnoozed ? [] : [condition('snoozed', 'not')]),
+    ...everywhere
+  ]
+  const always: TaskCondition[] = [
+    condition('pinned'),
+    condition('live'),
+    ...(d.treeShowAllOpen ? [condition('open')] : [])
+  ]
+  const branches: ConditionNode[] = [
+    ...(d.treeShowOnlyActive || !filter ? [] : [joined('and', filter) as ConditionNode]),
+    ...always.map((c) => joined('and', [c, ...prio, ...everywhere]) as ConditionNode)
+  ]
+  const top = joined('or', branches) as ConditionNode
+  return isConditionGroup(top) ? top : { op: 'and', items: [top] }
+}
+
+/** The priorities picked, as a condition (none, or every one picked: none). */
+function priorityCondition(raw: unknown): TaskCondition[] {
+  const priority = Array.isArray(raw)
+    ? [
+        ...new Set(
+          raw.filter(
+            (p): p is number => typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 5
+          )
+        )
+      ]
+    : []
+  return priority.length > 0 && priority.length < 5
+    ? [condition('priority', 'is', priority.map(String))]
+    : []
+}
+
+export interface TreeFilter {
+  conditions: ConditionGroup
+  subtasks: TasksSubtasks
+}
+
+/**
+ * A project tree (Projects block) saved before conditions as conditions that show the
+ * same tasks: the picked statuses (none picked: no task passes the filter) narrowed by
+ * the include flags, or a pinned task, a live agent, an open tab (when open tabs show
+ * whatever the filters say); the priority filter held for all of them.
+ */
+export function legacyTreeFilter(d: TreeFilterDisplay): TreeFilter {
+  const status = strings(d.treeStatusFilter)
+  return {
+    conditions: treeConditions(
+      d,
+      status.length > 0 ? [condition('status', 'is', status)] : null,
+      priorityCondition(d.treePriorityFilter),
+      []
+    ),
+    subtasks: treeSubtasks(d)
+  }
 }
 
 /** Narrows a tree order (`TreeOrderBy`) to the ones a Tasks block offers. */

@@ -31,7 +31,7 @@ import {
   type TaskSection,
   WAITING_BUCKETS
 } from './taskLists'
-import { computeVisibleTaskIds } from './treeVisibility'
+import { computeVisibleTaskIds } from './__fixtures__/legacyTreeVisibility'
 import { groupTreeRows, orderTreeRows } from './treeGrouping'
 
 /** A lens as the lens release saved it (`viewState.lenses[].spec`). */

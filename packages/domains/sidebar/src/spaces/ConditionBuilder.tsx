@@ -38,7 +38,8 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-  PriorityIcon
+  PriorityIcon,
+  buildStatusOptions
 } from '@slayzone/ui'
 import { PRIORITY_LABELS } from '@slayzone/tasks'
 import {
@@ -54,10 +55,12 @@ import {
 } from '@slayzone/tabs-state'
 import type { Project } from '@slayzone/projects-contracts'
 import { AGENT_BUCKETS } from '../views/taskLists'
-import { PRIORITIES, STATUS_OPTIONS } from './fields'
+
+const STATUS_OPTIONS = buildStatusOptions(null)
+const PRIORITIES = [1, 2, 3, 4, 5] as const
 
 /**
- * A Tasks block's conditions, edited: each condition a chip (field · is / is not ·
+ * A Tasks or Projects block's conditions, edited: each condition a chip (field · is / is not ·
  * values · ×), joined by "and" / "or"; a group of conditions sits in a panel of its own,
  * one level under the top. `useConditionEditor` holds which menu is open, so the
  * section's "+ Add condition" (in its header) and the chips share it: adding a list

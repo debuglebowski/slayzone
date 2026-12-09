@@ -39,7 +39,6 @@ import {
   type SpaceSwitcher
 } from './spaces'
 import { DEFAULT_SPACES_STUDIO, parseSpacesStudio, type SpacesStudioState } from './spaces-studio'
-import type { TreeDisplay } from './tree-display'
 import {
   cleanViewPatch,
   dashboardProjectOf,
@@ -163,7 +162,9 @@ export interface TaskLookup {
 export interface ProjectsBlockUpdate {
   look?: ProjectsBlockConfig['look']
   projects?: ProjectsBlockConfig['projects']
-  display?: Partial<TreeDisplay>
+  conditions?: ProjectsBlockConfig['conditions']
+  subtasks?: ProjectsBlockConfig['subtasks']
+  display?: Partial<ProjectsBlockConfig['display']>
 }
 
 /**

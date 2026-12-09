@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronRight } from 'lucide-react'
 import {
-  buildStatusOptions,
   cn,
   Label,
   MultiSelect,
-  PriorityIcon,
   Select,
   SelectContent,
   SelectItem,
@@ -13,8 +11,7 @@ import {
   SelectValue,
   Switch
 } from '@slayzone/ui'
-import { PRIORITY_LABELS } from '@slayzone/tasks'
-import type { TaskListDisplay, TreeDisplay, TreeOrderBy, TreeOrderDir } from '@slayzone/tabs-state'
+import type { TaskListDisplay, TreeOrderBy, TreeOrderDir } from '@slayzone/tabs-state'
 import { InfoIcon, type ExplainerKey } from './Explainer'
 
 /**
@@ -22,9 +19,6 @@ import { InfoIcon, type ExplainerKey } from './Explainer'
  * Projects and Tasks blocks share. Each takes its values and reports changes; the
  * block settings write them into the block.
  */
-
-export const STATUS_OPTIONS = buildStatusOptions(null)
-export const PRIORITIES = [1, 2, 3, 4, 5] as const
 
 /** The width of every setting's control, so the controls line up in one column. */
 const CONTROL = 'w-[210px]'
@@ -230,60 +224,6 @@ export function Seg<T extends string>({
   )
 }
 
-/** An on/off chip; a switch to assistive tech, named by `aria`. */
-export function StatusSelect({
-  value,
-  onChange,
-  emptyLabel = 'Any'
-}: {
-  value: readonly string[]
-  onChange: (next: string[]) => void
-  emptyLabel?: string
-}): React.JSX.Element {
-  return (
-    <MultiSelect
-      className="w-full max-w-none"
-      label="Statuses"
-      emptyLabel={emptyLabel}
-      value={value}
-      onChange={onChange}
-      options={STATUS_OPTIONS.map((opt) => {
-        const Icon = opt.icon
-        return {
-          value: opt.value,
-          label: opt.label,
-          ariaLabel: `Status ${opt.label}`,
-          icon: <Icon className={cn('size-3.5', opt.iconClass)} />
-        }
-      })}
-    />
-  )
-}
-
-export function PrioritySelect({
-  value,
-  onChange
-}: {
-  value: readonly number[]
-  onChange: (next: number[]) => void
-}): React.JSX.Element {
-  return (
-    <MultiSelect
-      className="w-full max-w-none"
-      label="Priorities"
-      emptyLabel="Any"
-      value={value}
-      onChange={onChange}
-      options={PRIORITIES.map((p) => ({
-        value: p,
-        label: PRIORITY_LABELS[p],
-        ariaLabel: `Priority ${PRIORITY_LABELS[p]}`,
-        icon: <PriorityIcon priority={p} className="size-3.5" />
-      }))}
-    />
-  )
-}
-
 /** A boolean setting offered as one option of a FlagSelect. */
 export interface Flag {
   key: string
@@ -408,92 +348,6 @@ export function DirectionToggle({
 }
 
 type DisplayChange = (patch: Partial<TaskListDisplay>) => void
-
-/** The project tree's inclusion flags (a Tasks block says this with its conditions). */
-type IncludeDisplay = Pick<
-  TreeDisplay,
-  | 'treeShowOnlyActive'
-  | 'treeShowAllOpen'
-  | 'treeShowClosedTemporary'
-  | 'treeShowBlocked'
-  | 'treeShowSnoozed'
-  | 'treeShowSubtasks'
-  | 'treeShowAllSubtasks'
-  | 'treeShowAllUndoneSubtasks'
->
-
-/**
- * Which tasks the project tree lets through besides its filters: only live agents, open
- * tabs, temporary / blocked / snoozed tasks, sub-tasks.
- */
-export function IncludeFields({
-  display,
-  onChange,
-  idPrefix
-}: {
-  display: IncludeDisplay
-  onChange: (patch: Partial<IncludeDisplay>) => void
-  /** Makes the switches' ids unique (the block's id). */
-  idPrefix: string
-}): React.JSX.Element {
-  const subMode = display.treeShowAllSubtasks
-    ? 'all'
-    : display.treeShowAllUndoneSubtasks
-      ? 'undone'
-      : 'matching'
-  return (
-    <>
-      <SwitchLine
-        id={`${idPrefix}-only-active`}
-        label="Only with a running agent"
-        hint="Hides every task without a running agent; pinned tasks and open tabs still show"
-        checked={display.treeShowOnlyActive}
-        onChange={(treeShowOnlyActive) => onChange({ treeShowOnlyActive })}
-      />
-      <SwitchLine
-        id={`${idPrefix}-all-open`}
-        label="Always show open tabs"
-        hint="A task with an open tab shows even when the status, blocked, snoozed or temporary filters would hide it (priority still applies)"
-        checked={display.treeShowAllOpen}
-        onChange={(treeShowAllOpen) => onChange({ treeShowAllOpen })}
-      />
-      <Line label="Also show" hint="Hidden unless picked here">
-        <FlagSelect
-          label="Also show"
-          flags={displayFlags(display, [
-            ['treeShowClosedTemporary', 'Closed temporary', 'Show closed temporary'],
-            ['treeShowBlocked', 'Blocked', 'Show blocked'],
-            ['treeShowSnoozed', 'Snoozed', 'Show snoozed'],
-            ['treeShowSubtasks', 'Sub-tasks', 'Show sub-tasks']
-          ])}
-          onChange={onChange}
-        />
-      </Line>
-      {display.treeShowSubtasks && (
-        <Line
-          label="Sub-tasks shown"
-          hint="When a parent matches, which of its sub-tasks show with it"
-        >
-          <ChoiceSelect<'matching' | 'undone' | 'all'>
-            label="Sub-tasks shown"
-            value={subMode}
-            onChange={(v) =>
-              onChange({
-                treeShowAllSubtasks: v === 'all',
-                treeShowAllUndoneSubtasks: v === 'undone'
-              })
-            }
-            options={[
-              ['matching', 'Matching the filters'],
-              ['undone', 'Not done'],
-              ['all', 'All']
-            ]}
-          />
-        </Line>
-      )}
-    </>
-  )
-}
 
 /** Pinned, blocked and temporary tasks in groups of their own; empty groups shown or not. */
 export function GroupFields({

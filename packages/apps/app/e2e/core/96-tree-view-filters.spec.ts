@@ -480,12 +480,14 @@ test.describe('TreeView setting combinations', () => {
     const footer = mainWindow.locator('[data-sidebar="footer"]')
     await footer.getByRole('button', { name: 'View', exact: true }).click()
     const settings = mainWindow.getByTestId('tree-view-settings')
-    await settings.getByRole('button', { name: 'Statuses', exact: true }).click()
-    await mainWindow.getByRole('menuitemcheckbox', { name: 'Status Todo', exact: true }).click()
+    // The tree's conditions: "Task status is any of In progress" gets Todo too.
+    await settings.getByRole('button', { name: 'Task status values', exact: true }).click()
+    const values = mainWindow.getByTestId('condition-values')
+    await values.getByRole('option', { name: 'Todo', exact: true }).click()
     await expect(taskRow(mainWindow, rootTodo)).toBeVisible()
-    // Escape closes the status menu, then the View settings.
+    // Escape closes the values menu, then the View settings.
     await mainWindow.keyboard.press('Escape')
-    await expect(mainWindow.getByRole('menuitemcheckbox')).toHaveCount(0)
+    await expect(values).toHaveCount(0)
     await mainWindow.keyboard.press('Escape')
     await expect(settings).toHaveCount(0)
   })
@@ -579,12 +581,12 @@ test.describe('TreeView setting combinations', () => {
     await expect(taskRow(mainWindow, rootTodo)).toHaveCount(0)
   })
 
-  test('show-all-subtasks: bypass adds task + parent chain only (not full subtree)', async ({
+  test('show-all-subtasks: a task shown by its open tab brings its sub-tasks', async ({
     mainWindow
   }) => {
-    // Empty status filter → nothing strict-matches. But open tab on
-    // childDone bypasses → childDone + rootInProgress (parent chain) shown.
-    // childTodo (sibling, no open tab) should NOT be pulled in.
+    // Empty status filter → no task matches it. The open tabs show childDone and
+    // rootInProgress (the anchor); with every sub-task shown, rootInProgress brings
+    // childTodo along, as a Tasks block's "All" does.
     await patchStore(mainWindow, {
       treeStatusFilter: [],
       treeShowSubtasks: true,
@@ -593,13 +595,13 @@ test.describe('TreeView setting combinations', () => {
     await setTabs(mainWindow, [rootInProgress, childDone])
     await expect(taskRow(mainWindow, childDone)).toBeVisible()
     await expect(taskRow(mainWindow, rootInProgress)).toBeVisible()
-    await expect(taskRow(mainWindow, childTodo)).toHaveCount(0)
+    await expect(taskRow(mainWindow, childTodo)).toBeVisible()
   })
 
-  test('priority filter applies to descendants in show-all-subtasks mode', async ({
+  test('show-all-subtasks: sub-tasks show whatever their priority', async ({
     mainWindow
   }) => {
-    // Root passes filter; child has different priority → child should be hidden.
+    // Root meets the conditions; every sub-task comes along, other priorities too.
     await seed(mainWindow).updateTask({ id: rootInProgress, priority: 1 })
     await seed(mainWindow).updateTask({ id: childTodo, priority: 3 })
     await seed(mainWindow).refreshData()
@@ -610,7 +612,7 @@ test.describe('TreeView setting combinations', () => {
       treeShowAllSubtasks: true
     })
     await expect(taskRow(mainWindow, rootInProgress)).toBeVisible()
-    await expect(taskRow(mainWindow, childTodo)).toHaveCount(0)
+    await expect(taskRow(mainWindow, childTodo)).toBeVisible()
   })
 
   test('priority filter empty = no constraint (all priorities pass)', async ({ mainWindow }) => {

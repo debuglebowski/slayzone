@@ -339,6 +339,7 @@ export function AppSidebar({
             <SidebarToolbar
               leadingSlot={usageSlot}
               projects={projects}
+              tags={tags}
               onboardingChecklist={onboardingChecklist}
               onSettings={onSettings}
               onUsageAnalytics={onUsageAnalytics}
