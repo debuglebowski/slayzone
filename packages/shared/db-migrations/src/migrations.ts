@@ -6440,6 +6440,20 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec(`ALTER TABLE tasks ADD COLUMN issue_url TEXT DEFAULT NULL;`)
     }
+  },
+  {
+    // The user acknowledged the task's stopped main agent (`@slayzone/task-contracts`
+    // agent-group.ts): it leaves "Needs you" for "Idle" until the main agent's next
+    // user turn clears it. Separate from `needs_attention` (the unread dot). Existing
+    // rows: acknowledged = NOT unread, so nothing changes group on upgrade. New rows
+    // start acknowledged: a fresh task's agent idle at its prompt needs nothing yet.
+    version: 247,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tasks ADD COLUMN acknowledged INTEGER NOT NULL DEFAULT 1;
+        UPDATE tasks SET acknowledged = CASE WHEN needs_attention = 1 THEN 0 ELSE 1 END;
+      `)
+    }
   }
 ]
 

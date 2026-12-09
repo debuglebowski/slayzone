@@ -892,14 +892,23 @@ export interface Task {
   repo_name: string | null
   // External link (populated via JOIN)
   linear_url: string | null
-  // Unread flag — drives the amber "Unread" dot/badge. Set automatically when an
-  // agent PTY transitions running → idle|error before the user has opened the task,
-  // OR manually via the task context menu ("Mark as unread", available while the
-  // agent is idle). Cleared by the task header's "Mark read" button (the default),
-  // or — with "Mark read automatically" (Settings › Layout › Task header) — when the
-  // user navigates into the task (makes it the active tab), NOT while it merely
-  // stays active, so a manual "Mark as unread" persists until the next open.
+  // UNREAD flag (the name predates the split from `acknowledged`) — drives the amber
+  // "Unread" dot/badge only; it does NOT decide the task's agent group (see
+  // `agentGroup`, agent-group.ts). Set automatically when an agent PTY transitions
+  // running → idle|error after a user turn, OR manually via the task context menu
+  // ("Mark as unread"). Cleared by "Acknowledge" (task header / context menu), or —
+  // with "Mark read automatically" (Settings › Layout › Task header) — when the user
+  // navigates into the task (makes it the active tab), NOT while it merely stays
+  // active, so a manual "Mark as unread" persists until the next open.
   needs_attention: boolean
+  /**
+   * The user acknowledged the task's stopped main agent: the task sits in "Idle"
+   * instead of "Needs you" (`agentGroup`). Set by "Acknowledge"; cleared by the hub
+   * when the main agent starts a new user turn (→ running), so its next stop needs
+   * you again. Optional: an older hub has no column — read it with
+   * `isAcknowledged` (absent = NOT unread, how the column was backfilled).
+   */
+  acknowledged?: boolean
   /**
    * Epoch ms `needs_attention` last turned on (the sidebar's "Needs you" lists the
    * newest on top and shows its age); null while the flag is off. Set by the hub
@@ -1091,8 +1100,10 @@ export interface UpdateTaskInput {
   repoName?: string | null
   // Reparent: undefined = no change, null = detach to root, string = new parent id
   parentId?: string | null
-  // Attention flag (true = set, false = clear)
+  // Unread flag `needs_attention` (true = set, false = clear)
   needsAttention?: boolean
+  // `acknowledged` (true = the user acknowledged the stopped agent, false = clear)
+  acknowledged?: boolean
   // Persisted dismissal of the dev-server URL detected toast (per task)
   devUrlToastDismissed?: boolean
   // Tree-view: pinned to top of sidebar tree

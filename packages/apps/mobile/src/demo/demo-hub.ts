@@ -468,6 +468,7 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
         fields.needs_attention = input.needsAttention
         fields.needs_attention_at = needsAttentionAtAfter(task, input.needsAttention, Date.now())
       }
+      if (input.acknowledged !== undefined) fields.acknowledged = input.acknowledged
       if (input.isBlocked !== undefined) fields.is_blocked = input.isBlocked
       if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
       if (input.snoozedUntil !== undefined) fields.snoozed_until = input.snoozedUntil

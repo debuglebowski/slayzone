@@ -3,8 +3,12 @@ import type { TerminalState } from '@slayzone/terminal-contracts'
 import { updateTask } from './ops/shared.js'
 
 /**
- * Maintains `needs_attention` on a task in response to PTY state transitions.
+ * Maintains a task's `needs_attention` (the UNREAD dot) and `acknowledged` (the
+ * manual Needs you → Idle) in response to PTY state transitions. Neither decides the
+ * agent group by itself — `agentGroup` (`@slayzone/task-contracts`) does, from the
+ * main agent's state, `acknowledged` and the blockers.
  *
+ * Unread (`needs_attention`, any session of the task):
  * - `running | background → idle | error` AND session has had user input: set the
  *   flag (agent finished a user-initiated turn).
  * - same transition with NO user input: skip — this is the spawn/banner settle on
@@ -12,7 +16,7 @@ import { updateTask } from './ops/shared.js'
  *   turn end.
  * - `* → running`: clear the flag (work resumed; transient idle blip should
  *   not leave a stale amber indicator behind).
- * - Renderer also clears it on tab focus.
+ * - Renderer also clears it on tab focus / Acknowledge.
  *
  * `background` (main agent done, background subagents still working) counts as a
  * WORKING origin but is NOT a clearing destination:
@@ -22,7 +26,13 @@ import { updateTask } from './ops/shared.js'
  *   - Clearing: only the MAIN agent resuming (`→ running`) means "you no longer
  *     need to look at this". Background helper work must never erase the cue.
  *
- * Returns true if the flag value changed, false otherwise.
+ * Acknowledged (MAIN session only — `taskId` or `taskId:taskId`):
+ * - `* → running` with user input (a new user turn): clear it, so the next stop
+ *   puts the task back in Needs you. Without user input (a spawn settle, a resume)
+ *   it stays — that is not a turn the user started. Other tabs' agents, background
+ *   work (`→ background`) and stops never touch it.
+ *
+ * Returns true if either value changed, false otherwise.
  */
 export async function handleAttentionTransition(
   db: SlayzoneDb,
@@ -31,17 +41,24 @@ export async function handleAttentionTransition(
   oldState: TerminalState,
   hasUserInput: boolean
 ): Promise<boolean> {
-  const taskId = sessionId.split(':')[0]
+  const [taskId, tabId] = sessionId.split(':')
   if (!taskId) return false
+  const isMain = tabId === undefined || tabId === taskId
 
-  const row = (await db.prepare('SELECT needs_attention FROM tasks WHERE id = ?').get(taskId)) as
-    | { needs_attention: number }
-    | undefined
+  const row = (await db
+    .prepare('SELECT needs_attention, acknowledged FROM tasks WHERE id = ?')
+    .get(taskId)) as { needs_attention: number; acknowledged: number } | undefined
   if (!row) return false
 
   if (newState === 'running') {
-    if (!row.needs_attention) return false
-    await updateTask(db, { id: taskId, needsAttention: false })
+    const clearUnread = !!row.needs_attention
+    const clearAck = isMain && hasUserInput && !!row.acknowledged
+    if (!clearUnread && !clearAck) return false
+    await updateTask(db, {
+      id: taskId,
+      ...(clearUnread ? { needsAttention: false } : {}),
+      ...(clearAck ? { acknowledged: false } : {})
+    })
     return true
   }
 
