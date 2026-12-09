@@ -69,7 +69,7 @@ export function Section({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
-            className="relative flex items-center text-[12.5px] font-semibold text-foreground outline-none focus-visible:underline"
+            className="relative flex items-center text-[13px] font-semibold text-foreground outline-none focus-visible:underline"
           >
             <ChevronRight
               aria-hidden
@@ -119,7 +119,10 @@ export function Line({
         <Label
           htmlFor={htmlFor}
           title={hint}
-          className={cn('min-w-0 text-sm font-normal', htmlFor && 'cursor-pointer')}
+          className={cn(
+            'min-w-0 text-[13px] font-normal text-muted-foreground',
+            htmlFor && 'cursor-pointer'
+          )}
         >
           {label}
         </Label>
