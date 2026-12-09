@@ -7,7 +7,9 @@ import {
   parseAppBadgeSettings,
   type AppBadgeTask
 } from '@slayzone/settings'
-import type { Task } from '@slayzone/task-contracts'
+import { taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
+import { useShallow } from 'zustand/react/shallow'
 import { isTerminalStatus, type ColumnConfig } from '@slayzone/projects-contracts'
 import type { IdleTask } from '@slayzone/agent-panels'
 import { useTRPC } from '../trpc'
@@ -42,9 +44,9 @@ function drawOverlay(text: string): string | null {
 
 /**
  * Drives the app icon badge (dock / taskbar) from the "App icon badge" settings:
- * unread tasks (amber dot) and idle agents (the bell's list, after dismissals).
- * Archived and done/canceled tasks never count as unread: the flag only clears on
- * open, so finished tasks would otherwise pile up in the badge forever.
+ * tasks that need you (the Needs-you agent group — `agentGroup`, the sidebar's rule)
+ * and idle agents (the bell's list, after dismissals). Archived and done/canceled
+ * tasks never count: their stopped agents would otherwise pile up in the badge.
  * Main window only — App.tsx is its sole caller.
  */
 export function useAppBadge({
@@ -53,7 +55,8 @@ export function useAppBadge({
   hubIdByProject,
   defaultHubId,
   columnsByProjectId,
-  openTaskIds
+  openTaskIds,
+  openAskTaskIds
 }: {
   tasks: Task[]
   idleTasks: IdleTask[]
@@ -62,9 +65,30 @@ export function useAppBadge({
   columnsByProjectId: Map<string, ColumnConfig[] | null>
   /** Task ids open as tabs — for the "Only tasks open in tabs" setting. */
   openTaskIds: string[]
+  /** Tasks with an open `slay report ask` (a blocker: they need you). */
+  openAskTaskIds?: ReadonlySet<string>
 }): void {
   const trpc = useTRPC()
   const all = useQuery(trpc.settings.getAll.queryOptions()).data
+  const blockedTaskIds = useBlockedTaskIds()
+  // Selected from the store (not the whole state map): App re-renders only when the
+  // set of tasks that need you changes.
+  const needsYouIds = useTerminalStateStore(
+    useShallow((s) =>
+      tasks
+        .filter(
+          (task) =>
+            !task.archived_at &&
+            !isTerminalStatus(task.status, columnsByProjectId.get(task.project_id)) &&
+            taskAgentGroup(
+              task,
+              s.byId[`${task.id}:${task.id}`],
+              blockedTaskIds.has(task.id) || (openAskTaskIds?.has(task.id) ?? false)
+            ) === 'needs-you'
+        )
+        .map((task) => task.id)
+    )
+  )
 
   const badge = useMemo(() => {
     const settings = parseAppBadgeSettings(all ?? {})
@@ -76,19 +100,16 @@ export function useAppBadge({
         task.project_id
       )
     })
-    const isUnread = (task: Task): boolean =>
-      task.needs_attention &&
-      !task.archived_at &&
-      !isTerminalStatus(task.status, columnsByProjectId.get(task.project_id))
+    const needsYou = new Set(needsYouIds)
     return computeAppBadge(
       settings,
       {
-        unread: tasks.filter(isUnread).map(toBadgeTask),
+        'needs-you': tasks.filter((t) => needsYou.has(t.id)).map(toBadgeTask),
         idle: idleTasks.map((t) => toBadgeTask(t.task))
       },
       new Set(openTaskIds)
     )
-  }, [all, tasks, idleTasks, hubIdByProject, defaultHubId, columnsByProjectId, openTaskIds])
+  }, [all, tasks, idleTasks, hubIdByProject, defaultHubId, openTaskIds, needsYouIds])
 
   const { text, count } = badge
   useEffect(() => {

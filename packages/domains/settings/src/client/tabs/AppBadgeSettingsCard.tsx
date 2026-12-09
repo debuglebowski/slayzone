@@ -29,7 +29,7 @@ import {
 const ROW = 'grid grid-cols-[220px_minmax(0,1fr)] items-center gap-4'
 
 const SOURCE_LABELS: Record<AppBadgeSource, string> = {
-  unread: 'Unread tasks',
+  'needs-you': 'Tasks that need you',
   idle: 'Idle agents'
 }
 

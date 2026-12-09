@@ -15,7 +15,13 @@ import {
   MountWhenOpened,
   safeClipboardWriteText
 } from '@slayzone/ui'
-import { needsAttentionAtAfter, type Task, type TaskStatus } from '@slayzone/task-contracts'
+import {
+  canAcknowledge,
+  needsAttentionAtAfter,
+  type Task,
+  type TaskStatus
+} from '@slayzone/task-contracts'
+import { useSessionStateRaw } from '@slayzone/terminal'
 import type { Project } from '@slayzone/projects-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -54,8 +60,6 @@ interface TaskContextMenuProps {
   /** When defined, renders a Pin/Unpin item. */
   isPinned?: boolean
   onTogglePin?: () => void
-  /** When true (agent idle + task already read), renders a "Mark as unread" item. */
-  canMarkUnread?: boolean
   /** The user may only view this task (T-100): the menu offers copying, nothing else. */
   readOnly?: boolean
   children: React.ReactNode
@@ -77,13 +81,17 @@ export function TaskContextMenu({
   onPauseAgent,
   isPinned,
   onTogglePin,
-  canMarkUnread,
   readOnly: readOnlyProp = false,
   children
 }: TaskContextMenuProps): React.JSX.Element {
   const viewOnly = useIsTaskViewOnly(task.id)
   const readOnly = readOnlyProp || viewOnly
   const { trackTask } = useTrack()
+  // Acknowledge: offered while the stopped main agent still needs you, or the task is
+  // unread (it clears that too). Mark as unread: whenever it isn't unread — it sets the
+  // dot only, never the group.
+  const mainState = useSessionStateRaw(`${task.id}:${task.id}`)
+  const offerAcknowledge = canAcknowledge(task, mainState) || task.needs_attention
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false)
@@ -165,6 +173,15 @@ export function TaskContextMenu({
     }
   }
 
+  const handleAcknowledge = (): void => {
+    trackTask(task.id, 'task_acknowledged')
+    onUpdateTask(task.id, {
+      acknowledged: true,
+      needs_attention: false,
+      needs_attention_at: null
+    } as Partial<Task>)
+  }
+
   const handleMarkUnread = (): void => {
     trackTask(task.id, 'task_marked_unread')
     onUpdateTask(task.id, {
@@ -201,7 +218,8 @@ export function TaskContextMenu({
       onUnsnooze={handleUnsnooze}
       onCustomSnooze={() => setCustomSnoozeOpen(true)}
       onTogglePin={onTogglePin}
-      onMarkUnread={canMarkUnread ? handleMarkUnread : undefined}
+      onAcknowledge={offerAcknowledge ? handleAcknowledge : undefined}
+      onMarkUnread={task.needs_attention ? undefined : handleMarkUnread}
       onShutdownAgent={onShutdownAgent}
       onPauseAgent={onPauseAgent}
       onCopyToProject={() => {

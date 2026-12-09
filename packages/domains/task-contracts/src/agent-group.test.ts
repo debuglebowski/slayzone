@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { AGENT_GROUPS, agentGroup, isAcknowledged, taskAgentGroup } from './agent-group'
+import {
+  AGENT_GROUPS,
+  agentGroup,
+  canAcknowledge,
+  isAcknowledged,
+  taskAgentGroup
+} from './agent-group'
 
 const STATES: Array<TerminalState | undefined> = [
   undefined,
@@ -97,5 +103,17 @@ describe('isAcknowledged', () => {
     expect(taskAgentGroup({ ...t, acknowledged: false, needs_attention: false }, 'idle', false)).toBe(
       'needs-you'
     )
+  })
+})
+
+describe('canAcknowledge', () => {
+  test('only a stopped main agent not yet acknowledged (what Acknowledge moves to Idle)', () => {
+    const unacked = { acknowledged: false, needs_attention: false }
+    for (const s of ['idle', 'error', 'background'] as const) {
+      expect(canAcknowledge(unacked, s)).toBe(true)
+      expect(canAcknowledge({ ...unacked, acknowledged: true }, s)).toBe(false)
+    }
+    for (const s of ['running', 'starting', 'hibernated', 'dead', undefined] as const)
+      expect(canAcknowledge(unacked, s)).toBe(false)
   })
 })

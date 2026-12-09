@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
-import type { Task } from '@slayzone/task-contracts'
+import { canAcknowledge, type Task } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
-import { useLiveSessionTaskIds } from '@slayzone/terminal/client'
+import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
@@ -48,7 +48,12 @@ export interface TaskPageActionsInput {
 export function useTaskPageActions(input: TaskPageActionsInput): {
   items: ReactNode
   dialogs: ReactNode
-  /** Clears the task's unread flag (the header's Mark read). */
+  /** Acknowledges the task: Needs you → Idle (until its agent's next user turn), and
+   *  clears its unread flag (the header's Acknowledge). */
+  acknowledge: () => void
+  /** Acknowledging would move it out of Needs you (`canAcknowledge`). */
+  acknowledgeable: boolean
+  /** Clears the task's unread flag only (the group stays). */
   markRead: () => void
 } {
   const { task } = input
@@ -65,11 +70,20 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   // Undefined on a hub without 'agent-pause': no Pause item there.
   const pauseAgent = useAgentPause()
   const hasLiveAgent = useLiveSessionTaskIds().has(task?.id ?? '')
+  const mainState = useSessionStateRaw(task ? `${task.id}:${task.id}` : '')
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
 
-  if (!task) return { items: null, dialogs: null, markRead: () => undefined }
+  if (!task)
+    return {
+      items: null,
+      dialogs: null,
+      acknowledge: () => undefined,
+      acknowledgeable: false,
+      markRead: () => undefined
+    }
+  const acknowledgeable = canAcknowledge(task, mainState)
 
   const update = (
     patch: Omit<Parameters<typeof updateTask>[0], 'id'>,
@@ -81,6 +95,11 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         onDone?.()
       })
       .catch(() => toast.error("Couldn't update the task"))
+  }
+
+  const acknowledge = (): void => {
+    trackTask(task.id, 'task_acknowledged')
+    update({ acknowledged: true, needsAttention: false })
   }
 
   const toggleTag = (tagId: string, checked: boolean): void => {
@@ -147,6 +166,15 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       }}
       onCustomSnooze={input.onCustomSnooze}
       onTogglePin={input.onSetPinned ? () => input.onSetPinned?.(task.id, !task.pinned) : undefined}
+      onAcknowledge={acknowledgeable || task.needs_attention ? acknowledge : undefined}
+      onMarkUnread={
+        task.needs_attention
+          ? undefined
+          : () => {
+              trackTask(task.id, 'task_marked_unread')
+              update({ needsAttention: true })
+            }
+      }
       onCopyToProject={() => input.onMoveToProject(task.project_id, 'copy')}
       onMoveToProject={(projectId) => input.onMoveToProject(projectId, 'move')}
       onDuplicate={input.onDuplicate}
@@ -220,7 +248,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     update({ needsAttention: false })
   }
 
-  return { items, dialogs, markRead }
+  return { items, dialogs, acknowledge, acknowledgeable, markRead }
 }
 
 /**

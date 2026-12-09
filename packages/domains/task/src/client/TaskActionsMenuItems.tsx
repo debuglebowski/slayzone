@@ -6,6 +6,7 @@ import {
   ArchiveRestore,
   Bell,
   Check,
+  CheckCheck,
   CircleDot,
   Copy,
   CopyPlus,
@@ -75,6 +76,9 @@ export interface TaskActionsMenuItemsProps {
   onCustomSnooze: () => void
   /** Absent: no Pin item. */
   onTogglePin?: () => void
+  /** Absent: no "Acknowledge" item (moves the task from Needs you to Idle, and
+   *  clears its unread dot). */
+  onAcknowledge?: () => void
   /** Absent: no "Mark as unread" item. */
   onMarkUnread?: () => void
   /** Absent: no "Shut down agent" item. */
@@ -280,7 +284,7 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
         </M.SubContent>
       </M.Sub>
 
-      {(props.onTogglePin || props.onMarkUnread) && (
+      {(props.onTogglePin || props.onAcknowledge || props.onMarkUnread) && (
         <>
           <M.Separator />
           {props.onTogglePin && (
@@ -293,10 +297,18 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
               {props.isPinned ? 'Unpin' : 'Pin'}
             </M.Item>
           )}
-          {/* Mark as unread — re-arms the attention dot. Read again via the task
-              header's Mark read (or on open, with "Mark read automatically"). */}
+          {/* Acknowledge — the stopped agent was seen to: Needs you → Idle (until
+              its next user turn), and the unread dot goes. */}
+          {props.onAcknowledge && (
+            <M.Item onSelect={props.onAcknowledge} data-testid="task-actions-acknowledge">
+              <CheckCheck className="mr-2 size-3.5" />
+              Acknowledge
+            </M.Item>
+          )}
+          {/* Mark as unread — re-arms the unread dot only (the group stays). Read
+              again via Acknowledge (or on open, with "Mark read automatically"). */}
           {props.onMarkUnread && (
-            <M.Item onSelect={props.onMarkUnread}>
+            <M.Item onSelect={props.onMarkUnread} data-testid="task-actions-mark-unread">
               <Bell className="mr-2 size-3.5" />
               Mark as unread
             </M.Item>

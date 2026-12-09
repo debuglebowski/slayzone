@@ -11,7 +11,7 @@ import {
 const t = (taskId: string, projectKey = 'h1:p1'): AppBadgeTask => ({ taskId, projectKey })
 
 const settings = (over: Partial<AppBadgeSettings> = {}): AppBadgeSettings => ({
-  sources: ['unread', 'idle'],
+  sources: ['needs-you', 'idle'],
   style: 'count',
   scope: 'all',
   projects: [],
@@ -33,19 +33,25 @@ describe('parseAppBadgeSettings', () => {
   it('reads saved values and drops unknown ones', () => {
     expect(
       parseAppBadgeSettings({
-        [APP_BADGE_KEYS.sources]: JSON.stringify(['idle', 'bogus', 'unread', 'idle']),
+        [APP_BADGE_KEYS.sources]: JSON.stringify(['idle', 'bogus', 'needs-you', 'idle']),
         [APP_BADGE_KEYS.style]: 'separate',
         [APP_BADGE_KEYS.scope]: 'selected',
         [APP_BADGE_KEYS.projects]: JSON.stringify(['h1:p1', 42]),
         [APP_BADGE_KEYS.openTabsOnly]: 'true'
       })
     ).toEqual({
-      sources: ['unread', 'idle'],
+      sources: ['needs-you', 'idle'],
       style: 'separate',
       scope: 'selected',
       projects: ['h1:p1'],
       openTabsOnly: true
     })
+  })
+
+  it("reads a saved 'unread' (from before the Needs-you badge) as Needs you", () => {
+    expect(
+      parseAppBadgeSettings({ [APP_BADGE_KEYS.sources]: JSON.stringify(['unread']) }).sources
+    ).toEqual(['needs-you'])
   })
 
   it('survives malformed JSON and unknown enums', () => {
@@ -75,24 +81,24 @@ describe('appBadgeProjectKey', () => {
 describe('computeAppBadge', () => {
   it('is empty when no source is enabled', () => {
     expect(
-      computeAppBadge(settings({ sources: [] }), { unread: [t('a')], idle: [t('b')] })
+      computeAppBadge(settings({ sources: [] }), { 'needs-you': [t('a')], idle: [t('b')] })
     ).toEqual({ text: '', count: 0 })
   })
 
   it('is empty when nothing matches', () => {
-    expect(computeAppBadge(settings(), { unread: [], idle: [] })).toEqual({ text: '', count: 0 })
+    expect(computeAppBadge(settings(), { 'needs-you': [], idle: [] })).toEqual({ text: '', count: 0 })
   })
 
   it('count style counts each task once across sources', () => {
     expect(
-      computeAppBadge(settings(), { unread: [t('a'), t('b')], idle: [t('b'), t('c')] })
+      computeAppBadge(settings(), { 'needs-you': [t('a'), t('b')], idle: [t('b'), t('c')] })
     ).toEqual({ text: '3', count: 3 })
   })
 
   it('only counts enabled sources', () => {
     expect(
       computeAppBadge(settings({ sources: ['idle'] }), {
-        unread: [t('a'), t('b')],
+        'needs-you': [t('a'), t('b')],
         idle: [t('c')]
       })
     ).toEqual({ text: '1', count: 1 })
@@ -100,16 +106,16 @@ describe('computeAppBadge', () => {
 
   it('caps the text at 99+', () => {
     const many = Array.from({ length: 120 }, (_, i) => t(`t${i}`))
-    expect(computeAppBadge(settings(), { unread: many, idle: [] })).toEqual({
+    expect(computeAppBadge(settings(), { 'needs-you': many, idle: [] })).toEqual({
       text: '99+',
       count: 120
     })
   })
 
-  it('separate style shows one number per enabled source, unread first', () => {
+  it('separate style shows one number per enabled source, Needs you first', () => {
     expect(
-      computeAppBadge(settings({ style: 'separate', sources: ['idle', 'unread'] }), {
-        unread: [t('a'), t('b')],
+      computeAppBadge(settings({ style: 'separate', sources: ['idle', 'needs-you'] }), {
+        'needs-you': [t('a'), t('b')],
         idle: [t('b'), t('c'), t('d')]
       })
     ).toEqual({ text: '2·3', count: 4 })
@@ -117,14 +123,14 @@ describe('computeAppBadge', () => {
 
   it('separate style keeps a zero so positions stay stable', () => {
     expect(
-      computeAppBadge(settings({ style: 'separate' }), { unread: [], idle: [t('c')] })
+      computeAppBadge(settings({ style: 'separate' }), { 'needs-you': [], idle: [t('c')] })
     ).toEqual({ text: '0·1', count: 1 })
   })
 
   it('separate style with one source is just that number', () => {
     expect(
-      computeAppBadge(settings({ style: 'separate', sources: ['unread'] }), {
-        unread: [t('a')],
+      computeAppBadge(settings({ style: 'separate', sources: ['needs-you'] }), {
+        'needs-you': [t('a')],
         idle: [t('c')]
       })
     ).toEqual({ text: '1', count: 1 })
@@ -132,14 +138,14 @@ describe('computeAppBadge', () => {
 
   it('dot style shows a dot, no number', () => {
     expect(
-      computeAppBadge(settings({ style: 'dot' }), { unread: [t('a')], idle: [t('b')] })
+      computeAppBadge(settings({ style: 'dot' }), { 'needs-you': [t('a')], idle: [t('b')] })
     ).toEqual({ text: '•', count: 2 })
   })
 
   it('selected scope only counts chosen projects', () => {
     expect(
       computeAppBadge(settings({ scope: 'selected', projects: ['h1:p2'] }), {
-        unread: [t('a', 'h1:p1'), t('b', 'h1:p2')],
+        'needs-you': [t('a', 'h1:p1'), t('b', 'h1:p2')],
         idle: [t('c', 'h2:p2')]
       })
     ).toEqual({ text: '1', count: 1 })
@@ -148,7 +154,7 @@ describe('computeAppBadge', () => {
   it('selected scope with no projects chosen shows nothing', () => {
     expect(
       computeAppBadge(settings({ scope: 'selected', projects: [] }), {
-        unread: [t('a')],
+        'needs-you': [t('a')],
         idle: [t('b')]
       })
     ).toEqual({ text: '', count: 0 })
@@ -158,7 +164,7 @@ describe('computeAppBadge', () => {
     expect(
       computeAppBadge(
         settings({ openTabsOnly: true }),
-        { unread: [t('a'), t('b')], idle: [t('c')] },
+        { 'needs-you': [t('a'), t('b')], idle: [t('c')] },
         new Set(['b', 'c'])
       )
     ).toEqual({ text: '2', count: 2 })
@@ -166,7 +172,7 @@ describe('computeAppBadge', () => {
 
   it('open-tabs-only off ignores the open set', () => {
     expect(
-      computeAppBadge(settings(), { unread: [t('a'), t('b')], idle: [] }, new Set(['b']))
+      computeAppBadge(settings(), { 'needs-you': [t('a'), t('b')], idle: [] }, new Set(['b']))
     ).toEqual({ text: '2', count: 2 })
   })
 })

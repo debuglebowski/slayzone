@@ -47,6 +47,7 @@ import {
   useAssigneeViewer,
   useSnoozeWakeUp,
   BulkTaskContextMenu,
+  TaskContextMenu,
   TaskMovesPanel
 } from '@slayzone/tasks/hooks'
 import { keepScratchTaskInput, scratchTaskInput } from '@slayzone/tasks/board'
@@ -164,7 +165,6 @@ import {
   useLazyMounted,
   AppHeaderActions,
   treeToolbarMoreItems,
-  SidebarTaskContextMenu,
   HomeDetail,
   AppSidePanels,
   AppDialogs,
@@ -651,7 +651,8 @@ function App(): React.JSX.Element {
     hubIdByProject,
     defaultHubId,
     columnsByProjectId,
-    openTaskIds
+    openTaskIds,
+    openAskTaskIds: reportDigest.openAsks
   })
   const idleTasks = useMemo(
     () =>
@@ -1634,7 +1635,7 @@ function App(): React.JSX.Element {
                     : null
               }
               taskContextMenuRender={(task, child) => (
-                <SidebarTaskContextMenu
+                <TaskContextMenu
                   task={task}
                   projects={projects}
                   columns={columnsByProjectId.get(task.project_id) ?? null}
@@ -1658,7 +1659,7 @@ function App(): React.JSX.Element {
                   onTogglePin={() => setTaskPinned(task.id, !task.pinned)}
                 >
                   {child}
-                </SidebarTaskContextMenu>
+                </TaskContextMenu>
               )}
               taskBulkContextMenuRender={(taskIds, child) => {
                 const idSet = new Set(taskIds)

@@ -177,7 +177,7 @@ import { panelDetail } from './layout/header/panelDetail'
 import { PanelSettingsDialog, panelSettingsLabel } from './panels/PanelSettingsDialog'
 import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
-import { MarkReadButton } from './layout/header/MarkReadButton'
+import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -2702,19 +2702,27 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
     return null
   }
-  // Unread, marked read by hand (the default): Mark read, its right-click menu turns on "Mark read
-  // automatically". Automatic: opening the task cleared it already.
-  const showMarkRead = task.needs_attention && markReadMode === 'manual' && canEdit && !embedded
-  const markReadButton = showMarkRead ? (
-    <MarkReadButton
-      onMarkRead={taskActions.markRead}
-      onEnableAuto={() => {
-        track('mark_read_auto_enabled')
-        useTabStore.getState().setMarkReadMode('auto')
-        // The user is looking at it: read now, in whichever window this is
-        // (ActiveTabSync's own clear runs in the main window only).
-        taskActions.markRead()
-      }}
+  // Acknowledge: while the stopped agent still needs you (Needs you → Idle), or — marked
+  // read by hand (the default) — while the task is unread (it clears that too). Its
+  // right-click menu turns on "Mark read automatically" then. Automatic: opening the
+  // task cleared the unread mark already; acknowledging stays a choice.
+  const manualRead = markReadMode === 'manual'
+  const showAcknowledge =
+    (taskActions.acknowledgeable || (task.needs_attention && manualRead)) && canEdit && !embedded
+  const markReadButton = showAcknowledge ? (
+    <AcknowledgeButton
+      onAcknowledge={taskActions.acknowledge}
+      onEnableAuto={
+        manualRead
+          ? () => {
+              track('mark_read_auto_enabled')
+              useTabStore.getState().setMarkReadMode('auto')
+              // The user is looking at it: read now, in whichever window this is
+              // (ActiveTabSync's own clear runs in the main window only).
+              if (task.needs_attention) taskActions.markRead()
+            }
+          : undefined
+      }
     />
   ) : null
   const titleRowPanels = (

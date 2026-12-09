@@ -68,6 +68,18 @@ export function isAcknowledged(task: Pick<Task, 'acknowledged' | 'needs_attentio
   return task.acknowledged ?? !task.needs_attention
 }
 
+/**
+ * Whether "Acknowledge" would move the task out of Needs you: its main agent stopped
+ * (finished, errored, only subagents left) and the user has not acknowledged it yet.
+ * A blocker keeps the task in Needs you either way; it is not part of this.
+ */
+export function canAcknowledge(
+  task: Pick<Task, 'acknowledged' | 'needs_attention'>,
+  mainState: TerminalState | undefined
+): boolean {
+  return taskAgentGroup(task, mainState, false) === 'needs-you'
+}
+
 /** {@link agentGroup} for a task row. */
 export function taskAgentGroup(
   task: Pick<Task, 'acknowledged' | 'needs_attention'>,
