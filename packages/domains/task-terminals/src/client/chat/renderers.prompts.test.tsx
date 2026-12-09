@@ -157,6 +157,9 @@ describe('AskUserQuestion card', () => {
     fireEvent.click(screen.getByText('Blue'))
     expect(screen.getByText('Which color do you prefer?')).toBeTruthy()
     expect(screen.getByText('Color')).toBeTruthy()
+    // The answer row stays as it was; the question + options open below it.
+    expect(screen.getByTestId('ask-answer-check')).toBeTruthy()
+    expect(screen.getByTestId('ask-options').textContent).toContain('Pick red')
   })
 
   it('notes on a preview show with the options', () => {
