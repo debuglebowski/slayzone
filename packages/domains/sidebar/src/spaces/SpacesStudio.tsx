@@ -540,7 +540,7 @@ function SettingsPopover({
           align="start"
           sideOffset={12}
           collisionPadding={12}
-          className="max-h-[90vh] w-[460px] overflow-y-auto"
+          className="max-h-[90vh] w-[480px] overflow-y-auto"
           data-testid="studio-popover"
           onOpenAutoFocus={(e) => e.preventDefault()}
           // Only a click elsewhere (or Escape) closes it, never focus moving on its own:

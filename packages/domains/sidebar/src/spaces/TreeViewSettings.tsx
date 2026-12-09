@@ -26,7 +26,7 @@ export function TreeViewSettings({
         data-testid="tree-view-settings"
         side="top"
         align="center"
-        className="w-[460px] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3"
+        className="w-[460px] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3 [--settings-px:0.75rem]"
       >
         <ProjectsFields
           block={block}

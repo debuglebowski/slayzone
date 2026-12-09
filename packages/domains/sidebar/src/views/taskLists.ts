@@ -1,12 +1,16 @@
 import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import {
+  ACTIVE_PROJECTS,
   needsYouSince,
+  pickedValues,
   waitReason,
   type TasksArrivals,
   type TasksBlockConfig
 } from '@slayzone/tabs-state'
-import { computeVisibleTaskIds } from './treeVisibility'
+import { agentBucket, taskMatches, type AgentBucket, type ConditionInput } from './taskConditions'
+
+export { agentBucket, type AgentBucket }
 import {
   BLOCKED_GROUP_KEY,
   groupTreeRows,
@@ -24,15 +28,6 @@ import {
  * (`needsReason`). Pure; the block component feeds them the sidebar's data.
  */
 
-/**
- * Where a task's agent stands, from the user's point of view. `needs-you`: the task
- * is flagged unread (the agent finished or asked before the user looked) or the agent
- * errored. `running`: working (or starting, or only background subagents left).
- * `idle`: alive and waiting at its prompt. `paused`: hibernated (paused by the user or
- * idle-closed), resumes on reopen. `none`: no live agent.
- */
-export type AgentBucket = 'needs-you' | 'running' | 'idle' | 'paused' | 'none'
-
 export const AGENT_BUCKETS: ReadonlyArray<{ key: AgentBucket; label: string }> = [
   { key: 'needs-you', label: 'Needs you' },
   { key: 'running', label: 'Running' },
@@ -40,15 +35,6 @@ export const AGENT_BUCKETS: ReadonlyArray<{ key: AgentBucket; label: string }> =
   { key: 'paused', label: 'Paused' },
   { key: 'none', label: 'No agent' }
 ]
-
-export function agentBucket(task: Task, mainState: TerminalState | undefined): AgentBucket {
-  if (task.needs_attention || mainState === 'error') return 'needs-you'
-  if (mainState === 'running' || mainState === 'background' || mainState === 'starting')
-    return 'running'
-  if (mainState === 'idle') return 'idle'
-  if (mainState === 'hibernated') return 'paused'
-  return 'none'
-}
 
 export interface ListGroup<K extends string = string> {
   key: K
@@ -220,100 +206,97 @@ export function needsReason(
   return reason
 }
 
-export interface TaskListInput {
+export interface TaskListInput extends ConditionInput {
   tasks: readonly Task[]
-  stateOf: (taskId: string) => TerminalState | undefined
-  pinnedIds: ReadonlySet<string>
-  /** Tasks with a live agent session: they pass `all`'s filters, like in the tree. */
-  sessionTaskIds: ReadonlySet<string>
   /** Open task tabs, in tab-bar order. */
   openTabTaskIds: readonly string[]
-  doneTaskIds?: ReadonlySet<string>
-  taskTags?: ReadonlyMap<string, string[]>
-  /** Projects with an open tab or a live agent, or starred (the tree's "active"). */
-  activeProjectIds: ReadonlySet<string>
-  now?: Date
 }
 
-const isRunning = (s: TerminalState | undefined): boolean =>
-  s === 'running' || s === 'starting' || s === 'background'
-
-/** The tasks a Tasks block lists, in order, limit applied (see `TasksBlockConfig`). */
+/**
+ * The tasks a Tasks block lists, in order, limit applied (see `TasksBlockConfig`):
+ * those meeting its conditions (archived never), with its sub-tasks: none, the ones
+ * meeting the conditions, or every (undone) descendant of a listed task.
+ */
 export function tasksForBlock(config: TasksBlockConfig, input: TaskListInput): Task[] {
-  const { tasks, stateOf, pinnedIds, doneTaskIds } = input
+  const { tasks } = input
+  const ctx: ConditionInput = {
+    ...input,
+    openTabSet: input.openTabSet ?? new Set(input.openTabTaskIds)
+  }
+  const live = tasks.filter((t) => !t.archived_at)
+  const matches = (t: Task): boolean => taskMatches(config.conditions, t, ctx)
   let list: Task[]
-  switch (config.show) {
-    case 'all': {
-      // Empty = any status; done ones stay out (unless an open tab or agent keeps them).
-      const statuses =
-        config.status.length > 0
-          ? config.status
-          : [...new Set(tasks.filter((t) => !doneTaskIds?.has(t.id)).map((t) => t.status))]
-      const visible = computeVisibleTaskIds({
-        tasks: tasks as Task[],
-        display: {
-          ...config.display,
-          treeStatusFilter: statuses,
-          treePriorityFilter: config.priority
-        },
-        pinnedIds,
-        sessionTaskIds: input.sessionTaskIds,
-        openTabTaskIds: new Set(input.openTabTaskIds),
-        doneTaskIds: doneTaskIds as Set<string> | undefined,
-        now: input.now
-      })
-      list = tasks.filter((t) => visible.has(t.id))
-      break
+  if (config.subtasks === 'none') list = live.filter((t) => !t.parent_id && matches(t))
+  else if (config.subtasks === 'matching') list = live.filter(matches)
+  else {
+    const childrenOf = new Map<string, Task[]>()
+    for (const t of live) {
+      if (!t.parent_id) continue
+      const kids = childrenOf.get(t.parent_id) ?? []
+      kids.push(t)
+      childrenOf.set(t.parent_id, kids)
     }
-    case 'needs':
-      list = needsYouTasks(tasks, stateOf, doneTaskIds, config.arrivals)
-      break
-    case 'running':
-      list = tasks.filter((t) => !t.archived_at && isRunning(stateOf(t.id)))
-      break
-    case 'pinned':
-      list = tasks.filter((t) => !t.archived_at && pinnedIds.has(t.id))
-      break
-    case 'open': {
-      const byId = new Map(tasks.map((t) => [t.id, t]))
-      list = input.openTabTaskIds
-        .map((id) => byId.get(id))
-        .filter((t): t is Task => !!t && !t.archived_at)
-      break
+    const listed = new Set<string>()
+    const stack = live.filter(matches)
+    for (const t of stack) listed.add(t.id)
+    while (stack.length > 0) {
+      const cur = stack.pop() as Task
+      for (const kid of childrenOf.get(cur.id) ?? []) {
+        if (listed.has(kid.id)) continue
+        // Not done: a done sub-task stays out, and what's under it with it.
+        if (config.subtasks === 'undone' && input.doneTaskIds?.has(kid.id)) continue
+        listed.add(kid.id)
+        stack.push(kid)
+      }
     }
+    list = live.filter((t) => listed.has(t.id))
   }
-  if (config.show !== 'all') {
-    if (config.status.length > 0) {
-      const statuses = new Set(config.status)
-      list = list.filter((t) => statuses.has(t.status))
-    }
-    if (config.priority.length > 0) {
-      const priorities = new Set(config.priority)
-      list = list.filter((t) => priorities.has(t.priority))
-    }
-  }
-  if (config.tagIds.length > 0) {
-    const wanted = new Set(config.tagIds)
-    list = list.filter((t) => input.taskTags?.get(t.id)?.some((id) => wanted.has(id)))
-  }
-  if (config.projects === 'active') {
-    list = list.filter((t) => input.activeProjectIds.has(t.project_id))
-  } else if (Array.isArray(config.projects)) {
-    const projects = new Set(config.projects)
-    list = list.filter((t) => projects.has(t.project_id))
-  }
-  // Grouping by day lists by recency; otherwise "manual" keeps what needs you as
-  // `needsYouTasks` placed it and open tabs in tab order, and is the tree's manual order
-  // elsewhere (the block places arrivals on top of it).
-  if (config.groupBy === 'recent') list = [...list].sort(byRecency)
-  else if (!(config.sort === 'manual' && (config.show === 'needs' || config.show === 'open')))
-    list = orderTreeRows(
-      list,
-      config.sort,
-      config.sortDir,
-      config.show === 'pinned' ? 'pin_order' : 'order'
-    )
+  list = orderTasks(list, config, input)
   return config.limit > 0 ? list.slice(0, config.limit) : list
+}
+
+/**
+ * Listed tasks in the block's order. Grouped by day: by recency. Waiting since: what
+ * needs you, then what's idle, each by when it started waiting on you (newest first
+ * descending); pin order / tab order: the pinned / open ones so; the rest after them, in
+ * the tree's order.
+ */
+function orderTasks(list: Task[], config: TasksBlockConfig, input: TaskListInput): Task[] {
+  if (config.groupBy === 'recent') return [...list].sort(byRecency)
+  const dir = config.sortDir
+  switch (config.sort) {
+    case 'waiting': {
+      const arrivals: TasksArrivals = dir === 'desc' ? 'top' : 'bottom'
+      const attention: Task[] = []
+      const idle: Task[] = []
+      const rest: Task[] = []
+      for (const t of orderTreeRows(list, 'manual', 'asc')) {
+        const b = agentBucket(t, input.stateOf(t.id))
+        if (b === 'needs-you') attention.push(t)
+        else if (b === 'idle') idle.push(t)
+        else rest.push(t)
+      }
+      return [...orderWaiting(attention, arrivals), ...orderWaiting(idle, arrivals), ...rest]
+    }
+    case 'pinned': {
+      const pinned = list.filter((t) => input.pinnedIds.has(t.id))
+      const rest = list.filter((t) => !input.pinnedIds.has(t.id))
+      return [
+        ...orderTreeRows(pinned, 'manual', dir, 'pin_order'),
+        ...orderTreeRows(rest, 'manual', 'asc')
+      ]
+    }
+    case 'tab': {
+      const rank = new Map(input.openTabTaskIds.map((id, i) => [id, i]))
+      const open = list
+        .filter((t) => rank.has(t.id))
+        .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
+      const rest = list.filter((t) => !rank.has(t.id))
+      return [...(dir === 'desc' ? open.reverse() : open), ...orderTreeRows(rest, 'manual', 'asc')]
+    }
+    default:
+      return orderTreeRows(list, config.sort, dir)
+  }
 }
 
 export type TaskSectionKind = 'all' | 'status' | 'agent' | 'project' | 'priority' | 'recent'
@@ -492,21 +475,25 @@ export function groupOrderSections(
       rest = RECENT_BUCKETS.map((b) => plain(b, RECENT_LABELS[b]))
       break
     case 'status': {
-      const picked = new Set(config.status)
+      const picked = pickedValues(config.conditions, 'status')
       rest = input.statuses
-        .filter((st) => picked.size === 0 || picked.has(st))
+        .filter((st) => !picked || picked.includes(st))
         .map((st) => plain(st, st))
       break
     }
-    case 'priority':
+    case 'priority': {
+      const picked = pickedValues(config.conditions, 'priority')
       rest = [1, 2, 3, 4, 5]
-        .filter((p) => config.priority.length === 0 || config.priority.includes(p))
+        .filter((p) => !picked || picked.includes(String(p)))
         .map((p) => plain(`p${p}`, `p${p}`))
       break
+    }
     case 'project': {
-      const picked = Array.isArray(config.projects) ? new Set(config.projects) : null
+      const picked = pickedValues(config.conditions, 'project')
+      // The active projects change: every project can show.
+      const only = picked && !picked.includes(ACTIVE_PROJECTS) ? new Set(picked) : null
       rest = input.projects
-        .filter((p) => !picked || picked.has(p.id))
+        .filter((p) => !only || only.has(p.id))
         .map((p) => ({ ...plain(p.id, p.name), color: p.color }))
       break
     }
@@ -544,7 +531,7 @@ function naturalSections(
     return groupTreeRows(tasks, kind, null, {
       ...separateOpts,
       showEmpty: d.treeShowEmptyGroups,
-      statusFilter: new Set(config.status)
+      statusFilter: new Set(pickedValues(config.conditions, 'status') ?? [])
     }).map((g) => ({ key: g.key, kind, label: g.key, tasks: g.tasks, group: g }))
   }
   const { leading, trailing, rest } = splitSeparateGroups(tasks, separateOpts)

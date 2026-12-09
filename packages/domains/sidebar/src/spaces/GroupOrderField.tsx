@@ -57,7 +57,7 @@ export function GroupOrderField({
   const keys = sections.map((s) => s.key)
   const names = sections.map(labelOf)
   return (
-    <Line label="Group order" hint="Drag groups into the order they show in">
+    <Line label="Group order" info="groupOrder">
       <Popover>
         <PopoverTrigger asChild>
           <button
@@ -74,7 +74,7 @@ export function GroupOrderField({
                 !custom && 'text-muted-foreground'
               )}
             >
-              {custom ? names.join(', ') : 'Default'}
+              {custom ? 'Custom' : 'Default'}
             </span>
             <ChevronDownIcon className="size-3.5 opacity-60" />
           </button>

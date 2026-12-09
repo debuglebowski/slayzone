@@ -6,7 +6,13 @@
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { newBlock, useTabStore, type SpaceBlock } from '@slayzone/tabs-state'
+import {
+  DEFAULT_TREE_DISPLAY,
+  legacyTasksFilter,
+  newBlock,
+  useTabStore,
+  type SpaceBlock
+} from '@slayzone/tabs-state'
 import { BlockFrame } from './BlockFrame'
 
 const store = useTabStore
@@ -43,7 +49,11 @@ describe('BlockFrame', () => {
   })
 
   it('not empty: its title with the count, and its rows', () => {
-    frame(newBlock('tasks', { config: { show: 'needs' } }))
+    frame(
+      newBlock('tasks', {
+        config: legacyTasksFilter({ show: 'needs', display: DEFAULT_TREE_DISPLAY })
+      })
+    )
     expect(screen.getByTestId('space-block-title').textContent).toBe('Needs you · 2')
     expect(screen.getByTestId('body')).toBeTruthy()
   })

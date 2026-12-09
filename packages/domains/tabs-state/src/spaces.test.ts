@@ -29,6 +29,7 @@ import {
 } from './spaces.js'
 import { builtinLens, parseLiveLensFields, liveSpec } from './legacy-lenses.js'
 import { DEFAULT_TREE_DISPLAY, parseTreeDisplay } from './tree-display.js'
+import { condition, emptyConditions, legacyTasksFilter } from './task-conditions.js'
 import { persistedViewState, useTabStore } from './useTabStore.js'
 
 // `_loadState` arms the debounced view-state write; give it somewhere to go.
@@ -62,7 +63,11 @@ describe('built-in spaces', () => {
     const today = builtinSpace('today')
     expect(today.blocks.map((b) => b.type)).toEqual(['tasks', 'views', 'projects'])
     const needs = blockOf(today, 'tasks')
-    expect(needs.config).toMatchObject({ show: 'needs', limit: 5, reason: true })
+    expect(needs.config).toMatchObject({
+      ...legacyTasksFilter({ show: 'needs', display: DEFAULT_TREE_DISPLAY }),
+      limit: 5,
+      reason: true
+    })
     expect(blockTitle(needs)).toBe('Needs you')
     const projects = blockOf(today, 'projects')
     expect(projects.config).toMatchObject({ look: 'cards', projects: 'active' })
@@ -80,11 +85,12 @@ describe('built-in spaces', () => {
 
   test('Agents lists running agents with their status line and every task by agent', () => {
     const agents = builtinSpace('agents')
-    expect(agents.blocks.map((b) => b.type === 'tasks' && b.config.show)).toEqual([
-      'needs',
-      'running',
-      'all'
+    expect(agents.blocks.map((b) => blockTitle(b))).toEqual([
+      'Needs you',
+      'Running agents',
+      'By agent'
     ])
+    expect(blockOf(agents, 'tasks', 0).config).toMatchObject({ sort: 'waiting', limit: 3 })
     expect(blockOf(agents, 'tasks', 1).config.statusLine).toBe(true)
     expect(blockOf(agents, 'tasks', 2).config.groupBy).toBe('agent')
   })
@@ -105,8 +111,11 @@ describe('built-in spaces', () => {
   })
 
   test('lists compare as sets: toggling a chip off and on again is no change', () => {
-    const a = newBlock('tasks', { id: 'a', config: { status: ['todo', 'review'] } })
-    const b = newBlock('tasks', { id: 'b', config: { status: ['review', 'todo'] } })
+    const status = (values: string[]) => ({
+      conditions: { op: 'and' as const, items: [condition('status', 'is', values)] }
+    })
+    const a = newBlock('tasks', { id: 'a', config: status(['todo', 'review']) })
+    const b = newBlock('tasks', { id: 'b', config: status(['review', 'todo']) })
     expect(blocksEqual([a], [b])).toBe(true)
   })
 })
@@ -154,7 +163,11 @@ describe('saved spaces', () => {
     ])
     expect(space).toMatchObject({ name: 'Space', icon: 'layers', hidden: false, builtin: null })
     const tasks = space.blocks[0] as TasksBlock
-    expect(tasks.config).toMatchObject({ show: 'all', groupBy: 'none', limit: 0, sort: 'manual' })
+    expect(tasks.config).toMatchObject({
+      ...legacyTasksFilter({ show: 'all', display: DEFAULT_TREE_DISPLAY }),
+      groupBy: 'none',
+      limit: 0
+    })
     const projects = space.blocks[1] as ProjectsBlock
     expect(projects.config.look).toBe('cards')
     expect(projects.config.display.treeGroupBy).toBe('none')
@@ -168,10 +181,30 @@ describe('saved spaces', () => {
 
   test('an erased project leaves a project filter narrowed, not widened to every project', () => {
     // Content erasure drops erased ids from arrays inside `viewState`.
-    const [space] = parseSpaces([
-      { id: 's', name: 'S', blocks: [{ id: 'b', type: 'tasks', config: { projects: [] } }] }
+    const spaces = parseSpaces([
+      {
+        id: 's',
+        name: 'S',
+        blocks: [{ id: 'b', type: 'tasks', config: { show: 'all', projects: [] } }]
+      },
+      {
+        id: 't',
+        name: 'T',
+        blocks: [
+          {
+            id: 'c',
+            type: 'tasks',
+            config: { conditions: { op: 'and', items: [{ field: 'project', values: [] }] } }
+          }
+        ]
+      }
     ])
-    expect((space.blocks[0] as TasksBlock).config.projects).toEqual([])
+    expect(JSON.stringify((spaces[0].blocks[0] as TasksBlock).config.conditions)).toContain(
+      JSON.stringify(condition('project', 'is', []))
+    )
+    expect((spaces[1].blocks[0] as TasksBlock).config.conditions.items).toEqual([
+      condition('project', 'is', [])
+    ])
   })
 
   test('the saved active space and switcher are kept; unknown ones fall back', () => {
@@ -279,18 +312,19 @@ describe('migration from lenses', () => {
       expect(space.blocks).toHaveLength(1)
       const block = blockOf(space, 'tasks')
       expect(block.showTitle).toBe(false)
+      const d = lens.spec.display
       expect(block.config).toMatchObject({
-        show: 'all',
         groupBy: group,
-        projects: 'all',
-        status: lens.spec.display.treeStatusFilter,
-        priority: lens.spec.display.treePriorityFilter,
-        sort: lens.spec.display.treeOrderBy,
-        sortDir: lens.spec.display.treeOrderDir
+        ...legacyTasksFilter({
+          show: 'all',
+          projects: 'all',
+          status: d.treeStatusFilter,
+          priority: d.treePriorityFilter,
+          sort: d.treeOrderBy,
+          sortDir: d.treeOrderDir,
+          display: d
+        })
       })
-      expect(block.config.display.treeShowClosedTemporary).toBe(
-        lens.spec.display.treeShowClosedTemporary
-      )
     }
     expect(blockOf(spaceFromLens(builtinLens('recent')), 'tasks').config.sort).toBe(
       'last_interaction'
@@ -302,12 +336,12 @@ describe('migration from lenses', () => {
     lens.spec.needsYou = true
     lens.spec.display.treeShowTags = true
     const space = spaceFromLens(lens)
-    expect(space.blocks.map((b) => (b.type === 'tasks' ? b.config.show : b.type))).toEqual([
-      'needs',
-      'all'
-    ])
+    expect(space.blocks.map((b) => blockTitle(b))).toEqual(['Needs you', 'By status'])
     const needs = blockOf(space, 'tasks')
-    expect(needs.config).toMatchObject({ projects: 'all', status: [], priority: [], limit: 0 })
+    expect(needs.config).toMatchObject({
+      ...legacyTasksFilter({ show: 'needs', display: lens.spec.display }),
+      limit: 0
+    })
     expect(needs).toMatchObject({ showTitle: true, collapsible: true, hideWhenEmpty: true })
     expect(needs.config.display.treeShowTags).toBe(true)
   })
@@ -316,8 +350,16 @@ describe('migration from lenses', () => {
     const lens = builtinLens('agent-status')
     lens.spec.display.treeStatusFilter = []
     const config = blockOf(spaceFromLens(lens), 'tasks').config
-    expect(config.status).toEqual([])
-    expect(config.display.treeShowOnlyActive).toBe(true)
+    expect(config.conditions).toEqual(
+      legacyTasksFilter({
+        show: 'all',
+        priority: lens.spec.display.treePriorityFilter,
+        display: { ...lens.spec.display, treeShowOnlyActive: true }
+      }).conditions
+    )
+    // Only what always showed: no filter branch.
+    expect(config.conditions.items).toHaveLength(3)
+    expect(JSON.stringify(config.conditions)).not.toContain('"done"')
   })
 
   test('the active lens takes the live settings, unsaved edits included', () => {
@@ -334,7 +376,10 @@ describe('migration from lenses', () => {
     })
     const today = spaceById('today', loaded.spaces)
     expect(today.blocks.map((b) => b.type)).toEqual(['tasks', 'views', 'tasks'])
-    expect(blockOf(today, 'tasks', 1).config).toMatchObject({ groupBy: 'agent', status: ['todo'] })
+    expect(blockOf(today, 'tasks', 1).config).toMatchObject({ groupBy: 'agent' })
+    expect(JSON.stringify(blockOf(today, 'tasks', 1).config.conditions)).toContain(
+      JSON.stringify(condition('status', 'is', ['todo']))
+    )
     // The other lenses as they were saved.
     expect(spaceById('recent', loaded.spaces)).toEqual(spaceFromLens(builtinLens('recent')))
     expect(liveSpec(live).group).toBe('agent')
@@ -543,11 +588,17 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
       }
     }) as TasksBlock
     expect(tasks.config).toEqual({
-      show: 'running',
-      status: ['todo', 'review'],
-      priority: [1, 5],
-      tagIds: ['t1', 't2'],
-      projects: ['p1', 'p2'],
+      conditions: {
+        op: 'and',
+        items: [
+          condition('agent', 'is', ['running']),
+          condition('status', 'is', ['todo', 'review']),
+          condition('priority', 'is', ['1', '5']),
+          condition('tags', 'is', ['t1', 't2']),
+          condition('project', 'is', ['p1', 'p2'])
+        ]
+      },
+      subtasks: 'matching',
       groupBy: 'agent',
       sort: 'due_date',
       sortDir: 'asc',
@@ -645,10 +696,15 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
 
   test('a Tasks block keeps whole priorities 1–5, each once: hand-edited fractions are dropped', () => {
     const priority = (v: unknown) =>
-      (block({ id: 'b', type: 'tasks', config: { priority: v } }) as TasksBlock).config.priority
-    expect(priority([2.5, 3, 1.0, 3, '4', 4.0000001, Number.NaN, 5])).toEqual([3, 1, 5])
-    expect(priority([1.5])).toEqual([])
-    expect(priority('2')).toEqual([])
+      JSON.stringify(
+        (block({ id: 'b', type: 'tasks', config: { show: 'running', priority: v } }) as TasksBlock)
+          .config.conditions.items[1] ?? null
+      )
+    expect(priority([2.5, 3, 1.0, 3, '4', 4.0000001, Number.NaN, 5])).toBe(
+      JSON.stringify(condition('priority', 'is', ['3', '1', '5']))
+    )
+    expect(priority([1.5])).toBe('null')
+    expect(priority('2')).toBe('null')
   })
 
   test("a Views block's style, counts and card: unknown values fall back, an old block takes its built-in's style", () => {
@@ -702,11 +758,12 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
 
   test("a Tasks block's projects: a list stays a list (even empty), 'active' stays, anything else is every project", () => {
     const projects = (v: unknown) =>
-      (block({ id: 'b', type: 'tasks', config: { projects: v } }) as TasksBlock).config.projects
-    expect(projects([])).toEqual([])
-    expect(projects([null, 4])).toEqual([])
-    expect(projects('active')).toBe('active')
-    for (const v of [undefined, 'all', 'p1', 42, {}]) expect(projects(v)).toBe('all')
+      (block({ id: 'b', type: 'tasks', config: { show: 'pinned', projects: v } }) as TasksBlock)
+        .config.conditions.items[1] ?? null
+    expect(projects([])).toEqual(condition('project', 'is', []))
+    expect(projects([null, 4])).toEqual(condition('project', 'is', []))
+    expect(projects('active')).toEqual(condition('project', 'is', ['@active']))
+    for (const v of [undefined, 'all', 'p1', 42, {}]) expect(projects(v)).toBeNull()
   })
 
   test("a Projects block's projects: a list stays a list (even empty), 'all' stays, anything else is active & starred", () => {
@@ -829,11 +886,22 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
             collapsed: true,
             hideWhenEmpty: false,
             config: {
-              show: 'open',
-              status: ['todo'],
-              priority: [1, 2],
-              tagIds: ['tag-1'],
-              projects: ['p1'],
+              conditions: {
+                op: 'or',
+                items: [
+                  condition('open'),
+                  {
+                    op: 'and',
+                    items: [
+                      condition('status', 'not', ['todo']),
+                      condition('priority', 'is', ['1', '2']),
+                      condition('tags', 'is', ['tag-1']),
+                      condition('project', 'is', ['p1'])
+                    ]
+                  }
+                ]
+              },
+              subtasks: 'undone',
               groupBy: 'priority',
               sort: 'title',
               sortDir: 'desc',
@@ -1022,18 +1090,24 @@ describe('store: every block action', () => {
   test('update: lists are replaced, not merged; unknown space or block changes nothing', () => {
     store.getState().updateBlock('planning', 'planning:up-next', {
       title: 'Later',
-      config: { status: ['todo'], priority: [1], projects: ['p1'], limit: 4 }
+      config: { conditions: { op: 'and', items: [condition('pinned')] }, limit: 4 }
     })
     const upNext = spaceById('planning').blocks.find((b) => b.id === 'planning:up-next')
     expect(upNext).toMatchObject({
       title: 'Later',
-      config: { status: ['todo'], priority: [1], projects: ['p1'], limit: 4, groupBy: 'priority' }
+      config: {
+        conditions: { op: 'and', items: [condition('pinned')] },
+        limit: 4,
+        groupBy: 'priority'
+      }
     })
-    store.getState().updateBlock('planning', 'planning:up-next', { config: { projects: 'all' } })
+    store
+      .getState()
+      .updateBlock('planning', 'planning:up-next', { config: { conditions: emptyConditions() } })
     expect(
       (spaceById('planning').blocks.find((b) => b.id === 'planning:up-next') as TasksBlock).config
-        .projects
-    ).toBe('all')
+        .conditions
+    ).toEqual(emptyConditions())
     const before = JSON.stringify(store.getState().spaces)
     store.getState().updateBlock('gone', 'planning:up-next', { title: 'x' })
     store.getState().updateBlock('planning', 'gone', { title: 'x' })
@@ -1081,14 +1155,14 @@ describe('store: every block action', () => {
 
   test('duplicate: an independent copy; unknown is null', () => {
     const copy = store.getState().duplicateBlock('planning', 'planning:up-next') as string
-    store.getState().updateBlock('planning', copy, { config: { status: ['review'] } })
+    const review = { op: 'and' as const, items: [condition('status', 'is', ['review'])] }
+    store.getState().updateBlock('planning', copy, { config: { conditions: review } })
     const blocks = spaceById('planning').blocks as TasksBlock[]
-    expect(blocks.find((b) => b.id === 'planning:up-next')?.config.status).toEqual([
-      'inbox',
-      'backlog',
-      'todo'
-    ])
-    expect(blocks.find((b) => b.id === copy)?.config.status).toEqual(['review'])
+    expect(blocks.find((b) => b.id === 'planning:up-next')?.config.conditions).toEqual(
+      (builtinSpace('planning').blocks.find((b) => b.id === 'planning:up-next') as TasksBlock)
+        .config.conditions
+    )
+    expect(blocks.find((b) => b.id === copy)?.config.conditions).toEqual(review)
     expect(store.getState().duplicateBlock('planning', 'gone')).toBeNull()
     expect(store.getState().duplicateBlock('gone', 'planning:up-next')).toBeNull()
   })

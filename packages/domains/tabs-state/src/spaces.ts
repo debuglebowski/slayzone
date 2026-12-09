@@ -26,9 +26,7 @@ import {
   DEFAULT_TREE_DISPLAY,
   parseTreeDisplay,
   pickTreeDisplay,
-  TREE_ORDER_BYS,
   type TreeDisplay,
-  type TreeOrderBy,
   type TreeOrderDir
 } from './tree-display'
 import {
@@ -42,6 +40,17 @@ import {
   type LensSpec
 } from './legacy-lenses'
 import { parseProjectFolders, type ProjectFolder } from './project-folders'
+import {
+  condition,
+  isConditionGroup,
+  legacyTasksFilter,
+  parseConditions,
+  TASKS_ORDER_BYS,
+  TASKS_SUBTASKS,
+  type ConditionGroup,
+  type TasksOrderBy,
+  type TasksSubtasks
+} from './task-conditions'
 
 // ── Types ───────────────────────────────────────────────────────────────────────
 
@@ -92,16 +101,6 @@ export interface ProjectsBlockConfig {
 }
 
 /**
- * Which tasks a Tasks block lists. `all`: the tasks its display settings let through
- * (like the project tree: status/priority filters, what to include, open tabs and live
- * agents always). The others are defined by the show itself: tasks that need you (the
- * agent finished, asked or errored, or waits at its prompt), running agents, pinned
- * tasks, or open tabs; the filters then narrow them.
- */
-export const TASKS_SHOWS = ['all', 'needs', 'running', 'pinned', 'open'] as const
-export type TasksShow = (typeof TASKS_SHOWS)[number]
-
-/**
  * Where tasks that arrive in a manually ordered list or section go: above the manual
  * order (newest first), below it (newest last), or in their manual place. Arriving:
  * entering the list or a section of it (an agent starts → Running; flagged unread →
@@ -114,16 +113,11 @@ export type TasksArrivals = (typeof TASKS_ARRIVALS)[number]
 export const TASKS_GROUPS = ['none', 'status', 'agent', 'project', 'priority', 'recent'] as const
 export type TasksGroupBy = (typeof TASKS_GROUPS)[number]
 
-/** The tree display settings a flat task list uses (everything but the in-project grouping). */
+/**
+ * The tree display settings a Tasks block uses: what each row shows and which tasks get
+ * a group of their own. Which tasks it lists are its conditions (`TasksBlockConfig`).
+ */
 export const TASK_LIST_DISPLAY_KEYS = [
-  'treeShowSubtasks',
-  'treeShowAllSubtasks',
-  'treeShowAllUndoneSubtasks',
-  'treeShowOnlyActive',
-  'treeShowClosedTemporary',
-  'treeShowBlocked',
-  'treeShowSnoozed',
-  'treeShowAllOpen',
   'treeShowStatus',
   'treeShowPriority',
   'treeShowWorktree',
@@ -166,18 +160,13 @@ const SEPARATE_GROUPS_OFF = {
 export type TasksGroupOrder = Partial<Record<TasksGroupBy, string[]>>
 
 export interface TasksBlockConfig {
-  show: TasksShow
-  /** Statuses to list; empty = any (for `all`: any but done). */
-  status: string[]
-  /** Priorities to list; empty = any. */
-  priority: number[]
-  /** Tag ids; a task with any of them passes. Empty = any. */
-  tagIds: string[]
-  /** Every project, the active and starred ones, or only these project ids. */
-  projects: 'all' | 'active' | string[]
+  /** Which tasks it lists (`task-conditions.ts`); none = every task. Archived never. */
+  conditions: ConditionGroup
+  /** Which sub-tasks: none, those meeting the conditions, or every (undone) one of a listed task. */
+  subtasks: TasksSubtasks
   groupBy: TasksGroupBy
-  /** `manual`: the show's own order (pinned: pin order; open: tab order), arrivals placed by `arrivals`. */
-  sort: TreeOrderBy
+  /** `manual`: the project tree's order, arrivals placed by `arrivals`. */
+  sort: TasksOrderBy
   sortDir: TreeOrderDir
   /** With the manual order: where arriving tasks go (see `TASKS_ARRIVALS`). */
   arrivals: TasksArrivals
@@ -350,11 +339,9 @@ export function pickTaskListDisplay(source: TaskListDisplay): TaskListDisplay {
 
 export function defaultTasksConfig(): TasksBlockConfig {
   return {
-    show: 'all',
-    status: [],
-    priority: [],
-    tagIds: [],
-    projects: 'all',
+    // A new list starts with what isn't done.
+    conditions: { op: 'and', items: [condition('done', 'not')] },
+    subtasks: 'matching',
     groupBy: 'none',
     sort: 'manual',
     sortDir: 'asc',
@@ -456,12 +443,24 @@ function structuredCloneSafe<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
-const SHOW_TITLES: Record<TasksShow, string | null> = {
-  all: null,
-  needs: 'Needs you',
-  running: 'Running agents',
-  pinned: 'Pinned',
-  open: 'Open tabs'
+/**
+ * A Tasks block's title from its conditions, when they name one list: pinned tasks,
+ * open tabs, running agents, what needs you ("not done" aside). Else null.
+ */
+function conditionsTitle(conditions: ConditionGroup): string | null {
+  const items = conditions.items.filter(
+    (it) =>
+      conditions.op === 'or' || isConditionGroup(it) || !(it.field === 'done' && it.op === 'not')
+  )
+  const only = items.length === 1 ? items[0] : null
+  if (!only || isConditionGroup(only) || only.op !== 'is') return null
+  if (only.field === 'pinned') return 'Pinned'
+  if (only.field === 'open') return 'Open tabs'
+  if (only.field !== 'agent') return null
+  const values = [...only.values].sort().join(',')
+  if (values === 'running') return 'Running agents'
+  if (values === 'idle,needs-you') return 'Needs you'
+  return null
 }
 const GROUP_TITLES: Record<TasksGroupBy, string> = {
   none: 'Tasks',
@@ -477,7 +476,7 @@ export function blockTitle(block: SpaceBlock): string {
   if (block.title?.trim()) return block.title.trim()
   switch (block.type) {
     case 'tasks':
-      return SHOW_TITLES[block.config.show] ?? GROUP_TITLES[block.config.groupBy]
+      return conditionsTitle(block.config.conditions) ?? GROUP_TITLES[block.config.groupBy]
     case 'projects':
       return 'Projects'
     case 'views':
@@ -505,8 +504,31 @@ export const BLOCK_NAMES: Record<SpaceBlockType, string> = {
 
 // ── Built-in spaces ─────────────────────────────────────────────────────────────
 
+/**
+ * A built-in Tasks block, given as releases before conditions saved it, read as any
+ * saved block is (`legacyTasksFilter`): a space nobody edited reads back as it ships.
+ */
+function shippedTasks(
+  id: string,
+  legacy: Record<string, unknown>,
+  title: string | null = null
+): TasksBlock {
+  const display = { ...DEFAULT_TREE_DISPLAY, ...SEPARATE_GROUPS_OFF }
+  return newBlock('tasks', {
+    id,
+    title,
+    config: parseTasksConfig({
+      show: 'all',
+      time: true,
+      groupOrder: {},
+      ...legacy,
+      display: { ...display, ...(legacy.display as object | undefined) }
+    })
+  })
+}
+
 const needsBlock = (id: string, limit: number): TasksBlock =>
-  newBlock('tasks', { id, config: { show: 'needs', limit, reason: true } })
+  shippedTasks(id, { show: 'needs', limit, reason: true })
 
 const BUILTINS: ReadonlyArray<{
   id: BuiltinSpaceId
@@ -542,8 +564,8 @@ const BUILTINS: ReadonlyArray<{
     icon: 'bot',
     blocks: () => [
       needsBlock('agents:needs', 3),
-      newBlock('tasks', { id: 'agents:running', config: { show: 'running', statusLine: true } }),
-      newBlock('tasks', { id: 'agents:by-agent', config: { groupBy: 'agent' } })
+      shippedTasks('agents:running', { show: 'running', statusLine: true }),
+      shippedTasks('agents:by-agent', { groupBy: 'agent' })
     ]
   },
   {
@@ -551,27 +573,23 @@ const BUILTINS: ReadonlyArray<{
     name: 'Planning',
     icon: 'target',
     blocks: () => [
-      newBlock('tasks', { id: 'planning:pinned', config: { show: 'pinned' } }),
-      newBlock('tasks', {
-        id: 'planning:in-flight',
-        title: 'In flight',
-        config: { status: ['in_progress', 'review'], groupBy: 'project' }
-      }),
+      shippedTasks('planning:pinned', { show: 'pinned' }),
+      shippedTasks(
+        'planning:in-flight',
+        { status: ['in_progress', 'review'], groupBy: 'project' },
+        'In flight'
+      ),
       newBlock('divider', { id: 'planning:divider' }),
-      newBlock('tasks', {
-        id: 'planning:up-next',
-        title: 'Up next',
-        config: {
+      shippedTasks(
+        'planning:up-next',
+        {
           status: ['inbox', 'backlog', 'todo'],
           groupBy: 'priority',
           sort: 'priority',
-          display: {
-            ...defaultTasksConfig().display,
-            treeGroupPinned: true,
-            treeGroupTemporary: true
-          }
-        }
-      })
+          display: { treeGroupPinned: true, treeGroupTemporary: true }
+        },
+        'Up next'
+      )
     ]
   }
 ]
@@ -807,46 +825,38 @@ function parseGroupOrder(raw: unknown): TasksGroupOrder {
   return out
 }
 
+/**
+ * A saved Tasks block's config. One saved before conditions (it has a `show`) gets the
+ * conditions, sub-tasks and order that list the same tasks (`legacyTasksFilter`).
+ */
 function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
   const d = defaultTasksConfig()
   const groupBy = oneOf(TASKS_GROUPS, raw.groupBy, d.groupBy)
-  const projects = Array.isArray(raw.projects)
-    ? strings(raw.projects)
-    : raw.projects === 'active'
-      ? 'active'
-      : 'all'
   const limit = typeof raw.limit === 'number' && Number.isFinite(raw.limit) ? raw.limit : 0
+  const treeDisplay = parseTreeDisplay(isRecord(raw.display) ? raw.display : null)
+  const legacy = !('conditions' in raw) && 'show' in raw
+  const filter = legacy
+    ? legacyTasksFilter({ ...raw, display: treeDisplay })
+    : 'conditions' in raw
+      ? {
+          conditions: parseConditions(raw.conditions),
+          subtasks: oneOf(TASKS_SUBTASKS, raw.subtasks, d.subtasks),
+          sort: oneOf(TASKS_ORDER_BYS, raw.sort, d.sort),
+          sortDir: raw.sortDir === 'desc' ? ('desc' as const) : ('asc' as const)
+        }
+      : { conditions: d.conditions, subtasks: d.subtasks, sort: d.sort, sortDir: d.sortDir }
   return {
-    show: oneOf(TASKS_SHOWS, raw.show, d.show),
-    status: strings(raw.status),
-    // Whole priorities 1–5 only, each once: a hand-edited 2.5 or "3" is dropped.
-    priority: Array.isArray(raw.priority)
-      ? [
-          ...new Set(
-            raw.priority.filter(
-              (p): p is number => typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 5
-            )
-          )
-        ]
-      : [],
-    tagIds: strings(raw.tagIds),
-    projects,
+    ...filter,
     groupBy,
-    sort: oneOf(TREE_ORDER_BYS, raw.sort, d.sort),
-    sortDir: raw.sortDir === 'desc' ? 'desc' : 'asc',
     arrivals: oneOf(TASKS_ARRIVALS, raw.arrivals, d.arrivals),
     limit: Math.max(0, Math.min(999, Math.round(limit))),
     statusLine: raw.statusLine === true,
     reason: raw.reason === true,
-    // A saved config always has `show`; without it nothing was saved: the default.
-    time: bool(raw.time, 'show' in raw ? timeAsBefore(raw) : d.time),
+    // A saved config always has `conditions` (before them `show`); without either nothing was saved: the default.
+    time: bool(raw.time, legacy ? timeAsBefore(raw) : d.time),
     nestSubtasks: raw.nestSubtasks === true,
     groupOrder: parseGroupOrder(raw.groupOrder),
-    display: separateGroupsAsShown(
-      pickTaskListDisplay(parseTreeDisplay(isRecord(raw.display) ? raw.display : null)),
-      groupBy,
-      'groupOrder' in raw
-    )
+    display: separateGroupsAsShown(pickTaskListDisplay(treeDisplay), groupBy, 'groupOrder' in raw)
   }
 }
 
@@ -1001,10 +1011,7 @@ const LENS_ICON: Record<LensIcon, SpaceIcon> = {
 function needsYouStrip(id: string, spec: LensSpec): TasksBlock {
   return newBlock('tasks', {
     id,
-    config: {
-      show: 'needs',
-      display: separateGroupsAsShown(pickTaskListDisplay(spec.display), 'none', false)
-    }
+    config: parseTasksConfig({ show: 'needs', time: true, display: spec.display })
   })
 }
 
@@ -1017,25 +1024,21 @@ function needsYouStrip(id: string, spec: LensSpec): TasksBlock {
 function lensList(id: string, spec: LensSpec): TasksBlock {
   const d = spec.display
   const noStatus = d.treeStatusFilter.length === 0
-  const groupBy: TasksGroupBy = spec.group === 'project' ? 'none' : spec.group
   return newBlock('tasks', {
     id,
     showTitle: false,
     hideWhenEmpty: false,
-    config: {
+    config: parseTasksConfig({
       show: 'all',
       status: [...d.treeStatusFilter],
       priority: [...d.treePriorityFilter],
       projects: spec.projects,
-      groupBy,
+      groupBy: spec.group === 'project' ? 'none' : spec.group,
       sort: d.treeOrderBy,
       sortDir: d.treeOrderDir,
-      display: separateGroupsAsShown(
-        { ...pickTaskListDisplay(d), ...(noStatus ? { treeShowOnlyActive: true } : {}) },
-        groupBy,
-        false
-      )
-    }
+      time: true,
+      display: { ...d, ...(noStatus ? { treeShowOnlyActive: true } : {}) }
+    })
   })
 }
 
