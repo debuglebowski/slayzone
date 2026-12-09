@@ -863,41 +863,29 @@ export function ToolCallAskUserQuestion({ invocation, timestamp }: ToolProps) {
                 {status[outcome.kind].label}
               </span>
             )
-          // Answered: answer first, then the question; collapsed both truncate to
-          // one line and the header tag waits for the open state.
-          const row =
-            answer !== undefined ? (
-              <>
-                <CheckIcon
-                  data-testid="ask-answer-check"
-                  className="size-3 shrink-0 translate-y-0.5 text-info-foreground"
-                />
-                <span
-                  className={cn(
-                    'font-medium text-foreground',
-                    hidden ? 'max-w-[60%] shrink-0 truncate' : 'min-w-0 break-words'
-                  )}
-                >
-                  {answer}
-                </span>
-                <span aria-hidden className="shrink-0 text-muted-foreground/50">
-                  ·
-                </span>
-                <span className={cn('min-w-0 flex-1 text-muted-foreground', hidden && 'truncate')}>
-                  {q.question}
-                </span>
-                {!hidden && q.header && <QuestionTag>{q.header}</QuestionTag>}
-              </>
-            ) : (
-              <>
-                <span className="min-w-0 flex-1 text-muted-foreground">{q.question}</span>
-                {right}
-                {q.header && <QuestionTag>{q.header}</QuestionTag>}
-              </>
-            )
+          // Answered + collapsed: just the answer. Opened: the question, its
+          // tag and the options (the picked one checked) — like any other row.
+          const collapsedAnswer = answer !== undefined && hidden
+          const row = collapsedAnswer ? (
+            <>
+              <CheckIcon
+                data-testid="ask-answer-check"
+                className="size-3 shrink-0 translate-y-0.5 text-info-foreground"
+              />
+              <span className="min-w-0 flex-1 break-words font-medium text-foreground">
+                {answer}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1 text-muted-foreground">{q.question}</span>
+              {right}
+              {q.header && <QuestionTag>{q.header}</QuestionTag>}
+            </>
+          )
           const rowClass = cn(
             'flex w-full items-baseline px-3 py-1.5 text-left text-xs leading-snug',
-            answer !== undefined ? cn('gap-2', !hidden && 'flex-wrap') : 'gap-2.5'
+            collapsedAnswer ? 'gap-2' : 'gap-2.5'
           )
           return (
             <div key={qi} className={cn(qi > 0 && 'border-t border-border')}>
@@ -908,6 +896,7 @@ export function ToolCallAskUserQuestion({ invocation, timestamp }: ToolProps) {
                   type="button"
                   aria-expanded={!hidden}
                   onClick={() => setHidden(!hidden)}
+                  title={collapsedAnswer ? q.question : undefined}
                   className={cn(rowClass, 'transition-colors hover:bg-accent/40')}
                 >
                   {row}

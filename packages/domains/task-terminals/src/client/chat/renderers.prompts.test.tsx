@@ -133,12 +133,12 @@ describe('AskUserQuestion card', () => {
     expect(screen.getByText('Blue')).toBeTruthy()
     expect(screen.getByTestId('ask-answer-check')).toBeTruthy()
     expect(screen.queryByText('Red')).toBeNull()
-    fireEvent.click(screen.getByText('Which color do you prefer?'))
+    fireEvent.click(screen.getByText('Blue'))
     expect(screen.getByText('Red')).toBeTruthy()
     expect(screen.getByText('Pick red')).toBeTruthy()
   })
 
-  it('answered, collapsed: answer leads the row, no header tag until opened', () => {
+  it('answered, collapsed: only the answer; question + tag once opened', () => {
     const inv = ask({ status: 'done' } as Partial<ToolInvocation>)
     renderAsk(inv, [
       promptFor(
@@ -151,11 +151,11 @@ describe('AskUserQuestion card', () => {
         'answer'
       )
     ])
-    const answer = screen.getByText('Blue')
-    const question = screen.getByText('Which color do you prefer?')
-    expect(answer.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByText('Blue')).toBeTruthy()
+    expect(screen.queryByText('Which color do you prefer?')).toBeNull()
     expect(screen.queryByText('Color')).toBeNull()
-    fireEvent.click(question)
+    fireEvent.click(screen.getByText('Blue'))
+    expect(screen.getByText('Which color do you prefer?')).toBeTruthy()
     expect(screen.getByText('Color')).toBeTruthy()
   })
 
@@ -176,7 +176,7 @@ describe('AskUserQuestion card', () => {
         'answer'
       )
     ])
-    fireEvent.click(screen.getByText('Which color do you prefer?'))
+    fireEvent.click(screen.getByText('Blue'))
     expect(screen.getByText('Notes: darker')).toBeTruthy()
   })
 
