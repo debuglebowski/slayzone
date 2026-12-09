@@ -39,7 +39,7 @@ export function SnoozeButton({
             <button
               type="button"
               data-testid="snooze"
-              className="flex h-7 shrink-0 items-center gap-1 rounded-md pl-2 pr-3 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground window-no-drag"
+              className="flex h-7 shrink-0 items-center gap-1 rounded-md pl-2 pr-3 text-xs bg-muted-foreground/10 text-muted-foreground transition-colors hover:bg-muted-foreground/15 hover:text-foreground data-[state=open]:bg-muted-foreground/15 data-[state=open]:text-foreground window-no-drag"
             >
               <AlarmClock className="size-3.5" />
               {isSnoozed ? 'Snoozed' : 'Snooze'}
