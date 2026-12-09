@@ -127,3 +127,18 @@ test('session overview uses the computer chat mirror after hub restart', async (
     registry.setChatSessionSource(null)
   }
 })
+
+test("mergeSessions: carries a PTY session's awaitingUser; omits false", () => {
+  expect(
+    mergeSessions({
+      ptys: [
+        { sessionId: 'a', state: 'idle', awaitingUser: true },
+        { sessionId: 'b', state: 'idle', awaitingUser: false }
+      ],
+      chats: []
+    })
+  ).toEqual([
+    { sessionId: 'a', state: 'idle', kind: 'pty', awaitingUser: true },
+    { sessionId: 'b', state: 'idle', kind: 'pty' }
+  ])
+})

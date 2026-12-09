@@ -287,13 +287,23 @@ export const ptyRouter = router({
       return () => ev.off('background-jobs', handler)
     })
   ),
-  /** What a claude session waits on the user for (pending permission /
-   *  elicitation, waiting subagents, last notification); `waitingOn` absent =
-   *  nothing. Data only. Snapshot: `sessionList` carries the same per session. */
+  /** What a session waits on the user for: claude's `waitingOn` (pending
+   *  permission / elicitation, waiting subagents, last notification; absent =
+   *  nothing) and the hook's `awaitingUser` (a question / permission prompt, any
+   *  hook-driven provider; absent = false). Each event is the full current pair.
+   *  Snapshot: `sessionList` carries the same per session. */
   onWaitingOn: publicProcedure.subscription(() =>
-    observable<{ sessionId: string; waitingOn?: AgentWaitingOn }>((emit) => {
-      const handler = (sessionId: string, waitingOn: AgentWaitingOn | undefined): void =>
-        emit.next({ sessionId, ...(waitingOn ? { waitingOn } : {}) })
+    observable<{ sessionId: string; waitingOn?: AgentWaitingOn; awaitingUser?: true }>((emit) => {
+      const handler = (
+        sessionId: string,
+        waitingOn: AgentWaitingOn | undefined,
+        awaitingUser: boolean
+      ): void =>
+        emit.next({
+          sessionId,
+          ...(waitingOn ? { waitingOn } : {}),
+          ...(awaitingUser ? { awaitingUser: true as const } : {})
+        })
       const ev = getPtyDeps().events
       ev.on('waiting-on', handler)
       return () => ev.off('waiting-on', handler)

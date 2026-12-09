@@ -44,9 +44,11 @@ export type PtyEventMap = {
    *  `servers`: those of them listening on TCP; omitted by emitters that can't
    *  tell (chat sessions) = none. */
   'background-jobs': [sessionId: string, count: number, servers?: BackgroundServer[]]
-  /** What a claude session waits on the user for (agent-tree `waitingOn`);
-   *  undefined = nothing. Data only — a separate fact from `state`. */
-  'waiting-on': [sessionId: string, waitingOn: AgentWaitingOn | undefined]
+  /** What a session waits on the user for — a separate fact from `state`:
+   *  `waitingOn` (claude's agent tree; undefined = nothing) and `awaitingUser`
+   *  (the lifecycle hook's "blocked on a question/permission", every hook-driven
+   *  provider). Emitted when either changes; clients read both as blockers. */
+  'waiting-on': [sessionId: string, waitingOn: AgentWaitingOn | undefined, awaitingUser: boolean]
   prompt: [sessionId: string, prompt: unknown]
   'session-detected': [sessionId: string, conversationId: string]
   'dev-server-detected': [sessionId: string, url: string]

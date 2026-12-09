@@ -406,12 +406,18 @@ export interface PtyInfo {
   backgroundServers?: BackgroundServer[]
   /** What the claude agent is waiting on the user for; absent = nothing known. */
   waitingOn?: AgentWaitingOn
+  /** The lifecycle hook says the agent is blocked on the user (a question,
+   *  ExitPlanMode, a permission prompt — claude, codex, antigravity); absent =
+   *  not. A blocker for the task's agent group (`agentGroup`). */
+  awaitingUser?: boolean
 }
 
 /**
  * What a hook-driven claude session is waiting on the user for, per its hooks.
- * DATA ONLY: none of it feeds the TerminalState, `needs_attention`, or the
- * hibernate/pause guards (those still read the agent tree's `awaitingUser`).
+ * None of it feeds the TerminalState, `needs_attention`, or the hibernate/pause
+ * guards (those still read the agent tree's `awaitingUser`). Clients read a
+ * pending `permission`, `elicitation` or waiting `subagents` as a blocker for the
+ * task's agent group (`agentGroup` in `@slayzone/task-contracts`).
  * Every field is optional; an empty set of facts is sent as an absent
  * `waitingOn`, never `{}`. Times are hub epoch ms (when the hook arrived).
  */
@@ -458,6 +464,9 @@ export interface SessionInfo {
   /** What the agent is waiting on the user for (see {@link AgentWaitingOn});
    *  absent = nothing known. */
   waitingOn?: AgentWaitingOn
+  /** Blocked on the user per the lifecycle hook (see {@link PtyInfo.awaitingUser});
+   *  absent = not. */
+  awaitingUser?: boolean
 }
 
 /** Snapshot of one live chat session (transport: streaming JSON to subprocess). */

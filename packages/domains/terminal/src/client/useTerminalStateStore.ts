@@ -18,7 +18,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useMemo } from 'react'
 import { useSubscription } from '@slayzone/transport/client'
 import { getTrpcClient, listHubClients, useTRPC, useTRPCClient } from './trpc'
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import type { AgentWaitingOn, SessionWaiting, TerminalState } from '@slayzone/terminal-contracts'
 import { isAliveTerminalState } from '@slayzone/terminal-contracts'
 import { listHibernatedSessionIds } from './hibernated-sessions-source'
 import { taskIdFromSessionId } from './session-id'
@@ -26,6 +26,8 @@ import {
   ALIVE_STATES,
   applyBackgroundJobs,
   applyExit,
+  applyWaiting,
+  blockedTaskIds,
   applyHibernated,
   applyStateChange,
   clearSession,
@@ -44,6 +46,8 @@ export interface TerminalStateStore extends TerminalStateData {
   applyExit: (sessionId: string) => void
   /** pty:background-jobs → adopt the count. */
   applyBackgroundJobs: (sessionId: string, count: number) => void
+  /** pty:waiting-on → adopt what the session waits on the user for. */
+  applyWaiting: (sessionId: string, waiting: SessionWaiting) => void
   /** pty:hibernated → synthesize 'hibernated'. */
   applyHibernated: (sessionId: string) => void
   /** resetTaskState/cleanupTask → forget a session entirely. */
@@ -76,6 +80,9 @@ export const useTerminalStateStore = create<TerminalStateStore>()(
 
     applyBackgroundJobs: (sessionId, count) =>
       set((s) => applyBackgroundJobs(s, sessionId, count, Date.now())),
+
+    applyWaiting: (sessionId, waiting) =>
+      set((s) => applyWaiting(s, sessionId, waiting, Date.now())),
 
     applyHibernated: (sessionId) => set((s) => applyHibernated(s, sessionId, Date.now())),
 
@@ -110,6 +117,22 @@ export function useSessionStateRaw(sessionId: string): TerminalState | undefined
 /** Claude background jobs still running in a session (0 = none). */
 export function useSessionBackgroundJobs(sessionId: string): number {
   return useTerminalStateStore((s) => s.jobsById[sessionId] ?? 0)
+}
+
+/** What a session waits on the user for (`waitingOn` + `awaitingUser`); undefined =
+ *  nothing. Stable reference until it changes. */
+export function useSessionWaiting(sessionId: string): SessionWaiting | undefined {
+  return useTerminalStateStore((s) => s.waitingById[sessionId])
+}
+
+/** Task IDs with a session (main or any other tab) clearly blocked on the user —
+ *  a question, permission prompt, elicitation or a waiting subagent
+ *  (`isSessionBlocked`). One of the blockers of the agent group (`agentGroup`);
+ *  open `slay report ask`s are the caller's to add. Re-renders only on membership
+ *  change. */
+export function useBlockedTaskIds(): Set<string> {
+  const ids = useTerminalStateStore(useShallow((s) => blockedTaskIds(s.waitingById)))
+  return useMemo(() => new Set(ids), [ids])
 }
 
 /** Task-level state — the task's MAIN session is `${taskId}:${taskId}`. */
@@ -199,6 +222,8 @@ async function pullReconcile(): Promise<void> {
             sessionId: string
             state: string
             backgroundJobs?: number
+            waitingOn?: AgentWaitingOn
+            awaitingUser?: boolean
           }>
         })
       )
@@ -209,7 +234,9 @@ async function pullReconcile(): Promise<void> {
       sessions.map((s) => ({
         sessionId: s.sessionId,
         state: s.state as TerminalState,
-        backgroundJobs: s.backgroundJobs
+        backgroundJobs: s.backgroundJobs,
+        waitingOn: s.waitingOn,
+        awaitingUser: s.awaitingUser
       })),
       hibernatedIds,
       dispatchedAt,
@@ -261,6 +288,13 @@ export function useWireTerminalStateStore(): void {
   )
 
   useSubscription(
+    trpc.pty.onWaitingOn.subscriptionOptions(undefined, {
+      onData: ({ sessionId, waitingOn, awaitingUser }) =>
+        store().applyWaiting(sessionId, { waitingOn, awaitingUser })
+    })
+  )
+
+  useSubscription(
     trpc.pty.onHibernated.subscriptionOptions(undefined, {
       onData: ({ sessionId }) => store().applyHibernated(sessionId)
     })
@@ -278,7 +312,9 @@ export function useWireTerminalStateStore(): void {
           sessions.map((s) => ({
             sessionId: s.sessionId,
             state: s.state,
-            backgroundJobs: s.backgroundJobs
+            backgroundJobs: s.backgroundJobs,
+            waitingOn: s.waitingOn,
+            awaitingUser: s.awaitingUser
           }))
         )
       )

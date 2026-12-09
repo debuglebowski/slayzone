@@ -426,6 +426,7 @@ run_harness packages/domains/tasks/src/client/scratch-task.test.ts
 # Triage: intake/actions schema, view model, board hiding, Triage view + sidebar block + project setting.
 run_harness packages/domains/task-contracts/src/triage.test.ts
 run_harness packages/domains/task-contracts/src/needs-attention.test.ts
+run_harness packages/domains/task-contracts/src/agent-group.test.ts
 run_harness packages/domains/tabs-state/src/triage-view.test.ts
 run_harness packages/domains/tasks/src/client/triage-filter.test.ts
 run_harness packages/domains/tasks/src/client/triage/triage-model.test.ts
@@ -697,6 +698,8 @@ run_harness packages/shared/db-migrations/src/v242-task-duplicate-of-migration.t
 run_harness packages/shared/db-migrations/src/v243-task-needs-attention-at-migration.test.ts
 # v244: tasks.agent_state_at (when the main agent entered its state: a row's time).
 run_harness packages/shared/db-migrations/src/v244-task-agent-state-at-migration.test.ts
+# v247: tasks.acknowledged (Needs you → Idle), backfilled = NOT needs_attention.
+run_harness packages/shared/db-migrations/src/v247-task-acknowledged-migration.test.ts
 run_harness packages/shared/db-migrations/src/v212-project-folder-bound-computers-migration.test.ts
 run_harness packages/shared/db-migrations/src/v213-drop-chat-session-tab-recovery-migration.test.ts
 run_harness packages/apps/api/src/owner-policy-path-ratchet.test.ts
@@ -1145,6 +1148,7 @@ run_harness packages/domains/voice/src/shared/voice-loop.test.ts
 run_harness packages/apps/hub/src/store-rollback-recovery.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-hook.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-stop-gate.test.ts
+run_harness packages/domains/terminal-contracts/src/session-blocker.test.ts
 run_harness packages/domains/chat-runtime/src/server/backups.test.ts
 run_harness packages/domains/chat-runtime/src/server/archive-privacy.test.ts
 run_harness packages/domains/chat-runtime/src/server/byte-ranges.test.ts

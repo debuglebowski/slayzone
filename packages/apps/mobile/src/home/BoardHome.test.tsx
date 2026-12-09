@@ -1007,7 +1007,7 @@ describe('BoardHome: 🔔 and the project switcher', () => {
             feedOf(homeHub, homeBoard()),
             feedOf(workHub, waiting(), {
               agents: {
-                state: { byId: { 'a:t2': 'idle' }, hibernated: {}, lastPushedAt: {}, jobsById: {} },
+                state: { byId: { 'a:t2': 'idle' }, hibernated: {}, lastPushedAt: {}, jobsById: {}, waitingById: {} },
                 loaded: true,
                 error: null
               } as never

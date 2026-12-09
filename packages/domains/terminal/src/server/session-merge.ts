@@ -12,6 +12,7 @@ interface MergeInputs {
     backgroundJobs?: number
     backgroundServers?: BackgroundServer[]
     waitingOn?: AgentWaitingOn
+    awaitingUser?: boolean
   }>
   chats: ReadonlyArray<{ sessionId: string; state: TerminalState; backgroundJobs?: number }>
 }
@@ -38,7 +39,8 @@ export function mergeSessions({ ptys, chats }: MergeInputs): SessionInfo[] {
       kind: 'pty',
       ...(p.backgroundJobs ? { backgroundJobs: p.backgroundJobs } : {}),
       ...(p.backgroundServers?.length ? { backgroundServers: p.backgroundServers } : {}),
-      ...(p.waitingOn ? { waitingOn: p.waitingOn } : {})
+      ...(p.waitingOn ? { waitingOn: p.waitingOn } : {}),
+      ...(p.awaitingUser ? { awaitingUser: true } : {})
     })
     seen.add(p.sessionId)
   }
