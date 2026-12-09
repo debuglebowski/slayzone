@@ -4,7 +4,7 @@ import { useShownComputerPlaces } from './computer-places'
 import { cn, useNow } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { useTerminalStateStore } from '@slayzone/terminal'
+import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { useTabStore, type TasksBlock as TasksBlockDef } from '@slayzone/tabs-state'
 import type { SidebarViewContext } from '../types'
 import {
@@ -69,11 +69,18 @@ export function TasksBlock({
     needsStates && !agentStates ? s.byId : NO_STATES
   )
   const stateOf = mainStateOf(agentStates ?? liveStates)
+  // Blockers (an agent on a question / permission, an open ask) put a task in Needs
+  // you whatever its state (`agentGroup`). A preview has only its mock asks.
+  const blockedSessions = useBlockedTaskIds()
+  const openAsks = ctx.taskOpenAsks
+  const blockedOf = (taskId: string): boolean =>
+    (!agentStates && blockedSessions.has(taskId)) || (openAsks?.has(taskId) ?? false)
   const now = useNow(60_000)
 
   const listed = tasksForBlock(config, {
     tasks,
     stateOf,
+    blockedOf,
     pinnedIds: data.pinnedSet,
     sessionTaskIds,
     openTabTaskIds: data.openTabOrder,
@@ -84,8 +91,8 @@ export function TasksBlock({
   })
   const needs = config.show === 'needs'
   const manual = config.sort === 'manual' && config.groupBy !== 'recent'
-  // Grouped by agent with the manual order: Needs you / Idle placed by when each task
-  // started waiting on you (`sectionsForBlock`).
+  // Grouped by agent with the manual order: Needs you placed by when each task started
+  // waiting on you (`sectionsForBlock`).
   const waitingSections = config.groupBy === 'agent' && manual
   // Lists whose manual order is the tree's: tasks arriving in a section are placed as
   // the block's `arrivals` says (pinned / open tabs keep their own order; what needs
@@ -97,6 +104,7 @@ export function TasksBlock({
     block.id,
     sectionsForBlock(listed, config, {
       stateOf,
+      blockedOf,
       pinnedIds: data.pinnedSet,
       blockedIds: blockedTaskIds,
       projects: data.sortedProjects,
@@ -179,7 +187,7 @@ export function TasksBlock({
   const reasons = config.reason
     ? new Map(
         listed.flatMap((t) => {
-          const why = needsReason(t, stateOf(t.id), ctx.taskOpenAsks?.has(t.id) ?? false)
+          const why = needsReason(t, stateOf(t.id), blockedOf(t.id))
           return why ? [[t.id, why] as const] : []
         })
       )
@@ -190,7 +198,7 @@ export function TasksBlock({
     ? new Map(
         sections.flatMap((s) =>
           s.tasks.flatMap((t) => {
-            const since = rowTimeSince(t, agentBucket(t, stateOf(t.id)))
+            const since = rowTimeSince(t, agentBucket(t, stateOf(t.id), blockedOf(t.id)))
             return since != null ? [[t.id, shortAgeLabel(since, now)] as const] : []
           })
         )

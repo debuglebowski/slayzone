@@ -104,8 +104,8 @@ export type TasksShow = (typeof TASKS_SHOWS)[number]
 /**
  * Where tasks that arrive in a manually ordered list or section go: above the manual
  * order (newest first), below it (newest last), or in their manual place. Arriving:
- * entering the list or a section of it (an agent starts → Running; flagged unread →
- * Needs you). Needs you / Idle place by when the task started waiting on you.
+ * entering the list or a section of it (an agent starts → Running; its agent stops →
+ * Needs you). Needs you places by when the task started waiting on you.
  */
 export const TASKS_ARRIVALS = ['top', 'bottom', 'in-place'] as const
 export type TasksArrivals = (typeof TASKS_ARRIVALS)[number]

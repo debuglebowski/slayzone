@@ -346,7 +346,7 @@ function TasksFields({
           c.show !== 'open' && (
             <Line
               label="New arrivals"
-              hint="Tasks entering the list or a section; Needs you and Idle by when they started waiting"
+              hint="Tasks entering the list or a section; Needs you by when they started waiting"
             >
               <Seg<TasksArrivals>
                 fill

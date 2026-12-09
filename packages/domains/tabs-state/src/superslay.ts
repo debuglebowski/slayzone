@@ -8,16 +8,22 @@
  * a session counts what you slew and finished (`tallySession`). The app feeds in the
  * board, the agents' states and the open asks.
  */
-import type { Task } from '@slayzone/task-contracts'
+import { taskAgentGroup, type Task } from '@slayzone/task-contracts'
 
-/** Why a task waits on you. */
-export type SuperSlayReason = 'asks' | 'finished' | 'error' | 'idle'
+/**
+ * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`):
+ * `asks` — an open ask, or an agent blocked on a question / permission / elicitation;
+ * `error` — its main agent stopped with an error; `finished` — its main agent stopped
+ * otherwise (finished its turn, only subagents left). The last two until acknowledged.
+ * (A retired `idle` — an agent idle at its prompt — is now acknowledged "Idle", and
+ * dropped from stored settings.)
+ */
+export type SuperSlayReason = 'asks' | 'finished' | 'error'
 
 export const SUPERSLAY_REASONS: ReadonlyArray<{ key: SuperSlayReason; label: string }> = [
   { key: 'asks', label: 'Asks you something' },
   { key: 'finished', label: 'Finished its turn' },
-  { key: 'error', label: 'Stopped with an error' },
-  { key: 'idle', label: 'Idle at its prompt' }
+  { key: 'error', label: 'Stopped with an error' }
 ]
 
 export type SuperSlayOrder = 'oldest' | 'newest'
@@ -149,26 +155,27 @@ export type SuperSlayTask = Pick<
   | 'archived_at'
   | 'needs_attention'
   | 'needs_attention_at'
+  | 'acknowledged'
   | 'agent_state_at'
   | 'last_interaction_at'
   | 'created_at'
 >
 
 /**
- * Why a task waits on you, by its main agent's state; null when it doesn't. An open ask
- * wins, then an error, then the unread flag (its agent finished a turn you haven't
- * looked at, or you marked it unread), then an agent idle at its prompt.
+ * Why a task waits on you, by the shared agent group (`agentGroup`); null when it
+ * doesn't. `blocked` (an open ask, or an agent blocked on a question / permission)
+ * wins, then an unacknowledged error, then any other unacknowledged stop. Unread
+ * alone never makes a task wait on you.
  */
 export function waitReason(
-  task: Pick<Task, 'needs_attention'>,
+  task: Pick<Task, 'needs_attention' | 'acknowledged'>,
   mainState: string | undefined,
-  hasOpenAsk: boolean
+  blocked: boolean
 ): SuperSlayReason | null {
-  if (hasOpenAsk) return 'asks'
-  if (mainState === 'error') return 'error'
-  if (task.needs_attention) return 'finished'
-  if (mainState === 'idle') return 'idle'
-  return null
+  if (blocked) return 'asks'
+  const state = mainState as Parameters<typeof taskAgentGroup>[1]
+  if (taskAgentGroup(task, state, false) !== 'needs-you') return null
+  return mainState === 'error' ? 'error' : 'finished'
 }
 
 /**
@@ -202,12 +209,16 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   /** A task's main agent state (`taskId:taskId`), or undefined without one. */
   stateOf: (taskId: string) => string | undefined
   openAskTaskIds: ReadonlySet<string>
+  /** Tasks with an agent blocked on the user (`useBlockedTaskIds`); absent: none. */
+  blockedTaskIds?: ReadonlySet<string>
   isDone: (task: T) => boolean
 }): WaitingTask<T>[] {
   const out: WaitingTask<T>[] = []
   for (const task of input.tasks) {
     if (task.archived_at || input.isDone(task)) continue
-    const reason = waitReason(task, input.stateOf(task.id), input.openAskTaskIds.has(task.id))
+    const blocked =
+      input.openAskTaskIds.has(task.id) || (input.blockedTaskIds?.has(task.id) ?? false)
+    const reason = waitReason(task, input.stateOf(task.id), blocked)
     if (reason) out.push({ task, reason, since: needsYouSince(task) })
   }
   return out

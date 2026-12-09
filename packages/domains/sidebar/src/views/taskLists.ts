@@ -1,4 +1,9 @@
-import type { Task } from '@slayzone/task-contracts'
+import {
+  AGENT_GROUPS,
+  taskAgentGroup,
+  type AgentGroup,
+  type Task
+} from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import {
   needsYouSince,
@@ -25,29 +30,27 @@ import {
  */
 
 /**
- * Where a task's agent stands, from the user's point of view. `needs-you`: the task
- * is flagged unread (the agent finished or asked before the user looked) or the agent
- * errored. `running`: working (or starting, or only background subagents left).
- * `idle`: alive and waiting at its prompt. `paused`: hibernated (paused by the user or
- * idle-closed), resumes on reopen. `none`: no live agent.
+ * Where a task's agent stands, from the user's point of view: the shared agent group
+ * (`agentGroup`, `@slayzone/task-contracts` agent-group.ts — the one rule SuperSlay,
+ * the app badge and the rest follow too).
  */
-export type AgentBucket = 'needs-you' | 'running' | 'idle' | 'paused' | 'none'
+export type AgentBucket = AgentGroup
 
-export const AGENT_BUCKETS: ReadonlyArray<{ key: AgentBucket; label: string }> = [
-  { key: 'needs-you', label: 'Needs you' },
-  { key: 'running', label: 'Running' },
-  { key: 'idle', label: 'Idle' },
-  { key: 'paused', label: 'Paused' },
-  { key: 'none', label: 'No agent' }
-]
+export const AGENT_BUCKETS: ReadonlyArray<{ key: AgentBucket; label: string }> = AGENT_GROUPS
 
-export function agentBucket(task: Task, mainState: TerminalState | undefined): AgentBucket {
-  if (task.needs_attention || mainState === 'error') return 'needs-you'
-  if (mainState === 'running' || mainState === 'background' || mainState === 'starting')
-    return 'running'
-  if (mainState === 'idle') return 'idle'
-  if (mainState === 'hibernated') return 'paused'
-  return 'none'
+/** Whether any of a task's agents is clearly blocked on the user, or an ask is open
+ *  (`isSessionBlocked` over its sessions, plus its open `slay report ask`s). */
+export type BlockedOf = (taskId: string) => boolean
+
+const NOT_BLOCKED: BlockedOf = () => false
+
+/** A task's agent group, by its main agent's state and whether anything blocks it. */
+export function agentBucket(
+  task: Task,
+  mainState: TerminalState | undefined,
+  blocked = false
+): AgentBucket {
+  return taskAgentGroup(task, mainState, blocked)
 }
 
 export interface ListGroup<K extends string = string> {
@@ -59,11 +62,12 @@ export interface ListGroup<K extends string = string> {
 /** Tasks bucketed by agent state, in bucket order; empty buckets left out. */
 export function groupByAgent(
   tasks: readonly Task[],
-  stateOf: (taskId: string) => TerminalState | undefined
+  stateOf: (taskId: string) => TerminalState | undefined,
+  blockedOf: BlockedOf = NOT_BLOCKED
 ): ListGroup<AgentBucket>[] {
   const byBucket = new Map<AgentBucket, Task[]>()
   for (const t of tasks) {
-    const b = agentBucket(t, stateOf(t.id))
+    const b = agentBucket(t, stateOf(t.id), blockedOf(t.id))
     const list = byBucket.get(b) ?? []
     list.push(t)
     byBucket.set(b, list)
@@ -158,29 +162,28 @@ export function orderWaiting(tasks: readonly Task[], arrivals: TasksArrivals): T
   return [...newestFirst.filter((t) => needsYouSince(t) == null), ...known]
 }
 
-/** Agent buckets of tasks waiting on you: unread / errored, and idle at the prompt. */
-export const WAITING_BUCKETS: ReadonlySet<string> = new Set<AgentBucket>(['needs-you', 'idle'])
+/** Agent buckets of tasks waiting on you: Needs you (Idle is acknowledged). */
+export const WAITING_BUCKETS: ReadonlySet<string> = new Set<AgentBucket>(['needs-you'])
 
 /**
- * Tasks waiting for the user: flagged unread / errored ones, then agents idle at their
- * prompt, each part placed by when it started waiting on you as `arrivals` says (top:
- * newest first). From every project; archived and done left out.
+ * Tasks waiting for the user (the Needs-you group: blocked, or a stopped main agent not
+ * yet acknowledged), placed by when each started waiting on you as `arrivals` says
+ * (top: newest first). From every project; archived and done left out.
  */
 export function needsYouTasks(
   tasks: readonly Task[],
   stateOf: (taskId: string) => TerminalState | undefined,
   doneTaskIds?: ReadonlySet<string>,
-  arrivals: TasksArrivals = 'top'
+  arrivals: TasksArrivals = 'top',
+  blockedOf: BlockedOf = NOT_BLOCKED
 ): Task[] {
-  const attention: Task[] = []
-  const idle: Task[] = []
-  for (const t of tasks) {
-    if (t.archived_at || doneTaskIds?.has(t.id)) continue
-    const b = agentBucket(t, stateOf(t.id))
-    if (b === 'needs-you') attention.push(t)
-    else if (b === 'idle') idle.push(t)
-  }
-  return [...orderWaiting(attention, arrivals), ...orderWaiting(idle, arrivals)]
+  const waiting = tasks.filter(
+    (t) =>
+      !t.archived_at &&
+      !doneTaskIds?.has(t.id) &&
+      agentBucket(t, stateOf(t.id), blockedOf(t.id)) === 'needs-you'
+  )
+  return orderWaiting(waiting, arrivals)
 }
 
 /** How long ago `since` (epoch ms) was, at a glance: "now", "4m", "2h", "3d". */
@@ -206,23 +209,24 @@ export function holdOrder(tasks: readonly Task[], shownIds: readonly string[]): 
 }
 
 /**
- * Why a task needs you, in a word; null when it doesn't. An open ask wins. The rules are
- * SuperSlay's (`waitReason`), so the sidebar and SuperSlay agree on what waits on you.
+ * Why a task needs you, in a word ('asks', 'error', 'finished'); null when it doesn't.
+ * `blocked`: an open ask or an agent blocked on a question / permission (wins). The
+ * rules are SuperSlay's (`waitReason`), so the sidebar and SuperSlay agree on what
+ * waits on you.
  */
 export function needsReason(
   task: Task,
   mainState: TerminalState | undefined,
-  hasOpenAsk: boolean
+  blocked: boolean
 ): string | null {
-  const reason = waitReason(task, mainState, hasOpenAsk)
-  if (reason === 'finished') return 'unread'
-  if (reason === 'idle') return 'waiting'
-  return reason
+  return waitReason(task, mainState, blocked)
 }
 
 export interface TaskListInput {
   tasks: readonly Task[]
   stateOf: (taskId: string) => TerminalState | undefined
+  /** Blockers per task (see {@link BlockedOf}); absent: none known. */
+  blockedOf?: BlockedOf
   pinnedIds: ReadonlySet<string>
   /** Tasks with a live agent session: they pass `all`'s filters, like in the tree. */
   sessionTaskIds: ReadonlySet<string>
@@ -234,9 +238,6 @@ export interface TaskListInput {
   activeProjectIds: ReadonlySet<string>
   now?: Date
 }
-
-const isRunning = (s: TerminalState | undefined): boolean =>
-  s === 'running' || s === 'starting' || s === 'background'
 
 /** The tasks a Tasks block lists, in order, limit applied (see `TasksBlockConfig`). */
 export function tasksForBlock(config: TasksBlockConfig, input: TaskListInput): Task[] {
@@ -266,10 +267,14 @@ export function tasksForBlock(config: TasksBlockConfig, input: TaskListInput): T
       break
     }
     case 'needs':
-      list = needsYouTasks(tasks, stateOf, doneTaskIds, config.arrivals)
+      list = needsYouTasks(tasks, stateOf, doneTaskIds, config.arrivals, input.blockedOf)
       break
     case 'running':
-      list = tasks.filter((t) => !t.archived_at && isRunning(stateOf(t.id)))
+      // The Running group: the main agent working, nothing blocking it.
+      list = tasks.filter(
+        (t) =>
+          !t.archived_at && agentBucket(t, stateOf(t.id), input.blockedOf?.(t.id)) === 'running'
+      )
       break
     case 'pinned':
       list = tasks.filter((t) => !t.archived_at && pinnedIds.has(t.id))
@@ -392,6 +397,8 @@ function nearestListedAncestor(
 
 export interface SectionInput {
   stateOf: (taskId: string) => TerminalState | undefined
+  /** Blockers per task (see {@link BlockedOf}); absent: none known. */
+  blockedOf?: BlockedOf
   pinnedIds: ReadonlySet<string>
   blockedIds?: ReadonlySet<string>
   /** Projects in sidebar order, for project sections. */
@@ -583,7 +590,7 @@ function restSections(
         ? [{ key: 'all', kind: 'all', label: splitOff ? 'Other' : null, tasks }]
         : []
     case 'agent':
-      return groupByAgent(tasks, input.stateOf).map((g) => ({
+      return groupByAgent(tasks, input.stateOf, input.blockedOf).map((g) => ({
         key: g.key,
         kind: 'agent',
         label: g.label,

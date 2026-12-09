@@ -8,8 +8,8 @@ import {
   type TallySnapshot,
   type WaitingTask
 } from '@slayzone/tabs-state'
-import type { Task } from '@slayzone/task-contracts'
-import { useTerminalStateStore } from '@slayzone/terminal'
+import { isAcknowledged, type Task } from '@slayzone/task-contracts'
+import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { useBoardReports, type BoardAsk } from '../views/useBoardReports'
 
 /** The board SuperSlay walks: every hub's tasks and projects, from the composing app. */
@@ -51,6 +51,8 @@ export function useSuperSlayData(
   want: { asks: boolean } = { asks: true }
 ): SuperSlayData {
   const states = useTerminalStateStore((s) => s.byId)
+  // Agents blocked on a question / permission: they wait on you whatever their state.
+  const blockedTaskIds = useBlockedTaskIds()
   const reports = useBoardReports({
     digest: false,
     asks: want.asks,
@@ -61,7 +63,13 @@ export function useSuperSlayData(
   // Done for waiting: completed or canceled (a canceled task waits on no one).
   const isClosed = (t: Task): boolean => isTerminalStatus(t.status, columnsOf.get(t.project_id))
   const openAskTaskIds = new Set(reports.openAsks.map((a) => a.taskId))
-  const waiting = waitingTasks({ tasks: board.tasks, stateOf, openAskTaskIds, isDone: isClosed })
+  const waiting = waitingTasks({
+    tasks: board.tasks,
+    stateOf,
+    openAskTaskIds,
+    blockedTaskIds,
+    isDone: isClosed
+  })
   const controlledIds = new Set(reports.controls.map((c) => c.taskId))
   const queue = superSlayQueue(waiting, settings, controlledIds)
   let workingCount = 0
@@ -85,10 +93,14 @@ export function useSuperSlayData(
       openIds,
       doneIds,
       closed: (id) => byId.has(id) && closed(id),
-      // Dealt with: done, archived or canceled, or its agent working again (answered).
+      // Dealt with: done, archived or canceled, its agent working again (answered), or
+      // acknowledged.
       settled: (id) => {
         const t = byId.get(id)
-        return !!t && (!!t.archived_at || isClosed(t) || isAgentRunning(stateOf(id)))
+        return (
+          !!t &&
+          (!!t.archived_at || isClosed(t) || isAgentRunning(stateOf(id)) || isAcknowledged(t))
+        )
       }
     }
   }
