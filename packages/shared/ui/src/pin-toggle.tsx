@@ -11,7 +11,8 @@ import { cn } from './utils'
 
 /**
  * Menus whose items can also be pinned as buttons on a bar beside them: the sidebar's
- * More menu (pinned to its footer), the browser panel's ⋯ (pinned to its toolbar).
+ * More menu (pinned to its footer), the browser panel's ⋯ (pinned to its toolbar), the
+ * agent panel's ⋯ (pinned to its header).
  * The owner keeps the pinned ids; these draw the menu row's toggle and the pinned
  * button's right-click unpin.
  */
@@ -31,7 +32,7 @@ export function PinToggle({
   onToggle: () => void
   /** The item's name, for the toggle's accessible name. */
   label: string
-  /** Where a pinned item shows: "footer", "toolbar". */
+  /** Where a pinned item shows: "footer", "toolbar", "header". */
   place: string
   className?: string
 }): React.JSX.Element {
@@ -74,7 +75,7 @@ export function PinnedButtonMenu({
   children
 }: {
   onUnpin: () => void
-  /** Where it is pinned: "footer", "toolbar". */
+  /** Where it is pinned: "footer", "toolbar", "header". */
   place: string
   /** The button's own right-click rows, above Unpin. */
   items?: ReactNode

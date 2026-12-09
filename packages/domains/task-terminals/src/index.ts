@@ -21,5 +21,7 @@ export type {
   TerminalContainerHandle,
   ChatTaskMove,
   ChatArtifactCardProps,
-  ChatArtifactHost
+  ChatArtifactHost,
+  AgentHeaderItem,
+  AgentHeaderPins
 } from './client'

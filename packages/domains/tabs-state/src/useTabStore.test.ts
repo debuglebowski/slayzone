@@ -11,6 +11,7 @@ import {
   loadTabStoreState,
   resolveTaskTabHubs,
   persistedViewState,
+  DEFAULT_AGENT_HEADER_PINS,
   DEFAULT_BROWSER_TOOLBAR_PINS,
   type ClosedTab,
   type TaskLookupTask
@@ -564,6 +565,44 @@ describe('markReadMode: how an unread task becomes read', () => {
     const { persistedViewState } = await import('./useTabStore.js')
     store.getState().setMarkReadMode('auto')
     expect(persistedViewState(store.getState()).markReadMode).toBe('auto')
+  })
+})
+
+describe('agent header pins', () => {
+  const load = (extra: Record<string, unknown> = {}) =>
+    store.getState()._loadState({ tabs: [], activeTabIndex: 0, selectedProjectId: '', ...extra })
+
+  test('a view state without them pins the defaults: the header buttons of before', () => {
+    load()
+    expect(store.getState().agentHeaderPins).toEqual(DEFAULT_AGENT_HEADER_PINS)
+    expect(DEFAULT_AGENT_HEADER_PINS).toEqual([
+      'font-size',
+      'sessions',
+      'messages',
+      'loop',
+      'pause',
+      'power'
+    ])
+  })
+
+  test('saved pins load in their order; junk and duplicates are dropped', () => {
+    load({ agentHeaderPins: ['power', 'doctor', 3, 'power'] })
+    expect(store.getState().agentHeaderPins).toEqual(['power', 'doctor'])
+  })
+
+  test('toggle pins at the end and unpins; move reorders', () => {
+    store.setState({ agentHeaderPins: ['pause', 'power'] })
+    store.getState().toggleAgentHeaderPin('doctor')
+    expect(store.getState().agentHeaderPins).toEqual(['pause', 'power', 'doctor'])
+    store.getState().moveAgentHeaderPin('doctor', 'pause')
+    expect(store.getState().agentHeaderPins).toEqual(['doctor', 'pause', 'power'])
+    store.getState().toggleAgentHeaderPin('pause')
+    expect(store.getState().agentHeaderPins).toEqual(['doctor', 'power'])
+  })
+
+  test('they are part of the persisted view state', () => {
+    store.setState({ agentHeaderPins: ['power'] })
+    expect(persistedViewState(store.getState()).agentHeaderPins).toEqual(['power'])
   })
 })
 

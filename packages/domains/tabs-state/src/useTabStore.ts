@@ -179,6 +179,19 @@ export const DEFAULT_BROWSER_TOOLBAR_PINS: readonly string[] = [
   'pick-element'
 ]
 
+/**
+ * The agent panel's ⋯ items shown on its header until the user changes them, in
+ * header order: the buttons the header had before its items became pinnable.
+ */
+export const DEFAULT_AGENT_HEADER_PINS: readonly string[] = [
+  'font-size',
+  'sessions',
+  'messages',
+  'loop',
+  'pause',
+  'power'
+]
+
 /** `id` pinned at the end, or unpinned. */
 function togglePin(pins: string[], id: string): string[] {
   return pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id]
@@ -235,6 +248,9 @@ export interface TabState {
   // Ids of the browser panel's ⋯ items also shown on its toolbar, in toolbar order
   // (`DEFAULT_BROWSER_TOOLBAR_PINS` until changed). One list for every browser panel.
   browserToolbarPins: string[]
+  // Ids of the agent panel's ⋯ items also shown on its header, in header order
+  // (`DEFAULT_AGENT_HEADER_PINS` until changed). One list for every agent panel.
+  agentHeaderPins: string[]
   // Spaces (`spaces.ts`): the tree sidebar's setups, in switcher order, the one shown,
   // and where the sidebar switches them. Persisted in this same `viewState` slice
   // rather than a settings key of their own: the upgrade from lenses reads the lenses
@@ -323,6 +339,10 @@ export interface TabState {
   toggleBrowserToolbarPin: (id: string) => void
   /** Drop the pinned browser item `id` where `overId` is on the toolbar. */
   moveBrowserToolbarPin: (id: string, overId: string) => void
+  /** Show the agent ⋯ item `id` on the header (at the end), or stop showing it. */
+  toggleAgentHeaderPin: (id: string) => void
+  /** Drop the pinned agent item `id` where `overId` is on the header. */
+  moveAgentHeaderPin: (id: string, overId: string) => void
   setTreeProjectOpen: (projectId: string, open: boolean) => void
   setTaskSectionCollapsed: (blockId: string, sectionKey: string, collapsed: boolean) => void
   /** Replace a Tasks block's arrivals (`taskSectionArrivals`). */
@@ -452,6 +472,7 @@ export interface TabState {
     sidebarFooterPins?: unknown
     sidebarFooterPinsOffered?: unknown
     browserToolbarPins?: unknown
+    agentHeaderPins?: unknown
     // Spaces, or — saved by an older release — lenses and `tree*` display settings:
     // read by `loadSpaces`, which validates every value.
     [key: `tree${string}`]: unknown
@@ -549,6 +570,7 @@ export const useTabStore = create<TabState>()(
     sidebarFooterPins: [...DEFAULT_SIDEBAR_FOOTER_PINS],
     sidebarFooterPinsOffered: [...DEFAULT_SIDEBAR_FOOTER_PINS],
     browserToolbarPins: [...DEFAULT_BROWSER_TOOLBAR_PINS],
+    agentHeaderPins: [...DEFAULT_AGENT_HEADER_PINS],
     spaces: defaultSpaces(),
     activeSpaceId: TODAY_SPACE_ID,
     spaceSwitcher: 'top' as SpaceSwitcher,
@@ -628,6 +650,13 @@ export const useTabStore = create<TabState>()(
       set((s) => {
         const next = movePin(s.browserToolbarPins, id, overId)
         return next ? { browserToolbarPins: next } : {}
+      }),
+    toggleAgentHeaderPin: (id) =>
+      set((s) => ({ agentHeaderPins: togglePin(s.agentHeaderPins, id) })),
+    moveAgentHeaderPin: (id, overId) =>
+      set((s) => {
+        const next = movePin(s.agentHeaderPins, id, overId)
+        return next ? { agentHeaderPins: next } : {}
       }),
 
     setTreeProjectOpen: (projectId, open) =>
@@ -1054,6 +1083,7 @@ export const useTabStore = create<TabState>()(
         sidebarAutoHide: !!state.sidebarAutoHide,
         ...footerPinsOf(state.sidebarFooterPins, state.sidebarFooterPinsOffered),
         browserToolbarPins: parsePins(state.browserToolbarPins, DEFAULT_BROWSER_TOOLBAR_PINS),
+        agentHeaderPins: parsePins(state.agentHeaderPins, DEFAULT_AGENT_HEADER_PINS),
         spaces,
         activeSpaceId,
         spaceSwitcher,
@@ -1401,6 +1431,7 @@ export function persistedViewState(state: TabState) {
     sidebarFooterPins: state.sidebarFooterPins,
     sidebarFooterPinsOffered: state.sidebarFooterPinsOffered,
     browserToolbarPins: state.browserToolbarPins,
+    agentHeaderPins: state.agentHeaderPins,
     treeOpenProjects: state.treeOpenProjects,
     taskSectionsCollapsed: state.taskSectionsCollapsed,
     taskSectionArrivals: state.taskSectionArrivals,

@@ -8,7 +8,6 @@ import {
   History,
   Info,
   MessageSquare,
-  MoreHorizontal,
   Pause,
   Plug,
   Power,
@@ -31,10 +30,9 @@ import {
   useSessionStateRaw
 } from '@slayzone/terminal'
 import { isAliveTerminalState } from '@slayzone/terminal-contracts'
-import { TerminalContainer, MODE_ICONS } from '@slayzone/task-terminals'
+import { TerminalContainer, MODE_ICONS, type AgentHeaderItem } from '@slayzone/task-terminals'
 import {
   Button,
-  cn,
   ContextMenuItem,
   ContextMenuRadioGroup,
   ContextMenuRadioItem,
@@ -43,14 +41,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  PanelMenuItems,
-  DropdownMenuTrigger,
-  IconButton,
   Input,
   toast,
   Tooltip,
@@ -62,6 +52,7 @@ import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPic
 import { useTRPCClient } from '../../trpc'
 import { useAgentPause } from '../../useAgentPause'
 import { PanelFrame } from '../PanelFrame'
+import { useAgentHeaderPins } from '../useAgentHeaderPins'
 import { useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
 import { PRIMARY_INSTANCE_IDS } from '@slayzone/task-contracts'
@@ -208,6 +199,155 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
   const terminalInjectDescShortcut = useShortcutDisplay('terminal-inject-desc')
   const terminalRestartShortcut = useShortcutDisplay('terminal-restart')
   const syncSessionIdShortcut = useShortcutDisplay('sync-session-id')
+  const headerPins = useAgentHeaderPins()
+
+  // The agent's ⋯ items (after the container's own); a pinned one also shows on the
+  // header. They act on the main session: only while it shows (`agentControls`).
+  const isAgent = task.agent_id !== 'terminal'
+  const offMain = !agentControls
+  const offMainReason = 'Switch to Main tab to use these controls'
+  const headerItems: AgentHeaderItem[] = []
+  if (loopModeAvailable && isAgent) {
+    headerItems.push({
+      id: 'loop',
+      section: 'run',
+      label: 'Loop command',
+      icon: Repeat,
+      checked: loopConfigured,
+      buttonVariant: loopConfigured ? 'default' : 'ghost',
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: () => {
+        if (isLoopActive(loopStatus)) stopLoop()
+        if (loopConfigured) {
+          handleLoopConfigChange(null)
+        } else {
+          setLoopDialogOpen(true)
+        }
+      }
+    })
+  }
+  if (isAgent && mainAgentAlive && pauseAgent) {
+    headerItems.push({
+      id: 'pause',
+      section: 'run',
+      label: 'Pause agent',
+      icon: Pause,
+      tooltip: 'Pause agent (resumes on open)',
+      testId: 'agent-pause',
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: () => pauseAgent(task.id)
+    })
+  }
+  if (isAgent) {
+    headerItems.push({
+      id: 'power',
+      section: 'run',
+      label: 'Shut down agent',
+      icon: Power,
+      testId: 'agent-power-off',
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: () => void handleStopAgent()
+    })
+  }
+  headerItems.push(
+    {
+      id: 'inject-title',
+      section: 'inject',
+      label: 'Inject title',
+      icon: Type,
+      shortcut: terminalInjectTitleShortcut,
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: handleInjectTitle
+    },
+    {
+      id: 'inject-description',
+      section: 'inject',
+      label: 'Inject description',
+      icon: AlignLeft,
+      shortcut: terminalInjectDescShortcut,
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: () => void handleInjectDescription()
+    },
+    {
+      id: 'copy-history',
+      section: 'session',
+      label: 'Copy history',
+      icon: History,
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: handleCopyHistory
+    }
+  )
+  if (isAgent) {
+    headerItems.push({
+      id: 'copy-conversation-id',
+      section: 'session',
+      label: 'Copy conversation ID',
+      icon: Copy,
+      disabled: offMain || !getConversationIdForMode(task),
+      disabledReason: offMain ? offMainReason : 'No conversation yet',
+      onSelect: handleCopyConversationId
+    })
+  }
+  if (handoffMode) {
+    const toTerminal = isChatSupported(task.agent_id)
+    headerItems.push({
+      id: 'handoff',
+      section: 'session',
+      label: toTerminal ? 'Continue in terminal' : 'Continue in chat',
+      icon: toTerminal ? TerminalIcon : MessageSquare,
+      menuTestId: 'terminal-menu-handoff',
+      disabled: offMain || !getConversationIdForMode(task),
+      disabledReason: offMain ? offMainReason : 'No conversation yet',
+      onSelect: () => void handleHandoff()
+    })
+  }
+  headerItems.push(
+    {
+      id: 'reattach',
+      section: 'recover',
+      label: 'Re-attach terminal',
+      icon: Plug,
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: handleReattachTerminal
+    },
+    {
+      id: 'restart',
+      section: 'recover',
+      label: 'Restart session',
+      icon: RotateCcw,
+      shortcut: terminalRestartShortcut,
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: handleRestartTerminal
+    },
+    {
+      id: 'reset',
+      section: 'recover',
+      label: 'Reset session',
+      icon: Eraser,
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: handleResetTerminal
+    }
+  )
+  if (isAgent) {
+    headerItems.push({
+      id: 'doctor',
+      section: 'diagnose',
+      label: 'Doctor',
+      icon: Stethoscope,
+      disabled: offMain,
+      disabledReason: offMainReason,
+      onSelect: () => void handleDoctor()
+    })
+  }
 
   return (
     <PanelFrame
@@ -342,6 +482,59 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
             onSetupComplete={recheckSlayNudge}
           />
         )}
+        <Dialog open={flagsPopoverOpen} onOpenChange={setFlagsPopoverOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>{`CLI flags for ${task.agent_id}`}</DialogTitle>
+            </DialogHeader>
+            {
+              <div className="space-y-3">
+                <div className="text-xs text-muted-foreground">
+                  Passed to the provider on startup (e.g. --no-cache). Overrides defaults in
+                  settings.
+                </div>
+                <Input
+                  autoFocus
+                  value={flagsInputValue}
+                  onChange={(e) => setFlagsInputValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void handleFlagsSave(flagsInputValue)
+                      setFlagsPopoverOpen(false)
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault()
+                      setFlagsInputValue(getProviderFlagsForMode(task))
+                      setFlagsPopoverOpen(false)
+                    }
+                  }}
+                  placeholder="Flags"
+                />
+                <div className="flex gap-2 justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      void handleSetDefaultFlags()
+                    }}
+                    disabled={task.agent_id === 'terminal'}
+                  >
+                    Reset to default
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      void handleFlagsSave(flagsInputValue)
+                      setFlagsPopoverOpen(false)
+                    }}
+                  >
+                    Save
+                  </Button>
+                </div>
+              </div>
+            }
+          </DialogContent>
+        </Dialog>
         {/* Terminal + mode bar wrapper */}
         <div className="relative flex-1 min-h-0 overflow-hidden">
           {taskPathPending ? (
@@ -495,220 +688,9 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
                   />
                 </div>
               }
-              rightContent={
-                <div className="flex items-center gap-2">
-                  <Tooltip open={!isMainTabActive && !task.is_temporary ? undefined : false}>
-                    <TooltipTrigger asChild>
-                      <div
-                        className={cn(
-                          'flex items-center gap-2 transition-opacity',
-                          !agentControls && 'opacity-40 pointer-events-none'
-                        )}
-                      >
-                        {loopModeAvailable && task.agent_id !== 'terminal' && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <IconButton
-                                variant={loopConfigured ? 'default' : 'ghost'}
-                                className="size-7"
-                                aria-label="Loop command"
-                                onClick={() => {
-                                  if (isLoopActive(loopStatus)) stopLoop()
-                                  if (loopConfigured) {
-                                    handleLoopConfigChange(null)
-                                  } else {
-                                    setLoopDialogOpen(true)
-                                  }
-                                }}
-                              >
-                                <Repeat className="size-3.5" />
-                              </IconButton>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">Loop command</TooltipContent>
-                          </Tooltip>
-                        )}
-
-                        {task.agent_id !== 'terminal' && mainAgentAlive && pauseAgent && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <IconButton
-                                data-testid="agent-pause"
-                                variant="ghost"
-                                className="size-7"
-                                aria-label="Pause agent"
-                                onClick={() => pauseAgent(task.id)}
-                              >
-                                <Pause className="size-3.5" />
-                              </IconButton>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">
-                              Pause agent (resumes on open)
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-
-                        {task.agent_id !== 'terminal' && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <IconButton
-                                data-testid="agent-power-off"
-                                variant="ghost"
-                                className="size-7"
-                                aria-label="Shut down agent"
-                                onClick={() => void handleStopAgent()}
-                              >
-                                <Power className="size-3.5" />
-                              </IconButton>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">Shut down agent</TooltipContent>
-                          </Tooltip>
-                        )}
-
-                        <Dialog open={flagsPopoverOpen} onOpenChange={setFlagsPopoverOpen}>
-                          <DialogContent className="max-w-md">
-                            <DialogHeader>
-                              <DialogTitle>{`CLI flags for ${task.agent_id}`}</DialogTitle>
-                            </DialogHeader>
-                            {
-                              <div className="space-y-3">
-                                <div className="text-xs text-muted-foreground">
-                                  Passed to the provider on startup (e.g. --no-cache). Overrides
-                                  defaults in settings.
-                                </div>
-                                <Input
-                                  autoFocus
-                                  value={flagsInputValue}
-                                  onChange={(e) => setFlagsInputValue(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                      e.preventDefault()
-                                      void handleFlagsSave(flagsInputValue)
-                                      setFlagsPopoverOpen(false)
-                                    } else if (e.key === 'Escape') {
-                                      e.preventDefault()
-                                      setFlagsInputValue(getProviderFlagsForMode(task))
-                                      setFlagsPopoverOpen(false)
-                                    }
-                                  }}
-                                  placeholder="Flags"
-                                />
-                                <div className="flex gap-2 justify-end">
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => {
-                                      void handleSetDefaultFlags()
-                                    }}
-                                    disabled={task.agent_id === 'terminal'}
-                                  >
-                                    Reset to default
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    onClick={() => {
-                                      void handleFlagsSave(flagsInputValue)
-                                      setFlagsPopoverOpen(false)
-                                    }}
-                                  >
-                                    Save
-                                  </Button>
-                                </div>
-                              </div>
-                            }
-                          </DialogContent>
-                        </Dialog>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent>Switch to Main tab to use these controls</TooltipContent>
-                  </Tooltip>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <IconButton
-                        data-testid="terminal-menu-trigger"
-                        variant="ghost"
-                        aria-label="Panel menu"
-                        className="size-7"
-                      >
-                        <MoreHorizontal className="size-3.5" />
-                      </IconButton>
-                    </DropdownMenuTrigger>
-                    {/* The agent's own items (they act on the main session: only while it
-                      shows), then the panel's (PanelMenuItems). */}
-                    <DropdownMenuContent align="end" className="w-max min-w-60">
-                      <DropdownMenuItem disabled={!agentControls} onClick={handleInjectTitle}>
-                        <Type className="size-4" />
-                        Inject title
-                        <DropdownMenuShortcut>{terminalInjectTitleShortcut}</DropdownMenuShortcut>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={!agentControls}
-                        onClick={() => void handleInjectDescription()}
-                      >
-                        <AlignLeft className="size-4" />
-                        Inject description
-                        <DropdownMenuShortcut>{terminalInjectDescShortcut}</DropdownMenuShortcut>
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem disabled={!agentControls} onClick={handleCopyHistory}>
-                        <History className="size-4" />
-                        Copy history
-                      </DropdownMenuItem>
-                      {task.agent_id !== 'terminal' && (
-                        <DropdownMenuItem
-                          disabled={!agentControls || !getConversationIdForMode(task)}
-                          onClick={handleCopyConversationId}
-                        >
-                          <Copy className="size-4" />
-                          Copy conversation ID
-                        </DropdownMenuItem>
-                      )}
-                      {handoffMode && (
-                        <DropdownMenuItem
-                          data-testid="terminal-menu-handoff"
-                          disabled={!agentControls || !getConversationIdForMode(task)}
-                          onClick={() => void handleHandoff()}
-                        >
-                          {isChatSupported(task.agent_id) ? (
-                            <TerminalIcon className="size-4" />
-                          ) : (
-                            <MessageSquare className="size-4" />
-                          )}
-                          {isChatSupported(task.agent_id)
-                            ? 'Continue in terminal'
-                            : 'Continue in chat'}
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem disabled={!agentControls} onClick={handleReattachTerminal}>
-                        <Plug className="size-4" />
-                        Re-attach terminal
-                      </DropdownMenuItem>
-                      <DropdownMenuItem disabled={!agentControls} onClick={handleRestartTerminal}>
-                        <RotateCcw className="size-4" />
-                        Restart session
-                        <DropdownMenuShortcut>{terminalRestartShortcut}</DropdownMenuShortcut>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem disabled={!agentControls} onClick={handleResetTerminal}>
-                        <Eraser className="size-4" />
-                        Reset session
-                      </DropdownMenuItem>
-                      {task.agent_id !== 'terminal' && (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            disabled={!agentControls}
-                            onClick={() => void handleDoctor()}
-                          >
-                            <Stethoscope className="size-4" />
-                            Doctor
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                      <PanelMenuItems />
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              }
+              headerItems={headerItems}
+              headerPins={headerPins}
+              headerMenuTestId="terminal-menu-trigger"
             />
           ) : (
             // Three different situations, three different messages.

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { History, MessageSquare, Trash2, X } from 'lucide-react'
+import { MessageSquare, Trash2, X } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -45,32 +45,6 @@ export function useSessionsSidebarOpen(taskId: string): [boolean, () => void] {
   }, [taskId])
 
   return [open, toggle]
-}
-
-/**
- * Tab-bar button that toggles the sessions sidebar. Same IconButton
- * (size-7, size-3.5 glyph, ghost) as the
- * sibling `AgentPromptsToggleButton` so size + spacing match exactly.
- */
-export function SessionHistoryToggleButton({
-  onToggle,
-  open
-}: {
-  onToggle: () => void
-  open: boolean
-}): React.ReactElement {
-  return (
-    <IconButton
-      data-testid="session-history-toggle"
-      variant="ghost"
-      className="size-7"
-      aria-label={open ? 'Hide sessions sidebar' : 'Show sessions sidebar'}
-      aria-pressed={open}
-      onClick={onToggle}
-    >
-      <History className="size-3.5" />
-    </IconButton>
-  )
 }
 
 /** Coarse relative time — "just now", "5m ago", "3h ago", "2d ago". */

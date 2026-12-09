@@ -31,18 +31,12 @@ import { useTaskTerminals } from './useTaskTerminals'
 import { TerminalTabBar, type TerminalTabBarHandle } from './TerminalTabBar'
 import { TerminalSplitGroup, type TerminalSplitGroupHandle } from './TerminalSplitGroup'
 import { createContainerFocusHandoff } from './focus-handoff'
-import {
-  AgentPromptsSidebar,
-  AgentPromptsToggleButton,
-  usePromptsSidebarOpen
-} from './agent-prompts/AgentPromptsSidebar'
-import {
-  SessionsSidebar,
-  SessionHistoryToggleButton,
-  useSessionsSidebarOpen
-} from './agent-sessions/SessionsSidebar'
+import { ALargeSmall, History, MessageSquareText } from 'lucide-react'
+import { AgentPromptsSidebar, usePromptsSidebarOpen } from './agent-prompts/AgentPromptsSidebar'
+import { SessionsSidebar, useSessionsSidebarOpen } from './agent-sessions/SessionsSidebar'
 import { useFamilySessions } from './agent-sessions/useFamilySessions'
-import { ChatFontSizeControl } from './chat/ChatFontSizeControl'
+import { ChatFontSizeControl, ChatFontSizeStepper } from './chat/ChatFontSizeControl'
+import { AgentHeaderBar, type AgentHeaderItem, type AgentHeaderPins } from './agent-header'
 
 export interface TerminalContainerHandle {
   closeActiveGroup: () => Promise<boolean>
@@ -107,7 +101,17 @@ interface TerminalContainerProps {
     conversationId: string,
     fromMode: string
   ) => Promise<void>
+  /** The header's right end, after the pinned items, before ⋯ (e.g. the provider menu). */
   rightContent?: React.ReactNode
+  /**
+   * The host's items of the header's ⋯ menu (pinnable as header buttons), after
+   * the container's own (chat font size, sessions, messages).
+   */
+  headerItems?: AgentHeaderItem[]
+  /** Which ⋯ items show on the header. Absent: none, and no pin toggles. */
+  headerPins?: AgentHeaderPins
+  /** The ⋯ trigger's test id; default `panel-menu`. */
+  headerMenuTestId?: string
   mainTabAccessories?: React.ReactNode
   mainTabContextMenu?: React.ReactNode
   overlay?: React.ReactNode
@@ -179,6 +183,9 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       onTabSessionReset,
       onTabSessionSwitch,
       rightContent,
+      headerItems,
+      headerPins,
+      headerMenuTestId,
       mainTabAccessories,
       mainTabContextMenu,
       overlay,
@@ -687,6 +694,68 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       showSessions
     ])
 
+    // The header's ⋯ items: the container's own (they follow the active group), then
+    // the host's. A pinned one also shows on the header.
+    const ownHeaderItems: AgentHeaderItem[] = []
+    if (activeChatTabs.length > 0) {
+      ownHeaderItems.push({
+        id: 'font-size',
+        section: 'view',
+        label: 'Chat font size',
+        icon: ALargeSmall,
+        header: () => (
+          <ChatFontSizeControl
+            override={activeChatFontSize}
+            defaultSize={defaultChatFontSize}
+            onChange={setActiveChatFontSize}
+          />
+        ),
+        menuRow: (pin) => (
+          <div
+            data-testid="agent-menu-font-size"
+            className="col-span-full grid grid-cols-subgrid items-center rounded-sm px-2 py-1 text-sm"
+          >
+            <ALargeSmall className="size-4 text-muted-foreground" />
+            <span>Font size</span>
+            <ChatFontSizeStepper
+              className="col-start-3 col-span-2 justify-self-end"
+              override={activeChatFontSize}
+              defaultSize={defaultChatFontSize}
+              onChange={setActiveChatFontSize}
+            />
+            {pin}
+          </div>
+        )
+      })
+    }
+    if (canShowSessions) {
+      ownHeaderItems.push({
+        id: 'sessions',
+        section: 'view',
+        label: 'Sessions',
+        icon: History,
+        checked: sessionsOpen,
+        testId: 'session-history-toggle',
+        ariaLabel: sessionsOpen ? 'Hide sessions sidebar' : 'Show sessions sidebar',
+        onSelect: toggleSessions
+      })
+    }
+    if (canShowPrompts) {
+      ownHeaderItems.push({
+        id: 'messages',
+        section: 'view',
+        label: 'Messages',
+        icon: MessageSquareText,
+        checked: promptsOpen,
+        // While open, the sidebar's own header closes it.
+        headerHidden: promptsOpen,
+        testId: 'agent-prompts-toggle',
+        ariaLabel: 'Show messages sidebar',
+        onSelect: togglePrompts
+      })
+    }
+    const allHeaderItems = headerItems ? [...ownHeaderItems, ...headerItems] : ownHeaderItems
+
     return (
       <div
         ref={setFocusContainer}
@@ -715,26 +784,12 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
             onPaneMove={movePane}
             onGroupRename={renameTab}
             rightContent={
-              activeChatTabs.length > 0 || canShowSessions || (canShowPrompts && !promptsOpen) ? (
-                <div className="flex items-center gap-2">
-                  {activeChatTabs.length > 0 && (
-                    <ChatFontSizeControl
-                      override={activeChatFontSize}
-                      defaultSize={defaultChatFontSize}
-                      onChange={setActiveChatFontSize}
-                    />
-                  )}
-                  {canShowSessions && (
-                    <SessionHistoryToggleButton onToggle={toggleSessions} open={sessionsOpen} />
-                  )}
-                  {canShowPrompts && !promptsOpen && (
-                    <AgentPromptsToggleButton onToggle={togglePrompts} />
-                  )}
-                  {rightContent}
-                </div>
-              ) : (
-                rightContent
-              )
+              <AgentHeaderBar
+                items={allHeaderItems}
+                pins={headerPins}
+                beforeMenu={rightContent}
+                menuTestId={headerMenuTestId}
+              />
             }
             mainTabAccessories={mainTabAccessories}
             mainTabContextMenu={mainTabContextMenu}

@@ -1,9 +1,9 @@
 import { use, useMemo } from 'react'
 import { terminalGroupIdsOf } from '@slayzone/task-contracts'
 import { TerminalContainer } from '@slayzone/task-terminals'
-import { PanelMenuButton } from '@slayzone/ui'
 import { PanelFrame, PanelStripContext } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
+import { useAgentHeaderPins } from '../useAgentHeaderPins'
 import { AgentProviderMenu } from './AgentProviderMenu'
 import type { PanelKindProps } from './types'
 
@@ -42,6 +42,7 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
   const kind = instance.kind === 'terminal' ? 'terminal' : 'agent'
   // An agent panel's provider: on its tab when the group has a strip, else here.
   const inStrip = use(PanelStripContext)
+  const headerPins = useAgentHeaderPins()
   return (
     <PanelFrame kind={kind} panelId={panelId} className="overflow-hidden flex flex-col">
       {mainAgentCwd ? (
@@ -73,13 +74,11 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
           onOpenFile={handleQuickOpenFile}
           onOpenArtifact={handleChatOpenArtifact}
           onOpenTask={agent.handleChatOpenTask}
+          headerPins={headerPins}
           rightContent={
-            <div className="flex items-center gap-2">
-              {kind === 'agent' && !inStrip && (
-                <AgentProviderMenu instance={instance} variant="header" />
-              )}
-              <PanelMenuButton />
-            </div>
+            kind === 'agent' && !inStrip ? (
+              <AgentProviderMenu instance={instance} variant="header" />
+            ) : undefined
           }
         />
       ) : (

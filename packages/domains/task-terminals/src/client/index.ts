@@ -1,5 +1,6 @@
 export { TerminalContainer, filterTerminalGroups } from './TerminalContainer'
 export type { TerminalContainerHandle } from './TerminalContainer'
+export type { AgentHeaderItem, AgentHeaderPins } from './agent-header'
 export { TerminalTabBar } from './TerminalTabBar'
 export { MODE_ICONS } from './mode-icons'
 export type { TerminalTabBarHandle } from './TerminalTabBar'

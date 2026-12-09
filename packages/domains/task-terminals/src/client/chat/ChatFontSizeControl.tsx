@@ -38,11 +38,6 @@ export function ChatFontSizeControl({
     onSuccess: () => onChange(null)
   })
   const size = override ?? defaultSize
-  const step = (delta: number) => {
-    const next = Math.min(CHAT_FONT_SIZE_MAX, Math.max(CHAT_FONT_SIZE_MIN, size + delta))
-    // Landing on the default follows it again rather than pinning a copy of it.
-    onChange(next === defaultSize ? null : next)
-  }
 
   return (
     <Popover>
@@ -64,30 +59,12 @@ export function ChatFontSizeControl({
       <PopoverContent align="end" className="w-60 p-3" data-testid="chat-font-size-popover">
         <div className="flex items-center gap-2">
           <span className="flex-1 text-xs font-medium">Font size</span>
-          <IconButton
-            variant="outline"
-            className="size-7"
-            aria-label="Smaller"
-            disabled={size <= CHAT_FONT_SIZE_MIN}
-            onClick={() => step(-1)}
-          >
-            <Minus className="size-3.5" />
-          </IconButton>
-          <span
-            data-testid="chat-font-size-value"
-            className="w-10 text-center text-xs tabular-nums"
-          >
-            {size}px
-          </span>
-          <IconButton
-            variant="outline"
-            className="size-7"
-            aria-label="Larger"
-            disabled={size >= CHAT_FONT_SIZE_MAX}
-            onClick={() => step(1)}
-          >
-            <Plus className="size-3.5" />
-          </IconButton>
+          <ChatFontSizeStepper
+            override={override}
+            defaultSize={defaultSize}
+            onChange={onChange}
+            valueTestId="chat-font-size-value"
+          />
         </div>
         <p className="mt-2 text-2xs text-muted-foreground">
           {override === null
@@ -117,5 +94,55 @@ export function ChatFontSizeControl({
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * − size + for one chat's text size: the popover's, and the agent ⋯ menu's row.
+ * Landing on the default follows it again rather than pinning a copy of it.
+ */
+export function ChatFontSizeStepper({
+  override,
+  defaultSize,
+  onChange,
+  valueTestId,
+  className
+}: {
+  /** The chat's own size, px; null when it follows the default. */
+  override: number | null
+  defaultSize: number
+  onChange: (size: number | null) => void
+  valueTestId?: string
+  className?: string
+}): React.ReactElement {
+  const size = override ?? defaultSize
+  const step = (delta: number) => {
+    const next = Math.min(CHAT_FONT_SIZE_MAX, Math.max(CHAT_FONT_SIZE_MIN, size + delta))
+    onChange(next === defaultSize ? null : next)
+  }
+  return (
+    <div className={cn('flex items-center gap-2', className)}>
+      <IconButton
+        variant="outline"
+        className="size-7"
+        aria-label="Smaller"
+        disabled={size <= CHAT_FONT_SIZE_MIN}
+        onClick={() => step(-1)}
+      >
+        <Minus className="size-3.5" />
+      </IconButton>
+      <span data-testid={valueTestId} className="w-10 text-center text-xs tabular-nums">
+        {size}px
+      </span>
+      <IconButton
+        variant="outline"
+        className="size-7"
+        aria-label="Larger"
+        disabled={size >= CHAT_FONT_SIZE_MAX}
+        onClick={() => step(1)}
+      >
+        <Plus className="size-3.5" />
+      </IconButton>
+    </div>
   )
 }

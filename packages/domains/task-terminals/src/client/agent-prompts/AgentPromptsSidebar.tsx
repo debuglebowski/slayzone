@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { MessageSquareText, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { IconButton } from '@slayzone/ui'
 import { useAgentPromptsState } from './useAgentPrompts'
 
@@ -32,29 +32,6 @@ export function usePromptsSidebarOpen(taskId: string): [boolean, () => void] {
   }, [taskId])
 
   return [open, toggle]
-}
-
-/**
- * Tab-bar button that OPENS the prompts sidebar (the close affordance is the X
- * in the sidebar header). Same IconButton (size-7, size-3.5 glyph, ghost) as
- * the sibling terminal-header icons so size + spacing match exactly.
- */
-export function AgentPromptsToggleButton({
-  onToggle
-}: {
-  onToggle: () => void
-}): React.ReactElement {
-  return (
-    <IconButton
-      data-testid="agent-prompts-toggle"
-      variant="ghost"
-      className="size-7"
-      aria-label="Show messages sidebar"
-      onClick={onToggle}
-    >
-      <MessageSquareText className="size-3.5" />
-    </IconButton>
-  )
 }
 
 function formatTime(ts: number): string {

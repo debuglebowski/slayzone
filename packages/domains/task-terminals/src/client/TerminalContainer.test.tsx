@@ -77,16 +77,18 @@ vi.mock('./TerminalTabBar', () => ({
 }))
 vi.mock('./agent-prompts/AgentPromptsSidebar', () => ({
   AgentPromptsSidebar: () => null,
-  AgentPromptsToggleButton: () => null,
   usePromptsSidebarOpen: () => [false, () => {}]
 }))
 vi.mock('./agent-sessions/SessionsSidebar', () => ({
   SessionsSidebar: () => null,
-  SessionHistoryToggleButton: () => null,
   useSessionsSidebarOpen: () => [false, () => {}]
 }))
 vi.mock('./agent-sessions/useFamilySessions', () => ({ useFamilySessions: () => [] }))
-vi.mock('./chat/ChatFontSizeControl', () => ({ ChatFontSizeControl: () => null }))
+vi.mock('./chat/ChatFontSizeControl', () => ({
+  ChatFontSizeControl: () => null,
+  ChatFontSizeStepper: () => null
+}))
+vi.mock('./agent-header', () => ({ AgentHeaderBar: () => null }))
 vi.mock('./TerminalSplitGroup', () => ({
   TerminalSplitGroup: forwardRef(function FakeGroup(
     {
