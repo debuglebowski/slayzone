@@ -2,6 +2,13 @@
   "$comment": "Reviewed decisions for production-dependency advisories (not applicable, or accepted until a date). Read by scripts/ci/audit-check.mjs: an advisory missing here, or past its expiry, fails the audit job. Re-review on expiry; remove ids the job reports as stale.",
   "entries": [
     {
+      "packages": ["cross-spawn"],
+      "reason": "7.0.6 via @modelcontextprotocol/sdk, whose only spawner is the stdio client transport; nothing in SlayZone imports the SDK's client side, and all three bugs are Windows-only. The fix 7.1.1 (2026-11-28) clears the 14-day release-age gate 2026-12-12: bump with a 'cross-spawn@7' override then.",
+      "reviewed": "2026-12-08",
+      "expires": "2026-12-13",
+      "advisories": ["GHSA-ghv9-86vm-4v8m", "GHSA-m6qr-m48x-3xhh", "GHSA-w3gc-668g-rf8f"]
+    },
+    {
       "packages": ["katex"],
       "reason": "katex 0.16.47: via mermaid and @lobehub/ui (remark-math); the fix is only in 0.18.2+, which neither accepts.",
       "reviewed": "2026-11-05",
@@ -10,10 +17,10 @@
     },
     {
       "packages": ["minimatch"],
-      "reason": "The fix is only in minimatch 11. 10.2.5 comes in via eslint (lint-time, our own config globs) and Expo build tooling (mobile, our own project files); no untrusted glob patterns.",
-      "reviewed": "2026-11-04",
+      "reason": "minimatch.escape() is never called, and every glob comes from our own code or config: eslint (lint time), Expo build tooling (mobile, dev machine), readdir-glob under archiver (CLI, our own patterns). GHSA-g3hv/GHSA-c859 are fixed only in minimatch 11, which none of them accept (10.2.6, 9.0.9). GHSA-3924 hits eslint's 11.0.8; its fix 11.0.10 (2026-11-30) clears the 14-day gate 2026-12-14: override then.",
+      "reviewed": "2026-12-08",
       "expires": "2027-01-22",
-      "advisories": ["GHSA-g3hv-75wg-m249"]
+      "advisories": ["GHSA-g3hv-75wg-m249", "GHSA-c859-jr93-m5j4", "GHSA-3924-r96c-gp9w"]
     },
     {
       "packages": ["posix"],
@@ -21,13 +28,6 @@
       "reviewed": "2026-10-22",
       "expires": "2027-01-22",
       "advisories": ["GHSA-27mx-gchc-6xjp"]
-    },
-    {
-      "packages": ["glob", "deepmerge"],
-      "reason": "Via Expo build tooling in the mobile app (@expo/config): runs on the developer machine at build and dev-server time on our own project files, never shipped in the app bundle. glob 14.0.2 (2026-10-27) is a major bump from 13 that Expo does not accept yet; deepmerge has no fix. Re-check on the next Expo SDK bump.",
-      "reviewed": "2026-11-02",
-      "expires": "2027-02-02",
-      "advisories": ["GHSA-3g3m-2fjr-6pw4", "GHSA-gcqx-w48m-w2h4"]
     }
   ]
 }
