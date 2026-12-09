@@ -86,7 +86,10 @@ describe('computeAppBadge', () => {
   })
 
   it('is empty when nothing matches', () => {
-    expect(computeAppBadge(settings(), { 'needs-you': [], idle: [] })).toEqual({ text: '', count: 0 })
+    expect(computeAppBadge(settings(), { 'needs-you': [], idle: [] })).toEqual({
+      text: '',
+      count: 0
+    })
   })
 
   it('count style counts each task once across sources', () => {

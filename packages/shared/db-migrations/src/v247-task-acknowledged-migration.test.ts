@@ -33,8 +33,11 @@ test('backfills acknowledged = NOT needs_attention; new rows default to acknowle
     runRange(db, 246, 247)
     expect(db.pragma('user_version', { simple: true })).toBe(247)
     const ack = (id: string) =>
-      (db.prepare('SELECT acknowledged FROM tasks WHERE id = ?').get(id) as { acknowledged: number })
-        .acknowledged
+      (
+        db.prepare('SELECT acknowledged FROM tasks WHERE id = ?').get(id) as {
+          acknowledged: number
+        }
+      ).acknowledged
     expect(ack('unread')).toBe(0)
     expect(ack('read')).toBe(1)
     db.exec(`INSERT INTO tasks (id, project_id, title) VALUES ('fresh', 'p', 'C')`)

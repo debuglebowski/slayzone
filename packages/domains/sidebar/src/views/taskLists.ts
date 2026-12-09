@@ -1,9 +1,4 @@
-import {
-  AGENT_GROUPS,
-  taskAgentGroup,
-  type AgentGroup,
-  type Task
-} from '@slayzone/task-contracts'
+import { AGENT_GROUPS, taskAgentGroup, type AgentGroup, type Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import {
   needsYouSince,

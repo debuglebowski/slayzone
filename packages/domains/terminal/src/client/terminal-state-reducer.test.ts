@@ -133,7 +133,10 @@ test('waiting: hydrate fills it, reconcile converges to the list (fresher pushes
 test('blockedTaskIds: tasks with any blocked session (main or another tab), sorted', () => {
   let s: TerminalStateData = EMPTY_TERMINAL_STATE
   s = apply(s, applyWaiting(s, 't2:t2', { awaitingUser: true }, 1))
-  s = apply(s, applyWaiting(s, 't1:tab', { waitingOn: { permission: { toolName: null, since: 1 } } }, 1))
+  s = apply(
+    s,
+    applyWaiting(s, 't1:tab', { waitingOn: { permission: { toolName: null, since: 1 } } }, 1)
+  )
   s = apply(
     s,
     applyWaiting(s, 't3:t3', { waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } }, 1)

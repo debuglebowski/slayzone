@@ -1323,7 +1323,13 @@ test('acknowledged: the main agent starting a user turn clears it', async () => 
 
 test('acknowledged: a running without user input (spawn settle, resume) keeps it', async () => {
   const id = seedAttnTask()
-  const changed = await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'starting', false)
+  const changed = await handleAttentionTransition(
+    h.slayDb,
+    `${id}:${id}`,
+    'running',
+    'starting',
+    false
+  )
   expect(changed).toBe(false)
   expect(readAck(id)).toBe(1)
 })

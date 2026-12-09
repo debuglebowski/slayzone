@@ -1305,7 +1305,10 @@ function sameBackgroundServers(
  *  it changes (with the session's `awaitingUser`); undefined = nothing. Never
  *  touches state, the hibernate/pause guards, or `awaitingUser`; clients read it
  *  as a blocker for the task's agent group. */
-export function setSessionWaitingOn(sessionId: string, waitingOn: AgentWaitingOn | undefined): void {
+export function setSessionWaitingOn(
+  sessionId: string,
+  waitingOn: AgentWaitingOn | undefined
+): void {
   const session = sessions.get(sessionId)
   if (!session) return
   // A small, plain-JSON record built in one fixed key order by `waitingOnOf`.

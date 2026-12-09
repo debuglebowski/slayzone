@@ -99,7 +99,14 @@ describe('agent buckets', () => {
       u: 'idle'
     }
     const groups = groupByAgent(
-      [task('p'), task('i'), task('n'), task('r'), task('b'), unacked('u', { needs_attention: true })],
+      [
+        task('p'),
+        task('i'),
+        task('n'),
+        task('r'),
+        task('b'),
+        unacked('u', { needs_attention: true })
+      ],
       (id) => states[id],
       (id) => id === 'b'
     )
@@ -364,10 +371,7 @@ describe('Tasks block', () => {
     })
     expect(ids(config({ show: 'needs' }), stamped)).toEqual(['unread', 'err'])
     expect(ids(config({ show: 'needs', arrivals: 'bottom' }), stamped)).toEqual(['err', 'unread'])
-    expect(ids(config({ show: 'needs', arrivals: 'in-place' }), stamped)).toEqual([
-      'err',
-      'unread'
-    ])
+    expect(ids(config({ show: 'needs', arrivals: 'in-place' }), stamped)).toEqual(['err', 'unread'])
     expect(ids(config({ show: 'needs', sort: 'title' }), stamped)).toEqual(['err', 'unread'])
     expect(ids(config({ show: 'needs', limit: 1 }))).toEqual(['err'])
     // A blocked task (open ask, question, permission) needs you whatever its state.

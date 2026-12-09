@@ -100,9 +100,9 @@ describe('isAcknowledged', () => {
   test('unread alone never decides the group', () => {
     const t = { acknowledged: true, needs_attention: true }
     expect(taskAgentGroup(t, 'idle', false)).toBe('idle')
-    expect(taskAgentGroup({ ...t, acknowledged: false, needs_attention: false }, 'idle', false)).toBe(
-      'needs-you'
-    )
+    expect(
+      taskAgentGroup({ ...t, acknowledged: false, needs_attention: false }, 'idle', false)
+    ).toBe('needs-you')
   })
 })
 

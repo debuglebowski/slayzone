@@ -20,9 +20,6 @@ export function isSessionBlocked(waiting: SessionWaiting | undefined): boolean {
   if (!waiting) return false
   const w = waiting.waitingOn
   return (
-    !!waiting.awaitingUser ||
-    !!w?.permission ||
-    !!w?.elicitation ||
-    (w?.subagents?.length ?? 0) > 0
+    !!waiting.awaitingUser || !!w?.permission || !!w?.elicitation || (w?.subagents?.length ?? 0) > 0
   )
 }

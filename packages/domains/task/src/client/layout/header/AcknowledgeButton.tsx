@@ -80,9 +80,8 @@ export function AcknowledgeButton({
           <AlertDialogHeader>
             <AlertDialogTitle>Mark tasks read automatically?</AlertDialogTitle>
             <AlertDialogDescription>
-              An unread task will be marked read as soon as you open it. It stays in Needs you
-              until you acknowledge it. You can change this back in Settings › Layout › Task
-              header.
+              An unread task will be marked read as soon as you open it. It stays in Needs you until
+              you acknowledge it. You can change this back in Settings › Layout › Task header.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

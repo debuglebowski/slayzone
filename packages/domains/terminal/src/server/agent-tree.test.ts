@@ -521,7 +521,10 @@ test('Notification records the latest type as-is; main UserPromptSubmit clears i
 test("a subagent's Notification is recorded too, and does not change the ladder's answer", () => {
   const t = createAgentTree()
   main(t, 'UserPromptSubmit')
-  assert.equal(at(t, 'Notification', 4, { subagentId: SUB, notificationType: 'idle_prompt' }), 'running')
+  assert.equal(
+    at(t, 'Notification', 4, { subagentId: SUB, notificationType: 'idle_prompt' }),
+    'running'
+  )
   assert.deepEqual(waitingOnOf(t)?.lastNotification, { type: 'idle_prompt', at: 4 })
 })
 

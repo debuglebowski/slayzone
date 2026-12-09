@@ -11,7 +11,9 @@ import {
   resetApp,
   closeSettingsView,
   settingsView,
-  TEST_PROJECT_PATH
+  TEST_PROJECT_PATH,
+  cliRoot,
+  cliEnv
 } from '../fixtures/electron'
 import type { Page } from '@playwright/test'
 
@@ -33,7 +35,7 @@ test.describe('SuperSlay', () => {
   let second = ''
   let projectId = ''
 
-  test.beforeAll(async ({ mainWindow }) => {
+  test.beforeAll(async ({ mainWindow, electronApp }) => {
     await resetApp(mainWindow)
     const s = seed(mainWindow)
     const project = await s.createProject({
@@ -47,7 +49,21 @@ test.describe('SuperSlay', () => {
     const a = await task('Waiting A')
     const b = await task('Waiting B')
     await task('Not waiting')
-    // Flagged unread one after the other: A has waited longest.
+    // Each asks you something (an open `slay report ask` — a blocker, so it waits on you
+    // whatever its agent does). Flagged unread one after the other: A has waited longest.
+    const hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
+    for (const t of [a, b]) {
+      const res = await fetch(`http://${hub}/api/tasks/${t.id}/reports`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
+        body: JSON.stringify({
+          type: 'ask',
+          text: `${t.title}: go on?`,
+          author: { type: 'agent', id: 'claude-code' }
+        })
+      })
+      expect(res.status).toBe(200)
+    }
     await s.updateTask({ id: a.id, needsAttention: true })
     await s.updateTask({ id: b.id, needsAttention: true })
     await s.refreshData()

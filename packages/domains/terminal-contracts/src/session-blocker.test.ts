@@ -10,9 +10,9 @@ test('nothing known, or nothing pending: not blocked', () => {
 })
 
 test('a last notification alone is not a blocker (idle_prompt is a finished turn)', () => {
-  expect(isSessionBlocked({ waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } })).toBe(
-    false
-  )
+  expect(
+    isSessionBlocked({ waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } })
+  ).toBe(false)
 })
 
 test('a question, a permission prompt, an elicitation, or a waiting subagent blocks', () => {

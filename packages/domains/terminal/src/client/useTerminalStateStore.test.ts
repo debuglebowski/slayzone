@@ -11,7 +11,13 @@ import { useTerminalStateStore } from './useTerminalStateStore'
 
 // Reset state between tests for isolation (actions are preserved by merge).
 beforeEach(() => {
-  useTerminalStateStore.setState({ byId: {}, hibernated: {}, lastPushedAt: {}, jobsById: {}, waitingById: {} })
+  useTerminalStateStore.setState({
+    byId: {},
+    hibernated: {},
+    lastPushedAt: {},
+    jobsById: {},
+    waitingById: {}
+  })
 })
 
 const s = () => useTerminalStateStore.getState()
