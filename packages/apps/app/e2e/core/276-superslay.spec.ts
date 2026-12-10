@@ -47,6 +47,7 @@ test.describe('SuperSlay', () => {
   let first = ''
   let second = ''
   let projectId = ''
+  let idleId = ''
 
   test.beforeAll(async ({ mainWindow, electronApp }) => {
     await resetApp(mainWindow)
@@ -61,7 +62,7 @@ test.describe('SuperSlay', () => {
       s.createTask({ projectId: project.id, title, status: 'todo', agentId: 'terminal' })
     const a = await task('Waiting A')
     const b = await task('Waiting B')
-    await task('Not waiting')
+    const idle = await task('Not waiting')
     // Each asks you something (an open `slay report ask` — a blocker, so it waits on you
     // whatever its agent does). Flagged unread one after the other: A has waited longest.
     const hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
@@ -83,6 +84,7 @@ test.describe('SuperSlay', () => {
     first = a.id
     second = b.id
     projectId = project.id
+    idleId = idle.id
     await mainWindow.evaluate(
       (p) =>
         (
@@ -289,5 +291,69 @@ test.describe('SuperSlay', () => {
     await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('0')
     await mainWindow.getByTestId('superslay-exit').click()
     await expect(superslay(mainWindow)).toBeHidden()
+  })
+
+  test('a panel moves by its grip and resizes by its gap, kept for next time', async ({
+    mainWindow
+  }) => {
+    await button(mainWindow).click()
+    await expect(superslay(mainWindow)).toBeVisible()
+    const box = async (p: string) => (await panel(mainWindow, p).boundingBox())!
+    const mouse = mainWindow.mouse
+    const drag = async (from: Locator, toX: number) => {
+      const b = (await from.boundingBox())!
+      const y = b.y + b.height / 2
+      await mouse.move(b.x + b.width / 2, y)
+      await mouse.down()
+      await mouse.move(b.x + b.width / 2 + 10, y, { steps: 2 })
+      await mouse.move(toX, y, { steps: 8 })
+      await mouse.up()
+    }
+
+    // The Queue's gap to the Task: the Queue widens, the Task gives the room.
+    const queue0 = await box('queue')
+    const task0 = await box('task')
+    await drag(mainWindow.getByTestId('superslay-split-queue-task'), queue0.x + queue0.width + 108)
+    await expect.poll(async () => Math.round((await box('queue')).width - queue0.width)).toBe(100)
+    expect(Math.round(task0.width - (await box('task')).width)).toBe(100)
+    const queueWidth = (await box('queue')).width
+
+    // The Queue's grip, dropped past the Agent: Task, Agent, Queue.
+    await panel(mainWindow, 'queue').hover()
+    const agent = await box('agent')
+    await drag(mainWindow.getByTestId('superslay-grip-queue'), agent.x + agent.width - 10)
+    await expect.poll(async () => (await box('queue')).x > (await box('agent')).x).toBe(true)
+    expect((await box('task')).x).toBeLessThan((await box('agent')).x)
+    await expect(mainWindow.getByTestId('superslay-split-agent-queue')).toBeVisible()
+
+    await mainWindow.getByTestId('superslay-exit').click()
+    await button(mainWindow).click()
+    await expect.poll(async () => (await box('queue')).x > (await box('agent')).x).toBe(true)
+    expect(Math.round((await box('queue')).width)).toBe(Math.round(queueWidth))
+    await mainWindow.getByTestId('superslay-exit').click()
+    await expect(superslay(mainWindow)).toBeHidden()
+  })
+
+  test('the Agent panel shows the agent of the task you pick, kept for next time', async ({
+    mainWindow
+  }) => {
+    await button(mainWindow).click()
+    const agent = mainWindow.getByTestId('superslay-agent')
+    await expect(agent.getByTestId('superslay-agent-picker')).toHaveText('Pick a task')
+    // Nothing picked: the panel lists the tasks to pick from.
+    await agent.getByTestId(`orchestrator-pick-${idleId}`).click()
+    await expect(agent.getByTestId('superslay-agent-picker')).toHaveText('Not waiting')
+    // Its real agent panel: the terminal's tab bar.
+    await expect(agent.getByTestId('agent-trigger')).toBeVisible({ timeout: 20_000 })
+
+    await mainWindow.getByTestId('superslay-exit').click()
+    await button(mainWindow).click()
+    await expect(agent.getByTestId('superslay-agent-picker')).toHaveText('Not waiting')
+    await expect(agent.getByTestId('agent-trigger')).toBeVisible({ timeout: 20_000 })
+
+    // Its open button: SuperSlay leaves for the task's tab.
+    await agent.getByTestId('superslay-agent-open').click()
+    await expect(superslay(mainWindow)).toBeHidden()
+    await expect(mainWindow.locator(`[data-task-pane-id="${idleId}"]`)).toBeVisible()
   })
 })
