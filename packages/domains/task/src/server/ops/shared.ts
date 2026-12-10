@@ -1787,6 +1787,15 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('blocked_comment = ?')
     values.push(data.blockedComment)
   }
+  // When a block by hand lifts (`blocked_until`; the waker, `blocker-wake.ts`): set with
+  // it, and gone with the block.
+  if (data.blockedUntil !== undefined) {
+    fields.push('blocked_until = ?')
+    values.push(data.blockedUntil === null ? null : new Date(data.blockedUntil).toISOString())
+  } else if (data.isBlocked === false) {
+    fields.push('blocked_until = ?')
+    values.push(null)
+  }
   if (data.repoName !== undefined) {
     fields.push('repo_name = ?')
     values.push(data.repoName)

@@ -874,6 +874,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'task.resetConversation': 'tasks',
   'task.restore': 'tasks',
   'task.setBlockerState': 'tasks',
+  'task.setBlockerWaits': 'tasks',
   'task.setBlockers': 'tasks',
   'task.setBrowserTabLocked': 'tasks',
   'task.startMainAgent': 'never',

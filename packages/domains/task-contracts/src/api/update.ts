@@ -84,6 +84,11 @@ export const updateTaskInputSchema = z
     // Blocked
     isBlocked: z.boolean().optional(),
     blockedComment: z.string().nullable().optional(),
+    blockedUntil: z
+      .string()
+      .refine((s) => Number.isFinite(Date.parse(s)), 'Not a time')
+      .nullable()
+      .optional(),
 
     // Attention: the unread dot (`needs_attention`, stamped by the hub) and whether
     // the user acknowledged the stopped agent (Needs you → Idle). CLI

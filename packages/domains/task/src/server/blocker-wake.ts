@@ -1,5 +1,10 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import { blockerStateOf, snoozeWatchMet, type TaskUnblockedBy } from '@slayzone/task-contracts'
+import {
+  blockerStateOf,
+  snoozeWatchMet,
+  timeOf,
+  type TaskUnblockedBy
+} from '@slayzone/task-contracts'
 import { updateTask } from './ops/shared.js'
 import { readSnoozeWatchFacts } from './snooze-condition.js'
 
@@ -72,11 +77,74 @@ export async function clearMetBlockers(
         reason: list.every((c) => c.gone) ? 'gone' : 'met',
         taskIds: list.map((c) => c.blocker)
       }
-      await updateTask(db, { id: taskId, needsAttention: true, acknowledged: false })
-      await db.run('UPDATE tasks SET unblocked_by = ? WHERE id = ?', [JSON.stringify(by), taskId])
+      await unblocked(db, taskId, by)
     } catch (err) {
       onError?.(err)
     }
   }
   return changed
+}
+
+/**
+ * The task is no longer blocked (the hub saw to it): unread and unacknowledged, why
+ * (`unblocked_by`), and the note on what blocked it gone with the block.
+ */
+async function unblocked(db: SlayzoneDb, taskId: string, by: TaskUnblockedBy): Promise<void> {
+  await updateTask(db, { id: taskId, needsAttention: true, acknowledged: false })
+  await db.run('UPDATE tasks SET unblocked_by = ?, blocked_comment = NULL WHERE id = ?', [
+    JSON.stringify(by),
+    taskId
+  ])
+}
+
+/** Unblocked links and remote blockers still blocking `taskId`. */
+async function stillBlockedByLinks(db: SlayzoneDb, taskId: string): Promise<boolean> {
+  const row = await db.get<{ n: number }>(
+    `SELECT (SELECT COUNT(*) FROM task_dependencies WHERE blocks_task_id = ? AND met_at IS NULL)
+          + (SELECT COUNT(*) FROM task_remote_blockers WHERE task_id = ? AND role = 'blocked_by') AS n`,
+    [taskId, taskId]
+  )
+  return (row?.n ?? 0) > 0
+}
+
+/**
+ * Blocks by hand that reach the time they were set to lift (`tasks.blocked_until`), run
+ * with every look of the waker: the flag, its note and its time cleared; a task no link
+ * still blocks is unblocked as a link clearing makes it (unread, `unblocked_by`: time).
+ * A time left on a task no longer blocked by hand is just dropped. Returns the tasks
+ * whose row changed, and the nearest time still ahead (epoch ms; null: none).
+ */
+export async function liftLapsedBlocks(
+  db: SlayzoneDb,
+  now: number,
+  onError?: (err: unknown) => void
+): Promise<{ changed: string[]; nextAt: number | null }> {
+  const rows = await db.all<{ id: string; blocked_until: string; is_blocked: number }>(
+    `SELECT id, blocked_until, is_blocked FROM tasks
+      WHERE blocked_until IS NOT NULL AND deleted_at IS NULL AND archived_at IS NULL`
+  )
+  const changed: string[] = []
+  let nextAt: number | null = null
+  for (const row of rows) {
+    const at = timeOf(row.blocked_until)
+    if (at > now) {
+      nextAt = nextAt === null ? at : Math.min(nextAt, at)
+      continue
+    }
+    try {
+      // Still the block looked at (not changed or lifted since)?
+      const lifted = await db.run(
+        `UPDATE tasks SET is_blocked = 0, blocked_comment = NULL, blocked_until = NULL
+          WHERE id = ? AND blocked_until = ?`,
+        [row.id, row.blocked_until]
+      )
+      if (lifted.changes === 0) continue
+      changed.push(row.id)
+      if (!row.is_blocked || (await stillBlockedByLinks(db, row.id))) continue
+      await unblocked(db, row.id, { at: now, reason: 'time', taskIds: [] })
+    } catch (err) {
+      onError?.(err)
+    }
+  }
+  return { changed, nextAt }
 }

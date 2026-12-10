@@ -1,7 +1,13 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
-import { canAcknowledge, isTaskSnoozed, isUnread, type Task } from '@slayzone/task-contracts'
+import {
+  blockerWaitsUnmet,
+  canAcknowledge,
+  isTaskSnoozed,
+  isUnread,
+  type Task
+} from '@slayzone/task-contracts'
 import { getFirstCompletedStatus, type ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
@@ -14,6 +20,9 @@ import { taskPatchOf, type TaskChange, type TaskChangePatch } from './superslay/
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
+import { BlockedDialog, type BlockedInput } from './BlockedDialog'
+import type { TaskWatch } from './TaskWatchPicker'
+import { useHubHasFeature } from './useHubHasFeature'
 import { useOtherHubProjects, useProjectsOnTaskHub } from './MoveTaskDialog'
 import { useAgentPause } from './useAgentPause'
 
@@ -68,6 +77,13 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
    * blocked, it no longer waits on you. What it changed, once it landed (null: failed).
    */
   setBlocked: (blocked: boolean, opts?: { acknowledge?: boolean }) => Promise<TaskChange | null>
+  /**
+   * The Blocked dialog (SuperSlay's B): what the task is blocked on — tasks, each until
+   * a state, and/or a note; blocked by hand, when to look again. Blocking acknowledges
+   * it when it can be, as `setBlocked` does. What it changed (null: closed without one).
+   * On a hub without 'blocked-until', toggles the flag as `setBlocked` does.
+   */
+  openBlocked: () => Promise<TaskChange | null>
 } {
   const { task } = input
   const trpc = useTRPC()
@@ -87,6 +103,13 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
+  // The Blocked dialog: open with the block it starts from (its links still blocking,
+  // read as it opens), and who hears what it changed.
+  const hubBlockedUntil = useHubHasFeature('blocked-until') === true
+  const [blocking, setBlocking] = useState<{ initial: BlockedInput; links: TaskWatch[] } | null>(
+    null
+  )
+  const blockedOutcome = useRef<((change: TaskChange | null) => void) | null>(null)
 
   if (!task)
     return {
@@ -95,7 +118,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       acknowledge: async () => null,
       acknowledgeable: false,
       markDone: async () => null,
-      setBlocked: async () => null
+      setBlocked: async () => null,
+      openBlocked: async () => null
     }
   const acknowledgeable = canAcknowledge(task, mainState)
   // Snoozed: neither unread nor unacknowledged (snooze.ts), so neither action is offered.
@@ -186,6 +210,97 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       isBlocked: true,
       ...(ack ? { acknowledged: true, needsAttention: false } : {})
     })
+  }
+
+  /**
+   * Who hears the Blocked dialog's outcome, taken once: by Mark blocked or Unblock as it
+   * starts writing (the dialog closes before the write lands), else by the closing.
+   */
+  const takeBlockedOutcome = (): ((change: TaskChange | null) => void) => {
+    const resolve = blockedOutcome.current
+    blockedOutcome.current = null
+    return (
+      resolve ??
+      (() => {
+        /* no one waits: the dialog was not opened for an outcome */
+      })
+    )
+  }
+  const settleBlocked = (change: TaskChange | null): void => takeBlockedOutcome()(change)
+
+  /** The task's links still blocking become `links` (met ones stay). */
+  const writeLinks = async (links: readonly TaskWatch[], refuseMet = false): Promise<void> => {
+    await trpcClient.task.setBlockerWaits.mutate({
+      taskId: task.id,
+      blockers: links.map((l) => ({ blockerTaskId: l.taskId, state: l.state })),
+      refuseMet
+    })
+    // The board's blocked set (links block without the flag).
+    window.dispatchEvent(new CustomEvent('slayzone:blocked-changed'))
+  }
+
+  /** Undo / redo of the links, beside the fields: only when they changed. */
+  const linksExtra = (from: readonly TaskWatch[], to: readonly TaskWatch[]): TaskChange['extra'] =>
+    from.length === 0 && to.length === 0
+      ? undefined
+      : { undo: () => writeLinks(from), redo: () => writeLinks(to) }
+
+  const openBlocked = async (): Promise<TaskChange | null> => {
+    if (!hubBlockedUntil) return setBlocked(!task.is_blocked, { acknowledge: true })
+    settleBlocked(null)
+    const waits = await trpcClient.task.getBlockerWaits.query({ taskId: task.id }).catch(() => null)
+    if (!waits) {
+      toast.error("Couldn't read what blocks the task")
+      return null
+    }
+    const links = blockerWaitsUnmet(waits).map((w) => ({ taskId: w.blockerTaskId, state: w.state }))
+    return new Promise((resolve) => {
+      blockedOutcome.current = resolve
+      setBlocking({
+        links,
+        initial: {
+          watches: links,
+          comment: task.blocked_comment,
+          until: task.blocked_until ?? null
+        }
+      })
+    })
+  }
+
+  /** The dialog's Mark blocked: the links, then the task's fields. Rejects: the hub's
+   *  reason, which the dialog shows (nothing written). */
+  const block = async (input: BlockedInput, before: readonly TaskWatch[]): Promise<void> => {
+    await writeLinks(input.watches, input.watches.length > 0)
+    const settle = takeBlockedOutcome()
+    const byHand = input.watches.length === 0
+    const ack = acknowledgeable
+    trackTask(task.id, 'task_blocked', { hasComment: String(!!input.comment) })
+    if (ack) trackTask(task.id, 'task_acknowledged')
+    const done = await change(
+      'block',
+      {
+        isBlocked: byHand,
+        blockedComment: input.comment,
+        blockedUntil: byHand ? input.until : null,
+        ...(ack ? { acknowledged: true, needsAttention: false } : {})
+      },
+      { blockers: input.watches.length, until: byHand ? input.until : null }
+    )
+    settle(done ? { ...done, extra: linksExtra(before, input.watches) } : null)
+  }
+
+  const unblock = (before: readonly TaskWatch[]): void => {
+    trackTask(task.id, 'task_unblocked')
+    const settle = takeBlockedOutcome()
+    void (before.length > 0 ? writeLinks([]) : Promise.resolve())
+      .then(() => change('unblock', { isBlocked: false, blockedComment: null, blockedUntil: null }))
+      .then(
+        (done) => settle(done ? { ...done, extra: linksExtra(before, []) } : null),
+        () => {
+          toast.error("Couldn't unblock the task")
+          settle(null)
+        }
+      )
   }
 
   const toggleTag = (tagId: string, checked: boolean): void => {
@@ -283,6 +398,23 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
           }}
         />
       )}
+      {blocking && (
+        <BlockedDialog
+          open
+          onOpenChange={(open) => {
+            if (open) return
+            setBlocking(null)
+            // Closed without Mark blocked or Unblock (those settle it first): nothing.
+            settleBlocked(null)
+          }}
+          taskId={task.id}
+          title={task.title}
+          blocked={task.is_blocked || blocking.links.length > 0}
+          initial={blocking.initial}
+          onBlock={(input) => block(input, blocking.links)}
+          onUnblock={() => unblock(blocking.links)}
+        />
+      )}
       <MountWhenOpened open={tagDialogOpen}>
         <CreateTagDialog
           open={tagDialogOpen}
@@ -299,7 +431,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     </>
   )
 
-  return { items, dialogs, acknowledge, acknowledgeable, markDone, setBlocked }
+  return { items, dialogs, acknowledge, acknowledgeable, markDone, setBlocked, openBlocked }
 }
 
 /**

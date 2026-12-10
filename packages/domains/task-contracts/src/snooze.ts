@@ -69,8 +69,12 @@ export type SnoozeWakeOn = z.infer<typeof snoozeWakeOnSchema>
 export interface SnoozeWokeBy {
   /** Epoch ms. */
   at: number
-  /** `met`: the watched tasks got there. `gone`: a watched task was deleted or archived. */
-  reason: 'met' | 'gone'
+  /**
+   * `met`: the watched tasks got there. `gone`: a watched task was deleted or archived.
+   * `time`: a block by hand reached the time it was set to lift (`blocked_until`; only
+   * in `tasks.unblocked_by`).
+   */
+  reason: 'met' | 'gone' | 'time'
   /** The watched tasks that did it. */
   taskIds: string[]
 }
@@ -97,7 +101,7 @@ export function parseSnoozeWokeBy(raw: unknown): SnoozeWokeBy | null {
     const v = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<SnoozeWokeBy>
     if (
       typeof v?.at !== 'number' ||
-      (v.reason !== 'met' && v.reason !== 'gone') ||
+      (v.reason !== 'met' && v.reason !== 'gone' && v.reason !== 'time') ||
       !Array.isArray(v.taskIds)
     )
       return null

@@ -658,7 +658,7 @@ export function SuperSlayView({
             <>
               <SuperSlayTaskActions
                 available={available}
-                blocked={!!current.is_blocked}
+                blocked={!!current.is_blocked || !!board.blockedTaskIds?.has(current.id)}
                 onRun={runAction}
               />
               <Dot />

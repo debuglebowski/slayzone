@@ -299,6 +299,11 @@ export function tasksCommand(): Command {
     .option('--toggle', 'Toggle blocked state')
     .option('--comment <text>', 'Set blocked with comment (implies --on)')
     .option('--no-comment', 'Clear blocked comment only')
+    .option(
+      '--until <time>',
+      'Set blocked until a time, then it comes back on its own (YYYY-MM-DD|ISO|+Nd|+Nh; implies --on)'
+    )
+    .option('--no-until', 'Clear the time only')
     .option('--json', 'Output as JSON')
     .action(blockedAction)
 

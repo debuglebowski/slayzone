@@ -509,8 +509,10 @@ export interface WaitingTask<T extends SuperSlayTask = SuperSlayTask> {
 
 /**
  * Every task waiting on you, in board order, whatever SuperSlay's settings: the count a
- * session's "slain" is judged on. Archived and done tasks left out, and snoozed ones
- * until their snooze lapses (`snoozed_until` after `now`): snoozing is "not now".
+ * session's "slain" is judged on. Archived and done tasks left out, snoozed ones until
+ * their snooze lapses (`snoozed_until` after `now`): snoozing is "not now" — and blocked
+ * ones (by hand or by a task not yet there) until unblocked, unless their agent asks
+ * something (a question, a permission): blocked is "not until that clears".
  */
 export function waitingTasks<T extends SuperSlayTask>(input: {
   tasks: readonly T[]
@@ -518,6 +520,9 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   stateOf: (taskId: string) => string | undefined
   /** What blocks each task's agents on the user (`useTaskBlockers`); absent: nothing. */
   blockers?: ReadonlyMap<string, SuperSlayBlocker>
+  /** Tasks blocked by a task not yet there (the board's blocked set); the flag set by
+   *  hand (`is_blocked`) counts either way. */
+  blockedIds?: ReadonlySet<string>
   isDone: (task: T) => boolean
   /** The clock snoozes are measured against (epoch ms). */
   now: number
@@ -527,6 +532,7 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
     if (task.archived_at || input.isDone(task)) continue
     if (isTaskSnoozed(task, input.now)) continue
     const blocker = input.blockers?.get(task.id) ?? null
+    if (!blocker && (task.is_blocked || input.blockedIds?.has(task.id))) continue
     const reason = waitReason(task, input.stateOf(task.id), blocker)
     if (reason) out.push({ task, reason, since: needsYouSince(task) })
   }

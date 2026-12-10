@@ -109,6 +109,11 @@ export const HUB_FEATURES = [
    *  (`task.getBlockerWaits` / `task.setBlockerState`, `task.addBlocker`'s `state`). An
    *  older hub ignores the state: the app does not offer it there. */
   'blocker-waits',
+  /** Blocked that comes back on its own: `blocked_until` on a block by hand (`task.update`'s
+   *  `blockedUntil`), lifted by the hub's waker, and `task.setBlockerWaits` (the Blocked
+   *  popover's links). An older hub drops the time and has no such procedure: the app
+   *  marks the task blocked as before there. */
+  'blocked-until',
   /** `agentMessage.send`: type to a task's agent without its page (SuperSlay's message
    *  window), the message named so its wait in a chat agent's queue can be followed. */
   'agent-message',

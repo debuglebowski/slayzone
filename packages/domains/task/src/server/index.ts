@@ -130,6 +130,7 @@ export {
   writeBlockerLinks,
   getBlockerWaitsOp,
   setBlockerStateOp,
+  setBlockerWaitsOp,
   type BlockerLinkInput,
   createTaskWorktreeOp,
   TaskWorktreeError,

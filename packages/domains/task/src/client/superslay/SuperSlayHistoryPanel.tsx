@@ -288,7 +288,11 @@ function verb(entry: SuperSlayHistoryEntry): string {
     case 'unsnooze':
       return 'Unsnoozed'
     case 'block':
-      return 'Marked blocked'
+      return typeof p.blockers === 'number' && p.blockers > 0
+        ? `Blocked on ${p.blockers} ${p.blockers === 1 ? 'task' : 'tasks'}`
+        : typeof p.until === 'string'
+          ? `Blocked until ${formatSnoozeAt(new Date(p.until), new Date(entry.at))}`
+          : 'Marked blocked'
     case 'unblock':
       return 'Unblocked'
     case 'done':

@@ -53,6 +53,7 @@ export function snoozeWakeBody(
   titleOf: (taskId: string) => string | undefined
 ): string {
   if (!wokeBy) return task.title
+  if (wokeBy.reason === 'time') return `${task.title} — time to look at it again`
   const names = wokeBy.taskIds.map((id) => titleOf(id) ?? 'a task')
   const who =
     names.length <= 2

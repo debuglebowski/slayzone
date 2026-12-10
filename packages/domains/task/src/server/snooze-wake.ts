@@ -7,7 +7,7 @@ import {
   type SnoozeWokeBy
 } from '@slayzone/task-contracts'
 import { updateTask } from './ops/shared.js'
-import { clearMetBlockers } from './blocker-wake.js'
+import { clearMetBlockers, liftLapsedBlocks } from './blocker-wake.js'
 import { readSnoozeWatchFacts } from './snooze-condition.js'
 
 /**
@@ -24,8 +24,8 @@ import { readSnoozeWatchFacts } from './snooze-condition.js'
  * watched agent) — so each is picked up. A watch met is latched in the row (`metAt`).
  * Archived and deleted tasks are left as they are.
  *
- * Each look also clears "blocked by" links whose blockers got there (`blocker-wake.ts`):
- * the same triggers, the same facts.
+ * Each look also clears "blocked by" links whose blockers got there, and lifts blocks by
+ * hand whose time came (`blocker-wake.ts`): the same triggers, the same facts, one timer.
  */
 
 /** The longest a Node timer waits (setTimeout fires at once beyond 2^31-1 ms). */
@@ -182,18 +182,26 @@ export function createSnoozeWaker(deps: SnoozeWakerDeps): SnoozeWaker {
       ))
     )
     woken.push(...(await clearMetBlockers(deps.db, t, deps.onError)))
+    const lifts = await liftLapsedBlocks(deps.db, t, deps.onError)
+    woken.push(...lifts.changed)
     if (woken.length > 0) deps.onWoken([...new Set(woken)])
     if (stopped) return
     if (timer !== null) clearTimer(timer)
-    timer =
+    const wakeAt =
       nextAt === null
+        ? lifts.nextAt
+        : lifts.nextAt === null
+          ? nextAt
+          : Math.min(nextAt, lifts.nextAt)
+    timer =
+      wakeAt === null
         ? null
         : setTimer(
             () => {
               timer = null
               schedule()
             },
-            Math.min(Math.max(nextAt - t, 0), MAX_TIMER_MS)
+            Math.min(Math.max(wakeAt - t, 0), MAX_TIMER_MS)
           )
   }
 

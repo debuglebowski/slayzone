@@ -13,7 +13,11 @@ import { updateTaskOp } from './ops/update.js'
 import { addBlockerOp } from './ops/deps-add-blocker.js'
 import { setBlockersOp } from './ops/deps-set-blockers.js'
 import { getAllBlockedTaskIdsOp } from './ops/deps-get-all-blocked-ids.js'
-import { getBlockerWaitsOp, setBlockerStateOp } from './ops/deps-blocker-waits.js'
+import {
+  getBlockerWaitsOp,
+  setBlockerStateOp,
+  setBlockerWaitsOp
+} from './ops/deps-blocker-waits.js'
 import { createSnoozeWaker } from './snooze-wake.js'
 import { setSnoozeAgentFacts } from './snooze-condition.js'
 
@@ -50,14 +54,19 @@ const blocked = async (id: string) => (await getAllBlockedTaskIdsOp(h.slayDb)).i
 
 function waker() {
   const changed: string[][] = []
+  const timers: number[] = []
   const w = createSnoozeWaker({
     db: h.slayDb,
     onWoken: (ids) => changed.push([...ids]),
-    setTimer: () => null,
+    setTimer: (_fn, ms) => {
+      timers.push(ms)
+      return null
+    },
     clearTimer: () => {}
   })
   return {
     changed,
+    timers,
     async look() {
       w.reschedule()
       await w.idle()
@@ -227,5 +236,147 @@ describe('the hub clears blockers', () => {
     expect(unread(b).unblocked_by).not.toBeNull()
     await addBlockerOp(h.slayDb, b, c)
     expect(unread(b).unblocked_by).toBeNull()
+  })
+})
+
+describe('the blocked popover writes the links', () => {
+  test('the unmet links become exactly these; met ones stay as they are', async () => {
+    const a = await task()
+    const c = await task()
+    const d = await task()
+    const b = await task()
+    await move(a, 'done')
+    await addBlockerOp(h.slayDb, b, a)
+    await addBlockerOp(h.slayDb, b, c)
+    await setBlockerWaitsOp(h.slayDb, b, [
+      { blockerTaskId: d, state: { kind: 'agent', agent: 'stopped' } }
+    ])
+    const waits = await getBlockerWaitsOp(h.slayDb, b)
+    expect(new Map(waits.map((w) => [w.blockerTaskId, w.metAt === null]))).toEqual(
+      new Map([
+        [a, false],
+        [d, true]
+      ])
+    )
+    expect(await blocked(b)).toBe(true)
+  })
+
+  test('none: the unmet links go, the met ones stay', async () => {
+    const a = await task()
+    const c = await task()
+    const b = await task()
+    await move(a, 'done')
+    await addBlockerOp(h.slayDb, b, a)
+    await addBlockerOp(h.slayDb, b, c)
+    await setBlockerWaitsOp(h.slayDb, b, [])
+    expect((await getBlockerWaitsOp(h.slayDb, b)).map((w) => w.blockerTaskId)).toEqual([a])
+    expect(await blocked(b)).toBe(false)
+  })
+
+  test('refused when every task picked is there already (it would never block)', async () => {
+    const a = await task('Alpha')
+    const b = await task()
+    await move(a, 'done')
+    await expect(
+      setBlockerWaitsOp(h.slayDb, b, [{ blockerTaskId: a }], {}, { refuseMet: true })
+    ).rejects.toThrow('Alpha is done already')
+    expect(await getBlockerWaitsOp(h.slayDb, b)).toEqual([])
+  })
+})
+
+describe('a block by hand that lifts at a time', () => {
+  const state = (id: string) =>
+    h.db
+      .prepare(
+        'SELECT is_blocked, blocked_comment, blocked_until, needs_attention, acknowledged, unblocked_by FROM tasks WHERE id = ?'
+      )
+      .get(id) as {
+      is_blocked: number
+      blocked_comment: string | null
+      blocked_until: string | null
+      needs_attention: number
+      acknowledged: number
+      unblocked_by: string | null
+    }
+  const iso = (msFromNow: number) => new Date(Date.now() + msFromNow).toISOString()
+
+  test('unblocking clears the time', async () => {
+    const b = await task()
+    await updateTaskOp(h.slayDb, { id: b, isBlocked: true, blockedUntil: iso(60_000) }, NOOP_DEPS)
+    expect(state(b).blocked_until).not.toBeNull()
+    await updateTaskOp(h.slayDb, { id: b, isBlocked: false }, NOOP_DEPS)
+    expect(state(b).blocked_until).toBeNull()
+  })
+
+  test('not yet: still blocked, the waker waits for it', async () => {
+    const b = await task()
+    await updateTaskOp(
+      h.slayDb,
+      { id: b, isBlocked: true, blockedUntil: iso(3_600_000) },
+      NOOP_DEPS
+    )
+    const w = waker()
+    await w.look()
+    expect(state(b).is_blocked).toBe(1)
+    expect(w.timers.at(-1)).toBeGreaterThan(3_500_000)
+    expect(w.timers.at(-1)).toBeLessThanOrEqual(3_600_000)
+  })
+
+  test('the time comes: unblocked, its note gone, unread, and why', async () => {
+    const b = await task()
+    await updateTaskOp(
+      h.slayDb,
+      { id: b, isBlocked: true, blockedComment: 'waiting on legal', blockedUntil: iso(60_000) },
+      NOOP_DEPS
+    )
+    h.db.prepare('UPDATE tasks SET blocked_until = ? WHERE id = ?').run(iso(-1000), b)
+    const w = waker()
+    await w.look()
+    expect(state(b)).toMatchObject({
+      is_blocked: 0,
+      blocked_comment: null,
+      blocked_until: null,
+      needs_attention: 1,
+      acknowledged: 0
+    })
+    expect(JSON.parse(state(b).unblocked_by!)).toEqual({
+      at: expect.any(Number),
+      reason: 'time',
+      taskIds: []
+    })
+    expect(await blocked(b)).toBe(false)
+    expect(w.changed.flat()).toContain(b)
+  })
+
+  test('the time comes while a link still blocks: the flag lifts, the task stays blocked', async () => {
+    const a = await task()
+    const b = await task()
+    await addBlockerOp(h.slayDb, b, a)
+    await updateTaskOp(h.slayDb, { id: b, isBlocked: true, blockedUntil: iso(60_000) }, NOOP_DEPS)
+    h.db.prepare('UPDATE tasks SET blocked_until = ? WHERE id = ?').run(iso(-1000), b)
+    const w = waker()
+    await w.look()
+    expect(state(b)).toMatchObject({ is_blocked: 0, blocked_until: null, needs_attention: 0 })
+    expect(await blocked(b)).toBe(true)
+  })
+})
+
+describe('unblocked by the hub: the note goes with the block', () => {
+  test('the last link clears: the blocked note is cleared', async () => {
+    const a = await task()
+    const b = await task()
+    await addBlockerOp(h.slayDb, b, a)
+    await updateTaskOp(h.slayDb, { id: b, blockedComment: 'until Alpha ships' }, NOOP_DEPS)
+    const w = waker()
+    await move(a, 'done')
+    await w.look()
+    expect(unread(b).needs_attention).toBe(1)
+    expect(
+      (
+        h.db.prepare('SELECT blocked_comment FROM tasks WHERE id = ?').get(b) as {
+          blocked_comment: string | null
+        }
+      ).blocked_comment
+    ).toBeNull()
   })
 })

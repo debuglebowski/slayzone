@@ -1,0 +1,148 @@
+/**
+ * SuperSlay's Blocked (B) works like Snooze: a dialog says what the task is blocked on
+ * — other tasks (each until a state), a note, or when to look again — and the task
+ * leaves SuperSlay until that clears, then comes back to Needs you on its own (the
+ * hub's waker clears the link, `blocker-wake.ts`). Two tasks whose shell agents stopped
+ * and wait on you, and a third (not waiting) to be blocked on.
+ */
+import type { Page } from '@playwright/test'
+import {
+  test,
+  expect,
+  seed,
+  resetApp,
+  enableSuperSlayLab,
+  openTaskById,
+  TEST_PROJECT_PATH
+} from '../fixtures/electron'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
+
+const superslay = (page: Page) => page.getByTestId('superslay')
+const shownTaskId = (page: Page) => page.getByTestId('superslay-task').getAttribute('data-task-id')
+const waiting = (page: Page) => page.getByTestId('superslay-waiting-value')
+const client = (page: Page) => ({
+  task: (id: string) =>
+    page.evaluate((taskId) => window.getTrpcVanillaClient().task.get.query({ id: taskId }), id),
+  waits: (id: string) =>
+    page.evaluate(
+      (taskId) => window.getTrpcVanillaClient().task.getBlockerWaits.query({ taskId }),
+      id
+    )
+})
+
+/** A key on SuperSlay's own control. */
+async function press(page: Page, key: string): Promise<void> {
+  if ((await superslay(page).getAttribute('data-mode')) === 'task') {
+    await page.keyboard.press('Shift+Escape')
+    await expect(superslay(page)).toHaveAttribute('data-mode', 'control')
+  }
+  await page.getByTestId('superslay-exit').focus()
+  await page.keyboard.press(key)
+}
+
+const mainState = (page: Page, taskId: string) =>
+  page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __slayzone_terminalStateStore: { getState: () => { byId: Record<string, string> } }
+        }
+      ).__slayzone_terminalStateStore.getState().byId[id],
+    getMainSessionId(taskId)
+  )
+
+test.describe('SuperSlay Blocked', () => {
+  const ids: string[] = []
+  let blockerId = ''
+
+  test.beforeAll(async ({ mainWindow }) => {
+    await enableSuperSlayLab(mainWindow)
+    await resetApp(mainWindow)
+    const s = seed(mainWindow)
+    const project = await s.createProject({
+      name: 'Slay Blocked',
+      color: '#ef4444',
+      path: TEST_PROJECT_PATH
+    })
+    for (const title of ['Waiting One', 'Waiting Two']) {
+      const t = await s.createTask({
+        projectId: project.id,
+        title,
+        status: 'in_progress',
+        agentId: 'terminal'
+      })
+      await s.updateTask({ id: t.id, acknowledged: false })
+      ids.push(t.id)
+    }
+    const blocker = await s.createTask({
+      projectId: project.id,
+      title: 'Legal review',
+      status: 'todo'
+    })
+    await s.updateTask({ id: blocker.id, acknowledged: true, needsAttention: false })
+    blockerId = blocker.id
+    await s.refreshData()
+    for (const id of ids) {
+      await openTaskById(mainWindow, id)
+      await waitForPtySession(mainWindow, getMainSessionId(id))
+      await expect.poll(() => mainState(mainWindow, id)).toBe('idle')
+    }
+    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
+    await expect(superslay(mainWindow)).toBeVisible()
+    await mainWindow.getByTestId('superslay-menu').click()
+    await mainWindow.getByTestId('superslay-advance-instant').click()
+    await expect(mainWindow.getByRole('menu')).toBeHidden()
+    await expect(waiting(mainWindow)).toHaveText('2')
+  })
+
+  test.afterAll(async ({ mainWindow }) => {
+    await seed(mainWindow).setSetting('superslay', '{}')
+  })
+
+  test('blocked on a task: leaves SuperSlay, back in Needs you once that task is done', async ({
+    mainWindow
+  }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    await press(mainWindow, 'b')
+    const search = mainWindow.getByTestId('blocked-search')
+    await expect(search).toBeFocused()
+    await search.fill('legal')
+    await search.press('Enter')
+    await expect(mainWindow.getByTestId('blocked-watch')).toHaveCount(1)
+    await mainWindow.getByTestId('blocked-comment').fill('needs sign-off')
+    await mainWindow.keyboard.press('ControlOrMeta+Enter')
+    await expect(mainWindow.getByTestId('blocked-dialog')).toBeHidden()
+
+    // Blocked on the task (a link, not the flag), acknowledged, out of the queue.
+    await expect
+      .poll(async () => (await client(mainWindow).waits(shown)).map((w) => w.blockerTaskId))
+      .toEqual([blockerId])
+    const blocked = await client(mainWindow).task(shown)
+    expect(blocked).toMatchObject({
+      is_blocked: false,
+      blocked_comment: 'needs sign-off',
+      acknowledged: true
+    })
+    await expect(waiting(mainWindow)).toHaveText('1')
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
+
+    // The task it waits on is done: the hub clears the link, the task needs you again.
+    await seed(mainWindow).updateTask({ id: blockerId, status: 'done' })
+    await expect(waiting(mainWindow)).toHaveText('2')
+    await expect
+      .poll(async () => await client(mainWindow).task(shown))
+      .toMatchObject({ acknowledged: false, needs_attention: true, blocked_comment: null })
+  })
+
+  test('blocked by hand with a time to look again: leaves SuperSlay', async ({ mainWindow }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    await press(mainWindow, 'b')
+    await mainWindow.getByTestId('blocked-until').fill('in 3 days')
+    await mainWindow.getByTestId('blocked-until').press('Enter')
+    await expect(mainWindow.getByTestId('blocked-dialog')).toBeHidden()
+    await expect
+      .poll(async () => await client(mainWindow).task(shown))
+      .toMatchObject({ is_blocked: true, blocked_until: expect.any(String) })
+    await expect(waiting(mainWindow)).toHaveText('1')
+  })
+})

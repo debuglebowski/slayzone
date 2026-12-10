@@ -37,7 +37,7 @@ const ACTIONS: ReadonlyArray<{
     testId: 'blocked',
     label: 'Blocked',
     keyHint: 'B',
-    title: 'Blocked: mark the task blocked and acknowledge it',
+    title: 'Blocked: say what it waits on — tasks, a note — and acknowledge it',
     icon: <Ban className="size-3.5" />,
     tone: 'bg-destructive/10 text-destructive hover:bg-destructive/15 aria-pressed:bg-destructive/20 aria-pressed:ring-1 aria-pressed:ring-destructive/40'
   },
@@ -68,7 +68,7 @@ export function SuperSlayTaskActions({
 }: {
   /** What the shown page offers now. */
   available: ReadonlySet<SuperSlayPageAction>
-  /** The shown task is marked blocked: Blocked shows pressed, and unblocks. */
+  /** The shown task is blocked: Blocked shows pressed (its dialog offers Unblock). */
   blocked: boolean
   onRun: (action: SuperSlayPageAction) => void
   /** Labels and keys at any width (the unfocused keys' bar). */
@@ -84,7 +84,7 @@ export function SuperSlayTaskActions({
           <button
             key={action}
             type="button"
-            title={`${pressed ? 'Unblock: clear the blocked mark' : title} (${keyHint})`}
+            title={`${pressed ? 'Blocked: change what it waits on, or unblock' : title} (${keyHint})`}
             aria-label={label}
             aria-pressed={pressed}
             disabled={!available.has(action)}

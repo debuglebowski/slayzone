@@ -14,7 +14,7 @@ const ON_SUPERSLAY: Row[] = [
   { keys: ['J', 'K'], label: 'Next / previous task' },
   { keys: ['A'], label: 'Acknowledge' },
   { keys: ['H'], label: 'Snooze' },
-  { keys: ['B'], label: 'Blocked (and acknowledge)' },
+  { keys: ['B'], label: 'Blocked on… (back once it clears; acknowledges)' },
   { keys: ['D'], label: 'Done' },
   { keys: ['Z', '⌘Z'], label: 'Undo the last action' },
   { keys: ['⇧Z', '⇧⌘Z'], label: 'Redo' },

@@ -1,17 +1,21 @@
 import { apiGet, apiPost } from '../../api'
 import { resolveId } from './_shared'
+import { parseSnoozeUntil } from './triage'
 
 export interface BlockedOpts {
   on?: boolean
   off?: boolean
   toggle?: boolean
   comment?: string | false
+  /** When the block lifts on its own (`--until`); false: `--no-until`. */
+  until?: string | false
   json?: boolean
 }
 
 interface BlockedState {
   is_blocked: boolean
   blocked_comment: string | null
+  blocked_until?: string | null
   blockers: { id: string; title: string }[]
 }
 
@@ -23,7 +27,20 @@ export async function blockedAction(taskId: string | undefined, opts: BlockedOpt
   // mutation, the renderer ping, and re-reading the resulting state (+ the
   // dependency-blocker context list). --no-comment → commander sets opts.comment
   // = false, which maps to `{ comment: null }` (clear the comment only).
-  const isWrite = opts.on || opts.off || opts.toggle || opts.comment !== undefined
+  // --until <time> sets blocked, lifting on its own then (the hub's waker); --no-until
+  // drops that time only.
+  const until =
+    typeof opts.until === 'string'
+      ? parseSnoozeUntil(opts.until)
+      : opts.until === false
+        ? null
+        : undefined
+  if (until === null && typeof opts.until === 'string') {
+    console.error(`Cannot read --until "${opts.until}": use YYYY-MM-DD, an ISO time, or +Nd / +Nh.`)
+    process.exit(1)
+  }
+  const isWrite =
+    opts.on || opts.off || opts.toggle || opts.comment !== undefined || until !== undefined
   let state: BlockedState
   if (isWrite) {
     const body: Record<string, unknown> = {}
@@ -32,6 +49,7 @@ export async function blockedAction(taskId: string | undefined, opts: BlockedOpt
     else if (opts.toggle) body.toggle = true
     else if (opts.comment === false) body.comment = null
     else if (opts.comment !== undefined) body.comment = opts.comment
+    if (until !== undefined) body.until = until
     ;({ data: state } = await apiPost<{ ok: true; data: BlockedState }>(path, body))
   } else {
     ;({ data: state } = await apiGet<{ ok: true; data: BlockedState }>(path))
@@ -43,6 +61,7 @@ export async function blockedAction(taskId: string | undefined, opts: BlockedOpt
         {
           is_blocked: state.is_blocked,
           blocked_comment: state.blocked_comment,
+          blocked_until: state.blocked_until ?? null,
           blockers: state.blockers.map((b) => ({ id: b.id, title: b.title }))
         },
         null,
@@ -51,7 +70,7 @@ export async function blockedAction(taskId: string | undefined, opts: BlockedOpt
     )
   } else {
     console.log(
-      `Blocked: ${state.is_blocked ? 'yes' : 'no'}${state.blocked_comment ? ` (${state.blocked_comment})` : ''}`
+      `Blocked: ${state.is_blocked ? 'yes' : 'no'}${state.blocked_comment ? ` (${state.blocked_comment})` : ''}${state.blocked_until ? `, until ${state.blocked_until}` : ''}`
     )
     if (state.blockers.length > 0) {
       console.log(

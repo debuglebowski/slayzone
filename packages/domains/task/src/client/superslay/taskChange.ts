@@ -7,6 +7,7 @@ export type TaskChangePatch = Pick<
   | 'needsAttention'
   | 'isBlocked'
   | 'blockedComment'
+  | 'blockedUntil'
   | 'snoozedUntil'
   | 'snoozeWakeOn'
   | 'status'
@@ -33,6 +34,7 @@ type TaskFields = Pick<
   | 'needs_attention'
   | 'is_blocked'
   | 'blocked_comment'
+  | 'blocked_until'
   | 'snoozed_until'
   | 'snooze_wake_on'
   | 'status'
@@ -45,6 +47,7 @@ const READ: { readonly [K in keyof Required<TaskChangePatch>]: (t: TaskFields) =
   needsAttention: (t) => t.needs_attention,
   isBlocked: (t) => t.is_blocked,
   blockedComment: (t) => t.blocked_comment,
+  blockedUntil: (t) => t.blocked_until ?? null,
   snoozedUntil: (t) => t.snoozed_until,
   snoozeWakeOn: (t) => t.snooze_wake_on ?? null,
   status: (t) => t.status

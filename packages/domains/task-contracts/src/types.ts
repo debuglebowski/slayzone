@@ -888,6 +888,12 @@ export interface Task {
   // Standalone blocked flag (independent of task_dependencies)
   is_blocked: boolean
   blocked_comment: string | null
+  /**
+   * When a block by hand comes back on its own (ISO): the hub lifts it then, as a
+   * "blocked by" link clearing (`blocker-wait.ts`). Null: until unblocked. Optional: an
+   * older hub has no column.
+   */
+  blocked_until?: string | null
   // Pull request
   pr_url: string | null
   /** The issue the task works on (an issue tracker URL). Optional: an older hub has no column. */
@@ -1109,6 +1115,8 @@ export interface UpdateTaskInput {
   // Blocked
   isBlocked?: boolean
   blockedComment?: string | null
+  /** When the block by hand lifts (ISO); null: until unblocked. Unblocking clears it. */
+  blockedUntil?: string | null
   // Active artifact
   activeArtifactId?: string | null
   artifactsSidebar?: ArtifactsSidebarState | null

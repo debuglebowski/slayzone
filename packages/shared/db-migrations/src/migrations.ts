@@ -6515,6 +6515,15 @@ export const migrations: Migration[] = [
         CREATE INDEX idx_superslay_events_task ON superslay_events(task_id);
       `)
     }
+  },
+  {
+    // "Blocked" that comes back on its own (`@slayzone/task-contracts` blocker-wait.ts):
+    // a task blocked by hand may say when to look at it again (`blocked_until`, ISO);
+    // the hub's waker lifts the block then, as it clears a "blocked by" link.
+    version: 251,
+    up: (db) => {
+      db.exec(`ALTER TABLE tasks ADD COLUMN blocked_until TEXT DEFAULT NULL;`)
+    }
   }
 ]
 

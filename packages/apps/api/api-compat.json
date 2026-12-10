@@ -38,6 +38,7 @@
   "newClient": {
     "task.getBlockerWaits added": "Gated: the Blocked by section reads it only when the hub has the 'blocker-waits' feature (hubHasFeature); on an older hub blockers show as before.",
     "task.setBlockerState added": "Gated: the per-blocker state select shows only when the hub has 'blocker-waits'.",
+    "task.setBlockerWaits added": "Gated: the Blocked dialog (SuperSlay's B) opens only when the hub has 'blocked-until'; on an older hub B toggles the blocked flag as before.",
     "task.addBlocker input.state dropped": "No app client sends `state` (the UI adds a link waiting for done, then changes it with setBlockerState behind 'blocker-waits'); the CLI goes through REST.",
     "app.backup.restoreStatus added": "Gated: Settings calls it only when the hub has the 'hub-restart-restore' feature (hubHasFeature).",
     "app.backup.restore output": "Gated: Settings reads the RestoreResult only when the hub has 'hub-restart-restore'; an older hub answers nothing and relaunches the app as before.",

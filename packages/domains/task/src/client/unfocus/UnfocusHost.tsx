@@ -90,7 +90,9 @@ function UnfocusBar({ board }: { board: SuperSlayBoard }): React.JSX.Element {
     const tab = s.tabs[s.activeTabIndex]
     return tab?.type === 'task' ? tab.taskId : null
   })
-  const blocked = !!board.tasks.find((t) => t.id === shownId)?.is_blocked
+  const blocked =
+    !!board.tasks.find((t) => t.id === shownId)?.is_blocked ||
+    (!!shownId && !!board.blockedTaskIds?.has(shownId))
   const available = useSyncExternalStore(unfocusPage.subscribe, unfocusPage.available)
   const unfocusKeys = useShortcutDisplay('unfocus')
 
@@ -210,7 +212,7 @@ function UnfocusKeysDialog({
   const rows: Row[] = [
     { keys: ['A'], label: 'Acknowledge' },
     { keys: ['H'], label: 'Snooze' },
-    { keys: ['B'], label: 'Blocked (and acknowledge)' },
+    { keys: ['B'], label: 'Blocked on… (back once it clears; acknowledges)' },
     { keys: ['D'], label: 'Done' },
     { keys: ['J', 'K'], label: 'Next / previous task waiting on you' },
     { keys: unfocusKeys ? ['⏎', unfocusKeys] : ['⏎'], label: 'Back where you were' },

@@ -1622,6 +1622,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.getBlocking': then(checked(task('taskId')), taskRows),
   'task.addBlocker': checked(task('taskId'), task('blockerTaskId')),
   'task.setBlockerState': checked(task('taskId'), task('blockerTaskId')),
+  'task.setBlockerWaits': checked(task('taskId'), task('blockers[].blockerTaskId')),
   'task.getBlockerWaits': then(checked(task('taskId')), rows('blockerTaskId', 'task')),
   'task.removeBlocker': checked(task('taskId'), task('blockerTaskId')),
   'task.setBlockers': checked(task('taskId'), task('blockerTaskIds[]')),

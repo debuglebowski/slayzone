@@ -239,6 +239,24 @@ describe('waitingTasks', () => {
     ).toEqual(['a', 'b', 'c'])
   })
 
+  it('leaves out blocked tasks (by hand or by a task) until unblocked, unless their agent asks', () => {
+    const unacked = { acknowledged: false }
+    const tasks = [
+      task('a', { ...unacked, is_blocked: true }),
+      task('b', { is_blocked: true }),
+      task('c', unacked),
+      task('d', unacked)
+    ]
+    const out = waitingTasks({
+      ...input(tasks, { b: 'question' }),
+      blockedIds: new Set(['c'])
+    })
+    expect(out.map((w) => [w.task.id, w.reason])).toEqual([
+      ['b', 'asks'],
+      ['d', 'finished']
+    ])
+  })
+
   it('leaves out archived and done tasks', () => {
     const out = waitingTasks(
       input([task('a', { archived_at: '2026-01-02' }), task('d', { status: 'done' })])

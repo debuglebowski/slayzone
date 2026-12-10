@@ -68,6 +68,11 @@ describe('snoozeWakeBody: what the notification says', () => {
       snoozeWakeBody({ title: 'Me' }, { at: 1, reason: 'met', taskIds: ['x', 'y'] }, titles)
     ).toBe('Me — Alpha and Beta got there')
   })
+  test('time: a block by hand that lifted', () => {
+    expect(snoozeWakeBody({ title: 'Me' }, { at: 1, reason: 'time', taskIds: [] }, titles)).toBe(
+      'Me — time to look at it again'
+    )
+  })
   test('gone: which task went', () => {
     expect(snoozeWakeBody({ title: 'Me' }, { at: 1, reason: 'gone', taskIds: ['z'] }, titles)).toBe(
       'Me — a task was deleted or archived'

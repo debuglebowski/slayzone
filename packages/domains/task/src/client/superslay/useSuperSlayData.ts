@@ -31,6 +31,9 @@ export interface SuperSlayBoard {
   tags?: readonly Pick<Tag, 'id' | 'name' | 'color'>[]
   /** Each task's tag ids; absent: no task has tags. */
   taskTags?: ReadonlyMap<string, string[]>
+  /** Tasks blocked now — by hand, by a task not yet there, by a task on another hub;
+   *  absent: only the flag set by hand is known. */
+  blockedTaskIds?: ReadonlySet<string>
 }
 
 const NO_TAGS: readonly string[] = []
@@ -109,6 +112,7 @@ export function useSuperSlayData(
     tasks: board.tasks,
     stateOf,
     blockers,
+    blockedIds: board.blockedTaskIds,
     isDone: isClosed,
     now
   })

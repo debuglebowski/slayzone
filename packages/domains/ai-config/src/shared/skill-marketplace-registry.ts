@@ -248,10 +248,12 @@ Two independent blocking mechanisms: dependency-based blockers (task A blocks ta
 
 - \`slay tasks blocking [id] [--json]\` — list tasks that this task is blocking.
 
-- \`slay tasks blocked [id] [--on] [--off] [--toggle] [--comment <text>] [--no-comment] [--json]\` — view or modify the \`is_blocked\` flag.
+- \`slay tasks blocked [id] [--on] [--off] [--toggle] [--comment <text>] [--no-comment] [--until <YYYY-MM-DD|ISO|+Nd|+Nh>] [--no-until] [--json]\` — view or modify the \`is_blocked\` flag.
   - \`--on\` / \`--off\` / \`--toggle\` set state
   - \`--comment <text>\` sets blocked with a note (implies \`--on\`)
   - \`--no-comment\` clears only the comment
+  - \`--until <time>\` sets blocked until then (implies \`--on\`): the hub lifts the block at that time and the task becomes unread (unless a blocker task still blocks it). \`--no-until\` drops only the time; \`--off\` clears it too
+  - When the hub clears a task's last blocker, or lifts it at its time, the blocked comment goes with it
 
 ## Task tags
 

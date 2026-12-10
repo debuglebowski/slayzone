@@ -47,6 +47,7 @@ const rest = await mountRestApp(app)
 interface BlockedState {
   is_blocked: boolean
   blocked_comment: string | null
+  blocked_until: string | null
   blockers: { id: string; title: string }[]
 }
 type Resp = { ok: boolean; data: BlockedState; error?: string }
@@ -97,6 +98,37 @@ describe('/api/tasks/:id/blocked', () => {
     const res = await rest.request<Resp>('POST', `/api/tasks/${taskId}/blocked`, { off: true })
     expect(res.status).toBe(200)
     expect(res.body.data.is_blocked).toBe(false)
+  })
+
+  test('POST until: blocked, lifting at that time; with a comment too', async () => {
+    const at = '2030-01-02T08:00:00.000Z'
+    const res = await rest.request<Resp>('POST', `/api/tasks/${taskId}/blocked`, {
+      comment: 'legal review',
+      until: at
+    })
+    expect(res.status).toBe(200)
+    expect(res.body.data).toMatchObject({
+      is_blocked: true,
+      blocked_comment: 'legal review',
+      blocked_until: at
+    })
+  })
+
+  test('POST until=null: drops the time only', async () => {
+    await rest.request<Resp>('POST', `/api/tasks/${taskId}/blocked`, { until: '2030-01-02' })
+    const res = await rest.request<Resp>('POST', `/api/tasks/${taskId}/blocked`, { until: null })
+    expect(res.body.data).toMatchObject({ is_blocked: true, blocked_until: null })
+  })
+
+  test('POST off: clears the time with the block', async () => {
+    await rest.request<Resp>('POST', `/api/tasks/${taskId}/blocked`, { until: '2030-01-02' })
+    const res = await rest.request<Resp>('POST', `/api/tasks/${taskId}/blocked`, { off: true })
+    expect(res.body.data).toMatchObject({ is_blocked: false, blocked_until: null })
+  })
+
+  test('POST 400: until not a time', async () => {
+    const res = await rest.request<Resp>('POST', `/api/tasks/${taskId}/blocked`, { until: 'soon' })
+    expect(res.status).toBe(400)
   })
 
   test('POST 400: bad comment type', async () => {

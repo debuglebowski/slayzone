@@ -2673,12 +2673,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   )
   const superSlayEditable = !!task && canEdit && !embedded
   useSuperSlayPageAction('snooze', superSlayEditable ? snoozeForSuperSlay : null, shortcutActive)
-  // Blocked (B) toggles the flag; blocking also acknowledges, so the task stops waiting.
+  // Blocked (B) opens the Blocked dialog: what the task is blocked on (tasks, a note,
+  // when to look again); blocking also acknowledges, so the task stops waiting.
   useSuperSlayPageAction(
     'block',
-    superSlayEditable
-      ? () => taskActions.setBlocked(!task.is_blocked, { acknowledge: true })
-      : null,
+    superSlayEditable ? taskActions.openBlocked : null,
     shortcutActive
   )
   useSuperSlayPageAction(

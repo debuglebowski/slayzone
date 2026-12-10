@@ -67,6 +67,7 @@ export {
   writeBlockerLinks,
   getBlockerWaitsOp,
   setBlockerStateOp,
+  setBlockerWaitsOp,
   type BlockerLinkInput
 } from './deps-blocker-waits.js'
 export {

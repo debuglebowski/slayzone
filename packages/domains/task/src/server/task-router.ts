@@ -27,6 +27,7 @@ import {
   duplicateTaskInputSchema,
   TriageInputSchema,
   snoozeWatchStateSchema,
+  SNOOZE_WATCH_LIMIT,
   type CreateTaskInput,
   type TaskLayoutChangedEvent,
   type UpdateTaskInput
@@ -554,6 +555,28 @@ export const taskRouter = router({
     .mutation(({ ctx, input }) =>
       asBadRequest(() =>
         ops().setBlockerStateOp(ctx.db, input.taskId, input.blockerTaskId, input.state, deps())
+      )
+    ),
+
+  /**
+   * The Blocked popover: the task's links still blocking become exactly these (met ones
+   * stay); `refuseMet` refuses tasks all there already. Behind 'blocked-until'.
+   */
+  setBlockerWaits: publicProcedure
+    .input(
+      z.object({
+        taskId: z.string(),
+        blockers: z
+          .array(z.object({ blockerTaskId: z.string(), state: snoozeWatchStateSchema }))
+          .max(SNOOZE_WATCH_LIMIT),
+        refuseMet: z.boolean().optional()
+      })
+    )
+    .mutation(({ ctx, input }) =>
+      asBadRequest(() =>
+        ops().setBlockerWaitsOp(ctx.db, input.taskId, input.blockers, deps(), {
+          refuseMet: input.refuseMet
+        })
       )
     ),
 
