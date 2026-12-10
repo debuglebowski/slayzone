@@ -107,7 +107,10 @@ describe('useCompleteAndCloseTask (⌘⇧D)', () => {
     await vi.waitFor(() => expect(mutate).toHaveBeenCalled())
 
     // Same turn as the write: one render shows done + closed together, hub still pending.
-    expect(updateTask).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', status: DONE }))
+    // Optimistic: a pending row, not the server's.
+    expect(updateTask).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', status: DONE }), {
+      pending: true
+    })
     expect(closeTabByTaskId).toHaveBeenCalledWith('t1', {
       after: expect.any(Promise)
     })
@@ -169,7 +172,7 @@ describe('useCompleteAndCloseTask (⌘⇧D)', () => {
 
     await act(() => complete('t1'))
 
-    expect(updateTask).toHaveBeenLastCalledWith(prev)
+    expect(updateTask).toHaveBeenLastCalledWith(prev, { pending: true })
     expect(openTask).toHaveBeenCalledWith('t1')
     expect(undo.push).not.toHaveBeenCalled()
     expect(toast.error).toHaveBeenCalled()
@@ -204,7 +207,8 @@ describe('undo of ⌘⇧D', () => {
     void action.undo()
 
     expect(updateTask).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 't1', status: 'in_progress' })
+      expect.objectContaining({ id: 't1', status: 'in_progress' }),
+      { pending: true }
     )
     expect(openTask).toHaveBeenCalledWith('t1')
   })
@@ -224,7 +228,9 @@ describe('undo of ⌘⇧D', () => {
 
     await expect(act(() => action.undo())).rejects.toThrow('hub down')
 
-    expect(updateTask).toHaveBeenLastCalledWith(expect.objectContaining({ status: DONE }))
+    expect(updateTask).toHaveBeenLastCalledWith(expect.objectContaining({ status: DONE }), {
+      pending: true
+    })
     expect(closeTabByTaskId).toHaveBeenCalledWith('t1')
     expect(toast.error).toHaveBeenCalled()
   })

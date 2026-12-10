@@ -201,6 +201,16 @@ export interface TaskUpdateOptions {
   replay?: boolean
 }
 
+/** What a row put into the board's mirror (`updateTask`) is. */
+export interface UpdateTaskOptions {
+  /**
+   * An optimistic row, built before its write lands: its changes stay as local edits
+   * until the server's row carries them. Default (absent): the server's own row, a
+   * write's answer — the server's later rows win over it.
+   */
+  pending?: boolean
+}
+
 export interface UseTasksDataReturn {
   // Data
   tasks: Task[]
@@ -236,7 +246,7 @@ export interface UseTasksDataReturn {
   setTaskTags: React.Dispatch<React.SetStateAction<Map<string, string[]>>>
 
   // Task handlers
-  updateTask: (task: Task | null | undefined) => void
+  updateTask: (task: Task | null | undefined, opts?: UpdateTaskOptions) => void
   /** A task an open tab shows, re-read because the board did not hold it (archived
    *  tasks are held beside a board that leaves them out). */
   recoverTask: (task: Task) => void
@@ -798,6 +808,9 @@ export function useTasksData(): UseTasksDataReturn {
   // new as the event, so the patch is dropped (or, when the fetch was already in
   // flight before the event, the board is reloaded again).
   const boardPatchChainRef = useRef<Promise<void>>(Promise.resolve())
+  // Rows `updateTask` took from the server (a write's answer), and when: a patch whose
+  // rows were read after that holds them as no pending edit (`patchMirrorTasks`).
+  const serverRowsAtRef = useRef(new WeakMap<Task, number>())
   const patchBoardFor = useStableCallback(async (taskIds: string[]): Promise<void> => {
     const boardFilter = trpc.task.loadBoardData.queryFilter()
     const boardKey = trpc.task.loadBoardData.queryKey(CARD_BOARD_INPUT)
@@ -854,7 +867,11 @@ export function useTasksData(): UseTasksDataReturn {
         // rebuild the mirror from it — a new object for every task, re-rendering
         // every open tab and board card on each row patch.
         patchedBoardRef.current = queryClient.getQueryData<BoardData>(boardKey) ?? next
-        setTasks((prev) => patchMirrorTasks(prev, taskIds, current, next))
+        const settled = (row: Task): boolean => {
+          const at = serverRowsAtRef.current.get(row)
+          return at !== undefined && at <= startedAt
+        }
+        setTasks((prev) => patchMirrorTasks(prev, taskIds, current, next, settled))
         setTaskTags((prev) => patchMirrorTaskTags(prev, taskIds, current, next))
         setBlockedTaskIds((prev) => patchMirrorBlocked(prev, taskIds, current, next))
       } else {
@@ -978,8 +995,9 @@ export function useTasksData(): UseTasksDataReturn {
 
   // Update (or insert) a single task in state — upsert handles the race window
   // where a subtask exists in DB but loadBoardData hasn't refreshed yet
-  const updateTask = useCallback((task: Task | null | undefined) => {
+  const updateTask = useCallback((task: Task | null | undefined, opts?: UpdateTaskOptions) => {
     if (!hasTaskIdentity(task)) return
+    if (!opts?.pending) serverRowsAtRef.current.set(task, Date.now())
     setTasks((prev) => {
       const idx = prev.findIndex((t) => t.id === task.id)
       if (idx >= 0) return prev.map((t) => (t.id === task.id ? task : t))

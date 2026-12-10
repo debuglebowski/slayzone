@@ -8,12 +8,13 @@ import { toast } from '@slayzone/ui'
 import { confirmTaskCompletion } from '@slayzone/task/client'
 import type { CloseTaskTabOptions } from './useCloseTaskTab'
 import type { UndoAPI } from './useUndoableTaskActions'
+import type { UpdateTaskOptions } from './useTasksData'
 
 interface CompleteAndCloseDeps {
   tasks: Task[]
   projects: Project[]
   /** Upsert one task into board state (useTasksData's updateTask). */
-  updateTask: (task: Task | null | undefined) => void
+  updateTask: (task: Task | null | undefined, opts?: UpdateTaskOptions) => void
   /** The shell's tab close (useCloseTaskTab); stops a scratch terminal once the pending write lands. */
   closeTabByTaskId: (taskId: string, opts?: CloseTaskTabOptions) => Promise<void>
   openTask: (taskId: string) => void
@@ -68,7 +69,7 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAP
           id: taskId,
           status: doneStatus
         })
-        updateTask({ ...task, status: doneStatus })
+        updateTask({ ...task, status: doneStatus }, { pending: true })
         // The tab closes now; a scratch terminal's stop waits for the write.
         const closed = closeTabByTaskId(taskId, { after: write })
         return write.then(
@@ -78,7 +79,7 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAP
           },
           (err: unknown) => {
             closed.catch(() => undefined)
-            updateTask(task)
+            updateTask(task, { pending: true })
             if (wasOpen) openTask(taskId)
             throw err
           }
@@ -104,7 +105,7 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAP
       const revert = (): Promise<void> => {
         const restored = { ...task, status: prevStatus }
         const write = client().task.update.mutate({ id: taskId, status: prevStatus })
-        updateTask(restored)
+        updateTask(restored, { pending: true })
         // The tab store reads title/temporary-ness from its lookup when opening; a
         // restored temporary task isn't in it until the board sync catches up.
         const lookup = useTabStore.getState()._taskLookup
@@ -119,7 +120,7 @@ export function useCompleteAndCloseTask(deps: CompleteAndCloseDeps, undo: UndoAP
             if (reverted) updateTask(reverted)
           },
           (err: unknown) => {
-            updateTask({ ...task, status: doneStatus })
+            updateTask({ ...task, status: doneStatus }, { pending: true })
             void closeTabByTaskId(taskId).catch(() => undefined)
             toast.error(
               `Couldn't undo "${task.title}": ${err instanceof Error ? err.message : String(err)}`

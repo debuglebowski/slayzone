@@ -186,12 +186,19 @@ export function mergeRow<T extends object>(base: T | undefined, local: T, remote
  * mirror lacks (a create from elsewhere) and a row the server moved that has no
  * local edit take their board position; a row with a local edit stays where the
  * optimistic write put it.
+ *
+ * `settled`: a mirror row that is the server's own copy, older than `next`'s rows (a
+ * write's answer put into the mirror before the patch read them). It holds no pending
+ * edit, so the server's row wins whole. Without it such a row's values all count as
+ * local edits, and one the server undid since (A → B → A, e.g. Acknowledge, then the
+ * hub clearing it again, both in one event) would stick against the server.
  */
 export function patchMirrorTasks(
   mirror: Task[],
   ids: readonly string[],
   prev: BoardData,
-  next: BoardData
+  next: BoardData,
+  settled: (row: Task) => boolean = () => false
 ): Task[] {
   const wanted = new Set(ids)
   const base = new Map(prev.tasks.filter((t) => wanted.has(t.id)).map((t) => [t.id, t]))
@@ -207,7 +214,7 @@ export function patchMirrorTasks(
     inMirror.add(t.id)
     const remote = fresh.get(t.id)
     if (!remote) continue // deleted on the server
-    const b = base.get(t.id)
+    const b = settled(t) ? t : base.get(t.id)
     const moved = !!b && (remote.order !== b.order || remote.created_at !== b.created_at)
     if (moved && t === b) toPlace.add(t.id)
     else out.push(mergeRow(b, t, remote))
