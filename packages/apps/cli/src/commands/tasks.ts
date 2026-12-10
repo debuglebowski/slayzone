@@ -275,6 +275,11 @@ export function tasksCommand(): Command {
     .option('--remove <ids...>', 'Remove blocking tasks by ID prefix')
     .option('--set <ids...>', 'Replace all blockers with these tasks')
     .option('--clear', 'Remove all blockers')
+    .option(
+      '--until <state>',
+      'With --add/--set: what the blockers must reach to stop blocking (default: done) — ' +
+        'stopped, needs-you or running (its agent), a column of its project, or a category'
+    )
     .option('--json', 'Output as JSON')
     .action(blockersAction)
 

@@ -240,12 +240,16 @@ const boardReads = vi.fn()
 // Current getBlockers payload. Replaced (new identity) only when a test simulates a
 // refetch that returned new data; otherwise every read returns the same list.
 let blockersData: Task[] = blockersList
+// What each blocker link waits for (hub feature 'blocker-waits').
+let blockerWaitsData: Array<{ blockerTaskId: string; state: unknown; metAt: number | null }> = []
+let hubFeatures = new Set<string>()
 const queryData: Record<string, () => unknown> = {
   'task.loadBoardData': () => {
     boardReads()
     return { tasks: allTasksList }
   },
   'task.getBlockers': () => blockersData,
+  'task.getBlockerWaits': () => blockerWaitsData,
   'projects.list': () => projects,
   // No computers enrolled in the sidebar tests → ComputerCard shows its minimal
   // "runs locally" state (no Select), keeping the other assertions untouched.
@@ -260,6 +264,7 @@ const mutationMocks: Record<string, ReturnType<typeof vi.fn>> = {
   'task.update': vi.fn(),
   'task.addBlocker': vi.fn(),
   'task.removeBlocker': vi.fn(),
+  'task.setBlockerState': vi.fn(),
   'tags.setForTask': vi.fn(),
   'computers.setTaskComputer': vi.fn()
 }
@@ -283,6 +288,15 @@ vi.mock('@slayzone/transport/client', () => ({
           queryFn: queryData['task.getBlockers']
         })
       },
+      getBlockerWaits: {
+        queryOptions: (input: { taskId: string }, opts?: Record<string, unknown>) => ({
+          ...opts,
+          queryKey: ['task.getBlockerWaits', input],
+          queryFn: queryData['task.getBlockerWaits']
+        }),
+        queryKey: (input: { taskId: string }) => ['task.getBlockerWaits', input]
+      },
+      setBlockerState: { mutationOptions: () => ({ __mutationKey: 'task.setBlockerState' }) },
       update: { mutationOptions: () => ({ __mutationKey: 'task.update' }) },
       addBlocker: { mutationOptions: () => ({ __mutationKey: 'task.addBlocker' }) },
       removeBlocker: { mutationOptions: () => ({ __mutationKey: 'task.removeBlocker' }) }
@@ -323,6 +337,7 @@ vi.mock('@slayzone/transport/client', () => ({
   }),
   useFederationOrNull: () => null,
   useHubId: () => null,
+  useHubHasFeature: (feature: string) => hubFeatures.has(feature),
   // ProjectStatusCard re-reads a moved task through the vanilla client.
   useTRPCClient: () => ({ task: { get: { query: async () => null } } }),
   useSubscription: () => undefined
@@ -331,6 +346,28 @@ vi.mock('@slayzone/transport/client', () => ({
 // This file's useQuery runs each queryFn synchronously; the board decoder is async
 // (its rows-from-columns decoding is tested in useBoardTasks.test.tsx).
 vi.mock('./boardQuery', () => ({ withBoardDecoding: <T,>(options: T): T => options }))
+
+// The real select (Radix) is covered by WatchStateSelect.test; here a native one.
+vi.mock('./WatchStateSelect', () => ({
+  WatchStateSelect: ({
+    value,
+    onChange,
+    ariaLabel
+  }: {
+    value: unknown
+    onChange: (state: unknown) => void
+    ariaLabel: string
+  }) => (
+    <select
+      aria-label={ariaLabel}
+      value={JSON.stringify(value)}
+      onChange={(e) => onChange(JSON.parse(e.target.value))}
+    >
+      <option value={JSON.stringify(value)}>{JSON.stringify(value)}</option>
+      <option value={JSON.stringify({ kind: 'status', status: 'todo' })}>is in Todo</option>
+    </select>
+  )
+}))
 
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (opts: { queryFn: () => unknown; select?: (d: never) => unknown }) => ({
@@ -370,6 +407,9 @@ globalThis.ResizeObserver = class {
 beforeEach(() => {
   vi.clearAllMocks()
   blockersData = blockersList
+  blockerWaitsData = []
+  hubFeatures = new Set()
+  mutationMocks['task.setBlockerState'].mockResolvedValue(undefined)
   mutationMocks['task.update'].mockResolvedValue(makeTask())
   mutationMocks['task.addBlocker'].mockResolvedValue(undefined)
   mutationMocks['task.removeBlocker'].mockResolvedValue(undefined)
@@ -461,6 +501,52 @@ describe('TaskMetadataSidebar', () => {
     })
 
     expect(within(blockerResults).queryByText('Fix API')).toBeNull()
+  })
+
+  it('shows no blocker states on a hub without blocker waits', async () => {
+    renderSidebar()
+    await screen.findByText('Fix API')
+    expect(screen.queryByRole('combobox', { name: 'Until state of Fix API' })).toBeNull()
+  })
+
+  it('shows what each blocker waits for, and which already got there', async () => {
+    hubFeatures = new Set(['blocker-waits'])
+    blockerWaitsData = [
+      { blockerTaskId: 'blocker-1', state: { kind: 'agent', agent: 'stopped' }, metAt: null },
+      {
+        blockerTaskId: 'blocker-2',
+        state: { kind: 'category', category: 'completed' },
+        metAt: 1_700_000_000_000
+      }
+    ]
+    renderSidebar()
+    const fixApi = await screen.findByRole('combobox', { name: 'Until state of Fix API' })
+    expect(fixApi.textContent).toContain('stop')
+    expect(screen.queryByText('got there')).not.toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Until state of Refactor auth' })).toBeNull()
+  })
+
+  it('changes what a blocker waits for', async () => {
+    hubFeatures = new Set(['blocker-waits'])
+    blockerWaitsData = [
+      {
+        blockerTaskId: 'blocker-1',
+        state: { kind: 'category', category: 'completed' },
+        metAt: null
+      }
+    ]
+    renderSidebar()
+    const select = await screen.findByRole('combobox', { name: 'Until state of Fix API' })
+    fireEvent.change(select, {
+      target: { value: JSON.stringify({ kind: 'status', status: 'todo' }) }
+    })
+    await waitFor(() => {
+      expect(mutationMocks['task.setBlockerState']).toHaveBeenCalledWith({
+        taskId: 'task-1',
+        blockerTaskId: 'blocker-1',
+        state: { kind: 'status', status: 'todo' }
+      })
+    })
   })
 
   it('shows "Set blocked" when task is not blocked', async () => {

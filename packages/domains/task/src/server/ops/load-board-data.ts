@@ -78,7 +78,7 @@ export async function loadBoardDataOp(
   }
 
   const blockedRows = await db.all<{ id: string }>(
-    `SELECT DISTINCT blocks_task_id AS id FROM task_dependencies
+    `SELECT DISTINCT blocks_task_id AS id FROM task_dependencies WHERE met_at IS NULL
       UNION
       SELECT id FROM tasks WHERE is_blocked = 1 AND deleted_at IS NULL
       UNION
@@ -153,7 +153,7 @@ export async function loadBoardRowsOp(
   const taskTags: Record<string, string[]> = {}
   for (const row of taskTagRows) (taskTags[row.task_id] ??= []).push(row.tag_id)
   const blockedRows = await db.all<{ id: string }>(
-    `SELECT DISTINCT blocks_task_id AS id FROM task_dependencies WHERE blocks_task_id IN (${ph})
+    `SELECT DISTINCT blocks_task_id AS id FROM task_dependencies WHERE met_at IS NULL AND blocks_task_id IN (${ph})
       UNION
       SELECT id FROM tasks WHERE is_blocked = 1 AND deleted_at IS NULL AND id IN (${ph})
       UNION

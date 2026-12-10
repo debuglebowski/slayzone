@@ -6468,6 +6468,22 @@ export const migrations: Migration[] = [
         ALTER TABLE tasks ADD COLUMN snooze_woke_by TEXT DEFAULT NULL;
       `)
     }
+  },
+  {
+    // "Blocked by" that clears itself (`@slayzone/task-contracts` blocker-wait.ts): a
+    // link waits for its blocker to reach `wait_state` (JSON; null = done), the hub
+    // stamps `met_at` when it gets there (a met link no longer blocks), `added_at` =
+    // when the link was made (null on links from before: cleared quietly). The task
+    // records why its last blocker cleared in `unblocked_by` (JSON).
+    version: 249,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE task_dependencies ADD COLUMN wait_state TEXT DEFAULT NULL;
+        ALTER TABLE task_dependencies ADD COLUMN met_at INTEGER DEFAULT NULL;
+        ALTER TABLE task_dependencies ADD COLUMN added_at INTEGER DEFAULT NULL;
+        ALTER TABLE tasks ADD COLUMN unblocked_by TEXT DEFAULT NULL;
+      `)
+    }
   }
 ]
 

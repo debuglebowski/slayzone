@@ -720,7 +720,8 @@ export async function exportTaskMove(
   const artifacts = await all(`SELECT * FROM task_artifacts WHERE task_id IN (${ph})`)
   const artifactIds = artifacts.map((a) => a.id as string)
   const dependencies = await all(
-    `SELECT task_id, blocks_task_id FROM task_dependencies
+    // Whole rows: a link keeps what it waits for and whether it got there.
+    `SELECT * FROM task_dependencies
       WHERE task_id IN (${ph}) OR blocks_task_id IN (${ph})`,
     [...ids, ...ids]
   )

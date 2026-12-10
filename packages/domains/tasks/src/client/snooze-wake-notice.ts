@@ -64,3 +64,29 @@ export function snoozeWakeBody(
       : 'got there'
   return `${task.title} — ${who} ${what}`
 }
+
+type UnblockRow = Pick<Task, 'id' | 'title'> & Partial<Pick<Task, 'unblocked_by'>>
+
+/**
+ * Which tasks the hub just unblocked (`blocker-wake.ts` in @slayzone/task: its last
+ * blocker got where it waited for): a task seen before whose `unblocked_by` is newly
+ * recorded. `seen` null = the first look, which says nothing (already unblocked is old
+ * news). Returns them, and what to remember for next time (task id → `unblocked_by.at`).
+ */
+export function unblockNotices<T extends UnblockRow>(
+  seen: ReadonlyMap<string, number | null> | null,
+  tasks: readonly T[]
+): {
+  unblocked: Array<{ task: T; unblockedBy: SnoozeWokeBy }>
+  seen: Map<string, number | null>
+} {
+  const unblocked: Array<{ task: T; unblockedBy: SnoozeWokeBy }> = []
+  const next = new Map<string, number | null>()
+  for (const task of tasks) {
+    const at = task.unblocked_by?.at ?? null
+    next.set(task.id, at)
+    if (!seen || !task.unblocked_by || !seen.has(task.id)) continue
+    if (seen.get(task.id) !== at) unblocked.push({ task, unblockedBy: task.unblocked_by })
+  }
+  return { unblocked, seen: next }
+}

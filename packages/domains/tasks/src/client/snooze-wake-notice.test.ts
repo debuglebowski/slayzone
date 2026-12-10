@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { SnoozeWakeOn, SnoozeWokeBy } from '@slayzone/task-contracts'
-import { snoozeWakeBody, snoozeWakeNotices } from './snooze-wake-notice'
+import { snoozeWakeBody, snoozeWakeNotices, unblockNotices } from './snooze-wake-notice'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
 const row = (
@@ -72,5 +72,40 @@ describe('snoozeWakeBody: what the notification says', () => {
     expect(snoozeWakeBody({ title: 'Me' }, { at: 1, reason: 'gone', taskIds: ['z'] }, titles)).toBe(
       'Me — a task was deleted or archived'
     )
+  })
+})
+
+describe('unblockNotices: which tasks the hub just unblocked (a desktop notification each)', () => {
+  const by = (at: number, taskIds = ['a']): SnoozeWokeBy => ({ at, reason: 'met', taskIds })
+  const task = (id: string, unblocked_by: SnoozeWokeBy | null) => ({
+    id,
+    title: `T ${id}`,
+    unblocked_by
+  })
+
+  test('nothing on the first look: what was already unblocked is old news', () => {
+    const { unblocked } = unblockNotices(null, [task('x', by(Date.parse('2026-12-09T11:00:00Z')))])
+    expect(unblocked).toEqual([])
+  })
+
+  test('a task the hub newly unblocked, with why', () => {
+    const first = unblockNotices(null, [
+      task('x', null),
+      task('y', by(Date.parse('2026-12-09T11:00:00Z')))
+    ])
+    const { unblocked } = unblockNotices(first.seen, [
+      task('x', by(Date.parse('2026-12-09T12:00:00Z'), ['b'])),
+      task('y', by(Date.parse('2026-12-09T11:00:00Z')))
+    ])
+    expect(unblocked.map((u) => [u.task.id, u.unblockedBy.taskIds])).toEqual([['x', ['b']]])
+  })
+
+  test('unblocked again later is news again; a task not seen before is not', () => {
+    const first = unblockNotices(null, [task('x', by(Date.parse('2026-12-09T11:00:00Z')))])
+    const { unblocked } = unblockNotices(first.seen, [
+      task('x', by(Date.parse('2026-12-09T12:00:00Z'))),
+      task('new', by(Date.parse('2026-12-09T12:00:00Z')))
+    ])
+    expect(unblocked.map((u) => u.task.id)).toEqual(['x'])
   })
 })

@@ -422,6 +422,7 @@ export function parseTask(row: Record<string, unknown> | undefined): Task | null
     acknowledged: Boolean(row.acknowledged ?? !row.needs_attention),
     snooze_wake_on: parseSnoozeWakeOn(row.snooze_wake_on),
     snooze_woke_by: parseSnoozeWokeBy(row.snooze_woke_by),
+    unblocked_by: parseSnoozeWokeBy(row.unblocked_by),
     dev_url_toast_dismissed: Boolean(row.dev_url_toast_dismissed),
     pinned: Boolean(row.pinned),
     tree_collapsed: Boolean(row.tree_collapsed),

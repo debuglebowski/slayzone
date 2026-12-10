@@ -735,6 +735,8 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'tags.setForTask': 'user',
   'tags.update': 'user',
   'task.addBlocker': 'user',
+  'task.setBlockerState': 'user',
+  'task.getBlockerWaits': 'user',
   'task.archive': 'user',
   'task.archiveMany': 'user',
   'task.create': 'user',

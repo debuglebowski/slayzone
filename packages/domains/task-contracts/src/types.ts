@@ -874,6 +874,11 @@ export interface Task {
   /** Why the hub last woke the task from a wait on other tasks; null = it did not. */
   snooze_woke_by?: SnoozeWokeBy | null
   /**
+   * Why the hub last cleared the task's last "blocked by" link (its blocker got there,
+   * `blocker-wait.ts`); null = it did not. Optional: an older hub has no column.
+   */
+  unblocked_by?: SnoozeWokeBy | null
+  /**
    * The task this one duplicates (triage "Mark duplicate"); null = none. Optional: an
    * older hub has no column.
    */

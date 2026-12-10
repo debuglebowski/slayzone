@@ -7,6 +7,7 @@ import {
   type SnoozeWokeBy
 } from '@slayzone/task-contracts'
 import { updateTask } from './ops/shared.js'
+import { clearMetBlockers } from './blocker-wake.js'
 import { readSnoozeWatchFacts } from './snooze-condition.js'
 
 /**
@@ -22,6 +23,9 @@ import { readSnoozeWatchFacts } from './snooze-condition.js'
  * or cleared; a watched task's status) and every agent state or blocker change (a
  * watched agent) — so each is picked up. A watch met is latched in the row (`metAt`).
  * Archived and deleted tasks are left as they are.
+ *
+ * Each look also clears "blocked by" links whose blockers got there (`blocker-wake.ts`):
+ * the same triggers, the same facts.
  */
 
 /** The longest a Node timer waits (setTimeout fires at once beyond 2^31-1 ms). */
@@ -177,7 +181,8 @@ export function createSnoozeWaker(deps: SnoozeWakerDeps): SnoozeWaker {
         t
       ))
     )
-    if (woken.length > 0) deps.onWoken(woken)
+    woken.push(...(await clearMetBlockers(deps.db, t, deps.onError)))
+    if (woken.length > 0) deps.onWoken([...new Set(woken)])
     if (stopped) return
     if (timer !== null) clearTimer(timer)
     timer =

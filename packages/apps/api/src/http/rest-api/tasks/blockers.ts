@@ -1,5 +1,8 @@
 import type { Express, Response } from 'express'
 import type { SlayzoneDb } from '@slayzone/platform'
+import { InvalidTaskUpdateError, writeBlockerLinks } from '@slayzone/task/server'
+import { resolveSnoozeWatchState, type SnoozeWatchState } from '@slayzone/task-contracts'
+import { parseColumnsConfig } from '@slayzone/projects-contracts'
 import type { RestApiDeps } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
 
@@ -8,14 +11,19 @@ import { isResolveFailure, resolveByIdPrefix } from '../resolve'
  * Mirrors `slay tasks blockers` (cli/src/commands/tasks/blockers.ts):
  *
  * - GET    /api/tasks/:id/blockers            → current blockers
- * - POST   /api/tasks/:id/blockers  { add: string[] } | { set: string[] }
+ * - POST   /api/tasks/:id/blockers  { add: string[] } | { set: string[] }, optional
+ *                                    { until: string } — what the added links wait for
  * - DELETE /api/tasks/:id/blockers  { remove: string[] } | { clear: true }
  *
- * Blocker refs are id prefixes; self-blocking is rejected. Writes respond with
- * the resulting blocker list (CLI parity) and ping the renderer.
+ * Blocker refs are id prefixes; self-blocking is rejected. A link waits for its
+ * blocker to reach a state (`until`: a column of the blocker's project, a category, or
+ * stopped / needs-you / running for its agent; default done) and clears itself then
+ * (`blocker-wait.ts` in @slayzone/task-contracts). Writes respond with the resulting
+ * blocker list (CLI parity: each with `wait_state`, `met_at`) and ping the renderer.
  */
 
-const BLOCKERS_SQL = `SELECT t.id, t.project_id, t.title, t.status, t.priority, p.name AS project_name, t.created_at
+const BLOCKERS_SQL = `SELECT t.id, t.project_id, t.title, t.status, t.priority, p.name AS project_name, t.created_at,
+          td.wait_state, td.met_at
    FROM tasks t JOIN task_dependencies td ON t.id = td.task_id
    JOIN projects p ON t.project_id = p.id
    WHERE td.blocks_task_id = ?`
@@ -66,9 +74,13 @@ export function registerTaskBlockersRoutes(app: Express, deps: RestApiDeps): voi
   })
 
   app.post('/api/tasks/:id/blockers', async (req, res) => {
-    const body = (req.body ?? {}) as { add?: unknown; set?: unknown }
+    const body = (req.body ?? {}) as { add?: unknown; set?: unknown; until?: unknown }
     if ((body.add === undefined) === (body.set === undefined)) {
       res.status(400).json({ ok: false, error: 'Provide exactly one of add, set' })
+      return
+    }
+    if (body.until !== undefined && (typeof body.until !== 'string' || !body.until.trim())) {
+      res.status(400).json({ ok: false, error: 'until must be a state' })
       return
     }
     try {
@@ -82,28 +94,42 @@ export function registerTaskBlockersRoutes(app: Express, deps: RestApiDeps): voi
 
       const resolved = await resolveBlockerRefs(db, taskId, body.set ?? body.add, res)
       if ('handled' in resolved) return
-      const before = await blockerIdsOf(db, taskId)
 
-      const inserts = resolved.ids.map((bid) => ({
-        type: 'run' as const,
-        sql: `INSERT OR IGNORE INTO task_dependencies (task_id, blocks_task_id) VALUES (?, ?)`,
-        params: [bid, taskId]
-      }))
-      await db.batchTxn(
-        body.set !== undefined
-          ? [
-              {
-                type: 'run' as const,
-                sql: `DELETE FROM task_dependencies WHERE blocks_task_id = ?`,
-                params: [taskId]
-              },
-              ...inserts
-            ]
-          : inserts
-      )
+      // What each link waits for, read against its blocker's project.
+      const links: Array<{ blockerTaskId: string; state?: SnoozeWatchState }> = []
+      for (const blockerTaskId of resolved.ids) {
+        if (typeof body.until !== 'string') {
+          links.push({ blockerTaskId })
+          continue
+        }
+        const project = await db.get<{ columns_config: string | null }>(
+          'SELECT p.columns_config FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?',
+          [blockerTaskId]
+        )
+        const state = resolveSnoozeWatchState(
+          body.until,
+          parseColumnsConfig(project?.columns_config ?? null)
+        )
+        if (!state) {
+          res.status(400).json({
+            ok: false,
+            error: `Unknown state "${body.until}" for task ${blockerTaskId.slice(0, 8)}: use stopped, needs-you, running, a column of its project, or a category (completed, canceled, …).`
+          })
+          return
+        }
+        links.push({ blockerTaskId, state })
+      }
+      let changed: string[]
+      try {
+        changed = await writeBlockerLinks(db, taskId, links, body.set !== undefined ? 'set' : 'add')
+      } catch (err) {
+        if (!(err instanceof InvalidTaskUpdateError)) throw err
+        res.status(400).json({ ok: false, error: err.message })
+        return
+      }
 
       // The blocked task's row and every blocker that gained or lost it.
-      deps.notifyRenderer({ taskIds: [...new Set([taskId, ...before, ...resolved.ids])] })
+      deps.notifyRenderer({ taskIds: changed })
       const blockers = await db.all(BLOCKERS_SQL, [taskId])
       res.json({ ok: true, data: blockers })
     } catch (err) {

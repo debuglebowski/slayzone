@@ -39,7 +39,7 @@ export type SnoozeAgentState = (typeof SNOOZE_AGENT_STATES)[number]
 /** The most tasks one snooze can wait on. */
 export const SNOOZE_WATCH_LIMIT = 20
 
-const watchStateSchema = z.discriminatedUnion('kind', [
+export const snoozeWatchStateSchema = z.discriminatedUnion('kind', [
   /** The watched task is in this column of its project. */
   z.object({ kind: z.literal('status'), status: z.string().min(1) }),
   /** The watched task is in any column of this category (e.g. any completed one). */
@@ -50,7 +50,7 @@ const watchStateSchema = z.discriminatedUnion('kind', [
 
 const watchSchema = z.object({
   taskId: z.string().min(1),
-  state: watchStateSchema,
+  state: snoozeWatchStateSchema,
   /** When the hub saw it met (epoch ms): it stays met from then on. Set by the hub. */
   metAt: z.number().nullable().optional()
 })
@@ -61,7 +61,7 @@ export const snoozeWakeOnSchema = z.object({
   watches: z.array(watchSchema).min(1).max(SNOOZE_WATCH_LIMIT)
 })
 
-export type SnoozeWatchState = z.infer<typeof watchStateSchema>
+export type SnoozeWatchState = z.infer<typeof snoozeWatchStateSchema>
 export type SnoozeWatch = z.infer<typeof watchSchema>
 export type SnoozeWakeOn = z.infer<typeof snoozeWakeOnSchema>
 

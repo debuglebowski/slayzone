@@ -26,6 +26,7 @@ import {
   movePreviewInputSchema,
   duplicateTaskInputSchema,
   TriageInputSchema,
+  snoozeWatchStateSchema,
   type CreateTaskInput,
   type TaskLayoutChangedEvent,
   type UpdateTaskInput
@@ -524,10 +525,36 @@ export const taskRouter = router({
     .input(z.object({ taskId: z.string() }))
     .query(({ ctx, input }) => ops().getBlockingOp(ctx.db, input.taskId)),
 
+  // A link waits for its blocker to reach `state` (default done) and clears itself
+  // then (`blocker-wait.ts`); `state` is new — an older hub ignores it (`blocker-waits`).
   addBlocker: publicProcedure
-    .input(z.object({ taskId: z.string(), blockerTaskId: z.string() }))
+    .input(
+      z.object({
+        taskId: z.string(),
+        blockerTaskId: z.string(),
+        state: snoozeWatchStateSchema.optional()
+      })
+    )
     .mutation(({ ctx, input }) =>
-      ops().addBlockerOp(ctx.db, input.taskId, input.blockerTaskId, deps())
+      asBadRequest(() =>
+        ops().addBlockerOp(ctx.db, input.taskId, input.blockerTaskId, deps(), input.state)
+      )
+    ),
+
+  /** Each of the task's links: its blocker, what it waits for, whether it got there. */
+  getBlockerWaits: publicProcedure
+    .input(z.object({ taskId: z.string() }))
+    .query(({ ctx, input }) => ops().getBlockerWaitsOp(ctx.db, input.taskId)),
+
+  /** What one link waits for: changed, and re-armed (met again only if already so). */
+  setBlockerState: publicProcedure
+    .input(
+      z.object({ taskId: z.string(), blockerTaskId: z.string(), state: snoozeWatchStateSchema })
+    )
+    .mutation(({ ctx, input }) =>
+      asBadRequest(() =>
+        ops().setBlockerStateOp(ctx.db, input.taskId, input.blockerTaskId, input.state, deps())
+      )
     ),
 
   removeBlocker: publicProcedure
@@ -539,7 +566,7 @@ export const taskRouter = router({
   setBlockers: publicProcedure
     .input(z.object({ taskId: z.string(), blockerTaskIds: z.array(z.string()) }))
     .mutation(({ ctx, input }) =>
-      ops().setBlockersOp(ctx.db, input.taskId, input.blockerTaskIds, deps())
+      asBadRequest(() => ops().setBlockersOp(ctx.db, input.taskId, input.blockerTaskIds, deps()))
     ),
 
   // --- Board ---

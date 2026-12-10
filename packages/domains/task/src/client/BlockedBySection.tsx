@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
-import { ListChecks, MessageSquare, SearchIcon, X } from 'lucide-react'
-import type { Task } from '@slayzone/task-contracts'
+import { Check, ListChecks, MessageSquare, SearchIcon, X } from 'lucide-react'
+import type { SnoozeWatchState, Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { isTerminalStatus } from '@slayzone/projects-contracts'
 import { SplitButton, SplitButtonItem } from '@slayzone/ui'
@@ -12,6 +12,8 @@ import { Input, Textarea } from '@slayzone/ui'
 import { useTrack } from '@slayzone/telemetry/client'
 import { BlockerStatusIcon } from './BlockerStatusIcon'
 import { useBoardTasks } from './useBoardTasks'
+import { useHubHasFeature } from './useHubHasFeature'
+import { WatchStateSelect } from './WatchStateSelect'
 
 interface BlockedBySectionProps {
   task: Task
@@ -43,6 +45,15 @@ export function BlockedBySection({
   const updateTask = useMutation(trpc.task.update.mutationOptions())
   const addBlocker = useMutation(trpc.task.addBlocker.mutationOptions())
   const removeBlocker = useMutation(trpc.task.removeBlocker.mutationOptions())
+  const setBlockerState = useMutation(trpc.task.setBlockerState.mutationOptions())
+  const queryClient = useQueryClient()
+  // What each link waits for (a hub with 'blocker-waits'): the hub clears a link once
+  // its blocker gets there, so a met link no longer blocks.
+  const hasWaits = useHubHasFeature('blocker-waits') === true
+  const waitsQuery = useQuery(
+    trpc.task.getBlockerWaits.queryOptions({ taskId: task.id }, { enabled: hasWaits })
+  )
+  const waitOf = new Map(hasWaits ? (waitsQuery.data ?? []).map((w) => [w.blockerTaskId, w]) : [])
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [blockedComment, setBlockedComment] = useState('')
@@ -56,6 +67,16 @@ export function BlockedBySection({
   const handleRemoveBlocker = async (blockerTaskId: string): Promise<void> => {
     await removeBlocker.mutateAsync({ taskId: task.id, blockerTaskId })
     setBlockers(blockers.filter((b) => b.id !== blockerTaskId))
+  }
+
+  const handleSetBlockerState = async (
+    blockerTaskId: string,
+    state: SnoozeWatchState
+  ): Promise<void> => {
+    await setBlockerState.mutateAsync({ taskId: task.id, blockerTaskId, state })
+    await queryClient.invalidateQueries({
+      queryKey: trpc.task.getBlockerWaits.queryKey({ taskId: task.id })
+    })
   }
 
   const handleSetBlocked = async (): Promise<void> => {
@@ -108,24 +129,50 @@ export function BlockedBySection({
       )}
       {blockers.length > 0 && (
         <div className="mb-2 space-y-1">
-          {blockers.map((blocker) => (
-            <div
-              key={blocker.id}
-              className="flex items-center gap-2 rounded bg-muted/50 px-2 py-1 text-sm"
-            >
-              <BlockerStatusIcon
-                task={blocker}
-                columns={columnsByProject.get(blocker.project_id)}
-              />
-              <span className="flex-1 truncate">{blocker.title}</span>
-              <button
-                onClick={() => handleRemoveBlocker(blocker.id)}
-                className="text-muted-foreground hover:text-foreground"
+          {blockers.map((blocker) => {
+            const wait = waitOf.get(blocker.id)
+            return (
+              <div
+                key={blocker.id}
+                className="flex items-center gap-2 rounded bg-muted/50 px-2 py-1 text-sm"
               >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
+                <BlockerStatusIcon
+                  task={blocker}
+                  columns={columnsByProject.get(blocker.project_id)}
+                />
+                <span
+                  className={
+                    wait?.metAt != null
+                      ? 'flex-1 truncate text-muted-foreground'
+                      : 'flex-1 truncate'
+                  }
+                >
+                  {blocker.title}
+                </span>
+                {wait && wait.metAt != null && (
+                  <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                    <Check className="h-3 w-3" />
+                    got there
+                  </span>
+                )}
+                {wait && wait.metAt == null && (
+                  <WatchStateSelect
+                    value={wait.state}
+                    onChange={(state) => void handleSetBlockerState(blocker.id, state)}
+                    columns={columnsByProject.get(blocker.project_id)}
+                    ariaLabel={`Until state of ${blocker.title}`}
+                    className="h-6 w-auto shrink-0 text-xs"
+                  />
+                )}
+                <button
+                  onClick={() => handleRemoveBlocker(blocker.id)}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )
+          })}
         </div>
       )}
 

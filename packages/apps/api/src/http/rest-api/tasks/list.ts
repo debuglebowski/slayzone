@@ -148,7 +148,7 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
       }
 
       const blockedRows = await db.all<{ id: string }>(
-        `SELECT DISTINCT blocks_task_id AS id FROM task_dependencies
+        `SELECT DISTINCT blocks_task_id AS id FROM task_dependencies WHERE met_at IS NULL
          UNION
          SELECT id FROM tasks WHERE is_blocked = 1 AND deleted_at IS NULL`
       )

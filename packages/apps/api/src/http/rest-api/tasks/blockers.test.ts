@@ -64,6 +64,26 @@ describe('GET/POST/DELETE /api/tasks/:id/blockers', () => {
     expect(res.body.data.map((t) => t.id)).toEqual([c])
   })
 
+  test('POST add with until: the link waits for that state', async () => {
+    const res = await rest.request<{
+      ok: boolean
+      data: { id: string; wait_state: string | null; met_at: number | null }[]
+    }>('POST', `/api/tasks/${c}/blockers`, { add: [b], until: 'agent:stopped' })
+    expect(res.status).toBe(200)
+    const link = res.body.data.find((t) => t.id === b)!
+    expect(JSON.parse(link.wait_state!)).toEqual({ kind: 'agent', agent: 'stopped' })
+    expect(link.met_at).toBeNull()
+  })
+
+  test('POST 400: an unknown state is refused', async () => {
+    const res = await rest.request<BlockersResponse>('POST', `/api/tasks/${c}/blockers`, {
+      add: [b],
+      until: 'nowhere'
+    })
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/Unknown state "nowhere"/)
+  })
+
   test('POST 400: self-block rejected', async () => {
     const res = await rest.request<BlockersResponse>('POST', `/api/tasks/${a}/blockers`, {
       add: [a]

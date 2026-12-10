@@ -35,6 +35,9 @@
     "history.listForTask output": "ActivityEventKind gained 'task.estimate_changed' and 'task.triaged'. An older app's History panel throws on a kind it does not know, so the hub never sends it one: without the new optional `kinds` input it answers only LEGACY_ACTIVITY_EVENT_KINDS (history-router.test.ts). The type widens; what reaches an older app does not."
   },
   "newClient": {
+    "task.getBlockerWaits added": "Gated: the Blocked by section reads it only when the hub has the 'blocker-waits' feature (hubHasFeature); on an older hub blockers show as before.",
+    "task.setBlockerState added": "Gated: the per-blocker state select shows only when the hub has 'blocker-waits'.",
+    "task.addBlocker input.state dropped": "No app client sends `state` (the UI adds a link waiting for done, then changes it with setBlockerState behind 'blocker-waits'); the CLI goes through REST.",
     "app.backup.restoreStatus added": "Gated: Settings calls it only when the hub has the 'hub-restart-restore' feature (hubHasFeature).",
     "app.backup.restore output": "Gated: Settings reads the RestoreResult only when the hub has 'hub-restart-restore'; an older hub answers nothing and relaunches the app as before.",
     "hub.describe output": "dataGeneration added. The client reads it as unknown (transport hubDataGeneration.ts): a hub older than the field sends none, and the window simply never reloads for it.",

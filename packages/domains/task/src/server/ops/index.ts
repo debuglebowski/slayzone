@@ -64,6 +64,12 @@ export { addBlockerOp } from './deps-add-blocker.js'
 export { removeBlockerOp } from './deps-remove-blocker.js'
 export { setBlockersOp } from './deps-set-blockers.js'
 export {
+  writeBlockerLinks,
+  getBlockerWaitsOp,
+  setBlockerStateOp,
+  type BlockerLinkInput
+} from './deps-blocker-waits.js'
+export {
   boardAsColumns,
   loadArchivedRowsOp,
   loadBoardDataOp,

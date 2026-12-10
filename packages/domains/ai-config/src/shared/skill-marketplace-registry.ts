@@ -240,8 +240,10 @@ SlayZone notices work you did outside its own flow and offers it to the user as 
 
 Two independent blocking mechanisms: dependency-based blockers (task A blocks task B) and a standalone \`is_blocked\` flag with optional comment.
 
-- \`slay tasks blockers [id] [--add <ids...>] [--remove <ids...>] [--set <ids...>] [--clear] [--json]\` — view or modify dependency blockers — tasks that must be done before this one.
-  - Without write flags, lists current blockers
+- \`slay tasks blockers [id] [--add <ids...>] [--remove <ids...>] [--set <ids...>] [--clear] [--until <state>] [--json]\` — view or modify dependency blockers — tasks that must reach a state (default: done) before this one.
+  - Without write flags, lists current blockers, each with what it waits for and whether it got there
+  - \`--until <state>\` (with \`--add\`/\`--set\`): what the blockers must reach — same states as \`snooze --wait\` (a status, a category, \`agent:stopped\` …)
+  - The hub clears a blocker once it gets there (or is deleted/archived): it stays listed but no longer blocks. When the last one clears (and the task is not \`blocked --on\`), the task becomes unread
   - A task cannot block itself
 
 - \`slay tasks blocking [id] [--json]\` — list tasks that this task is blocking.
