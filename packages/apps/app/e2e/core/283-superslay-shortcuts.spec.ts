@@ -1,0 +1,577 @@
+/**
+ * SuperSlay's keys, the cases beside the plain steering keys (276, 279): ⌘[ / ⌘] in
+ * either mode and at the queue's ends; in the task every key is the task's but ⌃Esc; on
+ * SuperSlay a single key steers even with focus in the task's terminal, and no key
+ * reaches it; a key with a modifier never steers; a field of SuperSlay's own (the Agent
+ * panel's terminal) keeps its keys; nothing steers under a dialog, menu or popover, nor
+ * on a synthetic key; ⏎ presses a control focused by keyboard; the tab keys leave the
+ * tabs under SuperSlay alone and ⌘⇧D marks the task shown done, not the tab's; the Task
+ * panel back on shows the task again; ? lists the keys that work either way; a rebound
+ * key moves and the old one no longer does.
+ *
+ * A key that must NOT act is followed by one that must (a sentinel): keys are handled in
+ * order, so once the sentinel's effect shows, the key before it was handled too.
+ */
+import type { Page } from '@playwright/test'
+import { formatKeysForDisplay, shortcutDefinitions } from '@slayzone/shortcuts'
+import {
+  test,
+  expect,
+  seed,
+  resetApp,
+  enableSuperSlayLab,
+  openTaskById,
+  TEST_PROJECT_PATH
+} from '../fixtures/electron'
+import { shortcutKey } from '../fixtures/shortcuts'
+import { getMainSessionId, readFullBuffer, waitForPtySession } from '../fixtures/terminal'
+
+const superslay = (page: Page) => page.getByTestId('superslay')
+const taskPage = (page: Page) => page.getByTestId('superslay-task')
+const shownTaskId = (page: Page) => taskPage(page).getAttribute('data-task-id')
+const panel = (page: Page, p: string) => page.locator(`[data-panel-id="superslay:${p}"]`)
+const mode = (page: Page) => superslay(page).getAttribute('data-mode')
+const PREV = shortcutKey('superslay-prev')
+const NEXT = shortcutKey('superslay-next')
+const TOGGLE = shortcutKey('superslay')
+/** A registry shortcut's default binding, as stored (`mod+bracketleft`). */
+const shortcutDefaultKeys = (id: string): string =>
+  shortcutDefinitions.find((d) => d.id === id)?.defaultKeys ?? ''
+// The rebind: free in the registry (no default uses it).
+const REBOUND = 'ControlOrMeta+Alt+j'
+const REBOUND_KEYS = 'mod+alt+j'
+
+/**
+ * Back to SuperSlay's keys (⌃Esc from the task), focus on SuperSlay itself (not a control
+ * of it: ⏎ would press that), then the key.
+ */
+async function press(page: Page, key: string): Promise<void> {
+  if ((await mode(page)) === 'task') {
+    await page.keyboard.press('Control+Escape')
+    await expect(superslay(page)).toHaveAttribute('data-mode', 'control')
+  }
+  await superslay(page).focus()
+  await page.keyboard.press(key)
+}
+
+/** Where the tabs under SuperSlay stand. */
+const tabState = (page: Page) =>
+  page.evaluate(() => {
+    const s = (
+      window as unknown as {
+        __slayzone_tabStore: {
+          getState: () => { activeTabIndex: number; activeView: string; tabs: unknown[] }
+        }
+      }
+    ).__slayzone_tabStore.getState()
+    return { index: s.activeTabIndex, view: s.activeView, tabs: s.tabs.length }
+  })
+
+/** The task page here (not "Shown in its task tab"), its terminal up. */
+async function pageHere(page: Page): Promise<void> {
+  await expect(taskPage(page).locator('.xterm')).toBeVisible({ timeout: 15_000 })
+  await expect(taskPage(page).getByTestId('task-page-elsewhere')).toHaveCount(0)
+}
+
+/**
+ * The sentinel on SuperSlay's keys: ? opens the shortcuts, Esc closes them. Every key
+ * pressed before has been handled once the dialog shows.
+ */
+async function settle(page: Page): Promise<void> {
+  await press(page, '?')
+  await expect(page.getByTestId('superslay-keys')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('superslay-keys')).toBeHidden()
+  await expect(superslay(page)).toBeVisible()
+}
+
+async function openSuperSlay(page: Page): Promise<void> {
+  if (await superslay(page).isVisible()) return
+  await page.keyboard.press(TOGGLE)
+  await expect(superslay(page)).toBeVisible()
+  await expect.poll(() => shownTaskId(page)).not.toBeNull()
+}
+
+/** To the queue's first, wherever SuperSlay opened (three wait: at most two before it). */
+async function toFirst(page: Page): Promise<string> {
+  for (let i = 0; i < 2; i++) {
+    await press(page, PREV)
+    await settle(page)
+  }
+  return (await shownTaskId(page))!
+}
+
+/** ⏎: the keys are the task's, focus on its terminal. */
+async function intoTask(page: Page): Promise<void> {
+  await press(page, 'Enter')
+  await expect(superslay(page)).toHaveAttribute('data-mode', 'task')
+  await expect(taskPage(page).locator('.xterm-helper-textarea')).toBeFocused({ timeout: 15_000 })
+}
+
+/** The terminal's buffer comes to hold `text`: the keys typing it reached the shell. */
+async function echoed(page: Page, taskId: string, text: string): Promise<string> {
+  let buffer = ''
+  await expect
+    .poll(
+      async () => {
+        buffer = await readFullBuffer(page, getMainSessionId(taskId))
+        return buffer.includes(text)
+      },
+      { timeout: 10_000 }
+    )
+    .toBe(true)
+  return buffer
+}
+
+const panelsShown = async (page: Page) =>
+  Promise.all(
+    ['queue', 'task', 'agent'].map((p) =>
+      page.getByTestId(`superslay-toggle-${p}`).getAttribute('aria-pressed')
+    )
+  )
+
+const openShortcutsDialog = async (page: Page) => {
+  await page.locator('button[aria-label="Keyboard Shortcuts"]').click()
+  await expect(page.getByRole('dialog')).toBeVisible({ timeout: 3_000 })
+}
+
+const closeDialog = async (page: Page) => {
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 3_000 })
+}
+
+/** Rebind a shortcut in the Keyboard Shortcuts dialog (as 237 does). */
+async function rebind(page: Page, label: string, keys: string): Promise<void> {
+  await openShortcutsDialog(page)
+  const dialog = page.getByRole('dialog')
+  const labelSpan = dialog.locator(`span.text-sm:text-is("${label}")`).first()
+  if (!(await labelSpan.isVisible({ timeout: 300 }).catch(() => false))) {
+    const groups = dialog.locator('button[data-state]')
+    const count = await groups.count()
+    for (let i = 0; i < count; i++) {
+      await groups.nth(i).click()
+      if (await labelSpan.isVisible({ timeout: 300 }).catch(() => false)) break
+    }
+  }
+  await labelSpan.locator('..').locator('span.cursor-pointer').first().click()
+  await expect(page.getByText('Press keys...')).toBeVisible({ timeout: 2_000 })
+  await page.keyboard.press(keys)
+  await closeDialog(page)
+}
+
+const mainState = (page: Page, taskId: string) =>
+  page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __slayzone_terminalStateStore: { getState: () => { byId: Record<string, string> } }
+        }
+      ).__slayzone_terminalStateStore.getState().byId[id],
+    getMainSessionId(taskId)
+  )
+
+test.describe('SuperSlay shortcuts', () => {
+  const ids: string[] = []
+  // A task not waiting, its tab the one under SuperSlay.
+  let underId = ''
+
+  test.beforeAll(async ({ mainWindow }) => {
+    await resetApp(mainWindow)
+    await enableSuperSlayLab(mainWindow)
+    const s = seed(mainWindow)
+    const project = await s.createProject({
+      name: 'Slay Keys',
+      color: '#a855f7',
+      path: TEST_PROJECT_PATH
+    })
+    for (const title of ['Keys A', 'Keys B', 'Keys C']) {
+      // A plain shell: its main session settles at `idle` (a stopped agent, waiting on you).
+      const t = await s.createTask({
+        projectId: project.id,
+        title,
+        status: 'in_progress',
+        agentId: 'terminal'
+      })
+      await s.updateTask({ id: t.id, acknowledged: false })
+      ids.push(t.id)
+    }
+    const under = await s.createTask({
+      projectId: project.id,
+      title: 'Under SuperSlay',
+      status: 'todo',
+      agentId: 'terminal'
+    })
+    underId = under.id
+    // Manually: typing into a task's shell may take it out of the queue; the task shown
+    // stays shown, so every move below is the keys' doing.
+    await s.setSetting('superslay', JSON.stringify({ advance: 'manual' }))
+    await s.refreshData()
+    for (const id of ids) {
+      await openTaskById(mainWindow, id)
+      await waitForPtySession(mainWindow, getMainSessionId(id))
+      await expect.poll(() => mainState(mainWindow, id)).toBe('idle')
+    }
+    // Every waiting task has a tab (mounted, its page there until SuperSlay takes it).
+    await openTaskById(mainWindow, underId)
+  })
+
+  test.afterAll(async ({ mainWindow }) => {
+    await mainWindow.keyboard.press('Escape').catch(() => undefined)
+    if (
+      await superslay(mainWindow)
+        .isVisible()
+        .catch(() => false)
+    )
+      await mainWindow.getByTestId('superslay-exit').click()
+    await openShortcutsDialog(mainWindow)
+      .then(async () => {
+        await mainWindow.getByText('Reset to Defaults').click()
+        await closeDialog(mainWindow)
+      })
+      .catch(() => undefined)
+    await seed(mainWindow).setSetting('superslay', '{}')
+  })
+
+  test('⌘[ / ⌘] walk the queue and stop at its ends', async ({ mainWindow }) => {
+    await openSuperSlay(mainWindow)
+    await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('3')
+    const first = await toFirst(mainWindow)
+    const order = [first]
+
+    // ⌘[ on the first: none before it (no wrap to the last), so ⌘] then shows the second.
+    await press(mainWindow, PREV)
+    await press(mainWindow, NEXT)
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(first)
+    order.push((await shownTaskId(mainWindow))!)
+    await press(mainWindow, NEXT)
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(order[1])
+    order.push((await shownTaskId(mainWindow))!)
+    expect(new Set(order).size).toBe(3)
+    expect([...order].sort()).toEqual([...ids].sort())
+
+    // ⌘] on the last: none after it (no wrap to the first), so ⌘[ then shows the second.
+    await press(mainWindow, NEXT)
+    await press(mainWindow, PREV)
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(order[1])
+    await press(mainWindow, PREV)
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(order[0])
+  })
+
+  test('a key with a modifier does not steer', async ({ mainWindow }) => {
+    await openSuperSlay(mainWindow)
+    // From the first: K has nowhere to go, J would show the second.
+    const first = await toFirst(mainWindow)
+    const panelsBefore = await panelsShown(mainWindow)
+
+    // J moves, Q switches the Queue panel: not with ⌃ or ⌥ held.
+    for (const key of ['Control+j', 'Alt+j', 'Control+q', 'Alt+q', 'Control+g', 'Alt+t'])
+      await press(mainWindow, key)
+    await settle(mainWindow)
+    expect(await panelsShown(mainWindow)).toEqual(panelsBefore)
+    expect(await shownTaskId(mainWindow)).toBe(first)
+    await expect(panel(mainWindow, 'queue')).toBeVisible()
+  })
+
+  test('nothing steers under a dialog, a menu or a popover, nor on a synthetic key', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    const first = await toFirst(mainWindow)
+
+    // The shortcuts (?): J and ⌘] are not SuperSlay's while it is open.
+    await press(mainWindow, '?')
+    await expect(mainWindow.getByTestId('superslay-keys')).toBeVisible()
+    await mainWindow.keyboard.press('j')
+    await mainWindow.keyboard.press(NEXT)
+    await mainWindow.keyboard.press('Escape')
+    await expect(mainWindow.getByTestId('superslay-keys')).toBeHidden()
+    expect(await shownTaskId(mainWindow)).toBe(first)
+
+    // The ⋯ menu.
+    await mainWindow.getByTestId('superslay-menu').click()
+    await expect(mainWindow.getByRole('menu')).toBeVisible()
+    await mainWindow.keyboard.press('j')
+    await mainWindow.keyboard.press(NEXT)
+    await mainWindow.keyboard.press('Escape')
+    await expect(mainWindow.getByRole('menu')).toBeHidden()
+    expect(await shownTaskId(mainWindow)).toBe(first)
+    await expect(superslay(mainWindow)).toBeVisible()
+
+    // The page's Snooze (H): its field takes J; ⌘] is not SuperSlay's either.
+    await press(mainWindow, 'h')
+    const input = mainWindow.getByTestId('snooze-input')
+    await expect(input).toBeVisible()
+    await mainWindow.keyboard.press('j')
+    await mainWindow.keyboard.press(NEXT)
+    await expect(input).toHaveValue(/j/)
+    await mainWindow.keyboard.press('Escape')
+    await expect(input).toBeHidden()
+    expect(await shownTaskId(mainWindow)).toBe(first)
+    await expect(superslay(mainWindow)).toBeVisible()
+
+    // A key the page made up (`isTrusted` false) is not the user's.
+    await mainWindow.getByTestId('superslay-exit').focus()
+    await mainWindow.evaluate(() => {
+      for (const key of ['j', 'q'])
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        )
+    })
+    await settle(mainWindow)
+    expect(await shownTaskId(mainWindow)).toBe(first)
+    await expect(panel(mainWindow, 'queue')).toBeVisible()
+  })
+
+  test('? lists the keys that work either way, as bound', async ({ mainWindow }) => {
+    await openSuperSlay(mainWindow)
+    await press(mainWindow, '?')
+    const dialog = mainWindow.getByTestId('superslay-keys')
+    await expect(dialog).toBeVisible()
+    for (const id of [
+      'superslay-prev',
+      'superslay-next',
+      'superslay-open-task',
+      'complete-close-tab',
+      'superslay'
+    ])
+      await expect(dialog).toContainText(formatKeysForDisplay(shortcutDefaultKeys(id))!)
+    await mainWindow.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+
+  test('the tab keys leave the tabs under SuperSlay alone', async ({ mainWindow }) => {
+    await openSuperSlay(mainWindow)
+    const before = await tabState(mainWindow)
+    const shown = await shownTaskId(mainWindow)
+    for (const key of [
+      'ControlOrMeta+1',
+      'ControlOrMeta+Shift+1',
+      shortcutKey('next-tab'),
+      shortcutKey('prev-tab'),
+      shortcutKey('next-task-tab'),
+      shortcutKey('prev-task-tab'),
+      shortcutKey('nav-back'),
+      shortcutKey('nav-forward'),
+      shortcutKey('reopen-closed-tab')
+    ])
+      await press(mainWindow, key)
+    await settle(mainWindow)
+    expect(await tabState(mainWindow)).toEqual(before)
+    expect(await shownTaskId(mainWindow)).toBe(shown)
+  })
+
+  test('⏎ presses a control reached by keyboard; after a click it still goes into the task', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    const first = await toFirst(mainWindow)
+
+    // A queue row: Tab to the next one, ⏎ shows its task.
+    const rows = mainWindow.locator('[data-testid^="superslay-queue-row-"]')
+    await rows.first().focus()
+    await mainWindow.keyboard.press('Tab')
+    const focused = await mainWindow.evaluate(
+      () => document.activeElement?.closest('[data-testid]')?.getAttribute('data-testid') ?? ''
+    )
+    expect(focused).toMatch(/^superslay-queue-row-/)
+    const picked = focused.replace('superslay-queue-row-', '')
+    expect(picked).not.toBe(first)
+    await mainWindow.keyboard.press('Enter')
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(picked)
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+
+    // A clicked toggle keeps focus but no ring: ⏎ is SuperSlay's, into the task.
+    const queueToggle = mainWindow.getByTestId('superslay-toggle-queue')
+    await queueToggle.click()
+    await queueToggle.click()
+    await expect(queueToggle).toBeFocused()
+    await expect(queueToggle).toHaveAttribute('aria-pressed', 'true')
+    await mainWindow.keyboard.press('Enter')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await expect(queueToggle).toHaveAttribute('aria-pressed', 'true')
+    await mainWindow.keyboard.press('Control+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+
+    // Exit: Shift+Tab to it from the menu button, ⏎ leaves.
+    await mainWindow.getByTestId('superslay-menu').focus()
+    await mainWindow.keyboard.press('Shift+Tab')
+    await expect(mainWindow.getByTestId('superslay-exit')).toBeFocused()
+    await mainWindow.keyboard.press('Enter')
+    await expect(superslay(mainWindow)).toBeHidden()
+  })
+
+  test('the Task panel off and on shows the task again, not "Shown in its task tab"', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    await pageHere(mainWindow)
+    const toggle = mainWindow.getByTestId('superslay-toggle-task')
+    await press(mainWindow, 't')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await press(mainWindow, 't')
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await pageHere(mainWindow)
+  })
+
+  test('in the task: ⌘[ / ⌘] still move; plain keys and Esc are the task’s; only ⌃Esc comes back', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    const first = await toFirst(mainWindow)
+    await intoTask(mainWindow)
+
+    await mainWindow.keyboard.press(NEXT)
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(first)
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await mainWindow.keyboard.press(PREV)
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+
+    // The page remounted: its terminal takes focus again.
+    const term = taskPage(mainWindow).locator('.xterm-helper-textarea')
+    await expect(term).toBeFocused({ timeout: 15_000 })
+    // J, Q, a digit: typed into the shell, none steers.
+    await mainWindow.keyboard.type('jq5slzA')
+    await echoed(mainWindow, first, 'jq5slzA')
+    expect(await shownTaskId(mainWindow)).toBe(first)
+    await expect(panel(mainWindow, 'queue')).toBeVisible()
+
+    // Esc with ⇧ or ⌘ is not ⌃Esc; plain Esc is the terminal's (SuperSlay stays).
+    for (const key of ['Escape', 'Control+Shift+Escape', 'Meta+Escape']) {
+      await mainWindow.keyboard.press(key)
+      await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    }
+    // Clear the shell's line (Esc may have left a prefix pending).
+    await mainWindow.keyboard.press('Control+C')
+    await mainWindow.keyboard.type('slzB')
+    await echoed(mainWindow, first, 'slzB')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await mainWindow.keyboard.press('Control+C')
+
+    await mainWindow.keyboard.press('Control+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+  })
+
+  test('on SuperSlay with focus in the task’s terminal: J steers, no other key reaches it', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    await pageHere(mainWindow)
+    const shown = (await shownTaskId(mainWindow))!
+    const term = taskPage(mainWindow).locator('.xterm-helper-textarea')
+    // A command typed in the task: it prints 421 only if it runs exactly as typed.
+    await intoTask(mainWindow)
+    await mainWindow.keyboard.type('echo $((40+2))1')
+    await mainWindow.keyboard.press('Control+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    // Focus in the terminal without a press in the task (a press hands it the keys).
+    await term.focus()
+    await expect(term).toBeFocused()
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+
+    // X (no key of SuperSlay's), 7 (no question to answer), Backspace, Delete, an arrow,
+    // Tab: none reaches the shell.
+    for (const key of ['x', '7', 'Backspace', 'Delete', 'ArrowLeft', 'Tab'])
+      await mainWindow.keyboard.press(key)
+    // ⏎ hands the task the keys; ⏎ again runs the command.
+    await mainWindow.keyboard.press('Enter')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await expect(term).toBeFocused()
+    await mainWindow.keyboard.press('Enter')
+    await expect
+      .poll(async () => readFullBuffer(mainWindow, getMainSessionId(shown)), { timeout: 10_000 })
+      .toMatch(/\r\n421\r\n/)
+
+    await mainWindow.keyboard.press('Control+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    await term.focus()
+    await mainWindow.keyboard.press('j')
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+  })
+
+  test('the Agent panel’s terminal keeps its keys: Q types, Esc does not leave', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    if ((await mode(mainWindow)) === 'task') await mainWindow.keyboard.press('Control+Escape')
+    const shown = (await shownTaskId(mainWindow))!
+    const other = ids.find((id) => id !== shown)!
+    const agent = mainWindow.getByTestId('superslay-agent')
+    if ((await agent.getByTestId('superslay-agent-picker').textContent()) !== 'Pick a task')
+      await agent.getByTestId('superslay-agent-picker').click()
+    await mainWindow.getByTestId(`orchestrator-pick-${other}`).first().click()
+    const agentTerm = agent.locator('.xterm')
+    await expect(agentTerm).toBeVisible({ timeout: 20_000 })
+
+    // A press there is not in the task: SuperSlay's keys, but the terminal is the focus.
+    await agentTerm.click()
+    await expect(agent.locator('.xterm-helper-textarea')).toBeFocused()
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    await mainWindow.keyboard.type('qslzD')
+    await echoed(mainWindow, other, 'qslzD')
+    await expect(panel(mainWindow, 'queue')).toBeVisible()
+    await mainWindow.keyboard.press('Escape')
+    await mainWindow.keyboard.press('Control+C')
+    await mainWindow.keyboard.type('slzE')
+    await echoed(mainWindow, other, 'slzE')
+    await expect(superslay(mainWindow)).toBeVisible()
+    await mainWindow.keyboard.press('Control+C')
+    expect(await shownTaskId(mainWindow)).toBe(shown)
+  })
+
+  test('the toggle key leaves SuperSlay from the task too', async ({ mainWindow }) => {
+    await openSuperSlay(mainWindow)
+    await intoTask(mainWindow)
+    await mainWindow.keyboard.press(TOGGLE)
+    await expect(superslay(mainWindow)).toBeHidden()
+  })
+
+  test('a rebound Next Task moves; its old key no longer does', async ({ mainWindow }) => {
+    await expect(superslay(mainWindow)).toBeHidden()
+    await rebind(mainWindow, 'Next Task', REBOUND)
+
+    await openSuperSlay(mainWindow)
+    // From the first, so there is a next.
+    const first = await toFirst(mainWindow)
+
+    await press(mainWindow, NEXT)
+    await settle(mainWindow)
+    expect(await shownTaskId(mainWindow)).toBe(first)
+    await press(mainWindow, REBOUND)
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(first)
+
+    // The ⋯ menu and ? show the new key.
+    const rebound = formatKeysForDisplay(REBOUND_KEYS)!
+    await mainWindow.getByTestId('superslay-menu').click()
+    await expect(mainWindow.getByTestId('superslay-next')).toContainText(rebound)
+    await mainWindow.keyboard.press('Escape')
+    await expect(mainWindow.getByRole('menu')).toBeHidden()
+    await press(mainWindow, '?')
+    await expect(mainWindow.getByTestId('superslay-keys')).toContainText(rebound)
+    await mainWindow.keyboard.press('Escape')
+    await expect(mainWindow.getByTestId('superslay-keys')).toBeHidden()
+  })
+
+  test('⌘⇧D marks the task shown done, not the one in the tab under SuperSlay', async ({
+    mainWindow
+  }) => {
+    if (await superslay(mainWindow).isVisible())
+      await mainWindow.getByTestId('superslay-exit').click()
+    await openTaskById(mainWindow, underId)
+    await openSuperSlay(mainWindow)
+    await pageHere(mainWindow)
+    const shown = (await shownTaskId(mainWindow))!
+    await expect(mainWindow.getByTestId('superslay-done-value')).toHaveText('0')
+
+    await press(mainWindow, shortcutKey('complete-close-tab'))
+    await expect(mainWindow.getByTestId('superslay-done-value')).toHaveText('1')
+    const status = async (id: string) =>
+      ((await seed(mainWindow).getTasks()) as Array<{ id: string; status: string }>).find(
+        (t) => t.id === id
+      )?.status
+    await expect.poll(() => status(shown)).toBe('done')
+    expect(await status(underId)).toBe('todo')
+    await expect(mainWindow.getByRole('alertdialog')).toHaveCount(0)
+  })
+})

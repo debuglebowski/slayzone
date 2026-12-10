@@ -174,7 +174,7 @@ test.describe('SuperSlay', () => {
     )
     // A key on SuperSlay's own control: what the page's terminal does with focus is beside it.
     const press = async (key: string) => {
-      await mainWindow.getByTestId('superslay-exit').focus()
+      await mainWindow.getByTestId('superslay').focus()
       await mainWindow.keyboard.press(key)
     }
 

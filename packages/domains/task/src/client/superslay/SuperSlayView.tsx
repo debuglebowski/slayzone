@@ -111,6 +111,11 @@ function somethingAbove(): boolean {
   )
 }
 
+/** What ⏎ presses when it has focus (keyboard focus on a button, a link, a menu item). */
+const PRESSABLE =
+  'button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], ' +
+  '[role="option"], [role="tab"], [role="checkbox"], [role="switch"], [role="radio"]'
+
 /** Esc there is theirs: a terminal (it interrupts the agent), an editor, a text field. */
 function keyBelongsToFocus(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
@@ -192,10 +197,11 @@ function focusTaskPage(page: Element | null | undefined): boolean {
  *
  * Keys come in two modes. On SuperSlay (control) single keys steer: J / K, 1–9 answer, A
  * acknowledge, H snooze, Q T G L the panels, O open the task's tab, M message your
- * orchestrator (the Agent panel's task), ⏎ into the task, ? the shortcuts, Esc exit. In
- * the task (after ⏎ or a click in it) every key is the task's but ⌃Esc, which comes back,
- * and ⌘⇧O, the message bar. The glow behind the panels is the task's project color,
- * brighter while the keys are the task's.
+ * orchestrator (the Agent panel's task), ⏎ into the task (or the control it has keyboard
+ * focus on), ? the shortcuts, Esc exit; no other key reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D
+ * (mark the task done) work in both modes. In the task (after ⏎ or a click in it) every
+ * key is the task's but ⌃Esc, which comes back, and ⌘⇧O, the message bar. The glow
+ * behind the panels is the task's project color, brighter while the keys are the task's.
  */
 export function SuperSlayView({
   board,
@@ -227,6 +233,10 @@ export function SuperSlayView({
   // The page's Acknowledge and Snooze, pressed by A and H.
   const [page] = useState(createSuperSlayPageBridge)
   const rootRef = useRef<HTMLDivElement>(null)
+  // How focus last came to a control of SuperSlay's: by keyboard (Tab), so ⏎ presses it,
+  // or by a click, so ⏎ stays SuperSlay's. A press in progress marks the next focus.
+  const pressing = useRef(false)
+  const keyboardFocus = useRef<Element | null>(null)
   const taskPanel = (): Element | null => rootRef.current?.querySelector(TASK_FRAME) ?? null
 
   const goTo = useStableCallback((taskId: string | null): void => {
@@ -372,10 +382,13 @@ export function SuperSlayView({
       .catch(() => toast.error("Couldn't mark the task done"))
   })
 
-  // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O always; then the mode's keys.
+  // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O and Complete (⌘⇧D, on the task
+  // shown) always; then the mode's keys.
   const onKey = useStableCallback((e: KeyboardEvent): void => {
     // A key SuperSlay passes on itself (a digit to the task's question) is not its own.
-    if (!e.isTrusted || somethingAbove() || isModalDialogOpen(e)) return
+    if (!e.isTrusted) return
+    pressing.current = false
+    if (somethingAbove() || isModalDialogOpen(e)) return
     const { isRecording, getKeys } = useShortcutStore.getState()
     if (isRecording) return
     const take = (act: () => void): void => {
@@ -388,6 +401,8 @@ export function SuperSlayView({
     if (matchesShortcut(e, getKeys('superslay-open-task')))
       return take(() => currentId && openInTab(currentId))
     if (matchesShortcut(e, getKeys('superslay-message'))) return take(openMessage)
+    if (matchesShortcut(e, getKeys('complete-close-tab')))
+      return take(() => current && markDone(current))
 
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey
     if (getSuperSlayState().mode === 'task') {
@@ -413,6 +428,10 @@ export function SuperSlayView({
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
     // Esc closes the message bar (its picker holds no focus) before it leaves SuperSlay.
     if (k === 'Escape' && messageOpen) return take(closeMessage)
+    // ⏎ on a control of SuperSlay's reached by keyboard (Exit, a queue row, a toggle)
+    // presses it. One focused by a click leaves ⏎ to SuperSlay.
+    if (k === 'Enter' && !inTask && target === keyboardFocus.current && target?.closest(PRESSABLE))
+      return
     if (/^[1-9]$/.test(k)) {
       // The task's question takes the digit: it picks that answer.
       const question = task?.querySelector<HTMLElement>('[data-question-composer]')
@@ -445,8 +464,8 @@ export function SuperSlayView({
                         ? () => setKeysOpen(true)
                         : null
     if (act) return take(act)
-    // Keys are SuperSlay's: none types into the task.
-    if (inTask && e.key.length === 1) take(() => undefined)
+    // Keys are SuperSlay's: none reaches the task (a character, Backspace, an arrow, Tab).
+    if (inTask) take(() => undefined)
   })
   useEffect(() => {
     window.addEventListener('keydown', onKey, { capture: true })
@@ -472,11 +491,16 @@ export function SuperSlayView({
       style={{ '--superslay-glow': glow } as React.CSSProperties}
       // A press in the task hands it the keys; anywhere else on SuperSlay takes them back.
       onPointerDownCapture={(e) => {
+        pressing.current = true
         if (!(e.target instanceof Element)) return
         if (e.target.closest('[data-testid="superslay-exit"]')) return
         const inside = !!e.target.closest(TASK_FRAME)
         if (inside !== (getSuperSlayState().mode === 'task'))
           setSuperSlayState({ mode: inside ? 'task' : 'control' })
+      }}
+      onFocusCapture={(e) => {
+        keyboardFocus.current = pressing.current ? null : e.target
+        pressing.current = false
       }}
       className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground outline-none"
     >
@@ -735,6 +759,10 @@ function CurrentTaskPage({
   onClose: () => void
 }): React.JSX.Element {
   const page = useTaskPagePlace(taskId, PLACE)
+  // SuperSlay covers the window: the task it shows is never better shown elsewhere. The
+  // panel back on (T), moved or SuperSlay reopened, it takes the page again from the
+  // tab or Portal that took it while the panel was away.
+  useEffect(() => requestTaskPage(taskId, PLACE.id), [taskId])
   return (
     <div className="flex min-h-0 flex-1 flex-col animate-in fade-in-0 duration-200">
       {page.holds ? (
@@ -871,6 +899,7 @@ function SuperSlayMenu({
   const prevKeys = useShortcutDisplay('superslay-prev')
   const nextKeys = useShortcutDisplay('superslay-next')
   const openKeys = useShortcutDisplay('superslay-open-task')
+  const doneKeys = useShortcutDisplay('complete-close-tab')
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -957,6 +986,7 @@ function SuperSlayMenu({
         >
           <CircleCheck />
           <span>Mark task done</span>
+          {doneKeys && <DropdownMenuShortcut>{doneKeys}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuItem
           disabled={!current}

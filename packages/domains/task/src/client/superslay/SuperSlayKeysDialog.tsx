@@ -28,6 +28,24 @@ const ON_SUPERSLAY: Row[] = [
 
 const IN_TASK: Row[] = [{ keys: ['⌃Esc'], label: 'Back to SuperSlay' }]
 
+/** SuperSlay's own registry shortcuts, in both modes: as the user bound them (none: hidden). */
+function useEitherModeRows(): Row[] {
+  const prev = useShortcutDisplay('superslay-prev')
+  const next = useShortcutDisplay('superslay-next')
+  const open = useShortcutDisplay('superslay-open-task')
+  const done = useShortcutDisplay('complete-close-tab')
+  const toggle = useShortcutDisplay('superslay')
+  const rows: Array<{ keys: Array<string | null>; label: string }> = [
+    { keys: [prev, next], label: 'Previous / next task' },
+    { keys: [open], label: 'Open the task in its tab' },
+    { keys: [done], label: 'Mark the task done' },
+    { keys: [toggle], label: 'Exit SuperSlay' }
+  ]
+  return rows
+    .map((r) => ({ label: r.label, keys: r.keys.filter((k): k is string => !!k) }))
+    .filter((r) => r.keys.length > 0)
+}
+
 function Key({ k }: { k: string }): React.JSX.Element {
   return (
     <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-surface-2 px-1.5 font-sans text-[11px] leading-none text-foreground">
@@ -58,7 +76,7 @@ function Rows({ title, rows }: { title: string; rows: Row[] }): React.JSX.Elemen
 
 /**
  * SuperSlay's keys (?): single keys while they are SuperSlay's; in the task, every key
- * is the task's but ⌃Esc.
+ * is the task's but ⌃Esc; and the shortcuts that work either way (⌘[ ⌘] ⌘O ⌘⇧D ⇧⌘S).
  */
 export function SuperSlayKeysDialog({
   open,
@@ -72,6 +90,7 @@ export function SuperSlayKeysDialog({
   const inTask = messageKeys
     ? [...IN_TASK, { keys: [messageKeys], label: 'Message your orchestrator' }]
     : IN_TASK
+  const eitherMode = useEitherModeRows()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="superslay-keys" className="sm:max-w-2xl">
@@ -88,6 +107,11 @@ export function SuperSlayKeysDialog({
             <div className="pt-2 text-xs leading-relaxed text-muted-foreground">
               Every other key goes to the task, and the task’s own shortcuts work as in its tab.
             </div>
+            {eitherMode.length > 0 && (
+              <div className="pt-4">
+                <Rows title="Either way" rows={eitherMode} />
+              </div>
+            )}
           </div>
         </div>
       </DialogContent>

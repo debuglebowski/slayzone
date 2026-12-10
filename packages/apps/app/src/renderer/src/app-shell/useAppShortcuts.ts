@@ -24,7 +24,7 @@ import { defaultProjectRoot } from '@slayzone/projects-contracts'
 import { useHomePanel } from '@slayzone/home/client'
 import { useVisibleTabs } from '@/hooks/useVisibleTabs'
 import { usePanelConfig } from '@slayzone/task/client/usePanelConfig'
-import { viewCommands } from '@slayzone/task/client'
+import { useSuperSlay, viewCommands } from '@slayzone/task/client'
 import { type GlobalAgentPanelState, type AgentStatusState } from '@slayzone/agent-panels'
 
 /** The active tab, read when a key fires — the shell does not re-render on a tab switch. */
@@ -126,6 +126,12 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
   const { homeEditorRef, homeGitPanelRef, pendingHomeEditorFileRef, pendingHomeSearchToggleRef } =
     homePanel
 
+  // SuperSlay covers the whole shell: a key acting on what lies under it (its tabs, Home,
+  // the side panels) would change what you cannot see. Those keys are off while it is
+  // open; new task, undo and redo stay (their dialog and toast show above it).
+  const covered = useSuperSlay((s) => s.open)
+  const shown = !covered
+
   // Overrides come from the hub/client config; read them once the shell mounts.
   useEffect(() => {
     void useShortcutStore.getState().load()
@@ -179,7 +185,7 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       trackShortcut(keys)
       useDialogStore.getState().openSearch({ fileContext: homeFileContext() })
     },
-    { keepDefault: true }
+    { keepDefault: true, active: shown }
   )
 
   // Task undo/redo — unless the focused field keeps its own text history.
@@ -197,20 +203,28 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
   useKeyBinding('mod+shift+z', (e) => runHistory(e, 'redo'), { keepDefault: true })
 
   // ⌘1–9: the N-th visible tab, counting Home as 0.
-  useKeyBinding(digitChords('mod+'), (e) => {
-    const n = pressedDigit(e)
-    if (n !== null && n < deps.visibleTabs.length) deps.setActiveTabIndex(deps.toFullIndex(n))
-  })
+  useKeyBinding(
+    digitChords('mod+'),
+    (e) => {
+      const n = pressedDigit(e)
+      if (n !== null && n < deps.visibleTabs.length) deps.setActiveTabIndex(deps.toFullIndex(n))
+    },
+    { active: shown }
+  )
 
   // ⌘⇧1–9: the N-th project, shown on Home.
-  useKeyBinding(digitChords('mod+shift+'), (e) => {
-    const n = pressedDigit(e)
-    const project = n === null ? undefined : deps.projects[n - 1]
-    if (!project) return
-    deps.setSelectedProjectId(project.id)
-    const home = useTabStore.getState().tabs.findIndex((t) => t.type === 'home')
-    if (home >= 0) deps.setActiveTabIndex(home)
-  })
+  useKeyBinding(
+    digitChords('mod+shift+'),
+    (e) => {
+      const n = pressedDigit(e)
+      const project = n === null ? undefined : deps.projects[n - 1]
+      if (!project) return
+      deps.setSelectedProjectId(project.id)
+      const home = useTabStore.getState().tabs.findIndex((t) => t.type === 'home')
+      if (home >= 0) deps.setActiveTabIndex(home)
+    },
+    { active: shown }
+  )
 
   // Sidebar spaces by switcher position (only while spaces are on).
   const spacesEnabled = useTabStore((s) => s.spacesEnabled)
@@ -222,7 +236,7 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       const n = pressedDigit(e)
       if (n !== null) useTabStore.getState().applySpaceAt(n - 1)
     },
-    { active: spacesEnabled }
+    { active: spacesEnabled && shown }
   )
 
   // Ctrl+Tab family. The tree sidebar cycles its own task rows; otherwise the tabs.
@@ -246,8 +260,8 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
     deps.setActiveTabIndex(ring[ringStep(at, ring.length, dir)])
     useTabStore.getState().setActiveView('tabs')
   })
-  useKeyBinding(useBoundKeys('next-tab'), () => cycle(1))
-  useKeyBinding(useBoundKeys('prev-tab'), () => cycle(-1))
+  useKeyBinding(useBoundKeys('next-tab'), () => cycle(1), { active: shown })
+  useKeyBinding(useBoundKeys('prev-tab'), () => cycle(-1), { active: shown })
 
   // The task tab beside the active one in the strip (Home and other tabs skipped).
   const stepTaskTab = useStableCallback((dir: 1 | -1) => {
@@ -260,50 +274,79 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
     const at = activeView === 'tabs' ? strip.indexOf(activeTabIndex) : -1
     deps.setActiveTabIndex(strip[ringStep(at, strip.length, dir)])
   })
-  useKeyBinding(useBoundKeys('next-task-tab'), () => stepTaskTab(1))
-  useKeyBinding(useBoundKeys('prev-task-tab'), () => stepTaskTab(-1))
+  useKeyBinding(useBoundKeys('next-task-tab'), () => stepTaskTab(1), { active: shown })
+  useKeyBinding(useBoundKeys('prev-task-tab'), () => stepTaskTab(-1), { active: shown })
 
   // Back / forward through what the window showed. On caret keys they leave text alone.
   const backKeys = useBoundKeys('nav-back')
-  useKeyBinding(backKeys, () => navigateBack(), { inText: !yieldsToText('nav-back', backKeys) })
+  useKeyBinding(backKeys, () => navigateBack(), {
+    inText: !yieldsToText('nav-back', backKeys),
+    active: shown
+  })
   const forwardKeys = useBoundKeys('nav-forward')
   useKeyBinding(forwardKeys, () => navigateForward(), {
-    inText: !yieldsToText('nav-forward', forwardKeys)
+    inText: !yieldsToText('nav-forward', forwardKeys),
+    active: shown
   })
 
-  useKeyBinding(useBoundKeys('reopen-closed-tab'), () => {
-    void deps.reopenClosedTab()
-    track('tab_reopened')
-  })
+  useKeyBinding(
+    useBoundKeys('reopen-closed-tab'),
+    () => {
+      void deps.reopenClosedTab()
+      track('tab_reopened')
+    },
+    { active: shown }
+  )
 
-  useKeyBinding(useBoundKeys('toggle-project-tabs'), (_e, keys) => {
-    trackShortcut(keys)
-    useTabStore.getState().toggleProjectScopedTabs()
-  })
+  useKeyBinding(
+    useBoundKeys('toggle-project-tabs'),
+    (_e, keys) => {
+      trackShortcut(keys)
+      useTabStore.getState().toggleProjectScopedTabs()
+    },
+    { active: shown }
+  )
 
-  useKeyBinding(useBoundKeys('complete-close-tab'), () => {
-    if (activeTabType() === 'task') useDialogStore.getState().requestCompleteActiveTask()
-  })
+  // Under SuperSlay the key marks the task SuperSlay shows done (`SuperSlayView`).
+  useKeyBinding(
+    useBoundKeys('complete-close-tab'),
+    () => {
+      if (activeTabType() === 'task') useDialogStore.getState().requestCompleteActiveTask()
+    },
+    { active: shown }
+  )
 
-  useKeyBinding(useBoundKeys('zen-mode'), (_e, keys) => {
-    trackShortcut(keys)
-    track('zen_mode_toggled')
-    deps.setZenMode((on) => !on)
-  })
+  useKeyBinding(
+    useBoundKeys('zen-mode'),
+    (_e, keys) => {
+      trackShortcut(keys)
+      track('zen_mode_toggled')
+      deps.setZenMode((on) => !on)
+    },
+    { active: shown }
+  )
 
-  useKeyBinding(useBoundKeys('sidebar-auto-hide'), (_e, keys) => {
-    trackShortcut(keys)
-    const { sidebarAutoHide, setSidebarAutoHide } = useTabStore.getState()
-    setSidebarAutoHide(!sidebarAutoHide)
-  })
+  useKeyBinding(
+    useBoundKeys('sidebar-auto-hide'),
+    (_e, keys) => {
+      trackShortcut(keys)
+      const { sidebarAutoHide, setSidebarAutoHide } = useTabStore.getState()
+      setSidebarAutoHide(!sidebarAutoHide)
+    },
+    { active: shown }
+  )
 
   // Explode lays open tasks side by side: pointless with fewer than two.
-  useKeyBinding(useBoundKeys('explode-mode'), (_e, keys) => {
-    if (deps.openTaskIds.length < 2) return
-    trackShortcut(keys)
-    track('explode_mode_toggled')
-    deps.setExplodeMode((on) => !on)
-  })
+  useKeyBinding(
+    useBoundKeys('explode-mode'),
+    (_e, keys) => {
+      if (deps.openTaskIds.length < 2) return
+      trackShortcut(keys)
+      track('explode_mode_toggled')
+      deps.setExplodeMode((on) => !on)
+    },
+    { active: shown }
+  )
 
   useKeyBinding(
     useBoundKeys('exit-zen-explode'),
@@ -311,26 +354,34 @@ export function useAppShortcuts(deps: AppShortcutsDeps): void {
       if (deps.explodeMode) deps.setExplodeMode(false)
       else if (deps.zenMode) deps.setZenMode(false)
     },
-    { keepDefault: true }
+    { keepDefault: true, active: shown }
   )
 
-  useKeyBinding(useBoundKeys('global-agent-panel'), (_e, keys) => {
-    if (!selectedProjectId) return
-    trackShortcut(keys)
-    deps.setGlobalAgentPanelState({ isOpen: !deps.globalAgentPanelState.isOpen })
-  })
+  useKeyBinding(
+    useBoundKeys('global-agent-panel'),
+    (_e, keys) => {
+      if (!selectedProjectId) return
+      trackShortcut(keys)
+      deps.setGlobalAgentPanelState({ isOpen: !deps.globalAgentPanelState.isOpen })
+    },
+    { active: shown }
+  )
 
-  useKeyBinding(useBoundKeys('agent-status-panel'), (_e, keys) => {
-    trackShortcut(keys)
-    deps.setAgentStatusState({ isLocked: !deps.agentStatusState.isLocked })
-  })
+  useKeyBinding(
+    useBoundKeys('agent-status-panel'),
+    (_e, keys) => {
+      trackShortcut(keys)
+      deps.setAgentStatusState({ isLocked: !deps.agentStatusState.isLocked })
+    },
+    { active: shown }
+  )
 
   // ── Home-tab panel keys ───────────────────────────────────────────────────────
   // One window listener for the life of the shell; the handler reads the latest
   // render's panel settings and state when a key fires.
   const onHomePanelKey = useStableCallback((e: KeyboardEvent) => {
     const { tabs, activeTabIndex, activeViewId } = useTabStore.getState()
-    if (tabs[activeTabIndex]?.type !== 'home' || activeViewId !== null) return
+    if (covered || tabs[activeTabIndex]?.type !== 'home' || activeViewId !== null) return
     if (!selectedProjectId) return
     const { isRecording, overrides } = useShortcutStore.getState()
     if (isRecording) return
