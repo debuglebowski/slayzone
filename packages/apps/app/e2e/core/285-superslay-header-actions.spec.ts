@@ -1,0 +1,136 @@
+/**
+ * SuperSlay's task actions, in its header: Acknowledge (A), Snooze (H), Blocked (B) and
+ * Done (D) act on the task shown; the task's page, held by SuperSlay, shows no
+ * Acknowledge or Snooze of its own. Four tasks whose shell agents stopped and wait on
+ * you (Needs you: stopped, not acknowledged); "Move on after you reply" is At once.
+ */
+import type { Page } from '@playwright/test'
+import {
+  test,
+  expect,
+  seed,
+  resetApp,
+  enableSuperSlayLab,
+  openTaskById,
+  TEST_PROJECT_PATH
+} from '../fixtures/electron'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
+
+const superslay = (page: Page) => page.getByTestId('superslay')
+const shownTaskId = (page: Page) => page.getByTestId('superslay-task').getAttribute('data-task-id')
+const value = (page: Page, stat: 'slain' | 'waiting' | 'done') =>
+  page.getByTestId(`superslay-${stat}-value`)
+const action = (page: Page, name: 'acknowledge' | 'snooze' | 'blocked' | 'done') =>
+  page.getByTestId(`superslay-action-${name}`)
+const getTask = (page: Page, id: string) =>
+  page.evaluate((taskId) => window.getTrpcVanillaClient().task.get.query({ id: taskId }), id)
+
+/** A key on SuperSlay's own control. */
+async function press(page: Page, key: string): Promise<void> {
+  if ((await superslay(page).getAttribute('data-mode')) === 'task') {
+    await page.keyboard.press('Control+Escape')
+    await expect(superslay(page)).toHaveAttribute('data-mode', 'control')
+  }
+  await page.getByTestId('superslay-exit').focus()
+  await page.keyboard.press(key)
+}
+
+const mainState = (page: Page, taskId: string) =>
+  page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __slayzone_terminalStateStore: { getState: () => { byId: Record<string, string> } }
+        }
+      ).__slayzone_terminalStateStore.getState().byId[id],
+    getMainSessionId(taskId)
+  )
+
+test.describe('SuperSlay header actions', () => {
+  const ids: string[] = []
+
+  test.beforeAll(async ({ mainWindow }) => {
+    await enableSuperSlayLab(mainWindow)
+    await resetApp(mainWindow)
+    const s = seed(mainWindow)
+    const project = await s.createProject({
+      name: 'Slay Actions',
+      color: '#22c55e',
+      path: TEST_PROJECT_PATH
+    })
+    for (const title of ['Stopped A', 'Stopped B', 'Stopped C', 'Stopped D']) {
+      const t = await s.createTask({
+        projectId: project.id,
+        title,
+        status: 'in_progress',
+        agentId: 'terminal'
+      })
+      await s.updateTask({ id: t.id, acknowledged: false })
+      ids.push(t.id)
+    }
+    await s.refreshData()
+    for (const id of ids) {
+      await openTaskById(mainWindow, id)
+      await waitForPtySession(mainWindow, getMainSessionId(id))
+      await expect.poll(() => mainState(mainWindow, id)).toBe('idle')
+    }
+    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
+    await expect(superslay(mainWindow)).toBeVisible()
+    await mainWindow.getByTestId('superslay-menu').click()
+    await mainWindow.getByTestId('superslay-advance-instant').click()
+    await expect(mainWindow.getByRole('menu')).toBeHidden()
+  })
+
+  test.afterAll(async ({ mainWindow }) => {
+    await seed(mainWindow).setSetting('superslay', '{}')
+  })
+
+  test('the header holds the actions; the task page shows none of its own', async ({
+    mainWindow
+  }) => {
+    await expect(value(mainWindow, 'waiting')).toHaveText('4')
+    for (const name of ['acknowledge', 'snooze', 'blocked', 'done'] as const)
+      await expect(action(mainWindow, name)).toBeEnabled()
+    const task = mainWindow.getByTestId('superslay-task')
+    await expect(task.getByTestId('acknowledge')).toHaveCount(0)
+    await expect(task.getByTestId('snooze')).toHaveCount(0)
+  })
+
+  test('Acknowledge in the header slays the task', async ({ mainWindow }) => {
+    const shown = await shownTaskId(mainWindow)
+    await action(mainWindow, 'acknowledge').click()
+    await expect(value(mainWindow, 'slain')).toHaveText('1')
+    await expect(value(mainWindow, 'waiting')).toHaveText('3')
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
+  })
+
+  test('B marks the task blocked and moves on', async ({ mainWindow }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    await expect(action(mainWindow, 'blocked')).toHaveAttribute('aria-pressed', 'false')
+    await press(mainWindow, 'b')
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.is_blocked).toBe(true)
+    await expect(value(mainWindow, 'slain')).toHaveText('2')
+    await expect(value(mainWindow, 'waiting')).toHaveText('2')
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
+  })
+
+  test('D marks the task done and moves on', async ({ mainWindow }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    await press(mainWindow, 'd')
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('done')
+    await expect(value(mainWindow, 'done')).toHaveText('1')
+    await expect(value(mainWindow, 'waiting')).toHaveText('1')
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
+  })
+
+  test('Snooze in the header opens the snooze dialog', async ({ mainWindow }) => {
+    await action(mainWindow, 'snooze').click()
+    const input = mainWindow.getByTestId('snooze-input')
+    await input.fill('in 2 days')
+    await input.press('Enter')
+    await expect(value(mainWindow, 'waiting')).toHaveText('0')
+    await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()
+    // Nothing shown: no actions.
+    await expect(action(mainWindow, 'done')).toHaveCount(0)
+  })
+})

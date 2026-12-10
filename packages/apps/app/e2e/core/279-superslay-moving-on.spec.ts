@@ -143,7 +143,7 @@ test.describe('SuperSlay moving on', () => {
 
   test('Snooze, then Stay: the task stays shown until you move on', async ({ mainWindow }) => {
     const shown = await shownTaskId(mainWindow)
-    await mainWindow.getByTestId('superslay-task').getByTestId('snooze').click()
+    await mainWindow.getByTestId('superslay-action-snooze').click()
     const input = mainWindow.getByTestId('snooze-input')
     await input.fill('in 2 days')
     await input.press('Enter')

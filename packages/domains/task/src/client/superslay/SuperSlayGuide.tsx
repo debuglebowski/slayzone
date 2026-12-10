@@ -28,7 +28,7 @@ import { SuperSlayGuidePreview, type GuidePreviewStep } from './SuperSlayGuidePr
 
 const RECAP_ICONS = [Inbox, Eye, MessageCircle, Sword]
 /** The keys the guide teaches, lit on the recap's keyboard. */
-const TAUGHT = new Set(['Esc', 'A', 'H', '⏎', '⌃', '?'])
+const TAUGHT = new Set(['Esc', 'A', 'H', 'B', 'D', '⏎', '⌃', '?'])
 const KEY_ROWS: readonly (readonly string[])[] = [
   ['Esc', ...'1234567890'],
   [...'QWERTYUIOP'],
@@ -295,7 +295,8 @@ function GuideBody({
                         </>
                       ) : shown.reply ? null : (
                         <>
-                          Or one key: <Key k="A" /> acknowledge · <Key k="H" /> snooze
+                          Or one key: <Key k="A" /> acknowledge · <Key k="H" /> snooze ·{' '}
+                          <Key k="B" /> blocked · <Key k="D" /> done
                         </>
                       )}
                     </div>

@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode
 } from 'react'
 import {
@@ -21,7 +22,6 @@ import {
   Sword,
   Swords
 } from 'lucide-react'
-import { getFirstCompletedStatus } from '@slayzone/projects-contracts'
 import { reportsOnlyRealTurns } from '@slayzone/terminal-contracts'
 import {
   answeredElsewhere,
@@ -68,14 +68,12 @@ import {
   isModalDialogOpen,
   isTextEntryElement,
   matchesShortcut,
-  toast,
   useNow,
   useShortcutDisplay,
   useShortcutStore,
   cn,
   useStableCallback
 } from '@slayzone/ui'
-import { confirmTaskCompletion } from '../completeOpenSubtasks'
 import {
   requestTaskPage,
   TASK_TAB_PLACE,
@@ -83,7 +81,6 @@ import {
   useTaskPagePlace
 } from '../taskPagePlace'
 import { useClaimTaskKeys } from '../taskKeysOwner'
-import { getClientForTask } from '../trpc'
 import { ViewTaskPage } from '../views/viewInjected'
 import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
 import { SuperSlayCorner } from './SuperSlayCorner'
@@ -93,7 +90,12 @@ import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
 import { SuperSlayLayout } from './SuperSlayLayout'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
-import { createSuperSlayPageBridge, SuperSlayPageContext } from './superSlayPage'
+import {
+  createSuperSlayPageBridge,
+  SuperSlayPageContext,
+  type SuperSlayPageAction
+} from './superSlayPage'
+import { SuperSlayTaskActions } from './SuperSlayTaskActions'
 import {
   closeSuperSlay,
   getSuperSlayState,
@@ -166,8 +168,6 @@ export interface SuperSlayViewProps {
   data: SuperSlayData
   settings: SuperSlaySettings
   update: (patch: SuperSlaySettingsPatch) => void
-  /** A task SuperSlay changed (marked done), for the board to show at once. */
-  onTaskUpdated?: (task: Task) => void
   /** The shell's rate limit bars, shown right of the title. */
   usage?: ReactNode
 }
@@ -181,6 +181,13 @@ const AGENT_FRAME = `[data-panel-id="${superSlayInstanceId('agent')}"]`
 /** The message window (M), whose composer takes the keys as it opens. */
 const MESSAGE_FRAME = '[data-testid="superslay-message"]'
 
+/** The keys of the header's task actions. */
+const ACTION_KEYS: Record<string, SuperSlayPageAction> = {
+  a: 'acknowledge',
+  h: 'snooze',
+  b: 'block',
+  d: 'done'
+}
 const PANEL_KEYS: Record<string, SuperSlayPanel> = {
   q: 'queue',
   t: 'task',
@@ -218,20 +225,20 @@ function focusWhenReady(root: Element | null, selector: string): void {
  * panels you move, resize and switch on and off. Answer the task and it is slain;
  * SuperSlay moves on as "Move on after you reply" says.
  *
- * Keys come in two modes. On SuperSlay (control) single keys steer: J / K, 1–9 answer, A
- * acknowledge, H snooze, Q T G L the panels, O open the task's tab, M message your
- * orchestrator (the Agent panel's task), ⏎ into the task (or the control it has keyboard
- * focus on), ? the shortcuts, Esc exit; no other key reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D
- * (mark the task done) work in both modes. In the task (after ⏎ or a click in it) every
- * key is the task's but ⌃Esc, which comes back, and ⌘⇧O, the message window. The glow
- * behind the panels is the task's project color, brighter while the keys are the task's.
+ * Keys come in two modes. On SuperSlay (control) single keys steer: J / K, 1–9 answer, the
+ * header's task actions (A acknowledge, H snooze, B blocked, D done), Q T G L the panels,
+ * O open the task's tab, M message your orchestrator (the Agent panel's task), ⏎ into the
+ * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; no other key
+ * reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D (mark the task done) work in both modes. In the task
+ * (after ⏎ or a click in it) every key is the task's but ⌃Esc, which comes back, and ⌘⇧O,
+ * the message window. The glow behind the panels is the task's project color, brighter
+ * while the keys are the task's.
  */
 export function SuperSlayView({
   board,
   data,
   settings,
   update,
-  onTaskUpdated,
   usage
 }: SuperSlayViewProps): React.JSX.Element {
   const currentId = useSuperSlay((s) => s.currentId)
@@ -263,8 +270,9 @@ export function SuperSlayView({
   // The message window (M, ⌘⇧O): the Agent panel's task while that panel is off.
   const [messageOpen, setMessageOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
-  // The page's Acknowledge and Snooze, pressed by A and H.
+  // The shown page's task actions, held in the header (A H B D).
   const [page] = useState(createSuperSlayPageBridge)
+  const available = useSyncExternalStore(page.subscribe, page.available)
   const rootRef = useRef<HTMLDivElement>(null)
   // How focus last came to a control of SuperSlay's: by keyboard (Tab), so ⏎ presses it,
   // or by a click, so ⏎ stays SuperSlay's. A press in progress marks the next focus.
@@ -402,28 +410,10 @@ export function SuperSlayView({
     if (tally !== s.tally) setSuperSlayState({ session: { ...s, tally } })
   })
 
-  const markDone = useStableCallback((task: Task): void => {
-    const columns = board.projects.find((p) => p.id === task.project_id)?.columns_config
-    const status = getFirstCompletedStatus(columns) ?? 'done'
-    const client = getClientForTask(task.id)
-    void confirmTaskCompletion([
-      {
-        taskId: task.id,
-        status,
-        title: task.title,
-        pinned: task.pinned,
-        pinOrder: task.pin_order,
-        columns,
-        client
-      }
-    ])
-      .then(async (gate) => {
-        if (!gate.proceed) return
-        const updated = await client.task.update.mutate({ id: task.id, status })
-        onTaskUpdated?.(updated as Task)
-        void gate.afterComplete()
-      })
-      .catch(() => toast.error("Couldn't mark the task done"))
+  // The header's task actions (A H B D): the shown page's own, run as you acting on it.
+  const runAction = useStableCallback((action: SuperSlayPageAction): void => {
+    touch()
+    page.run(action)
   })
 
   // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O and Complete (⌘⇧D, on the task
@@ -446,7 +436,7 @@ export function SuperSlayView({
       return take(() => currentId && openInTab(currentId))
     if (matchesShortcut(e, getKeys('superslay-message'))) return take(openMessage)
     if (matchesShortcut(e, getKeys('complete-close-tab')))
-      return take(() => current && markDone(current))
+      return take(() => current && runAction('done'))
 
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey
     // Esc in the message window closes it — not its chat's Esc (stop the turn).
@@ -488,11 +478,8 @@ export function SuperSlayView({
           ? () => nextId && goTo(nextId)
           : k === 'k'
             ? () => prevId && goTo(prevId)
-            : k === 'a' || k === 'h'
-              ? () => {
-                  touch()
-                  page.run(k === 'a' ? 'acknowledge' : 'snooze')
-                }
+            : k in ACTION_KEYS
+              ? () => runAction(ACTION_KEYS[k])
               : k in PANEL_KEYS
                 ? () => togglePanel(PANEL_KEYS[k])
                 : k === 'o'
@@ -547,7 +534,9 @@ export function SuperSlayView({
     >
       <header
         // Starts at the window's left edge: the app hides the macOS window buttons while SuperSlay is open.
-        className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 pt-4 pb-3"
+        // The right side never narrower than its buttons: too little room moves the counts
+        // left rather than under them.
+        className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-center gap-4 px-4 pt-4 pb-3"
       >
         <div className="flex min-w-0 items-center gap-4">
           <SuperSlayCorner
@@ -616,6 +605,16 @@ export function SuperSlayView({
           />
         </div>
         <div className="window-no-drag flex min-w-0 items-center justify-end gap-1">
+          {current && (
+            <>
+              <SuperSlayTaskActions
+                available={available}
+                blocked={!!current.is_blocked}
+                onRun={runAction}
+              />
+              <Dot />
+            </>
+          )}
           <div data-testid="superslay-panel-toggles" className="flex items-center gap-1">
             {PANEL_TOGGLES.map(({ panel, label, keyHint, icon }) => {
               const on = shown.includes(panel)
@@ -665,7 +664,8 @@ export function SuperSlayView({
             onTimeline={() => togglePanel('timeline')}
             onKeys={() => setKeysOpen(true)}
             onGuide={() => setGuideOpen(true)}
-            onMarkDone={() => current && markDone(current)}
+            canMarkDone={!!current && available.has('done')}
+            onMarkDone={() => runAction('done')}
             onOpenTask={() => current && openInTab(current.id)}
           />
         </div>
@@ -727,7 +727,7 @@ export function SuperSlayView({
                       inert={shown ? undefined : true}
                       className={cn('absolute inset-0 flex flex-col', !shown && HIDDEN_PANE_CLASS)}
                     >
-                      {/* A's and H's buttons are the shown page's. */}
+                      {/* The header's task actions (A H B D) are the shown page's. */}
                       <SuperSlayPageContext value={shown ? page.bridge : null}>
                         <CurrentTaskPage
                           taskId={id}
@@ -935,6 +935,7 @@ function SuperSlayMenu({
   onTimeline,
   onKeys,
   onGuide,
+  canMarkDone,
   onMarkDone,
   onOpenTask
 }: {
@@ -951,6 +952,8 @@ function SuperSlayMenu({
   onTimeline: () => void
   onKeys: () => void
   onGuide: () => void
+  /** The shown page offers Done. */
+  canMarkDone: boolean
   onMarkDone: () => void
   onOpenTask: () => void
 }): React.JSX.Element {
@@ -1038,7 +1041,7 @@ function SuperSlayMenu({
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          disabled={!current}
+          disabled={!canMarkDone}
           onSelect={onMarkDone}
           data-testid="superslay-mark-done"
         >

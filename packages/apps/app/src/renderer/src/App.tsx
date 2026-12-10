@@ -1965,7 +1965,6 @@ function App(): React.JSX.Element {
             {withViewContexts(
               <SuperSlayHost
                 board={superSlayBoard}
-                onTaskUpdated={updateTask}
                 usage={<UsagePopover data={usageData} onRefresh={refreshUsage} align="start" />}
               />
             )}

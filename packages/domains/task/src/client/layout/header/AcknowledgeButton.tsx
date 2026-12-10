@@ -7,12 +7,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@slayzone/ui'
  * Needs you to Idle until its agent's next turn, and its unread dot goes.
  */
 export function AcknowledgeButton({
-  onAcknowledge,
-  keyHint
+  onAcknowledge
 }: {
   onAcknowledge: () => void
-  /** The key that presses it, shown on it (SuperSlay's A). */
-  keyHint?: string
 }): React.JSX.Element {
   return (
     <Tooltip>
@@ -25,11 +22,6 @@ export function AcknowledgeButton({
         >
           <CheckCheck className="size-3.5" />
           Acknowledge
-          {keyHint && (
-            <kbd className="ml-1 inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
-              {keyHint}
-            </kbd>
-          )}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">

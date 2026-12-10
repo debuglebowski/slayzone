@@ -188,10 +188,13 @@ test.describe('SuperSlay', () => {
     await needsYou.getByTestId(`superslay-queue-row-${second}`).click()
     await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
 
-    // H presses the page's Snooze (its key shown on it), as A its Acknowledge.
-    const page = mainWindow.getByTestId('superslay-task')
-    await expect(page.getByTestId('acknowledge').locator('kbd')).toHaveText('A')
-    await expect(page.getByTestId('snooze').locator('kbd')).toHaveText('H')
+    // H presses the header's Snooze (its key shown on it), as A its Acknowledge: the
+    // page's own, which the page under SuperSlay doesn't show.
+    await expect(mainWindow.getByTestId('superslay-action-acknowledge').locator('kbd')).toHaveText(
+      'A'
+    )
+    await expect(mainWindow.getByTestId('superslay-action-snooze').locator('kbd')).toHaveText('H')
+    await expect(mainWindow.getByTestId('superslay-task').getByTestId('snooze')).toHaveCount(0)
     await press('h')
     await expect(mainWindow.getByTestId('snooze-input')).toBeVisible()
     await mainWindow.keyboard.press('Escape')
@@ -274,7 +277,7 @@ test.describe('SuperSlay', () => {
 
   test('Snooze takes the task out of the queue until it wakes', async ({ mainWindow }) => {
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
-    await mainWindow.getByTestId('superslay-task').getByTestId('snooze').click()
+    await mainWindow.getByTestId('superslay-action-snooze').click()
     const input = mainWindow.getByTestId('snooze-input')
     await expect(input).toBeVisible()
     await input.fill('in 2 days')

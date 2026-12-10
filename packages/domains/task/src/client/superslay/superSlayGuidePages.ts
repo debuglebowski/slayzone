@@ -89,7 +89,11 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
       k('A'),
       ' acknowledges, ',
       k('H'),
-      ' snoozes.'
+      ' snoozes, ',
+      k('B'),
+      ' marks it blocked, ',
+      k('D'),
+      ' done.'
     ]
   },
   {

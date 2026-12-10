@@ -15,6 +15,8 @@ const ON_SUPERSLAY: Row[] = [
   { keys: ['1–9'], label: 'Pick an answer' },
   { keys: ['A'], label: 'Acknowledge' },
   { keys: ['H'], label: 'Snooze' },
+  { keys: ['B'], label: 'Blocked (and acknowledge)' },
+  { keys: ['D'], label: 'Done' },
   { keys: ['⏎'], label: 'Into the task' },
   { keys: ['O'], label: 'Open the task in its tab' },
   { keys: ['M'], label: 'Message your orchestrator' },

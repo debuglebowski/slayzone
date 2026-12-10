@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
 import { canAcknowledge, isTaskSnoozed, isUnread, type Task } from '@slayzone/task-contracts'
-import type { ColumnConfig } from '@slayzone/projects-contracts'
+import { getFirstCompletedStatus, type ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
@@ -54,6 +54,17 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   acknowledge: () => void
   /** Acknowledging would move it out of Needs you (`canAcknowledge`). */
   acknowledgeable: boolean
+  /**
+   * Moves the task to its project's first completed status (done), through the same
+   * gate as the status menu (open subtasks ask first).
+   */
+  markDone: () => void
+  /**
+   * Marks the task blocked or not (unblocking drops its blocked comment). With
+   * `acknowledge`, blocking also acknowledges it when it can be (`acknowledgeable`):
+   * blocked, it no longer waits on you.
+   */
+  setBlocked: (blocked: boolean, opts?: { acknowledge?: boolean }) => void
 } {
   const { task } = input
   const trpc = useTRPC()
@@ -79,7 +90,9 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       items: null,
       dialogs: null,
       acknowledge: () => undefined,
-      acknowledgeable: false
+      acknowledgeable: false,
+      markDone: () => undefined,
+      setBlocked: () => undefined
     }
   const acknowledgeable = canAcknowledge(task, mainState)
   // Snoozed: neither unread nor unacknowledged (snooze.ts), so neither action is offered.
@@ -108,6 +121,38 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     update({ acknowledged: true, needsAttention: false })
   }
 
+  const setStatus = (status: string): void => {
+    void confirmTaskCompletion([
+      {
+        taskId: task.id,
+        status,
+        title: task.title,
+        pinned: task.pinned,
+        pinOrder: task.pin_order,
+        columns: input.columns,
+        client: trpcClient
+      }
+    ]).then((gate) => {
+      if (!gate.proceed) return
+      trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
+      update({ status }, () => void gate.afterComplete())
+    })
+  }
+
+  const markDone = (): void => setStatus(getFirstCompletedStatus(input.columns) ?? 'done')
+
+  const setBlocked = (blocked: boolean, opts?: { acknowledge?: boolean }): void => {
+    if (!blocked) {
+      trackTask(task.id, 'task_unblocked')
+      update({ isBlocked: false, blockedComment: null })
+      return
+    }
+    trackTask(task.id, 'task_blocked', {})
+    const ack = !!opts?.acknowledge && acknowledgeable
+    if (ack) trackTask(task.id, 'task_acknowledged')
+    update({ isBlocked: true, ...(ack ? { acknowledged: true, needsAttention: false } : {}) })
+  }
+
   const toggleTag = (tagId: string, checked: boolean): void => {
     if (checked) trackTask(task.id, 'tag_assigned')
     const next = checked
@@ -128,38 +173,14 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       taskTagIds={input.taskTagIds}
       isPinned={task.pinned}
       readOnly={input.readOnly}
-      onStatusChange={(status) => {
-        void confirmTaskCompletion([
-          {
-            taskId: task.id,
-            status,
-            title: task.title,
-            pinned: task.pinned,
-            pinOrder: task.pin_order,
-            columns: input.columns,
-            client: trpcClient
-          }
-        ]).then((gate) => {
-          if (!gate.proceed) return
-          trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
-          update({ status }, () => void gate.afterComplete())
-        })
-      }}
+      onStatusChange={setStatus}
       onPriorityChange={(priority) => {
         trackTask(task.id, 'task_priority_changed', { priority: String(priority) })
         update({ priority })
       }}
       onTagToggle={toggleTag}
       onNewTag={() => setTagDialogOpen(true)}
-      onToggleBlocked={() => {
-        if (task.is_blocked) {
-          trackTask(task.id, 'task_unblocked')
-          update({ isBlocked: false, blockedComment: null })
-        } else {
-          trackTask(task.id, 'task_blocked', {})
-          update({ isBlocked: true })
-        }
-      }}
+      onToggleBlocked={() => setBlocked(!task.is_blocked)}
       onSetBlocker={() => setBlockerDialogOpen(true)}
       onBlockedComment={() => setCommentDialogOpen(true)}
       onUnsnooze={unsnooze}
@@ -243,7 +264,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     </>
   )
 
-  return { items, dialogs, acknowledge, acknowledgeable }
+  return { items, dialogs, acknowledge, acknowledgeable, markDone, setBlocked }
 }
 
 /**

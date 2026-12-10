@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createSuperSlayPageBridge } from './superSlayPage'
+
+describe('createSuperSlayPageBridge', () => {
+  it('runs a registered action; nothing registered: false', () => {
+    const page = createSuperSlayPageBridge()
+    const ack = vi.fn()
+    expect(page.run('acknowledge')).toBe(false)
+    page.bridge.register('acknowledge', ack)
+    expect(page.run('acknowledge')).toBe(true)
+    expect(ack).toHaveBeenCalledOnce()
+  })
+
+  it('tells the header which actions the page offers, as they come and go', () => {
+    const page = createSuperSlayPageBridge()
+    const listener = vi.fn()
+    page.subscribe(listener)
+    expect(page.available().size).toBe(0)
+
+    const undo = page.bridge.register('snooze', () => undefined)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect([...page.available()]).toEqual(['snooze'])
+
+    undo()
+    expect(listener).toHaveBeenCalledTimes(2)
+    expect(page.available().size).toBe(0)
+  })
+
+  it('keeps the same snapshot while nothing changes', () => {
+    const page = createSuperSlayPageBridge()
+    page.bridge.register('acknowledge', () => undefined)
+    expect(page.available()).toBe(page.available())
+  })
+
+  it("a stale undo leaves the newer registration's action in place", () => {
+    const page = createSuperSlayPageBridge()
+    const older = page.bridge.register('acknowledge', () => undefined)
+    const newer = vi.fn()
+    page.bridge.register('acknowledge', newer)
+    older()
+    expect(page.available().has('acknowledge')).toBe(true)
+    page.run('acknowledge')
+    expect(newer).toHaveBeenCalledOnce()
+  })
+})

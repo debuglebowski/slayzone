@@ -1,5 +1,4 @@
 import { useEffect } from 'react'
-import type { Task } from '@slayzone/task-contracts'
 import { useClientSettings } from '@slayzone/transport/client'
 import { useShortcutAction } from '@slayzone/ui'
 import { SuperSlayView } from './SuperSlayView'
@@ -15,8 +14,6 @@ import { useSuperSlaySettings } from './useSuperSlaySettings'
  */
 interface SuperSlayHostProps {
   board: SuperSlayBoard
-  /** A task SuperSlay changed (marked done), for the board to show at once. */
-  onTaskUpdated?: (task: Task) => void
   /** The shell's rate limit bars, shown right of SuperSlay's title. */
   usage?: React.ReactNode
 }
@@ -36,11 +33,7 @@ export function SuperSlayHost(props: SuperSlayHostProps): React.JSX.Element | nu
   return <SuperSlayHostOn {...props} />
 }
 
-function SuperSlayHostOn({
-  board,
-  onTaskUpdated,
-  usage
-}: SuperSlayHostProps): React.JSX.Element | null {
+function SuperSlayHostOn({ board, usage }: SuperSlayHostProps): React.JSX.Element | null {
   const open = useSuperSlay((s) => s.open)
   const buttonShown = useSuperSlay((s) => s.buttons > 0)
   const { settings, update } = useSuperSlaySettings()
@@ -57,13 +50,6 @@ function SuperSlayHostOn({
 
   if (!open) return null
   return (
-    <SuperSlayView
-      board={board}
-      data={data}
-      settings={settings}
-      update={update}
-      onTaskUpdated={onTaskUpdated}
-      usage={usage}
-    />
+    <SuperSlayView board={board} data={data} settings={settings} update={update} usage={usage} />
   )
 }

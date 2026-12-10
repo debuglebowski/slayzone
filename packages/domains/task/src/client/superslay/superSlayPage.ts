@@ -2,37 +2,50 @@ import { createContext, use, useEffect } from 'react'
 import { useStableCallback } from '@slayzone/ui'
 
 /**
- * Between SuperSlay and the task page it shows: the page's own Acknowledge and Snooze
- * buttons are what SuperSlay's A and H keys press. The page registers them while they
- * show (and shows their keys on them); SuperSlay runs them.
+ * Between SuperSlay and the task page it shows: SuperSlay's header holds the task's
+ * actions — Acknowledge (A), Snooze (H), Blocked (B), Done (D) — and they run the page's
+ * own: its acknowledge, its snooze dialog, its blocked flag, its move to done. The page
+ * registers each while it applies (its own Acknowledge and Snooze stay hidden while
+ * SuperSlay holds the page); SuperSlay shows the button and runs it.
  */
-export type SuperSlayPageAction = 'acknowledge' | 'snooze'
-
-export const SUPERSLAY_PAGE_KEYS: Record<SuperSlayPageAction, string> = {
-  acknowledge: 'A',
-  snooze: 'H'
-}
+export type SuperSlayPageAction = 'acknowledge' | 'snooze' | 'block' | 'done'
 
 export interface SuperSlayPageBridge {
-  /** The page's button for `action` shows; the undo, when it goes. */
+  /** The page offers `action`; the undo, when it no longer does. */
   register: (action: SuperSlayPageAction, run: () => void) => () => void
 }
 
 /** Present only around the task page SuperSlay shows. */
 export const SuperSlayPageContext = createContext<SuperSlayPageBridge | null>(null)
 
-/** A bridge and what runs a registered action (false: the page shows no such button). */
+/**
+ * A bridge; what runs a registered action (false: the page offers no such action); and
+ * which actions the page offers now (`available`, a snapshot kept while nothing
+ * changes) with `subscribe` to hear of changes — for `useSyncExternalStore`.
+ */
 export function createSuperSlayPageBridge(): {
   bridge: SuperSlayPageBridge
   run: (action: SuperSlayPageAction) => boolean
+  available: () => ReadonlySet<SuperSlayPageAction>
+  subscribe: (listener: () => void) => () => void
 } {
   const actions = new Map<SuperSlayPageAction, () => void>()
+  const listeners = new Set<() => void>()
+  let snapshot: ReadonlySet<SuperSlayPageAction> = new Set()
+  const changed = (): void => {
+    snapshot = new Set(actions.keys())
+    for (const listener of listeners) listener()
+  }
   return {
     bridge: {
       register: (action, run) => {
+        const had = actions.has(action)
         actions.set(action, run)
+        if (!had) changed()
         return () => {
-          if (actions.get(action) === run) actions.delete(action)
+          if (actions.get(action) !== run) return
+          actions.delete(action)
+          changed()
         }
       }
     },
@@ -40,18 +53,28 @@ export function createSuperSlayPageBridge(): {
       const run = actions.get(action)
       run?.()
       return !!run
+    },
+    available: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
     }
   }
 }
 
+/** The page is the one SuperSlay shows: SuperSlay's header holds its task actions. */
+export function useInSuperSlay(): boolean {
+  return use(SuperSlayPageContext) !== null
+}
+
 /**
- * The page's button for `action`: registered with SuperSlay while `run` is given (the
- * button shows) and the page is SuperSlay's. Returns the key to show on the button.
+ * The page's `action`: offered to SuperSlay while `run` is given and the page is
+ * SuperSlay's.
  */
 export function useSuperSlayPageAction(
   action: SuperSlayPageAction,
   run: (() => void) | null
-): string | undefined {
+): void {
   const bridge = use(SuperSlayPageContext)
   const press = useStableCallback((): void => run?.())
   const on = !!bridge && !!run
@@ -59,5 +82,4 @@ export function useSuperSlayPageAction(
     () => (on && bridge ? bridge.register(action, press) : undefined),
     [on, bridge, action, press]
   )
-  return on ? SUPERSLAY_PAGE_KEYS[action] : undefined
 }

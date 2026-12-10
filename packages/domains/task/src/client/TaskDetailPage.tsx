@@ -179,7 +179,7 @@ import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
 import { SnoozeButton } from './layout/header/SnoozeButton'
-import { useSuperSlayPageAction } from './superslay/superSlayPage'
+import { useInSuperSlay, useSuperSlayPageAction } from './superslay/superSlayPage'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -2627,14 +2627,22 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // Acknowledge: while the stopped agent still needs you (Needs you → Idle). Opening
   // the task already cleared its unread mark.
   const showAcknowledge = !!task && taskActions.acknowledgeable && canEdit && !embedded
-  // Shown by SuperSlay: its A and H keys press Acknowledge and Snooze.
-  const acknowledgeKey = useSuperSlayPageAction(
-    'acknowledge',
-    showAcknowledge ? taskActions.acknowledge : null
+  // Shown by SuperSlay: its header holds Acknowledge and Snooze (A, H), not this page —
+  // Snooze for any task you may edit, the queue's tasks waiting on a question too.
+  const inSuperSlay = useInSuperSlay()
+  useSuperSlayPageAction('acknowledge', showAcknowledge ? taskActions.acknowledge : null)
+  const superSlayEditable = !!task && canEdit && !embedded
+  useSuperSlayPageAction('snooze', superSlayEditable ? () => setSnoozeDialogOpen(true) : null)
+  // Blocked (B) toggles the flag; blocking also acknowledges, so the task stops waiting.
+  useSuperSlayPageAction(
+    'block',
+    superSlayEditable ? () => taskActions.setBlocked(!task.is_blocked, { acknowledge: true }) : null
   )
-  const snoozeKey = useSuperSlayPageAction(
-    'snooze',
-    showAcknowledge ? () => setSnoozeDialogOpen(true) : null
+  useSuperSlayPageAction(
+    'done',
+    superSlayEditable && !isCompletedStatus(task.status, project?.columns_config)
+      ? taskActions.markDone
+      : null
   )
 
   if (!task) {
@@ -2723,13 +2731,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     }
     return null
   }
-  const markReadButton = showAcknowledge ? (
-    <AcknowledgeButton keyHint={acknowledgeKey} onAcknowledge={taskActions.acknowledge} />
-  ) : null
+  const markReadButton =
+    showAcknowledge && !inSuperSlay ? (
+      <AcknowledgeButton onAcknowledge={taskActions.acknowledge} />
+    ) : null
   // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
-  const snoozeButton = showAcknowledge ? (
-    <SnoozeButton snooze={task} keyHint={snoozeKey} onOpen={() => setSnoozeDialogOpen(true)} />
-  ) : null
+  const snoozeButton =
+    showAcknowledge && !inSuperSlay ? (
+      <SnoozeButton snooze={task} onOpen={() => setSnoozeDialogOpen(true)} />
+    ) : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
       <GroupToggles

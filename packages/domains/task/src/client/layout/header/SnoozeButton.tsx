@@ -11,14 +11,11 @@ import { useSnoozeDescription } from '../../SnoozeMark'
  */
 export function SnoozeButton({
   snooze,
-  onOpen,
-  keyHint
+  onOpen
 }: {
   /** The task's snooze: a time, a wait on other tasks, or none. */
   snooze: SnoozeFields
   onOpen: () => void
-  /** The key that presses it, shown on it (SuperSlay's H). */
-  keyHint?: string
 }): React.JSX.Element {
   // Kept current: a snooze that lapses turns back into Snooze.
   const description = useSnoozeDescription(snooze)
@@ -33,11 +30,6 @@ export function SnoozeButton({
         >
           <AlarmClock className="size-3.5" />
           {description ? 'Snoozed' : 'Snooze'}
-          {keyHint && (
-            <kbd className="ml-1 inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
-              {keyHint}
-            </kbd>
-          )}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom">
