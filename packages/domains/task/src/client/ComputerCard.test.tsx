@@ -358,6 +358,64 @@ describe('ComputerCard', () => {
     expect(button('Change computer…').disabled).toBe(true)
   })
 
+  describe('what a move does', () => {
+    beforeEach(() => {
+      computersData = [
+        { id: 'computer-a', name: 'source' },
+        { id: 'computer-b', name: 'destination' }
+      ]
+    })
+    const moveWith = (preview: object) => {
+      previewSpy.mockResolvedValueOnce({ ...migration, ...preview })
+      card({ taskComputerId: 'computer-a' })
+      openDialog()
+      choose('computer-b')
+    }
+    const steps = () =>
+      Array.from(screen.getByRole('list', { name: 'What happens' }).querySelectorAll('li')).map(
+        (li) => li.textContent
+      )
+
+    it('lists the steps, the files step only when files travel', async () => {
+      moveWith({})
+      await waitFor(() => expect(button('Move to destination').disabled).toBe(false))
+      expect(steps()).toEqual([
+        'Agents, terminals and processes stop · start them again on destination',
+        'Worktree and custom folder copy to a new branch · uncommitted and ignored files included',
+        'Supported agent history and scrollback come along',
+        'source keeps a recovery copy'
+      ])
+      cleanup()
+      moveWith({ hasFiles: false })
+      await waitFor(() => expect(button('Move to destination').disabled).toBe(false))
+      expect(steps()).toHaveLength(3)
+    })
+
+    it('marks each agent: resumes, or starts fresh with the reason', async () => {
+      moveWith({
+        agents: [
+          { tabId: 't1', label: 'claude-chat', canResume: true },
+          { tabId: 't2', label: 'codex', canResume: false, reason: 'No portable session.' }
+        ]
+      })
+      const agents = await screen.findByRole('list', { name: 'Agents' })
+      const rows = Array.from(agents.querySelectorAll('li')).map((li) => li.textContent)
+      expect(rows).toEqual(['claude-chatResumes', 'codexNo portable session.Starts fresh'])
+      expect(button('Move to destination').disabled).toBe(true)
+      fireEvent.click(screen.getByRole('checkbox'))
+      expect(button('Move to destination').disabled).toBe(false)
+    })
+
+    it('a switch with nothing to move shows no steps', async () => {
+      card({ taskComputerId: 'computer-a' })
+      openDialog()
+      choose('computer-b')
+      await waitFor(() => expect(button('Switch to destination').disabled).toBe(false))
+      expect(screen.queryByRole('list', { name: 'What happens' })).toBeNull()
+      expect(screen.queryByRole('list', { name: 'Agents' })).toBeNull()
+    })
+  })
+
   describe('a destination that is not set up', () => {
     const blocked = (destination: object) => ({
       ...migration,
