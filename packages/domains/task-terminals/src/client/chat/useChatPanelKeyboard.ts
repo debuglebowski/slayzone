@@ -52,6 +52,35 @@ export interface UseChatPanelKeyboardOpts {
 }
 
 /**
+ * On screen: a hidden tab's pane is `visibility: hidden` + `content-visibility:
+ * hidden` (HIDDEN_PANE_CLASS), so its panels keep their boxes — `offsetParent`
+ * alone would call every mounted panel visible.
+ */
+function isOnScreen(el: HTMLElement): boolean {
+  return typeof el.checkVisibility === 'function'
+    ? el.checkVisibility({ visibilityProperty: true })
+    : el.offsetParent !== null
+}
+
+const onScreenByEvent = new WeakMap<Event, HTMLElement[]>()
+
+/**
+ * The chat panels on screen as `e` is dispatched. Every mounted panel (one per
+ * open chat tab) has its own window listener: looked up once per event, not once
+ * per panel — per panel it was a whole-document query each, on every key.
+ */
+function chatPanelsOnScreen(e: Event): HTMLElement[] {
+  let found = onScreenByEvent.get(e)
+  if (!found) {
+    found = Array.from(document.querySelectorAll<HTMLElement>('[data-chat-panel]')).filter(
+      isOnScreen
+    )
+    onScreenByEvent.set(e, found)
+  }
+  return found
+}
+
+/**
  * A text field has focus whose caret can still move toward `edge` — not yet
  * collapsed there (a selection counts as movable: the key collapses it).
  * Content-editable fields and inputs without a selection API never claim it.
@@ -85,8 +114,8 @@ function caretCanMove(el: Element | null, edge: 'start' | 'end'): boolean {
  * Focus scoping matters: multiple chat tabs stay mounted (display:none) and a
  * window-level listener would otherwise fire in every panel at once. The
  * `isFocusedHere` heuristic claims ownership when an element inside this panel
- * is focused, or when nothing is focused (body) and this is the only visible
- * `[data-chat-panel]`.
+ * is focused, or when nothing is focused (body) and this is the only
+ * `[data-chat-panel]` on screen (`chatPanelsOnScreen`).
  */
 export function useChatPanelKeyboard({
   panelRef,
@@ -115,32 +144,19 @@ export function useChatPanelKeyboard({
   // row), and that must not drop a gesture half-way through its two presses.
   const armedAtRef = useRef(0)
   useEffect(() => {
-    const isFocusedHere = (): boolean => {
+    // Focus inside the panel; or nothing focused (body) and this is the only
+    // chat panel on screen.
+    const isFocusedHere = (e: KeyboardEvent): boolean => {
       const root = panelRef.current
       if (!root) return false
       const active = document.activeElement
-      // Active element inside the panel? OR the panel itself has focus?
-      // Also accept body-focus (no element focused) when the panel is the only
-      // visible chat panel — heuristic: treat panel as "owner" when no other
-      // chat panel sibling is currently focus-receiving.
       if (active && root.contains(active)) return true
-      if (active === document.body) {
-        // Find the closest visible ChatPanel ancestor of any input — if none,
-        // and this panel is visible, claim ownership.
-        const visibleSelf = root.offsetParent !== null
-        if (!visibleSelf) return false
-        const others = document.querySelectorAll('[data-chat-panel]')
-        for (const o of Array.from(others)) {
-          if (o === root) continue
-          const el = o as HTMLElement
-          if (el.offsetParent !== null) return false // another panel also visible — defer
-        }
-        return true
-      }
-      return false
+      if (active !== document.body) return false
+      const onScreen = chatPanelsOnScreen(e)
+      return onScreen.length === 1 && onScreen[0] === root
     }
     const handler = (e: KeyboardEvent): void => {
-      if (!isFocusedHere()) return
+      if (!isFocusedHere(e)) return
       if (e.key !== 'Escape') armedAtRef.current = 0
       // A key a field already handled (the prompt's feedback Enter / Esc) is
       // not the prompt's.

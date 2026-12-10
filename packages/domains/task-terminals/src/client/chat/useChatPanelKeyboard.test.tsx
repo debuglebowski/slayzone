@@ -508,3 +508,67 @@ describe('useChatPanelKeyboard: Cmd+↑ / ↓ in a text field move the caret fir
     expect(scrollToBottom).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('useChatPanelKeyboard: many mounted chat panels (hidden tabs)', () => {
+  // As in the app: a hidden tab's pane is `visibility: hidden` +
+  // `content-visibility: hidden` (HIDDEN_PANE_CLASS), so its chat panel keeps a
+  // box (offsetParent set) yet is not on screen (checkVisibility false). jsdom
+  // has no layout; panels marked `data-visible` stand in for the ones on screen.
+  function visibleIf(el: HTMLElement): void {
+    Object.defineProperty(el, 'offsetParent', { configurable: true, get: () => document.body })
+    Object.defineProperty(el, 'checkVisibility', {
+      configurable: true,
+      value: () => !!el.dataset.visible
+    })
+  }
+
+  function mountPanels(count: number, visible: number[]) {
+    const stops = Array.from({ length: count }, () => vi.fn())
+    stops.forEach((handleStop, i) => {
+      const root = document.createElement('div')
+      root.setAttribute('data-chat-panel', '')
+      if (visible.includes(i)) root.dataset.visible = '1'
+      visibleIf(root)
+      document.body.appendChild(root)
+      renderHook(() =>
+        useChatPanelKeyboard({
+          panelRef: { current: root },
+          scrollRef: Object.assign(() => {}, { current: null }) as never,
+          search: { requestOpen: () => {} },
+          inFlight: true,
+          chatMode: 'auto-accept',
+          handleModeChange: () => Promise.resolve(),
+          autoCapability: { optedIn: false } as never,
+          autocomplete: { show: false },
+          handleStop,
+          mode: 'claude-chat'
+        })
+      )
+    })
+    return stops
+  }
+
+  it('a key with nothing focused looks the panels up once, not once per panel', () => {
+    mountPanels(40, [7])
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    const spy = vi.spyOn(document, 'querySelectorAll')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }))
+    const lookups = spy.mock.calls.filter(([sel]) => String(sel).includes('data-chat-panel'))
+    spy.mockRestore()
+    expect(lookups.length).toBeLessThanOrEqual(1)
+  })
+
+  it('nothing focused: only the one visible panel owns the key', () => {
+    const stops = mountPanels(5, [3])
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(stops.map((s) => s.mock.calls.length)).toEqual([0, 0, 0, 1, 0])
+  })
+
+  it('nothing focused, two panels visible: neither owns the key', () => {
+    const stops = mountPanels(4, [1, 2])
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(stops.every((s) => s.mock.calls.length === 0)).toBe(true)
+  })
+})
