@@ -3,6 +3,7 @@ import { Bot, ChevronDown, ExternalLink } from 'lucide-react'
 import { isCompletedStatus, type Project } from '@slayzone/projects-contracts'
 import type { Task } from '@slayzone/task-contracts'
 import { useTabStore } from '@slayzone/tabs-state'
+import { AgentHeaderSlotContext } from '@slayzone/task-terminals'
 import {
   Button,
   Command,
@@ -112,6 +113,8 @@ export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): Reac
   const host = useLayoutHost()
   const { viewId, isResizing, projectIds } = useViewContext()
   const [picking, setPicking] = useState(false)
+  // The agent's History button sits here; its tab bar shows only with a second session.
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
   const board = useBoardTasksAndProjects({ enabled: true })
   // Every hub's links (the board shows every hub's tasks); an older hub has none.
   const controls = useAcrossHubs({
@@ -160,6 +163,7 @@ export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): Reac
           </PopoverContent>
         </Popover>
         <span className="flex-1" />
+        <span ref={setHeaderSlot} className="flex items-center" />
         {task && (
           <Button
             size="icon"
@@ -176,13 +180,14 @@ export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): Reac
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {task ? (
-          <ViewTaskAgent
-            key={task.id}
-            taskId={task.id}
-            place={{ id: `view:${viewId}:${panelId}`, label: 'the Orchestrator panel' }}
-            isActive={!!host.isActive}
-            isResizing={isResizing}
-          />
+          <AgentHeaderSlotContext key={task.id} value={headerSlot}>
+            <ViewTaskAgent
+              taskId={task.id}
+              place={{ id: `view:${viewId}:${panelId}`, label: 'the Orchestrator panel' }}
+              isActive={!!host.isActive}
+              isResizing={isResizing}
+            />
+          </AgentHeaderSlotContext>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6">
             <div className="max-w-xs text-center text-xs text-muted-foreground">

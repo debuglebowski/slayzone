@@ -8,6 +8,7 @@ import {
   useImperativeHandle,
   useEffectEvent
 } from 'react'
+import { createPortal } from 'react-dom'
 import { useTRPCClient } from './trpc'
 import { markSkipCache, usePty } from '@slayzone/terminal'
 import {
@@ -38,7 +39,13 @@ import { AgentPromptsSidebar, usePromptsSidebarOpen } from './agent-prompts/Agen
 import { SessionsSidebar, useSessionsSidebarOpen } from './agent-sessions/SessionsSidebar'
 import { useFamilySessions } from './agent-sessions/useFamilySessions'
 import { ChatFontSizeControl, ChatFontSizeStepper } from './chat/ChatFontSizeControl'
-import { AgentHeaderBar, type AgentHeaderItem, type AgentHeaderPins } from './agent-header'
+import {
+  AgentHeaderBar,
+  AgentHeaderButton,
+  type AgentHeaderItem,
+  type AgentHeaderPins
+} from './agent-header'
+import { useAgentHeaderSlot } from './agent-header-slot'
 
 export interface TerminalContainerHandle {
   closeActiveGroup: () => Promise<boolean>
@@ -733,18 +740,19 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
         )
       })
     }
-    if (canShowSessions) {
-      ownHeaderItems.push({
-        id: 'sessions',
-        section: 'view',
-        label: 'Sessions',
-        icon: History,
-        checked: sessionsOpen,
-        testId: 'session-history-toggle',
-        ariaLabel: sessionsOpen ? 'Hide sessions sidebar' : 'Show sessions sidebar',
-        onSelect: toggleSessions
-      })
-    }
+    const sessionsItem: AgentHeaderItem | null = canShowSessions
+      ? {
+          id: 'sessions',
+          section: 'view',
+          label: 'Sessions',
+          icon: History,
+          checked: sessionsOpen,
+          testId: 'session-history-toggle',
+          ariaLabel: sessionsOpen ? 'Hide sessions sidebar' : 'Show sessions sidebar',
+          onSelect: toggleSessions
+        }
+      : null
+    if (sessionsItem) ownHeaderItems.push(sessionsItem)
     if (canShowPrompts) {
       ownHeaderItems.push({
         id: 'messages',
@@ -761,6 +769,11 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
     }
     const allHeaderItems = headerItems ? [...ownHeaderItems, ...headerItems] : ownHeaderItems
 
+    // A host with its own header (agent-header-slot.ts): no tab bar while there is one
+    // session; History goes in the host's header instead.
+    const headerSlot = useAgentHeaderSlot()
+    const showTabBar = headerSlot === undefined || groups.length > 1
+
     return (
       <div
         ref={setFocusContainer}
@@ -768,37 +781,43 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
         style={terminalPanelStyle as React.CSSProperties | undefined}
       >
         <div className="flex-1 min-w-0 flex flex-col">
-          <TerminalTabBar
-            ref={tabBarRef}
-            groups={groups}
-            activeGroupId={activeGroupId}
-            onGroupHover={setHoveredGroupId}
-            terminalTitles={terminalTitles}
-            onGroupSelect={(groupId) => {
-              claimFocus(true)
-              setActiveGroupId(groupId)
-            }}
-            onGroupCreate={(mode) => {
-              claimFocus(true)
-              createTab(mode)
-            }}
-            agentMode={defaultMode === 'terminal' ? null : defaultMode}
-            onGroupClose={closeGroup}
-            onGroupSplit={handleSplitGroup}
-            onPaneClose={closeTab}
-            onPaneMove={movePane}
-            onGroupRename={renameTab}
-            rightContent={
-              <AgentHeaderBar
-                items={allHeaderItems}
-                pins={headerPins}
-                beforeMenu={rightContent}
-                menuTestId={headerMenuTestId}
-              />
-            }
-            mainTabAccessories={mainTabAccessories}
-            mainTabContextMenu={mainTabContextMenu}
-          />
+          {!showTabBar &&
+            headerSlot &&
+            sessionsItem &&
+            createPortal(<AgentHeaderButton item={sessionsItem} />, headerSlot)}
+          {showTabBar && (
+            <TerminalTabBar
+              ref={tabBarRef}
+              groups={groups}
+              activeGroupId={activeGroupId}
+              onGroupHover={setHoveredGroupId}
+              terminalTitles={terminalTitles}
+              onGroupSelect={(groupId) => {
+                claimFocus(true)
+                setActiveGroupId(groupId)
+              }}
+              onGroupCreate={(mode) => {
+                claimFocus(true)
+                createTab(mode)
+              }}
+              agentMode={defaultMode === 'terminal' ? null : defaultMode}
+              onGroupClose={closeGroup}
+              onGroupSplit={handleSplitGroup}
+              onPaneClose={closeTab}
+              onPaneMove={movePane}
+              onGroupRename={renameTab}
+              rightContent={
+                <AgentHeaderBar
+                  items={allHeaderItems}
+                  pins={headerPins}
+                  beforeMenu={rightContent}
+                  menuTestId={headerMenuTestId}
+                />
+              }
+              mainTabAccessories={mainTabAccessories}
+              mainTabContextMenu={mainTabContextMenu}
+            />
+          )}
           <div className="flex-1 min-h-0 relative">
             {groups.length === 0 && loadState === 'failed' && (
               // The hub couldn't answer (e.g. its socket dropped mid-read): not "no tabs".

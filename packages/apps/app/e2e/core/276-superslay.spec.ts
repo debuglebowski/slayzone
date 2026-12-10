@@ -573,13 +573,14 @@ test.describe('SuperSlay', () => {
     // Nothing picked: the panel lists the tasks to pick from.
     await agent.getByTestId(`orchestrator-pick-${idleId}`).click()
     await expect(agent.getByTestId('superslay-agent-picker')).toHaveText('Not waiting')
-    // Its real agent panel: the terminal's tab bar.
-    await expect(agent.getByTestId('agent-trigger')).toBeVisible({ timeout: 20_000 })
+    // Its real agent panel; one session: no tab bar.
+    await expect(agent.locator('[data-session-id]').first()).toBeVisible({ timeout: 20_000 })
+    await expect(agent.getByTestId('terminal-tabbar')).toHaveCount(0)
 
     await mainWindow.getByTestId('superslay-exit').click()
     await button(mainWindow).click()
     await expect(agent.getByTestId('superslay-agent-picker')).toHaveText('Not waiting')
-    await expect(agent.getByTestId('agent-trigger')).toBeVisible({ timeout: 20_000 })
+    await expect(agent.locator('[data-session-id]').first()).toBeVisible({ timeout: 20_000 })
 
     // Its open button: SuperSlay leaves for the task's tab.
     await agent.getByTestId('superslay-agent-open').click()

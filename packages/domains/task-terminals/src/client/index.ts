@@ -16,6 +16,7 @@ export {
 } from './chat/artifacts/TurnArtifacts'
 export { useTaskTerminals } from './useTaskTerminals'
 export { PaneAutoFocusContext } from './pane-auto-focus'
+export { AgentHeaderSlotContext } from './agent-header-slot'
 export {
   useTerminalGroupMode,
   useTerminalGroupsApi,

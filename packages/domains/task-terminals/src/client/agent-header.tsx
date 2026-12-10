@@ -152,7 +152,8 @@ function AgentMenuRow({
   )
 }
 
-function HeaderButton({ item }: { item: AgentHeaderItem }): React.JSX.Element {
+/** One header item as its button (a pin on the header, or a host header’s own). */
+export function AgentHeaderButton({ item }: { item: AgentHeaderItem }): React.JSX.Element {
   const Icon = item.icon
   return (
     <Tooltip>
@@ -221,7 +222,7 @@ function AgentPinnedItems({
         return (
           <SortableHeaderItem key={id} id={id}>
             <PinnedButtonMenu place="header" onUnpin={() => pins.toggle(id)}>
-              {item.header ? item.header() : <HeaderButton item={item} />}
+              {item.header ? item.header() : <AgentHeaderButton item={item} />}
             </PinnedButtonMenu>
           </SortableHeaderItem>
         )

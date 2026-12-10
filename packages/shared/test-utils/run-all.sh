@@ -1906,6 +1906,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task-terminals/src/client/chat/useChatComposer.test.tsx \
   packages/domains/task-terminals/src/client/TerminalSplitGroup.test.tsx \
   packages/domains/task-terminals/src/client/TerminalContainer.test.tsx \
+  packages/domains/task-terminals/src/client/TerminalContainer.header-slot.test.tsx \
   packages/domains/task-terminals/src/client/chat/review-integration-upgrade.test.tsx \
   packages/domains/task-terminals/src/client/chat/useChatQueue.pending.test.tsx \
   packages/domains/task-terminals/src/client/chat/attachments/useChatAttachments.test.tsx \

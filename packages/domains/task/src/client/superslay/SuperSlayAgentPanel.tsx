@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Bot, ChevronDown, ExternalLink, Zap, ZapOff } from 'lucide-react'
-import { PaneAutoFocusContext } from '@slayzone/task-terminals'
+import { AgentHeaderSlotContext, PaneAutoFocusContext } from '@slayzone/task-terminals'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { useAcrossHubs } from '../views/acrossHubs'
 import { OrchestratorTaskList, orchestratorCandidates } from '../views/OrchestratorPanel'
@@ -36,6 +36,8 @@ export function SuperSlayAgentPanel({
   onLeaveOut: (taskId: string, leave: boolean) => void
 }): React.JSX.Element {
   const [picking, setPicking] = useState(false)
+  // The agent's History button sits here; its tab bar shows only with a second session.
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
   // Every hub's links (the board shows every hub's tasks); an older hub has none.
   const controls = useAcrossHubs({
     name: 'controls.list',
@@ -74,6 +76,7 @@ export function SuperSlayAgentPanel({
           </PopoverContent>
         </Popover>
         <span className="flex-1" />
+        <span ref={setHeaderSlot} className="flex items-center" />
         {task && (
           // An orchestrator you talk to here mostly should not wait in the queue too.
           <Button
@@ -107,12 +110,14 @@ export function SuperSlayAgentPanel({
         {task ? (
           // Its agent keeps off focus: the keys are SuperSlay's (M gives it the line).
           <PaneAutoFocusContext key={task.id} value={false}>
-            <ViewTaskAgent
-              taskId={task.id}
-              place={PLACE}
-              isActive={isActive}
-              isResizing={isResizing}
-            />
+            <AgentHeaderSlotContext value={headerSlot}>
+              <ViewTaskAgent
+                taskId={task.id}
+                place={PLACE}
+                isActive={isActive}
+                isResizing={isResizing}
+              />
+            </AgentHeaderSlotContext>
           </PaneAutoFocusContext>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6">

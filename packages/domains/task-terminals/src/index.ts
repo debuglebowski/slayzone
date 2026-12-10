@@ -16,7 +16,8 @@ export {
   useTerminalGroupMode,
   filterTerminalGroups,
   ChatTaskMoveContext,
-  PaneAutoFocusContext
+  PaneAutoFocusContext,
+  AgentHeaderSlotContext
 } from './client'
 export type {
   TerminalContainerHandle,

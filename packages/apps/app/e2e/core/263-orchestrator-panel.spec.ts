@@ -202,8 +202,9 @@ test.describe('Orchestrator panel and Activity filters', () => {
       .toEqual({
         taskId: orchestrator
       })
-    // Its real agent panel: the terminal's tab bar, no "shown elsewhere".
-    await expect(panel.locator('[data-testid="agent-trigger"]')).toBeVisible({ timeout: 20_000 })
+    // Its real agent panel, no "shown elsewhere"; one session: no tab bar.
+    await expect(panel.locator('[data-session-id]').first()).toBeVisible({ timeout: 20_000 })
+    await expect(panel.getByTestId('terminal-tabbar')).toHaveCount(0)
     await expect(panel.getByTestId('agent-shown-elsewhere')).toHaveCount(0)
 
     // Open the task: its tab takes the agent; the view says where it is.
@@ -219,7 +220,7 @@ test.describe('Orchestrator panel and Activity filters', () => {
     // Back to the view: it takes the agent again; the tab says where it is.
     await views(page).open(id)
     await expect(panel.getByTestId('agent-shown-elsewhere')).toHaveCount(0, { timeout: 15_000 })
-    await expect(panel.locator('[data-testid="agent-trigger"]')).toBeVisible()
+    await expect(panel.locator('[data-session-id]').first()).toBeVisible()
     await expect(
       page.locator(`[data-task-pane-id="${orchestrator}"]`).getByTestId('agent-shown-elsewhere')
     ).toContainText('the Orchestrator panel')
