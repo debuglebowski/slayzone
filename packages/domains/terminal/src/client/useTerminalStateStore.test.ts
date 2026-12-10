@@ -15,7 +15,7 @@ beforeEach(() => {
     byId: {},
     hibernated: {},
     lastPushedAt: {},
-    jobsById: {},
+    workById: {},
     waitingById: {}
   })
 })
@@ -186,23 +186,38 @@ test('reconcile without dispatchedAt keeps legacy always-stomp behavior', () => 
 
 // --- useTerminalStateStore — background jobs ---
 
-const jobs = (sid: string): number => s().jobsById[sid] ?? 0
+const jobs = (sid: string): number => s().workById[sid]?.jobs ?? 0
 
 test('applyBackgroundJobs adopts the count; 0 removes the entry', () => {
-  s().applyBackgroundJobs('j:j', 2)
+  s().applyBackgroundJobs('j:j', { count: 2 })
   expect(jobs('j:j')).toBe(2)
-  s().applyBackgroundJobs('j:j', 0)
-  expect('j:j' in s().jobsById).toBe(false)
+  s().applyBackgroundJobs('j:j', { count: 0 })
+  expect('j:j' in s().workById).toBe(false)
+})
+
+test('applyBackgroundJobs keeps the breakdown: servers, monitors, subagents', () => {
+  s().applyBackgroundJobs('w:w', {
+    count: 2,
+    servers: [{ jobId: 'x', ports: [5173] }],
+    monitors: 1,
+    subagents: 3
+  })
+  expect(s().workById['w:w']).toEqual({ jobs: 2, servers: 1, monitors: 1, subagents: 3 })
+  // Subagents alone keep an entry; nothing at all drops it.
+  s().applyBackgroundJobs('w:w', { count: 0, subagents: 1 })
+  expect(s().workById['w:w']).toEqual({ jobs: 0, subagents: 1 })
+  s().applyBackgroundJobs('w:w', { count: 0 })
+  expect('w:w' in s().workById).toBe(false)
 })
 
 test('a background job does not touch the state', () => {
   s().applyStateChange('j:j', 'idle')
-  s().applyBackgroundJobs('j:j', 1)
+  s().applyBackgroundJobs('j:j', { count: 1 })
   expect(s().getSessionState('j:j')).toBe('idle')
 })
 
 test('exit drops the count (the jobs died with the pty)', () => {
-  s().applyBackgroundJobs('j:j', 1)
+  s().applyBackgroundJobs('j:j', { count: 1 })
   s().applyExit('j:j')
   expect(jobs('j:j')).toBe(0)
 })
@@ -212,9 +227,28 @@ test('hydrate fills the count from the session list', () => {
   expect(jobs('h:h')).toBe(3)
 })
 
+test('hydrate and reconcile take the breakdown from the session list', () => {
+  s().hydrate([
+    { sessionId: 'k:k', state: 'idle', backgroundJobs: 1, backgroundMonitors: 1 },
+    { sessionId: 'l:l', state: 'background', backgroundSubagents: 2 }
+  ])
+  expect(s().workById['k:k']).toEqual({ jobs: 1, monitors: 1 })
+  expect(s().workById['l:l']).toEqual({ jobs: 0, subagents: 2 })
+  s().reconcile([
+    {
+      sessionId: 'l:l',
+      state: 'idle',
+      backgroundJobs: 1,
+      backgroundServers: [{ jobId: 'srv', ports: [3000] }]
+    }
+  ])
+  expect(s().workById['l:l']).toEqual({ jobs: 1, servers: 1 })
+  expect('k:k' in s().workById).toBe(false)
+})
+
 test('reconcile adopts listed counts and clears unlisted ones', () => {
-  s().applyBackgroundJobs('a:a', 1)
-  s().applyBackgroundJobs('b:b', 1)
+  s().applyBackgroundJobs('a:a', { count: 1 })
+  s().applyBackgroundJobs('b:b', { count: 1 })
   s().reconcile([
     { sessionId: 'a:a', state: 'idle' },
     { sessionId: 'c:c', state: 'idle', backgroundJobs: 2 }
@@ -226,7 +260,7 @@ test('reconcile adopts listed counts and clears unlisted ones', () => {
 
 test('reconcile keeps a count pushed after the fetch was dispatched', () => {
   const dispatchedAt = Date.now() - 1000
-  s().applyBackgroundJobs('f:f', 1)
+  s().applyBackgroundJobs('f:f', { count: 1 })
   s().reconcile([{ sessionId: 'f:f', state: 'idle' }], undefined, dispatchedAt)
   expect(jobs('f:f')).toBe(1)
 })

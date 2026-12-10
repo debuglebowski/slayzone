@@ -19,6 +19,7 @@ export {
   applyAgentHook,
   applyBackgroundJobHook,
   backgroundServersOf,
+  backgroundWorkDetailOf,
   dropBackgroundJobs,
   noteBackgroundJobPorts,
   createAgentTree,

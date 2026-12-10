@@ -404,6 +404,12 @@ export interface PtyInfo {
   /** The subset of those jobs listening on TCP ports; absent = none (or a peer
    *  that predates it). */
   backgroundServers?: BackgroundServer[]
+  /** Of those jobs, the Monitors (listening on no port); absent = none (or a peer
+   *  that predates it). The row's background marker (`BackgroundWork`). */
+  backgroundMonitors?: number
+  /** Background subagents still working; absent = none (or a peer that predates
+   *  it). The row's background marker (`BackgroundWork`). */
+  backgroundSubagents?: number
   /** What the claude agent is waiting on the user for; absent = nothing known. */
   waitingOn?: AgentWaitingOn
   /** The lifecycle hook says the agent is blocked on the user (a question,
@@ -462,6 +468,10 @@ export interface SessionInfo {
   backgroundJobs?: number
   /** Those jobs listening on TCP ports; absent = none. */
   backgroundServers?: BackgroundServer[]
+  /** Of those jobs, the Monitors; absent = none. */
+  backgroundMonitors?: number
+  /** Background subagents still working; absent = none. */
+  backgroundSubagents?: number
   /** What the agent is waiting on the user for (see {@link AgentWaitingOn});
    *  absent = nothing known. */
   waitingOn?: AgentWaitingOn
@@ -479,8 +489,11 @@ export interface ChatSessionStateEntry {
   /** Last event flow timestamp (ms). Same semantics as PtyInfo.lastOutputTime. */
   lastOutputTime: number
   state: TerminalState
-  /** Background commands still running (the jobs orbit); absent = none. */
+  /** Background commands still running; absent = none. */
   backgroundJobs?: number
+  /** Background sub-agents still running; absent = none. Older computers never
+   *  send it. */
+  backgroundSubagents?: number
   /** What the chat agent waits on the user for — its pending prompts (see
    *  {@link AgentWaitingOn}); absent = nothing. Older computers never send it. */
   waitingOn?: AgentWaitingOn

@@ -18,6 +18,7 @@ import {
   applyAgentHook,
   applyBackgroundJobHook,
   backgroundServersOf,
+  backgroundWorkDetailOf,
   createAgentTree,
   noteBackgroundJobPorts,
   resolveState,
@@ -308,6 +309,21 @@ test('dropBackgroundJobs removes exactly the given ids', () => {
   assert.equal(dropBackgroundJobs(t, ['not-tracked']), false)
   assert.equal(dropBackgroundJobs(t, ['a1']), true)
   assert.deepEqual([...t.backgroundJobs.keys()], ['m1'])
+})
+
+test('backgroundWorkDetailOf: Monitors not listening, and the subagents in flight', () => {
+  const t = createAgentTree()
+  assert.deepEqual(backgroundWorkDetailOf(t), {})
+  applyBackgroundJobHook(t, 'PostToolUse', bgBashPost('dev', 'pnpm dev'))
+  applyBackgroundJobHook(t, 'PostToolUse', monitorPost('m1'))
+  applyBackgroundJobHook(t, 'PostToolUse', monitorPost('m2'))
+  sub(t, 'PreToolUse', SUB, 'Read')
+  sub(t, 'PreToolUse', SUB2, 'Read')
+  assert.deepEqual(backgroundWorkDetailOf(t), { monitors: 2, subagents: 2 })
+  // A Monitor listening on a port counts as a dev server, not a monitor.
+  noteBackgroundJobPorts(t, [{ id: 'm2', listening: [9000] }])
+  sub(t, 'SubagentStop', SUB)
+  assert.deepEqual(backgroundWorkDetailOf(t), { monitors: 1, subagents: 1 })
 })
 
 test("noteBackgroundJobPorts stores each job's listening ports; servers are the jobs that have any", () => {

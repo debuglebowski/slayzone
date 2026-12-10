@@ -200,7 +200,11 @@ export function createComputerChatServices(opts: {
     previous: ChatTerminalState,
     hasUserInput: boolean
   ): void | Promise<void>
-  onBackgroundJobs?(sessionId: string, count: number): void | Promise<void>
+  onBackgroundJobs?(
+    sessionId: string,
+    count: number,
+    detail?: { subagents?: number }
+  ): void | Promise<void>
   onWaitingOn?(
     sessionId: string,
     waitingOn: AgentWaitingOn | undefined,

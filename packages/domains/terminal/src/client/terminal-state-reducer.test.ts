@@ -58,7 +58,7 @@ test('hydrate fills only unknown sessions', () => {
   )
   expect(sessionStateOf(s, 'a:a')).toBe('running')
   expect(sessionStateOf(s, 'b:b')).toBe('idle')
-  expect(s.jobsById['b:b']).toBe(2)
+  expect(s.workById['b:b']).toEqual({ jobs: 2 })
 })
 
 test('reconcile: a push newer than the fetch wins over its snapshot', () => {
@@ -76,7 +76,7 @@ test('a partial list (a hub did not answer) marks nothing dead and keeps job cou
   // The hub holding a:a failed to answer: its absence says nothing.
   s = apply(s, reconcile(s, [], undefined, undefined, { complete: false }))
   expect(sessionStateOf(s, 'a:a')).toBe('running')
-  expect(s.jobsById['a:a']).toBe(2)
+  expect(s.workById['a:a']).toEqual({ jobs: 2 })
   // A session it did list is still adopted.
   s = apply(
     s,

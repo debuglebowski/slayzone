@@ -376,8 +376,13 @@ export function createChatRuntimeHandlers(opts: {
             oldState,
             hasUserInput: instance?.transport.hasSessionUserInput(sessionId) ?? false
           }),
-        onBackgroundJobsChange: (sessionId, count) =>
-          publish('background-jobs', { sessionId, count }),
+        // `subagents`: optional, an older hub ignores the field.
+        onBackgroundJobsChange: (sessionId, count, detail) =>
+          publish('background-jobs', {
+            sessionId,
+            count,
+            ...(detail?.subagents ? { subagents: detail.subagents } : {})
+          }),
         // Optional fields: an older hub ignores the frame type altogether.
         onWaitingOnChange: (sessionId, waitingOn, awaitingUser) =>
           publish('waiting-on', { sessionId, ...(waitingOn ? { waitingOn } : {}), awaitingUser }),

@@ -105,6 +105,33 @@ test('a background sub-agent outliving its turn reads background, then idle at i
   expect(h.states).toEqual(['starting', 'idle', 'running', 'background', 'idle'])
 })
 
+test('the background sub-agents in flight are published with the job count', async () => {
+  const pushes: Array<{ count: number; subagents: number }> = []
+  const h = transportHarness({
+    deps: {
+      broadcastBackgroundJobs: (sessionId, count, detail) => {
+        if (sessionId === SESSION) pushes.push({ count, subagents: detail?.subagents ?? 0 })
+      }
+    }
+  })
+  await startTab()
+  const f = h.fakes[0]
+  await sendAndStart(f, 'u1', 'research in the background')
+  emitLine(f, sj.toolUse('toolu_a', 'Agent', { prompt: 'x', run_in_background: true }))
+  emitLine(f, agentStarted('a1', 'toolu_a'))
+  emitLine(f, asyncLaunched('toolu_a', 'a1'))
+  emitLine(f, sj.success('launched'))
+  emitLine(f, sj.lifecycle('u1', 'completed'))
+  await until(() => pushes.some((p) => p.subagents === 1))
+  expect(mgr.listChatSessions().find((x) => x.sessionId === SESSION)?.backgroundSubagents).toBe(1)
+  emitLine(f, taskNotification('a1', 'toolu_a', 'completed'))
+  await until(() => pushes.at(-1)?.subagents === 0)
+  expect(pushes.at(-1)).toEqual({ count: 0, subagents: 0 })
+  expect(
+    mgr.listChatSessions().find((x) => x.sessionId === SESSION)?.backgroundSubagents
+  ).toBeUndefined()
+})
+
 test('a sub-agent resumed by SendMessage runs in the background until its notification', async () => {
   // Claude Code 2.1.339: SendMessage to an ended agent resumes it. Its task_started
   // names the SendMessage call and says `is_backgrounded: true`; the call's result

@@ -70,12 +70,16 @@ export interface TerminalStateBridge {
    *  same 'idle' state as a completed turn). Optional for test stubs. */
   noteAwaitingInput?: (sessionId: string, awaiting: boolean) => void
   /** Publish how many claude background jobs (Bash run_in_background / Monitor)
-   *  are still running — sidebar indicator + idle-close guard — and which of them
-   *  listen on TCP (`servers`, data only). Optional for test stubs. */
+   *  are still running — sidebar indicator + idle-close guard — which of them
+   *  listen on TCP (`servers`, data only), and the Monitors / subagents among the
+   *  session's background work (`detail`, data only). Optional for test stubs. */
   noteBackgroundJobs?: (
     sessionId: string,
     count: number,
-    servers: ReadonlyArray<{ jobId: string; ports: number[] }>
+    servers: ReadonlyArray<{ jobId: string; ports: number[] }>,
+    /** Of the jobs, the Monitors; the background subagents in flight (absent = 0).
+     *  The row's background marker. */
+    detail?: { monitors?: number; subagents?: number }
   ) => void
   /** Publish what the claude agent is waiting on the user for (agent-tree
    *  `waitingOnOf`; undefined = nothing). Data only — never a state or guard

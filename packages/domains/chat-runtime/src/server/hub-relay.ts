@@ -194,8 +194,13 @@ export function createHubChatRelay(opts: {
     previous: ChatTerminalState,
     hasUserInput: boolean
   ): void | Promise<void>
-  /** A session's count of background commands still running changed. */
-  onBackgroundJobs?(sessionId: string, count: number): void | Promise<void>
+  /** A session's count of background commands still running, or of its background
+   *  sub-agents (`detail.subagents`; absent from older computers), changed. */
+  onBackgroundJobs?(
+    sessionId: string,
+    count: number,
+    detail?: { subagents?: number }
+  ): void | Promise<void>
   /** What a session waits on the user for changed (its pending prompts): the
    *  full current pair, as a terminal agent's `'waiting-on'` carries it. */
   onWaitingOn?(
@@ -2059,6 +2064,7 @@ export function createHubChatRelay(opts: {
           if (p.newState !== 'not-spawned' && p.newState !== 'dead') {
             const prior = sessionMirror.get(String(p.sessionId))
             const jobs = prior?.backgroundJobs
+            const subagents = prior?.backgroundSubagents
             sessionMirror.set(String(p.sessionId), {
               sessionId: String(p.sessionId),
               taskId: owner.taskId,
@@ -2068,6 +2074,7 @@ export function createHubChatRelay(opts: {
               computerId,
               providerSessionId: p.providerSessionId as string | null,
               ...(jobs ? { backgroundJobs: jobs } : {}),
+              ...(subagents ? { backgroundSubagents: subagents } : {}),
               ...(prior?.waitingOn ? { waitingOn: prior.waitingOn } : {}),
               ...(prior?.awaitingUser ? { awaitingUser: true } : {})
             })
@@ -2081,22 +2088,30 @@ export function createHubChatRelay(opts: {
           break
         case 'background-jobs': {
           const count = p.count
+          // Optional: older computers never send it.
+          const subagents = p.subagents ?? 0
+          const isCount = (v: unknown): v is number =>
+            typeof v === 'number' && Number.isInteger(v) && v >= 0
           if (
             p.sessionId !== `${owner.taskId}:${owner.tabId}` ||
-            typeof count !== 'number' ||
-            !Number.isInteger(count) ||
-            count < 0
+            !isCount(count) ||
+            !isCount(subagents)
           )
             throw new Error('Invalid chat background-jobs notification')
           const row = sessionMirror.get(String(p.sessionId))
           if (row) {
-            const { backgroundJobs: _previous, ...rest } = row
-            sessionMirror.set(
-              String(p.sessionId),
-              count > 0 ? { ...rest, backgroundJobs: count } : rest
-            )
+            const { backgroundJobs: _previous, backgroundSubagents: _prevSubs, ...rest } = row
+            sessionMirror.set(String(p.sessionId), {
+              ...rest,
+              ...(count > 0 ? { backgroundJobs: count } : {}),
+              ...(subagents > 0 ? { backgroundSubagents: subagents } : {})
+            })
           }
-          await opts.onBackgroundJobs?.(String(p.sessionId), count)
+          await opts.onBackgroundJobs?.(
+            String(p.sessionId),
+            count,
+            subagents > 0 ? { subagents } : {}
+          )
           break
         }
         // Newer computers only: an older hub ignores the frame (no case), an

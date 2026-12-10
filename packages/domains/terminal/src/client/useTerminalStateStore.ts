@@ -18,8 +18,15 @@ import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useMemo } from 'react'
 import { useSubscription } from '@slayzone/transport/client'
 import { getTrpcClient, listHubClients, useTRPC, useTRPCClient } from './trpc'
-import type { AgentWaitingOn, SessionWaiting, TerminalState } from '@slayzone/terminal-contracts'
-import { isAliveTerminalState } from '@slayzone/terminal-contracts'
+import type {
+  AgentWaitingOn,
+  BackgroundServer,
+  BackgroundWork,
+  BackgroundWorkPush,
+  SessionWaiting,
+  TerminalState
+} from '@slayzone/terminal-contracts'
+import { backgroundWorkOf, isAliveTerminalState } from '@slayzone/terminal-contracts'
 import { listHibernatedSessionIds } from './hibernated-sessions-source'
 import { taskIdFromSessionId } from './session-id'
 import {
@@ -44,8 +51,8 @@ export interface TerminalStateStore extends TerminalStateData {
   applyStateChange: (sessionId: string, newState: TerminalState) => void
   /** pty:exit → 'dead' (preserve 'hibernated'). */
   applyExit: (sessionId: string) => void
-  /** pty:background-jobs → adopt the count. */
-  applyBackgroundJobs: (sessionId: string, count: number) => void
+  /** pty:background-jobs → adopt the session's background work. */
+  applyBackgroundJobs: (sessionId: string, push: BackgroundWorkPush) => void
   /** pty:waiting-on → adopt what the session waits on the user for. */
   applyWaiting: (sessionId: string, waiting: SessionWaiting) => void
   /** pty:hibernated → synthesize 'hibernated'. */
@@ -78,8 +85,8 @@ export const useTerminalStateStore = create<TerminalStateStore>()(
 
     applyExit: (sessionId) => set((s) => applyExit(s, sessionId, Date.now())),
 
-    applyBackgroundJobs: (sessionId, count) =>
-      set((s) => applyBackgroundJobs(s, sessionId, count, Date.now())),
+    applyBackgroundJobs: (sessionId, push) =>
+      set((s) => applyBackgroundJobs(s, sessionId, backgroundWorkOf(push), Date.now())),
 
     applyWaiting: (sessionId, waiting) =>
       set((s) => applyWaiting(s, sessionId, waiting, Date.now())),
@@ -114,9 +121,10 @@ export function useSessionStateRaw(sessionId: string): TerminalState | undefined
   return useTerminalStateStore((s) => s.byId[sessionId])
 }
 
-/** Claude background jobs still running in a session (0 = none). */
-export function useSessionBackgroundJobs(sessionId: string): number {
-  return useTerminalStateStore((s) => s.jobsById[sessionId] ?? 0)
+/** What a session runs beside its main loop (background jobs, subagents); undefined =
+ *  nothing. Stable reference until it changes. */
+export function useSessionBackgroundWork(sessionId: string): BackgroundWork | undefined {
+  return useTerminalStateStore((s) => s.workById[sessionId])
 }
 
 /** What a session waits on the user for (`waitingOn` + `awaitingUser`); undefined =
@@ -222,6 +230,9 @@ async function pullReconcile(): Promise<void> {
             sessionId: string
             state: string
             backgroundJobs?: number
+            backgroundServers?: BackgroundServer[]
+            backgroundMonitors?: number
+            backgroundSubagents?: number
             waitingOn?: AgentWaitingOn
             awaitingUser?: boolean
           }>
@@ -235,6 +246,9 @@ async function pullReconcile(): Promise<void> {
         sessionId: s.sessionId,
         state: s.state as TerminalState,
         backgroundJobs: s.backgroundJobs,
+        backgroundServers: s.backgroundServers,
+        backgroundMonitors: s.backgroundMonitors,
+        backgroundSubagents: s.backgroundSubagents,
         waitingOn: s.waitingOn,
         awaitingUser: s.awaitingUser
       })),
@@ -283,7 +297,7 @@ export function useWireTerminalStateStore(): void {
 
   useSubscription(
     trpc.pty.onBackgroundJobs.subscriptionOptions(undefined, {
-      onData: ({ sessionId, count }) => store().applyBackgroundJobs(sessionId, count)
+      onData: ({ sessionId, ...push }) => store().applyBackgroundJobs(sessionId, push)
     })
   )
 
@@ -313,6 +327,9 @@ export function useWireTerminalStateStore(): void {
             sessionId: s.sessionId,
             state: s.state,
             backgroundJobs: s.backgroundJobs,
+            backgroundServers: s.backgroundServers,
+            backgroundMonitors: s.backgroundMonitors,
+            backgroundSubagents: s.backgroundSubagents,
             waitingOn: s.waitingOn,
             awaitingUser: s.awaitingUser
           }))

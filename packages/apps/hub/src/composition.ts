@@ -1396,8 +1396,8 @@ export function composeServer(opts: {
       }
     },
     // A chat agent's background commands: the same stream a terminal agent's count is on.
-    onBackgroundJobs: (sessionId, count) => {
-      ptyEvents.emit('background-jobs', sessionId, count)
+    onBackgroundJobs: (sessionId, count, detail) => {
+      ptyEvents.emit('background-jobs', sessionId, count, undefined, detail)
     },
     // What a chat agent waits on the user for: the stream a terminal agent's is on.
     onWaitingOn: (sessionId, waitingOn, awaitingUser) => {

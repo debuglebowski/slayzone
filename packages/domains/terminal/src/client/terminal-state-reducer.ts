@@ -11,8 +11,13 @@
  * the rules are deterministic.
  */
 import {
+  backgroundWorkOf,
+  isBackgroundWorkEmpty,
   isSessionBlocked,
+  sameBackgroundWork,
   type AgentWaitingOn,
+  type BackgroundServer,
+  type BackgroundWork,
   type SessionWaiting,
   type TerminalState
 } from '@slayzone/terminal-contracts'
@@ -24,6 +29,12 @@ export interface SessionInfoLite {
   state: TerminalState
   /** Claude background jobs still running; absent = none. */
   backgroundJobs?: number
+  /** Those jobs listening on TCP (dev servers); absent = none. */
+  backgroundServers?: readonly BackgroundServer[]
+  /** Of the jobs, the Monitors; absent = none (or a hub too old to say). */
+  backgroundMonitors?: number
+  /** Background subagents still working; absent = none (or a hub too old to say). */
+  backgroundSubagents?: number
   /** What the agent waits on the user for; absent = nothing. */
   waitingOn?: AgentWaitingOn
   /** Blocked on the user per the lifecycle hook; absent = not. */
@@ -40,9 +51,10 @@ export interface TerminalStateData {
   /** sessionId -> time of the last push applied to it. Lets `reconcile` tell a
    *  fresher push apart from a `sessionList` snapshot dispatched before it landed. */
   lastPushedAt: Record<string, number>
-  /** sessionId -> claude background jobs (Bash run_in_background / Monitor) still
-   *  running. Absent = none. A separate fact from `byId`. */
-  jobsById: Record<string, number>
+  /** sessionId -> what runs beside the main loop (`BackgroundWork`: background jobs —
+   *  dev servers and Monitors among them — and background subagents). Absent = none.
+   *  A separate fact from `byId`: the row's background marker, not the dot. */
+  workById: Record<string, BackgroundWork>
   /** sessionId -> what the session waits on the user for (`waitingOn` +
    *  `awaitingUser`, `pty.onWaitingOn`). Absent = nothing. A separate fact from
    *  `byId`; the agent group reads it as a blocker (`isSessionBlocked`). */
@@ -55,7 +67,7 @@ export const EMPTY_TERMINAL_STATE: TerminalStateData = {
   byId: {},
   hibernated: {},
   lastPushedAt: {},
-  jobsById: {},
+  workById: {},
   waitingById: {}
 }
 
@@ -96,11 +108,11 @@ export function applyExit(
   now: number
 ): TerminalStatePatch {
   const lastPushedAt = { ...s.lastPushedAt, [sessionId]: now }
-  // A dead pty took its background jobs and pending questions with it.
-  const { [sessionId]: _j, ...jobsById } = s.jobsById
+  // A dead pty took its background work and pending questions with it.
+  const { [sessionId]: _j, ...workById } = s.workById
   const { [sessionId]: _w, ...waitingById } = s.waitingById
   const jobs = {
-    ...(sessionId in s.jobsById ? { jobsById } : {}),
+    ...(sessionId in s.workById ? { workById } : {}),
     ...(sessionId in s.waitingById ? { waitingById } : {})
   }
   if (s.hibernated[sessionId]) return { lastPushedAt, ...jobs } // keep 'hibernated', not 'dead'
@@ -112,22 +124,32 @@ export function applyExit(
   }
 }
 
-/** pty:background-jobs → adopt the count. */
+/** pty:background-jobs → adopt the session's background work (nothing: no entry). */
 export function applyBackgroundJobs(
   s: TerminalStateData,
   sessionId: string,
-  count: number,
+  work: BackgroundWork,
   now: number
 ): TerminalStatePatch {
   const lastPushedAt = { ...s.lastPushedAt, [sessionId]: now }
-  if ((s.jobsById[sessionId] ?? 0) === count) return { lastPushedAt }
-  if (count > 0)
+  if (sameBackgroundWork(s.workById[sessionId], work)) return { lastPushedAt }
+  if (!isBackgroundWorkEmpty(work))
     return {
-      jobsById: { ...s.jobsById, [sessionId]: count },
+      workById: { ...s.workById, [sessionId]: work },
       lastPushedAt
     }
-  const { [sessionId]: _j, ...jobsById } = s.jobsById
-  return { jobsById, lastPushedAt }
+  const { [sessionId]: _j, ...workById } = s.workById
+  return { workById, lastPushedAt }
+}
+
+/** A session-list entry's background work. */
+function listedWork(x: SessionInfoLite): BackgroundWork {
+  return backgroundWorkOf({
+    count: x.backgroundJobs ?? 0,
+    servers: x.backgroundServers,
+    monitors: x.backgroundMonitors,
+    subagents: x.backgroundSubagents
+  })
 }
 
 /** The pair as stored: only what is pending; null = nothing (no entry). */
@@ -184,9 +206,9 @@ export function clearSession(s: TerminalStateData, sessionId: string): TerminalS
   const { [sessionId]: _b, ...byId } = s.byId
   const { [sessionId]: _h, ...hibernated } = s.hibernated
   const { [sessionId]: _p, ...lastPushedAt } = s.lastPushedAt
-  const { [sessionId]: _j, ...jobsById } = s.jobsById
+  const { [sessionId]: _j, ...workById } = s.workById
   const { [sessionId]: _w, ...waitingById } = s.waitingById
-  return { byId, hibernated, lastPushedAt, jobsById, waitingById }
+  return { byId, hibernated, lastPushedAt, workById, waitingById }
 }
 
 /** Seed from the session list — fill-only, never overwrite a known value. */
@@ -195,16 +217,18 @@ export function hydrate(
   sessions: readonly SessionInfoLite[]
 ): TerminalStatePatch {
   const byId = { ...s.byId }
-  const jobsById = { ...s.jobsById }
+  const workById = { ...s.workById }
   const waitingById = { ...s.waitingById }
   let changed = false
-  for (const { sessionId, state, backgroundJobs, waitingOn, awaitingUser } of sessions) {
+  for (const entry of sessions) {
+    const { sessionId, state, waitingOn, awaitingUser } = entry
     if (byId[sessionId] === undefined) {
       byId[sessionId] = state
       changed = true
     }
-    if (backgroundJobs && jobsById[sessionId] === undefined) {
-      jobsById[sessionId] = backgroundJobs
+    const work = listedWork(entry)
+    if (!isBackgroundWorkEmpty(work) && workById[sessionId] === undefined) {
+      workById[sessionId] = work
       changed = true
     }
     const waiting = normalizeWaiting({ waitingOn, awaitingUser })
@@ -213,7 +237,7 @@ export function hydrate(
       changed = true
     }
   }
-  return changed ? { byId, jobsById, waitingById } : {}
+  return changed ? { byId, workById, waitingById } : {}
 }
 
 /**
@@ -229,7 +253,7 @@ export function hydrate(
  * freshness check is skipped).
  *
  * `complete: false`: the list lacks what a hub that did not answer holds, so a
- * session's absence says nothing — nothing is marked dead, no job count dropped;
+ * session's absence says nothing — nothing is marked dead, no background work dropped;
  * the sessions it lists are still adopted.
  */
 export function reconcile(
@@ -308,16 +332,16 @@ export function reconcile(
     }
   }
 
-  // Pass 3 — background-job counts: the list is authoritative for every
-  // sid it doesn't contradict a fresher push for (absent = none).
-  const jobsById = { ...s.jobsById }
-  const listedJobs = new Map(sessions.map((x) => [x.sessionId, x.backgroundJobs ?? 0]))
-  for (const sid of new Set([...(complete ? Object.keys(jobsById) : []), ...listedJobs.keys()])) {
+  // Pass 3 — background work: the list is authoritative for every sid it
+  // doesn't contradict a fresher push for (absent = none).
+  const workById = { ...s.workById }
+  const listedWorks = new Map(sessions.map((x) => [x.sessionId, listedWork(x)]))
+  for (const sid of new Set([...(complete ? Object.keys(workById) : []), ...listedWorks.keys()])) {
     if (isStale(sid)) continue
-    const want = listedJobs.get(sid) ?? 0
-    if ((jobsById[sid] ?? 0) === want) continue
-    if (want > 0) jobsById[sid] = want
-    else delete jobsById[sid]
+    const want = listedWorks.get(sid)
+    if (sameBackgroundWork(workById[sid], want)) continue
+    if (want && !isBackgroundWorkEmpty(want)) workById[sid] = want
+    else delete workById[sid]
     changed = true
   }
 
@@ -341,5 +365,5 @@ export function reconcile(
     changed = true
   }
 
-  return changed ? { byId, hibernated, jobsById, waitingById } : {}
+  return changed ? { byId, hibernated, workById, waitingById } : {}
 }
