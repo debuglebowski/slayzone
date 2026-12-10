@@ -1,5 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { SessionTally, SuperSlayClock } from '@slayzone/tabs-state'
+import {
+  nextSuperSlayCorner,
+  type SessionTally,
+  type SuperSlayClock,
+  type SuperSlayCorner
+} from '@slayzone/tabs-state'
 
 /**
  * SuperSlay's state in this window (`@slayzone/tabs-state` `superslay.ts` has the rules):
@@ -37,6 +42,8 @@ export interface SuperSlayState {
    * ⏎ or a click in it, until ⌃Esc or a click outside it.
    */
   mode: SuperSlayMode
+  /** The corner's look, a different one each time SuperSlay opens. */
+  corner: SuperSlayCorner
 }
 
 export type SuperSlayMode = 'control' | 'task'
@@ -50,7 +57,8 @@ let state: SuperSlayState = {
   currentId: null,
   following: true,
   touchedId: null,
-  mode: 'control'
+  mode: 'control',
+  corner: nextSuperSlayCorner(null)
 }
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void): (() => void) => {
@@ -71,6 +79,15 @@ export function setSuperSlayState(
   for (const l of listeners) l()
 }
 
+// Debug/e2e handle (mirrors window.__slayzone_layoutStore).
+if (typeof window !== 'undefined') {
+  ;(
+    window as unknown as {
+      __slayzone_superSlayStore?: { get: typeof getSuperSlayState; set: typeof setSuperSlayState }
+    }
+  ).__slayzone_superSlayStore = { get: getSuperSlayState, set: setSuperSlayState }
+}
+
 /** A slice of SuperSlay's state; re-renders when it changes (compare by `Object.is`). */
 export function useSuperSlay<T>(select: (s: SuperSlayState) => T): T {
   return useSyncExternalStore(subscribe, () => select(state))
@@ -83,6 +100,7 @@ export function openSuperSlay(now = Date.now()): void {
     open: true,
     following: true,
     mode: 'control',
+    corner: nextSuperSlayCorner(state.corner),
     session: { startedAt: now, extendedMs: 0, ended: false, tally: null }
   })
 }

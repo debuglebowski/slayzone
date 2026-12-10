@@ -1299,3 +1299,449 @@
   [data-superslay-body]::before,
   [data-superslay-body]::after { animation: none; }
 }
+
+/* SuperSlay's corner (SuperSlayCorner.tsx): nine looks of its name, in the shown task's
+   project color (--superslay-glow), all exactly 32px tall — the header never moves. */
+.ssc {
+  --ssc-c: var(--superslay-glow, var(--ring));
+  --ssc-hue: oklch(from var(--ssc-c) calc(l + 0.12) c calc(h + 70));
+  --ssc-hi: oklch(from var(--ssc-c) 0.98 0.02 h);
+  --ssc-speed: var(--superslay-glow-speed, 1);
+  position: relative;
+  display: flex;
+  height: 32px;
+  min-width: 0;
+  align-items: center;
+}
+.ssc-look {
+  display: flex;
+  max-height: 32px;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.ssc-look svg {
+  flex-shrink: 0;
+}
+
+.ssc-ring-mark {
+  position: relative;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  place-items: center;
+  color: var(--ssc-c);
+}
+.ssc-ring-mark::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--ssc-c) 45%, transparent), transparent);
+  filter: blur(4px);
+  animation: ssc-breathe calc(6s / var(--ssc-speed)) ease-in-out infinite;
+}
+.ssc-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  rotate: -90deg;
+}
+.ssc-ring-track {
+  fill: none;
+  stroke: color-mix(in oklab, var(--foreground) 12%, transparent);
+  stroke-width: 2.5;
+}
+.ssc-ring-fill {
+  --c: 94.25;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: var(--c);
+  stroke-dashoffset: calc(var(--c) * (1 - var(--p, 1)));
+  filter: drop-shadow(0 0 3px currentColor);
+  transition: stroke-dashoffset 1s linear;
+}
+.ssc-ring-swords {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  color: var(--foreground);
+}
+.ssc-word {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--foreground);
+}
+.ssc-sheen {
+  background: linear-gradient(100deg, var(--ssc-c) 0%, var(--ssc-hue) 40%, var(--ssc-hi) 50%, var(--ssc-hue) 60%, var(--ssc-c) 100%) 0 0 / 300% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: ssc-sheen calc(28s / var(--ssc-speed)) ease-in-out infinite;
+}
+
+.ssc-tile {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9px;
+  box-shadow: 0 0 18px -2px color-mix(in oklab, var(--ssc-c) 60%, transparent);
+}
+.ssc-tile::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  z-index: -2;
+  background: conic-gradient(var(--ssc-c), var(--ssc-hue), transparent 45%, transparent 60%, var(--ssc-c));
+  animation: ssc-spin calc(12s / var(--ssc-speed)) linear infinite;
+}
+.ssc-tile::after {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  border-radius: 7.5px;
+  background: linear-gradient(160deg, color-mix(in oklab, var(--ssc-c) 32%, var(--background)), var(--background) 75%);
+}
+.ssc-tile-ico {
+  width: 16px;
+  height: 16px;
+  color: var(--foreground);
+}
+.ssc-tile-word {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--foreground);
+}
+
+.ssc-combo-word {
+  display: inline-block;
+  font-size: 20px;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--foreground);
+  transform: skewX(-6deg);
+}
+.ssc-combo-word em {
+  font-style: inherit;
+  color: var(--ssc-c);
+  text-shadow: 0 0 14px color-mix(in oklab, var(--ssc-c) 70%, transparent);
+}
+.ssc-combo {
+  position: relative;
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding: 0 7px;
+  overflow: hidden;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ssc-hi);
+  background: linear-gradient(135deg, var(--ssc-c), var(--ssc-hue));
+  box-shadow: 0 0 16px -2px var(--ssc-c);
+  transform: skewX(-10deg);
+  animation: ssc-pop calc(8s / var(--ssc-speed)) ease-in-out infinite;
+}
+.ssc-combo b {
+  transform: skewX(10deg);
+}
+.ssc-combo i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in oklab, var(--ssc-hi) 55%, transparent) 50%, transparent 70%);
+  translate: -120% 0;
+  animation: ssc-shine calc(8s / var(--ssc-speed)) ease-in-out infinite;
+}
+
+.ssc-neon,
+.ssc-neon-ico {
+  color: oklch(from var(--ssc-c) 0.94 calc(c * 0.45) h);
+  animation:
+    ssc-neon-on 2.4s linear 1 both,
+    ssc-neon-hum calc(5s / var(--ssc-speed)) ease-in-out 2.4s infinite;
+}
+.ssc-neon {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  text-shadow:
+    0 0 2px currentColor,
+    0 0 8px var(--ssc-c),
+    0 0 18px var(--ssc-c),
+    0 0 34px color-mix(in oklab, var(--ssc-c) 60%, transparent);
+}
+.ssc-neon-ico {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 0 3px var(--ssc-c)) drop-shadow(0 0 9px var(--ssc-c));
+}
+.ssc-neon-ico svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 1.6;
+}
+
+.ssc-blade-ico {
+  width: 20px;
+  height: 20px;
+  color: var(--ssc-c);
+  filter: drop-shadow(0 0 5px var(--ssc-c));
+  transform-origin: 30% 70%;
+  animation: ssc-flick calc(24s / var(--ssc-speed)) ease-in-out infinite;
+}
+.ssc-blade {
+  position: relative;
+  padding: 4px 2px;
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--foreground);
+}
+.ssc-blade::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  bottom: -50%;
+  left: -10%;
+  width: 3px;
+  rotate: 22deg;
+  background: linear-gradient(transparent, var(--ssc-hi) 45%, var(--ssc-c) 60%, transparent);
+  box-shadow: 0 0 12px 1px var(--ssc-c);
+  opacity: 0;
+  animation: ssc-slash calc(24s / var(--ssc-speed)) cubic-bezier(0.7, 0, 0.3, 1) infinite;
+}
+
+.ssc-badge {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 5px 0 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+  box-shadow: 0 0 20px -6px var(--ssc-c);
+}
+.ssc-badge::before {
+  content: '';
+  position: absolute;
+  inset: -150% -20%;
+  z-index: -2;
+  background: conic-gradient(transparent 0 62%, var(--ssc-c) 80%, var(--ssc-hue) 92%, transparent);
+  animation: ssc-spin calc(16s / var(--ssc-speed)) linear infinite;
+}
+.ssc-badge::after {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--ssc-c) 10%, var(--surface-1));
+}
+.ssc-badge-ico {
+  width: 15px;
+  height: 15px;
+  color: var(--ssc-c);
+}
+.ssc-badge-n {
+  display: grid;
+  min-width: 21px;
+  height: 21px;
+  place-items: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--background);
+  background: var(--ssc-c);
+  box-shadow: 0 0 10px var(--ssc-c);
+}
+
+.ssc-stack-ico {
+  width: 22px;
+  height: 22px;
+  color: var(--ssc-c);
+  filter: drop-shadow(0 0 6px var(--ssc-c));
+}
+.ssc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ssc-stack small {
+  padding-left: 1px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.5em;
+  line-height: 9px;
+  color: var(--muted-foreground);
+}
+.ssc-stack b {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  line-height: 21px;
+  background: linear-gradient(100deg, var(--foreground) 0%, var(--foreground) 35%, var(--ssc-c) 50%, var(--ssc-hue) 65%, var(--foreground) 80%) 0 0 / 300% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: ssc-sheen calc(28s / var(--ssc-speed)) ease-in-out infinite;
+}
+
+.ssc-ember {
+  position: relative;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+}
+.ssc-ember svg {
+  width: 19px;
+  height: 19px;
+  color: oklch(from var(--ssc-c) 0.9 c h);
+  filter: drop-shadow(0 0 4px var(--ssc-c)) drop-shadow(0 0 10px var(--ssc-c));
+}
+.ssc-ember i {
+  position: absolute;
+  bottom: 7px;
+  left: var(--x);
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: oklch(from var(--ssc-c) 0.93 c calc(h + 30));
+  box-shadow: 0 0 6px 1px var(--ssc-c);
+  opacity: 0;
+  animation: ssc-rise var(--d) ease-out var(--delay) infinite;
+}
+.ssc-ember-word {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  background: linear-gradient(to top, var(--ssc-c) 0%, oklch(from var(--ssc-c) calc(l + 0.15) c calc(h + 30)) 30%, var(--foreground) 75%);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 8px color-mix(in oklab, var(--ssc-c) 45%, transparent));
+}
+
+.ssc-prompt {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in oklab, var(--ssc-c) 40%, var(--border));
+  border-radius: 8px;
+  font: 600 14px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--ssc-c) 8%, var(--surface-0));
+  box-shadow:
+    0 0 22px -8px var(--ssc-c),
+    inset 0 0 12px -6px var(--ssc-c);
+}
+.ssc-prompt-sig {
+  color: var(--ssc-c);
+  text-shadow: 0 0 8px var(--ssc-c);
+}
+.ssc-prompt-txt {
+  display: inline-block;
+  width: 9ch;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: ssc-type calc(36s / var(--ssc-speed)) steps(9) infinite;
+}
+.ssc-prompt-caret {
+  width: 8px;
+  height: 15px;
+  margin-left: -6px;
+  border-radius: 1px;
+  background: var(--ssc-c);
+  box-shadow: 0 0 8px var(--ssc-c);
+  animation: ssc-blink 1.05s steps(1) infinite;
+}
+
+@keyframes ssc-breathe {
+  0%, 100% { opacity: 0.55; scale: 0.92; }
+  50% { opacity: 1; scale: 1.08; }
+}
+@keyframes ssc-sheen {
+  0%, 70% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+@keyframes ssc-spin {
+  to { rotate: 360deg; }
+}
+@keyframes ssc-pop {
+  0%, 86%, 100% { scale: 1; }
+  90% { scale: 1.2; }
+  94% { scale: 0.96; }
+}
+@keyframes ssc-shine {
+  0%, 80% { translate: -120% 0; }
+  100% { translate: 120% 0; }
+}
+@keyframes ssc-neon-on {
+  0% { opacity: 0.12; }
+  7% { opacity: 1; }
+  10% { opacity: 0.2; }
+  15% { opacity: 1; }
+  28% { opacity: 0.35; }
+  31%, 100% { opacity: 1; }
+}
+@keyframes ssc-neon-hum {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.84; }
+}
+@keyframes ssc-slash {
+  0%, 70% { left: -10%; opacity: 0; }
+  71% { opacity: 1; }
+  82% { left: 110%; opacity: 1; }
+  83%, 100% { left: 110%; opacity: 0; }
+}
+@keyframes ssc-flick {
+  0%, 68% { rotate: 0deg; }
+  74% { rotate: -22deg; }
+  82% { rotate: 10deg; }
+  88%, 100% { rotate: 0deg; }
+}
+@keyframes ssc-rise {
+  0% { translate: 0 0; scale: 1; opacity: 0; }
+  12% { opacity: 1; }
+  100% { translate: var(--dx) -30px; scale: 0.2; opacity: 0; }
+}
+@keyframes ssc-type {
+  0% { width: 0; }
+  25%, 85% { width: 9ch; }
+  95%, 100% { width: 0; }
+}
+@keyframes ssc-blink {
+  50% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ssc *, .ssc *::before, .ssc *::after { animation: none !important; }
+  .ssc-blade::after { display: none; }
+  .ssc-prompt-txt { width: 9ch; }
+}

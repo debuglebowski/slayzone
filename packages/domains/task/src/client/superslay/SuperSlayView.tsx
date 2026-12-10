@@ -67,6 +67,7 @@ import { useClaimTaskKeys } from '../taskKeysOwner'
 import { getClientForTask } from '../trpc'
 import { ViewTaskPage } from '../views/viewInjected'
 import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
+import { SuperSlayCorner } from './SuperSlayCorner'
 import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
 import { SuperSlayPanels } from './SuperSlayPanels'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
@@ -205,6 +206,7 @@ export function SuperSlayView({
   const following = useSuperSlay((s) => s.following)
   const session = useSuperSlay((s) => s.session)
   const mode = useSuperSlay((s) => s.mode)
+  const corner = useSuperSlay((s) => s.corner)
   const queueIds = data.queue.map((w) => w.task.id)
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
@@ -420,9 +422,13 @@ export function SuperSlayView({
         // Starts at the window's left edge: the app hides the macOS window buttons while SuperSlay is open.
         className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 pt-4 pb-3"
       >
-        <span className="truncate text-2xl leading-8 font-bold" data-testid="superslay-title">
-          SuperSlay
-        </span>
+        <SuperSlayCorner
+          corner={corner}
+          session={session}
+          sessionMinutes={settings.sessionMinutes}
+          waiting={queueIds.length}
+          slain={tally?.slain ?? 0}
+        />
         <div
           className="window-no-drag flex items-center text-xs text-muted-foreground"
           data-testid="superslay-stats"

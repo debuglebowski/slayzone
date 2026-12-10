@@ -76,6 +76,32 @@ export const SUPERSLAY_COUNTDOWN_MS = 3_000
 export type SuperSlayPanel = 'queue' | 'task' | 'agent' | 'timeline'
 export const SUPERSLAY_PANELS: readonly SuperSlayPanel[] = ['queue', 'task', 'agent', 'timeline']
 /** The least a panel is dragged down to. */
+/**
+ * The top-left corner SuperSlay shows its name in: one of nine looks, a different one
+ * each time SuperSlay opens. Every one is as tall as the others.
+ */
+export const SUPERSLAY_CORNERS = [
+  'ring',
+  'tile',
+  'combo',
+  'neon',
+  'blade',
+  'badge',
+  'stack',
+  'ember',
+  'prompt'
+] as const
+export type SuperSlayCorner = (typeof SUPERSLAY_CORNERS)[number]
+
+/** The corner for this opening: any of the nine but `previous` (the last one shown). */
+export function nextSuperSlayCorner(
+  previous: SuperSlayCorner | null,
+  random: () => number = Math.random
+): SuperSlayCorner {
+  const pool = SUPERSLAY_CORNERS.filter((c) => c !== previous)
+  return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]
+}
+
 export const SUPERSLAY_PANEL_MIN_WIDTH = 220
 
 export interface SuperSlayPanels {

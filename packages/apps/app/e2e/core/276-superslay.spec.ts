@@ -356,4 +356,42 @@ test.describe('SuperSlay', () => {
     await expect(superslay(mainWindow)).toBeHidden()
     await expect(mainWindow.locator(`[data-task-pane-id="${idleId}"]`)).toBeVisible()
   })
+
+  test('each opening shows another corner, every one exactly as tall', async ({ mainWindow }) => {
+    const CORNERS = ['ring', 'tile', 'combo', 'neon', 'blade', 'badge', 'stack', 'ember', 'prompt']
+    const title = mainWindow.getByTestId('superslay-title')
+    const seen: string[] = []
+    for (let i = 0; i < 6; i++) {
+      await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
+      await expect(superslay(mainWindow)).toBeVisible()
+      seen.push((await title.getAttribute('data-corner')) ?? '')
+      await mainWindow.getByTestId('superslay-exit').click()
+      await expect(superslay(mainWindow)).toBeHidden()
+    }
+    for (const c of seen) expect(CORNERS).toContain(c)
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).not.toBe(seen[i - 1])
+
+    // Every look, in turn: the corner and the header keep their height.
+    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
+    await expect(superslay(mainWindow)).toBeVisible()
+    const header = superslay(mainWindow).locator(':scope > header')
+    const heights = new Set<number>()
+    for (const corner of CORNERS) {
+      await mainWindow.evaluate((c) => {
+        ;(
+          window as unknown as {
+            __slayzone_superSlayStore: { set: (p: { corner: string }) => void }
+          }
+        ).__slayzone_superSlayStore.set({ corner: c })
+      }, corner)
+      await expect(title).toHaveAttribute('data-corner', corner)
+      const box = (await title.boundingBox())!
+      const look = (await title.locator('.ssc-look').boundingBox())!
+      expect(box.height, corner).toBe(32)
+      expect(look.height, corner).toBeLessThanOrEqual(32)
+      heights.add(Math.round((await header.boundingBox())!.height))
+    }
+    expect([...heights]).toHaveLength(1)
+    await mainWindow.getByTestId('superslay-exit').click()
+  })
 })

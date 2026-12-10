@@ -24,7 +24,9 @@ import {
   type SuperSlayReason,
   type SuperSlaySettings,
   type SuperSlayTask,
-  type WaitingTask
+  type WaitingTask,
+  nextSuperSlayCorner,
+  SUPERSLAY_CORNERS
 } from './superslay'
 
 const task = (id: string, over: Partial<SuperSlayTask> = {}): SuperSlayTask => ({
@@ -339,6 +341,40 @@ describe('panels', () => {
         shown: ['agent', 'queue']
       })
     ).toBe('queue')
+  })
+})
+
+describe('corner', () => {
+  it('is one of the nine, never the one shown last time', () => {
+    expect(SUPERSLAY_CORNERS).toEqual([
+      'ring',
+      'tile',
+      'combo',
+      'neon',
+      'blade',
+      'badge',
+      'stack',
+      'ember',
+      'prompt'
+    ])
+    for (const previous of SUPERSLAY_CORNERS)
+      for (const r of [0, 0.3, 0.5, 0.999999]) {
+        const next = nextSuperSlayCorner(previous, () => r)
+        expect(SUPERSLAY_CORNERS).toContain(next)
+        expect(next).not.toBe(previous)
+      }
+  })
+
+  it('reaches every other corner', () => {
+    const seen = new Set(
+      Array.from({ length: 8 }, (_, i) => nextSuperSlayCorner('ring', () => i / 8))
+    )
+    expect([...seen].sort()).toEqual(SUPERSLAY_CORNERS.filter((c) => c !== 'ring').sort())
+  })
+
+  it('without a last one, any of the nine', () => {
+    expect(nextSuperSlayCorner(null, () => 0)).toBe('ring')
+    expect(nextSuperSlayCorner(null, () => 0.999999)).toBe('prompt')
   })
 })
 
