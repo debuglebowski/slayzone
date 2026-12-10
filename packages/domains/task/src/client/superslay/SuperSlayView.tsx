@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import {
   ChevronDown,
   ChevronLeft,
@@ -57,6 +64,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
+  HIDDEN_PANE_CLASS,
   isModalDialogOpen,
   isTextEntryElement,
   matchesShortcut,
@@ -64,6 +72,7 @@ import {
   useNow,
   useShortcutDisplay,
   useShortcutStore,
+  cn,
   useStableCallback
 } from '@slayzone/ui'
 import { confirmTaskCompletion } from '../completeOpenSubtasks'
@@ -165,6 +174,8 @@ export interface SuperSlayViewProps {
 
 /** The task's panel frame (the layout's), which the keys go into. */
 const TASK_FRAME = `[data-panel-id="${superSlayInstanceId('task')}"]`
+/** The task page on screen in the task panel (`superslay-task`). */
+const SHOWN_PAGE = '[data-testid="superslay-task"]'
 /** The Agent panel's frame, whose composer M gives the line to. */
 const AGENT_FRAME = `[data-panel-id="${superSlayInstanceId('agent')}"]`
 /** The message window (M), whose composer takes the keys as it opens. */
@@ -232,6 +243,16 @@ export function SuperSlayView({
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
   const prevId = prevInQueue(queueIds, currentId)
+  // The pages a move can go to next (J, K, moving on to the first in line) stay mounted,
+  // hidden: a move then only swaps which page shows. Which ones are mounted follows a
+  // move a beat later, so the move's own frame mounts and unmounts nothing.
+  const neighbours = useDeferredValue(
+    [nextId, prevId, nextInQueue(queueIds, null)].filter(Boolean).join(' ')
+  )
+  const pageIds = [...new Set([currentId, ...neighbours.split(' ')])]
+    .filter((id): id is string => !!id && board.tasks.some((t) => t.id === id))
+    // A stable order: a page never moves in the DOM (that would reload its web views).
+    .sort()
   // The task keys are the shown page's, not those of the tab under SuperSlay.
   useClaimTaskKeys(PLACE.id)
   // "After 3 s": the task left the queue and SuperSlay moves on unless you stay.
@@ -250,6 +271,8 @@ export function SuperSlayView({
   const pressing = useRef(false)
   const keyboardFocus = useRef<Element | null>(null)
   const taskPanel = (): Element | null => rootRef.current?.querySelector(TASK_FRAME) ?? null
+  // The page on screen in the task panel (its neighbours stay mounted there, hidden).
+  const shownPage = (): Element | null => taskPanel()?.querySelector(SHOWN_PAGE) ?? null
 
   const goTo = useStableCallback((taskId: string | null): void => {
     setCountdown(null)
@@ -270,7 +293,7 @@ export function SuperSlayView({
   // Keys to the task (focus on its question, chat or terminal), or back to SuperSlay.
   const setMode = useStableCallback((next: SuperSlayMode): void => {
     setSuperSlayState({ mode: next })
-    if (next === 'task') focusTaskPage(taskPanel())
+    if (next === 'task') focusTaskPage(shownPage())
     else if (taskPanel()?.contains(document.activeElement))
       rootRef.current?.focus({ preventScroll: true })
   })
@@ -289,7 +312,7 @@ export function SuperSlayView({
   // The window closed (Esc, ✕): the keys go back where they were.
   const closeMessage = useStableCallback((): void => {
     setMessageOpen(false)
-    if (getSuperSlayState().mode === 'task') focusTaskPage(taskPanel())
+    if (getSuperSlayState().mode === 'task') focusTaskPage(shownPage())
     else rootRef.current?.focus({ preventScroll: true })
   })
   const togglePanel = useStableCallback((panel: SuperSlayPanel): void => {
@@ -452,7 +475,7 @@ export function SuperSlayView({
       return
     if (/^[1-9]$/.test(k)) {
       // The task's question takes the digit: it picks that answer.
-      const question = task?.querySelector<HTMLElement>('[data-question-composer]')
+      const question = shownPage()?.querySelector<HTMLElement>('[data-question-composer]')
       if (!question) return inTask ? take(() => undefined) : undefined
       touch()
       question.focus({ preventScroll: true })
@@ -683,8 +706,6 @@ export function SuperSlayView({
             ),
             task: (isActive) => (
               <section
-                data-testid="superslay-task"
-                data-task-id={current?.id}
                 // Typing or pressing a button on the page: what you do to answer a task.
                 onKeyDownCapture={(e) => {
                   if ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Enter') touch()
@@ -694,19 +715,34 @@ export function SuperSlayView({
                 }}
                 className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-0"
               >
-                {!current ? (
-                  <AllSlain working={data.workingCount} />
-                ) : (
-                  <SuperSlayPageContext value={page.bridge}>
-                    <CurrentTaskPage
-                      key={current.id}
-                      taskId={current.id}
-                      isActive={isActive}
-                      isResizing={resizing}
-                      onClose={closeCurrent}
-                    />
-                  </SuperSlayPageContext>
+                {!current && (
+                  <div data-testid="superslay-task" className="absolute inset-0 flex flex-col">
+                    <AllSlain working={data.workingCount} />
+                  </div>
                 )}
+                {pageIds.map((id) => {
+                  const shown = id === current?.id
+                  return (
+                    // Every page fills the panel, shown or not: showing one resizes nothing.
+                    <div
+                      key={id}
+                      data-testid={shown ? 'superslay-task' : undefined}
+                      data-task-id={shown ? id : undefined}
+                      inert={shown ? undefined : true}
+                      className={cn('absolute inset-0 flex flex-col', !shown && HIDDEN_PANE_CLASS)}
+                    >
+                      {/* A's and H's buttons are the shown page's. */}
+                      <SuperSlayPageContext value={shown ? page.bridge : null}>
+                        <CurrentTaskPage
+                          taskId={id}
+                          isActive={shown && isActive}
+                          isResizing={resizing}
+                          onClose={closeCurrent}
+                        />
+                      </SuperSlayPageContext>
+                    </div>
+                  )
+                })}
                 {countdown && nextId && current && (
                   <NextToast
                     title={
@@ -768,7 +804,7 @@ export function SuperSlayView({
   )
 }
 
-/** The task's whole page, held here while SuperSlay shows it. */
+/** A task's whole page, held here while SuperSlay shows it or keeps it ready (hidden). */
 function CurrentTaskPage({
   taskId,
   isActive,
@@ -781,13 +817,16 @@ function CurrentTaskPage({
   isResizing: boolean
   onClose: () => void
 }): React.JSX.Element {
+  // SuperSlay takes the page, shown or kept ready: its task's tab is under SuperSlay.
+  // Before the place registers (below), so it registers holding it.
+  useLayoutEffect(() => requestTaskPage(taskId, PLACE.id), [taskId])
   const page = useTaskPagePlace(taskId, PLACE)
   // SuperSlay covers the window: the task it shows is never better shown elsewhere. The
   // panel back on (T), moved or SuperSlay reopened, it takes the page again from the
   // tab or Portal that took it while the panel was away.
   useEffect(() => requestTaskPage(taskId, PLACE.id), [taskId])
   return (
-    <div className="flex min-h-0 flex-1 flex-col animate-in fade-in-0 duration-200">
+    <div className="flex min-h-0 flex-1 flex-col">
       {page.holds ? (
         <ViewTaskPage
           taskId={taskId}
