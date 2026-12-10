@@ -3,8 +3,8 @@
  * last message at turn end → a `reply`. Asks are no longer derived from hooks.
  */
 import { describe, expect, it } from 'vitest'
-import type { ResolvedAgentHook } from '@slayzone/terminal-contracts'
-import { createHookReportsMemory, reportsFromHook } from './agent-reports'
+import type { AgentEvent, ResolvedAgentHook } from '@slayzone/terminal-contracts'
+import { createHookReportsMemory, reportsFromChatEvent, reportsFromHook } from './agent-reports'
 
 const hook = (
   hookEvent: string,
@@ -161,5 +161,113 @@ describe('reply at turn end', () => {
     ).toEqual([])
     expect(replyOf(stop('hi', { agentId: 'gemini', mode: 'gemini' }))).toEqual([])
     expect(replyOf(stop('hi', { taskId: undefined }))).toEqual([])
+  })
+})
+
+describe('reports from a chat agent’s stream (chat modes run no SlayZone hooks)', () => {
+  const at = { taskId: 'task-1', tabId: 'tab-1' }
+  const said = (text: string, over: Record<string, unknown> = {}) =>
+    ({ kind: 'assistant-text', messageId: 'm', text, ...over }) as AgentEvent
+  const result = (over: Record<string, unknown> = {}) =>
+    ({
+      kind: 'result',
+      subtype: 'success',
+      isError: false,
+      durationMs: 1,
+      durationApiMs: 1,
+      numTurns: 1,
+      totalCostUsd: 0,
+      stopReason: null,
+      terminalReason: null,
+      text: null,
+      modelUsage: {},
+      usage: {
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadInputTokens: 0,
+        cacheCreationInputTokens: 0
+      },
+      permissionDenials: [],
+      ...over
+    }) as AgentEvent
+  const asked = (over: Record<string, unknown> = {}) =>
+    ({ kind: 'user-message', id: 'u', text: 'go', ...over }) as AgentEvent
+  const run = (events: AgentEvent[], memory = createHookReportsMemory(), where = at) =>
+    events.flatMap((e) => reportsFromChatEvent(e, where, memory))
+
+  it('Claude chat: the turn’s result text is the reply, as replyLine makes it', () => {
+    expect(
+      run([asked(), said('Looking.'), result({ text: '## **Fixed** the test.\nDetails' })])
+    ).toEqual([{ type: 'reply', text: 'Fixed the test.' }])
+  })
+
+  it('Codex chat (its result has no text): the turn’s last main message is the reply', () => {
+    expect(run([asked(), said('First'), said('Done: all green.\nmore'), result()])).toEqual([
+      { type: 'reply', text: 'Done: all green.' }
+    ])
+  })
+
+  it('a subagent’s message or result is never the task’s reply', () => {
+    expect(
+      run([
+        asked(),
+        said('Main says this'),
+        said('helper text', { parentToolUseId: 't1' }),
+        result({ parentToolUseId: 't1', text: 'helper done' }),
+        result()
+      ])
+    ).toEqual([{ type: 'reply', text: 'Main says this' }])
+  })
+
+  it('no reply for a failed or interrupted turn, or a turn that said nothing', () => {
+    expect(run([asked(), said('Partial'), result({ isError: true, subtype: 'error' })])).toEqual([])
+    expect(run([asked(), said('Partial'), result({ subtype: 'interrupted' })])).toEqual([])
+    expect(run([asked(), result()])).toEqual([])
+  })
+
+  it('a new turn starts from nothing: an earlier turn’s or replayed history’s text is not its reply', () => {
+    const memory = createHookReportsMemory()
+    // A resumed Codex thread replays its past before the first new turn.
+    expect(run([asked({ history: true }), said('Old answer')], memory)).toEqual([])
+    expect(run([asked(), result()], memory)).toEqual([])
+    // A message taken into the running turn does not start a new one.
+    expect(run([asked(), said('Kept'), asked({ joinsTurn: true }), result()], memory)).toEqual([
+      { type: 'reply', text: 'Kept' }
+    ])
+  })
+
+  it('tabs keep their own turn', () => {
+    const memory = createHookReportsMemory()
+    const other = { taskId: 'task-2', tabId: 'tab-2' }
+    run([asked(), said('Tab one text')], memory)
+    expect(run([asked(), said('Tab two text'), result()], memory, other)).toEqual([
+      { type: 'reply', text: 'Tab two text' }
+    ])
+    expect(run([result()], memory)).toEqual([{ type: 'reply', text: 'Tab one text' }])
+  })
+
+  it('TodoWrite: changed todos, exactly as from the hook', () => {
+    const memory = createHookReportsMemory()
+    const write = (status: string) =>
+      ({
+        kind: 'tool-call',
+        id: 'tw',
+        name: 'TodoWrite',
+        input: { todos: [{ content: 'Unit tests', status }] }
+      }) as AgentEvent
+    expect(run([write('in_progress')], memory)).toEqual([
+      {
+        type: 'todo',
+        text: 'Unit tests',
+        item: 'Unit tests',
+        state: 'doing',
+        payload: { source: 'hook' }
+      }
+    ])
+    expect(run([write('in_progress')], memory)).toEqual([])
+    expect(run([write('completed')], memory)).toMatchObject([{ state: 'done' }])
+    expect(
+      run([{ kind: 'tool-call', id: 'x', name: 'Bash', input: { command: 'ls' } } as AgentEvent])
+    ).toEqual([])
   })
 })

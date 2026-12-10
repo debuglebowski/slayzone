@@ -229,11 +229,23 @@ describe.each(['claude-chat', 'codex-chat'])('1f. built-in chat mode %s', (mode)
   beforeAll(async () => {
     env = await buildMcpEnv(MODES, 'task-chat', mode)
   })
-  test(`${mode} must NOT become hook-capable`, () => {
-    expect(env).not.toHaveProperty(['SLAYZONE_AGENT_HOOK_URL'])
+  // The chat runtime owns the session (conversation id, resume, state) and derives
+  // the task's reports from its own stream: forwarding hooks too would handle each
+  // twice. notify.sh forwards only with a hook URL, so a chat spawn gets none.
+  test(`${mode} must NOT become hook-capable, local and remote`, async () => {
+    const remote = await buildMcpEnv(MODES, 'task-chat', mode, undefined, REMOTE)
+    for (const e of [env, remote]) {
+      expect(e).not.toHaveProperty(['SLAYZONE_AGENT_HOOK_URL'])
+      expect(e).not.toHaveProperty(['SLAYZONE_AGENT_HOOK_CONTEXT'])
+    }
   })
-  test(`${mode} must NOT set SLAYZONE_AGENT_ID`, () => {
-    expect(env).not.toHaveProperty(['SLAYZONE_AGENT_ID'])
+  // Still an agent: `slay` credits what it writes to the agent (cli-author.ts), a
+  // subtask it splits off is controlled by its task, and it may not wait on its
+  // own chat turn (cli chat.ts refuseSelfWait).
+  test(`${mode} must set SLAYZONE_AGENT_ID to its mode, local and remote`, async () => {
+    expect(env.SLAYZONE_AGENT_ID).toBe(mode)
+    const remote = await buildMcpEnv(MODES, 'task-chat', mode, undefined, REMOTE)
+    expect(remote.SLAYZONE_AGENT_ID).toBe(mode)
   })
   // Tells `slay` it runs under a chat (e.g. a created artifact is shown inline in
   // the chat, so it does not also open the artifact panel).

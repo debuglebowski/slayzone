@@ -78,6 +78,40 @@ afterEach(() => {
   else process.env.SLAYZONE_COMPUTER_BIN_OVERRIDE_DIR = savedOverride
 })
 
+describe('buildSpawnEnv — agent hook URL', () => {
+  const URL = 'http://127.0.0.1:4242/api/agent-hook'
+  const ctx = (): HandlerContext => ({ ...ctxWith(), agentHookUrl: URL })
+  // notify.sh (shared, never edited) forwards a hook when it has both a URL and
+  // SLAYZONE_AGENT_ID. The URL goes only to an agent whose hooks SlayZone handles.
+  it.each(['claude-code', 'codex', 'gemini', 'antigravity', 'opencode'])(
+    'points a %s agent’s hooks at this computer',
+    (agent) => {
+      expect(buildSpawnEnv(ctx(), { SLAYZONE_AGENT_ID: agent }).SLAYZONE_AGENT_HOOK_URL).toBe(URL)
+      expect(buildPtySpawnEnv(ctx(), { SLAYZONE_AGENT_ID: agent }).SLAYZONE_AGENT_HOOK_URL).toBe(
+        URL
+      )
+    }
+  )
+  // A chat agent is still an agent (SLAYZONE_AGENT_ID, for `slay`), but its runtime
+  // reads its hooks from its own stream: forwarding them as well would handle each twice.
+  it.each(['claude-chat', 'codex-chat'])('gives a %s agent no hook URL', (agent) => {
+    const env = buildSpawnEnv(ctx(), { SLAYZONE_AGENT_ID: agent })
+    expect(env.SLAYZONE_AGENT_ID).toBe(agent)
+    expect(env).not.toHaveProperty(['SLAYZONE_AGENT_HOOK_URL'])
+  })
+  it('gives a process that is no agent no hook URL, whatever the hub sent', () => {
+    expect(buildSpawnEnv(ctx())).not.toHaveProperty(['SLAYZONE_AGENT_HOOK_URL'])
+    expect(
+      buildSpawnEnv(ctx(), { SLAYZONE_AGENT_HOOK_URL: 'http://hub:1/api/agent-hook' })
+    ).not.toHaveProperty(['SLAYZONE_AGENT_HOOK_URL'])
+  })
+  it('never passes a hub bearer to a spawn on a computer with a hook relay', () => {
+    expect(buildSpawnEnv(ctx(), { SLAYZONE_HUB_TOKEN: 't' })).not.toHaveProperty([
+      'SLAYZONE_HUB_TOKEN'
+    ])
+  })
+})
+
 describe('buildSpawnEnv — binOverrideDir', () => {
   it('leaves PATH untouched when no override dir is configured', () => {
     process.env.PATH = ['/usr/bin', '/bin'].join(delimiter)

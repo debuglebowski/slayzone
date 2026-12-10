@@ -11,6 +11,12 @@
  *   `agent_id`) is not the task's reply. With a `note`, the newest reply is the task's
  *   status line.
  *
+ * A chat agent (`claude-chat`, `codex-chat`) runs no SlayZone hooks: its runtime owns
+ * the session and reads the CLI's stream itself. The same two reports come from that
+ * stream instead (`reportsFromChatEvent`): a TodoWrite tool call, and at a main turn's
+ * end (`result`) its last message — Claude's result text, else (Codex, whose result has
+ * none) the turn's last main-agent message.
+ *
  * Asks are no longer derived from hooks (AskUserQuestion, permission prompts, plan
  * approval, MCP elicitation): the agent's own session shows them, and the agent's
  * state says it waits on the user.
@@ -19,7 +25,7 @@
  * the hub, which validates each against `ReportInput` (`@slayzone/task-contracts`).
  */
 import { replyLine } from '@slayzone/task-contracts'
-import type { ResolvedAgentHook } from '@slayzone/terminal-contracts'
+import type { AgentEvent, ResolvedAgentHook } from '@slayzone/terminal-contracts'
 
 /** A `ReportInput` (task-contracts), as far as this side builds one. */
 export interface HookReport {
@@ -50,15 +56,17 @@ interface LastReply {
   at: number
 }
 
-/** What this computer remembers between one agent's hooks. */
+/** What this computer remembers between one agent's hooks (or chat events). */
 export interface HookReportsMemory {
   todos: TodoMemory
   replies: Map<string, LastReply>
+  /** Each chat tab's last main-agent message in its running turn. */
+  turnText: Map<string, string>
   now: () => number
 }
 
 export function createHookReportsMemory(opts: { now?: () => number } = {}): HookReportsMemory {
-  return { todos: new Map(), replies: new Map(), now: opts.now ?? Date.now }
+  return { todos: new Map(), replies: new Map(), turnText: new Map(), now: opts.now ?? Date.now }
 }
 
 function todosFrom(input: unknown, taskId: string, memory: TodoMemory): HookReport[] {
@@ -101,17 +109,30 @@ function replyFrom(
   // A subagent's hooks name it; only the main agent's turn is the task's reply.
   if (str(raw.agent_id)) return []
   const message = raw.last_assistant_message ?? raw['last-assistant-message']
-  const text = typeof message === 'string' ? replyLine(message) : null
+  return typeof message === 'string' ? reply(hook.taskId, message, hook.hookEvent, memory) : []
+}
+
+/** The task's reply for a turn-end `message`, once per turn (`event`: what ended it). */
+function reply(
+  taskId: string,
+  message: string,
+  event: string,
+  memory: HookReportsMemory
+): HookReport[] {
+  const text = replyLine(message)
   if (!text) return []
   const at = memory.now()
-  const last = memory.replies.get(hook.taskId)
-  if (last && last.text === text && last.event !== hook.hookEvent && at - last.at < SAME_TURN_MS)
-    return []
-  memory.replies.delete(hook.taskId)
-  memory.replies.set(hook.taskId, { text, event: hook.hookEvent, at })
-  while (memory.replies.size > MAX_REPLY_TASKS)
-    memory.replies.delete(memory.replies.keys().next().value!)
+  const last = memory.replies.get(taskId)
+  if (last && last.text === text && last.event !== event && at - last.at < SAME_TURN_MS) return []
+  remember(memory.replies, taskId, { text, event, at })
   return [{ type: 'reply', text }]
+}
+
+/** Set `key` as the newest entry, keeping at most `MAX_REPLY_TASKS`. */
+function remember<V>(map: Map<string, V>, key: string, value: V): void {
+  map.delete(key)
+  map.set(key, value)
+  while (map.size > MAX_REPLY_TASKS) map.delete(map.keys().next().value!)
 }
 
 /** The reports a hook implies (none for most hooks). */
@@ -126,4 +147,48 @@ export function reportsFromHook(hook: ResolvedAgentHook, memory: HookReportsMemo
   )
     return todosFrom(raw.tool_input, hook.taskId, memory.todos)
   return replyFrom(hook, raw, memory)
+}
+
+// ── Chat agents: the same reports, from the runtime's saved stream events ───────
+
+/** Where a chat event comes from. */
+export interface ChatEventOrigin {
+  taskId: string
+  tabId: string
+}
+
+/**
+ * The reports a chat agent's SAVED event implies (none for most). `at`: the task and
+ * tab the event belongs to. Only the main agent's turn makes the task's reply: a
+ * subagent's message or result names its parent tool call.
+ */
+export function reportsFromChatEvent(
+  event: AgentEvent,
+  at: ChatEventOrigin,
+  memory: HookReportsMemory
+): HookReport[] {
+  switch (event.kind) {
+    case 'tool-call':
+      return event.name === 'TodoWrite' ? todosFrom(event.input, at.taskId, memory.todos) : []
+    case 'user-message':
+      // A message taken into the running turn is part of it; any other starts a turn
+      // (or is replayed history, which no reply comes from).
+      if (!event.joinsTurn) memory.turnText.delete(at.tabId)
+      return []
+    case 'assistant-text':
+      if (!event.parentToolUseId && event.text.trim())
+        remember(memory.turnText, at.tabId, event.text)
+      return []
+    case 'result': {
+      if (event.parentToolUseId) return []
+      const last = memory.turnText.get(at.tabId)
+      memory.turnText.delete(at.tabId)
+      // A failed or stopped turn has no answer to report.
+      if (event.isError || event.subtype === 'interrupted') return []
+      const message = event.text?.trim() ? event.text : last
+      return message ? reply(at.taskId, message, event.kind, memory) : []
+    }
+    default:
+      return []
+  }
 }

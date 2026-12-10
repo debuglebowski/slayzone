@@ -5,7 +5,15 @@ import { join } from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { build } from 'esbuild'
-import { toolPreviewVersion, type ChatRowDetailRef } from '@slayzone/terminal-contracts'
+import {
+  toolPreviewVersion,
+  type AgentEvent,
+  type ChatRowDetailRef
+} from '@slayzone/terminal-contracts'
+import {
+  AGENT_REPORTS_EVENT_NAME,
+  ComputerNotificationMethods
+} from '@slayzone/computer-transport/shared'
 import { decodeTimelineState } from '@slayzone/terminal/timeline-checkpoint'
 import { TIMELINE_PROJECTION_VERSION } from '@slayzone/terminal/timeline-projection'
 import { createChatRuntimeHandlers } from './chat-runtime'
@@ -710,5 +718,78 @@ test('online handler close drains remaining controllers and keeps its failed res
   } finally {
     factory.mockRestore()
     handles.splice(handles.indexOf(h), 1)
+  }
+})
+
+test('a chat turn’s TodoWrite todos and reply reach the hub as agent reports', async () => {
+  const open = runtimeFactory.openComputerChatRuntime
+  let runtime: Awaited<ReturnType<typeof open>> | null = null
+  const factory = vi
+    .spyOn(runtimeFactory, 'openComputerChatRuntime')
+    .mockImplementation(async (opts) => (runtime = await open(opts)))
+  const { h, notifications } = setup()
+  try {
+    await h.request({ kind: 'bootstrap', value: bootstrap })
+    const emit = (event: Record<string, unknown>, seq: number, live?: number) =>
+      runtime!.events.emit('event', 'tab', event as unknown as AgentEvent, seq, live)
+    emit({ kind: 'user-message', id: 'u', text: 'go' }, 1)
+    emit(
+      {
+        kind: 'tool-call',
+        id: 'tw',
+        name: 'TodoWrite',
+        input: { todos: [{ content: 'Unit tests', status: 'in_progress' }] }
+      },
+      2
+    )
+    emit({ kind: 'assistant-text', messageId: 'm', text: 'All done.\nDetails' }, 3)
+    // A live event (never saved) is not part of the turn's record.
+    emit({ kind: 'assistant-text', messageId: 'm2', text: 'Live only' }, 3, 1)
+    emit(
+      {
+        kind: 'result',
+        subtype: 'success',
+        isError: false,
+        durationMs: 1,
+        durationApiMs: 1,
+        numTurns: 1,
+        totalCostUsd: 0,
+        stopReason: null,
+        terminalReason: null,
+        text: null,
+        modelUsage: {},
+        usage: {
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheReadInputTokens: 0,
+          cacheCreationInputTokens: 0
+        },
+        permissionDenials: []
+      },
+      4
+    )
+    const reports = (notifications as Array<{ m: string; p: { name?: string; payload?: unknown } }>)
+      .filter(
+        (n) => n.m === ComputerNotificationMethods.event && n.p.name === AGENT_REPORTS_EVENT_NAME
+      )
+      .map((n) => n.p.payload)
+    expect(reports).toEqual([
+      {
+        taskId: 'task',
+        agentId: 'claude-chat',
+        reports: [
+          {
+            type: 'todo',
+            text: 'Unit tests',
+            item: 'Unit tests',
+            state: 'doing',
+            payload: { source: 'hook' }
+          }
+        ]
+      },
+      { taskId: 'task', agentId: 'claude-chat', reports: [{ type: 'reply', text: 'All done.' }] }
+    ])
+  } finally {
+    factory.mockRestore()
   }
 })

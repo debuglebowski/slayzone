@@ -32,6 +32,7 @@ import {
 } from '@slayzone/computer-transport/server'
 import {
   TypedEventEmitter,
+  AGENT_REPORTS_EVENT_NAME,
   CHAT_DIRECT_WRITE_EVENT_NAME,
   type ChatDirectWritePayload,
   ComputerNotificationMethods,
@@ -58,6 +59,7 @@ import {
   type SessionMoveFiles
 } from './session-move-files'
 import { createWorkspaceChangesHandlers } from './workspace-changes'
+import { createHookReportsMemory, reportsFromChatEvent } from './agent-reports'
 import type { HandlerContext } from './types'
 import { relocatedPath } from '../project-relocation'
 import { createDirectChatFanout, type DirectChatEvent } from '../direct/chat-fanout'
@@ -223,6 +225,8 @@ export function createChatRuntimeHandlers(opts: {
     }))
   let localProcs: ReturnType<typeof createProcHandlers> | null = null
   const directFanout = createDirectChatFanout()
+  /** Each chat task's todo list, last reply and running turn (./agent-reports). */
+  const reportsMemory = createHookReportsMemory()
   /** Which tabs' full events this hub wants (`relay.watch`); all until it says. */
   const relay = createChatRelayFilter()
   function runtime(): Promise<OnlineComputerChatRuntime> {
@@ -328,6 +332,27 @@ export function createChatRuntimeHandlers(opts: {
       }
       publishToHub(owner ?? null, type, data)
     }
+    /**
+     * A chat agent's TodoWrite and turn-end reply, as agent reports (./agent-reports):
+     * chat modes run no SlayZone hooks, so the hook server never sees them. Through
+     * the same `agent-reports` event (author `hook`) a terminal agent's hooks use.
+     */
+    function relayReports(tabId: string, event: AgentEvent) {
+      if (closed || resetting || generation !== epoch) return
+      try {
+        const owner = instance?.publicationOwner(tabId)
+        if (!owner) return
+        const { taskId, mode } = owner.identity
+        const reports = reportsFromChatEvent(event, { taskId, tabId }, reportsMemory)
+        if (reports.length > 0)
+          opts.ctx.dialer.notify(ComputerNotificationMethods.event, {
+            name: AGENT_REPORTS_EVENT_NAME,
+            payload: { taskId, agentId: mode, reports }
+          })
+      } catch {
+        opts.ctx.log('chat agent-reports relay failed')
+      }
+    }
     function publishToHub(
       owner: { identity: { id: string; epoch: number; tabId: string } } | null,
       type: string,
@@ -416,9 +441,10 @@ export function createChatRuntimeHandlers(opts: {
           opts.ctx.log('chat agent-state persistence failed', { error: String(error) })
         )
     })
-    instance.events.on('event', (tabId, event, seq, live, at) =>
+    instance.events.on('event', (tabId, event, seq, live, at) => {
       publish('event', { tabId, event, seq, live, at })
-    )
+      if (live === undefined) relayReports(tabId, event)
+    })
     instance.events.on('exit', (tabId, sessionId, code, signal) =>
       publish('exit', { tabId, sessionId, code, signal })
     )

@@ -71,7 +71,8 @@ it('replaces connector while idle terminal and running job keep their PIDs', asy
       command: process.execPath,
       // The proc spawn boundary deliberately strips inherited Electron launch flags.
       // This fixture explicitly runs its Electron executable as a Node child.
-      env: { ELECTRON_RUN_AS_NODE: '1' },
+      // It stands in for a hook agent: only such a spawn is given the hook URL.
+      env: { ELECTRON_RUN_AS_NODE: '1', SLAYZONE_AGENT_ID: 'claude-code' },
       args: [
         '-e',
         `const fs=require('node:fs'); fs.writeFileSync(${JSON.stringify(join(root, 'env.json'))}, JSON.stringify(process.env)); setInterval(()=> {if(fs.existsSync(${JSON.stringify(join(root, 'finish'))})) {console.log('output-during-handover');process.exit(7)}},50)`

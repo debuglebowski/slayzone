@@ -8,6 +8,7 @@ import { mergePathLists, resolveUserShell } from '@slayzone/platform'
 import { sanitizeSpawnEnv } from '@slayzone/platform/env-manifest'
 import { userInfo } from 'node:os'
 import { pickHubPtyEnv } from '@slayzone/computer-transport/shared'
+import { HOOK_SUPPORTED_AGENT_IDS, type HookAgentId } from '@slayzone/terminal-contracts'
 import type { HandlerContext } from './types'
 import type { CliRelayCapability } from '../cli-relay'
 
@@ -31,12 +32,19 @@ export function buildSpawnEnv(
   // strip any hub bearer the hub baked into `overrides` — no per-agent token in
   // subprocess env, and the agent env is byte-identical to a local spawn's hook
   // wiring. Distinct from the base sanitize above: this guards a token the HUB
-  // passed in, which sanitizeSpawnEnv (base-only) never sees. Without it a
-  // computer-hosted CHAT agent would post its hooks at a hub URL that does not
-  // resolve from this machine — no spinner, no unread dot.
+  // passed in, which sanitizeSpawnEnv (base-only) never sees.
+  //
+  // The URL goes ONLY to an agent whose hooks SlayZone handles (the hub's
+  // SLAYZONE_AGENT_ID names one), as a local spawn gets it only when hook-capable
+  // (terminal mcp-env.ts). The shared notify.sh forwards a hook whenever it has
+  // both a URL and SLAYZONE_AGENT_ID, and a chat agent carries the id (for `slay`)
+  // while its runtime reads its hooks from its own stream: forwarding them as
+  // well would handle each twice. A process that is no agent never needed it.
   if (ctx.agentHookUrl) {
-    merged.SLAYZONE_AGENT_HOOK_URL = ctx.agentHookUrl
     delete merged.SLAYZONE_HUB_TOKEN
+    if (HOOK_SUPPORTED_AGENT_IDS.has(merged.SLAYZONE_AGENT_ID as HookAgentId))
+      merged.SLAYZONE_AGENT_HOOK_URL = ctx.agentHookUrl
+    else delete merged.SLAYZONE_AGENT_HOOK_URL
   }
   // Which hub `slay` in this process belongs to: the one that asked for it, as this
   // box reaches it. Without it a task terminal's `slay` fell through to the hub

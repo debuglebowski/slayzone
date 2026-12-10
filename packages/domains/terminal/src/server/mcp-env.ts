@@ -104,7 +104,9 @@ export async function resolveRemoteMcpEnv(
  *                              `agentId`, which the server accepts only when it
  *                              names a known agent). Equals the mode for a built-in.
  *                              The mode travels in the context blob as `mode` when
- *                              it differs (a user-defined provider).
+ *                              it differs (a user-defined provider). A chat mode
+ *                              gets this var too (without any other hook env): see
+ *                              the SLAYZONE_AGENT_SURFACE assignment below.
  *   SLAYZONE_ROOT            - resolved on-disk anchor, set for EVERY spawn (not
  *                              just hook-capable ones): the `slay` CLI inside the
  *                              child finds the DB directly in `<ROOT>` (same one
@@ -191,7 +193,19 @@ export async function buildMcpEnv(
   // The agent is driven through a chat, not a terminal — so `slay` can tell the two
   // apart (a chat shows a created artifact inline, so `artifacts create` does not
   // also open the artifact panel). Local and remote alike; absent for a terminal.
-  if (agentId && isChatSupported(agentId)) env.SLAYZONE_AGENT_SURFACE = 'chat'
+  //
+  // A chat agent is still the agent: `slay` credits what it writes to it
+  // (cli-author.ts), links a subtask it splits off to its task, and refuses to let
+  // it wait on its own chat turn. So it carries SLAYZONE_AGENT_ID — but nothing
+  // else of the hook env: the chat runtime owns its session and derives its reports
+  // from the CLI's own stream (computer handlers/agent-reports.ts), so its hooks
+  // must not be forwarded too. notify.sh forwards only with a hook URL, which a
+  // chat spawn never gets (here: not hook-capable; on a computer: spawn-env.ts
+  // gives it only to a hook agent).
+  if (agentId && isChatSupported(agentId)) {
+    env.SLAYZONE_AGENT_SURFACE = 'chat'
+    env.SLAYZONE_AGENT_ID = agentId
+  }
 
   // On-disk anchor for EVERY spawn, hook-capable or not — this hub's own root,
   // which the `slay` CLI inside the child uses to find the DB (post-flattening
