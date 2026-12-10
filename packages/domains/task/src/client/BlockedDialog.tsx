@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { AlarmClock, Ban, ListChecks, MessageSquareText, X } from 'lucide-react'
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } from '@slayzone/ui'
-import type { Task } from '@slayzone/task-contracts'
 import { parseSnoozeText } from './snooze-text'
 import { formatSnoozeAt, getSnoozePresets } from './snooze-time'
 import { useBoardTasksAndProjects } from './useBoardTasks'
@@ -10,7 +9,7 @@ import {
   WATCH_LABEL as LABEL,
   watchesAlreadyMet,
   type TaskWatch,
-  type WatchBoard
+  watchBoardOf
 } from './TaskWatchPicker'
 
 /** What a task is blocked on — tasks (each until a state) or a reason (by hand; may be
@@ -160,11 +159,7 @@ function BlockedDialogBody({
   const reasonRef = useRef<HTMLTextAreaElement>(null)
   const untilRef = useRef<HTMLInputElement>(null)
 
-  const board: WatchBoard = {
-    tasks: loaded?.tasks ?? [],
-    columnsOf: (task: Task | undefined) =>
-      task ? loaded?.projects.find((p) => p.id === task.project_id)?.columns_config : undefined
-  }
+  const board = watchBoardOf(loaded)
 
   const typed = untilText.trim() !== ''
   const typedUntil = typed ? parseSnoozeText(untilText, now) : null

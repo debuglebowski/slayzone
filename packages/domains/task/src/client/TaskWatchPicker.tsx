@@ -8,11 +8,11 @@ import {
   type SnoozeWatchState,
   type Task
 } from '@slayzone/task-contracts'
-import type { ColumnConfig } from '@slayzone/workflow'
+import type { Project } from '@slayzone/projects-contracts'
+import { isTerminalStatus, type ColumnConfig } from '@slayzone/workflow'
+import { BlockerStatusIcon } from './BlockerStatusIcon'
 import { DEFAULT_WATCH_STATE, WatchStateSelect } from './WatchStateSelect'
 
-export const WATCH_ROW =
-  'flex w-full items-center gap-3 px-9 py-2.5 text-left font-mono text-[14px]'
 export const WATCH_LABEL = 'font-mono text-xs uppercase tracking-wide text-muted-foreground'
 
 /** A task picked, and the state it waits for. */
@@ -25,6 +25,64 @@ export interface TaskWatch {
 export interface WatchBoard {
   tasks: readonly Task[]
   columnsOf: (task: Task | undefined) => ColumnConfig[] | null | undefined
+  /** Each one's project, beside it (its name and color); absent: not shown. */
+  projectOf?: (task: Task | undefined) => Pick<Project, 'name' | 'color'> | undefined
+}
+
+/** The picker's board, from the board's tasks and projects (`useBoardTasksAndProjects`). */
+export function watchBoardOf(
+  loaded: { tasks: readonly Task[]; projects: readonly Project[] } | undefined
+): WatchBoard {
+  const projectOf = (task: Task | undefined) =>
+    task ? loaded?.projects.find((p) => p.id === task.project_id) : undefined
+  return {
+    tasks: loaded?.tasks ?? [],
+    columnsOf: (task) => projectOf(task)?.columns_config,
+    projectOf
+  }
+}
+
+/** Most results the picker lists (it scrolls). */
+const RESULT_LIMIT = 50
+
+/**
+ * The tasks to offer, best first: with a query, titles starting with it, then the rest
+ * matching; each group open tasks before done or canceled ones, the most recently
+ * changed first.
+ */
+function rankTasks(tasks: readonly Task[], board: WatchBoard, q: string): Task[] {
+  const rank = (t: Task): number =>
+    (q && !t.title.toLowerCase().startsWith(q) ? 2 : 0) +
+    (isTerminalStatus(t.status, board.columnsOf(t)) ? 1 : 0)
+  const changed = (t: Task): number => Date.parse(t.updated_at ?? '') || 0
+  return tasks
+    .map((t) => ({ t, rank: rank(t), at: changed(t) }))
+    .sort((a, b) => a.rank - b.rank || b.at - a.at)
+    .map((r) => r.t)
+}
+
+/** A title, the part matching `q` raised. */
+function Highlighted({ title, q }: { title: string; q: string }): React.ReactNode {
+  const at = q ? title.toLowerCase().indexOf(q) : -1
+  if (at < 0) return title
+  return (
+    <>
+      {title.slice(0, at)}
+      <span className="font-semibold text-foreground">{title.slice(at, at + q.length)}</span>
+      {title.slice(at + q.length)}
+    </>
+  )
+}
+
+/** A task's project: its color dot and name. */
+function ProjectTag({ project }: { project: Pick<Project, 'name' | 'color'> | undefined }) {
+  if (!project?.name) return null
+  return (
+    <span className="flex max-w-40 shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+      <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />
+      <span className="truncate">{project.name}</span>
+    </span>
+  )
 }
 
 /**
@@ -102,16 +160,18 @@ export function TaskWatchPicker({
   const chosen = new Set(watches.map((w) => w.taskId))
   const excluded = new Set(excludeTaskIds)
   const q = query.trim().toLowerCase()
-  const results = board.tasks
-    .filter(
+  const results = rankTasks(
+    board.tasks.filter(
       (t) =>
         !excluded.has(t.id) &&
         !chosen.has(t.id) &&
         !t.archived_at &&
         !t.is_temporary &&
         (!q || t.title.toLowerCase().includes(q))
-    )
-    .slice(0, 8)
+    ),
+    board,
+    q
+  ).slice(0, RESULT_LIMIT)
   const active = Math.min(selected, results.length - 1)
   const full = watches.length >= SNOOZE_WATCH_LIMIT
 
@@ -158,33 +218,55 @@ export function TaskWatchPicker({
       </div>
 
       {(q || watches.length === 0) && (
-        <div role="listbox" aria-label="Tasks" className="pb-2">
-          {results.length === 0 ? (
-            <div className={cn(WATCH_ROW, 'text-muted-foreground')}>no task matches</div>
-          ) : (
-            results.map((task, i) => (
-              <button
-                key={task.id}
-                type="button"
-                role="option"
-                aria-selected={i === active}
-                data-testid={`${testIdPrefix}-result`}
-                onMouseMove={() => setSelected(i)}
-                onClick={() => add(task)}
-                className={cn(
-                  WATCH_ROW,
-                  i === active ? 'bg-accent text-foreground' : 'text-muted-foreground'
-                )}
-              >
-                <span className="min-w-0 flex-1 truncate">{task.title}</span>
-              </button>
-            ))
-          )}
+        <div className="px-6 pb-3">
+          <div className="flex items-center justify-between px-3 pb-1.5">
+            <span className={WATCH_LABEL}>{q ? 'matches' : 'recent'}</span>
+            {results.length > 0 && (
+              <span className="text-[10px] text-muted-foreground">↑↓ move · ↵ add</span>
+            )}
+          </div>
+          <div
+            role="listbox"
+            aria-label="Tasks"
+            className="flex max-h-64 flex-col gap-0.5 overflow-y-auto"
+          >
+            {results.length === 0 ? (
+              <div className="px-3 py-2 text-sm text-muted-foreground">no task matches</div>
+            ) : (
+              results.map((task, i) => (
+                <button
+                  key={task.id}
+                  ref={
+                    i === active ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined
+                  }
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={i === active}
+                  data-testid={`${testIdPrefix}-result`}
+                  onMouseMove={() => setSelected(i)}
+                  onClick={() => add(task)}
+                  className={cn(
+                    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm',
+                    i === active ? 'bg-accent text-foreground' : 'text-foreground/80'
+                  )}
+                >
+                  <span className="flex size-3.5 shrink-0 items-center justify-center">
+                    <BlockerStatusIcon task={task} columns={board.columnsOf(task)} />
+                  </span>
+                  <span data-part="title" className="min-w-0 flex-1 truncate">
+                    <Highlighted title={task.title} q={q} />
+                  </span>
+                  <ProjectTag project={board.projectOf?.(task)} />
+                </button>
+              ))
+            )}
+          </div>
         </div>
       )}
 
       {watches.length > 0 && (
-        <div className="flex flex-col gap-1 px-9 pb-3">
+        <div className="flex flex-col gap-1.5 px-9 pb-3">
           <span className={WATCH_LABEL}>{label}</span>
           {watches.map((watch, i) => {
             const task = taskById.get(watch.taskId)
@@ -192,9 +274,13 @@ export function TaskWatchPicker({
               <div
                 key={watch.taskId}
                 data-testid={`${testIdPrefix}-watch`}
-                className="flex items-center gap-2 text-sm"
+                className="flex items-center gap-3 rounded-lg border border-border bg-surface-1 py-1.5 pr-2 pl-3 text-sm"
               >
+                <span className="flex size-3.5 shrink-0 items-center justify-center">
+                  {task && <BlockerStatusIcon task={task} columns={board.columnsOf(task)} />}
+                </span>
                 <span className="min-w-0 flex-1 truncate">{task?.title ?? 'a task'}</span>
+                <ProjectTag project={board.projectOf?.(task)} />
                 <WatchStateSelect
                   value={watch.state}
                   onChange={(state) =>

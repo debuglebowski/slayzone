@@ -12,10 +12,23 @@ import { BlockedDialog, type BlockedInput } from './BlockedDialog'
 const board = {
   tasks: [
     { id: 'me', title: 'Me', status: 'todo', project_id: 'p' },
-    { id: 'a', title: 'Alpha', status: 'in_progress', project_id: 'p' },
-    { id: 'd', title: 'Delta', status: 'done', project_id: 'p' }
+    {
+      id: 'd',
+      title: 'Delta',
+      status: 'done',
+      project_id: 'p',
+      updated_at: '2026-12-09T10:00:00Z'
+    },
+    {
+      id: 'a',
+      title: 'Alpha',
+      status: 'in_progress',
+      project_id: 'p',
+      updated_at: '2026-12-01T10:00:00Z'
+    },
+    { id: 'b', title: 'Beta', status: 'todo', project_id: 'p', updated_at: '2026-12-08T10:00:00Z' }
   ],
-  projects: [{ id: 'p', columns_config: null }]
+  projects: [{ id: 'p', name: 'Web', color: '#ef4444', columns_config: null }]
 }
 vi.mock('./useBoardTasks', () => ({ useBoardTasksAndProjects: () => board }))
 
@@ -81,6 +94,18 @@ describe('BlockedDialog', () => {
     const input = h.onBlock.mock.calls[0][0]
     expect(input.watches).toEqual(ALPHA)
     expect(new Date(input.until!).getDate()).toBe(11)
+  })
+
+  it('open tasks first, most recent first; a query: titles starting with it first', () => {
+    const h = setup()
+    const titles = () =>
+      screen
+        .queryAllByTestId('blocked-result')
+        .map((r) => r.querySelector('[data-part="title"]')?.textContent)
+    expect(titles()).toEqual(['Beta', 'Alpha', 'Delta'])
+    expect(screen.getAllByTestId('blocked-result')[0].textContent).toContain('Web')
+    fireEvent.change(h.search, { target: { value: 'a' } })
+    expect(titles()).toEqual(['Alpha', 'Beta', 'Delta'])
   })
 
   it('never offers the task itself', () => {

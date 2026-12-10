@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button, cn, SegmentedControl } from '@slayzone/ui'
-import type { SnoozeWakeOn, Task } from '@slayzone/task-contracts'
+import type { SnoozeWakeOn } from '@slayzone/task-contracts'
 import { parseSnoozeText } from './snooze-text'
 import { formatSnoozeAt } from './snooze-time'
 import { useBoardTasksAndProjects } from './useBoardTasks'
@@ -9,7 +9,7 @@ import {
   TaskWatchPicker,
   WATCH_LABEL as LABEL,
   watchesAlreadyMet,
-  type WatchBoard
+  watchBoardOf
 } from './TaskWatchPicker'
 
 /**
@@ -46,11 +46,7 @@ export function SnoozeWaitPicker({
   const [limitText, setLimitText] = useState('')
   const now = new Date()
 
-  const board: WatchBoard = {
-    tasks: loaded?.tasks ?? [],
-    columnsOf: (task: Task | undefined) =>
-      task ? loaded?.projects.find((p) => p.id === task.project_id)?.columns_config : undefined
-  }
+  const board = watchBoardOf(loaded)
 
   // A limit typed ("fri", "3 days"); the current one when changing a wait.
   const typedLimit = limitText.trim() ? parseSnoozeText(limitText, now) : null
