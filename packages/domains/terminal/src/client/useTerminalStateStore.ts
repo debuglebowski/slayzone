@@ -35,6 +35,7 @@ import {
   applyExit,
   applyWaiting,
   blockedTaskIds,
+  taskBlockers,
   applyHibernated,
   applyStateChange,
   clearSession,
@@ -141,6 +142,22 @@ export function useSessionWaiting(sessionId: string): SessionWaiting | undefined
 export function useBlockedTaskIds(): Set<string> {
   const ids = useTerminalStateStore(useShallow((s) => blockedTaskIds(s.waitingById)))
   return useMemo(() => new Set(ids), [ids])
+}
+
+/** What blocks each task's sessions on the user (`sessionBlocker`): a question beats a
+ *  permission. The tasks are {@link useBlockedTaskIds}'. Re-renders only on change. */
+export function useTaskBlockers(): Map<string, 'question' | 'permission'> {
+  const pairs = useTerminalStateStore(useShallow((s) => taskBlockers(s.waitingById)))
+  return useMemo(
+    () =>
+      new Map(
+        pairs.map((p) => {
+          const at = p.lastIndexOf(':')
+          return [p.slice(0, at), p.slice(at + 1) as 'question' | 'permission'] as const
+        })
+      ),
+    [pairs]
+  )
 }
 
 /** Task-level state — the task's MAIN session is `${taskId}:${taskId}`. */

@@ -12,14 +12,21 @@ import {
   SUPERSLAY_REASONS,
   sessionLeftMs,
   shownFate,
+  sortRule,
   startTally,
+  superSlayProjectIds,
   superSlayQueue,
   tallySession,
   waitReason,
+  waitedOrder,
   waitingTasks,
-  withProjectToggled,
+  withWaitedOrder,
+  type SuperSlayBlocker,
+  type SuperSlayCondition,
+  type SuperSlayFacts,
   type SuperSlayReason,
   type SuperSlaySettings,
+  type SuperSlaySort,
   type SuperSlayTask,
   type WaitingTask
 } from './superslay'
@@ -27,7 +34,15 @@ import {
 const task = (id: string, over: Partial<SuperSlayTask> = {}): SuperSlayTask => ({
   id,
   project_id: 'p1',
+  parent_id: null,
+  title: id,
   status: 'in_progress',
+  priority: 3,
+  due_date: null,
+  estimate: null,
+  agent_id: 'claude-code',
+  pinned: false,
+  is_blocked: false,
   archived_at: null,
   needs_attention: false,
   needs_attention_at: null,
@@ -38,9 +53,22 @@ const task = (id: string, over: Partial<SuperSlayTask> = {}): SuperSlayTask => (
   ...over
 })
 
-const settings = (over: Partial<SuperSlaySettings> = {}): SuperSlaySettings => ({
-  ...DEFAULT_SUPERSLAY_SETTINGS,
+const NOW = Date.parse('2026-06-15T12:00:00Z')
+const facts = (over: Partial<SuperSlayFacts> = {}): SuperSlayFacts => ({
+  now: NOW,
+  controlledIds: new Set(),
+  openTabIds: new Set(),
+  tagsOf: () => [],
   ...over
+})
+
+const rules = (
+  conditions: SuperSlayCondition[] = [],
+  sorts: SuperSlaySort[] = [],
+  op: 'and' | 'or' = 'and'
+): Pick<SuperSlaySettings, 'conditions' | 'sorts'> => ({
+  conditions: { op, items: conditions },
+  sorts
 })
 
 describe('waitReason', () => {
@@ -49,12 +77,19 @@ describe('waitReason', () => {
     acknowledged: false,
     snoozed_until: null
   }
-  it('a blocker (open ask, question, permission) wins, then an error, then a stop', () => {
+  it('a blocker wins (a question before a permission), then an error, then a stop', () => {
     expect(waitReason({ needs_attention: true, snoozed_until: null }, 'error', true)).toBe('asks')
-    expect(waitReason({ ...unacked, acknowledged: true }, 'running', true)).toBe('asks')
+    expect(waitReason({ ...unacked, acknowledged: true }, 'running', 'question')).toBe('asks')
+    expect(waitReason({ ...unacked, acknowledged: true }, 'running', 'permission')).toBe(
+      'permission'
+    )
     expect(waitReason(unacked, 'error', false)).toBe('error')
     expect(waitReason(unacked, 'idle', false)).toBe('finished')
-    expect(waitReason(unacked, 'background', false)).toBe('finished')
+    expect(waitReason(unacked, 'idle', null)).toBe('finished')
+  })
+
+  it('a stop with subagents or background jobs still running is background work', () => {
+    expect(waitReason(unacked, 'background', false)).toBe('background')
   })
 
   it('an acknowledged stop is not waiting on you; unread alone does not decide', () => {
@@ -76,14 +111,21 @@ describe('waitReason', () => {
       snoozed_until: '2099-01-01T00:00:00Z'
     }
     for (const state of ['idle', 'error', 'background', 'running'])
-      for (const blocked of [false, true]) expect(waitReason(snoozed, state, blocked)).toBeNull()
+      for (const blocked of [false, true, 'permission' as const])
+        expect(waitReason(snoozed, state, blocked)).toBeNull()
     expect(waitReason({ ...snoozed, snoozed_until: '2020-01-01T00:00:00Z' }, 'idle', false)).toBe(
       'finished'
     )
   })
 
-  it('SUPERSLAY_REASONS lists the reasons in the order it tries them (Settings says so)', () => {
-    expect(SUPERSLAY_REASONS.map((r) => r.key)).toEqual(['asks', 'error', 'finished'])
+  it('SUPERSLAY_REASONS lists the reasons in the order it tries them', () => {
+    expect(SUPERSLAY_REASONS.map((r) => r.key)).toEqual([
+      'asks',
+      'permission',
+      'error',
+      'finished',
+      'background'
+    ])
   })
 
   it('a paused agent is a stopped one: finished, until acknowledged', () => {
@@ -108,12 +150,22 @@ describe('needsYouSince', () => {
 })
 
 describe('waitingTasks', () => {
-  const states: Record<string, string> = { a: 'idle', b: 'running', c: 'error', d: 'idle' }
-  const input = (tasks: SuperSlayTask[], asks: string[] = [], blocked: string[] = []) => ({
+  const states: Record<string, string> = {
+    a: 'idle',
+    b: 'running',
+    c: 'error',
+    d: 'idle',
+    e: 'background'
+  }
+  const input = (
+    tasks: SuperSlayTask[],
+    asks: string[] = [],
+    blockers: Record<string, SuperSlayBlocker> = {}
+  ) => ({
     tasks,
     stateOf: (id: string) => states[id],
     openAskTaskIds: new Set(asks),
-    blockedTaskIds: new Set(blocked),
+    blockers: new Map(Object.entries(blockers)),
     isDone: (t: SuperSlayTask) => t.status === 'done'
   })
 
@@ -124,7 +176,8 @@ describe('waitingTasks', () => {
           task('a', { agent_state_at: 1, acknowledged: false }),
           task('b'),
           task('c', { agent_state_at: 2, acknowledged: false }),
-          task('d', { acknowledged: true })
+          task('d', { acknowledged: true }),
+          task('e', { acknowledged: false })
         ],
         ['b']
       )
@@ -132,16 +185,24 @@ describe('waitingTasks', () => {
     expect(out.map((w) => [w.task.id, w.reason, w.since])).toEqual([
       ['a', 'finished', 1],
       ['b', 'asks', null],
-      ['c', 'error', 2]
+      ['c', 'error', 2],
+      ['e', 'background', null]
     ])
   })
 
-  it("an agent blocked on a question or permission asks, whatever it's acknowledged", () => {
-    const out = waitingTasks(input([task('b'), task('d', { acknowledged: true })], [], ['b', 'd']))
+  it("an agent blocked on a question or permission waits on you, whatever it's acknowledged", () => {
+    const out = waitingTasks(
+      input([task('b'), task('d', { acknowledged: true })], [], { b: 'question', d: 'permission' })
+    )
     expect(out.map((w) => [w.task.id, w.reason])).toEqual([
       ['b', 'asks'],
-      ['d', 'asks']
+      ['d', 'permission']
     ])
+  })
+
+  it('an open ask is a question, even with a permission prompt up', () => {
+    const out = waitingTasks(input([task('b')], ['b'], { b: 'permission' }))
+    expect(out.map((w) => w.reason)).toEqual(['asks'])
   })
 
   it('leaves out snoozed tasks, even blocked ones', () => {
@@ -149,7 +210,9 @@ describe('waitingTasks', () => {
       snoozed_until: '2099-01-01T00:00:00Z',
       acknowledged: false
     }
-    const out = waitingTasks(input([task('a', snoozed), task('b', snoozed)], ['b'], ['b']))
+    const out = waitingTasks(
+      input([task('a', snoozed), task('b', snoozed)], ['b'], { b: 'question' })
+    )
     expect(out).toEqual([])
   })
 
@@ -168,43 +231,174 @@ describe('superSlayQueue', () => {
     over: Partial<SuperSlayTask> = {},
     reason: SuperSlayReason = 'finished'
   ): WaitingTask => ({ task: task(id, over), reason, since })
+  const ids = (q: WaitingTask[]): string[] => q.map((x) => x.task.id)
+  const cond = (
+    field: SuperSlayCondition['field'],
+    op: SuperSlayCondition['op'] = 'is',
+    values: string[] = []
+  ): SuperSlayCondition => ({ field, op, values })
 
-  it('longest waiting first by default; unknown times last', () => {
-    const q = superSlayQueue([w('a', 30), w('b', null), w('c', 10)], settings(), new Set())
-    expect(q.map((x) => x.task.id)).toEqual(['c', 'a', 'b'])
+  it('no rules: every waiting task, longest waiting first, unknown times last', () => {
+    const q = superSlayQueue([w('a', 30), w('b', null), w('c', 10)], rules(), facts())
+    expect(ids(q)).toEqual(['c', 'a', 'b'])
   })
 
-  it('newest first when asked; unknown times still last', () => {
+  it('Time waiting: shortest first when asked; unknown times still last', () => {
     const q = superSlayQueue(
       [w('a', 30), w('b', null), w('c', 10)],
-      settings({ order: 'newest' }),
-      new Set()
+      rules([], [{ ...sortRule('waited'), dir: 'desc' }]),
+      facts()
     )
-    expect(q.map((x) => x.task.id)).toEqual(['a', 'c', 'b'])
+    expect(ids(q)).toEqual(['a', 'c', 'b'])
   })
 
-  it("only the chosen projects' tasks; null means every project", () => {
-    const list = [w('a', 1, { project_id: 'p1' }), w('b', 2, { project_id: 'p2' })]
-    expect(
-      superSlayQueue(list, settings({ projectIds: ['p2'] }), new Set()).map((x) => x.task.id)
-    ).toEqual(['b'])
-    expect(superSlayQueue(list, settings({ projectIds: [] }), new Set())).toEqual([])
-    expect(superSlayQueue(list, settings({ projectIds: null }), new Set())).toHaveLength(2)
+  describe('conditions', () => {
+    const list = [
+      w('a', 1, { project_id: 'p1', priority: 1 }, 'asks'),
+      w('b', 2, { project_id: 'p2', priority: 3 }, 'permission'),
+      w('c', 3, { project_id: 'p2', priority: 5 }, 'error')
+    ]
+
+    it('a list condition: any of (is), none of (is not); nothing picked: no constraint', () => {
+      expect(ids(superSlayQueue(list, rules([cond('project', 'is', ['p2'])]), facts()))).toEqual([
+        'b',
+        'c'
+      ])
+      expect(
+        ids(superSlayQueue(list, rules([cond('reason', 'not', ['asks', 'error'])]), facts()))
+      ).toEqual(['b'])
+      expect(ids(superSlayQueue(list, rules([cond('priority', 'is', [])]), facts()))).toHaveLength(
+        3
+      )
+    })
+
+    it('joined by and / or', () => {
+      const both = [cond('project', 'is', ['p2']), cond('priority', 'is', ['1'])]
+      expect(ids(superSlayQueue(list, rules(both, [], 'and'), facts()))).toEqual([])
+      expect(ids(superSlayQueue(list, rules(both, [], 'or'), facts()))).toEqual(['a', 'b', 'c'])
+    })
+
+    it('tags: any of its tags', () => {
+      const tagsOf = (id: string): string[] => (id === 'b' ? ['bug', 'ui'] : [])
+      expect(
+        ids(superSlayQueue(list, rules([cond('tags', 'is', ['ui'])]), facts({ tagsOf })))
+      ).toEqual(['b'])
+    })
+
+    it('waiting at least / under so many minutes; unknown times never match', () => {
+      const timed = [w('old', NOW - 90 * 60_000), w('new', NOW - 5 * 60_000), w('x', null)]
+      expect(ids(superSlayQueue(timed, rules([cond('waited', 'gte', ['30'])]), facts()))).toEqual([
+        'old'
+      ])
+      expect(ids(superSlayQueue(timed, rules([cond('waited', 'lt', ['30'])]), facts()))).toEqual([
+        'new'
+      ])
+    })
+
+    it('flags: orchestrated, blocked, sub-task, pinned, open in a tab', () => {
+      const flagged = [
+        w('a', 1, { is_blocked: true }),
+        w('b', 2, { parent_id: 'a' }),
+        w('c', 3, { pinned: true }),
+        w('d', 4)
+      ]
+      const f = facts({ controlledIds: new Set(['d']), openTabIds: new Set(['a', 'c']) })
+      const take = (c: SuperSlayCondition): string[] => ids(superSlayQueue(flagged, rules([c]), f))
+      expect(take(cond('controlled', 'not'))).toEqual(['a', 'b', 'c'])
+      expect(take(cond('blocked', 'is'))).toEqual(['a'])
+      expect(take(cond('subtask', 'not'))).toEqual(['a', 'c', 'd'])
+      expect(take(cond('pinned', 'is'))).toEqual(['c'])
+      expect(take(cond('open', 'is'))).toEqual(['a', 'c'])
+    })
   })
 
-  it('only the chosen reasons', () => {
-    const list = [w('a', 1, {}, 'asks'), w('b', 2, {}, 'finished')]
-    expect(
-      superSlayQueue(list, settings({ reasons: ['asks'] }), new Set()).map((x) => x.task.id)
-    ).toEqual(['a'])
-  })
+  describe('sort rules', () => {
+    it('a rank rule puts the picked values first, in their order; the rest follow, tied', () => {
+      const list = [
+        w('done', 1, {}, 'finished'),
+        w('perm', 2, {}, 'permission'),
+        w('ask', 3, {}, 'asks'),
+        w('err', 4, {}, 'error')
+      ]
+      const q = superSlayQueue(list, rules([], [sortRule('reason', ['error', 'asks'])]), facts())
+      // err, ask ranked; done and perm tie, then longest waiting first.
+      expect(ids(q)).toEqual(['err', 'ask', 'done', 'perm'])
+    })
 
-  it('skips tasks another task controls when asked', () => {
-    const list = [w('a', 1), w('b', 2)]
-    expect(superSlayQueue(list, settings(), new Set(['a']))).toHaveLength(2)
-    expect(
-      superSlayQueue(list, settings({ skipControlled: true }), new Set(['a'])).map((x) => x.task.id)
-    ).toEqual(['b'])
+    it('one value picked: that one first', () => {
+      const list = [w('a', 1, { status: 'todo' }), w('b', 2, { status: 'review' })]
+      const q = superSlayQueue(list, rules([], [sortRule('status', ['review'])]), facts())
+      expect(ids(q)).toEqual(['b', 'a'])
+    })
+
+    it('tags rank a task by its best-ranked tag', () => {
+      const tags: Record<string, string[]> = { a: ['ui'], b: ['infra', 'bug'], c: [] }
+      const q = superSlayQueue(
+        [w('a', 1), w('b', 2), w('c', 0)],
+        rules([], [sortRule('tags', ['bug', 'ui', 'infra'])]),
+        facts({ tagsOf: (id) => tags[id] })
+      )
+      expect(ids(q)).toEqual(['b', 'a', 'c'])
+    })
+
+    it('rules apply in turn: the next one breaks the ties of the one before', () => {
+      const list = [
+        w('a', 1, { priority: 3 }, 'asks'),
+        w('b', 2, { priority: 1 }, 'asks'),
+        w('c', 3, { priority: 1 }, 'error')
+      ]
+      const q = superSlayQueue(list, rules([], [sortRule('reason'), sortRule('priority')]), facts())
+      expect(ids(q)).toEqual(['b', 'a', 'c'])
+    })
+
+    it('a value rule sorts either way; tasks without a value go last both ways', () => {
+      const list = [
+        w('a', 1, { due_date: '2026-07-01' }),
+        w('b', 2, { due_date: null }),
+        w('c', 3, { due_date: '2026-06-01' })
+      ]
+      expect(ids(superSlayQueue(list, rules([], [sortRule('due')]), facts()))).toEqual([
+        'c',
+        'a',
+        'b'
+      ])
+      expect(
+        ids(superSlayQueue(list, rules([], [{ ...sortRule('due'), dir: 'desc' }]), facts()))
+      ).toEqual(['a', 'c', 'b'])
+    })
+
+    it('title A → Z, created newest first, estimate smallest first', () => {
+      const list = [
+        w('a', 1, { title: 'beta', created_at: '2026-01-01', estimate: 5 }),
+        w('b', 2, { title: 'Alpha', created_at: '2026-03-01', estimate: 1 })
+      ]
+      expect(ids(superSlayQueue(list, rules([], [sortRule('title')]), facts()))).toEqual(['b', 'a'])
+      expect(ids(superSlayQueue(list, rules([], [sortRule('created')]), facts()))).toEqual([
+        'b',
+        'a'
+      ])
+      expect(ids(superSlayQueue(list, rules([], [sortRule('estimate')]), facts()))).toEqual([
+        'b',
+        'a'
+      ])
+    })
+
+    it('a flag rule puts the flagged first, or last', () => {
+      const list = [w('a', 1), w('b', 2, { due_date: '2026-06-01' }), w('c', 3, { pinned: true })]
+      expect(ids(superSlayQueue(list, rules([], [sortRule('overdue')]), facts()))).toEqual([
+        'b',
+        'a',
+        'c'
+      ])
+      expect(ids(superSlayQueue(list, rules([], [sortRule('pinned')]), facts()))).toEqual([
+        'c',
+        'a',
+        'b'
+      ])
+      expect(
+        ids(superSlayQueue(list, rules([], [{ ...sortRule('pinned'), dir: 'desc' }]), facts()))
+      ).toEqual(['a', 'b', 'c'])
+    })
   })
 })
 
@@ -227,13 +421,15 @@ describe('moving through the queue', () => {
 })
 
 describe('settings', () => {
-  it('defaults: every project and reason, 25 minute sessions, 3 s countdown', () => {
+  it('defaults: every waiting task by reason, priority, then time waiting; 25 minute sessions', () => {
     expect(parseSuperSlaySettings(undefined)).toEqual(DEFAULT_SUPERSLAY_SETTINGS)
     expect(DEFAULT_SUPERSLAY_SETTINGS).toMatchObject({
-      projectIds: null,
-      reasons: ['asks', 'error', 'finished'],
-      skipControlled: false,
-      order: 'oldest',
+      conditions: { op: 'and', items: [] },
+      sorts: [
+        { field: 'reason', order: ['asks', 'permission', 'error', 'finished', 'background'] },
+        { field: 'priority', dir: 'asc' },
+        { field: 'waited', dir: 'asc' }
+      ],
       advance: 'countdown',
       sessionMinutes: 25,
       whenUp: 'ask',
@@ -241,19 +437,28 @@ describe('settings', () => {
     })
   })
 
-  it("drops the retired 'idle' reason (an acknowledged agent no longer waits on you)", () => {
-    expect(parseSuperSlaySettings(JSON.stringify({ reasons: ['idle', 'error'] })).reasons).toEqual([
-      'error'
-    ])
-  })
-
-  it('keeps every valid value and drops the rest', () => {
+  it('keeps every valid rule and value and drops the rest', () => {
     const parsed = parseSuperSlaySettings(
       JSON.stringify({
-        projectIds: ['p1', 7, 'p2'],
-        reasons: ['asks', 'nope', 'asks'],
-        skipControlled: true,
-        order: 'newest',
+        conditions: {
+          op: 'or',
+          items: [
+            { field: 'reason', op: 'not', values: ['asks', 'nope'] },
+            { field: 'priority', op: 'is', values: ['1', '9'] },
+            { field: 'waited', op: 'lt', values: ['30'] },
+            { field: 'waited', op: 'gte', values: ['x'] },
+            { field: 'pinned', op: 'not', values: ['junk'] },
+            { field: 'nope', op: 'is', values: [] },
+            { op: 'and', items: [{ field: 'open', op: 'is' }] }
+          ]
+        },
+        sorts: [
+          { field: 'reason', order: ['error', 'idle', 'asks'] },
+          { field: 'due', dir: 'desc' },
+          { field: 'due', dir: 'asc' },
+          { field: 'tags', order: ['t1', 3] },
+          { field: 'nope' }
+        ],
         advance: 'sideways',
         sessionMinutes: 50,
         whenUp: 'end',
@@ -262,10 +467,21 @@ describe('settings', () => {
       })
     )
     expect(parsed).toEqual({
-      projectIds: ['p1', 'p2'],
-      reasons: ['asks'],
-      skipControlled: true,
-      order: 'newest',
+      conditions: {
+        op: 'or',
+        items: [
+          { field: 'reason', op: 'not', values: ['asks'] },
+          { field: 'priority', op: 'is', values: ['1'] },
+          { field: 'waited', op: 'lt', values: ['30'] },
+          { field: 'pinned', op: 'not', values: [] },
+          { op: 'and', items: [{ field: 'open', op: 'is', values: [] }] }
+        ]
+      },
+      sorts: [
+        { field: 'reason', dir: 'asc', order: ['error', 'asks'] },
+        { field: 'due', dir: 'desc', order: [] },
+        { field: 'tags', dir: 'asc', order: ['t1'] }
+      ],
       advance: 'countdown',
       sessionMinutes: 50,
       whenUp: 'end',
@@ -274,17 +490,58 @@ describe('settings', () => {
     })
   })
 
+  it('settings saved before rules take the same tasks in the same order', () => {
+    const parsed = parseSuperSlaySettings(
+      JSON.stringify({
+        projectIds: ['p1', 7, 'p2'],
+        reasons: ['asks', 'idle', 'finished'],
+        skipControlled: true,
+        order: 'newest',
+        sessionMinutes: 50
+      })
+    )
+    expect(parsed.conditions).toEqual({
+      op: 'and',
+      items: [
+        { field: 'project', op: 'is', values: ['p1', 'p2'] },
+        { field: 'reason', op: 'is', values: ['asks', 'permission', 'finished', 'background'] },
+        { field: 'controlled', op: 'not', values: [] }
+      ]
+    })
+    expect(parsed.sorts).toEqual([{ field: 'waited', dir: 'desc', order: [] }])
+    expect(parsed.sessionMinutes).toBe(50)
+  })
+
+  it('old settings with every project and reason, oldest first: no conditions, longest first', () => {
+    const parsed = parseSuperSlaySettings(
+      JSON.stringify({ projectIds: null, reasons: ['asks', 'error', 'finished'], order: 'oldest' })
+    )
+    expect(parsed.conditions).toEqual({ op: 'and', items: [] })
+    expect(parsed.sorts).toEqual([{ field: 'waited', dir: 'asc', order: [] }])
+  })
+
   it('an unknown session length or broken JSON falls back to the defaults', () => {
     expect(parseSuperSlaySettings('{"sessionMinutes": 7}').sessionMinutes).toBe(25)
     expect(parseSuperSlaySettings('{').sessionMinutes).toBe(25)
     expect(parseSuperSlaySettings('{"sessionMinutes": 0}').sessionMinutes).toBe(0)
   })
 
-  it('toggling a project: from every project, all but it; back to all of them, every project', () => {
-    const all = ['p1', 'p2', 'p3']
-    expect(withProjectToggled(null, 'p2', all)).toEqual(['p1', 'p3'])
-    expect(withProjectToggled(['p1', 'p3'], 'p2', all)).toBeNull()
-    expect(withProjectToggled(['p1'], 'p1', all)).toEqual([])
+  it("the Time waiting rule's direction reads and sets as an order", () => {
+    const sorts = [sortRule('reason'), sortRule('waited')]
+    expect(waitedOrder(sorts)).toBe('oldest')
+    expect(waitedOrder(withWaitedOrder(sorts, 'newest'))).toBe('newest')
+    expect(waitedOrder([sortRule('reason')])).toBeNull()
+    expect(withWaitedOrder([sortRule('reason')], 'newest').map((r) => [r.field, r.dir])).toEqual([
+      ['reason', 'asc'],
+      ['waited', 'desc']
+    ])
+  })
+
+  it('the projects every taken task comes from', () => {
+    const p = (values: string[]): SuperSlayCondition => ({ field: 'project', op: 'is', values })
+    expect(superSlayProjectIds({ op: 'and', items: [p(['a', 'b'])] })).toEqual(['a', 'b'])
+    expect(superSlayProjectIds({ op: 'or', items: [p(['a']), p(['b'])] })).toEqual([])
+    expect(superSlayProjectIds({ op: 'and', items: [] })).toEqual([])
   })
 })
 

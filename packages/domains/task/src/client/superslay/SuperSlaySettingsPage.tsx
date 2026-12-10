@@ -1,27 +1,51 @@
-import { use, type ReactNode } from 'react'
-import { ChevronDown, Info, MessageCircleQuestion } from 'lucide-react'
+import { use, useState, type ReactNode } from 'react'
+import {
+  AppWindow,
+  Ban,
+  Bot,
+  Box,
+  CalendarClock,
+  ChevronRight,
+  Clock,
+  Contrast,
+  GitFork,
+  Hourglass,
+  Info,
+  Lock,
+  MessageCircle,
+  MessageCircleQuestion,
+  Network,
+  Pin,
+  SignalHigh,
+  Sparkles,
+  Tag,
+  TriangleAlert,
+  Type,
+  Weight
+} from 'lucide-react'
 import {
   SUPERSLAY_ADVANCES,
-  SUPERSLAY_ORDERS,
+  SUPERSLAY_CONDITION_FIELDS,
   SUPERSLAY_REASONS,
   SUPERSLAY_SESSION_LENGTHS,
+  SUPERSLAY_SORTS,
+  SUPERSLAY_SORT_FIELDS,
   SUPERSLAY_WHEN_UP,
-  withProjectToggled,
-  type SuperSlayReason
+  countConditions,
+  sortRule,
+  superSlayFieldKind,
+  superSlayTakes,
+  type SuperSlayConditionField,
+  type SuperSlayReason,
+  type SuperSlaySortField,
+  type WaitingTask
 } from '@slayzone/tabs-state'
+import { priorityOptions, type Task } from '@slayzone/task-contracts'
+import { useAgents } from '@slayzone/terminal'
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Checkbox,
+  buildStatusOptions,
   cn,
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  PriorityIcon,
   Select,
   SelectContent,
   SelectItem,
@@ -31,8 +55,21 @@ import {
   TerminalProgressDot,
   Tooltip,
   TooltipContent,
-  TooltipTrigger
+  TooltipTrigger,
+  useNow
 } from '@slayzone/ui'
+import {
+  AddCondition,
+  AddSort,
+  ConditionBuilder,
+  SortRules,
+  useConditionEditor,
+  type RuleField,
+  type RuleFields,
+  type SortField,
+  type SortFields,
+  type ValueOption
+} from '../rules'
 import { SuperSlayBoardContext, useSuperSlayData, type SuperSlayBoard } from './useSuperSlayData'
 import { useSuperSlaySettings } from './useSuperSlaySettings'
 
@@ -40,302 +77,368 @@ const NO_BOARD: SuperSlayBoard = { tasks: [], projects: [] }
 
 const lengthLabel = (minutes: number): string => (minutes ? `${minutes} min` : 'No limit')
 
+const STATUS_OPTIONS = buildStatusOptions(null)
+
+/** "Waiting at least …": the values offered, in minutes. */
+const WAITED_OPTIONS: ValueOption[] = [
+  ['5', '5 min'],
+  ['15', '15 min'],
+  ['30', '30 min'],
+  ['60', '1 hour'],
+  ['240', '4 hours'],
+  ['1440', '1 day']
+].map(([value, label]) => ({ value, label }))
+
+const CONDITION_FIELDS: Record<SuperSlayConditionField, RuleField> = {
+  reason: { label: 'Waiting reason', icon: MessageCircle, kind: 'list', plural: 'reasons' },
+  project: { label: 'Project', icon: Box, kind: 'list', plural: 'projects' },
+  status: { label: 'Task status', icon: Contrast, kind: 'list', plural: 'statuses' },
+  priority: { label: 'Priority', icon: SignalHigh, kind: 'list', plural: 'priorities' },
+  tags: { label: 'Tags', icon: Tag, kind: 'list', plural: 'tags' },
+  waited: { label: 'Waiting', icon: Hourglass, kind: 'number', numberOps: ['at least', 'under'] },
+  controlled: {
+    label: 'Orchestrated',
+    icon: Network,
+    kind: 'flag',
+    flag: ['Is orchestrated', 'Is not orchestrated']
+  },
+  blocked: { label: 'Blocked', icon: Ban, kind: 'flag', flag: ['Is blocked', 'Is not blocked'] },
+  subtask: {
+    label: 'Sub-task',
+    icon: GitFork,
+    kind: 'flag',
+    flag: ['Is a sub-task', 'Is not a sub-task']
+  },
+  pinned: { label: 'Pinned', icon: Pin, kind: 'flag', flag: ['Is pinned', 'Is not pinned'] },
+  open: {
+    label: 'Open in a tab',
+    icon: AppWindow,
+    kind: 'flag',
+    flag: ['Is open in a tab', 'Is not open in a tab']
+  }
+}
+
+const SORT_LABELS: Record<SuperSlaySortField, { label: string; icon: SortField['icon'] }> = {
+  reason: { label: 'Waiting reason', icon: MessageCircle },
+  project: { label: 'Project', icon: Box },
+  status: { label: 'Task status', icon: Contrast },
+  tags: { label: 'Tags', icon: Tag },
+  agent: { label: 'Agent', icon: Bot },
+  priority: { label: 'Priority', icon: SignalHigh },
+  waited: { label: 'Time waiting', icon: Hourglass },
+  due: { label: 'Due date', icon: CalendarClock },
+  estimate: { label: 'Estimate', icon: Weight },
+  activity: { label: 'Last activity', icon: Clock },
+  created: { label: 'Created', icon: Sparkles },
+  title: { label: 'Title', icon: Type },
+  pinned: { label: 'Pinned', icon: Pin },
+  open: { label: 'Open in a tab', icon: AppWindow },
+  overdue: { label: 'Overdue', icon: TriangleAlert },
+  controlled: { label: 'Orchestrated', icon: Network },
+  subtask: { label: 'Sub-task', icon: GitFork }
+}
+
+const SORT_FIELDS = Object.fromEntries(
+  SUPERSLAY_SORT_FIELDS.map((f) => [f, { ...SORT_LABELS[f], ...SUPERSLAY_SORTS[f] }])
+) as Record<SuperSlaySortField, SortField>
+
+const dot = (color: string): ReactNode => (
+  <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+)
+
+/** The mark a task carries elsewhere in the app (tab, sidebar) when it waits for `reason`. */
+export function ReasonMark({ reason }: { reason: SuperSlayReason }): React.JSX.Element {
+  if (reason === 'asks') return <MessageCircleQuestion className="size-3.5 text-warning" />
+  if (reason === 'permission') return <Lock className="size-3.5 text-warning" />
+  // Finished: a stopped main agent (the idle dot); error, background: their own dot.
+  return <TerminalProgressDot state={reason === 'finished' ? 'idle' : reason} noTooltip size={10} />
+}
+
 /**
- * Settings › SuperSlay (Workflow): which waiting tasks SuperSlay takes you through, how it
- * moves between them and how long a session runs. Laid out like Settings › Appearance:
- * cards, a label column with an ⓘ for the why, live counts of the tasks waiting now.
+ * Settings › SuperSlay (Workflow): which waiting tasks SuperSlay takes you through
+ * (conditions, like a Tasks block's), in what order (sort rules), how it moves between
+ * them and how long a session runs; beside them the queue as the settings make it now.
  */
 export function SuperSlaySettingsPage(): React.JSX.Element {
   const board = use(SuperSlayBoardContext)
   const { settings, update } = useSuperSlaySettings()
   const data = useSuperSlayData(board ?? NO_BOARD, settings)
-  const projects = [...(board?.projects ?? [])].sort(
-    (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)
+  const { modes } = useAgents()
+  const b = board ?? NO_BOARD
+
+  const projects = [...b.projects].sort((x, y) =>
+    x.name.localeCompare(y.name, undefined, { sensitivity: 'base', numeric: true })
   )
-  const allIds = projects.map((p) => p.id)
-  const chosen = settings.projectIds
-  const isChosen = (id: string): boolean => !chosen || chosen.includes(id)
-  const waitingIn = (projectId: string): number =>
-    data.waiting.filter((w) => w.task.project_id === projectId).length
-  const waitingFor = (reason: SuperSlayReason): number =>
+  const tags = b.tags ?? []
+  const waitingFor = (reason: string): number =>
     data.waiting.filter((w) => w.reason === reason).length
+
+  const listOptions = (field: SuperSlayConditionField | SuperSlaySortField): ValueOption[] => {
+    switch (field) {
+      case 'reason':
+        return SUPERSLAY_REASONS.map((r) => ({
+          value: r.key,
+          label: r.label,
+          icon: <ReasonMark reason={r.key} />
+        }))
+      case 'project':
+        return projects.map((p) => ({ value: p.id, label: p.name, icon: dot(p.color) }))
+      case 'status':
+        return STATUS_OPTIONS.map((o) => {
+          const Icon = o.icon
+          return {
+            value: o.value,
+            label: o.label,
+            icon: <Icon className={cn('size-3.5', o.iconClass)} />
+          }
+        })
+      case 'priority':
+        return priorityOptions.map((p) => ({
+          value: String(p.value),
+          label: p.label,
+          icon: <PriorityIcon priority={p.value} className="size-3.5" />
+        }))
+      case 'tags':
+        return tags.map((t) => ({ value: t.id, label: t.name, icon: dot(t.color) }))
+      case 'agent': {
+        const ids = new Set([...modes.map((m) => m.id), ...b.tasks.map((t) => t.agent_id)])
+        return [...ids].map((id) => ({
+          value: id,
+          label: modes.find((m) => m.id === id)?.label ?? id
+        }))
+      }
+      case 'waited':
+        return WAITED_OPTIONS
+      default:
+        return []
+    }
+  }
+
+  const conditionFields: RuleFields<SuperSlayConditionField> = {
+    fields: CONDITION_FIELDS,
+    order: SUPERSLAY_CONDITION_FIELDS,
+    options: (f) => (superSlayFieldKind(f) === 'flag' ? [] : listOptions(f)),
+    defaultNumber: () => '30',
+    empty: { title: 'Every waiting task', hint: 'Add one to take only the tasks that match' },
+    noOptions: (f) => (f === 'tags' ? 'No tags yet' : null)
+  }
+  const sortFields: SortFields<SuperSlaySortField> = {
+    fields: SORT_FIELDS,
+    order: SUPERSLAY_SORT_FIELDS,
+    options: listOptions,
+    // A new rank rule ranks every value in its natural order; uncheck to narrow.
+    newRule: (f) => sortRule(f, f === 'reason' ? [] : listOptions(f).map((o) => o.value))
+  }
+  const editor = useConditionEditor(
+    settings.conditions,
+    (edit) => update((s) => ({ conditions: edit(s.conditions) })),
+    conditionFields
+  )
+  const n = countConditions(settings.conditions)
+  const left = data.waiting.filter((w) => !superSlayTakes(settings.conditions, w, data.facts))
 
   return (
     <div className="space-y-6" data-testid="superslay-settings-page">
       <div className="space-y-1">
         <h3 className="text-base font-semibold">SuperSlay</h3>
         <p className="max-w-[80%] text-sm text-muted-foreground" style={{ textWrap: 'balance' }}>
-          Which waiting tasks SuperSlay takes you through, and how it moves between them.
+          Which waiting tasks SuperSlay takes you through, in what order, and how it moves between
+          them.
         </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Tasks</CardTitle>
-          {board && (
-            <CardAction>
-              <span
-                className="text-xs whitespace-nowrap text-muted-foreground"
-                data-testid="superslay-settings-count"
-              >
-                <b className="font-medium tabular-nums text-foreground">{data.queue.length}</b> of{' '}
-                {data.waiting.length} waiting tasks
-              </span>
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Line label="Projects" tip="Only waiting tasks in these projects">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  data-testid="superslay-settings-projects"
-                  className="flex h-9 w-64 items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap shadow-xs outline-none transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="flex items-center">
-                      {projects
-                        .filter((p) => isChosen(p.id))
-                        .slice(0, 5)
-                        .map((p, i) => (
-                          <span
-                            key={p.id}
-                            className="block size-2.5 shrink-0 rounded-full bg-muted-foreground ring-2 ring-card"
-                            // A project's own colour is user data, not a theme colour.
-                            style={{ backgroundColor: p.color, marginLeft: i ? -3 : 0 }}
-                          />
-                        ))}
-                    </span>
-                    <span className="truncate">
-                      {!chosen
-                        ? 'All projects'
-                        : chosen.length
-                          ? `${chosen.length} of ${projects.length} projects`
-                          : 'No projects'}
-                    </span>
-                  </span>
-                  <ChevronDown className="size-4 opacity-50" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-64">
-                {projects.map((p) => (
-                  <DropdownMenuCheckboxItem
-                    key={p.id}
-                    checked={isChosen(p.id)}
-                    // Stays open: pick several.
-                    onSelect={(e) => e.preventDefault()}
-                    onCheckedChange={() =>
-                      update({ projectIds: withProjectToggled(chosen, p.id, allIds) })
-                    }
-                    data-testid={`superslay-settings-project-${p.id}`}
-                  >
-                    <span
-                      className="size-2.5 shrink-0 rounded-full bg-muted-foreground"
-                      style={{ backgroundColor: p.color }}
-                    />
-                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    {waitingIn(p.id) > 0 && (
-                      <span className="text-xs tabular-nums text-muted-foreground">
-                        {waitingIn(p.id)}
-                      </span>
-                    )}
-                  </DropdownMenuCheckboxItem>
-                ))}
-                {projects.length > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuCheckboxItem
-                  checked={!chosen}
-                  onSelect={(e) => e.preventDefault()}
-                  onCheckedChange={() => update({ projectIds: chosen ? null : [] })}
-                >
-                  All projects
-                </DropdownMenuCheckboxItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </Line>
-          <Line
-            label="Waiting because"
-            tip="Why the task waits on you. A task counts once: under the first reason that fits, top to bottom."
-            alignTop
+      {/* Side by side once the settings pane fits both (the pane, not the window, decides). */}
+      <div className="@container">
+        <div className="grid items-start gap-6 @min-[54rem]:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
+          <div
+            className="rounded-xl border border-border bg-card py-3.5 pr-4 pl-6"
+            data-testid="superslay-settings-card"
           >
-            <div
-              className="max-w-sm divide-y divide-border overflow-hidden rounded-md border border-border"
-              data-testid="superslay-settings-reasons"
-            >
-              {SUPERSLAY_REASONS.map((r) => (
-                <ReasonRow
-                  key={r.key}
-                  reason={r}
-                  on={settings.reasons.includes(r.key)}
-                  count={waitingFor(r.key)}
-                  onToggle={(on) =>
-                    update((s) => ({
-                      reasons: SUPERSLAY_REASONS.map((x) => x.key).filter((k) =>
-                        k === r.key ? on : s.reasons.includes(k)
-                      )
-                    }))
-                  }
-                />
-              ))}
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold">Rules</span>
+              {board && (
+                <span
+                  className="text-xs whitespace-nowrap text-muted-foreground"
+                  data-testid="superslay-settings-count"
+                >
+                  <b className="font-medium tabular-nums text-foreground">{data.queue.length}</b> of{' '}
+                  {data.waiting.length} waiting tasks
+                </span>
+              )}
             </div>
-          </Line>
-          <Line
-            label="Skip orchestrated tasks"
-            tip="Tasks another task controls. Their questions go to it first."
-          >
-            <Switch
-              checked={settings.skipControlled}
-              onCheckedChange={(on) => update({ skipControlled: on })}
-              data-testid="superslay-settings-skip-controlled"
-            />
-          </Line>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Moving on</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Line label="Order" tip="Which waiting task comes first">
-            <Choice
-              value={settings.order}
-              options={SUPERSLAY_ORDERS}
-              onChange={(order) => update({ order })}
-              testId="superslay-settings-order"
-            />
-          </Line>
-          <Line label="After you reply" tip="When SuperSlay moves on to the next task">
-            <Choice
-              value={settings.advance}
-              options={SUPERSLAY_ADVANCES}
-              onChange={(advance) => update({ advance })}
-              testId="superslay-settings-advance"
-            />
-          </Line>
-        </CardContent>
-      </Card>
+            <Section
+              id="take"
+              title="Take tasks where"
+              tip="Which waiting tasks SuperSlay takes. None: every one."
+              summary={n === 0 ? 'Every waiting task' : `${n} condition${n === 1 ? '' : 's'}`}
+              action={settings.conditions.items.length > 0 && <AddCondition editor={editor} />}
+            >
+              <ConditionBuilder editor={editor} />
+            </Section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Session</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Line label="Length" tip="A session counts down from this. No limit: no countdown.">
-            <Choice
-              value={String(settings.sessionMinutes)}
-              options={SUPERSLAY_SESSION_LENGTHS.map((m) => ({
-                key: String(m),
-                label: lengthLabel(m)
-              }))}
-              onChange={(m) => update({ sessionMinutes: Number(m) })}
-              testId="superslay-settings-length"
+            <Section
+              id="order"
+              title="Order"
+              tip="Which task comes first. Each rule breaks the ties of the one above; then the longest waiting goes first."
+              summary={settings.sorts.map((r) => SORT_LABELS[r.field].label).join(', then ')}
+              action={
+                <AddSort
+                  value={settings.sorts}
+                  onChange={(edit) => update((s) => ({ sorts: edit(s.sorts) }))}
+                  fields={sortFields}
+                />
+              }
+            >
+              <SortRules
+                value={settings.sorts}
+                onChange={(edit) => update((s) => ({ sorts: edit(s.sorts) }))}
+                fields={sortFields}
+              />
+            </Section>
+
+            <Section
+              id="moving"
+              title="Moving on"
+              tip="When SuperSlay moves on to the next task"
+              summary={SUPERSLAY_ADVANCES.find((a) => a.key === settings.advance)?.label}
+              defaultOpen={false}
+            >
+              <Line label="After you reply">
+                <Choice
+                  value={settings.advance}
+                  options={SUPERSLAY_ADVANCES}
+                  onChange={(advance) => update({ advance })}
+                  testId="superslay-settings-advance"
+                />
+              </Line>
+            </Section>
+
+            <Section
+              id="session"
+              title="Session"
+              tip="A session counts down from its length. No limit: no countdown."
+              summary={`${lengthLabel(settings.sessionMinutes)} · ${
+                SUPERSLAY_WHEN_UP.find((w) => w.key === settings.whenUp)?.label ?? ''
+              }`}
+              defaultOpen={false}
+            >
+              <Line label="Length">
+                <Choice
+                  value={String(settings.sessionMinutes)}
+                  options={SUPERSLAY_SESSION_LENGTHS.map((m) => ({
+                    key: String(m),
+                    label: lengthLabel(m)
+                  }))}
+                  onChange={(m) => update({ sessionMinutes: Number(m) })}
+                  testId="superslay-settings-length"
+                />
+              </Line>
+              <Line label="When time is up">
+                <Choice
+                  value={settings.whenUp}
+                  options={SUPERSLAY_WHEN_UP}
+                  onChange={(whenUp) => update({ whenUp })}
+                  testId="superslay-settings-when-up"
+                />
+              </Line>
+              <Line label="Timeline">
+                <Switch
+                  checked={settings.timeline}
+                  onCheckedChange={(timeline) => update({ timeline })}
+                  data-testid="superslay-settings-timeline"
+                />
+              </Line>
+            </Section>
+          </div>
+
+          {board && (
+            <QueuePreview
+              queue={data.queue}
+              left={left}
+              projects={b.projects}
+              counts={SUPERSLAY_REASONS.map((r) => ({ ...r, count: waitingFor(r.key) }))}
             />
-          </Line>
-          <Line label="When time is up" tip="Ask to keep going, or end the session">
-            <Choice
-              value={settings.whenUp}
-              options={SUPERSLAY_WHEN_UP}
-              onChange={(whenUp) => update({ whenUp })}
-              testId="superslay-settings-when-up"
-            />
-          </Line>
-        </CardContent>
-      </Card>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
 
-/** A setting's row: its label with an ⓘ for the why, then its control. */
-function Line({
-  label,
+/**
+ * A section of the rules card: a title that folds it, an ⓘ for the why, a summary while
+ * folded and an action while open. Sections sit apart by a rule the card's full width.
+ */
+function Section({
+  id,
+  title,
   tip,
-  alignTop = false,
+  summary,
+  action,
+  defaultOpen = true,
   children
 }: {
-  label: string
+  id: string
+  title: string
   tip: string
-  /** The label sits at the top of a tall control (a list), not beside its middle. */
-  alignTop?: boolean
+  summary?: ReactNode
+  action?: ReactNode
+  defaultOpen?: boolean
   children: ReactNode
 }): React.JSX.Element {
+  const [open, setOpen] = useState(defaultOpen)
   return (
-    <div
-      className={cn(
-        'grid grid-cols-[220px_minmax(0,1fr)] gap-4',
-        alignTop ? 'items-start' : 'items-center'
-      )}
+    <section
+      data-testid={`superslay-section-${id}`}
+      data-open={open}
+      className="-mr-4 -ml-6 pt-1.5 pr-4 pl-6 [&+&]:mt-2 [&+&]:border-t [&+&]:border-border/50"
     >
-      <span className={cn('flex items-center gap-1.5 text-sm', alignTop && 'pt-2.5')}>
-        {label}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Info className="size-3 shrink-0 cursor-default text-muted-foreground/50 hover:text-muted-foreground" />
-          </TooltipTrigger>
-          <TooltipContent side="top" className="text-xs leading-relaxed">
-            {tip}
-          </TooltipContent>
-        </Tooltip>
-      </span>
-      {children}
-    </div>
+      <div className="flex h-8 items-center gap-2">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            className="relative flex items-center text-[13px] font-semibold text-foreground outline-none focus-visible:underline"
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'absolute -left-4 size-3 text-muted-foreground transition-transform duration-150',
+                open && 'rotate-90'
+              )}
+            />
+            {title}
+          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Info className="size-3 shrink-0 cursor-default text-muted-foreground/50 hover:text-muted-foreground" />
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-64 text-xs leading-relaxed">
+              {tip}
+            </TooltipContent>
+          </Tooltip>
+        </span>
+        <span className="min-w-0 flex-1" />
+        {open
+          ? action
+          : summary && (
+              <span className="min-w-0 truncate text-xs text-muted-foreground">{summary}</span>
+            )}
+      </div>
+      {open && <div className="pb-1.5">{children}</div>}
+    </section>
   )
 }
 
-/** The mark a task carries elsewhere in the app (tab, sidebar) when it waits for `reason`. */
-function ReasonMark({ reason }: { reason: SuperSlayReason }): React.JSX.Element {
-  if (reason === 'asks') return <MessageCircleQuestion className="size-3.5 text-warning" />
-  // Finished: a stopped main agent (the idle dot); error: the error dot.
-  return <TerminalProgressDot state={reason === 'finished' ? 'idle' : reason} noTooltip size={10} />
-}
-
-/** One reason a task waits on you: tick it to take those tasks, with how many wait now. */
-function ReasonRow({
-  reason,
-  on,
-  count,
-  onToggle
-}: {
-  reason: { key: SuperSlayReason; label: string; hint: string }
-  on: boolean
-  count: number
-  onToggle: (on: boolean) => void
-}): React.JSX.Element {
-  const id = `superslay-reason-${reason.key}`
+/** One setting: its label on the left, its control on the right. */
+function Line({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   return (
-    <label
-      htmlFor={id}
-      className="flex h-9 cursor-pointer items-center gap-3 px-3 transition-colors hover:bg-accent/50"
-    >
-      <Checkbox
-        id={id}
-        checked={on}
-        onCheckedChange={(v) => onToggle(v === true)}
-        data-testid={`superslay-settings-reason-${reason.key}`}
-      />
-      <span className={cn('flex w-4 shrink-0 justify-center', !on && 'opacity-40')}>
-        <ReasonMark reason={reason.key} />
-      </span>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className={cn('min-w-0 flex-1 truncate text-sm', !on && 'text-muted-foreground')}>
-            {reason.label}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top" className="text-xs">
-          {reason.hint}
-        </TooltipContent>
-      </Tooltip>
-      <span
-        className={cn(
-          'shrink-0 text-xs tabular-nums',
-          on && count > 0 ? 'text-foreground' : 'text-muted-foreground'
-        )}
-        data-testid={`superslay-settings-reason-${reason.key}-count`}
-      >
-        {count}
-      </span>
-    </label>
+    <div className="flex min-h-9 items-center justify-between gap-4">
+      <span className="text-sm">{label}</span>
+      {children}
+    </div>
   )
 }
 
@@ -352,16 +455,111 @@ function Choice<K extends string>({
 }): React.JSX.Element {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as K)}>
-      <SelectTrigger className="w-56" data-testid={testId}>
+      <SelectTrigger size="sm" className="w-48 text-xs" data-testid={testId}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" side="bottom" className="max-h-none">
         {options.map((o) => (
-          <SelectItem key={o.key} value={o.key}>
+          <SelectItem key={o.key} value={o.key} className="text-xs">
             {o.label}
           </SelectItem>
         ))}
       </SelectContent>
     </Select>
+  )
+}
+
+const ageLabel = (since: number | null, now: number): string => {
+  if (since == null) return ''
+  const m = Math.max(0, Math.round((now - since) / 60_000))
+  if (m < 60) return `${m}m`
+  const h = Math.round(m / 60)
+  return h < 24 ? `${h}h` : `${Math.round(h / 24)}d`
+}
+
+/** The queue as the settings make it now, and the waiting tasks they leave out. */
+function QueuePreview({
+  queue,
+  left,
+  projects,
+  counts
+}: {
+  queue: readonly WaitingTask<Task>[]
+  left: readonly WaitingTask<Task>[]
+  projects: SuperSlayBoard['projects']
+  counts: ReadonlyArray<{ key: SuperSlayReason; label: string; count: number }>
+}): React.JSX.Element {
+  const now = useNow(60_000)
+  const colorOf = new Map(projects.map((p) => [p.id, p.color]))
+  const row = (w: WaitingTask<Task>, n: number | null): React.JSX.Element => (
+    <div
+      key={w.task.id}
+      data-testid="superslay-preview-row"
+      data-task-id={w.task.id}
+      data-reason={w.reason}
+      className={cn(
+        'flex h-8 items-center gap-2.5 rounded-md px-1.5 text-[13px] hover:bg-accent/50',
+        n == null && 'opacity-45'
+      )}
+    >
+      <span className="w-4 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+        {n ?? ''}
+      </span>
+      <span className="flex w-4 shrink-0 justify-center">
+        <ReasonMark reason={w.reason} />
+      </span>
+      {dot(colorOf.get(w.task.project_id) ?? 'var(--muted-foreground)')}
+      <span className="min-w-0 flex-1 truncate">{w.task.title}</span>
+      <PriorityIcon priority={w.task.priority} className="size-3.5 shrink-0" />
+      <span className="w-8 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
+        {ageLabel(w.since, now)}
+      </span>
+    </div>
+  )
+  return (
+    <div
+      className="sticky top-4 rounded-xl border border-border bg-card px-3 py-3.5"
+      data-testid="superslay-preview"
+    >
+      <div className="mb-1.5 flex items-center justify-between gap-3 px-1.5">
+        <span className="text-sm font-semibold">Queue</span>
+        <span className="flex items-center gap-2.5 text-xs text-muted-foreground">
+          {counts
+            .filter((c) => c.count > 0)
+            .map((c) => (
+              <Tooltip key={c.key}>
+                <TooltipTrigger asChild>
+                  <span
+                    className="flex items-center gap-1 tabular-nums"
+                    data-testid={`superslay-settings-reason-${c.key}-count`}
+                  >
+                    <ReasonMark reason={c.key} />
+                    {c.count}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">
+                  {c.label}
+                </TooltipContent>
+              </Tooltip>
+            ))}
+        </span>
+      </div>
+      {queue.length === 0 ? (
+        <p className="px-1.5 py-3 text-sm text-muted-foreground">
+          {left.length > 0 ? 'No waiting task matches the rules' : 'Nothing waits on you'}
+        </p>
+      ) : (
+        <div data-testid="superslay-preview-queue">{queue.map((w, i) => row(w, i + 1))}</div>
+      )}
+      {left.length > 0 && (
+        <div data-testid="superslay-preview-left">
+          <div className="mt-2.5 flex items-center justify-between px-1.5 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+            Left out
+            <span className="tabular-nums">{left.length}</span>
+          </div>
+          {left.map((w) => row(w, null))}
+        </div>
+      )}
+    </div>
   )
 }

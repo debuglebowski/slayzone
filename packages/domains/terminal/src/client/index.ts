@@ -14,6 +14,7 @@ export {
   useSessionBackgroundWork,
   useSessionWaiting,
   useBlockedTaskIds,
+  useTaskBlockers,
   useTaskTerminalState,
   useActiveTaskIds,
   useLiveSessionTaskIds,

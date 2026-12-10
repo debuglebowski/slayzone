@@ -15,6 +15,7 @@ import {
   isBackgroundWorkEmpty,
   isSessionBlocked,
   sameBackgroundWork,
+  sessionBlocker,
   type AgentWaitingOn,
   type BackgroundServer,
   type BackgroundWork,
@@ -186,6 +187,21 @@ export function blockedTaskIds(waitingById: Readonly<Record<string, SessionWaiti
   for (const sid in waitingById)
     if (isSessionBlocked(waitingById[sid])) seen.add(taskIdFromSessionId(sid))
   return [...seen].sort()
+}
+
+/**
+ * Pure: what blocks each task's sessions on the user, as `taskId:kind` pairs sorted by
+ * task id (`sessionBlocker`); a question on any of its sessions beats a permission.
+ */
+export function taskBlockers(waitingById: Readonly<Record<string, SessionWaiting>>): string[] {
+  const kinds = new Map<string, 'question' | 'permission'>()
+  for (const sid in waitingById) {
+    const kind = sessionBlocker(waitingById[sid])
+    if (!kind) continue
+    const tid = taskIdFromSessionId(sid)
+    if (kinds.get(tid) !== 'question') kinds.set(tid, kind)
+  }
+  return [...kinds].sort(([a], [b]) => a.localeCompare(b)).map(([t, k]) => `${t}:${k}`)
 }
 
 /** pty:hibernated → 'hibernated'. */

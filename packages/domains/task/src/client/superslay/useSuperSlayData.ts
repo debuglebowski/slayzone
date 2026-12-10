@@ -2,20 +2,39 @@ import { createContext } from 'react'
 import { isCompletedStatus, isTerminalStatus, type Project } from '@slayzone/projects-contracts'
 import {
   isAgentRunning,
+  isConditionGroup,
   superSlayQueue,
+  useTabStore,
   waitingTasks,
+  type SuperSlayConditions,
+  type SuperSlayFacts,
   type SuperSlaySettings,
   type TallySnapshot,
   type WaitingTask
 } from '@slayzone/tabs-state'
 import { isAcknowledged, type Task } from '@slayzone/task-contracts'
-import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
+import type { Tag } from '@slayzone/tags/shared'
+import { useTaskBlockers, useTerminalStateStore } from '@slayzone/terminal'
+import { useNow } from '@slayzone/ui'
 import { useBoardReports, type BoardAsk } from '../views/useBoardReports'
 
 /** The board SuperSlay walks: every hub's tasks and projects, from the composing app. */
 export interface SuperSlayBoard {
   tasks: readonly Task[]
   projects: readonly Pick<Project, 'id' | 'name' | 'color' | 'columns_config' | 'sort_order'>[]
+  /** Every tag (the Tags condition and sort offer them); absent: none. */
+  tags?: readonly Pick<Tag, 'id' | 'name' | 'color'>[]
+  /** Each task's tag ids; absent: no task has tags. */
+  taskTags?: ReadonlyMap<string, string[]>
+}
+
+const NO_TAGS: readonly string[] = []
+
+/** Whether the rules read who orchestrates whom (the Orchestrated condition or sort). */
+function usesControlled(settings: Pick<SuperSlaySettings, 'conditions' | 'sorts'>): boolean {
+  const inTree = (g: SuperSlayConditions): boolean =>
+    g.items.some((it) => (isConditionGroup(it) ? inTree(it) : it.field === 'controlled'))
+  return inTree(settings.conditions) || settings.sorts.some((r) => r.field === 'controlled')
 }
 
 /**
@@ -29,6 +48,8 @@ export interface SuperSlayData {
   waiting: WaitingTask<Task>[]
   /** The ones SuperSlay takes you through, in its order. */
   queue: WaitingTask<Task>[]
+  /** What SuperSlay's rules read besides the tasks (a settings preview judges by them too). */
+  facts: SuperSlayFacts
   /** Every open ask (the Inbox's), oldest first. */
   openAsks: readonly BoardAsk[]
   /** Tasks whose agent is working now. */
@@ -40,9 +61,10 @@ export interface SuperSlayData {
 }
 
 /**
- * What SuperSlay shows and counts, read live: the board, every agent's state, the open
- * asks across hubs (the Inbox's read, shared with the sidebar) and, when orchestrated
- * tasks are skipped, who controls whom. Rules: `@slayzone/tabs-state` `superslay.ts`.
+ * What SuperSlay shows and counts, read live: the board, every agent's state and what
+ * blocks it, the open asks across hubs (the Inbox's read, shared with the sidebar), the
+ * open tabs and, when the rules ask, who orchestrates whom. Rules: `@slayzone/tabs-state`
+ * `superslay.ts`.
  */
 export function useSuperSlayData(
   board: SuperSlayBoard,
@@ -52,12 +74,15 @@ export function useSuperSlayData(
 ): SuperSlayData {
   const states = useTerminalStateStore((s) => s.byId)
   // Agents blocked on a question / permission: they wait on you whatever their state.
-  const blockedTaskIds = useBlockedTaskIds()
+  const blockers = useTaskBlockers()
   const reports = useBoardReports({
     digest: false,
     asks: want.asks,
-    controls: want.asks && settings.skipControlled
+    controls: want.asks && usesControlled(settings)
   })
+  const tabs = useTabStore((s) => s.tabs)
+  // "Waiting at least 30 min" and Overdue move with the clock; a minute is fine enough.
+  const now = useNow(60_000)
   const columnsOf = new Map(board.projects.map((p) => [p.id, p.columns_config]))
   const stateOf = (taskId: string): string | undefined => states[`${taskId}:${taskId}`]
   // Done for waiting: completed or canceled (a canceled task waits on no one).
@@ -67,11 +92,16 @@ export function useSuperSlayData(
     tasks: board.tasks,
     stateOf,
     openAskTaskIds,
-    blockedTaskIds,
+    blockers,
     isDone: isClosed
   })
-  const controlledIds = new Set(reports.controls.map((c) => c.taskId))
-  const queue = superSlayQueue(waiting, settings, controlledIds)
+  const facts: SuperSlayFacts = {
+    now,
+    controlledIds: new Set(reports.controls.map((c) => c.taskId)),
+    openTabIds: new Set(tabs.flatMap((t) => (t.type === 'task' ? [t.taskId] : []))),
+    tagsOf: (id) => board.taskTags?.get(id) ?? NO_TAGS
+  }
+  const queue = superSlayQueue(waiting, settings, facts)
   let workingCount = 0
   for (const t of board.tasks) if (!t.archived_at && isAgentRunning(stateOf(t.id))) workingCount++
 
@@ -104,5 +134,5 @@ export function useSuperSlayData(
       }
     }
   }
-  return { waiting, queue, openAsks: reports.openAsks, workingCount, closed, snapshot }
+  return { waiting, queue, facts, openAsks: reports.openAsks, workingCount, closed, snapshot }
 }

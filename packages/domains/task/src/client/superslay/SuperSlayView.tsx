@@ -23,8 +23,11 @@ import {
   SUPERSLAY_ADVANCES,
   SUPERSLAY_COUNTDOWN_MS,
   SUPERSLAY_ORDERS,
+  superSlayProjectIds,
   tallySession,
   useTabStore,
+  waitedOrder,
+  withWaitedOrder,
   type SuperSlayAdvance,
   type SuperSlayOrder,
   type SuperSlaySettings
@@ -351,7 +354,7 @@ export function SuperSlayView({
             current={current}
             onPrev={() => prevId && goTo(prevId)}
             onNext={() => nextId && goTo(nextId)}
-            onOrder={(order) => update({ order })}
+            onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
             onTimeline={(timeline) => update({ timeline })}
             onMarkDone={() => current && markDone(current)}
             onOpenTask={() => current && openInTab(current.id)}
@@ -395,7 +398,7 @@ export function SuperSlayView({
               onSettings={(patch) =>
                 update((s) => ({ timelineSettings: { ...s.timelineSettings, ...patch } }))
               }
-              projectIds={settings.projectIds ?? []}
+              projectIds={superSlayProjectIds(settings.conditions)}
               isActive
               onAnswer={(askId) => {
                 const ask = data.openAsks.find((a) => a.id === askId)
@@ -615,9 +618,10 @@ function SuperSlayMenu({
           {nextKeys && <DropdownMenuShortcut>{nextKeys}</DropdownMenuShortcut>}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>Order</DropdownMenuLabel>
+        {/* The Time waiting rule's direction; picking one adds the rule when it's missing. */}
+        <DropdownMenuLabel>Time waiting</DropdownMenuLabel>
         <DropdownMenuRadioGroup
-          value={settings.order}
+          value={waitedOrder(settings.sorts) ?? ''}
           onValueChange={(v) => onOrder(v as SuperSlayOrder)}
         >
           {SUPERSLAY_ORDERS.map((o) => (
