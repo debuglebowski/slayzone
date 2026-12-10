@@ -3,6 +3,7 @@ import {
   AppWindow,
   Bot,
   ChartGantt,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -721,6 +722,7 @@ function SessionClock({
               testId="superslay-time-left"
             />
           )}
+          <ChevronDown aria-hidden className="ml-1 size-3 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="w-44">
