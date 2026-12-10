@@ -101,6 +101,7 @@ import {
   type SuperSlayPageAction
 } from './superSlayPage'
 import { SuperSlayTaskActions } from './SuperSlayTaskActions'
+import { SuperSlayTip } from './SuperSlayTip'
 import type { SuperSlayShowVia } from '@slayzone/history/shared'
 import { SuperSlayHistoryPanel } from './SuperSlayHistoryPanel'
 import {
@@ -595,16 +596,17 @@ export function SuperSlayView({
             waiting={queueIds.length}
             slain={tally?.slain ?? 0}
           />
-          <button
-            type="button"
-            onClick={() => setGuideOpen(true)}
-            title="How SuperSlay works"
-            aria-label="How SuperSlay works"
-            data-testid="superslay-guide-button"
-            className="window-no-drag -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
-          >
-            <CircleHelp className="size-4" />
-          </button>
+          <SuperSlayTip tip="How SuperSlay works: the loop, step by step">
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              aria-label="How SuperSlay works"
+              data-testid="superslay-guide-button"
+              className="window-no-drag -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+            >
+              <CircleHelp className="size-4" />
+            </button>
+          </SuperSlayTip>
           {usage && (
             <div data-testid="superslay-usage" className="window-no-drag flex min-w-0 items-center">
               {usage}
@@ -629,6 +631,7 @@ export function SuperSlayView({
             icon={<span className="block size-2 rounded-full bg-warning" />}
             value={queueIds.length}
             label="waiting"
+            tip="Tasks waiting on you: SuperSlay's queue"
             testId="superslay-waiting"
           />
           <Dot />
@@ -636,6 +639,7 @@ export function SuperSlayView({
             icon={<span className="block size-2 rounded-full bg-info" />}
             value={data.working.length}
             label="running"
+            tip="Tasks whose agents are at work"
             testId="superslay-running"
           />
           <Dot />
@@ -643,6 +647,7 @@ export function SuperSlayView({
             icon={<Sword className="size-3.5" />}
             value={tally?.slain ?? 0}
             label="slain"
+            tip="Tasks you answered this session"
             testId="superslay-slain"
           />
           <Dot />
@@ -650,6 +655,7 @@ export function SuperSlayView({
             icon={<CircleCheck className="size-3.5 text-success" />}
             value={tally?.done ?? 0}
             label="done"
+            tip="Tasks marked done this session"
             testId="superslay-done"
           />
         </div>
@@ -665,39 +671,53 @@ export function SuperSlayView({
             </>
           )}
           <div data-testid="superslay-panel-toggles" className="flex items-center gap-1">
-            {PANEL_TOGGLES.map(({ panel, label, keyHint, icon }) => {
+            {PANEL_TOGGLES.map(({ panel, label, keyHint, holds, icon }) => {
               const on = shown.includes(panel)
               return (
-                <button
+                <SuperSlayTip
                   key={panel}
-                  type="button"
-                  title={`${label} (${keyHint})`}
-                  aria-pressed={on}
-                  data-testid={`superslay-toggle-${panel}`}
-                  onClick={() => togglePanel(panel)}
-                  className={panelToggleClass(on)}
+                  tip={`${on ? 'Hide' : 'Show'} the ${label} panel: ${holds}`}
+                  keys={keyHint}
                 >
-                  {icon}
-                  <span className="sr-only">{label}</span>
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    data-testid={`superslay-toggle-${panel}`}
+                    onClick={() => togglePanel(panel)}
+                    className={panelToggleClass(on)}
+                  >
+                    {icon}
+                    <span className="sr-only">{label}</span>
+                  </button>
+                </SuperSlayTip>
               )
             })}
           </div>
           <Dot />
-          <button
-            type="button"
-            onClick={() => (inTask ? setMode('control') : closeSuperSlay())}
-            title={inTask ? 'Back to SuperSlay' : 'Exit SuperSlay'}
-            data-testid="superslay-exit"
-            // Stays lit while the rest of SuperSlay dims for the task: the way back.
-            data-superslay-keep=""
-            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs text-foreground transition-colors hover:bg-accent"
+          {/* Says whose the keys are: the mode, which this button leaves. */}
+          <SuperSlayTip
+            tip={
+              inTask
+                ? 'Keys go to the task. Back: they’re SuperSlay’s again'
+                : 'Keys are SuperSlay’s (⏎ hands them to the task). Exit SuperSlay'
+            }
+            keys={inTask ? undefined : 'Esc'}
+            shortcut={inTask ? 'unfocus' : 'superslay'}
           >
-            {inTask ? 'Back' : 'Exit'}
-            <kbd className="inline-flex h-4 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground">
-              {inTask ? (unfocusKeys ?? '') : 'Esc'}
-            </kbd>
-          </button>
+            <button
+              type="button"
+              onClick={() => (inTask ? setMode('control') : closeSuperSlay())}
+              data-testid="superslay-exit"
+              // Stays lit while the rest of SuperSlay dims for the task: the way back.
+              data-superslay-keep=""
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs text-foreground transition-colors hover:bg-accent"
+            >
+              {inTask ? 'Back' : 'Exit'}
+              <kbd className="inline-flex h-4 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground">
+                {inTask ? (unfocusKeys ?? '') : 'Esc'}
+              </kbd>
+            </button>
+          </SuperSlayTip>
           <Dot />
           <SuperSlayMenu
             settings={settings}
@@ -935,30 +955,39 @@ function SessionClock({
       : 'text-foreground'
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          title="Session length"
-          data-testid="superslay-session-length"
-          className="-mx-1.5 inline-flex h-7 items-center rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-foreground data-[state=open]:bg-surface-2"
-        >
-          {left === null ? (
-            <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <Hourglass className="size-3.5" />
-              {superSlayLengthLabel(0)}
-            </span>
-          ) : (
-            <Stat
-              icon={<Hourglass className="size-3.5" />}
-              value={clockText(left)}
-              label={session.ended ? 'time’s up' : undefined}
-              tone={tone}
-              testId="superslay-time-left"
-            />
-          )}
-          <ChevronDown aria-hidden className="ml-1 size-3 text-muted-foreground" />
-        </button>
-      </DropdownMenuTrigger>
+      <SuperSlayTip
+        tip={
+          left === null
+            ? 'No session length: SuperSlay runs until you exit. Pick a length'
+            : session.ended
+              ? 'Time’s up. Pick a longer session to keep going'
+              : 'Time left in this session. Pick its length'
+        }
+      >
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            data-testid="superslay-session-length"
+            className="-mx-1.5 inline-flex h-7 items-center rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-foreground aria-expanded:bg-surface-2"
+          >
+            {left === null ? (
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <Hourglass className="size-3.5" />
+                {superSlayLengthLabel(0)}
+              </span>
+            ) : (
+              <Stat
+                icon={<Hourglass className="size-3.5" />}
+                value={clockText(left)}
+                label={session.ended ? 'time’s up' : undefined}
+                tone={tone}
+                testId="superslay-time-left"
+              />
+            )}
+            <ChevronDown aria-hidden className="ml-1 size-3 text-muted-foreground" />
+          </button>
+        </DropdownMenuTrigger>
+      </SuperSlayTip>
       <DropdownMenuContent align="center" className="w-44">
         <DropdownMenuLabel>Session length</DropdownMenuLabel>
         <DropdownMenuRadioGroup
@@ -1025,17 +1054,18 @@ function SuperSlayMenu({
   const doneKeys = useShortcutDisplay('complete-close-tab')
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="SuperSlay menu"
-          title="More"
-          data-testid="superslay-menu"
-          className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-1 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground data-[state=open]:bg-surface-2 data-[state=open]:text-foreground"
-        >
-          <Ellipsis className="size-4" />
-        </button>
-      </DropdownMenuTrigger>
+      <SuperSlayTip tip="More: moving on, order, shortcuts, settings">
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="SuperSlay menu"
+            data-testid="superslay-menu"
+            className="grid size-7 shrink-0 place-items-center rounded-md bg-surface-1 text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground aria-expanded:bg-surface-2 aria-expanded:text-foreground"
+          >
+            <Ellipsis className="size-4" />
+          </button>
+        </DropdownMenuTrigger>
+      </SuperSlayTip>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuItem disabled={!hasPrev} onSelect={onPrev}>
           <ChevronLeft />
@@ -1175,22 +1205,26 @@ function NextToast({
       <span className="max-w-72 truncate text-muted-foreground">
         Next <span className="font-medium text-foreground">{title}</span>
       </span>
-      <button
-        type="button"
-        onClick={onStay}
-        data-testid="superslay-stay"
-        className="inline-flex h-7 items-center rounded-md border border-border bg-surface-1 px-2 text-xs hover:bg-accent"
-      >
-        Stay
-      </button>
-      <button
-        type="button"
-        onClick={onGo}
-        data-testid="superslay-go"
-        className="inline-flex h-7 items-center rounded-md bg-warning/15 px-2 text-xs text-warning hover:bg-warning/25"
-      >
-        Go
-      </button>
+      <SuperSlayTip tip="Stay on this task: no moving on until you move yourself" side="top">
+        <button
+          type="button"
+          onClick={onStay}
+          data-testid="superslay-stay"
+          className="inline-flex h-7 items-center rounded-md border border-border bg-surface-1 px-2 text-xs hover:bg-accent"
+        >
+          Stay
+        </button>
+      </SuperSlayTip>
+      <SuperSlayTip tip="Go to the next task now" side="top">
+        <button
+          type="button"
+          onClick={onGo}
+          data-testid="superslay-go"
+          className="inline-flex h-7 items-center rounded-md bg-warning/15 px-2 text-xs text-warning hover:bg-warning/25"
+        >
+          Go
+        </button>
+      </SuperSlayTip>
       <span
         aria-hidden
         className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-warning/60"
@@ -1230,30 +1264,34 @@ function SessionOverCard({
         {waiting} still waiting
       </div>
       <div className="mt-3 flex items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={closeSuperSlay}
-          data-testid="superslay-end-session"
-          className="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-        >
-          End session
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            setSuperSlayState((s) => ({
-              session: s.session && {
-                ...s.session,
-                ended: false,
-                extendedMs: s.session.extendedMs + minutes * 60_000
-              }
-            }))
-          }
-          data-testid="superslay-keep-going"
-          className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-        >
-          Keep going · {minutes} min
-        </button>
+        <SuperSlayTip tip="End the session and exit SuperSlay">
+          <button
+            type="button"
+            onClick={closeSuperSlay}
+            data-testid="superslay-end-session"
+            className="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+          >
+            End session
+          </button>
+        </SuperSlayTip>
+        <SuperSlayTip tip={`Another ${minutes} minutes, same session`}>
+          <button
+            type="button"
+            onClick={() =>
+              setSuperSlayState((s) => ({
+                session: s.session && {
+                  ...s.session,
+                  ended: false,
+                  extendedMs: s.session.extendedMs + minutes * 60_000
+                }
+              }))
+            }
+            data-testid="superslay-keep-going"
+            className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            Keep going · {minutes} min
+          </button>
+        </SuperSlayTip>
       </div>
     </div>
   )

@@ -2,32 +2,50 @@ import type { ReactNode } from 'react'
 import { AppWindow, Bot, ChartGantt, History, LayoutList } from 'lucide-react'
 import type { SuperSlayPanel } from '@slayzone/tabs-state'
 import { cn } from '@slayzone/ui'
+import { SuperSlayTip } from './SuperSlayTip'
 
-/** The panel toggles in the header, and the single key of each. */
+/** The panel toggles in the header, the single key of each, and what the panel holds. */
 export const PANEL_TOGGLES: ReadonlyArray<{
   panel: SuperSlayPanel
   label: string
   keyHint: string
+  /** The toggle's tip, after Show / Hide the … panel. */
+  holds: string
   icon: ReactNode
 }> = [
   {
     panel: 'queue',
     label: 'Queue',
     keyHint: 'Q',
+    holds: 'the tasks waiting on you, in order',
     icon: <LayoutList className="size-4 text-chart-2" />
   },
-  { panel: 'task', label: 'Task', keyHint: 'T', icon: <AppWindow className="size-4 text-info" /> },
-  { panel: 'agent', label: 'Agent', keyHint: 'G', icon: <Bot className="size-4 text-agent" /> },
+  {
+    panel: 'task',
+    label: 'Task',
+    keyHint: 'T',
+    holds: 'the whole page of the task you’re on',
+    icon: <AppWindow className="size-4 text-info" />
+  },
+  {
+    panel: 'agent',
+    label: 'Agent',
+    keyHint: 'G',
+    holds: 'the agent of a task you pick, your orchestrator say',
+    icon: <Bot className="size-4 text-agent" />
+  },
   {
     panel: 'timeline',
     label: 'Timeline',
     keyHint: 'L',
+    holds: 'your projects’ tasks over time',
     icon: <ChartGantt className="size-4 text-chart-4" />
   },
   {
     panel: 'history',
     label: 'History',
     keyHint: 'E',
+    holds: 'what you did this session and before, with undo',
     icon: <History className="size-4 text-chart-5" />
   }
 ]
@@ -47,6 +65,7 @@ export function Stat({
   value,
   label,
   tone = 'text-foreground',
+  tip,
   testId
 }: {
   icon: ReactNode
@@ -54,9 +73,11 @@ export function Stat({
   /** Words after the value; none: the value alone. */
   label?: string
   tone?: string
+  /** What the count is, on hover; none: inside a control with a tip of its own. */
+  tip?: string
   testId?: string
 }): React.JSX.Element {
-  return (
+  const stat = (
     <span className="flex items-center gap-1.5 whitespace-nowrap" data-testid={testId}>
       {icon}
       <b className={cn('font-medium tabular-nums', tone)} data-testid={testId && `${testId}-value`}>
@@ -65,6 +86,7 @@ export function Stat({
       {label}
     </span>
   )
+  return tip ? <SuperSlayTip tip={tip}>{stat}</SuperSlayTip> : stat
 }
 
 export function Dot(): React.JSX.Element {

@@ -22,6 +22,15 @@ import {
   type SentMessage
 } from './superSlayMessages'
 import type { SuperSlayBoard } from './useSuperSlayData'
+import { SuperSlayTip } from './SuperSlayTip'
+
+/** What each sent message's status means, on hover. */
+const STATUS_TIPS = {
+  sending: 'Sending to the agent',
+  pending: 'Queued: the agent gets it when its turn ends',
+  sent: 'The agent has it',
+  failed: 'Not sent'
+} as const
 
 /**
  * SuperSlay's message window (M, ⌘⇧O): a line to the Agent panel's task — your
@@ -123,14 +132,18 @@ function SentStatusLabel({ message: m }: { message: SentMessage }): React.JSX.El
           ? [TriangleAlert, 'Failed', 'text-destructive']
           : [Loader2, 'Sending', 'text-muted-foreground [&>svg]:animate-spin']
   return (
-    <span
-      data-testid="superslay-message-status"
-      title={m.error}
-      className={cn('flex w-[76px] shrink-0 items-center gap-1.5 text-xs', tone)}
+    <SuperSlayTip
+      tip={m.status === 'failed' && m.error ? `Not sent: ${m.error}` : STATUS_TIPS[m.status]}
+      side="left"
     >
-      <Icon className="size-3.5" />
-      {label}
-    </span>
+      <span
+        data-testid="superslay-message-status"
+        className={cn('flex w-[76px] shrink-0 items-center gap-1.5 text-xs', tone)}
+      >
+        <Icon className="size-3.5" />
+        {label}
+      </span>
+    </SuperSlayTip>
   )
 }
 
@@ -172,16 +185,18 @@ function MessageComposer({
         }}
         className="max-h-40 min-h-7 flex-1 resize-none bg-transparent py-0.5 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground"
       />
-      <button
-        type="button"
-        aria-label="Send"
-        data-testid="superslay-message-send"
-        disabled={text.trim() === ''}
-        onClick={send}
-        className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40"
-      >
-        <SendHorizontal className="size-3.5" />
-      </button>
+      <SuperSlayTip tip="Send (⇧⏎: a new line)" keys="⏎" wrap>
+        <button
+          type="button"
+          aria-label="Send"
+          data-testid="superslay-message-send"
+          disabled={text.trim() === ''}
+          onClick={send}
+          className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40"
+        >
+          <SendHorizontal className="size-3.5" />
+        </button>
+      </SuperSlayTip>
     </div>
   )
 }
@@ -212,15 +227,16 @@ function MessageHeader({
       <span className="relative grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-agent/15">
         <Bot className="size-4 text-agent" />
         {style && (
-          <span
-            data-testid="superslay-message-state"
-            data-state={state}
-            title={style.label}
-            className={cn(
-              'absolute -right-[3px] -bottom-[3px] block size-2.5 rounded-full border-2 border-surface-1',
-              style.color
-            )}
-          />
+          <SuperSlayTip tip={`Agent: ${style.label}`}>
+            <span
+              data-testid="superslay-message-state"
+              data-state={state}
+              className={cn(
+                'absolute -right-[3px] -bottom-[3px] block size-2.5 rounded-full border-2 border-surface-1',
+                style.color
+              )}
+            />
+          </SuperSlayTip>
         )}
       </span>
       <span
@@ -231,39 +247,42 @@ function MessageHeader({
       </span>
       {state === 'running' && since !== undefined && <Elapsed since={since} />}
       <span className="flex-1" />
-      <Button
-        size="icon"
-        variant="ghost"
-        className="size-7"
-        aria-label="Show in Agent panel"
-        title="Show in Agent panel"
-        data-testid="superslay-message-show-in-panel"
-        onClick={onShowInPanel}
-      >
-        <PanelRight className="size-3.5" />
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        className="size-7"
-        aria-label="Open task"
-        title="Open task"
-        data-testid="superslay-message-open"
-        onClick={onOpen}
-      >
-        <ExternalLink className="size-3.5" />
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        className="size-7"
-        aria-label="Close"
-        title="Close (Esc)"
-        data-testid="superslay-message-close"
-        onClick={onClose}
-      >
-        <X className="size-3.5" />
-      </Button>
+      <SuperSlayTip tip="Show this agent in the Agent panel, whole">
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7"
+          aria-label="Show in Agent panel"
+          data-testid="superslay-message-show-in-panel"
+          onClick={onShowInPanel}
+        >
+          <PanelRight className="size-3.5" />
+        </Button>
+      </SuperSlayTip>
+      <SuperSlayTip tip="Open this task in its tab (leaves SuperSlay)">
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7"
+          aria-label="Open task"
+          data-testid="superslay-message-open"
+          onClick={onOpen}
+        >
+          <ExternalLink className="size-3.5" />
+        </Button>
+      </SuperSlayTip>
+      <SuperSlayTip tip="Close" keys="Esc">
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7"
+          aria-label="Close"
+          data-testid="superslay-message-close"
+          onClick={onClose}
+        >
+          <X className="size-3.5" />
+        </Button>
+      </SuperSlayTip>
     </div>
   )
 }
@@ -274,12 +293,14 @@ function Elapsed({ since }: { since: number }): React.JSX.Element {
   const total = Math.max(0, Math.floor((now - since) / 1000))
   const m = Math.floor(total / 60)
   return (
-    <span
-      data-testid="superslay-message-elapsed"
-      className="shrink-0 text-[11.5px] text-muted-foreground tabular-nums"
-    >
-      {m ? `${m}m ${total % 60}s` : `${total}s`}
-    </span>
+    <SuperSlayTip tip="How long the agent has been at work">
+      <span
+        data-testid="superslay-message-elapsed"
+        className="shrink-0 text-[11.5px] text-muted-foreground tabular-nums"
+      >
+        {m ? `${m}m ${total % 60}s` : `${total}s`}
+      </span>
+    </SuperSlayTip>
   )
 }
 

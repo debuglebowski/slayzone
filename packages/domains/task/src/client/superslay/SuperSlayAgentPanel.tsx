@@ -6,6 +6,7 @@ import { useAcrossHubs } from '../views/acrossHubs'
 import { OrchestratorTaskList, orchestratorCandidates } from '../views/OrchestratorPanel'
 import { ViewTaskAgent } from '../views/viewInjected'
 import type { SuperSlayBoard } from './useSuperSlayData'
+import { SuperSlayTip } from './SuperSlayTip'
 
 /** Where the Agent panel's agent shows in this window (agentPlace.ts). */
 const PLACE = { id: 'superslay:agent', label: 'SuperSlay’s Agent panel' }
@@ -61,16 +62,24 @@ export function SuperSlayAgentPanel({
       >
         <Bot className="size-3.5 shrink-0 text-agent" />
         <Popover open={picking} onOpenChange={setPicking}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              data-testid="superslay-agent-picker"
-              className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-foreground hover:bg-accent"
-            >
-              <span className="truncate">{task?.title ?? 'Pick a task'}</span>
-              <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-            </button>
-          </PopoverTrigger>
+          <SuperSlayTip
+            tip={
+              task
+                ? `Talking to ${task.title}'s agent. Pick another task`
+                : 'Pick the task whose agent shows here'
+            }
+          >
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                data-testid="superslay-agent-picker"
+                className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-foreground hover:bg-accent"
+              >
+                <span className="truncate">{task?.title ?? 'Pick a task'}</span>
+                <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+              </button>
+            </PopoverTrigger>
+          </SuperSlayTip>
           <PopoverContent align="start" className="w-72 p-0">
             <OrchestratorTaskList candidates={candidates} current={taskId} onPick={pick} />
           </PopoverContent>
@@ -79,31 +88,39 @@ export function SuperSlayAgentPanel({
         <span ref={setHeaderSlot} className="flex items-center" />
         {task && (
           // An orchestrator you talk to here mostly should not wait in the queue too.
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-7"
-            aria-pressed={leftOut}
-            aria-label={leftOut ? 'Show in SuperSlay' : 'Hide from SuperSlay'}
-            title={leftOut ? 'Hidden from SuperSlay — show again' : 'Hide from SuperSlay'}
-            data-testid="superslay-agent-leave-out"
-            onClick={() => onLeaveOut(task.id, !leftOut)}
+          <SuperSlayTip
+            tip={
+              leftOut
+                ? 'Hidden from SuperSlay’s queue. Show it there again'
+                : 'Hide this task from SuperSlay’s queue: you talk to it here'
+            }
           >
-            {leftOut ? <ZapOff className="size-3.5" /> : <Zap className="size-3.5" />}
-          </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7"
+              aria-pressed={leftOut}
+              aria-label={leftOut ? 'Show in SuperSlay' : 'Hide from SuperSlay'}
+              data-testid="superslay-agent-leave-out"
+              onClick={() => onLeaveOut(task.id, !leftOut)}
+            >
+              {leftOut ? <ZapOff className="size-3.5" /> : <Zap className="size-3.5" />}
+            </Button>
+          </SuperSlayTip>
         )}
         {task && (
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-7"
-            aria-label="Open task"
-            title="Open task"
-            data-testid="superslay-agent-open"
-            onClick={() => onOpen(task.id)}
-          >
-            <ExternalLink className="size-3.5" />
-          </Button>
+          <SuperSlayTip tip="Open this task in its tab (leaves SuperSlay)">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7"
+              aria-label="Open task"
+              data-testid="superslay-agent-open"
+              onClick={() => onOpen(task.id)}
+            >
+              <ExternalLink className="size-3.5" />
+            </Button>
+          </SuperSlayTip>
         )}
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">

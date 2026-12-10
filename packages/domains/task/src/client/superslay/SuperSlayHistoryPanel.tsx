@@ -30,6 +30,7 @@ import {
 } from './superSlayHistory'
 import { useSuperSlay, type SuperSlaySession } from './superSlayStore'
 import type { SuperSlayBoard } from './useSuperSlayData'
+import { SuperSlayTip } from './SuperSlayTip'
 
 const PAGE = 10
 
@@ -86,6 +87,8 @@ export function SuperSlayHistoryPanel({
         <span className="flex-1" />
         <HistoryButton
           label="Undo"
+          tip="Undo the session’s last action"
+          shortcut="undo"
           keyHint="Z"
           icon={<Undo2 className="size-3.5" />}
           disabled={!canUndo}
@@ -94,6 +97,8 @@ export function SuperSlayHistoryPanel({
         />
         <HistoryButton
           label="Redo"
+          tip="Redo what you undid"
+          shortcut="redo"
           keyHint="⇧Z"
           icon={<Redo2 className="size-3.5" />}
           disabled={!canRedo}
@@ -127,15 +132,17 @@ export function SuperSlayHistoryPanel({
           />
         ))}
         {past.hasNextPage && (
-          <button
-            type="button"
-            onClick={() => void past.fetchNextPage()}
-            disabled={past.isFetchingNextPage}
-            data-testid="superslay-history-more"
-            className="mx-auto my-2 block rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            {past.isFetchingNextPage ? 'Loading…' : 'Earlier sessions'}
-          </button>
+          <SuperSlayTip tip="Load the sessions before these">
+            <button
+              type="button"
+              onClick={() => void past.fetchNextPage()}
+              disabled={past.isFetchingNextPage}
+              data-testid="superslay-history-more"
+              className="mx-auto my-2 block rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              {past.isFetchingNextPage ? 'Loading…' : 'Earlier sessions'}
+            </button>
+          </SuperSlayTip>
         )}
         {!session && sessions.length === 0 && !past.isPending && (
           <div className="px-3 py-2 text-xs text-muted-foreground">No sessions yet.</div>
@@ -147,6 +154,8 @@ export function SuperSlayHistoryPanel({
 
 function HistoryButton({
   label,
+  tip,
+  shortcut,
   keyHint,
   icon,
   disabled,
@@ -154,6 +163,9 @@ function HistoryButton({
   testId
 }: {
   label: string
+  tip: string
+  /** Its registry shortcut too, as bound (⌘Z, ⇧⌘Z). */
+  shortcut: string
   keyHint: string
   icon: ReactNode
   disabled: boolean
@@ -161,20 +173,21 @@ function HistoryButton({
   testId: string
 }): React.JSX.Element {
   return (
-    <button
-      type="button"
-      title={`${label} (${keyHint})`}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      data-testid={testId}
-      className="flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
-    >
-      {icon}
-      <kbd className="inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
-        {keyHint}
-      </kbd>
-    </button>
+    <SuperSlayTip tip={tip} keys={keyHint} shortcut={shortcut} wrap>
+      <button
+        type="button"
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+        data-testid={testId}
+        className="flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+      >
+        {icon}
+        <kbd className="inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
+          {keyHint}
+        </kbd>
+      </button>
+    </SuperSlayTip>
   )
 }
 
@@ -229,28 +242,45 @@ function CurrentSession({
   return (
     <div data-testid="superslay-history-current">
       <div className="grid grid-cols-3 gap-1.5 px-3 pt-3">
-        <Tile value={session.tally?.slain ?? 0} label="slain" tone="text-info" />
-        <Tile value={session.tally?.done ?? 0} label="done" tone="text-success" />
+        <Tile
+          value={session.tally?.slain ?? 0}
+          label="slain"
+          tone="text-info"
+          tip="Tasks you answered this session"
+        />
+        <Tile
+          value={session.tally?.done ?? 0}
+          label="done"
+          tone="text-success"
+          tip="Tasks marked done this session"
+        />
         {left === null ? (
-          <Tile value={shortSpan(now - session.startedAt)} label="in session" />
+          <Tile
+            value={shortSpan(now - session.startedAt)}
+            label="in session"
+            tip="How long this session has run (it has no length)"
+          />
         ) : (
           <Tile
             value={shortSpan(Math.max(0, left))}
             label={`left of ${superSlayLengthLabel(Math.round(totalMs / 60_000))}`}
             tone={left <= 5 * 60_000 ? 'text-warning' : undefined}
+            tip="Time left in this session"
           />
         )}
       </div>
       {left !== null && totalMs > 0 && (
         <div className="px-3 pt-2.5">
-          <div className="h-1 overflow-hidden rounded-full bg-surface-3">
-            <div
-              className="h-full rounded-full bg-primary"
-              style={{
-                width: `${Math.min(100, Math.max(0, ((now - session.startedAt) / totalMs) * 100))}%`
-              }}
-            />
-          </div>
+          <SuperSlayTip tip="The session so far: its start, and when its time is up">
+            <div className="h-1 overflow-hidden rounded-full bg-surface-3">
+              <div
+                className="h-full rounded-full bg-primary"
+                style={{
+                  width: `${Math.min(100, Math.max(0, ((now - session.startedAt) / totalMs) * 100))}%`
+                }}
+              />
+            </div>
+          </SuperSlayTip>
           <div className="mt-1 flex justify-between text-[10px] text-muted-foreground tabular-nums">
             <span>{clockOf(session.startedAt)}</span>
             <span>{clockOf(session.startedAt + totalMs)}</span>
@@ -269,9 +299,11 @@ function CurrentSession({
             first
             last={rows.length === 0}
           >
-            <Pill className="text-primary" icon={<CircleDot className="size-3" />}>
-              On it
-            </Pill>
+            <SuperSlayTip tip="The task SuperSlay shows now">
+              <Pill className="text-primary" icon={<CircleDot className="size-3" />}>
+                On it
+              </Pill>
+            </SuperSlayTip>
             {shownAt > 0 && (
               <span className="text-[11px] text-muted-foreground">
                 since {clockOf(shownAt, false)}
@@ -324,25 +356,27 @@ function PastSession({
   ].filter(Boolean)
   return (
     <div data-testid="superslay-history-session" data-open={open || undefined}>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        data-testid="superslay-history-session-header"
-        className="group flex w-full items-center gap-1.5 px-3 py-2 text-left text-[11px]"
-      >
-        <ChevronRight
-          className={cn(
-            'size-3 shrink-0 text-muted-foreground transition-transform',
-            open && 'rotate-90'
-          )}
-        />
-        <span className="shrink-0 font-medium text-foreground group-hover:underline">
-          {dayLabel(record.startedAt)} · {clockOf(record.startedAt)}
-        </span>
-        <span className="min-w-0 truncate text-muted-foreground">{facts.join(' · ')}</span>
-        <span className="h-px min-w-3 flex-1 bg-border" />
-      </button>
+      <SuperSlayTip tip={open ? 'Fold this session' : 'Show what happened in this session'}>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          data-testid="superslay-history-session-header"
+          className="group flex w-full items-center gap-1.5 px-3 py-2 text-left text-[11px]"
+        >
+          <ChevronRight
+            className={cn(
+              'size-3 shrink-0 text-muted-foreground transition-transform',
+              open && 'rotate-90'
+            )}
+          />
+          <span className="shrink-0 font-medium text-foreground group-hover:underline">
+            {dayLabel(record.startedAt)} · {clockOf(record.startedAt)}
+          </span>
+          <span className="min-w-0 truncate text-muted-foreground">{facts.join(' · ')}</span>
+          <span className="h-px min-w-3 flex-1 bg-border" />
+        </button>
+      </SuperSlayTip>
       {open && (
         <div className="px-3 pb-2">
           {rows.length === 0 ? (
@@ -372,24 +406,28 @@ function PastSession({
 function Tile({
   value,
   label,
-  tone
+  tone,
+  tip
 }: {
   value: ReactNode
   label: string
   tone?: string
+  tip: string
 }): React.JSX.Element {
   return (
-    <div className="min-w-0 rounded-md bg-surface-2 px-2 py-1.5">
-      <div
-        className={cn(
-          'text-base leading-tight font-semibold tabular-nums',
-          tone ?? 'text-foreground'
-        )}
-      >
-        {value}
+    <SuperSlayTip tip={tip}>
+      <div className="min-w-0 rounded-md bg-surface-2 px-2 py-1.5">
+        <div
+          className={cn(
+            'text-base leading-tight font-semibold tabular-nums',
+            tone ?? 'text-foreground'
+          )}
+        >
+          {value}
+        </div>
+        <div className="truncate text-[10px] text-muted-foreground">{label}</div>
       </div>
-      <div className="truncate text-[10px] text-muted-foreground">{label}</div>
-    </div>
+    </SuperSlayTip>
   )
 }
 
@@ -434,17 +472,18 @@ function Row({
       </span>
       <div className="min-w-0 pb-3.5 pl-1.5">
         {canShow ? (
-          <button
-            type="button"
-            onClick={onShow}
-            title="Show this task"
-            className={cn(
-              'line-clamp-2 text-left text-xs font-medium hover:underline',
-              faded ? 'text-muted-foreground line-through' : 'text-foreground'
-            )}
-          >
-            {title ?? 'A task'}
-          </button>
+          <SuperSlayTip tip="Show this task">
+            <button
+              type="button"
+              onClick={onShow}
+              className={cn(
+                'line-clamp-2 text-left text-xs font-medium hover:underline',
+                faded ? 'text-muted-foreground line-through' : 'text-foreground'
+              )}
+            >
+              {title ?? 'A task'}
+            </button>
+          </SuperSlayTip>
         ) : (
           <div
             className={cn(
@@ -595,22 +634,38 @@ function EntryRow({
         </Pill>
       )}
       {entry.undo === 'stale' && (
-        <span className="rounded border border-warning/40 px-1 text-[10px] text-warning">
-          Changed since
-        </span>
+        <SuperSlayTip tip="The task changed after this, so this can’t be undone: it’s left as it is">
+          <span className="rounded border border-warning/40 px-1 text-[10px] text-warning">
+            Changed since
+          </span>
+        </SuperSlayTip>
       )}
       {spentMs !== null && (
-        <span className="text-[10.5px] text-muted-foreground tabular-nums">
-          {shortSpan(spentMs)}
-        </span>
+        <SuperSlayTip tip="Time on the task before this">
+          <span className="text-[10.5px] text-muted-foreground tabular-nums">
+            {shortSpan(spentMs)}
+          </span>
+        </SuperSlayTip>
       )}
       {undo && (
-        <InlineAction onClick={() => void undoSuperSlay()} icon={<Undo2 className="size-3" />}>
+        <InlineAction
+          onClick={() => void undoSuperSlay()}
+          icon={<Undo2 className="size-3" />}
+          tip="Undo this: the session’s last action"
+          keys="Z"
+          shortcut="undo"
+        >
           Undo
         </InlineAction>
       )}
       {redo && (
-        <InlineAction onClick={() => void redoSuperSlay()} icon={<Redo2 className="size-3" />}>
+        <InlineAction
+          onClick={() => void redoSuperSlay()}
+          icon={<Redo2 className="size-3" />}
+          tip="Redo this"
+          keys="⇧Z"
+          shortcut="redo"
+        >
           Redo
         </InlineAction>
       )}
@@ -621,21 +676,29 @@ function EntryRow({
 function InlineAction({
   onClick,
   icon,
+  tip,
+  keys,
+  shortcut,
   children
 }: {
   onClick: () => void
   icon: ReactNode
+  tip: string
+  keys: string
+  shortcut: string
   children: ReactNode
 }): React.JSX.Element {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="hidden items-center gap-1 rounded px-1 text-[10.5px] text-muted-foreground group-hover/row:inline-flex hover:bg-accent hover:text-foreground"
-    >
-      {icon}
-      {children}
-    </button>
+    <SuperSlayTip tip={tip} keys={keys} shortcut={shortcut}>
+      <button
+        type="button"
+        onClick={onClick}
+        className="hidden items-center gap-1 rounded px-1 text-[10.5px] text-muted-foreground group-hover/row:inline-flex hover:bg-accent hover:text-foreground"
+      >
+        {icon}
+        {children}
+      </button>
+    </SuperSlayTip>
   )
 }
 
