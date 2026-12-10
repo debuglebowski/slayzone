@@ -4,7 +4,7 @@
  *   - `background` state: the turn ended, a background sub-agent still runs
  *     (Claude's `Agent` with `run_in_background`, a Codex sub-agent thread);
  *   - the background-job count: `run_in_background` commands still running
- *     (the dot's jobs orbit), published on the `background-jobs` stream.
+ *     (the row's background marker), published on the `background-jobs` stream.
  * The turn's own state (queue gate, sends, watchdog) stays `idle`.
  */
 import { afterEach, expect, test } from 'vitest'
@@ -316,7 +316,7 @@ test('a running background command is counted as a job until it ends', async () 
   emitLine(f, sj.success('STARTED'))
   // The job is counted at its start, before the turn's success is handled: wait for both.
   await until(() => jobs[jobs.length - 1] === 1 && mgr.getChatSessionState(SESSION) !== 'running')
-  // Jobs alone are the orbit, not a state (terminal-mode parity).
+  // Jobs alone are the background marker, not a state (terminal-mode parity).
   expect(mgr.getChatSessionState(SESSION)).toBe('idle')
   expect(mgr.listChatSessions().find((s) => s.sessionId === SESSION)?.backgroundJobs).toBe(1)
 

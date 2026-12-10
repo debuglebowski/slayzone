@@ -7,7 +7,7 @@
  *     A BACKGROUND one still running after its turn is the tab's `background`
  *     state;
  *   - commands running as CLI tasks (`command-task` snapshots). A BACKGROUND one
- *     is a background job (the dot's jobs orbit).
+ *     is a background job (the row's background marker).
  *
  * Pure: the transport feeds it every saved event and publishes the counts.
  * Everything belongs to the process, so its end (`process-exit`, or a
