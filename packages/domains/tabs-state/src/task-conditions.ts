@@ -50,9 +50,13 @@ export const ACTIVE_PROJECTS = '@active'
 /**
  * An agent condition's values: where the task's agent stands, the shared agent group
  * (`agentGroup`, `@slayzone/task-contracts`): needs you (blocked, or stopped and not
- * acknowledged), running, idle (stopped, acknowledged), paused, none.
+ * acknowledged), running, idle (stopped, acknowledged), none. A paused agent is a stopped
+ * one (needs you or idle); `paused`, a group once, is dropped from saved conditions.
  */
-export const AGENT_STATES = ['needs-you', 'running', 'idle', 'paused', 'none'] as const
+export const AGENT_STATES = ['needs-you', 'running', 'idle', 'none'] as const
+
+/** An agent condition value saved while Paused was a group of its own. */
+const RETIRED_AGENT_STATE = 'paused'
 export type AgentState = (typeof AGENT_STATES)[number]
 
 export interface TaskCondition {
@@ -137,6 +141,13 @@ export function pickedValues(group: ConditionGroup, field: ListConditionField): 
   return named ? [...out] : null
 }
 
+/** Whether the conditions ask where the task's agent stands (they then need live agent states). */
+export function usesAgentState(group: ConditionGroup): boolean {
+  return group.items.some((it) =>
+    isConditionGroup(it) ? usesAgentState(it) : it.field === 'agent'
+  )
+}
+
 /**
  * Whether the conditions list only what waits on you: an "Agent is any of" needs you
  * (an older saved block: needs you / idle) that every listed task meets. Such a list draws as a warning card.
@@ -175,7 +186,12 @@ function parseNode(raw: unknown, depth: number): ConditionNode | null {
   const f = field as ConditionField
   let values = isListField(f) ? strings(raw.values) : []
   if (f === 'priority') values = values.filter((v) => /^[1-5]$/.test(v))
-  if (f === 'agent') values = values.filter((v) => (AGENT_STATES as readonly string[]).includes(v))
+  if (f === 'agent') {
+    // A condition that named only the retired Paused group names nothing that exists:
+    // it goes, rather than turn into an empty (match-all) one.
+    if (values.length > 0 && values.every((v) => v === RETIRED_AGENT_STATE)) return null
+    values = values.filter((v) => (AGENT_STATES as readonly string[]).includes(v))
+  }
   return { field: f, op: raw.op === 'not' ? 'not' : 'is', values }
 }
 

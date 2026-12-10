@@ -51,9 +51,9 @@ describe('while snoozed a task is just snoozed: neither unread nor unacknowledge
     }
   })
 
-  test('the agent still shows where it stands (running, paused, no agent)', () => {
+  test('the agent still shows where it stands (running, paused = idle, no agent)', () => {
     expect(taskAgentGroup(snoozed, 'running', false, NOW)).toBe('running')
-    expect(taskAgentGroup(snoozed, 'hibernated', false, NOW)).toBe('paused')
+    expect(taskAgentGroup(snoozed, 'hibernated', false, NOW)).toBe('idle')
     expect(taskAgentGroup(snoozed, undefined, false, NOW)).toBe('none')
   })
 

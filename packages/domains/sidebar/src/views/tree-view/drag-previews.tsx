@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { TerminalProgressDot } from '@slayzone/ui'
+import { TerminalProgressDot, UnreadMark } from '@slayzone/ui'
+import { useSessionStateRaw } from '@slayzone/terminal'
 import { isUnread, type Task } from '@slayzone/task-contracts'
 
 // Floating drag preview — renders portal'd to document.body via DragOverlay,
@@ -9,7 +10,12 @@ import { isUnread, type Task } from '@slayzone/task-contracts'
 export function TaskDragPreview({ tasks }: { tasks: Task[] }): ReactNode {
   if (tasks.length === 0) return null
   const lead = tasks[0]
-  const extra = tasks.length - 1
+  return <TaskDragPreviewCard lead={lead} extra={tasks.length - 1} />
+}
+
+function TaskDragPreviewCard({ lead, extra }: { lead: Task; extra: number }): ReactNode {
+  // The lead row's dot and marks, as its row shows them: the main agent's state, unread.
+  const mainState = useSessionStateRaw(`${lead.id}:${lead.id}`)
   const isMulti = extra > 0
   // Single-row card with source title + "+N" chip. When multi, two thin peeks
   // behind hint at the stack without making a heavy visual.
@@ -28,14 +34,9 @@ export function TaskDragPreview({ tasks }: { tasks: Task[] }): ReactNode {
         </>
       )}
       <div className="relative flex items-center gap-2 rounded-md bg-surface-2/95 px-2 py-1 text-sm text-foreground shadow-lg ring-1 ring-border min-h-[28px]">
-        <TerminalProgressDot
-          state={undefined}
-          progress={undefined}
-          isDone={false}
-          needsAttention={isUnread(lead)}
-          alwaysShow
-        />
+        <TerminalProgressDot state={mainState} alwaysShow noTooltip />
         <span className="truncate max-w-[260px]">{lead.title || 'Untitled'}</span>
+        {isUnread(lead) && <UnreadMark />}
         {isMulti && (
           <span className="shrink-0 rounded bg-foreground/10 text-muted-foreground px-1.5 py-0.5 text-[10px] font-medium tabular-nums">
             +{extra}

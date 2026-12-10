@@ -19,7 +19,7 @@ import {
   PriorityIcon
 } from '@slayzone/ui'
 import { AlertCircle, AlarmClockOff, Check, GitMerge, Link2 } from 'lucide-react'
-import { useSessionBackgroundJobs, useSessionState } from '@slayzone/terminal'
+import { SessionBackgroundMarker, useSessionState } from '@slayzone/terminal'
 import { formatSnoozeTimeLeft } from './KanbanListView.utils'
 import { useIsTaskViewOnly } from '@slayzone/projects/client'
 import { AssigneeBadge } from './AssigneeBadge'
@@ -42,13 +42,12 @@ function PriorityBar({ priority }: { priority: number }): React.JSX.Element {
 
 function TerminalDot({ taskId }: { taskId: string }): React.JSX.Element | null {
   const terminalState = useSessionState(`${taskId}:${taskId}`)
-  const backgroundJobs = useSessionBackgroundJobs(`${taskId}:${taskId}`)
 
   if (terminalState === 'starting') return null
   const style = getTerminalStateStyle(terminalState)
   if (!style) return null
 
-  return <TerminalProgressDot state={terminalState} backgroundJobs={backgroundJobs} />
+  return <TerminalProgressDot state={terminalState} />
 }
 
 // ── Sortable list row ──
@@ -184,7 +183,12 @@ function ListRowContent({
       {/* Right-side metadata */}
       <div className="flex items-center gap-2 shrink-0">
         {/* Terminal state */}
-        {(cp?.terminal ?? true) && <TerminalDot taskId={task.id} />}
+        {(cp?.terminal ?? true) && (
+          <>
+            <TerminalDot taskId={task.id} />
+            <SessionBackgroundMarker sessionId={`${task.id}:${task.id}`} />
+          </>
+        )}
 
         {/* Merge */}
         {(cp?.merge ?? true) && task.merge_state && (

@@ -285,14 +285,8 @@ function Line({
 /** The mark a task carries elsewhere in the app (tab, sidebar) when it waits for `reason`. */
 function ReasonMark({ reason }: { reason: SuperSlayReason }): React.JSX.Element {
   if (reason === 'asks') return <MessageCircleQuestion className="size-3.5 text-warning" />
-  return (
-    <TerminalProgressDot
-      state={reason === 'finished' ? undefined : reason}
-      needsAttention={reason === 'finished'}
-      noTooltip
-      size={10}
-    />
-  )
+  // Finished: a stopped main agent (the idle dot); error: the error dot.
+  return <TerminalProgressDot state={reason === 'finished' ? 'idle' : reason} noTooltip size={10} />
 }
 
 /** One reason a task waits on you: tick it to take those tasks, with how many wait now. */

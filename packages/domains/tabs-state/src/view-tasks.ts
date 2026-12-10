@@ -9,7 +9,7 @@
  */
 import type { Task } from '@slayzone/task-contracts'
 import { resolveColumns, type ColumnConfig } from '@slayzone/projects-contracts'
-import type { Space } from './spaces'
+import { tasksBlockReadsAgentGroup, type Space } from './spaces'
 import type { ViewBadge, ViewDef, ViewNotify, ViewTaskFilter } from './views'
 
 /** What a view's settings need to know about one task. */
@@ -259,7 +259,8 @@ export interface ReportNeeds {
 /**
  * What the app must read from agent reports for what the sidebar and the shown view
  * show, and for what notifies — and nothing more:
- * - the shown space's Tasks blocks: status lines (recent reports) and reasons (asks);
+ * - the shown space's Tasks blocks: status lines (recent reports), and the agent group
+ *   when they read it (asks: an open ask puts a task in Needs you);
  * - its Views blocks: a badge counting questions, any count of a view showing what
  *   needs you, and the cards' "need you" summary (asks);
  * - the shown view, when it filters on Needs me (asks);
@@ -277,7 +278,7 @@ export function reportNeeds(input: {
   for (const block of input.space?.blocks ?? []) {
     if (block.type === 'tasks') {
       if (block.config.statusLine) lines = true
-      if (block.config.reason) asks = true
+      if (tasksBlockReadsAgentGroup(block.config)) asks = true
     }
     if (block.type !== 'views') continue
     const picked = block.config.viewIds ? new Set(block.config.viewIds) : null

@@ -58,9 +58,12 @@ test.describe('Chat background commands', () => {
     })
     await t.send('loop in the background')
     await expect(t.panel.getByText('STARTED')).toBeVisible({ timeout: 5_000 })
-    // The task's state dot carries the running job (its orbit), as a terminal agent's does.
-    const orbit = t.page.getByTestId('background-jobs-orbit').first()
-    await expect(orbit).toBeVisible({ timeout: 5_000 })
+    // The task's row carries the running job (its background marker), as a terminal
+    // agent's does.
+    const marker = t.page.getByTestId('background-work-marker').first()
+    await expect(marker).toBeVisible({ timeout: 5_000 })
+    await expect(marker).toHaveAccessibleName('1 background job')
+    await expect(marker).toHaveText('1')
 
     const card = await openActivityTool(t.panel, 'tool-bash')
     await expect(card).toHaveAttribute('data-task-state', 'background', { timeout: 5_000 })
@@ -79,7 +82,7 @@ test.describe('Chat background commands', () => {
     await expect(card.getByTestId('bash-output')).toContainText('tick 3')
     await expect(card.getByTestId('bash-output')).toContainText('[exited with code 0]')
     await expect(banner).toBeHidden()
-    await expect(t.page.getByTestId('background-jobs-orbit')).toHaveCount(0)
+    await expect(t.page.getByTestId('background-work-marker')).toHaveCount(0)
     // The turn the CLI started by itself shows up.
     await expect(t.panel.getByText('The loop finished.')).toBeVisible({ timeout: 5_000 })
 
@@ -185,8 +188,9 @@ test.describe('Chat background commands', () => {
     })
     await t.send('research in the background')
     await expect(t.panel.getByText('LAUNCHED')).toBeVisible({ timeout: 5_000 })
-    // The turn is over, its sub-agent still runs: background work, not idle.
-    const working = t.page.getByLabel('Subagents working').first()
+    // The turn is over, its sub-agent still runs: the main agent is idle, the sub-agent
+    // shows on the row's background marker.
+    const working = t.page.getByLabel('1 subagent working').first()
     await expect(working).toBeVisible({ timeout: 5_000 })
     // The composer lists it (the turn's Sub-agents pill); its name opens its row in the turn.
     const subAgents = t.page.getByTestId('composer-sub-agents')
@@ -195,7 +199,7 @@ test.describe('Chat background commands', () => {
     await subAgents.getByRole('button', { name: 'Show sub-agent Research' }).click()
     await expect(t.panel.getByTestId('chat-turn-sub-agents')).toBeVisible()
     // Its notification ends it.
-    await expect(t.page.getByLabel('Subagents working')).toHaveCount(0, { timeout: 8_000 })
+    await expect(t.page.getByLabel('1 subagent working')).toHaveCount(0, { timeout: 8_000 })
     await expect(subAgents).toBeHidden()
     await expect(t.page.getByTestId('background-jobs-banner')).toBeHidden()
   })
@@ -254,10 +258,10 @@ test.describe('Chat background commands', () => {
     })
     await t.send('tell the agent to fix it')
     await expect(t.panel.getByText('RESUMED')).toBeVisible({ timeout: 5_000 })
-    await expect(t.page.getByLabel('Subagents working').first()).toBeVisible({ timeout: 5_000 })
+    await expect(t.page.getByLabel('1 subagent working').first()).toBeVisible({ timeout: 5_000 })
     const subAgents = t.page.getByTestId('composer-sub-agents')
     await expect(subAgents.getByTestId('composer-sub-agents-toggle')).toContainText('1 running')
-    await expect(t.page.getByLabel('Subagents working')).toHaveCount(0, { timeout: 8_000 })
+    await expect(t.page.getByLabel('1 subagent working')).toHaveCount(0, { timeout: 8_000 })
     await expect(subAgents).toBeHidden()
   })
 
@@ -320,6 +324,6 @@ test.describe('Chat background commands', () => {
       .poll(() => run.controlRequests().filter((r) => r.subtype === 'stop_task'))
       .toEqual([{ subtype: 'stop_task', task_id: 'a159b' }])
     await expect(subAgents).toBeHidden({ timeout: 5_000 })
-    await expect(t.page.getByLabel('Subagents working')).toHaveCount(0, { timeout: 5_000 })
+    await expect(t.page.getByLabel('1 subagent working')).toHaveCount(0, { timeout: 5_000 })
   })
 })

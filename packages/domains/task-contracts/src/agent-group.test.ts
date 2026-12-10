@@ -33,9 +33,8 @@ function expected(
     case 'idle':
     case 'error':
     case 'background':
-      return acknowledged ? 'idle' : 'needs-you'
     case 'hibernated':
-      return 'paused'
+      return acknowledged ? 'idle' : 'needs-you'
     default:
       return 'none'
   }
@@ -57,8 +56,8 @@ describe('agentGroup', () => {
       expect(agentGroup({ mainState, acknowledged: true, blocked: true })).toBe('needs-you')
   })
 
-  test('a finished turn, an error, or only subagents left: needs you until acknowledged', () => {
-    for (const mainState of ['idle', 'error', 'background'] as const) {
+  test('a finished turn, an error, only subagents left, or paused: needs you until acknowledged', () => {
+    for (const mainState of ['idle', 'error', 'background', 'hibernated'] as const) {
       expect(agentGroup({ mainState, acknowledged: false, blocked: false })).toBe('needs-you')
       expect(agentGroup({ mainState, acknowledged: true, blocked: false })).toBe('idle')
     }
@@ -70,22 +69,15 @@ describe('agentGroup', () => {
         expect(agentGroup({ mainState, acknowledged, blocked: false })).toBe('running')
   })
 
-  test('paused and no agent are untouched by the acknowledgement', () => {
+  test('no agent is untouched by the acknowledgement', () => {
     for (const acknowledged of [false, true]) {
-      expect(agentGroup({ mainState: 'hibernated', acknowledged, blocked: false })).toBe('paused')
       expect(agentGroup({ mainState: 'dead', acknowledged, blocked: false })).toBe('none')
       expect(agentGroup({ mainState: undefined, acknowledged, blocked: false })).toBe('none')
     }
   })
 
   test('groups and labels in display order', () => {
-    expect(AGENT_GROUPS.map((g) => g.label)).toEqual([
-      'Needs you',
-      'Running',
-      'Idle',
-      'Paused',
-      'No agent'
-    ])
+    expect(AGENT_GROUPS.map((g) => g.label)).toEqual(['Needs you', 'Running', 'Idle', 'No agent'])
   })
 })
 
@@ -129,11 +121,11 @@ describe('canAcknowledge', () => {
       needs_attention: false,
       snoozed_until: null
     }
-    for (const s of ['idle', 'error', 'background'] as const) {
+    for (const s of ['idle', 'error', 'background', 'hibernated'] as const) {
       expect(canAcknowledge(unacked, s)).toBe(true)
       expect(canAcknowledge({ ...unacked, acknowledged: true }, s)).toBe(false)
     }
-    for (const s of ['running', 'starting', 'hibernated', 'dead', undefined] as const)
+    for (const s of ['running', 'starting', 'dead', undefined] as const)
       expect(canAcknowledge(unacked, s)).toBe(false)
   })
 })

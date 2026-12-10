@@ -9,8 +9,9 @@ import type { TerminalState } from './types'
 export const TERMINAL_STATE_LABELS: Readonly<Record<TerminalState, string>> = {
   starting: 'Starting',
   running: 'Active',
-  // The main agent's turn is done; only its background subagents still work.
-  background: 'Subagents working',
+  // The main agent's turn is done; only its background subagents still work. The
+  // label is the main agent's (it stopped); the subagents are counted on their own.
+  background: 'Idle',
   idle: 'Idle',
   error: 'Error',
   dead: 'Stopped',

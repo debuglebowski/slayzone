@@ -86,8 +86,12 @@ describe('waitReason', () => {
     expect(SUPERSLAY_REASONS.map((r) => r.key)).toEqual(['asks', 'error', 'finished'])
   })
 
-  it('a working agent, a paused one or none is not waiting on you', () => {
-    for (const state of ['running', 'starting', 'hibernated', 'dead', undefined])
+  it('a paused agent is a stopped one: finished, until acknowledged', () => {
+    expect(waitReason(unacked, 'hibernated', false)).toBe('finished')
+  })
+
+  it('a working agent or none is not waiting on you', () => {
+    for (const state of ['running', 'starting', 'dead', undefined])
       expect(waitReason(unacked, state, false)).toBeNull()
   })
 })

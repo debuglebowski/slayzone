@@ -6,7 +6,7 @@
  * a domain, so it keeps its own copy; this package sees both and pins them equal.
  */
 import { expect, test } from 'vitest'
-import { ATTENTION_STATE_STYLE, getTerminalStateStyle } from '@slayzone/ui'
+import { getTerminalStateStyle, UNREAD_MARK_LABEL } from '@slayzone/ui'
 import {
   TERMINAL_STATE_LABELS,
   type TerminalState,
@@ -20,5 +20,5 @@ test('every terminal state has the same label on desktop and in the contracts', 
 })
 
 test('the unread ("needs attention") label is the same', () => {
-  expect(ATTENTION_STATE_STYLE.label).toBe(UNREAD_LABEL)
+  expect(UNREAD_MARK_LABEL).toBe(UNREAD_LABEL)
 })

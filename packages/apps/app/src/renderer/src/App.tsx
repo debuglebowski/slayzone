@@ -487,18 +487,18 @@ function App(): React.JSX.Element {
   )
 
   // Per-tab task progress + completion state (mirrors Map-prop pattern above)
-  const { taskProgress, doneTaskIds, attentionTaskIds } = useMemo(() => {
+  const { taskProgress, doneTaskIds, unreadTaskIds } = useMemo(() => {
     const progress = new Map<string, number>()
     const done = new Set<string>()
-    const attention = new Set<string>()
+    const unread = new Set<string>()
     const columnsByProject = new Map(projects.map((p) => [p.id, p.columns_config]))
     for (const task of tasks) {
       if (typeof task.progress === 'number' && task.progress > 0)
         progress.set(task.id, task.progress)
       if (isCompletedStatus(task.status, columnsByProject.get(task.project_id))) done.add(task.id)
-      if (isUnread(task)) attention.add(task.id)
+      if (isUnread(task)) unread.add(task.id)
     }
-    return { taskProgress: progress, doneTaskIds: done, attentionTaskIds: attention }
+    return { taskProgress: progress, doneTaskIds: done, unreadTaskIds: unread }
   }, [tasks, projects])
 
   // Convex/GitHub auth state, injected into the (now packaged) LeaderboardPage.
@@ -1491,7 +1491,7 @@ function App(): React.JSX.Element {
         newTempTaskShortcut={newTempTaskShortcut}
         agentStatusState={agentStatusState}
         setAgentStatusState={setAgentStatusState}
-        attentionTaskIds={attentionTaskIds}
+        attentionTaskIds={unreadTaskIds}
         agentStatusPanelShortcut={agentStatusPanelShortcut}
         globalAgentPanelState={globalAgentPanelState}
         setGlobalAgentPanelState={setGlobalAgentPanelState}
@@ -1715,7 +1715,7 @@ function App(): React.JSX.Element {
                       worktreeColors={taskWorktreeColors}
                       taskProgress={taskProgress}
                       doneTaskIds={doneTaskIds}
-                      attentionTaskIds={attentionTaskIds}
+                      unreadTaskIds={unreadTaskIds}
                       onTabClick={(i) => setActiveTabIndex(toFullIndex(i))}
                       onTabClose={(i) => closeTab(toFullIndex(i))}
                       onTabReorder={(from, to) => reorderTabs(toFullIndex(from), toFullIndex(to))}

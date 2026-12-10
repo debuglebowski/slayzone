@@ -47,6 +47,7 @@ import {
   parseConditions,
   TASKS_ORDER_BYS,
   TASKS_SUBTASKS,
+  usesAgentState,
   type ConditionGroup,
   type TasksOrderBy,
   type TasksSubtasks
@@ -174,8 +175,6 @@ export interface TasksBlockConfig {
   limit: number
   /** The agent's latest note under each row's title. */
   statusLine: boolean
-  /** Why a task needs you (asks, unread, error, waiting) at the end of its row. */
-  reason: boolean
   /** Each row's time ("4m"): waiting on you, in its agent's state, else its last activity. */
   time: boolean
   /**
@@ -348,7 +347,6 @@ export function defaultTasksConfig(): TasksBlockConfig {
     arrivals: 'top',
     limit: 0,
     statusLine: false,
-    reason: false,
     time: true,
     nestSubtasks: false,
     groupOrder: {},
@@ -529,7 +527,7 @@ function shippedTasks(
 }
 
 const needsBlock = (id: string, limit: number): TasksBlock =>
-  shippedTasks(id, { show: 'needs', limit, reason: true })
+  shippedTasks(id, { show: 'needs', limit })
 
 const BUILTINS: ReadonlyArray<{
   id: BuiltinSpaceId
@@ -817,6 +815,20 @@ function separateGroupsAsShown(
   return { ...display, ...SEPARATE_GROUPS_OFF }
 }
 
+/**
+ * Whether a Tasks block reads where each task's agent stands (`agentGroup`): to filter
+ * on it, order by waiting, group by it, or show each row's time. It then needs the live
+ * agent states and the open asks (a blocker puts a task in Needs you).
+ */
+export function tasksBlockReadsAgentGroup(config: TasksBlockConfig): boolean {
+  return (
+    usesAgentState(config.conditions) ||
+    config.sort === 'waiting' ||
+    config.groupBy === 'agent' ||
+    config.time
+  )
+}
+
 function parseGroupOrder(raw: unknown): TasksGroupOrder {
   if (!isRecord(raw)) return {}
   const out: TasksGroupOrder = {}
@@ -852,7 +864,7 @@ function parseTasksConfig(raw: Record<string, unknown>): TasksBlockConfig {
     arrivals: oneOf(TASKS_ARRIVALS, raw.arrivals, d.arrivals),
     limit: Math.max(0, Math.min(999, Math.round(limit))),
     statusLine: raw.statusLine === true,
-    reason: raw.reason === true,
+    // `reason` (a chip saying why a task needs you) was dropped; a saved one is ignored.
     // A saved config always has `conditions` (before them `show`); without either nothing was saved: the default.
     time: bool(raw.time, legacy ? timeAsBefore(raw) : d.time),
     nestSubtasks: raw.nestSubtasks === true,

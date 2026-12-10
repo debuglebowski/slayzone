@@ -4,7 +4,6 @@ import {
   ACTIVE_PROJECTS,
   needsYouSince,
   pickedValues,
-  waitReason,
   type TasksArrivals,
   type TasksBlockConfig
 } from '@slayzone/tabs-state'
@@ -30,8 +29,8 @@ import {
 
 /**
  * A space's Tasks block (docs/plans/spaces-and-views.md, phase 3): which tasks it lists
- * (`tasksForBlock`), in which sections (`sectionsForBlock`), and why a task needs you
- * (`needsReason`). Pure; the block component feeds them the sidebar's data.
+ * (`tasksForBlock`) and in which sections (`sectionsForBlock`). Pure; the block
+ * component feeds them the sidebar's data.
  */
 
 export const AGENT_BUCKETS: ReadonlyArray<{ key: AgentBucket; label: string }> = AGENT_GROUPS
@@ -181,6 +180,44 @@ export function shortAgeLabel(since: number, now: number): string {
   return `${Math.floor(hours / 24)}d`
 }
 
+/** How long `since` (epoch ms) was, for a sentence: "16m", "2h", "3d"; null under a minute. */
+function ageWords(since: number, now: number): string | null {
+  const label = shortAgeLabel(since, now)
+  return label === 'now' ? null : label
+}
+
+/**
+ * The row time's tooltip: what its time ({@link rowTimeSince}) is, by the row's agent
+ * group and main agent. Waiting on you (a blocker): "Waiting on you for 4m"; working:
+ * "Working for 23m"; stopped (finished, only subagents left, errored, paused): "Stopped /
+ * Errored / Paused 16m ago"; no agent: "Last activity 2h ago".
+ */
+export function rowTimeTitle(
+  bucket: AgentBucket,
+  mainState: TerminalState | undefined,
+  blocked: boolean,
+  since: number,
+  now: number
+): string {
+  const age = ageWords(since, now)
+  const forAge = age ? `for ${age}` : 'for less than a minute'
+  const agoAge = age ? `${age} ago` : 'just now'
+  if (bucket === 'needs-you' && blocked) return `Waiting on you ${forAge}`
+  if (bucket === 'none') return `Last activity ${agoAge}`
+  switch (mainState) {
+    case 'running':
+      return `Working ${forAge}`
+    case 'starting':
+      return `Starting ${forAge}`
+    case 'error':
+      return `Errored ${agoAge}`
+    case 'hibernated':
+      return `Paused ${agoAge}`
+    default:
+      return `Stopped ${agoAge}`
+  }
+}
+
 /**
  * `tasks` in the order `shownIds` showed them: tasks already shown keep their places,
  * new ones follow in `tasks`' order. A list the user is pointing at or moving through
@@ -191,20 +228,6 @@ export function holdOrder(tasks: readonly Task[], shownIds: readonly string[]): 
   const shown = tasks.filter((t) => rank.has(t.id))
   shown.sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
   return [...shown, ...tasks.filter((t) => !rank.has(t.id))]
-}
-
-/**
- * Why a task needs you, in a word ('asks', 'error', 'finished'); null when it doesn't.
- * `blocked`: an open ask or an agent blocked on a question / permission (wins). The
- * rules are SuperSlay's (`waitReason`), so the sidebar and SuperSlay agree on what
- * waits on you.
- */
-export function needsReason(
-  task: Task,
-  mainState: TerminalState | undefined,
-  blocked: boolean
-): string | null {
-  return waitReason(task, mainState, blocked)
 }
 
 export interface TaskListInput extends ConditionInput {

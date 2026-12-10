@@ -7,20 +7,20 @@ import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import {
   listsWhatWaitsOnYou,
+  tasksBlockReadsAgentGroup,
   useTabStore,
   type TasksBlock as TasksBlockDef
 } from '@slayzone/tabs-state'
 import type { SidebarViewContext } from '../types'
 import {
   agentBucket,
-  needsReason,
   nestSections,
   rowTimeSince,
+  rowTimeTitle,
   sectionsForBlock,
   shortAgeLabel,
   tasksForBlock
 } from '../taskLists'
-import { usesAgentState } from '../taskConditions'
 import { sectionRows, TaskSections, TG_ROW_HEIGHT, type TaskBranchCtx } from '../tree-view'
 import { BlockFrame, type BlockHost } from './BlockFrame'
 import { mainStateOf, useTagsByTaskId, type SpaceData } from './space-data'
@@ -60,15 +60,10 @@ export function TasksBlock({
   const foldedKeys = useTabStore((s) => s.taskSectionsCollapsed[block.id] ?? NO_KEYS)
   const collapsedSections = useMemo(() => new Set(foldedKeys), [foldedKeys])
   const { tasks, projects, doneTaskIds, taskTags, tags, blockedTaskIds } = ctx
-  // Agent states matter to conditions on agents, the waiting order, the agent grouping,
-  // the reason and the rows' time; otherwise a stable empty map, so terminal changes
-  // don't re-render the list.
-  const needsStates =
-    usesAgentState(config.conditions) ||
-    config.sort === 'waiting' ||
-    config.groupBy === 'agent' ||
-    config.reason ||
-    config.time
+  // Agent states matter to conditions on agents, the waiting order, the agent grouping
+  // and the rows' time (`tasksBlockReadsAgentGroup`); otherwise a stable empty map, so
+  // terminal changes don't re-render the list.
+  const needsStates = tasksBlockReadsAgentGroup(config)
   const liveStates = useTerminalStateStore((s) =>
     needsStates && !agentStates ? s.byId : NO_STATES
   )
@@ -190,22 +185,23 @@ export function TasksBlock({
   }
 
   const statusLines = config.statusLine ? ctx.taskStatusLines : undefined
-  const reasons = config.reason
-    ? new Map(
-        listed.flatMap((t) => {
-          const why = needsReason(t, stateOf(t.id), blockedOf(t.id))
-          return why ? [[t.id, why] as const] : []
-        })
-      )
-    : undefined
   // Each row's time ("4m", "2h", "3d"), ticking with `now`: waiting on you, in its
-  // agent's state, else its last activity (`rowTimeSince`).
+  // agent's state, else its last activity (`rowTimeSince`); its tooltip says which
+  // (`rowTimeTitle`).
   const ages = config.time
     ? new Map(
         sections.flatMap((s) =>
           s.tasks.flatMap((t) => {
-            const since = rowTimeSince(t, agentBucket(t, stateOf(t.id), blockedOf(t.id)))
-            return since != null ? [[t.id, shortAgeLabel(since, now)] as const] : []
+            const mainState = stateOf(t.id)
+            const blocked = blockedOf(t.id)
+            const bucket = agentBucket(t, mainState, blocked)
+            const since = rowTimeSince(t, bucket)
+            if (since == null) return []
+            const age = {
+              label: shortAgeLabel(since, now),
+              title: rowTimeTitle(bucket, mainState, blocked, since, now)
+            }
+            return [[t.id, age] as const]
           })
         )
       )
@@ -256,7 +252,6 @@ export function TasksBlock({
     rowHeight: TG_ROW_HEIGHT,
     projectsById: data.projectsById,
     statusLines,
-    reasons,
     ages
   }
 

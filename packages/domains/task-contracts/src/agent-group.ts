@@ -12,27 +12,28 @@ import type { Task } from './types'
  * an open `slay report ask` — puts the task in Needs you.
  *
  * - `needs-you`: blocked, OR the main agent stopped (finished its turn, idle at its
- *   prompt, errored, or only subagents left — `background`) and the user has not
- *   acknowledged it. A finished turn needs you on purpose; an error is a stop like
- *   any other (acknowledgeable), not a permanent blocker.
+ *   prompt, errored, only subagents left — `background` — or paused — `hibernated`)
+ *   and the user has not acknowledged it. A finished turn needs you on purpose; an
+ *   error is a stop like any other (acknowledgeable), not a permanent blocker.
  * - `running`: the main agent is working (or starting), nothing blocks.
- * - `idle`: the main agent stopped and the user acknowledged it.
- * - `paused`: hibernated (paused by the user or idle-closed), resumes on reopen.
+ * - `idle`: the main agent stopped (or is paused) and the user acknowledged it.
  * - `none`: no live agent.
+ *
+ * Paused (hibernated: paused by the user or idle-closed, resumes on reopen) is no group
+ * of its own: it is a stopped main agent like any other. The dot shows the pause.
  *
  * Unread (`needs_attention`, the dot) is a separate fact and never decides the group.
  *
  * Snoozed (`snooze.ts`): a task is neither unacknowledged nor blocked while snoozed —
  * never Needs you — and its agent shows where it stands otherwise (`taskAgentGroup`).
  */
-export type AgentGroup = 'needs-you' | 'running' | 'idle' | 'paused' | 'none'
+export type AgentGroup = 'needs-you' | 'running' | 'idle' | 'none'
 
 /** The groups in display order, with their labels. */
 export const AGENT_GROUPS: ReadonlyArray<{ key: AgentGroup; label: string }> = [
   { key: 'needs-you', label: 'Needs you' },
   { key: 'running', label: 'Running' },
   { key: 'idle', label: 'Idle' },
-  { key: 'paused', label: 'Paused' },
   { key: 'none', label: 'No agent' }
 ]
 
@@ -55,9 +56,8 @@ export function agentGroup({ mainState, acknowledged, blocked }: AgentGroupFacts
     case 'idle':
     case 'error':
     case 'background':
-      return acknowledged ? 'idle' : 'needs-you'
     case 'hibernated':
-      return 'paused'
+      return acknowledged ? 'idle' : 'needs-you'
     default:
       return 'none'
   }
@@ -79,7 +79,7 @@ export function isAcknowledged(task: AgentGroupTask, now: number = Date.now()): 
 
 /**
  * Whether "Acknowledge" would move the task out of Needs you: its main agent stopped
- * (finished, errored, only subagents left) and the user has not acknowledged it yet.
+ * (finished, errored, only subagents left, paused) and the user has not acknowledged it yet.
  * A blocker keeps the task in Needs you either way; it is not part of this.
  */
 export function canAcknowledge(

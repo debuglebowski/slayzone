@@ -4,7 +4,7 @@ import { Ban, ChevronDown, ChevronRight, GitBranch, Pin, Power, X } from 'lucide
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { DraggableSyntheticListeners } from '@dnd-kit/core'
-import { useSessionBackgroundJobs, useSessionStateRaw } from '@slayzone/terminal'
+import { SessionBackgroundMarker, useSessionStateRaw } from '@slayzone/terminal'
 import {
   CloudOffIcon,
   CloudSolidIcon,
@@ -15,7 +15,8 @@ import {
   getColumnStatusStyle,
   Tooltip,
   TooltipContent,
-  TooltipTrigger
+  TooltipTrigger,
+  UnreadMark
 } from '@slayzone/ui'
 import { isUnread, type Task } from '@slayzone/task-contracts'
 import type { TaskComputerPlace } from '@slayzone/task/client/task-computer-place'
@@ -163,15 +164,13 @@ function TaskRowView({
   const isOpenTab = ctx.openTabTaskIds.has(task.id)
   const isSelected = ctx.selectedTaskIds.has(task.id)
   const termState = useSessionStateRaw(`${task.id}:${task.id}`)
-  // The Unread dot and badge: masked while the task is snoozed (`isUnread`).
+  // The unread diamond after the title: masked while the task is snoozed (`isUnread`).
   const unread = isUnread(task)
-  const backgroundJobs = useSessionBackgroundJobs(`${task.id}:${task.id}`)
   const progress = ctx.taskProgress?.get(task.id)
   const isDone = ctx.doneTaskIds?.has(task.id) ?? false
   const cols = ctx.columnsByProjectId?.get(task.project_id) ?? null
   const statusStyle = getColumnStatusStyle(task.status, cols)
   const statusLine = ctx.statusLines?.get(task.id)
-  const reason = ctx.reasons?.get(task.id)
   const age = ctx.ages?.get(task.id)
   const StatusIcon = statusStyle?.icon
   // ⌘ held + a shutdown handler wired → close the tab AND shut down its agent.
@@ -278,22 +277,23 @@ function TaskRowView({
           state={termState}
           progress={progress}
           isDone={isDone}
-          needsAttention={unread}
-          pauseOverridesAttention
-          backgroundJobs={backgroundJobs}
           alwaysShow
           tooltipSide="right"
           size={8}
           activeSize={12}
         />
         {project && (
-          <span
-            data-testid="task-row-project-dot"
-            title={project.name}
-            aria-label={project.name}
-            className="size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: project.color }}
-          />
+          <Tooltip delayDuration={500}>
+            <TooltipTrigger asChild>
+              <span
+                data-testid="task-row-project-dot"
+                aria-label={project.name}
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: project.color }}
+              />
+            </TooltipTrigger>
+            <TooltipContent side="right">{project.name}</TooltipContent>
+          </Tooltip>
         )}
         {isEditing ? (
           <RenameInput
@@ -303,18 +303,21 @@ function TaskRowView({
           />
         ) : statusLine ? (
           <span className="flex min-w-0 flex-1 flex-col">
-            <span
-              onDoubleClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                ctx.onStartEdit(task.id)
-              }}
-              className={cn(
-                'truncate',
-                ctx.treeCrossOutDone && isDone && 'line-through text-muted-foreground/60'
-              )}
-            >
-              {task.title || 'Untitled'}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span
+                onDoubleClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  ctx.onStartEdit(task.id)
+                }}
+                className={cn(
+                  'truncate',
+                  ctx.treeCrossOutDone && isDone && 'line-through text-muted-foreground/60'
+                )}
+              >
+                {task.title || 'Untitled'}
+              </span>
+              {unread && <UnreadMark />}
             </span>
             <span
               data-testid="task-row-status-line"
@@ -330,40 +333,38 @@ function TaskRowView({
               e.stopPropagation()
               ctx.onStartEdit(task.id)
             }}
-            className={cn(
-              'truncate flex-1',
-              ctx.treeCrossOutDone && isDone && 'line-through text-muted-foreground/60'
-            )}
+            className="flex min-w-0 flex-1 items-center gap-1.5"
           >
-            {task.title || 'Untitled'}
+            <span
+              className={cn(
+                'truncate',
+                ctx.treeCrossOutDone && isDone && 'line-through text-muted-foreground/60'
+              )}
+            >
+              {task.title || 'Untitled'}
+            </span>
+            {unread && <UnreadMark />}
           </span>
         )}
-        {reason && (
-          <span
-            data-testid="task-row-reason"
-            className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning-foreground"
-          >
-            {reason}
-          </span>
-        )}
+        <SessionBackgroundMarker sessionId={`${task.id}:${task.id}`} tooltipSide="right" />
         {age && (
-          <span
-            data-testid="task-row-age"
-            className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
-          >
-            {age}
-          </span>
+          <Tooltip delayDuration={500}>
+            <TooltipTrigger asChild>
+              <span
+                data-testid="task-row-age"
+                className="shrink-0 text-[10px] tabular-nums text-muted-foreground"
+              >
+                {age.label}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="right">{age.title}</TooltipContent>
+          </Tooltip>
         )}
         <TagChips tags={ctx.tagsByTaskId.get(task.id)} />
         {ctx.blockedBadgeTaskIds.has(task.id) && (
           <Ban aria-label="Blocked" className="size-3.5 shrink-0 text-warning-foreground" />
         )}
         <MovingMark taskId={task.id} />
-        {unread && (
-          <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-600 dark:text-amber-400">
-            Unread
-          </span>
-        )}
         {ctx.treeShowWorktree && task.has_worktree && (
           <GitBranch
             aria-label="Worktree"

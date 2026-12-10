@@ -26,7 +26,7 @@ import { useAppearance } from '@slayzone/ui'
 import { todayISO } from './kanban'
 import { priorityOptions } from '@slayzone/task-contracts'
 import { AlarmClockOff, GitMerge } from 'lucide-react'
-import { useSessionBackgroundJobs, useTaskTerminalState } from '@slayzone/terminal'
+import { SessionBackgroundMarker, useTaskTerminalState } from '@slayzone/terminal'
 import type { CardProperties } from './FilterState'
 import { AssigneeBadge } from './AssigneeBadge'
 import { TaskEstimateChip, useShowsEstimate } from './TaskEstimate'
@@ -97,7 +97,6 @@ export function KanbanCard({
 
   // Terminal state from the reactive store (main session = taskId:taskId).
   const terminalState = useTaskTerminalState(task.id)
-  const backgroundJobs = useSessionBackgroundJobs(`${task.id}:${task.id}`)
 
   useEffect(() => {
     if (
@@ -207,10 +206,8 @@ export function KanbanCard({
                     const isDone = isCompletedStatus(task.status, columns)
                     const showProgress = progress > 0 && !isDone
                     if (!stateStyle && !showProgress) return null
-                    const jobs = terminalOn ? backgroundJobs : 0
                     const tooltipText = [
                       stateStyle?.label,
-                      jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'}` : null,
                       showProgress ? `${Math.round(progress)}%` : null
                     ]
                       .filter(Boolean)
@@ -230,7 +227,6 @@ export function KanbanCard({
                             state={stateForBlob}
                             progress={progress}
                             isDone={isDone}
-                            backgroundJobs={jobs}
                             alwaysShow
                             noTooltip
                             size={10}
@@ -239,6 +235,12 @@ export function KanbanCard({
                       </TaskProgressPopover>
                     )
                   })()}
+                  {(cp?.terminal ?? true) && (
+                    <SessionBackgroundMarker
+                      sessionId={`${task.id}:${task.id}`}
+                      className="mt-px"
+                    />
+                  )}
                   {(cp?.merge ?? true) && task.merge_state && (
                     <Tooltip>
                       <TooltipTrigger asChild>
