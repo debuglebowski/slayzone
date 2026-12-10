@@ -1966,7 +1966,13 @@ function App(): React.JSX.Element {
             </div>
 
             {/* SuperSlay: the waiting tasks one after another, full-window under Settings. */}
-            {withViewContexts(<SuperSlayHost board={superSlayBoard} onTaskUpdated={updateTask} />)}
+            {withViewContexts(
+              <SuperSlayHost
+                board={superSlayBoard}
+                onTaskUpdated={updateTask}
+                usage={<UsagePopover data={usageData} onRefresh={refreshUsage} align="start" />}
+              />
+            )}
 
             {/* Full-window Settings: covers sidebar + tab bar, panes stay mounted below. */}
             {settingsViewOpen && (

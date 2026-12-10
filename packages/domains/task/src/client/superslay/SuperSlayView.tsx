@@ -155,6 +155,8 @@ export interface SuperSlayViewProps {
   update: (patch: SuperSlaySettingsPatch) => void
   /** A task SuperSlay changed (marked done), for the board to show at once. */
   onTaskUpdated?: (task: Task) => void
+  /** The shell's rate limit bars, shown right of the title. */
+  usage?: ReactNode
 }
 
 /** The panel toggles in the header, and the single key of each. */
@@ -218,7 +220,8 @@ export function SuperSlayView({
   data,
   settings,
   update,
-  onTaskUpdated
+  onTaskUpdated,
+  usage
 }: SuperSlayViewProps): React.JSX.Element {
   const currentId = useSuperSlay((s) => s.currentId)
   const following = useSuperSlay((s) => s.following)
@@ -497,13 +500,20 @@ export function SuperSlayView({
         // Starts at the window's left edge: the app hides the macOS window buttons while SuperSlay is open.
         className="window-drag-region grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 px-4 pt-4 pb-3"
       >
-        <SuperSlayCorner
-          corner={corner}
-          session={session}
-          sessionMinutes={settings.sessionMinutes}
-          waiting={queueIds.length}
-          slain={tally?.slain ?? 0}
-        />
+        <div className="flex min-w-0 items-center gap-4">
+          <SuperSlayCorner
+            corner={corner}
+            session={session}
+            sessionMinutes={settings.sessionMinutes}
+            waiting={queueIds.length}
+            slain={tally?.slain ?? 0}
+          />
+          {usage && (
+            <div data-testid="superslay-usage" className="window-no-drag flex min-w-0 items-center">
+              {usage}
+            </div>
+          )}
+        </div>
         <div
           className="window-no-drag flex items-center text-xs text-muted-foreground"
           data-testid="superslay-stats"

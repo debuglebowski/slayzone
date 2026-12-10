@@ -19,6 +19,8 @@ interface UsagePopoverProps {
   onRefresh: (force?: boolean) => void
   /** Stacked mini bars without labels (the sidebar footer, opening upward); the names show on hover. */
   compact?: boolean
+  /** The popover's edge lined up with the bars; by default `start` when compact, else `end` (the toolbar's right side). */
+  align?: 'start' | 'end'
 }
 
 /** Theme-token fills. Opaque: a translucent fill would blend with the grey track beneath it. */
@@ -187,7 +189,12 @@ function totalPinCount(pins: PinnedBars): number {
   return Object.values(pins).reduce((sum, arr) => sum + arr.length, 0)
 }
 
-export function UsagePopover({ data, onRefresh, compact = false }: UsagePopoverProps) {
+export function UsagePopover({
+  data,
+  onRefresh,
+  compact = false,
+  align = compact ? 'start' : 'end'
+}: UsagePopoverProps) {
   const trpcClient = useTRPCClient()
   const [open, setOpen] = useState(false)
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(null)
@@ -298,7 +305,7 @@ export function UsagePopover({ data, onRefresh, compact = false }: UsagePopoverP
       </PopoverTrigger>
       <PopoverContent
         side={compact ? 'top' : 'bottom'}
-        align={compact ? 'start' : 'end'}
+        align={align}
         className="w-72 p-3 space-y-3"
         onMouseEnter={handleEnter}
         onMouseLeave={handleLeave}

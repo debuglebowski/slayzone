@@ -510,6 +510,30 @@ test.describe('SuperSlay', () => {
     await mainWindow.getByTestId('superslay-exit').click()
   })
 
+  test('the rate limit bars sit right of the title, and open their popover', async ({
+    mainWindow
+  }) => {
+    await button(mainWindow).click()
+    await expect(superslay(mainWindow)).toBeVisible()
+    const title = (await mainWindow.getByTestId('superslay-title').boundingBox())!
+    const usage = superslay(mainWindow).getByTestId('superslay-usage')
+    const bars = usage.getByRole('button')
+    await expect(bars).toBeVisible()
+    const box = (await bars.boundingBox())!
+    expect(box.x).toBeGreaterThan(title.x + title.width)
+    // Centered on the title's line.
+    expect(Math.abs(box.y + box.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(2)
+    // The shared bars, popover and all: hovering opens it.
+    await bars.hover()
+    await expect(
+      mainWindow
+        .getByRole('dialog')
+        .getByText(/Updated|Resets in|Not logged in/)
+        .first()
+    ).toBeVisible()
+    await mainWindow.getByTestId('superslay-exit').click()
+  })
+
   test('a reload keeps SuperSlay open, and closed', async ({ mainWindow }) => {
     const savedOpen = () =>
       mainWindow.evaluate(async () => {

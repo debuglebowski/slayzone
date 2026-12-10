@@ -17,6 +17,8 @@ interface SuperSlayHostProps {
   board: SuperSlayBoard
   /** A task SuperSlay changed (marked done), for the board to show at once. */
   onTaskUpdated?: (task: Task) => void
+  /** The shell's rate limit bars, shown right of SuperSlay's title. */
+  usage?: React.ReactNode
 }
 
 /**
@@ -34,7 +36,11 @@ export function SuperSlayHost(props: SuperSlayHostProps): React.JSX.Element | nu
   return <SuperSlayHostOn {...props} />
 }
 
-function SuperSlayHostOn({ board, onTaskUpdated }: SuperSlayHostProps): React.JSX.Element | null {
+function SuperSlayHostOn({
+  board,
+  onTaskUpdated,
+  usage
+}: SuperSlayHostProps): React.JSX.Element | null {
   const open = useSuperSlay((s) => s.open)
   const buttonShown = useSuperSlay((s) => s.buttons > 0)
   const { settings, update } = useSuperSlaySettings()
@@ -57,6 +63,7 @@ function SuperSlayHostOn({ board, onTaskUpdated }: SuperSlayHostProps): React.JS
       settings={settings}
       update={update}
       onTaskUpdated={onTaskUpdated}
+      usage={usage}
     />
   )
 }
