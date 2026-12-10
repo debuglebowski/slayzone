@@ -9,6 +9,15 @@ export function registerArchiveManyTaskTool(server: McpServer, deps: McpToolsDep
     'archive_many_task',
     'Archive many tasks at once (hides from kanban, preserves in DB). Accepts an array of task ids. Also archives sub-tasks of any given parents.',
     archiveManyInputSchema.shape,
+    // Shown to people in MCP clients (the Claude app's tool permissions), and how a
+    // client decides what to ask before calling (MCP tool annotations).
+    {
+      title: 'Archive tasks',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    },
     async ({ ids }) => {
       try {
         await archiveManyTasksOp(deps.db, ids, {

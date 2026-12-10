@@ -12,6 +12,15 @@ export function registerArchiveTaskTool(server: McpServer, deps: McpToolsDeps): 
       ...ArchiveTaskInput.shape,
       id: ArchiveTaskInput.shape.id.optional()
     },
+    // Shown to people in MCP clients (the Claude app's tool permissions), and how a
+    // client decides what to ask before calling (MCP tool annotations).
+    {
+      title: 'Archive task',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    },
     async ({ id }) => {
       if (!id) {
         return {

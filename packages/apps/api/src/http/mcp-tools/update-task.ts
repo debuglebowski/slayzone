@@ -50,6 +50,15 @@ export function registerUpdateTaskTool(server: McpServer, deps: McpToolsDeps): v
           'With a done/canceled status: complete even while an agent of the task is mid-reply (yours included). Completion stops every agent of the task.'
         )
     },
+    // Shown to people in MCP clients (the Claude app's tool permissions), and how a
+    // client decides what to ask before calling (MCP tool annotations).
+    {
+      title: 'Update task',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    },
     async ({
       task_id,
       due_date,

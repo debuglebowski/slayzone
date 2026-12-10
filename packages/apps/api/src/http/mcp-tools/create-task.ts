@@ -24,6 +24,15 @@ export function registerCreateTaskTool(server: McpServer, deps: McpToolsDeps): v
         .optional()
         .describe('Deprecated old name of agentId; prefer agentId')
     },
+    // Shown to people in MCP clients (the Claude app's tool permissions), and how a
+    // client decides what to ask before calling (MCP tool annotations).
+    {
+      title: 'Create task',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false
+    },
     async (rawInput) => {
       const body: Record<string, unknown> = { ...rawInput }
       const alias = resolveAgentIdAlias(body)

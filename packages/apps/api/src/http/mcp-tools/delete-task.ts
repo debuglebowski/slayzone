@@ -12,6 +12,15 @@ export function registerDeleteTaskTool(server: McpServer, deps: McpToolsDeps): v
       ...deleteTaskInputSchema.shape,
       id: deleteTaskInputSchema.shape.id.optional()
     },
+    // Shown to people in MCP clients (the Claude app's tool permissions), and how a
+    // client decides what to ask before calling (MCP tool annotations).
+    {
+      title: 'Delete task',
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+      openWorldHint: false
+    },
     async ({ id }) => {
       if (!id) {
         return {

@@ -76,6 +76,7 @@ run_harness packages/domains/task-artifacts/src/server/backup-pins.test.ts
 run_harness packages/domains/content-erasure/src/server/admin.test.ts
 run_harness packages/domains/content-erasure/src/server/restore.test.ts
 run_harness packages/domains/content-erasure/src/server/router.test.ts
+run_harness packages/domains/content-erasure/src/server/connections-router.test.ts
 run_harness packages/domains/chat-runtime/src/server/computer-erasure.test.ts
 run_harness packages/domains/chat-runtime/src/server/owned-uploads.test.ts
 run_harness packages/domains/chat-runtime/src/server/upload-staging-async.test.ts
@@ -1451,6 +1452,7 @@ run_harness packages/apps/api/src/http/rest-api/agent-hook-attention.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/archive-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/archive-many-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/create-task.test.ts
+run_harness packages/apps/api/src/http/mcp-tools/annotations.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/delete-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/unarchive-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/update-task.test.ts

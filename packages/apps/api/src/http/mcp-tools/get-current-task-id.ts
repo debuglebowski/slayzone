@@ -12,6 +12,14 @@ export function registerGetCurrentTaskIdTool(server: McpServer, deps: McpToolsDe
         .optional()
         .describe('Optional explicit task ID (recommended: pass $SLAYZONE_TASK_ID)')
     },
+    // Shown to people in MCP clients (the Claude app's tool permissions), and how a
+    // client decides what to ask before calling (MCP tool annotations).
+    {
+      title: 'Get current task',
+      readOnlyHint: true,
+      idempotentHint: true,
+      openWorldHint: false
+    },
     async ({ task_id }) => {
       if (!task_id) {
         return {

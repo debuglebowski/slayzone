@@ -38,6 +38,15 @@ export function registerCreateSubtaskTool(server: McpServer, deps: McpToolsDeps)
         .describe("Hub user to assign: the project's owner or a member (null: nobody)"),
       due_date: z.string().nullable().optional().describe('Due date ISO string (null to clear)')
     },
+    // Shown to people in MCP clients (the Claude app's tool permissions), and how a
+    // client decides what to ask before calling (MCP tool annotations).
+    {
+      title: 'Create subtask',
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false
+    },
     async ({
       parent_task_id,
       due_date,
