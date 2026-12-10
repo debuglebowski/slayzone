@@ -69,12 +69,13 @@ export function BlockedDialog({
         className="gap-0 overflow-hidden rounded-xl p-0 shadow-2xl"
         data-testid="blocked-dialog"
       >
-        <div className="mx-9 flex items-center gap-3 border-b border-border pt-6 pb-4">
-          <Ban className="size-4 shrink-0 text-destructive" />
-          <DialogTitle className="shrink-0 text-[15px] font-normal">Blocked</DialogTitle>
-          <DialogDescription className="min-w-0 flex-1 truncate text-right text-xs">
-            {title}
-          </DialogDescription>
+        <div className="flex items-center gap-3 border-b border-border bg-surface-1 px-9 py-4">
+          <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[9px] bg-destructive/15">
+            <Ban className="size-4 text-destructive" />
+          </span>
+          <DialogTitle className="text-[15px] font-medium">Block task</DialogTitle>
+          <DialogDescription className="sr-only">{title}</DialogDescription>
+          <Kbd className="ml-auto">esc</Kbd>
         </div>
         {/* Mounted per opening: each starts from the task's block. */}
         {open && (
@@ -92,6 +93,24 @@ export function BlockedDialog({
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** A section of the dialog: a card raised off it. */
+const RAISED = 'rounded-[14px] border border-border bg-surface-2 shadow-lg'
+/** A field inside a raised card: sunk back to the dialog's own surface. */
+const SUNK = 'rounded-[9px] border border-border bg-modal'
+
+function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <kbd
+      className={cn(
+        'shrink-0 rounded border border-border px-1 font-sans text-[10px] text-muted-foreground/60',
+        className
+      )}
+    >
+      {children}
+    </kbd>
   )
 }
 
@@ -176,7 +195,7 @@ function BlockedDialogBody({
     ? 'no time in “at the latest”'
     : metAtOnce
       ? `${alreadyMet.join(', ')} already`
-      : (error ?? (noTask ? 'pick a task it waits on' : null))
+      : error
   const canBlock = !untilBad && !noTask && !metAtOnce && !busy
 
   const submit = (): void => {
@@ -244,10 +263,10 @@ function BlockedDialogBody({
               data-testid={`blocked-mode-${m}`}
               onClick={() => switchTo(m)}
               className={cn(
-                'flex items-start gap-3 rounded-lg border p-4 text-left transition-colors outline-none',
+                'flex items-start gap-3 rounded-[14px] border p-4 text-left shadow-lg transition-colors outline-none',
                 on
-                  ? 'border-primary bg-surface-2 text-foreground'
-                  : 'border-border text-muted-foreground hover:bg-surface-1 hover:text-foreground'
+                  ? 'border-primary bg-surface-3 text-foreground'
+                  : 'border-border bg-surface-2 text-muted-foreground hover:text-foreground'
               )}
             >
               <Icon className={cn('mt-0.5 size-4 shrink-0', on && 'text-primary')} />
@@ -261,26 +280,27 @@ function BlockedDialogBody({
         })}
       </div>
 
-      {onTasks ? (
-        <TaskWatchPicker
-          board={board}
-          watches={watches}
-          onChange={(next) => {
-            setWatches(next)
-            setError(null)
-          }}
-          excludeTaskIds={[taskId]}
-          label="on"
-          placeholder="Blocked on a task…"
-          fullPlaceholder="That is as many as it can be blocked on"
-          ariaLabel="Task it is blocked on"
-          removeLabel={(t) => `Not blocked on ${t}`}
-          onSubmit={submit}
-          testIdPrefix="blocked"
-          inputRef={searchRef}
-        />
-      ) : (
-        <div className="flex items-start gap-4 border-l-2 border-primary py-4 pr-9 pl-[34px]">
+      <div className={cn(RAISED, 'mx-9 mt-2 p-2')}>
+        {onTasks ? (
+          <TaskWatchPicker
+            board={board}
+            watches={watches}
+            onChange={(next) => {
+              setWatches(next)
+              setError(null)
+            }}
+            excludeTaskIds={[taskId]}
+            label="on"
+            placeholder="Blocked on a task…"
+            fullPlaceholder="That is as many as it can be blocked on"
+            ariaLabel="Task it is blocked on"
+            removeLabel={(t) => `Not blocked on ${t}`}
+            onSubmit={submit}
+            testIdPrefix="blocked"
+            inputRef={searchRef}
+            look="raised"
+          />
+        ) : (
           <textarea
             ref={reasonRef}
             autoFocus
@@ -297,14 +317,17 @@ function BlockedDialogBody({
                 submit()
               }
             }}
-            className="min-w-0 flex-1 resize-none bg-transparent font-mono text-xl text-foreground outline-none placeholder:text-muted-foreground/60"
+            className={cn(
+              SUNK,
+              'block w-full resize-none px-3 py-2.5 text-[15px] text-foreground outline-none placeholder:text-muted-foreground/60'
+            )}
           />
-        </div>
-      )}
+        )}
+      </div>
 
       <section
         aria-label="At the latest"
-        className="flex flex-col gap-3 border-t border-border bg-surface-1 px-9 py-4"
+        className={cn(RAISED, 'mx-9 mt-3 mb-5 flex flex-col gap-3 p-3.5')}
       >
         <div className="flex items-center gap-3">
           <AlarmClock className="size-4 shrink-0 text-muted-foreground" />
@@ -349,7 +372,10 @@ function BlockedDialogBody({
               submit()
             }
           }}
-          className="h-9 w-full rounded-md border border-input bg-input/30 px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-ring"
+          className={cn(
+            SUNK,
+            'h-[46px] w-full px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-ring'
+          )}
         />
         <div className="flex flex-wrap gap-2">
           {presets.map((p) => {
@@ -366,7 +392,7 @@ function BlockedDialogBody({
                   'rounded-full border px-3 py-1 text-xs transition-colors',
                   on
                     ? 'border-primary bg-surface-3 text-foreground'
-                    : 'border-border text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+                    : 'border-border text-muted-foreground hover:bg-surface-3 hover:text-foreground'
                 )}
               >
                 {p.label}
@@ -376,21 +402,25 @@ function BlockedDialogBody({
         </div>
       </section>
 
-      <div className="flex items-center justify-between gap-2 border-t border-border px-9 py-3">
-        {blocked ? (
+      <div className="flex items-center gap-2.5 px-9 pb-6">
+        <span className="flex shrink-0 items-center gap-3 text-[11px] text-muted-foreground/60">
+          <span className="flex items-center gap-1.5">
+            <Kbd>⌘1</Kbd>
+            <Kbd>⌘2</Kbd>
+            tab
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>tab</Kbd>
+            time
+          </span>
+        </span>
+        <span className="min-w-0 flex-1 truncate text-right font-mono text-xs text-muted-foreground">
+          {hint && <span data-testid="blocked-hint">{hint}</span>}
+        </span>
+        {blocked && (
           <Button variant="ghost" size="sm" data-testid="blocked-unblock" onClick={onUnblock}>
             Unblock
           </Button>
-        ) : (
-          <span />
-        )}
-        {hint && (
-          <span
-            data-testid="blocked-hint"
-            className="min-w-0 flex-1 truncate text-right font-mono text-xs text-muted-foreground"
-          >
-            {hint}
-          </span>
         )}
         <Button size="sm" data-testid="blocked-submit" onClick={submit} disabled={!canBlock}>
           Mark blocked

@@ -72,7 +72,7 @@ describe('BlockedDialog', () => {
     expect(screen.getByTestId('blocked-mode-task').getAttribute('aria-checked')).toBe('true')
     fireEvent.keyDown(h.search, { key: 'Enter' })
     expect(h.onBlock).not.toHaveBeenCalled()
-    expect(screen.getByTestId('blocked-hint').textContent).toBe('pick a task it waits on')
+    expect(screen.queryByTestId('blocked-hint')).toBeNull()
     expect(screen.getByTestId('blocked-submit')).toHaveProperty('disabled', true)
   })
 

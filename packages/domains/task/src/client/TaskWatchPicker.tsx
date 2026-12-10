@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { cn } from '@slayzone/ui'
 import {
   describeSnoozeWatchState,
@@ -59,6 +59,18 @@ function rankTasks(tasks: readonly Task[], board: WatchBoard, q: string): Task[]
     .map((t) => ({ t, rank: rank(t), at: changed(t) }))
     .sort((a, b) => a.rank - b.rank || b.at - a.at)
     .map((r) => r.t)
+}
+
+/** How long ago, short: "5m", "2h", "3d", "4mo". */
+function shortAge(iso: string | null | undefined, now: number): string | null {
+  const at = Date.parse(iso ?? '')
+  if (!Number.isFinite(at)) return null
+  const minutes = Math.max(0, Math.round((now - at) / 60_000))
+  if (minutes < 60) return `${Math.max(1, minutes)}m`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.round(hours / 24)
+  return days < 30 ? `${days}d` : `${Math.round(days / 30)}mo`
 }
 
 /** A title, the part matching `q` raised. */
@@ -130,6 +142,7 @@ export function TaskWatchPicker({
   testIdPrefix,
   autoFocus = true,
   inputRef,
+  look = 'flush',
   children
 }: {
   board: WatchBoard
@@ -137,7 +150,7 @@ export function TaskWatchPicker({
   onChange: (watches: TaskWatch[]) => void
   /** Tasks that cannot be picked (the ones it is for). */
   excludeTaskIds: readonly string[]
-  /** Above the picks: "until", "on". */
+  /** Above the picks: "until", "on" (flush only). */
   label: string
   placeholder: string
   /** The search's placeholder once it holds as many as it can. */
@@ -151,7 +164,12 @@ export function TaskWatchPicker({
   autoFocus?: boolean
   /** The search field, to focus it from around the picker. */
   inputRef?: React.Ref<HTMLInputElement>
-  /** More below the picks, while there are any (Snooze's match and time limit). */
+  /**
+   * flush: a big search line across the dialog, the picks listed under it (Snooze).
+   * raised: a search field in a raised card, the picks as tokens inside it (Blocked).
+   */
+  look?: 'flush' | 'raised'
+  /** More below the picks, while there are any (Snooze's match and time limit; flush only). */
   children?: ReactNode
 }): React.JSX.Element {
   const [query, setQuery] = useState('')
@@ -160,7 +178,7 @@ export function TaskWatchPicker({
   const chosen = new Set(watches.map((w) => w.taskId))
   const excluded = new Set(excludeTaskIds)
   const q = query.trim().toLowerCase()
-  const results = rankTasks(
+  const ranked = rankTasks(
     board.tasks.filter(
       (t) =>
         !excluded.has(t.id) &&
@@ -172,8 +190,15 @@ export function TaskWatchPicker({
     board,
     q
   ).slice(0, RESULT_LIMIT)
+  // Listed open first, then done or canceled: the keys walk them in that order.
+  const isOver = (t: Task): boolean => isTerminalStatus(t.status, board.columnsOf(t))
+  const open = ranked.filter((t) => !isOver(t))
+  const over = ranked.filter(isOver)
+  const results = [...open, ...over]
   const active = Math.min(selected, results.length - 1)
   const full = watches.length >= SNOOZE_WATCH_LIMIT
+  const raised = look === 'raised'
+  const now = Date.now()
 
   const add = (task: Task | undefined): void => {
     if (!task || full) return
@@ -181,6 +206,9 @@ export function TaskWatchPicker({
     setQuery('')
     setSelected(0)
   }
+  const setState = (i: number, state: SnoozeWatchState): void =>
+    onChange(watches.map((w, j) => (j === i ? { ...w, state } : w)))
+  const remove = (i: number): void => onChange(watches.filter((_, j) => j !== i))
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (results.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -197,73 +225,167 @@ export function TaskWatchPicker({
     }
   }
 
+  const input = (
+    <input
+      ref={inputRef}
+      autoFocus={autoFocus}
+      data-testid={`${testIdPrefix}-search`}
+      aria-label={ariaLabel}
+      placeholder={watches.length > 0 && raised ? '' : full ? fullPlaceholder : placeholder}
+      disabled={full}
+      value={query}
+      onChange={(e) => {
+        setQuery(e.target.value)
+        setSelected(0)
+      }}
+      onKeyDown={onKeyDown}
+      className={cn(
+        'min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground/60',
+        raised ? 'min-w-40 text-[15px]' : 'font-mono text-xl'
+      )}
+    />
+  )
+
+  const row = (task: Task, i: number): React.JSX.Element => {
+    const age = shortAge(task.updated_at, now)
+    return (
+      <button
+        key={task.id}
+        ref={i === active ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined}
+        type="button"
+        role="option"
+        tabIndex={-1}
+        aria-selected={i === active}
+        data-testid={`${testIdPrefix}-result`}
+        onMouseMove={() => setSelected(i)}
+        onClick={() => add(task)}
+        className={cn(
+          'flex w-full items-center gap-3 rounded-lg py-2 text-left text-sm',
+          raised ? 'px-2.5' : 'px-3',
+          i === active
+            ? cn(raised ? 'bg-surface-3' : 'bg-accent', 'text-foreground')
+            : 'text-foreground/80'
+        )}
+      >
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
+          <BlockerStatusIcon task={task} columns={board.columnsOf(task)} />
+        </span>
+        <span data-part="title" className="min-w-0 flex-1 truncate">
+          <Highlighted title={task.title} q={q} />
+        </span>
+        <ProjectTag project={board.projectOf?.(task)} />
+        {age && (
+          <span className="w-7 shrink-0 text-right text-[11px] text-muted-foreground/60 tabular-nums">
+            {age}
+          </span>
+        )}
+        <kbd
+          className={cn(
+            'shrink-0 rounded border border-border px-1 font-sans text-[10px] text-muted-foreground/60',
+            i !== active && 'invisible'
+          )}
+        >
+          ↵
+        </kbd>
+      </button>
+    )
+  }
+
+  const group = (name: string, tasks: Task[], from: number): React.ReactNode =>
+    tasks.length > 0 && (
+      <>
+        <span className={cn(WATCH_LABEL, 'px-2.5 pt-2.5 pb-1 text-[11px]')}>{name}</span>
+        {tasks.map((t, i) => row(t, from + i))}
+      </>
+    )
+
+  const list = (q || watches.length === 0) && (
+    <div
+      role="listbox"
+      aria-label="Tasks"
+      className={cn(
+        'flex max-h-80 flex-col gap-0.5 overflow-y-auto',
+        raised ? 'pt-1' : 'px-6 pb-3'
+      )}
+    >
+      {results.length === 0 ? (
+        <div className="px-3 py-2 text-sm text-muted-foreground">no task matches</div>
+      ) : (
+        <>
+          {group(q ? 'matches' : 'open · recent', open, 0)}
+          {group('done', over, open.length)}
+        </>
+      )}
+    </div>
+  )
+
+  if (raised) {
+    return (
+      <>
+        <div
+          className="flex min-h-[46px] flex-wrap items-center gap-2 rounded-[9px] border border-border bg-modal px-3 py-2"
+          onMouseDown={(e) => {
+            // A click on the field's blank space types into the search.
+            if (e.target === e.currentTarget) {
+              e.preventDefault()
+              e.currentTarget.querySelector('input')?.focus()
+            }
+          }}
+        >
+          <Search className="size-4 shrink-0 text-muted-foreground/60" />
+          {watches.map((watch, i) => {
+            const task = taskById.get(watch.taskId)
+            return (
+              <span
+                key={watch.taskId}
+                data-testid={`${testIdPrefix}-watch`}
+                className="inline-flex max-w-full items-center gap-2 rounded-md bg-surface-3 py-0.5 pr-1 pl-2 text-[13px]"
+              >
+                <span className="flex size-3 shrink-0 items-center justify-center">
+                  {task && <BlockerStatusIcon task={task} columns={board.columnsOf(task)} />}
+                </span>
+                <span className="max-w-56 truncate">{task?.title ?? 'a task'}</span>
+                <WatchStateSelect
+                  value={watch.state}
+                  onChange={(state) => setState(i, state)}
+                  columns={board.columnsOf(task)}
+                  ariaLabel={`State of ${task?.title ?? 'the task'}`}
+                  className="h-6 gap-1 border-0 border-l border-border bg-transparent px-2 text-xs text-muted-foreground shadow-none dark:bg-transparent"
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={removeLabel(task?.title ?? 'the task')}
+                  onClick={() => remove(i)}
+                  className="shrink-0 text-muted-foreground/60 hover:text-foreground"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            )
+          })}
+          {input}
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            <kbd className="rounded border border-border px-1 font-sans text-[10px] text-muted-foreground/60">
+              ↑↓
+            </kbd>
+            <kbd className="rounded border border-border px-1 font-sans text-[10px] text-muted-foreground/60">
+              ↵
+            </kbd>
+          </span>
+        </div>
+        {list}
+      </>
+    )
+  }
+
   return (
     <>
       <div className="flex items-center gap-4 border-l-2 border-primary py-4 pr-9 pl-[34px]">
-        <input
-          ref={inputRef}
-          autoFocus={autoFocus}
-          data-testid={`${testIdPrefix}-search`}
-          aria-label={ariaLabel}
-          placeholder={full ? fullPlaceholder : placeholder}
-          disabled={full}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setSelected(0)
-          }}
-          onKeyDown={onKeyDown}
-          className="min-w-0 flex-1 bg-transparent font-mono text-xl text-foreground outline-none placeholder:text-muted-foreground/60"
-        />
+        {input}
       </div>
 
-      {(q || watches.length === 0) && (
-        <div className="px-6 pb-3">
-          <div className="flex items-center justify-between px-3 pb-1.5">
-            <span className={WATCH_LABEL}>{q ? 'matches' : 'recent'}</span>
-            {results.length > 0 && (
-              <span className="text-[10px] text-muted-foreground">↑↓ move · ↵ add</span>
-            )}
-          </div>
-          <div
-            role="listbox"
-            aria-label="Tasks"
-            className="flex max-h-64 flex-col gap-0.5 overflow-y-auto"
-          >
-            {results.length === 0 ? (
-              <div className="px-3 py-2 text-sm text-muted-foreground">no task matches</div>
-            ) : (
-              results.map((task, i) => (
-                <button
-                  key={task.id}
-                  ref={
-                    i === active ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined
-                  }
-                  type="button"
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={i === active}
-                  data-testid={`${testIdPrefix}-result`}
-                  onMouseMove={() => setSelected(i)}
-                  onClick={() => add(task)}
-                  className={cn(
-                    'flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm',
-                    i === active ? 'bg-accent text-foreground' : 'text-foreground/80'
-                  )}
-                >
-                  <span className="flex size-3.5 shrink-0 items-center justify-center">
-                    <BlockerStatusIcon task={task} columns={board.columnsOf(task)} />
-                  </span>
-                  <span data-part="title" className="min-w-0 flex-1 truncate">
-                    <Highlighted title={task.title} q={q} />
-                  </span>
-                  <ProjectTag project={board.projectOf?.(task)} />
-                </button>
-              ))
-            )}
-          </div>
-        </div>
-      )}
+      {list}
 
       {watches.length > 0 && (
         <div className="flex flex-col gap-1.5 px-9 pb-3">
@@ -283,9 +405,7 @@ export function TaskWatchPicker({
                 <ProjectTag project={board.projectOf?.(task)} />
                 <WatchStateSelect
                   value={watch.state}
-                  onChange={(state) =>
-                    onChange(watches.map((w, j) => (j === i ? { ...w, state } : w)))
-                  }
+                  onChange={(state) => setState(i, state)}
                   columns={board.columnsOf(task)}
                   ariaLabel={`State of ${task?.title ?? 'the task'}`}
                   className="w-44"
@@ -293,7 +413,7 @@ export function TaskWatchPicker({
                 <button
                   type="button"
                   aria-label={removeLabel(task?.title ?? 'the task')}
-                  onClick={() => onChange(watches.filter((_, j) => j !== i))}
+                  onClick={() => remove(i)}
                   className="shrink-0 text-muted-foreground hover:text-foreground"
                 >
                   <X className="size-3.5" />
