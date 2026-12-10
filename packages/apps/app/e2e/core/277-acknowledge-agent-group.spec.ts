@@ -10,7 +10,15 @@
  * unsnoozing by hand) makes it both, so it is back in Needs you with its diamond.
  */
 import type { ElectronApplication, Page } from '@playwright/test'
-import { test, expect, seed, resetApp, openTaskById, TEST_PROJECT_PATH } from '../fixtures/electron'
+import {
+  test,
+  expect,
+  seed,
+  resetApp,
+  enableSuperSlayLab,
+  openTaskById,
+  TEST_PROJECT_PATH
+} from '../fixtures/electron'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
 const PINS = ['new', 'superslay', 'search']
@@ -105,6 +113,9 @@ test.describe('Acknowledge and the agent groups', () => {
   let taskId = ''
 
   test.beforeAll(async ({ mainWindow }) => {
+    // The ⚡ badge is SuperSlay's, a labs feature; the flag is this device's, so set it
+    // before the reset.
+    await enableSuperSlayLab(mainWindow)
     await resetApp(mainWindow)
     const s = seed(mainWindow)
     const project = await s.createProject({
