@@ -1,6 +1,8 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { AppState, Pressable, Text } from 'react-native'
+import { rowKey } from '../hub-board'
 import { hubEntryOf } from '../hub-session'
+import { OpenAsksContext } from '../views/open-asks'
 import { PushProvider, useSignOutHub } from './PushProvider'
 import type { PushNative } from './push-device'
 import type { TrayPlan } from './tray'
@@ -9,9 +11,17 @@ const mockNavigate = jest.fn()
 const mockSignOut = jest.fn()
 const mockSent: Array<{ hub: string; op: string; input: unknown }> = []
 const mockRefuse = { register: false }
+interface MockTask {
+  id: string
+  needs_attention: boolean
+  acknowledged: boolean
+  snoozed_until: string | null
+  archived_at: string | null
+}
 let mockFeeds: Array<{
   hub: { id: string }
-  board: { data?: { tasks: Array<{ id: string; needs_attention: boolean }> } }
+  board: { data?: { tasks: MockTask[] } }
+  agents: { loaded: boolean; state: { byId: Record<string, string>; waitingById?: object } }
 }> = []
 let mockSessions: Array<{
   entry: ReturnType<typeof hubEntryOf>
@@ -138,7 +148,7 @@ test('a tap opens the task on its hub; a tap for a hub not signed in does nothin
   expect(mockNavigate).toHaveBeenCalledTimes(1)
 })
 
-test('the tray follows the boards: a task no longer waiting is dropped, the badge set', async () => {
+test('the tray follows Needs you: a task that left it is dropped, one only opened is kept', async () => {
   const attention = (taskId: string) => ({
     kind: 'attention',
     state: 'ready',
@@ -149,9 +159,56 @@ test('the tray follows the boards: a task no longer waiting is dropped, the badg
     hubRef: 'home.example',
     title: taskId
   })
+  tray = ['t1', 't2', 't3', 't4'].map((t, i) => ({ id: `n${i + 1}`, data: attention(t) }))
+  const row = (id: string, extra: Partial<MockTask> = {}): MockTask => ({
+    id,
+    needs_attention: false,
+    acknowledged: true,
+    snoozed_until: null,
+    archived_at: null,
+    ...extra
+  })
+  mockFeeds = [
+    {
+      hub: { id: home.id },
+      board: {
+        data: {
+          tasks: [
+            // Acknowledged: left Needs you.
+            row('t1'),
+            // Opened on desktop (read), not acknowledged: still Needs you.
+            row('t2', { acknowledged: false }),
+            // An open ask: Needs you.
+            row('t3'),
+            // Snoozed: left it.
+            row('t4', { acknowledged: false, snoozed_until: '2099-01-01T00:00:00.000Z' })
+          ]
+        }
+      },
+      agents: {
+        loaded: true,
+        state: { byId: { 't1:t1': 'idle', 't2:t2': 'idle', 't3:t3': 'running', 't4:t4': 'idle' } }
+      }
+    }
+  ]
+  await render(
+    <OpenAsksContext.Provider value={new Set([rowKey(home.id, 't3')])}>
+      <PushProvider device={fakeNative()}>
+        <Text>app</Text>
+      </PushProvider>
+    </OpenAsksContext.Provider>
+  )
+  await waitFor(() =>
+    expect(applied.at(-1)).toEqual({ dismiss: ['n1', 'n4'], present: null, badge: 2 })
+  )
+})
+
+test('the tray keeps what it cannot judge yet: a hub whose agents have not loaded', async () => {
   tray = [
-    { id: 'n1', data: attention('t1') },
-    { id: 'n2', data: attention('t2') }
+    {
+      id: 'n1',
+      data: { kind: 'attention', state: 'ready', taskId: 't1', hubRef: 'home.example' }
+    }
   ]
   mockFeeds = [
     {
@@ -159,11 +216,17 @@ test('the tray follows the boards: a task no longer waiting is dropped, the badg
       board: {
         data: {
           tasks: [
-            { id: 't1', needs_attention: false },
-            { id: 't2', needs_attention: true }
+            {
+              id: 't1',
+              needs_attention: false,
+              acknowledged: false,
+              snoozed_until: null,
+              archived_at: null
+            }
           ]
         }
-      }
+      },
+      agents: { loaded: false, state: { byId: {} } }
     }
   ]
   await render(
@@ -171,7 +234,7 @@ test('the tray follows the boards: a task no longer waiting is dropped, the badg
       <Text>app</Text>
     </PushProvider>
   )
-  await waitFor(() => expect(applied.at(-1)).toEqual({ dismiss: ['n1'], present: null, badge: 1 }))
+  await waitFor(() => expect(applied.at(-1)).toEqual({ dismiss: [], present: null, badge: 1 }))
 })
 
 test('a hub that refused registration (push off there) is asked again when the app comes back', async () => {

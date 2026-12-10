@@ -16,7 +16,14 @@
  * main session is `<task id>:<task id>`. Rows are keyed by hub AND task (hubs may
  * share task ids, see `hub-board.ts`).
  */
-import { AGENT_GROUPS, type AgentGroup, isUnread, taskAgentGroup } from '@slayzone/task-contracts'
+import {
+  AGENT_GROUPS,
+  type AgentGroup,
+  isUnread,
+  needsYouVerdict,
+  type NeedsYouVerdict,
+  taskAgentGroup
+} from '@slayzone/task-contracts'
 import { isSessionBlocked, type TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal/terminal-state'
 import type { BoardProject, BoardTask, HubFeed } from '../hub-board'
@@ -80,6 +87,25 @@ export function taskGroupOf(
   asks: OpenAskKeys = NO_OPEN_ASKS
 ): AgentGroup {
   return taskAgentGroup(
+    task,
+    taskMainState(feed.agents.state, task.id),
+    taskBlocked(feed, task.id, asks)
+  )
+}
+
+/**
+ * Whether the task stands in Needs you for a notification about it (`needsYouVerdict`):
+ * `in`, `out`, or `held` while its main agent is not live (the hub keeps what it told).
+ */
+export function taskNeedsYouVerdict(
+  feed: HubFeed,
+  task: Pick<
+    BoardTask,
+    'id' | 'acknowledged' | 'needs_attention' | 'snoozed_until' | 'archived_at'
+  >,
+  asks: OpenAskKeys = NO_OPEN_ASKS
+): NeedsYouVerdict {
+  return needsYouVerdict(
     task,
     taskMainState(feed.agents.state, task.id),
     taskBlocked(feed, task.id, asks)

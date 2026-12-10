@@ -318,6 +318,26 @@ async function taskRefs(db: SlayzoneDb, ids: string[]): Promise<Map<string, Task
 const LIVE_TASK = 't.deleted_at IS NULL AND t.archived_at IS NULL'
 
 /**
+ * The live tasks with an open ask (no answer yet) — a blocker of the agent group
+ * (`taskAgentGroup`): the same rule as the board's digest (`listReportDigests`).
+ * `taskIds`: only these (none given: every live task).
+ */
+export async function listOpenAskTaskIds(
+  db: SlayzoneDb,
+  taskIds?: readonly string[]
+): Promise<Set<string>> {
+  if (taskIds && taskIds.length === 0) return new Set()
+  const only = taskIds ? `AND r.task_id IN (${taskIds.map(() => '?').join(', ')})` : ''
+  const rows = await db.all<{ task_id: string }>(
+    `SELECT DISTINCT r.task_id FROM task_reports r JOIN tasks t ON t.id = r.task_id AND ${LIVE_TASK}
+      WHERE r.type = 'ask' ${only}
+        AND NOT EXISTS (SELECT 1 FROM task_reports a WHERE a.ref_id = r.id AND a.type = 'answer')`,
+    taskIds ? [...taskIds] : []
+  )
+  return new Set(rows.map((r) => r.task_id))
+}
+
+/**
  * Asks across every live task, for the Inbox: `open` (no answer yet, oldest first: the
  * agent that has waited longest comes first) or `answered` (newest answer first). The
  * caller's visibility is applied by the owner policy (rows by `taskId`).

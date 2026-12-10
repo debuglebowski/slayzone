@@ -1,14 +1,15 @@
 /**
- * attention-push: when the hub flags a task "needs attention" (an agent's turn ended,
- * `@slayzone/task` attention.ts), the phones of the person whose agent it is get one
- * notification through the push service. Tested against the in-memory harness DB and
- * a fake push client.
+ * attention-push: when a task enters Needs you (the hub's `needs-you-watch.ts`: a turn
+ * ended unacknowledged, or a blocker), the phones of the person whose agent it is get
+ * one notification through the push service; as it leaves Needs you they are told to
+ * drop it. Tested against the in-memory harness DB and a fake push client.
  */
 import crypto from 'node:crypto'
 import { beforeEach, expect, test } from 'vitest'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
 import type { AttentionPushData } from '../index.js'
-import { createAttentionPush } from './attention-push.js'
+import type { NeedsYouNoticeKind } from '@slayzone/task-contracts'
+import { createAttentionPush, type AttentionPush } from './attention-push.js'
 import { registerDevice, setDevicePrefs } from './device-store.js'
 import type {
   ExpoPushClient,
@@ -27,12 +28,18 @@ interface Fake extends ExpoPushClient {
   receiptOf: Record<string, ExpoPushReceipt>
 }
 let client: Fake
-let now = 0
 let scheduled: Array<() => void> = []
 let enabled = true
 let redacted = false
 const events: Array<{ event: string; payload?: unknown }> = []
 let ticketN = 0
+
+/** Timers the test fires by hand (the settle before a push goes out). */
+let timers: Array<{ fn: () => void; ms: number; cancelled: boolean }> = []
+const fireTimers = async (): Promise<void> => {
+  for (const t of timers.splice(0)) if (!t.cancelled) t.fn()
+  await new Promise((r) => setTimeout(r, 0))
+}
 
 const push = () =>
   createAttentionPush({
@@ -40,13 +47,31 @@ const push = () =>
     client,
     enabled: () => enabled,
     redacted: () => redacted,
-    now: () => now,
-    debounceMs: 30_000,
+    settleMs: 3_000,
+    setTimer: (fn, ms) => {
+      const t = { fn, ms, cancelled: false }
+      timers.push(t)
+      return () => {
+        t.cancelled = true
+      }
+    },
     schedule: (fn) => {
       scheduled.push(fn)
     },
     record: (e) => events.push(e)
   })
+
+/** The task entered Needs you and stayed through the settle: the push went out. */
+async function enter(
+  p: AttentionPush,
+  taskId: string,
+  tabId = taskId,
+  kind: NeedsYouNoticeKind = 'ready'
+): Promise<void> {
+  const sent = p.onEntered({ taskId, tabId, kind })
+  await fireTimers()
+  await sent
+}
 
 function newProject(owner: string | null): string {
   const id = crypto.randomUUID()
@@ -89,8 +114,8 @@ beforeEach(() => {
       )
     }
   }
-  now += 3_600_000
   scheduled = []
+  timers = []
   enabled = true
   redacted = false
   events.length = 0
@@ -103,7 +128,7 @@ test("a finished turn notifies the tab owner's phones, with what a tap needs", a
   await registerDevice(db, 'alice', { deviceId: 'p', token: token('alice'), hubRef: 'hub-a' })
   await registerDevice(db, 'owner', { deviceId: 'p', token: token('owner'), hubRef: 'hub-a' })
 
-  await push().onAttentionSet(`${taskId}:tab-2`, 'idle')
+  await enter(push(), taskId, 'tab-2')
 
   expect(client.sent).toHaveLength(1)
   const [msg] = client.sent[0]
@@ -132,7 +157,7 @@ test('an error says so, and only reaches phones that want errors', async () => {
   await registerDevice(db, 'alice', { deviceId: 'p2', token: token('2'), hubRef: 'h' })
   await setDevicePrefs(db, 'alice', 'p2', { errors: false })
 
-  await push().onAttentionSet(`${taskId}:tab`, 'error')
+  await enter(push(), taskId, 'tab', 'error')
 
   expect(client.sent[0].map((m) => m.to)).toEqual([token('1')])
   expect(client.sent[0][0].body).toBe('Website · Error')
@@ -142,37 +167,47 @@ test('an error says so, and only reaches phones that want errors', async () => {
 test('the main tab (no row yet) falls back to the project owner', async () => {
   const taskId = newTask(newProject('owner'))
   await registerDevice(db, 'owner', { deviceId: 'p', token: token('owner'), hubRef: 'h' })
-  await push().onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  await enter(push(), taskId)
   expect(client.sent[0].map((m) => m.to)).toEqual([token('owner')])
 })
 
 test('phones registered on a hub without login (user "") are always told', async () => {
   const taskId = newTask(newProject(null))
   await registerDevice(db, '', { deviceId: 'p', token: token('solo'), hubRef: 'h' })
-  await push().onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  await enter(push(), taskId)
   expect(client.sent[0].map((m) => m.to)).toEqual([token('solo')])
 })
 
-test('one task notifies at most once per debounce window', async () => {
+test('a blocker (question, permission, ask) says it needs your input, on the ready toggle', async () => {
+  const taskId = newTask(newProject('owner'))
+  await registerDevice(db, 'owner', { deviceId: 'p1', token: token('1'), hubRef: 'h' })
+  await registerDevice(db, 'owner', { deviceId: 'p2', token: token('2'), hubRef: 'h' })
+  await setDevicePrefs(db, 'owner', 'p2', { ready: false })
+  await enter(push(), taskId, taskId, 'asks')
+  expect(client.sent[0].map((m) => m.to)).toEqual([token('1')])
+  expect(client.sent[0][0].body).toBe('Website · Needs your input')
+  expect((client.sent[0][0].data as AttentionPushData).state).toBe('ready')
+})
+
+test('a blip (in and out within the settle) never buzzes the phone', async () => {
   const taskId = newTask(newProject('owner'))
   await registerDevice(db, 'owner', { deviceId: 'p', token: token('o'), hubRef: 'h' })
   const p = push()
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
-  now += 10_000
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
-  expect(client.sent).toHaveLength(1)
-  now += 30_000
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
-  expect(client.sent).toHaveLength(2)
+  const sent = p.onEntered({ taskId, tabId: taskId, kind: 'ready' })
+  expect(timers.map((t) => t.ms)).toEqual([3_000])
+  await p.onLeft(taskId)
+  await fireTimers()
+  await sent
+  expect(client.sent).toHaveLength(0)
 })
 
 test('nothing is sent with the switch off, or with no phone to tell', async () => {
   const taskId = newTask(newProject('owner'))
-  await push().onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  await enter(push(), taskId)
   expect(client.sent).toHaveLength(0)
   await registerDevice(db, 'owner', { deviceId: 'p', token: token('o'), hubRef: 'h' })
   enabled = false
-  await push().onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  await enter(push(), taskId)
   expect(client.sent).toHaveLength(0)
 })
 
@@ -190,7 +225,7 @@ test('a phone Expo calls unregistered is forgotten, from the ticket or the recei
     details: { error: 'DeviceNotRegistered' }
   }
 
-  await push().onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  await enter(push(), taskId)
   const left = () =>
     (
       h.db.prepare('SELECT device_id FROM push_devices ORDER BY device_id').all() as {
@@ -210,18 +245,15 @@ test('a push service failure is recorded, never thrown', async () => {
   client.send = async () => {
     throw new Error('503 from push service')
   }
-  await expect(push().onAttentionSet(`${taskId}:${taskId}`, 'idle')).resolves.toBeUndefined()
+  await expect(enter(push(), taskId)).resolves.toBeUndefined()
   expect(events.map((e) => e.event)).toContain('push.failed')
 })
-
-const setAttention = (taskId: string, on: boolean) =>
-  h.db.prepare('UPDATE tasks SET needs_attention = ? WHERE id = ?').run(on ? 1 : 0, taskId)
 
 test('a phone that wants a summary is told so in the data', async () => {
   const taskId = newTask(newProject('owner'))
   await registerDevice(db, 'owner', { deviceId: 'p', token: token('o'), hubRef: 'h' })
   await setDevicePrefs(db, 'owner', 'p', { style: 'summary' })
-  await push().onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  await enter(push(), taskId)
   expect((client.sent[0][0].data as AttentionPushData).style).toBe('summary')
 })
 
@@ -230,88 +262,78 @@ test('redacted: no task or project name leaves the hub', async () => {
   await registerDevice(db, 'owner', { deviceId: 'p', token: token('o'), hubRef: 'h' })
   redacted = true
   const p = push()
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  await enter(p, taskId)
   const [msg] = client.sent[0]
   expect(msg.title).toBe('SlayZone')
   expect(msg.body).toBe('An agent is ready for review')
   expect(msg.data).not.toHaveProperty('title')
   expect((msg.data as AttentionPushData).redacted).toBe(true)
   expect(JSON.stringify(msg)).not.toMatch(/Secret|Website/)
-  now += 60_000
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'error')
-  expect(client.sent[1][0].body).toBe('An agent hit an error')
+  await p.onLeft(taskId)
+  await enter(p, taskId, taskId, 'error')
+  expect(client.sent[2][0].body).toBe('An agent hit an error')
+  await p.onLeft(taskId)
+  await enter(p, taskId, taskId, 'asks')
+  expect(client.sent[4][0].body).toBe('An agent needs your input')
 })
 
-test('once the task no longer needs attention, its phones are told quietly to drop it', async () => {
+const cleared = (taskId: string, hubRef: string) => ({
+  to: token('o'),
+  data: { kind: 'attention-cleared', taskId, hubRef },
+  _contentAvailable: true,
+  priority: 'normal'
+})
+
+test('leaving Needs you tells the phones it reached to drop it, quietly; a new entry pushes again', async () => {
   const taskId = newTask(newProject('owner'))
   const other = newTask(newProject('owner'))
   await registerDevice(db, 'owner', { deviceId: 'p', token: token('o'), hubRef: 'hub-a' })
   const p = push()
-  setAttention(taskId, true)
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
-
-  await p.onTasksChanged([taskId, other])
+  await enter(p, taskId)
   expect(client.sent).toHaveLength(1)
 
-  setAttention(taskId, false)
-  await p.onTasksChanged([other])
+  // A task no phone was told about: nothing to withdraw.
+  await p.onLeft(other)
   expect(client.sent).toHaveLength(1)
-  await p.onTasksChanged([taskId])
-  expect(client.sent).toHaveLength(2)
-  expect(client.sent[1]).toEqual([
-    {
-      to: token('o'),
-      data: { kind: 'attention-cleared', taskId, hubRef: 'hub-a' },
-      _contentAvailable: true,
-      priority: 'normal'
-    }
-  ])
-  await p.onTasksChanged(undefined)
+
+  await p.onLeft(taskId)
+  expect(client.sent[1]).toEqual([cleared(taskId, 'hub-a')])
+  await p.onLeft(taskId)
   expect(client.sent).toHaveLength(2)
 
-  setAttention(taskId, true)
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  await enter(p, taskId)
   expect(client.sent).toHaveLength(3)
 })
 
-test('an unnamed change checks every task told about; a deleted task clears too', async () => {
+test('a leave while the push is still going out withdraws it once it is out', async () => {
   const taskId = newTask(newProject('owner'))
   await registerDevice(db, 'owner', { deviceId: 'p', token: token('o'), hubRef: 'h' })
+  let release: () => void = () => undefined
+  const gate = new Promise<void>((r) => (release = r))
+  const send = client.send.bind(client)
+  client.send = async (messages) => {
+    await gate
+    return send(messages)
+  }
   const p = push()
-  setAttention(taskId, true)
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
-  h.db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId)
-  await p.onTasksChanged(undefined)
-  expect(client.sent).toHaveLength(2)
-  expect((client.sent[1][0].data as { kind: string }).kind).toBe('attention-cleared')
+  const sent = p.onEntered({ taskId, tabId: taskId, kind: 'ready' })
+  await fireTimers()
+  const left = p.onLeft(taskId)
+  release()
+  await Promise.all([sent, left])
+  expect(client.sent.map((batch) => (batch[0].data as { kind: string }).kind)).toEqual([
+    'attention',
+    'attention-cleared'
+  ])
 })
 
-test('a snoozed task never notifies; snoozing one its phones were told about clears it', async () => {
-  const snooze = (id: string, until: string | null): void =>
-    void h.db.prepare('UPDATE tasks SET snoozed_until = ? WHERE id = ?').run(until, id)
+test('after a hub restart, a task its phones may have been told about is withdrawn as it leaves', async () => {
   const taskId = newTask(newProject('owner'))
-  await registerDevice(db, 'owner', {
-    deviceId: 'p',
-    token: token('o'),
-    hubRef: 'hub-a'
-  })
+  await registerDevice(db, 'owner', { deviceId: 'p', token: token('o'), hubRef: 'hub-a' })
   const p = push()
-  setAttention(taskId, true)
-  snooze(taskId, '2099-01-01T00:00:00.000Z')
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
-  expect(client.sent).toHaveLength(0)
-
-  // A snooze already run out (not woken yet) masks nothing.
-  snooze(taskId, '2020-01-01T00:00:00.000Z')
-  await p.onAttentionSet(`${taskId}:${taskId}`, 'idle')
+  p.assumeTold([taskId])
+  await p.onLeft(taskId)
+  expect(client.sent).toEqual([[cleared(taskId, 'hub-a')]])
+  await p.onLeft(taskId)
   expect(client.sent).toHaveLength(1)
-
-  snooze(taskId, '2099-01-01T00:00:00.000Z')
-  await p.onTasksChanged([taskId])
-  expect(client.sent).toHaveLength(2)
-  expect(client.sent[1][0].data).toEqual({
-    kind: 'attention-cleared',
-    taskId,
-    hubRef: 'hub-a'
-  })
 })

@@ -5,9 +5,12 @@
  * notification names, and keeps the banner off while that task is on screen. The demo
  * hub (served inside the app) is never registered.
  *
- * The tray follows the boards: whenever a hub's board changes, a notification whose
- * task no longer needs attention (or whose hub was signed out of) is dropped, the
- * summary rewritten, and the badge set to the tasks left (`tray.ts`).
+ * The tray follows Needs you, as the hub's pushes do: whenever a hub's board changes, a
+ * notification whose task left Needs you (`taskNeedsYouVerdict`: acknowledged, its
+ * agent working again, the blocker answered, snoozed, archived, gone — not merely
+ * opened) or whose hub was signed out of is dropped, the summary rewritten, and the
+ * badge set to the tasks left (`tray.ts`). Its open asks come from `PhoneViewsProvider`
+ * above it (`useOpenAskKeys`).
  *
  * `useSignOutHub` is the sign-out every screen uses: it tells the hub to stop first
  * (best effort, a few seconds at most), then signs out.
@@ -15,11 +18,12 @@
 import { usePathname, useRouter } from 'expo-router'
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
 import { AppState } from 'react-native'
-import { isUnread } from '@slayzone/task-contracts'
+import { taskNeedsYouVerdict } from '../agents/hub-agents'
 import { useHubFeeds } from '../hub-connections'
 import type { HubSession } from '../hub-session'
 import { useHubSessions } from '../hub-sessions'
 import { useStableCallback } from '../chat/useStableCallback'
+import { useOpenAskKeys } from '../views/open-asks'
 import { createPushController, type PushHub } from './push-controller'
 import { expoPushDevice, type PushNative } from './push-device'
 import { planTray, type TrayKeep } from './tray'
@@ -62,6 +66,7 @@ export function PushProvider({
   const router = useRouter()
   const pathname = usePathname()
   const controller = useMemo(() => createPushController(device), [device])
+  const openAsks = useOpenAskKeys()
 
   const real = sessions.filter((s) => s.inProcess === undefined)
   const pushHub = (session: HubSession): PushHub | null => {
@@ -126,11 +131,13 @@ export function PushProvider({
   const keep: TrayKeep = (t) => {
     const session = real.find((r) => r.entry.label === t.hubRef)
     if (!session) return false
-    const board = feeds.find((f) => f.hub.id === session.entry.id)?.board.data
-    if (!board) return 'unknown'
+    const feed = feeds.find((f) => f.hub.id === session.entry.id)
+    const board = feed?.board.data
+    if (!feed || !board || !feed.agents.loaded) return 'unknown'
     const task = board.tasks.find((row) => row.id === t.taskId)
-    // Kept while it is unread (a snoozed task is not: `isUnread`).
-    return !!task && isUnread(task)
+    if (!task) return false
+    // Kept while it stands in Needs you, or is held there (its agent not live yet).
+    return taskNeedsYouVerdict(feed, task, openAsks) !== 'out'
   }
   const tidying = useRef<{ running: boolean; again: boolean }>({ running: false, again: false })
   // One pass, with the boards as they are when it runs (a stable callback).

@@ -1,42 +1,58 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import { isTaskSnoozed, isUnread } from '@slayzone/task-contracts'
+import type { NeedsYouNoticeKind } from '@slayzone/task-contracts'
 import type { AttentionClearedPushData, AttentionPushData, PushKind } from '../index'
 import { forgetToken, markDelivered, pushRecipients, type PushRecipient } from './device-store'
 import type { ExpoPushClient, ExpoPushMessage } from './expo-client'
 
 /**
- * Phone notifications for the hub's one "needs attention" edge: `@slayzone/task`
- * attention.ts sets `needs_attention` when a turn the user started ends (`→ idle`)
- * or fails (`→ error`), and the hub calls {@link AttentionPush.onAttentionSet} right
- * then. The 🔔 sheet, desktop's dots and the phone are therefore told by one fact.
+ * Phone notifications follow Needs you: the hub tells a task's phones as it ENTERS
+ * Needs you and withdraws it as it LEAVES (the hub's `needs-you-watch.ts` evaluates
+ * the shared rule, `needsYouVerdict` in @slayzone/task-contracts, and calls
+ * {@link AttentionPush.onEntered} / {@link AttentionPush.onLeft} once per edge). So the
+ * phone, the sidebar's Needs you and the app badge are told by one fact.
+ *
+ * ENTERED, for any reason: a turn ended and is not acknowledged (`ready`, or `error`
+ * when it stopped on one) or something waits for the user's answer — a question, a
+ * permission prompt, an MCP elicitation, a subagent's prompt, an open ask (`asks`:
+ * "Needs your input", sent on the phone's "Ready for review" toggle). One push per
+ * entry, after a short settle (`settleMs`): a task that leaves again within it (a
+ * permission answered at once, a stop the agent resumes from) never buzzes the phone.
+ *
+ * LEFT: acknowledged, the main agent working again, the blocker answered, snoozed,
+ * archived or deleted. Opening the task (unread cleared) is no leave. The phones that
+ * got the push get a background push (`attention-cleared`) and drop it.
  *
  * WHO: the person whose agent it is — the tab's owner (`terminal_tabs.owner_user_id`;
  * a computer-resident session is one user's, T-100), else the project owner (the main
  * tab's row is created lazily). Plus phones registered without login (user ''), which
  * exist only on a hub with one person.
  *
- * CLEARED: the flag drops when the task is opened anywhere or its agent resumes. Every
- * task write passes {@link AttentionPush.onTasksChanged}; a task this hub told phones
- * about whose flag is now off (or that is gone) gets a background push to those
- * phones, which drop its notification and update their badge. Kept in memory: after a
- * hub restart the app's own check when it opens does it instead.
+ * RESTART: who was told is kept in memory. The watch seeds what stood in Needs you at
+ * boot (telling no one) and names those tasks ({@link AttentionPush.assumeTold}): as
+ * one leaves, every phone of its owner is told to drop it (a phone without it ignores
+ * that). The phone's own tidy when it opens checks the same rule (`tray.ts`).
  *
  * REDACTED (`SLAYZONE_HUB_REQUIRE_PUSH_REDACTED=1`): no task or project name leaves
  * the hub; the phone shows the names once it opens.
  *
- * SNOOZED (`snooze.ts` in @slayzone/task-contracts): a snoozed task is neither unread
- * nor waiting on anyone, so it never notifies, and snoozing one its phones were told
- * about clears it like reading it does.
- *
- * At most one notification per task per `debounceMs` (reset when it clears), so a
- * chatty agent does not buzz the phone. Never throws: a push failure must not disturb
- * the state-change chain it runs in; it is recorded instead.
+ * Never throws: a push failure must not disturb the state-change chain it runs in; it
+ * is recorded instead.
  */
 
+export interface NeedsYouPushEntry {
+  taskId: string
+  /** The tab whose agent it is about (its owner is told). */
+  tabId: string
+  kind: NeedsYouNoticeKind
+}
+
 export interface AttentionPush {
-  onAttentionSet(sessionId: string, state: 'idle' | 'error'): Promise<void>
-  /** Task rows were written (`tasks-changed`); undefined = unknown which. */
-  onTasksChanged(taskIds: readonly string[] | undefined): Promise<void>
+  /** The task entered Needs you. Resolves once its push went out (or was called off). */
+  onEntered(entry: NeedsYouPushEntry): Promise<void>
+  /** The task left Needs you. */
+  onLeft(taskId: string): Promise<void>
+  /** Boot: tasks phones may have been told about before the hub restarted. */
+  assumeTold(taskIds: readonly string[]): void
 }
 
 export interface PushDiagnosticEvent {
@@ -50,11 +66,24 @@ export interface PushDiagnosticEvent {
 /** Expo has receipts ready within ~15 minutes. */
 const RECEIPT_DELAY_MS = 15 * 60_000
 
-const LABEL: Record<PushKind, string> = { ready: 'Ready for review', error: 'Error' }
-const REDACTED_BODY: Record<PushKind, string> = {
-  ready: 'An agent is ready for review',
-  error: 'An agent hit an error'
+const LABEL: Record<NeedsYouNoticeKind, string> = {
+  ready: 'Ready for review',
+  error: 'Error',
+  asks: 'Needs your input'
 }
+const REDACTED_BODY: Record<NeedsYouNoticeKind, string> = {
+  ready: 'An agent is ready for review',
+  error: 'An agent hit an error',
+  asks: 'An agent needs your input'
+}
+/** The phone's toggle a notice is sent on (`PushPrefs`); a blocker rides "ready". */
+const PREF_KIND: Record<NeedsYouNoticeKind, PushKind> = {
+  ready: 'ready',
+  error: 'error',
+  asks: 'ready'
+}
+
+type Timer = (fn: () => void, ms: number) => () => void
 
 export function createAttentionPush(deps: {
   db: SlayzoneDb
@@ -63,22 +92,34 @@ export function createAttentionPush(deps: {
   enabled: () => boolean
   /** `SLAYZONE_HUB_REQUIRE_PUSH_REDACTED`, read per call. */
   redacted: () => boolean
-  now?: () => number
-  debounceMs?: number
+  /** How long a task stays in Needs you before its push goes out (default 3 s). */
+  settleMs?: number
+  /** Runs `fn` after `ms`; returns its cancel (default: an unref'd setTimeout). */
+  setTimer?: Timer
   schedule?: (fn: () => void, ms: number) => void
   record?: (event: PushDiagnosticEvent) => void
 }): AttentionPush {
-  const now = deps.now ?? Date.now
-  const debounceMs = deps.debounceMs ?? 30_000
+  const settleMs = deps.settleMs ?? 3_000
+  const setTimer: Timer =
+    deps.setTimer ??
+    ((fn, ms) => {
+      const t = setTimeout(fn, ms)
+      t.unref?.()
+      return () => clearTimeout(t)
+    })
   const schedule =
     deps.schedule ??
     ((fn: () => void, ms: number) => {
       setTimeout(fn, ms).unref?.()
     })
   const record = deps.record ?? ((): void => undefined)
-  const lastSent = new Map<string, number>()
-  /** Tasks whose notification is out there: the phones that got it. */
-  const told = new Map<string, PushRecipient[]>()
+  /** Tasks whose notification is out there: the phones that got it ('assumed': told
+   *  before a restart, by whom unknown — every phone of its owner). */
+  const told = new Map<string, PushRecipient[] | 'assumed'>()
+  /** Entries settling: the cancel of each one's push. */
+  const settling = new Map<string, () => void>()
+  /** Pushes going out: a leave meanwhile waits for them. */
+  const sending = new Map<string, Promise<void>>()
 
   async function recipientsOf(taskId: string, tabId: string): Promise<string[]> {
     const tab = await deps.db.get<{ owner_user_id: string | null }>(
@@ -140,8 +181,7 @@ export function createAttentionPush(deps: {
   }
 
   async function clear(taskId: string, phones: PushRecipient[]): Promise<void> {
-    told.delete(taskId)
-    lastSent.delete(taskId)
+    if (phones.length === 0) return
     try {
       const messages: ExpoPushMessage[] = phones.map((r) => ({
         to: r.token,
@@ -170,91 +210,115 @@ export function createAttentionPush(deps: {
     }
   }
 
-  return {
-    async onAttentionSet(sessionId, state) {
-      const at = sessionId.indexOf(':')
-      const taskId = at === -1 ? sessionId : sessionId.slice(0, at)
-      const tabId = at === -1 ? sessionId : sessionId.slice(at + 1)
-      if (!taskId || !deps.enabled()) return
-      const t = now()
-      const last = lastSent.get(taskId)
-      if (last !== undefined && t - last < debounceMs) return
+  /** Every phone of the task's owner, whichever kinds it takes (one per token). */
+  async function everyPhoneOf(taskId: string): Promise<PushRecipient[]> {
+    const users = await recipientsOf(taskId, taskId)
+    const all = [
+      ...(await pushRecipients(deps.db, users, 'ready')),
+      ...(await pushRecipients(deps.db, users, 'error'))
+    ]
+    return all.filter((r, i) => all.findIndex((o) => o.token === r.token) === i)
+  }
 
-      try {
-        const task = await deps.db.get<{
-          title: string
-          project_id: string
-          project_name: string | null
-          snoozed_until: string | null
-        }>(
-          `SELECT t.title, t.project_id, p.name AS project_name, t.snoozed_until
-             FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`,
-          [taskId]
-        )
-        if (!task || isTaskSnoozed(task)) return
-        const kind: PushKind = state === 'error' ? 'error' : 'ready'
-        const recipients = await pushRecipients(deps.db, await recipientsOf(taskId, tabId), kind)
-        if (recipients.length === 0) return
-        lastSent.set(taskId, t)
-        const redacted = deps.redacted()
+  async function tell({ taskId, tabId, kind }: NeedsYouPushEntry): Promise<void> {
+    if (!taskId || !deps.enabled()) return
+    try {
+      const task = await deps.db.get<{
+        title: string
+        project_id: string
+        project_name: string | null
+      }>(
+        `SELECT t.title, t.project_id, p.name AS project_name
+           FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`,
+        [taskId]
+      )
+      if (!task) return
+      const state = PREF_KIND[kind]
+      const recipients = await pushRecipients(deps.db, await recipientsOf(taskId, tabId), state)
+      if (recipients.length === 0) return
+      const redacted = deps.redacted()
 
-        const messages: ExpoPushMessage[] = recipients.map((r) => ({
-          to: r.token,
-          title: redacted ? 'SlayZone' : task.title,
-          body: redacted
-            ? REDACTED_BODY[kind]
-            : `${task.project_name ?? 'Unknown project'} · ${LABEL[kind]}`,
-          sound: 'default',
-          // Every push passes the phone's notification service extension (summary, badge).
-          mutableContent: true,
-          data: {
-            kind: 'attention',
-            state: kind,
-            taskId,
-            projectId: task.project_id,
-            hubRef: r.hubRef,
-            style: r.style,
-            ...(redacted ? {} : { title: task.title }),
-            redacted
-          } satisfies AttentionPushData
-        }))
-        const delivered = await send(messages, taskId)
-        const phones = recipients.filter((r) => delivered.includes(r.token))
-        if (phones.length > 0) {
-          const before = told.get(taskId) ?? []
-          told.set(taskId, [...before.filter((p) => !delivered.includes(p.token)), ...phones])
-        }
-        record({
-          level: 'info',
-          event: 'push.sent',
+      const messages: ExpoPushMessage[] = recipients.map((r) => ({
+        to: r.token,
+        title: redacted ? 'SlayZone' : task.title,
+        body: redacted
+          ? REDACTED_BODY[kind]
+          : `${task.project_name ?? 'Unknown project'} · ${LABEL[kind]}`,
+        sound: 'default',
+        // Every push passes the phone's notification service extension (summary, badge).
+        mutableContent: true,
+        data: {
+          kind: 'attention',
+          state,
           taskId,
-          message: `${kind}: ${delivered.length}/${messages.length} accepted`,
-          payload: { kind, phones: messages.length, accepted: delivered.length, redacted }
+          projectId: task.project_id,
+          hubRef: r.hubRef,
+          style: r.style,
+          ...(redacted ? {} : { title: task.title }),
+          redacted
+        } satisfies AttentionPushData
+      }))
+      const delivered = await send(messages, taskId)
+      const phones = recipients.filter((r) => delivered.includes(r.token))
+      if (phones.length > 0) {
+        const before = told.get(taskId)
+        const kept = Array.isArray(before) ? before : []
+        told.set(taskId, [...kept.filter((p) => !delivered.includes(p.token)), ...phones])
+      }
+      record({
+        level: 'info',
+        event: 'push.sent',
+        taskId,
+        message: `${kind}: ${delivered.length}/${messages.length} accepted`,
+        payload: { kind, phones: messages.length, accepted: delivered.length, redacted }
+      })
+    } catch (err) {
+      record({ level: 'error', event: 'push.failed', taskId, message: (err as Error).message })
+    }
+  }
+
+  return {
+    onEntered(entry) {
+      settling.get(entry.taskId)?.()
+      return new Promise<void>((resolve) => {
+        const cancel = setTimer(() => {
+          settling.delete(entry.taskId)
+          const out = tell(entry).finally(() => {
+            if (sending.get(entry.taskId) === out) sending.delete(entry.taskId)
+          })
+          sending.set(entry.taskId, out)
+          void out.then(resolve)
+        }, settleMs)
+        settling.set(entry.taskId, () => {
+          cancel()
+          settling.delete(entry.taskId)
+          resolve()
         })
+      })
+    },
+
+    async onLeft(taskId) {
+      // Still settling: never sent, nothing to withdraw.
+      const settle = settling.get(taskId)
+      if (settle) return settle()
+      await sending.get(taskId)
+      const phones = told.get(taskId)
+      if (!phones) return
+      told.delete(taskId)
+      try {
+        await clear(taskId, phones === 'assumed' ? await everyPhoneOf(taskId) : phones)
       } catch (err) {
-        record({ level: 'error', event: 'push.failed', taskId, message: (err as Error).message })
+        record({
+          level: 'error',
+          event: 'push.failed',
+          taskId,
+          message: `clear: ${(err as Error).message}`
+        })
       }
     },
 
-    async onTasksChanged(taskIds) {
-      const ids = (taskIds ?? [...told.keys()]).filter((id) => told.has(id))
-      for (const taskId of ids) {
-        const row = await deps.db
-          .get<{
-            needs_attention: number
-            snoozed_until: string | null
-          }>('SELECT needs_attention, snoozed_until FROM tasks WHERE id = ?', [taskId])
-          .catch(() => undefined)
-        // A read that failed proves nothing: keep it for the next change.
-        if (row === undefined) {
-          const gone = await deps.db
-            .get<{ n: number }>('SELECT count(*) AS n FROM tasks WHERE id = ?', [taskId])
-            .catch(() => null)
-          if (gone?.n !== 0) continue
-        } else if (isUnread({ ...row, needs_attention: !!row.needs_attention })) continue
-        const phones = told.get(taskId)
-        if (phones) await clear(taskId, phones)
-      }
+    assumeTold(taskIds) {
+      for (const id of taskIds) if (!told.has(id)) told.set(id, 'assumed')
     }
   }
 }

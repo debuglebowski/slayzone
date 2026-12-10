@@ -1,0 +1,176 @@
+import type { SlayzoneDb } from '@slayzone/platform'
+import { listOpenAskTaskIds } from '@slayzone/task/server'
+import {
+  needsYouNoticeKind,
+  needsYouVerdict,
+  type NeedsYouNoticeKind,
+  type NeedsYouTask
+} from '@slayzone/task-contracts'
+import {
+  isSessionBlocked,
+  type AgentWaitingOn,
+  type TerminalState
+} from '@slayzone/terminal-contracts'
+
+/**
+ * Where the hub follows which tasks stand in Needs you — the shared rule
+ * (`taskAgentGroup` via `needsYouVerdict`, `@slayzone/task-contracts`), evaluated here
+ * from what the hub holds: the main agent's state and every session's blockers
+ * (`awaitingUser` + `waitingOn`, the session registry: terminal and chat, local and on
+ * computers), the open asks (`task_reports`), and the task row (acknowledged, snoozed,
+ * archived, deleted). It reports the edges — a task ENTERING Needs you, a task LEAVING
+ * it — once each; the phone notifications follow them (`@slayzone/push`).
+ *
+ * The caller runs {@link NeedsYouWatch.check} on every change that can move a task: a
+ * state change (after the attention flags are written), a waiting-on change, a task
+ * write or report (`tasks-changed`). Checks run one at a time, in order.
+ *
+ * `held` verdicts (the main agent not live: no session, starting, hibernated) keep what
+ * the task had, so an agent resuming never re-enters nor leaves.
+ *
+ * Boot: what stands in Needs you or is held is seeded, telling no one, as is every task
+ * not acknowledged (its agent not back yet). So a hub restart re-tells nothing, and a
+ * leave after it is still reported (`onSeed` names them: whoever told phones about them
+ * before the restart may need to withdraw it).
+ */
+export interface NeedsYouSession {
+  sessionId: string
+  state: TerminalState
+  waitingOn?: AgentWaitingOn
+  awaitingUser?: boolean
+}
+
+export interface NeedsYouEntry {
+  taskId: string
+  /** The tab whose agent it is about: the blocked one, else the main tab. */
+  tabId: string
+  kind: NeedsYouNoticeKind
+}
+
+export interface NeedsYouWatch {
+  /** Boot's seed is in. */
+  ready: Promise<void>
+  /** Evaluate these tasks again (undefined: every one that can stand in Needs you). */
+  check(taskIds: readonly string[] | undefined): Promise<void>
+  /** Whether the task stands in Needs you, as last evaluated. */
+  isIn(taskId: string): boolean
+}
+
+interface TaskRow {
+  id: string
+  acknowledged: number | null
+  needs_attention: number
+  snoozed_until: string | null
+  archived_at: string | null
+}
+
+const taskIdOf = (sessionId: string): string => {
+  const at = sessionId.indexOf(':')
+  return at === -1 ? sessionId : sessionId.slice(0, at)
+}
+const tabIdOf = (sessionId: string): string => {
+  const at = sessionId.indexOf(':')
+  return at === -1 ? sessionId : sessionId.slice(at + 1)
+}
+
+export function createNeedsYouWatch(deps: {
+  db: SlayzoneDb
+  /** Every live session, terminal and chat (`listSessions`). */
+  sessions: () => Promise<readonly NeedsYouSession[]>
+  onEnter: (entry: NeedsYouEntry) => void
+  onLeave: (taskId: string) => void
+  /** Boot: the tasks seeded as in Needs you. */
+  onSeed?: (taskIds: readonly string[]) => void
+  onError?: (err: unknown) => void
+  now?: () => number
+}): NeedsYouWatch {
+  const now = deps.now ?? Date.now
+  const inside = new Set<string>()
+
+  async function rowsOf(ids: readonly string[] | undefined): Promise<Map<string, TaskRow>> {
+    const cols = 'id, acknowledged, needs_attention, snoozed_until, archived_at'
+    const rows = ids
+      ? ids.length === 0
+        ? []
+        : await deps.db.all<TaskRow>(
+            `SELECT ${cols} FROM tasks WHERE deleted_at IS NULL AND id IN (${ids.map(() => '?').join(', ')})`,
+            [...ids]
+          )
+      : await deps.db.all<TaskRow>(
+          `SELECT ${cols} FROM tasks
+            WHERE deleted_at IS NULL AND archived_at IS NULL AND acknowledged = 0`
+        )
+    return new Map(rows.map((r) => [r.id, r]))
+  }
+
+  const asTask = (r: TaskRow): NeedsYouTask => ({
+    acknowledged: r.acknowledged === null ? undefined : !!r.acknowledged,
+    needs_attention: !!r.needs_attention,
+    snoozed_until: r.snoozed_until,
+    archived_at: r.archived_at
+  })
+
+  /** Each task's verdict, with what an entry tells. */
+  async function evaluate(ids: readonly string[] | undefined) {
+    const sessions = await deps.sessions()
+    const asks = await listOpenAskTaskIds(deps.db, ids)
+    const candidates = ids
+      ? [...new Set(ids)]
+      : [...new Set([...inside, ...sessions.map((s) => taskIdOf(s.sessionId)), ...asks])]
+    const rows = await rowsOf(candidates)
+    const t = now()
+    return candidates.map((taskId) => {
+      const own = sessions.filter((s) => taskIdOf(s.sessionId) === taskId)
+      const mainState = own.find(
+        (s) => s.sessionId === taskId || s.sessionId === `${taskId}:${taskId}`
+      )?.state
+      const blockedSession = own.find((s) => isSessionBlocked(s))
+      const blocked = !!blockedSession || asks.has(taskId)
+      const row = rows.get(taskId)
+      return {
+        taskId,
+        verdict: needsYouVerdict(row ? asTask(row) : null, mainState, blocked, t),
+        entry: {
+          taskId,
+          tabId: blockedSession ? tabIdOf(blockedSession.sessionId) : taskId,
+          kind: needsYouNoticeKind(mainState, blocked)
+        } satisfies NeedsYouEntry
+      }
+    })
+  }
+
+  async function seed(): Promise<void> {
+    // Every task not acknowledged (its agent may not be back yet) and every open ask:
+    // what stands in Needs you, or is held, after a restart.
+    const unacked = [...(await rowsOf(undefined)).keys()]
+    const asks = [...(await listOpenAskTaskIds(deps.db))]
+    const verdicts = await evaluate([...new Set([...unacked, ...asks])])
+    for (const v of verdicts) if (v.verdict !== 'out') inside.add(v.taskId)
+    if (inside.size > 0) deps.onSeed?.([...inside])
+  }
+
+  async function run(ids: readonly string[] | undefined): Promise<void> {
+    for (const { taskId, verdict, entry } of await evaluate(ids)) {
+      if (verdict === 'in' && !inside.has(taskId)) {
+        inside.add(taskId)
+        deps.onEnter(entry)
+      } else if (verdict === 'out' && inside.has(taskId)) {
+        inside.delete(taskId)
+        deps.onLeave(taskId)
+      }
+    }
+  }
+
+  const fail = (err: unknown): void => deps.onError?.(err)
+  const ready = seed().catch(fail)
+  let queue: Promise<void> = ready
+
+  return {
+    ready,
+    check(ids) {
+      queue = queue.then(() => run(ids)).catch(fail)
+      return queue
+    },
+    isIn: (taskId) => inside.has(taskId)
+  }
+}
