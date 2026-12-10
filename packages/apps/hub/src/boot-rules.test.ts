@@ -925,6 +925,21 @@ test('B21: unset and host[:port] boot; a scheme, path or blank refuses, naming t
   }
 })
 
+console.log('\nB22: AI-app connectors')
+console.log('─'.repeat(40))
+
+test('B22: MCP OAuth needs login and a public address', () => {
+  const on = { SLAYZONE_HUB_ENABLE_MCP_OAUTH: '1' }
+  const login = { SLAYZONE_HUB_REQUIRE_LOGIN: '1', SLAYZONE_HUB_AUTH_SECRET: 'x'.repeat(64) }
+  assertRefuses({ env: on }, 'SLAYZONE_HUB_REQUIRE_LOGIN=1', 'SLAYZONE_HUB_PUBLIC_ADDRESS')
+  expect(refusedRule({ env: on })).toBe('B22')
+  assertRefuses({ env: { ...on, ...login } }, 'SLAYZONE_HUB_PUBLIC_ADDRESS')
+  assertBoots({
+    env: { ...on, ...login, SLAYZONE_HUB_PUBLIC_ADDRESS: 'hub.example.com' }
+  })
+  assertBoots({ env: {} })
+})
+
 console.log('\nhub boot rules: B7 — a generic OpenID issuer')
 console.log('─'.repeat(40))
 

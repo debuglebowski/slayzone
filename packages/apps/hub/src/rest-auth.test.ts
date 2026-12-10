@@ -65,7 +65,7 @@ interface GateHarness {
   get(
     path: string,
     opts?: { authorization?: string; cookie?: string; method?: string; origin?: string }
-  ): Promise<{ status: number; body: string; reached: boolean }>
+  ): Promise<{ status: number; body: string; reached: boolean; challenge: string | null }>
   /** The audit context the inner handler last ran with (T-03). */
   seenContext(): SecurityContext | undefined
   /** The REST principal the inner handler last saw bound to its request (T-16). */
@@ -97,6 +97,7 @@ async function mountGate(opts: {
   db?: SlayzoneDb | null
   forceOffBox: boolean
   isCookieOriginAllowed?: (req: import('node:http').IncomingMessage) => boolean
+  mcpOAuth?: boolean
 }): Promise<GateHarness> {
   let reached = false
   let seen: SecurityContext | undefined
@@ -106,6 +107,7 @@ async function mountGate(opts: {
     getHubAuth: () => opts.auth,
     getDb: () => opts.db ?? null,
     isCookieOriginAllowed: opts.isCookieOriginAllowed,
+    getMcpOAuthActive: () => opts.mcpOAuth === true,
     next: (req, res) => {
       reached = true
       seen = currentSecurityContext()
@@ -139,7 +141,7 @@ async function mountGate(opts: {
         headers: Object.keys(headers).length > 0 ? headers : undefined
       })
       const body = await res.text()
-      return { status: res.status, body, reached }
+      return { status: res.status, body, reached, challenge: res.headers.get('www-authenticate') }
     },
     seenContext: () => seen,
     seenPrincipal: () => seenPrincipal,
@@ -886,5 +888,77 @@ describe('M9: the gate decides on the path express routes', () => {
     expect(passwordRouteRefusal('/API/auth/sign-in/EMAIL', false)?.route).toBe(
       '/api/auth/sign-in/email'
     )
+  })
+})
+
+// ── AI-app connectors (hub-auth mcp-oauth.ts) ────────────────────────────────────────────
+describe('AI-app connectors (MCP OAuth)', () => {
+  test('the provider routes open only with the provider on, by exact path', () => {
+    const on = (url: string): RestAuthAction =>
+      restAuthAction({ hubAuthRequired: true, mcpOAuthActive: true, url })
+    for (const url of [
+      '/api/auth/oauth2/authorize?client_id=x',
+      '/api/auth/oauth2/token',
+      '/api/auth/oauth2/revoke',
+      '/api/auth/jwks'
+    ]) {
+      expect(remoteWan(url), `off: ${url} gated`).toBe('verify')
+      expect(on(url), `on: ${url} open`).toBe('allow')
+    }
+    for (const url of [
+      '/api/auth/oauth2/register',
+      '/api/auth/oauth2/consent',
+      '/api/auth/oauth2/continue',
+      '/api/auth/oauth2/create-client',
+      '/api/auth/oauth2/introspect',
+      '/api/auth/oauth2/token/extra',
+      '/mcp'
+    ]) {
+      expect(on(url), `on: ${url} still gated`).toBe('verify')
+    }
+  })
+
+  test('a /mcp 401 names where to sign in; nothing else does', async () => {
+    const mcpAuth = await createHubAuth({
+      dbPath: join(tmpDir, 'mcp-oauth.auth.sqlite'),
+      baseURL: 'https://hub.example.com',
+      secret: 'hub-rest-auth-test-secret-at-least-32-chars-long',
+      mcpOAuth: { resource: 'https://hub.example.com/mcp' }
+    })
+    const gate = await mountGate({
+      required: true,
+      auth: mcpAuth,
+      forceOffBox: true,
+      mcpOAuth: true
+    })
+    try {
+      const none = await gate.get('/mcp', { method: 'POST' })
+      expect(none.status).toBe(401)
+      expect(none.challenge).toBe(
+        'Bearer resource_metadata="https://hub.example.com/.well-known/oauth-protected-resource/mcp", scope="mcp"'
+      )
+      // A token-shaped bearer that is not one of the provider's tokens.
+      const forged = await gate.get('/mcp', { method: 'POST', authorization: 'Bearer a.b.c' })
+      expect(forged.status).toBe(401)
+      expect(forged.reached).toBe(false)
+      expect(forged.challenge).toContain('resource_metadata=')
+      // Elsewhere the same bearer is just an invalid session token, with no challenge.
+      const api = await gate.get('/api/tasks', { authorization: 'Bearer a.b.c' })
+      expect(api.status).toBe(401)
+      expect(api.challenge).toBeNull()
+    } finally {
+      await gate.close()
+    }
+  })
+
+  test('provider off: a /mcp 401 carries no challenge', async () => {
+    const gate = await mountGate({ required: true, auth, forceOffBox: true })
+    try {
+      const res = await gate.get('/mcp', { method: 'POST' })
+      expect(res.status).toBe(401)
+      expect(res.challenge).toBeNull()
+    } finally {
+      await gate.close()
+    }
   })
 })

@@ -122,6 +122,7 @@ export const ENV_MANIFEST: Record<string, EnvScope> = {
   SLAYZONE_HUB_ENABLE_TELEMETRY: 'infra',
   SLAYZONE_HUB_ENABLE_PUSH: 'infra',
   SLAYZONE_HUB_REQUIRE_PUSH_REDACTED: 'infra',
+  SLAYZONE_HUB_ENABLE_MCP_OAUTH: 'infra',
   SLAYZONE_HUB_SSO_TENANT_ID: 'infra',
   SLAYZONE_HUB_SSO_CLIENT_ID: 'infra',
   // Paths to the Entra client certificate and its private key, and the MFA switch.

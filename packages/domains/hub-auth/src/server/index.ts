@@ -130,3 +130,25 @@ export {
   WEB_SIGN_IN_PATH,
   type WebSignInOptions
 } from './web-sign-in'
+export {
+  createMcpOAuthPages,
+  listMcpConnections,
+  looksLikeMcpAccessToken,
+  MCP_OAUTH_CLIENT_DOCUMENTS,
+  MCP_OAUTH_CONSENT_PATH,
+  MCP_OAUTH_DISCOVERY_PATHS,
+  MCP_OAUTH_HTTP_ROUTES,
+  MCP_OAUTH_PAGE_BASE,
+  MCP_OAUTH_SCOPE,
+  MCP_OAUTH_SIGN_IN_PATH,
+  mcpOAuthChallenge,
+  mcpOAuthConfigOf,
+  mcpOAuthRouteOf,
+  revokeMcpConnections,
+  verifyMcpAccessToken,
+  type McpAccessPrincipal,
+  type McpConnection,
+  type McpOAuthConfig,
+  type McpOAuthPagesOptions,
+  type McpOAuthRoute
+} from './mcp-oauth'

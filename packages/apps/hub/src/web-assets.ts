@@ -44,7 +44,16 @@ const CONTENT_TYPES: Record<string, string> = {
  * even when `dist/web/` is absent, so those still answer exactly as they did
  * before this shipped rather than falling through to the SPA shell.
  */
-const RESERVED_PATHS = ['/api', '/mcp', '/trpc', '/computers', '/health']
+const RESERVED_PATHS = [
+  '/api',
+  '/mcp',
+  '/trpc',
+  '/computers',
+  '/health',
+  // AI-app connectors (hub-auth `mcp-oauth.ts`): discovery documents and the sign-in pages.
+  '/.well-known',
+  '/mcp-oauth'
+]
 
 function isReserved(pathname: string): boolean {
   return RESERVED_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))

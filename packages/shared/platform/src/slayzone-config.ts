@@ -5,7 +5,7 @@
  *   `<ROOT>/hub.config.json`    — operator-set: listenAddress, publicAddress, hubName,
  *                                 and the per-hub switches (requireLogin, enablePassword,
  *                                 enableSso, ssoTenantId, ssoClientId, enableProcesses,
- *                                 enableIntegrations, enableTelemetry, enablePush, requirePushRedacted — booleans; secrets
+ *                                 enableIntegrations, enableTelemetry, enablePush, requirePushRedacted, enableMcpOAuth — booleans; secrets
  *                                 are env only)
  *   `<ROOT>/hub.state.json`     — system-generated: computerTransportSecret (the hub-auth
  *                                 secret; auto-generated on first boot, never typed in,
@@ -93,6 +93,8 @@ export interface HubConfig {
   enablePush?: boolean
   /** Push notifications without task or project names. Default off. */
   requirePushRedacted?: boolean
+  /** OAuth sign-in to `/mcp` for AI apps (the Claude app's connectors). Default off. */
+  enableMcpOAuth?: boolean
   /**
    * STUN servers for WebRTC direct links, `host:port` each (env
    * `SLAYZONE_HUB_STUN_ADDRESSES` wins). Absent = Cloudflare's; `[]` = none.
@@ -109,7 +111,8 @@ export const HUB_CONFIG_SWITCH_KEYS = [
   'enableIntegrations',
   'enableTelemetry',
   'enablePush',
-  'requirePushRedacted'
+  'requirePushRedacted',
+  'enableMcpOAuth'
 ] as const satisfies ReadonlyArray<keyof HubConfig>
 
 /** Old `hub.config.json` keys that no longer mean anything — boot refuses them (rule B5). */

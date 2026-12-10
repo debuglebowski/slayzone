@@ -143,6 +143,23 @@ export const auditAuthResponse = createAuthMiddleware(async (ctx) => {
       if (ctx.method !== 'POST') await auditEntraCallback(asRecord(ctx.query), context)
       return
     }
+    if (path === '/oauth2/token') {
+      // AI-app connectors (./mcp-oauth.ts): a code or refresh token redeemed. Who it was
+      // for is in the code/refresh row the provider already consumed, so the line names
+      // the client; the consent line before it names the person.
+      const body = asRecord(ctx.body)
+      const grant = str(body?.grant_type)
+      securityEvent({
+        event: 'auth.mcp_oauth.token',
+        outcome,
+        detail: {
+          clientId: str(body?.client_id),
+          grant,
+          ...(failure ? { reason: failure } : {})
+        }
+      })
+      return
+    }
     if (PASSWORD_PATHS.has(path)) {
       securityEvent({
         event: 'auth.password.change',

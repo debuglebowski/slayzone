@@ -37,7 +37,8 @@ const BASE_STATE: Omit<HealthState, 'ready'> = {
     enableIntegrations: true,
     enableTelemetry: true,
     enablePush: true,
-    requirePushRedacted: false
+    requirePushRedacted: false,
+    enableMcpOAuth: false
   },
   reachable: false,
   appSignIn: { microsoft: false },
@@ -292,7 +293,8 @@ test('every switch is reported, to loopback and non-loopback callers alike', asy
     enableIntegrations: false,
     enableTelemetry: false,
     enablePush: false,
-    requirePushRedacted: false
+    requirePushRedacted: false,
+    enableMcpOAuth: false
   }
   const srv = await startHealthServer({ authRequired: true, switches })
   try {

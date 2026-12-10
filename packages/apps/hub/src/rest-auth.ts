@@ -32,6 +32,10 @@ import {
   APP_SIGN_IN_PATH,
   APP_SIGN_IN_TOKEN_PATH,
   ENTRA_PROVIDER_ID,
+  looksLikeMcpAccessToken,
+  mcpOAuthChallenge,
+  MCP_OAUTH_HTTP_ROUTES,
+  verifyMcpAccessToken,
   OIDC_PROVIDER_ID,
   PASSWORD_AUTH_ENDPOINTS,
   verifySession,
@@ -225,6 +229,18 @@ const SSO_BOOTSTRAP_PATHS = keySet([
 ])
 
 /**
+ * AI-app connectors (hub-auth `mcp-oauth.ts`), open ONLY on a hub with the provider on
+ * (`SLAYZONE_HUB_ENABLE_MCP_OAUTH=1`, login required, a public address):
+ *   - `oauth2/authorize` — the client's browser leg: always sends the browser to the
+ *                          hub's own sign-in page (`server.ts` strips its Cookie).
+ *   - `oauth2/token`     — a code + PKCE verifier, or a refresh token, for tokens.
+ *   - `oauth2/revoke`    — a client ends its own refresh token.
+ *   - `jwks`             — the public keys access tokens are signed with.
+ * The provider's other routes are never served (`mcpOAuthRouteOf`: 404).
+ */
+const MCP_OAUTH_PATHS = keySet([...MCP_OAUTH_HTTP_ROUTES])
+
+/**
  * A route a client with no token yet signs in through ({@link AUTH_BOOTSTRAP_PATHS},
  * {@link SSO_BOOTSTRAP_PATHS}; whether it is open on THIS hub is still
  * {@link restAuthAction}'s call). The browser-page guard lets a native client reach
@@ -329,6 +345,8 @@ export interface RestAuthActionOptions {
   ssoActive?: boolean
   /** `SLAYZONE_HUB_ENABLE_PASSWORD`; default on. Off closes {@link PASSWORD_BOOTSTRAP_PATHS}. */
   passwordEnabled?: boolean
+  /** AI-app connectors on (`hubAuth` built with `mcpOAuth`). Opens {@link MCP_OAUTH_PATHS}. */
+  mcpOAuthActive?: boolean
   /** The raw request url (`req.url`), query string included. */
   url: string | undefined
 }
@@ -366,6 +384,7 @@ export function restAuthAction(opts: RestAuthActionOptions): RestAuthAction {
     return 'allow'
   }
   if (opts.ssoActive === true && SSO_BOOTSTRAP_PATHS.has(path)) return 'allow'
+  if (opts.mcpOAuthActive === true && MCP_OAUTH_PATHS.has(path)) return 'allow'
   return 'verify'
 }
 
@@ -502,6 +521,12 @@ export function withRestAuth(opts: {
   getHubAuthRequired: () => boolean
   /** Entra sign-in on: its two routes pass the gate (see {@link SSO_BOOTSTRAP_PATHS}). */
   getSsoActive?: () => boolean
+  /**
+   * AI-app connectors on (hub-auth `mcp-oauth.ts`): {@link MCP_OAUTH_PATHS} pass the
+   * gate, `/mcp` accepts the provider's access tokens, and a `/mcp` 401 carries the
+   * RFC 9728 challenge a client starts its sign-in from.
+   */
+  getMcpOAuthActive?: () => boolean
   /** `SLAYZONE_HUB_ENABLE_PASSWORD`; absent = on. Off: {@link passwordRouteRefusal}. */
   getPasswordEnabled?: () => boolean
   getHubAuth: () => HubAuth | null
@@ -520,9 +545,17 @@ export function withRestAuth(opts: {
   resolveInternalPrincipal?: (req: IncomingMessage) => Promise<RestPrincipal | null> | undefined
   next: (req: IncomingMessage, res: ServerResponse) => void
 }): (req: IncomingMessage, res: ServerResponse) => void {
-  const deny = (res: ServerResponse, code: 401 | 403, message: string): void => {
+  const deny = (
+    res: ServerResponse,
+    code: 401 | 403,
+    message: string,
+    challenge: string | null
+  ): void => {
     if (res.headersSent) return
-    res.writeHead(code, { 'content-type': 'application/json' })
+    res.writeHead(code, {
+      'content-type': 'application/json',
+      ...(challenge ? { 'www-authenticate': challenge } : {})
+    })
     res.end(JSON.stringify({ error: message }))
   }
   return (req, res) => {
@@ -531,6 +564,8 @@ export function withRestAuth(opts: {
     // who and from where; every refusal here writes one `authz.denied` line.
     const ip = peerAddress(req)
     const route = routeOf(req.method, req.url)
+    const mcpOAuthOn = opts.getMcpOAuthActive?.() === true
+    const onMcp = routePathKey(req.url ?? '') === MCP_PATH
     const admit = (actor: string | null): void =>
       runWithSecurityContext({ actor, ip, route }, () => opts.next(req, res))
     const refuse = (
@@ -547,7 +582,9 @@ export function withRestAuth(opts: {
         route,
         detail: { reason, status: code }
       })
-      deny(res, code, message)
+      // A connector client (the Claude app) learns where to sign in from this header.
+      const auth = code === 401 && onMcp && mcpOAuthOn ? opts.getHubAuth() : null
+      deny(res, code, message, auth ? mcpOAuthChallenge(auth) : null)
     }
     const admitPrincipal = (principal: RestPrincipal): void => {
       if (!principal.scopes.includes('full')) {
@@ -648,10 +685,42 @@ export function withRestAuth(opts: {
         })
       return
     }
+    // An AI-app connector's access token (hub-auth `mcp-oauth.ts`): on `/mcp` ONLY, so it
+    // never reaches `/api/*` (where the same bearer is just an invalid session token).
+    // The principal is the person who connected the client, role read live; the MCP
+    // tools gate on that role as for any other caller.
+    if (
+      mcpOAuthOn &&
+      onMcp &&
+      opts.getHubAuthRequired() &&
+      bearer !== null &&
+      looksLikeMcpAccessToken(bearer)
+    ) {
+      const auth = opts.getHubAuth()
+      void (auth ? verifyMcpAccessToken(auth, bearer) : Promise.resolve(null))
+        .then((principal) => {
+          if (!principal) {
+            refuse(401, 'Unauthorized', 'invalid_credential', null)
+            return
+          }
+          bindRestPrincipal(req, {
+            userId: principal.userId,
+            role: principal.role,
+            orgId: null,
+            scopes: ['full']
+          })
+          admit(principal.userId)
+        })
+        .catch(() => {
+          if (!res.headersSent) refuse(401, 'Unauthorized', 'gate_error', null)
+        })
+      return
+    }
     const action = restAuthAction({
       hubAuthRequired: opts.getHubAuthRequired(),
       ssoActive: opts.getSsoActive?.() === true,
       passwordEnabled,
+      mcpOAuthActive: mcpOAuthOn,
       url: req.url
     })
     if (action === 'allow') {

@@ -21,6 +21,9 @@
  *   SLAYZONE_HUB_REQUIRE_PUSH_REDACTED 0  push notifications carry no task or project name
  *                                         (they pass Expo and Apple); the phone shows the
  *                                         names once opened
+ *   SLAYZONE_HUB_ENABLE_MCP_OAUTH     0   AI apps (the Claude app's custom connectors) sign in
+ *                                         to `/mcp` with OAuth 2.1 (hub-auth `mcp-oauth.ts`);
+ *                                         inert without login required + a public address
  *
  * Env wins over `<ROOT>/hub.config.json` (`standalone-config.ts` seeds env from the
  * file before anything reads it), so this module only ever reads env. Anything
@@ -52,7 +55,8 @@ export const HUB_SWITCH_ENV = {
   enableIntegrations: 'SLAYZONE_HUB_ENABLE_INTEGRATIONS',
   enableTelemetry: 'SLAYZONE_HUB_ENABLE_TELEMETRY',
   enablePush: 'SLAYZONE_HUB_ENABLE_PUSH',
-  requirePushRedacted: 'SLAYZONE_HUB_REQUIRE_PUSH_REDACTED'
+  requirePushRedacted: 'SLAYZONE_HUB_REQUIRE_PUSH_REDACTED',
+  enableMcpOAuth: 'SLAYZONE_HUB_ENABLE_MCP_OAUTH'
 } as const
 
 export type HubSwitchKey = keyof typeof HUB_SWITCH_ENV
@@ -69,7 +73,8 @@ export const HUB_SWITCH_DEFAULTS: Readonly<HubSwitches> = {
   enableIntegrations: true,
   enableTelemetry: true,
   enablePush: true,
-  requirePushRedacted: false
+  requirePushRedacted: false,
+  enableMcpOAuth: false
 }
 
 /**

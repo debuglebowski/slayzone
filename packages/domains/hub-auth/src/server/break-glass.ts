@@ -1,3 +1,4 @@
+import { revokeMcpConnections } from './mcp-oauth'
 import { securityEvent } from '@slayzone/platform/security-log'
 import { BREAK_GLASS_EMAIL, isBreakGlassEmail, OPERATOR_PROVISIONED } from './account'
 import type { HubAuth } from './auth'
@@ -99,6 +100,7 @@ export async function closeBreakGlassAccounts(
   for (const account of await listOpenBreakGlassAccounts(auth)) {
     await ctx.internalAdapter.updateUser(account.id, { disabledAt: new Date(), role: 'user' })
     await ctx.internalAdapter.deleteUserSessions(account.id)
+    await revokeMcpConnections(auth, account.id, 'break_glass')
     await opts.revokeExternalSessions?.(account.id)
     securityEvent({
       event: 'user.disable',

@@ -38,6 +38,12 @@
  *   - `POST /api/auth/app-sso/token` — the app's code exchange, one per sign-in: 10 a
  *     minute, better-auth's `/sign-in/*` size. Its codes are 256-bit and single-use, so
  *     the limit bounds work, not guessing.
+ *   - AI-app connectors (hub-auth `mcp-oauth.ts`): `GET /mcp-oauth/sign-in` may start
+ *     Entra in process (`?sso=1`), so web-sso's budget, 20 a minute; `POST
+ *     /mcp-oauth/sign-in` signs in with a password IN PROCESS, which better-auth never
+ *     rate-limits, so web-login's budget, 10 a minute; the consent page and its form
+ *     never sign in, so the device forms' budget, 300 a minute. The provider's own
+ *     `oauth2/*` routes are better-auth's (over HTTP), limited by better-auth.
  *
  * Deliberately NOT limited here (see the PR for T-26):
  *   - `/health`: answered from memory, and the front end's health probe polls it — a
@@ -68,6 +74,8 @@ import {
   APP_SIGN_IN_PATH,
   APP_SIGN_IN_TOKEN_PATH,
   DEVICE_PAGE_PATH,
+  MCP_OAUTH_CONSENT_PATH,
+  MCP_OAUTH_SIGN_IN_PATH,
   WEB_SIGN_IN_PATH
 } from '@slayzone/hub-auth/server'
 import { BREAK_GLASS_PATH } from './break-glass'
@@ -88,7 +96,11 @@ export const HUB_FLOOD_RULES = {
   // The native app's Microsoft sign-in: start + return legs, confirm form, code exchange.
   appSsoStart: { max: 20, windowMs: 60_000 },
   appSsoConfirm: { max: 300, windowMs: 60_000 },
-  appSsoToken: { max: 10, windowMs: 60_000 }
+  appSsoToken: { max: 10, windowMs: 60_000 },
+  // AI-app connectors: the sign-in page (start), its password form, the consent page + form.
+  mcpOAuthStart: { max: 20, windowMs: 60_000 },
+  mcpOAuthPassword: { max: 10, windowMs: 60_000 },
+  mcpOAuthConsent: { max: 300, windowMs: 60_000 }
 } as const satisfies Record<string, RateRule>
 
 /** Open `/trpc` sockets one client address may hold. */
@@ -125,6 +137,23 @@ const HTTP_RULES = new Map<string, { limit: string; rule: RateRule }>([
   [
     `POST ${APP_SIGN_IN_TOKEN_PATH}`,
     { limit: 'http.app_sso_token', rule: HUB_FLOOD_RULES.appSsoToken }
+  ],
+  [
+    `GET ${MCP_OAUTH_SIGN_IN_PATH}`,
+    { limit: 'http.mcp_oauth_start', rule: HUB_FLOOD_RULES.mcpOAuthStart }
+  ],
+  [
+    `POST ${MCP_OAUTH_SIGN_IN_PATH}`,
+    { limit: 'http.mcp_oauth_password', rule: HUB_FLOOD_RULES.mcpOAuthPassword }
+  ],
+  // One limit name, so the page and its form share a bucket.
+  [
+    `GET ${MCP_OAUTH_CONSENT_PATH}`,
+    { limit: 'http.mcp_oauth_consent', rule: HUB_FLOOD_RULES.mcpOAuthConsent }
+  ],
+  [
+    `POST ${MCP_OAUTH_CONSENT_PATH}`,
+    { limit: 'http.mcp_oauth_consent', rule: HUB_FLOOD_RULES.mcpOAuthConsent }
   ]
 ])
 

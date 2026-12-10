@@ -1,3 +1,4 @@
+import { revokeMcpConnections } from './mcp-oauth'
 import { randomBytes } from 'node:crypto'
 import { assertHubPasswordEnabled } from '@slayzone/platform/hub-switch-refusal'
 import { securityEvent, type SecurityOutcome } from '@slayzone/platform/security-log'
@@ -435,6 +436,7 @@ export async function disableHubUser(
   }
 
   await ctx.internalAdapter.deleteUserSessions(target.id)
+  await revokeMcpConnections(auth, target.id, 'account_disabled')
   await opts.revokeExternalSessions?.(target.id)
 
   auditUser('user.disable', 'success', target.id)

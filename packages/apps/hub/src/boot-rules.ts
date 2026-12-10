@@ -13,6 +13,7 @@
  *                           B16 session retention is a whole number of days ·
  *                           B19 STUN servers are host:port authorities ·
  *                           B21 the push service is a host[:port] authority ·
+ *                           B22 AI-app connectors need login + a public address ·
  *                           B20 the IdP-role settings parse (even with the mode off)
  *   Started by the app:     B9 listens on loopback
  *   Reachable off-box:      B1 login required · B3 public address set · B10 no raw-SQL
@@ -174,7 +175,7 @@ export interface HubBootInput {
   devSqlEnabled: boolean
 }
 
-/** Run B4, B5, B8, B15, B9, B1, B3, B10, B14, B16, B19, B21, B2 and B7, in that order. Throws on the first failure. */
+/** Run B4, B5, B8, B15, B9, B1, B3, B10, B14, B16, B19, B21, B22, B2 and B7, in that order. Throws on the first failure. */
 export function assertHubBootRules(input: HubBootInput): HubBootSettings {
   const { env, host, supervised } = input
 
@@ -297,6 +298,22 @@ export function assertHubBootRules(input: HubBootInput): HubBootSettings {
   // notification text (task titles) to a host the operator did not choose.
   const push = readHubPushServiceAddress(env)
   if (!push.ok) throw new HubBootRefusal('B21', push.message)
+  // B22 — AI-app connectors (MCP OAuth) sign people in to THIS hub's accounts and
+  // name the hub by its public address (the token audience, the discovery URLs). On
+  // without either, the switch would silently do nothing.
+  if (switches.enableMcpOAuth) {
+    const missing = [
+      ...(switches.requireLogin ? [] : [`${HUB_SWITCH_ENV.requireLogin}=1`]),
+      ...(publicAddress === undefined ? [HUB_ADDRESS_ENV.public] : [])
+    ]
+    if (missing.length > 0) {
+      throw new HubBootRefusal(
+        'B22',
+        `[slayzone] ${HUB_SWITCH_ENV.enableMcpOAuth}=1 (AI-app connectors) needs ` +
+          `${missing.join(' and ')}.`
+      )
+    }
+  }
 
   const sso = resolveHubSso(env)
   if (switches.requireLogin) {

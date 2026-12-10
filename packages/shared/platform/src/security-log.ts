@@ -178,6 +178,18 @@ export const SECURITY_EVENTS = [
   'auth.app_sso.code',
   /** A used code presented again (`denied`): the session it minted is revoked. */
   'auth.app_sso.replay',
+  // AI-app connectors (hub-auth `mcp-oauth.ts`): an MCP client such as the Claude app
+  // signs in to `/mcp` with OAuth 2.1. `detail.clientId` names the client (for the
+  // Claude app, the URL of its metadata document); no code or token is ever written.
+  /** The person allowed (`success`) or denied (`denied`) a client on the consent page, or
+   *  was refused reaching it (`denied`, `detail.reason`). */
+  'auth.mcp_oauth.consent',
+  /** The token endpoint issued (`success`) or refused (`failure`) tokens to a client;
+   *  `detail.grant`: authorization_code or refresh_token. */
+  'auth.mcp_oauth.token',
+  /** A connection's tokens and consent were removed (`success`); `detail.reason`:
+   *  revoked by the account, account disabled. */
+  'auth.mcp_oauth.revoke',
   // Break-glass v2 (added): emergency admin access while sign-in is down (hub
   // `break-glass.ts`, O-9/O-23). `detail.grantRef` correlates one grant's lines.
   /** An operator on the hub machine opened a grant over the local socket (`success`,

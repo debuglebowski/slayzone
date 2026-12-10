@@ -593,6 +593,12 @@ export function composeServer(opts: {
   /** `SLAYZONE_HUB_ENABLE_PASSWORD` (T-10). Absent = on, the desktop app's hub. */
   enablePassword?: boolean
   /**
+   * `SLAYZONE_HUB_ENABLE_MCP_OAUTH`: AI-app connectors (hub-auth `mcp-oauth.ts`). Takes
+   * effect only with login required and a public address — the resource the tokens are
+   * for is `<public address>/mcp`; anywhere else it is inert, like SSO without login.
+   */
+  enableMcpOAuth?: boolean
+  /**
    * Flood limits on (T-26): better-auth's rate limiter (hub-auth `rate-limit.ts`) and the
    * unauthenticated `/computers` caps (computer-transport `hub-gateway.ts`). Required, so
    * no caller can forget to decide; `server.ts` passes `boot.reachable`.
@@ -2694,6 +2700,9 @@ export function composeServer(opts: {
       ...(sso ? { sso } : {}),
       // Off: no password sign-in or account with a password (hub-auth password.ts).
       ...(opts.enablePassword === false ? { enablePassword: false } : {}),
+      ...(opts.enableMcpOAuth && opts.requireLogin && opts.publicAddress
+        ? { mcpOAuth: { resource: hubUrlFromAddr(opts.publicAddress, 'http', '/mcp') } }
+        : {}),
       rateLimit: opts.floodLimits
     })
     hubAuthRef = hubAuth

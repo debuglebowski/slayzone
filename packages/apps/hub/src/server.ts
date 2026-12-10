@@ -12,6 +12,7 @@ import {
   parseAuthCallbackUrl,
   getAuthEvents,
   setHubDescribeDeps,
+  setMcpConnectionsDeps,
   setAuthGate
 } from '@slayzone/api'
 import {
@@ -24,9 +25,14 @@ import {
   createAppSignIn,
   createAuthExpressApp,
   createDevicePage,
+  createMcpOAuthPages,
   createWebSignIn,
   ENTRA_AUTHORITY,
+  listMcpConnections,
   loadEntraClientCredential,
+  mcpOAuthConfigOf,
+  mcpOAuthRouteOf,
+  revokeMcpConnections,
   ssoDisplayLabelOf
 } from '@slayzone/hub-auth/server'
 import {
@@ -291,6 +297,7 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
     publicAddress: boot.publicAddress,
     sso,
     enablePassword: switches.enablePassword,
+    enableMcpOAuth: switches.enableMcpOAuth,
     // Flood limits (T-26): better-auth's limiter and the /computers caps. On exactly
     // where other machines can reach this hub; never on the desktop app's (B1/B9 keep a
     // login-off, supervised hub on loopback with no public address).
@@ -574,6 +581,27 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
   // auth session ends on a `slayzone://` redirect carrying a single-use, PKCE-bound code
   // the app trades at `/api/auth/app-sso/token` for a session token.
   const appSignIn = hubAuth && boot.ssoActive ? createAppSignIn(hubAuth, { secureCookie }) : null
+  // AI-app connectors (hub-auth `mcp-oauth.ts`): the Claude app signs in to `/mcp` with
+  // OAuth. Built only with `SLAYZONE_HUB_ENABLE_MCP_OAUTH=1`, login required and a public
+  // address (composition.ts); everywhere else none of its paths exist.
+  const mcpOAuthActive = hubAuth !== null && mcpOAuthConfigOf(hubAuth) !== null
+  const mcpOAuthPages =
+    hubAuth && mcpOAuthActive
+      ? createMcpOAuthPages(hubAuth, {
+          passwordEnabled: switches.enablePassword,
+          sso: boot.ssoActive ? { signInOrigin: new URL(ENTRA_AUTHORITY).origin } : null,
+          secureCookie
+        })
+      : null
+  // Settings → Connected apps: the caller's own connections (api `hub.connections`).
+  setMcpConnectionsDeps(
+    hubAuth && mcpOAuthActive
+      ? {
+          list: (userId) => listMcpConnections(hubAuth, userId),
+          revoke: (userId, clientId) => revokeMcpConnections(hubAuth, userId, 'revoked', clientId)
+        }
+      : null
+  )
 
   // Single muxed server: /health (pre-express, stays alive even if the express
   // stack wedges) + Electron-only REST reverse-proxied to the desktop app (when
@@ -628,6 +656,24 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
     if (webSessionRoutes?.(req, res)) return
     if (webSignIn?.(req, res)) return
     if (appSignIn?.(req, res)) return
+    // AI-app connectors: the sign-in and consent pages (outside `/api`; they check their
+    // own session and Origin), then the provider's routes — the few a client uses go to
+    // better-auth (discovery at the root included), the rest are never served.
+    if (mcpOAuthPages?.(req, res)) return
+    const mcpOAuthRoute = authApp && mcpOAuthActive ? mcpOAuthRouteOf(authPath) : null
+    if (mcpOAuthRoute === 'blocked') {
+      res.writeHead(404, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Not found' }))
+      return
+    }
+    // Authorize never sees the browser's cookies, so it never finds a session and
+    // always sends the person through the hub's own sign-in + consent pages: nothing is
+    // ever issued to a client silently (mcp-oauth.ts).
+    if (mcpOAuthRoute === 'authorize') delete req.headers.cookie
+    if (authApp && mcpOAuthRoute && !authPath.startsWith('/api/auth/')) {
+      authApp(req, res)
+      return
+    }
     if (authApp && authPath.startsWith('/api/auth/') && authPath !== '/api/auth/web-login') {
       // The apiKey plugin's CLIENT routes are never served. `mintComputerApiKey`
       // calls `auth.api.createApiKey` in-process (the server branch), so nothing
@@ -673,6 +719,7 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
     resolveInternalPrincipal: (req) => cliRelay?.principalOf(req),
     getHubAuthRequired: () => hubAuthRequired,
     getSsoActive: () => boot.ssoActive,
+    getMcpOAuthActive: () => mcpOAuthActive,
     // Off: every password route answers 403 HUB_PASSWORD_DISABLED before the gate (T-10).
     getPasswordEnabled: () => switches.enablePassword,
     getHubAuth: () => hubAuth,

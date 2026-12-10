@@ -20,6 +20,11 @@ export interface FetchHandlerAuth {
  */
 export function createAuthExpressApp(auth: FetchHandlerAuth): Express {
   const app = express()
-  app.all('/api/auth/{*any}', toNodeHandler(auth))
+  const handler = toNodeHandler(auth)
+  app.all('/api/auth/{*any}', handler)
+  // Discovery documents better-auth's plugins answer at the root (the AI-app connectors'
+  // RFC 9728 / RFC 8414 metadata, ./mcp-oauth.ts). The hub routes only those paths here,
+  // and only with the provider on; other plugins serve nothing under `/.well-known`.
+  app.get('/.well-known/{*any}', handler)
   return app
 }

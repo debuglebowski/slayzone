@@ -33,6 +33,7 @@ import {
   setIdpRoles
 } from './idp-roles'
 import type { HubRole } from '../shared/types'
+import { type McpOAuthConfig, mcpOAuthPlugins, setMcpOAuthConfig } from './mcp-oauth'
 import { PASSWORD_AUTH_ENDPOINTS } from './password'
 import { hubAuthRateLimit } from './rate-limit'
 import { demoteNonEntraAdmins, ensureFirstAdmin, roleForNewAccount } from './users'
@@ -74,6 +75,12 @@ export interface HubAuthConfig {
    * reach it (the desktop app's loopback hub). Never left to NODE_ENV.
    */
   rateLimit?: boolean
+  /**
+   * AI-app connectors (./mcp-oauth.ts): the hub as an OAuth 2.1 authorization server for
+   * `/mcp`. Absent = off — every hub without `SLAYZONE_HUB_ENABLE_MCP_OAUTH=1`, login
+   * required and a public address.
+   */
+  mcpOAuth?: McpOAuthConfig
 }
 
 /** Prefix minted computer API keys start with (SlayZone computer). */
@@ -172,7 +179,10 @@ function buildAuth(config: HubAuthConfig, database: DatabaseSync) {
     // With the password switch off (T-10) email + password is off altogether and its
     // endpoints are not served (404) — see ./password.ts.
     emailAndPassword: { enabled: passwordOn, disableSignUp: true },
-    ...(passwordOn ? {} : { disabledPaths: Object.keys(PASSWORD_AUTH_ENDPOINTS) }),
+    // The jwt plugin's `/token` (a session as a JWT) is never served: nothing uses it, and
+    // its JWTs are signed with the same key as the connectors' access tokens
+    // (./mcp-oauth.ts, which also checks `typ` and `aud` so one could never pass).
+    disabledPaths: [...(passwordOn ? [] : Object.keys(PASSWORD_AUTH_ENDPOINTS)), '/token'],
     // Account model (T-08), see ./account.ts. `input: false` on both: neither
     // sign-up nor `/update-user` may set them (better-auth answers
     // FIELD_NOT_ALLOWED); only ./users.ts writes them. `getMigrations` adds the
@@ -291,7 +301,8 @@ function buildAuth(config: HubAuthConfig, database: DatabaseSync) {
     },
     plugins: [
       bearer(),
-      jwt(),
+      // No `set-auth-jwt` header on get-session: nothing reads it (see `/token` above).
+      jwt({ disableSettingJwtHeader: true }),
       organization(),
       apiKey({
         // Computer identity travels in key metadata ({ computerId }).
@@ -333,9 +344,11 @@ function buildAuth(config: HubAuthConfig, database: DatabaseSync) {
             }),
             ...deviceSignIn()
           ]
-        : [])
+        : []),
+      ...(config.mcpOAuth ? mcpOAuthPlugins(config.mcpOAuth) : [])
     ]
   })
+  if (config.mcpOAuth) setMcpOAuthConfig(auth, config.mcpOAuth)
   findUser = async (userId) =>
     (await (await auth.$context).internalAdapter.findUserById(userId)) as Record<
       string,

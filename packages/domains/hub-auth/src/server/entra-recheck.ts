@@ -55,6 +55,7 @@
  *
  * @module hub-auth/entra-recheck
  */
+import { revokeMcpConnections } from './mcp-oauth'
 import { securityEvent } from '@slayzone/platform/security-log'
 import type { AuthContext } from 'better-auth'
 import { decryptOAuthToken, setTokenUtil } from 'better-auth/oauth2'
@@ -200,6 +201,7 @@ export function createEntraRecheck(auth: HubAuth, opts: EntraRecheckOptions): En
       }
     }
     await ctx.internalAdapter.deleteUserSessions(account.userId)
+    await revokeMcpConnections(auth, account.userId, 'sso_recheck')
     let external = 'ok'
     try {
       await opts.revokeExternal?.(account.userId)
