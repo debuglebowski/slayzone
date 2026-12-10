@@ -8,6 +8,10 @@ import type { Task } from '@slayzone/task-contracts'
 import { dropdownMenuKit, TooltipProvider } from '@slayzone/ui'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { TaskMenu } from './layout/header/TaskMenu'
+import { setSuperSlayState } from './superslay/superSlayStore'
+
+const leftOut = vi.hoisted(() => ({ leftOut: false, setLeftOut: vi.fn() }))
+vi.mock('./superslay/useSuperSlaySettings', () => ({ useSuperSlayLeftOut: () => leftOut }))
 
 const task = {
   id: 't1',
@@ -59,7 +63,11 @@ function open(props: Partial<TaskActionsMenuItemsProps> = {}) {
   return handlers
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  setSuperSlayState({ available: false })
+  leftOut.leftOut = false
+})
 
 describe('TaskActionsMenuItems in the ⋮ task menu', () => {
   it('offers the task actions, each calling its action', async () => {
@@ -119,6 +127,25 @@ describe('TaskActionsMenuItems in the ⋮ task menu', () => {
     open({ task: { ...task, agent_id: 'claude-chat' }, onPauseAgent, onShutdownAgent })
     fireEvent.click(await screen.findByTestId('task-actions-shutdown-agent'))
     expect(onShutdownAgent).toHaveBeenCalled()
+  })
+
+  it('Leave out of SuperSlay, and back: offered where a shell hosts SuperSlay', async () => {
+    open()
+    await screen.findByTestId('task-actions-pin')
+    expect(screen.queryByTestId('task-actions-superslay')).toBeNull()
+    cleanup()
+    setSuperSlayState({ available: true })
+    open()
+    const item = await screen.findByTestId('task-actions-superslay')
+    expect(item.textContent).toContain('Leave out of SuperSlay')
+    fireEvent.click(item)
+    expect(leftOut.setLeftOut).toHaveBeenCalledWith()
+    cleanup()
+    leftOut.leftOut = true
+    open()
+    expect((await screen.findByTestId('task-actions-superslay')).textContent).toContain(
+      'Bring back to SuperSlay'
+    )
   })
 
   it('a plain-terminal task (nothing to resume) offers Shut down but not Pause', async () => {

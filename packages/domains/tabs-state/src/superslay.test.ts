@@ -18,7 +18,9 @@ import {
   superSlayFlexPanel,
   superSlayProjectIds,
   superSlayQueue,
+  superSlayTakes,
   tallySession,
+  toggleLeftOut,
   toggleSuperSlayPanel,
   waitReason,
   waitedOrder,
@@ -74,10 +76,12 @@ const facts = (over: Partial<SuperSlayFacts> = {}): SuperSlayFacts => ({
 const rules = (
   conditions: SuperSlayCondition[] = [],
   sorts: SuperSlaySort[] = [],
-  op: 'and' | 'or' = 'and'
-): Pick<SuperSlaySettings, 'conditions' | 'sorts'> => ({
+  op: 'and' | 'or' = 'and',
+  leftOutTaskIds: string[] = []
+): Pick<SuperSlaySettings, 'conditions' | 'sorts' | 'leftOutTaskIds'> => ({
   conditions: { op, items: conditions },
-  sorts
+  sorts,
+  leftOutTaskIds
 })
 
 describe('waitReason', () => {
@@ -281,6 +285,24 @@ describe('superSlayQueue', () => {
       facts()
     )
     expect(ids(q)).toEqual(['a', 'c', 'b'])
+  })
+
+  describe('tasks left out', () => {
+    it('a task left out is never taken, whatever the conditions', () => {
+      const list = [w('a', 30), w('orch', 60), w('c', 10)]
+      expect(ids(superSlayQueue(list, rules([], [], 'and', ['orch']), facts()))).toEqual(['c', 'a'])
+      const anyOf = rules([cond('project', 'is', ['p1'])], [], 'or', ['orch'])
+      expect(superSlayTakes(anyOf, w('orch', 60), facts())).toBe(false)
+      expect(superSlayTakes(anyOf, w('a', 30), facts())).toBe(true)
+    })
+
+    it('leaving out and bringing back: one id each, the others kept', () => {
+      expect(toggleLeftOut([], 'a')).toEqual(['a'])
+      expect(toggleLeftOut(['a', 'b'], 'a')).toEqual(['b'])
+      expect(toggleLeftOut(['b'], 'a', true)).toEqual(['b', 'a'])
+      expect(toggleLeftOut(['a'], 'a', true)).toEqual(['a'])
+      expect(toggleLeftOut(['a'], 'b', false)).toEqual(['a'])
+    })
   })
 
   describe('conditions', () => {
@@ -500,6 +522,7 @@ describe('settings', () => {
         whenUp: 'end',
         timelineSettings: { range: 'today' },
         agentTaskId: 't9',
+        leftOutTaskIds: ['t3', 7, 't3'],
         panels: {
           order: ['agent', 'nope', 'task', 'agent'],
           shown: ['task', 'timeline', 'nope'],
@@ -528,6 +551,7 @@ describe('settings', () => {
       whenUp: 'end',
       timelineSettings: { range: 'today' },
       agentTaskId: 't9',
+      leftOutTaskIds: ['t3'],
       panels: {
         // Unknown and repeated panels dropped, missing ones after the rest.
         order: ['agent', 'task', 'queue', 'timeline'],
@@ -588,6 +612,14 @@ describe('settings', () => {
     )
     expect(parsed.conditions).toEqual({ op: 'and', items: [] })
     expect(parsed.sorts).toEqual([{ field: 'waited', dir: 'asc', order: [] }])
+  })
+
+  it('tasks left out: kept as ids, once each; anything else dropped', () => {
+    expect(DEFAULT_SUPERSLAY_SETTINGS.leftOutTaskIds).toEqual([])
+    expect(
+      parseSuperSlaySettings(JSON.stringify({ leftOutTaskIds: ['a', 'a', 3, 'b'] })).leftOutTaskIds
+    ).toEqual(['a', 'b'])
+    expect(parseSuperSlaySettings('{"leftOutTaskIds": "a"}').leftOutTaskIds).toEqual([])
   })
 
   it('an unknown session length or broken JSON falls back to the defaults', () => {

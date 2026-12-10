@@ -36,6 +36,7 @@ import {
   toggleSuperSlayPanel,
   useTabStore,
   waitedOrder,
+  toggleLeftOut,
   withWaitedOrder,
   type SuperSlayAdvance,
   type SuperSlayCountdown,
@@ -550,6 +551,12 @@ export function SuperSlayView({
               <SuperSlayQueuePanel
                 queue={data.queue}
                 working={data.working}
+                leftOut={data.leftOut}
+                onLeaveOut={(taskId, leave) =>
+                  update((s) => ({
+                    leftOutTaskIds: toggleLeftOut(s.leftOutTaskIds, taskId, leave)
+                  }))
+                }
                 projects={board.projects}
                 currentId={currentId}
                 order={waitedOrder(settings.sorts)}

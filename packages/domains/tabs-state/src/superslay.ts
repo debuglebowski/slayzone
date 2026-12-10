@@ -249,6 +249,11 @@ export function sortRule(field: SuperSlaySortField, order: string[] = []): Super
 export interface SuperSlaySettings {
   /** Which waiting tasks SuperSlay takes; no conditions: every one. */
   conditions: SuperSlayConditions
+  /**
+   * Tasks you left out of SuperSlay (an orchestrator, say): never taken, whatever the
+   * conditions, and kept off the Queue panel's lists.
+   */
+  leftOutTaskIds: string[]
   /** In what order, rule after rule; ties: the longest waiting first. */
   sorts: SuperSlaySort[]
   /** When SuperSlay moves on after you reply. */
@@ -269,6 +274,7 @@ export const SUPERSLAY_SETTING_KEY = 'superslay'
 
 export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   conditions: { op: 'and', items: [] },
+  leftOutTaskIds: [],
   sorts: [sortRule('reason'), sortRule('priority'), sortRule('waited')],
   advance: 'countdown',
   sessionMinutes: 25,
@@ -436,6 +442,7 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
       : legacyRules(value)
   return {
     ...rules,
+    leftOutTaskIds: strings(value.leftOutTaskIds) ?? d.leftOutTaskIds,
     advance: oneOf(SUPERSLAY_ADVANCES, value.advance, d.advance),
     sessionMinutes:
       typeof value.sessionMinutes === 'number' &&
@@ -664,13 +671,30 @@ function conditionHolds<T extends SuperSlayTask>(
   return c.op === 'not' ? !any : any
 }
 
-/** Whether SuperSlay's conditions take the waiting task. */
+/** What decides which waiting tasks SuperSlay takes and in what order. */
+export type SuperSlayRules = Pick<SuperSlaySettings, 'conditions' | 'sorts' | 'leftOutTaskIds'>
+
+/** Whether SuperSlay takes the waiting task: not left out, and its conditions hold. */
 export function superSlayTakes<T extends SuperSlayTask>(
-  conditions: SuperSlayConditions,
+  rules: Pick<SuperSlayRules, 'conditions' | 'leftOutTaskIds'>,
   w: WaitingTask<T>,
   facts: SuperSlayFacts
 ): boolean {
-  return treeMatches(conditions, (c) => conditionHolds(c, w, facts))
+  if (rules.leftOutTaskIds.includes(w.task.id)) return false
+  return treeMatches(rules.conditions, (c) => conditionHolds(c, w, facts))
+}
+
+/**
+ * The tasks left out after leaving `taskId` out (`leave` true) or bringing it back
+ * (false); absent: the other way from now. The others stay as they were.
+ */
+export function toggleLeftOut(
+  leftOut: readonly string[],
+  taskId: string,
+  leave: boolean = !leftOut.includes(taskId)
+): string[] {
+  const rest = leftOut.filter((id) => id !== taskId)
+  return leave ? [...rest, taskId] : rest
 }
 
 /** A value rule's key for the task; null: none (goes last). */
@@ -740,10 +764,10 @@ function compareBy<T extends SuperSlayTask>(
  */
 export function superSlayQueue<T extends SuperSlayTask>(
   waiting: readonly WaitingTask<T>[],
-  settings: Pick<SuperSlaySettings, 'conditions' | 'sorts'>,
+  settings: SuperSlayRules,
   facts: SuperSlayFacts
 ): WaitingTask<T>[] {
-  const taken = waiting.filter((w) => superSlayTakes(settings.conditions, w, facts))
+  const taken = waiting.filter((w) => superSlayTakes(settings, w, facts))
   const tie = sortRule('waited')
   return taken.sort((a, b) => {
     for (const rule of settings.sorts) {

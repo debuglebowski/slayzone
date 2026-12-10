@@ -305,6 +305,36 @@ test.describe('SuperSlay', () => {
     await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('1')
   })
 
+  test('a task left out of SuperSlay leaves its queue until brought back', async ({
+    mainWindow
+  }) => {
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    const slain = await mainWindow.getByTestId('superslay-slain-value').textContent()
+    const toggle = mainWindow.getByTestId('superslay-queue-row-left-out')
+    await mainWindow.getByTestId(`superslay-queue-row-${first}`).click({ button: 'right' })
+    await expect(toggle).toHaveText('Leave out of SuperSlay')
+    await toggle.click()
+    // Out of the queue: none left to show; leaving out is not slaying.
+    await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()
+    await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('0')
+    await expect(mainWindow.getByTestId('superslay-slain-value')).toHaveText(slain ?? '')
+    await expect(
+      mainWindow
+        .getByTestId('superslay-queue-needs-you')
+        .getByTestId(`superslay-queue-row-${first}`)
+    ).toHaveCount(0)
+
+    // Folded under Left out; brought back from there, SuperSlay shows it again.
+    const leftOut = mainWindow.getByTestId('superslay-queue-left-out')
+    await leftOut.getByRole('button', { name: 'Left out · 1' }).click()
+    await leftOut.getByTestId(`superslay-queue-row-${first}`).click({ button: 'right' })
+    await expect(toggle).toHaveText('Bring back to SuperSlay')
+    await toggle.click()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('1')
+    await expect(leftOut).toHaveCount(0)
+  })
+
   test('Settings › SuperSlay narrows and orders the tasks it takes you through', async ({
     mainWindow
   }) => {

@@ -22,13 +22,17 @@ import {
   Signal,
   Tag as TagIcon,
   Trash2,
-  X
+  X,
+  Zap,
+  ZapOff
 } from 'lucide-react'
 import { buildStatusOptions, getColumnStatusStyle, PriorityIcon, type MenuKit } from '@slayzone/ui'
 import { isTaskSnoozed, type Task } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import type { OtherHubProjects } from './MoveTaskDialog'
+import { useSuperSlay } from './superslay/superSlayStore'
+import { useSuperSlayLeftOut } from './superslay/useSuperSlaySettings'
 
 const PRIORITY_LABELS: Record<number, string> = {
   1: 'Urgent',
@@ -103,6 +107,8 @@ export interface TaskActionsMenuItemsProps {
  */
 export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JSX.Element {
   const { kit: M, task, columns } = props
+  // A shell hosts SuperSlay: tasks can be left out of its queue.
+  const superSlay = useSuperSlay((s) => s.available)
   const onPauseAgent = task.agent_id === 'terminal' ? undefined : props.onPauseAgent
   const copyMenu = (
     <M.Sub>
@@ -256,7 +262,7 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
         </M.Item>
       )}
 
-      {(props.onTogglePin || props.onAcknowledge || props.onMarkUnread) && (
+      {(props.onTogglePin || superSlay || props.onAcknowledge || props.onMarkUnread) && (
         <>
           <M.Separator />
           {props.onTogglePin && (
@@ -269,6 +275,9 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
               {props.isPinned ? 'Unpin' : 'Pin'}
             </M.Item>
           )}
+          {/* Leave out of SuperSlay — never in its queue (an orchestrator, say), until
+              brought back. Offered where a shell hosts SuperSlay. */}
+          {superSlay && <SuperSlayLeftOutItem kit={M} taskId={task.id} />}
           {/* Acknowledge — the stopped agent was seen to: Needs you → Idle (until
               its next user turn), and the unread dot goes. */}
           {props.onAcknowledge && (
@@ -380,5 +389,20 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
         Delete
       </M.Item>
     </>
+  )
+}
+
+/**
+ * "Leave out of SuperSlay" / "Bring back to SuperSlay": the task in or out of SuperSlay's
+ * queue (its per-user `leftOutTaskIds`). Mounted with the open menu only, so a board's
+ * cards read the setting only when one's menu opens.
+ */
+function SuperSlayLeftOutItem({ kit: M, taskId }: { kit: MenuKit; taskId: string }) {
+  const { leftOut, setLeftOut } = useSuperSlayLeftOut(taskId)
+  return (
+    <M.Item onSelect={() => setLeftOut()} data-testid="task-actions-superslay">
+      {leftOut ? <Zap className="mr-2 size-3.5" /> : <ZapOff className="mr-2 size-3.5" />}
+      {leftOut ? 'Bring back to SuperSlay' : 'Leave out of SuperSlay'}
+    </M.Item>
   )
 }

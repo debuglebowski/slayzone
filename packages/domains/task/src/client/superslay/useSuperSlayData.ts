@@ -57,8 +57,10 @@ export interface SuperSlayData {
   facts: SuperSlayFacts
   /** Every open ask (the Inbox's), oldest first. */
   openAsks: readonly BoardAsk[]
-  /** Tasks whose agent is working now, of SuperSlay's projects, in board order. */
+  /** Tasks whose agent is working now, of SuperSlay's projects, in board order; none left out. */
   working: Task[]
+  /** Open tasks left out of SuperSlay (`leftOutTaskIds`), in board order. */
+  leftOut: Task[]
   /** Tasks whose agent is working now (every project). */
   workingCount: number
   /** Done, canceled, archived, or gone from the board. */
@@ -122,11 +124,16 @@ export function useSuperSlayData(
   const queue = superSlayQueue(waiting, settings, facts)
   let workingCount = 0
   const working: Task[] = []
+  const leftOut: Task[] = []
+  const leftOutIds = new Set(settings.leftOutTaskIds)
   const projectIds = superSlayProjectIds(settings.conditions)
   for (const t of board.tasks) {
-    if (t.archived_at || !isAgentRunning(stateOf(t.id))) continue
+    if (t.archived_at) continue
+    const out = leftOutIds.has(t.id)
+    if (out && !isClosed(t)) leftOut.push(t)
+    if (!isAgentRunning(stateOf(t.id))) continue
     workingCount++
-    if (projectIds.length === 0 || projectIds.includes(t.project_id)) working.push(t)
+    if (!out && (projectIds.length === 0 || projectIds.includes(t.project_id))) working.push(t)
   }
 
   const byId = new Map(board.tasks.map((t) => [t.id, t]))
@@ -168,6 +175,7 @@ export function useSuperSlayData(
     facts,
     openAsks: reports.openAsks,
     working,
+    leftOut,
     workingCount,
     closed,
     snapshot

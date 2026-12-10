@@ -245,6 +245,8 @@ vi.mock('./WebPanelView', () => ({ WebPanelView: () => null }))
 vi.mock('./ResizeHandle', () => ({ ResizeHandle: () => null }))
 vi.mock('./ProcessesPanel', () => ({ ProcessesPanel: () => null }))
 vi.mock('./TaskSettingsPanel', () => ({ TaskSettingsPanel: () => null }))
+// The ⋮ menu asks whether a shell hosts SuperSlay; none here.
+vi.mock('./superslay/superSlayStore', () => ({ useSuperSlay: () => false }))
 
 vi.mock('./useSubTasks', () => ({
   useSubTasks: () => ({

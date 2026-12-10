@@ -1,10 +1,14 @@
 import { useState } from 'react'
-import { ArrowUpDown, ChevronDown, LayoutList } from 'lucide-react'
+import { ArrowUpDown, ChevronDown, LayoutList, Zap, ZapOff } from 'lucide-react'
 import { SUPERSLAY_ORDERS, type SuperSlayOrder, type WaitingTask } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
 import { useTerminalStateStore } from '@slayzone/terminal'
 import {
   cn,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
@@ -26,12 +30,16 @@ function ageLabel(since: number, now: number): string {
 
 /**
  * SuperSlay's Queue panel: every task it takes you through, in its order (Needs you),
- * then the tasks whose agents are at work (Running). A click shows the task; the one
- * shown is marked, and ringed while the keys are SuperSlay's (J / K move through them).
+ * then the tasks whose agents are at work (Running), then — folded — the tasks you left
+ * out (Left out). A click shows the task; the one shown is marked, and ringed while the
+ * keys are SuperSlay's (J / K move through them). A right-click leaves a task out, or
+ * brings it back.
  */
 export function SuperSlayQueuePanel({
   queue,
   working,
+  leftOut,
+  onLeaveOut,
   projects,
   currentId,
   order,
@@ -40,6 +48,10 @@ export function SuperSlayQueuePanel({
 }: {
   queue: readonly WaitingTask<Task>[]
   working: readonly Task[]
+  /** Open tasks left out of SuperSlay. */
+  leftOut: readonly Task[]
+  /** Leave the task out (true) or bring it back (false). */
+  onLeaveOut: (taskId: string, leave: boolean) => void
   projects: SuperSlayBoard['projects']
   currentId: string | null
   /** The Time waiting rule's direction; null when no rule sorts by it. */
@@ -48,7 +60,7 @@ export function SuperSlayQueuePanel({
   onPick: (taskId: string) => void
 }): React.JSX.Element {
   const now = useNow(30_000)
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set(['left-out']))
   const fold = (key: string): void =>
     setFolded((f) => {
       const next = new Set(f)
@@ -68,6 +80,12 @@ export function SuperSlayQueuePanel({
       label: 'Running',
       tone: 'text-muted-foreground',
       rows: working.map((task) => ({ task, since: null as number | null }))
+    },
+    {
+      key: 'left-out',
+      label: 'Left out',
+      tone: 'text-muted-foreground',
+      rows: leftOut.map((task) => ({ task, since: null as number | null }))
     }
   ]
   return (
@@ -110,7 +128,7 @@ export function SuperSlayQueuePanel({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
         {sections.map((section) =>
-          section.rows.length === 0 && section.key === 'running' ? null : (
+          section.rows.length === 0 && section.key !== 'needs-you' ? null : (
             <div key={section.key} data-testid={`superslay-queue-${section.key}`} className="mb-1">
               <button
                 type="button"
@@ -137,6 +155,8 @@ export function SuperSlayQueuePanel({
                     age={since === null ? null : ageLabel(since, now)}
                     active={task.id === currentId}
                     onPick={() => onPick(task.id)}
+                    leftOut={section.key === 'left-out'}
+                    onLeaveOut={(leave) => onLeaveOut(task.id, leave)}
                   />
                 ))}
               {section.key === 'needs-you' && section.rows.length === 0 && (
@@ -157,41 +177,58 @@ function QueueRow({
   project,
   age,
   active,
-  onPick
+  onPick,
+  leftOut,
+  onLeaveOut
 }: {
   task: Task
   project: SuperSlayBoard['projects'][number] | undefined
   age: string | null
   active: boolean
   onPick: () => void
+  leftOut: boolean
+  onLeaveOut: (leave: boolean) => void
 }): React.JSX.Element {
   const state = useTerminalStateStore((s) => s.byId[`${task.id}:${task.id}`])
   return (
-    <button
-      type="button"
-      data-testid={`superslay-queue-row-${task.id}`}
-      data-active={active ? '' : undefined}
-      aria-current={active ? 'true' : undefined}
-      onClick={onPick}
-      className={cn(
-        'flex h-8 w-full items-center gap-2 rounded-md border border-transparent px-1.5 text-left text-sm transition-colors',
-        active
-          ? 'bg-accent text-foreground in-data-[mode=control]:border-ring/55'
-          : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground'
-      )}
-    >
-      <TerminalProgressDot state={state} alwaysShow noTooltip size={8} activeSize={12} />
-      {project && (
-        <span
-          title={project.name}
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: project.color }}
-        />
-      )}
-      <span className="min-w-0 flex-1 truncate">{task.title || 'Untitled'}</span>
-      {age && (
-        <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{age}</span>
-      )}
-    </button>
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <button
+          type="button"
+          data-testid={`superslay-queue-row-${task.id}`}
+          data-active={active ? '' : undefined}
+          aria-current={active ? 'true' : undefined}
+          onClick={onPick}
+          className={cn(
+            'flex h-8 w-full items-center gap-2 rounded-md border border-transparent px-1.5 text-left text-sm transition-colors',
+            active
+              ? 'bg-accent text-foreground in-data-[mode=control]:border-ring/55'
+              : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground'
+          )}
+        >
+          <TerminalProgressDot state={state} alwaysShow noTooltip size={8} activeSize={12} />
+          {project && (
+            <span
+              title={project.name}
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: project.color }}
+            />
+          )}
+          <span className="min-w-0 flex-1 truncate">{task.title || 'Untitled'}</span>
+          {age && (
+            <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{age}</span>
+          )}
+        </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem
+          data-testid="superslay-queue-row-left-out"
+          onSelect={() => onLeaveOut(!leftOut)}
+        >
+          {leftOut ? <Zap className="mr-2 size-3.5" /> : <ZapOff className="mr-2 size-3.5" />}
+          {leftOut ? 'Bring back to SuperSlay' : 'Leave out of SuperSlay'}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }

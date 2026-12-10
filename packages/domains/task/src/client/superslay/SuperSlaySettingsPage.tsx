@@ -21,7 +21,8 @@ import {
   Tag,
   TriangleAlert,
   Type,
-  Weight
+  Weight,
+  X
 } from 'lucide-react'
 import {
   SUPERSLAY_ADVANCES,
@@ -36,6 +37,7 @@ import {
   sortRule,
   superSlayFieldKind,
   superSlayTakes,
+  toggleLeftOut,
   toggleSuperSlayPanel,
   type SuperSlayConditionField,
   type SuperSlayReason,
@@ -235,7 +237,9 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
     conditionFields
   )
   const n = countConditions(settings.conditions)
-  const left = data.waiting.filter((w) => !superSlayTakes(settings.conditions, w, data.facts))
+  const left = data.waiting.filter((w) => !superSlayTakes(settings, w, data.facts))
+  const bringBack = (taskId: string): void =>
+    update((s) => ({ leftOutTaskIds: toggleLeftOut(s.leftOutTaskIds, taskId, false) }))
 
   return (
     <div className="space-y-6" data-testid="superslay-settings-page">
@@ -275,6 +279,20 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
               action={settings.conditions.items.length > 0 && <AddCondition editor={editor} />}
             >
               <ConditionBuilder editor={editor} />
+            </Section>
+
+            <Section
+              id="left-out"
+              title="Tasks left out"
+              tip="Tasks SuperSlay never takes, whatever the conditions — an orchestrator, say. Leave one out from its right-click or ⋮ menu."
+              summary={
+                data.leftOut.length === 0
+                  ? 'None'
+                  : `${data.leftOut.length} task${data.leftOut.length === 1 ? '' : 's'}`
+              }
+              defaultOpen={false}
+            >
+              <LeftOutList tasks={data.leftOut} projects={b.projects} onBringBack={bringBack} />
             </Section>
 
             <Section
@@ -358,6 +376,8 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
             <QueuePreview
               queue={data.queue}
               left={left}
+              leftOutIds={settings.leftOutTaskIds}
+              onBringBack={bringBack}
               projects={b.projects}
               counts={SUPERSLAY_REASONS.map((r) => ({ ...r, count: waitingFor(r.key) }))}
             />
@@ -434,6 +454,69 @@ function Section({
   )
 }
 
+/** The ✕ that brings a task left out back into SuperSlay. */
+function BringBack({
+  taskId,
+  onBringBack
+}: {
+  taskId: string
+  onBringBack: (taskId: string) => void
+}): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="Bring back to SuperSlay"
+          data-testid="superslay-bring-back"
+          onClick={() => onBringBack(taskId)}
+          className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <X className="size-3" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="text-xs">
+        Bring back to SuperSlay
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** The open tasks left out of SuperSlay, each with a ✕ to bring it back. */
+function LeftOutList({
+  tasks,
+  projects,
+  onBringBack
+}: {
+  tasks: readonly Task[]
+  projects: SuperSlayBoard['projects']
+  onBringBack: (taskId: string) => void
+}): React.JSX.Element {
+  if (tasks.length === 0)
+    return (
+      <p className="text-xs text-muted-foreground">
+        None. Leave a task out from its right-click or ⋮ menu.
+      </p>
+    )
+  const colorOf = new Map(projects.map((p) => [p.id, p.color]))
+  return (
+    <div data-testid="superslay-left-out">
+      {tasks.map((t) => (
+        <div
+          key={t.id}
+          data-testid="superslay-left-out-row"
+          data-task-id={t.id}
+          className="flex h-8 items-center gap-2.5 rounded-md px-1.5 text-[13px] hover:bg-accent/50"
+        >
+          {dot(colorOf.get(t.project_id) ?? 'var(--muted-foreground)')}
+          <span className="min-w-0 flex-1 truncate">{t.title || 'Untitled'}</span>
+          <BringBack taskId={t.id} onBringBack={onBringBack} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** One setting: its label on the left, its control on the right. */
 function Line({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
   return (
@@ -483,11 +566,16 @@ const ageLabel = (since: number | null, now: number): string => {
 function QueuePreview({
   queue,
   left,
+  leftOutIds,
+  onBringBack,
   projects,
   counts
 }: {
   queue: readonly WaitingTask<Task>[]
   left: readonly WaitingTask<Task>[]
+  /** Tasks left out by hand: their rows offer bringing them back. */
+  leftOutIds: readonly string[]
+  onBringBack: (taskId: string) => void
   projects: SuperSlayBoard['projects']
   counts: ReadonlyArray<{ key: SuperSlayReason; label: string; count: number }>
 }): React.JSX.Element {
@@ -512,6 +600,7 @@ function QueuePreview({
       </span>
       {dot(colorOf.get(w.task.project_id) ?? 'var(--muted-foreground)')}
       <span className="min-w-0 flex-1 truncate">{w.task.title}</span>
+      {leftOutIds.includes(w.task.id) && <BringBack taskId={w.task.id} onBringBack={onBringBack} />}
       <PriorityIcon priority={w.task.priority} className="size-3.5 shrink-0" />
       <span className="w-8 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
         {ageLabel(w.since, now)}
