@@ -31,6 +31,7 @@ import {
   type TaskArtifact,
   type TaskReport,
   type UpdateTaskInput,
+  snoozeOfWrite,
   wakesFromSnooze
 } from '@slayzone/task-contracts'
 import type { AgentEvent, TerminalState } from '@slayzone/terminal-contracts'
@@ -478,9 +479,15 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
       if (input.acknowledged !== undefined) fields.acknowledged = input.acknowledged
       if (input.isBlocked !== undefined) fields.is_blocked = input.isBlocked
       if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
-      if (input.snoozedUntil !== undefined) fields.snoozed_until = input.snoozedUntil
+      // A snooze write replaces the whole snooze, as the hub's updateTask does.
+      const snooze = snoozeOfWrite(input)
+      if (snooze) {
+        fields.snoozed_until = snooze.until
+        fields.snooze_wake_on = snooze.wakeOn
+        fields.snooze_woke_by = null
+      }
       // Unsnoozing wakes the task, as the hub's updateTask does (snooze.ts).
-      if (wakesFromSnooze(task.snoozed_until, input.snoozedUntil)) {
+      if (wakesFromSnooze(task, input)) {
         const wake = snoozeWakePatch(Date.now())
         if (input.needsAttention === undefined) {
           fields.needs_attention = wake.needs_attention

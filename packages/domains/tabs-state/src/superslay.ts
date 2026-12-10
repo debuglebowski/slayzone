@@ -8,7 +8,7 @@
  * a session counts what you slew and finished (`tallySession`). The app feeds in the
  * board, the agents' states and the open asks.
  */
-import { taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed, taskAgentGroup, type Task } from '@slayzone/task-contracts'
 import {
   isConditionGroup,
   parseConditionsOf,
@@ -511,11 +511,12 @@ export type SuperSlayTask = Pick<
  * doesn't. A blocker (an open ask, or an agent blocked on a question / permission;
  * `true`: a blocker of unknown kind, counted a question) wins, then an unacknowledged
  * error, then any other unacknowledged stop: with subagents or jobs still running
+  | 'snooze_wake_on'
  * (`background`) or not. Unread alone never makes a task wait on you, and a snoozed one
  * waits on no one, blocked or not (`snooze.ts` in @slayzone/task-contracts).
  */
 export function waitReason(
-  task: Pick<Task, 'needs_attention' | 'acknowledged' | 'snoozed_until'>,
+  task: Pick<Task, 'needs_attention' | 'acknowledged' | 'snoozed_until' | 'snooze_wake_on'>,
   mainState: string | undefined,
   blocker: SuperSlayBlocker | boolean | null | undefined,
   done = false
@@ -570,7 +571,7 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   const out: WaitingTask<T>[] = []
   for (const task of input.tasks) {
     if (task.archived_at || input.isDone(task)) continue
-    if (task.snoozed_until && Date.parse(task.snoozed_until) > input.now) continue
+    if (isTaskSnoozed(task, input.now)) continue
     // An open ask is a question, and a question comes before a permission.
     const blocker = input.openAskTaskIds.has(task.id)
       ? 'question'

@@ -5,6 +5,7 @@ import type { ArtifactsSidebarState } from './artifacts-sidebar'
 import type { TaskLayout } from './layout/types'
 import type { TaskIntake } from './triage'
 import type { PrPhase, PrStatusCause } from './pr-status'
+import type { SnoozeWakeOn, SnoozeWokeBy } from './snooze'
 
 // Built-in starter statuses used as defaults for new projects.
 export const BUILTIN_STATUSES = [
@@ -862,8 +863,16 @@ export interface Task {
   merge_context: MergeContext | null
   // Loop mode configuration (JSON)
   loop_config: LoopConfig | null
-  // Snooze — task hidden from board until this datetime (ISO 8601)
+  // Snooze — task hidden from board until this datetime (ISO 8601); with
+  // `snooze_wake_on`: the time limit (whichever comes first). `snooze.ts`.
   snoozed_until: string | null
+  /**
+   * Snoozed until other tasks reach a state (their status, or where their agent stands);
+   * null = none. Optional: an older hub has no column. `snooze.ts`.
+   */
+  snooze_wake_on?: SnoozeWakeOn | null
+  /** Why the hub last woke the task from a wait on other tasks; null = it did not. */
+  snooze_woke_by?: SnoozeWokeBy | null
   /**
    * The task this one duplicates (triage "Mark duplicate"); null = none. Optional: an
    * older hub has no column.
@@ -1072,8 +1081,11 @@ export interface UpdateTaskInput {
   mergeContext?: MergeContext | null
   // Loop mode
   loopConfig?: LoopConfig | null
-  // Snooze
+  // Snooze. Writing either field replaces the whole snooze (`snoozeOfWrite`):
+  // `snoozedUntil: null` alone unsnoozes any snooze.
   snoozedUntil?: string | null
+  /** Snooze until other tasks reach a state; with `snoozedUntil`, that is the time limit. */
+  snoozeWakeOn?: SnoozeWakeOn | null
   /** The task this one duplicates (must exist, not itself); null clears the link. */
   duplicateOfId?: string | null
   // Pull request

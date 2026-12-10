@@ -199,6 +199,7 @@ import {
   handleBlockerTransition,
   createAgentFacts,
   createSnoozeWaker,
+  setSnoozeAgentFacts,
   registerConversationHealer,
   registerConversationResolver,
   setTaskSessionLedger,
@@ -931,8 +932,10 @@ export function composeServer(opts: {
   })
 
   // Each task's live agent facts (main state, blockers): the Needs-you → unread rule
-  // reads them (`attention.ts`: every task entering Needs you is marked unread).
+  // reads them (`attention.ts`: every task entering Needs you is marked unread), as does
+  // a snooze waiting on another task's agent (`snooze-condition.ts`).
   const agentFacts = createAgentFacts()
+  setSnoozeAgentFacts(agentFacts)
   // A blocker appearing (any session, chat or terminal): the task it brings into
   // Needs you is marked unread.
   ptyEvents.on('waiting-on', (sessionId, waitingOn, awaitingUser) => {
@@ -1786,6 +1789,11 @@ export function composeServer(opts: {
   notifyEvents.on('tasks-changed', (change) => {
     if (!change || change.taskIds.length > 0) snoozeWaker.reschedule()
   })
+  // A snooze may wait on another task's agent (stops, runs, needs you): look again on
+  // every agent state and blocker change. Registered after the attention handlers above,
+  // so the agent facts are current.
+  onGlobalStateChange(() => snoozeWaker.reschedule())
+  ptyEvents.on('waiting-on', () => snoozeWaker.reschedule())
   // Covers startup purges, offline deletions and legacy tasks never opened in this boot.
   const chatLifecycleTimer = setInterval(syncChatLifecycle, 10_000)
   chatLifecycleTimer.unref()

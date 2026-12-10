@@ -203,6 +203,7 @@ export {
 } from './attention'
 export { createAgentFacts, type AgentFacts, type BlockerEdge } from './agent-facts'
 export { createSnoozeWaker, MAX_TIMER_MS, type SnoozeWaker } from './snooze-wake'
+export { setSnoozeAgentFacts, type SnoozeAgentFactsReader } from './snooze-condition'
 // Conversation self-heal + resolver. Registered by BOTH composition roots (the
 // Electron main process and the slice-9 sidecar that owns the pty runtime) so
 // the healer/resolver seams `createPty` calls are never left null. Both only

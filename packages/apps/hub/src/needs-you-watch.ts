@@ -3,6 +3,7 @@ import { isDoneRow, listOpenAskTaskIds } from '@slayzone/task/server'
 import {
   needsYouNoticeKind,
   needsYouVerdict,
+  parseSnoozeWakeOn,
   type NeedsYouNoticeKind,
   type NeedsYouTask
 } from '@slayzone/task-contracts'
@@ -61,6 +62,7 @@ interface TaskRow {
   acknowledged: number | null
   needs_attention: number
   snoozed_until: string | null
+  snooze_wake_on: string | null
   archived_at: string | null
   status: string
   columns_config: string | null
@@ -90,7 +92,8 @@ export function createNeedsYouWatch(deps: {
   const inside = new Set<string>()
 
   async function rowsOf(ids: readonly string[] | undefined): Promise<Map<string, TaskRow>> {
-    const cols = `t.id, t.acknowledged, t.needs_attention, t.snoozed_until, t.archived_at,
+    const cols = `t.id, t.acknowledged, t.needs_attention, t.snoozed_until, t.snooze_wake_on,
+      t.archived_at,
       t.status, p.columns_config`
     const from = 'tasks t LEFT JOIN projects p ON p.id = t.project_id'
     const rows = ids
@@ -111,6 +114,7 @@ export function createNeedsYouWatch(deps: {
     acknowledged: r.acknowledged === null ? undefined : !!r.acknowledged,
     needs_attention: !!r.needs_attention,
     snoozed_until: r.snoozed_until,
+    snooze_wake_on: parseSnoozeWakeOn(r.snooze_wake_on),
     archived_at: r.archived_at
   })
 

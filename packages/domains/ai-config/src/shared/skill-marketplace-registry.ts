@@ -185,6 +185,12 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
 
 - \`slay tasks open [id] [--background]\` — focus the task in the SlayZone app window. \`--background\` adds the tab without switching focus or stealing OS window focus (use for bulk-dispatch flows).
 
+- \`slay tasks snooze [id] [--until <YYYY-MM-DD|ISO|+Nd|+Nh>] [--wait <task>=<state>]... [--any]\` — snooze a task (hidden from the board's columns and SuperSlay until it wakes, then unread): until a time, until other tasks reach a state, or both (whichever comes first). Replaces any snooze it had.
+  - \`--wait\` is repeatable; \`<state>\` is a status of the task's project (\`review\`), a category (\`completed\`, \`started\`), or where its agent stands (\`agent:stopped\`, \`agent:needs-you\`, \`agent:running\`). Prefix \`status:\` / \`category:\` when a name is ambiguous
+  - Several \`--wait\`: wakes when all get there; \`--any\`: when the first does. A watched task deleted or archived wakes it at once
+  - Refused when the wait is already the case, or a task waits on itself
+- \`slay tasks unsnooze [id]\` — end the task's snooze now.
+
 - \`slay tasks search <query> [--project <name|id>] [--limit <n>] [--json]\` — case-insensitive substring search across title and description.
   - Includes subtasks in results
   - Results ordered by most recently updated

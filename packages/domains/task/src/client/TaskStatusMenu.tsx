@@ -23,7 +23,7 @@ import {
   type StatusOption
 } from '@slayzone/ui'
 import { Circle, ShieldAlert, AlarmClock, Check, ListChecks, MessageSquare } from 'lucide-react'
-import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
+import { isTaskSnoozed, type Task, type UpdateTaskInput } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { useTrack } from '@slayzone/telemetry/client'
 import { SnoozeDialog } from './SnoozeDialog'
@@ -60,7 +60,7 @@ export function TaskStatusMenu({
   if (!statusStyle) return null
   const StatusIcon = statusStyle.icon
 
-  const isSnoozed = Boolean(task.snoozed_until && new Date(task.snoozed_until) > new Date())
+  const isSnoozed = isTaskSnoozed(task)
 
   // camelCase update input — the server ignores snake_case row keys.
   const update = async (patch: Omit<UpdateTaskInput, 'id'>): Promise<void> => {
@@ -191,10 +191,13 @@ export function TaskStatusMenu({
           onOpenChange={setSnoozeOpen}
           description={task.title}
           snoozedUntil={task.snoozed_until}
+          snoozeWakeOn={task.snooze_wake_on}
+          snoozeTaskIds={[task.id]}
           onSnooze={(until) => {
             trackTask(task.id, 'task_snoozed')
             update({ snoozedUntil: until })
           }}
+          onWaitSnoozed={() => trackTask(task.id, 'task_snoozed')}
           onUnsnooze={() => {
             trackTask(task.id, 'task_unsnoozed')
             update({ snoozedUntil: null })

@@ -21,6 +21,7 @@ import { blockingAction } from './tasks/blocking'
 import { blockedAction } from './tasks/blocked'
 import { artifactsSubcommand } from './tasks/artifacts'
 import { triageSubcommand } from './tasks/triage'
+import { snoozeAction, unsnoozeAction } from './tasks/snooze'
 import { findingsSubcommand } from './tasks/findings'
 
 export function tasksCommand(): Command {
@@ -85,6 +86,31 @@ export function tasksCommand(): Command {
       'Complete even while an agent of the task is mid-reply (completion stops every agent)'
     )
     .action(doneAction)
+
+  // slay tasks snooze / unsnooze
+  cmd
+    .command('snooze [id]')
+    .description(
+      'Snooze a task until a time, until other tasks reach a state, or both (wakes at ' +
+        'whichever comes first). Id prefix supported; defaults to $SLAYZONE_TASK_ID'
+    )
+    .option('--until <when>', 'YYYY-MM-DD (08:00), an ISO time, or +Nd / +Nh')
+    .option(
+      '--wait <task=state>',
+      'Wait for another task (id prefix) to reach a state: stopped, needs-you or running ' +
+        '(its agent), a column of its project (Done, Review…), or a category (completed, ' +
+        'canceled…); prefix agent:/status:/category: to be explicit. Repeatable',
+      (value: string, prev: string[] = []) => [...prev, value]
+    )
+    .option('--any', 'With several --wait: wake when any one gets there (default: all)')
+    .action(snoozeAction)
+
+  cmd
+    .command('unsnooze [id]')
+    .description(
+      'Unsnooze a task: it wakes now (id prefix supported; defaults to $SLAYZONE_TASK_ID)'
+    )
+    .action(unsnoozeAction)
 
   // slay tasks reset-conversation
   cmd

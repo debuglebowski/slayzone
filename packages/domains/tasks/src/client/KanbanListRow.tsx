@@ -18,9 +18,9 @@ import {
   TooltipTrigger,
   PriorityIcon
 } from '@slayzone/ui'
-import { AlertCircle, AlarmClockOff, Check, GitMerge, Link2 } from 'lucide-react'
+import { AlertCircle, Check, GitMerge, Link2 } from 'lucide-react'
+import { SnoozeMark } from '@slayzone/task/client'
 import { SessionBackgroundMarker, useSessionState } from '@slayzone/terminal'
-import { formatSnoozeTimeLeft } from './KanbanListView.utils'
 import { useIsTaskViewOnly } from '@slayzone/projects/client'
 import { AssigneeBadge } from './AssigneeBadge'
 import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
@@ -219,17 +219,7 @@ function ListRowContent({
           </span>
         )}
         {/* Snoozed */}
-        {task.snoozed_until && new Date(task.snoozed_until) > new Date() && (
-          <span
-            className="flex items-center gap-0.5 text-orange-500 shrink-0"
-            title={`Snoozed until ${new Date(task.snoozed_until).toLocaleString()}`}
-          >
-            <AlarmClockOff className="h-3 w-3" />
-            <span className="text-[10px] font-medium">
-              {formatSnoozeTimeLeft(task.snoozed_until)}
-            </span>
-          </span>
-        )}
+        <SnoozeMark task={task} size="row" />
 
         {/* Due date */}
         {(cp?.dueDate ?? true) && isOverdue && (

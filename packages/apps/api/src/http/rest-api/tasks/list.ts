@@ -1,5 +1,5 @@
 import type { Express } from 'express'
-import { isSnoozedAt, timeOf } from '@slayzone/task-contracts'
+import { isTaskSnoozed, parseSnoozeWakeOn, timeOf } from '@slayzone/task-contracts'
 import {
   formatEstimate,
   isCompletedStatus,
@@ -43,6 +43,8 @@ interface TaskJsonRow extends Record<string, unknown> {
   estimate_scale: string | null
   /** Read for the triage filter only; not part of the TaskJson answer. */
   snoozed_until: string | null
+  /** Read for the triage filter only (non-null: snoozed on other tasks). */
+  snooze_wake_on: string | null
 }
 
 export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
@@ -107,7 +109,7 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
 
       const limitClause = byCategory ? '' : 'LIMIT ?'
       const tasks = await db.all<TaskJsonRow>(
-        `SELECT ${TASK_JSON_COLUMNS}, t.snoozed_until, t.estimate, p.estimate_scale,
+        `SELECT ${TASK_JSON_COLUMNS}, t.snoozed_until, t.snooze_wake_on, t.estimate, p.estimate_scale,
                 p.name AS project_name
          FROM tasks t
          JOIN projects p ON t.project_id = p.id
@@ -126,11 +128,17 @@ export function registerListTasksRoute(app: Express, deps: RestApiDeps): void {
         filteredTasks = kept.slice(0, limit)
       } else if (triageFilter) {
         const kept: TaskJsonRow[] = []
-        const now = new Date()
+        const now = Date.now()
         for (const task of tasks) {
           if (
             isTriageStatus(task.status, await columnsFor(task.project_id)) &&
-            !isSnoozedAt(task.snoozed_until, now)
+            !isTaskSnoozed(
+              {
+                snoozed_until: task.snoozed_until,
+                snooze_wake_on: parseSnoozeWakeOn(task.snooze_wake_on)
+              },
+              now
+            )
           )
             kept.push(task)
         }

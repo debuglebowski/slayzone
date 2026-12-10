@@ -1,4 +1,4 @@
-import { taskAgentGroup, type AgentGroup, type Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed, taskAgentGroup, type AgentGroup, type Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import {
   ACTIVE_PROJECTS,
@@ -89,7 +89,7 @@ function flagOf(c: TaskCondition, task: Task, input: ConditionInput): boolean {
     case 'blocked':
       return !!task.is_blocked
     case 'snoozed':
-      return !!task.snoozed_until && new Date(task.snoozed_until) > (input.now ?? new Date())
+      return isTaskSnoozed(task, (input.now ?? new Date()).getTime())
     case 'temporary':
       return !!task.is_temporary
     case 'live':

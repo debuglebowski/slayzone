@@ -7,7 +7,7 @@ import type { Tag } from '@slayzone/tags/shared'
 import { TagSelector } from '@slayzone/tags/client'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import { isCompletedStatus, isTerminalStatus } from '@slayzone/projects-contracts'
-import { TaskProgressPopover } from '@slayzone/task/client'
+import { SnoozeMark, TaskProgressPopover } from '@slayzone/task/client'
 import {
   Card,
   CardContent,
@@ -25,24 +25,13 @@ import {
 import { useAppearance } from '@slayzone/ui'
 import { todayISO } from './kanban'
 import { priorityOptions } from '@slayzone/task-contracts'
-import { AlarmClockOff, GitMerge } from 'lucide-react'
+import { GitMerge } from 'lucide-react'
 import { SessionBackgroundMarker, useTaskTerminalState } from '@slayzone/terminal'
 import type { CardProperties } from './FilterState'
 import { AssigneeBadge } from './AssigneeBadge'
 import { TaskEstimateChip, useShowsEstimate } from './TaskEstimate'
 import { TaskPrStateChip, showsPrStateChip } from './TaskPrStateChip'
 import { CardExtrasChips, CardNote, cardExtrasOf, useCardExtras } from './view-board/cardExtras'
-
-function formatTimeLeft(until: string): string {
-  const ms = new Date(until).getTime() - Date.now()
-  if (ms <= 0) return '0m'
-  const mins = Math.floor(ms / 60_000)
-  if (mins < 60) return `${mins}m`
-  const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return `${hrs}h`
-  const days = Math.floor(hrs / 24)
-  return `${days}d`
-}
 
 interface KanbanCardProps {
   task: Task
@@ -267,21 +256,7 @@ export function KanbanCard({
                       Moving…
                     </span>
                   )}
-                  {task.snoozed_until && new Date(task.snoozed_until) > new Date() && (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="flex items-center gap-0.5 text-orange-500 shrink-0">
-                          <AlarmClockOff className="h-2.5 w-2.5" />
-                          <span className="text-[9px] font-medium">
-                            {formatTimeLeft(task.snoozed_until)}
-                          </span>
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        Snoozed until {new Date(task.snoozed_until).toLocaleString()}
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
+                  <SnoozeMark task={task} size="card" />
                 </div>
               </div>
               {extras?.note && <CardNote note={extras.note} className="mt-1.5 line-clamp-2" />}

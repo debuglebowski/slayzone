@@ -1,4 +1,4 @@
-import type { Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed, type Task } from '@slayzone/task-contracts'
 import type { CreateTaskDraft } from '@slayzone/task-contracts'
 // From their origin, not the `@slayzone/projects-contracts` barrel (which re-exports
 // them): that barrel also loads `@slayzone/ui/secure-context`, and this module is
@@ -102,7 +102,7 @@ export interface GroupOpts {
 }
 
 function isSnoozed(task: Task): boolean {
-  return !!task.snoozed_until && new Date(task.snoozed_until) > new Date()
+  return isTaskSnoozed(task)
 }
 
 function insertVirtualColumn(
@@ -384,7 +384,7 @@ export function applyFilters(
     }
 
     // Hide snoozed tasks unless snoozed column is shown
-    if (!vc.showSnoozedColumn && task.snoozed_until && new Date(task.snoozed_until) > new Date()) {
+    if (!vc.showSnoozedColumn && isSnoozed(task)) {
       return false
     }
 

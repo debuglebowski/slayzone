@@ -490,6 +490,7 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
     projectExact('body.projectId'),
     taskPrefix('body.parentId'),
     taskPrefix('body.duplicateOfId'),
+    task('body.snoozeWakeOn.watches[].taskId'),
     path('body.worktreePath'),
     path('body.baseDir')
   ),
@@ -527,6 +528,8 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   'GET /api/tasks/:id/blocking': then(checked(taskPrefix('params.id')), taskRowsById),
   'POST /api/tasks/:id/done': checked(taskPrefix('params.id')),
   'POST /api/tasks/:id/triage': checked(taskPrefix('params.id'), taskPrefix('body.duplicateOf')),
+  'POST /api/tasks/:id/snooze': checked(taskPrefix('params.id'), taskPrefix('body.wait[].task')),
+  'DELETE /api/tasks/:id/snooze': checked(taskPrefix('params.id')),
   // The layout: reading and hiding/renaming like a task update; switching and opening
   // panels may start terminals (terminal_tabs rows), so the task's owner only, like
   // POST /api/tabs/create.

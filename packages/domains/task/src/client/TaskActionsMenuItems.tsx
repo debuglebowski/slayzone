@@ -25,7 +25,7 @@ import {
   X
 } from 'lucide-react'
 import { buildStatusOptions, getColumnStatusStyle, PriorityIcon, type MenuKit } from '@slayzone/ui'
-import type { Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed, type Task } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import type { OtherHubProjects } from './MoveTaskDialog'
@@ -128,7 +128,7 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
   }
 
   const statusOptions = buildStatusOptions(columns)
-  const isSnoozed = !!task.snoozed_until && new Date(task.snoozed_until) > new Date()
+  const isSnoozed = isTaskSnoozed(task)
   const isArchived = !!task.archived_at
   const { tags, onTagToggle, onNewTag } = props
 

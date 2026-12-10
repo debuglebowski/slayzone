@@ -11,6 +11,8 @@
  * CLI's `slay tasks triage`), its intake (`createTaskOp`) and the Triage view.
  */
 import { z } from 'zod'
+import { isTaskSnoozed, type SnoozeWakeOn } from './snooze'
+import { timeOf } from './time'
 import {
   getDefaultStatus,
   getTriageStatus,
@@ -140,20 +142,12 @@ export interface TriageTaskRow {
   created_at: string
   archived_at: string | null
   snoozed_until: string | null
+  /** Absent: an older hub (no snooze on other tasks). */
+  snooze_wake_on?: SnoozeWakeOn | null
   is_temporary: boolean | number
 }
 
-/** A SQLite `datetime('now')` (UTC, no zone) or an ISO string, as epoch ms. */
-export function timeOf(value: string): number {
-  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${value.replace(' ', 'T')}Z`
-  const ms = Date.parse(iso)
-  return Number.isNaN(ms) ? 0 : ms
-}
-
-/** Whether a task is snoozed at `now`. */
-export function isSnoozedAt(snoozedUntil: string | null, now: Date): boolean {
-  return !!snoozedUntil && timeOf(snoozedUntil) > now.getTime()
-}
+export { timeOf } from './time'
 
 /**
  * The tasks the Triage view lists: in a triage column of their project, not archived,
@@ -186,7 +180,7 @@ export function triageTasks<T extends TriageTaskRow>(
         (!only || only.has(t.project_id)) &&
         !t.archived_at &&
         !t.is_temporary &&
-        !isSnoozedAt(t.snoozed_until, now) &&
+        !isTaskSnoozed(t, now.getTime()) &&
         triageIds(t.project_id).has(t.status)
     )
     .sort((a, b) => timeOf(b.created_at) - timeOf(a.created_at) || a.id.localeCompare(b.id))
@@ -197,6 +191,8 @@ export interface TriageUndoSource {
   id: string
   status: string
   snoozed_until: string | null
+  /** Absent: an older hub (no snooze on other tasks). */
+  snooze_wake_on?: SnoozeWakeOn | null
   /** Absent: an older hub with no column; the link is then left alone. */
   duplicate_of_id?: string | null
 }
@@ -206,12 +202,15 @@ export function triageUndoPatch(task: TriageUndoSource): {
   id: string
   status: string
   snoozedUntil: string | null
+  snoozeWakeOn?: SnoozeWakeOn | null
   duplicateOfId?: string | null
 } {
   return {
     id: task.id,
     status: task.status,
     snoozedUntil: task.snoozed_until,
+    // Only a snooze on other tasks is written back: an older hub may not know the field.
+    ...(task.snooze_wake_on ? { snoozeWakeOn: task.snooze_wake_on } : {}),
     ...(task.duplicate_of_id !== undefined ? { duplicateOfId: task.duplicate_of_id } : {})
   }
 }

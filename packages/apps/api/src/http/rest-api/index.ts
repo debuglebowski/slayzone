@@ -27,6 +27,7 @@ import { registerUnarchiveTaskRoute } from './tasks/unarchive'
 import { registerUpdateTaskRoute } from './tasks/update'
 import { registerDoneTaskRoute } from './tasks/done'
 import { registerTriageTaskRoute } from './tasks/triage'
+import { registerSnoozeTaskRoutes } from './tasks/snooze'
 import { registerListTasksRoute } from './tasks/list'
 import { registerSearchTasksRoute } from './tasks/search'
 import { registerGetTaskRoute } from './tasks/get'
@@ -134,6 +135,7 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   // status name the caller supplies (see tasks/done.ts).
   registerDoneTaskRoute(app, deps)
   registerTriageTaskRoute(app, deps)
+  registerSnoozeTaskRoutes(app, deps)
 
   // Tasks — CLI-parity read/CRUD surface (hub/computer split wave 1; dark until
   // the slay CLI cuts over from direct sqlite reads). ORDER MATTERS: the fixed

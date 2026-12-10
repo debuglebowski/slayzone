@@ -73,6 +73,7 @@ describe('waking', () => {
   test('wakes to unread (stamped now) and unacknowledged, snooze cleared', () => {
     expect(snoozeWakePatch(NOW)).toEqual({
       snoozed_until: null,
+      snooze_wake_on: null,
       needs_attention: true,
       needs_attention_at: NOW,
       acknowledged: false
@@ -84,13 +85,14 @@ describe('waking', () => {
   })
 
   test('an update wakes the task when it clears a snooze the task had', () => {
-    expect(wakesFromSnooze(LATER, null)).toBe(true)
+    const write = (snoozedUntil: string | null | undefined) => ({ snoozedUntil })
+    expect(wakesFromSnooze({ snoozed_until: LATER }, write(null))).toBe(true)
     // Expired but not yet woken: clearing it is the wake it was waiting for.
-    expect(wakesFromSnooze(EARLIER, null)).toBe(true)
+    expect(wakesFromSnooze({ snoozed_until: EARLIER }, write(null))).toBe(true)
     // Not snoozed, untouched, or re-snoozed: no wake.
-    expect(wakesFromSnooze(null, null)).toBe(false)
-    expect(wakesFromSnooze(LATER, undefined)).toBe(false)
-    expect(wakesFromSnooze(LATER, '2026-12-10T00:00:00.000Z')).toBe(false)
+    expect(wakesFromSnooze({ snoozed_until: null }, write(null))).toBe(false)
+    expect(wakesFromSnooze({ snoozed_until: LATER }, write(undefined))).toBe(false)
+    expect(wakesFromSnooze({ snoozed_until: LATER }, write('2026-12-10T00:00:00.000Z'))).toBe(false)
   })
 
   test('nextSnoozeWake: the snoozes already due, and when the nearest one is due', () => {

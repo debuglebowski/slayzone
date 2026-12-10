@@ -99,7 +99,11 @@ export const HUB_FEATURES = [
    *  `automations.resolveRef` find one by whole id or short prefix; `task.mentions` lists
    *  the tasks whose text names one. An older hub shows
    *  those references as written. */
-  'refs'
+  'refs',
+  /** Snooze until other tasks reach a state (`task.update`'s `snoozeWakeOn`, the
+   *  `snooze_wake_on` / `snooze_woke_by` task fields). An older hub drops the condition
+   *  — a snooze sent to it would unsnooze — so the app does not offer it there. */
+  'snooze-wake-on'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

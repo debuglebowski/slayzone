@@ -11,6 +11,7 @@ import { cn } from '@slayzone/ui'
 import { useTrack } from '@slayzone/telemetry/client'
 import { TaskProgressPopover } from './TaskProgressPopover'
 import { SnoozeDialog } from './SnoozeDialog'
+import { useSnoozeDescription } from './SnoozeMark'
 import { formatSnoozeWhen } from './snooze-time'
 
 interface SnoozeProgressCardProps {
@@ -47,19 +48,29 @@ export function SnoozeProgressCard({
     onUpdate(updated)
   }
 
-  const isSnoozed = task.snoozed_until && new Date(task.snoozed_until) > new Date()
+  const snooze = useSnoozeDescription(task)
 
   return (
     <div className="grid grid-cols-2 gap-2">
       <div>
         <label className="mb-1 block text-sm text-muted-foreground">Snooze</label>
-        {isSnoozed ? (
+        {snooze ? (
           <div className="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm">
             <AlarmClock className="size-3.5 text-muted-foreground shrink-0" />
-            <span className="flex-1 truncate">
-              {formatSnoozeWhen(new Date(task.snoozed_until!))}
-            </span>
             <button
+              type="button"
+              title={snooze.long}
+              onClick={() => setSnoozeOpen(true)}
+              className="min-w-0 flex-1 truncate text-left"
+            >
+              {/* A time alone: when; a wait: on what ("Alpha is done"). */}
+              {task.snooze_wake_on
+                ? snooze.until.slice('until '.length)
+                : formatSnoozeWhen(new Date(task.snoozed_until as string))}
+            </button>
+            <button
+              type="button"
+              aria-label="Unsnooze"
               onClick={handleUnsnooze}
               className="text-muted-foreground hover:text-foreground shrink-0"
             >
@@ -81,7 +92,15 @@ export function SnoozeProgressCard({
             open={snoozeOpen}
             onOpenChange={setSnoozeOpen}
             description={task.title}
+            snoozedUntil={task.snoozed_until}
+            snoozeWakeOn={task.snooze_wake_on}
+            snoozeTaskIds={[task.id]}
             onSnooze={handleSnooze}
+            onUnsnooze={handleUnsnooze}
+            onWaitSnoozed={([updated]) => {
+              trackTask(task.id, 'task_snoozed')
+              if (updated) onUpdate(updated)
+            }}
           />
         </MountWhenOpened>
       </div>

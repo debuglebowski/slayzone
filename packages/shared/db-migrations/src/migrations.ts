@@ -6454,6 +6454,20 @@ export const migrations: Migration[] = [
         UPDATE tasks SET acknowledged = CASE WHEN needs_attention = 1 THEN 0 ELSE 1 END;
       `)
     }
+  },
+  {
+    // Snooze until other tasks reach a state (`@slayzone/task-contracts` snooze.ts):
+    // `snooze_wake_on` = the condition (JSON: match all/any, the watched tasks and their
+    // states); `snoozed_until` stays the time, now also its optional limit. The hub
+    // wakes the task when the condition is met and records why in `snooze_woke_by`
+    // (JSON), which a new snooze clears.
+    version: 248,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tasks ADD COLUMN snooze_wake_on TEXT DEFAULT NULL;
+        ALTER TABLE tasks ADD COLUMN snooze_woke_by TEXT DEFAULT NULL;
+      `)
+    }
   }
 ]
 

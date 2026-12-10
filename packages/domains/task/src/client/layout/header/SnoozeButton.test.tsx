@@ -4,13 +4,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { TooltipProvider } from '@slayzone/ui'
+import type { SnoozeFields } from '@slayzone/task-contracts'
 import { SnoozeButton } from './SnoozeButton'
 
-function setup(snoozedUntil: string | null = null) {
+vi.mock('../../useBoardTasks', () => ({ useBoardTasksAndProjects: () => undefined }))
+
+function setup(snoozedUntil: string | null = null, wait?: SnoozeFields['snooze_wake_on']) {
   const onOpen = vi.fn()
   render(
     <TooltipProvider>
-      <SnoozeButton snoozedUntil={snoozedUntil} onOpen={onOpen} />
+      <SnoozeButton
+        snooze={{ snoozed_until: snoozedUntil, snooze_wake_on: wait ?? null }}
+        onOpen={onOpen}
+      />
     </TooltipProvider>
   )
   return onOpen
@@ -38,5 +44,13 @@ describe('SnoozeButton', () => {
   it('a snooze that already woke counts as none', () => {
     setup(new Date(Date.now() - 60_000).toISOString())
     expect(screen.getByTestId('snooze').textContent).toBe('Snooze')
+  })
+
+  it('a task waiting on another says Snoozed', () => {
+    setup(null, {
+      match: 'all',
+      watches: [{ taskId: 'a', state: { kind: 'agent', agent: 'stopped' } }]
+    })
+    expect(screen.getByTestId('snooze').textContent).toBe('Snoozed')
   })
 })

@@ -2728,11 +2728,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   ) : null
   // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
   const snoozeButton = showAcknowledge ? (
-    <SnoozeButton
-      snoozedUntil={task.snoozed_until}
-      keyHint={snoozeKey}
-      onOpen={() => setSnoozeDialogOpen(true)}
-    />
+    <SnoozeButton snooze={task} keyHint={snoozeKey} onOpen={() => setSnoozeDialogOpen(true)} />
   ) : null
   const titleRowPanels = (
     <div className="flex items-center gap-1 min-w-0">
@@ -3613,9 +3609,15 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           onOpenChange={setSnoozeDialogOpen}
           description={task.title}
           snoozedUntil={task.snoozed_until}
+          snoozeWakeOn={task.snooze_wake_on}
+          snoozeTaskIds={[task.id]}
           onSnooze={async (until) => {
             trackTask(task.id, 'task_snoozed')
             handleTaskUpdate(await updateTaskAsync({ id: task.id, snoozedUntil: until }))
+          }}
+          onWaitSnoozed={([updated]) => {
+            trackTask(task.id, 'task_snoozed')
+            if (updated) handleTaskUpdate(updated)
           }}
           onUnsnooze={async () => {
             trackTask(task.id, 'task_unsnoozed')

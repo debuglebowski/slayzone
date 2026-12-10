@@ -40,6 +40,8 @@ export { usePanelSizes } from './usePanelSizes'
 export { usePanelConfig } from './usePanelConfig'
 export { TemplatesSettingsTab } from './TemplatesSettingsTab'
 export { SnoozeDialog, type SnoozeDialogProps } from './SnoozeDialog'
+export { SnoozeMark, useSnoozeDescription } from './SnoozeMark'
+export { describeSnooze, formatSnoozeTimeLeft, type SnoozeTaskLookup } from './snooze-describe'
 export {
   getSnoozePresets,
   formatSnoozeTime,

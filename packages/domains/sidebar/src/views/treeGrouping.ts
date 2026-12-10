@@ -1,4 +1,4 @@
-import type { Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed, type Task } from '@slayzone/task-contracts'
 import { DEFAULT_COLUMNS, type ColumnConfig } from '@slayzone/projects-contracts'
 import type { TreeGroupBy, TreeOrderBy, TreeOrderDir } from '@slayzone/tabs-state'
 
@@ -84,9 +84,9 @@ export interface SeparateGroupOpts {
   now?: Date
 }
 
-/** Snoozed: `snoozed_until` is still ahead of `now`. */
+/** Snoozed at `now` (`isTaskSnoozed`: a time ahead, or waiting on other tasks). */
 export function isSnoozedAt(task: Task, now: Date): boolean {
-  return !!task.snoozed_until && new Date(task.snoozed_until).getTime() > now.getTime()
+  return isTaskSnoozed(task, now.getTime())
 }
 
 export interface GroupOpts extends SeparateGroupOpts {

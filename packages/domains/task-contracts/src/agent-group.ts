@@ -75,7 +75,10 @@ export function agentGroup({
 }
 
 /** The task fields the agent group reads. */
-export type AgentGroupTask = Pick<Task, 'acknowledged' | 'needs_attention' | 'snoozed_until'>
+export type AgentGroupTask = Pick<
+  Task,
+  'acknowledged' | 'needs_attention' | 'snoozed_until' | 'snooze_wake_on'
+>
 
 /**
  * Whether the user acknowledged the task's stopped agent. A snoozed task counts as

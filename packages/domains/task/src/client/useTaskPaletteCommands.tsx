@@ -64,7 +64,12 @@ import { useTrack } from '@slayzone/telemetry/client'
 import type { Tag } from '@slayzone/tags/shared'
 import type { AgentDefinition } from '@slayzone/terminal-contracts'
 import { isTerminalStatus, type ColumnConfig } from '@slayzone/projects-contracts'
-import { priorityOptions, type Task, type TaskTemplate } from '@slayzone/task-contracts'
+import {
+  isTaskSnoozed,
+  priorityOptions,
+  type Task,
+  type TaskTemplate
+} from '@slayzone/task-contracts'
 import { useBoardTasks } from './useBoardTasks'
 
 // Module-level so each priority keeps one component identity across rebuilds.
@@ -410,7 +415,7 @@ export function useTaskPaletteCommands(params: UseTaskPaletteCommandsParams): vo
         run: onEditDescription
       })
 
-      const isSnoozed = !!task.snoozed_until && new Date(task.snoozed_until) > new Date()
+      const isSnoozed = isTaskSnoozed(task)
       commands.push({
         id: 'snooze',
         label: isSnoozed ? 'Change snooze…' : 'Snooze…',

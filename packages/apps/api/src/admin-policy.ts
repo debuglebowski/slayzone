@@ -1169,6 +1169,8 @@ export const REST_ADMIN_POLICY: Record<string, AccessClass> = {
   'GET /api/tasks/:id/blocking': 'user',
   'POST /api/tasks/:id/done': 'user',
   'POST /api/tasks/:id/triage': 'user',
+  'POST /api/tasks/:id/snooze': 'user',
+  'DELETE /api/tasks/:id/snooze': 'user',
   'GET /api/tasks/:id/layout': 'user',
   'PUT /api/tasks/:id/layout': 'user',
   'POST /api/tasks/:id/panels': 'user',

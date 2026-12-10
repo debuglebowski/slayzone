@@ -303,10 +303,13 @@ export function TaskContextMenu({
           onOpenChange={setSnoozeOpen}
           description={task.title}
           snoozedUntil={task.snoozed_until}
+          snoozeWakeOn={task.snooze_wake_on}
+          snoozeTaskIds={[task.id]}
           onSnooze={(until) => {
             trackTask(task.id, 'task_snoozed')
             onUpdateTask(task.id, { snoozed_until: until } as Partial<Task>)
           }}
+          onWaitSnoozed={() => trackTask(task.id, 'task_snoozed')}
           onUnsnooze={handleUnsnooze}
         />
       </MountWhenOpened>

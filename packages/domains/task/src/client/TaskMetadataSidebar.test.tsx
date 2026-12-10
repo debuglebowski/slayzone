@@ -114,6 +114,7 @@ vi.mock('./AssigneeCard', () => ({ AssigneeCard: () => null }))
 vi.mock('./DuplicateLinksCard', () => ({ DuplicateLinksCard: () => null }))
 vi.mock('./MentionedInCard', () => ({ MentionedInCard: () => null }))
 vi.mock('./SnoozeDialog', () => ({ SnoozeDialog: () => null }))
+vi.mock('./SnoozeMark', () => ({ useSnoozeDescription: () => null }))
 // ComputerCard -> ChangeComputerDialog -> WorkspaceDirPicker, whose module binds the
 // file-editor typed client (typedTrpc) at import. The picker is out of scope here.
 vi.mock('@slayzone/file-editor/client/WorkspaceDirPicker', () => ({
