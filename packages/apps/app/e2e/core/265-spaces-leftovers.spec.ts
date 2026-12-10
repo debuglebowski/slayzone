@@ -41,20 +41,18 @@ async function openStudio(page: Page): Promise<Locator> {
   return studio
 }
 
-/** Pick an option of the Today Views block's settings in the studio. */
-async function setViewsBlock(page: Page, studio: Locator, group: string, option: string) {
+/** Pick an option of a select in the Today Views block's settings in the studio. */
+async function setViewsBlock(page: Page, studio: Locator, label: string, option: string) {
   const target = studio.locator(
     '[data-testid="space-artboard"][data-space-id="today"] [data-testid="studio-block"][data-block-type="views"]'
   )
-  const radio = page
-    .getByTestId('studio-popover')
-    .getByRole('radiogroup', { name: group })
-    .getByRole('radio', { name: option })
+  const select = page.getByTestId('studio-popover').getByRole('combobox', { name: label })
   // Its popover opens at once and stays (the More menu that opened the studio hands
   // focus back to its button meanwhile): no second click.
-  if (!(await radio.isVisible())) await target.click()
-  await radio.click()
-  await expect(radio).toHaveAttribute('aria-checked', 'true')
+  if (!(await select.isVisible())) await target.click()
+  await select.click()
+  await page.getByRole('option', { name: option, exact: true }).click()
+  await expect(select).toHaveText(option)
 }
 
 test.describe('Spaces leftovers', () => {
