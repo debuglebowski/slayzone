@@ -1,6 +1,7 @@
 /**
  * The background half of push notifications: a hub's `attention-cleared` push (the
- * task was opened somewhere else, or its agent resumed) wakes the app, which drops
+ * task left Needs you: acknowledged, its agent working again, the blocker answered,
+ * snoozed, archived, deleted) wakes the app, which drops
  * that task's notification and updates the badge (`tray.ts`). iOS delivers these at
  * its discretion and not at all to an app the user swiped away; the open app's own
  * check (`PushProvider`) catches up then.

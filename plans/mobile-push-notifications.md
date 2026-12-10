@@ -3,8 +3,8 @@
 Status: built, not yet tried on a device.
 
 - Hub (`@slayzone/push`, migrations v228 + v230): devices, prefs (ready / errors /
-  style), sender on the attention edge, background `attention-cleared` push when the
-  flag drops, switches `SLAYZONE_HUB_ENABLE_PUSH` and
+  style), sender on the Needs you edges (`needs-you-watch.ts`), background
+  `attention-cleared` push when the task leaves Needs you, switches `SLAYZONE_HUB_ENABLE_PUSH` and
   `SLAYZONE_HUB_REQUIRE_PUSH_REDACTED`, push service address (B21).
 - App (`packages/apps/mobile/src/push/`): permission after sign-in, register per hub,
   tap → task (a summary → 🔔 sheet), no banner for the open task, Settings →
@@ -20,15 +20,25 @@ The iOS app gets a push when an agent finishes a turn the user started (task
 becomes "Ready for review") or fails. Tapping it opens that task. Works with
 several hubs, with self-hosted hubs, and while the app is closed.
 
-## The trigger already exists
+## The trigger: Needs you
 
-The hub sets `tasks.needs_attention` in `handleAttentionTransition`
-(`packages/domains/task/src/server/attention.ts`), called from
-`onGlobalStateChange` in `packages/apps/hub/src/composition.ts:845`. A push
-fires on the same edge: `changed && needs_attention` became true. One source
-of truth; the 🔔 sheet, desktop dots and the push never disagree.
+Pushes follow the Needs you group (`taskAgentGroup`, `@slayzone/task-contracts`),
+evaluated on the hub by `packages/apps/hub/src/needs-you-watch.ts` over what the hub
+holds: the main agent's state and every session's blockers (`awaitingUser`,
+`waitingOn`), the open asks, the task row (acknowledged, snoozed, archived, deleted).
+It runs after every state change (once the attention flags are written), waiting-on
+change and `tasks-changed`.
 
-Error vs ready: `newState` (`idle` / `error`) picks the wording.
+- Send: the task ENTERS Needs you, for any reason — a turn ended and is not
+  acknowledged (`ready`, `error`), or a blocker appeared: a question, permission
+  prompt, MCP elicitation, subagent prompt, open ask (`asks`: "Needs your input",
+  on the Ready toggle). One push per entry, after a 3 s settle (a blip never buzzes).
+- Withdraw: the task LEAVES Needs you — acknowledged, main agent working again,
+  blocker answered, snoozed, archived, deleted. Opening it (unread cleared) does not.
+- Held: while the main agent is not live (no session, starting, hibernated) an
+  unacknowledged task keeps its verdict (`needsYouVerdict`), so resumes neither
+  re-push nor withdraw. Boot seeds every task in Needs you or held, telling no one;
+  as one leaves, all its owner's phones are told to drop it.
 
 ## Delivery: Expo Push Service
 
@@ -82,7 +92,7 @@ hub ──POST exp.host/--/api/v2/push/send──▶ Expo ──▶ APNs ──�
      project owner — plus phones registered without login (user '').
    - Sender module beside the attention consumer: build payload, POST to Expo
      (batches of ≤ 100), check receipts later, delete the device on
-     `DeviceNotRegistered`. Debounce per task (≥ 30 s).
+     `DeviceNotRegistered`. One push per Needs you entry, after a short settle.
    - Diagnostics event per send (`push.sent` / `push.failed`), like
      `task.attention_transition`.
    - Hub switch `SLAYZONE_HUB_ENABLE_PUSH` (0/1, `hub.config.json` key,
@@ -90,7 +100,7 @@ hub ──POST exp.host/--/api/v2/push/send──▶ Expo ──▶ APNs ──�
      `SLAYZONE_HUB_PUSH_SERVICE_ADDRESS` (authority only, env rules 3/5; default
      `exp.host`; malformed refuses boot, B21) so tests point at a fake.
 4. **Clearing**
-   - When `needs_attention` clears (opened anywhere, or agent resumes), send a
+   - When the task leaves Needs you (not when merely opened), send a
      data-only push; the app removes the delivered notification for that task
      (`dismissNotificationAsync`, keyed by task id). Badge = attention tasks
      across hubs.
@@ -103,8 +113,8 @@ for review" + ids; the app fills in details after opening.
 
 ## Tests
 
-- Hub unit: attention edge → exactly one send; no send on spawn settle, on
-  clear, or within debounce; recipients respect access; receipt
+- Hub unit: Needs you entry → exactly one send (any reason); leave → withdraw;
+  no send on spawn / resume, on opening, or for a blip; recipients respect access; receipt
   `DeviceNotRegistered` → device removed.
 - Mobile jest: permission flow, register/unregister per hub, token rotation,
   tap → route.

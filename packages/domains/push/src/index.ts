@@ -5,7 +5,11 @@
  * @module push
  */
 
-/** What a phone can be told about. Each is a toggle on the phone (`push.setPrefs`). */
+/**
+ * What a phone can be told about. Each is a toggle on the phone (`push.setPrefs`): a
+ * task in Needs you whose agent finished (`ready`, which also carries "needs your
+ * input" — a question, a permission prompt, an open ask) or stopped on an error.
+ */
 export type PushKind = 'ready' | 'error'
 
 /**
@@ -43,8 +47,9 @@ export interface AttentionPushData {
 }
 
 /**
- * A background push (no alert): the task no longer needs attention (opened anywhere,
- * or its agent resumed). The phone drops its notification and updates its badge.
+ * A background push (no alert): the task left Needs you (acknowledged, its agent
+ * working again, the blocker answered, snoozed, archived, deleted — not merely opened).
+ * The phone drops its notification and updates its badge.
  */
 export interface AttentionClearedPushData {
   kind: 'attention-cleared'

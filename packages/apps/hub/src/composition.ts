@@ -59,7 +59,7 @@ import { resolveHubName } from '@slayzone/platform/slayzone-config'
 import { detectHubRespawner, hasHubRestartHandler, requestHubRestart } from './hub-restart'
 import type { ApplyRestoreResult } from './restore-swap'
 import { acceptComputerGeneration } from '@slayzone/computers/server'
-import { setChatSessionSource } from '@slayzone/terminal/hub'
+import { getSessionMode, listSessions, setChatSessionSource } from '@slayzone/terminal/hub'
 import {
   setAgentPromptReader,
   agentPromptsEvents,
@@ -456,6 +456,7 @@ import { createComputerPlacement, BindComputerError } from './computer-placement
 import { createRemoteMcpEnvProvider } from './remote-mcp-env-provider.js'
 import { wireTabFlagRecorders } from './tab-flag-recorders.js'
 import { wireAgentStateHistory } from './agent-state-history.js'
+import { createNeedsYouWatch } from './needs-you-watch.js'
 import { wireIdleClose } from './idle-close.js'
 import { chatIdleCloseAllows, idleCloseWindowMs } from './chat-idle-close.js'
 import { startIntegrationPollers } from './integrations-pollers.js'
@@ -906,7 +907,7 @@ export function composeServer(opts: {
   // — the host's onGlobalStateChange registers on ITS bundled pty-manager copy,
   // whose session map is empty post-inversion. Transitions fire in THIS process
   // (the pty runtime lives here), so the consumers must listen here too.
-  // Phone notifications on the attention edge below. The address passed boot (B21).
+  // Phone notifications follow Needs you (the watch below). The address passed boot (B21).
   const pushService = readHubPushServiceAddress()
   const attentionPush = createAttentionPush({
     db,
@@ -926,6 +927,27 @@ export function composeServer(opts: {
       })
   })
 
+  // Which tasks stand in Needs you — the shared rule over what this hub holds (session
+  // states + blockers, open asks, the task rows). Its edges tell the phones: a push as a
+  // task enters, withdrawn as it leaves (needs-you-watch.ts, attention-push.ts). Checked
+  // after every state change (below, once the attention flags are written), waiting-on
+  // change and task write (`tasks-changed`).
+  const needsYou = createNeedsYouWatch({
+    db,
+    sessions: listSessions,
+    onEnter: (entry) => void attentionPush.onEntered(entry),
+    onLeave: (taskId) => void attentionPush.onLeft(taskId),
+    onSeed: (taskIds) => attentionPush.assumeTold(taskIds),
+    onError: (err) =>
+      recordDiagnosticEvent({
+        level: 'warn',
+        source: 'task',
+        event: 'task.needs_you_check_failed',
+        message: err instanceof Error ? err.message : String(err)
+      })
+  })
+  ptyEvents.on('waiting-on', (sessionId) => void needsYou.check([sessionId.split(':')[0]]))
+
   onGlobalStateChange(async (sessionId, newState, oldState) => {
     await handleTerminalStateChange(
       db,
@@ -936,18 +958,18 @@ export function composeServer(opts: {
       onTaskReachedTerminal
     )
 
-    // Attention flag: PTY finished a turn (running → idle|error). Gated on
-    // hasSessionUserInput so a spawn/banner settle never flags the task; the
-    // renderer clears the flag when the user navigates into the task.
+    // Attention flags: a turn ended (running → idle|error) sets unread; the main agent
+    // starting one clears acknowledged. Only a real turn counts: one after user input,
+    // or any turn of an agent that reports only real turns (claude, whose states come
+    // from its hooks / stream — `reportsOnlyRealTurns`), so a spawn/banner settle never
+    // does. The renderer clears unread when the user navigates into the task.
     try {
       const hasUserInput = hasSessionUserInput(sessionId)
-      const changed = await handleAttentionTransition(
-        db,
-        sessionId,
-        newState,
-        oldState,
-        hasUserInput
-      )
+      const mode = getSessionMode(sessionId)
+      const changed = await handleAttentionTransition(db, sessionId, newState, oldState, {
+        hasUserInput,
+        mode
+      })
       // Every attention decision is recorded: the set path failed silently for
       // months (no observable trace between "turn ended" and "flag in DB"), so
       // gate inputs + outcome must be visible in Diagnostics. Low frequency —
@@ -959,15 +981,10 @@ export function composeServer(opts: {
         sessionId,
         taskId: sessionId.split(':')[0],
         message: `${oldState} -> ${newState}`,
-        payload: { hasUserInput, changed }
+        payload: { hasUserInput, mode, changed }
       })
       // `needs_attention` lives on this task's row only.
       if (changed) notifyTasksChanged({ taskIds: [sessionId.split(':')[0]] })
-      // Set (not cleared — that is only `→ running`): the agent's owner's phones are
-      // told (plans/mobile-push-notifications.md). Never throws; recorded below.
-      if (changed && (newState === 'idle' || newState === 'error')) {
-        void attentionPush.onAttentionSet(sessionId, newState)
-      }
     } catch (err) {
       recordDiagnosticEvent({
         level: 'error',
@@ -978,6 +995,8 @@ export function composeServer(opts: {
         message: (err as Error).message
       })
     }
+    // With the flags written: did the task enter or leave Needs you?
+    void needsYou.check([sessionId.split(':')[0]])
   })
 
   // Agent state history (the Timeline): every transition above, recorded per tab;
@@ -1712,9 +1731,9 @@ export function composeServer(opts: {
     })
   }
   notifyEvents.on('tasks-changed', syncChatLifecycle)
-  // A task whose phones were told it needs attention, and no longer does: tell them
-  // to drop it (attention-push.ts).
-  notifyEvents.on('tasks-changed', (change) => void attentionPush.onTasksChanged(change?.taskIds))
+  // A task write or report (acknowledged, snoozed, archived, an ask opened or answered…)
+  // may move a task in or out of Needs you: its phones follow (needs-you-watch.ts).
+  notifyEvents.on('tasks-changed', (change) => void needsYou.check(change?.taskIds))
   // Snoozed tasks wake here, as their snooze runs out — one authority, with or without
   // a client open (snooze-wake.ts). A woken task is unread and unacknowledged: Needs
   // you. Boot wakes what ran out while the hub was down; every task write looks again

@@ -37,11 +37,12 @@ export default function TabsLayout() {
   useDevLaunchLink()
   return (
     <OpenTasksProvider>
-      <PushProvider>
-        <PhoneViewsProvider>
+      {/* Views first: push's tray reads the open asks they provide. */}
+      <PhoneViewsProvider>
+        <PushProvider>
           <Tabs />
-        </PhoneViewsProvider>
-      </PushProvider>
+        </PushProvider>
+      </PhoneViewsProvider>
     </OpenTasksProvider>
   )
 }

@@ -4607,6 +4607,11 @@ export function getState(sessionId: string): TerminalState | null {
   return session?.state ?? null
 }
 
+/** The agent mode a session runs (`claude-code`, `codex`, `terminal` …); null: no such session. */
+export function getPtyMode(sessionId: string): string | null {
+  return sessions.get(sessionId)?.mode ?? null
+}
+
 /**
  * Send a running session's events to another window from now on (the floating
  * global agent panel detaching / reattaching). False for an unknown session.

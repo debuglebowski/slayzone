@@ -443,6 +443,7 @@ run_vitest_files 'snooze: dialog + header button' \
 run_harness packages/domains/task/src/client/taskKeysOwner.test.ts
 run_vitest_files 'task page load' packages/domains/task/src/client/taskPageLoad.test.tsx
 run_vitest_files 'spaces: condition builder' packages/domains/sidebar/src/spaces/ConditionBuilder.test.tsx
+run_harness packages/domains/task-contracts/src/needs-you-notice.test.ts
 run_harness packages/domains/tabs-state/src/triage-view.test.ts
 run_harness packages/domains/tasks/src/client/triage-filter.test.ts
 run_harness packages/domains/tasks/src/client/triage/triage-model.test.ts
@@ -1395,6 +1396,7 @@ run_harness packages/apps/computer/src/handlers/agent-findings.test.ts
 # Agent state history (the Timeline): spans per tab, boot close, prune, the hub's wiring.
 run_harness packages/domains/task/src/server/agent-states.test.ts
 run_harness packages/apps/hub/src/agent-state-history.test.ts
+run_harness packages/apps/hub/src/needs-you-watch.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/tags.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/progress.test.ts
 run_harness packages/apps/api/src/http/rest-api/tasks/reset-conversation.test.ts
