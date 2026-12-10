@@ -93,6 +93,29 @@ test.describe('Browser view focus (WebContentsView)', () => {
     await expect(searchInput).toBeVisible({ timeout: 3_000 })
   })
 
+  test('⇧Esc in a browser view unfocuses every panel; ⏎ comes back', async ({ mainWindow }) => {
+    await openTaskViaSearch(mainWindow, 'Focus task')
+    await ensureBrowserPanelVisible(mainWindow)
+    const viewId = await getActiveViewId(mainWindow, taskId)
+    await testInvoke(mainWindow, 'browser:focus', viewId)
+
+    // The view's ⇧Esc, as its before-input-event forwards it (see the ⌘K test above).
+    await testInvoke(mainWindow, 'browser:__test-emit-shortcut', {
+      viewId,
+      key: 'Escape',
+      shift: true,
+      alt: false,
+      meta: false,
+      control: false
+    })
+    const bar = mainWindow.getByTestId('unfocus-bar')
+    await expect(bar).toBeVisible()
+    await expect(bar).toBeFocused()
+
+    await mainWindow.keyboard.press('Enter')
+    await expect(bar).toBeHidden()
+  })
+
   test('browser find shortcut focuses the find input', async ({ mainWindow }) => {
     await openTaskViaSearch(mainWindow, 'Focus task')
     await ensureBrowserPanelVisible(mainWindow)

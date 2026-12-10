@@ -14,6 +14,7 @@ import {
   useStableCallback
 } from '@slayzone/ui'
 import { somethingAbove } from '../keysAbove'
+import { useTRPCClient } from '../trpc'
 import { getSuperSlayState, useSuperSlay } from '../superslay/superSlayStore'
 import { unfocusPage, type SuperSlayPageAction } from '../superslay/superSlayPage'
 import { Key, Rows, type Row } from '../superslay/SuperSlayKeysDialog'
@@ -93,10 +94,17 @@ function UnfocusBar({ board }: { board: SuperSlayBoard }): React.JSX.Element {
   const available = useSyncExternalStore(unfocusPage.subscribe, unfocusPage.available)
   const unfocusKeys = useShortcutDisplay('unfocus')
 
-  // The bar holds focus: no panel has it, and no key reaches one.
+  // The bar holds focus: no panel has it, and no key reaches one. A browser view (its own
+  // web contents) keeps the keyboard until the window's page takes it back.
+  const trpcClient = useTRPCClient()
   useEffect(() => {
-    ref.current?.focus({ preventScroll: true })
-  }, [])
+    const take = (): void => ref.current?.focus({ preventScroll: true })
+    take()
+    void trpcClient.app.window.focusRenderer
+      .mutate()
+      .catch(() => undefined)
+      .then(() => requestAnimationFrame(take))
+  }, [trpcClient])
 
   const go = useStableCallback((step: 1 | -1): void => {
     const id = cycleTasks(waitingIds, activeTaskId(), step)

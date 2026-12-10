@@ -1,4 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import { useTabStore } from '@slayzone/tabs-state'
+import { callBrowserHost } from '@slayzone/task-browser/client'
+import { scopeTracker } from '@slayzone/ui'
 import { focusTaskPage } from '../taskPageFocus'
 
 /**
@@ -8,6 +11,11 @@ import { focusTaskPage } from '../taskPageFocus'
  */
 let on = false
 let returnTo: HTMLElement | null = null
+/**
+ * A browser view had the keys (its own web contents, outside the DOM): it gets them back
+ * — unless another tab shows by then (J / K): its view is hidden.
+ */
+let returnToView: { viewId: string; tabIndex: number } | null = null
 const listeners = new Set<() => void>()
 
 const emit = (): void => {
@@ -30,7 +38,11 @@ export function useUnfocused(): boolean {
 export function unfocus(): void {
   if (on) return
   const active = document.activeElement
-  returnTo = active instanceof HTMLElement && active !== document.body ? active : null
+  const viewId =
+    scopeTracker.currentComponentScope === 'browser' ? scopeTracker.focusedBrowserPanelId : null
+  returnToView = viewId ? { viewId, tabIndex: useTabStore.getState().activeTabIndex } : null
+  returnTo =
+    !returnToView && active instanceof HTMLElement && active !== document.body ? active : null
   returnTo?.blur()
   on = true
   emit()
@@ -50,10 +62,15 @@ export function refocus(restore: boolean): void {
   if (!on) return
   on = false
   const back = returnTo
+  const view = returnToView
   returnTo = null
+  returnToView = null
   emit()
   if (!restore) return
-  if (back?.isConnected && !back.closest('[inert]')) back.focus({ preventScroll: true })
+  if (view && view.tabIndex === useTabStore.getState().activeTabIndex)
+    callBrowserHost('view.focus', view.viewId)
+  else if (view) focusTaskPage(shownTaskPage())
+  else if (back?.isConnected && !back.closest('[inert]')) back.focus({ preventScroll: true })
   else focusTaskPage(shownTaskPage())
 }
 
