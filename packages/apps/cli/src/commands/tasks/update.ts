@@ -28,6 +28,12 @@ export interface UpdateOpts {
   force?: boolean
   /** The task's orchestrator (id or prefix); false (`--no-controlled-by`) clears it. */
   controlledBy?: string | false
+  /**
+   * true (`--needs-attention`): unread and not acknowledged, so the task stands in
+   * Needs you while its main agent is stopped. false (`--no-needs-attention`): the
+   * app's Acknowledge — unread cleared, acknowledged (Idle).
+   */
+  needsAttention?: boolean
 }
 
 export async function updateAction(idPrefix: string | undefined, opts: UpdateOpts): Promise<void> {
@@ -66,10 +72,11 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     opts.agent === undefined &&
     opts.worktreePath === undefined &&
     opts.pr === undefined &&
-    opts.issue === undefined
+    opts.issue === undefined &&
+    opts.needsAttention === undefined
   ) {
     console.error(
-      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --pr, --no-pr, --issue, --no-issue'
+      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --pr, --no-pr, --issue, --no-issue, --needs-attention, --no-needs-attention'
     )
     process.exit(1)
   }
@@ -105,6 +112,11 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
   if (typeof opts.assignee === 'string') body.assigneeUser = opts.assignee
   else if (opts.assignee === false) body.assigneeUser = null
   if (opts.permanent) body.isTemporary = false
+  // Both flags in one write, the same pair the app's Mark unread / Acknowledge set.
+  if (opts.needsAttention !== undefined) {
+    body.needsAttention = opts.needsAttention
+    body.acknowledged = !opts.needsAttention
+  }
   // An agent switch on the hub: stops the live agent, clears conversations (task.switchMode).
   if (opts.agent !== undefined) body.agentId = opts.agent
 

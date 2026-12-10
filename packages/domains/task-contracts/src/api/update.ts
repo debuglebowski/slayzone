@@ -85,6 +85,12 @@ export const updateTaskInputSchema = z
     isBlocked: z.boolean().optional(),
     blockedComment: z.string().nullable().optional(),
 
+    // Attention: the unread dot (`needs_attention`, stamped by the hub) and whether
+    // the user acknowledged the stopped agent (Needs you → Idle). CLI
+    // `--needs-attention` / `--no-needs-attention`.
+    needsAttention: z.boolean().optional(),
+    acknowledged: z.boolean().optional(),
+
     // Active artifact
     activeArtifactId: z.string().nullable().optional(),
     artifactsSidebar: z

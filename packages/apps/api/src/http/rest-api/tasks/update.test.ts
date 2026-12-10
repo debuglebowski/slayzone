@@ -349,6 +349,47 @@ describe('PATCH /api/tasks/:id', () => {
     expect(res.status).toBe(400)
   })
 
+  test('needsAttention + acknowledged: Needs you (unread, stamped) and back (CLI --needs-attention)', async () => {
+    const id = seedTask()
+    h.db.prepare('UPDATE tasks SET acknowledged = 1, needs_attention = 0 WHERE id = ?').run(id)
+    notifyCount = 0
+    const flagOf = () =>
+      h.db
+        .prepare('SELECT needs_attention, needs_attention_at, acknowledged FROM tasks WHERE id = ?')
+        .get(id) as {
+        needs_attention: number
+        needs_attention_at: number | null
+        acknowledged: number
+      }
+    const on = await rest.request<{
+      ok: boolean
+      data: { needs_attention: boolean; acknowledged: boolean }
+    }>('PATCH', `/api/tasks/${id}`, { needsAttention: true, acknowledged: false })
+    expect(on.status).toBe(200)
+    expect(on.body.data.needs_attention).toBe(true)
+    expect(on.body.data.acknowledged).toBe(false)
+    expect(flagOf().needs_attention).toBe(1)
+    expect(flagOf().needs_attention_at).toEqual(expect.any(Number))
+    expect(flagOf().acknowledged).toBe(0)
+    // The hub's normal write: every client hears it.
+    expect(notifyCount).toBeGreaterThanOrEqual(1)
+
+    const off = await rest.request('PATCH', `/api/tasks/${id}`, {
+      needsAttention: false,
+      acknowledged: true
+    })
+    expect(off.status).toBe(200)
+    expect(flagOf()).toEqual({ needs_attention: 0, needs_attention_at: null, acknowledged: 1 })
+  })
+
+  test('400: needsAttention / acknowledged must be booleans', async () => {
+    const id = seedTask()
+    expect(
+      (await rest.request('PATCH', `/api/tasks/${id}`, { needsAttention: 'yes' })).status
+    ).toBe(400)
+    expect((await rest.request('PATCH', `/api/tasks/${id}`, { acknowledged: 1 })).status).toBe(400)
+  })
+
   test('400: unknown field rejected (strict schema)', async () => {
     const id = seedTask()
     const res = await rest.request('PATCH', `/api/tasks/${id}`, { wat: 'unknown' })
