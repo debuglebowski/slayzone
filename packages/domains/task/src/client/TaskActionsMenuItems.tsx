@@ -221,6 +221,36 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
         </M.Sub>
       )}
 
+      {/* Not now: seen to, later, waiting on something else */}
+      <M.Separator />
+      {/* Acknowledge — the stopped agent was seen to: Needs you → Idle (until
+          its next user turn), and the unread dot goes. */}
+      {props.onAcknowledge && (
+        <M.Item onSelect={props.onAcknowledge} data-testid="task-actions-acknowledge">
+          <CheckCheck className="mr-2 size-3.5" />
+          Acknowledge
+        </M.Item>
+      )}
+      {/* Mark as unread — re-arms the unread dot only (the group stays). Read
+          again on the next open, or via Acknowledge. */}
+      {props.onMarkUnread && (
+        <M.Item onSelect={props.onMarkUnread} data-testid="task-actions-mark-unread">
+          <Bell className="mr-2 size-3.5" />
+          Mark as unread
+        </M.Item>
+      )}
+      {/* Snooze: the snooze dialog (type a time, or a preset) */}
+      <M.Item data-testid="task-actions-snooze" onSelect={props.onOpenSnooze}>
+        <AlarmClock className="mr-2 size-3.5" />
+        {isSnoozed ? 'Snoozed…' : 'Snooze…'}
+      </M.Item>
+      {isSnoozed && (
+        <M.Item onSelect={props.onUnsnooze}>
+          <X className="mr-2 size-3.5" />
+          Unsnooze
+        </M.Item>
+      )}
+
       {/* Blocked toggle */}
       <M.Item onSelect={props.onToggleBlocked} data-testid="task-actions-blocked">
         <ShieldAlert className="mr-2 size-3.5" />
@@ -250,19 +280,7 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
         </M.SubContent>
       </M.Sub>
 
-      {/* Snooze: the snooze dialog (type a time, or a preset) */}
-      <M.Item data-testid="task-actions-snooze" onSelect={props.onOpenSnooze}>
-        <AlarmClock className="mr-2 size-3.5" />
-        {isSnoozed ? 'Snoozed…' : 'Snooze…'}
-      </M.Item>
-      {isSnoozed && (
-        <M.Item onSelect={props.onUnsnooze}>
-          <X className="mr-2 size-3.5" />
-          Unsnooze
-        </M.Item>
-      )}
-
-      {(props.onTogglePin || superSlay || props.onAcknowledge || props.onMarkUnread) && (
+      {(props.onTogglePin || superSlay) && (
         <>
           <M.Separator />
           {props.onTogglePin && (
@@ -275,25 +293,9 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
               {props.isPinned ? 'Unpin' : 'Pin'}
             </M.Item>
           )}
-          {/* Leave out of SuperSlay — never in its queue (an orchestrator, say), until
-              brought back. Offered where a shell hosts SuperSlay. */}
-          {superSlay && <SuperSlayLeftOutItem kit={M} taskId={task.id} />}
-          {/* Acknowledge — the stopped agent was seen to: Needs you → Idle (until
-              its next user turn), and the unread dot goes. */}
-          {props.onAcknowledge && (
-            <M.Item onSelect={props.onAcknowledge} data-testid="task-actions-acknowledge">
-              <CheckCheck className="mr-2 size-3.5" />
-              Acknowledge
-            </M.Item>
-          )}
-          {/* Mark as unread — re-arms the unread dot only (the group stays). Read
-              again on the next open, or via Acknowledge. */}
-          {props.onMarkUnread && (
-            <M.Item onSelect={props.onMarkUnread} data-testid="task-actions-mark-unread">
-              <Bell className="mr-2 size-3.5" />
-              Mark as unread
-            </M.Item>
-          )}
+          {/* Hide from SuperSlay — never in its queue (an orchestrator, say), until
+              shown again. Offered where a shell hosts SuperSlay. */}
+          {superSlay && <SuperSlayHiddenItem kit={M} taskId={task.id} />}
         </>
       )}
 
@@ -393,16 +395,16 @@ export function TaskActionsMenuItems(props: TaskActionsMenuItemsProps): React.JS
 }
 
 /**
- * "Leave out of SuperSlay" / "Bring back to SuperSlay": the task in or out of SuperSlay's
+ * "Hide from SuperSlay" / "Show in SuperSlay": the task out of or back in SuperSlay's
  * queue (its per-user `leftOutTaskIds`). Mounted with the open menu only, so a board's
  * cards read the setting only when one's menu opens.
  */
-function SuperSlayLeftOutItem({ kit: M, taskId }: { kit: MenuKit; taskId: string }) {
+function SuperSlayHiddenItem({ kit: M, taskId }: { kit: MenuKit; taskId: string }) {
   const { leftOut, setLeftOut } = useSuperSlayLeftOut(taskId)
   return (
     <M.Item onSelect={() => setLeftOut()} data-testid="task-actions-superslay">
       {leftOut ? <Zap className="mr-2 size-3.5" /> : <ZapOff className="mr-2 size-3.5" />}
-      {leftOut ? 'Bring back to SuperSlay' : 'Leave out of SuperSlay'}
+      {leftOut ? 'Show in SuperSlay' : 'Hide from SuperSlay'}
     </M.Item>
   )
 }

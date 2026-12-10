@@ -80,8 +80,8 @@ export function SuperSlayAgentPanel({
             variant="ghost"
             className="size-7"
             aria-pressed={leftOut}
-            aria-label={leftOut ? 'Bring back to SuperSlay' : 'Leave out of SuperSlay'}
-            title={leftOut ? 'Left out of SuperSlay — bring back' : 'Leave out of SuperSlay'}
+            aria-label={leftOut ? 'Show in SuperSlay' : 'Hide from SuperSlay'}
+            title={leftOut ? 'Hidden from SuperSlay — show again' : 'Hide from SuperSlay'}
             data-testid="superslay-agent-leave-out"
             onClick={() => onLeaveOut(task.id, !leftOut)}
           >

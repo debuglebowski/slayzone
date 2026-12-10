@@ -129,7 +129,7 @@ describe('TaskActionsMenuItems in the ⋮ task menu', () => {
     expect(onShutdownAgent).toHaveBeenCalled()
   })
 
-  it('Leave out of SuperSlay, and back: offered where a shell hosts SuperSlay', async () => {
+  it('Hide from SuperSlay, and show again: offered where a shell hosts SuperSlay', async () => {
     open()
     await screen.findByTestId('task-actions-pin')
     expect(screen.queryByTestId('task-actions-superslay')).toBeNull()
@@ -137,14 +137,14 @@ describe('TaskActionsMenuItems in the ⋮ task menu', () => {
     setSuperSlayState({ available: true })
     open()
     const item = await screen.findByTestId('task-actions-superslay')
-    expect(item.textContent).toContain('Leave out of SuperSlay')
+    expect(item.textContent).toContain('Hide from SuperSlay')
     fireEvent.click(item)
     expect(leftOut.setLeftOut).toHaveBeenCalledWith()
     cleanup()
     leftOut.leftOut = true
     open()
     expect((await screen.findByTestId('task-actions-superslay')).textContent).toContain(
-      'Bring back to SuperSlay'
+      'Show in SuperSlay'
     )
   })
 

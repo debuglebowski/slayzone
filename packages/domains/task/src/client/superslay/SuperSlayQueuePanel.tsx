@@ -31,7 +31,7 @@ function ageLabel(since: number, now: number): string {
 /**
  * SuperSlay's Queue panel: every task it takes you through, in its order (Needs you),
  * then the tasks whose agents are at work (Running), then — folded — the tasks you left
- * out (Left out). A click shows the task; the one shown is marked, and ringed while the
+ * out (Hidden). A click shows the task; the one shown is marked, and ringed while the
  * keys are SuperSlay's (J / K move through them). A right-click leaves a task out, or
  * brings it back.
  */
@@ -83,7 +83,7 @@ export function SuperSlayQueuePanel({
     },
     {
       key: 'left-out',
-      label: 'Left out',
+      label: 'Hidden',
       tone: 'text-muted-foreground',
       rows: leftOut.map((task) => ({ task, since: null as number | null }))
     }
@@ -226,7 +226,7 @@ function QueueRow({
           onSelect={() => onLeaveOut(!leftOut)}
         >
           {leftOut ? <Zap className="mr-2 size-3.5" /> : <ZapOff className="mr-2 size-3.5" />}
-          {leftOut ? 'Bring back to SuperSlay' : 'Leave out of SuperSlay'}
+          {leftOut ? 'Show in SuperSlay' : 'Hide from SuperSlay'}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

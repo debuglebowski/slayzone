@@ -284,8 +284,8 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
 
             <Section
               id="left-out"
-              title="Tasks left out"
-              tip="Tasks SuperSlay never takes, whatever the conditions — an orchestrator, say. Leave one out from its right-click or ⋮ menu."
+              title="Hidden tasks"
+              tip="Tasks SuperSlay never takes, whatever the conditions — an orchestrator, say. Hide one from its right-click or ⋮ menu."
               summary={
                 data.leftOut.length === 0
                   ? 'None'
@@ -468,7 +468,7 @@ function BringBack({
       <TooltipTrigger asChild>
         <button
           type="button"
-          aria-label="Bring back to SuperSlay"
+          aria-label="Show in SuperSlay"
           data-testid="superslay-bring-back"
           onClick={() => onBringBack(taskId)}
           className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -477,7 +477,7 @@ function BringBack({
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" className="text-xs">
-        Bring back to SuperSlay
+        Show in SuperSlay
       </TooltipContent>
     </Tooltip>
   )
@@ -496,7 +496,7 @@ function LeftOutList({
   if (tasks.length === 0)
     return (
       <p className="text-xs text-muted-foreground">
-        None. Leave a task out from its right-click or ⋮ menu.
+        None. Hide a task from its right-click or ⋮ menu.
       </p>
     )
   const colorOf = new Map(projects.map((p) => [p.id, p.color]))
