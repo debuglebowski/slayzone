@@ -28,6 +28,7 @@ import {
   SUPERSLAY_CONDITION_FIELDS,
   SUPERSLAY_REASONS,
   SUPERSLAY_SESSION_LENGTHS,
+  superSlayLengthLabel,
   SUPERSLAY_SORTS,
   SUPERSLAY_SORT_FIELDS,
   SUPERSLAY_WHEN_UP,
@@ -75,8 +76,6 @@ import { SuperSlayBoardContext, useSuperSlayData, type SuperSlayBoard } from './
 import { useSuperSlaySettings } from './useSuperSlaySettings'
 
 const NO_BOARD: SuperSlayBoard = { tasks: [], projects: [] }
-
-const lengthLabel = (minutes: number): string => (minutes ? `${minutes} min` : 'No limit')
 
 const STATUS_OPTIONS = buildStatusOptions(null)
 
@@ -319,7 +318,7 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
               id="session"
               title="Session"
               tip="A session counts down from its length. No limit: no countdown."
-              summary={`${lengthLabel(settings.sessionMinutes)} · ${
+              summary={`${superSlayLengthLabel(settings.sessionMinutes)} · ${
                 SUPERSLAY_WHEN_UP.find((w) => w.key === settings.whenUp)?.label ?? ''
               }`}
               defaultOpen={false}
@@ -329,7 +328,7 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
                   value={String(settings.sessionMinutes)}
                   options={SUPERSLAY_SESSION_LENGTHS.map((m) => ({
                     key: String(m),
-                    label: lengthLabel(m)
+                    label: superSlayLengthLabel(m)
                   }))}
                   onChange={(m) => update({ sessionMinutes: Number(m) })}
                   testId="superslay-settings-length"

@@ -63,6 +63,22 @@ async function timeUp(page: Page): Promise<void> {
   })
 }
 
+/** Start the session `ms` ago. */
+async function startedAgo(page: Page, ms: number): Promise<void> {
+  await page.evaluate((ago) => {
+    const store = (
+      window as unknown as {
+        __slayzone_superSlayStore: {
+          set: (p: (s: { session: { startedAt: number } | null }) => unknown) => void
+        }
+      }
+    ).__slayzone_superSlayStore
+    store.set((s) => ({
+      session: s.session && { ...s.session, startedAt: Date.now() - ago, extendedMs: 0 }
+    }))
+  }, ms)
+}
+
 const mainState = (page: Page, taskId: string) =>
   page.evaluate(
     (id) =>
@@ -320,5 +336,54 @@ test.describe('SuperSlay moving on', () => {
       .click()
     await expect.poll(() => shownTaskId(mainWindow)).toBe(asking)
     await expect(superslay(mainWindow)).toBeVisible()
+  })
+
+  test('the clock sets the session length, counted from the start', async ({ mainWindow }) => {
+    await expect(superslay(mainWindow)).toBeVisible()
+    await startedAgo(mainWindow, 20 * 60_000)
+    const clock = mainWindow.getByTestId('superslay-session-length')
+    const left = mainWindow.getByTestId('superslay-time-left-value')
+    const pick = async (minutes: number) => {
+      await clock.click()
+      await mainWindow.getByTestId(`superslay-length-${minutes}`).click()
+      await expect(mainWindow.getByRole('menu')).toBeHidden()
+    }
+
+    // 25 min, 20 gone: 5 left. 15 min would be over already.
+    await expect(left).toHaveText(/^(4:\d\d|5:00)$/)
+    await clock.click()
+    await expect(mainWindow.getByTestId('superslay-length-25')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    await expect(mainWindow.getByTestId('superslay-length-15')).toContainText('up now')
+    await expect(mainWindow.getByTestId('superslay-length-50')).not.toContainText('up now')
+    await mainWindow.keyboard.press('Escape')
+    await expect(mainWindow.getByRole('menu')).toBeHidden()
+    await expect(superslay(mainWindow)).toBeVisible()
+
+    // No limit: no countdown, the clock says so.
+    await pick(0)
+    await expect(mainWindow.getByTestId('superslay-time-left')).toBeHidden()
+    await expect(clock).toContainText('No limit')
+
+    // 50 min, still from the session's start: 30 left.
+    await pick(50)
+    await expect(left).toHaveText(/^(29:\d\d|30:00)$/)
+
+    // The setting itself: Settings › SuperSlay shows it.
+    await mainWindow.getByTestId('superslay-menu').click()
+    await mainWindow.getByTestId('superslay-settings').click()
+    await expect(settingsView(mainWindow)).toBeVisible()
+    const section = mainWindow.getByTestId('superslay-section-session')
+    if ((await section.getAttribute('data-open')) !== 'true')
+      await section.locator('button[aria-expanded]').first().click()
+    await expect(mainWindow.getByTestId('superslay-settings-length')).toContainText('50 min')
+    await closeSettingsView(mainWindow)
+    await expect(superslay(mainWindow)).toBeVisible()
+
+    // A length already over ends the time at once (When time is up: End, set above).
+    await pick(15)
+    await expect(superslay(mainWindow)).toBeHidden()
   })
 })

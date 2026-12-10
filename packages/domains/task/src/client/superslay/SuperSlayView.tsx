@@ -28,6 +28,8 @@ import {
   SUPERSLAY_ADVANCES,
   SUPERSLAY_COUNTDOWN_MS,
   SUPERSLAY_ORDERS,
+  SUPERSLAY_SESSION_LENGTHS,
+  superSlayLengthLabel,
   superSlayProjectIds,
   tallySession,
   toggleSuperSlayPanel,
@@ -439,9 +441,13 @@ export function SuperSlayView({
           className="window-no-drag flex items-center text-xs text-muted-foreground"
           data-testid="superslay-stats"
         >
-          {session && settings.sessionMinutes > 0 && (
+          {session && (
             <>
-              <SessionClock session={session} settings={settings} />
+              <SessionClock
+                session={session}
+                settings={settings}
+                onLength={(sessionMinutes) => update({ sessionMinutes })}
+              />
               <Dot />
             </>
           )}
@@ -658,14 +664,20 @@ function setEnded(ended: boolean): void {
   setSuperSlayState((s) => ({ session: s.session && { ...s.session, ended } }))
 }
 
-/** Time left in the session; ticks each second and ends the session when it runs out. */
+/**
+ * Time left in the session; ticks each second and ends the session when it runs out. A
+ * press picks the session's length (the setting, also for later sessions), counted from
+ * the session's start: a length already over ends the time at once.
+ */
 function SessionClock({
   session,
-  settings
+  settings,
+  onLength
 }: {
   session: SuperSlaySession
   settings: SuperSlaySettings
-}): React.JSX.Element | null {
+  onLength: (minutes: number) => void
+}): React.JSX.Element {
   const now = useNow(1000)
   const left = sessionLeftMs(session, settings.sessionMinutes, now)
   useEffect(() => {
@@ -674,20 +686,58 @@ function SessionClock({
     else if (act === 'end') setEnded(true)
     else if (act === 'close') closeSuperSlay()
   })
-  if (left === null) return null
   const tone = session.ended
     ? 'text-destructive'
-    : left <= 5 * 60_000
+    : left !== null && left <= 5 * 60_000
       ? 'text-warning'
       : 'text-foreground'
   return (
-    <Stat
-      icon={<Hourglass className="size-3.5" />}
-      value={clockText(left)}
-      label={session.ended ? 'time’s up' : 'left'}
-      tone={tone}
-      testId="superslay-time-left"
-    />
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          title="Session length"
+          data-testid="superslay-session-length"
+          className="-mx-1.5 inline-flex h-7 items-center rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-foreground data-[state=open]:bg-surface-2"
+        >
+          {left === null ? (
+            <span className="flex items-center gap-1.5 whitespace-nowrap">
+              <Hourglass className="size-3.5" />
+              {superSlayLengthLabel(0)}
+            </span>
+          ) : (
+            <Stat
+              icon={<Hourglass className="size-3.5" />}
+              value={clockText(left)}
+              label={session.ended ? 'time’s up' : 'left'}
+              tone={tone}
+              testId="superslay-time-left"
+            />
+          )}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="center" className="w-44">
+        <DropdownMenuLabel>Session length</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={String(settings.sessionMinutes)}
+          onValueChange={(v) => onLength(Number(v))}
+        >
+          {SUPERSLAY_SESSION_LENGTHS.map((m) => {
+            const over = (sessionLeftMs(session, m, now) ?? 1) <= 0
+            return (
+              <DropdownMenuRadioItem
+                key={m}
+                value={String(m)}
+                data-testid={`superslay-length-${m}`}
+              >
+                {superSlayLengthLabel(m)}
+                {over && <span className="ml-auto text-xs text-muted-foreground">up now</span>}
+              </DropdownMenuRadioItem>
+            )
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

@@ -29,6 +29,7 @@ import {
   type SuperSlayFacts,
   superSlayStep,
   sessionClockStep,
+  superSlayLengthLabel,
   nextSnoozeWake,
   type SuperSlayReason,
   type SuperSlaySettings,
@@ -876,8 +877,9 @@ describe('moving on (superSlayStep)', () => {
 })
 
 describe('the session clock (sessionClockStep)', () => {
-  it('no length: nothing', () => {
+  it('no length: nothing; going again if it was up (No limit set)', () => {
     expect(sessionClockStep(null, false, 'ask')).toBeNull()
+    expect(sessionClockStep(null, true, 'ask')).toBe('resume')
   })
 
   it('time left: nothing; going again if it was up (a longer length set)', () => {
@@ -909,5 +911,12 @@ describe('nextSnoozeWake', () => {
     ).toBe(Date.parse('2026-06-01T13:00:00Z'))
     expect(nextSnoozeWake([{ snoozed_until: '2026-06-01T11:00:00Z' }], now)).toBeNull()
     expect(nextSnoozeWake([{ snoozed_until: 'not a date' }], now)).toBeNull()
+  })
+})
+
+describe('a session length as shown (superSlayLengthLabel)', () => {
+  it('minutes, or No limit for 0', () => {
+    expect(superSlayLengthLabel(25)).toBe('25 min')
+    expect(superSlayLengthLabel(0)).toBe('No limit')
   })
 })

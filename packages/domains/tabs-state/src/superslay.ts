@@ -81,6 +81,10 @@ export const SUPERSLAY_WHEN_UP: ReadonlyArray<{ key: SuperSlayWhenUp; label: str
 /** Session lengths offered, in minutes; 0: no limit. */
 export const SUPERSLAY_SESSION_LENGTHS: readonly number[] = [0, 15, 25, 50, 90]
 
+/** A session length as shown: "25 min", or "No limit" for 0. */
+export const superSlayLengthLabel = (minutes: number): string =>
+  minutes ? `${minutes} min` : 'No limit'
+
 /** How long "After 3 s" waits before moving on. */
 export const SUPERSLAY_COUNTDOWN_MS = 3_000
 
@@ -829,9 +833,9 @@ export function superSlayStep(s: {
 }
 
 /**
- * What the session clock does with the time left (`sessionLeftMs`): nothing without a
- * length or while time is left; `resume` when time is left again (a longer length set)
- * after it was up; once up, `end` (show "Session over", When time is up: Ask me) or
+ * What the session clock does with the time left (`sessionLeftMs`): nothing while time is
+ * left or without a length; `resume` when it was up and time is left again or there is no
+ * length any more (a longer length or No limit set); once up, `end` (show "Session over", When time is up: Ask me) or
  * `close` (leave SuperSlay, End) — once: an ended session is left as it is.
  */
 export function sessionClockStep(
@@ -839,8 +843,7 @@ export function sessionClockStep(
   ended: boolean,
   whenUp: SuperSlayWhenUp
 ): 'resume' | 'end' | 'close' | null {
-  if (leftMs === null) return null
-  if (leftMs > 0) return ended ? 'resume' : null
+  if (leftMs === null || leftMs > 0) return ended ? 'resume' : null
   if (ended) return null
   return whenUp === 'end' ? 'close' : 'end'
 }

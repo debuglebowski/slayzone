@@ -250,6 +250,7 @@ export {
   nextSnoozeWake,
   sessionClockStep,
   sessionLeftMs,
+  superSlayLengthLabel,
   shownFate,
   sortRule,
   superSlayStep,
