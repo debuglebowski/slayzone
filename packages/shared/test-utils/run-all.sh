@@ -391,6 +391,7 @@ run_harness packages/domains/tabs-state/src/views.test.ts
 run_harness packages/domains/tabs-state/src/nav-history.test.ts
 run_harness packages/domains/tabs-state/src/tree-display.test.ts
 run_harness packages/domains/tabs-state/src/view-tasks.test.ts
+run_harness packages/domains/tabs-state/src/task-conditions.test.ts
 run_harness packages/domains/tabs-state/src/open-tabs-sync.test.ts
 run_harness packages/domains/tabs-state/src/server/router.test.ts
 run_harness packages/domains/push/src/server/router.test.ts
@@ -434,6 +435,14 @@ run_harness packages/domains/task-contracts/src/needs-attention.test.ts
 run_harness packages/domains/task-contracts/src/agent-group.test.ts
 # Snooze masks unread + unacknowledged; waking sets both (snooze.ts).
 run_harness packages/domains/task-contracts/src/snooze.test.ts
+run_harness packages/domains/task/src/client/snooze-text.test.ts
+run_harness packages/domains/task/src/client/snooze-time.test.ts
+run_vitest_files 'snooze: dialog + header button' \
+  packages/domains/task/src/client/SnoozeDialog.test.tsx \
+  packages/domains/task/src/client/layout/header/SnoozeButton.test.tsx
+run_harness packages/domains/task/src/client/taskKeysOwner.test.ts
+run_vitest_files 'task page load' packages/domains/task/src/client/taskPageLoad.test.tsx
+run_vitest_files 'spaces: condition builder' packages/domains/sidebar/src/spaces/ConditionBuilder.test.tsx
 run_harness packages/domains/tabs-state/src/triage-view.test.ts
 run_harness packages/domains/tasks/src/client/triage-filter.test.ts
 run_harness packages/domains/tasks/src/client/triage/triage-model.test.ts
@@ -1156,6 +1165,8 @@ run_harness packages/apps/hub/src/store-rollback-recovery.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-hook.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-stop-gate.test.ts
 run_harness packages/domains/terminal-contracts/src/session-blocker.test.ts
+# Background work beside the main agent: the row marker's count (dev servers not counted) + tooltip.
+run_harness packages/domains/terminal-contracts/src/background-work.test.ts
 run_harness packages/domains/chat-runtime/src/server/backups.test.ts
 run_harness packages/domains/chat-runtime/src/server/archive-privacy.test.ts
 run_harness packages/domains/chat-runtime/src/server/byte-ranges.test.ts
