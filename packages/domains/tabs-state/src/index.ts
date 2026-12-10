@@ -224,6 +224,20 @@ export {
   type ViewTaskSource
 } from './view-tasks'
 export {
+  DEFAULT_SUPERSLAY_LAYOUT,
+  SUPERSLAY_LAYOUT_ID,
+  SUPERSLAY_PANEL_KINDS,
+  SUPERSLAY_PANEL_MIN_WIDTH,
+  SUPERSLAY_PANELS,
+  hideSuperSlayPanel,
+  parseSuperSlayLayout,
+  superSlayInstanceId,
+  superSlayPanelOf,
+  superSlayPanelsOnScreen,
+  toggleSuperSlayPanel,
+  type SuperSlayPanel
+} from './superslay-layout'
+export {
   DEFAULT_SUPERSLAY_SETTINGS,
   SUPERSLAY_ADVANCES,
   SUPERSLAY_CONDITION_FIELDS,
@@ -235,14 +249,9 @@ export {
   SUPERSLAY_SORTS,
   SUPERSLAY_SORT_FIELDS,
   SUPERSLAY_WHEN_UP,
-  SUPERSLAY_PANELS,
-  SUPERSLAY_PANEL_MIN_WIDTH,
   SUPERSLAY_CORNERS,
   nextSuperSlayCorner,
   type SuperSlayCorner,
-  moveSuperSlayPanel,
-  superSlayFlexPanel,
-  toggleSuperSlayPanel,
   needsYouSince,
   nextInQueue,
   parseSuperSlaySettings,
@@ -277,8 +286,6 @@ export {
   type ShownFate,
   type SuperSlayCountdown,
   type SuperSlayOrder,
-  type SuperSlayPanel,
-  type SuperSlayPanels,
   type SuperSlayReason,
   type SuperSlayRules,
   type SuperSlaySettings,

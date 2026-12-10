@@ -19,7 +19,7 @@ import type { Page } from '@playwright/test'
 
 const superslay = (page: Page) => page.getByTestId('superslay')
 const bar = (page: Page) => page.getByTestId('superslay-message')
-const panel = (page: Page, p: string) => page.locator(`[data-superslay-panel="${p}"]`)
+const panel = (page: Page, p: string) => page.locator(`[data-panel-id="superslay:${p}"]`)
 
 /** A key on SuperSlay's own control: what a page's terminal does with focus is beside it. */
 async function press(page: Page, key: string): Promise<void> {

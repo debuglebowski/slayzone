@@ -30,6 +30,8 @@ import {
   SUPERSLAY_ORDERS,
   SUPERSLAY_SESSION_LENGTHS,
   superSlayLengthLabel,
+  superSlayInstanceId,
+  superSlayPanelsOnScreen,
   superSlayProjectIds,
   tallySession,
   toggleSuperSlayPanel,
@@ -45,7 +47,6 @@ import {
 } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
 import {
-  cn,
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -80,10 +81,9 @@ import { SuperSlayCorner } from './SuperSlayCorner'
 import { SuperSlayGuide } from './SuperSlayGuide'
 import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SuperSlayHeaderParts'
 import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
+import { SuperSlayLayout } from './SuperSlayLayout'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
-import { SuperSlayPanels } from './SuperSlayPanels'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
-import { SuperSlayTimeline } from './SuperSlayTimeline'
 import { createSuperSlayPageBridge, SuperSlayPageContext } from './superSlayPage'
 import {
   closeSuperSlay,
@@ -158,6 +158,11 @@ export interface SuperSlayViewProps {
   usage?: ReactNode
 }
 
+/** The task's panel frame (the layout's), which the keys go into. */
+const TASK_FRAME = `[data-panel-id="${superSlayInstanceId('task')}"]`
+/** The Agent panel's frame, whose composer M gives the line to. */
+const AGENT_FRAME = `[data-panel-id="${superSlayInstanceId('agent')}"]`
+
 const PANEL_KEYS: Record<string, SuperSlayPanel> = {
   q: 'queue',
   t: 'task',
@@ -222,8 +227,7 @@ export function SuperSlayView({
   // The page's Acknowledge and Snooze, pressed by A and H.
   const [page] = useState(createSuperSlayPageBridge)
   const rootRef = useRef<HTMLDivElement>(null)
-  const taskPanel = (): Element | null =>
-    rootRef.current?.querySelector('[data-superslay-panel="task"]') ?? null
+  const taskPanel = (): Element | null => rootRef.current?.querySelector(TASK_FRAME) ?? null
 
   const goTo = useStableCallback((taskId: string | null): void => {
     setCountdown(null)
@@ -251,11 +255,12 @@ export function SuperSlayView({
   // M / ⌘⇧O: the Agent panel, shown with its task, takes the line in its own composer;
   // else the message bar opens.
   const openMessage = useStableCallback((): void => {
-    const agent = rootRef.current?.querySelector('[data-superslay-panel="agent"]')
+    const agent = rootRef.current?.querySelector(AGENT_FRAME)
     const agentTask = settings.agentTaskId
       ? board.tasks.some((t) => t.id === settings.agentTaskId)
       : false
-    if (agentTask && settings.panels.shown.includes('agent') && focusTaskPage(agent)) return
+    const agentShown = superSlayPanelsOnScreen(settings.layout).includes('agent')
+    if (agentTask && agentShown && focusTaskPage(agent)) return
     setMessageOpen(true)
   })
   // The bar closed (sent, or Esc): the keys go back where they were.
@@ -265,7 +270,7 @@ export function SuperSlayView({
     else rootRef.current?.focus({ preventScroll: true })
   })
   const togglePanel = useStableCallback((panel: SuperSlayPanel): void =>
-    update((s) => ({ panels: toggleSuperSlayPanel(s.panels, panel) }))
+    update((s) => ({ layout: toggleSuperSlayPanel(s.layout, panel) }))
   )
 
   // Entering (the view mounts as SuperSlay opens): the task shown last time when it
@@ -452,7 +457,7 @@ export function SuperSlayView({
   const tally = session?.tally
   const glow =
     (current && board.projects.find((p) => p.id === current.project_id)?.color) || 'var(--ring)'
-  const shown = settings.panels.shown
+  const shown = superSlayPanelsOnScreen(settings.layout)
   const inTask = mode === 'task'
 
   return (
@@ -469,7 +474,7 @@ export function SuperSlayView({
       onPointerDownCapture={(e) => {
         if (!(e.target instanceof Element)) return
         if (e.target.closest('[data-testid="superslay-exit"]')) return
-        const inside = !!e.target.closest('[data-superslay-panel="task"]')
+        const inside = !!e.target.closest(TASK_FRAME)
         if (inside !== (getSuperSlayState().mode === 'task'))
           setSuperSlayState({ mode: inside ? 'task' : 'control' })
       }}
@@ -602,10 +607,20 @@ export function SuperSlayView({
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <SuperSlayPanels
-          panels={settings.panels}
-          onChange={(panels) => update({ panels })}
+        <SuperSlayLayout
+          layout={settings.layout}
+          onChange={(edit) =>
+            update((s) => {
+              const layout = edit(s.layout)
+              return layout ? { layout } : {}
+            })
+          }
           onResizing={setResizing}
+          projectIds={superSlayProjectIds(settings.conditions)}
+          onAnswer={(askId) => {
+            const ask = data.openAsks.find((a) => a.id === askId)
+            if (ask) goTo(ask.taskId)
+          }}
           content={{
             queue: () => (
               <SuperSlayQueuePanel
@@ -624,11 +639,10 @@ export function SuperSlayView({
                 onPick={goTo}
               />
             ),
-            task: () => (
+            task: (isActive) => (
               <section
                 data-testid="superslay-task"
                 data-task-id={current?.id}
-                data-superslay-frame="task"
                 // Typing or pressing a button on the page: what you do to answer a task.
                 onKeyDownCapture={(e) => {
                   if ((e.key.length === 1 && !e.metaKey && !e.ctrlKey) || e.key === 'Enter') touch()
@@ -636,7 +650,7 @@ export function SuperSlayView({
                 onPointerDownCapture={(e) => {
                   if (e.target instanceof Element && e.target.closest(ACTING)) touch()
                 }}
-                className="relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border-3 border-border bg-surface-0"
+                className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface-0"
               >
                 {!current ? (
                   <AllSlain working={data.workingCount} />
@@ -645,6 +659,7 @@ export function SuperSlayView({
                     <CurrentTaskPage
                       key={current.id}
                       taskId={current.id}
+                      isActive={isActive}
                       isResizing={resizing}
                       onClose={closeCurrent}
                     />
@@ -664,11 +679,11 @@ export function SuperSlayView({
                 )}
               </section>
             ),
-            agent: () => (
+            agent: (isActive) => (
               <SuperSlayAgentPanel
                 board={board}
                 taskId={settings.agentTaskId}
-                isActive
+                isActive={isActive}
                 isResizing={resizing}
                 onPick={(agentTaskId) => update({ agentTaskId })}
                 onOpen={openInTab}
@@ -681,22 +696,6 @@ export function SuperSlayView({
                   }))
                 }
               />
-            ),
-            timeline: () => (
-              <div className="flex min-w-0 flex-1" data-testid="superslay-timeline">
-                <SuperSlayTimeline
-                  settings={settings.timelineSettings}
-                  onSettings={(patch) =>
-                    update((s) => ({ timelineSettings: { ...s.timelineSettings, ...patch } }))
-                  }
-                  projectIds={superSlayProjectIds(settings.conditions)}
-                  isActive
-                  onAnswer={(askId) => {
-                    const ask = data.openAsks.find((a) => a.id === askId)
-                    if (ask) goTo(ask.taskId)
-                  }}
-                />
-              </div>
             )
           }}
         />
@@ -725,10 +724,13 @@ export function SuperSlayView({
 /** The task's whole page, held here while SuperSlay shows it. */
 function CurrentTaskPage({
   taskId,
+  isActive,
   isResizing,
   onClose
 }: {
   taskId: string
+  /** Not a tab in the background. */
+  isActive: boolean
   isResizing: boolean
   onClose: () => void
 }): React.JSX.Element {
@@ -739,7 +741,7 @@ function CurrentTaskPage({
         <ViewTaskPage
           taskId={taskId}
           place={PLACE}
-          isActive
+          isActive={isActive}
           isResizing={isResizing}
           titleAccessory={null}
           onClose={onClose}
@@ -927,7 +929,7 @@ function SuperSlayMenu({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem
-          checked={settings.panels.shown.includes('timeline')}
+          checked={superSlayPanelsOnScreen(settings.layout).includes('timeline')}
           onCheckedChange={onTimeline}
           data-testid="superslay-timeline-toggle"
         >

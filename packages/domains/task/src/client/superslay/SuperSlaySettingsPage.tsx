@@ -37,6 +37,7 @@ import {
   sortRule,
   superSlayFieldKind,
   superSlayTakes,
+  superSlayPanelsOnScreen,
   toggleLeftOut,
   toggleSuperSlayPanel,
   type SuperSlayConditionField,
@@ -362,9 +363,9 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
               </Line>
               <Line label="Timeline">
                 <Switch
-                  checked={settings.panels.shown.includes('timeline')}
+                  checked={superSlayPanelsOnScreen(settings.layout).includes('timeline')}
                   onCheckedChange={() =>
-                    update({ panels: toggleSuperSlayPanel(settings.panels, 'timeline') })
+                    update((s) => ({ layout: toggleSuperSlayPanel(s.layout, 'timeline') }))
                   }
                   data-testid="superslay-settings-timeline"
                 />

@@ -1284,16 +1284,10 @@
   33% { transform: translate3d(-5%, 4%, 0) scale(.95); }
   66% { transform: translate3d(-2%, -4%, 0) scale(1.06); }
 }
-[data-superslay] [data-superslay-frame='task'] { transition: border-color .25s ease; }
-[data-superslay][data-mode='task'] [data-superslay-frame='task'] {
+/* The task's panel frame (SuperSlay's layout): lit while the keys are the task's. */
+[data-superslay] [data-panel-id='superslay:task'] { transition: border-color .25s ease; }
+[data-superslay][data-mode='task'] [data-panel-id='superslay:task'] {
   border-color: color-mix(in oklab, var(--superslay-glow) 55%, var(--border));
-}
-/* A panel being moved: a line where it lands; a gap being dragged: lit. */
-[data-superslay-drop] { box-shadow: 0 0 14px 2px var(--superslay-glow); }
-[data-superslay-split]:hover > span,
-[data-superslay-split][data-dragging] > span {
-  opacity: .9;
-  box-shadow: 0 0 10px var(--superslay-glow);
 }
 @media (prefers-reduced-motion: reduce) {
   [data-superslay-body]::before,

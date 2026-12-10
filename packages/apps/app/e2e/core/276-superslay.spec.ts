@@ -39,7 +39,8 @@ const settingsToggle = (scope: Locator) =>
 const isOn = async (toggle: Locator) =>
   /(?:^|\s)bg-surface-3(?:\s|$)/.test((await toggle.getAttribute('class')) ?? '')
 
-const panel = (page: Page, p: string) => page.locator(`[data-superslay-panel="${p}"]`)
+// A panel of SuperSlay's layout: its frame (the task page's panels have their own ids).
+const panel = (page: Page, p: string) => page.locator(`[data-panel-id="superslay:${p}"]`)
 
 async function openMenuItem(page: Page, testId: string) {
   await page.getByTestId('superslay-menu').click()
@@ -137,7 +138,7 @@ test.describe('SuperSlay', () => {
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
     // Queue, Task and Agent by default; the Timeline only when switched on.
     for (const p of ['queue', 'task', 'agent']) await expect(panel(mainWindow, p)).toBeVisible()
-    await expect(mainWindow.getByTestId('superslay-timeline')).toHaveCount(0)
+    await expect(panel(mainWindow, 'timeline')).toHaveCount(0)
 
     await openMenuItem(mainWindow, 'superslay-next')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
@@ -184,7 +185,7 @@ test.describe('SuperSlay', () => {
       'false'
     )
     await press('l')
-    await expect(mainWindow.getByTestId('superslay-timeline')).toBeVisible()
+    await expect(panel(mainWindow, 'timeline')).toBeVisible()
     await press('l')
     await press('g')
     await expect(panel(mainWindow, 'agent')).toHaveCount(0)
@@ -194,7 +195,7 @@ test.describe('SuperSlay', () => {
     await press('q')
     await press('g')
     for (const p of ['queue', 'task', 'agent']) await expect(panel(mainWindow, p)).toBeVisible()
-    await expect(mainWindow.getByTestId('superslay-timeline')).toHaveCount(0)
+    await expect(panel(mainWindow, 'timeline')).toHaveCount(0)
 
     await press('k')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
@@ -408,43 +409,102 @@ test.describe('SuperSlay', () => {
     await expect(superslay(mainWindow)).toBeHidden()
   })
 
-  test('a panel moves by its grip and resizes by its gap, kept for next time', async ({
+  test("panels move, stack and resize by drag and drop like a task's, kept for next time", async ({
     mainWindow
   }) => {
     await button(mainWindow).click()
     await expect(superslay(mainWindow)).toBeVisible()
     const box = async (p: string) => (await panel(mainWindow, p).boundingBox())!
+    const header = (p: string) => panel(mainWindow, p).locator('[data-panel-header]').first()
     const mouse = mainWindow.mouse
-    const drag = async (from: Locator, toX: number) => {
+    const drag = async (from: Locator, toX: number, toY: number, nudge = true) => {
       const b = (await from.boundingBox())!
+      const x = b.x + b.width / 2
       const y = b.y + b.height / 2
-      await mouse.move(b.x + b.width / 2, y)
+      await mouse.move(x, y)
       await mouse.down()
-      await mouse.move(b.x + b.width / 2 + 10, y, { steps: 2 })
-      await mouse.move(toX, y, { steps: 8 })
+      await mouse.move(x + 12, y + 4, { steps: 4 })
+      await mouse.move(toX, toY, { steps: 12 })
+      // One more nudge so a drop's last hit-test runs at the final point.
+      if (nudge) await mouse.move(toX + 1, toY, { steps: 2 })
       await mouse.up()
     }
+    // A drop has settled: no animation runs but SuperSlay's glow (it never ends).
+    const settled = () =>
+      expect
+        .poll(() =>
+          mainWindow.evaluate(
+            () =>
+              document
+                .getAnimations()
+                .filter(
+                  (a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity
+                ).length
+          )
+        )
+        .toBe(0)
 
-    // The Queue's gap to the Task: the Queue widens, the Task gives the room.
+    // The divider between the Queue and the Task: the Queue widens, the Task gives the room.
     const queue0 = await box('queue')
     const task0 = await box('task')
-    await drag(mainWindow.getByTestId('superslay-split-queue-task'), queue0.x + queue0.width + 108)
+    const handle = superslay(mainWindow)
+      .getByTestId('panel-resize-handle')
+      .filter({ visible: true })
+    const handles = await handle.all()
+    const xs = await Promise.all(handles.map(async (h) => (await h.boundingBox())!.x))
+    const between = handles[xs.findIndex((x) => x >= queue0.x + queue0.width - 1 && x < task0.x)]
+    const h = (await between.boundingBox())!
+    await drag(between, h.x + h.width / 2 + 100, h.y + h.height / 2, false)
     await expect.poll(async () => Math.round((await box('queue')).width - queue0.width)).toBe(100)
-    expect(Math.round(task0.width - (await box('task')).width)).toBe(100)
+    await expect.poll(async () => Math.round(task0.width - (await box('task')).width)).toBe(100)
     const queueWidth = (await box('queue')).width
+    await settled()
 
-    // The Queue's grip, dropped past the Agent: Task, Agent, Queue.
-    await panel(mainWindow, 'queue').hover()
+    // The Queue by its header, dropped on the Agent's right edge: Task, Agent, Queue.
     const agent = await box('agent')
-    await drag(mainWindow.getByTestId('superslay-grip-queue'), agent.x + agent.width - 10)
+    await drag(
+      header('queue').getByText('Queue', { exact: true }),
+      agent.x + agent.width * 0.95,
+      agent.y + agent.height * 0.6
+    )
     await expect.poll(async () => (await box('queue')).x > (await box('agent')).x).toBe(true)
     expect((await box('task')).x).toBeLessThan((await box('agent')).x)
-    await expect(mainWindow.getByTestId('superslay-split-agent-queue')).toBeVisible()
+    await settled()
 
     await mainWindow.getByTestId('superslay-exit').click()
     await button(mainWindow).click()
     await expect.poll(async () => (await box('queue')).x > (await box('agent')).x).toBe(true)
-    expect(Math.round((await box('queue')).width)).toBe(Math.round(queueWidth))
+    await expect
+      .poll(async () => Math.round((await box('queue')).width))
+      .toBe(Math.round(queueWidth))
+
+    // The Agent by its header, dropped in the Queue's middle: one group, the Agent its
+    // shown tab and the Queue a tab behind it.
+    const queue = await box('queue')
+    await drag(header('agent'), queue.x + queue.width / 2, queue.y + queue.height * 0.6)
+    await expect(panel(mainWindow, 'queue')).toHaveCount(1)
+    await expect(panel(mainWindow, 'queue')).toBeHidden()
+    await expect(panel(mainWindow, 'agent')).toBeVisible()
+    await expect(
+      superslay(mainWindow).locator('[data-panel-tab="superslay:queue"]:visible')
+    ).toHaveCount(1)
+    await settled()
+    // Q: the Queue to the front of its group.
+    await mainWindow.keyboard.press('q')
+    await expect(panel(mainWindow, 'queue')).toBeVisible()
+    await expect(panel(mainWindow, 'agent')).toBeHidden()
+
+    // Back as it started: the Agent's tab dragged out to the Task's right edge.
+    const task = await box('task')
+    await drag(
+      superslay(mainWindow).locator('[data-panel-tab="superslay:agent"]:visible'),
+      task.x + task.width * 0.95,
+      task.y + task.height * 0.6
+    )
+    await expect(panel(mainWindow, 'agent')).toBeVisible()
+    await expect(panel(mainWindow, 'queue')).toBeVisible()
+    await settled()
+
     await mainWindow.getByTestId('superslay-exit').click()
     await expect(superslay(mainWindow)).toBeHidden()
   })

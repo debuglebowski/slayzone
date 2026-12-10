@@ -35,7 +35,12 @@ export const PANEL_KINDS = [
   // The review inbox (review-inbox plan, phase 2): my pull requests across GitHub.
   'prs',
   // Triage: new tasks not looked at yet, across projects, with one-key actions.
-  'triage'
+  'triage',
+  // SuperSlay's own panels (its Timeline is the view's `timeline`): the tasks waiting
+  // on you, the task being slain (its whole page), the agent of a task you pick.
+  'superslay-queue',
+  'superslay-task',
+  'superslay-agent'
 ] as const
 export type PanelKind = (typeof PANEL_KINDS)[number]
 

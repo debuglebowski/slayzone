@@ -91,7 +91,7 @@ export function SuperSlayQueuePanel({
   return (
     <section
       data-testid="superslay-queue"
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface-1"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div
         data-panel-header

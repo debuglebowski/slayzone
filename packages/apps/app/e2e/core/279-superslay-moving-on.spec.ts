@@ -275,12 +275,14 @@ test.describe('SuperSlay moving on', () => {
         .getAttribute('aria-pressed')
       if (pressed === 'true') await press(mainWindow, key)
     }
-    const panel = mainWindow.locator('[data-superslay-panel]')
+    const panel = mainWindow.locator('[data-panel-id^="superslay:"]')
     await expect(panel).toHaveCount(1)
     const body = await mainWindow.getByTestId('superslay-panels').boundingBox()
-    const task = await mainWindow.locator('[data-superslay-panel="task"]').boundingBox()
-    // The body's 16 px padding either side; nothing else.
-    expect(Math.round(task!.width)).toBe(Math.round(body!.width - 32))
+    const task = mainWindow.locator('[data-panel-id="superslay:task"]')
+    // The body's 16 px padding either side; nothing else (once the panels' move settled).
+    await expect
+      .poll(async () => Math.round((await task.boundingBox())!.width))
+      .toBe(Math.round(body!.width - 32))
   })
 
   test('a snooze running out brings the task back by itself', async ({ mainWindow }) => {
@@ -330,7 +332,7 @@ test.describe('SuperSlay moving on', () => {
       'true'
     )
       await press(mainWindow, 'l')
-    await expect(mainWindow.getByTestId('superslay-timeline')).toBeVisible()
+    await expect(mainWindow.locator('[data-panel-id="superslay:timeline"]')).toBeVisible()
     await press(mainWindow, 'j')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(asking)
 

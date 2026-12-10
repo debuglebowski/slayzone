@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_SUPERSLAY_SETTINGS,
-  moveSuperSlayPanel,
   needsYouSince,
   nextInQueue,
   parseSuperSlaySettings,
@@ -16,13 +15,11 @@ import {
   shownFate,
   sortRule,
   startTally,
-  superSlayFlexPanel,
   superSlayProjectIds,
   superSlayQueue,
   superSlayTakes,
   tallySession,
   toggleLeftOut,
-  toggleSuperSlayPanel,
   waitReason,
   waitedOrder,
   waitingTasks,
@@ -42,6 +39,8 @@ import {
   nextSuperSlayCorner,
   SUPERSLAY_CORNERS
 } from './superslay'
+import { superSlayPanelsOnScreen } from './superslay-layout'
+import { panelColumns } from './superslay-layout.testing'
 
 const task = (id: string, over: Partial<SuperSlayTask> = {}): SuperSlayTask => ({
   id,
@@ -487,13 +486,14 @@ describe('settings', () => {
       advance: 'countdown',
       sessionMinutes: 25,
       whenUp: 'ask',
-      agentTaskId: null,
-      panels: {
-        order: ['queue', 'task', 'agent', 'timeline'],
-        shown: ['queue', 'task', 'agent'],
-        widths: { queue: 300, agent: 480, timeline: 420 }
-      }
+      agentTaskId: null
     })
+    expect(panelColumns(DEFAULT_SUPERSLAY_SETTINGS.layout)).toEqual([
+      ['queue', 'shown'],
+      ['task', 'shown'],
+      ['agent', 'shown'],
+      ['timeline', 'hidden']
+    ])
   })
 
   it('keeps every valid rule and value and drops the rest', () => {
@@ -550,39 +550,33 @@ describe('settings', () => {
       advance: 'countdown',
       sessionMinutes: 50,
       whenUp: 'end',
-      timelineSettings: { range: 'today' },
       agentTaskId: 't9',
       leftOutTaskIds: ['t3'],
-      panels: {
-        // Unknown and repeated panels dropped, missing ones after the rest.
-        order: ['agent', 'task', 'queue', 'timeline'],
-        shown: ['task', 'timeline'],
-        // Whole pixels, never under the least a panel takes; anything else: its default.
-        widths: { queue: 300, agent: 520, timeline: 220 }
-      }
+      layout: expect.anything()
     })
+    // Panels kept before they were a layout: a column each.
+    expect(panelColumns(parsed.layout)).toEqual([
+      // Unknown and repeated panels dropped, missing ones after the rest. Widths in
+      // whole pixels, never under the least a panel takes; anything else: its default.
+      ['agent', 'hidden', 520],
+      ['task', 'shown'],
+      ['queue', 'hidden'],
+      ['timeline', 'shown', 220]
+    ])
+    // The Timeline's settings are its instance's.
+    expect(parsed.layout.instances['superslay:timeline'].settings).toEqual({ range: 'today' })
   })
 
   it('panels kept before there were panels: the Timeline as it was switched', () => {
-    expect(parseSuperSlaySettings('{"timeline": true}').panels.shown).toEqual([
-      'queue',
-      'task',
-      'agent',
-      'timeline'
-    ])
-    expect(parseSuperSlaySettings('{"timeline": false}').panels.shown).toEqual([
-      'queue',
-      'task',
-      'agent'
-    ])
+    const shown = (raw: string) => superSlayPanelsOnScreen(parseSuperSlaySettings(raw).layout)
+    expect(shown('{"timeline": true}')).toEqual(['queue', 'task', 'agent', 'timeline'])
+    expect(shown('{"timeline": false}')).toEqual(['queue', 'task', 'agent'])
   })
 
   it('no panel shown is no choice: the default panels', () => {
-    expect(parseSuperSlaySettings('{"panels": {"shown": []}}').panels.shown).toEqual([
-      'queue',
-      'task',
-      'agent'
-    ])
+    expect(
+      superSlayPanelsOnScreen(parseSuperSlaySettings('{"panels": {"shown": []}}').layout)
+    ).toEqual(['queue', 'task', 'agent'])
   })
 
   it('settings saved before rules take the same tasks in the same order', () => {
@@ -645,46 +639,6 @@ describe('settings', () => {
     expect(superSlayProjectIds({ op: 'and', items: [p(['a', 'b'])] })).toEqual(['a', 'b'])
     expect(superSlayProjectIds({ op: 'or', items: [p(['a']), p(['b'])] })).toEqual([])
     expect(superSlayProjectIds({ op: 'and', items: [] })).toEqual([])
-  })
-})
-
-describe('panels', () => {
-  const panels = DEFAULT_SUPERSLAY_SETTINGS.panels
-
-  it('toggles a panel on and off, but never the last one shown off', () => {
-    const noQueue = toggleSuperSlayPanel(panels, 'queue')
-    expect(noQueue.shown).toEqual(['task', 'agent'])
-    expect(toggleSuperSlayPanel(noQueue, 'queue').shown).toEqual(['queue', 'task', 'agent'])
-    const alone = { ...panels, shown: ['agent' as const] }
-    expect(toggleSuperSlayPanel(alone, 'agent')).toBe(alone)
-  })
-
-  it('moves a panel before another, or to the end', () => {
-    expect(moveSuperSlayPanel(panels, 'agent', 'queue').order).toEqual([
-      'agent',
-      'queue',
-      'task',
-      'timeline'
-    ])
-    expect(moveSuperSlayPanel(panels, 'queue', null).order).toEqual([
-      'task',
-      'agent',
-      'timeline',
-      'queue'
-    ])
-    expect(moveSuperSlayPanel(panels, 'task', 'task')).toBe(panels)
-  })
-
-  it('the task takes the room left; without it, the last panel shown does', () => {
-    expect(superSlayFlexPanel(panels)).toBe('task')
-    expect(superSlayFlexPanel({ ...panels, shown: ['queue', 'agent'] })).toBe('agent')
-    expect(
-      superSlayFlexPanel({
-        ...panels,
-        order: ['agent', 'queue', 'task', 'timeline'],
-        shown: ['agent', 'queue']
-      })
-    ).toBe('queue')
   })
 })
 

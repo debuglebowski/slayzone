@@ -39,6 +39,11 @@ export interface PanelFrameProps {
   className?: string
   /** Rounded border + surface + focus glow. Off for the compact agent pane. */
   chrome?: boolean
+  /**
+   * More classes on the frame's own box while it stands alone (its rounded border; not
+   * a pane of a split): SuperSlay's task draws a thicker one.
+   */
+  frameClassName?: string
   /** Width + flex order; defaults to the strip's resolved width and order for `panelId`. */
   style?: CSSProperties
   testId?: string
@@ -66,6 +71,7 @@ export function PanelFrame({
   label,
   className,
   chrome = true,
+  frameClassName,
   style,
   testId,
   replacement,
@@ -148,7 +154,7 @@ export function PanelFrame({
         'shrink-0 flex flex-col overflow-hidden',
         chrome &&
           (splitIndex === null
-            ? 'rounded-lg bg-surface-1 border border-border'
+            ? cn('rounded-lg bg-surface-1 border border-border', frameClassName)
             : cn('bg-surface-1', splitIndex > 0 && 'border-l border-border')),
         headerDrag && '[&_[data-panel-header]]:cursor-grab [&_[data-panel-header]]:select-none',
         inCell && 'flex-1 min-w-0 min-h-0'

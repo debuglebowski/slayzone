@@ -68,18 +68,31 @@ export function useViewLayout(
 ): ViewLayoutApi {
   const [layout, setLayout] = useState<TaskLayout>(() => stored ?? viewPresetLayout(preset))
 
-  const edit = useStableCallback(
-    (fn: (current: TaskLayout) => TaskLayout | null, persist: boolean) => {
-      setLayout((current) => {
-        const next = fn(current)
-        if (!next) return current
-        const bumped = persist ? { ...next, rev: current.rev + 1 } : next
-        if (persist) queueMicrotask(() => save(bumped))
-        return bumped
-      })
-    }
-  )
+  const edit = useStableCallback((fn: LayoutEditFn, persist: boolean) => {
+    setLayout((current) => {
+      const next = fn(current)
+      if (!next) return current
+      const bumped = persist ? { ...next, rev: current.rev + 1 } : next
+      if (persist) queueMicrotask(() => save(bumped))
+      return bumped
+    })
+  })
 
+  return useLayoutEditApi(layout, edit)
+}
+
+/** An edit of a layout: the next one, or null to keep it as it is. */
+export type LayoutEditFn = (current: TaskLayout) => TaskLayout | null
+
+/**
+ * The layout ops of `ViewLayoutApi` over any layout state: `edit` applies one to the
+ * current layout, saving it when `persist` (a live drag only re-renders). A view keeps
+ * its layout itself (`useViewLayout`); SuperSlay keeps its in its settings.
+ */
+export function useLayoutEditApi(
+  layout: TaskLayout,
+  edit: (fn: LayoutEditFn, persist: boolean) => void
+): ViewLayoutApi {
   return {
     layout,
     activateTab: useStableCallback((id: string) =>

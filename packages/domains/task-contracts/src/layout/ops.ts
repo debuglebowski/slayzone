@@ -106,7 +106,11 @@ const KIND_SIZE_IDS: Record<PanelKind, string> = {
   portal: 'browser',
   automations: 'settings',
   prs: 'git',
-  triage: 'git'
+  triage: 'git',
+  // SuperSlay sizes its own columns (`superSlayLayout` in @slayzone/tabs-state).
+  'superslay-queue': 'settings',
+  'superslay-task': 'browser',
+  'superslay-agent': 'terminal'
 }
 
 /**
@@ -290,10 +294,20 @@ function newSlot(tab: LayoutTab, ctx: OpContext, weight = 1): LayoutSlot {
   }
 }
 
-function newColumn(tab: LayoutTab, size: PanelLayout, ctx: OpContext): LayoutColumn {
+/**
+ * A column's size for what moves into a new one: its base size and, when the column
+ * it leaves held nothing else, that column's dragged width (a moved panel keeps it).
+ */
+interface MovedSize {
+  size: PanelLayout
+  sizeOverride?: PanelSizeOverride
+}
+
+function newColumn(tab: LayoutTab, moved: MovedSize, ctx: OpContext): LayoutColumn {
   return {
     id: `column:${(ctx.newId ?? randomId8)()}`,
-    size: { ...size },
+    size: { ...moved.size },
+    ...(moved.sizeOverride ? { sizeOverride: { ...moved.sizeOverride } } : {}),
     slots: [newSlot(tab, ctx)]
   }
 }
@@ -304,7 +318,7 @@ function insertSplit(
   tab: LayoutTab,
   slotId: string,
   zone: SplitZone,
-  size: PanelLayout,
+  size: MovedSize,
   ctx: OpContext,
   maxColumns: number
 ): boolean {
@@ -357,19 +371,26 @@ function insertColumn(
   }
   const at =
     index === undefined ? draft.columns.length : Math.max(0, Math.min(index, draft.columns.length))
-  draft.columns.splice(at, 0, newColumn(tab, size, ctx))
+  draft.columns.splice(at, 0, newColumn(tab, { size }, ctx))
 }
 
 /** Size for a column a moved tab opens: its old column's when it leaves that column empty. */
-function movedTabSize(draft: LayoutTree, instanceId: string): PanelLayout {
+function movedTabSize(draft: LayoutTree, instanceId: string): MovedSize {
   const loc = findTab(draft, instanceId)
   const inst = draft.instances[instanceId]
   if (loc) {
     const column = draft.columns[loc.columnIndex]
     const tabs = column.slots.reduce((n, s) => n + s.tabs.length, 0)
-    if (tabs === 1) return column.size
+    if (tabs === 1) return columnSizeOf(column)
   }
-  return inst ? instanceDefaultLayout(inst.kind, inst.settings) : { unit: 'fr', value: 1 }
+  return { size: inst ? instanceDefaultLayout(inst.kind, inst.settings) : { unit: 'fr', value: 1 } }
+}
+
+/** A column's whole size: its base and its dragged width. */
+function columnSizeOf(column: LayoutColumn): MovedSize {
+  return column.sizeOverride
+    ? { size: column.size, sizeOverride: column.sizeOverride }
+    : { size: column.size }
 }
 
 // ── Ops ──────────────────────────────────────────────────────────────────────
@@ -464,12 +485,12 @@ export function moveSlot<T extends LayoutTree>(
       return
     }
     // The group leaves its column; a column it empties lends its size to the new one.
-    const size =
+    const size: MovedSize =
       column.slots.length === 1
-        ? column.size
+        ? columnSizeOf(column)
         : (() => {
             const inst = slot.activeInstanceId ? d.instances[slot.activeInstanceId] : undefined
-            return inst ? instanceDefaultLayout(inst.kind, inst.settings) : column.size
+            return { size: inst ? instanceDefaultLayout(inst.kind, inst.settings) : column.size }
           })()
     column.slots.splice(from.slotIndex, 1)
     insertSlotSplit(d, { ...slot, weight: 1 }, target.slotId, target.zone, size, ctx)
@@ -495,7 +516,7 @@ function insertSlotSplit(
   slot: LayoutSlot,
   slotId: string,
   zone: SplitZone,
-  size: PanelLayout,
+  moved: MovedSize,
   ctx: OpContext
 ): void {
   const loc = findSlot(draft, slotId)
@@ -506,7 +527,8 @@ function insertSlotSplit(
   if (z === 'left' || z === 'right') {
     draft.columns.splice(loc.columnIndex + (z === 'right' ? 1 : 0), 0, {
       id: `column:${(ctx.newId ?? randomId8)()}`,
-      size: { ...size },
+      size: { ...moved.size },
+      ...(moved.sizeOverride ? { sizeOverride: { ...moved.sizeOverride } } : {}),
       slots: [slot]
     })
     return
@@ -794,7 +816,7 @@ function placeTab(
   if (placement.type === 'tab' && insertIntoSlot(d, tab, placement.slotId, placement.index)) return
   if (
     placement.type === 'split' &&
-    insertSplit(d, tab, placement.slotId, placement.zone, size, ctx, max)
+    insertSplit(d, tab, placement.slotId, placement.zone, { size }, ctx, max)
   )
     return
   insertColumn(d, tab, size, ctx, placement.type === 'column' ? placement.index : undefined, max)
@@ -812,7 +834,7 @@ export function appendColumnDraft(
   ctx: OpContext = {}
 ): void {
   draft.instances[inst.id] = inst
-  const column = newColumn({ instanceId: inst.id }, size, ctx)
+  const column = newColumn({ instanceId: inst.id }, { size }, ctx)
   if (!draft.columns.some((c) => c.id === inst.id)) column.id = inst.id
   if (!draft.columns.some((c) => c.slots.some((s) => s.id === inst.id)))
     column.slots[0].id = inst.id

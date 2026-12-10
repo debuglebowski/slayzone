@@ -205,6 +205,21 @@ describe('splitAt', () => {
     expect(after.columns[1].size).toMatchObject({ unit: 'px', value: 440 })
   })
 
+  test('a lone tab moved off its column takes the column size, its dragged width too', () => {
+    const l = layout([[['terminal']], [['settings']]])
+    l.columns[1].size = { unit: 'px', value: 440 }
+    l.columns[1].sizeOverride = { unit: 'px', value: 520 }
+    const after = splitAt(l, 'settings', 's-terminal', 'left', ctx)
+    expect(shape(after)).toEqual([[['settings']], [['terminal']]])
+    expect(after.columns[0].size).toMatchObject({ unit: 'px', value: 440 })
+    expect(after.columns[0].sizeOverride).toEqual({ unit: 'px', value: 520 })
+    // A tab leaving a column with others: the kind's default, no dragged width.
+    const shared = layout([[['terminal', 'settings']]])
+    shared.columns[0].sizeOverride = { unit: 'px', value: 600 }
+    const off = splitAt(shared, 'settings', 's-terminal', 'right', ctx)
+    expect(off.columns[1].sizeOverride).toBeUndefined()
+  })
+
   test(`left/right beyond ${MAX_LAYOUT_COLUMNS} columns fall back to before/after`, () => {
     const rest = ['browser', 'editor', 'artifacts', 'diff', 'settings', 'processes', 'web:a']
     const withExtra = layout([[['terminal', 'web:x']], ...rest.map((id) => [[id]])])
@@ -504,6 +519,13 @@ describe('moveSlot', () => {
     const after = moveSlot(l, 's-settings', { type: 'split', slotId: 's-terminal', zone: 'left' })
     expect(shape(after)).toEqual([[['settings']], [['terminal']]])
     expect(after.columns[0].size).toMatchObject({ unit: 'px', value: 440 })
+  })
+
+  test("a group that empties its column keeps the column's dragged width", () => {
+    const l = layout([[['terminal']], [['settings']]])
+    l.columns[1].sizeOverride = { unit: 'px', value: 520 }
+    const after = moveSlot(l, 's-settings', { type: 'split', slotId: 's-terminal', zone: 'left' })
+    expect(after.columns[0].sizeOverride).toEqual({ unit: 'px', value: 520 })
   })
 
   test('targets in the group itself and unknown ids change nothing', () => {
