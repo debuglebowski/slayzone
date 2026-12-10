@@ -25,7 +25,12 @@ export interface TaskChange {
   /** What the history shows of it (`SuperSlayHistoryEntry.payload`). */
   payload?: Record<string, unknown>
   /** Other writes it made (Done: subtasks completed, the task unpinned), undone with it. */
-  extra?: { undo: () => Promise<void>; redo: () => Promise<void> }
+  extra?: {
+    undo: () => Promise<void>
+    redo: () => Promise<void>
+    /** Other tasks it completed: undone, they no longer count as done. */
+    completedIds?: string[]
+  }
 }
 
 type TaskFields = Pick<

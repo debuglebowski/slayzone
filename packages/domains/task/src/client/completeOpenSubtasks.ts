@@ -50,6 +50,8 @@ export interface CompletionGate {
 export interface CompletionUndo {
   undo: () => Promise<void>
   redo: () => Promise<void>
+  /** The subtasks it completed: undone, they no longer count as done. */
+  completedIds: string[]
 }
 
 const NOTHING = async (): Promise<CompletionUndo | null> => null
@@ -228,7 +230,7 @@ function afterCompleteOf(
         }
       }
     })
-    return { undo, redo }
+    return { undo, redo, completedIds: chosen.flatMap((g) => g.rows.map((r) => r.id)) }
   }
 }
 

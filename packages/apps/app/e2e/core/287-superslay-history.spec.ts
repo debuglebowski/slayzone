@@ -50,6 +50,7 @@ const mainState = (page: Page, taskId: string) =>
 
 test.describe('SuperSlay history', () => {
   const ids: string[] = []
+  let projectId = ''
 
   test.beforeAll(async ({ mainWindow }) => {
     await enableSuperSlayLab(mainWindow)
@@ -60,6 +61,7 @@ test.describe('SuperSlay history', () => {
       color: '#22c55e',
       path: TEST_PROJECT_PATH
     })
+    projectId = project.id
     for (const title of ['Stopped A', 'Stopped B', 'Stopped C']) {
       const t = await s.createTask({
         projectId: project.id,
@@ -143,6 +145,89 @@ test.describe('SuperSlay history', () => {
     await expect(entries(mainWindow, 'snooze')).toHaveCount(0)
   })
 
+  test('Z undoes Snooze', async ({ mainWindow }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    await press(mainWindow, 'h')
+    const input = mainWindow.getByTestId('snooze-input')
+    await input.fill('in 2 days')
+    await input.press('Enter')
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.snoozed_until).toBeTruthy()
+    await expect(entries(mainWindow, 'snooze')).toHaveCount(1)
+    await press(mainWindow, 'z')
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.snoozed_until).toBeNull()
+    await expect(entries(mainWindow, 'snooze')).toHaveAttribute('data-undo', 'undone')
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
+    await expect(waiting(mainWindow)).toHaveText('3')
+  })
+
+  test('Z undoes Blocked', async ({ mainWindow }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    await press(mainWindow, 'b')
+    await mainWindow.getByTestId('blocked-mode-reason').click()
+    await mainWindow.getByTestId('blocked-comment').fill('needs sign-off')
+    await mainWindow.getByTestId('blocked-submit').click()
+    await expect(mainWindow.getByTestId('blocked-dialog')).toBeHidden()
+    await expect
+      .poll(async () => await getTask(mainWindow, shown))
+      .toMatchObject({ is_blocked: true, blocked_comment: 'needs sign-off' })
+    await expect(entries(mainWindow, 'block')).toHaveCount(1)
+    await press(mainWindow, 'z')
+    await expect
+      .poll(async () => await getTask(mainWindow, shown))
+      .toMatchObject({ is_blocked: false, blocked_comment: null, blocked_until: null })
+    await expect(entries(mainWindow, 'block')).toHaveAttribute('data-undo', 'undone')
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
+    await expect(waiting(mainWindow)).toHaveText('3')
+  })
+
+  test('undoing Done puts back the subtasks it completed, and the counts', async ({
+    mainWindow
+  }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    const s = seed(mainWindow)
+    await s.setSetting('complete_task_subtasks', 'ask')
+    const sub = (await s.createTask({ projectId, parentId: shown, title: 'Sub', status: 'todo' }))
+      .id
+    await s.refreshData()
+    await press(mainWindow, 'd')
+    const dialog = mainWindow.getByTestId('complete-task-dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByTestId('complete-task-main').click()
+    await expect(dialog).toBeHidden()
+    await expect
+      .poll(async () => [
+        (await getTask(mainWindow, shown))?.status,
+        (await getTask(mainWindow, sub))?.status
+      ])
+      .toEqual(['done', 'done'])
+    await expect(count(mainWindow, 'done')).toHaveText('2')
+    await press(mainWindow, 'z')
+    await expect
+      .poll(async () => [
+        (await getTask(mainWindow, shown))?.status,
+        (await getTask(mainWindow, sub))?.status
+      ])
+      .toEqual(['in_progress', 'todo'])
+    await expect(count(mainWindow, 'done')).toHaveText('0')
+    await s.deleteTask(sub)
+  })
+
+  test('a task changed since is left as it is: its entry says so', async ({ mainWindow }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    await press(mainWindow, 'd')
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('done')
+    const done = entries(mainWindow, 'done').first()
+    await expect(done).not.toHaveAttribute('data-undo', /.+/)
+    // Reopened somewhere else: undo would overwrite that.
+    await seed(mainWindow).updateTask({ id: shown, status: 'todo' })
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('todo')
+    await press(mainWindow, 'z')
+    await expect(done).toHaveAttribute('data-undo', 'stale')
+    await expect(done).toContainText('Changed since')
+    expect((await getTask(mainWindow, shown))?.status).toBe('todo')
+    await seed(mainWindow).updateTask({ id: shown, status: 'in_progress' })
+  })
+
   test('a session ended shows below the next, its entries kept', async ({ mainWindow }) => {
     await press(mainWindow, 'Escape')
     await expect(superslay(mainWindow)).toHaveCount(0)
@@ -156,9 +241,20 @@ test.describe('SuperSlay history', () => {
     await expect(
       past.locator('[data-testid="superslay-history-entry"][data-kind="acknowledge"]')
     ).toHaveCount(1)
-    await expect(
-      past.locator('[data-testid="superslay-history-entry"][data-kind="done"]')
-    ).toHaveAttribute('data-undo', 'undone')
+    // Undone, then a later action cleared redo: final.
+    for (const [kind, undo] of [
+      ['done', 'final'],
+      ['done', 'stale'],
+      ['snooze', 'final'],
+      ['block', 'final']
+    ])
+      await expect(
+        past
+          .locator(
+            `[data-testid="superslay-history-entry"][data-kind="${kind}"][data-undo="${undo}"]`
+          )
+          .first()
+      ).toBeVisible()
     // Undo reaches only the session running now.
     await expect(mainWindow.getByTestId('superslay-undo')).toBeDisabled()
   })

@@ -275,7 +275,8 @@ function mark(id: string, undo: SuperSlayUndoState | null): void {
     )
 }
 
-let busy = false
+/** Undo and redo, one after another: a press while one runs waits its turn. */
+let queue: Promise<void> = Promise.resolve()
 
 const BOARD_WAIT_MS = 3000
 
@@ -300,7 +301,8 @@ async function until(holds: () => boolean, ms: number): Promise<boolean> {
 const WAITING_WAIT_MS = 1500
 
 /**
- * An action undone takes back what it counted: its task done (Done undone), and its task
+ * An action undone takes back what it counted: its task done (Done undone, with the
+ * subtasks it completed), and its task
  * slain when it is waiting on you again — both only as counted since its visit began.
  * The slain entry shows as undone.
  */
@@ -318,7 +320,9 @@ async function untallyUndone(target: SuperSlayHistoryEntry, change: TaskChange):
   const { session } = getSuperSlayState()
   if (!session?.tally) return
   let tally = session.tally
-  if (change.kind === 'done') tally = untally(tally, 'done', taskId, from.done)
+  if (change.kind === 'done')
+    for (const id of [taskId, ...(change.extra?.completedIds ?? [])])
+      tally = untally(tally, 'done', id, from.done)
   if (waiting) {
     const index = tally.slainIds.lastIndexOf(taskId)
     const next = untally(tally, 'slain', taskId, from.slain)
@@ -344,7 +348,6 @@ async function untallyUndone(target: SuperSlayHistoryEntry, change: TaskChange):
  * the entry is marked changed since and the task left as it is. The task shows.
  */
 async function step(which: 'undo' | 'redo'): Promise<void> {
-  if (busy) return
   const target =
     which === 'undo' ? superSlayUndoTarget(state.entries) : superSlayRedoTarget(state.entries)
   if (!target) {
@@ -352,10 +355,33 @@ async function step(which: 'undo' | 'redo'): Promise<void> {
     return
   }
   const change = changes.get(target.id)
-  const task = target.taskId ? host?.getTask(target.taskId) : undefined
   const verb = change ? VERBS[change.kind] : 'that'
+  if (!change) {
+    mark(target.id, 'stale')
+    toast(`Can't ${which} ${verb}: the task is gone`)
+    return
+  }
+  await apply(which, target, change, verb)
+}
+
+/** The task as it is now: from its hub (the board's copy may lag a change made
+ * elsewhere), else the board's; null when it is gone. */
+async function taskNow(taskId: string): Promise<Task | null> {
+  const fresh = await getClientForTask(taskId)
+    .task.get.query({ id: taskId })
+    .catch(() => undefined)
+  return fresh === undefined ? (host?.getTask(taskId) ?? null) : fresh
+}
+
+async function apply(
+  which: 'undo' | 'redo',
+  target: SuperSlayHistoryEntry,
+  change: TaskChange,
+  verb: string
+): Promise<void> {
+  const task = await taskNow(change.taskId)
   const title = task?.title ? ` · ${task.title}` : ''
-  if (!change || !task) {
+  if (!task) {
     mark(target.id, 'stale')
     toast(`Can't ${which} ${verb}: the task is gone`)
     return
@@ -367,7 +393,6 @@ async function step(which: 'undo' | 'redo'): Promise<void> {
     toast(`Can't ${which} ${verb}${title}: it changed since`)
     return
   }
-  busy = true
   mark(target.id, which === 'undo' ? 'undone' : null)
   // Redone on the task shown is you dealing with it, as the action was: it counts.
   if (which === 'redo' && getSuperSlayState().currentId === change.taskId)
@@ -386,13 +411,16 @@ async function step(which: 'undo' | 'redo'): Promise<void> {
     toast.error(
       `Couldn't ${which} ${verb}: ${error instanceof Error ? error.message : String(error)}`
     )
-  } finally {
-    busy = false
   }
 }
 
-export const undoSuperSlay = (): Promise<void> => step('undo')
-export const redoSuperSlay = (): Promise<void> => step('redo')
+function enqueue(which: 'undo' | 'redo'): Promise<void> {
+  queue = queue.then(() => step(which)).catch(() => undefined)
+  return queue
+}
+
+export const undoSuperSlay = (): Promise<void> => enqueue('undo')
+export const redoSuperSlay = (): Promise<void> => enqueue('redo')
 
 /** What undo and redo would take now: the panel's buttons. */
 export function useSuperSlayUndoable(): { canUndo: boolean; canRedo: boolean } {
