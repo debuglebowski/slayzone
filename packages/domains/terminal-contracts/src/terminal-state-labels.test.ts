@@ -25,7 +25,7 @@ test('uses the words desktop shows', () => {
   expect(TERMINAL_STATE_LABELS).toEqual({
     starting: 'Starting',
     running: 'Active',
-    background: 'Subagents working',
+    background: 'Idle',
     idle: 'Idle',
     error: 'Error',
     dead: 'Stopped',

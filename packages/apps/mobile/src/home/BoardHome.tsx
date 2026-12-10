@@ -445,7 +445,7 @@ export function BoardHome(props: BoardHomeProps) {
               const tabFeed = feeds.find((f) => f.hub.id === ref.hubId)
               const row = tabFeed ? findTaskRow(tabFeed, ref.taskId) : null
               const on = sameTask(ref, activeRef)
-              const dot = tabFeed && row ? taskAgentDot(tabFeed, row.task, openAsks) : null
+              const dot = tabFeed && row ? taskAgentDot(tabFeed, row.task) : null
               return (
                 <Pressable
                   key={rowKey(ref.hubId, ref.taskId)}

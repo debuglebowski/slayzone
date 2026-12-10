@@ -3,11 +3,21 @@
  * icon of a column category (`task-status.ts`: dashed circle backlog, ring unstarted,
  * ring + dot started, filled ✓ completed, ✕ canceled, tray triage), the priority icon
  * (`priority-icon.tsx`: lightning urgent, 3 bars, dashes someday), the agent dot
- * (`TerminalProgressDot`: pulses while running; paused = ❙❙), the subtask ring.
+ * (`TerminalProgressDot`: the main agent's state; pulses while running; paused = ❙❙),
+ * the unread diamond and the background marker (`UnreadMark`, `BackgroundWorkMarker`),
+ * the subtask ring.
  */
 import type { WorkflowCategory } from '@slayzone/workflow'
 import { useEffect, useState } from 'react'
-import { AccessibilityInfo, Animated, StyleSheet, Text, View } from 'react-native'
+import { UNREAD_LABEL } from '@slayzone/terminal-contracts'
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Animated,
+  StyleSheet,
+  Text,
+  View
+} from 'react-native'
 import type { AgentDot as AgentDotKind, CardTag } from '../board/card-model'
 import {
   AGENT_DOT_COLORS,
@@ -147,9 +157,7 @@ export function PriorityIcon({ priority, size = 14 }: { priority: number; size?:
 }
 
 const DOT_LABELS: Readonly<Record<AgentDotKind, string>> = {
-  attention: 'Needs you',
   running: 'Running',
-  background: 'Subagents working',
   idle: 'Idle',
   error: 'Error',
   hibernated: 'Paused'
@@ -180,7 +188,7 @@ function useReduceMotion(): boolean | null {
 export function AgentDot({ kind, size = 9 }: { kind: AgentDotKind; size?: number }) {
   const [pulse] = useState(() => new Animated.Value(1))
   const reduceMotion = useReduceMotion()
-  const animated = (kind === 'running' || kind === 'attention') && reduceMotion === false
+  const animated = kind === 'running' && reduceMotion === false
   useEffect(() => {
     if (!animated) return
     // JS driver: a native-driver loop warns whenever its card unmounts mid-frame (a board
@@ -221,17 +229,48 @@ export function AgentDot({ kind, size = 9 }: { kind: AgentDotKind; size?: number
 }
 
 /**
- * The task is unread (`needs_attention`): a small dot in the primary colour — its own
- * fact, beside the agent's dot; it never says which group the agent is in.
+ * The task is unread (`needs_attention`, masked while snoozed): a small diamond in the
+ * info colour after the title — its own fact; it never says which group the agent is in.
  */
-export function UnreadDot({ size = 7 }: { size?: number }) {
+export function UnreadDiamond({ size = 6 }: { size?: number }) {
   const theme = useTheme()
   return (
     <View
-      testID="unread-dot"
-      accessibilityLabel="Unread"
-      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: theme.primary }}
+      testID="unread-diamond"
+      accessibilityLabel={UNREAD_LABEL}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 1,
+        backgroundColor: theme.info,
+        transform: [{ rotate: '45deg' }]
+      }}
     />
+  )
+}
+
+/**
+ * Work beside the main agent — subagents, Monitors, background jobs (dev servers not
+ * counted): a small spinner and the count, the breakdown read aloud.
+ */
+export function BackgroundMarker({ count, label }: { count: number; label: string }) {
+  const theme = useTheme()
+  return (
+    <View
+      testID="background-marker"
+      accessibilityLabel={label}
+      accessible
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+    >
+      <ActivityIndicator
+        size="small"
+        color={theme.mutedForeground}
+        style={{ transform: [{ scale: 0.6 }] }}
+      />
+      <Text style={{ fontSize: 11, color: theme.mutedForeground, fontVariant: ['tabular-nums'] }}>
+        {count}
+      </Text>
+    </View>
   )
 }
 

@@ -26,9 +26,12 @@ import {
   SUPERSLAY_ADVANCES,
   SUPERSLAY_COUNTDOWN_MS,
   SUPERSLAY_ORDERS,
+  superSlayProjectIds,
   tallySession,
   toggleSuperSlayPanel,
   useTabStore,
+  waitedOrder,
+  withWaitedOrder,
   type SuperSlayAdvance,
   type SuperSlayOrder,
   type SuperSlayPanel,
@@ -511,7 +514,7 @@ export function SuperSlayView({
               update({ advance })
               setSuperSlayState({ following: true })
             }}
-            onOrder={(order) => update({ order })}
+            onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
             onTimeline={() => togglePanel('timeline')}
             onKeys={() => setKeysOpen(true)}
             onMarkDone={() => current && markDone(current)}
@@ -532,8 +535,8 @@ export function SuperSlayView({
                 working={data.working}
                 projects={board.projects}
                 currentId={currentId}
-                order={settings.order}
-                onOrder={(order) => update({ order })}
+                order={waitedOrder(settings.sorts)}
+                onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
                 onPick={goTo}
               />
             ),
@@ -594,7 +597,7 @@ export function SuperSlayView({
                   onSettings={(patch) =>
                     update((s) => ({ timelineSettings: { ...s.timelineSettings, ...patch } }))
                   }
-                  projectIds={settings.projectIds ?? []}
+                  projectIds={superSlayProjectIds(settings.conditions)}
                   isActive
                   onAnswer={(askId) => {
                     const ask = data.openAsks.find((a) => a.id === askId)
@@ -795,9 +798,10 @@ function SuperSlayMenu({
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>Order</DropdownMenuLabel>
+        {/* The Time waiting rule's direction; picking one adds the rule when it's missing. */}
+        <DropdownMenuLabel>Time waiting</DropdownMenuLabel>
         <DropdownMenuRadioGroup
-          value={settings.order}
+          value={waitedOrder(settings.sorts) ?? ''}
           onValueChange={(v) => onOrder(v as SuperSlayOrder)}
         >
           {SUPERSLAY_ORDERS.map((o) => (

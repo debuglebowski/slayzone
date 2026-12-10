@@ -27,7 +27,8 @@ import {
   SIDE_QUESTION_TIMEOUT_MS,
   userMessageText,
   type SideAnswer,
-  type SideQuestionRequest
+  type SideQuestionRequest,
+  type BackgroundWorkDetail
 } from '@slayzone/terminal-contracts'
 import {
   TIMELINE_PROJECTION_VERSION,
@@ -281,13 +282,14 @@ export interface TransportDeps {
     oldState: ChatTerminalState
   ) => void
   /**
-   * Broadcast the session's count of background commands still running (the
-   * dot's jobs orbit): the default publishes it on the pty event stream
+   * Broadcast the session's count of background commands still running, with the
+   * background sub-agents still running (`detail.subagents`; the row's background
+   * marker): the default publishes it on the pty event stream
    * (`pty.onBackgroundJobs`), as a terminal agent's count is.
    */
-  broadcastBackgroundJobs: (sessionId: string, count: number) => void
-  /** The same count for a host that relays it (the computer → its hub). Default none. */
-  onBackgroundJobsChange?: (sessionId: string, count: number) => void
+  broadcastBackgroundJobs: (sessionId: string, count: number, detail?: BackgroundWorkDetail) => void
+  /** The same for a host that relays it (the computer → its hub). Default none. */
+  onBackgroundJobsChange?: (sessionId: string, count: number, detail?: BackgroundWorkDetail) => void
   /**
    * Broadcast what the session waits on the user for (`chat-waiting.ts`): the
    * default publishes it on the pty event stream (`'waiting-on'` →
@@ -489,6 +491,8 @@ interface ChatTab {
   statusKey: string
   /** The background-job count clients were last told. */
   reportedJobs: number
+  /** The background sub-agent count clients were last told (with the jobs). */
+  reportedSubagents: number
   /** What was recorded of each prompt in `pendingPrompts` (and the model's pending
    *  ids) when it arrived: who raised it, what for, since when. */
   promptDetails: Map<string, PendingPrompt>
@@ -814,8 +818,8 @@ export function createChatTransport(
       publishChatStateChange(sessionId, newState, oldState)
       electronBroadcast('pty:state-change')(sessionId, newState, oldState)
     },
-    broadcastBackgroundJobs: (sessionId, count) => {
-      ptyEvents.emit('background-jobs', sessionId, count)
+    broadcastBackgroundJobs: (sessionId, count, detail) => {
+      ptyEvents.emit('background-jobs', sessionId, count, undefined, detail)
     },
     broadcastWaitingOn: (sessionId, waitingOn, awaitingUser) => {
       ptyEvents.emit('waiting-on', sessionId, waitingOn, awaitingUser)
@@ -1296,11 +1300,13 @@ export function createChatTransport(
       deps.broadcastStateChange(sessionId, next, old)
       deps.onStateChange?.(sessionId, next, old)
     }
-    const jobs = tab.closed ? 0 : tab.work.counts().jobs
-    if (jobs !== tab.reportedJobs) {
-      tab.reportedJobs = jobs
-      deps.broadcastBackgroundJobs(sessionId, jobs)
-      deps.onBackgroundJobsChange?.(sessionId, jobs)
+    const work = tab.closed ? { jobs: 0, subAgents: 0 } : tab.work.counts()
+    if (work.jobs !== tab.reportedJobs || work.subAgents !== tab.reportedSubagents) {
+      tab.reportedJobs = work.jobs
+      tab.reportedSubagents = work.subAgents
+      const detail: BackgroundWorkDetail = work.subAgents > 0 ? { subagents: work.subAgents } : {}
+      deps.broadcastBackgroundJobs(sessionId, work.jobs, detail)
+      deps.onBackgroundJobsChange?.(sessionId, work.jobs, detail)
     }
     publishWaiting(tab, sessionId)
     publishStatus(tab)
@@ -2785,6 +2791,7 @@ export function createChatTransport(
       statusRevision: 0,
       statusKey: '',
       reportedJobs: 0,
+      reportedSubagents: 0,
       promptDetails: new Map(),
       reportedWaiting: NOT_WAITING,
       usedResume: Boolean(opts.conversationId),
@@ -5315,6 +5322,7 @@ export function createChatTransport(
         lastOutputTime: tab.lastOutputTime,
         state,
         ...(tab.reportedJobs > 0 ? { backgroundJobs: tab.reportedJobs } : {}),
+        ...(tab.reportedSubagents > 0 ? { backgroundSubagents: tab.reportedSubagents } : {}),
         ...(tab.reportedWaiting.waitingOn
           ? { waitingOn: structuredClone(tab.reportedWaiting.waitingOn) }
           : {}),

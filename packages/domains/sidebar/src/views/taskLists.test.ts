@@ -18,7 +18,6 @@ import {
   groupByRecent,
   groupOrderSections,
   holdOrder,
-  needsReason,
   needsYouSince,
   needsYouTasks,
   nestSections,
@@ -26,6 +25,7 @@ import {
   sectionsForBlock,
   shortAgeLabel,
   rowTimeSince,
+  rowTimeTitle,
   tasksForBlock,
   type TaskListInput,
   type TaskSection,
@@ -63,13 +63,12 @@ describe('agent buckets', () => {
   const unacked = (id: string, extra: Partial<Task> = {}) =>
     task(id, { acknowledged: false, ...extra })
   test('a stopped main agent needs you until acknowledged; running/starting run', () => {
-    for (const s of ['idle', 'error', 'background'] as TerminalState[]) {
+    for (const s of ['idle', 'error', 'background', 'hibernated'] as TerminalState[]) {
       expect(agentBucket(unacked('a'), s, false, false)).toBe('needs-you')
       expect(agentBucket(task('a', { acknowledged: true }), s, false, false)).toBe('idle')
     }
     for (const s of ['running', 'starting'] as TerminalState[])
       expect(agentBucket(unacked('a'), s, false, false)).toBe('running')
-    expect(agentBucket(unacked('a'), 'hibernated', false, false)).toBe('paused')
     for (const s of [undefined, 'dead'] as Array<TerminalState | undefined>)
       expect(agentBucket(unacked('a'), s, false, false)).toBe('none')
   })
@@ -78,9 +77,14 @@ describe('agent buckets', () => {
     expect(
       agentBucket(task('a', { needs_attention: true, acknowledged: true }), 'idle', false, false)
     ).toBe('idle')
-    expect(agentBucket(task('a', { needs_attention: true }), 'hibernated', false, false)).toBe(
-      'paused'
-    )
+    expect(
+      agentBucket(
+        task('a', { needs_attention: true, acknowledged: true }),
+        'hibernated',
+        false,
+        false
+      )
+    ).toBe('idle')
     // An older hub sends no `acknowledged`: NOT unread stands in for it.
     expect(agentBucket(task('a', { needs_attention: true }), 'idle', false, false)).toBe(
       'needs-you'
@@ -124,8 +128,7 @@ describe('agent buckets', () => {
     expect(groups.map((g) => [g.key, g.tasks.map((t) => t.id)])).toEqual([
       ['needs-you', ['b', 'u']],
       ['running', ['r']],
-      ['idle', ['i']],
-      ['paused', ['p']],
+      ['idle', ['p', 'i']],
       ['none', ['n']]
     ])
   })
@@ -181,6 +184,27 @@ describe('needs you', () => {
       (id) => id === 'asks'
     )
     expect(list.map((t) => t.id)).toEqual(['idle', 'asks'])
+  })
+
+  test('a snoozed task is not in Needs you — stopped, unacknowledged, unread or blocked', () => {
+    const snoozed = {
+      snoozed_until: '2099-01-01T00:00:00Z',
+      acknowledged: false
+    }
+    const list = needsYouTasks(
+      [
+        task('stopped', snoozed),
+        task('unread', { ...snoozed, needs_attention: true }),
+        task('blocked', snoozed),
+        task('woke', { ...snoozed, snoozed_until: null })
+      ],
+      () => 'idle',
+      undefined,
+      'in-place',
+      (id) => id === 'blocked'
+    )
+    expect(list.map((t) => t.id)).toEqual(['woke'])
+    expect(agentBucket(task('a', snoozed), 'idle', false, false)).toBe('idle')
   })
 
   test('only Needs you waits on you (Idle is acknowledged)', () => {
@@ -248,6 +272,24 @@ describe('needs you order', () => {
     expect(shortAgeLabel(now + 60_000, now)).toBe('now')
   })
 
+  test("the row time's tooltip says what the time is, per the row's agent", () => {
+    const now = Date.UTC(2026, 0, 2, 12)
+    const ago = (m: number) => now - m * 60_000
+    expect(rowTimeTitle('running', 'running', false, ago(23), now)).toBe('Working for 23m')
+    expect(rowTimeTitle('running', 'starting', false, ago(1), now)).toBe('Starting for 1m')
+    expect(rowTimeTitle('needs-you', 'idle', false, ago(16), now)).toBe('Stopped 16m ago')
+    expect(rowTimeTitle('idle', 'background', false, ago(16), now)).toBe('Stopped 16m ago')
+    expect(rowTimeTitle('idle', 'error', false, ago(120), now)).toBe('Errored 2h ago')
+    expect(rowTimeTitle('needs-you', 'hibernated', false, ago(3 * 1440), now)).toBe('Paused 3d ago')
+    expect(rowTimeTitle('needs-you', 'running', true, ago(4), now)).toBe('Waiting on you for 4m')
+    expect(rowTimeTitle('needs-you', undefined, true, ago(4), now)).toBe('Waiting on you for 4m')
+    expect(rowTimeTitle('none', undefined, false, ago(60), now)).toBe('Last activity 1h ago')
+    expect(rowTimeTitle('none', 'dead', false, ago(0), now)).toBe('Last activity just now')
+    expect(rowTimeTitle('running', 'running', false, ago(0), now)).toBe(
+      'Working for less than a minute'
+    )
+  })
+
   test('hold: shown tasks keep their places, new ones follow, gone ones drop', () => {
     const ids = (ts: Task[]) => ts.map((t) => t.id)
     expect(ids(holdOrder([task('c'), task('a'), task('b')], ['a', 'b', 'c']))).toEqual([
@@ -274,7 +316,6 @@ describe('row time', () => {
     expect(rowTimeSince(t, 'needs-you')).toBe(1)
     expect(rowTimeSince(t, 'running')).toBe(2)
     expect(rowTimeSince(t, 'idle')).toBe(2)
-    expect(rowTimeSince(t, 'paused')).toBe(2)
     expect(rowTimeSince(t, 'none')).toBe(3)
   })
   test('before the hub stamped its state: the last activity', () => {
@@ -282,29 +323,6 @@ describe('row time', () => {
     expect(rowTimeSince(old, 'running')).toBe(3)
     expect(rowTimeSince(old, 'idle')).toBe(3)
     expect(rowTimeSince(task('c'), 'none')).toBeNull()
-  })
-})
-
-describe('needs reason', () => {
-  test('a blocker (open ask, question, permission) wins, then error, then a finished turn', () => {
-    expect(needsReason(task('a'), 'idle', true, false)).toBe('asks')
-    expect(needsReason(task('a'), 'running', true, false)).toBe('asks')
-    expect(needsReason(task('a', { needs_attention: true }), 'error', false, false)).toBe('error')
-    expect(needsReason(task('a', { needs_attention: true }), 'idle', false, false)).toBe('finished')
-    expect(needsReason(task('a', { acknowledged: false }), 'background', false, false)).toBe(
-      'finished'
-    )
-  })
-
-  test('nothing for a done task, blocked or not', () => {
-    expect(needsReason(task('a', { acknowledged: false }), 'idle', false, true)).toBeNull()
-    expect(needsReason(task('a'), 'idle', true, true)).toBeNull()
-  })
-
-  test('nothing when it does not need you: running, or acknowledged', () => {
-    expect(needsReason(task('a', { acknowledged: false }), 'running', false, false)).toBeNull()
-    expect(needsReason(task('a'), 'idle', false, false)).toBeNull()
-    expect(needsReason(task('a', { acknowledged: true }), 'error', false, false)).toBeNull()
   })
 })
 
@@ -698,18 +716,20 @@ describe('Tasks block', () => {
         statuses: ['todo', 'in_progress', 'done']
       }).map((s) => s.key)
     const on = { ...config().display, treeGroupPinned: true, treeGroupTemporary: true }
-    expect(keys({ groupBy: 'agent' })).toEqual(['needs-you', 'running', 'idle', 'paused', 'none'])
+    expect(keys({ groupBy: 'agent' })).toEqual(['needs-you', 'running', 'idle', 'none'])
     expect(keys({ groupBy: 'agent', display: on })).toEqual([
       '__pinned__',
       'needs-you',
       'running',
       'idle',
-      'paused',
       'none',
       '__temporary__'
     ])
-    const saved = ['running', 'needs-you', 'none', 'idle', 'paused']
+    const saved = ['running', 'needs-you', 'none', 'idle']
     expect(keys({ groupBy: 'agent', groupOrder: { agent: saved } })).toEqual(saved)
+    // An order saved while Paused was a group: it is left out, the rest keep their places.
+    const withPaused = ['running', 'paused', 'needs-you', 'none', 'idle']
+    expect(keys({ groupBy: 'agent', groupOrder: { agent: withPaused } })).toEqual(saved)
     expect(keys({ groupBy: 'status' })).toEqual(['todo', 'in_progress', 'done'])
     expect(keys({ groupBy: 'status', status: ['done', 'todo'] })).toEqual(['todo', 'done'])
     expect(keys({ groupBy: 'priority', priority: [4, 1] })).toEqual(['p1', 'p4'])
@@ -721,7 +741,7 @@ describe('Tasks block', () => {
     expect(keys({ groupBy: 'none', display: on })).toEqual(['__pinned__', 'all', '__temporary__'])
     expect(
       keys({ groupBy: 'agent', display: { ...config().display, treeGroupSnoozed: true } })
-    ).toEqual(['needs-you', 'running', 'idle', 'paused', 'none', '__snoozed__'])
+    ).toEqual(['needs-you', 'running', 'idle', 'none', '__snoozed__'])
   })
 
   test('orderSections: saved order first, unnamed ones after their natural predecessor', () => {

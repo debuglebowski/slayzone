@@ -16,6 +16,7 @@ import {
   agentHookSignalOf,
   applyBackgroundJobHook,
   backgroundServersOf,
+  backgroundWorkDetailOf,
   dropBackgroundJobs,
   noteBackgroundJobPorts,
   createAgentTree,
@@ -98,12 +99,17 @@ function stopBackgroundJobPoll(sessionId: string): void {
   backgroundJobPolls.delete(sessionId)
 }
 
-/** Publish the session's job count + listening jobs, and (re)arm or stop its
- *  poll to match. */
+/** Publish the session's background work — job count, listening jobs, Monitors,
+ *  subagents in flight — and (re)arm or stop its job poll to match. */
 function syncBackgroundJobs(sessionId: string, bridge: TerminalStateBridge): void {
   const tree = agentTrees.get(sessionId)
   const count = tree?.backgroundJobs.size ?? 0
-  bridge.noteBackgroundJobs?.(sessionId, count, tree ? backgroundServersOf(tree) : [])
+  bridge.noteBackgroundJobs?.(
+    sessionId,
+    count,
+    tree ? backgroundServersOf(tree) : [],
+    tree ? backgroundWorkDetailOf(tree) : {}
+  )
   if (count === 0) {
     stopBackgroundJobPoll(sessionId)
     return
@@ -693,15 +699,15 @@ export async function processAgentHook(
         bridge.markActive(sessionId)
       }
 
-      // Claude background jobs: a separate fact from the state above (see
-      // agent-tree.ts). Only tracked when something can probe their liveness —
-      // a count nothing could ever clear would stick forever.
-      if (
-        hook.agentId === 'claude-code' &&
-        bridge.probeBackgroundJobs &&
-        hook.hookEvent === 'PostToolUse' &&
-        applyBackgroundJobHook(treeFor(sessionId), hook.hookEvent, hook.raw)
-      ) {
+      // Claude background work: a separate fact from the state above (see
+      // agent-tree.ts). Jobs are only tracked when something can probe their
+      // liveness — a count nothing could ever clear would stick forever. Published
+      // after every claude hook (the PTY side drops unchanged values): a subagent
+      // starting or stopping changes it as much as a job does.
+      if (hook.agentId === 'claude-code') {
+        if (bridge.probeBackgroundJobs && hook.hookEvent === 'PostToolUse') {
+          applyBackgroundJobHook(treeFor(sessionId), hook.hookEvent, hook.raw)
+        }
         syncBackgroundJobs(sessionId, bridge)
       }
       // SessionEnd evicted the tree (and its jobs) above; the PTY may live on

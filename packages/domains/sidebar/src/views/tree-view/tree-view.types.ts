@@ -95,8 +95,7 @@ export interface TaskBranchCtx {
   projectsById?: ReadonlyMap<string, { name: string; color: string }>
   /** Tasks blocks: the agent's latest note, under the title. */
   statusLines?: ReadonlyMap<string, string>
-  /** Tasks blocks: why the task needs you ("asks", "unread", …), at the row's end. */
-  reasons?: ReadonlyMap<string, string>
-  /** Needs-you lists: how long the task has needed you ("4m", "2h"), at the row's end. */
-  ages?: ReadonlyMap<string, string>
+  /** Tasks blocks: the row's time ("4m", "2h") at its end, and what that time is as its
+   *  tooltip ("Stopped 16m ago", `rowTimeTitle`). */
+  ages?: ReadonlyMap<string, { label: string; title: string }>
 }

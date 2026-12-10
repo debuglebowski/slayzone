@@ -545,26 +545,17 @@ describe('taskHeaderShowPrChip: the PR chip in the task title row', () => {
   })
 })
 
-describe('markReadMode: how an unread task becomes read', () => {
-  const base = { tabs: [], activeTabIndex: 0, selectedProjectId: '' }
-
-  test('defaults to manual (the header Mark read button)', () => {
-    expect(store.getState().markReadMode).toBe('manual')
-  })
-
-  test('_loadState restores auto, and anything else (absent, unknown) is manual', () => {
-    store.getState()._loadState({ ...base, markReadMode: 'auto' })
-    expect(store.getState().markReadMode).toBe('auto')
-    store.getState()._loadState(base)
-    expect(store.getState().markReadMode).toBe('manual')
-    store.getState()._loadState({ ...base, markReadMode: 'bogus' as never })
-    expect(store.getState().markReadMode).toBe('manual')
-  })
-
-  test('is part of the persisted view state', async () => {
+describe('markReadMode is gone (opening a task always reads it)', () => {
+  test('a persisted markReadMode from an older version is ignored and not written back', async () => {
     const { persistedViewState } = await import('./useTabStore.js')
-    store.getState().setMarkReadMode('auto')
-    expect(persistedViewState(store.getState()).markReadMode).toBe('auto')
+    store.getState()._loadState({
+      tabs: [],
+      activeTabIndex: 0,
+      selectedProjectId: '',
+      markReadMode: 'manual'
+    } as never)
+    expect('markReadMode' in store.getState()).toBe(false)
+    expect('markReadMode' in persistedViewState(store.getState())).toBe(false)
   })
 })
 

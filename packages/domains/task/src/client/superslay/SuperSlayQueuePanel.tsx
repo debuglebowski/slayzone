@@ -42,7 +42,8 @@ export function SuperSlayQueuePanel({
   working: readonly Task[]
   projects: SuperSlayBoard['projects']
   currentId: string | null
-  order: SuperSlayOrder
+  /** The Time waiting rule's direction; null when no rule sorts by it. */
+  order: SuperSlayOrder | null
   onOrder: (order: SuperSlayOrder) => void
   onPick: (taskId: string) => void
 }): React.JSX.Element {
@@ -54,7 +55,7 @@ export function SuperSlayQueuePanel({
       if (!next.delete(key)) next.add(key)
       return next
     })
-  const orderLabel = SUPERSLAY_ORDERS.find((o) => o.key === order)?.label ?? ''
+  const orderLabel = SUPERSLAY_ORDERS.find((o) => o.key === order)?.label ?? 'Custom'
   const sections = [
     {
       key: 'needs-you',
@@ -95,7 +96,7 @@ export function SuperSlayQueuePanel({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuRadioGroup
-              value={order}
+              value={order ?? ''}
               onValueChange={(v) => onOrder(v as SuperSlayOrder)}
             >
               {SUPERSLAY_ORDERS.map((o) => (
@@ -179,15 +180,7 @@ function QueueRow({
           : 'text-muted-foreground hover:bg-accent/40 hover:text-foreground'
       )}
     >
-      <TerminalProgressDot
-        state={state}
-        needsAttention={!!task.needs_attention}
-        pauseOverridesAttention
-        alwaysShow
-        noTooltip
-        size={8}
-        activeSize={12}
-      />
+      <TerminalProgressDot state={state} alwaysShow noTooltip size={8} activeSize={12} />
       {project && (
         <span
           title={project.name}

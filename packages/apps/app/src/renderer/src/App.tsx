@@ -27,7 +27,7 @@ import { useTRPC, useTRPCClient, getClientForHub } from './trpc'
 import { useComputerConnectRefetch } from './app-shell/computer-connect-refetch'
 import { HubTaskEvents } from './app-shell/HubTaskEvents'
 import { useAppBadge } from './hooks/useAppBadge'
-import type { Task } from '@slayzone/task-contracts'
+import { isUnread, type Task } from '@slayzone/task-contracts'
 import type { Project, ColumnConfig } from '@slayzone/projects-contracts'
 import { globalAgentPanelSessionId } from '@slayzone/terminal-contracts'
 import { isCompletedStatus, defaultProjectRoot, placementOn } from '@slayzone/projects-contracts'
@@ -45,7 +45,7 @@ import {
   applyFilters,
   getViewConfig,
   useAssigneeViewer,
-  useSnoozeWakeUp,
+  useSnoozeWakeNotifier,
   BulkTaskContextMenu,
   TaskContextMenu,
   TaskMovesPanel
@@ -264,8 +264,8 @@ function App(): React.JSX.Element {
     refreshErrors
   } = tasksData
 
-  // Snooze wake-up timer — clears snooze + notifies when expiry passes
-  useSnoozeWakeUp(tasks)
+  // A desktop notification when the hub wakes a snoozed task (the hub does the waking)
+  useSnoozeWakeNotifier(tasks)
 
   // Undo/redo stack
   const { push: pushUndo, undo, redo } = useUndo()
@@ -487,18 +487,18 @@ function App(): React.JSX.Element {
   )
 
   // Per-tab task progress + completion state (mirrors Map-prop pattern above)
-  const { taskProgress, doneTaskIds, attentionTaskIds } = useMemo(() => {
+  const { taskProgress, doneTaskIds, unreadTaskIds } = useMemo(() => {
     const progress = new Map<string, number>()
     const done = new Set<string>()
-    const attention = new Set<string>()
+    const unread = new Set<string>()
     const columnsByProject = new Map(projects.map((p) => [p.id, p.columns_config]))
     for (const task of tasks) {
       if (typeof task.progress === 'number' && task.progress > 0)
         progress.set(task.id, task.progress)
       if (isCompletedStatus(task.status, columnsByProject.get(task.project_id))) done.add(task.id)
-      if (task.needs_attention) attention.add(task.id)
+      if (isUnread(task)) unread.add(task.id)
     }
-    return { taskProgress: progress, doneTaskIds: done, attentionTaskIds: attention }
+    return { taskProgress: progress, doneTaskIds: done, unreadTaskIds: unread }
   }, [tasks, projects])
 
   // Convex/GitHub auth state, injected into the (now packaged) LeaderboardPage.
@@ -1380,7 +1380,7 @@ function App(): React.JSX.Element {
     </BoardDataContext>
   )
   // SuperSlay's queue and Settings › SuperSlay's counts: the board, across hubs.
-  const superSlayBoard = { tasks, projects }
+  const superSlayBoard = { tasks, projects, tags, taskTags }
 
   const renderHome = (isViewActive: boolean, isHomeTabActive: boolean): React.JSX.Element =>
     // The Home tab shows the active view (docs/plans/spaces-and-views.md); none: the board.
@@ -1491,7 +1491,7 @@ function App(): React.JSX.Element {
         newTempTaskShortcut={newTempTaskShortcut}
         agentStatusState={agentStatusState}
         setAgentStatusState={setAgentStatusState}
-        attentionTaskIds={attentionTaskIds}
+        attentionTaskIds={unreadTaskIds}
         agentStatusPanelShortcut={agentStatusPanelShortcut}
         globalAgentPanelState={globalAgentPanelState}
         setGlobalAgentPanelState={setGlobalAgentPanelState}
@@ -1715,7 +1715,7 @@ function App(): React.JSX.Element {
                       worktreeColors={taskWorktreeColors}
                       taskProgress={taskProgress}
                       doneTaskIds={doneTaskIds}
-                      attentionTaskIds={attentionTaskIds}
+                      unreadTaskIds={unreadTaskIds}
                       onTabClick={(i) => setActiveTabIndex(toFullIndex(i))}
                       onTabClose={(i) => closeTab(toFullIndex(i))}
                       onTabReorder={(from, to) => reorderTabs(toFullIndex(from), toFullIndex(to))}

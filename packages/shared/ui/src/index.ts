@@ -54,12 +54,9 @@ export {
   type BrowserDeviceDefaults
 } from './AppearanceContext'
 export { useTheme, ThemeContext, type ThemeContextValue } from './ThemeContext'
-export {
-  ATTENTION_STATE_STYLE,
-  getTerminalStateStyle,
-  type TerminalStateStyle
-} from './terminal-state'
+export { getTerminalStateStyle, type TerminalStateStyle } from './terminal-state'
 export { TerminalProgressDot, type TerminalProgressDotProps } from './terminal-progress-dot'
+export { BackgroundWorkMarker, UNREAD_MARK_LABEL, UnreadMark } from './task-row-marks'
 export {
   getTaskStatusStyle,
   getColumnStatusStyle,

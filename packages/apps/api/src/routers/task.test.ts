@@ -1194,50 +1194,62 @@ test('needs_attention_at: a flagged row without a stamp gets one', async () => {
 test('needs_attention_at: an agent turn end stamps it; work resuming clears it', async () => {
   const id = seedAttnTask()
   const before = Date.now()
-  await handleAttentionTransition(h.slayDb, id, 'idle', 'running', true)
+  await handleAttentionTransition(h.slayDb, id, 'idle', 'running', { hasUserInput: true })
   expect(readSince(id)).toBeGreaterThanOrEqual(before)
-  await handleAttentionTransition(h.slayDb, id, 'running', 'idle', false)
+  await handleAttentionTransition(h.slayDb, id, 'running', 'idle', { hasUserInput: false })
   expect(readSince(id)).toBeNull()
 })
 
 test('needs_attention: transition sets flag on running → idle WITH user input', async () => {
   const id = seedAttnTask()
-  const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', true)
+  const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', {
+    hasUserInput: true
+  })
   expect(set).toBe(true)
   expect(readFlag(id)).toBe(1)
 })
 
 test('needs_attention: transition sets flag on running → error WITH user input', async () => {
   const id = seedAttnTask()
-  const set = await handleAttentionTransition(h.slayDb, id, 'error', 'running', true)
+  const set = await handleAttentionTransition(h.slayDb, id, 'error', 'running', {
+    hasUserInput: true
+  })
   expect(set).toBe(true)
   expect(readFlag(id)).toBe(1)
 })
 
 test('needs_attention: transition does NOT set on running → idle WITHOUT user input', async () => {
   const id = seedAttnTask()
-  const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', false)
+  const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', {
+    hasUserInput: false
+  })
   expect(set).toBe(false)
   expect(readFlag(id)).toBe(0)
 })
 
 test('needs_attention: transition does NOT set on running → error WITHOUT user input', async () => {
   const id = seedAttnTask()
-  const set = await handleAttentionTransition(h.slayDb, id, 'error', 'running', false)
+  const set = await handleAttentionTransition(h.slayDb, id, 'error', 'running', {
+    hasUserInput: false
+  })
   expect(set).toBe(false)
   expect(readFlag(id)).toBe(0)
 })
 
 test('needs_attention: transition does NOT set on starting → idle', async () => {
   const id = seedAttnTask()
-  const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'starting', true)
+  const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'starting', {
+    hasUserInput: true
+  })
   expect(set).toBe(false)
   expect(readFlag(id)).toBe(0)
 })
 
 test('needs_attention: transition does NOT set on running → dead', async () => {
   const id = seedAttnTask()
-  const set = await handleAttentionTransition(h.slayDb, id, 'dead', 'running', true)
+  const set = await handleAttentionTransition(h.slayDb, id, 'dead', 'running', {
+    hasUserInput: true
+  })
   expect(set).toBe(false)
   expect(readFlag(id)).toBe(0)
 })
@@ -1245,26 +1257,34 @@ test('needs_attention: transition does NOT set on running → dead', async () =>
 test('needs_attention: transition is no-op when flag already set', async () => {
   const id = seedAttnTask()
   h.db.prepare('UPDATE tasks SET needs_attention = 1, acknowledged = 0 WHERE id = ?').run(id)
-  const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', true)
+  const set = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', {
+    hasUserInput: true
+  })
   expect(set).toBe(false)
 })
 
 test('needs_attention: transition strips tab suffix from sessionId', async () => {
   const id = seedAttnTask()
-  const set = await handleAttentionTransition(h.slayDb, `${id}:tab1`, 'idle', 'running', true)
+  const set = await handleAttentionTransition(h.slayDb, `${id}:tab1`, 'idle', 'running', {
+    hasUserInput: true
+  })
   expect(set).toBe(true)
   expect(readFlag(id)).toBe(1)
 })
 
 test('needs_attention: transition no-op for unknown task', async () => {
-  const set = await handleAttentionTransition(h.slayDb, 'no-such-task', 'idle', 'running', true)
+  const set = await handleAttentionTransition(h.slayDb, 'no-such-task', 'idle', 'running', {
+    hasUserInput: true
+  })
   expect(set).toBe(false)
 })
 
 test('needs_attention: transition clears flag on idle → running (regardless of user input)', async () => {
   const id = seedAttnTask()
   h.db.prepare('UPDATE tasks SET needs_attention = 1 WHERE id = ?').run(id)
-  const changed = await handleAttentionTransition(h.slayDb, id, 'running', 'idle', false)
+  const changed = await handleAttentionTransition(h.slayDb, id, 'running', 'idle', {
+    hasUserInput: false
+  })
   expect(changed).toBe(true)
   expect(readFlag(id)).toBe(0)
 })
@@ -1272,7 +1292,9 @@ test('needs_attention: transition clears flag on idle → running (regardless of
 test('needs_attention: transition clears flag on error → running', async () => {
   const id = seedAttnTask()
   h.db.prepare('UPDATE tasks SET needs_attention = 1 WHERE id = ?').run(id)
-  const changed = await handleAttentionTransition(h.slayDb, id, 'running', 'error', true)
+  const changed = await handleAttentionTransition(h.slayDb, id, 'running', 'error', {
+    hasUserInput: true
+  })
   expect(changed).toBe(true)
   expect(readFlag(id)).toBe(0)
 })
@@ -1281,7 +1303,9 @@ test('needs_attention: transition no-op on → running when flag already clear',
   const id = seedAttnTask()
   // A fresh row is acknowledged; a user turn starting on the main agent clears that.
   h.db.prepare('UPDATE tasks SET acknowledged = 0 WHERE id = ?').run(id)
-  const changed = await handleAttentionTransition(h.slayDb, id, 'running', 'idle', true)
+  const changed = await handleAttentionTransition(h.slayDb, id, 'running', 'idle', {
+    hasUserInput: true
+  })
   expect(changed).toBe(false)
   expect(readFlag(id)).toBe(0)
 })
@@ -1316,7 +1340,9 @@ test('acknowledged: updateTask writes false then true', async () => {
 test('acknowledged: the main agent starting a user turn clears it', async () => {
   for (const main of [(id: string) => id, (id: string) => `${id}:${id}`]) {
     const id = seedAttnTask()
-    const changed = await handleAttentionTransition(h.slayDb, main(id), 'running', 'idle', true)
+    const changed = await handleAttentionTransition(h.slayDb, main(id), 'running', 'idle', {
+      hasUserInput: true
+    })
     expect(changed).toBe(true)
     expect(readAck(id)).toBe(0)
   }
@@ -1324,27 +1350,64 @@ test('acknowledged: the main agent starting a user turn clears it', async () => 
 
 test('acknowledged: a running without user input (spawn settle, resume) keeps it', async () => {
   const id = seedAttnTask()
-  const changed = await handleAttentionTransition(
-    h.slayDb,
-    `${id}:${id}`,
-    'running',
-    'starting',
-    false
-  )
+  const changed = await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'starting', {
+    hasUserInput: false
+  })
   expect(changed).toBe(false)
   expect(readAck(id)).toBe(1)
 })
 
 test('acknowledged: another tab’s agent running keeps it (the group follows the main agent)', async () => {
   const id = seedAttnTask()
-  const changed = await handleAttentionTransition(h.slayDb, `${id}:tab1`, 'running', 'idle', true)
+  const changed = await handleAttentionTransition(h.slayDb, `${id}:tab1`, 'running', 'idle', {
+    hasUserInput: true
+  })
   expect(changed).toBe(false)
   expect(readAck(id)).toBe(1)
 })
 
+// A claude session's main-agent states come from its hooks / stream only — real turns,
+// never a spawn or resume settle — so no user-input gate: a turn the agent starts by
+// itself (a background job finished) and one after an app restart count too.
+test('claude: a turn the agent starts by itself clears acknowledged; its stop is unread', async () => {
+  for (const mode of ['claude-code', 'claude-chat']) {
+    const id = seedAttnTask()
+    const gate = { hasUserInput: false, mode }
+    expect(await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'idle', gate)).toBe(
+      true
+    )
+    expect(readAck(id)).toBe(0)
+    expect(await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'idle', 'running', gate)).toBe(
+      true
+    )
+    expect(readFlag(id)).toBe(1)
+  }
+})
+
+test('claude: a spawn / resume settle (starting → idle) is no turn', async () => {
+  const id = seedAttnTask()
+  const gate = { hasUserInput: false, mode: 'claude-code' }
+  expect(await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'idle', 'starting', gate)).toBe(
+    false
+  )
+  expect(readFlag(id)).toBe(0)
+  expect(readAck(id)).toBe(1)
+})
+
+test('other agents keep the user-input gate', async () => {
+  for (const mode of ['codex', 'codex-chat', 'terminal', 'gemini', null]) {
+    const id = seedAttnTask()
+    const gate = { hasUserInput: false, mode }
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'running', 'idle', gate)
+    expect(readAck(id)).toBe(1)
+    await handleAttentionTransition(h.slayDb, `${id}:${id}`, 'idle', 'running', gate)
+    expect(readFlag(id)).toBe(0)
+  }
+})
+
 test('acknowledged: background work (→ background) never clears it', async () => {
   const id = seedAttnTask()
-  await handleAttentionTransition(h.slayDb, id, 'background', 'running', true)
+  await handleAttentionTransition(h.slayDb, id, 'background', 'running', { hasUserInput: true })
   expect(readAck(id)).toBe(1)
 })
 
@@ -1357,7 +1420,9 @@ test('acknowledged: the main agent ending a user turn clears it, with the unread
     ['background', 'idle']
   ] as const) {
     const id = seedAttnTask()
-    const changed = await handleAttentionTransition(h.slayDb, `${id}:${id}`, to, from, true)
+    const changed = await handleAttentionTransition(h.slayDb, `${id}:${id}`, to, from, {
+      hasUserInput: true
+    })
     expect(changed).toBe(true)
     expect(readAck(id)).toBe(0)
     expect(readFlag(id)).toBe(1)
@@ -1367,21 +1432,25 @@ test('acknowledged: the main agent ending a user turn clears it, with the unread
 test('acknowledged: a turn end on an already-unread task still clears it', async () => {
   const id = seedAttnTask()
   h.db.prepare('UPDATE tasks SET needs_attention = 1 WHERE id = ?').run(id)
-  const changed = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', true)
+  const changed = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', {
+    hasUserInput: true
+  })
   expect(changed).toBe(true)
   expect(readAck(id)).toBe(0)
 })
 
 test('acknowledged: a stop without user input (spawn settle) keeps it', async () => {
   const id = seedAttnTask()
-  const changed = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', false)
+  const changed = await handleAttentionTransition(h.slayDb, id, 'idle', 'running', {
+    hasUserInput: false
+  })
   expect(changed).toBe(false)
   expect(readAck(id)).toBe(1)
 })
 
 test('acknowledged: another tab’s agent stopping keeps it (the group follows the main agent)', async () => {
   const id = seedAttnTask()
-  await handleAttentionTransition(h.slayDb, `${id}:tab1`, 'idle', 'running', true)
+  await handleAttentionTransition(h.slayDb, `${id}:tab1`, 'idle', 'running', { hasUserInput: true })
   expect(readFlag(id)).toBe(1)
   expect(readAck(id)).toBe(1)
 })
@@ -1404,7 +1473,9 @@ test('needs you → unread: a working main agent stopping into Needs you, even w
     ['running', 'background']
   ] as const) {
     const id = seedUnacked()
-    const changed = await handleAttentionTransition(h.slayDb, `${id}:${id}`, to, from, false)
+    const changed = await handleAttentionTransition(h.slayDb, `${id}:${id}`, to, from, {
+      hasUserInput: false
+    })
     expect(changed).toBe(true)
     expect(readFlag(id)).toBe(1)
   }
@@ -1414,29 +1485,38 @@ test('needs you → unread: a comeback (restart, resume, respawn) never marks', 
   for (const from of ['dead', 'starting', 'hibernated', 'idle', 'error'] as const)
     for (const input of [false, true]) {
       const id = seedUnacked()
-      await handleAttentionTransition(h.slayDb, id, 'idle', from, input)
+      await handleAttentionTransition(h.slayDb, id, 'idle', from, { hasUserInput: input })
       expect(readFlag(id), `${from} input=${input}`).toBe(0)
     }
 })
 
 test('needs you → unread: no entry, no mark (acknowledged, done, already blocked)', async () => {
   const acked = seedAttnTask()
-  await handleAttentionTransition(h.slayDb, acked, 'idle', 'running', false)
+  await handleAttentionTransition(h.slayDb, acked, 'idle', 'running', { hasUserInput: false })
   expect(readFlag(acked)).toBe(0)
   const done = seedUnacked('done')
-  await handleAttentionTransition(h.slayDb, done, 'idle', 'running', false)
+  await handleAttentionTransition(h.slayDb, done, 'idle', 'running', { hasUserInput: false })
   expect(readFlag(done)).toBe(0)
   // A blocker already put it in Needs you (and marked it then).
   const blocked = seedUnacked()
-  await handleAttentionTransition(h.slayDb, blocked, 'idle', 'running', false, true)
+  await handleAttentionTransition(
+    h.slayDb,
+    blocked,
+    'idle',
+    'running',
+    { hasUserInput: false },
+    true
+  )
   expect(readFlag(blocked)).toBe(0)
   // Only subagents left → idle: it entered Needs you at `→ background` already.
   const helpers = seedUnacked()
-  await handleAttentionTransition(h.slayDb, helpers, 'idle', 'background', false)
+  await handleAttentionTransition(h.slayDb, helpers, 'idle', 'background', { hasUserInput: false })
   expect(readFlag(helpers)).toBe(0)
   // Another tab's agent: the group follows the main agent.
   const side = seedUnacked()
-  await handleAttentionTransition(h.slayDb, `${side}:tab1`, 'idle', 'running', false)
+  await handleAttentionTransition(h.slayDb, `${side}:tab1`, 'idle', 'running', {
+    hasUserInput: false
+  })
   expect(readFlag(side)).toBe(0)
 })
 

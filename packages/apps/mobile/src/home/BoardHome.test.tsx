@@ -965,7 +965,7 @@ describe('BoardHome: 🔔 and the project switcher', () => {
                   byId: { 'a:a': 'idle', 'd:d': 'running' },
                   hibernated: {},
                   lastPushedAt: {},
-                  jobsById: {}
+                  workById: {}
                 },
                 loaded: true,
                 error: null
@@ -1011,7 +1011,7 @@ describe('BoardHome: 🔔 and the project switcher', () => {
                   byId: { 'a:t2': 'idle' },
                   hibernated: {},
                   lastPushedAt: {},
-                  jobsById: {},
+                  workById: {},
                   waitingById: {}
                 },
                 loaded: true,

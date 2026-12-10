@@ -17,7 +17,7 @@
  * Must run inside the hub's `HubScope`.
  */
 import { useSubscription } from '@slayzone/transport/client'
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import { backgroundWorkOf, type TerminalState } from '@slayzone/terminal-contracts'
 import {
   applyBackgroundJobs,
   applyExit,
@@ -91,8 +91,8 @@ export function useHubAgentSessions(): HubAgentSessions {
   )
   useSubscription(
     trpc.pty.onBackgroundJobs.subscriptionOptions(undefined, {
-      onData: ({ sessionId, count }) =>
-        dispatch((s) => applyBackgroundJobs(s, sessionId, count, Date.now()))
+      onData: ({ sessionId, ...push }) =>
+        dispatch((s) => applyBackgroundJobs(s, sessionId, backgroundWorkOf(push), Date.now()))
     })
   )
   useSubscription(

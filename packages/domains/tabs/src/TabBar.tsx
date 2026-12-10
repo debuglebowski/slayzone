@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Home, X } from 'lucide-react'
 import {
   cn,
   TerminalProgressDot,
+  UnreadMark,
   Tooltip,
   TooltipTrigger,
   TooltipContent,
@@ -11,7 +12,7 @@ import {
   useStableCallback,
   withShortcut
 } from '@slayzone/ui'
-import { useSessionBackgroundJobs, useSessionStateRaw } from '@slayzone/terminal'
+import { SessionBackgroundMarker, useSessionStateRaw } from '@slayzone/terminal'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import {
   DndContext,
@@ -45,7 +46,7 @@ interface TabBarProps {
   worktreeColors?: ReadonlyMap<string, string>
   taskProgress?: Map<string, number>
   doneTaskIds?: Set<string>
-  attentionTaskIds?: Set<string>
+  unreadTaskIds?: Set<string>
   onTabClick: (index: number) => void
   onTabClose: (index: number) => void
   onTabReorder: (fromIndex: number, toIndex: number) => void
@@ -61,7 +62,7 @@ interface TabContentProps {
   isDragging?: boolean
   onClose?: () => void
   taskId: string
-  needsAttention?: boolean
+  unread?: boolean
   isSubTask?: boolean
   isTemporary?: boolean
   projectColor?: string
@@ -81,7 +82,7 @@ function TabContent({
   isDragging,
   onClose,
   taskId,
-  needsAttention,
+  unread,
   isSubTask,
   isTemporary,
   projectColor,
@@ -97,7 +98,6 @@ function TabContent({
   // RAW: a task with no session is "no session", not "starting" — the tab's
   // starting spinner must only mean an agent really is starting.
   const terminalState = useSessionStateRaw(`${taskId}:${taskId}`)
-  const backgroundJobs = useSessionBackgroundJobs(`${taskId}:${taskId}`)
   return (
     <div
       className={cn(
@@ -128,8 +128,6 @@ function TabContent({
         state={terminalState}
         progress={progress}
         isDone={isDone}
-        needsAttention={needsAttention}
-        backgroundJobs={backgroundJobs}
         alwaysShow
         tooltipSide="bottom"
         size={10}
@@ -161,6 +159,8 @@ function TabContent({
           {title}
         </span>
       )}
+      {unread && <UnreadMark tooltipSide="bottom" />}
+      <SessionBackgroundMarker sessionId={`${taskId}:${taskId}`} tooltipSide="bottom" />
       {onClose && (
         <button
           className="h-4 w-4 rounded hover:bg-muted-foreground/20 flex items-center justify-center"
@@ -222,7 +222,7 @@ interface SortableTabProps {
   isActive: boolean
   onTabClick: (index: number) => void
   onTabClose: (index: number) => void
-  needsAttention?: boolean
+  unread?: boolean
   projectColor?: string
   worktreeColor?: string
   progress?: number
@@ -244,7 +244,7 @@ const SortableTab = memo(function SortableTab({
   isActive,
   onTabClick,
   onTabClose,
-  needsAttention,
+  unread,
   projectColor,
   worktreeColor,
   progress,
@@ -317,7 +317,7 @@ const SortableTab = memo(function SortableTab({
         isActive={isActive}
         onClose={() => onTabClose(index)}
         taskId={tab.taskId}
-        needsAttention={needsAttention}
+        unread={unread}
         isSubTask={tab.isSubTask}
         isTemporary={tab.isTemporary}
         projectColor={projectColor}
@@ -342,7 +342,7 @@ export function TabBar({
   worktreeColors,
   taskProgress,
   doneTaskIds,
-  attentionTaskIds,
+  unreadTaskIds,
   onTabClick,
   onTabClose,
   onTabReorder,
@@ -575,7 +575,7 @@ export function TabBar({
                         isActive={index === activeIndex && activeView === 'tabs'}
                         onTabClick={handleTabClick}
                         onTabClose={handleTabClose}
-                        needsAttention={attentionTaskIds?.has(tab.taskId)}
+                        unread={unreadTaskIds?.has(tab.taskId)}
                         projectColor={projectColors?.get(tab.taskId)}
                         worktreeColor={worktreeColors?.get(tab.taskId)}
                         progress={taskProgress?.get(tab.taskId)}
@@ -603,7 +603,7 @@ export function TabBar({
                       }
                       isDragging
                       taskId={activeTab.taskId}
-                      needsAttention={attentionTaskIds?.has(activeTab.taskId)}
+                      unread={unreadTaskIds?.has(activeTab.taskId)}
                       isTemporary={activeTab.isTemporary}
                       projectColor={projectColors?.get(activeTab.taskId)}
                       progress={taskProgress?.get(activeTab.taskId)}

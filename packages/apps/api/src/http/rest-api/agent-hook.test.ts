@@ -17,6 +17,8 @@ const markActiveSpy = vi.fn<(sessionId: string) => boolean>()
 const noteConversationIdSpy = vi.fn<(sessionId: string, conversationId: string | null) => void>()
 const noteAwaitingInputSpy = vi.fn<(sessionId: string, awaiting: boolean) => void>()
 const noteBackgroundJobsSpy = vi.fn<(sessionId: string, count: number) => void>()
+const noteBackgroundDetailSpy =
+  vi.fn<(sessionId: string, detail: { monitors?: number; subagents?: number }) => void>()
 const noteBackgroundServersSpy =
   vi.fn<(sessionId: string, servers: ReadonlyArray<{ jobId: string; ports: number[] }>) => void>()
 const noteWaitingOnSpy = vi.fn<(sessionId: string, waitingOn: unknown) => void>()
@@ -58,6 +60,7 @@ vi.mock('@slayzone/terminal/hub', async () => {
     dropBackgroundJobs: agentTree.dropBackgroundJobs,
     noteBackgroundJobPorts: agentTree.noteBackgroundJobPorts,
     backgroundServersOf: agentTree.backgroundServersOf,
+    backgroundWorkDetailOf: agentTree.backgroundWorkDetailOf,
     agentHookSignalOf: agentTree.agentHookSignalOf,
     waitingOnOf: agentTree.waitingOnOf,
     CLAUDE_BLOCKING_TOOLS: agentTree.CLAUDE_BLOCKING_TOOLS,
@@ -140,9 +143,10 @@ function startServer(deps?: {
       noteConversationId: (sessionId, conversationId) =>
         noteConversationIdSpy(sessionId, conversationId),
       noteAwaitingInput: (sessionId, awaiting) => noteAwaitingInputSpy(sessionId, awaiting),
-      noteBackgroundJobs: (sessionId, count, servers) => {
+      noteBackgroundJobs: (sessionId, count, servers, detail) => {
         noteBackgroundJobsSpy(sessionId, count)
         noteBackgroundServersSpy(sessionId, servers)
+        noteBackgroundDetailSpy(sessionId, detail ?? {})
       },
       noteWaitingOn: (sessionId, waitingOn) => noteWaitingOnSpy(sessionId, waitingOn),
       probeBackgroundJobs: (sessionId, jobs) => probeBackgroundJobsSpy(sessionId, [...jobs])
@@ -201,6 +205,7 @@ describe('POST /api/agent-hook', () => {
     noteAwaitingInputSpy.mockReset()
     noteBackgroundJobsSpy.mockReset()
     noteBackgroundServersSpy.mockReset()
+    noteBackgroundDetailSpy.mockReset()
     noteWaitingOnSpy.mockReset()
     probeBackgroundJobsSpy.mockReset()
     recordHookSpy.mockReset()
@@ -550,6 +555,60 @@ describe('POST /api/agent-hook', () => {
         expect(transitionSpy).not.toHaveBeenCalled()
       } finally {
         evictAgentTree('task-bg-state')
+        await srv.close()
+      }
+    })
+  })
+
+  describe('claude background work: subagents and Monitors (the row marker)', () => {
+    const hook = (taskId: string, hookEvent: string, raw?: Record<string, unknown>) => ({
+      agentId: 'claude-code',
+      hookEvent,
+      taskId,
+      ...(raw ? { raw } : {})
+    })
+
+    test('the subagents in flight are published as they start and stop', async () => {
+      findSessionSpy.mockReturnValue('task-bw-sub')
+      const srv = await startServer()
+      try {
+        await postJson(srv.port, hook('task-bw-sub', 'UserPromptSubmit'))
+        await postJson(
+          srv.port,
+          hook('task-bw-sub', 'PreToolUse', { tool_name: 'Read', agent_id: 'sub-1' })
+        )
+        expect(noteBackgroundDetailSpy).toHaveBeenLastCalledWith('task-bw-sub', { subagents: 1 })
+        await postJson(
+          srv.port,
+          hook('task-bw-sub', 'PreToolUse', { tool_name: 'Read', agent_id: 'sub-2' })
+        )
+        expect(noteBackgroundDetailSpy).toHaveBeenLastCalledWith('task-bw-sub', { subagents: 2 })
+        await postJson(srv.port, hook('task-bw-sub', 'SubagentStop', { agent_id: 'sub-1' }))
+        await postJson(srv.port, hook('task-bw-sub', 'SubagentStop', { agent_id: 'sub-2' }))
+        expect(noteBackgroundDetailSpy).toHaveBeenLastCalledWith('task-bw-sub', {})
+      } finally {
+        evictAgentTree('task-bw-sub')
+        await srv.close()
+      }
+    })
+
+    test('a Monitor is published as one', async () => {
+      findSessionSpy.mockReturnValue('task-bw-mon')
+      probeBackgroundJobsSpy.mockResolvedValue(alive('m1'))
+      const srv = await startServer()
+      try {
+        await postJson(
+          srv.port,
+          hook('task-bw-mon', 'PostToolUse', {
+            tool_name: 'Monitor',
+            tool_input: { command: 'tail -f log' },
+            tool_response: { taskId: 'm1' }
+          })
+        )
+        expect(noteBackgroundJobsSpy).toHaveBeenLastCalledWith('task-bw-mon', 1)
+        expect(noteBackgroundDetailSpy).toHaveBeenLastCalledWith('task-bw-mon', { monitors: 1 })
+      } finally {
+        evictAgentTree('task-bw-mon')
         await srv.close()
       }
     })

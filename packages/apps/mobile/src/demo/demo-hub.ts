@@ -26,10 +26,12 @@ import {
   deriveReports,
   needsAttentionAtAfter,
   reportPayload,
+  snoozeWakePatch,
   type Task,
   type TaskArtifact,
   type TaskReport,
-  type UpdateTaskInput
+  type UpdateTaskInput,
+  wakesFromSnooze
 } from '@slayzone/task-contracts'
 import type { AgentEvent, TerminalState } from '@slayzone/terminal-contracts'
 import { isChatSupported } from '@slayzone/terminal-contracts'
@@ -477,6 +479,15 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
       if (input.isBlocked !== undefined) fields.is_blocked = input.isBlocked
       if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
       if (input.snoozedUntil !== undefined) fields.snoozed_until = input.snoozedUntil
+      // Unsnoozing wakes the task, as the hub's updateTask does (snooze.ts).
+      if (wakesFromSnooze(task.snoozed_until, input.snoozedUntil)) {
+        const wake = snoozeWakePatch(Date.now())
+        if (input.needsAttention === undefined) {
+          fields.needs_attention = wake.needs_attention
+          fields.needs_attention_at = wake.needs_attention_at
+        }
+        if (input.acknowledged === undefined) fields.acknowledged = wake.acknowledged
+      }
       if (input.assignee !== undefined) fields.assignee = input.assignee
       if (input.pinned !== undefined) fields.pinned = input.pinned
       if (input.agentId !== undefined) {

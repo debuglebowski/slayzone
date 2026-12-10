@@ -11,9 +11,10 @@ export {
 export {
   useSessionState,
   useSessionStateRaw,
-  useSessionBackgroundJobs,
+  useSessionBackgroundWork,
   useSessionWaiting,
   useBlockedTaskIds,
+  useTaskBlockers,
   useTaskTerminalState,
   useActiveTaskIds,
   useLiveSessionTaskIds,
@@ -22,6 +23,7 @@ export {
 export {
   PtyStateDot,
   PtyProgressDot,
+  SessionBackgroundMarker,
   useTerminalState,
   type PtyProgressDotProps
 } from './PtyStateDot'

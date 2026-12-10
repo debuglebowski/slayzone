@@ -4,7 +4,7 @@
  *   - `background` state: the turn ended, a background sub-agent still runs
  *     (Claude's `Agent` with `run_in_background`, a Codex sub-agent thread);
  *   - the background-job count: `run_in_background` commands still running
- *     (the dot's jobs orbit), published on the `background-jobs` stream.
+ *     (the row's background marker), published on the `background-jobs` stream.
  * The turn's own state (queue gate, sends, watchdog) stays `idle`.
  */
 import { afterEach, expect, test } from 'vitest'
@@ -103,6 +103,33 @@ test('a background sub-agent outliving its turn reads background, then idle at i
   emitLine(f, taskNotification('a1', 'toolu_a', 'completed'))
   await until(() => mgr.getChatSessionState(SESSION) === 'idle')
   expect(h.states).toEqual(['starting', 'idle', 'running', 'background', 'idle'])
+})
+
+test('the background sub-agents in flight are published with the job count', async () => {
+  const pushes: Array<{ count: number; subagents: number }> = []
+  const h = transportHarness({
+    deps: {
+      broadcastBackgroundJobs: (sessionId, count, detail) => {
+        if (sessionId === SESSION) pushes.push({ count, subagents: detail?.subagents ?? 0 })
+      }
+    }
+  })
+  await startTab()
+  const f = h.fakes[0]
+  await sendAndStart(f, 'u1', 'research in the background')
+  emitLine(f, sj.toolUse('toolu_a', 'Agent', { prompt: 'x', run_in_background: true }))
+  emitLine(f, agentStarted('a1', 'toolu_a'))
+  emitLine(f, asyncLaunched('toolu_a', 'a1'))
+  emitLine(f, sj.success('launched'))
+  emitLine(f, sj.lifecycle('u1', 'completed'))
+  await until(() => pushes.some((p) => p.subagents === 1))
+  expect(mgr.listChatSessions().find((x) => x.sessionId === SESSION)?.backgroundSubagents).toBe(1)
+  emitLine(f, taskNotification('a1', 'toolu_a', 'completed'))
+  await until(() => pushes.at(-1)?.subagents === 0)
+  expect(pushes.at(-1)).toEqual({ count: 0, subagents: 0 })
+  expect(
+    mgr.listChatSessions().find((x) => x.sessionId === SESSION)?.backgroundSubagents
+  ).toBeUndefined()
 })
 
 test('a sub-agent resumed by SendMessage runs in the background until its notification', async () => {
@@ -289,7 +316,7 @@ test('a running background command is counted as a job until it ends', async () 
   emitLine(f, sj.success('STARTED'))
   // The job is counted at its start, before the turn's success is handled: wait for both.
   await until(() => jobs[jobs.length - 1] === 1 && mgr.getChatSessionState(SESSION) !== 'running')
-  // Jobs alone are the orbit, not a state (terminal-mode parity).
+  // Jobs alone are the background marker, not a state (terminal-mode parity).
   expect(mgr.getChatSessionState(SESSION)).toBe('idle')
   expect(mgr.listChatSessions().find((s) => s.sessionId === SESSION)?.backgroundJobs).toBe(1)
 

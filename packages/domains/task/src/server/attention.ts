@@ -1,5 +1,5 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import { reportsOnlyRealTurns, type TerminalState } from '@slayzone/terminal-contracts'
 import { isTerminalStatus, parseColumnsConfig } from '@slayzone/projects-contracts'
 import { agentGroup, type AgentGroupFacts } from '@slayzone/task-contracts'
 import type { BlockerEdge } from './agent-facts.js'
@@ -18,9 +18,16 @@ import { updateTask } from './ops/shared.js'
  * dead / starting / hibernated, a blocker before the session was seen live) never
  * marks it again.
  *
+ * A REAL TURN: the session has had user input, or its agent reports only real turns
+ * (`reportsOnlyRealTurns`: claude, whose states come from its hooks / stream — a turn
+ * it starts by itself, e.g. woken by a finished background job, and one after an app
+ * restart count). Every other agent needs the user-input mark: without it a
+ * `running → idle` may be the spawn/banner settle on auto-respawn (opening a task
+ * with no live PTY auto-spawns one), not a turn.
+ *
  * Unread besides (`needs_attention`, any session of the task):
- * - `running | background → idle | error` AND session has had user input: set the
- *   flag (agent finished a user-initiated turn), whatever the group.
+ * - `running | background → idle | error` in a real turn: set the flag (the agent
+ *   finished a turn), whatever the group.
  * - `* → running`: clear the flag (work resumed; transient idle blip should
  *   not leave a stale amber indicator behind).
  * - Renderer also clears it on tab focus / Acknowledge. Reading never takes a task
@@ -35,10 +42,9 @@ import { updateTask } from './ops/shared.js'
  *     need to look at this". Background helper work must never erase the cue.
  *
  * Acknowledged (MAIN session only — `taskId` or `taskId:taskId`):
- * - `* → running` with user input (a new user turn): clear it, so the next stop
- *   puts the task back in Needs you. Without user input (a spawn settle, a resume)
- *   it stays — that is not a turn the user started.
- * - A user turn ending (a stop with user input): clear it too. A turn's running
+ * - `* → running` in a real turn: clear it, so the next stop puts the task back in
+ *   Needs you. Otherwise (a spawn settle, a resume of a gated agent) it stays.
+ * - A real turn ending (a stop in a real turn): clear it too. A turn's running
  *   edge can come before its input mark (a chat's first message: the CLI's own
  *   turn-started beats the outbox's), so the end is where a user turn is sure to
  *   be seen — a user turn's stop of the main agent always needs you.
@@ -46,15 +52,23 @@ import { updateTask } from './ops/shared.js'
  *
  * Returns true if either value changed, false otherwise.
  */
+export interface AttentionGate {
+  /** The session has had real user input (`hasSessionUserInput`). */
+  hasUserInput: boolean
+  /** The session's agent mode (`getSessionMode`); null/absent: unknown. */
+  mode?: string | null
+}
+
 export async function handleAttentionTransition(
   db: SlayzoneDb,
   sessionId: string,
   newState: TerminalState,
   oldState: TerminalState,
-  hasUserInput: boolean,
+  gate: AttentionGate,
   /** Any session of the task is blocked on the user (`AgentFacts.blocked`). */
   blocked = false
 ): Promise<boolean> {
+  const realTurn = gate.hasUserInput || reportsOnlyRealTurns(gate.mode)
   const [taskId, tabId] = sessionId.split(':')
   if (!taskId) return false
   const isMain = tabId === undefined || tabId === taskId
@@ -64,7 +78,7 @@ export async function handleAttentionTransition(
 
   if (newState === 'running') {
     const clearUnread = !!row.needs_attention
-    const clearAck = isMain && hasUserInput && !!row.acknowledged
+    const clearAck = isMain && realTurn && !!row.acknowledged
     if (!clearUnread && !clearAck) return false
     await updateTask(db, {
       id: taskId,
@@ -80,7 +94,7 @@ export async function handleAttentionTransition(
   if (!working) return false
   // The turn ended (only subagents left is not the end yet: `→ background`).
   const turnEnded = newState === 'idle' || newState === 'error'
-  const clearAck = isMain && hasUserInput && turnEnded && !!row.acknowledged
+  const clearAck = isMain && realTurn && turnEnded && !!row.acknowledged
   const acknowledged = !!row.acknowledged && !clearAck
   const done = isDone(row)
   const entered =
@@ -89,8 +103,8 @@ export async function handleAttentionTransition(
       { mainState: oldState, acknowledged: !!row.acknowledged, blocked, done },
       { mainState: newState, acknowledged, blocked, done }
     )
-  // Unread: the task entered Needs you (the rule), or any agent of it ended a user turn.
-  const setUnread = !row.needs_attention && (entered || (turnEnded && hasUserInput))
+  // Unread: the task entered Needs you (the rule), or any agent of it ended a real turn.
+  const setUnread = !row.needs_attention && (entered || (turnEnded && realTurn))
   if (!setUnread && !clearAck) return false
 
   await updateTask(db, {
@@ -142,5 +156,8 @@ async function readAttentionRow(db: SlayzoneDb, taskId: string): Promise<Attenti
     .get(taskId)) as AttentionRow | undefined
 }
 
-const isDone = (row: AttentionRow): boolean =>
+/** Whether a task row is done: its status is a done column of its project. */
+export const isDoneRow = (row: { status: string; columns_config: string | null }): boolean =>
   isTerminalStatus(row.status, parseColumnsConfig(row.columns_config))
+
+const isDone = (row: AttentionRow): boolean => isDoneRow(row)

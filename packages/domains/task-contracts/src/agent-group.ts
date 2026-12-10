@@ -1,4 +1,5 @@
 import type { TerminalState } from '@slayzone/terminal-contracts'
+import { isTaskSnoozed } from './snooze'
 import type { Task } from './types'
 
 /**
@@ -11,27 +12,31 @@ import type { Task } from './types'
  * an open `slay report ask` — puts the task in Needs you.
  *
  * - `needs-you`: blocked, OR the main agent stopped (finished its turn, idle at its
- *   prompt, errored, or only subagents left — `background`) and the user has not
- *   acknowledged it. A finished turn needs you on purpose; an error is a stop like
- *   any other (acknowledgeable), not a permanent blocker.
+ *   prompt, errored, only subagents left — `background` — or paused — `hibernated`)
+ *   and the user has not acknowledged it. A finished turn needs you on purpose; an
+ *   error is a stop like any other (acknowledgeable), not a permanent blocker.
  * - `running`: the main agent is working (or starting), nothing blocks.
- * - `idle`: the main agent stopped and the user acknowledged it.
- * - `paused`: hibernated (paused by the user or idle-closed), resumes on reopen.
+ * - `idle`: the main agent stopped (or is paused) and the user acknowledged it.
  * - `none`: no live agent.
  *
  * A done task never needs you: it groups as if acknowledged with nothing blocking
  * (a stop reads `idle`), on every surface alike.
  *
+ * Paused (hibernated: paused by the user or idle-closed, resumes on reopen) is no group
+ * of its own: it is a stopped main agent like any other. The dot shows the pause.
+ *
  * Unread (`needs_attention`, the dot) is a separate fact and never decides the group.
+ *
+ * Snoozed (`snooze.ts`): a task is neither unacknowledged nor blocked while snoozed —
+ * never Needs you — and its agent shows where it stands otherwise (`taskAgentGroup`).
  */
-export type AgentGroup = 'needs-you' | 'running' | 'idle' | 'paused' | 'none'
+export type AgentGroup = 'needs-you' | 'running' | 'idle' | 'none'
 
 /** The groups in display order, with their labels. */
 export const AGENT_GROUPS: ReadonlyArray<{ key: AgentGroup; label: string }> = [
   { key: 'needs-you', label: 'Needs you' },
   { key: 'running', label: 'Running' },
   { key: 'idle', label: 'Idle' },
-  { key: 'paused', label: 'Paused' },
   { key: 'none', label: 'No agent' }
 ]
 
@@ -62,41 +67,55 @@ export function agentGroup({
     case 'idle':
     case 'error':
     case 'background':
-      return acknowledged ? 'idle' : 'needs-you'
     case 'hibernated':
-      return 'paused'
+      return acknowledged ? 'idle' : 'needs-you'
     default:
       return 'none'
   }
 }
 
+/** The task fields the agent group reads. */
+export type AgentGroupTask = Pick<Task, 'acknowledged' | 'needs_attention' | 'snoozed_until'>
+
 /**
- * Whether the user acknowledged the task's stopped agent. A hub too old to send the
- * field: NOT unread — how the column was backfilled, so such a hub's tasks group as
- * they did before acknowledging existed.
+ * Whether the user acknowledged the task's stopped agent. A snoozed task counts as
+ * acknowledged (`snooze.ts`: nothing needs you until it wakes). A hub too old to send
+ * the field: NOT unread — how the column was backfilled, so such a hub's tasks group as
+ * they did before acknowledging existed. `now`: epoch ms (default: the clock).
  */
-export function isAcknowledged(task: Pick<Task, 'acknowledged' | 'needs_attention'>): boolean {
+export function isAcknowledged(task: AgentGroupTask, now: number = Date.now()): boolean {
+  if (isTaskSnoozed(task, now)) return true
   return task.acknowledged ?? !task.needs_attention
 }
 
 /**
  * Whether "Acknowledge" would move the task out of Needs you: its main agent stopped
- * (finished, errored, only subagents left) and the user has not acknowledged it yet.
+ * (finished, errored, only subagents left, paused) and the user has not acknowledged it yet.
  * A blocker keeps the task in Needs you either way; it is not part of this.
  */
 export function canAcknowledge(
-  task: Pick<Task, 'acknowledged' | 'needs_attention'>,
-  mainState: TerminalState | undefined
+  task: AgentGroupTask,
+  mainState: TerminalState | undefined,
+  now: number = Date.now()
 ): boolean {
-  return taskAgentGroup(task, mainState, false, false) === 'needs-you'
+  return taskAgentGroup(task, mainState, false, false, now) === 'needs-you'
 }
 
-/** {@link agentGroup} for a task row; `done`: its status is in a completed column. */
+/**
+ * {@link agentGroup} for a task row; `done`: its status is in a completed column.
+ * Snoozed at `now`: acknowledged and not blocked, so never Needs you (`snooze.ts`).
+ */
 export function taskAgentGroup(
-  task: Pick<Task, 'acknowledged' | 'needs_attention'>,
+  task: AgentGroupTask,
   mainState: TerminalState | undefined,
   blocked: boolean,
-  done: boolean
+  done: boolean,
+  now: number = Date.now()
 ): AgentGroup {
-  return agentGroup({ mainState, acknowledged: isAcknowledged(task), blocked, done })
+  return agentGroup({
+    mainState,
+    acknowledged: isAcknowledged(task, now),
+    blocked: blocked && !isTaskSnoozed(task, now),
+    done
+  })
 }

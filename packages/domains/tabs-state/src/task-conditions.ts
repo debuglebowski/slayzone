@@ -50,27 +50,61 @@ export const ACTIVE_PROJECTS = '@active'
 /**
  * An agent condition's values: where the task's agent stands, the shared agent group
  * (`agentGroup`, `@slayzone/task-contracts`): needs you (blocked, or stopped and not
- * acknowledged), running, idle (stopped, acknowledged), paused, none.
+ * acknowledged), running, idle (stopped, acknowledged), none. A paused agent is a stopped
+ * one (needs you or idle); `paused`, a group once, is dropped from saved conditions.
  */
-export const AGENT_STATES = ['needs-you', 'running', 'idle', 'paused', 'none'] as const
+export const AGENT_STATES = ['needs-you', 'running', 'idle', 'none'] as const
+
+/** An agent condition value saved while Paused was a group of its own. */
+const RETIRED_AGENT_STATE = 'paused'
 export type AgentState = (typeof AGENT_STATES)[number]
 
-export interface TaskCondition {
-  field: ConditionField
-  /** List: any of (`is`) / none of (`not`) the values. Flag: is / is not. */
-  op: 'is' | 'not'
-  /** List conditions only (empty for flags). Priorities as "1"–"5". */
+/**
+ * A condition's operator. List: any of (`is`) / none of (`not`) the values. Flag: is /
+ * is not. Number (a single value, e.g. SuperSlay's minutes waiting): at least (`gte`) /
+ * under (`lt`).
+ */
+export type ConditionOp = 'is' | 'not' | 'gte' | 'lt'
+
+/**
+ * One condition over some set of fields `F`: a Tasks block's (`ConditionField`) or
+ * another rule set's (SuperSlay's). The tree shape and the editor are shared.
+ */
+export interface ConditionOf<F extends string> {
+  field: F
+  op: ConditionOp
+  /** List conditions: the values (priorities as "1"–"5"). Number: one value. Flags: empty. */
   values: string[]
 }
 
-export interface ConditionGroup {
+export interface ConditionGroupOf<F extends string> {
   op: 'and' | 'or'
-  items: ConditionNode[]
+  items: ConditionNodeOf<F>[]
 }
 
-export type ConditionNode = TaskCondition | ConditionGroup
+export type ConditionNodeOf<F extends string> = ConditionOf<F> | ConditionGroupOf<F>
 
-export const isConditionGroup = (node: ConditionNode): node is ConditionGroup => 'items' in node
+export type TaskCondition = ConditionOf<ConditionField>
+export type ConditionGroup = ConditionGroupOf<ConditionField>
+export type ConditionNode = ConditionNodeOf<ConditionField>
+
+export const isConditionGroup = <F extends string>(
+  node: ConditionNodeOf<F>
+): node is ConditionGroupOf<F> => 'items' in node
+
+/**
+ * Whether the tree holds, each condition judged by `leaf`. No conditions (an empty
+ * group): it does.
+ */
+export function treeMatches<F extends string>(
+  group: ConditionGroupOf<F>,
+  leaf: (c: ConditionOf<F>) => boolean
+): boolean {
+  if (group.items.length === 0) return true
+  const one = (n: ConditionNodeOf<F>): boolean =>
+    isConditionGroup(n) ? treeMatches(n, leaf) : leaf(n)
+  return group.op === 'and' ? group.items.every(one) : group.items.some(one)
+}
 
 /**
  * Which sub-tasks a block lists: none (top-level tasks only), the ones that meet the
@@ -112,7 +146,7 @@ export function isActiveCondition(c: TaskCondition): boolean {
 }
 
 /** The number of conditions in the tree, groups not counted. */
-export function countConditions(group: ConditionGroup): number {
+export function countConditions<F extends string>(group: ConditionGroupOf<F>): number {
   return group.items.reduce((n, it) => n + (isConditionGroup(it) ? countConditions(it) : 1), 0)
 }
 
@@ -135,6 +169,13 @@ export function pickedValues(group: ConditionGroup, field: ListConditionField): 
   }
   walk(group)
   return named ? [...out] : null
+}
+
+/** Whether the conditions ask where the task's agent stands (they then need live agent states). */
+export function usesAgentState(group: ConditionGroup): boolean {
+  return group.items.some((it) =>
+    isConditionGroup(it) ? usesAgentState(it) : it.field === 'agent'
+  )
 }
 
 /**
@@ -163,32 +204,87 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : []
 
-function parseNode(raw: unknown, depth: number): ConditionNode | null {
+/** How a rule set's saved conditions are checked (`parseConditionsOf`). */
+export interface ConditionSpec<F extends string> {
+  fields: readonly F[]
+  /** What a field holds: values to pick from, a number, or nothing (a flag). */
+  kind: (field: F) => 'list' | 'number' | 'flag'
+  /**
+   * A list field's saved values, checked (unknown ones dropped); absent: kept as saved.
+   * `null` drops the whole condition.
+   */
+  values?: (field: F, values: string[]) => string[] | null
+}
+
+function parseNode<F extends string>(
+  raw: unknown,
+  depth: number,
+  spec: ConditionSpec<F>
+): ConditionNodeOf<F> | null {
   if (!isRecord(raw)) return null
   if (Array.isArray(raw.items)) {
     if (depth >= MAX_DEPTH) return null
-    return parseGroupAt(raw, depth + 1)
+    return parseGroupAt(raw, depth + 1, spec)
   }
   const field = raw.field
-  if (typeof field !== 'string' || !(CONDITION_FIELDS as readonly string[]).includes(field))
-    return null
-  const f = field as ConditionField
-  let values = isListField(f) ? strings(raw.values) : []
-  if (f === 'priority') values = values.filter((v) => /^[1-5]$/.test(v))
-  if (f === 'agent') values = values.filter((v) => (AGENT_STATES as readonly string[]).includes(v))
+  if (typeof field !== 'string' || !(spec.fields as readonly string[]).includes(field)) return null
+  const f = field as F
+  const kind = spec.kind(f)
+  if (kind === 'number') {
+    const n = Array.isArray(raw.values) ? Number(raw.values[0]) : NaN
+    if (!Number.isFinite(n) || n < 0) return null
+    return { field: f, op: raw.op === 'lt' ? 'lt' : 'gte', values: [String(n)] }
+  }
+  const saved = kind === 'list' ? strings(raw.values) : []
+  const values = kind === 'list' && spec.values ? spec.values(f, saved) : saved
+  if (values === null) return null
   return { field: f, op: raw.op === 'not' ? 'not' : 'is', values }
 }
 
-function parseGroupAt(raw: Record<string, unknown>, depth: number): ConditionGroup {
+function parseGroupAt<F extends string>(
+  raw: Record<string, unknown>,
+  depth: number,
+  spec: ConditionSpec<F>
+): ConditionGroupOf<F> {
   const items = Array.isArray(raw.items)
-    ? raw.items.map((it) => parseNode(it, depth)).filter((n): n is ConditionNode => n !== null)
+    ? raw.items
+        .map((it) => parseNode(it, depth, spec))
+        .filter((n): n is ConditionNodeOf<F> => n !== null)
     : []
   return { op: raw.op === 'or' ? 'or' : 'and', items }
 }
 
+/** Saved conditions of a rule set, checked: unknown fields and values dropped, nesting capped. */
+export function parseConditionsOf<F extends string>(
+  raw: unknown,
+  spec: ConditionSpec<F>
+): ConditionGroupOf<F> {
+  return isRecord(raw) ? parseGroupAt(raw, 0, spec) : { op: 'and', items: [] }
+}
+
+const TASK_CONDITION_SPEC: ConditionSpec<ConditionField> = {
+  fields: CONDITION_FIELDS,
+  kind: (f) => (isListField(f) ? 'list' : 'flag'),
+  values: (f, values) =>
+    f === 'priority'
+      ? values.filter((v) => /^[1-5]$/.test(v))
+      : f === 'agent'
+        ? agentValues(values)
+        : values
+}
+
+/**
+ * A condition that named only the retired Paused group names nothing that exists: it
+ * goes (`null`), rather than turn into an empty (match-all) one.
+ */
+function agentValues(values: string[]): string[] | null {
+  if (values.length > 0 && values.every((v) => v === RETIRED_AGENT_STATE)) return null
+  return values.filter((v) => (AGENT_STATES as readonly string[]).includes(v))
+}
+
 /** Saved conditions, checked: unknown fields and values dropped, nesting capped. */
 export function parseConditions(raw: unknown): ConditionGroup {
-  return isRecord(raw) ? parseGroupAt(raw, 0) : emptyConditions()
+  return parseConditionsOf(raw, TASK_CONDITION_SPEC)
 }
 
 // ── Saved before conditions ─────────────────────────────────────────────────────

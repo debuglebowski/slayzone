@@ -19,6 +19,7 @@ export {
   applyAgentHook,
   applyBackgroundJobHook,
   backgroundServersOf,
+  backgroundWorkDetailOf,
   createAgentTree,
   dropBackgroundJobs,
   noteBackgroundJobPorts,
@@ -122,7 +123,7 @@ export type {
   UnattachedReason,
   UnattachedSession
 } from './runtime/unattached-sessions'
-export { setChatSessionSource } from './runtime/session-registry'
+export { setChatSessionSource, getSessionMode, listSessions } from './runtime/session-registry'
 export { beginTerminalShutdown } from './runtime/shutdown'
 export { resetTerminalRuntimeForTest } from './runtime/test-reset'
 export {

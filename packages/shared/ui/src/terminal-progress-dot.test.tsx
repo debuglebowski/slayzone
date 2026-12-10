@@ -26,37 +26,45 @@ describe('TerminalProgressDot — starting', () => {
   })
 })
 
-// Agent idle, but it left background jobs running (dev server, watcher): the dot
-// keeps its idle look and gains a spinning ring — work in flight, nothing needs you.
-describe('TerminalProgressDot — background jobs', () => {
-  const orbit = (c: HTMLElement): Element | null =>
-    c.querySelector('[data-testid="background-jobs-orbit"]')
+// The dot is the MAIN agent's state only: unread, subagents and background jobs
+// have marks of their own (the unread diamond, the background marker).
+describe('TerminalProgressDot — the main agent only', () => {
+  const blob = (c: HTMLElement): Element | null => c.querySelector('[aria-label]')
 
-  it('an idle session with background jobs gets a spinning ring around the dot', () => {
-    const { container } = render(<TerminalProgressDot state="idle" backgroundJobs={2} noTooltip />)
-    expect(orbit(container)?.getAttribute('class')).toContain('animate-spin')
-    expect(container.querySelector('[aria-label="Idle"]')).not.toBeNull()
-  })
-
-  it('no jobs → no ring', () => {
-    const { container } = render(<TerminalProgressDot state="idle" noTooltip />)
-    expect(orbit(container)).toBeNull()
-  })
-
-  it('a needs-attention dot still shows the ring (jobs keep running while it waits)', () => {
-    const { container } = render(
-      <TerminalProgressDot state="idle" needsAttention backgroundJobs={1} noTooltip />
-    )
-    expect(orbit(container)).not.toBeNull()
-  })
-
-  it('a spinner state already shows work in flight → no second ring', () => {
-    for (const state of ['running', 'background', 'starting'] as const) {
-      const { container } = render(
-        <TerminalProgressDot state={state} backgroundJobs={1} noTooltip />
-      )
-      expect(orbit(container)).toBeNull()
+  it('one look per main-agent state', () => {
+    const cases: Array<[string | undefined, string, boolean]> = [
+      ['running', 'Active', true],
+      ['starting', 'Starting', true],
+      ['idle', 'Idle', false],
+      ['error', 'Error', false],
+      ['dead', 'Stopped', false],
+      ['hibernated', 'Paused', false],
+      [undefined, 'No session', false]
+    ]
+    for (const [state, label, spins] of cases) {
+      const { container } = render(<TerminalProgressDot state={state} alwaysShow noTooltip />)
+      const el = blob(container)
+      expect(el?.getAttribute('aria-label'), String(state)).toBe(label)
+      expect(el?.getAttribute('class')?.includes('animate-spin'), String(state)).toBe(spins)
       cleanup()
     }
+  })
+
+  it('paused shows the pause icon', () => {
+    const { container } = render(<TerminalProgressDot state="hibernated" noTooltip />)
+    expect(container.querySelector('svg[aria-label="Paused"]')).not.toBeNull()
+  })
+
+  it('only subagents left (background): the main agent stopped, so it looks idle', () => {
+    const { container: bg } = render(<TerminalProgressDot state="background" noTooltip />)
+    const { container: idle } = render(<TerminalProgressDot state="idle" noTooltip />)
+    expect(bg.innerHTML).toBe(idle.innerHTML)
+    expect(blob(bg)?.getAttribute('class')).not.toContain('animate-spin')
+  })
+
+  it('never turns amber for unread, never orbits for background jobs', () => {
+    const { container } = render(<TerminalProgressDot state="idle" noTooltip />)
+    expect(container.innerHTML).not.toContain('amber')
+    expect(container.querySelector('[data-testid="background-jobs-orbit"]')).toBeNull()
   })
 })

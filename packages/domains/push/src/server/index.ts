@@ -17,4 +17,9 @@ export {
   type ExpoPushReceipt,
   type ExpoPushTicket
 } from './expo-client'
-export { createAttentionPush, type AttentionPush, type PushDiagnosticEvent } from './attention-push'
+export {
+  createAttentionPush,
+  type AttentionPush,
+  type NeedsYouPushEntry,
+  type PushDiagnosticEvent
+} from './attention-push'

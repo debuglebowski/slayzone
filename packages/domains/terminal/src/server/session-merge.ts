@@ -11,6 +11,8 @@ interface MergeInputs {
     state: TerminalState
     backgroundJobs?: number
     backgroundServers?: BackgroundServer[]
+    backgroundMonitors?: number
+    backgroundSubagents?: number
     waitingOn?: AgentWaitingOn
     awaitingUser?: boolean
   }>
@@ -18,6 +20,7 @@ interface MergeInputs {
     sessionId: string
     state: TerminalState
     backgroundJobs?: number
+    backgroundSubagents?: number
     waitingOn?: AgentWaitingOn
     awaitingUser?: boolean
   }>
@@ -45,6 +48,8 @@ export function mergeSessions({ ptys, chats }: MergeInputs): SessionInfo[] {
       kind: 'pty',
       ...(p.backgroundJobs ? { backgroundJobs: p.backgroundJobs } : {}),
       ...(p.backgroundServers?.length ? { backgroundServers: p.backgroundServers } : {}),
+      ...(p.backgroundMonitors ? { backgroundMonitors: p.backgroundMonitors } : {}),
+      ...(p.backgroundSubagents ? { backgroundSubagents: p.backgroundSubagents } : {}),
       ...(p.waitingOn ? { waitingOn: p.waitingOn } : {}),
       ...(p.awaitingUser ? { awaitingUser: true } : {})
     })
@@ -63,6 +68,7 @@ export function mergeSessions({ ptys, chats }: MergeInputs): SessionInfo[] {
       state: c.state,
       kind: 'chat',
       ...(c.backgroundJobs ? { backgroundJobs: c.backgroundJobs } : {}),
+      ...(c.backgroundSubagents ? { backgroundSubagents: c.backgroundSubagents } : {}),
       ...(c.waitingOn ? { waitingOn: c.waitingOn } : {}),
       ...(c.awaitingUser ? { awaitingUser: true } : {})
     })

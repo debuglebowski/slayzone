@@ -60,7 +60,7 @@ describe('Tasks block settings: separate groups and group order', () => {
     const trigger = screen.getByTestId('group-order-trigger')
     expect(trigger.textContent).toContain('Default')
     fireEvent.click(trigger)
-    expect(orderKeys()).toEqual(['needs-you', 'running', 'idle', 'paused', 'none'])
+    expect(orderKeys()).toEqual(['needs-you', 'running', 'idle', 'none'])
 
     // Pick "Needs you" up, move it one down, drop it: Running leads.
     const needs = screen.getAllByTestId('group-order-item')[0]
@@ -75,7 +75,7 @@ describe('Tasks block settings: separate groups and group order', () => {
       fireEvent.keyDown(needs, { code: 'Space' })
     })
     expect(byAgent().config.groupOrder).toEqual({
-      agent: ['running', 'needs-you', 'idle', 'paused', 'none']
+      agent: ['running', 'needs-you', 'idle', 'none']
     })
 
     const space = agents()
@@ -83,7 +83,7 @@ describe('Tasks block settings: separate groups and group order', () => {
     rerender(<BlockSettings space={space} block={byAgent()} data={null} />)
     expect(screen.getByTestId('group-order-trigger').textContent).toContain('Custom')
     expect(screen.getByTestId('group-order-trigger').title).toContain('Running, Needs you')
-    expect(orderKeys()).toEqual(['running', 'needs-you', 'idle', 'paused', 'none'])
+    expect(orderKeys()).toEqual(['running', 'needs-you', 'idle', 'none'])
 
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
     expect(byAgent().config.groupOrder).toEqual({})

@@ -295,7 +295,7 @@ function TasksFields({
   const byDay = c.groupBy === 'recent'
   const limits = LIMITS.includes(c.limit) ? LIMITS : [...LIMITS, c.limit].sort((a, b) => a - b)
   const details =
-    [c.statusLine, c.reason, c.time].filter(Boolean).length +
+    [c.statusLine, c.time].filter(Boolean).length +
     ROW_DETAIL_KEYS.filter((k) => c.display[k]).length
   return (
     <>
@@ -400,7 +400,6 @@ function TasksFields({
                 aria: 'Show status line',
                 on: c.statusLine
               },
-              { key: 'reason', label: 'Reason', aria: 'Show reason', on: c.reason },
               { key: 'time', label: 'Time', aria: 'Show time', on: c.time }
             ],
             onChange: (next) => set(next)

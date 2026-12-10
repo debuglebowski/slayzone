@@ -62,7 +62,7 @@ import {
 import { useStaleSkillCounts } from '@slayzone/ai-config/client/hooks'
 import { buildTopLevelEntries, entriesToRefs } from '../projectGrouping'
 import { visibleTreeTaskIds } from '../treeVisibility'
-import { usesAgentState } from '../taskConditions'
+import { usesAgentState } from '@slayzone/tabs-state'
 import { resolveProjectDrop, applyProjectDrop } from '../projectDrop'
 import { folderActions } from '../blockFolders'
 import type { SidebarViewContext } from '../types'

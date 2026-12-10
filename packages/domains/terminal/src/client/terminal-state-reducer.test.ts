@@ -9,6 +9,7 @@ import {
   applyExit,
   applyWaiting,
   blockedTaskIds,
+  taskBlockers,
   clearSession,
   applyHibernated,
   applyStateChange,
@@ -58,7 +59,7 @@ test('hydrate fills only unknown sessions', () => {
   )
   expect(sessionStateOf(s, 'a:a')).toBe('running')
   expect(sessionStateOf(s, 'b:b')).toBe('idle')
-  expect(s.jobsById['b:b']).toBe(2)
+  expect(s.workById['b:b']).toEqual({ jobs: 2 })
 })
 
 test('reconcile: a push newer than the fetch wins over its snapshot', () => {
@@ -76,7 +77,7 @@ test('a partial list (a hub did not answer) marks nothing dead and keeps job cou
   // The hub holding a:a failed to answer: its absence says nothing.
   s = apply(s, reconcile(s, [], undefined, undefined, { complete: false }))
   expect(sessionStateOf(s, 'a:a')).toBe('running')
-  expect(s.jobsById['a:a']).toBe(2)
+  expect(s.workById['a:a']).toEqual({ jobs: 2 })
   // A session it did list is still adopted.
   s = apply(
     s,
@@ -142,4 +143,17 @@ test('blockedTaskIds: tasks with any blocked session (main or another tab), sort
     applyWaiting(s, 't3:t3', { waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } }, 1)
   )
   expect(blockedTaskIds(s.waitingById)).toEqual(['t1', 't2'])
+})
+
+test('taskBlockers: what blocks each task; a question on any session beats a permission', () => {
+  let s: TerminalStateData = EMPTY_TERMINAL_STATE
+  const perm = { waitingOn: { permission: { toolName: 'Bash', since: 1 } } }
+  s = apply(s, applyWaiting(s, 't1:t1', perm, 1))
+  s = apply(s, applyWaiting(s, 't2:t2', perm, 1))
+  s = apply(s, applyWaiting(s, 't2:tab', { awaitingUser: true }, 1))
+  s = apply(
+    s,
+    applyWaiting(s, 't3:t3', { waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } }, 1)
+  )
+  expect(taskBlockers(s.waitingById)).toEqual(['t1:permission', 't2:question'])
 })

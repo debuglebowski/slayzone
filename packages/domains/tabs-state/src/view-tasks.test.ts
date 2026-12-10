@@ -264,15 +264,33 @@ describe('notifications', () => {
       activeViewId: string | null = null
     ) => reportNeeds({ space: s, views, activeViewId })
     expect(needs(undefined)).toEqual({ lines: false, asks: false, recent: false })
-    expect(needs(space([newBlock('tasks', { config: { statusLine: true } })]))).toEqual({
+    expect(
+      needs(space([newBlock('tasks', { config: { statusLine: true, time: false } })]))
+    ).toEqual({
       lines: true,
       asks: false,
       recent: true
     })
-    expect(needs(space([newBlock('tasks', { config: { reason: true } })]))).toMatchObject({
-      asks: true,
-      recent: false
-    })
+    // A Tasks block that reads the agent group (an open ask puts a task in Needs you):
+    // grouped by agent, ordered by waiting, an agent condition, or showing the time.
+    const quiet = { time: false }
+    expect(needs(space([newBlock('tasks', { config: quiet })])).asks).toBe(false)
+    for (const config of [
+      { ...quiet, groupBy: 'agent' as const },
+      { ...quiet, sort: 'waiting' as const },
+      { ...quiet, time: true },
+      {
+        ...quiet,
+        conditions: {
+          op: 'and' as const,
+          items: [{ field: 'agent' as const, op: 'is' as const, values: ['needs-you'] }]
+        }
+      }
+    ])
+      expect(needs(space([newBlock('tasks', { config })])), JSON.stringify(config)).toMatchObject({
+        asks: true,
+        recent: false
+      })
     // A Views block counting questions needs asks; without counts it doesn't.
     expect(needs(space([newBlock('views')]))).toMatchObject({ asks: true })
     expect(needs(space([newBlock('views', { config: { counts: false } })]))).toMatchObject({

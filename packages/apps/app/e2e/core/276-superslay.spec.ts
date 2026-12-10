@@ -46,7 +46,6 @@ async function openMenuItem(page: Page, testId: string) {
 test.describe('SuperSlay', () => {
   let first = ''
   let second = ''
-  let projectId = ''
   let idleId = ''
 
   test.beforeAll(async ({ mainWindow, electronApp }) => {
@@ -83,7 +82,6 @@ test.describe('SuperSlay', () => {
     await s.refreshData()
     first = a.id
     second = b.id
-    projectId = project.id
     idleId = idle.id
     await mainWindow.evaluate(
       (p) =>
@@ -265,26 +263,62 @@ test.describe('SuperSlay', () => {
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
   })
 
-  test('Settings › SuperSlay narrows the tasks it takes you through', async ({ mainWindow }) => {
+  test('Settings › SuperSlay narrows and orders the tasks it takes you through', async ({
+    mainWindow
+  }) => {
     await expect(superslay(mainWindow)).toBeVisible()
     await openMenuItem(mainWindow, 'superslay-settings')
     await expect(settingsView(mainWindow)).toBeVisible()
     const page = mainWindow.getByTestId('superslay-settings-page')
-    await expect(page.getByTestId('superslay-settings-count')).toHaveText('1 of 1 waiting tasks')
+    const count = page.getByTestId('superslay-settings-count')
+    await expect(count).toHaveText('1 of 1 waiting tasks')
+    // The queue preview: the one waiting task, with its open ask.
+    const queued = page.getByTestId('superslay-preview-queue').getByTestId('superslay-preview-row')
+    await expect(queued).toHaveCount(1)
+    await expect(queued).toHaveAttribute('data-reason', 'asks')
 
-    const finished = page.getByTestId('superslay-settings-reason-finished')
-    await expect(finished).toHaveAttribute('aria-checked', 'true')
-    await finished.click()
-    await expect(finished).toHaveAttribute('aria-checked', 'false')
-    await finished.click()
-    await expect(finished).toHaveAttribute('aria-checked', 'true')
+    // Only crashed tasks: this one is left out.
+    await page
+      .getByTestId('conditions-empty')
+      .getByRole('button', { name: 'Add condition' })
+      .click()
+    await mainWindow.getByTestId('add-condition-menu').getByText('Waiting reason').click()
+    await mainWindow.getByTestId('condition-values').getByText('Crashed').click()
+    await mainWindow.keyboard.press('Escape')
+    await expect(count).toHaveText('0 of 1 waiting tasks')
+    await expect(
+      page.getByTestId('superslay-preview-left').getByTestId('superslay-preview-row')
+    ).toHaveCount(1)
+    await page.getByRole('button', { name: 'Remove condition' }).click()
+    await expect(page.getByTestId('conditions-empty')).toBeVisible()
+    await expect(count).toHaveText('1 of 1 waiting tasks')
+
+    // A sort rule: Title, flipped to Z → A.
+    await page.getByRole('button', { name: 'Add sort' }).click()
+    await mainWindow.getByTestId('add-sort-menu').getByText('Title').click()
+    const title = page.locator('[data-testid="sort-rule"][data-field="title"]')
+    await expect(title.getByTestId('sort-rule-dir')).toHaveText('A → Z')
+    await title.getByTestId('sort-rule-dir').click()
+    await expect(title.getByTestId('sort-rule-dir')).toHaveText('Z → A')
+
+    // Waiting reason ranks one value: that one first.
+    const reason = page.locator('[data-testid="sort-rule"][data-field="reason"]')
+    await reason.getByTestId('sort-rule-values').click()
+    const rank = mainWindow.getByTestId('sort-rank')
+    for (const label of ['Needs permission', 'Crashed', 'Done', 'Background work'])
+      await rank.getByRole('checkbox', { name: label }).click()
+    await expect(rank.getByRole('checkbox', { checked: true })).toHaveCount(1)
+    await mainWindow.keyboard.press('Escape')
+    await expect(reason.getByTestId('sort-rule-values')).toHaveText('Has a question first')
 
     // Not the project's tasks: none left to slay.
-    await page.getByTestId('superslay-settings-projects').click()
-    await mainWindow.getByTestId(`superslay-settings-project-${projectId}`).click()
+    await page.getByRole('button', { name: 'Add condition' }).first().click()
+    await mainWindow.getByTestId('add-condition-menu').getByText('Project').click()
+    await mainWindow.getByTestId('condition-values').getByText('Slay Test').click()
     await mainWindow.keyboard.press('Escape')
-    await expect(page.getByTestId('superslay-settings-projects')).toContainText('No projects')
-    await expect(page.getByTestId('superslay-settings-count')).toHaveText('0 of 1 waiting tasks')
+    await page.getByRole('button', { name: 'Project operator' }).click()
+    await mainWindow.getByRole('menuitem', { name: 'is not' }).click()
+    await expect(count).toHaveText('0 of 1 waiting tasks')
 
     await closeSettingsView(mainWindow)
     await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()

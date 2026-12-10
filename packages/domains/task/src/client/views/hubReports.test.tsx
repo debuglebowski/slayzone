@@ -100,6 +100,8 @@ function hubs(calls: string[], opts: { remoteTooOld?: boolean } = {}) {
 }
 
 const showStatusLinesAndReasons = (): void => {
+  // A Tasks block with status lines, grouped by agent (an open ask puts a task in
+  // Needs you, so the block reads the open asks).
   useTabStore.setState({
     spacesEnabled: true,
     spaces: [
@@ -109,7 +111,7 @@ const showStatusLinesAndReasons = (): void => {
         icon: 'layers',
         builtin: null,
         hidden: false,
-        blocks: [newBlock('tasks', { config: { statusLine: true, reason: true } })]
+        blocks: [newBlock('tasks', { config: { statusLine: true, groupBy: 'agent' } })]
       }
     ],
     activeSpaceId: 's',

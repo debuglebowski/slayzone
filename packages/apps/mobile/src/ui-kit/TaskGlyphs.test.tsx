@@ -1,18 +1,25 @@
 import { act, render, screen } from '@testing-library/react-native'
 import { AccessibilityInfo, Animated } from 'react-native'
-import { AgentDot, UnreadDot } from './TaskGlyphs'
+import { AgentDot, BackgroundMarker, UnreadDiamond } from './TaskGlyphs'
 
 describe('AgentDot', () => {
   afterEach(() => jest.restoreAllMocks())
 
-  it('names a task in the Needs-you group "Needs you"', async () => {
-    await render(<AgentDot kind="attention" />)
-    expect(screen.getByLabelText('Needs you')).toBeOnTheScreen()
+  it("names the main agent's state", async () => {
+    await render(<AgentDot kind="idle" />)
+    expect(screen.getByLabelText('Idle')).toBeOnTheScreen()
   })
 
-  it('the unread dot is its own, named "Unread"', async () => {
-    await render(<UnreadDot />)
+  it('the unread diamond is its own, named "Unread"', async () => {
+    await render(<UnreadDiamond />)
+    expect(screen.getByTestId('unread-diamond')).toBeOnTheScreen()
     expect(screen.getByLabelText('Unread')).toBeOnTheScreen()
+  })
+
+  it('the background marker: the count, its breakdown as the label', async () => {
+    await render(<BackgroundMarker count={3} label="2 subagents working · 1 monitor" />)
+    expect(screen.getByLabelText('2 subagents working · 1 monitor')).toBeOnTheScreen()
+    expect(screen.getByText('3')).toBeOnTheScreen()
   })
 
   it('pulses a running agent', async () => {

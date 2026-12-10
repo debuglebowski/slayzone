@@ -1,14 +1,19 @@
 /**
  * What a board card shows beyond its title, as plain data — desktop's `KanbanCard`:
- * the agent dot (`agentDotOf`, desktop's `TerminalProgressDot` + the amber "needs you"
- * cue: the task is in the shared Needs-you group, `taskGroupOf`), the unread dot (its
- * own fact, never the group), the subtask ring (done/total; done = a completed
+ * the agent dot (`agentDotOf`, desktop's `TerminalProgressDot`: the MAIN agent's state
+ * only), the unread diamond (its own fact, never the group), the background marker
+ * (subagents, Monitors and background jobs beside the main agent; dev servers not
+ * counted — `backgroundMarkerOf`), the subtask ring (done/total; done = a completed
  * column), the task's tags in its own order, Blocked, overdue (a due date before today
  * on a task not finished).
  * Plus the attention counts the header's 🔔 and the project switcher show.
  */
 import { initialsOf, PRIORITY_LABELS, todayISO } from '@slayzone/tasks/board'
-import type { TerminalState } from '@slayzone/terminal-contracts'
+import {
+  backgroundMarkerLabel,
+  backgroundMarkerOf,
+  type TerminalState
+} from '@slayzone/terminal-contracts'
 import { ALIVE_STATES } from '@slayzone/terminal/terminal-state'
 import {
   isCompletedStatus,
@@ -17,30 +22,30 @@ import {
   type WorkflowCategory
 } from '@slayzone/workflow'
 import { formatEstimate, parseEstimateScale } from '@slayzone/projects-contracts'
+import { isUnread } from '@slayzone/task-contracts'
 import {
   mergeHubAgents,
   NO_OPEN_ASKS,
   type OpenAskKeys,
   taskAgentSessions,
-  taskGroupOf,
   taskIdOfSession
 } from '../agents/hub-agents'
 import { type BoardProject, type BoardTask, type HubFeed, rowKey } from '../hub-board'
 import { dueDayLabel } from '../task-edit/fields'
 
-/** Desktop's agent dot: amber = needs you, green = running (dim: subagents), sky = idle. */
-export type AgentDot = 'attention' | 'running' | 'background' | 'idle' | 'error' | 'hibernated'
+/** Desktop's agent dot, the MAIN agent's state only: green = working, sky = stopped
+ *  (idle; also with only subagents left — they show in the background marker), red =
+ *  error, ❙❙ = paused. Needs you and unread never colour it. */
+export type AgentDot = 'running' | 'idle' | 'error' | 'hibernated'
 
-/** The dot of an agent in `state`; amber whenever its task is in Needs you (`needsYou`). */
-export function agentDotOf(state: TerminalState | undefined, needsYou: boolean): AgentDot | null {
+/** The dot of a main agent in `state`; null: none to show. */
+export function agentDotOf(state: TerminalState | undefined): AgentDot | null {
   if (!state) return null
-  if (needsYou) return 'attention'
   switch (state) {
     case 'starting':
     case 'running':
       return 'running'
     case 'background':
-      return 'background'
     case 'idle':
       return 'idle'
     case 'error':
@@ -84,12 +89,21 @@ export function aliveTaskIds(feed: HubFeed): Set<string> {
   return ids
 }
 
-export function taskAgentDot(
-  feed: HubFeed,
-  task: BoardTask,
-  asks: OpenAskKeys = NO_OPEN_ASKS
-): AgentDot | null {
-  return agentDotOf(taskAgentState(feed, task.id), taskGroupOf(feed, task, asks) === 'needs-you')
+export function taskAgentDot(feed: HubFeed, task: BoardTask): AgentDot | null {
+  return agentDotOf(taskAgentState(feed, task.id))
+}
+
+/** What the background marker shows: the count, and its breakdown (read aloud). */
+export interface CardBackground {
+  count: number
+  /** "2 subagents working · 1 monitor". */
+  label: string
+}
+
+/** The background marker of the task's main session; null when nothing to count. */
+export function taskBackground(feed: HubFeed, taskId: string): CardBackground | null {
+  const marker = backgroundMarkerOf(feed.agents.state.workById[`${taskId}:${taskId}`])
+  return marker ? { count: marker.count, label: backgroundMarkerLabel(marker) } : null
 }
 
 export interface CardTag {
@@ -115,8 +129,10 @@ export interface CardPeople {
 
 export interface CardModel {
   dot: AgentDot | null
-  /** The task's `needs_attention`: a dot of its own, beside the agent's. */
+  /** The task's `needs_attention` (masked while snoozed): a diamond after the title. */
   unread: boolean
+  /** Work beside the main agent; null = none. */
+  background: CardBackground | null
   /** null = nobody assigned, or a hub without people. */
   assignee: CardAssignee | null
   /** null = no subtasks. */
@@ -133,8 +149,7 @@ export function cardModel(
   task: BoardTask,
   project: BoardProject | undefined,
   today: string = todayISO(),
-  people?: CardPeople | null,
-  asks: OpenAskKeys = NO_OPEN_ASKS
+  people?: CardPeople | null
 ): CardModel {
   const data = feed.board.data
   const columns = project?.columns_config
@@ -152,8 +167,9 @@ export function cardModel(
   const assigned = (task as { assignee_user_id?: string | null }).assignee_user_id ?? null
   const assigneeName = assigned && people ? people.nameOf(assigned) : null
   return {
-    dot: taskAgentDot(feed, task, asks),
-    unread: Boolean(task.needs_attention),
+    dot: taskAgentDot(feed, task),
+    unread: isUnread(task),
+    background: taskBackground(feed, task.id),
     assignee:
       assigned && assigneeName
         ? {
@@ -217,9 +233,7 @@ export function statusCategoryOf(status: string, project: BoardProject | undefin
 
 /** What a card's agent dot says, read aloud. */
 const AGENT_SPOKEN: Readonly<Record<AgentDot, string>> = {
-  attention: 'agent needs you',
   running: 'agent running',
-  background: 'agent running in the background',
   idle: 'agent idle',
   error: 'agent failed',
   hibernated: 'agent hibernated'
@@ -243,6 +257,7 @@ export function cardAccessibilityLabel(
   if (model.blocked) parts.push('blocked')
   if (model.subtasks) parts.push(`${model.subtasks.done} of ${model.subtasks.total} sub-tasks done`)
   if (model.dot) parts.push(AGENT_SPOKEN[model.dot])
+  if (model.background) parts.push(model.background.label)
   if (model.unread) parts.push('unread')
   if (model.assignee) parts.push(`assigned to ${model.assignee.mine ? 'you' : model.assignee.name}`)
   return parts.join(', ')

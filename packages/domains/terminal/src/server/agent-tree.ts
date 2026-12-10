@@ -1,4 +1,9 @@
-import type { AgentWaitingOn, BackgroundServer, TerminalState } from '@slayzone/terminal-contracts'
+import type {
+  AgentWaitingOn,
+  BackgroundServer,
+  BackgroundWorkDetail,
+  TerminalState
+} from '@slayzone/terminal-contracts'
 
 /**
  * The claude agent TREE — the model behind `TerminalState` for hook-driven claude
@@ -404,4 +409,19 @@ export function backgroundServersOf(tree: AgentTree): BackgroundServer[] {
     }
   }
   return out
+}
+
+/** What the row's background marker needs beside the job count and the servers: the
+ *  Monitors not listening on a port (a listening one is a dev server) and the
+ *  subagents in flight. Zero counts left out. Data only. */
+export function backgroundWorkDetailOf(tree: AgentTree): BackgroundWorkDetail {
+  let monitors = 0
+  for (const job of tree.backgroundJobs.values()) {
+    if (job.kind === 'monitor' && !(job.listening && job.listening.length > 0)) monitors++
+  }
+  const subagents = tree.subagents.size
+  return {
+    ...(monitors > 0 ? { monitors } : {}),
+    ...(subagents > 0 ? { subagents } : {})
+  }
 }

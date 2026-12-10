@@ -137,9 +137,7 @@ export const PRIORITY_COLORS: Readonly<Record<number, string>> = {
 
 /** Agent dots (desktop's 400 shades): needs you, running, subagents, idle, error, paused. */
 export const AGENT_DOT_COLORS = {
-  attention: '#fbbf24',
   running: '#4ade80',
-  background: '#4ade8080',
   idle: '#38bdf8',
   error: '#f87171',
   hibernated: '#a78bfa'

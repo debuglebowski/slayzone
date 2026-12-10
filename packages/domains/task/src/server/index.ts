@@ -48,6 +48,7 @@ export {
   closeHookAsksOfTab,
   hasTurnClosingReportSince,
   latestAgentReportAt,
+  listOpenAskTaskIds,
   listReports,
   readTaskReports,
   getReport,
@@ -194,8 +195,14 @@ export type {
 } from './ops/shared'
 export { taskOps } from './task-ops-bundle'
 export type { TaskOps } from './task-ops-bundle'
-export { handleAttentionTransition, handleBlockerTransition } from './attention'
+export {
+  handleAttentionTransition,
+  handleBlockerTransition,
+  isDoneRow,
+  type AttentionGate
+} from './attention'
 export { createAgentFacts, type AgentFacts, type BlockerEdge } from './agent-facts'
+export { createSnoozeWaker, MAX_TIMER_MS, type SnoozeWaker } from './snooze-wake'
 // Conversation self-heal + resolver. Registered by BOTH composition roots (the
 // Electron main process and the slice-9 sidecar that owns the pty runtime) so
 // the healer/resolver seams `createPty` calls are never left null. Both only

@@ -8,7 +8,7 @@
  * it follows the MAIN agent's state and whether the user acknowledged it, and any
  * blocker puts the task in Needs you — a session clearly blocked on the user
  * (`isSessionBlocked` over the hub's `waitingById`) or an open `slay report ask`
- * (`OpenAskKeys`, from the views' questions). Unread is a dot of its own; it never
+ * (`OpenAskKeys`, from the views' questions). Unread is a mark of its own; it never
  * decides the group. A hub too old to send blockers or `acknowledged` keeps working:
  * nothing blocks, and `isAcknowledged` falls back to "not unread".
  *
@@ -16,7 +16,14 @@
  * main session is `<task id>:<task id>`. Rows are keyed by hub AND task (hubs may
  * share task ids, see `hub-board.ts`).
  */
-import { AGENT_GROUPS, type AgentGroup, taskAgentGroup } from '@slayzone/task-contracts'
+import {
+  AGENT_GROUPS,
+  type AgentGroup,
+  isUnread,
+  needsYouVerdict,
+  type NeedsYouVerdict,
+  taskAgentGroup
+} from '@slayzone/task-contracts'
 import { isSessionBlocked, type TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal/terminal-state'
 import { isTerminalStatus } from '@slayzone/workflow'
@@ -83,10 +90,39 @@ export function taskDoneOn(feed: HubFeed, task: Pick<BoardTask, 'status' | 'proj
 /** The task's agent group (`taskAgentGroup`) from what `feed`'s hub says. */
 export function taskGroupOf(
   feed: HubFeed,
-  task: Pick<BoardTask, 'id' | 'acknowledged' | 'needs_attention' | 'status' | 'project_id'>,
+  task: Pick<
+    BoardTask,
+    'id' | 'acknowledged' | 'needs_attention' | 'snoozed_until' | 'status' | 'project_id'
+  >,
   asks: OpenAskKeys = NO_OPEN_ASKS
 ): AgentGroup {
   return taskAgentGroup(
+    task,
+    taskMainState(feed.agents.state, task.id),
+    taskBlocked(feed, task.id, asks),
+    taskDoneOn(feed, task)
+  )
+}
+
+/**
+ * Whether the task stands in Needs you for a notification about it (`needsYouVerdict`):
+ * `in`, `out`, or `held` while its main agent is not live (the hub keeps what it told).
+ */
+export function taskNeedsYouVerdict(
+  feed: HubFeed,
+  task: Pick<
+    BoardTask,
+    | 'id'
+    | 'acknowledged'
+    | 'needs_attention'
+    | 'snoozed_until'
+    | 'archived_at'
+    | 'status'
+    | 'project_id'
+  >,
+  asks: OpenAskKeys = NO_OPEN_ASKS
+): NeedsYouVerdict {
+  return needsYouVerdict(
     task,
     taskMainState(feed.agents.state, task.id),
     taskBlocked(feed, task.id, asks),
@@ -119,7 +155,7 @@ export function taskAgentSessions(state: TerminalStateData, taskId: string): Tas
       sessionId,
       tabId: tabIdOfSession(sessionId),
       state: sessionState,
-      backgroundJobs: state.jobsById[sessionId] ?? 0
+      backgroundJobs: state.workById[sessionId]?.jobs ?? 0
     })
   }
   return out
@@ -184,7 +220,7 @@ export function mergeHubAgents(
         sessionId,
         tabId: tabIdOfSession(sessionId),
         state,
-        backgroundJobs: agents.state.jobsById[sessionId] ?? 0
+        backgroundJobs: agents.state.workById[sessionId]?.jobs ?? 0
       })
       byTask.set(taskId, list)
     }
@@ -218,7 +254,7 @@ export function mergeHubAgents(
           isTerminalStatus(task.status, projects.get(task.project_id)?.columns_config)
         ),
         blocked,
-        unread: Boolean(task.needs_attention),
+        unread: isUnread(task),
         backgroundJobs: own.reduce((n, s) => n + s.backgroundJobs, 0),
         order
       })

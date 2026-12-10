@@ -42,6 +42,30 @@ describe('saved conditions', () => {
     expect(parseConditions(null)).toEqual({ op: 'and', items: [] })
   })
 
+  test('the retired Paused agent group: dropped from saved values; a condition left empty goes', () => {
+    // Paused is no group any more (a paused agent is a stopped one: Needs you or Idle).
+    expect(
+      parseConditions({
+        op: 'and',
+        items: [
+          { field: 'agent', values: ['paused', 'idle'] },
+          { field: 'agent', op: 'not', values: ['paused'] },
+          { op: 'or', items: [{ field: 'agent', values: ['paused'] }, { field: 'pinned' }] }
+        ]
+      })
+    ).toEqual({
+      op: 'and',
+      items: [
+        { field: 'agent', op: 'is', values: ['idle'] },
+        { op: 'or', items: [{ field: 'pinned', op: 'is', values: [] }] }
+      ]
+    })
+    // An agent condition saved with no values stays (it is being edited).
+    expect(parseConditions({ op: 'and', items: [{ field: 'agent', values: [] }] }).items).toEqual([
+      { field: 'agent', op: 'is', values: [] }
+    ])
+  })
+
   test('nesting is capped', () => {
     let raw: Record<string, unknown> = { field: 'pinned' }
     for (let i = 0; i < 10; i++) raw = { op: 'and', items: [raw] }

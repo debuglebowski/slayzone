@@ -52,7 +52,7 @@ describe('useHubAgentSessions', () => {
       'c:c': 'idle',
       'z:z': 'hibernated'
     })
-    expect(result.current.state.jobsById).toEqual({ 'a:a': 2 })
+    expect(result.current.state.workById).toEqual({ 'a:a': { jobs: 2 } })
     expect(result.current.error).toBeNull()
   })
 
@@ -63,13 +63,13 @@ describe('useHubAgentSessions', () => {
 
     await h.emit('state', { sessionId: 'a:a', newState: 'idle', oldState: 'running' })
     expect(result.current.state.byId['a:a']).toBe('idle')
-    await h.emit('jobs', { sessionId: 'a:a', count: 3 })
-    expect(result.current.state.jobsById['a:a']).toBe(3)
+    await h.emit('jobs', { sessionId: 'a:a', count: 3, monitors: 1, subagents: 2 })
+    expect(result.current.state.workById['a:a']).toEqual({ jobs: 3, monitors: 1, subagents: 2 })
     await h.emit('state', { sessionId: 'b:b', newState: 'starting', oldState: 'dead' })
     expect(result.current.state.byId['b:b']).toBe('starting')
     await h.emit('exit', { sessionId: 'a:a', exitCode: 0, errorCode: null })
     expect(result.current.state.byId['a:a']).toBe('dead')
-    expect(result.current.state.jobsById['a:a']).toBeUndefined()
+    expect(result.current.state.workById['a:a']).toBeUndefined()
     await h.emit('hibernated', { sessionId: 'b:b' })
     expect(result.current.state.byId['b:b']).toBe('hibernated')
   })

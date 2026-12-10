@@ -102,6 +102,9 @@ export interface AgentNav {
   /** Its state in a word or two (desktop's words: "Active", "Idle" …), or why not known. */
   stateLabel: string
   dot: AgentDotKind | null
+  /** The task is in the Needs-you group (the shared rule: blocked, or its stopped main
+   *  agent not acknowledged). */
+  needsYou: boolean
   /** It works (starting, running, subagents): Stop is up front. */
   working: boolean
   /** An agent of the task is blocked on the user (a question, a permission, an open
@@ -249,7 +252,7 @@ export function AgentPanel({
   const chat = isChatSupported(main.mode)
   const sessionId = sessionIdOf(taskId, main.id)
   const state: TerminalState | undefined = feed.agents.state.byId[sessionId]
-  const jobs = feed.agents.state.jobsById[sessionId] ?? 0
+  const jobs = feed.agents.state.workById[sessionId]?.jobs ?? 0
   // Until the first snapshot is in, no state means "not known yet", not "not started".
   const loaded = feed.agents.loaded
   const loadError = loaded ? null : feed.agents.error
@@ -339,9 +342,10 @@ export function AgentPanel({
   if (unread) statusParts.push('Unread')
   if (jobs > 0) statusParts.push(`${jobs} background ${jobs === 1 ? 'job' : 'jobs'}`)
   if (showHub) statusParts.push(feed.hub.label)
-  // The task's agent group (the shared rule): amber while it needs the user.
+  // The dot: the main agent's state only. Needs you (the shared group) is its own fact.
   const openAsks = useOpenAskKeys()
-  const dot = agentDotOf(state, taskGroupOf(feed, task, openAsks) === 'needs-you')
+  const dot = agentDotOf(state)
+  const needsYou = taskGroupOf(feed, task, openAsks) === 'needs-you'
   const blocked = taskBlocked(feed, taskId, openAsks)
 
   const actions: Array<{
@@ -645,6 +649,7 @@ export function AgentPanel({
         status: statusParts.join(' · '),
         stateLabel,
         dot,
+        needsYou,
         working,
         waiting: blocked || (chat && (chatChrome?.waiting ?? false)),
         busy: busy !== null || (!loaded && !loadError),

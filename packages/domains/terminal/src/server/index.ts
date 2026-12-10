@@ -19,6 +19,7 @@ export {
   applyAgentHook,
   applyBackgroundJobHook,
   backgroundServersOf,
+  backgroundWorkDetailOf,
   dropBackgroundJobs,
   noteBackgroundJobPorts,
   createAgentTree,
@@ -349,7 +350,7 @@ export type {
   WorkspaceCaptureContext
 } from './runtime/chat-workspace-tracker'
 
-export { setChatSessionSource } from './runtime/session-registry'
+export { setChatSessionSource, getSessionMode, listSessions } from './runtime/session-registry'
 
 export { localPtyBackend, spawnLocalPty } from './runtime/pty-backend-local'
 export { NodePtyUnavailableError } from './runtime/pty-backend'

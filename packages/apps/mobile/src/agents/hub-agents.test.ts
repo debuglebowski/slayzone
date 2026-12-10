@@ -61,7 +61,7 @@ describe('mergeHubAgents', () => {
     expect(new Set(rows.map((r) => r.key)).size).toBe(2)
   })
 
-  it('groups by the shared rule, in its order: needs you, running, idle, paused, no agent', () => {
+  it('groups by the shared rule, in its order: needs you, running, idle, no agent (paused = stopped)', () => {
     const rows = mergeHubAgents([
       feed(
         home,
@@ -88,7 +88,7 @@ describe('mergeHubAgents', () => {
       ['Broken one', 'needs-you'],
       ['Running one', 'running'],
       ['Seen one', 'idle'],
-      ['Paused one', 'paused'],
+      ['Paused one', 'idle'],
       ['Done one', 'none']
     ])
   })
@@ -113,6 +113,31 @@ describe('mergeHubAgents', () => {
     expect(rows.map((r) => [r.task.title, r.group, r.unread])).toEqual([
       ['Read, not acked', 'needs-you', false],
       ['Acked but unread', 'idle', true]
+    ])
+  })
+
+  it('a snoozed task is just snoozed: not unread, not Needs you, blocked or not', () => {
+    const snoozed = {
+      acknowledged: false,
+      needs_attention: true,
+      snoozed_until: '2099-01-01T00:00:00Z'
+    }
+    const rows = mergeHubAgents([
+      feed(
+        home,
+        board(
+          task('s', 'Snoozed', snoozed),
+          task('w', 'Woken', { ...snoozed, snoozed_until: null })
+        ),
+        sessions(
+          { 's:s': 'idle', 'w:w': 'idle' },
+          { waitingById: { 's:s': { awaitingUser: true } } }
+        )
+      )
+    ])
+    expect(rows.map((r) => [r.task.title, r.group, r.unread])).toEqual([
+      ['Woken', 'needs-you', true],
+      ['Snoozed', 'idle', false]
     ])
   })
 
@@ -210,7 +235,10 @@ describe('mergeHubAgents', () => {
       feed(
         home,
         board(task('t', 'Two tabs')),
-        sessions({ 't:t': 'idle', 't:side': 'running' }, { jobsById: { 't:t': 2, 't:side': 1 } })
+        sessions(
+          { 't:t': 'idle', 't:side': 'running' },
+          { workById: { 't:t': { jobs: 2 }, 't:side': { jobs: 1 } } }
+        )
       )
     ])
     expect(rows).toHaveLength(1)
@@ -228,7 +256,7 @@ describe('sessions of one task', () => {
   it('lists the known sessions of a task with their state and jobs', () => {
     const state = sessions(
       { 't:t': 'running', 't:x': 'dead', 'u:u': 'idle' },
-      { jobsById: { 't:t': 1 } }
+      { workById: { 't:t': { jobs: 1 } } }
     )
     expect(taskAgentSessions(state, 't')).toEqual([
       { sessionId: 't:t', tabId: 't', state: 'running', backgroundJobs: 1 },

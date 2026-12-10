@@ -124,13 +124,6 @@ export function taskMatches(group: ConditionGroup, task: Task, input: ConditionI
     : group.items.some((it) => nodeMatches(it, task, input))
 }
 
-/** Whether the conditions ask where the task's agent stands (they then need live agent states). */
-export function usesAgentState(group: ConditionGroup): boolean {
-  return group.items.some((it) =>
-    isConditionGroup(it) ? usesAgentState(it) : it.field === 'agent'
-  )
-}
-
 /**
  * The ids of the tasks that meet the conditions (archived never), with their sub-tasks:
  * none (top-level tasks only), the ones meeting the conditions, or every (undone)

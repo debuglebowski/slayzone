@@ -1,6 +1,6 @@
 /**
  * The phone's notification tray, as plain logic: which of SlayZone's notifications to
- * drop once their task no longer needs attention, the summary to show in place of a
+ * drop once their task left Needs you, the summary to show in place of a
  * changed one, and the app icon's badge (the distinct tasks still in the tray).
  *
  * Shared by the open app (`PushProvider`, against every hub's board) and the

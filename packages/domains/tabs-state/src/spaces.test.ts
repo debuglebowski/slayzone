@@ -73,9 +73,10 @@ describe('built-in spaces', () => {
     const needs = blockOf(today, 'tasks')
     expect(needs.config).toMatchObject({
       ...legacyTasksFilter({ show: 'needs', display: DEFAULT_TREE_DISPLAY }),
-      limit: 5,
-      reason: true
+      limit: 5
     })
+    // No reason chip on rows any more: no setting for it.
+    expect(needs.config).not.toHaveProperty('reason')
     expect(blockTitle(needs)).toBe('Needs you')
     const projects = blockOf(today, 'projects')
     expect(projects.config).toMatchObject({ look: 'cards', projects: 'active' })
@@ -618,7 +619,6 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
       arrivals: 'top',
       limit: 3,
       statusLine: false,
-      reason: false,
       // Unknown: as it showed before (only waiting on you).
       time: false,
       nestSubtasks: false,
@@ -927,7 +927,6 @@ describe('reading saved blocks: anything unreadable takes its default', () => {
               sortDir: 'desc',
               limit: 12,
               statusLine: true,
-              reason: true,
               display: { ...pickTaskListDisplay(DEFAULT_TREE_DISPLAY), treeShowTags: true }
             }
           }),

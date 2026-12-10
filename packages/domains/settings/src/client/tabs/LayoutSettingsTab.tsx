@@ -26,7 +26,7 @@ import {
 } from '@slayzone/ui'
 import { primaryProjectsBlock, shownSpace, useTabStore } from '@slayzone/tabs-state'
 import { ShownTreeSettings } from '@slayzone/sidebar/spaces'
-import type { TaskHeaderPanelMode, TaskHeaderAlign, MarkReadMode } from '@slayzone/tabs-state'
+import type { TaskHeaderPanelMode, TaskHeaderAlign } from '@slayzone/tabs-state'
 import type { LayoutLeftoversPreference } from '@slayzone/task-contracts'
 import { SettingsTabIntro } from './SettingsTabIntro'
 
@@ -156,8 +156,6 @@ export function LayoutSettingsTab() {
   const setTaskHeaderTitleAlign = useTabStore((s) => s.setTaskHeaderTitleAlign)
   const layoutSwitchLeftovers = useTabStore((s) => s.layoutSwitchLeftovers)
   const setLayoutSwitchLeftovers = useTabStore((s) => s.setLayoutSwitchLeftovers)
-  const markReadMode = useTabStore((s) => s.markReadMode)
-  const setMarkReadMode = useTabStore((s) => s.setMarkReadMode)
   const taskHeaderShowPrChip = useTabStore((s) => s.taskHeaderShowPrChip)
   const setTaskHeaderShowPrChip = useTabStore((s) => s.setTaskHeaderShowPrChip)
 
@@ -240,19 +238,6 @@ export function LayoutSettingsTab() {
                 { value: 'ask', label: 'Ask each time' },
                 { value: 'tabs', label: 'Keep as tabs' },
                 { value: 'close', label: 'Close them' }
-              ]}
-            />
-          </Row>
-          <Row
-            label="Mark tasks read"
-            tip="Clear a task's unread mark with the header's Mark read button, or as soon as you open it"
-          >
-            <SelectChoice
-              value={markReadMode}
-              onChange={(v) => setMarkReadMode(v as MarkReadMode)}
-              options={[
-                { value: 'manual', label: 'Mark read button' },
-                { value: 'auto', label: 'Automatically on open' }
               ]}
             />
           </Row>

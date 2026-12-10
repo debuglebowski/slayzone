@@ -435,7 +435,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   } = useAppearance()
   const taskHeaderPanelMode = useTabStore((s) => s.taskHeaderPanelMode)
   const taskHeaderPanelAlign = useTabStore((s) => s.taskHeaderPanelAlign)
-  const markReadMode = useTabStore((s) => s.markReadMode)
   const showPrChip = useTabStore((s) => s.taskHeaderShowPrChip)
   const showsComputerChip = useShowsComputerChip()
   const taskHeaderTitleAlign = useTabStore((s) => s.taskHeaderTitleAlign)
@@ -2625,16 +2624,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onDelete: () => setDeleteDialogOpen(true),
     onSetPinned: onSetTaskPinned
   })
-  // Acknowledge: while the stopped agent still needs you (Needs you → Idle), or — marked
-  // read by hand (the default) — while the task is unread (it clears that too). Its
-  // right-click menu turns on "Mark read automatically" then. Automatic: opening the
-  // task cleared the unread mark already; acknowledging stays a choice.
-  const manualRead = markReadMode === 'manual'
-  const showAcknowledge =
-    !!task &&
-    (taskActions.acknowledgeable || (task.needs_attention && manualRead)) &&
-    canEdit &&
-    !embedded
+  // Acknowledge: while the stopped agent still needs you (Needs you → Idle). Opening
+  // the task already cleared its unread mark.
+  const showAcknowledge = !!task && taskActions.acknowledgeable && canEdit && !embedded
   // Shown by SuperSlay: its A and H keys press Acknowledge and Snooze.
   const acknowledgeKey = useSuperSlayPageAction(
     'acknowledge',
@@ -2732,21 +2724,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     return null
   }
   const markReadButton = showAcknowledge ? (
-    <AcknowledgeButton
-      keyHint={acknowledgeKey}
-      onAcknowledge={taskActions.acknowledge}
-      onEnableAuto={
-        manualRead
-          ? () => {
-              track('mark_read_auto_enabled')
-              useTabStore.getState().setMarkReadMode('auto')
-              // The user is looking at it: read now, in whichever window this is
-              // (ActiveTabSync's own clear runs in the main window only).
-              if (task.needs_attention) taskActions.markRead()
-            }
-          : undefined
-      }
-    />
+    <AcknowledgeButton keyHint={acknowledgeKey} onAcknowledge={taskActions.acknowledge} />
   ) : null
   // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
   const snoozeButton = showAcknowledge ? (

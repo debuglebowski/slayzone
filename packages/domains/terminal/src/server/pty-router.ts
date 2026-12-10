@@ -4,7 +4,11 @@ import { router, publicProcedure } from '@slayzone/trpc-server'
 import { getPtyDeps } from './pty-router-deps'
 import { TRPCError } from '@trpc/server'
 import { PtyOutputUnavailableError } from './runtime/pty-output-unavailable'
-import type { AgentWaitingOn, BackgroundServer } from '@slayzone/terminal-contracts'
+import type {
+  AgentWaitingOn,
+  BackgroundServer,
+  BackgroundWorkDetail
+} from '@slayzone/terminal-contracts'
 
 /** A read of scrollback held by an offline computer: SERVICE_UNAVAILABLE, not a crash. */
 async function scrollback<T>(read: () => Promise<T> | T): Promise<T> {
@@ -277,11 +281,30 @@ export const ptyRouter = router({
     })
   ),
   /** Claude background-job count per session (Bash run_in_background / Monitor),
-   *  plus the jobs among them listening on TCP (`servers`; absent = none). */
+   *  plus the jobs among them listening on TCP (`servers`; absent = none), the
+   *  Monitors among them (`monitors`) and the background subagents still working
+   *  (`subagents`; both absent = none — `BackgroundWorkPush`). */
   onBackgroundJobs: publicProcedure.subscription(() =>
-    observable<{ sessionId: string; count: number; servers?: BackgroundServer[] }>((emit) => {
-      const handler = (sessionId: string, count: number, servers?: BackgroundServer[]): void =>
-        emit.next({ sessionId, count, ...(servers?.length ? { servers } : {}) })
+    observable<{
+      sessionId: string
+      count: number
+      servers?: BackgroundServer[]
+      monitors?: number
+      subagents?: number
+    }>((emit) => {
+      const handler = (
+        sessionId: string,
+        count: number,
+        servers?: BackgroundServer[],
+        detail?: BackgroundWorkDetail
+      ): void =>
+        emit.next({
+          sessionId,
+          count,
+          ...(servers?.length ? { servers } : {}),
+          ...(detail?.monitors ? { monitors: detail.monitors } : {}),
+          ...(detail?.subagents ? { subagents: detail.subagents } : {})
+        })
       const ev = getPtyDeps().events
       ev.on('background-jobs', handler)
       return () => ev.off('background-jobs', handler)

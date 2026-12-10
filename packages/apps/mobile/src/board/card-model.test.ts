@@ -22,18 +22,16 @@ const agents = (byId: Record<string, TerminalState>) => ({
 const project = projectOf('p')
 
 describe('agentDotOf', () => {
-  it("is desktop's dot: amber when the task needs you, else its state", () => {
-    expect(agentDotOf('idle', true)).toBe('attention')
-    expect(agentDotOf('idle', false)).toBe('idle')
-    // Blocked while running (a question from a subagent): it needs you.
-    expect(agentDotOf('running', true)).toBe('attention')
-    expect(agentDotOf('running', false)).toBe('running')
-    expect(agentDotOf('starting', false)).toBe('running')
-    expect(agentDotOf('background', false)).toBe('background')
-    expect(agentDotOf('error', false)).toBe('error')
-    expect(agentDotOf('hibernated', false)).toBe('hibernated')
-    expect(agentDotOf('dead', false)).toBeNull()
-    expect(agentDotOf(undefined, true)).toBeNull()
+  it("is desktop's dot: the main agent's state only", () => {
+    expect(agentDotOf('idle')).toBe('idle')
+    expect(agentDotOf('running')).toBe('running')
+    expect(agentDotOf('starting')).toBe('running')
+    // Only subagents left: the main agent stopped (they show in the background marker).
+    expect(agentDotOf('background')).toBe('idle')
+    expect(agentDotOf('error')).toBe('error')
+    expect(agentDotOf('hibernated')).toBe('hibernated')
+    expect(agentDotOf('dead')).toBeNull()
+    expect(agentDotOf(undefined)).toBeNull()
   })
 })
 
@@ -47,7 +45,7 @@ describe('taskAgentDot', () => {
     expect(taskAgentDot(feed, taskOf('c'))).toBeNull()
   })
 
-  it('is amber while the task is in Needs you (the main agent stopped, not acknowledged)', () => {
+  it("never turns amber for Needs you or unread: the main agent's state", () => {
     const waiting = taskOf('a', { acknowledged: false } as never)
     const seen = taskOf('b', {
       acknowledged: true,
@@ -56,14 +54,14 @@ describe('taskAgentDot', () => {
     const feed = feedOf(homeHub, boardOf({ projects: [project], tasks: [waiting, seen] }), {
       agents: agents({ 'a:a': 'idle', 'b:b': 'idle' })
     })
-    expect(taskAgentDot(feed, waiting)).toBe('attention')
-    // Acknowledged: unread is only the dot beside the title, not the agent's.
+    expect(taskAgentDot(feed, waiting)).toBe('idle')
+    // Unread is its own mark (the diamond after the title), not the agent's.
     expect(taskAgentDot(feed, seen)).toBe('idle')
     expect(cardModel(feed, seen, project).unread).toBe(true)
     expect(cardModel(feed, waiting, project).unread).toBe(false)
   })
 
-  it('is amber when an agent is blocked or an ask is open', () => {
+  it('a blocker or an open ask does not change the dot', () => {
     const task = taskOf('a', { acknowledged: true } as never)
     const blocked = feedOf(homeHub, boardOf({ projects: [project], tasks: [task] }), {
       agents: {
@@ -76,12 +74,44 @@ describe('taskAgentDot', () => {
         error: null
       }
     })
-    expect(taskAgentDot(blocked, task)).toBe('attention')
+    expect(taskAgentDot(blocked, task)).toBe('running')
     const plain = feedOf(homeHub, boardOf({ projects: [project], tasks: [task] }), {
       agents: agents({ 'a:a': 'running' })
     })
     expect(taskAgentDot(plain, task)).toBe('running')
-    expect(taskAgentDot(plain, task, new Set([`${homeHub.id}\na`]))).toBe('attention')
+  })
+})
+
+describe('background marker', () => {
+  it('counts subagents, monitors and jobs of the main session; dev servers not', () => {
+    const task = taskOf('a')
+    const feed = feedOf(homeHub, boardOf({ projects: [project], tasks: [task] }), {
+      agents: {
+        state: {
+          ...EMPTY_TERMINAL_STATE,
+          byId: { 'a:a': 'idle' },
+          workById: { 'a:a': { jobs: 3, servers: 1, monitors: 1, subagents: 2 } }
+        },
+        loaded: true,
+        error: null
+      }
+    })
+    expect(cardModel(feed, task, project).background).toEqual({
+      count: 4,
+      label: '2 subagents working · 1 monitor · 1 background job'
+    })
+    const quiet = feedOf(homeHub, boardOf({ projects: [project], tasks: [task] }), {
+      agents: {
+        state: {
+          ...EMPTY_TERMINAL_STATE,
+          byId: { 'a:a': 'idle' },
+          workById: { 'a:a': { jobs: 1, servers: 1 } }
+        },
+        loaded: true,
+        error: null
+      }
+    })
+    expect(cardModel(quiet, task, project).background).toBeNull()
   })
 })
 
@@ -215,6 +245,7 @@ describe('cardAccessibilityLabel', () => {
   const model = {
     dot: null,
     unread: false,
+    background: null,
     assignee: null,
     subtasks: null,
     tags: [],
@@ -252,13 +283,13 @@ describe('cardAccessibilityLabel', () => {
           ...model,
           overdue: true,
           blocked: true,
-          dot: 'attention',
+          dot: 'running',
           subtasks: { done: 1, total: 3 }
         },
         'Queued',
         '2026-10-30'
       )
-    ).toBe('Fix, Queued, Medium, overdue Oct 1, blocked, 1 of 3 sub-tasks done, agent needs you')
+    ).toBe('Fix, Queued, Medium, overdue Oct 1, blocked, 1 of 3 sub-tasks done, agent running')
   })
 
   it('says unread apart from the agent', () => {
@@ -269,5 +300,19 @@ describe('cardAccessibilityLabel', () => {
         'Doing'
       )
     ).toBe('Seen, Doing, Medium, agent idle, unread')
+  })
+
+  it('reads the background work', () => {
+    expect(
+      cardAccessibilityLabel(
+        taskOf('t', { title: 'Bg', priority: 3 }),
+        {
+          ...model,
+          dot: 'idle',
+          background: { count: 3, label: '2 subagents working · 1 monitor' }
+        },
+        'Doing'
+      )
+    ).toBe('Bg, Doing, Medium, agent idle, 2 subagents working · 1 monitor')
   })
 })

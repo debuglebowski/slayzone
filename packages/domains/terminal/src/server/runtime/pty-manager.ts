@@ -17,6 +17,7 @@ import type {
   AgentState,
   AgentWaitingOn,
   BackgroundServer,
+  BackgroundWorkDetail,
   TerminalState,
   PtyInfo,
   BufferSinceResult
@@ -380,6 +381,10 @@ interface PtySession {
   // The subset of those jobs listening on TCP (dev servers). Data only: the
   // hibernate/pause guards keep reading `backgroundJobs`.
   backgroundServers?: BackgroundServer[]
+  // Of those jobs, the Monitors, and the background subagents still working
+  // (agent-hook route → agent tree). Data only, for the row's background marker.
+  backgroundMonitors?: number
+  backgroundSubagents?: number
   // What the claude agent waits on the user for (agent-hook route → agent tree).
   // No guard, state, or attention path reads it; clients read it (with
   // `awaitingUser`) as a blocker for the task's agent group.
@@ -1262,23 +1267,38 @@ function noteAwaitingUser(session: PtySession, awaiting: boolean): void {
 }
 
 /** Claude background-job count + which of those jobs listen on TCP, from the
- *  agent-hook route (it alone knows the job set). Broadcast as its own event; a
- *  running job also aborts a pending hibernate countdown. */
+ *  agent-hook route (it alone knows the job set), with `detail`: of the jobs, the
+ *  Monitors, and the background subagents still working. Broadcast as its own
+ *  event when any of it changed; a running job also aborts a pending hibernate
+ *  countdown (subagents don't: their own state, `background`, already does). */
 export function setSessionBackgroundJobs(
   sessionId: string,
   count: number,
-  servers: readonly BackgroundServer[] = []
+  servers: readonly BackgroundServer[] = [],
+  detail: BackgroundWorkDetail = {}
 ): void {
   const session = sessions.get(sessionId)
   if (!session) return
   const prevServers = session.backgroundServers ?? []
-  if ((session.backgroundJobs ?? 0) === count && sameBackgroundServers(prevServers, servers)) {
+  const monitors = detail.monitors ?? 0
+  const subagents = detail.subagents ?? 0
+  if (
+    (session.backgroundJobs ?? 0) === count &&
+    sameBackgroundServers(prevServers, servers) &&
+    (session.backgroundMonitors ?? 0) === monitors &&
+    (session.backgroundSubagents ?? 0) === subagents
+  ) {
     return
   }
   session.backgroundJobs = count
   session.backgroundServers = servers.length > 0 ? servers.map(copyBackgroundServer) : undefined
+  session.backgroundMonitors = monitors > 0 ? monitors : undefined
+  session.backgroundSubagents = subagents > 0 ? subagents : undefined
   if (count > 0) cancelHibernateCountdown(session)
-  ptyEvents.emit('background-jobs', sessionId, count, session.backgroundServers ?? [])
+  ptyEvents.emit('background-jobs', sessionId, count, session.backgroundServers ?? [], {
+    ...(session.backgroundMonitors ? { monitors: session.backgroundMonitors } : {}),
+    ...(session.backgroundSubagents ? { subagents: session.backgroundSubagents } : {})
+  })
 }
 
 function copyBackgroundServer(s: BackgroundServer): BackgroundServer {
@@ -4556,6 +4576,8 @@ export async function listPtys(): Promise<PtyInfo[]> {
       ...(session.backgroundServers?.length
         ? { backgroundServers: session.backgroundServers.map(copyBackgroundServer) }
         : {}),
+      ...(session.backgroundMonitors ? { backgroundMonitors: session.backgroundMonitors } : {}),
+      ...(session.backgroundSubagents ? { backgroundSubagents: session.backgroundSubagents } : {}),
       ...(session.waitingOn ? { waitingOn: structuredClone(session.waitingOn) } : {}),
       ...(session.awaitingUser ? { awaitingUser: true } : {})
     })
@@ -4583,6 +4605,11 @@ export function getPtyPids(): Map<string, number> {
 export function getState(sessionId: string): TerminalState | null {
   const session = sessions.get(sessionId)
   return session?.state ?? null
+}
+
+/** The agent mode a session runs (`claude-code`, `codex`, `terminal` …); null: no such session. */
+export function getPtyMode(sessionId: string): string | null {
+  return sessions.get(sessionId)?.mode ?? null
 }
 
 /**

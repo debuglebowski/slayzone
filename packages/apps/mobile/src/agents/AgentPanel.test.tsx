@@ -117,7 +117,14 @@ function feedOf(
       error: null,
       refreshing: false
     },
-    agents: { state: { ...EMPTY_TERMINAL_STATE, byId, jobsById: jobs }, ...agents }
+    agents: {
+      state: {
+        ...EMPTY_TERMINAL_STATE,
+        byId,
+        workById: Object.fromEntries(Object.entries(jobs).map(([sid, n]) => [sid, { jobs: n }]))
+      },
+      ...agents
+    }
   }
 }
 

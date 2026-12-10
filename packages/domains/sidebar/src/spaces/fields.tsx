@@ -413,7 +413,7 @@ function SeparateGroupsField({
   )
 }
 
-/** What each row shows (`extra`: a Tasks block's status line and reason, ahead of the rest). */
+/** What each row shows (`extra`: a Tasks block's status line and time, ahead of the rest). */
 export function RowFields({
   display,
   onChange,

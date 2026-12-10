@@ -598,9 +598,7 @@ test.describe('TreeView setting combinations', () => {
     await expect(taskRow(mainWindow, childTodo)).toBeVisible()
   })
 
-  test('show-all-subtasks: sub-tasks show whatever their priority', async ({
-    mainWindow
-  }) => {
+  test('show-all-subtasks: sub-tasks show whatever their priority', async ({ mainWindow }) => {
     // Root meets the conditions; every sub-task comes along, other priorities too.
     await seed(mainWindow).updateTask({ id: rootInProgress, priority: 1 })
     await seed(mainWindow).updateTask({ id: childTodo, priority: 3 })
