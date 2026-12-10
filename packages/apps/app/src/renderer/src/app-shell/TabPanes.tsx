@@ -25,14 +25,13 @@ import { useTaskPageLoad } from '@slayzone/task/client/taskPageLoad'
 import { useUnfocused } from '@slayzone/task/client/unfocusStore'
 import { PaneAutoFocusContext } from '@slayzone/task-terminals'
 import { mruRank } from '@slayzone/terminal/client/terminal-mru'
-import { cn, HIDDEN_PANE_CLASS } from '@slayzone/ui'
+import { cn, HIDDEN_PANE_CLASS, useLagWhileHidden } from '@slayzone/ui'
 import type { ExplodeCellRect } from '@slayzone/app-shell/client'
 import { GripVertical, Minimize2 } from 'lucide-react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TaskDetailDataLoader } from './lazy'
 import { paneHydrator } from './pane-hydration'
 import { useViewSwitchAnimation } from './useViewSwitchAnimation'
-import { useLagWhileHidden } from './useLagWhileHidden'
 
 /** Handlers every task pane shares. Each must be stable, or every pane re-renders. */
 export interface TaskPaneHandlers {
@@ -455,6 +454,11 @@ function TaskPaneBody({
   const holdForTerminal = useTerminalFirstHolding(taskId)
   // A view's Portal panel may hold the task's page in this window: then the tab says where.
   const pagePlace = useTaskPagePlace(taskId, TASK_TAB_PLACE)
+  // The page coming back to a hidden tab (SuperSlay let go of a page it kept ready, a
+  // Portal closed) remounts it once the browser is idle, not inside the move that let
+  // go. Giving it up stays immediate: one place mounts a page at a time.
+  const regained = useLagWhileHidden(pagePlace.holds, onScreen)
+  const holdsPage = pagePlace.holds && regained
   // A load that timed out (hub too busy) retries itself instead of parking the tab
   // on a dead-end error screen.
   return (
@@ -463,7 +467,7 @@ function TaskPaneBody({
       onReset={() => taskDetailCache.invalidate('taskDetail', taskId, hubId)}
     >
       <Suspense fallback={<TaskPaneFallback taskId={taskId} />}>
-        {!pagePlace.holds ? (
+        {!holdsPage ? (
           <TaskPageElsewhere where={pagePlace.elsewhere} take={pagePlace.take} />
         ) : hydrated && !holdForTerminal ? (
           <div className={explodeMode ? 'absolute inset-0' : 'h-full'}>

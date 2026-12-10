@@ -1,4 +1,4 @@
-import { createContext, use, type ReactNode } from 'react'
+import { createContext, use, useMemo, type ReactNode } from 'react'
 import { AppWindow, Bot, History, LayoutList } from 'lucide-react'
 import type { SuperSlayPanel } from '@slayzone/tabs-state'
 import type {
@@ -73,6 +73,11 @@ function ownPanel(panel: Exclude<SuperSlayPanel, 'timeline'>, kind: SuperSlayPan
   return function SuperSlayOwnPanel({ panelId }: LayoutPanelProps): React.JSX.Element {
     const content = use(SuperSlayPanelContentContext)
     const { isActive } = useLayoutHost()
+    // Only this panel's own content: a move re-renders the task panel, not the agent or
+    // the history (the context object is new whenever any panel's content is).
+    const render = content?.[panel]
+    const active = isActive !== false
+    const body = useMemo(() => render?.(active), [render, active])
     return (
       <PanelFrame
         kind={kind}
@@ -81,7 +86,7 @@ function ownPanel(panel: Exclude<SuperSlayPanel, 'timeline'>, kind: SuperSlayPan
         frameClassName={panel === 'task' ? 'border-3' : undefined}
         className="flex flex-col overflow-hidden"
       >
-        {content?.[panel](isActive !== false)}
+        {body}
       </PanelFrame>
     )
   }

@@ -1,5 +1,4 @@
 import {
-  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -74,6 +73,7 @@ import {
   useShortcutDisplay,
   useShortcutStore,
   cn,
+  useLagWhileHidden,
   useStableCallback
 } from '@slayzone/ui'
 import {
@@ -243,9 +243,11 @@ export function SuperSlayView({
   const prevId = prevInQueue(queueIds, currentId)
   // The pages a move can go to next (J, K, moving on to the first in line) stay mounted,
   // hidden: a move then only swaps which page shows. Which ones are mounted follows a
-  // move a beat later, so the move's own frame mounts and unmounts nothing.
-  const neighbours = useDeferredValue(
-    [nextId, prevId, nextInQueue(queueIds, null)].filter(Boolean).join(' ')
+  // move once the browser is idle — not in the frames right after it (a deferred render
+  // still landed there), so a quick next move is not held up by a page mounting.
+  const neighbours = useLagWhileHidden(
+    [nextId, prevId, nextInQueue(queueIds, null)].filter(Boolean).join(' '),
+    false
   )
   const pageIds = [...new Set([currentId, ...neighbours.split(' ')])]
     .filter((id): id is string => !!id && board.tasks.some((t) => t.id === id))

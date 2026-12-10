@@ -71,6 +71,7 @@ export { UndoProvider, useUndo, type UndoableAction } from './use-undo'
 export { focusOwnsUndoKey } from './undo-key-target'
 export { isTextEntryElement } from './text-entry-focus'
 export { useStableCallback } from './use-stable-callback'
+export { useLagWhileHidden } from './use-lag-while-hidden'
 export {
   usePaletteCommandStore,
   usePublishPaletteCommands,
