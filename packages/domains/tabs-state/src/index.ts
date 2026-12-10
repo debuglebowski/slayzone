@@ -273,6 +273,7 @@ export {
   superSlayQueue,
   superSlayTakes,
   tallySession,
+  untally,
   toggleLeftOut,
   waitReason,
   waitedOrder,

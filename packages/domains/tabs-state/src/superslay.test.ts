@@ -19,6 +19,7 @@ import {
   superSlayQueue,
   superSlayTakes,
   tallySession,
+  untally,
   toggleLeftOut,
   waitReason,
   waitedOrder,
@@ -749,6 +750,28 @@ describe('session', () => {
     t = tallySession(t, snap([], ['b', 'new'], ['old', 'a']))
     t = tallySession(t, snap([], [], ['old', 'a', 'b', 'new']))
     expect(t.done).toBe(3)
+  })
+
+  it('an undone action takes back what it counted: its task done, slain since its visit began', () => {
+    let t = startTally(snap(['a', 'b'], ['a', 'b']))
+    t = tallySession(t, snap(['b'], ['b'], ['a']))
+    expect([t.slain, t.done, t.doneIds, t.slainIds]).toEqual([1, 1, ['a'], ['a']])
+    const undone = untally(untally(t, 'done', 'a', 0), 'slain', 'a', 0)
+    expect([undone.slain, undone.done, undone.doneIds, undone.slainIds]).toEqual([0, 0, [], []])
+    // Counted before the visit (from): left alone.
+    expect(untally(t, 'slain', 'a', 1)).toBe(t)
+    // Not counted at all: left alone.
+    expect(untally(t, 'done', 'b', 0)).toBe(t)
+  })
+
+  it('takes back the latest of a task counted twice, and only one counted from its visit on', () => {
+    let t = startTally(snap(['a'], ['a']))
+    t = tallySession(t, snap([], ['a'], [], ['a']))
+    t = tallySession(t, snap(['a'], ['a']))
+    t = tallySession(t, snap([], ['a'], [], ['a']))
+    expect(t.slainIds).toEqual(['a', 'a'])
+    expect(untally(t, 'slain', 'a', 1).slainIds).toEqual(['a'])
+    expect(untally(t, 'slain', 'a', 2)).toBe(t)
   })
 
   it('a task reopened and finished again counts again', () => {

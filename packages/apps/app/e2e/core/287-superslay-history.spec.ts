@@ -26,6 +26,8 @@ const entries = (page: Page, kind: string) =>
   current(page).locator(`[data-testid="superslay-history-entry"][data-kind="${kind}"]`)
 
 /** A key on SuperSlay's own control. */
+const count = (page: Page, what: 'slain' | 'done') => page.getByTestId(`superslay-${what}-value`)
+
 async function press(page: Page, key: string): Promise<void> {
   if ((await superslay(page).getAttribute('data-mode')) === 'task') {
     await page.keyboard.press('Shift+Escape')
@@ -103,8 +105,12 @@ test.describe('SuperSlay history', () => {
     await expect(waiting(mainWindow)).toHaveText('2')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
 
+    await expect(count(mainWindow, 'slain')).toHaveText('1')
     await press(mainWindow, 'z')
     await expect.poll(async () => (await getTask(mainWindow, shown))?.acknowledged).toBe(false)
+    // Waiting on you again: no longer slain.
+    await expect(count(mainWindow, 'slain')).toHaveText('0')
+    await expect(entries(mainWindow, 'slain')).toHaveAttribute('data-undo', 'final')
     await expect(entries(mainWindow, 'acknowledge')).toHaveAttribute('data-undo', 'undone')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
     await expect(waiting(mainWindow)).toHaveText('3')
@@ -113,6 +119,7 @@ test.describe('SuperSlay history', () => {
     await expect.poll(async () => (await getTask(mainWindow, shown))?.acknowledged).toBe(true)
     await expect(entries(mainWindow, 'acknowledge')).not.toHaveAttribute('data-undo', /.+/)
     await expect(waiting(mainWindow)).toHaveText('2')
+    await expect(count(mainWindow, 'slain')).toHaveText('1')
   })
 
   test('⌘Z undoes Done', async ({ mainWindow }) => {
@@ -120,9 +127,11 @@ test.describe('SuperSlay history', () => {
     await press(mainWindow, 'd')
     await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('done')
     await expect(entries(mainWindow, 'done')).toHaveCount(1)
+    await expect(count(mainWindow, 'done')).toHaveText('1')
     await press(mainWindow, 'ControlOrMeta+z')
     await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('in_progress')
     await expect(entries(mainWindow, 'done')).toHaveAttribute('data-undo', 'undone')
+    await expect(count(mainWindow, 'done')).toHaveText('0')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
   })
 

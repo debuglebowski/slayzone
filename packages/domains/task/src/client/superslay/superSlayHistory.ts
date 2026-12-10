@@ -11,10 +11,16 @@ import {
   type SuperSlayShowVia,
   type SuperSlayUndoState
 } from '@slayzone/history/shared'
+import { untally } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
 import { toast } from '@slayzone/ui'
 import { getClientForTask, getTrpcClient } from '../trpc'
-import { getSuperSlayState, subscribeSuperSlay, type SuperSlaySession } from './superSlayStore'
+import {
+  getSuperSlayState,
+  setSuperSlayState,
+  subscribeSuperSlay,
+  type SuperSlaySession
+} from './superSlayStore'
 import { taskHolds, type TaskChange, type TaskChangePatch } from './taskChange'
 
 /**
@@ -57,6 +63,10 @@ export function useSuperSlayHistory<T>(select: (s: SuperSlayHistoryState) => T):
 
 /** What an action changed, by its entry: what undo writes back (this session's only). */
 const changes = new Map<string, TaskChange>()
+
+/** Where the tally stood as a task showed, by its show entry: an undo takes back only
+ * what was counted from there on (`untally`). */
+const visits = new Map<string, { slain: number; done: number }>()
 
 // ── Saving ──────────────────────────────────────────────────────────────────────
 
@@ -167,7 +177,10 @@ function add(
 
 /** A task shown, and how it came to be. */
 export function logSuperSlayShow(taskId: string, via: SuperSlayShowVia): void {
-  add('show', taskId, { via })
+  const entry = add('show', taskId, { via })
+  const tally = getSuperSlayState().session?.tally
+  if (entry)
+    visits.set(entry.id, { slain: tally?.slainIds.length ?? 0, done: tally?.doneIds.length ?? 0 })
 }
 
 /** An action you took on the task shown, as it landed: undo and redo take it. */
@@ -185,6 +198,7 @@ let logged = { extendedMs: 0, slain: 0 }
 
 function begin(session: SuperSlaySession): void {
   changes.clear()
+  visits.clear()
   logged = { extendedMs: session.extendedMs, slain: 0 }
   set({ sessionId: session.id, entries: [], unsaved: false })
   const start = { id: session.id, startedAt: session.startedAt, meta: metaOf(session) }
@@ -267,12 +281,61 @@ const BOARD_WAIT_MS = 3000
 
 /** Resolves once the board's task holds `patch`, or after `BOARD_WAIT_MS`. */
 async function onBoard(taskId: string, patch: TaskChangePatch): Promise<void> {
-  const until = Date.now() + BOARD_WAIT_MS
-  while (Date.now() < until) {
+  await until(() => {
     const task = host?.getTask(taskId)
-    if (task && taskHolds(task, patch)) return
+    return !!task && taskHolds(task, patch)
+  }, BOARD_WAIT_MS)
+}
+
+/** Resolves true once `holds`, or false after `ms`. */
+async function until(holds: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    if (holds()) return true
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
+  return holds()
+}
+
+const WAITING_WAIT_MS = 1500
+
+/**
+ * An action undone takes back what it counted: its task done (Done undone), and its task
+ * slain when it is waiting on you again — both only as counted since its visit began.
+ * The slain entry shows as undone.
+ */
+async function untallyUndone(target: SuperSlayHistoryEntry, change: TaskChange): Promise<void> {
+  const { taskId } = change
+  const at = state.entries.indexOf(target)
+  const show = state.entries
+    .slice(0, Math.max(0, at))
+    .findLast((e) => e.kind === 'show' && e.taskId === taskId)
+  const from = (show && visits.get(show.id)) ?? { slain: 0, done: 0 }
+  const waiting = await until(
+    () => !!getSuperSlayState().session?.tally?.waiting.has(taskId),
+    WAITING_WAIT_MS
+  )
+  const { session } = getSuperSlayState()
+  if (!session?.tally) return
+  let tally = session.tally
+  if (change.kind === 'done') tally = untally(tally, 'done', taskId, from.done)
+  if (waiting) {
+    const index = tally.slainIds.lastIndexOf(taskId)
+    const next = untally(tally, 'slain', taskId, from.slain)
+    if (next !== tally) {
+      tally = next
+      if (index < logged.slain) {
+        logged = { ...logged, slain: logged.slain - 1 }
+        const slain = state.entries
+          .slice(show ? state.entries.indexOf(show) : 0)
+          .findLast((e) => e.kind === 'slain' && e.taskId === taskId && !e.undo)
+        if (slain) mark(slain.id, 'final')
+      }
+    }
+  }
+  if (tally === session.tally) return
+  setSuperSlayState({ session: { ...session, tally } })
+  saveMetaSoon(session)
 }
 
 /**
@@ -306,6 +369,9 @@ async function step(which: 'undo' | 'redo'): Promise<void> {
   }
   busy = true
   mark(target.id, which === 'undo' ? 'undone' : null)
+  // Redone on the task shown is you dealing with it, as the action was: it counts.
+  if (which === 'redo' && getSuperSlayState().currentId === change.taskId)
+    setSuperSlayState({ touchedId: change.taskId })
   try {
     await getClientForTask(change.taskId).task.update.mutate({ id: change.taskId, ...to })
     await (which === 'undo' ? change.extra?.undo() : change.extra?.redo())
@@ -314,6 +380,7 @@ async function step(which: 'undo' | 'redo'): Promise<void> {
     // would be moved past at once.
     await onBoard(change.taskId, to)
     host?.show(change.taskId)
+    if (which === 'undo') void untallyUndone(target, change)
   } catch (error) {
     mark(target.id, which === 'undo' ? null : 'undone')
     toast.error(

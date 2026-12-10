@@ -886,6 +886,8 @@ export interface SessionTally {
   slainIds: string[]
   /** Tasks that were open in the session and got done. */
   done: number
+  /** The tasks done, in order (repeats included). */
+  doneIds: string[]
   /** Every task waiting on you when last counted (whatever SuperSlay's settings). */
   waiting: ReadonlySet<string>
   /** Tasks seen open (not done) in the session and not done since. */
@@ -912,7 +914,14 @@ export interface TallySnapshot {
 
 /** A session's tally as it starts: nothing counted yet. */
 export function startTally(now: TallySnapshot): SessionTally {
-  return { slain: 0, slainIds: [], done: 0, waiting: now.waitingIds, open: now.openIds }
+  return {
+    slain: 0,
+    slainIds: [],
+    done: 0,
+    doneIds: [],
+    waiting: now.waitingIds,
+    open: now.openIds
+  }
 }
 
 /**
@@ -932,16 +941,16 @@ export function tallySession(
     if (now.waitingIds.has(id)) continue
     if (id === untouched ? now.closed(id) : now.settled(id)) slainIds.push(id)
   }
-  let done = 0
+  const doneIds: string[] = []
   const open = new Set<string>()
   for (const id of prev.open) {
-    if (now.doneIds.has(id)) done++
+    if (now.doneIds.has(id)) doneIds.push(id)
     else open.add(id)
   }
   for (const id of now.openIds) open.add(id)
   if (
     slainIds.length === 0 &&
-    done === 0 &&
+    doneIds.length === 0 &&
     sameSet(prev.waiting, now.waitingIds) &&
     open.size === prev.open.size
   )
@@ -949,10 +958,31 @@ export function tallySession(
   return {
     slain: prev.slain + slainIds.length,
     slainIds: slainIds.length ? [...prev.slainIds, ...slainIds] : prev.slainIds,
-    done: prev.done + done,
+    done: prev.done + doneIds.length,
+    doneIds: doneIds.length ? [...prev.doneIds, ...doneIds] : prev.doneIds,
     waiting: now.waitingIds,
     open
   }
+}
+
+/**
+ * The tally with `taskId`'s latest count of `what` taken back — an action undone that
+ * had counted it. Only a count made at index `from` or later (where its visit began):
+ * one from before stands. Unchanged when there is none.
+ */
+export function untally(
+  prev: SessionTally,
+  what: 'slain' | 'done',
+  taskId: string,
+  from: number
+): SessionTally {
+  const ids = what === 'slain' ? prev.slainIds : prev.doneIds
+  const at = ids.lastIndexOf(taskId)
+  if (at < from || at < 0) return prev
+  const rest = ids.filter((_, i) => i !== at)
+  return what === 'slain'
+    ? { ...prev, slain: Math.max(0, prev.slain - 1), slainIds: rest }
+    : { ...prev, done: Math.max(0, prev.done - 1), doneIds: rest }
 }
 
 function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
