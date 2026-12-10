@@ -241,7 +241,7 @@ export function TaskContextMenu({
     return (
       <ContextMenu>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-        <ContextMenuContent className="w-60" data-testid="task-context-menu-view-only">
+        <ContextMenuContent className="w-max min-w-60" data-testid="task-context-menu-view-only">
           {items}
         </ContextMenuContent>
       </ContextMenu>
@@ -252,7 +252,7 @@ export function TaskContextMenu({
     <>
       <ContextMenu>
         <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-        <ContextMenuContent className="w-60">{items}</ContextMenuContent>
+        <ContextMenuContent className="w-max min-w-60">{items}</ContextMenuContent>
       </ContextMenu>
 
       {/* Every dialog below mounts on first open (MountWhenOpened): this menu
