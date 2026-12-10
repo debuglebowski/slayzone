@@ -34,6 +34,7 @@ import { sendTaskPaneEvent } from '@slayzone/task/client/taskPaneEvents'
 import { useFilterStore } from '@slayzone/tasks/client'
 import { CommitRefChip, focusCommit, PrRefChip } from '@slayzone/worktrees/client/refs'
 import { openReviewsView } from '@slayzone/worktrees/client/reviews'
+import { useStableCallback } from '@slayzone/ui'
 
 /**
  * The app's references (`@slayzone/refs`): one renderer and one opener for every kind,
@@ -196,7 +197,10 @@ export function AppRefs({
     openTask(taskId)
     send()
   }
-  const open: RefOpener = (target, opts = {}) => {
+  // The opener and suggester read the newest board, but stay the same functions: every
+  // task page reads them (its terminal, its editor, each chip), so a new identity per
+  // board change re-rendered the terminal and editor of every open tab.
+  const open: RefOpener = useStableCallback((target, opts = {}) => {
     switch (target.kind) {
       case 'task': {
         const id = resolveTaskRef(target.ref, data.tasks)?.id ?? target.ref
@@ -268,9 +272,10 @@ export function AppRefs({
         } else if (target.repo) openExternal(refHref(target))
       }
     }
-  }
-  const suggest: RefSuggester = (query, limit) =>
+  })
+  const suggest: RefSuggester = useStableCallback((query, limit) =>
     suggestRefs(data, useTabStore.getState().views, query, limit)
+  )
   return (
     <AppRefDataContext value={data}>
       <RefRendererContext value={renderRef}>
