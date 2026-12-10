@@ -39,6 +39,7 @@ test.describe('Agent header: pinnable ⋯ items', () => {
     await menu.getByRole('button', { name: 'Unpin Shut down agent from header' }).click()
     await menu.getByRole('button', { name: 'Pin Doctor to header' }).click()
     await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
     await expect(power).toHaveCount(0)
     await expect(doctor).toHaveCount(1)
 
@@ -47,6 +48,7 @@ test.describe('Agent header: pinnable ⋯ items', () => {
     await expect(menu.getByRole('menuitem', { name: /Shut down agent/ })).toBeVisible()
     await menu.getByRole('button', { name: 'Pin Shut down agent to header' }).click()
     await page.keyboard.press('Escape')
+    await expect(menu).toBeHidden()
     await expect(power).toHaveCount(1)
 
     // Right-click the pinned Doctor: Unpin from header.

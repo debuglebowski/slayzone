@@ -63,7 +63,8 @@ test.describe('SuperSlay', () => {
     const b = await task('Waiting B')
     const idle = await task('Not waiting')
     // Each asks you something (an open `slay report ask` — a blocker, so it waits on you
-    // whatever its agent does). Flagged unread one after the other: A has waited longest.
+    // whatever its agent does). Unread and unacknowledged one after the other: A has
+    // waited longest.
     const hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     for (const t of [a, b]) {
       const res = await fetch(`http://${hub}/api/tasks/${t.id}/reports`, {
@@ -77,8 +78,8 @@ test.describe('SuperSlay', () => {
       })
       expect(res.status).toBe(200)
     }
-    await s.updateTask({ id: a.id, needsAttention: true })
-    await s.updateTask({ id: b.id, needsAttention: true })
+    await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false })
+    await s.updateTask({ id: b.id, needsAttention: true, acknowledged: false })
     await s.refreshData()
     first = a.id
     second = b.id
