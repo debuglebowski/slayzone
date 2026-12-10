@@ -6,6 +6,7 @@ import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
+import { noteMarkedUnread } from '@slayzone/tabs-state'
 import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
@@ -169,6 +170,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         offerMarkUnread
           ? () => {
               trackTask(task.id, 'task_marked_unread')
+              noteMarkedUnread(task.id)
               update({ needsAttention: true })
             }
           : undefined

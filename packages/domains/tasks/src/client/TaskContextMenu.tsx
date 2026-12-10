@@ -29,6 +29,7 @@ import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { CreateTagDialog } from '@slayzone/tags/client'
 import { useTrack } from '@slayzone/telemetry/client'
+import { noteMarkedUnread } from '@slayzone/tabs-state'
 import { useIsTaskViewOnly } from '@slayzone/projects/client'
 import { useCrossHubMoveTargets } from './useCrossHubMoveTargets'
 import {
@@ -184,6 +185,7 @@ export function TaskContextMenu({
 
   const handleMarkUnread = (): void => {
     trackTask(task.id, 'task_marked_unread')
+    noteMarkedUnread(task.id)
     onUpdateTask(task.id, {
       needs_attention: true,
       needs_attention_at: needsAttentionAtAfter(task, true, Date.now())

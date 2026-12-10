@@ -2,7 +2,7 @@ import { memo, useEffect, useRef } from 'react'
 import { getClientForHub, useTRPCClient } from '../trpc'
 import { getHubIdForTask } from '@slayzone/transport/client'
 import type { Task } from '@slayzone/task-contracts'
-import { useTabStore, type ActiveView, type Tab } from '@slayzone/tabs-state'
+import { takeMarkedUnread, useTabStore, type ActiveView, type Tab } from '@slayzone/tabs-state'
 import { useDiagnosticsSync } from '@/hooks/useDiagnosticsSync'
 import { useTabPageViews } from '@/hooks/useTabLifecycle'
 
@@ -57,42 +57,40 @@ export const ActiveTabSync = memo(function ActiveTabSync({
     })
   }, [activeTaskId, trpcClient])
 
-  // Mark a task "read" (clear needs_attention, the unread dot) when the user
-  // *navigates into* it — i.e. it becomes the active tab. Reading does not move the
-  // task out of Needs you: that is Acknowledge.
-  // Deliberately NOT cleared while the task merely stays active: that is what lets
-  // "Mark as unread" stick even though the task is on screen. Two refs handle the
-  // timing:
-  //  - activatedTaskRef: id of the current activation. A change => a fresh open.
-  //  - readConsumedRef: the id we've already issued the read-clear for this
-  //    activation. Ensures a late tasksMap update (task data arriving after the tab
-  //    switch) still clears exactly once, and a tasksMap update caused by a later
-  //    "Mark as unread" does NOT re-clear it.
+  // The unread dot (`needs_attention`) never stands on the task on screen. Reading
+  // does not move the task out of Needs you: that is Acknowledge.
+  //  - Opening a task (it becomes the active tab) clears it.
+  //  - A rise while the task stays active (its agent finished while the user
+  //    watched) clears it too — unless the user asked for it ("Mark as unread",
+  //    `noteMarkedUnread`): that rise sticks.
+  // lastUnreadRef: the flag as last seen during this activation (null: not seen yet,
+  // so the next sight is the open). Keyed by activation so a late tasksMap update
+  // (data arriving after the tab switch) still counts as the open.
   const activatedTaskRef = useRef<string | null>(null)
-  const readConsumedRef = useRef<string | null>(null)
+  const lastUnreadRef = useRef<boolean | null>(null)
   useEffect(() => {
     if (!activeTaskId) {
       activatedTaskRef.current = null
       return
     }
-    // Fresh activation: reset the once-per-activation read guard.
     if (activeTaskId !== activatedTaskRef.current) {
       activatedTaskRef.current = activeTaskId
-      readConsumedRef.current = null
+      lastUnreadRef.current = null
     }
-    if (readConsumedRef.current === activeTaskId) return
     const task = tasksMap.get(activeTaskId)
     if (!task) return // data not loaded yet — wait for the next tasksMap update
-    readConsumedRef.current = activeTaskId
-    if (task.needs_attention) {
-      // The flag lives on the hub that OWNS the task — a federated task's clear sent
-      // to the default hub no-ops there and the dot never goes away.
-      const client = getClientForHub(getHubIdForTask(activeTaskId), trpcClient)
-      void client.task.update.mutate({ id: activeTaskId, needsAttention: false }).catch(() => {
-        // Clearing the unread dot is cosmetic — a failed write just means the
-        // dot survives until the next activation, which retries.
-      })
-    }
+    const unread = !!task.needs_attention
+    const before = lastUnreadRef.current
+    lastUnreadRef.current = unread
+    if (before === null) takeMarkedUnread(activeTaskId) // a mark made elsewhere is spent by the open
+    if (!unread || before === true) return // already handled this unread
+    if (before === false && takeMarkedUnread(activeTaskId)) return // the user's own mark
+    // The flag lives on the hub that OWNS the task — a federated task's clear sent
+    // to the default hub no-ops there and the dot never goes away.
+    const client = getClientForHub(getHubIdForTask(activeTaskId), trpcClient)
+    void client.task.update.mutate({ id: activeTaskId, needsAttention: false }).catch(() => {
+      // A failed clear leaves the dot until the next activation, which retries.
+    })
   }, [activeTaskId, tasksMap, trpcClient])
 
   // Auto-switch project when activating a task tab

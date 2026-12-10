@@ -17,6 +17,7 @@ export {
   type TaskHeaderAlign,
   type ProjectsBlockUpdate
 } from './useTabStore'
+export { noteMarkedUnread, takeMarkedUnread } from './marked-unread'
 export {
   NAV_HISTORY_LIMIT,
   lastSwitchDirection,

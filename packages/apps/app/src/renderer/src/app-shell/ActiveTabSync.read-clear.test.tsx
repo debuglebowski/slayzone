@@ -29,15 +29,15 @@ vi.mock('@/hooks/useTabLifecycle', () => ({
   useTabPageViews: () => undefined
 }))
 
-const { useTabStore } = await import('@slayzone/tabs-state')
+const { useTabStore, noteMarkedUnread } = await import('@slayzone/tabs-state')
 const { useHubOwnershipStore } = await import('@slayzone/transport/client')
 const { ActiveTabSync } = await import('./ActiveTabSync')
 
-function renderFor(taskId: string): void {
+function view(taskId: string, unread: boolean, active = true) {
   const tabs = [{ type: 'home' }, { type: 'task', taskId, title: 't' }] as never
-  useTabStore.setState({ activeTabIndex: 1 })
-  const task = { id: taskId, needs_attention: true, project_id: 'p1' } as Task
-  render(
+  useTabStore.setState({ activeTabIndex: active ? 1 : 0 })
+  const task = { id: taskId, needs_attention: unread, project_id: 'p1' } as Task
+  return (
     <ActiveTabSync
       tabs={tabs}
       tasksMap={new Map([[taskId, task]])}
@@ -49,6 +49,10 @@ function renderFor(taskId: string): void {
       selectedProjectPathMissing={null}
     />
   )
+}
+
+function renderFor(taskId: string): void {
+  render(view(taskId, true))
 }
 
 afterEach(() => {
@@ -74,5 +78,36 @@ describe('ActiveTabSync read-clear', () => {
       needsAttention: false
     })
     expect(remoteMutate).not.toHaveBeenCalled()
+  })
+
+  it('clears an unread that rises while the task is open (agent finished on screen)', () => {
+    const r = render(view('t-open', false))
+    expect(defaultMutate).not.toHaveBeenCalled()
+    r.rerender(view('t-open', true))
+    expect(defaultMutate).toHaveBeenCalledWith({ id: 't-open', needsAttention: false })
+  })
+
+  it('clears every later rise while the task stays open', () => {
+    const r = render(view('t-again', false))
+    r.rerender(view('t-again', true))
+    r.rerender(view('t-again', false))
+    r.rerender(view('t-again', true))
+    expect(defaultMutate).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps the user's own Mark as unread on the open task", () => {
+    const r = render(view('t-mark', false))
+    noteMarkedUnread('t-mark')
+    r.rerender(view('t-mark', true))
+    expect(defaultMutate).not.toHaveBeenCalled()
+  })
+
+  it('a mark made before opening does not shield a later agent rise', () => {
+    noteMarkedUnread('t-stale')
+    const r = render(view('t-stale', true))
+    expect(defaultMutate).toHaveBeenCalledTimes(1) // opening clears
+    r.rerender(view('t-stale', false))
+    r.rerender(view('t-stale', true))
+    expect(defaultMutate).toHaveBeenCalledTimes(2)
   })
 })

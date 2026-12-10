@@ -30,8 +30,9 @@ import { updateTask } from './ops/shared.js'
  *   finished a turn), whatever the group.
  * - `* → running`: clear the flag (work resumed; transient idle blip should
  *   not leave a stale amber indicator behind).
- * - Renderer also clears it on tab focus / Acknowledge. Reading never takes a task
- *   out of Needs you; Acknowledge does.
+ * - Renderer also clears it on opening the task, on a rise while the task is the
+ *   active tab (unless the user marked it unread), and on Acknowledge. Reading never
+ *   takes a task out of Needs you; Acknowledge does.
  *
  * `background` (main agent done, background subagents still working) counts as a
  * WORKING origin but is NOT a clearing destination:
