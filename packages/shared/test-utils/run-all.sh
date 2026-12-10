@@ -1561,6 +1561,7 @@ run_harness packages/domains/task/src/server/ops/create-warm-reserve.test.ts
 run_harness packages/domains/task/src/server/ops/triage.test.ts
 # Snooze waking: clearing a snooze wakes the task (unread + unacknowledged); the hub scheduler.
 run_harness packages/domains/task/src/server/snooze-wake.test.ts
+run_harness packages/domains/task/src/server/close-acknowledges.test.ts
 run_harness packages/domains/task/src/server/ops/chat-flag-seeding.test.ts
 run_harness packages/domains/task/src/server/ops/chat-starting-values.test.ts
 run_harness packages/domains/task/src/server/ops/task-paths-delegate.test.ts

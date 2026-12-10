@@ -1791,6 +1791,17 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('acknowledged = ?')
     values.push(0)
   }
+  // Closing a task (done, canceled) acknowledges it: it is no longer relevant, so it
+  // leaves Needs you, its unread dot goes, and its phone push is withdrawn with it.
+  // A flag the caller sets itself wins.
+  if (closing && data.needsAttention === undefined) {
+    fields.push('needs_attention = ?', 'needs_attention_at = ?')
+    values.push(0, null)
+  }
+  if (closing && data.acknowledged === undefined) {
+    fields.push('acknowledged = ?')
+    values.push(1)
+  }
   if (data.needsAttention !== undefined) {
     fields.push('needs_attention = ?')
     values.push(data.needsAttention ? 1 : 0)
