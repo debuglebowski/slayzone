@@ -1,5 +1,18 @@
 import { expect, test } from 'vitest'
-import { isAgentWaitingOn, isSessionBlocked } from './session-blocker'
+import { isAgentWaitingOn, isSessionBlocked, sessionBlocker } from './session-blocker'
+
+test('sessionBlocker: a permission prompt, else a question; a question counts first', () => {
+  const perm = { permission: { toolName: 'Bash', since: 1 } }
+  expect(sessionBlocker(undefined)).toBeNull()
+  expect(sessionBlocker({ waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } })).toBe(
+    null
+  )
+  expect(sessionBlocker({ waitingOn: perm })).toBe('permission')
+  expect(sessionBlocker({ awaitingUser: true })).toBe('question')
+  expect(sessionBlocker({ waitingOn: { elicitation: { since: 1 } } })).toBe('question')
+  expect(sessionBlocker({ waitingOn: { subagents: ['a'] } })).toBe('question')
+  expect(sessionBlocker({ awaitingUser: true, waitingOn: perm })).toBe('question')
+})
 
 test('nothing known, or nothing pending: not blocked', () => {
   expect(isSessionBlocked(undefined)).toBe(false)

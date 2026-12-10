@@ -16,6 +16,7 @@
     "./client/TaskDetailPage": "./src/client/TaskDetailPage.tsx",
     "./client/TaskDetailDataLoader": "./src/client/TaskDetailDataLoader.tsx",
     "./client/refs": "./src/client/refs/index.ts",
+    "./client/rules": "./src/client/rules/index.ts",
     "./client/taskPaneEvents": "./src/client/taskPaneEvents.ts",
     "./client/lazyPanels": "./src/client/task-detail/lazyPanels.tsx",
     "./client/TaskPanels": "./src/client/panels/registry.ts",

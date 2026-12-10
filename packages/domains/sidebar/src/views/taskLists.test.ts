@@ -302,7 +302,7 @@ describe('needs reason', () => {
     expect(needsReason(task('a'), 'running', true)).toBe('asks')
     expect(needsReason(task('a', { needs_attention: true }), 'error', false)).toBe('error')
     expect(needsReason(task('a', { needs_attention: true }), 'idle', false)).toBe('finished')
-    expect(needsReason(task('a', { acknowledged: false }), 'background', false)).toBe('finished')
+    expect(needsReason(task('a', { acknowledged: false }), 'background', false)).toBe('background')
   })
 
   test('nothing when it does not need you: running, or acknowledged', () => {

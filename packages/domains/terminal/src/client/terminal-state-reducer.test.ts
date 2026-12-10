@@ -9,6 +9,7 @@ import {
   applyExit,
   applyWaiting,
   blockedTaskIds,
+  taskBlockers,
   clearSession,
   applyHibernated,
   applyStateChange,
@@ -142,4 +143,17 @@ test('blockedTaskIds: tasks with any blocked session (main or another tab), sort
     applyWaiting(s, 't3:t3', { waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } }, 1)
   )
   expect(blockedTaskIds(s.waitingById)).toEqual(['t1', 't2'])
+})
+
+test('taskBlockers: what blocks each task; a question on any session beats a permission', () => {
+  let s: TerminalStateData = EMPTY_TERMINAL_STATE
+  const perm = { waitingOn: { permission: { toolName: 'Bash', since: 1 } } }
+  s = apply(s, applyWaiting(s, 't1:t1', perm, 1))
+  s = apply(s, applyWaiting(s, 't2:t2', perm, 1))
+  s = apply(s, applyWaiting(s, 't2:tab', { awaitingUser: true }, 1))
+  s = apply(
+    s,
+    applyWaiting(s, 't3:t3', { waitingOn: { lastNotification: { type: 'idle_prompt', at: 1 } } }, 1)
+  )
+  expect(taskBlockers(s.waitingById)).toEqual(['t1:permission', 't2:question'])
 })

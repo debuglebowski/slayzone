@@ -9,16 +9,24 @@
  * board, the agents' states and the open asks.
  */
 import { taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import {
+  isConditionGroup,
+  parseConditionsOf,
+  treeMatches,
+  type ConditionGroupOf,
+  type ConditionOf
+} from './task-conditions'
 
 /**
  * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`):
- * `asks` — an open ask, or an agent blocked on a question / permission / elicitation;
- * `error` — its main agent stopped with an error; `finished` — its main agent stopped
- * otherwise (finished its turn, only subagents left). The last two until acknowledged.
- * (A retired `idle` — an agent idle at its prompt — is now acknowledged "Idle", and
- * dropped from stored settings.)
+ * `asks` — an open ask, or an agent blocked on a question, a plan to approve or an MCP
+ * server's request for input; `permission` — an agent waits for you to allow a tool;
+ * `error` — its main agent stopped with an error; `finished` — its main agent finished
+ * its turn; `background` — it finished its turn but subagents or background jobs still
+ * run. The last three until acknowledged. (A retired `idle` — an agent idle at its
+ * prompt — is now acknowledged "Idle", and dropped from stored settings.)
  */
-export type SuperSlayReason = 'asks' | 'finished' | 'error'
+export type SuperSlayReason = 'asks' | 'permission' | 'error' | 'finished' | 'background'
 
 /**
  * The reasons, in the order `waitReason` tries them: a task waiting for several counts
@@ -31,21 +39,25 @@ export const SUPERSLAY_REASONS: ReadonlyArray<{
 }> = [
   {
     key: 'asks',
-    label: 'Question or permission',
-    hint: 'An agent asked you something or waits for a permission, or an ask is open in the Inbox'
+    label: 'Has a question',
+    hint: 'An agent asked you something or wants a plan approved, or an ask is open in the Inbox'
   },
+  { key: 'permission', label: 'Needs permission', hint: 'An agent waits for you to allow a tool' },
+  { key: 'error', label: 'Crashed', hint: 'Its agent stopped with an error' },
+  { key: 'finished', label: 'Done', hint: 'Its agent finished its turn' },
   {
-    key: 'error',
-    label: 'Error',
-    hint: "Its agent hit an error and stopped; you haven't acknowledged it"
-  },
-  {
-    key: 'finished',
-    label: 'Finished, not acknowledged',
-    hint: "Its agent stopped and you haven't acknowledged it yet"
+    key: 'background',
+    label: 'Background work',
+    hint: 'Its agent finished its turn; subagents or background jobs still run'
   }
 ]
 
+const REASON_KEYS: readonly string[] = SUPERSLAY_REASONS.map((r) => r.key)
+
+/** What blocks a task's agent on you: a question (or plan, or input), or a permission. */
+export type SuperSlayBlocker = 'question' | 'permission'
+
+/** "Longest waiting first" / "Newest first": the Time waiting rule's direction. */
 export type SuperSlayOrder = 'oldest' | 'newest'
 export type SuperSlayAdvance = 'instant' | 'countdown' | 'manual'
 export type SuperSlayWhenUp = 'ask' | 'end'
@@ -72,14 +84,128 @@ export const SUPERSLAY_SESSION_LENGTHS: readonly number[] = [0, 15, 25, 50, 90]
 /** How long "After 3 s" waits before moving on. */
 export const SUPERSLAY_COUNTDOWN_MS = 3_000
 
+// ── Which tasks: conditions ─────────────────────────────────────────────────────
+
+/**
+ * What SuperSlay's conditions ask of a waiting task ("Take tasks where …"): the Tasks
+ * block's condition tree over SuperSlay's own fields. Lists (`reason`, `project`,
+ * `status`, `priority`, `tags`): any of / none of the values; none picked: no
+ * constraint. `waited`: minutes waiting, at least / under. Flags: `controlled` (another
+ * task orchestrates it), `blocked` (marked blocked), `subtask`, `pinned`, `open` (in a
+ * tab).
+ */
+export const SUPERSLAY_CONDITION_FIELDS = [
+  'reason',
+  'project',
+  'status',
+  'priority',
+  'tags',
+  'waited',
+  'controlled',
+  'blocked',
+  'subtask',
+  'pinned',
+  'open'
+] as const
+export type SuperSlayConditionField = (typeof SUPERSLAY_CONDITION_FIELDS)[number]
+export type SuperSlayCondition = ConditionOf<SuperSlayConditionField>
+export type SuperSlayConditions = ConditionGroupOf<SuperSlayConditionField>
+
+export function superSlayFieldKind(field: SuperSlayConditionField): 'list' | 'number' | 'flag' {
+  switch (field) {
+    case 'reason':
+    case 'project':
+    case 'status':
+    case 'priority':
+    case 'tags':
+      return 'list'
+    case 'waited':
+      return 'number'
+    default:
+      return 'flag'
+  }
+}
+
+// ── In what order: sort rules ───────────────────────────────────────────────────
+
+/**
+ * What SuperSlay orders by, rule after rule ("Waiting reason, then Priority, then Time
+ * waiting"). `rank` fields put the values picked first, in the order picked (the rest
+ * after, tied); `value` and `flag` fields sort one way or the other. Tasks without a
+ * value (no due date, no estimate) go last either way.
+ */
+export const SUPERSLAY_SORT_FIELDS = [
+  'reason',
+  'project',
+  'status',
+  'tags',
+  'agent',
+  'priority',
+  'waited',
+  'due',
+  'estimate',
+  'activity',
+  'created',
+  'title',
+  'pinned',
+  'open',
+  'overdue',
+  'controlled',
+  'subtask'
+] as const
+export type SuperSlaySortField = (typeof SUPERSLAY_SORT_FIELDS)[number]
+export type SuperSlaySortKind = 'rank' | 'value' | 'flag'
+
+/** Each sort field: its kind and, for value / flag fields, what `asc` / `desc` read as and its default. */
+export const SUPERSLAY_SORTS: Record<
+  SuperSlaySortField,
+  { kind: SuperSlaySortKind; dirs?: readonly [string, string]; dir?: 'asc' | 'desc' }
+> = {
+  reason: { kind: 'rank' },
+  project: { kind: 'rank' },
+  status: { kind: 'rank' },
+  tags: { kind: 'rank' },
+  agent: { kind: 'rank' },
+  priority: { kind: 'value', dirs: ['Urgent first', 'Lowest first'], dir: 'asc' },
+  waited: { kind: 'value', dirs: ['Longest first', 'Shortest first'], dir: 'asc' },
+  due: { kind: 'value', dirs: ['Soonest first', 'Latest first'], dir: 'asc' },
+  estimate: { kind: 'value', dirs: ['Smallest first', 'Largest first'], dir: 'asc' },
+  activity: { kind: 'value', dirs: ['Least recent first', 'Most recent first'], dir: 'desc' },
+  created: { kind: 'value', dirs: ['Oldest first', 'Newest first'], dir: 'desc' },
+  title: { kind: 'value', dirs: ['A → Z', 'Z → A'], dir: 'asc' },
+  pinned: { kind: 'flag', dirs: ['Pinned first', 'Pinned last'], dir: 'asc' },
+  open: { kind: 'flag', dirs: ['Open first', 'Open last'], dir: 'asc' },
+  overdue: { kind: 'flag', dirs: ['Overdue first', 'Overdue last'], dir: 'asc' },
+  controlled: { kind: 'flag', dirs: ['Orchestrated first', 'Orchestrated last'], dir: 'desc' },
+  subtask: { kind: 'flag', dirs: ['Sub-tasks first', 'Sub-tasks last'], dir: 'desc' }
+}
+
+/**
+ * One sort rule. `order`: a rank field's values picked to go first, in that order (the
+ * rest follow, tied); `dir`: a value / flag field's direction.
+ */
+export interface SuperSlaySort {
+  field: SuperSlaySortField
+  dir: 'asc' | 'desc'
+  order: string[]
+}
+
+/** A new rule on `field`, at its defaults (a reason rank: every reason, in their order). */
+export function sortRule(field: SuperSlaySortField, order: string[] = []): SuperSlaySort {
+  return {
+    field,
+    dir: SUPERSLAY_SORTS[field].dir ?? 'asc',
+    order: field === 'reason' && order.length === 0 ? [...REASON_KEYS] : order
+  }
+}
+
+// ── Settings ────────────────────────────────────────────────────────────────────
+
 export interface SuperSlaySettings {
-  /** Only waiting tasks of these projects; null: every project, new ones included. */
-  projectIds: string[] | null
-  /** Only tasks waiting for one of these reasons. */
-  reasons: SuperSlayReason[]
-  /** Leave out tasks another task controls (their questions go to it first). */
-  skipControlled: boolean
-  order: SuperSlayOrder
+  /** Which waiting tasks SuperSlay takes; no conditions: every one. */
+  conditions: SuperSlayConditions
+  /** In what order, rule after rule; ties: the longest waiting first. */
+  sorts: SuperSlaySort[]
   /** When SuperSlay moves on after you reply. */
   advance: SuperSlayAdvance
   /** A session counts down from this many minutes; 0: no limit, no countdown. */
@@ -96,10 +222,8 @@ export interface SuperSlaySettings {
 export const SUPERSLAY_SETTING_KEY = 'superslay'
 
 export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
-  projectIds: null,
-  reasons: SUPERSLAY_REASONS.map((r) => r.key),
-  skipControlled: false,
-  order: 'oldest',
+  conditions: { op: 'and', items: [] },
+  sorts: [sortRule('reason'), sortRule('priority'), sortRule('waited')],
   advance: 'countdown',
   sessionMinutes: 25,
   whenUp: 'ask',
@@ -116,7 +240,75 @@ const oneOf = <K extends string>(
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** The stored setting, every value checked; anything missing or unknown: its default. */
+const strings = (v: unknown): string[] | null =>
+  Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : null
+
+const PRIORITY_VALUES = ['1', '2', '3', '4', '5']
+
+function parseConditions(raw: unknown): SuperSlayConditions {
+  return parseConditionsOf(raw, {
+    fields: SUPERSLAY_CONDITION_FIELDS,
+    kind: superSlayFieldKind,
+    values: (f, values) =>
+      f === 'reason'
+        ? values.filter((v) => REASON_KEYS.includes(v))
+        : f === 'priority'
+          ? values.filter((v) => PRIORITY_VALUES.includes(v))
+          : values
+  })
+}
+
+function parseSorts(raw: readonly unknown[]): SuperSlaySort[] {
+  const seen = new Set<string>()
+  const out: SuperSlaySort[] = []
+  for (const r of raw) {
+    if (!isRecord(r) || typeof r.field !== 'string') continue
+    if (!(SUPERSLAY_SORT_FIELDS as readonly string[]).includes(r.field) || seen.has(r.field))
+      continue
+    const field = r.field as SuperSlaySortField
+    seen.add(field)
+    let order = strings(r.order) ?? []
+    if (field === 'reason') order = order.filter((v) => REASON_KEYS.includes(v))
+    const rule = sortRule(field, order)
+    if (r.dir === 'asc' || r.dir === 'desc') rule.dir = r.dir
+    out.push(rule)
+  }
+  return out
+}
+
+/** The reasons a setting saved before the reasons split stood for. */
+const OLD_REASONS: Record<string, SuperSlayReason[]> = {
+  asks: ['asks', 'permission'],
+  error: ['error'],
+  finished: ['finished', 'background']
+}
+
+/**
+ * Settings saved before conditions and sort rules, as rules that take the same tasks in
+ * the same order: the chosen projects, the ticked reasons and "Skip orchestrated tasks"
+ * as conditions; "Longest waiting first" / "Newest first" as the Time waiting rule.
+ */
+function legacyRules(
+  value: Record<string, unknown>
+): Pick<SuperSlaySettings, 'conditions' | 'sorts'> {
+  const items: SuperSlayCondition[] = []
+  const projectIds = strings(value.projectIds)
+  if (projectIds) items.push({ field: 'project', op: 'is', values: projectIds })
+  const reasons = strings(value.reasons)?.filter((r) => r in OLD_REASONS)
+  if (reasons && reasons.length < Object.keys(OLD_REASONS).length)
+    items.push({ field: 'reason', op: 'is', values: reasons.flatMap((r) => OLD_REASONS[r]) })
+  if (value.skipControlled === true) items.push({ field: 'controlled', op: 'not', values: [] })
+  return {
+    conditions: { op: 'and', items },
+    sorts: [{ ...sortRule('waited'), dir: value.order === 'newest' ? 'desc' : 'asc' }]
+  }
+}
+
+/**
+ * The stored setting, every value checked; anything missing or unknown: its default. A
+ * setting saved before conditions and sort rules keeps taking the same tasks in the same
+ * order (`legacyRules`).
+ */
 export function parseSuperSlaySettings(raw: string | null | undefined): SuperSlaySettings {
   let value: unknown = null
   try {
@@ -126,17 +318,15 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
   }
   const d = DEFAULT_SUPERSLAY_SETTINGS
   if (!isRecord(value)) return d
-  const strings = (v: unknown): string[] | null =>
-    Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string'))] : null
-  const reasons = strings(value.reasons)?.filter((r): r is SuperSlayReason =>
-    SUPERSLAY_REASONS.some((x) => x.key === r)
-  )
+  const rules =
+    'conditions' in value || 'sorts' in value
+      ? {
+          conditions: parseConditions(value.conditions),
+          sorts: Array.isArray(value.sorts) ? parseSorts(value.sorts) : d.sorts
+        }
+      : legacyRules(value)
   return {
-    projectIds: value.projectIds === null ? null : (strings(value.projectIds) ?? d.projectIds),
-    reasons: reasons ?? d.reasons,
-    skipControlled:
-      typeof value.skipControlled === 'boolean' ? value.skipControlled : d.skipControlled,
-    order: oneOf(SUPERSLAY_ORDERS, value.order, d.order),
+    ...rules,
     advance: oneOf(SUPERSLAY_ADVANCES, value.advance, d.advance),
     sessionMinutes:
       typeof value.sessionMinutes === 'number' &&
@@ -149,29 +339,51 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
   }
 }
 
-/**
- * The chosen projects after ticking `projectId` on or off. From every project (null):
- * all but it. Ticking the last one back on: every project again (null), so projects made
- * later are in too.
- */
-export function withProjectToggled(
-  chosen: readonly string[] | null,
-  projectId: string,
-  allProjectIds: readonly string[]
-): string[] | null {
-  const current = chosen ?? allProjectIds
-  const next = current.includes(projectId)
-    ? current.filter((id) => id !== projectId)
-    : [...current, projectId]
-  return allProjectIds.every((id) => next.includes(id)) ? null : next
+/** The Time waiting rule's direction as an order; null without one. */
+export function waitedOrder(sorts: readonly SuperSlaySort[]): SuperSlayOrder | null {
+  const rule = sorts.find((r) => r.field === 'waited')
+  return rule ? (rule.dir === 'asc' ? 'oldest' : 'newest') : null
 }
+
+/** The rules with the Time waiting rule set to `order` (added last when missing). */
+export function withWaitedOrder(
+  sorts: readonly SuperSlaySort[],
+  order: SuperSlayOrder
+): SuperSlaySort[] {
+  const dir = order === 'oldest' ? 'asc' : 'desc'
+  if (!sorts.some((r) => r.field === 'waited')) return [...sorts, { ...sortRule('waited'), dir }]
+  return sorts.map((r) => (r.field === 'waited' ? { ...r, dir } : r))
+}
+
+/**
+ * The projects the conditions take every task from (a top-level "Project is any of …"
+ * every taken task meets); empty when they don't narrow by project.
+ */
+export function superSlayProjectIds(conditions: SuperSlayConditions): string[] {
+  if (conditions.op === 'or' && conditions.items.length > 1) return []
+  const out = new Set<string>()
+  for (const it of conditions.items)
+    if (!isConditionGroup(it) && it.field === 'project' && it.op === 'is')
+      for (const v of it.values) out.add(v)
+  return [...out]
+}
+
+// ── Waiting tasks ───────────────────────────────────────────────────────────────
 
 /** The task fields SuperSlay reads. */
 export type SuperSlayTask = Pick<
   Task,
   | 'id'
   | 'project_id'
+  | 'parent_id'
+  | 'title'
   | 'status'
+  | 'priority'
+  | 'due_date'
+  | 'estimate'
+  | 'agent_id'
+  | 'pinned'
+  | 'is_blocked'
   | 'archived_at'
   | 'needs_attention'
   | 'needs_attention_at'
@@ -184,20 +396,22 @@ export type SuperSlayTask = Pick<
 
 /**
  * Why a task waits on you, by the shared agent group (`agentGroup`); null when it
- * doesn't. `blocked` (an open ask, or an agent blocked on a question / permission)
- * wins, then an unacknowledged error, then any other unacknowledged stop. Unread
- * alone never makes a task wait on you, and a snoozed one waits on no one, blocked or
- * not (`snooze.ts` in @slayzone/task-contracts).
+ * doesn't. A blocker (an open ask, or an agent blocked on a question / permission;
+ * `true`: a blocker of unknown kind, counted a question) wins, then an unacknowledged
+ * error, then any other unacknowledged stop: with subagents or jobs still running
+ * (`background`) or not. Unread alone never makes a task wait on you, and a snoozed one
+ * waits on no one, blocked or not (`snooze.ts` in @slayzone/task-contracts).
  */
 export function waitReason(
   task: Pick<Task, 'needs_attention' | 'acknowledged' | 'snoozed_until'>,
   mainState: string | undefined,
-  blocked: boolean
+  blocker: SuperSlayBlocker | boolean | null | undefined
 ): SuperSlayReason | null {
   const state = mainState as Parameters<typeof taskAgentGroup>[1]
-  if (taskAgentGroup(task, state, blocked) !== 'needs-you') return null
-  if (blocked) return 'asks'
-  return mainState === 'error' ? 'error' : 'finished'
+  if (taskAgentGroup(task, state, !!blocker) !== 'needs-you') return null
+  if (blocker) return blocker === 'permission' ? 'permission' : 'asks'
+  if (mainState === 'error') return 'error'
+  return mainState === 'background' ? 'background' : 'finished'
 }
 
 /**
@@ -231,46 +445,192 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   /** A task's main agent state (`taskId:taskId`), or undefined without one. */
   stateOf: (taskId: string) => string | undefined
   openAskTaskIds: ReadonlySet<string>
-  /** Tasks with an agent blocked on the user (`useBlockedTaskIds`); absent: none. */
-  blockedTaskIds?: ReadonlySet<string>
+  /** What blocks each task's agents on the user (`useTaskBlockers`); absent: nothing. */
+  blockers?: ReadonlyMap<string, SuperSlayBlocker>
   isDone: (task: T) => boolean
 }): WaitingTask<T>[] {
   const out: WaitingTask<T>[] = []
   for (const task of input.tasks) {
     if (task.archived_at || input.isDone(task)) continue
-    const blocked =
-      input.openAskTaskIds.has(task.id) || (input.blockedTaskIds?.has(task.id) ?? false)
-    const reason = waitReason(task, input.stateOf(task.id), blocked)
+    // An open ask is a question, and a question comes before a permission.
+    const blocker = input.openAskTaskIds.has(task.id)
+      ? 'question'
+      : (input.blockers?.get(task.id) ?? null)
+    const reason = waitReason(task, input.stateOf(task.id), blocker)
     if (reason) out.push({ task, reason, since: needsYouSince(task) })
   }
   return out
 }
 
+/** What SuperSlay's rules read besides the task and why it waits. */
+export interface SuperSlayFacts {
+  /** Epoch ms ("waiting at least 30 min", overdue). */
+  now: number
+  /** Tasks another task orchestrates. */
+  controlledIds: ReadonlySet<string>
+  /** Tasks open in a tab. */
+  openTabIds: ReadonlySet<string>
+  /** A task's tag ids. */
+  tagsOf: (taskId: string) => readonly string[]
+}
+
+/** Today (YYYY-MM-DD, as due dates are kept), as the board reads it. */
+const todayOf = (now: number): string => new Date(now).toISOString().slice(0, 10)
+
+type RuleField = SuperSlayConditionField | SuperSlaySortField
+
+function listValues<T extends SuperSlayTask>(
+  field: RuleField,
+  w: WaitingTask<T>,
+  facts: SuperSlayFacts
+): readonly string[] {
+  switch (field) {
+    case 'reason':
+      return [w.reason]
+    case 'project':
+      return [w.task.project_id]
+    case 'status':
+      return [w.task.status]
+    case 'priority':
+      return [String(w.task.priority)]
+    case 'tags':
+      return facts.tagsOf(w.task.id)
+    case 'agent':
+      return [w.task.agent_id]
+    default:
+      return []
+  }
+}
+
+function flagOf<T extends SuperSlayTask>(
+  field: RuleField,
+  w: WaitingTask<T>,
+  facts: SuperSlayFacts
+): boolean {
+  switch (field) {
+    case 'controlled':
+      return facts.controlledIds.has(w.task.id)
+    case 'blocked':
+      return !!w.task.is_blocked
+    case 'subtask':
+      return !!w.task.parent_id
+    case 'pinned':
+      return !!w.task.pinned
+    case 'open':
+      return facts.openTabIds.has(w.task.id)
+    case 'overdue':
+      return !!w.task.due_date && w.task.due_date < todayOf(facts.now)
+    default:
+      return false
+  }
+}
+
+function conditionHolds<T extends SuperSlayTask>(
+  c: SuperSlayCondition,
+  w: WaitingTask<T>,
+  facts: SuperSlayFacts
+): boolean {
+  const kind = superSlayFieldKind(c.field)
+  if (kind === 'number') {
+    if (w.since == null) return false
+    const minutes = (facts.now - w.since) / 60_000
+    const limit = Number(c.values[0])
+    return c.op === 'lt' ? minutes < limit : minutes >= limit
+  }
+  if (kind === 'flag') return flagOf(c.field, w, facts) === (c.op === 'is')
+  if (c.values.length === 0) return true
+  const mine = listValues(c.field, w, facts)
+  const any = c.values.some((v) => mine.includes(v))
+  return c.op === 'not' ? !any : any
+}
+
+/** Whether SuperSlay's conditions take the waiting task. */
+export function superSlayTakes<T extends SuperSlayTask>(
+  conditions: SuperSlayConditions,
+  w: WaitingTask<T>,
+  facts: SuperSlayFacts
+): boolean {
+  return treeMatches(conditions, (c) => conditionHolds(c, w, facts))
+}
+
+/** A value rule's key for the task; null: none (goes last). */
+function valueKey<T extends SuperSlayTask>(
+  field: SuperSlaySortField,
+  w: WaitingTask<T>
+): number | string | null {
+  const t = w.task
+  switch (field) {
+    case 'priority':
+      return t.priority
+    case 'waited':
+      return w.since
+    case 'due':
+      return t.due_date || null
+    case 'estimate':
+      return t.estimate ?? null
+    case 'activity':
+      return t.last_interaction_at ?? null
+    case 'created': {
+      const ms = t.created_at ? Date.parse(t.created_at) : NaN
+      return Number.isNaN(ms) ? null : ms
+    }
+    case 'title':
+      return t.title
+    default:
+      return null
+  }
+}
+
+function compareBy<T extends SuperSlayTask>(
+  rule: SuperSlaySort,
+  a: WaitingTask<T>,
+  b: WaitingTask<T>,
+  facts: SuperSlayFacts
+): number {
+  const kind = SUPERSLAY_SORTS[rule.field].kind
+  if (kind === 'rank') {
+    const rank = (w: WaitingTask<T>): number => {
+      let best = rule.order.length
+      for (const v of listValues(rule.field, w, facts)) {
+        const i = rule.order.indexOf(v)
+        if (i !== -1 && i < best) best = i
+      }
+      return best
+    }
+    return rank(a) - rank(b)
+  }
+  const sign = rule.dir === 'desc' ? -1 : 1
+  if (kind === 'flag')
+    return sign * (Number(flagOf(rule.field, b, facts)) - Number(flagOf(rule.field, a, facts)))
+  const x = valueKey(rule.field, a)
+  const y = valueKey(rule.field, b)
+  // No value: last, whichever way.
+  if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1
+  if (typeof x === 'string' || typeof y === 'string')
+    return (
+      sign * String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' })
+    )
+  return sign * (x - y)
+}
+
 /**
- * The waiting tasks SuperSlay takes you through, in its order: of the chosen projects,
- * waiting for a chosen reason, without the ones another task controls when skipped
- * (`controlledIds`), longest waiting first (or newest first). Unknown times go last.
+ * The waiting tasks SuperSlay takes you through, in its order: the ones its conditions
+ * take, sorted rule after rule; ties: the longest waiting first (unknown times last),
+ * then by id.
  */
 export function superSlayQueue<T extends SuperSlayTask>(
   waiting: readonly WaitingTask<T>[],
-  settings: Pick<SuperSlaySettings, 'projectIds' | 'reasons' | 'skipControlled' | 'order'>,
-  controlledIds: ReadonlySet<string>
+  settings: Pick<SuperSlaySettings, 'conditions' | 'sorts'>,
+  facts: SuperSlayFacts
 ): WaitingTask<T>[] {
-  const projects = settings.projectIds ? new Set(settings.projectIds) : null
-  const reasons = new Set(settings.reasons)
-  const taken = waiting.filter(
-    (w) =>
-      (!projects || projects.has(w.task.project_id)) &&
-      reasons.has(w.reason) &&
-      !(settings.skipControlled && controlledIds.has(w.task.id))
-  )
-  const sign = settings.order === 'oldest' ? 1 : -1
+  const taken = waiting.filter((w) => superSlayTakes(settings.conditions, w, facts))
+  const tie = sortRule('waited')
   return taken.sort((a, b) => {
-    if (a.since == null || b.since == null) {
-      if (a.since != null) return -1
-      if (b.since != null) return 1
-    } else if (a.since !== b.since) return sign * (a.since - b.since)
-    return a.task.id.localeCompare(b.task.id)
+    for (const rule of settings.sorts) {
+      const d = compareBy(rule, a, b, facts)
+      if (d) return d
+    }
+    return compareBy(tie, a, b, facts) || a.task.id.localeCompare(b.task.id)
   })
 }
 

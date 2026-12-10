@@ -25,6 +25,21 @@ export function isSessionBlocked(waiting: SessionWaiting | undefined): boolean {
 }
 
 /**
+ * What the session is blocked on (see {@link isSessionBlocked}): a `permission` prompt,
+ * else a `question` — a question or plan approval, an MCP elicitation, or a subagent
+ * waiting (its kind isn't known); null when nothing blocks it. A question counts first:
+ * with both up, the user answers the question to get on.
+ */
+export function sessionBlocker(
+  waiting: SessionWaiting | undefined
+): 'question' | 'permission' | null {
+  if (!isSessionBlocked(waiting)) return null
+  const w = waiting?.waitingOn
+  const question = !!waiting?.awaitingUser || !!w?.elicitation || (w?.subagents?.length ?? 0) > 0
+  return question ? 'question' : 'permission'
+}
+
+/**
  * Is `value` a well-formed {@link AgentWaitingOn} as it travels between peers (a
  * computer's chat relays it to its hub)? Unknown extra keys pass, so a newer
  * peer's additions reach an older reader intact.

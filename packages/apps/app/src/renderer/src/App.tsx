@@ -1380,7 +1380,7 @@ function App(): React.JSX.Element {
     </BoardDataContext>
   )
   // SuperSlay's queue and Settings › SuperSlay's counts: the board, across hubs.
-  const superSlayBoard = { tasks, projects }
+  const superSlayBoard = { tasks, projects, tags, taskTags }
 
   const renderHome = (isViewActive: boolean, isHomeTabActive: boolean): React.JSX.Element =>
     // The Home tab shows the active view (docs/plans/spaces-and-views.md); none: the board.
