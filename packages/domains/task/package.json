@@ -23,6 +23,7 @@
     "./client/taskSessionsSource": "./src/client/agent-sessions-source.ts",
     "./client/taskDetailCache": "./src/client/taskDetailCache.ts",
     "./client/taskPageLoad": "./src/client/taskPageLoad.ts",
+    "./client/unfocusStore": "./src/client/unfocus/unfocusStore.ts",
     "./client/taskReportDigest": "./src/client/views/useTaskReportDigest.ts",
     "./client/deleteTaskResult": "./src/client/deleteTaskResult.ts",
     "./client/taskScopedQueries": "./src/client/taskScopedQueries.ts",

@@ -68,14 +68,22 @@ export function useInSuperSlay(): boolean {
 }
 
 /**
- * The page's `action`: offered to SuperSlay while `run` is given and the page is
- * SuperSlay's.
+ * Outside SuperSlay, the same actions of the page that owns the task keys (its tab's):
+ * what the keys run while every panel is unfocused (`unfocus/`, ⇧Esc).
+ */
+export const unfocusPage = createSuperSlayPageBridge()
+
+/**
+ * The page's `action`, offered while `run` is given: to SuperSlay when the page is
+ * SuperSlay's, else to the unfocused keys while the page owns the task keys (`ownsKeys`).
  */
 export function useSuperSlayPageAction(
   action: SuperSlayPageAction,
-  run: (() => void) | null
+  run: (() => void) | null,
+  ownsKeys: boolean
 ): void {
-  const bridge = use(SuperSlayPageContext)
+  const inSuperSlay = use(SuperSlayPageContext)
+  const bridge = inSuperSlay ?? (ownsKeys ? unfocusPage.bridge : null)
   const press = useStableCallback((): void => run?.())
   const on = !!bridge && !!run
   useEffect(

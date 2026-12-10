@@ -28,7 +28,7 @@ const getTask = (page: Page, id: string) =>
 /** A key on SuperSlay's own control. */
 async function press(page: Page, key: string): Promise<void> {
   if ((await superslay(page).getAttribute('data-mode')) === 'task') {
-    await page.keyboard.press('Control+Escape')
+    await page.keyboard.press('Shift+Escape')
     await expect(superslay(page)).toHaveAttribute('data-mode', 'control')
   }
   await page.getByTestId('superslay-exit').focus()

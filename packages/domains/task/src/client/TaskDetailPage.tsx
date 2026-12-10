@@ -2628,21 +2628,34 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // the task already cleared its unread mark.
   const showAcknowledge = !!task && taskActions.acknowledgeable && canEdit && !embedded
   // Shown by SuperSlay: its header holds Acknowledge and Snooze (A, H), not this page —
-  // Snooze for any task you may edit, the queue's tasks waiting on a question too.
+  // Snooze for any task you may edit, the queue's tasks waiting on a question too. In a
+  // tab, the page that owns the task keys offers the same to the unfocused keys (⇧Esc).
   const inSuperSlay = useInSuperSlay()
-  useSuperSlayPageAction('acknowledge', showAcknowledge ? taskActions.acknowledge : null)
+  useSuperSlayPageAction(
+    'acknowledge',
+    showAcknowledge ? taskActions.acknowledge : null,
+    shortcutActive
+  )
   const superSlayEditable = !!task && canEdit && !embedded
-  useSuperSlayPageAction('snooze', superSlayEditable ? () => setSnoozeDialogOpen(true) : null)
+  useSuperSlayPageAction(
+    'snooze',
+    superSlayEditable ? () => setSnoozeDialogOpen(true) : null,
+    shortcutActive
+  )
   // Blocked (B) toggles the flag; blocking also acknowledges, so the task stops waiting.
   useSuperSlayPageAction(
     'block',
-    superSlayEditable ? () => taskActions.setBlocked(!task.is_blocked, { acknowledge: true }) : null
+    superSlayEditable
+      ? () => taskActions.setBlocked(!task.is_blocked, { acknowledge: true })
+      : null,
+    shortcutActive
   )
   useSuperSlayPageAction(
     'done',
     superSlayEditable && !isCompletedStatus(task.status, project?.columns_config)
       ? taskActions.markDone
-      : null
+      : null,
+    shortcutActive
   )
 
   if (!task) {

@@ -62,13 +62,19 @@ const ACTIONS: ReadonlyArray<{
 export function SuperSlayTaskActions({
   available,
   blocked,
-  onRun
+  onRun,
+  full = false,
+  testIdPrefix = 'superslay-action'
 }: {
   /** What the shown page offers now. */
   available: ReadonlySet<SuperSlayPageAction>
   /** The shown task is marked blocked: Blocked shows pressed, and unblocks. */
   blocked: boolean
   onRun: (action: SuperSlayPageAction) => void
+  /** Labels and keys at any width (the unfocused keys' bar). */
+  full?: boolean
+  /** `<prefix>-<testId>` per button. */
+  testIdPrefix?: string
 }): React.JSX.Element {
   return (
     <div data-testid="superslay-task-actions" className="flex shrink-0 items-center gap-1">
@@ -82,7 +88,7 @@ export function SuperSlayTaskActions({
             aria-label={label}
             aria-pressed={pressed}
             disabled={!available.has(action)}
-            data-testid={`superslay-action-${testId}`}
+            data-testid={`${testIdPrefix}-${testId}`}
             onClick={() => onRun(action)}
             className={cn(
               'flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs transition-colors active:translate-y-px disabled:pointer-events-none disabled:opacity-40',
@@ -90,8 +96,13 @@ export function SuperSlayTaskActions({
             )}
           >
             {icon}
-            <span className="hidden min-[1920px]:inline">{label}</span>
-            <kbd className="ml-0.5 hidden h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70 2xl:inline-flex">
+            <span className={full ? 'inline' : 'hidden min-[1920px]:inline'}>{label}</span>
+            <kbd
+              className={cn(
+                'ml-0.5 h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70',
+                full ? 'inline-flex' : 'hidden 2xl:inline-flex'
+              )}
+            >
               {keyHint}
             </kbd>
           </button>

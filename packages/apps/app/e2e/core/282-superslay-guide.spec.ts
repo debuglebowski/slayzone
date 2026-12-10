@@ -2,7 +2,7 @@
  * How SuperSlay works: the ? button (and ⋯ › How SuperSlay works) opens the guide. Its
  * intro plays the loop; ⏎ or Next walks its four steps, each showing SuperSlay's screen
  * shrunk (the queue piles up on step 1). On step 3 you can try it: ⏎ writes, ⏎ sends,
- * ⌃Esc comes back, A acknowledges. The last page's Start slaying, and Esc, close the
+ * ⇧Esc comes back, A acknowledges. The last page's Start slaying, and Esc, close the
  * guide and leave SuperSlay open.
  */
 import { test, expect, resetApp, enableSuperSlayLab } from '../fixtures/electron'
@@ -53,10 +53,10 @@ test.describe('SuperSlay guide', () => {
     await expect(preview(mainWindow)).toContainText('Drop both columns')
     await expect(guide(mainWindow).getByTestId('superslay-guide-tried')).toBeVisible()
 
-    // ⌃Esc comes back from writing without closing the guide
+    // ⇧Esc comes back from writing without closing the guide
     await mainWindow.keyboard.press('Enter')
     await expect(input).toBeFocused()
-    await mainWindow.keyboard.press('Control+Escape')
+    await mainWindow.keyboard.press('Shift+Escape')
     await expect(input).not.toBeFocused()
     await expect(guide(mainWindow)).toBeVisible()
 
@@ -74,9 +74,7 @@ test.describe('SuperSlay guide', () => {
     await expect(superslay(mainWindow)).toBeVisible()
   })
 
-  test('⋯ › How SuperSlay works opens it; Esc closes it, not SuperSlay', async ({
-    mainWindow
-  }) => {
+  test('⋯ › How SuperSlay works opens it; Esc closes it, not SuperSlay', async ({ mainWindow }) => {
     await mainWindow.getByTestId('superslay-menu').click()
     await mainWindow.getByTestId('superslay-guide-menu').click()
     await expect(guide(mainWindow)).toBeVisible()

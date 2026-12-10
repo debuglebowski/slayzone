@@ -7,17 +7,16 @@ import {
   useShortcutDisplay
 } from '@slayzone/ui'
 
-/** One key per entry of a row: ⌃Esc is one key, J K are two. */
-type Row = { keys: string[]; label: string }
+/** One key per entry of a row: ⇧Esc is one key, J K are two. */
+export type Row = { keys: string[]; label: string }
 
 const ON_SUPERSLAY: Row[] = [
   { keys: ['J', 'K'], label: 'Next / previous task' },
-  { keys: ['1–9'], label: 'Pick an answer' },
   { keys: ['A'], label: 'Acknowledge' },
   { keys: ['H'], label: 'Snooze' },
   { keys: ['B'], label: 'Blocked (and acknowledge)' },
   { keys: ['D'], label: 'Done' },
-  { keys: ['⏎'], label: 'Into the task' },
+  { keys: ['⏎'], label: 'Into the task (or Unfocus)' },
   { keys: ['O'], label: 'Open the task in its tab' },
   { keys: ['M'], label: 'Message your orchestrator' },
   { keys: ['Q'], label: 'Queue panel' },
@@ -27,8 +26,6 @@ const ON_SUPERSLAY: Row[] = [
   { keys: ['?'], label: 'These shortcuts' },
   { keys: ['Esc'], label: 'Exit SuperSlay' }
 ]
-
-const IN_TASK: Row[] = [{ keys: ['⌃Esc'], label: 'Back to SuperSlay' }]
 
 /** SuperSlay's own registry shortcuts, in both modes: as the user bound them (none: hidden). */
 function useEitherModeRows(): Row[] {
@@ -48,7 +45,7 @@ function useEitherModeRows(): Row[] {
     .filter((r) => r.keys.length > 0)
 }
 
-function Key({ k }: { k: string }): React.JSX.Element {
+export function Key({ k }: { k: string }): React.JSX.Element {
   return (
     <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-surface-2 px-1.5 font-sans text-[11px] leading-none text-foreground">
       {k}
@@ -56,7 +53,8 @@ function Key({ k }: { k: string }): React.JSX.Element {
   )
 }
 
-function Rows({ title, rows }: { title: string; rows: Row[] }): React.JSX.Element {
+/** A titled list of keys and what they do. */
+export function Rows({ title, rows }: { title: string; rows: Row[] }): React.JSX.Element {
   return (
     <div>
       <div className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
@@ -78,7 +76,7 @@ function Rows({ title, rows }: { title: string; rows: Row[] }): React.JSX.Elemen
 
 /**
  * SuperSlay's keys (?): single keys while they are SuperSlay's; in the task, every key
- * is the task's but ⌃Esc; and the shortcuts that work either way (⌘[ ⌘] ⌘O ⌘⇧D ⇧⌘S).
+ * is the task's but Unfocus (⇧Esc); and the shortcuts that work either way (⌘[ ⌘] ⌘O ⌘⇧D ⇧⌘S).
  */
 export function SuperSlayKeysDialog({
   open,
@@ -89,9 +87,11 @@ export function SuperSlayKeysDialog({
 }): React.JSX.Element {
   // Customizable (Settings › Shortcuts), so read, not written in.
   const messageKeys = useShortcutDisplay('superslay-message')
-  const inTask = messageKeys
-    ? [...IN_TASK, { keys: [messageKeys], label: 'Message your orchestrator' }]
-    : IN_TASK
+  const unfocusKeys = useShortcutDisplay('unfocus')
+  const inTask: Row[] = [
+    ...(unfocusKeys ? [{ keys: [unfocusKeys], label: 'Back to SuperSlay' }] : []),
+    ...(messageKeys ? [{ keys: [messageKeys], label: 'Message your orchestrator' }] : [])
+  ]
   const eitherMode = useEitherModeRows()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

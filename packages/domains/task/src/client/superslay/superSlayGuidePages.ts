@@ -4,8 +4,11 @@
  * four steps is a page with SuperSlay's screen, shrunk, showing just that step.
  */
 
-/** Text with keys in it: a string is text, `{ key }` shows as a key. */
-export type GuideText = readonly (string | { key: string })[]
+/**
+ * Text with keys in it: a string is text, `{ key }` shows as a key, `{ shortcut }` as
+ * that shortcut's key as the user bound it.
+ */
+export type GuideText = readonly (string | { key: string } | { shortcut: string })[]
 
 export type GuideIcon = 'inbox' | 'eye' | 'reply' | 'sword'
 
@@ -84,7 +87,7 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
       ' puts your keys in the task: write to its agent, ',
       k('⏎'),
       ' sends, ',
-      k('⌃Esc'),
+      { shortcut: 'unfocus' },
       ' comes back. Enough with one key? ',
       k('A'),
       ' acknowledges, ',

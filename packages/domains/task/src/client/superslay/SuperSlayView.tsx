@@ -81,6 +81,8 @@ import {
   TaskPageElsewhere,
   useTaskPagePlace
 } from '../taskPagePlace'
+import { somethingAbove } from '../keysAbove'
+import { focusTaskPage } from '../taskPageFocus'
 import { useClaimTaskKeys } from '../taskKeysOwner'
 import { ViewTaskPage } from '../views/viewInjected'
 import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
@@ -110,18 +112,6 @@ import type { SuperSlaySettingsPatch } from './useSuperSlaySettings'
 
 /** Where SuperSlay shows a task's page (taskPagePlace.ts): one place per window. */
 const PLACE = { id: 'superslay', label: 'SuperSlay' }
-
-/**
- * A Radix dialog, menu, select or popover is open, or Settings covers SuperSlay: Esc and
- * SuperSlay's keys belong to them.
- */
-function somethingAbove(): boolean {
-  return !!document.querySelector(
-    '[data-testid="settings-view"], [role="dialog"][data-state="open"], ' +
-      '[role="alertdialog"][data-state="open"], ' +
-      '[data-radix-popper-content-wrapper]:has([role="menu"], [role="listbox"], [role="dialog"])'
-  )
-}
 
 /** What ⏎ presses when it has focus (keyboard focus on a button, a link, a menu item). */
 const PRESSABLE =
@@ -196,20 +186,6 @@ const PANEL_KEYS: Record<string, SuperSlayPanel> = {
   l: 'timeline'
 }
 
-/**
- * What a page takes focus on when the keys go to it: its question, its chat, its
- * terminal. False: nothing there to type in.
- */
-function focusTaskPage(page: Element | null | undefined): boolean {
-  const target =
-    page?.querySelector<HTMLElement>('[data-question-composer]') ??
-    page?.querySelector<HTMLElement>('[data-chat-panel] textarea') ??
-    page?.querySelector<HTMLElement>('.xterm-helper-textarea') ??
-    page?.querySelector<HTMLElement>('textarea')
-  target?.focus({ preventScroll: true })
-  return !!target
-}
-
 /** The page at `selector` takes focus (`focusTaskPage`) once its agent has mounted. */
 function focusWhenReady(root: Element | null, selector: string): void {
   let frames = 0
@@ -227,14 +203,14 @@ function focusWhenReady(root: Element | null, selector: string): void {
  * SuperSlay moves on as "Move on after you reply" says.
  *
  * Keys come in two modes. Every task shows on SuperSlay's (control), nothing on its page
- * focused, however you got to it. On SuperSlay single keys steer: J / K, 1–9 answer, the
+ * focused, however you got to it. On SuperSlay single keys steer: J / K, the
  * header's task actions (A acknowledge, H snooze, B blocked, D done), Q T G L the panels,
  * O open the task's tab, M message your orchestrator (the Agent panel's task), ⏎ into the
- * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; no other key
- * reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D (mark the task done) work in both modes. In the task
- * (after ⏎ or a click in it) every key is the task's but ⌃Esc, which comes back, and ⌘⇧O,
- * the message window. The glow behind the panels is the task's project color, brighter
- * while the keys are the task's.
+ * task (or the control it has keyboard focus on; the Unfocus key too), ? the shortcuts,
+ * Esc exit; no other key reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D (mark the task done) work in
+ * both modes. In the task (after ⏎ or a click in it) every key is the task's but Unfocus
+ * (⇧Esc), which comes back, and ⌘⇧O, the message window. The glow behind the panels is
+ * the task's project color, brighter while the keys are the task's.
  */
 export function SuperSlayView({
   board,
@@ -435,7 +411,7 @@ export function SuperSlayView({
   // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O and Complete (⌘⇧D, on the task
   // shown) always; then the mode's keys.
   const onKey = useStableCallback((e: KeyboardEvent): void => {
-    // A key SuperSlay passes on itself (a digit to the task's question) is not its own.
+    // A synthetic key (one a panel passes on) is not SuperSlay's.
     if (!e.isTrusted) return
     pressing.current = false
     if (somethingAbove() || isModalDialogOpen(e)) return
@@ -459,13 +435,15 @@ export function SuperSlayView({
     const inMessage = e.target instanceof Element && !!e.target.closest(MESSAGE_FRAME)
     if (e.key === 'Escape' && plain && !e.shiftKey && messageOpen && inMessage)
       return take(closeMessage)
+    // Unfocus (⇧Esc): the keys go back to SuperSlay from the task, or into it.
+    const unfocus = matchesShortcut(e, getKeys('unfocus'))
     if (getSuperSlayState().mode === 'task') {
+      if (unfocus) return take(() => setMode('control'))
       if (e.key === 'Escape' && messageOpen && !taskPanel()?.contains(document.activeElement))
         return take(closeMessage)
-      if (e.key === 'Escape' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)
-        take(() => setMode('control'))
       return
     }
+    if (unfocus) return take(() => current && setMode('task'))
     if (!plain) return
     const target = e.target instanceof Element ? e.target : null
     const task = taskPanel()
@@ -479,14 +457,6 @@ export function SuperSlayView({
     // presses it. One focused by a click leaves ⏎ to SuperSlay.
     if (k === 'Enter' && !inTask && target === keyboardFocus.current && target?.closest(PRESSABLE))
       return
-    if (/^[1-9]$/.test(k)) {
-      // The task's question takes the digit: it picks that answer.
-      const question = shownPage()?.querySelector<HTMLElement>('[data-question-composer]')
-      if (!question) return inTask ? take(() => undefined) : undefined
-      touch()
-      question.focus({ preventScroll: true })
-      return
-    }
     const act: (() => void) | null =
       k === 'Escape'
         ? closeSuperSlay
@@ -522,6 +492,8 @@ export function SuperSlayView({
     (current && board.projects.find((p) => p.id === current.project_id)?.color) || 'var(--ring)'
   const shown = superSlayPanelsOnScreen(settings.layout)
   const inTask = mode === 'task'
+  // The Unfocus key (⇧Esc), back from the task: as the user bound it.
+  const unfocusKeys = useShortcutDisplay('unfocus')
 
   return (
     <div
@@ -660,7 +632,7 @@ export function SuperSlayView({
           >
             {inTask ? 'Back' : 'Exit'}
             <kbd className="inline-flex h-4 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground">
-              {inTask ? '⌃Esc' : 'Esc'}
+              {inTask ? (unfocusKeys ?? '') : 'Esc'}
             </kbd>
           </button>
           <Dot />

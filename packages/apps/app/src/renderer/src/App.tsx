@@ -133,6 +133,7 @@ import { useHomePanel } from '@slayzone/home/client'
 import {
   SuperSlayBoardContext,
   SuperSlayHost,
+  UnfocusHost,
   useSuperSlay,
   ViewBoardContext,
   ViewNotifier,
@@ -1962,6 +1963,9 @@ function App(): React.JSX.Element {
             </div>
 
             {/* SuperSlay: the waiting tasks one after another, full-window under Settings. */}
+            {/* Unfocus (⇧Esc): every panel unfocused, single keys act on the task. */}
+            {withViewContexts(<UnfocusHost board={superSlayBoard} />)}
+
             {withViewContexts(
               <SuperSlayHost
                 board={superSlayBoard}

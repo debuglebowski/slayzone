@@ -30,7 +30,7 @@ import {
 } from 'lucide-react'
 import type { SuperSlayCorner as Corner, WaitingTask } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
-import { cn, useVisibleInterval } from '@slayzone/ui'
+import { cn, useShortcutDisplay, useVisibleInterval } from '@slayzone/ui'
 import { queueAges, type GuideReply } from './superSlayGuidePages'
 import { SuperSlayCorner } from './SuperSlayCorner'
 import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SuperSlayHeaderParts'
@@ -368,6 +368,7 @@ function Screen({
   const p = PAGES[page]
   const project = projectOf(p.project)
   const writing = !!live?.writing
+  const unfocusKeys = useShortcutDisplay('unfocus')
   return (
     <div
       data-superslay=""
@@ -426,7 +427,7 @@ function Screen({
           <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs">
             {writing ? 'Back' : 'Exit'}
             <kbd className="inline-flex h-4 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground">
-              {writing ? '⌃Esc' : 'Esc'}
+              {writing ? (unfocusKeys ?? '') : 'Esc'}
             </kbd>
           </span>
           <Dot />

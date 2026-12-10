@@ -8,6 +8,9 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
+  matchesShortcut,
+  useShortcutDisplay,
+  useShortcutStore,
   useStableCallback
 } from '@slayzone/ui'
 import {
@@ -28,14 +31,14 @@ import { SuperSlayGuidePreview, type GuidePreviewStep } from './SuperSlayGuidePr
 
 const RECAP_ICONS = [Inbox, Eye, MessageCircle, Sword]
 /** The keys the guide teaches, lit on the recap's keyboard. */
-const TAUGHT = new Set(['Esc', 'A', 'H', 'B', 'D', '⏎', '⌃', '?'])
+const TAUGHT = new Set(['Esc', 'A', 'H', 'B', 'D', '⏎', '⇧', '?'])
 const KEY_ROWS: readonly (readonly string[])[] = [
   ['Esc', ...'1234567890'],
   [...'QWERTYUIOP'],
   [...'ASDFGHJKL', '⏎'],
-  ['⌃', ...'ZXCVBNM', '?']
+  ['⇧', ...'ZXCVBNM', '?']
 ]
-const WIDE: Record<string, string> = { Esc: 'w-[46px]', '⏎': 'w-[52px]', '⌃': 'w-[64px]' }
+const WIDE: Record<string, string> = { Esc: 'w-[46px]', '⏎': 'w-[52px]', '⇧': 'w-[64px]' }
 const ROW_PAD = ['', 'ml-[16px]', 'ml-[24px]', '']
 
 function Key({ k }: { k: string }): React.JSX.Element {
@@ -46,14 +49,31 @@ function Key({ k }: { k: string }): React.JSX.Element {
   )
 }
 
+/** A shortcut's key as the user bound it (unbound: nothing). */
+function ShortcutKey({ id }: { id: string }): React.JSX.Element | null {
+  const keys = useShortcutDisplay(id)
+  return keys ? <Key k={keys} /> : null
+}
+
 function Text({ text }: { text: GuideText }): React.JSX.Element {
   return (
     <>
       {text.map((part, i) =>
-        typeof part === 'string' ? <span key={i}>{part}</span> : <Key key={i} k={part.key} />
+        typeof part === 'string' ? (
+          <span key={i}>{part}</span>
+        ) : 'shortcut' in part ? (
+          <ShortcutKey key={i} id={part.shortcut} />
+        ) : (
+          <Key key={i} k={part.key} />
+        )
       )}
     </>
   )
+}
+
+/** The Unfocus key (⇧Esc), the task's "back" while writing on the answer page. */
+function isUnfocusKey(e: KeyboardEvent): boolean {
+  return matchesShortcut(e, useShortcutStore.getState().getKeys('unfocus'))
 }
 
 /** What the answer page shows: you, or the demo playing until you take over. */
@@ -112,11 +132,11 @@ export function SuperSlayGuide({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="superslay-guide"
-        // ⌃Esc is the task's "back" (writing on the answer page), never "close".
+        // Unfocus (⇧Esc) is the task's "back" (writing on the answer page), never "close".
         // The guide's own body takes focus (GuideBody): its keys are the guide's.
         onOpenAutoFocus={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => {
-          if (e.ctrlKey) e.preventDefault()
+          if (isUnfocusKey(e)) e.preventDefault()
         }}
         className="w-[1120px] max-w-[calc(100vw-48px)] gap-0 p-6 sm:max-w-[1120px]"
       >
@@ -186,7 +206,7 @@ function GuideBody({
   const onKeyDown = useStableCallback((e: React.KeyboardEvent): void => {
     const k = e.key
     if (page.id === 'answer' && answer.writing) {
-      if (k === 'Escape' && e.ctrlKey) {
+      if (isUnfocusKey(e.nativeEvent)) {
         e.preventDefault()
         act({ type: 'back' })
         focusGuide()
@@ -291,7 +311,8 @@ function GuideBody({
                     >
                       {shown.writing ? (
                         <>
-                          Your keys are in the task · <Key k="⏎" /> send · <Key k="⌃Esc" /> back
+                          Your keys are in the task · <Key k="⏎" /> send ·{' '}
+                          <ShortcutKey id="unfocus" /> back
                         </>
                       ) : shown.reply ? null : (
                         <>

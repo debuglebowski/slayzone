@@ -138,7 +138,7 @@ test.describe('SuperSlay', () => {
     await expect(superslay(mainWindow)).toBeHidden()
   })
 
-  test("the panels' keys switch them, J / K and the queue move, ⏎ and ⌃Esc hand the keys over", async ({
+  test("the panels' keys switch them, J / K and the queue move, ⏎ and ⇧Esc hand the keys over", async ({
     mainWindow
   }) => {
     await button(mainWindow).click()
@@ -202,14 +202,14 @@ test.describe('SuperSlay', () => {
     await expect(mainWindow.getByTestId('superslay-keys')).toBeHidden()
     await expect(superslay(mainWindow)).toBeVisible()
 
-    // ⏎: the keys are the task's (Esc too); ⌃Esc takes them back.
+    // ⏎: the keys are the task's (Esc too); ⇧Esc takes them back.
     const exit = mainWindow.getByTestId('superslay-exit')
     await press('Enter')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
     await expect(exit).toContainText('Back')
     await mainWindow.keyboard.press('Escape')
     await expect(superslay(mainWindow)).toBeVisible()
-    await mainWindow.keyboard.press('Control+Escape')
+    await mainWindow.keyboard.press('Shift+Escape')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
     await expect(exit).toContainText('Exit')
     // A press in the task hands it the keys; one elsewhere on SuperSlay takes them back.
@@ -259,8 +259,8 @@ test.describe('SuperSlay', () => {
     await button(mainWindow).click()
     await staysOnSuperSlay(second)
     await enterTask()
-    // K (after ⌃Esc), and ⌘[ / ⌘] straight from the task: the next one shows unfocused.
-    await mainWindow.keyboard.press('Control+Escape')
+    // K (after ⇧Esc), and ⌘[ / ⌘] straight from the task: the next one shows unfocused.
+    await mainWindow.keyboard.press('Shift+Escape')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
     await mainWindow.keyboard.press('k')
     await staysOnSuperSlay(first)

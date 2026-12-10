@@ -1,6 +1,6 @@
 /**
  * SuperSlay's keys, the cases beside the plain steering keys (276, 279): ⌘[ / ⌘] in
- * either mode and at the queue's ends; in the task every key is the task's but ⌃Esc; on
+ * either mode and at the queue's ends; in the task every key is the task's but ⇧Esc; on
  * SuperSlay a single key steers even with focus in the task's terminal, and no key
  * reaches it; a key with a modifier never steers; a field of SuperSlay's own (the Agent
  * panel's terminal) keeps its keys; nothing steers under a dialog, menu or popover, nor
@@ -42,12 +42,12 @@ const REBOUND = 'ControlOrMeta+Alt+j'
 const REBOUND_KEYS = 'mod+alt+j'
 
 /**
- * Back to SuperSlay's keys (⌃Esc from the task), focus on SuperSlay itself (not a control
+ * Back to SuperSlay's keys (⇧Esc from the task), focus on SuperSlay itself (not a control
  * of it: ⏎ would press that), then the key.
  */
 async function press(page: Page, key: string): Promise<void> {
   if ((await mode(page)) === 'task') {
-    await page.keyboard.press('Control+Escape')
+    await page.keyboard.press('Shift+Escape')
     await expect(superslay(page)).toHaveAttribute('data-mode', 'control')
   }
   await superslay(page).focus()
@@ -389,7 +389,7 @@ test.describe('SuperSlay shortcuts', () => {
     await mainWindow.keyboard.press('Enter')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
     await expect(queueToggle).toHaveAttribute('aria-pressed', 'true')
-    await mainWindow.keyboard.press('Control+Escape')
+    await mainWindow.keyboard.press('Shift+Escape')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
 
     // Exit: Shift+Tab to it from the menu button, ⏎ leaves.
@@ -413,7 +413,7 @@ test.describe('SuperSlay shortcuts', () => {
     await pageHere(mainWindow)
   })
 
-  test('in the task: ⌘[ / ⌘] still move (the next task shows unfocused); plain keys and Esc are the task’s; only ⌃Esc comes back', async ({
+  test('in the task: ⌘[ / ⌘] still move (the next task shows unfocused); plain keys and Esc are the task’s; only ⇧Esc comes back', async ({
     mainWindow
   }) => {
     await openSuperSlay(mainWindow)
@@ -441,8 +441,8 @@ test.describe('SuperSlay shortcuts', () => {
     expect(await shownTaskId(mainWindow)).toBe(first)
     await expect(panel(mainWindow, 'queue')).toBeVisible()
 
-    // Esc with ⇧ or ⌘ is not ⌃Esc; plain Esc is the terminal's (SuperSlay stays).
-    for (const key of ['Escape', 'Control+Shift+Escape', 'Meta+Escape']) {
+    // Esc with ⌃ or ⌘ is not Unfocus (⇧Esc); plain Esc is the terminal's (SuperSlay stays).
+    for (const key of ['Escape', 'Control+Escape', 'Meta+Escape']) {
       await mainWindow.keyboard.press(key)
       await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
     }
@@ -453,7 +453,7 @@ test.describe('SuperSlay shortcuts', () => {
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
     await mainWindow.keyboard.press('Control+C')
 
-    await mainWindow.keyboard.press('Control+Escape')
+    await mainWindow.keyboard.press('Shift+Escape')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
   })
 
@@ -467,14 +467,14 @@ test.describe('SuperSlay shortcuts', () => {
     // A command typed in the task: it prints 421 only if it runs exactly as typed.
     await intoTask(mainWindow)
     await mainWindow.keyboard.type('echo $((40+2))1')
-    await mainWindow.keyboard.press('Control+Escape')
+    await mainWindow.keyboard.press('Shift+Escape')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
     // Focus in the terminal without a press in the task (a press hands it the keys).
     await term.focus()
     await expect(term).toBeFocused()
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
 
-    // X (no key of SuperSlay's), 7 (no question to answer), Backspace, Delete, an arrow,
+    // X (no key of SuperSlay's), 7 (digits answer nothing), Backspace, Delete, an arrow,
     // Tab: none reaches the shell.
     for (const key of ['x', '7', 'Backspace', 'Delete', 'ArrowLeft', 'Tab'])
       await mainWindow.keyboard.press(key)
@@ -487,7 +487,7 @@ test.describe('SuperSlay shortcuts', () => {
       .poll(async () => readFullBuffer(mainWindow, getMainSessionId(shown)), { timeout: 10_000 })
       .toMatch(/\r\n421\r\n/)
 
-    await mainWindow.keyboard.press('Control+Escape')
+    await mainWindow.keyboard.press('Shift+Escape')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
     await term.focus()
     await mainWindow.keyboard.press('j')
@@ -499,7 +499,7 @@ test.describe('SuperSlay shortcuts', () => {
     mainWindow
   }) => {
     await openSuperSlay(mainWindow)
-    if ((await mode(mainWindow)) === 'task') await mainWindow.keyboard.press('Control+Escape')
+    if ((await mode(mainWindow)) === 'task') await mainWindow.keyboard.press('Shift+Escape')
     const shown = (await shownTaskId(mainWindow))!
     const other = ids.find((id) => id !== shown)!
     const agent = mainWindow.getByTestId('superslay-agent')

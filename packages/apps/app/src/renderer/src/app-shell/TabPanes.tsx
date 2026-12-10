@@ -22,6 +22,8 @@ import {
 } from '@slayzone/task/client/taskPagePlace'
 import { isTaskDetailTimeoutError, taskDetailCache } from '@slayzone/task/client/taskDetailCache'
 import { useTaskPageLoad } from '@slayzone/task/client/taskPageLoad'
+import { useUnfocused } from '@slayzone/task/client/unfocusStore'
+import { PaneAutoFocusContext } from '@slayzone/task-terminals'
 import { mruRank } from '@slayzone/terminal/client/terminal-mru'
 import { cn, HIDDEN_PANE_CLASS } from '@slayzone/ui'
 import type { ExplodeCellRect } from '@slayzone/app-shell/client'
@@ -224,6 +226,8 @@ function PaneFrame({
   // Settings › Appearance › View switch animation. A crossfade keeps the pane going
   // out painted (under the one coming in, inert) until it has faded.
   const viewSwitch = useViewSwitchAnimation(hidden, !explodeMode)
+  // Unfocused (⇧Esc): no pane takes focus by itself — a tab switch (J / K) included.
+  const unfocused = useUnfocused()
   return (
     <div
       data-explode-task-id={explodeMode && explodeRect ? taskId : undefined}
@@ -255,7 +259,9 @@ function PaneFrame({
       {explodeMode && explodeRect && taskId && onMinimizeExplodeTask ? (
         <ExplodeCellChrome taskId={taskId} onMinimize={onMinimizeExplodeTask} />
       ) : null}
-      <HubScope hubId={hubId}>{children}</HubScope>
+      <HubScope hubId={hubId}>
+        <PaneAutoFocusContext value={!unfocused}>{children}</PaneAutoFocusContext>
+      </HubScope>
     </div>
   )
 }

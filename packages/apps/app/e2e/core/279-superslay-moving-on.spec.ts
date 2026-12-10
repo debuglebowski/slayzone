@@ -29,11 +29,11 @@ const value = (page: Page, stat: 'slain' | 'waiting' | 'done') =>
 
 /**
  * A key on SuperSlay's own control. A press in the task (its Snooze, the toast's Stay)
- * handed the task the keys: ⌃Esc takes them back first.
+ * handed the task the keys: ⇧Esc takes them back first.
  */
 async function press(page: Page, key: string): Promise<void> {
   if ((await superslay(page).getAttribute('data-mode')) === 'task') {
-    await page.keyboard.press('Control+Escape')
+    await page.keyboard.press('Shift+Escape')
     await expect(superslay(page)).toHaveAttribute('data-mode', 'control')
   }
   await page.getByTestId('superslay-exit').focus()
