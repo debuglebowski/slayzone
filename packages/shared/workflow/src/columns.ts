@@ -94,27 +94,54 @@ export function parseColumnsConfig(raw: unknown): ColumnConfig[] | null {
   }
 }
 
-export function resolveColumns(config: ColumnConfig[] | null | undefined): ColumnConfig[] {
-  if (!config) return cloneColumns(DEFAULT_COLUMNS)
-  try {
-    return validateColumns(config)
-  } catch {
-    return cloneColumns(DEFAULT_COLUMNS)
+/**
+ * A config's resolved columns, validated once per config array. Status lookups run per
+ * task per render (the palette's "Blocked by" list, the app badge, SuperSlay's queue);
+ * re-validating — clone, sort, check — on every call made them the hot path of a task
+ * switch. Configs are immutable values (project data): a changed config is a new array.
+ * Internal and read-only; everything exported hands out copies.
+ */
+const resolvedCache = new WeakMap<ColumnConfig[], readonly Readonly<ColumnConfig>[]>()
+const DEFAULT_RESOLVED: readonly Readonly<ColumnConfig>[] = cloneColumns(DEFAULT_COLUMNS)
+
+function resolved(config: ColumnConfig[] | null | undefined): readonly Readonly<ColumnConfig>[] {
+  if (!config) return DEFAULT_RESOLVED
+  let hit = resolvedCache.get(config)
+  if (!hit) {
+    try {
+      hit = validateColumns(config)
+    } catch {
+      hit = DEFAULT_RESOLVED
+    }
+    resolvedCache.set(config, hit)
   }
+  return hit
+}
+
+export function resolveColumns(config: ColumnConfig[] | null | undefined): ColumnConfig[] {
+  return cloneColumns(resolved(config) as ColumnConfig[])
+}
+
+function findColumn(
+  statusId: string,
+  columns: ColumnConfig[] | null | undefined
+): Readonly<ColumnConfig> | undefined {
+  return resolved(columns).find((column) => column.id === statusId)
 }
 
 export function getColumnById(
   statusId: string,
   columns: ColumnConfig[] | null | undefined
 ): ColumnConfig | null {
-  return resolveColumns(columns).find((column) => column.id === statusId) ?? null
+  const column = findColumn(statusId, columns)
+  return column ? { ...column } : null
 }
 
 export function getStatusByCategory(
   category: WorkflowCategory,
   columns: ColumnConfig[] | null | undefined
 ): string | null {
-  return resolveColumns(columns).find((column) => column.category === category)?.id ?? null
+  return resolved(columns).find((column) => column.category === category)?.id ?? null
 }
 
 export function getStatusByCategories(
@@ -140,7 +167,7 @@ export function isTerminalStatus(
   statusId: string,
   columns: ColumnConfig[] | null | undefined
 ): boolean {
-  const column = getColumnById(statusId, columns)
+  const column = findColumn(statusId, columns)
   if (column) return isTerminalCategory(column.category)
   return statusId === 'done'
 }
@@ -149,7 +176,7 @@ export function isCompletedStatus(
   statusId: string,
   columns: ColumnConfig[] | null | undefined
 ): boolean {
-  const column = getColumnById(statusId, columns)
+  const column = findColumn(statusId, columns)
   if (column) return isCompletedCategory(column.category)
   return statusId === 'done'
 }
@@ -159,7 +186,7 @@ export function getFirstCompletedStatus(columns: ColumnConfig[] | null | undefin
 }
 
 export function getFirstNonTerminalStatus(columns: ColumnConfig[] | null | undefined): string {
-  const match = resolveColumns(columns).find((column) => !isTerminalCategory(column.category))
+  const match = resolved(columns).find((column) => !isTerminalCategory(column.category))
   return match?.id ?? 'inbox'
 }
 
@@ -170,7 +197,7 @@ export function getFirstNonTerminalStatus(columns: ColumnConfig[] | null | undef
  * default only in a project whose one open column it is.
  */
 export function getDefaultStatus(columns: ColumnConfig[] | null | undefined): string {
-  const match = resolveColumns(columns).find(
+  const match = resolved(columns).find(
     (column) => !isTerminalCategory(column.category) && column.category !== 'triage'
   )
   return match?.id ?? getFirstNonTerminalStatus(columns)
@@ -186,7 +213,7 @@ export function isTriageStatus(
   statusId: string,
   columns: ColumnConfig[] | null | undefined
 ): boolean {
-  return getColumnById(statusId, columns)?.category === 'triage'
+  return findColumn(statusId, columns)?.category === 'triage'
 }
 
 /**
@@ -205,7 +232,7 @@ export function isKnownStatus(
   statusId: string,
   columns: ColumnConfig[] | null | undefined
 ): boolean {
-  return resolveColumns(columns).some((column) => column.id === statusId)
+  return resolved(columns).some((column) => column.id === statusId)
 }
 
 /**
@@ -238,14 +265,14 @@ export function resolveStatusId(
   input: string,
   columns: ColumnConfig[] | null | undefined
 ): string | null {
-  const resolved = resolveColumns(columns)
-  const byId = resolved.find((col) => col.id === input)
+  const cols = resolved(columns)
+  const byId = cols.find((col) => col.id === input)
   if (byId) return byId.id
   const lower = input.toLowerCase()
-  const byLabel = resolved.find((col) => col.label.toLowerCase() === lower)
+  const byLabel = cols.find((col) => col.label.toLowerCase() === lower)
   if (byLabel) return byLabel.id
   const slug = slugify(input)
-  const bySlug = resolved.find((col) => slugify(col.label) === slug)
+  const bySlug = cols.find((col) => slugify(col.label) === slug)
   if (bySlug) return bySlug.id
   return null
 }
