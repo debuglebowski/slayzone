@@ -31,7 +31,7 @@ function setup(props: Partial<React.ComponentProps<typeof BlockedDialog>> = {}) 
   render(
     <BlockedDialog open taskId="me" title="Me" blocked={false} initial={NONE} {...h} {...props} />
   )
-  return { ...h, search: screen.getByTestId('blocked-search') }
+  return { ...h, search: screen.queryByTestId('blocked-search') as HTMLElement }
 }
 
 /** Lets the write's promise settle. */
@@ -123,14 +123,59 @@ describe('BlockedDialog', () => {
     expect(h.onBlock).toHaveBeenCalledWith({ watches: ALPHA, comment: null, until: null })
   })
 
-  it('Tab switches between the tabs, each focusing its field; ⇧Tab too', () => {
+  it('⌘1 / ⌘2 pick the tab, each focusing its field', () => {
     const h = setup()
-    fireEvent.keyDown(h.search, { key: 'Tab' })
+    fireEvent.keyDown(h.search, { key: '2', code: 'Digit2', metaKey: true })
     expect(screen.getByTestId('blocked-mode-reason').getAttribute('aria-checked')).toBe('true')
     expect(document.activeElement).toBe(screen.getByTestId('blocked-comment'))
-    fireEvent.keyDown(screen.getByTestId('blocked-comment'), { key: 'Tab', shiftKey: true })
+    fireEvent.keyDown(screen.getByTestId('blocked-comment'), {
+      key: '1',
+      code: 'Digit1',
+      metaKey: true
+    })
     expect(screen.getByTestId('blocked-mode-task').getAttribute('aria-checked')).toBe('true')
     expect(document.activeElement).toBe(screen.getByTestId('blocked-search'))
+  })
+
+  it('Tab / ⇧Tab jump between the choice and "at the latest"', () => {
+    const h = setup()
+    const until = screen.getByTestId('blocked-until')
+    fireEvent.keyDown(h.search, { key: 'Tab' })
+    expect(document.activeElement).toBe(until)
+    fireEvent.keyDown(until, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(h.search)
+    toReason()
+    const reason = screen.getByTestId('blocked-comment')
+    reason.focus()
+    fireEvent.keyDown(reason, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByTestId('blocked-until'))
+    fireEvent.keyDown(screen.getByTestId('blocked-until'), { key: 'Tab' })
+    expect(document.activeElement).toBe(reason)
+    expect(screen.getByTestId('blocked-mode-reason').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('a preset sets "at the latest"; × clears it', () => {
+    const h = setup()
+    toReason()
+    expect(screen.getByTestId('blocked-until-at').textContent).toBe('not set')
+    fireEvent.click(screen.getByTestId('blocked-until-preset-next-week'))
+    expect(screen.getByTestId('blocked-until-at').textContent).not.toBe('not set')
+    fireEvent.click(screen.getByTestId('blocked-until-clear'))
+    expect(screen.getByTestId('blocked-until-at').textContent).toBe('not set')
+    fireEvent.click(screen.getByTestId('blocked-until-preset-next-week'))
+    fireEvent.click(screen.getByTestId('blocked-submit'))
+    // Mon 2026-12-14, the snooze's wake hour.
+    expect(new Date(h.onBlock.mock.calls[0][0].until!).getDate()).toBe(14)
+  })
+
+  it('its current time can be cleared', () => {
+    const h = setup({
+      blocked: true,
+      initial: { watches: [], comment: null, until: '2026-12-11T09:00:00.000Z' }
+    })
+    fireEvent.click(screen.getByTestId('blocked-until-clear'))
+    fireEvent.click(screen.getByTestId('blocked-submit'))
+    expect(h.onBlock).toHaveBeenCalledWith(NONE)
   })
 
   it('⌘⏎ marks it blocked once, from any field', () => {
@@ -189,7 +234,7 @@ describe('BlockedDialog', () => {
     )
     expect(screen.getByTestId('blocked-mode-reason').getAttribute('aria-checked')).toBe('true')
     expect((screen.getByTestId('blocked-comment') as HTMLTextAreaElement).value).toBe('after legal')
-    expect(screen.getByTestId('blocked-until').getAttribute('placeholder')).not.toMatch(/optional/)
+    expect(screen.getByTestId('blocked-until-at').textContent).not.toBe('not set')
   })
 
   it('no Unblock while not blocked', () => {

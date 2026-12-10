@@ -1,9 +1,9 @@
-import { useState } from 'react'
-import { Ban, ListChecks, MessageSquareText } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AlarmClock, Ban, ListChecks, MessageSquareText, X } from 'lucide-react'
 import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import { parseSnoozeText } from './snooze-text'
-import { formatSnoozeAt } from './snooze-time'
+import { formatSnoozeAt, getSnoozePresets } from './snooze-time'
 import { useBoardTasksAndProjects } from './useBoardTasks'
 import {
   TaskWatchPicker,
@@ -47,8 +47,9 @@ export interface BlockedDialogProps {
  * one of two tabs — Task: other tasks, each until a state (done, a column, where its
  * agent stands), at least one; it comes back on its own once they get there (the hub
  * clears each "blocked by" link, `blocker-wake.ts`). Reason: blocked by hand, the reason
- * optional. Either way "at the latest" brings it back then, whatever blocks it. Tab
- * (or ⇧Tab) switches tabs; ⌘⏎, Enter on an empty search or in the reason, marks it
+ * optional. Either way "at the latest" (its own section: typed, or a preset) brings it
+ * back then, whatever blocks it. ⌘1 / ⌘2 pick the tab; Tab / ⇧Tab jump between the tab's
+ * field and "at the latest"; ⌘⏎, Enter on an empty search or in the reason, marks it
  * blocked.
  */
 export function BlockedDialog({
@@ -95,21 +96,39 @@ export function BlockedDialog({
   )
 }
 
-/** The two tabs, as cards. */
+/** The two tabs, as cards, with the key that picks each. */
 const MODES: ReadonlyArray<{
   mode: BlockedMode
   title: string
   detail: string
   Icon: typeof Ban
+  key: '1' | '2'
 }> = [
-  { mode: 'task', title: 'Task', detail: 'Back once other tasks get there', Icon: ListChecks },
+  {
+    mode: 'task',
+    title: 'Task',
+    detail: 'Back once other tasks get there',
+    Icon: ListChecks,
+    key: '1'
+  },
   {
     mode: 'reason',
     title: 'Reason',
     detail: 'Back when you unblock it',
-    Icon: MessageSquareText
+    Icon: MessageSquareText,
+    key: '2'
   }
 ]
+
+/** The presets "at the latest" offers, of the snooze's (`getSnoozePresets`). */
+const UNTIL_PRESETS = new Set(['3h', 'next-morning', 'weekend', 'next-week', 'month'])
+
+/** The digit of ⌘1 / ⌘2, by physical key; null: neither. */
+function modeKey(e: React.KeyboardEvent): '1' | '2' | null {
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return null
+  const digit = /^Digit([12])$/.exec(e.code)?.[1] ?? (/^[12]$/.test(e.key) ? e.key : null)
+  return digit as '1' | '2' | null
+}
 
 function BlockedDialogBody({
   taskId,
@@ -123,16 +142,23 @@ function BlockedDialogBody({
   onDone: () => void
 }): React.JSX.Element {
   const loaded = useBoardTasksAndProjects({ enabled: true })
+  const now = new Date()
   // Blocked by hand now (no tasks): open on its reason; else on tasks.
   const [mode, setMode] = useState<BlockedMode>(
     blocked && initial.watches.length === 0 ? 'reason' : 'task'
   )
   const [watches, setWatches] = useState<TaskWatch[]>(initial.watches)
   const [comment, setComment] = useState(initial.comment ?? '')
+  // At the latest: picked (a preset, or the current one kept), unless a time is typed.
+  const [untilAt, setUntilAt] = useState<Date | null>(() =>
+    initial.until && new Date(initial.until) > now ? new Date(initial.until) : null
+  )
   const [untilText, setUntilText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const now = new Date()
+  const searchRef = useRef<HTMLInputElement>(null)
+  const reasonRef = useRef<HTMLTextAreaElement>(null)
+  const untilRef = useRef<HTMLInputElement>(null)
 
   const board: WatchBoard = {
     tasks: loaded?.tasks ?? [],
@@ -140,14 +166,11 @@ function BlockedDialogBody({
       task ? loaded?.projects.find((p) => p.id === task.project_id)?.columns_config : undefined
   }
 
-  // Back at the latest: typed, or the current one kept.
-  const typedUntil = untilText.trim() ? parseSnoozeText(untilText, now) : null
-  const until =
-    typedUntil ??
-    (!untilText.trim() && initial.until && new Date(initial.until) > now
-      ? new Date(initial.until)
-      : null)
-  const untilBad = !!untilText.trim() && (!typedUntil || typedUntil <= now)
+  const typed = untilText.trim() !== ''
+  const typedUntil = typed ? parseSnoozeText(untilText, now) : null
+  const untilBad = typed && (!typedUntil || typedUntil <= now)
+  const until = typed ? (untilBad ? null : typedUntil) : untilAt
+  const presets = getSnoozePresets(now).filter((p) => UNTIL_PRESETS.has(p.id))
 
   // On tasks: at least one, not every one there already (it would not be blocked at all).
   const onTasks = mode === 'task'
@@ -175,23 +198,35 @@ function BlockedDialogBody({
     })
   }
 
+  // The tab's field takes the focus as it mounts (`autoFocus`).
   const switchTo = (next: BlockedMode): void => {
     setMode(next)
     setError(null)
   }
+  const setUntil = (at: Date | null): void => {
+    setUntilAt(at)
+    setUntilText('')
+  }
 
-  // Before any field reads the key: ⌘⏎ marks it blocked; Tab / ⇧Tab switches tabs (the
-  // new tab's field takes the focus as it mounts).
+  // Before any field reads the key: ⌘⏎ marks it blocked; ⌘1 / ⌘2 pick the tab; Tab /
+  // ⇧Tab jump between the tab's field and "at the latest".
   const onKeyDownCapture = (e: React.KeyboardEvent): void => {
     if (e.nativeEvent.isComposing) return
+    const digit = modeKey(e)
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       e.stopPropagation()
       submit()
+    } else if (digit) {
+      e.preventDefault()
+      e.stopPropagation()
+      switchTo(digit === '1' ? 'task' : 'reason')
     } else if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault()
       e.stopPropagation()
-      switchTo(onTasks ? 'reason' : 'task')
+      const field = onTasks ? searchRef.current : reasonRef.current
+      if (document.activeElement === untilRef.current) field?.focus()
+      else untilRef.current?.focus()
     }
   }
 
@@ -202,7 +237,7 @@ function BlockedDialogBody({
         aria-label="Blocked on"
         className="grid grid-cols-2 gap-3 px-9 pt-5 pb-2"
       >
-        {MODES.map(({ mode: m, title, detail, Icon }) => {
+        {MODES.map(({ mode: m, title, detail, Icon, key }) => {
           const on = mode === m
           return (
             <button
@@ -225,7 +260,7 @@ function BlockedDialogBody({
                 <span className="text-sm font-medium">{title}</span>
                 <span className="text-xs text-muted-foreground">{detail}</span>
               </span>
-              {!on && <kbd className="shrink-0 font-sans text-[10px] opacity-70">Tab</kbd>}
+              <kbd className="shrink-0 font-sans text-[10px] opacity-70">⌘{key}</kbd>
             </button>
           )
         })}
@@ -247,10 +282,12 @@ function BlockedDialogBody({
           removeLabel={(t) => `Not blocked on ${t}`}
           onSubmit={submit}
           testIdPrefix="blocked"
+          inputRef={searchRef}
         />
       ) : (
         <div className="flex items-start gap-4 border-l-2 border-primary py-4 pr-9 pl-[34px]">
           <textarea
+            ref={reasonRef}
             autoFocus
             data-testid="blocked-comment"
             aria-label="Reason"
@@ -270,12 +307,45 @@ function BlockedDialogBody({
         </div>
       )}
 
-      <div className="flex items-center gap-3 px-9 pb-4">
-        <span className={cn(LABEL, 'shrink-0')}>at the latest</span>
+      <section
+        aria-label="At the latest"
+        className="flex flex-col gap-3 border-t border-border bg-surface-1 px-9 py-4"
+      >
+        <div className="flex items-center gap-3">
+          <AlarmClock className="size-4 shrink-0 text-muted-foreground" />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <span className="text-sm font-medium">At the latest</span>
+            <span className="text-xs text-muted-foreground">
+              Back in Needs you then, whatever still blocks it
+            </span>
+          </div>
+          <span
+            data-testid="blocked-until-at"
+            className={cn(
+              'shrink-0 font-mono text-sm',
+              until ? 'text-foreground' : 'text-muted-foreground'
+            )}
+          >
+            {until ? formatSnoozeAt(until, now) : 'not set'}
+          </span>
+          {(until || typed) && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="No time"
+              data-testid="blocked-until-clear"
+              onClick={() => setUntil(null)}
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
         <input
+          ref={untilRef}
           data-testid="blocked-until"
           aria-label="At the latest"
-          placeholder={until ? formatSnoozeAt(until, now) : 'optional: fri, 3 days…'}
+          placeholder="Type a time: fri 9am, in 3 days…"
           value={untilText}
           onChange={(e) => setUntilText(e.target.value)}
           onKeyDown={(e) => {
@@ -284,12 +354,32 @@ function BlockedDialogBody({
               submit()
             }
           }}
-          className="min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
+          className="h-9 w-full rounded-md border border-input bg-input/30 px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-ring"
         />
-        {typedUntil && !untilBad && (
-          <span className={cn(LABEL, 'shrink-0')}>{formatSnoozeAt(typedUntil, now)}</span>
-        )}
-      </div>
+        <div className="flex flex-wrap gap-2">
+          {presets.map((p) => {
+            const at = p.getDate()
+            const on = !typed && untilAt?.getTime() === at.getTime()
+            return (
+              <button
+                key={p.id}
+                type="button"
+                tabIndex={-1}
+                data-testid={`blocked-until-preset-${p.id}`}
+                onClick={() => setUntil(at)}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-xs transition-colors',
+                  on
+                    ? 'border-primary bg-surface-3 text-foreground'
+                    : 'border-border text-muted-foreground hover:bg-surface-2 hover:text-foreground'
+                )}
+              >
+                {p.label}
+              </button>
+            )
+          })}
+        </div>
+      </section>
 
       <div className="flex items-center justify-between gap-2 border-t border-border px-9 py-3">
         {blocked ? (

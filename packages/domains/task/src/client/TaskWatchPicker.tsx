@@ -71,6 +71,7 @@ export function TaskWatchPicker({
   onSubmit,
   testIdPrefix,
   autoFocus = true,
+  inputRef,
   children
 }: {
   board: WatchBoard
@@ -90,6 +91,8 @@ export function TaskWatchPicker({
   /** `<prefix>-search`, `-result`, `-watch`. */
   testIdPrefix: string
   autoFocus?: boolean
+  /** The search field, to focus it from around the picker. */
+  inputRef?: React.Ref<HTMLInputElement>
   /** More below the picks, while there are any (Snooze's match and time limit). */
   children?: ReactNode
 }): React.JSX.Element {
@@ -138,6 +141,7 @@ export function TaskWatchPicker({
     <>
       <div className="flex items-center gap-4 border-l-2 border-primary py-4 pr-9 pl-[34px]">
         <input
+          ref={inputRef}
           autoFocus={autoFocus}
           data-testid={`${testIdPrefix}-search`}
           aria-label={ariaLabel}
