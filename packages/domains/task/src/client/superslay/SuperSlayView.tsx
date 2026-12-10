@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  AppWindow,
-  Bot,
-  ChartGantt,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  CircleHelp,
   Ellipsis,
   ExternalLink,
   Hourglass,
   Keyboard,
-  LayoutList,
   LogOut,
   Settings,
   Sword,
@@ -80,6 +77,8 @@ import { getClientForTask } from '../trpc'
 import { ViewTaskPage } from '../views/viewInjected'
 import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
 import { SuperSlayCorner } from './SuperSlayCorner'
+import { SuperSlayGuide } from './SuperSlayGuide'
+import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SuperSlayHeaderParts'
 import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayPanels } from './SuperSlayPanels'
@@ -159,28 +158,6 @@ export interface SuperSlayViewProps {
   usage?: ReactNode
 }
 
-/** The panel toggles in the header, and the single key of each. */
-const PANEL_TOGGLES: ReadonlyArray<{
-  panel: SuperSlayPanel
-  label: string
-  keyHint: string
-  icon: ReactNode
-}> = [
-  {
-    panel: 'queue',
-    label: 'Queue',
-    keyHint: 'Q',
-    icon: <LayoutList className="size-4 text-chart-2" />
-  },
-  { panel: 'task', label: 'Task', keyHint: 'T', icon: <AppWindow className="size-4 text-info" /> },
-  { panel: 'agent', label: 'Agent', keyHint: 'G', icon: <Bot className="size-4 text-agent" /> },
-  {
-    panel: 'timeline',
-    label: 'Timeline',
-    keyHint: 'L',
-    icon: <ChartGantt className="size-4 text-chart-4" />
-  }
-]
 const PANEL_KEYS: Record<string, SuperSlayPanel> = {
   q: 'queue',
   t: 'task',
@@ -237,6 +214,8 @@ export function SuperSlayView({
   // "After 3 s": the task left the queue and SuperSlay moves on unless you stay.
   const [countdown, setCountdown] = useState<SuperSlayCountdown | null>(null)
   const [keysOpen, setKeysOpen] = useState(false)
+  // How SuperSlay works (the ? button): the loop, step by step.
+  const [guideOpen, setGuideOpen] = useState(false)
   // The message bar (M, ⌘⇧O): a line to the Agent panel's task without its panel.
   const [messageOpen, setMessageOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
@@ -508,6 +487,16 @@ export function SuperSlayView({
             waiting={queueIds.length}
             slain={tally?.slain ?? 0}
           />
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            title="How SuperSlay works"
+            aria-label="How SuperSlay works"
+            data-testid="superslay-guide-button"
+            className="window-no-drag -ml-2 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground"
+          >
+            <CircleHelp className="size-4" />
+          </button>
           {usage && (
             <div data-testid="superslay-usage" className="window-no-drag flex min-w-0 items-center">
               {usage}
@@ -568,12 +557,7 @@ export function SuperSlayView({
                   aria-pressed={on}
                   data-testid={`superslay-toggle-${panel}`}
                   onClick={() => togglePanel(panel)}
-                  className={cn(
-                    'relative grid size-7 shrink-0 place-items-center rounded-md border transition-colors active:translate-y-px',
-                    on
-                      ? 'border-ring/55 bg-surface-3 text-foreground'
-                      : 'border-transparent bg-surface-1 text-muted-foreground hover:bg-surface-2 hover:text-foreground'
-                  )}
+                  className={panelToggleClass(on)}
                 >
                   {icon}
                   <span className="sr-only">{label}</span>
@@ -610,6 +594,7 @@ export function SuperSlayView({
             onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
             onTimeline={() => togglePanel('timeline')}
             onKeys={() => setKeysOpen(true)}
+            onGuide={() => setGuideOpen(true)}
             onMarkDone={() => current && markDone(current)}
             onOpenTask={() => current && openInTab(current.id)}
           />
@@ -732,6 +717,7 @@ export function SuperSlayView({
         )}
       </div>
       <SuperSlayKeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
+      <SuperSlayGuide open={guideOpen} onOpenChange={setGuideOpen} corner={corner} />
     </div>
   )
 }
@@ -848,35 +834,6 @@ function SessionClock({
   )
 }
 
-function Stat({
-  icon,
-  value,
-  label,
-  tone = 'text-foreground',
-  testId
-}: {
-  icon: ReactNode
-  value: ReactNode
-  /** Words after the value; none: the value alone. */
-  label?: string
-  tone?: string
-  testId: string
-}): React.JSX.Element {
-  return (
-    <span className="flex items-center gap-1.5 whitespace-nowrap" data-testid={testId}>
-      {icon}
-      <b className={cn('font-medium tabular-nums', tone)} data-testid={`${testId}-value`}>
-        {value}
-      </b>
-      {label}
-    </span>
-  )
-}
-
-function Dot(): React.JSX.Element {
-  return <span aria-hidden className="mx-2 size-1 shrink-0 rounded-full bg-muted-foreground/30" />
-}
-
 function SuperSlayMenu({
   settings,
   following,
@@ -889,6 +846,7 @@ function SuperSlayMenu({
   onOrder,
   onTimeline,
   onKeys,
+  onGuide,
   onMarkDone,
   onOpenTask
 }: {
@@ -904,6 +862,7 @@ function SuperSlayMenu({
   onOrder: (order: SuperSlayOrder) => void
   onTimeline: () => void
   onKeys: () => void
+  onGuide: () => void
   onMarkDone: () => void
   onOpenTask: () => void
 }): React.JSX.Element {
@@ -979,6 +938,10 @@ function SuperSlayMenu({
           <Keyboard />
           <span>Shortcuts</span>
           <DropdownMenuShortcut>?</DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onGuide} data-testid="superslay-guide-menu">
+          <CircleHelp />
+          <span>How SuperSlay works</span>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={openSuperSlaySettings} data-testid="superslay-settings">
           <Settings />
