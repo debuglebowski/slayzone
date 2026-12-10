@@ -14,7 +14,7 @@ import {
   type TallySnapshot,
   type WaitingTask
 } from '@slayzone/tabs-state'
-import { isAcknowledged, type Task } from '@slayzone/task-contracts'
+import { isAcknowledged, isTaskSnoozed, type Task } from '@slayzone/task-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { useTaskBlockers, useTerminalStateStore } from '@slayzone/terminal'
 import { useNow } from '@slayzone/ui'
@@ -148,12 +148,16 @@ export function useSuperSlayData(
       doneIds,
       closed: (id) => byId.has(id) && closed(id),
       // Dealt with: done, archived or canceled, its agent working again (answered), or
-      // acknowledged.
+      // acknowledged. Snoozed is put away for later, not dealt with (though it counts as
+      // acknowledged for the group, `isAcknowledged`).
       settled: (id) => {
         const t = byId.get(id)
         return (
           !!t &&
-          (!!t.archived_at || isClosed(t) || isAgentRunning(stateOf(id)) || isAcknowledged(t))
+          (!!t.archived_at ||
+            isClosed(t) ||
+            isAgentRunning(stateOf(id)) ||
+            (isAcknowledged(t) && !isTaskSnoozed(t)))
         )
       }
     }

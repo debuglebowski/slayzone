@@ -2278,6 +2278,7 @@ run_harness packages/domains/tabs-state/src/project-folders-store.test.ts
 run_harness packages/domains/tabs-state/src/space-separators.test.ts
 run_harness packages/domains/sidebar/src/spaces/separator-drop.test.ts
 run_harness packages/domains/tabs-state/src/superslay.test.ts
+run_harness packages/domains/task/src/client/superslay/superSlayStore.test.ts
 run_vitest_files 'rules: sort rules edited, quick changes all land' \
   packages/domains/task/src/client/rules/SortRules.test.tsx
 run_harness packages/domains/tabs-state/src/footer-pins.test.ts

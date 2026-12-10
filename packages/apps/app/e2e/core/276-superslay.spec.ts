@@ -13,8 +13,10 @@ import {
   settingsView,
   TEST_PROJECT_PATH,
   cliRoot,
-  cliEnv
+  cliEnv,
+  openTaskById
 } from '../fixtures/electron'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 import type { Locator, Page } from '@playwright/test'
 import { shortcutKey } from '../fixtures/shortcuts'
 
@@ -42,6 +44,17 @@ async function openMenuItem(page: Page, testId: string) {
   await page.getByTestId('superslay-menu').click()
   await page.getByTestId(testId).click()
 }
+
+const mainState = (page: Page, taskId: string) =>
+  page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __slayzone_terminalStateStore: { getState: () => { byId: Record<string, string> } }
+        }
+      ).__slayzone_terminalStateStore.getState().byId[id],
+    getMainSessionId(taskId)
+  )
 
 test.describe('SuperSlay', () => {
   let first = ''
@@ -77,6 +90,13 @@ test.describe('SuperSlay', () => {
         })
       })
       expect(res.status).toBe(200)
+    }
+    await s.refreshData()
+    // Their shells stopped (a stopped agent, so Acknowledge is offered): A first.
+    for (const t of [a, b]) {
+      await openTaskById(mainWindow, t.id)
+      await waitForPtySession(mainWindow, getMainSessionId(t.id))
+      await expect.poll(() => mainState(mainWindow, t.id)).toBe('idle')
     }
     await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false })
     await s.updateTask({ id: b.id, needsAttention: true, acknowledged: false })

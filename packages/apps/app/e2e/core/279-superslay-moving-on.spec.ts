@@ -223,6 +223,10 @@ test.describe('SuperSlay moving on', () => {
     await mainWindow.getByTestId('superslay-menu').click()
     await mainWindow.getByTestId('superslay-settings').click()
     await expect(settingsView(mainWindow)).toBeVisible()
+    // The Session section starts folded.
+    const session = mainWindow.getByTestId('superslay-section-session')
+    if ((await session.getAttribute('data-open')) !== 'true')
+      await session.locator('button[aria-expanded]').first().click()
     await mainWindow.getByTestId('superslay-settings-when-up').click()
     await mainWindow.getByRole('option', { name: 'End the session' }).click()
     await expect(mainWindow.getByTestId('superslay-settings-when-up')).toContainText(
