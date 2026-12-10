@@ -29,7 +29,7 @@ describe('SuperSlay message log', () => {
     log = messageDelivered(log, 'a', { kind: 'pty' }, 200)
     log = messageDelivered(log, 'b', { kind: 'chat', tabId: 'tab', messageId: 'b' }, 210)
     expect(log[0]).toMatchObject({ status: 'sent' })
-    expect(log[1]).toMatchObject({ status: 'pending', tabId: 'tab', deliveredAt: 210 })
+    expect(log[1]).toMatchObject({ status: 'pending', tabId: 'tab', deliveredStamp: 210 })
   })
 
   it('a failed send says why', () => {

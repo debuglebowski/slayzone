@@ -21,8 +21,8 @@ export interface SentMessage {
   status: SentStatus
   /** A chat agent's queue that holds it (`pending`). */
   tabId?: string
-  /** When the hub answered the send (epoch ms): a queue read before it says nothing. */
-  deliveredAt?: number
+  /** Stamp (`nextStamp`) of the hub's answer to the send: a queue read stamped before it says nothing. */
+  deliveredStamp?: number
   /** Why it failed. */
   error?: string
 }
@@ -38,16 +38,25 @@ const patch = (
   next: Partial<SentMessage>
 ): SentMessage[] => log.map((m) => (m.id === id ? { ...m, ...next } : m))
 
+/**
+ * Orders the hub's answers against queue reads. Strictly increasing, unlike the clock:
+ * an idle agent takes a message during the send, and the first read can start in the
+ * same millisecond as the answer — a clock-time compare dropped it and the message
+ * stayed Pending.
+ */
+let stamps = 0
+const nextStamp = (): number => ++stamps
+
 /** The hub answered: a terminal took it (sent), a chat agent queued it (pending). */
 export function messageDelivered(
   log: readonly SentMessage[],
   id: string,
   delivery: AgentMessageDelivery,
-  now: number
+  stamp: number
 ): SentMessage[] {
   return delivery.kind === 'chat'
-    ? patch(log, id, { status: 'pending', tabId: delivery.tabId, deliveredAt: now })
-    : patch(log, id, { status: 'sent', deliveredAt: now })
+    ? patch(log, id, { status: 'pending', tabId: delivery.tabId, deliveredStamp: stamp })
+    : patch(log, id, { status: 'sent', deliveredStamp: stamp })
 }
 
 export function messageFailed(
@@ -59,20 +68,20 @@ export function messageFailed(
 }
 
 /**
- * A read of tab `tabId`'s queue (`queued`: the ids it holds), started at `readAt`: a
- * pending message queued before the read and no longer in it was taken — sent. The
- * same log when nothing changed.
+ * A read of tab `tabId`'s queue (`queued`: the ids it holds), started at stamp
+ * `readStamp`: a pending message queued before the read and no longer in it was taken
+ * — sent. The same log when nothing changed.
  */
 export function settleQueue(
   log: SentMessage[],
   tabId: string,
   queued: ReadonlySet<string>,
-  readAt: number
+  readStamp: number
 ): SentMessage[] {
   const taken = (m: SentMessage): boolean =>
     m.status === 'pending' &&
     m.tabId === tabId &&
-    (m.deliveredAt ?? Infinity) < readAt &&
+    (m.deliveredStamp ?? Infinity) < readStamp &&
     !queued.has(m.id)
   return log.some(taken) ? log.map((m) => (taken(m) ? { ...m, status: 'sent' as const } : m)) : log
 }
@@ -118,7 +127,7 @@ export function sendSuperSlayMessage(sessionId: string, taskId: string, text: st
         text,
         messageId: id
       })
-      update(sessionId, (log) => messageDelivered(log, id, delivery, Date.now()))
+      update(sessionId, (log) => messageDelivered(log, id, delivery, nextStamp()))
     })
     .catch((err: unknown) => fail(err instanceof Error ? err.message : 'Couldn’t send it'))
 }
@@ -142,12 +151,12 @@ export function useSettleQueuedMessages(sessionId: string | null, log: SentMessa
       const [taskId, tabId] = key.split(' ')
       const client = getClientForTask(taskId)
       const read = (): void => {
-        const readAt = Date.now()
+        const readStamp = nextStamp()
         void client.chat.queue.list
           .query({ tabId })
           .then((items) =>
             update(sessionId, (current) =>
-              settleQueue(current, tabId, new Set(items.map((i) => i.id)), readAt)
+              settleQueue(current, tabId, new Set(items.map((i) => i.id)), readStamp)
             )
           )
           .catch(() => undefined)
