@@ -22,6 +22,12 @@ const LABS_FEATURES: ReadonlyArray<{
     id: 'labs_loop_mode',
     label: 'Loop Command',
     description: 'Repeat a prompt until acceptance criteria are met'
+  },
+  {
+    key: 'superSlay',
+    id: 'labs_superslay',
+    label: 'SuperSlay',
+    description: 'Take the tasks waiting on you one after another, full-window (⚡ in the sidebar)'
   }
 ]
 

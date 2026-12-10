@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useClientSettings } from '@slayzone/transport/client'
 import type { SettingsRoute } from '../settings-route'
 import { useSettingsViewStore } from '../settings-view-store'
 import { useTRPC } from '../trpc'
 import { ScopeOf } from './SettingsPages'
 import { useNavHubs, useSoloLocalHub, type NavHub } from './SettingsNav'
-import { FIXED_SECTIONS } from './settings-sections'
+import { visibleSections } from './settings-sections'
 
 interface Entry {
   label: string
@@ -63,8 +64,9 @@ const matches = (q: string, e: Pick<Entry, 'label' | 'keywords' | 'path'>) => {
  */
 export function SettingsSearchResults({ query }: { query: string }) {
   const hubs = useNavHubs()
+  const labs = useClientSettings()?.labs
   const fixed: Entry[] = [
-    ...FIXED_SECTIONS.flatMap((section) =>
+    ...visibleSections(labs).flatMap((section) =>
       section.pages.map(({ label, keywords, route }) => ({
         label,
         path: section.title,

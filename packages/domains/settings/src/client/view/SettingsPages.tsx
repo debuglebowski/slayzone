@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { HubScope, useFederationOrNull, useHubIdForProject } from '@slayzone/transport/client'
+import {
+  HubScope,
+  useClientSettings,
+  useFederationOrNull,
+  useHubIdForProject
+} from '@slayzone/transport/client'
 import type { Project } from '@slayzone/projects-contracts'
 import { ProjectSettingsPanel, type ProjectSettingsHost } from '@slayzone/projects'
 import { useTelemetry, TelemetrySettings } from '@slayzone/telemetry/client'
@@ -36,6 +41,7 @@ import { AllProjectsPage } from './AllProjectsPage'
 import { ComputerPage } from './ComputerPage'
 import { HubOverview } from './HubOverview'
 import { SettingsSearchResults } from './SettingsSearch'
+import { routeLab } from './settings-sections'
 import { ProjectAgentSettings } from './ProjectAgentSettings'
 import { ProjectTaskSettings } from './ProjectTaskSettings'
 import { ProjectTriageSettings } from './ProjectTriageSettings'
@@ -60,6 +66,11 @@ export function SettingsPage({
   projectHost
 }: { route: SettingsRoute } & SettingsPagesProps) {
   const navigate = useSettingsViewStore((s) => s.navigate)
+  // A labs feature's page with its flag off (a saved route, a deep link): Labs, where
+  // it is turned on.
+  const lab = routeLab(route)
+  const labs = useClientSettings()?.labs
+  if (lab && labs?.[lab] !== true) return <LabsSettingsTab />
   switch (route.kind) {
     case 'prefs':
       if (route.page === 'appearance')

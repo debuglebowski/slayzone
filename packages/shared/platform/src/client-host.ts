@@ -22,7 +22,9 @@
 
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type EffectiveTheme = 'dark' | 'light'
-export type LabFlag = 'testsPanel' | 'loopMode'
+/** Every labs flag (Settings › Labs): this device's own, off unless turned on. */
+export const LAB_FLAGS = ['testsPanel', 'loopMode', 'superSlay'] as const
+export type LabFlag = (typeof LAB_FLAGS)[number]
 export type ShortcutOverrideMap = Record<string, string | null>
 export type ZoomCommand = 'in' | 'out' | 'reset'
 
@@ -232,10 +234,10 @@ export function createStorageClientHost(opts: {
     return {
       theme: pref,
       effectiveTheme: pref === 'system' ? opts.systemTheme() : pref,
-      labs: {
-        testsPanel: isRecord(l) && l.testsPanel === true,
-        loopMode: isRecord(l) && l.loopMode === true
-      },
+      labs: Object.fromEntries(LAB_FLAGS.map((f) => [f, isRecord(l) && l[f] === true])) as Record<
+        LabFlag,
+        boolean
+      >,
       shortcuts: map,
       shortcutsOwnedByDevice: adopted === '1'
     }

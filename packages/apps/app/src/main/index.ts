@@ -144,7 +144,11 @@ import {
   MENU_SHORTCUT_DEFAULTS,
   type ElectronInput
 } from '@slayzone/shortcuts'
-import type { ClientSettingsSnapshot } from '@slayzone/platform/client-host'
+import {
+  LAB_FLAGS,
+  type ClientSettingsSnapshot,
+  type LabFlag
+} from '@slayzone/platform/client-host'
 
 // Mutable shortcut overrides — from client.config.json, refreshed by the client
 // host's `shortcuts.set`.
@@ -2090,12 +2094,9 @@ app
     // which it never did while this lived on the Electron host.
     logBoot('artifact versions seeded')
     logBoot('diagnostics db opened')
-    const isLabEnabled = (key: string): boolean => {
-      const raw =
-        key === 'labs_tests_panel' ? clientSettings.labs?.testsPanel : clientSettings.labs?.loopMode
-      if (raw === undefined) return !app.isPackaged || isPlaywright
-      return raw
-    }
+    // Unset: on in dev and e2e, off in a packaged app.
+    const isLabEnabled = (flag: LabFlag): boolean =>
+      clientSettings.labs?.[flag] ?? (!app.isPackaged || isPlaywright)
     logBoot('database init complete')
 
     // Lifecycle: detect prior crash via boot sentinel + arm sentinel for this run.
@@ -2345,10 +2346,10 @@ app
     const clientSettingsSnapshot = (): ClientSettingsSnapshot => ({
       theme: nativeGetThemeSource(),
       effectiveTheme: nativeGetEffectiveTheme(),
-      labs: {
-        testsPanel: isLabEnabled('labs_tests_panel'),
-        loopMode: isLabEnabled('labs_loop_mode')
-      },
+      labs: Object.fromEntries(LAB_FLAGS.map((f) => [f, isLabEnabled(f)])) as Record<
+        LabFlag,
+        boolean
+      >,
       shortcuts: currentOverrides,
       shortcutsOwnedByDevice: clientSettings.shortcutsOwnedByDevice === true
     })
@@ -2373,17 +2374,8 @@ app
           return effective
         },
         'labs.set': async (flag, on) => {
-          // The other flag keeps its stored value — unset stays unset (its default).
-          await updateClientSettings(
-            {
-              labs: {
-                testsPanel: clientSettings.labs?.testsPanel,
-                loopMode: clientSettings.labs?.loopMode,
-                [flag]: on
-              }
-            },
-            clientRoot
-          )
+          // The other flags keep their stored values — unset stays unset (its default).
+          await updateClientSettings({ labs: { ...clientSettings.labs, [flag]: on } }, clientRoot)
           clientSettings = readClientSettings(clientRoot)
           clientSettingsChanged()
         },
@@ -4123,13 +4115,13 @@ app
     if (isPlaywright) {
       ipcMain.handle('app:get-sidecar-status', () => getSidecarStatusSnapshot())
       ipcMain.handle('app:reveal-sidecar-log', () => revealSidecarLogInFinder())
-      ipcMain.handle('app:is-tests-panel-enabled', () => isLabEnabled('labs_tests_panel'))
+      ipcMain.handle('app:is-tests-panel-enabled', () => isLabEnabled('testsPanel'))
       ipcMain.on('app:is-tests-panel-enabled-sync', (event) => {
-        event.returnValue = isLabEnabled('labs_tests_panel')
+        event.returnValue = isLabEnabled('testsPanel')
       })
-      ipcMain.handle('app:is-loop-mode-enabled', () => isLabEnabled('labs_loop_mode'))
+      ipcMain.handle('app:is-loop-mode-enabled', () => isLabEnabled('loopMode'))
       ipcMain.on('app:is-loop-mode-enabled-sync', (event) => {
-        event.returnValue = isLabEnabled('labs_loop_mode')
+        event.returnValue = isLabEnabled('loopMode')
       })
       ipcMain.handle('app:get-protocol-client-status', () => protocolClientStatus)
       ipcMain.handle('app:get-zoom-factor', () => mainWindow?.webContents.zoomFactor ?? 1)

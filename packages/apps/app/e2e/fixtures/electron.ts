@@ -282,6 +282,15 @@ export function clientHostInvoke(page: Page, method: string, args: unknown[] = [
 }
 
 /**
+ * Turn the SuperSlay labs flag on (or off): every spec that uses SuperSlay calls this
+ * in `beforeAll`, before `resetApp` (the flag is this device's own, in the client
+ * store — a reset keeps it, so a spec that turned it off must not leak into the next).
+ */
+export async function enableSuperSlayLab(page: Page, on = true): Promise<void> {
+  await clientHostInvoke(page, 'labs.set', ['superSlay', on])
+}
+
+/**
  * Fire a native-menu / accelerator event the way main's menu does, through the
  * client host (`client-host:test-emit`, Playwright only). A hub cannot send these.
  */

@@ -12,6 +12,7 @@ import {
   expect,
   seed,
   resetApp,
+  enableSuperSlayLab,
   openTaskById,
   closeSettingsView,
   settingsView,
@@ -94,6 +95,8 @@ test.describe('SuperSlay moving on', () => {
   const ids: string[] = []
 
   test.beforeAll(async ({ mainWindow }) => {
+    // SuperSlay is a labs feature; the flag is this device's, so set it before the reset.
+    await enableSuperSlayLab(mainWindow)
     await resetApp(mainWindow)
     const s = seed(mainWindow)
     const project = await s.createProject({

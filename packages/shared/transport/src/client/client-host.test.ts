@@ -83,7 +83,7 @@ describe('getClientHost', () => {
     expect(await host.call('settings.snapshot')).toMatchObject({ theme: 'system' })
     await host.call('labs.set', 'loopMode', true)
     expect(await host.call('settings.snapshot')).toMatchObject({
-      labs: { testsPanel: false, loopMode: true }
+      labs: { testsPanel: false, loopMode: true, superSlay: false }
     })
   })
 })

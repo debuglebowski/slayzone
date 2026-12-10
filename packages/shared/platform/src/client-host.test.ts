@@ -24,7 +24,7 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
     expect(await call(host, 'settings.snapshot')).toEqual({
       theme: 'system',
       effectiveTheme: 'light',
-      labs: { testsPanel: false, loopMode: false },
+      labs: { testsPanel: false, loopMode: false, superSlay: false },
       shortcuts: {},
       shortcutsOwnedByDevice: false
     })
@@ -35,12 +35,13 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
     const a = createStorageClientHost({ kv, systemTheme: () => 'dark' })
     expect(await call(a, 'theme.set', 'light')).toBe('light')
     await call(a, 'labs.set', 'loopMode', true)
+    await call(a, 'labs.set', 'superSlay', true)
     await call(a, 'shortcuts.set', { 'go-home': 'mod+k' }, { adoptedFromHub: true })
     const b = createStorageClientHost({ kv, systemTheme: () => 'dark' })
     expect(await call(b, 'settings.snapshot')).toEqual({
       theme: 'light',
       effectiveTheme: 'light',
-      labs: { testsPanel: false, loopMode: true },
+      labs: { testsPanel: false, loopMode: true, superSlay: true },
       shortcuts: { 'go-home': 'mod+k' },
       shortcutsOwnedByDevice: true
     })
@@ -82,7 +83,7 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
     await call(host, 'labs.set', 'testsPanel', true)
     expect(seen).toHaveBeenCalledWith(
       'settings-changed',
-      expect.objectContaining({ labs: { testsPanel: true, loopMode: false } })
+      expect.objectContaining({ labs: { testsPanel: true, loopMode: false, superSlay: false } })
     )
     off()
     await call(host, 'labs.set', 'testsPanel', false)

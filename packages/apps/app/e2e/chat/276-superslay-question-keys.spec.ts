@@ -4,7 +4,7 @@
  * question card, which picks that row. Against the scripted fake CLI.
  */
 import { writeFileSync } from 'node:fs'
-import { resetApp } from '../fixtures/electron'
+import { enableSuperSlayLab, resetApp } from '../fixtures/electron'
 import { echoTurn, ev, expect, reply, step, test } from '../fixtures/chat'
 
 const COLOR = {
@@ -19,6 +19,8 @@ const COLOR = {
 
 test.describe('SuperSlay question keys', () => {
   test.beforeAll(async ({ mainWindow }) => {
+    // SuperSlay is a labs feature; the flag is this device's, so set it before the reset.
+    await enableSuperSlayLab(mainWindow)
     await resetApp(mainWindow)
   })
 

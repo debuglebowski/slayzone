@@ -3,6 +3,7 @@ import {
   expect,
   seed,
   resetApp,
+  enableSuperSlayLab,
   openSettingsRoute,
   closeSettingsView
 } from '../fixtures/electron'
@@ -83,6 +84,8 @@ test.describe('TreeView setting combinations', () => {
   let tempInProgress: string
 
   test.beforeAll(async ({ mainWindow }) => {
+    // SuperSlay is a labs feature; the flag is this device's, so set it before the reset.
+    await enableSuperSlayLab(mainWindow)
     await resetApp(mainWindow)
     // The project tree alone, so each task row shows once.
     await showProjectsTreeOnly(mainWindow)

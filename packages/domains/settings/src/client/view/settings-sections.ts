@@ -1,3 +1,4 @@
+import type { LabFlag } from '@slayzone/platform/client-host'
 import type { SettingsRoute } from '../settings-route'
 
 /** A page of this client's own settings, as the nav lists it and search finds it. */
@@ -9,6 +10,8 @@ export interface FixedPage {
   keywords: string
   /** Lit for every route this returns true for (a page and its sub-pages); default: the same route. */
   match?: (current: SettingsRoute) => boolean
+  /** A labs feature's page: listed only while its flag (Settings › Labs) is on. */
+  lab?: LabFlag
 }
 
 export interface FixedSection {
@@ -76,6 +79,7 @@ export const FIXED_SECTIONS: FixedSection[] = [
         route: prefs('superslay'),
         label: 'SuperSlay',
         testId: 'settings-nav-superslay',
+        lab: 'superSlay',
         keywords:
           'superslay super slay focus queue waiting needs you asks questions next task advance countdown session pomodoro timer length slain done order oldest newest orchestrated'
       }
@@ -149,3 +153,30 @@ export const FIXED_SECTIONS: FixedSection[] = [
     ]
   }
 ]
+
+/** The sections as listed with these labs flags: a page whose flag is off is left out. */
+export function visibleSections(
+  labs: Partial<Record<LabFlag, boolean>> | null | undefined
+): FixedSection[] {
+  return FIXED_SECTIONS.map((section) => ({
+    ...section,
+    pages: section.pages.filter((page) => !page.lab || labs?.[page.lab] === true)
+  })).filter((section) => section.pages.length > 0)
+}
+
+/** The labs flag a settings route's page needs, if any. */
+export function routeLab(route: SettingsRoute): LabFlag | undefined {
+  for (const section of FIXED_SECTIONS) {
+    for (const page of section.pages) {
+      if (
+        page.lab &&
+        page.route.kind === route.kind &&
+        'page' in page.route &&
+        'page' in route &&
+        page.route.page === route.page
+      )
+        return page.lab
+    }
+  }
+  return undefined
+}

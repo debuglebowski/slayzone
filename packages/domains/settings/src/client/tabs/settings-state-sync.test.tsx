@@ -51,7 +51,7 @@ const trpc = trpcProxy()
 // The domain's typed view (`../trpc`) re-exports the runtime; point it at this mock.
 vi.mock('../trpc', async () => await import('@slayzone/transport/client'))
 // This device's client host (labs flags): a snapshot the test swaps, and the calls.
-type Labs = { testsPanel: boolean; loopMode: boolean }
+type Labs = { testsPanel: boolean; loopMode: boolean; superSlay: boolean }
 let clientLabs: { labs: Labs } | null = null
 const clientLabsListeners = new Set<() => void>()
 const setClientLabs = (next: Labs): void => {
@@ -265,9 +265,10 @@ describe('LabsSettingsTab', () => {
     clientHostCalls = []
     renderTab(<LabsSettingsTab />)
     expect(switchState('labs_tests_panel')).toBe('false')
-    act(() => setClientLabs({ testsPanel: true, loopMode: false }))
+    act(() => setClientLabs({ testsPanel: true, loopMode: false, superSlay: false }))
     expect(switchState('labs_tests_panel')).toBe('true')
     expect(switchState('labs_loop_mode')).toBe('false')
+    expect(switchState('labs_superslay')).toBe('false')
 
     fireEvent.click(document.getElementById('labs_loop_mode') as HTMLElement)
     await flush()
@@ -276,13 +277,14 @@ describe('LabsSettingsTab', () => {
     expect(clientHostCalls).toEqual([['labs.set', 'loopMode', true]])
     expect(mutations).toEqual([])
 
-    act(() => setClientLabs({ testsPanel: false, loopMode: true }))
+    act(() => setClientLabs({ testsPanel: false, loopMode: true, superSlay: true }))
     expect(switchState('labs_tests_panel')).toBe('false')
     expect(switchState('labs_loop_mode')).toBe('true')
+    expect(switchState('labs_superslay')).toBe('true')
   })
 
   it('seeds straight from the current snapshot on remount', async () => {
-    setClientLabs({ testsPanel: true, loopMode: true })
+    setClientLabs({ testsPanel: true, loopMode: true, superSlay: true })
     renderTab(<LabsSettingsTab />)
     cleanup()
     renderTab(<LabsSettingsTab />)

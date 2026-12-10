@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
 import type { Task } from '@slayzone/task-contracts'
+import { useClientSettings } from '@slayzone/transport/client'
 import { useShortcutAction } from '@slayzone/ui'
 import { SuperSlayView } from './SuperSlayView'
-import { setSuperSlayState, toggleSuperSlay, useSuperSlay } from './superSlayStore'
+import { closeSuperSlay, setSuperSlayState, toggleSuperSlay, useSuperSlay } from './superSlayStore'
 import { useSuperSlayData, type SuperSlayBoard } from './useSuperSlayData'
 import { useSuperSlaySettings } from './useSuperSlaySettings'
 
@@ -12,14 +13,28 @@ import { useSuperSlaySettings } from './useSuperSlaySettings'
  * to the sidebar (its ⚡ footer button and badge) and binds its key (⇧⌘S). The badge's
  * count reads the open asks only while a ⚡ button shows or SuperSlay is open.
  */
-export function SuperSlayHost({
-  board,
-  onTaskUpdated
-}: {
+interface SuperSlayHostProps {
   board: SuperSlayBoard
   /** A task SuperSlay changed (marked done), for the board to show at once. */
   onTaskUpdated?: (task: Task) => void
-}): React.JSX.Element | null {
+}
+
+/**
+ * SuperSlay is a labs feature (Settings › Labs): with its flag off nothing of it mounts
+ * — no ⚡ (the sidebar sees it unavailable), no key, no queue reads — and an open
+ * SuperSlay closes. Until this device's flags are read it waits: a launch that restores
+ * an open SuperSlay keeps it open.
+ */
+export function SuperSlayHost(props: SuperSlayHostProps): React.JSX.Element | null {
+  const enabled = useClientSettings()?.labs.superSlay
+  useEffect(() => {
+    if (enabled === false) closeSuperSlay()
+  }, [enabled])
+  if (!enabled) return null
+  return <SuperSlayHostOn {...props} />
+}
+
+function SuperSlayHostOn({ board, onTaskUpdated }: SuperSlayHostProps): React.JSX.Element | null {
   const open = useSuperSlay((s) => s.open)
   const buttonShown = useSuperSlay((s) => s.buttons > 0)
   const { settings, update } = useSuperSlaySettings()

@@ -46,6 +46,13 @@ test('merges without clobbering unrelated groups', async () => {
   expect(got.labs?.testsPanel).toBe(true)
 })
 
+test('reads every labs flag, superSlay included; a missing one stays unset', async () => {
+  await updateClientSettings({ labs: { superSlay: true } }, dir)
+  const got = readClientSettings(dir)
+  expect(got.labs?.superSlay).toBe(true)
+  expect(got.labs?.loopMode).toBeUndefined()
+})
+
 test('preserves fields this binary does not know about (downgrade safety)', async () => {
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
   raw.somethingFromAFutureVersion = { keep: 'me' }

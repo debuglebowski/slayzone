@@ -2187,6 +2187,7 @@ run_harness packages/apps/hub/src/slay-routing.test.ts
 run_harness packages/apps/computer/src/handlers/slay.test.ts
 run_harness packages/domains/terminal/src/client/useSlayNudge.test.tsx
 run_harness packages/domains/settings/src/client/view/hub-tabs.test.ts
+run_harness packages/domains/settings/src/client/view/settings-sections.test.ts
 run_harness packages/apps/hub/src/security-headers.test.ts
 run_harness packages/apps/hub/src/security-headers-served.test.ts
 

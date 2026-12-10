@@ -2,14 +2,19 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DEFAULT_LOCAL_COMPUTER_NAME } from '@slayzone/platform/computer-identity'
 import { ChevronRight, Plus } from 'lucide-react'
-import { HubScope, useFederationOrNull, useHubConnection } from '@slayzone/transport/client'
+import {
+  HubScope,
+  useClientSettings,
+  useFederationOrNull,
+  useHubConnection
+} from '@slayzone/transport/client'
 import { cn } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
 import { sameRoute, type SettingsRoute } from '../settings-route'
 import { useSettingsViewStore } from '../settings-view-store'
 import { StatusDot, toneOfConnection } from './StatusDot'
 import { hubPageTabs } from './hub-tabs'
-import { FIXED_SECTIONS } from './settings-sections'
+import { visibleSections } from './settings-sections'
 
 /** The hubs the nav lists: the federation's, or this client's one hub outside it. */
 export interface NavHub {
@@ -145,9 +150,11 @@ export function SettingsNav() {
   const hubs = useNavHubs()
   const solo = useSoloLocalHub()
   const navigate = useSettingsViewStore((s) => s.navigate)
+  // A labs feature's page shows only while its flag is on (live, Settings › Labs).
+  const sections = visibleSections(useClientSettings()?.labs)
   return (
     <nav className="min-h-0 flex-1 overflow-y-auto px-3 pt-6 pb-6" aria-label="Settings sections">
-      {FIXED_SECTIONS.map((section) => (
+      {sections.map((section) => (
         <Section key={section.title} title={section.title}>
           {section.pages.map((page) => (
             <NavItem key={page.testId} route={page.route} testId={page.testId} match={page.match}>

@@ -1,5 +1,6 @@
 import { existsSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { LAB_FLAGS, type LabFlag } from './client-host'
 import { getClientRoot } from './dirs'
 import { readJsonObject, writeJsonAtomic } from './slayzone-config'
 
@@ -42,7 +43,7 @@ export type ClientSettings = {
    */
   shortcutsOwnedByDevice?: boolean
   /** AUTHORITATIVE — gate native menu items. */
-  labs?: { testsPanel?: boolean; loopMode?: boolean }
+  labs?: Partial<Record<LabFlag, boolean>>
   /** AUTHORITATIVE — geometry of a native window on this display. */
   floatingAgentPanel?: {
     config?: unknown
@@ -145,7 +146,7 @@ function coerce(raw: Record<string, unknown>): ClientSettings {
   if (raw.shortcutsOwnedByDevice === true) out.shortcutsOwnedByDevice = true
   if (raw.labs && typeof raw.labs === 'object') {
     const l = raw.labs as Record<string, unknown>
-    out.labs = { testsPanel: asBool(l.testsPanel), loopMode: asBool(l.loopMode) }
+    out.labs = Object.fromEntries(LAB_FLAGS.map((f) => [f, asBool(l[f])]))
   }
   if (raw.floatingAgentPanel && typeof raw.floatingAgentPanel === 'object') {
     const f = raw.floatingAgentPanel as Record<string, unknown>

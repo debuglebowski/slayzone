@@ -3,6 +3,7 @@ import type { TypedEmitter } from '@slayzone/platform/events'
 import {
   CLIENT_HOST_EVENTS,
   CLIENT_HOST_METHODS,
+  LAB_FLAGS,
   type ClientEventMap,
   type ClientHostEvent,
   type ClientHostMethod,
@@ -69,7 +70,7 @@ const overrides = z.record(z.string(), z.string().nullable())
 const ARGS: { [K in ClientHostMethod]: z.ZodType<Parameters<ClientHostMethods[K]>> } = {
   'settings.snapshot': z.tuple([]),
   'theme.set': z.tuple([theme]),
-  'labs.set': z.tuple([z.enum(['testsPanel', 'loopMode']), z.boolean()]),
+  'labs.set': z.tuple([z.enum(LAB_FLAGS), z.boolean()]),
   'shortcuts.set': z.union([
     z.tuple([overrides]),
     z.tuple([
