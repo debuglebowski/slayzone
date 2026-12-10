@@ -38,13 +38,13 @@ export function SuperSlayMessageBar({
     <div
       data-testid="superslay-message"
       className={cn(
-        'pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center px-6',
+        'pointer-events-none absolute inset-x-0 bottom-12 z-30 flex justify-center px-6',
         task && 'top-5 items-end'
       )}
     >
       <div
         className={cn(
-          'pointer-events-auto flex w-[min(700px,84%)] flex-col overflow-hidden rounded-[10px] border border-ring/55 bg-surface-1 shadow-2xl',
+          'pointer-events-auto flex w-[min(700px,84%)] flex-col overflow-hidden rounded-[10px] border border-ring/55 bg-surface-1 shadow-[0_32px_90px_-8px_rgba(0,0,0,0.85),0_12px_32px_rgba(0,0,0,0.6)]',
           task && 'h-full max-h-[560px]'
         )}
       >
