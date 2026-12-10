@@ -30,6 +30,22 @@ const terminal = (page: Page) => page.locator('.xterm:visible').first()
 const PREVIEW_HTML = `<!DOCTYPE html><html><body>
   <div id="board" style="height:120px">click anywhere</div>
   <input id="field">
+  <input id="answer" value="No" readonly>
+  <button id="copy">Copy</button>
+  <script>
+    // The usual artifact "Copy" button: the Clipboard API, with the
+    // select + execCommand fallback when the sandbox denies it.
+    document.getElementById('copy').addEventListener('click', async () => {
+      const answer = document.getElementById('answer')
+      try {
+        await navigator.clipboard.writeText(answer.value)
+      } catch {
+        answer.select()
+        document.execCommand('copy')
+      }
+      document.body.dataset.copied = 'yes'
+    })
+  </script>
 </body></html>`
 
 async function clickTerminal(page: Page) {
@@ -118,5 +134,34 @@ test.describe('terminal focus after an HTML artifact preview', () => {
     await mainWindow.keyboard.type(' back-in-terminal')
     await waitForBufferContains(mainWindow, sessionId, 'back-in-terminal', 5_000)
     await expect(field).toHaveValue('')
+  })
+
+  test('clicking a Copy button in the preview, then the terminal: the keys follow', async ({
+    mainWindow
+  }) => {
+    const frame = artifactsPanel(mainWindow).locator('iframe[title="HTML preview"]').contentFrame()
+    const copy = frame.locator('#copy')
+    await expect(copy).toBeVisible({ timeout: 8_000 })
+
+    await clickTerminal(mainWindow)
+    await expect
+      .poll(() => mainWindow.evaluate(() => document.activeElement?.className ?? ''))
+      .toContain('xterm-helper-textarea')
+
+    // Real mouse on the artifact's own Copy button (a focusable control in the frame).
+    const copyBox = (await copy.boundingBox())!
+    await mainWindow.mouse.click(copyBox.x + copyBox.width / 2, copyBox.y + copyBox.height / 2)
+    await expect(frame.locator('body')).toHaveAttribute('data-copied', 'yes')
+    const hostFocus = () => mainWindow.evaluate(() => document.activeElement?.tagName ?? null)
+    await expect.poll(hostFocus).toBe('IFRAME')
+    await mainWindow.waitForTimeout(300)
+    expect(await hostFocus()).toBe('IFRAME')
+
+    await clickTerminal(mainWindow)
+    await expect
+      .poll(() => mainWindow.evaluate(() => document.activeElement?.className ?? ''))
+      .toContain('xterm-helper-textarea')
+    await mainWindow.keyboard.type(' after-copy')
+    await waitForBufferContains(mainWindow, sessionId, 'after-copy', 5_000)
   })
 })
