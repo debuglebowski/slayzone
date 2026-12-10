@@ -504,6 +504,7 @@ export type SuperSlayTask = Pick<
   | 'last_interaction_at'
   | 'created_at'
   | 'snoozed_until'
+  | 'snooze_wake_on'
 >
 
 /**
@@ -511,7 +512,6 @@ export type SuperSlayTask = Pick<
  * doesn't. A blocker (an open ask, or an agent blocked on a question / permission;
  * `true`: a blocker of unknown kind, counted a question) wins, then an unacknowledged
  * error, then any other unacknowledged stop: with subagents or jobs still running
-  | 'snooze_wake_on'
  * (`background`) or not. Unread alone never makes a task wait on you, and a snoozed one
  * waits on no one, blocked or not (`snooze.ts` in @slayzone/task-contracts).
  */

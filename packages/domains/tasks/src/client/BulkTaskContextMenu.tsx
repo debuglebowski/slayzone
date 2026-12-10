@@ -26,7 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@slayzone/ui'
-import type { Task, TaskStatus } from '@slayzone/task-contracts'
+import { isTaskSnoozed, type Task, type TaskStatus } from '@slayzone/task-contracts'
 import { getSharedStatusColumns, type Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import {
@@ -113,7 +113,7 @@ export function BulkTaskContextMenu({
   const isSnoozedAll = useMemo(
     () =>
       tasks.length > 0 &&
-      tasks.every((t) => t.snoozed_until && new Date(t.snoozed_until) > new Date()),
+      tasks.every((t) => isTaskSnoozed(t)),
     [tasks]
   )
 
@@ -297,7 +297,7 @@ export function BulkTaskContextMenu({
             <AlarmClock className="mr-2 size-3.5" />
             {isSnoozedAll ? 'Snoozed…' : 'Snooze…'}
           </ContextMenuItem>
-          {tasks.some((t) => t.snoozed_until && new Date(t.snoozed_until) > new Date()) && (
+          {tasks.some((t) => isTaskSnoozed(t)) && (
             <ContextMenuItem onSelect={handleUnsnooze}>
               <X className="mr-2 size-3.5" />
               Unsnooze
@@ -396,6 +396,7 @@ export function BulkTaskContextMenu({
           onOpenChange={setSnoozeOpen}
           description={`${taskIds.length} tasks`}
           onSnooze={handleSnooze}
+          snoozeTaskIds={taskIds}
         />
       )}
 
