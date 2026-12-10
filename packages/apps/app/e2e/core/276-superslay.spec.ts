@@ -98,6 +98,8 @@ test.describe('SuperSlay', () => {
       await waitForPtySession(mainWindow, getMainSessionId(t.id))
       await expect.poll(() => mainState(mainWindow, t.id)).toBe('idle')
     }
+    // Neither on screen: the task in the active tab is never left unread.
+    await openTaskById(mainWindow, idle.id)
     await s.updateTask({ id: a.id, needsAttention: true, acknowledged: false })
     await s.updateTask({ id: b.id, needsAttention: true, acknowledged: false })
     await s.refreshData()
