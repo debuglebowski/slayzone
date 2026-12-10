@@ -84,6 +84,8 @@ struct TrayTask: Equatable {
   let taskId: String
   let error: Bool
   let title: String?
+  /// A blocker, not a stop: reads "Needs your input" (`AttentionPushData.asks`).
+  let asks: Bool
 
   init?(_ d: [String: Any]) {
     guard let hubRef = d["hubRef"] as? String, let taskId = d["taskId"] as? String else {
@@ -93,6 +95,7 @@ struct TrayTask: Equatable {
     self.taskId = taskId
     self.error = d["state"] as? String == "error"
     self.title = d["title"] as? String
+    self.asks = d["asks"] as? Bool == true
   }
 
   /// The tasks of one notification's data: a summary's list, else the one it names.
@@ -110,11 +113,16 @@ struct TrayTask: Equatable {
   var dictionary: [String: Any] {
     var d: [String: Any] = ["hubRef": hubRef, "taskId": taskId, "state": error ? "error" : "ready"]
     if let title { d["title"] = title }
+    if asks { d["asks"] = true }
     return d
   }
 
   static func summary(of tasks: [TrayTask]) -> (title: String, body: String) {
     if tasks.count == 1, let t = tasks.first {
+      if t.asks {
+        if let title = t.title { return (title, "Needs your input") }
+        return ("SlayZone", "An agent needs your input")
+      }
       if let title = t.title { return (title, t.error ? "Error" : "Ready for review") }
       return ("SlayZone", t.error ? "An agent hit an error" : "An agent is ready for review")
     }

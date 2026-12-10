@@ -42,6 +42,9 @@ export interface AttentionPushData {
   style: PushStyle
   /** The task's title, for the summary's list; absent when redacted. */
   title?: string
+  /** A blocker (question, permission, MCP input, open ask), not a stop: the phone's
+   *  extension says "Needs your input" when it rewrites a summary. Absent = a stop. */
+  asks?: true
   /** The hub sends no task or project name (`SLAYZONE_HUB_REQUIRE_PUSH_REDACTED=1`). */
   redacted: boolean
 }
