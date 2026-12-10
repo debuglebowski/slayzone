@@ -32,6 +32,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { TaskDetailDataLoader } from './lazy'
 import { paneHydrator } from './pane-hydration'
 import { useViewSwitchAnimation } from './useViewSwitchAnimation'
+import { useLagWhileHidden } from './useLagWhileHidden'
 
 /** Handlers every task pane shares. Each must be stable, or every pane re-renders. */
 export interface TaskPaneHandlers {
@@ -321,9 +322,16 @@ const HomePane = memo(function HomePane({
   explodeMode: boolean
   renderHome: TabPanesProps['renderHome']
 }): React.JSX.Element {
+  // Hidden home: a new board (a cross-project tab switch re-selects the project) renders
+  // once the browser is idle, not inside the commit that paints the newly active task.
+  const render = useLagWhileHidden(renderHome, isViewActive && isHomeTabActive)
+  const content = useMemo(
+    () => render(isViewActive, isHomeTabActive),
+    [render, isViewActive, isHomeTabActive]
+  )
   return (
     <PaneFrame isViewActive={isViewActive} explodeMode={explodeMode} hubId={hubId}>
-      {renderHome(isViewActive, isHomeTabActive)}
+      {content}
     </PaneFrame>
   )
 })
