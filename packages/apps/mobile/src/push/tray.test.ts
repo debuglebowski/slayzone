@@ -36,6 +36,30 @@ test('summary text: one task reads like its own notification; several are listed
   })
 })
 
+test('summary text: a blocker keeps saying it needs your input', () => {
+  expect(summaryContent([task('a', { asks: true })])).toEqual({
+    title: 'Task a',
+    body: 'Needs your input'
+  })
+  expect(summaryContent([task('a', { asks: true, title: undefined })])).toEqual({
+    title: 'SlayZone',
+    body: 'An agent needs your input'
+  })
+})
+
+test('payload: the asks mark survives parsing into a tray task', () => {
+  const plan = planTray([each('n1', task('a', { asks: true }))], () => true)
+  expect(plan.badge).toBe(1)
+  // A summary loses task b: it is rewritten for task a alone, still asking.
+  const kept = planTray(
+    [summary('s', [task('a', { asks: true }), task('b')])],
+    (t) => t.taskId !== 'b'
+  )
+  expect(kept.present).not.toBeNull()
+  expect(kept.present!.body).toBe('Needs your input')
+  expect((kept.present!.data.tasks as TrayTask[])[0].asks).toBe(true)
+})
+
 test('each style: drops the cleared, keeps the rest and the unknown; badge counts tasks', () => {
   const plan = planTray(
     [each('n1', task('a')), each('n2', task('b')), each('n3', task('c')), each('n4', task('a'))],

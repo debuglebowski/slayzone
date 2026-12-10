@@ -255,6 +255,7 @@ export function createAttentionPush(deps: {
           hubRef: r.hubRef,
           style: r.style,
           ...(redacted ? {} : { title: task.title }),
+          ...(kind === 'asks' ? { asks: true as const } : {}),
           redacted
         } satisfies AttentionPushData
       }))

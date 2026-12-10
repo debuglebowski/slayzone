@@ -187,6 +187,8 @@ test('a blocker (question, permission, ask) says it needs your input, on the rea
   expect(client.sent[0].map((m) => m.to)).toEqual([token('1')])
   expect(client.sent[0][0].body).toBe('Website · Needs your input')
   expect((client.sent[0][0].data as AttentionPushData).state).toBe('ready')
+  // The phone's extension rewrites summaries from the data: it must know it asks.
+  expect((client.sent[0][0].data as AttentionPushData).asks).toBe(true)
 })
 
 test('a blip (in and out within the settle) never buzzes the phone', async () => {

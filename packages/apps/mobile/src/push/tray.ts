@@ -17,6 +17,8 @@ export interface TrayTask {
   state: PushKind
   /** Absent when the hub redacts names. */
   title?: string
+  /** A blocker, not a stop: reads "Needs your input" (`AttentionPushData.asks`). */
+  asks?: true
 }
 
 export interface TrayNotification {
@@ -50,7 +52,8 @@ function asTask(value: unknown): TrayTask | null {
     hubRef: t.hubRef,
     taskId: t.taskId,
     state: t.state === 'error' ? 'error' : 'ready',
-    ...(typeof t.title === 'string' ? { title: t.title } : {})
+    ...(typeof t.title === 'string' ? { title: t.title } : {}),
+    ...(t.asks === true ? { asks: true as const } : {})
   }
 }
 
@@ -73,6 +76,10 @@ function oursOf(data: unknown): Ours | null {
 export function summaryContent(tasks: readonly TrayTask[]): { title: string; body: string } {
   if (tasks.length === 1) {
     const [t] = tasks
+    if (t.asks)
+      return t.title !== undefined
+        ? { title: t.title, body: 'Needs your input' }
+        : { title: 'SlayZone', body: 'An agent needs your input' }
     return t.title !== undefined
       ? { title: t.title, body: STATE_LABEL[t.state] }
       : { title: 'SlayZone', body: REDACTED_LABEL[t.state] }
