@@ -1838,6 +1838,8 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'hub.setLabel': none(HUB_CONFIG),
   'hub.users.list': none('account management metadata only; no user content'),
   'hub.users.access': none('the current caller role only; no other account or content'),
+  'hub.connections.list': none("the caller's own connected-app metadata only; no content"),
+  'hub.connections.revoke': none("disconnects the caller's own apps only; no content"),
   'hub.users.create': none('account creation; returns the new account and its password only'),
   'hub.users.disable': none('account access revocation, without content access'),
   'hub.users.enable': none('account access restoration, without content access'),

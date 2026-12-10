@@ -6,7 +6,7 @@ import { router, publicProcedure, openProcedure, getAuthGate } from '@slayzone/t
 import { HUB_API_VERSION, HUB_FEATURES, MIN_CLIENT_API } from '@slayzone/trpc-server/api-version'
 import { getAppDeps, getHubDescribeDepsOrNull } from '../app-deps'
 import { hubUsersRouter } from './hub-users'
-import { hubErasureRouter } from '@slayzone/content-erasure/router'
+import { hubConnectionsRouter, hubErasureRouter } from '@slayzone/content-erasure/router'
 
 /**
  * Hub router — the client-facing identity surface of a hub (multi-hub
@@ -33,6 +33,7 @@ const HUB_LABEL_KEY = 'hub_label'
 export const hubRouter = router({
   users: hubUsersRouter,
   erasure: hubErasureRouter,
+  connections: hubConnectionsRouter,
   /**
    * Intrinsic identity of THIS hub, for a connecting client. `authRequired`
    * reports whether `/trpc` enforces bearer auth (the `REQUIRE_LOGIN` switch);

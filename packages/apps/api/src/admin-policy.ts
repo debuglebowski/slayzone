@@ -518,6 +518,8 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'hub.setLabel': 'admin',
   'hub.users.list': 'admin',
   'hub.users.access': 'user',
+  'hub.connections.list': 'user',
+  'hub.connections.revoke': 'user',
   'hub.users.create': 'admin',
   'hub.users.disable': 'admin',
   'hub.users.enable': 'admin',

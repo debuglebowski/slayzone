@@ -3,13 +3,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Skeleton } from '@slayzone/ui'
 import { useTRPC, useTRPCClient } from '../trpc'
 import { HubUsersView } from './HubUsersView'
+import { HubConnectedApps } from './HubConnectedApps'
 
 /**
  * A hub's Users tab. Mounted inside that hub's `HubScope`, so every call uses its
- * session. Admins manage accounts; anyone else sees why not. (Your own deletion
- * cleanup is on the Overview: `HubOwnCleanupStatus`.)
+ * session. Everyone sees their own connected apps; admins manage accounts, anyone
+ * else sees why not. (Your own deletion cleanup is on the Overview:
+ * `HubOwnCleanupStatus`.)
  */
 export function HubUsersPage({ hubUrl }: { hubUrl?: string }) {
+  return (
+    <div className="space-y-6">
+      <HubConnectedApps />
+      <HubAccounts hubUrl={hubUrl} />
+    </div>
+  )
+}
+
+function HubAccounts({ hubUrl }: { hubUrl?: string }) {
   const trpc = useTRPC(),
     client = useTRPCClient(),
     queryClient = useQueryClient()

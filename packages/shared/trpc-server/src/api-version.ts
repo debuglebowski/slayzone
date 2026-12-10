@@ -111,7 +111,10 @@ export const HUB_FEATURES = [
   'blocker-waits',
   /** `agentMessage.send`: type to a task's agent without its page (SuperSlay's message
    *  window), the message named so its wait in a chat agent's queue can be followed. */
-  'agent-message'
+  'agent-message',
+  /** `hub.connections.list` / `revoke`: the account's AI-app connections (the Claude
+   *  app over MCP OAuth). An older hub has none: Settings hides Connected apps. */
+  'mcp-connections'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

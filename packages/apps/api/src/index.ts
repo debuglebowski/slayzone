@@ -63,6 +63,11 @@ export {
   getHubDescribeDepsOrNull,
   type HubDescribeDeps
 } from './app-deps'
+export {
+  setMcpConnectionsDeps,
+  getMcpConnectionsDepsOrNull,
+  type McpConnectionsDeps
+} from '@slayzone/content-erasure/router'
 export { setHubAdminDeps, getHubAdminDeps, type HubAdminDeps } from './hub-admin-deps'
 // The tags router's trigger bus lives with it; re-exported so the hub wires it here.
 export { setTaskTriggerBus, getTaskTriggerBus, type TaskTriggerBus } from '@slayzone/tags/server'

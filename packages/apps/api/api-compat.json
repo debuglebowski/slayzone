@@ -105,6 +105,8 @@
     "artifacts.resolveRef added": "Gated: an artifact reference chip (`ArtifactRefChip`) asks the hub only when it has the 'refs' feature (`hubFeatureOrThrow`); on an older hub a reference to another task's artifact stays as written.",
     "automations.resolveRef added": "Gated: an automation reference chip (`AutomationRefChip` / `AutomationEditHost`) asks the hub only when it has the 'refs' feature (`hubFeatureOrThrow`); on an older hub the reference stays as written.",
     "task.mentions added": "Gated: the task page's Mentioned in card (`MentionedInCard`) asks the hub only when it has the 'refs' feature (`hubFeatureOrThrow`); on an older hub it shows nothing.",
+    "hub.connections.list added": "Gated: Settings → Users shows Connected apps only when the hub has the 'mcp-connections' feature (`hubHasFeature`); an older hub never gets the call.",
+    "hub.connections.revoke added": "Gated like hub.connections.list: Disconnect is shown only in that section.",
     "agentMessage.send added": "Gated: SuperSlay's message window (`SuperSlayMessageBar`) sends only when the task's hub has the 'agent-message' feature (`hubHasFeature`); on an older hub the message shows Failed with why and nothing is sent.",
     "reports.asks output": "Asks were removed in v0.47: this app never calls `reports.asks` (the hub keeps it, answering [], only for older apps), so what a v0.46 hub would return is never read.",
     "reports.handoff output": "Asks were removed in v0.47: this app never calls `reports.handoff` (the hub keeps it, refusing with BAD_REQUEST, only for older apps' Inbox).",

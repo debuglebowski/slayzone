@@ -6,6 +6,7 @@ import { AdminContentErasureError, type ErasureActor } from '@slayzone/content-e
 import { getHubAdminDeps } from './router-deps'
 import { getErasureReport, resumeErasure, exportErasureReceipt } from './index'
 import type { ErasureJob } from './manifest'
+import { hubConnectionsRouter } from './connections-router'
 
 const user = z.object({ userId: z.string().min(1) })
 /** The internal identity that owns computer API keys — never an operator-made account. */
@@ -232,6 +233,16 @@ export const hubErasureRouter = router({
     })
 })
 export type HubUserMounts = {
-  hub: { users: typeof hubUsersRouter; erasure: typeof hubErasureRouter }
+  hub: {
+    users: typeof hubUsersRouter
+    erasure: typeof hubErasureRouter
+    connections: typeof hubConnectionsRouter
+  }
 }
 export { setHubAdminDeps, getHubAdminDeps, type HubAdminDeps } from './router-deps'
+export {
+  hubConnectionsRouter,
+  setMcpConnectionsDeps,
+  getMcpConnectionsDepsOrNull,
+  type McpConnectionsDeps
+} from './connections-router'

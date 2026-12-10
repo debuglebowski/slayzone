@@ -615,6 +615,9 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'hub.setLabel': 'never',
   'hub.users.list': 'never',
   'hub.users.access': 'read',
+  // The caller's own AI-app connections: account access, so full sign-ins only.
+  'hub.connections.list': 'never',
+  'hub.connections.revoke': 'never',
   'hub.users.create': 'never',
   'hub.users.disable': 'never',
   'hub.users.enable': 'never',
