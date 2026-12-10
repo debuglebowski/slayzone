@@ -132,15 +132,10 @@ test.describe('SuperSlay', () => {
   test('the toggle key enters and Esc leaves', async ({ mainWindow }) => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(superslay(mainWindow)).toBeVisible()
-    // Esc in a terminal or field is the agent's. The task page focuses its terminal
-    // once that attaches (late under load), and takes focus back from a blur to
-    // nowhere: press Esc with focus on a control of SuperSlay's, again if the
-    // terminal took it meanwhile.
-    await expect(async () => {
-      await mainWindow.getByTestId('superslay-exit').focus()
-      await mainWindow.keyboard.press('Escape')
-      await expect(superslay(mainWindow)).toBeHidden({ timeout: 1_000 })
-    }).toPass({ timeout: 10_000 })
+    // The task shows unfocused (its terminal attached or not): Esc is SuperSlay's.
+    await expect(mainWindow.getByTestId('superslay-task')).toHaveAttribute('data-task-id', /.+/)
+    await mainWindow.keyboard.press('Escape')
+    await expect(superslay(mainWindow)).toBeHidden()
   })
 
   test("the panels' keys switch them, J / K and the queue move, ⏎ and ⌃Esc hand the keys over", async ({
@@ -223,6 +218,65 @@ test.describe('SuperSlay', () => {
     await mainWindow.getByTestId('superslay-stats').click()
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
 
+    await exit.click()
+    await expect(superslay(mainWindow)).toBeHidden()
+  })
+
+  test('every task shows unfocused: the keys stay on SuperSlay until ⏎', async ({ mainWindow }) => {
+    const exit = mainWindow.getByTestId('superslay-exit')
+    // Where focus is: on SuperSlay's controls, not in the task shown nor the Agent panel.
+    const focus = () =>
+      mainWindow.evaluate(() => {
+        const active = document.activeElement
+        const inside = (sel: string) => !!document.querySelector(sel)?.contains(active)
+        return {
+          onSuperSlay: inside('[data-testid="superslay"]'),
+          inTask: inside('[data-panel-id="superslay:task"]'),
+          inAgent: inside('[data-panel-id="superslay:agent"]')
+        }
+      })
+    // The task's terminal attached (focus would land then, if anywhere), and it stays
+    // with SuperSlay for a while after.
+    const staysOnSuperSlay = async (taskId: string) => {
+      await expect.poll(() => shownTaskId(mainWindow)).toBe(taskId)
+      await expect(
+        mainWindow.getByTestId('superslay-task').locator('.xterm-helper-textarea')
+      ).toBeAttached()
+      await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+      await expect(exit).toContainText('Exit')
+      for (let i = 0; i < 10; i++) {
+        expect(await focus()).toEqual({ onSuperSlay: true, inTask: false, inAgent: false })
+        await mainWindow.waitForTimeout(100)
+      }
+    }
+    const enterTask = async () => {
+      await mainWindow.keyboard.press('Enter')
+      await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+      await expect.poll(async () => (await focus()).inTask).toBe(true)
+    }
+
+    // Entering: no field was clicked, every key is SuperSlay's.
+    await button(mainWindow).click()
+    await staysOnSuperSlay(second)
+    await enterTask()
+    // K (after ⌃Esc), and ⌘[ / ⌘] straight from the task: the next one shows unfocused.
+    await mainWindow.keyboard.press('Control+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    await mainWindow.keyboard.press('k')
+    await staysOnSuperSlay(first)
+    await enterTask()
+    await mainWindow.keyboard.press(shortcutKey('superslay-next'))
+    await staysOnSuperSlay(second)
+    await enterTask()
+    await mainWindow.keyboard.press(shortcutKey('superslay-prev'))
+    await staysOnSuperSlay(first)
+    // A plain Esc is SuperSlay's: it leaves.
+    await mainWindow.keyboard.press('Escape')
+    await expect(superslay(mainWindow)).toBeHidden()
+    // Shown last: B, as the next test expects.
+    await button(mainWindow).click()
+    await mainWindow.getByTestId(`superslay-queue-row-${second}`).click()
+    await staysOnSuperSlay(second)
     await exit.click()
     await expect(superslay(mainWindow)).toBeHidden()
   })

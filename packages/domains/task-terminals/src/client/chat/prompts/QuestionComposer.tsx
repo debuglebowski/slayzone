@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject
+} from 'react'
 import { CheckIcon } from 'lucide-react'
 import { cn, useStableCallback } from '@slayzone/ui'
 import type { ChatPrompt } from '@slayzone/terminal/client'
@@ -12,6 +19,7 @@ import {
 import { isPlainKey, isTypingTarget, usePromptKeys, type PromptKeyHandler } from './prompt-keys'
 import { questionsOf, type AskQuestion } from './question-options'
 import { isComposerQuestion, usePendingPrompt } from './usePendingPrompt'
+import { usePaneAutoFocus } from '../../pane-auto-focus'
 
 /** The composer column around `el`: focus inside it is the composer's own. */
 function composerColumnOf(el: Element | null): Element | null {
@@ -240,8 +248,10 @@ export function useQuestionComposer({
 
   // A new question takes focus like the TUI's dialog — unless the user is typing
   // in a field outside the composer.
+  const paneAutoFocus = usePaneAutoFocus()
+  const mayAutoFocus = useEffectEvent(() => paneAutoFocus)
   useEffect(() => {
-    if (!autoFocus || !id) return
+    if (!autoFocus || !id || !mayAutoFocus()) return
     const active = document.activeElement as HTMLElement | null
     const elsewhere = active && !composerColumnOf(blockRef.current)?.contains(active)
     const typing =
@@ -258,7 +268,7 @@ export function useQuestionComposer({
     lastIdRef.current = id
     if (!had || id) return
     const active = document.activeElement
-    if (!active || active === document.body) restore()
+    if ((!active || active === document.body) && mayAutoFocus()) restore()
   }, [id, restore])
 
   if (!prompt) return null

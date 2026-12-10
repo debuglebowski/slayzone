@@ -23,6 +23,7 @@ vi.mock('@slayzone/ui', async (orig) => ({
 }))
 
 import { ChatViewContext, type ChatViewState } from '../ChatViewContext'
+import { PaneAutoFocusContext } from '../../pane-auto-focus'
 import { PromptDock, type PromptKeyHandler } from './PromptDock'
 import { feedbackDenial, REJECT_MESSAGE } from './prompt-options'
 
@@ -71,7 +72,13 @@ const BASH = prompt({
 
 let keys: { current: PromptKeyHandler | null } = { current: null }
 
-function Dock({ overrides }: { overrides: Partial<ChatViewState> }) {
+function Dock({
+  overrides,
+  autoFocus = false
+}: {
+  overrides: Partial<ChatViewState>
+  autoFocus?: boolean
+}) {
   const base = useContext(ChatViewContext)
   const keysRef = useRef<PromptKeyHandler | null>(null)
   keys = keysRef
@@ -86,7 +93,7 @@ function Dock({ overrides }: { overrides: Partial<ChatViewState> }) {
         ...overrides
       }}
     >
-      <PromptDock keysRef={keysRef} />
+      <PromptDock keysRef={keysRef} autoFocus={autoFocus} />
       <textarea aria-label="composer" />
     </ChatViewContext.Provider>
   )
@@ -410,5 +417,31 @@ describe('keys, as in the TUI', () => {
         decision: expect.objectContaining({ behavior: 'deny', interrupt: true })
       })
     )
+  })
+})
+
+describe('taking focus', () => {
+  const dock = (allowed: boolean, prompts: ChatPrompt[]) => (
+    <PaneAutoFocusContext value={allowed}>
+      <Dock autoFocus overrides={{ prompts, respondPermission: vi.fn(async () => true) }} />
+    </PaneAutoFocusContext>
+  )
+  const inDock = () => !!document.activeElement?.closest('[data-prompt-dock]')
+  const NEXT = prompt({ toolName: 'Bash', input: { command: 'ls' } }, { requestId: 'r2' })
+
+  it('a new prompt takes focus, like the TUI dialog', () => {
+    render(dock(true, [BASH]))
+    expect(inDock()).toBe(true)
+  })
+
+  it('not where the panes keep off focus (SuperSlay before ⏎), nor as that host lets them', () => {
+    const { rerender } = render(dock(false, [BASH]))
+    expect(inDock()).toBe(false)
+    // The host letting them (⏎ into the task) brings no new prompt: nothing moves.
+    rerender(dock(true, [BASH]))
+    expect(inDock()).toBe(false)
+    // The next prompt, once it may, does.
+    rerender(dock(true, [NEXT]))
+    expect(inDock()).toBe(true)
   })
 })

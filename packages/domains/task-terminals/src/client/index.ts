@@ -15,6 +15,7 @@ export {
   type ChatArtifactHost
 } from './chat/artifacts/TurnArtifacts'
 export { useTaskTerminals } from './useTaskTerminals'
+export { PaneAutoFocusContext } from './pane-auto-focus'
 export {
   useTerminalGroupMode,
   useTerminalGroupsApi,

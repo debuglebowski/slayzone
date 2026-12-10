@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Bot, ChevronDown, ExternalLink, Zap, ZapOff } from 'lucide-react'
+import { PaneAutoFocusContext } from '@slayzone/task-terminals'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { useAcrossHubs } from '../views/acrossHubs'
 import { OrchestratorTaskList, orchestratorCandidates } from '../views/OrchestratorPanel'
@@ -104,13 +105,15 @@ export function SuperSlayAgentPanel({
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {task ? (
-          <ViewTaskAgent
-            key={task.id}
-            taskId={task.id}
-            place={PLACE}
-            isActive={isActive}
-            isResizing={isResizing}
-          />
+          // Its agent keeps off focus: the keys are SuperSlay's (M gives it the line).
+          <PaneAutoFocusContext key={task.id} value={false}>
+            <ViewTaskAgent
+              taskId={task.id}
+              place={PLACE}
+              isActive={isActive}
+              isResizing={isResizing}
+            />
+          </PaneAutoFocusContext>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6">
             <div className="max-w-xs text-center text-xs text-muted-foreground">

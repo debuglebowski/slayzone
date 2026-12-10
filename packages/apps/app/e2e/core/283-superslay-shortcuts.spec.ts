@@ -413,23 +413,28 @@ test.describe('SuperSlay shortcuts', () => {
     await pageHere(mainWindow)
   })
 
-  test('in the task: ⌘[ / ⌘] still move; plain keys and Esc are the task’s; only ⌃Esc comes back', async ({
+  test('in the task: ⌘[ / ⌘] still move (the next task shows unfocused); plain keys and Esc are the task’s; only ⌃Esc comes back', async ({
     mainWindow
   }) => {
     await openSuperSlay(mainWindow)
     const first = await toFirst(mainWindow)
     await intoTask(mainWindow)
 
+    // Each task shows unfocused: the move hands the keys back to SuperSlay.
+    const term = taskPage(mainWindow).locator('.xterm-helper-textarea')
     await mainWindow.keyboard.press(NEXT)
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(first)
-    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    await expect(superslay(mainWindow)).toBeFocused()
+    await intoTask(mainWindow)
     await mainWindow.keyboard.press(PREV)
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
-    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    await expect(term).toBeAttached()
+    await expect(term).not.toBeFocused()
 
-    // The page remounted: its terminal takes focus again.
-    const term = taskPage(mainWindow).locator('.xterm-helper-textarea')
-    await expect(term).toBeFocused({ timeout: 15_000 })
+    // ⏎: into the task again, its terminal focused.
+    await intoTask(mainWindow)
     // J, Q, a digit: typed into the shell, none steers.
     await mainWindow.keyboard.type('jq5slzA')
     await echoed(mainWindow, first, 'jq5slzA')

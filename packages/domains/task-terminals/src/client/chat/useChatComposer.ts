@@ -3,6 +3,7 @@ import {
   useEffect,
   useInsertionEffect,
   useMemo,
+  useEffectEvent,
   useRef,
   useState,
   type SetStateAction
@@ -38,6 +39,7 @@ import { useRefSuggester } from '@slayzone/refs/client'
 import { cliCommandItems, createCliCommandsSource } from './autocomplete/sources/cli-commands'
 import { usePromptHistory } from './usePromptHistory'
 import { useChatDraftPersistence } from './composer-state/useChatDraftPersistence'
+import { usePaneAutoFocus } from '../pane-auto-focus'
 import {
   HISTORY_IDLE,
   historyStep,
@@ -420,8 +422,11 @@ export function useChatComposer({
   // Auto-focus composer when this task tab becomes active (mount-while-active
   // or inactive→active transition). Tab content stays mounted with display:none
   // when inactive, so a mount-only autoFocus would miss tab switches.
+  // Not where the panes keep off focus until asked (SuperSlay, pane-auto-focus).
+  const paneAutoFocus = usePaneAutoFocus()
+  const mayAutoFocus = useEffectEvent(() => paneAutoFocus)
   useEffect(() => {
-    if (isActive) textareaRef.current?.focus()
+    if (isActive && mayAutoFocus()) textareaRef.current?.focus()
   }, [isActive])
 
   // Project-metadata facade for the autocomplete sources. tRPC client is a stable

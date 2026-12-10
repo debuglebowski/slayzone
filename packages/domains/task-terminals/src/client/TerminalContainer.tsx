@@ -5,7 +5,8 @@ import {
   useRef,
   useMemo,
   forwardRef,
-  useImperativeHandle
+  useImperativeHandle,
+  useEffectEvent
 } from 'react'
 import { useTRPCClient } from './trpc'
 import { markSkipCache, usePty } from '@slayzone/terminal'
@@ -31,6 +32,7 @@ import { useTaskTerminals } from './useTaskTerminals'
 import { TerminalTabBar, type TerminalTabBarHandle } from './TerminalTabBar'
 import { TerminalSplitGroup, type TerminalSplitGroupHandle } from './TerminalSplitGroup'
 import { createContainerFocusHandoff } from './focus-handoff'
+import { usePaneAutoFocus } from './pane-auto-focus'
 import { ALargeSmall, History, MessageSquareText } from 'lucide-react'
 import { AgentPromptsSidebar, usePromptsSidebarOpen } from './agent-prompts/AgentPromptsSidebar'
 import { SessionsSidebar, useSessionsSidebarOpen } from './agent-sessions/SessionsSidebar'
@@ -248,7 +250,10 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
     // tab view still inert during the deferred swap). The handoff verifies each
     // attempt landed inside this container and keeps the claim alive for
     // whichever side (activation / pane attach) can complete it.
-    const [focusHandoff] = useState(() => createContainerFocusHandoff(isActive))
+    // Whether the panes take focus by themselves (SuperSlay keeps it until ⏎).
+    const paneAutoFocus = usePaneAutoFocus()
+    const mayAutoFocus = useEffectEvent(() => paneAutoFocus)
+    const [focusHandoff] = useState(() => createContainerFocusHandoff(isActive && paneAutoFocus))
     // Plain closures over the handoff's own state — safe to call detached.
     const {
       claim: claimFocus,
@@ -475,7 +480,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
 
     // Focus terminal when task becomes the shortcut-focused cell (or active in non-explode)
     useEffect(() => {
-      if (!shortcutActive) return
+      if (!shortcutActive || !mayAutoFocus()) return
       activateFocus(() => splitGroupRef.current?.focus())
     }, [shortcutActive, activateFocus])
 
@@ -487,7 +492,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
     useEffect(() => {
       if (shownGroupIdRef.current === activeGroupId) return
       shownGroupIdRef.current = activeGroupId
-      if (shortcutActive) activateFocus(() => splitGroupRef.current?.focus())
+      if (shortcutActive && mayAutoFocus()) activateFocus(() => splitGroupRef.current?.focus())
     }, [activeGroupId, shortcutActive, activateFocus])
 
     const handlePaneAttached = useCallback(

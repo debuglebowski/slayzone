@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
 import { MessageCircleQuestion } from 'lucide-react'
 import type { ChatPrompt, TimelineItem, TimelineRows } from '@slayzone/terminal/client'
 import { useChatProvider, useChatView } from '../ChatViewContext'
@@ -8,6 +8,7 @@ import { isComposerQuestion, usePendingPrompt } from './usePendingPrompt'
 import { CodexQuestionPrompt } from './CodexQuestionPrompt'
 import { CODEX_QUESTIONS } from './question-options'
 import type { PromptKeyHandler } from './prompt-keys'
+import { usePaneAutoFocus } from '../../pane-auto-focus'
 
 export type { PromptKeyHandler } from './prompt-keys'
 
@@ -49,8 +50,10 @@ export function PromptDock({
 
   // A new prompt takes focus like the TUI's dialog — unless the user is typing
   // something (a non-empty composer, any other field).
+  const paneAutoFocus = usePaneAutoFocus()
+  const mayAutoFocus = useEffectEvent(() => paneAutoFocus)
   useEffect(() => {
-    if (!autoFocus || !currentId) return
+    if (!autoFocus || !currentId || !mayAutoFocus()) return
     const active = document.activeElement as HTMLElement | null
     const typing =
       active &&

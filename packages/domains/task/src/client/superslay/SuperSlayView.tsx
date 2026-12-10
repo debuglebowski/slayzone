@@ -22,6 +22,7 @@ import {
   Sword,
   Swords
 } from 'lucide-react'
+import { PaneAutoFocusContext } from '@slayzone/task-terminals'
 import { reportsOnlyRealTurns } from '@slayzone/terminal-contracts'
 import {
   answeredElsewhere,
@@ -225,7 +226,8 @@ function focusWhenReady(root: Element | null, selector: string): void {
  * panels you move, resize and switch on and off. Answer the task and it is slain;
  * SuperSlay moves on as "Move on after you reply" says.
  *
- * Keys come in two modes. On SuperSlay (control) single keys steer: J / K, 1–9 answer, the
+ * Keys come in two modes. Every task shows on SuperSlay's (control), nothing on its page
+ * focused, however you got to it. On SuperSlay single keys steer: J / K, 1–9 answer, the
  * header's task actions (A acknowledge, H snooze, B blocked, D done), Q T G L the panels,
  * O open the task's tab, M message your orchestrator (the Agent panel's task), ⏎ into the
  * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; no other key
@@ -282,7 +284,19 @@ export function SuperSlayView({
   // The page on screen in the task panel (its neighbours stay mounted there, hidden).
   const shownPage = (): Element | null => taskPanel()?.querySelector(SHOWN_PAGE) ?? null
 
-  const goTo = useStableCallback((taskId: string | null): void => {
+  // Focus to SuperSlay, from a task page (the one going out of sight) or from nowhere.
+  // `entering`: from anywhere outside it too (the tab under it). A control of its own
+  // (the Agent panel's chat, the message bar, a queue row) keeps it, as does Settings.
+  const takeKeys = (entering: boolean): void => {
+    const root = rootRef.current
+    const active = document.activeElement
+    const nowhere = !active || active === document.body
+    const outside = !root?.contains(active) && !somethingAbove()
+    if (root && (nowhere || taskPanel()?.contains(active) || (entering && outside)))
+      root.focus({ preventScroll: true })
+  }
+  // Every task shows unfocused: the keys are SuperSlay's until you go into it (⏎).
+  const goTo = useStableCallback((taskId: string | null, entering?: boolean): void => {
     setCountdown(null)
     if (taskId) requestTaskPage(taskId, PLACE.id)
     setSuperSlayState({
@@ -290,8 +304,10 @@ export function SuperSlayView({
       following: true,
       touchedId: null,
       queuedId: taskId && queueIds.includes(taskId) ? taskId : null,
-      shownAt: Date.now()
+      shownAt: Date.now(),
+      mode: 'control'
     })
+    takeKeys(!!entering)
   })
   // You acted on the shown task's page: its leaving the queue now is your doing.
   const touch = useStableCallback((): void => {
@@ -339,7 +355,7 @@ export function SuperSlayView({
   // still waits, else the first in line.
   const start = useStableCallback((): void => {
     const { currentId: last } = getSuperSlayState()
-    goTo(last && queueIds.includes(last) ? last : (queueIds[0] ?? null))
+    goTo(last && queueIds.includes(last) ? last : (queueIds[0] ?? null), true)
   })
   useEffect(() => start(), [start])
 
@@ -697,7 +713,7 @@ export function SuperSlayView({
                 currentId={currentId}
                 order={waitedOrder(settings.sorts)}
                 onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
-                onPick={goTo}
+                onPick={(taskId) => goTo(taskId)}
               />
             ),
             task: (isActive) => (
@@ -821,17 +837,21 @@ function CurrentTaskPage({
   // panel back on (T), moved or SuperSlay reopened, it takes the page again from the
   // tab or Portal that took it while the panel was away.
   useEffect(() => requestTaskPage(taskId, PLACE.id), [taskId])
+  const inTask = useSuperSlay((s) => s.mode === 'task')
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {page.holds ? (
-        <ViewTaskPage
-          taskId={taskId}
-          place={PLACE}
-          isActive={isActive}
-          isResizing={isResizing}
-          titleAccessory={null}
-          onClose={onClose}
-        />
+        // Its panes take focus by themselves only while it shows and the keys are the task's.
+        <PaneAutoFocusContext value={inTask && isActive}>
+          <ViewTaskPage
+            taskId={taskId}
+            place={PLACE}
+            isActive={isActive}
+            isResizing={isResizing}
+            titleAccessory={null}
+            onClose={onClose}
+          />
+        </PaneAutoFocusContext>
       ) : (
         <TaskPageElsewhere where={page.elsewhere} take={page.take} />
       )}
