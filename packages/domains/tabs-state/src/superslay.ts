@@ -549,7 +549,8 @@ export interface WaitingTask<T extends SuperSlayTask = SuperSlayTask> {
 
 /**
  * Every task waiting on you, in board order, whatever SuperSlay's settings: the count a
- * session's "slain" is judged on. Archived and done tasks left out.
+ * session's "slain" is judged on. Archived and done tasks left out, and snoozed ones
+ * until their snooze lapses (`snoozed_until` after `now`): snoozing is "not now".
  */
 export function waitingTasks<T extends SuperSlayTask>(input: {
   tasks: readonly T[]
@@ -559,10 +560,13 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   /** What blocks each task's agents on the user (`useTaskBlockers`); absent: nothing. */
   blockers?: ReadonlyMap<string, SuperSlayBlocker>
   isDone: (task: T) => boolean
+  /** The clock snoozes are measured against (epoch ms). */
+  now: number
 }): WaitingTask<T>[] {
   const out: WaitingTask<T>[] = []
   for (const task of input.tasks) {
     if (task.archived_at || input.isDone(task)) continue
+    if (task.snoozed_until && Date.parse(task.snoozed_until) > input.now) continue
     // An open ask is a question, and a question comes before a permission.
     const blocker = input.openAskTaskIds.has(task.id)
       ? 'question'

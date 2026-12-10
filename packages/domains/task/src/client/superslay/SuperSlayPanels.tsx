@@ -9,8 +9,6 @@ import {
 } from '@slayzone/tabs-state'
 import { cn } from '@slayzone/ui'
 
-/** The task, alone: this wide at most, in the middle. */
-const SOLO_TASK_WIDTH = 1180
 /** What the panel taking the room left keeps, at least, while a gap is dragged. */
 const FLEX_MIN_WIDTH = 320
 /** The gap between two panels: what is dragged to resize them. */
@@ -37,7 +35,7 @@ interface Move {
  * SuperSlay's panels side by side, in their order and widths (`SuperSlayPanels` in the
  * setting): a panel moves by the grip at its top, a gap is dragged to resize the panels
  * either side of it. The task (else the last panel shown) takes the room the others
- * leave; alone, it stands in the middle. Panels keep their place in the DOM — CSS
+ * leave — all of it when alone. Panels keep their place in the DOM — CSS
  * `order` places them, so moving one never remounts its page or agent.
  */
 export function SuperSlayPanels({
@@ -64,13 +62,11 @@ export function SuperSlayPanels({
 
   const shown = panels.order.filter((p) => panels.shown.includes(p))
   const flex = superSlayFlexPanel(panels)
-  const solo = shown.length === 1 && shown[0] === 'task'
   const widthOf = (p: SuperSlayPanel): number => live?.widths[p] ?? panels.widths[p] ?? 360
   const rectOf = (p: SuperSlayPanel): DOMRect | null =>
     panelEls.current.get(p)?.getBoundingClientRect() ?? null
 
   const flexStyle = (p: SuperSlayPanel): React.CSSProperties => {
-    if (p === 'task' && solo) return { flex: `0 1 ${SOLO_TASK_WIDTH}px`, marginInline: 'auto' }
     if (p === flex) return { flex: '1 1 0' }
     return { flex: `0 1 ${widthOf(p)}px` }
   }

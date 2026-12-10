@@ -1,4 +1,4 @@
-import { createContext } from 'react'
+import { createContext, useEffect, useState } from 'react'
 import { isCompletedStatus, isTerminalStatus, type Project } from '@slayzone/projects-contracts'
 import {
   isAgentRunning,
@@ -18,6 +18,9 @@ import type { Tag } from '@slayzone/tags/shared'
 import { useTaskBlockers, useTerminalStateStore } from '@slayzone/terminal'
 import { useNow } from '@slayzone/ui'
 import { useBoardReports, type BoardAsk } from '../views/useBoardReports'
+
+/** setTimeout's longest delay; a later snooze re-arms when it fires. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /** The board SuperSlay walks: every hub's tasks and projects, from the composing app. */
 export interface SuperSlayBoard {
@@ -85,18 +88,33 @@ export function useSuperSlayData(
   })
   const tabs = useTabStore((s) => s.tabs)
   // "Waiting at least 30 min" and Overdue move with the clock; a minute is fine enough.
-  const now = useNow(60_000)
+  const clock = useNow(60_000)
   const columnsOf = new Map(board.projects.map((p) => [p.id, p.columns_config]))
   const stateOf = (taskId: string): string | undefined => states[`${taskId}:${taskId}`]
   // Done for waiting: completed or canceled (a canceled task waits on no one).
   const isClosed = (t: Task): boolean => isTerminalStatus(t.status, columnsOf.get(t.project_id))
   const openAskTaskIds = new Set(reports.openAsks.map((a) => a.taskId))
+  // Snoozed tasks wait on no one until their snooze lapses: the clock moves on then.
+  const [wokeAt, setWokeAt] = useState(0)
+  const now = Math.max(clock, wokeAt)
+  let wakeAt: number | null = null
+  for (const t of board.tasks) {
+    const until = t.snoozed_until ? Date.parse(t.snoozed_until) : NaN
+    if (until > now && (wakeAt === null || until < wakeAt)) wakeAt = until
+  }
+  useEffect(() => {
+    if (wakeAt === null) return
+    const delay = Math.min(MAX_TIMEOUT_MS, Math.max(0, wakeAt - Date.now()) + 50)
+    const timer = window.setTimeout(() => setWokeAt(Date.now()), delay)
+    return () => window.clearTimeout(timer)
+  }, [wakeAt, now])
   const waiting = waitingTasks({
     tasks: board.tasks,
     stateOf,
     openAskTaskIds,
     blockers,
-    isDone: isClosed
+    isDone: isClosed,
+    now
   })
   const facts: SuperSlayFacts = {
     now,

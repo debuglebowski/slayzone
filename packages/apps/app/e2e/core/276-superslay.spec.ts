@@ -263,6 +263,25 @@ test.describe('SuperSlay', () => {
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
   })
 
+  test('Snooze takes the task out of the queue until it wakes', async ({ mainWindow }) => {
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await mainWindow.getByTestId('superslay-task').getByTestId('snooze').click()
+    const input = mainWindow.getByTestId('snooze-input')
+    await expect(input).toBeVisible()
+    await input.fill('in 2 days')
+    await input.press('Enter')
+    await expect(input).toBeHidden()
+    // The last one waiting: SuperSlay moves on at once, to none.
+    await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()
+    await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('0')
+
+    // Woken: it waits again, and SuperSlay shows it.
+    await seed(mainWindow).updateTask({ id: first, snoozedUntil: null })
+    await seed(mainWindow).refreshData()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('1')
+  })
+
   test('Settings › SuperSlay narrows and orders the tasks it takes you through', async ({
     mainWindow
   }) => {
@@ -427,5 +446,32 @@ test.describe('SuperSlay', () => {
     }
     expect([...heights]).toHaveLength(1)
     await mainWindow.getByTestId('superslay-exit').click()
+  })
+
+  test('a reload keeps SuperSlay open, and closed', async ({ mainWindow }) => {
+    const savedOpen = () =>
+      mainWindow.evaluate(async () => {
+        const raw = await window.getTrpcVanillaClient().settings.get.query({ key: 'viewState' })
+        return raw ? JSON.parse(raw).superSlayOpen === true : false
+      })
+    const reload = async () => {
+      await mainWindow.reload({ waitUntil: 'domcontentloaded' })
+      await mainWindow.waitForSelector('#root', { timeout: 10_000 })
+    }
+
+    await button(mainWindow).click()
+    await expect(superslay(mainWindow)).toBeVisible()
+    await expect.poll(savedOpen).toBe(true)
+    await reload()
+    await expect(superslay(mainWindow)).toBeVisible({ timeout: 15_000 })
+    // A new session: nothing slain yet, the clock from the top.
+    await expect(mainWindow.getByTestId('superslay-slain-value')).toHaveText('0')
+
+    await mainWindow.getByTestId('superslay-exit').click()
+    await expect(superslay(mainWindow)).toBeHidden()
+    await expect.poll(savedOpen).toBe(false)
+    await reload()
+    await expect(button(mainWindow)).toBeVisible({ timeout: 15_000 })
+    await expect(superslay(mainWindow)).toBeHidden()
   })
 })
