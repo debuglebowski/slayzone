@@ -287,7 +287,8 @@ export type SuperSlayTask = Pick<
   | 'agent_state_at'
   | 'last_interaction_at'
   | 'created_at'
->
+> &
+  Partial<Pick<Task, 'snoozed_until'>>
 
 /**
  * Why a task waits on you, by the shared agent group (`agentGroup`); null when it
@@ -333,7 +334,8 @@ export interface WaitingTask<T extends SuperSlayTask = SuperSlayTask> {
 
 /**
  * Every task waiting on you, in board order, whatever SuperSlay's settings: the count a
- * session's "slain" is judged on. Archived and done tasks left out.
+ * session's "slain" is judged on. Archived and done tasks left out, and snoozed ones
+ * until their snooze lapses (`snoozed_until` after `now`): snoozing is "not now".
  */
 export function waitingTasks<T extends SuperSlayTask>(input: {
   tasks: readonly T[]
@@ -343,10 +345,13 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   /** Tasks with an agent blocked on the user (`useBlockedTaskIds`); absent: none. */
   blockedTaskIds?: ReadonlySet<string>
   isDone: (task: T) => boolean
+  /** The clock snoozes are measured against (epoch ms). */
+  now: number
 }): WaitingTask<T>[] {
   const out: WaitingTask<T>[] = []
   for (const task of input.tasks) {
     if (task.archived_at || input.isDone(task)) continue
+    if (task.snoozed_until && Date.parse(task.snoozed_until) > input.now) continue
     const blocked =
       input.openAskTaskIds.has(task.id) || (input.blockedTaskIds?.has(task.id) ?? false)
     const reason = waitReason(task, input.stateOf(task.id), blocked, false)

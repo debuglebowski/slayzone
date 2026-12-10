@@ -1,4 +1,4 @@
-import { createContext } from 'react'
+import { createContext, useEffect, useState } from 'react'
 import { isCompletedStatus, isTerminalStatus, type Project } from '@slayzone/projects-contracts'
 import {
   isAgentRunning,
@@ -11,6 +11,9 @@ import {
 import { isAcknowledged, type Task } from '@slayzone/task-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { useBoardReports, type BoardAsk } from '../views/useBoardReports'
+
+/** setTimeout's longest delay; a later snooze re-arms when it fires. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /** The board SuperSlay walks: every hub's tasks and projects, from the composing app. */
 export interface SuperSlayBoard {
@@ -65,12 +68,26 @@ export function useSuperSlayData(
   // Done for waiting: completed or canceled (a canceled task waits on no one).
   const isClosed = (t: Task): boolean => isTerminalStatus(t.status, columnsOf.get(t.project_id))
   const openAskTaskIds = new Set(reports.openAsks.map((a) => a.taskId))
+  // Snoozed tasks wait on no one until their snooze lapses: the clock moves on then.
+  const [now, setNow] = useState(() => Date.now())
+  let wakeAt: number | null = null
+  for (const t of board.tasks) {
+    const until = t.snoozed_until ? Date.parse(t.snoozed_until) : NaN
+    if (until > now && (wakeAt === null || until < wakeAt)) wakeAt = until
+  }
+  useEffect(() => {
+    if (wakeAt === null) return
+    const delay = Math.min(MAX_TIMEOUT_MS, Math.max(0, wakeAt - Date.now()) + 50)
+    const timer = window.setTimeout(() => setNow(Date.now()), delay)
+    return () => window.clearTimeout(timer)
+  }, [wakeAt, now])
   const waiting = waitingTasks({
     tasks: board.tasks,
     stateOf,
     openAskTaskIds,
     blockedTaskIds,
-    isDone: isClosed
+    isDone: isClosed,
+    now
   })
   const controlledIds = new Set(reports.controls.map((c) => c.taskId))
   const queue = superSlayQueue(waiting, settings, controlledIds)

@@ -265,6 +265,25 @@ test.describe('SuperSlay', () => {
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
   })
 
+  test('Snooze takes the task out of the queue until it wakes', async ({ mainWindow }) => {
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await mainWindow.getByTestId('superslay-task').getByTestId('snooze').click()
+    const input = mainWindow.getByTestId('snooze-input')
+    await expect(input).toBeVisible()
+    await input.fill('in 2 days')
+    await input.press('Enter')
+    await expect(input).toBeHidden()
+    // The last one waiting: SuperSlay moves on at once, to none.
+    await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()
+    await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('0')
+
+    // Woken: it waits again, and SuperSlay shows it.
+    await seed(mainWindow).updateTask({ id: first, snoozedUntil: null })
+    await seed(mainWindow).refreshData()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('1')
+  })
+
   test('Settings › SuperSlay narrows the tasks it takes you through', async ({ mainWindow }) => {
     await expect(superslay(mainWindow)).toBeVisible()
     await openMenuItem(mainWindow, 'superslay-settings')
