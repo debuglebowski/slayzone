@@ -459,6 +459,13 @@ export function SuperSlayView({
           />
           <Dot />
           <Stat
+            icon={<span className="block size-2 rounded-full bg-info" />}
+            value={data.working.length}
+            label="running"
+            testId="superslay-running"
+          />
+          <Dot />
+          <Stat
             icon={<Sword className="size-3.5" />}
             value={tally?.slain ?? 0}
             label="slain"
