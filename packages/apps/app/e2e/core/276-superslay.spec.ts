@@ -429,17 +429,20 @@ test.describe('SuperSlay', () => {
       if (nudge) await mouse.move(toX + 1, toY, { steps: 2 })
       await mouse.up()
     }
-    // A drop has settled: no animation runs but SuperSlay's glow (it never ends).
+    // A drop has settled: no animation runs but SuperSlay's glow and its corner's (they
+    // never end: the Ring look's session ring ticks every second, and the look is picked
+    // at random each opening).
     const settled = () =>
       expect
         .poll(() =>
           mainWindow.evaluate(
             () =>
-              document
-                .getAnimations()
-                .filter(
-                  (a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity
-                ).length
+              document.getAnimations().filter((a) => {
+                if (a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity)
+                  return false
+                const target = (a.effect as KeyframeEffect | null)?.target
+                return !target?.closest('[data-testid="superslay-title"]')
+              }).length
           )
         )
         .toBe(0)
