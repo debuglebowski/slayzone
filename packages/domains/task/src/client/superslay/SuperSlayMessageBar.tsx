@@ -38,7 +38,7 @@ export function SuperSlayMessageBar({
     <div
       data-testid="superslay-message"
       className={cn(
-        'pointer-events-none absolute inset-x-0 bottom-12 z-30 flex justify-center px-6',
+        'pointer-events-none absolute inset-x-0 bottom-24 z-30 flex justify-center px-6',
         task && 'top-5 items-end'
       )}
     >
