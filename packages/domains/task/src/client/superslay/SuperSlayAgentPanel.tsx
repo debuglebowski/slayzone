@@ -36,7 +36,7 @@ export function SuperSlayAgentPanel({
   onLeaveOut: (taskId: string, leave: boolean) => void
 }): React.JSX.Element {
   const [picking, setPicking] = useState(false)
-  // The agent's History button sits here; its tab bar shows only with a second session.
+  // The agent's History and ⋯ sit here; its tab bar shows only with a second session.
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
   // Every hub's links (the board shows every hub's tasks); an older hub has none.
   const controls = useAcrossHubs({

@@ -576,6 +576,8 @@ test.describe('SuperSlay', () => {
     // Its real agent panel; one session: no tab bar.
     await expect(agent.locator('[data-session-id]').first()).toBeVisible({ timeout: 20_000 })
     await expect(agent.getByTestId('terminal-tabbar')).toHaveCount(0)
+    // Its ⋯ sits in the panel's own header.
+    await expect(agent.getByTestId('terminal-menu-trigger')).toBeVisible()
 
     await mainWindow.getByTestId('superslay-exit').click()
     await button(mainWindow).click()

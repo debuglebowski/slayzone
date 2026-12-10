@@ -770,7 +770,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
     const allHeaderItems = headerItems ? [...ownHeaderItems, ...headerItems] : ownHeaderItems
 
     // A host with its own header (agent-header-slot.ts): no tab bar while there is one
-    // session; History goes in the host's header instead.
+    // session; History and ⋯ go in the host's header instead (no other pins).
     const headerSlot = useAgentHeaderSlot()
     const showTabBar = headerSlot === undefined || groups.length > 1
 
@@ -783,8 +783,17 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
         <div className="flex-1 min-w-0 flex flex-col">
           {!showTabBar &&
             headerSlot &&
-            sessionsItem &&
-            createPortal(<AgentHeaderButton item={sessionsItem} />, headerSlot)}
+            createPortal(
+              <div className="flex items-center gap-1">
+                {sessionsItem && <AgentHeaderButton item={sessionsItem} />}
+                <AgentHeaderBar
+                  items={allHeaderItems}
+                  beforeMenu={rightContent}
+                  menuTestId={headerMenuTestId}
+                />
+              </div>,
+              headerSlot
+            )}
           {showTabBar && (
             <TerminalTabBar
               ref={tabBarRef}

@@ -205,6 +205,8 @@ test.describe('Orchestrator panel and Activity filters', () => {
     // Its real agent panel, no "shown elsewhere"; one session: no tab bar.
     await expect(panel.locator('[data-session-id]').first()).toBeVisible({ timeout: 20_000 })
     await expect(panel.getByTestId('terminal-tabbar')).toHaveCount(0)
+    // Its ⋯ sits in the panel's own header.
+    await expect(panel.getByTestId('terminal-menu-trigger')).toBeVisible()
     await expect(panel.getByTestId('agent-shown-elsewhere')).toHaveCount(0)
 
     // Open the task: its tab takes the agent; the view says where it is.

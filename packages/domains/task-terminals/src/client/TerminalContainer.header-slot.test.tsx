@@ -107,11 +107,12 @@ test('without a host slot the tab bar shows', () => {
   expect(screen.getByTestId('terminal-tabbar')).toBeTruthy()
 })
 
-test('in a host with one session: no tab bar, History in the host header', () => {
+test('in a host with one session: no tab bar, History and ⋯ in the host header', () => {
   render(<Host />)
   expect(screen.queryByTestId('terminal-tabbar')).toBeNull()
   const header = screen.getByTestId('host-header')
   expect(within(header).getByTestId('session-history-toggle')).toBeTruthy()
+  expect(within(header).getByTestId('panel-menu')).toBeTruthy()
 })
 
 test('in a host with a second session the tab bar comes back, the header stays empty', () => {
@@ -121,9 +122,11 @@ test('in a host with a second session the tab bar comes back, the header stays e
   expect(screen.getByTestId('host-header').childElementCount).toBe(0)
 })
 
-test('in a host with no other sessions the header shows no History', () => {
+test('in a host with no other sessions the header shows ⋯ but no History', () => {
   sessions = [{ id: 'a', isCurrent: true }]
   render(<Host />)
   expect(screen.queryByTestId('terminal-tabbar')).toBeNull()
-  expect(screen.getByTestId('host-header').childElementCount).toBe(0)
+  const header = screen.getByTestId('host-header')
+  expect(within(header).queryByTestId('session-history-toggle')).toBeNull()
+  expect(within(header).getByTestId('panel-menu')).toBeTruthy()
 })
