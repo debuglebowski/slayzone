@@ -37,10 +37,19 @@ export interface SuperSlayState {
   /** Moving on after a reply; false once "Stay" was pressed, until you move yourself. */
   following: boolean
   /**
-   * The task shown, once you acted on its page (typed, pressed a button): leaving the
-   * queue then is your doing (`shownFate`). Null again as another task shows.
+   * The task shown, once it was dealt with: you acted on its page (typed, pressed a
+   * button), or it was answered elsewhere (`answeredElsewhere`). Leaving the queue then
+   * is your doing (`shownFate`). Null again as another task shows.
    */
   touchedId: string | null
+  /**
+   * The task shown, once seen in the queue while shown; a task picked from outside it
+   * (left out, not taken, running) stays put until it gets in (`shownFate`). Null again
+   * as another task shows.
+   */
+  queuedId: string | null
+  /** When the task shown was shown (epoch ms): an interaction after it is an answer. */
+  shownAt: number
   /**
    * Where keys go: SuperSlay's single keys (control), or the task shown (task) — after
    * ⏎ or a click in it, until ⌃Esc or a click outside it.
@@ -61,6 +70,8 @@ let state: SuperSlayState = {
   currentId: null,
   following: true,
   touchedId: null,
+  queuedId: null,
+  shownAt: 0,
   mode: 'control',
   corner: nextSuperSlayCorner(null)
 }

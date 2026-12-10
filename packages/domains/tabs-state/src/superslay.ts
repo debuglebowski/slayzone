@@ -792,25 +792,55 @@ export function prevInQueue(queueIds: readonly string[], currentId: string | nul
 
 /**
  * What becomes of the task shown when the queue changes. In the queue: it stays. Closed
- * or gone, no longer taken by the settings though it still waits, or out of the queue
- * after you acted on its page (replied, answered): SuperSlay moves on, as "After you
- * reply" says. Stopped waiting without you: held, shown until you move on. That is its
- * agent getting going by itself — above all a hibernated agent resuming as its page
- * shows, which passes through running, and the hub clears unread on any start.
+ * or gone: SuperSlay moves on. Picked from outside the queue (left out, not taken by the
+ * settings, running) and never in it while shown: held — you chose it, and it stays
+ * until you move on. Otherwise it fell out of the queue: no longer taken by the settings
+ * though it still waits, or dealt with — you acted on its page (replied, answered), or
+ * someone answered it elsewhere (`answeredElsewhere`, which the caller reads as
+ * `touched`): SuperSlay moves on, as "After you reply" says. Stopped waiting with nobody
+ * answering: held, shown until you move on. That is its agent getting going by itself —
+ * above all a hibernated agent resuming as its page shows, which for agents other than
+ * claude passes through running, and the hub clears unread on any start.
  */
 export function shownFate(shown: {
   /** In SuperSlay's queue (waiting, and taken by the settings). */
   inQueue: boolean
+  /** Was in the queue at some point while shown (false: picked from outside it). */
+  queued: boolean
   /** Waiting on you, whatever the settings. */
   waiting: boolean
   /** Done, canceled, archived, or gone from the board. */
   closed: boolean
-  /** You acted on its page since it was shown (typed, pressed a button). */
+  /** Dealt with since it was shown: you acted on its page, or it was answered elsewhere. */
   touched: boolean
 }): ShownFate {
   if (shown.inQueue) return 'stays'
-  if (shown.closed || shown.waiting || shown.touched) return 'moves-on'
+  if (shown.closed) return 'moves-on'
+  if (!shown.queued) return 'held'
+  if (shown.waiting || shown.touched) return 'moves-on'
   return 'held'
+}
+
+/**
+ * Whether the task shown was answered somewhere other than SuperSlay's page (its tab,
+ * another window, the phone): its main agent runs a real turn — for agents whose every
+ * `running` is one (`realTurns`: claude, `reportsOnlyRealTurns`; a resume settles
+ * `starting → idle`) — or someone interacted with it after it was shown (a message
+ * sent bumps `last_interaction_at`). Other agents' `running` alone may be a resume
+ * settling, so it does not count.
+ */
+export function answeredElsewhere(s: {
+  /** The task's main agent state; undefined without one. */
+  mainState: string | undefined
+  /** Every `running` of the main agent's mode is a real turn (`reportsOnlyRealTurns`). */
+  realTurns: boolean
+  /** The task's `last_interaction_at` (epoch ms); null: none. */
+  lastInteractionAt: number | null | undefined
+  /** When SuperSlay showed the task (epoch ms). */
+  shownAt: number
+}): boolean {
+  if (s.realTurns && s.mainState === 'running') return true
+  return s.lastInteractionAt != null && s.lastInteractionAt > s.shownAt
 }
 
 export type ShownFate = 'stays' | 'moves-on' | 'held'

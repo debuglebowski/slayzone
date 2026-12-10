@@ -65,6 +65,8 @@ export interface SuperSlayData {
   workingCount: number
   /** Done, canceled, archived, or gone from the board. */
   closed: (taskId: string) => boolean
+  /** A task's main agent state (`taskId:taskId`); undefined without one. */
+  mainState: (taskId: string) => string | undefined
   /** The board as a session counts it (`tallySession`). */
   snapshot: () => TallySnapshot
 }
@@ -178,6 +180,7 @@ export function useSuperSlayData(
     leftOut,
     workingCount,
     closed,
+    mainState: stateOf,
     snapshot
   }
 }

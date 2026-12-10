@@ -12,6 +12,7 @@ import {
   prevInQueue,
   SUPERSLAY_REASONS,
   sessionLeftMs,
+  answeredElsewhere,
   shownFate,
   sortRule,
   startTally,
@@ -797,7 +798,14 @@ describe('session', () => {
 
 describe('the task shown, as the queue changes', () => {
   const fate = (over: Partial<Parameters<typeof shownFate>[0]> = {}) =>
-    shownFate({ inQueue: false, waiting: false, closed: false, touched: false, ...over })
+    shownFate({
+      inQueue: false,
+      queued: true,
+      waiting: false,
+      closed: false,
+      touched: false,
+      ...over
+    })
 
   it('stays while it is in the queue', () => {
     expect(fate({ inQueue: true, waiting: true })).toBe('stays')
@@ -818,6 +826,50 @@ describe('the task shown, as the queue changes', () => {
 
   it('is held when it stopped waiting without you (its agent resumed as it showed)', () => {
     expect(fate()).toBe('held')
+  })
+
+  it('is held when you picked it from outside the queue (left out, not taken, running)', () => {
+    expect(fate({ queued: false, waiting: true })).toBe('held')
+    expect(fate({ queued: false })).toBe('held')
+    expect(fate({ queued: false, touched: true })).toBe('held')
+  })
+
+  it('moves on when a task picked from outside the queue is done', () => {
+    expect(fate({ queued: false, closed: true })).toBe('moves-on')
+  })
+})
+
+describe('answered elsewhere (answeredElsewhere)', () => {
+  const shownAt = 1_000
+  const at = (over: Partial<Parameters<typeof answeredElsewhere>[0]> = {}) =>
+    answeredElsewhere({
+      mainState: 'idle',
+      realTurns: true,
+      lastInteractionAt: null,
+      shownAt,
+      ...over
+    })
+
+  it('is true while its agent runs a real turn (claude runs only on one)', () => {
+    expect(at({ mainState: 'running' })).toBe(true)
+  })
+
+  it('is false for an agent whose running may be a resume settling, not a turn', () => {
+    expect(at({ mainState: 'running', realTurns: false })).toBe(false)
+  })
+
+  it('is false while its agent is not running', () => {
+    for (const mainState of ['idle', 'starting', 'error', 'background', 'hibernated', undefined])
+      expect(at({ mainState })).toBe(false)
+  })
+
+  it('is true once someone interacted with it after it was shown (a message sent)', () => {
+    expect(at({ realTurns: false, lastInteractionAt: shownAt + 1 })).toBe(true)
+  })
+
+  it('is false for an interaction from before it was shown', () => {
+    expect(at({ lastInteractionAt: shownAt })).toBe(false)
+    expect(at({ lastInteractionAt: shownAt - 5 })).toBe(false)
   })
 })
 

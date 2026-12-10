@@ -18,7 +18,9 @@ import {
   Swords
 } from 'lucide-react'
 import { getFirstCompletedStatus } from '@slayzone/projects-contracts'
+import { reportsOnlyRealTurns } from '@slayzone/terminal-contracts'
 import {
+  answeredElsewhere,
   nextInQueue,
   prevInQueue,
   sessionClockStep,
@@ -244,7 +246,13 @@ export function SuperSlayView({
   const goTo = useStableCallback((taskId: string | null): void => {
     setCountdown(null)
     if (taskId) requestTaskPage(taskId, PLACE.id)
-    setSuperSlayState({ currentId: taskId, following: true, touchedId: null })
+    setSuperSlayState({
+      currentId: taskId,
+      following: true,
+      touchedId: null,
+      queuedId: taskId && queueIds.includes(taskId) ? taskId : null,
+      shownAt: Date.now()
+    })
   })
   // You acted on the shown task's page: its leaving the queue now is your doing.
   const touch = useStableCallback((): void => {
@@ -287,14 +295,33 @@ export function SuperSlayView({
   useEffect(() => start(), [start])
 
   // Moving on, after every change (`superSlayStep`): the task shown is dealt with
-  // (`shownFate`: you answered it, it is done, or it no longer fits the settings), or
-  // nothing is shown (or the task shown is gone) and a task waits.
+  // (`shownFate`: you answered it, here or elsewhere, it is done, or it no longer fits
+  // the settings), or nothing is shown (or the task shown is gone) and a task waits.
   const step = useStableCallback((): void => {
-    const { currentId: id, following, touchedId } = getSuperSlayState()
+    const { currentId: id, following, shownAt } = getSuperSlayState()
+    const shown = id ? board.tasks.find((t) => t.id === id) : undefined
+    const inQueue = !!id && queueIds.includes(id)
+    // Seen in the queue, or answered elsewhere after it was: latched for this task.
+    if (shown && inQueue && getSuperSlayState().queuedId !== shown.id)
+      setSuperSlayState({ queuedId: shown.id })
+    if (
+      shown &&
+      getSuperSlayState().queuedId === shown.id &&
+      getSuperSlayState().touchedId !== shown.id &&
+      answeredElsewhere({
+        mainState: data.mainState(shown.id),
+        realTurns: reportsOnlyRealTurns(shown.agent_id),
+        lastInteractionAt: shown.last_interaction_at,
+        shownAt
+      })
+    )
+      setSuperSlayState({ touchedId: shown.id })
+    const { touchedId, queuedId } = getSuperSlayState()
     const fate =
-      id && board.tasks.some((t) => t.id === id)
+      id && shown
         ? shownFate({
-            inQueue: queueIds.includes(id),
+            inQueue,
+            queued: queuedId === id,
             waiting: data.waiting.some((w) => w.task.id === id),
             closed: data.closed(id),
             touched: touchedId === id

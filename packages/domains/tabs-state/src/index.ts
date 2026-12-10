@@ -251,6 +251,7 @@ export {
   sessionClockStep,
   sessionLeftMs,
   superSlayLengthLabel,
+  answeredElsewhere,
   shownFate,
   sortRule,
   superSlayStep,

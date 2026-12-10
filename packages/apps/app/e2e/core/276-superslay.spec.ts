@@ -330,6 +330,12 @@ test.describe('SuperSlay', () => {
     // Folded under Left out; brought back from there, SuperSlay shows it again.
     const leftOut = mainWindow.getByTestId('superslay-queue-left-out')
     await leftOut.getByRole('button', { name: 'Left out · 1' }).click()
+    // Picked from there, it shows and stays: you chose it, though SuperSlay doesn't take it.
+    await leftOut.getByTestId(`superslay-queue-row-${first}`).click()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
+    await mainWindow.waitForTimeout(3_500)
+    expect(await shownTaskId(mainWindow)).toBe(first)
+    await expect(mainWindow.getByTestId('superslay-next-toast')).toHaveCount(0)
     await leftOut.getByTestId(`superslay-queue-row-${first}`).click({ button: 'right' })
     await expect(toggle).toHaveText('Bring back to SuperSlay')
     await toggle.click()
