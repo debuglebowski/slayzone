@@ -28,7 +28,8 @@ export function SuperSlayHost({
 
   useEffect(() => {
     setSuperSlayState({ available: true })
-    return () => setSuperSlayState({ available: false, open: false, session: null })
+    // Open or not stays as saved: a shell mounting the host again shows it as it was.
+    return () => setSuperSlayState({ available: false })
   }, [])
   useEffect(() => setSuperSlayState({ queueCount: count }), [count])
   useShortcutAction('superslay', toggleSuperSlay)

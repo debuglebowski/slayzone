@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import {
   nextSuperSlayCorner,
+  useTabStore,
   type SessionTally,
   type SuperSlayClock,
   type SuperSlayCorner
@@ -9,7 +10,9 @@ import {
 /**
  * SuperSlay's state in this window (`@slayzone/tabs-state` `superslay.ts` has the rules):
  * whether it is open, the session it runs, the task it shows. Entering starts a new
- * session; leaving ends it. Nothing here is persisted: a reload leaves SuperSlay.
+ * session; leaving ends it. Whether it is open is the tab store's `superSlayOpen`, saved
+ * with the view state: a launch or reload that finds it open opens SuperSlay again, with
+ * a new session. Nothing else here is saved.
  */
 
 export interface SuperSlaySession extends SuperSlayClock {
@@ -26,6 +29,7 @@ export interface SuperSlayState {
   queueCount: number
   /** ⚡ buttons on screen (`useSuperSlayButton`): the count reads the open asks while any is. */
   buttons: number
+  /** Mirrors the tab store's `superSlayOpen`; change it with `openSuperSlay` / `closeSuperSlay`. */
   open: boolean
   session: SuperSlaySession | null
   /** The task shown; null: none (all slain). */
@@ -94,22 +98,29 @@ export function useSuperSlay<T>(select: (s: SuperSlayState) => T): T {
 }
 
 /** Enter SuperSlay: a new session, moving on after replies. */
-export function openSuperSlay(now = Date.now()): void {
-  if (state.open) return
+export function openSuperSlay(): void {
+  useTabStore.getState().setSuperSlayOpen(true)
+}
+
+/** Leave SuperSlay: its session ends. */
+export function closeSuperSlay(): void {
+  useTabStore.getState().setSuperSlayOpen(false)
+}
+
+/** Follow the saved flag: opened (by you, or a launch restoring it) starts a session. */
+function mirrorOpen(open: boolean): void {
+  if (open === state.open) return
+  if (!open) return setSuperSlayState({ open: false, session: null })
   setSuperSlayState({
     open: true,
     following: true,
     mode: 'control',
     corner: nextSuperSlayCorner(state.corner),
-    session: { startedAt: now, extendedMs: 0, ended: false, tally: null }
+    session: { startedAt: Date.now(), extendedMs: 0, ended: false, tally: null }
   })
 }
-
-/** Leave SuperSlay: its session ends. */
-export function closeSuperSlay(): void {
-  if (!state.open) return
-  setSuperSlayState({ open: false, session: null })
-}
+mirrorOpen(useTabStore.getState().superSlayOpen)
+useTabStore.subscribe((s) => s.superSlayOpen, mirrorOpen)
 
 export function toggleSuperSlay(): void {
   if (state.open) closeSuperSlay()
