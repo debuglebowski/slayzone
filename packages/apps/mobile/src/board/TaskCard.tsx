@@ -12,11 +12,12 @@ import type { BoardTask } from '../hub-board'
 import { type ChromeColors, useTheme } from '../theme'
 import {
   AgentDot,
+  BackgroundMarker,
   PriorityIcon,
   StatusIcon,
   SubtaskRing,
   TagPills,
-  UnreadDot
+  UnreadDiamond
 } from '../ui-kit/TaskGlyphs'
 import { dueDayLabel } from '../task-edit/fields'
 import { type CardModel, cardAccessibilityLabel, type StatusLook } from './card-model'
@@ -169,18 +170,25 @@ export function TaskCard({
           <PriorityIcon priority={task.priority} />
         </View>
         <View style={styles.titleBox}>
-          <Text style={styles.title} numberOfLines={variant === 'card' ? 3 : 2}>
-            {task.title}
-          </Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.title} numberOfLines={variant === 'card' ? 3 : 2}>
+              {task.title}
+            </Text>
+            {model.unread ? (
+              <View style={styles.diamond}>
+                <UnreadDiamond />
+              </View>
+            ) : null}
+          </View>
           {meta ? (
             <Text style={styles.meta} numberOfLines={1}>
               {meta}
             </Text>
           ) : null}
         </View>
-        {model.unread ? (
-          <View style={styles.dot}>
-            <UnreadDot />
+        {model.background ? (
+          <View style={styles.marker}>
+            <BackgroundMarker count={model.background.count} label={model.background.label} />
           </View>
         ) : null}
         {model.dot ? (
@@ -217,7 +225,11 @@ const makeStyles = (t: ChromeColors) =>
     top: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
     glyph: { paddingTop: 2 },
     titleBox: { flex: 1 },
-    title: { fontSize: 14, fontWeight: '500', lineHeight: 19, color: t.foreground },
+    titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5 },
+    title: { flexShrink: 1, fontSize: 14, fontWeight: '500', lineHeight: 19, color: t.foreground },
+    // Centred on the first line (lineHeight 19, diamond 6 → its 8.5px diagonal).
+    diamond: { paddingTop: 7 },
+    marker: { paddingTop: 1 },
     meta: { fontSize: 12, color: t.mutedForeground, marginTop: 2 },
     dot: { paddingTop: 5 },
     bottom: {

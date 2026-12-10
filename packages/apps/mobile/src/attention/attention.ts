@@ -1,6 +1,6 @@
 /**
  * The 🔔 sheet's rows, as plain data — desktop's agent status panel: every hub's agents
- * (`mergeHubAgents`, in the shared groups' order: Needs you, Running, Idle, Paused, No
+ * (`mergeHubAgents`, in the shared groups' order: Needs you, Running, Idle, No
  * agent), for all projects or one project of one hub; in sections per group
  * (`attentionSections`), and whether the hubs' agents are in yet (`attentionLoad`) —
  * "No agents" only when they are.

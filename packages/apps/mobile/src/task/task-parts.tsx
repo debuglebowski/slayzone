@@ -33,7 +33,6 @@ import { type ChromeColors, useTheme } from '../theme'
 import { useTRPCClient } from '../trpc'
 import { BottomSheet } from '../ui-kit/Chrome'
 import { PriorityIcon, StatusIcon, TagPills } from '../ui-kit/TaskGlyphs'
-import { useOpenAskKeys } from '../views/open-asks'
 
 /**
  * A part of the page kept mounted while hidden: laid out in place (its views keep their
@@ -128,8 +127,7 @@ export function TitleBlock({
   const styles = makeStyles(useTheme())
   const { task } = writes
   const look = statusCategoryOf(task.status, row.project)
-  const openAsks = useOpenAskKeys()
-  const model = cardModel(feed, task, row.project, undefined, null, openAsks)
+  const model = cardModel(feed, task, row.project, undefined, null)
   const due = task.due_date ? dueLabel(task.due_date, todayISO()) : null
   return (
     <View style={[styles.titleBlock, flush && styles.flush]}>

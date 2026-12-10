@@ -8,7 +8,7 @@
  * it follows the MAIN agent's state and whether the user acknowledged it, and any
  * blocker puts the task in Needs you — a session clearly blocked on the user
  * (`isSessionBlocked` over the hub's `waitingById`) or an open `slay report ask`
- * (`OpenAskKeys`, from the views' questions). Unread is a dot of its own; it never
+ * (`OpenAskKeys`, from the views' questions). Unread is a mark of its own; it never
  * decides the group. A hub too old to send blockers or `acknowledged` keeps working:
  * nothing blocks, and `isAcknowledged` falls back to "not unread".
  *
@@ -111,7 +111,7 @@ export function taskAgentSessions(state: TerminalStateData, taskId: string): Tas
       sessionId,
       tabId: tabIdOfSession(sessionId),
       state: sessionState,
-      backgroundJobs: state.jobsById[sessionId] ?? 0
+      backgroundJobs: state.workById[sessionId]?.jobs ?? 0
     })
   }
   return out
@@ -176,7 +176,7 @@ export function mergeHubAgents(
         sessionId,
         tabId: tabIdOfSession(sessionId),
         state,
-        backgroundJobs: agents.state.jobsById[sessionId] ?? 0
+        backgroundJobs: agents.state.workById[sessionId]?.jobs ?? 0
       })
       byTask.set(taskId, list)
     }

@@ -6,9 +6,8 @@
  * the shown tab: a tap brings the whole bar back.
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { type ChromeColors, useTheme } from '../theme'
+import { ATTENTION_BADGE, type ChromeColors, useTheme } from '../theme'
 import { Glass } from '../ui-kit/Glass'
-import { AgentDot } from '../ui-kit/TaskGlyphs'
 import type { TaskSegment } from './TaskPage'
 
 /** The bar's height, and the compact button's. */
@@ -83,8 +82,8 @@ export function TaskTabBar({
               <View>
                 <TabIcon tab={tab} on={on} s={styles} />
                 {tab === 'agent' && agentNeedsYou && !on ? (
-                  <View style={styles.badge}>
-                    <AgentDot kind="attention" size={8} />
+                  <View style={styles.badge} testID="tab-agent-needs-you">
+                    <View style={styles.needsYouDot} />
                   </View>
                 ) : null}
               </View>
@@ -160,6 +159,13 @@ const makeStyles = (t: ChromeColors) =>
     },
     fill: { width: '100%', flex: 1, alignItems: 'center', justifyContent: 'center' },
     badge: { position: 'absolute', top: -2, right: -6 },
+    // The "waiting for you" amber of the 🔔 count badge: a needs-you cue, not an agent dot.
+    needsYouDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: ATTENTION_BADGE.background
+    },
     icon: { width: 24, height: 22, alignItems: 'center', justifyContent: 'center' },
     ink: { borderColor: t.mutedForeground, backgroundColor: t.mutedForeground },
     inkOn: { borderColor: t.foreground, backgroundColor: t.foreground },

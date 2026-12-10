@@ -5,7 +5,6 @@ import { Caption } from '../ui-kit/Chrome'
 import { AgentDot, PriorityIcon } from '../ui-kit/TaskGlyphs'
 import { statusCategoryOf, taskAgentDot } from './card-model'
 import { searchTasks, type TaskSearchOptions, type TaskSearchResult } from './task-search'
-import { useOpenAskKeys } from '../views/open-asks'
 
 /**
  * The Search tab's task results for a query (`searchTasks`: every hub's loaded board,
@@ -26,7 +25,6 @@ export function TaskSearchResults({
 }) {
   const styles = makeStyles(useTheme())
   const results = searchTasks(feeds, q, options)
-  const openAsks = useOpenAskKeys()
   const severalHubs = feeds.length > 1
   return (
     <View testID="task-search-results">
@@ -41,7 +39,7 @@ export function TaskSearchResults({
         ]
         if (severalHubs) meta.push(r.hubLabel)
         const feed = feeds.find((f) => f.hub.id === r.hubId)
-        const dot = feed ? taskAgentDot(feed, r.task, openAsks) : null
+        const dot = feed ? taskAgentDot(feed, r.task) : null
         return (
           <Pressable
             key={r.key}

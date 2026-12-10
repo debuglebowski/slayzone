@@ -16,7 +16,7 @@ import { useHubFeeds } from '../hub-connections'
 import type { ProjectRef } from '../projects/hub-projects'
 import { type ChromeColors, useTheme } from '../theme'
 import { BottomSheet, Pill } from '../ui-kit/Chrome'
-import { AgentDot, UnreadDot } from '../ui-kit/TaskGlyphs'
+import { AgentDot, UnreadDiamond } from '../ui-kit/TaskGlyphs'
 import {
   attentionLoad,
   attentionRows,
@@ -102,7 +102,7 @@ export function AttentionSheet({
               {section.title}
             </Text>
             {section.rows.map((row) => {
-              const dot = agentDotOf(row.state, row.group === 'needs-you')
+              const dot = agentDotOf(row.state)
               return (
                 <View key={row.key} style={styles.row}>
                   <Pressable
@@ -122,7 +122,7 @@ export function AttentionSheet({
                         </Text>
                         {row.unread ? (
                           <View testID={`attention-unread-${row.task.id}`}>
-                            <UnreadDot size={6} />
+                            <UnreadDiamond />
                           </View>
                         ) : null}
                       </View>

@@ -45,7 +45,7 @@ export function StatusIsland({
         {agent.busy ? (
           <ActivityIndicator size="small" color={theme.mutedForeground} />
         ) : agent.dot ? (
-          <AgentDot kind={agent.waiting ? 'attention' : agent.dot} size={8} />
+          <AgentDot kind={agent.dot} size={8} />
         ) : (
           <View style={styles.noDot} />
         )}

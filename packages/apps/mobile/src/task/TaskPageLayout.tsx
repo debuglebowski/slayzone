@@ -329,7 +329,7 @@ export function TaskPageLayout({
                 compact={compact}
                 onExpand={() => setCompact(false)}
                 artifacts={artifacts?.length}
-                agentNeedsYou={agent.waiting || agent.dot === 'attention'}
+                agentNeedsYou={agent.waiting || agent.needsYou}
               />
             </View>
           )}

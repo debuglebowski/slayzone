@@ -61,7 +61,7 @@ describe('mergeHubAgents', () => {
     expect(new Set(rows.map((r) => r.key)).size).toBe(2)
   })
 
-  it('groups by the shared rule, in its order: needs you, running, idle, paused, no agent', () => {
+  it('groups by the shared rule, in its order: needs you, running, idle, no agent (paused = stopped)', () => {
     const rows = mergeHubAgents([
       feed(
         home,
@@ -88,7 +88,7 @@ describe('mergeHubAgents', () => {
       ['Broken one', 'needs-you'],
       ['Running one', 'running'],
       ['Seen one', 'idle'],
-      ['Paused one', 'paused'],
+      ['Paused one', 'idle'],
       ['Done one', 'none']
     ])
   })
@@ -228,7 +228,10 @@ describe('mergeHubAgents', () => {
       feed(
         home,
         board(task('t', 'Two tabs')),
-        sessions({ 't:t': 'idle', 't:side': 'running' }, { jobsById: { 't:t': 2, 't:side': 1 } })
+        sessions(
+          { 't:t': 'idle', 't:side': 'running' },
+          { workById: { 't:t': { jobs: 2 }, 't:side': { jobs: 1 } } }
+        )
       )
     ])
     expect(rows).toHaveLength(1)
@@ -246,7 +249,7 @@ describe('sessions of one task', () => {
   it('lists the known sessions of a task with their state and jobs', () => {
     const state = sessions(
       { 't:t': 'running', 't:x': 'dead', 'u:u': 'idle' },
-      { jobsById: { 't:t': 1 } }
+      { workById: { 't:t': { jobs: 1 } } }
     )
     expect(taskAgentSessions(state, 't')).toEqual([
       { sessionId: 't:t', tabId: 't', state: 'running', backgroundJobs: 1 },
