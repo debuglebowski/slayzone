@@ -602,6 +602,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'findings.changedFiles': 'read',
   'findings.switchBack': 'tasks',
   'findings.moveToWorktree': 'tasks',
+  'agentMessage.send': 'tasks',
   'controls.list': 'read',
   'controls.set': 'tasks',
   'timeline.lanes': 'read',

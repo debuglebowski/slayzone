@@ -15,6 +15,12 @@ export {
 // the deps are injected by the composition roots (hub, Electron main).
 export { taskRouter } from './task-router'
 export { reportsRouter, setReportsRouterDeps } from './reports-router'
+export {
+  agentMessageRouter,
+  setAgentMessageRouterDeps,
+  type AgentMessageDelivery,
+  type AgentMessageMounts
+} from './agent-message-router'
 export { findingsRouter, moveFindingToWorktree, setFindingsRouterDeps } from './findings-router'
 export type { FindingsRouter, FindingsRouterDeps, FindingsMounts } from './findings-router'
 export { listFindings, recordFindings, setFindingsState, FindingError } from './findings'

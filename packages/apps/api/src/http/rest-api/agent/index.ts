@@ -109,7 +109,7 @@ const NOT_RUNNING = 'The agent is not running'
 /**
  * Deliver text into a task's main agent, the way `POST /api/agent/:id/send` does: queued
  * as a chat message, or submitted to the terminal (started first when cold). Used by the
- * app (`reports.message`, findings, snooze wakes). `startIfCold: false`: an agent that is
+ * app (`agentMessage.send`, findings, snooze wakes). `startIfCold: false`: an agent that is
  * not running, chat or terminal, is left alone (409) — starting a terminal one opens its
  * task in the app, which must not pull the user away from where they are, and a wake
  * must not start an agent the user stopped.
@@ -118,22 +118,24 @@ export async function sendToTaskAgent(
   deps: RestApiDeps,
   taskId: string,
   text: string,
-  opts: { startIfCold?: boolean } = {}
-): Promise<void> {
+  opts: { startIfCold?: boolean; messageId?: string } = {}
+): Promise<{ kind: 'chat'; tabId: string; messageId: string } | { kind: 'pty' }> {
   const agent = await resolveAgent(deps, taskId)
   if (agent.kind === 'chat') {
-    await sendChatMessage(agent.chat, agent.target, {
+    const sent = await sendChatMessage(agent.chat, agent.target, {
       text,
+      messageId: opts.messageId,
       deliver: 'queue',
       ...(opts.startIfCold === false ? { ifNotRunning: NOT_RUNNING } : {})
     })
-    return
+    return { kind: 'chat', tabId: agent.target.tabId, messageId: sent.messageId }
   }
   if (opts.startIfCold === false && !agent.pty.hasLivePty(agent.sessionId))
     throw new ChatRouteError(409, NOT_RUNNING)
   await ensurePty(deps, agent)
   if (!(await agent.pty.submitPty(agent.sessionId, text)))
     throw new ChatRouteError(404, 'PTY session could not accept input')
+  return { kind: 'pty' }
 }
 
 export function registerAgentRoutes(app: Express, deps: RestApiDeps): void {

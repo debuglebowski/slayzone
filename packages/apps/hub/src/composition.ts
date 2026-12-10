@@ -30,6 +30,7 @@ import {
   taskEvents,
   setControlsRouterDeps,
   setFindingsRouterDeps,
+  setAgentMessageRouterDeps,
   setReportsRouterDeps
 } from '@slayzone/task/server'
 import { notifyComputerBindingChanged } from '@slayzone/computers/server'
@@ -2548,8 +2549,15 @@ export function composeServer(opts: {
   // The user asked for the agent, so a cold one is started.
   // Its branch actions run git on the task's computer, scoped to the task, and make
   // the task's worktree the way `slay tasks worktree --existing` does.
+  // SuperSlay's message window: what you type goes to the task's agent; a stopped one
+  // is left alone (starting a terminal agent would open its task in the app).
+  setAgentMessageRouterDeps({
+    send: (taskId, text, messageId) =>
+      sendToTaskAgent(restDeps, taskId, text, { startIfCold: false, messageId })
+  })
   setFindingsRouterDeps({
-    deliver: (taskId, text) => sendToTaskAgent(restDeps, taskId, text, { startIfCold: true }),
+    deliver: (taskId, text) =>
+      sendToTaskAgent(restDeps, taskId, text, { startIfCold: true }).then(() => undefined),
     changed: (taskId) => notifyRenderer({ taskIds: [taskId] }),
     gitOp: (taskId, op, input) =>
       executeGitOp(
@@ -3598,7 +3606,8 @@ export function composeServer(opts: {
     // Watch PR: what changed on the task's PR goes into its main agent the way
     // `slay agent send` does. A stopped agent is left alone (like a report answer):
     // the watcher keeps the news and tells it on a later sweep, once it runs.
-    wakeAgent: (taskId, text) => sendToTaskAgent(restDeps, taskId, text, { startIfCold: false })
+    wakeAgent: (taskId, text) =>
+      sendToTaskAgent(restDeps, taskId, text, { startIfCold: false }).then(() => undefined)
   })
 
   /**

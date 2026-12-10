@@ -1,21 +1,34 @@
-import { useEffect, useState } from 'react'
-import { Bot, ExternalLink, PanelRight, X } from 'lucide-react'
+import { useState } from 'react'
+import {
+  Bot,
+  Check,
+  Clock,
+  ExternalLink,
+  Loader2,
+  PanelRight,
+  SendHorizontal,
+  TriangleAlert,
+  X
+} from 'lucide-react'
 import { useSessionSince, useSessionState } from '@slayzone/terminal'
-import { Button, cn, getTerminalStateStyle } from '@slayzone/ui'
+import { Button, cn, getTerminalStateStyle, useNow } from '@slayzone/ui'
 import { OrchestratorTaskList, orchestratorCandidates } from '../views/OrchestratorPanel'
 import { useAcrossHubs } from '../views/acrossHubs'
-import { ViewTaskAgent } from '../views/viewInjected'
+import { useSuperSlay } from './superSlayStore'
+import {
+  sendSuperSlayMessage,
+  useSettleQueuedMessages,
+  useSuperSlayMessages,
+  type SentMessage
+} from './superSlayMessages'
 import type { SuperSlayBoard } from './useSuperSlayData'
 
-/** Where the message window's agent shows in this window (agentPlace.ts). */
-const PLACE = { id: 'superslay:message', label: 'SuperSlay’s message window' }
-
 /**
- * SuperSlay's message window (M, ⌘⇧O): the Agent panel's task — your orchestrator —
- * over the bottom of SuperSlay, while that panel is off. Its real agent: the chat's
- * last messages, what it works on, what waits in its queue, and its composer (or its
- * terminal). Esc or ✕ closes it. No task picked yet: the window picks one first.
- * Nothing in it touches the task SuperSlay shows.
+ * SuperSlay's message window (M, ⌘⇧O): a line to the Agent panel's task — your
+ * orchestrator — without its panel. Above the composer, what you sent from here this
+ * session, each with how far it got: Pending while the agent's queue holds it, Sent once
+ * the agent has it, Failed with why. ⏎ sends, ⇧⏎ a new line, Esc or ✕ closes. No task
+ * picked yet: the window picks one first. Nothing in it touches the task SuperSlay shows.
  */
 export function SuperSlayMessageBar({
   board,
@@ -28,26 +41,21 @@ export function SuperSlayMessageBar({
   board: SuperSlayBoard
   taskId: string | null
   onPick: (taskId: string) => void
-  /** Turn the Agent panel on (it takes the agent) and close the window. */
+  /** Turn the Agent panel on and close the window. */
   onShowInPanel: () => void
   onOpen: (taskId: string) => void
   onClose: () => void
 }): React.JSX.Element {
   const task = taskId ? (board.tasks.find((t) => t.id === taskId) ?? null) : null
+  const sessionId = useSuperSlay((s) => s.session?.id ?? null)
+  const log = useSuperSlayMessages(sessionId)
+  useSettleQueuedMessages(sessionId, log)
   return (
     <div
       data-testid="superslay-message"
-      className={cn(
-        'pointer-events-none absolute inset-x-0 bottom-40 z-30 flex justify-center px-6',
-        task && 'top-5 items-end'
-      )}
+      className="pointer-events-none absolute inset-x-0 bottom-10 z-30 flex justify-center px-6"
     >
-      <div
-        className={cn(
-          'pointer-events-auto flex w-[min(700px,84%)] flex-col overflow-hidden rounded-[10px] border border-ring/55 bg-surface-1 shadow-[0_32px_90px_-8px_rgba(0,0,0,0.85),0_12px_32px_rgba(0,0,0,0.6)]',
-          task && 'h-full max-h-[560px]'
-        )}
-      >
+      <div className="pointer-events-auto flex max-h-[calc(100%-2.5rem)] w-[min(700px,84%)] flex-col overflow-hidden rounded-[10px] border border-ring/55 bg-surface-1 shadow-[0_32px_90px_-8px_rgba(0,0,0,0.85),0_12px_32px_rgba(0,0,0,0.6)]">
         {task ? (
           <>
             <MessageHeader
@@ -57,20 +65,123 @@ export function SuperSlayMessageBar({
               onOpen={() => onOpen(task.id)}
               onClose={onClose}
             />
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              <ViewTaskAgent
-                key={task.id}
-                taskId={task.id}
-                place={PLACE}
-                isActive
-                isResizing={false}
-              />
-            </div>
+            <SentLog log={log} />
+            <MessageComposer
+              title={task.title}
+              onSend={(text) => sessionId && sendSuperSlayMessage(sessionId, task.id, text)}
+            />
           </>
         ) : (
           <MessageTargetPicker board={board} taskId={taskId} onPick={onPick} />
         )}
       </div>
+    </div>
+  )
+}
+
+/** What you sent this session, oldest first, the newest by the composer. */
+function SentLog({ log }: { log: SentMessage[] }): React.JSX.Element | null {
+  const now = useNow(30_000)
+  if (log.length === 0) return null
+  return (
+    <div
+      data-testid="superslay-message-log"
+      // Scrolled to its end: the newest shows, older ones above.
+      className="flex max-h-[340px] min-h-0 flex-col-reverse overflow-y-auto"
+    >
+      <div className="flex flex-col divide-y divide-border">
+        {log.map((m) => (
+          <div
+            key={m.id}
+            data-testid="superslay-message-row"
+            data-status={m.status}
+            className={cn(
+              'flex items-center gap-3 px-4 py-2.5 text-[13.5px] leading-[1.45]',
+              m.status === 'pending' && 'bg-warning/6',
+              m.status === 'failed' && 'bg-destructive/6'
+            )}
+          >
+            <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">{m.text}</span>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              {timeAgo(m.at, now)}
+            </span>
+            <SentStatusLabel message={m} />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SentStatusLabel({ message: m }: { message: SentMessage }): React.JSX.Element {
+  const [Icon, label, tone] =
+    m.status === 'sent'
+      ? [Check, 'Sent', 'text-muted-foreground [&>svg]:text-success']
+      : m.status === 'pending'
+        ? [Clock, 'Pending', 'text-warning']
+        : m.status === 'failed'
+          ? [TriangleAlert, 'Failed', 'text-destructive']
+          : [Loader2, 'Sending', 'text-muted-foreground [&>svg]:animate-spin']
+  return (
+    <span
+      data-testid="superslay-message-status"
+      title={m.error}
+      className={cn('flex w-[76px] shrink-0 items-center gap-1.5 text-xs', tone)}
+    >
+      <Icon className="size-3.5" />
+      {label}
+    </span>
+  )
+}
+
+/** just now, 4m ago, 2h ago. */
+function timeAgo(at: number, now: number): string {
+  const min = Math.floor((now - at) / 60_000)
+  if (min < 1) return 'just now'
+  if (min < 60) return `${min}m ago`
+  return `${Math.floor(min / 60)}h ago`
+}
+
+/** The line to send: ⏎ sends it as typed, ⇧⏎ a new line. */
+function MessageComposer({
+  title,
+  onSend
+}: {
+  title: string
+  onSend: (text: string) => void
+}): React.JSX.Element {
+  const [text, setText] = useState('')
+  const send = (): void => {
+    if (text.trim() === '') return
+    onSend(text)
+    setText('')
+  }
+  return (
+    <div className="mx-4 my-3 flex items-end gap-2 rounded-2xl bg-muted/40 py-2.5 pr-2.5 pl-3.5 ring-1 ring-border/60">
+      <textarea
+        autoFocus
+        rows={1}
+        value={text}
+        placeholder={`Message ${title}…`}
+        data-testid="superslay-message-input"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+          e.preventDefault()
+          send()
+        }}
+        className="max-h-40 min-h-7 flex-1 resize-none bg-transparent py-0.5 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground"
+      />
+      <button
+        type="button"
+        aria-label="Send"
+        data-testid="superslay-message-send"
+        disabled={text.trim() === ''}
+        onClick={send}
+        className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground disabled:opacity-40"
+      >
+        <SendHorizontal className="size-3.5" />
+      </button>
     </div>
   )
 }
@@ -159,11 +270,7 @@ function MessageHeader({
 
 /** 1m 12s, 8s — ticking. */
 function Elapsed({ since }: { since: number }): React.JSX.Element {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(id)
-  }, [])
+  const now = useNow(1000)
   const total = Math.max(0, Math.floor((now - since) / 1000))
   const m = Math.floor(total / 60)
   return (

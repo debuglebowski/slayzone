@@ -108,7 +108,10 @@ export const HUB_FEATURES = [
   /** "Blocked by" links that wait for a state of their blocker and clear themselves
    *  (`task.getBlockerWaits` / `task.setBlockerState`, `task.addBlocker`'s `state`). An
    *  older hub ignores the state: the app does not offer it there. */
-  'blocker-waits'
+  'blocker-waits',
+  /** `agentMessage.send`: type to a task's agent without its page (SuperSlay's message
+   *  window), the message named so its wait in a chat agent's queue can be followed. */
+  'agent-message'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

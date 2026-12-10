@@ -78,6 +78,7 @@ import {
   taskRouter,
   reportsRouter,
   findingsRouter,
+  agentMessageRouter,
   controlsRouter,
   timelineRouter,
   taskMovesRouter,
@@ -86,6 +87,7 @@ import {
   type AgentSessionsMounts,
   type ReportsMounts,
   type FindingsMounts,
+  type AgentMessageMounts,
   type ControlsMounts,
   type TimelineMounts,
   type TemplateMounts,
@@ -138,6 +140,8 @@ export const appRouter = router({
   reports: reportsRouter,
   // Task findings: what an agent did outside SlayZone, offered for linking.
   findings: findingsRouter,
+  // A message typed to a task's agent without its page (SuperSlay's message window).
+  agentMessage: agentMessageRouter,
   // Who controls which task (orchestrators, phase 4).
   controls: controlsRouter,
   // Agents over time: the Timeline view panel's lanes (state history, asks, reports).
@@ -212,6 +216,7 @@ export type DomainRouterSlices = [
   AssertAppSlice<IsAppSlice<PushMounts>>,
   AssertAppSlice<IsAppSlice<ReportsMounts>>,
   AssertAppSlice<IsAppSlice<FindingsMounts>>,
+  AssertAppSlice<IsAppSlice<AgentMessageMounts>>,
   AssertAppSlice<IsAppSlice<ControlsMounts>>,
   AssertAppSlice<IsAppSlice<TimelineMounts>>,
   AssertAppSlice<IsAppSlice<SettingsMounts>>,

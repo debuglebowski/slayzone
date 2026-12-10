@@ -1,10 +1,11 @@
 /**
- * SuperSlay's message window: M (or ⌘⇧O) shows the Agent panel's task — your
- * orchestrator — over the bottom of SuperSlay while that panel is off: its real agent
- * (here a plain shell, so a typed line runs), keys on it as it opens. Esc closes it and
- * stays on SuperSlay; its ⧉ (or G) moves the agent into the Agent panel. With the Agent
- * panel shown on that task, M goes to the panel's own composer instead. The panel's ⚡
- * toggle leaves the task out of the queue.
+ * SuperSlay's message window: M (or ⌘⇧O) opens a line to the Agent panel's task — your
+ * orchestrator — while that panel is off. ⏎ sends it (here into a plain shell, so the
+ * line runs) and logs it above the composer with how far it got (a terminal takes it at
+ * once: Sent). The log stays for the session; Esc closes the window and stays on
+ * SuperSlay; its ⧉ shows the task's agent in the Agent panel. With the Agent panel shown
+ * on that task, M goes to the panel's own composer instead. The panel's ⚡ toggle leaves
+ * the task out of the queue.
  */
 import {
   test,
@@ -70,7 +71,7 @@ test.describe('SuperSlay message window', () => {
     await seed(mainWindow).setSetting('superslay', '{}')
   })
 
-  test('M shows the orchestrator without its panel; Esc closes it; ⧉ and G move it to the panel', async ({
+  test('M sends a line and logs it as Sent; the log stays; Esc closes; ⧉ shows the panel', async ({
     mainWindow
   }) => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
@@ -89,35 +90,29 @@ test.describe('SuperSlay message window', () => {
       'data-state',
       'idle'
     )
-    // Its agent, keys on it: a line typed runs in the orchestrator's shell. The output
-    // differs from the line typed: only the shell running it prints it.
-    await expect
-      .poll(() => win(mainWindow).evaluate((el) => el.contains(document.activeElement)), {
-        timeout: 10_000
-      })
-      .toBe(true)
-    await mainWindow.keyboard.type("printf 'ssmsg-%s\\n' delivered")
-    await mainWindow.keyboard.press('Enter')
+    const input = mainWindow.getByTestId('superslay-message-input')
+    await expect(input).toBeFocused()
+    // The output differs from the line typed: only the shell running it prints it.
+    await input.fill("printf 'ssmsg-%s\\n' delivered")
+    await input.press('Enter')
+    await expect(input).toHaveValue('')
+    const row = mainWindow.getByTestId('superslay-message-row')
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText("printf 'ssmsg-%s\\n' delivered")
+    await expect(row).toHaveAttribute('data-status', 'sent')
+    await expect(row.getByTestId('superslay-message-status')).toHaveText('Sent')
     await waitForBufferContains(mainWindow, getMainSessionId(orchestrator), 'ssmsg-delivered')
 
-    // Esc closes the window, not SuperSlay.
+    // Esc closes the window, not SuperSlay; the log is there when it opens again.
     await mainWindow.keyboard.press('Escape')
     await expect(win(mainWindow)).toBeHidden()
     await expect(superslay(mainWindow)).toBeVisible()
-
-    // ⧉: the same agent, in the Agent panel.
     await mainWindow.keyboard.press('ControlOrMeta+Shift+O')
     await expect(win(mainWindow)).toBeVisible()
-    await mainWindow.getByTestId('superslay-message-show-in-panel').click()
-    await expect(win(mainWindow)).toBeHidden()
-    await expect(panel(mainWindow, 'agent')).toBeVisible()
+    await expect(row).toHaveCount(1)
 
-    // G with the window open: the panel takes the agent, the window closes.
-    await press(mainWindow, 'g')
-    await expect(panel(mainWindow, 'agent')).toHaveCount(0)
-    await press(mainWindow, 'm')
-    await expect(win(mainWindow)).toBeVisible()
-    await press(mainWindow, 'g')
+    // ⧉: the task's agent, in the Agent panel.
+    await mainWindow.getByTestId('superslay-message-show-in-panel').click()
     await expect(win(mainWindow)).toBeHidden()
     await expect(panel(mainWindow, 'agent')).toBeVisible()
   })

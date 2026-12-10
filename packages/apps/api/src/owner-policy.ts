@@ -1191,6 +1191,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'findings.changedFiles': checked(task('taskId')),
   'findings.switchBack': checked(task('taskId')),
   'findings.moveToWorktree': checked(task('taskId')),
+  'agentMessage.send': checked(task('taskId')),
   // Links between tasks the caller may see, and only those.
   'controls.list': listed(rows('taskId', 'task')),
   'controls.set': checked(task('taskId'), task('controllerId')),

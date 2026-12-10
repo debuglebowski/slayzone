@@ -507,6 +507,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'findings.changedFiles': 'user',
   'findings.switchBack': 'user',
   'findings.moveToWorktree': 'user',
+  'agentMessage.send': 'user',
   'controls.list': 'user',
   'controls.set': 'user',
   'timeline.lanes': 'user',

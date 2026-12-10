@@ -258,7 +258,7 @@ export function SuperSlayView({
   const [keysOpen, setKeysOpen] = useState(false)
   // How SuperSlay works (the ? button): the loop, step by step.
   const [guideOpen, setGuideOpen] = useState(false)
-  // The message window (M, ⌘⇧O): the Agent panel's task while that panel is off.
+  // The message window (M, ⌘⇧O): a line to the Agent panel's task while that panel is off.
   const [messageOpen, setMessageOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
   // The shown page's task actions, held in the header (A H B D).
@@ -333,12 +333,10 @@ export function SuperSlayView({
     if (getSuperSlayState().mode === 'task') focusTaskPage(shownPage())
     else rootRef.current?.focus({ preventScroll: true })
   })
-  const togglePanel = useStableCallback((panel: SuperSlayPanel): void => {
-    // The Agent panel takes the agent the message window shows: one of the two.
-    if (panel === 'agent' && messageOpen) setMessageOpen(false)
+  const togglePanel = useStableCallback((panel: SuperSlayPanel): void =>
     update((s) => ({ layout: toggleSuperSlayPanel(s.layout, panel) }))
-  })
-  // The message window's ⧉: the same agent, in the Agent panel.
+  )
+  // The message window's ⧉: its task's whole agent, in the Agent panel.
   const showMessageInPanel = useStableCallback((): void => {
     setMessageOpen(false)
     if (!superSlayPanelsOnScreen(settings.layout).includes('agent')) togglePanel('agent')
