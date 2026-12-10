@@ -23,3 +23,11 @@ export {
   type TerminalGroupsApi
 } from './useTerminalGroupsApi'
 export { CHAT_SUPPORTED_MODES, isChatSupported } from '../shared/chat-modes'
+// A chat composer's files, for another composer of a task's agent (SuperSlay's message window).
+export {
+  useChatAttachments,
+  type PendingAttachment,
+  type UseChatAttachmentsResult
+} from './chat/attachments/useChatAttachments'
+export { AttachmentChip } from './chat/attachments/AttachmentChip'
+export { UserMessageAttachments } from './chat/UserMessageAttachments'

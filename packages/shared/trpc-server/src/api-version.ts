@@ -119,7 +119,12 @@ export const HUB_FEATURES = [
   'agent-message',
   /** `hub.connections.list` / `revoke`: the account's AI-app connections (the Claude
    *  app over MCP OAuth). An older hub has none: Settings hides Connected apps. */
-  'mcp-connections'
+  'mcp-connections',
+  /** `agentMessage.send` takes `attachments` (sent before the text) and
+   *  `agentMessage.target` says where a message goes (the chat tab files upload to, the
+   *  mode that says how they travel): SuperSlay's message window attaches images. An
+   *  older hub drops `attachments`, so the window offers none there. */
+  'agent-message-files'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

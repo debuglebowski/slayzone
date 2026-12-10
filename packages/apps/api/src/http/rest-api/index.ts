@@ -9,7 +9,7 @@ import { registerAgentHookRoute } from './agent-hook'
 // envelope (arriving over the ws `event` channel) through the SAME authority as
 // the loopback HTTP route.
 export { processAgentHook, evictAgentTree, resetAgentHookStateForTest } from './agent-hook'
-export { sendToTaskAgent } from './agent'
+export { sendToTaskAgent, taskAgentTarget, type TaskAgentTarget } from './agent'
 import { registerAuthDeepLinkRoute } from './auth-deep-link'
 import { registerProcessesListRoute } from './processes/list'
 import { registerProcessesLogsRoute } from './processes/logs'

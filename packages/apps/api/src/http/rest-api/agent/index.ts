@@ -17,6 +17,7 @@
  *                   when the task is opened (a chat: on its next message). 409 with why not
  */
 import type { Express, Request, Response } from 'express'
+import type { ChatAttachment } from '@slayzone/terminal-contracts'
 import { formatChatTranscript } from '@slayzone/terminal/chat-transcript'
 import { chatHistoryTranscript } from '@slayzone/terminal/chat-history'
 import type { ChatAccess, PtyAccess, RestApiDeps } from '../types'
@@ -108,6 +109,24 @@ async function ensurePty(
 }
 
 const NOT_RUNNING = 'The agent is not running'
+/** A terminal agent reads files from paths typed in the message, never from blocks. */
+const FILES_AS_PATHS = 'This agent takes images as paths in the text, not as attached files'
+
+/**
+ * Where a message to a task's main agent goes, and so how its files travel: a chat
+ * agent's tab (files are uploaded to it; `mode` says whether its chat takes them as
+ * blocks), or a terminal (`mode`; images go as paths in the text).
+ */
+export type TaskAgentTarget =
+  | { kind: 'chat'; tabId: string; mode: string }
+  | { kind: 'pty'; mode: string }
+
+export async function taskAgentTarget(deps: RestApiDeps, taskId: string): Promise<TaskAgentTarget> {
+  const agent = await resolveAgent(deps, taskId)
+  return agent.kind === 'chat'
+    ? { kind: 'chat', tabId: agent.target.tabId, mode: agent.target.mode }
+    : { kind: 'pty', mode: agent.mode }
+}
 
 /**
  * Deliver text into a task's main agent, the way `POST /api/agent/:id/send` does: queued
@@ -121,18 +140,20 @@ export async function sendToTaskAgent(
   deps: RestApiDeps,
   taskId: string,
   text: string,
-  opts: { startIfCold?: boolean; messageId?: string } = {}
+  opts: { startIfCold?: boolean; messageId?: string; attachments?: readonly ChatAttachment[] } = {}
 ): Promise<{ kind: 'chat'; tabId: string; messageId: string } | { kind: 'pty' }> {
   const agent = await resolveAgent(deps, taskId)
   if (agent.kind === 'chat') {
     const sent = await sendChatMessage(agent.chat, agent.target, {
       text,
       messageId: opts.messageId,
+      ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
       deliver: 'queue',
       ...(opts.startIfCold === false ? { ifNotRunning: NOT_RUNNING } : {})
     })
     return { kind: 'chat', tabId: agent.target.tabId, messageId: sent.messageId }
   }
+  if (opts.attachments?.length) throw new ChatRouteError(400, FILES_AS_PATHS)
   if (opts.startIfCold === false && !agent.pty.hasLivePty(agent.sessionId))
     throw new ChatRouteError(409, NOT_RUNNING)
   await ensurePty(deps, agent)

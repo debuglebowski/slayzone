@@ -10,7 +10,7 @@ import { createTestHarness } from '../../../../../../shared/test-utils/ipc-harne
 import { mountRestApp } from '../../../../../../shared/test-utils/rest-harness.js'
 import type { ChatAccess, PtyAccess } from '../types'
 import { recordAgentState, setController } from '@slayzone/task/server'
-import { registerAgentRoutes, sendToTaskAgent } from './index.js'
+import { registerAgentRoutes, sendToTaskAgent, taskAgentTarget } from './index.js'
 
 const h = await createTestHarness()
 const projectId = crypto.randomUUID()
@@ -25,6 +25,8 @@ insertTask.run(ptyTask, projectId, 'Terminal')
 const ptySession = `${ptyTask}:${ptyTask}`
 
 let calls: unknown[][] = []
+/** `content` of each queue push, in order. */
+let pushedContent: unknown[] = []
 let chatStatus: ChatTurnStatus | null = null
 let chatMode: 'claude-chat' | 'codex-chat' = 'claude-chat'
 let ptyState: TerminalState = 'running'
@@ -44,8 +46,14 @@ const chat: ChatAccess = {
       },
       queueOps: {
         list: () => [],
-        push: (tabId: string, send: string, _o: string, opts: { id: string }) => {
+        push: (
+          tabId: string,
+          send: string,
+          _o: string,
+          opts: { id: string; content?: unknown }
+        ) => {
           calls.push(['chat.push', tabId, send])
+          pushedContent.push(opts.content)
           return { id: opts.id }
         }
       },
@@ -105,6 +113,7 @@ afterAll(async () => {
 })
 beforeEach(() => {
   calls = []
+  pushedContent = []
   chatMode = 'claude-chat'
   chatStatus = { state: 'idle', turnOpen: false, pendingRequestIds: [], outboxInFlight: 0 }
   ptyState = 'running'
@@ -300,6 +309,64 @@ describe('sendToTaskAgent without a cold start', () => {
       ['chat.startMain', chatTask],
       ['chat.push', chatTask, 'go']
     ])
+  })
+})
+
+// SuperSlay's message window with files: a chat that takes files gets them as blocks
+// before the text; every other agent takes images as paths in the text.
+describe('sendToTaskAgent with files', () => {
+  const shot = {
+    artifactId: 'art-1',
+    name: 'shot.png',
+    kind: 'image' as const,
+    mediaType: 'image/png' as const,
+    size: 12
+  }
+
+  test('a chat queues the files first, then the text', async () => {
+    await sendToTaskAgent(deps, chatTask, 'Look', { startIfCold: false, attachments: [shot] })
+    expect(calls).toEqual([['chat.push', chatTask, 'Look']])
+    expect(pushedContent).toEqual([
+      [
+        { type: 'attachment', attachment: shot },
+        { type: 'text', text: 'Look' }
+      ]
+    ])
+  })
+
+  test('files without text are a message', async () => {
+    await sendToTaskAgent(deps, chatTask, '', { startIfCold: false, attachments: [shot] })
+    expect(pushedContent).toEqual([[{ type: 'attachment', attachment: shot }]])
+  })
+
+  test('text alone is one text block, as before', async () => {
+    await sendToTaskAgent(deps, chatTask, 'Hi', { startIfCold: false, attachments: [] })
+    expect(pushedContent).toEqual([[{ type: 'text', text: 'Hi' }]])
+  })
+
+  test('a terminal refuses files (400), nothing submitted', async () => {
+    await expect(
+      sendToTaskAgent(deps, ptyTask, 'Look', { startIfCold: false, attachments: [shot] })
+    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/paths/) })
+    expect(calls).toEqual([])
+  })
+})
+
+describe('taskAgentTarget', () => {
+  test('a chat task: its main tab and mode', async () => {
+    chatMode = 'codex-chat'
+    await expect(taskAgentTarget(deps, chatTask)).resolves.toEqual({
+      kind: 'chat',
+      tabId: chatTask,
+      mode: 'codex-chat'
+    })
+  })
+
+  test('a terminal task: its mode', async () => {
+    await expect(taskAgentTarget(deps, ptyTask)).resolves.toEqual({
+      kind: 'pty',
+      mode: 'claude-code'
+    })
   })
 })
 

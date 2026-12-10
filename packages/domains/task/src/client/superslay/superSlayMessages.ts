@@ -1,6 +1,9 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { getClientForHub, getHubIdForTask, hubHasFeature } from '@slayzone/transport/client'
-import type { AgentMessageDelivery } from '../../server/agent-message-router'
+import { toast } from '@slayzone/ui'
+import { chatCapabilitiesForMode, type ChatAttachment } from '@slayzone/terminal-contracts'
+import { missingImagesMessage, withImagePaths } from '@slayzone/task-terminals/attachment-message'
+import type { AgentMessageDelivery, AgentMessageTarget } from '../../server/agent-message-router'
 import { getClientForTask } from '../trpc'
 
 /**
@@ -15,7 +18,10 @@ export interface SentMessage {
   /** Also its id in the chat agent's queue. */
   id: string
   taskId: string
+  /** As typed (no image paths). */
   text: string
+  /** The files sent with it. */
+  attachments?: ChatAttachment[]
   /** When you sent it (epoch ms). */
   at: number
   status: SentStatus
@@ -112,20 +118,75 @@ export function useSuperSlayMessages(sessionId: string | null): SentMessage[] {
   )
 }
 
-/** Send `text` to `taskId`'s agent, logged in session `sessionId`. */
-export function sendSuperSlayMessage(sessionId: string, taskId: string, text: string): void {
+/**
+ * The files attached in the window: uploaded to the agent's task (`target` = where the
+ * message goes, `agentMessage.target`), sent the way the task's chat composer sends them.
+ */
+export interface MessageFiles {
+  attachments: ChatAttachment[]
+  target: AgentMessageTarget
+  /** An uploaded file's path, for an agent that takes images as paths. */
+  getFilePath: (artifactId: string) => Promise<string | null>
+}
+
+/**
+ * A message with files, as it goes to `target`: a chat that takes files gets them as
+ * files (before the text); any other agent — a chat that takes paths, a terminal — the
+ * images as paths in the text, as the chat composer writes them (`withImagePaths`).
+ * `missing`: images whose file is gone, left out.
+ */
+export async function agentMessageInput(
+  text: string,
+  attachments: ChatAttachment[],
+  target: AgentMessageTarget,
+  getFilePath: (artifactId: string) => Promise<string | null>
+): Promise<{ text: string; attachments?: ChatAttachment[]; missing: number }> {
+  if (attachments.length === 0) return { text, missing: 0 }
+  if (target.kind === 'chat' && chatCapabilitiesForMode(target.mode).attachments === 'blocks')
+    return { text, attachments, missing: 0 }
+  return withImagePaths(text, attachments, getFilePath)
+}
+
+/** Send `text` (and `files`) to `taskId`'s agent, logged in session `sessionId`. */
+export function sendSuperSlayMessage(
+  sessionId: string,
+  taskId: string,
+  text: string,
+  files?: MessageFiles
+): void {
   const id = crypto.randomUUID()
+  const attachments = files?.attachments.length ? files.attachments : undefined
   update(sessionId, (log) =>
-    messageSending(log, { id, taskId, text, at: Date.now(), status: 'sending' })
+    messageSending(log, {
+      id,
+      taskId,
+      text,
+      ...(attachments ? { attachments } : {}),
+      at: Date.now(),
+      status: 'sending'
+    })
   )
   const fail = (error: string): void => update(sessionId, (log) => messageFailed(log, id, error))
-  void hubHasFeature(getClientForHub(getHubIdForTask(taskId)), 'agent-message')
-    .then(async (has) => {
+  const hub = getClientForHub(getHubIdForTask(taskId))
+  void Promise.all([
+    hubHasFeature(hub, 'agent-message'),
+    attachments ? hubHasFeature(hub, 'agent-message-files') : true
+  ])
+    .then(async ([has, hasFiles]) => {
       if (!has) return fail('Update this task’s hub to message its agent from SuperSlay')
+      if (!hasFiles) return fail('Update this task’s hub to send files from SuperSlay')
+      const input =
+        files && attachments
+          ? await agentMessageInput(text, attachments, files.target, files.getFilePath)
+          : { text, missing: 0 }
+      if (input.missing > 0) toast(missingImagesMessage(input.missing))
+      if (input.text.trim() === '' && !input.attachments?.length)
+        return fail('Its images are no longer available')
       const delivery = await getClientForTask(taskId).agentMessage.send.mutate({
         taskId,
-        text,
-        messageId: id
+        text: input.text,
+        messageId: id,
+        ...(input.attachments ? { attachments: input.attachments } : {})
       })
       update(sessionId, (log) => messageDelivered(log, id, delivery, nextStamp()))
     })

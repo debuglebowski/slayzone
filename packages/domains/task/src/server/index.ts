@@ -19,6 +19,7 @@ export {
   agentMessageRouter,
   setAgentMessageRouterDeps,
   type AgentMessageDelivery,
+  type AgentMessageTarget,
   type AgentMessageMounts
 } from './agent-message-router'
 export { findingsRouter, moveFindingToWorktree, setFindingsRouterDeps } from './findings-router'

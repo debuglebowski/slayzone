@@ -95,6 +95,7 @@ export {
 export {
   registerRestApi,
   sendToTaskAgent,
+  taskAgentTarget,
   processAgentHook,
   evictAgentTree,
   resetAgentHookStateForTest

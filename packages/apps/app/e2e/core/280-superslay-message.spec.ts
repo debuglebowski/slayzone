@@ -19,6 +19,10 @@ import {
 import { getMainSessionId, waitForBufferContains, waitForPtySession } from '../fixtures/terminal'
 import type { Page } from '@playwright/test'
 
+/** A 1×1 PNG. */
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
 const superslay = (page: Page) => page.getByTestId('superslay')
 const win = (page: Page) => page.getByTestId('superslay-message')
 const panel = (page: Page, p: string) => page.locator(`[data-panel-id="superslay:${p}"]`)
@@ -114,6 +118,66 @@ test.describe('SuperSlay message window', () => {
     // ⧉: the task's agent, in the Agent panel.
     await mainWindow.getByTestId('superslay-message-show-in-panel').click()
     await expect(win(mainWindow)).toBeHidden()
+    await expect(panel(mainWindow, 'agent')).toBeVisible()
+  })
+
+  test('images go along: 📎, paste and drop each attach one; a terminal gets their paths', async ({
+    mainWindow
+  }) => {
+    // The last test left the Agent panel shown: hide it; M opens the window on its task.
+    await expect(panel(mainWindow, 'agent')).toBeVisible()
+    await press(mainWindow, 'g')
+    await expect(panel(mainWindow, 'agent')).toHaveCount(0)
+    await press(mainWindow, 'm')
+    await expect(win(mainWindow)).toBeVisible()
+    const input = mainWindow.getByTestId('superslay-message-input')
+    await expect(input).toBeFocused()
+
+    // 📎: the picker.
+    await mainWindow.getByTestId('superslay-message-attach-input').setInputFiles({
+      name: 'picked.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(PNG, 'base64')
+    })
+    const chips = win(mainWindow).getByTestId('chat-attachment-chip')
+    await expect(chips).toHaveCount(1)
+
+    // Paste into the line, and a drop anywhere on the window.
+    await mainWindow.evaluate((png) => {
+      const file = (name: string) =>
+        new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], name, { type: 'image/png' })
+      const pasted = new DataTransfer()
+      pasted.items.add(file('pasted.png'))
+      document
+        .querySelector('[data-testid="superslay-message-input"]')!
+        .dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: pasted, bubbles: true, cancelable: true })
+        )
+      const dropped = new DataTransfer()
+      dropped.items.add(file('dropped.png'))
+      const frame = document.querySelector('[data-testid="superslay-message-files"]')!
+      for (const type of ['dragenter', 'dragover', 'drop'])
+        frame.dispatchEvent(
+          new DragEvent(type, { dataTransfer: dropped, bubbles: true, cancelable: true })
+        )
+    }, PNG)
+    await expect(chips).toHaveCount(3)
+    await expect(chips.nth(1)).toContainText('pasted.png')
+    await expect(chips.nth(2)).toContainText('dropped.png')
+
+    // Sent: logged with its files; the terminal got each image as its path.
+    await input.fill('echo ssimg-sent')
+    await input.press('Enter')
+    await expect(chips).toHaveCount(0)
+    const row = mainWindow.getByTestId('superslay-message-row').last()
+    await expect(row).toContainText('echo ssimg-sent')
+    await expect(row).toHaveAttribute('data-status', 'sent')
+    await expect(row.locator('[data-testid="chat-message-attachments"] button')).toHaveCount(3)
+    for (const name of ['picked.png', 'pasted.png', 'dropped.png'])
+      await waitForBufferContains(mainWindow, getMainSessionId(orchestrator), `![${name}](`)
+
+    // ⧉ puts the Agent panel back for the next test.
+    await mainWindow.getByTestId('superslay-message-show-in-panel').click()
     await expect(panel(mainWindow, 'agent')).toBeVisible()
   })
 

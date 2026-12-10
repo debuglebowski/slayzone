@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  agentMessageInput,
   messageSending,
   messageDelivered,
   messageFailed,
@@ -54,5 +55,52 @@ describe('SuperSlay message log', () => {
     expect(next.map((m) => m.status)).toEqual(['sent', 'pending'])
     // Another tab's queue says nothing about these.
     expect(settleQueue(log, 'other', new Set(), 300)).toBe(log)
+  })
+})
+
+describe('a message with files, as it goes to the agent', () => {
+  const shot = {
+    artifactId: 'art-1',
+    name: 'shot.png',
+    kind: 'image' as const,
+    mediaType: 'image/png' as const,
+    size: 12
+  }
+  const paths = async (id: string): Promise<string | null> =>
+    id === 'art-1' ? '/up/shot.png' : null
+
+  it('no files: the text as typed', async () => {
+    await expect(
+      agentMessageInput('Hi', [], { kind: 'pty', mode: 'claude-code' }, paths)
+    ).resolves.toEqual({ text: 'Hi', missing: 0 })
+  })
+
+  it('a chat that takes files: they go along as files', async () => {
+    await expect(
+      agentMessageInput('Look', [shot], { kind: 'chat', tabId: 'tab', mode: 'claude-chat' }, paths)
+    ).resolves.toEqual({ text: 'Look', attachments: [shot], missing: 0 })
+  })
+
+  it('a terminal: each image as its path before the text, as the chat composer writes it', async () => {
+    await expect(
+      agentMessageInput('Look', [shot], { kind: 'pty', mode: 'claude-code' }, paths)
+    ).resolves.toEqual({ text: '![shot.png](/up/shot.png)\n\nLook', missing: 0 })
+  })
+
+  it('a chat that takes paths (not files): images as paths too', async () => {
+    await expect(
+      agentMessageInput('', [shot], { kind: 'chat', tabId: 'tab', mode: 'gemini-chat' }, paths)
+    ).resolves.toEqual({ text: '![shot.png](/up/shot.png)', missing: 0 })
+  })
+
+  it('an image whose file is gone is left out and counted', async () => {
+    await expect(
+      agentMessageInput(
+        'Look',
+        [shot, { ...shot, artifactId: 'gone' }],
+        { kind: 'pty', mode: 'claude-code' },
+        paths
+      )
+    ).resolves.toEqual({ text: '![shot.png](/up/shot.png)\n\nLook', missing: 1 })
   })
 })

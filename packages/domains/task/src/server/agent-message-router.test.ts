@@ -30,20 +30,25 @@ const task = (title: string): string => {
 const ctx = { db: h.slayDb, principal: { userId: 'u1', role: 'owner', scopes: ['full'] } } as never
 const agentMessage = agentMessageRouter.createCaller(ctx)
 
-let sent: { taskId: string; text: string; messageId: string }[] = []
+let sent: { taskId: string; text: string; messageId: string; attachments?: unknown[] }[] = []
 let reply: AgentMessageDelivery = { kind: 'pty' }
 let failure: (Error & { status?: number }) | null = null
+let chatTarget = ''
 
 beforeEach(() => {
   sent = []
   reply = { kind: 'pty' }
   failure = null
   setAgentMessageRouterDeps({
-    send: async (taskId, text, messageId) => {
+    send: async (taskId, text, messageId, attachments) => {
       if (failure) throw failure
-      sent.push({ taskId, text, messageId })
+      sent.push({ taskId, text, messageId, ...(attachments ? { attachments } : {}) })
       return reply
-    }
+    },
+    target: async (taskId) =>
+      taskId === chatTarget
+        ? { kind: 'chat', tabId: 'tab-1', mode: 'claude-chat' }
+        : { kind: 'pty', mode: 'claude-code' }
   })
 })
 
@@ -93,5 +98,62 @@ describe('agentMessage.send', () => {
       })
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(sent).toEqual([])
+  })
+})
+
+describe('agentMessage.send with files', () => {
+  const shot = {
+    artifactId: 'art-1',
+    name: 'shot.png',
+    kind: 'image' as const,
+    mediaType: 'image/png' as const,
+    size: 12
+  }
+
+  it('passes the files on with the text', async () => {
+    const t = task('With files')
+    const id = crypto.randomUUID()
+    await agentMessage.send({ taskId: t, text: 'Look', messageId: id, attachments: [shot] })
+    expect(sent).toEqual([{ taskId: t, text: 'Look', messageId: id, attachments: [shot] }])
+  })
+
+  it('files without text are a message', async () => {
+    const t = task('Files only')
+    const id = crypto.randomUUID()
+    await agentMessage.send({ taskId: t, text: '', messageId: id, attachments: [shot] })
+    expect(sent).toEqual([{ taskId: t, text: '', messageId: id, attachments: [shot] }])
+  })
+
+  it('no text and no files is a BAD_REQUEST', async () => {
+    const t = task('Nothing')
+    await expect(
+      agentMessage.send({ taskId: t, text: ' ', messageId: crypto.randomUUID(), attachments: [] })
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+    expect(sent).toEqual([])
+  })
+})
+
+describe('agentMessage.target', () => {
+  it("a chat agent: its tab and mode (where files are uploaded, how they're sent)", async () => {
+    chatTarget = task('Chat target')
+    await expect(agentMessage.target({ taskId: chatTarget })).resolves.toEqual({
+      kind: 'chat',
+      tabId: 'tab-1',
+      mode: 'claude-chat'
+    })
+  })
+
+  it('a terminal agent: its mode', async () => {
+    const t = task('Pty target')
+    await expect(agentMessage.target({ taskId: t })).resolves.toEqual({
+      kind: 'pty',
+      mode: 'claude-code'
+    })
+  })
+
+  it('an unknown task is NOT_FOUND', async () => {
+    await expect(agentMessage.target({ taskId: crypto.randomUUID() })).rejects.toMatchObject({
+      code: 'NOT_FOUND'
+    })
   })
 })

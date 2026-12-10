@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
 import { TRPCError } from '@trpc/server'
 import {
-  CHAT_IMAGE_MEDIA_TYPES,
+  chatAttachmentSchema,
   chatPermissionArgsSchema,
   chatScrollAnchorSchema,
   chatToolResultArgsSchema,
@@ -70,20 +70,8 @@ const watchdogTimings = z.object({
   spawnReplyBoundMs: z.number().int().positive().optional()
 })
 
-/**
- * An attached file: a reference to an artifact of the tab's task (the server
- * checks it is one, and reads the bytes itself — see `chat-attachment-guard.ts`).
- */
-const chatAttachment = z
-  .object({
-    artifactId: z.string().min(1).max(200),
-    contentHash: z.string().min(1).max(128).optional(),
-    name: z.string().min(1).max(512),
-    kind: z.enum(['image', 'pdf', 'text']),
-    mediaType: z.enum([...CHAT_IMAGE_MEDIA_TYPES, 'application/pdf', 'text/plain']),
-    size: z.number().int().nonnegative()
-  })
-  .strict()
+/** An attached file (`chatAttachmentSchema`): the server checks and reads it itself. */
+const chatAttachment = chatAttachmentSchema
 /** A chat tab's draft: text + attached files (references). */
 const chatDraft = z.object({
   text: z.string().max(1_000_000),

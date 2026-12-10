@@ -4,6 +4,22 @@
  * paths cannot drift.
  */
 import { z } from 'zod'
+import { CHAT_IMAGE_MEDIA_TYPES } from './chat-attachments'
+
+/**
+ * An attached file (`ChatAttachment`): a reference to an artifact of the tab's task (the
+ * server checks it is one, and reads the bytes itself — `chat-attachment-guard.ts`).
+ */
+export const chatAttachmentSchema = z
+  .object({
+    artifactId: z.string().min(1).max(200),
+    contentHash: z.string().min(1).max(128).optional(),
+    name: z.string().min(1).max(512),
+    kind: z.enum(['image', 'pdf', 'text']),
+    mediaType: z.enum([...CHAT_IMAGE_MEDIA_TYPES, 'application/pdf', 'text/plain']),
+    size: z.number().int().nonnegative()
+  })
+  .strict()
 
 /** `chat.respondPermission` args: the user's answer to a permission prompt. */
 export const chatPermissionArgsSchema = z.object({

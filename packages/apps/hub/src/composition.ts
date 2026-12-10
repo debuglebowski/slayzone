@@ -185,7 +185,8 @@ import {
   type AuthEventMap,
   type RestApiDeps,
   type FloatingAgentState,
-  sendToTaskAgent
+  sendToTaskAgent,
+  taskAgentTarget
 } from '@slayzone/api'
 import { createChatAttachmentReader } from './chat-attachment-reader'
 import { createHostBridge, type HostBridge } from './host-bridge.js'
@@ -2558,8 +2559,9 @@ export function composeServer(opts: {
   // SuperSlay's message window: what you type goes to the task's agent; a stopped one
   // is left alone (starting a terminal agent would open its task in the app).
   setAgentMessageRouterDeps({
-    send: (taskId, text, messageId) =>
-      sendToTaskAgent(restDeps, taskId, text, { startIfCold: false, messageId })
+    send: (taskId, text, messageId, attachments) =>
+      sendToTaskAgent(restDeps, taskId, text, { startIfCold: false, messageId, attachments }),
+    target: (taskId) => taskAgentTarget(restDeps, taskId)
   })
   setFindingsRouterDeps({
     deliver: (taskId, text) =>

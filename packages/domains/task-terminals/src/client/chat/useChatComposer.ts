@@ -16,6 +16,7 @@ import {
   isValidModelForMode,
   modelLabelForMode,
   modelsForMode,
+  attachmentMessageContent,
   userMessageAttachments,
   userMessageText,
   type ChatAttachment,
@@ -26,6 +27,7 @@ import {
 } from '@slayzone/terminal-contracts'
 import { useTRPCClient } from '../trpc'
 import { useChatQueue } from './useChatQueue'
+import { missingImagesMessage, withImagePaths } from './attachments/attachment-message'
 import { useAutocomplete } from './autocomplete/useAutocomplete'
 import { createSkillsSource } from './autocomplete/sources/skills'
 import { createCommandsSource } from './autocomplete/sources/commands'
@@ -665,10 +667,7 @@ export function useChatComposer({
             return
           }
         }
-        const content: UserContentBlock[] = [
-          ...files.map((attachment) => ({ type: 'attachment' as const, attachment })),
-          ...(toSend ? [{ type: 'text' as const, text: toSend }] : [])
-        ]
+        const content = attachmentMessageContent(toSend, files)
         // Clear BEFORE anything is awaited: the draft is saved per tab, and a
         // save in between would bring the sent text back.
         if (inFlight || queuedMessages.length > 0 || pendingQueuedMessages.length > 0) {
@@ -687,25 +686,9 @@ export function useChatComposer({
 
       // Materialize image attachments to abs filesystem paths and prepend to message.
       if (attachments.length > 0) {
-        const resolved = await Promise.all(
-          attachments.map(async (a) => {
-            const p = await getArtifactFilePath(a.artifactId)
-            return { ref: a, path: p }
-          })
-        )
-        const missing = resolved.filter((r) => r.path === null)
-        if (missing.length > 0) {
-          toast(
-            `${missing.length} image${missing.length === 1 ? '' : 's'} no longer available — skipping`
-          )
-        }
-        const imageRefs = resolved
-          .filter((r): r is { ref: ChatAttachment; path: string } => r.path !== null)
-          .map((r) => `![${r.ref.name}](${r.path})`)
-          .join('\n')
-        // Join only what is there: no attachment left means just the text (it
-        // used to start with a blank line).
-        toSend = [imageRefs, toSend].filter(Boolean).join('\n\n')
+        const withPaths = await withImagePaths(toSend, attachments, getArtifactFilePath)
+        if (withPaths.missing > 0) toast(missingImagesMessage(withPaths.missing))
+        toSend = withPaths.text
       }
 
       // Capture raw input + attachments BEFORE clearing — used by Stop/Esc to

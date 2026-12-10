@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { Express } from 'express'
 import { decideChatPrompt, type ChatPromptAnswer } from '@slayzone/task-terminals/prompt-answers'
-import type { ChatTurnStatus } from '@slayzone/terminal-contracts'
+import {
+  attachmentMessageContent,
+  type ChatAttachment,
+  type ChatTurnStatus
+} from '@slayzone/terminal-contracts'
 import type { ChatAccess, RestApiDeps } from '../types'
 import {
   chatHandler,
@@ -64,6 +68,8 @@ export async function sendChatMessage(
   input: {
     text: string
     messageId?: string
+    /** Files to send with it, before the text (the queue checks and seals them). */
+    attachments?: readonly ChatAttachment[]
     deliver: ChatDelivery | undefined
     ifNotRunning?: string
   }
@@ -80,7 +86,9 @@ export async function sendChatMessage(
   const queue = chat.deps().queueOps
   const item = await queue.push(target.tabId, input.text, input.text, {
     id: input.messageId ?? randomUUID(),
-    content: [{ type: 'text', text: input.text }],
+    content: input.attachments?.length
+      ? attachmentMessageContent(input.text, input.attachments)
+      : [{ type: 'text', text: input.text }],
     expectedMode: target.mode
   })
   if (input.deliver !== 'steer') return { messageId: item.id, started, steered: null }

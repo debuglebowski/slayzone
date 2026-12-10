@@ -203,6 +203,22 @@ export function userMessageAttachments(content: ReadonlyArray<UserContentBlock>)
     .map((b) => b.attachment)
 }
 
+/**
+ * A message with files, for a chat that takes them as blocks (`attachments: 'blocks'`):
+ * the files travel as references (the server reads them at write time) and the typed
+ * text goes LAST — Claude Code reads the last text block as the input, so a `/command`
+ * there still runs with the files attached. No text: the files alone.
+ */
+export function attachmentMessageContent(
+  text: string,
+  files: ReadonlyArray<ChatAttachment>
+): UserContentBlock[] {
+  return [
+    ...files.map((attachment) => ({ type: 'attachment' as const, attachment })),
+    ...(text ? [{ type: 'text' as const, text }] : [])
+  ]
+}
+
 /** Synthetic event emitted by the main process when the user sends a message. Buffered so it survives replay. */
 export interface UserMessageEvent {
   kind: 'user-message'

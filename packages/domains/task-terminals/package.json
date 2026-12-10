@@ -17,7 +17,8 @@
     "./prompt-answers": "./src/client/chat/prompts/prompt-answers.ts",
     "./tab-label": "./src/client/get-tab-label.ts",
     "./slash-commands": "./src/client/chat/autocomplete/slash-commands.ts",
-    "./queued-submissions": "./src/client/chat/queued-submissions.ts"
+    "./queued-submissions": "./src/client/chat/queued-submissions.ts",
+    "./attachment-message": "./src/client/chat/attachments/attachment-message.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"
