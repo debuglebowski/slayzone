@@ -455,6 +455,22 @@ test.describe('SuperSlay shortcuts', () => {
 
     await mainWindow.keyboard.press('Shift+Escape')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+
+    // A browser panel passes ⇧Esc on as a synthetic key: it comes back too, keys and all.
+    await intoTask(mainWindow)
+    await mainWindow.evaluate(() =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true
+        })
+      )
+    )
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    await expect(superslay(mainWindow)).toBeFocused()
   })
 
   test('on SuperSlay with focus in the task’s terminal: J steers, no other key reaches it', async ({

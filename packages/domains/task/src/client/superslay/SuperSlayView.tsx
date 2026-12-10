@@ -83,6 +83,7 @@ import {
   useTaskPagePlace
 } from '../taskPagePlace'
 import { somethingAbove } from '../keysAbove'
+import { useTRPCClient } from '../trpc'
 import { focusTaskPage } from '../taskPageFocus'
 import { useClaimTaskKeys } from '../taskKeysOwner'
 import { ViewTaskPage } from '../views/viewInjected'
@@ -264,6 +265,7 @@ export function SuperSlayView({
   const [page] = useState(createSuperSlayPageBridge)
   const available = useSyncExternalStore(page.subscribe, page.available)
   const rootRef = useRef<HTMLDivElement>(null)
+  const trpcClient = useTRPCClient()
   // How focus last came to a control of SuperSlay's: by keyboard (Tab), so ⏎ presses it,
   // or by a click, so ⏎ stays SuperSlay's. A press in progress marks the next focus.
   const pressing = useRef(false)
@@ -447,8 +449,17 @@ export function SuperSlayView({
   // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O and Complete (⌘⇧D, on the task
   // shown) always; then the mode's keys.
   const onKey = useStableCallback((e: KeyboardEvent): void => {
-    // A synthetic key (one a panel passes on) is not SuperSlay's.
-    if (!e.isTrusted) return
+    // A synthetic key is not SuperSlay's — save Unfocus (⇧Esc), which a browser panel
+    // passes on: it hands the keys back from a page in the task.
+    const forwarded = !e.isTrusted
+    if (
+      forwarded &&
+      !(
+        getSuperSlayState().mode === 'task' &&
+        matchesShortcut(e, useShortcutStore.getState().getKeys('unfocus'))
+      )
+    )
+      return
     pressing.current = false
     if (somethingAbove() || isModalDialogOpen(e)) return
     const { isRecording, getKeys } = useShortcutStore.getState()
@@ -476,7 +487,16 @@ export function SuperSlayView({
     // Unfocus (⇧Esc): the keys go back to SuperSlay from the task, or into it.
     const unfocus = matchesShortcut(e, getKeys('unfocus'))
     if (getSuperSlayState().mode === 'task') {
-      if (unfocus) return take(() => setMode('control'))
+      if (unfocus)
+        return take(() => {
+          setMode('control')
+          // The keyboard is the browser panel's (its own web contents): take it back.
+          if (forwarded)
+            void trpcClient.app.window.focusRenderer
+              .mutate()
+              .catch(() => undefined)
+              .then(() => rootRef.current?.focus({ preventScroll: true }))
+        })
       if (e.key === 'Escape' && messageOpen && !taskPanel()?.contains(document.activeElement))
         return take(closeMessage)
       return
