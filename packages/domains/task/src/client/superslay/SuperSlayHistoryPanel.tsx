@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import {
   AlarmClock,
@@ -6,6 +6,8 @@ import {
   ArrowRight,
   Ban,
   CheckCheck,
+  ChevronRight,
+  CircleDot,
   CircleCheck,
   CircleSlash,
   History,
@@ -14,30 +16,28 @@ import {
   Timer,
   Undo2
 } from 'lucide-react'
-import type {
-  SuperSlayHistoryEntry,
-  SuperSlaySessionMeta,
-  SuperSlaySessionRecord
-} from '@slayzone/history/shared'
-import { superSlayLengthLabel } from '@slayzone/tabs-state'
-import { cn } from '@slayzone/ui'
+import type { SuperSlayHistoryEntry, SuperSlaySessionRecord } from '@slayzone/history/shared'
+import { sessionLeftMs, superSlayLengthLabel } from '@slayzone/tabs-state'
+import { cn, useNow } from '@slayzone/ui'
 import { getTrpcClient } from '../trpc'
 import { formatSnoozeAt } from '../snooze-time'
 import {
   redoSuperSlay,
   undoSuperSlay,
   useSuperSlayHistory,
+  useSuperSlayTargets,
   useSuperSlayUndoable
 } from './superSlayHistory'
-import { useSuperSlay } from './superSlayStore'
+import { useSuperSlay, type SuperSlaySession } from './superSlayStore'
 import type { SuperSlayBoard } from './useSuperSlayData'
 
 const PAGE = 10
 
 /**
- * SuperSlay's History panel: what happened in this session and every one before it,
- * newest first, each session under a header of its own (when, how long, what it
- * counted), and undo / redo of the session's actions (Z, ⇧Z). A task's title shows it.
+ * SuperSlay's History panel: this session (its counts and clock, then what happened,
+ * newest first, on a timeline), and every session before it, one line each that opens
+ * to its own timeline. Undo / redo of this session's actions (Z, ⇧Z, or a row's own).
+ * A task's title shows it.
  */
 export function SuperSlayHistoryPanel({
   board,
@@ -101,46 +101,29 @@ export function SuperSlayHistoryPanel({
           testId="superslay-redo"
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {session && (
-          <SessionSection
-            testId="superslay-history-current"
-            title="This session"
-            startedAt={session.startedAt}
-            endedAt={null}
-            meta={{
-              lengthMinutes: sessionMinutes,
-              extendedMs: session.extendedMs,
-              slain: session.tally?.slain ?? 0,
-              done: session.tally?.done ?? 0,
-              projectIds: []
-            }}
+          <CurrentSession
+            session={session}
+            sessionMinutes={sessionMinutes}
             entries={entries}
-            projects={board.projects}
-            titleOf={(id) => taskTitle(id)}
-            onBoard={onBoard}
-            onShow={onShow}
             note={
               unsaved
                 ? 'This hub keeps no SuperSlay history: this session stays in this window.'
                 : null
             }
+            titleOf={(id) => taskTitle(id)}
+            onBoard={onBoard}
+            onShow={onShow}
           />
         )}
         {sessions.map((s) => (
-          <SessionSection
+          <PastSession
             key={s.id}
-            testId="superslay-history-session"
-            title={dayLabel(s.startedAt)}
-            startedAt={s.startedAt}
-            endedAt={s.endedAt ?? s.events.at(-1)?.at ?? null}
-            meta={s.meta}
-            entries={s.events}
-            projects={board.projects}
+            record={s}
             titleOf={(id) => taskTitle(id, s)}
             onBoard={onBoard}
             onShow={onShow}
-            note={null}
           />
         ))}
         {past.hasNextPage && (
@@ -155,7 +138,7 @@ export function SuperSlayHistoryPanel({
           </button>
         )}
         {!session && sessions.length === 0 && !past.isPending && (
-          <div className="px-2 py-1.5 text-xs text-muted-foreground">No sessions yet.</div>
+          <div className="px-3 py-2 text-xs text-muted-foreground">No sessions yet.</div>
         )}
       </div>
     </section>
@@ -195,87 +178,337 @@ function HistoryButton({
   )
 }
 
-/** One session: its header, then its entries, newest first. */
-function SessionSection({
-  testId,
-  title,
-  startedAt,
-  endedAt,
-  meta,
+/** What of a session's entries shows: its actions (with the time on the task before
+ * each), newest first. Showing a task is not one: it times the next action. */
+function timeline(
+  entries: readonly SuperSlayHistoryEntry[],
+  startedAt: number
+): { entry: SuperSlayHistoryEntry; spentMs: number | null }[] {
+  const shownAt = new Map<string, number>()
+  const out: { entry: SuperSlayHistoryEntry; spentMs: number | null }[] = []
+  for (const e of entries) {
+    if (e.kind === 'show') {
+      if (e.taskId) shownAt.set(e.taskId, e.at)
+      continue
+    }
+    const since = e.taskId ? (shownAt.get(e.taskId) ?? null) : null
+    out.push({
+      entry: e,
+      spentMs: e.taskId && e.kind !== 'slain' ? e.at - (since ?? startedAt) : null
+    })
+  }
+  return out.reverse()
+}
+
+/** This session: its counts, its clock, the task on now, then what happened. */
+function CurrentSession({
+  session,
+  sessionMinutes,
   entries,
-  projects,
+  note,
   titleOf,
   onBoard,
-  onShow,
-  note
+  onShow
 }: {
-  testId: string
-  title: string
-  startedAt: number
-  /** Null: still running. */
-  endedAt: number | null
-  meta: SuperSlaySessionMeta
+  session: SuperSlaySession
+  sessionMinutes: number
   entries: readonly SuperSlayHistoryEntry[]
-  projects: SuperSlayBoard['projects']
+  note: string | null
   titleOf: (taskId: string) => string | null
   onBoard: (taskId: string) => boolean
   onShow: (taskId: string) => void
-  note: string | null
 }): React.JSX.Element {
-  const projectNames = meta.projectIds
-    .map((id) => projects.find((p) => p.id === id)?.name)
-    .filter((n): n is string => !!n)
+  const now = useNow(1000)
+  const currentId = useSuperSlay((s) => s.currentId)
+  const shownAt = useSuperSlay((s) => s.shownAt)
+  const { undoId, redoId } = useSuperSlayTargets()
+  const left = sessionLeftMs(session, sessionMinutes, now)
+  const totalMs = sessionMinutes * 60_000 + session.extendedMs
+  const rows = timeline(entries, session.startedAt)
+  const currentTitle = currentId ? titleOf(currentId) : null
+  return (
+    <div data-testid="superslay-history-current">
+      <div className="grid grid-cols-3 gap-1.5 px-3 pt-3">
+        <Tile value={session.tally?.slain ?? 0} label="slain" tone="text-info" />
+        <Tile value={session.tally?.done ?? 0} label="done" tone="text-success" />
+        {left === null ? (
+          <Tile value={shortSpan(now - session.startedAt)} label="in session" />
+        ) : (
+          <Tile
+            value={shortSpan(Math.max(0, left))}
+            label={`left of ${superSlayLengthLabel(Math.round(totalMs / 60_000))}`}
+            tone={left <= 5 * 60_000 ? 'text-warning' : undefined}
+          />
+        )}
+      </div>
+      {left !== null && totalMs > 0 && (
+        <div className="px-3 pt-2.5">
+          <div className="h-1 overflow-hidden rounded-full bg-surface-3">
+            <div
+              className="h-full rounded-full bg-primary"
+              style={{
+                width: `${Math.min(100, Math.max(0, ((now - session.startedAt) / totalMs) * 100))}%`
+              }}
+            />
+          </div>
+          <div className="mt-1 flex justify-between text-[10px] text-muted-foreground tabular-nums">
+            <span>{clockOf(session.startedAt)}</span>
+            <span>{clockOf(session.startedAt + totalMs)}</span>
+          </div>
+        </div>
+      )}
+      {note && <div className="px-3 pt-2 text-[11px] text-muted-foreground">{note}</div>}
+      <div className="px-3 pt-3 pb-2">
+        {currentId && (
+          <Row
+            time="now"
+            dot={<Dot className="border-primary text-primary" hollow />}
+            title={currentTitle}
+            canShow={false}
+            onShow={() => undefined}
+            first
+            last={rows.length === 0}
+          >
+            <Pill className="text-primary" icon={<CircleDot className="size-3" />}>
+              On it
+            </Pill>
+            {shownAt > 0 && (
+              <span className="text-[11px] text-muted-foreground">
+                since {clockOf(shownAt, false)}
+              </span>
+            )}
+          </Row>
+        )}
+        {rows.map(({ entry, spentMs }, i) => (
+          <EntryRow
+            key={entry.id}
+            entry={entry}
+            spentMs={spentMs}
+            title={entry.taskId ? titleOf(entry.taskId) : null}
+            canShow={!!entry.taskId && onBoard(entry.taskId)}
+            onShow={() => entry.taskId && onShow(entry.taskId)}
+            first={!currentId && i === 0}
+            last={i === rows.length - 1}
+            undo={entry.id === undoId}
+            redo={entry.id === redoId}
+          />
+        ))}
+        {!currentId && rows.length === 0 && (
+          <div className="py-1 text-xs text-muted-foreground">Nothing yet.</div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** A session before this one: one line (when, how long, what it counted); a click
+ * shows what happened in it. */
+function PastSession({
+  record,
+  titleOf,
+  onBoard,
+  onShow
+}: {
+  record: SuperSlaySessionRecord
+  titleOf: (taskId: string) => string | null
+  onBoard: (taskId: string) => boolean
+  onShow: (taskId: string) => void
+}): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const endedAt = record.endedAt ?? record.events.at(-1)?.at ?? null
+  const rows = timeline(record.events, record.startedAt)
   const facts = [
-    `${clock(startedAt)}${endedAt ? `–${clock(endedAt)}` : ''}`,
-    endedAt ? duration(endedAt - startedAt) : null,
-    `${meta.slain} slain`,
-    `${meta.done} done`,
-    meta.lengthMinutes ? superSlayLengthLabel(meta.lengthMinutes) : null,
-    projectNames.length ? projectNames.join(', ') : null
+    endedAt ? spanLabel(endedAt - record.startedAt) : null,
+    `${record.meta.slain} slain`,
+    `${record.meta.done} done`
   ].filter(Boolean)
   return (
-    <div data-testid={testId} className="mb-2">
-      <div className="sticky top-0 z-10 flex items-baseline gap-2 bg-surface-1 px-1 py-1.5">
-        <span className="shrink-0 text-[11px] font-semibold tracking-wide text-foreground uppercase">
-          {title}
+    <div data-testid="superslay-history-session" data-open={open || undefined}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        data-testid="superslay-history-session-header"
+        className="group flex w-full items-center gap-1.5 px-3 py-2 text-left text-[11px]"
+      >
+        <ChevronRight
+          className={cn(
+            'size-3 shrink-0 text-muted-foreground transition-transform',
+            open && 'rotate-90'
+          )}
+        />
+        <span className="shrink-0 font-medium text-foreground group-hover:underline">
+          {dayLabel(record.startedAt)} · {clockOf(record.startedAt)}
         </span>
-        <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-          {facts.join(' · ')}
-        </span>
-      </div>
-      {note && <div className="px-2 pb-1 text-[11px] text-muted-foreground">{note}</div>}
-      {entries.length === 0 ? (
-        <div className="px-2 py-1 text-xs text-muted-foreground">Nothing yet.</div>
-      ) : (
-        [...entries]
-          .reverse()
-          .map((e) => (
-            <EntryRow
-              key={e.id}
-              entry={e}
-              title={e.taskId ? titleOf(e.taskId) : null}
-              canShow={!!e.taskId && onBoard(e.taskId)}
-              onShow={() => e.taskId && onShow(e.taskId)}
-            />
-          ))
+        <span className="min-w-0 truncate text-muted-foreground">{facts.join(' · ')}</span>
+        <span className="h-px min-w-3 flex-1 bg-border" />
+      </button>
+      {open && (
+        <div className="px-3 pb-2">
+          {rows.length === 0 ? (
+            <div className="py-1 pl-14 text-xs text-muted-foreground">Nothing happened.</div>
+          ) : (
+            rows.map(({ entry, spentMs }, i) => (
+              <EntryRow
+                key={entry.id}
+                entry={entry}
+                spentMs={spentMs}
+                title={entry.taskId ? titleOf(entry.taskId) : null}
+                canShow={!!entry.taskId && onBoard(entry.taskId)}
+                onShow={() => entry.taskId && onShow(entry.taskId)}
+                first={i === 0}
+                last={i === rows.length - 1}
+                undo={false}
+                redo={false}
+              />
+            ))
+          )}
+        </div>
       )}
     </div>
   )
 }
 
-const LOOK: Record<SuperSlayHistoryEntry['kind'], { icon: ReactNode; tone: string }> = {
-  acknowledge: { icon: <CheckCheck className="size-3.5" />, tone: 'text-warning' },
-  snooze: { icon: <AlarmClock className="size-3.5" />, tone: 'text-muted-foreground' },
-  unsnooze: { icon: <AlarmClockOff className="size-3.5" />, tone: 'text-muted-foreground' },
-  block: { icon: <Ban className="size-3.5" />, tone: 'text-destructive' },
-  unblock: { icon: <CircleSlash className="size-3.5" />, tone: 'text-muted-foreground' },
-  done: { icon: <CircleCheck className="size-3.5" />, tone: 'text-success' },
-  show: { icon: <ArrowRight className="size-3.5" />, tone: 'text-muted-foreground' },
-  slain: { icon: <Sword className="size-3.5" />, tone: 'text-foreground' },
-  extend: { icon: <Timer className="size-3.5" />, tone: 'text-info' }
+function Tile({
+  value,
+  label,
+  tone
+}: {
+  value: ReactNode
+  label: string
+  tone?: string
+}): React.JSX.Element {
+  return (
+    <div className="min-w-0 rounded-md bg-surface-2 px-2 py-1.5">
+      <div
+        className={cn(
+          'text-base leading-tight font-semibold tabular-nums',
+          tone ?? 'text-foreground'
+        )}
+      >
+        {value}
+      </div>
+      <div className="truncate text-[10px] text-muted-foreground">{label}</div>
+    </div>
+  )
 }
 
-/** What an entry says, before its task's title. */
+/** A row of the timeline: time, a dot on the rail, the task, what happened to it. */
+function Row({
+  time,
+  dot,
+  title,
+  canShow,
+  onShow,
+  first,
+  last,
+  faded,
+  children,
+  ...data
+}: {
+  time: string
+  dot: ReactNode
+  title: string | null
+  canShow: boolean
+  onShow: () => void
+  first: boolean
+  last: boolean
+  faded?: boolean
+  children: ReactNode
+  [key: `data-${string}`]: string | undefined
+}): React.JSX.Element {
+  return (
+    <div {...data} className="group/row grid grid-cols-[2.75rem_1.125rem_minmax(0,1fr)]">
+      <span className="pt-0.5 pr-2 text-right text-[10.5px] text-muted-foreground tabular-nums">
+        {time}
+      </span>
+      <span className="relative flex justify-center">
+        <span
+          className={cn(
+            'absolute w-px bg-border',
+            first ? 'top-2' : 'top-0',
+            last ? 'h-2' : 'bottom-0'
+          )}
+        />
+        {dot}
+      </span>
+      <div className="min-w-0 pb-3.5 pl-1.5">
+        {canShow ? (
+          <button
+            type="button"
+            onClick={onShow}
+            title="Show this task"
+            className={cn(
+              'line-clamp-2 text-left text-xs font-medium hover:underline',
+              faded ? 'text-muted-foreground line-through' : 'text-foreground'
+            )}
+          >
+            {title ?? 'A task'}
+          </button>
+        ) : (
+          <div
+            className={cn(
+              'line-clamp-2 text-xs font-medium',
+              faded || !title ? 'text-muted-foreground' : 'text-foreground',
+              faded && 'line-through'
+            )}
+          >
+            {title ?? 'A task no longer here'}
+          </div>
+        )}
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+function Dot({ className, hollow }: { className: string; hollow?: boolean }): React.JSX.Element {
+  return (
+    <span
+      className={cn(
+        'relative mt-1 size-2.5 rounded-full border-[1.5px] ring-[3px] ring-surface-1',
+        hollow ? 'bg-surface-1' : 'bg-current',
+        className
+      )}
+    />
+  )
+}
+
+function Pill({
+  className,
+  icon,
+  children
+}: {
+  className: string
+  icon: ReactNode
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <span
+      className={cn(
+        'inline-flex max-w-full items-center gap-1 rounded-full bg-current/12 py-px pr-2 pl-1.5 text-[10.5px] font-semibold',
+        className
+      )}
+    >
+      {icon}
+      <span className="truncate">{children}</span>
+    </span>
+  )
+}
+
+const LOOK: Record<SuperSlayHistoryEntry['kind'], { icon: ReactNode; tone: string }> = {
+  acknowledge: { icon: <CheckCheck className="size-3" />, tone: 'text-chart-1' },
+  snooze: { icon: <AlarmClock className="size-3" />, tone: 'text-warning' },
+  unsnooze: { icon: <AlarmClockOff className="size-3" />, tone: 'text-muted-foreground' },
+  block: { icon: <Ban className="size-3" />, tone: 'text-destructive' },
+  unblock: { icon: <CircleSlash className="size-3" />, tone: 'text-muted-foreground' },
+  done: { icon: <CircleCheck className="size-3" />, tone: 'text-success' },
+  show: { icon: <ArrowRight className="size-3" />, tone: 'text-muted-foreground' },
+  slain: { icon: <Sword className="size-3" />, tone: 'text-info' },
+  extend: { icon: <Timer className="size-3" />, tone: 'text-muted-foreground' }
+}
+
+/** What happened, on the entry's pill. */
 function verb(entry: SuperSlayHistoryEntry): string {
   const p = entry.payload ?? {}
   switch (entry.kind) {
@@ -292,91 +525,143 @@ function verb(entry: SuperSlayHistoryEntry): string {
         ? `Blocked on ${p.blockers} ${p.blockers === 1 ? 'task' : 'tasks'}`
         : typeof p.until === 'string'
           ? `Blocked until ${formatSnoozeAt(new Date(p.until), new Date(entry.at))}`
-          : 'Marked blocked'
+          : 'Blocked'
     case 'unblock':
       return 'Unblocked'
     case 'done':
       return 'Done'
     case 'show':
-      return p.via === 'prev' ? 'Back to' : p.via === 'pick' ? 'Picked' : 'Moved on to'
+      return 'Shown'
     case 'slain':
       return 'Slain'
     case 'extend':
-      return `Kept going · ${typeof p.minutes === 'number' ? p.minutes : '?'} min more`
+      return `${typeof p.minutes === 'number' ? p.minutes : '?'} min more`
   }
 }
 
 function EntryRow({
   entry,
+  spentMs,
   title,
   canShow,
-  onShow
+  onShow,
+  first,
+  last,
+  undo,
+  redo
 }: {
   entry: SuperSlayHistoryEntry
+  /** Time on the task before this happened; null: not timed. */
+  spentMs: number | null
   title: string | null
   canShow: boolean
   onShow: () => void
+  first: boolean
+  last: boolean
+  /** Undo takes this one next: its Undo shows on hover. */
+  undo: boolean
+  /** Redo takes this one next. */
+  redo: boolean
 }): React.JSX.Element {
   const { icon, tone } = LOOK[entry.kind]
   const undone = entry.undo === 'undone' || entry.undo === 'final'
-  const quiet = entry.kind === 'show'
   return (
-    <div
+    <Row
       data-testid="superslay-history-entry"
       data-kind={entry.kind}
       data-undo={entry.undo ?? undefined}
-      className={cn(
-        'flex min-h-7 items-center gap-2 rounded-md px-1.5 text-xs',
-        quiet ? 'text-muted-foreground' : 'text-foreground'
-      )}
+      time={clockOf(entry.at, false)}
+      dot={
+        <Dot
+          className={
+            undone ? 'border-muted-foreground text-muted-foreground' : cn('border-current', tone)
+          }
+          hollow={undone}
+        />
+      }
+      title={entry.kind === 'extend' ? 'Session extended' : title}
+      canShow={entry.kind !== 'extend' && canShow}
+      onShow={onShow}
+      first={first}
+      last={last}
+      faded={undone}
     >
-      <span className="w-9 shrink-0 text-[11px] text-muted-foreground tabular-nums">
-        {clock(entry.at)}
-      </span>
-      <span className={cn('shrink-0', tone, undone && 'opacity-50')}>{icon}</span>
-      <span
-        className={cn(
-          'flex min-w-0 flex-1 items-baseline gap-1',
-          undone && 'line-through opacity-60'
-        )}
-      >
-        <span className="shrink-0">{verb(entry)}</span>
-        {entry.taskId &&
-          (canShow ? (
-            <button
-              type="button"
-              onClick={onShow}
-              title="Show this task"
-              className="min-w-0 truncate text-left font-medium hover:underline"
-            >
-              {title ?? 'a task'}
-            </button>
-          ) : (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {title ?? 'a task no longer here'}
-            </span>
-          ))}
-      </span>
-      {entry.undo && (
-        <span
-          className={cn(
-            'shrink-0 rounded px-1 text-[10px]',
-            entry.undo === 'stale'
-              ? 'bg-warning/10 text-warning'
-              : 'bg-muted-foreground/10 text-muted-foreground'
-          )}
-        >
-          {entry.undo === 'stale' ? 'Changed since' : 'Undone'}
+      <Pill className={undone ? 'text-muted-foreground' : tone} icon={icon}>
+        {verb(entry)}
+      </Pill>
+      {undone && (
+        <Pill className="text-muted-foreground" icon={<Undo2 className="size-3" />}>
+          Undone
+        </Pill>
+      )}
+      {entry.undo === 'stale' && (
+        <span className="rounded border border-warning/40 px-1 text-[10px] text-warning">
+          Changed since
         </span>
       )}
-    </div>
+      {spentMs !== null && (
+        <span className="text-[10.5px] text-muted-foreground tabular-nums">
+          {shortSpan(spentMs)}
+        </span>
+      )}
+      {undo && (
+        <InlineAction onClick={() => void undoSuperSlay()} icon={<Undo2 className="size-3" />}>
+          Undo
+        </InlineAction>
+      )}
+      {redo && (
+        <InlineAction onClick={() => void redoSuperSlay()} icon={<Redo2 className="size-3" />}>
+          Redo
+        </InlineAction>
+      )}
+    </Row>
   )
 }
 
-const clock = (at: number): string =>
-  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+function InlineAction({
+  onClick,
+  icon,
+  children
+}: {
+  onClick: () => void
+  icon: ReactNode
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="hidden items-center gap-1 rounded px-1 text-[10.5px] text-muted-foreground group-hover/row:inline-flex hover:bg-accent hover:text-foreground"
+    >
+      {icon}
+      {children}
+    </button>
+  )
+}
 
-function duration(ms: number): string {
+/** "6:41 PM" (`withPeriod`), or "6:41": the clock in the user's locale. */
+function clockOf(at: number, withPeriod = true): string {
+  const parts = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).formatToParts(
+    new Date(at)
+  )
+  return parts
+    .filter((p) => withPeriod || p.type !== 'dayPeriod')
+    .map((p) => p.value)
+    .join('')
+    .trim()
+}
+
+/** "35s", "1m 12s", "2h 5m". */
+function shortSpan(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return s % 60 && m < 10 ? `${m}m ${s % 60}s` : `${m}m`
+  return `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`
+}
+
+/** "25 min", "1 h 10 min". */
+function spanLabel(ms: number): string {
   const minutes = Math.max(0, Math.round(ms / 60_000))
   if (minutes < 60) return `${minutes} min`
   const rest = minutes % 60
@@ -387,5 +672,11 @@ function dayLabel(at: number, now: number = Date.now()): string {
   const day = (t: number) => new Date(t).toDateString()
   if (day(at) === day(now)) return 'Today'
   if (day(at) === day(now - 86_400_000)) return 'Yesterday'
-  return new Date(at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+  return new Date(at)
+    .toLocaleDateString([], { weekday: 'long' })
+    .concat(
+      now - at > 6 * 86_400_000
+        ? `, ${new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })}`
+        : ''
+    )
 }

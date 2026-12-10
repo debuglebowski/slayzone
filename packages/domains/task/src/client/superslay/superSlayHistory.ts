@@ -333,3 +333,10 @@ export function useSuperSlayUndoable(): { canUndo: boolean; canRedo: boolean } {
   const canRedo = useSuperSlayHistory((s) => superSlayRedoTarget(s.entries) !== null)
   return { canUndo, canRedo }
 }
+
+/** The entries undo and redo would take now: their rows offer it. */
+export function useSuperSlayTargets(): { undoId: string | null; redoId: string | null } {
+  const undoId = useSuperSlayHistory((s) => superSlayUndoTarget(s.entries)?.id ?? null)
+  const redoId = useSuperSlayHistory((s) => superSlayRedoTarget(s.entries)?.id ?? null)
+  return { undoId, redoId }
+}

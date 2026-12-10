@@ -142,6 +142,8 @@ test.describe('SuperSlay history', () => {
     await expect(entries(mainWindow, 'acknowledge')).toHaveCount(0)
     const past = mainWindow.getByTestId('superslay-history-session').first()
     await expect(past).toBeVisible()
+    await expect(past.getByTestId('superslay-history-entry')).toHaveCount(0)
+    await past.getByTestId('superslay-history-session-header').click()
     await expect(
       past.locator('[data-testid="superslay-history-entry"][data-kind="acknowledge"]')
     ).toHaveCount(1)
