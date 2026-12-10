@@ -1,11 +1,6 @@
 /** Computer-local hook capture. Only lifecycle facts cross the authenticated hub link. */
 import http from 'node:http'
 import {
-  AGENT_HOOK_OUTPUT_CONTENT_TYPE,
-  createAgentTurnClock,
-  isGatedNudge,
-  isGatedStop,
-  REPORT_NUDGE_INTERVAL_MS,
   resolveAgentHook,
   sanitizeAgentHook,
   type ResolvedAgentHook
@@ -15,9 +10,6 @@ import {
   AGENT_REPORTS_EVENT_NAME,
   AGENT_FINDINGS_EVENT_NAME,
   ComputerNotificationMethods,
-  ComputerToHubMethods,
-  agentStopDecisionResultSchema,
-  agentNudgeDecisionResultSchema,
   type AgentHookFromWarm
 } from '@slayzone/computer-transport/shared'
 import type { HandlerContext } from './types'
@@ -43,12 +35,6 @@ const AGENT_HOOK_PATH = '/api/agent-hook'
  *  unbounded. Mirrors the server route's generous-but-bounded 1mb+ limit. */
 const MAX_BODY_BYTES = 2 * 1024 * 1024
 
-/**
- * How long a Stop hook waits for the hub's report-before-you-stop decision. Inside
- * notify.sh's 5 s curl budget; past it the agent simply stops (no block).
- */
-const STOP_DECISION_TIMEOUT_MS = 3_000
-
 export interface AgentHookServer {
   /** `http://127.0.0.1:<port>/api/agent-hook` — inject as SLAYZONE_AGENT_HOOK_URL. */
   url: string
@@ -71,76 +57,19 @@ export function createAgentHookServer(
    */
   warmOriginOf?: (hook: ResolvedAgentHook) => string | null,
   /**
-   * `now`: the turn clock's time source (tests step through the nudge window).
+   * `now`: the clock hook reports are timed by (tests step through time).
    * `linkedWorktrees`: the tasks this computer's worktrees belong to (task findings
    * never offer a worktree a task already links).
    */
   opts: { now?: () => number; linkedWorktrees?: LinkedWorktrees } = {}
 ): Promise<AgentHookServer> {
-  // Each task's last todo list (a TodoWrite reports only what changed), and the
-  // native prompts each agent still shows (closed when it moves on).
-  const reportsMemory = createHookReportsMemory()
+  // Each task's last todo list (a TodoWrite reports only what changed) and last reply.
+  const reportsMemory = createHookReportsMemory(opts.now ? { now: opts.now } : {})
   // The branch each agent's folder was on (task findings: a branch switch).
   const branchMemory = createBranchMemory()
   // The worktrees each agent's repo had when its turn began (task findings).
   const worktreeMemory = createWorktreeMemory()
   const linkedWorktrees: LinkedWorktrees = opts.linkedWorktrees ?? (async () => ({}))
-  // When each session's current turn began (its latest UserPromptSubmit), on THIS
-  // computer's clock: the hub is sent the turn's age, so skew cannot matter.
-  const turnClock = createAgentTurnClock(opts.now ? { now: opts.now } : {})
-  /**
-   * The hub's report-before-you-stop decision (terminal-contracts agent-stop-gate.ts)
-   * as the hook output body to hand the agent, or null. Offline, slow, or a hub from
-   * before the gate (method not found): null — the agent stops as it always did.
-   */
-  const stopDecision = async (hook: unknown, turnAgeMs: number): Promise<string | null> => {
-    if (!ctx.dialer.request) return null
-    try {
-      const result = agentStopDecisionResultSchema.safeParse(
-        await ctx.dialer.request(
-          ComputerToHubMethods.agentStopDecision,
-          { hook, turnAgeMs },
-          STOP_DECISION_TIMEOUT_MS
-        )
-      )
-      return result.success && result.data.output ? JSON.stringify(result.data.output) : null
-    } catch {
-      return null
-    }
-  }
-  /**
-   * The hub's mid-turn report nudge (terminal-contracts agent-stop-gate.ts) as the hook
-   * output body to hand the agent, or null; the turn clock is deferred by the hub's
-   * `recheckInMs` (a full window when the hub is offline, slow, or from before the
-   * nudge), so the per-tool hot path asks at most once per window.
-   */
-  const nudgeDecision = async (
-    hook: ResolvedAgentHook,
-    relayed: unknown,
-    turnAgeMs: number
-  ): Promise<string | null> => {
-    let recheckInMs = REPORT_NUDGE_INTERVAL_MS
-    let body: string | null = null
-    try {
-      if (ctx.dialer.request) {
-        const result = agentNudgeDecisionResultSchema.safeParse(
-          await ctx.dialer.request(
-            ComputerToHubMethods.agentNudgeDecision,
-            { hook: relayed, turnAgeMs },
-            STOP_DECISION_TIMEOUT_MS
-          )
-        )
-        if (result.success) {
-          recheckInMs = result.data.recheckInMs
-          body = result.data.output ? JSON.stringify(result.data.output) : null
-        }
-      }
-    } catch {
-      body = null
-    }
-    turnClock.deferNudge(hook, recheckInMs)
-    return body
-  }
   const server = http.createServer((req, res) => {
     // Only the hook path + POST are meaningful; everything else is a fast 404.
     if (req.method !== 'POST' || (req.url ?? '').split('?')[0] !== AGENT_HOOK_PATH) {
@@ -179,7 +108,6 @@ export function createAgentHookServer(
         res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
         return
       }
-      turnClock.observe(hook)
       try {
         await onHook?.(hook)
       } catch {
@@ -189,33 +117,20 @@ export function createAgentHookServer(
             .end('{"error":"Local prompt storage unavailable"}')
         return
       }
-      // A Stop the gate may block, in a turn this computer saw begin, or a PostToolUse
-      // whose turn is due a report nudge: the agent waits for the hub's decision. Every
-      // other hook is answered at once, as always.
-      const gatedStop = isGatedStop(hook)
-      const nudge = !gatedStop && isGatedNudge(hook) && turnClock.nudgeDue(hook)
-      // Deferred now, so concurrent tool hooks of the same turn do not ask again.
-      if (nudge) turnClock.deferNudge(hook, STOP_DECISION_TIMEOUT_MS)
-      const turnAgeMs = gatedStop || nudge ? turnClock.ageMs(hook) : null
-      const answer = (body: string | null): void => {
-        if (res.writableEnded || res.destroyed) return
-        if (body) res.writeHead(200, { 'content-type': AGENT_HOOK_OUTPUT_CONTENT_TYPE }).end(body)
-        else res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
-      }
-      if (turnAgeMs === null) answer(null)
-      let relayed: Record<string, unknown> | null = null
+      // Every hook is answered at once: nothing here ever holds an agent up.
+      if (!res.writableEnded && !res.destroyed)
+        res.writeHead(200, { 'content-type': 'application/json' }).end('{}')
       try {
         const warmId = warmOriginOf?.(hook) ?? null
         const fromWarm: AgentHookFromWarm | null = warmId ? { warmId } : null
-        relayed = { ...sanitizeAgentHook(hook), ...(fromWarm ? { fromWarm } : {}) }
         ctx.dialer.notify(ComputerNotificationMethods.event, {
           name: AGENT_HOOK_EVENT_NAME,
-          payload: relayed
+          payload: { ...sanitizeAgentHook(hook), ...(fromWarm ? { fromWarm } : {}) }
         })
       } catch {
         ctx.log('agent-hook relay failed')
       }
-      // The agent's own questions, prompts and todo tools, as reports (./agent-reports).
+      // The agent's todo tool and its turn-end reply, as reports (./agent-reports).
       try {
         const reports = reportsFromHook(hook, reportsMemory)
         if (reports.length > 0 && hook.taskId)
@@ -251,9 +166,6 @@ export function createAgentHookServer(
       void worktreesFromHook(hook, worktreeMemory, gitWorktreeLister, linkedWorktrees)
         .then(relayFindings)
         .catch(() => ctx.log('agent-findings worktree read failed'))
-      if (turnAgeMs !== null && nudge)
-        answer(relayed ? await nudgeDecision(hook, relayed, turnAgeMs) : null)
-      else if (turnAgeMs !== null) answer(relayed ? await stopDecision(relayed, turnAgeMs) : null)
     })
     req.on('error', () => {
       if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/json' }).end('{}')

@@ -6,7 +6,7 @@
  * Pure: which tasks wait on you and why (`waitingTasks`), which of them SuperSlay takes
  * and in what order (`superSlayQueue`), how it moves between them, its settings, and how
  * a session counts what you slew and finished (`tallySession`). The app feeds in the
- * board, the agents' states and the open asks.
+ * board and the agents' states.
  */
 import { isTaskSnoozed, taskAgentGroup, type Task } from '@slayzone/task-contracts'
 import type { TaskLayout } from '@slayzone/task-contracts'
@@ -26,8 +26,8 @@ import {
 
 /**
  * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`):
- * `asks` — an open ask, or an agent blocked on a question, a plan to approve or an MCP
- * server's request for input; `permission` — an agent waits for you to allow a tool;
+ * `asks` — an agent blocked on a question, a plan to approve or an MCP server's request
+ * for input (the key predates the removal of report asks and stays: settings store it); `permission` — an agent waits for you to allow a tool;
  * `error` — its main agent stopped with an error; `finished` — its main agent finished
  * its turn; `background` — it finished its turn but subagents or background jobs still
  * run. The last three until acknowledged. (A retired `idle` — an agent idle at its
@@ -47,7 +47,7 @@ export const SUPERSLAY_REASONS: ReadonlyArray<{
   {
     key: 'asks',
     label: 'Has a question',
-    hint: 'An agent asked you something or wants a plan approved, or an ask is open in the Inbox'
+    hint: 'An agent asked you something or wants a plan approved'
   },
   { key: 'permission', label: 'Needs permission', hint: 'An agent waits for you to allow a tool' },
   { key: 'error', label: 'Crashed', hint: 'Its agent stopped with an error' },
@@ -450,7 +450,7 @@ export type SuperSlayTask = Pick<
 
 /**
  * Why a task waits on you, by the shared agent group (`agentGroup`); null when it
- * doesn't. A blocker (an open ask, or an agent blocked on a question / permission;
+ * doesn't. A blocker (an agent blocked on a question / permission;
  * `true`: a blocker of unknown kind, counted a question) wins, then an unacknowledged
  * error, then any other unacknowledged stop: with subagents or jobs still running
  * (`background`) or not. Unread alone never makes a task wait on you, and a snoozed one
@@ -502,7 +502,6 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   tasks: readonly T[]
   /** A task's main agent state (`taskId:taskId`), or undefined without one. */
   stateOf: (taskId: string) => string | undefined
-  openAskTaskIds: ReadonlySet<string>
   /** What blocks each task's agents on the user (`useTaskBlockers`); absent: nothing. */
   blockers?: ReadonlyMap<string, SuperSlayBlocker>
   isDone: (task: T) => boolean
@@ -513,10 +512,7 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   for (const task of input.tasks) {
     if (task.archived_at || input.isDone(task)) continue
     if (isTaskSnoozed(task, input.now)) continue
-    // An open ask is a question, and a question comes before a permission.
-    const blocker = input.openAskTaskIds.has(task.id)
-      ? 'question'
-      : (input.blockers?.get(task.id) ?? null)
+    const blocker = input.blockers?.get(task.id) ?? null
     const reason = waitReason(task, input.stateOf(task.id), blocker)
     if (reason) out.push({ task, reason, since: needsYouSince(task) })
   }

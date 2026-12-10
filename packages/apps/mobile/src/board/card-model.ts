@@ -23,13 +23,7 @@ import {
 } from '@slayzone/workflow'
 import { formatEstimate, parseEstimateScale } from '@slayzone/projects-contracts'
 import { isUnread } from '@slayzone/task-contracts'
-import {
-  mergeHubAgents,
-  NO_OPEN_ASKS,
-  type OpenAskKeys,
-  taskAgentSessions,
-  taskIdOfSession
-} from '../agents/hub-agents'
+import { mergeHubAgents, taskAgentSessions, taskIdOfSession } from '../agents/hub-agents'
 import { type BoardProject, type BoardTask, type HubFeed, rowKey } from '../hub-board'
 import { dueDayLabel } from '../task-edit/fields'
 
@@ -196,12 +190,9 @@ export function cardModel(
 }
 
 /** Agents in Needs you, per project: by `rowKey(hubId, projectId)`. */
-export function projectWaitingCounts(
-  feeds: readonly HubFeed[],
-  asks: OpenAskKeys = NO_OPEN_ASKS
-): Map<string, number> {
+export function projectWaitingCounts(feeds: readonly HubFeed[]): Map<string, number> {
   const counts = new Map<string, number>()
-  for (const row of mergeHubAgents(feeds, asks)) {
+  for (const row of mergeHubAgents(feeds)) {
     if (row.group !== 'needs-you') continue
     const key = rowKey(row.hubId, row.task.project_id)
     counts.set(key, (counts.get(key) ?? 0) + 1)
@@ -210,11 +201,8 @@ export function projectWaitingCounts(
 }
 
 /** The 🔔 count: agents of every hub in Needs you. */
-export function waitingAgentCount(
-  feeds: readonly HubFeed[],
-  asks: OpenAskKeys = NO_OPEN_ASKS
-): number {
-  return mergeHubAgents(feeds, asks).filter((r) => r.group === 'needs-you').length
+export function waitingAgentCount(feeds: readonly HubFeed[]): number {
+  return mergeHubAgents(feeds).filter((r) => r.group === 'needs-you').length
 }
 
 export interface StatusLook {

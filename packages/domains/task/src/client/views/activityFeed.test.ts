@@ -98,7 +98,7 @@ describe('filterActivity', () => {
 describe('activityFacets', () => {
   it('offers the known types first, then others seen; projects and writers seen', () => {
     expect(activityFacets(rows, who)).toEqual({
-      types: ['note', 'done', 'blocked', 'ask', 'answer', 'todo', 'milestone'],
+      types: ['note', 'reply', 'todo', 'answer', 'ask', 'milestone'],
       projects: ['p1', 'p2'],
       who: ['Claude Code', 'You', 'Auto']
     })

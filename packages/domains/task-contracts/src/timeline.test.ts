@@ -175,31 +175,33 @@ describe('a lane', () => {
     expect(lane.segments).toEqual([{ kind: 'run', from: at(11), to: NOW, open: true }])
   })
 
-  it('waiting on you: from the ask to its answer, over any running; the oldest open ask is answered', () => {
+  it('waiting on you: since the task needs you (live), over any running', () => {
     const lane = timelineLane(
+      taskOf({ taskId: 't', spans: [span('running', iso(9), iso(11))] }),
+      w,
+      [],
+      at(11)
+    )!
+    expect(lane.state).toBe('wait')
+    expect(lane.waitingFor).toBe(35 * MIN)
+    expect(lane.segments).toEqual([
+      { kind: 'run', from: at(9), to: at(11), open: false },
+      { kind: 'wait', from: at(11), to: NOW, open: true }
+    ])
+    expect(lane.agentTime).toBe(2 * 60 * MIN)
+    // Stored waits (old hubs' asks) are not read.
+    const old = timelineLane(
       taskOf({
         taskId: 't',
         spans: [span('running', iso(9), null)],
-        waits: [
-          { askId: 'a1', question: 'Q1', askedAt: iso(9, 10), answeredAt: iso(9, 12) },
-          { askId: 'a3', question: 'Q3', askedAt: iso(11, 31), answeredAt: null },
-          { askId: 'a2', question: 'Q2', askedAt: iso(11, 0), answeredAt: null }
-        ]
+        waits: [{ askId: 'a', question: 'Q', askedAt: iso(10), answeredAt: null }]
       }),
       w,
       []
     )!
-    expect(lane.state).toBe('wait')
-    expect(lane.openAskId).toBe('a2')
-    expect(lane.waitingFor).toBe(35 * MIN)
-    expect(lane.segments).toEqual([
-      { kind: 'run', from: at(9), to: at(9, 10), open: false },
-      { kind: 'run', from: at(9, 12), to: at(11), open: false },
-      { kind: 'wait', from: at(9, 10), to: at(9, 12), open: false },
-      { kind: 'wait', from: at(11), to: NOW, open: true }
-    ])
-    // Agent time counts the running, also while an ask waited.
-    expect(lane.agentTime).toBe(NOW - at(9))
+    expect(old.state).toBe('run')
+    expect(old.segments.map((s) => s.kind)).toEqual(['run'])
+    expect(old).not.toHaveProperty('openAskId')
   })
 
   it('a done task’s bars are done; activity before the window is cut off', () => {
@@ -240,15 +242,17 @@ describe('a lane', () => {
           mark('todo', iso(10)),
           mark('answer', iso(11)),
           mark('forward', iso(11, 10)),
-          mark('custom', iso(11, 20))
+          mark('custom', iso(11, 20)),
+          mark('reply', iso(11, 30))
         ]
       }),
       w,
-      ['note', 'ask', 'todo']
+      ['note', 'ask', 'todo', 'reply']
     )!
     expect(lane.marks.map((g) => [g.kind, g.marks.length])).toEqual([
       ['ask', 2],
-      ['todo', 1]
+      ['todo', 1],
+      ['reply', 1]
     ])
     expect(lane.marks[0].at).toBe((at(9) + at(9, 1)) / 2)
     // Marks of hidden types still make a lane: the task had activity.
@@ -273,19 +277,17 @@ describe('a lane', () => {
 })
 
 describe('deriveTimeline', () => {
-  const waiting = taskOf({
-    taskId: 'waiting',
-    title: 'Waiting long',
-    waits: [{ askId: 'w1', question: 'Q', askedAt: iso(10), answeredAt: null }]
-  })
+  const waiting = taskOf({ taskId: 'waiting', title: 'Waiting long' })
   const waitingLess = taskOf({
     taskId: 'waitingLess',
     title: 'Waiting less',
     projectId: 'p2',
     projectName: 'Beta',
-    projectColor: null,
-    waits: [{ askId: 'w2', question: 'Q', askedAt: iso(11), answeredAt: null }]
+    projectColor: null
   })
+  // Needs you since: the live agent group's (a stopped agent the user has not seen).
+  const SINCE: Record<string, number> = { waiting: at(10), waitingLess: at(11) }
+  const waitingSince = (taskId: string): number | null => SINCE[taskId] ?? null
   const running = taskOf({
     taskId: 'running',
     title: 'Running',
@@ -302,7 +304,7 @@ describe('deriveTimeline', () => {
   const view = { projectIds: [] }
 
   it('waiting first (longest wait first), then running, idle, done; totals over the lanes', () => {
-    const t = deriveTimeline(tasks, { now: NOW, settings: settings(), view })
+    const t = deriveTimeline(tasks, { now: NOW, settings: settings(), view, waitingSince })
     expect(t.lanes.map((l) => l.task.taskId)).toEqual(['waiting', 'waitingLess', 'running', 'done'])
     expect(t.waitingNow).toBe(95 * MIN + 35 * MIN)
     expect(t.waitingTasks).toBe(2)
@@ -316,7 +318,12 @@ describe('deriveTimeline', () => {
   })
 
   it('latest activity first', () => {
-    const t = deriveTimeline(tasks, { now: NOW, settings: settings({ order: 'recent' }), view })
+    const t = deriveTimeline(tasks, {
+      now: NOW,
+      settings: settings({ order: 'recent' }),
+      view,
+      waitingSince
+    })
     // Three still going now: a tie, by title.
     expect(t.lanes.map((l) => l.task.taskId)).toEqual(['running', 'waitingLess', 'waiting', 'done'])
     const later = taskOf({ taskId: 'later', marks: [mark('note', iso(11, 34))] })
@@ -334,14 +341,16 @@ describe('deriveTimeline', () => {
     const byProject = deriveTimeline(tasks, {
       now: NOW,
       settings: settings({ projectIds: ['p2'] }),
-      view
+      view,
+      waitingSince
     })
     expect(byProject.lanes.map((l) => l.task.taskId)).toEqual(['waitingLess'])
     expect(byProject.projects.map((p) => p.id)).toEqual(['p1', 'p2'])
     const byState = deriveTimeline(tasks, {
       now: NOW,
       settings: settings({ states: ['run', 'done'] }),
-      view
+      view,
+      waitingSince
     })
     expect(byState.lanes.map((l) => l.task.taskId)).toEqual(['running', 'done'])
     expect(byState.waitingNow).toBe(0)
@@ -354,14 +363,20 @@ describe('deriveTimeline', () => {
     const t = deriveTimeline(tasks, {
       now: NOW,
       settings: settings(),
-      view: { projectIds: ['p1'], include: (task) => task.taskId !== 'done' }
+      view: { projectIds: ['p1'], include: (task) => task.taskId !== 'done' },
+      waitingSince
     })
     expect(t.lanes.map((l) => l.task.taskId)).toEqual(['waiting', 'running'])
     expect(t.projects.map((p) => p.id)).toEqual(['p1'])
   })
 
   it('grouped by project, in lane order', () => {
-    const t = deriveTimeline(tasks, { now: NOW, settings: settings({ group: 'project' }), view })
+    const t = deriveTimeline(tasks, {
+      now: NOW,
+      settings: settings({ group: 'project' }),
+      view,
+      waitingSince
+    })
     expect(t.groups?.map((g) => [g.project.name, g.lanes.map((l) => l.task.taskId)])).toEqual([
       ['Alpha', ['waiting', 'running', 'done']],
       ['Beta', ['waitingLess']]

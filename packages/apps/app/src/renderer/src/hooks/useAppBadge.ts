@@ -55,8 +55,7 @@ export function useAppBadge({
   hubIdByProject,
   defaultHubId,
   columnsByProjectId,
-  openTaskIds,
-  openAskTaskIds
+  openTaskIds
 }: {
   tasks: Task[]
   idleTasks: IdleTask[]
@@ -65,8 +64,6 @@ export function useAppBadge({
   columnsByProjectId: Map<string, ColumnConfig[] | null>
   /** Task ids open as tabs — for the "Only tasks open in tabs" setting. */
   openTaskIds: string[]
-  /** Tasks with an open `slay report ask` (a blocker: they need you). */
-  openAskTaskIds?: ReadonlySet<string>
 }): void {
   const trpc = useTRPC()
   const all = useQuery(trpc.settings.getAll.queryOptions()).data
@@ -82,7 +79,7 @@ export function useAppBadge({
             taskAgentGroup(
               task,
               s.byId[`${task.id}:${task.id}`],
-              blockedTaskIds.has(task.id) || (openAskTaskIds?.has(task.id) ?? false),
+              blockedTaskIds.has(task.id),
               isTerminalStatus(task.status, columnsByProjectId.get(task.project_id))
             ) === 'needs-you'
         )

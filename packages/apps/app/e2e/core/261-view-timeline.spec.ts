@@ -7,15 +7,17 @@ import {
   TEST_PROJECT_PATH,
   cliRoot,
   cliEnv,
-  createIsolatedGitRepo
+  createIsolatedGitRepo,
+  openTaskById
 } from '../fixtures/electron'
 import { addViewPanel, enableViews } from '../fixtures/views'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
 // The Timeline view panel (docs/plans/spaces-and-views.md; design "TIMELINE v2"): one lane
 // per task with agent activity in the range — running bars from the agents' state history
-// (recorded by the hub on every state change), waiting-on-you bars from open asks, marks
-// from reports. Range Today / 24 hours / 7 days, kept in the panel's settings. The view's
-// project scope applies. An open ask's Answer opens it in an Inbox (here: Needs me).
+// (recorded by the hub on every state change), a waiting-on-you bar while the task is in
+// Needs you (its main agent stopped, not acknowledged), marks from reports. Range Today /
+// 24 hours / 7 days, kept in the panel's settings. The view's project scope applies.
 
 interface ViewStore {
   __slayzone_tabStore: {
@@ -99,7 +101,6 @@ test.describe('View: Timeline', () => {
   let asker = ''
   let finished = ''
   let other = ''
-  let askId = ''
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
@@ -109,7 +110,15 @@ test.describe('View: Timeline', () => {
     const p = await s.createProject({ name: 'Lanes', color: '#3b82f6', path: TEST_PROJECT_PATH })
     projectId = p.id
     runner = (await s.createTask({ projectId, title: 'Runner task', status: 'in_progress' })).id
-    asker = (await s.createTask({ projectId, title: 'Asker task', status: 'in_progress' })).id
+    // A plain shell agent: its main session settles at `idle` (a stopped agent).
+    asker = (
+      await s.createTask({
+        projectId,
+        title: 'Asker task',
+        status: 'in_progress',
+        agentId: 'terminal'
+      })
+    ).id
     finished = (await s.createTask({ projectId, title: 'Finished task', status: 'done' })).id
     const o = await s.createProject({
       name: 'Elsewhere',
@@ -174,24 +183,48 @@ test.describe('View: Timeline', () => {
       )
       .toBe(1)
 
-    // Reports: an open ask (asked 30 minutes ago) and a note.
-    const post = async (task: string, body: object) => {
-      const res = await fetch(`http://${hub}/api/tasks/${task}/reports`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
-        body: JSON.stringify({ ...body, author: { type: 'agent', id: 'claude-code' } })
+    // The asker's agent stopped 30 minutes ago and the user has not acknowledged it: it
+    // needs you since then.
+    await openTaskById(mainWindow, asker)
+    await waitForPtySession(mainWindow, getMainSessionId(asker))
+    await expect
+      .poll(() =>
+        mainWindow.evaluate(
+          (id) =>
+            (
+              window as unknown as {
+                __slayzone_terminalStateStore: {
+                  getState: () => { byId: Record<string, string> }
+                }
+              }
+            ).__slayzone_terminalStateStore.getState().byId[id],
+          getMainSessionId(asker)
+        )
+      )
+      .toBe('idle')
+    await s.updateTask({ id: asker, needsAttention: true, acknowledged: false })
+    const stoppedAt = Date.parse(ago(30))
+    await sql(
+      electronApp,
+      'UPDATE tasks SET needs_attention_at = ?, agent_state_at = ? WHERE id = ?',
+      [stoppedAt, stoppedAt, asker]
+    )
+    await s.refreshData()
+
+    // A note on the runner.
+    const res = await fetch(`http://${hub}/api/tasks/${runner}/reports`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
+      body: JSON.stringify({
+        type: 'note',
+        text: 'Root cause found',
+        author: { type: 'agent', id: 'claude-code' }
       })
-      expect(res.status).toBe(200)
-      return ((await res.json()) as { data: { report: { id: string } } }).data.report.id
-    }
-    askId = await post(asker, { type: 'ask', text: 'Re-record the snapshots?' })
-    await sql(electronApp, 'UPDATE task_reports SET created_at = ? WHERE id = ?', [ago(30), askId])
-    await post(runner, { type: 'note', text: 'Root cause found' })
+    })
+    expect(res.status).toBe(200)
   })
 
-  test('lanes, bars and marks; range switches; scope; filter; Answer opens the Inbox', async ({
-    mainWindow: page
-  }) => {
+  test('lanes, bars and marks; range switches; scope; filter', async ({ mainWindow: page }) => {
     const views = tabStore(page)
     const viewId = await views.create('Waiting on me')
     const viewPage = page.locator(`[data-testid="view-page"][data-view-id="${viewId}"]`)
@@ -204,7 +237,7 @@ test.describe('View: Timeline', () => {
         has: page.getByTestId('timeline-lane-title').getByText(title, { exact: true })
       })
 
-    // Today: the asker (waiting on you) first, then the runner (running).
+    // Today: the asker (needs you) first, then the runner (running).
     await expect(lane('Asker task')).toHaveAttribute('data-state', 'wait', { timeout: 20_000 })
     await expect(lane('Runner task')).toHaveAttribute('data-state', 'run')
     await expect(lane('Other task')).toHaveAttribute('data-state', 'idle')
@@ -255,43 +288,6 @@ test.describe('View: Timeline', () => {
     await views.setScope(viewId, null)
     await expect(timeline.getByTestId('timeline-lane')).toHaveCount(4, { timeout: 15_000 })
 
-    // Answer: this view has no Inbox, so Needs me opens on the ask.
-    await lane('Asker task').getByTestId('timeline-answer').click()
-    await expect.poll(() => views.activeViewId()).toBe('view-needs-me')
-    const inbox = page
-      .locator('[data-testid="view-page"][data-view-id="view-needs-me"]')
-      .getByTestId('view-inbox-panel')
-    await expect(inbox.getByTestId('inbox-card')).toContainText('Re-record the snapshots?', {
-      timeout: 15_000
-    })
-    await expect(inbox.getByTestId('inbox-card')).toContainText('Asker task')
     expect(projectId).toBeTruthy()
-  })
-
-  test('Answer with an Inbox in the view shows the ask there', async ({
-    electronApp,
-    mainWindow: page
-  }) => {
-    const views = tabStore(page)
-    // A second open ask, older, so the Inbox would show it first by itself.
-    const res = await fetch(`http://${hub}/api/tasks/${other}/reports`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
-      body: JSON.stringify({ type: 'ask', text: 'Unrelated question?' })
-    })
-    expect(res.status).toBe(200)
-    const older = ((await res.json()) as { data: { report: { id: string } } }).data.report.id
-    await sql(electronApp, 'UPDATE task_reports SET created_at = ? WHERE id = ?', [ago(90), older])
-    const viewId = await views.create('Timeline and Inbox')
-    const viewPage = page.locator(`[data-testid="view-page"][data-view-id="${viewId}"]`)
-    await expect(viewPage).toBeVisible()
-    await addViewPanel(page, viewPage, 'inbox')
-    await addViewPanel(page, viewPage, 'timeline')
-    const timeline = viewPage.getByTestId('view-timeline-panel')
-    const askerLane = timeline.getByTestId('timeline-lane').filter({ hasText: 'Asker task' })
-    await askerLane.getByTestId('timeline-answer').click({ timeout: 20_000 })
-    expect(await views.activeViewId()).toBe(viewId)
-    await expect(viewPage.getByTestId('inbox-card')).toContainText('Re-record the snapshots?')
-    expect(askId).toBeTruthy()
   })
 })

@@ -1,21 +1,24 @@
 /**
  * The Tasks panel's Map display (docs/plans/spaces-and-views.md): where each task's dot
  * goes. Grouped by orchestrator it is a radial tree — You in the middle, each task
- * linked to whoever controls it — and questions travel along the links toward
- * whoever holds them. Any other grouping: one zone per group. DOM-free; the SVG is
- * drawn from these numbers.
+ * linked to whoever controls it — and every task that needs you sends a dot up the
+ * links to You. Any other grouping: one zone per group. DOM-free; the SVG is drawn from
+ * these numbers.
  */
 
 export type MapNodeState = 'waiting' | 'running' | 'done' | 'idle' | 'blocked'
 
-/** A dot's colour: a question first, then a working agent, then the task's own state. */
+/**
+ * A dot's colour: Needs you first (its agent waits for you: the agent group's), then a
+ * working agent, then the task's own state.
+ */
 export function mapNodeState(s: {
-  openAsks: number
+  needsYou: boolean
   running: boolean
   done: boolean
   blocked: boolean
 }): MapNodeState {
-  if (s.openAsks > 0) return 'waiting'
+  if (s.needsYou) return 'waiting'
   if (s.running) return 'running'
   if (s.done) return 'done'
   return s.blocked ? 'blocked' : 'idle'
@@ -150,45 +153,29 @@ export function layoutRadial(
   return { you: { x: 0, y: 0 }, nodes, box }
 }
 
-export interface QuestionFlow {
-  /** The task that asked. */
+export interface NeedsYouFlow {
+  /** The task that needs you. */
   taskId: string
-  /** The dots the question passes, from the asking task on. */
+  /** The dots its signal passes up the control chain, from the task on to You. */
   path: string[]
-  /** Held by an agent (its orchestrator, or one it was handed to): not yet with you. */
-  held: boolean
 }
 
-/**
- * Where each open question travels: a held one to whoever holds it (its node, else the
- * asking task's controller), any other up the chain to You. `asks` are open asks with
- * the task id of who holds each (null: you).
- */
-export function questionFlows(
-  layout: RadialLayout,
-  asks: ReadonlyArray<{ taskId: string; holderId: string | null }>
-): QuestionFlow[] {
+/** Where each task that needs you sends its dot: up its control chain to You. */
+export function needsYouFlows(layout: RadialLayout, taskIds: Iterable<string>): NeedsYouFlow[] {
   const byId = new Map(layout.nodes.map((n) => [n.id, n]))
-  const chain = (id: string): string[] => {
-    const path = [id]
+  const flows: NeedsYouFlow[] = []
+  for (const taskId of taskIds) {
+    if (!byId.has(taskId)) continue
+    const path = [taskId]
     const seen = new Set(path)
-    let at = byId.get(id)?.parent ?? YOU
+    let at = byId.get(taskId)?.parent ?? YOU
     while (at !== YOU && !seen.has(at)) {
       path.push(at)
       seen.add(at)
       at = byId.get(at)?.parent ?? YOU
     }
     path.push(YOU)
-    return path
-  }
-  const flows: QuestionFlow[] = []
-  for (const a of asks) {
-    const node = byId.get(a.taskId)
-    if (!node) continue
-    if (a.holderId) {
-      const to = byId.has(a.holderId) && a.holderId !== a.taskId ? a.holderId : node.parent
-      flows.push({ taskId: a.taskId, path: [a.taskId, to], held: true })
-    } else flows.push({ taskId: a.taskId, path: chain(a.taskId), held: false })
+    flows.push({ taskId, path })
   }
   return flows
 }

@@ -1,10 +1,9 @@
 import { z } from 'zod'
 import { router, publicProcedure } from '@slayzone/trpc-server'
-import { handoffMessage, reportInput } from '@slayzone/task-contracts'
+import { reportInput } from '@slayzone/task-contracts'
 import { TRPCError } from '@trpc/server'
 import {
   addReport,
-  listAsks,
   listRecentReports,
   listReportDigests,
   readTaskReports,
@@ -12,13 +11,10 @@ import {
 } from './reports'
 
 /**
- * `reports.*`: the app's side of agent reports (`slay report` is the agents' side, over
- * REST). Read a task's reports and what they imply; answer an ask, which also delivers
- * the answer into the asking agent's live session.
+ * `reports.*`: the app's side of agent reports (`slay report note` and an agent's hooks
+ * are the agents' side). Read a task's reports and what they imply, and add a note.
  */
 export interface ReportsRouterDeps {
-  /** Deliver text into a task's main agent (`POST /api/agent/:id/send`'s path). */
-  deliver: (taskId: string, text: string) => Promise<void>
   /** The board/task refresh signal after a write. */
   changed: (taskId: string) => void
 }
@@ -28,24 +24,26 @@ export function setReportsRouterDeps(next: ReportsRouterDeps): void {
   deps = next
 }
 
-function toTrpc(err: unknown): never {
-  if (err instanceof ReportError)
-    throw new TRPCError({
-      code: err.status === 404 ? 'NOT_FOUND' : err.status === 409 ? 'CONFLICT' : 'BAD_REQUEST',
-      message: err.message
-    })
-  throw err
-}
+/** Asks were removed in v0.47: `reports.handoff` refuses with this. */
+const ASKS_REMOVED =
+  'Asks were removed: answer an agent in its own session, or send it a message (slay agent send)'
 
 export const reportsRouter = router({
   listForTask: publicProcedure
     .input(z.object({ taskId: z.string() }))
-    .query(({ ctx, input }) => readTaskReports(ctx.db, input.taskId)),
+    .query(async ({ ctx, input }) => ({
+      ...(await readTaskReports(ctx.db, input.taskId)),
+      // An app older than v0.47 reads `asks` unguarded (its Activity panel): always none.
+      asks: [] as never[]
+    })),
 
-  /** Asks across tasks (the Inbox): open ones oldest first, or answered newest first. */
+  /**
+   * Kept for apps older than v0.47 (their Inbox and badges call it): asks were removed,
+   * so there are none.
+   */
   asks: publicProcedure
     .input(z.object({ state: z.enum(['open', 'answered']), limit: z.number().int().optional() }))
-    .query(({ ctx, input }) => listAsks(ctx.db, input)),
+    .query((): never[] => []),
 
   /** The newest reports across tasks (the Activity view). */
   recent: publicProcedure
@@ -53,66 +51,39 @@ export const reportsRouter = router({
     .query(({ ctx, input }) => listRecentReports(ctx.db, input)),
 
   /**
-   * Each task's newest note, open asks and todos done of total, for every task at once
-   * (the view's Tasks panel cards and Map): one read for the whole board.
+   * Each task's headline and todos done of total, for every task at once (the view's
+   * Tasks panel cards and Map): one read for the whole board.
    */
   digest: publicProcedure.query(({ ctx }) => listReportDigests(ctx.db)),
 
-  /**
-   * ✦ Send to agent: hand one ask to an agent (`toTaskId`'s), which gets it in its
-   * session with how to answer it or pass it back. The Inbox shows who has it.
-   */
+  /** Kept for apps older than v0.47 (the Inbox's ✦ Send to agent): asks were removed. */
   handoff: publicProcedure
     .input(z.object({ taskId: z.string(), askId: z.string(), toTaskId: z.string() }))
-    .mutation(async ({ ctx, input }) => {
-      const added = await addReport(
-        ctx.db,
-        input.taskId,
-        { type: 'handoff', ref: input.askId, payload: { to: input.toTaskId } },
-        { type: 'user', id: ctx.principal?.userId ?? null }
-      ).catch(toTrpc)
-      deps?.changed(input.taskId)
-      const data = await readTaskReports(ctx.db, input.taskId)
-      const ask = data.asks.find((a) => a.id === added.report.ref)
-      const from = await ctx.db.get<{ title: string }>('SELECT title FROM tasks WHERE id = ?', [
-        input.taskId
-      ])
-      let delivered = false
-      let deliveryError: string | null = null
-      if (ask && deps) {
-        try {
-          await deps.deliver(
-            input.toTaskId,
-            handoffMessage(ask, { taskId: input.taskId, title: from?.title ?? '' })
-          )
-          delivered = true
-        } catch (err) {
-          deliveryError = err instanceof Error ? err.message : String(err)
-        }
-      }
-      return { report: added.report, delivered, deliveryError }
+    .mutation((): never => {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: ASKS_REMOVED })
     }),
 
-  /** The user writes a report on a task: in practice an answer to one of its asks. */
+  /** The user adds a note to a task (the only report a user writes). */
   add: publicProcedure
     .input(z.object({ taskId: z.string(), report: reportInput }))
     .mutation(async ({ ctx, input }) => {
-      const added = await addReport(ctx.db, input.taskId, input.report, {
-        type: 'user',
-        id: ctx.principal?.userId ?? null
-      }).catch(toTrpc)
-      deps?.changed(input.taskId)
-      let delivered = false
-      let deliveryError: string | null = null
-      if (added.answered && deps) {
-        try {
-          await deps.deliver(input.taskId, added.answered.message)
-          delivered = true
-        } catch (err) {
-          deliveryError = err instanceof Error ? err.message : String(err)
-        }
+      let report
+      try {
+        report = await addReport(ctx.db, input.taskId, input.report, {
+          type: 'user',
+          id: ctx.principal?.userId ?? null
+        })
+      } catch (err) {
+        if (err instanceof ReportError)
+          throw new TRPCError({
+            code: err.status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST',
+            message: err.message
+          })
+        throw err
       }
-      return { report: added.report, delivered, deliveryError }
+      deps?.changed(input.taskId)
+      // `delivered` / `deliveryError` stay in the shape older apps read (an answer was delivered).
+      return { report, delivered: false, deliveryError: null as string | null }
     })
 })
 

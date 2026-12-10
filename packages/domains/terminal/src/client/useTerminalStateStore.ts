@@ -142,9 +142,8 @@ export function useSessionWaiting(sessionId: string): SessionWaiting | undefined
 
 /** Task IDs with a session (main or any other tab) clearly blocked on the user —
  *  a question, permission prompt, elicitation or a waiting subagent
- *  (`isSessionBlocked`). One of the blockers of the agent group (`agentGroup`);
- *  open `slay report ask`s are the caller's to add. Re-renders only on membership
- *  change. */
+ *  (`isSessionBlocked`): the agent group's blocker (`agentGroup`). Re-renders only
+ *  on membership change. */
 export function useBlockedTaskIds(): Set<string> {
   const ids = useTerminalStateStore(useShallow((s) => blockedTaskIds(s.waitingById)))
   return useMemo(() => new Set(ids), [ids])

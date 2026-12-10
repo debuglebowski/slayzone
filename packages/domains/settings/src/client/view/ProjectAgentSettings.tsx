@@ -1,14 +1,12 @@
 import { agentModeLabel } from '@slayzone/ui'
 import { getModeLabel, getVisibleModes, useAgents } from '@slayzone/terminal'
 import {
-  AGENT_REPORT_ENFORCEMENT_SETTING,
   AGENT_STARTUP_SETTING,
   chatModesForMode,
   defaultChatModeForMode,
   defaultChatModeSettingKey
 } from '@slayzone/terminal-contracts'
-import { ON_OFF_OPTIONS, ProjectOverrideRow, type OverrideOption } from './ProjectOverrideRow'
-import { ReportEnforcementDescription } from '../tabs/panels-settings/AgentHubSettings'
+import { ProjectOverrideRow, type OverrideOption } from './ProjectOverrideRow'
 import { ProjectComposerSuggestions } from './ProjectComposerSuggestions'
 
 const STARTUP_OPTIONS: OverrideOption[] = [
@@ -50,14 +48,6 @@ export function ProjectAgentSettings({ projectId }: { projectId: string }) {
           help="When an agent starts after you open its task."
           options={STARTUP_OPTIONS}
           fallback="auto"
-        />
-        <ProjectOverrideRow
-          projectId={projectId}
-          settingKey={AGENT_REPORT_ENFORCEMENT_SETTING}
-          label="Report enforcement"
-          help={<ReportEnforcementDescription />}
-          options={ON_OFF_OPTIONS}
-          fallback="0"
         />
         {(['claude-chat', 'codex-chat'] as const).map((mode) => (
           <ProjectOverrideRow

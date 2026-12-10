@@ -1,14 +1,13 @@
 /**
  * The hub's Needs you edges (`needs-you-watch.ts`): a task entering Needs you — a
  * finished turn not acknowledged, or any blocker (question, permission prompt, a
- * subagent's prompt, an open ask) — and leaving it (acknowledged, the main agent
+ * subagent's prompt; agent state only, never a report) — and leaving it (acknowledged, the main agent
  * working again, the blocker answered, snoozed, archived, deleted). Opening the task
  * (unread cleared) is no leave. Boot seeds what already stands there, telling no one.
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/apps/hub/src/needs-you-watch.test.ts
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentWaitingOn, TerminalState } from '@slayzone/terminal-contracts'
-import { addReport } from '@slayzone/task/server'
 import { createTestHarness } from '../../../shared/test-utils/ipc-harness.js'
 import { createNeedsYouWatch, type NeedsYouEntry, type NeedsYouSession } from './needs-you-watch'
 
@@ -115,26 +114,18 @@ describe('entering Needs you', () => {
     expect(entered).toEqual([{ taskId: t, tabId: 'tab-2', kind: 'asks' }])
   })
 
-  it('an open ask enters; its answer leaves', async () => {
+  it('a stored ask (from before asks were removed) never puts a task in Needs you', async () => {
     const t = task()
     const w = await watch()
     main(t, 'running')
-    const { report } = await addReport(
-      h.slayDb,
-      t,
-      { type: 'ask', text: 'Which DB?' },
-      { type: 'agent', id: null }
-    )
+    void h.db
+      .prepare(
+        `INSERT INTO task_reports (id, task_id, type, text, author_type) VALUES (?, ?, 'ask', ?, 'agent')`
+      )
+      .run(crypto.randomUUID(), t, 'Which DB?')
     await w.check([t])
-    expect(entered).toEqual([{ taskId: t, tabId: t, kind: 'asks' }])
-    await addReport(
-      h.slayDb,
-      t,
-      { type: 'answer', ref: report.id, text: 'SQLite' },
-      { type: 'user', id: null }
-    )
-    await w.check([t])
-    expect(left).toEqual([t])
+    await w.check(undefined)
+    expect(entered).toEqual([])
   })
 
   it('an unnamed change finds a blocked task it never saw', async () => {
@@ -235,14 +226,14 @@ describe('a hub restart', () => {
     const blocked = task()
     const acked = task()
     set(stopped, 'acknowledged = 0')
-    await addReport(h.slayDb, blocked, { type: 'ask', text: 'Go?' }, { type: 'agent', id: null })
+    main(blocked, 'running', { awaitingUser: true })
     const w = await watch()
     expect(seeded).toEqual(expect.arrayContaining([stopped, blocked]))
     expect(seeded).not.toContain(acked)
     expect(entered).toEqual([])
 
     main(stopped, 'starting')
-    main(blocked, 'idle')
+    main(blocked, 'idle', { awaitingUser: true })
     main(acked, 'idle')
     await w.check(undefined)
     expect(entered).toEqual([])

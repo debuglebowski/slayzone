@@ -9,8 +9,10 @@ import {
   TEST_PROJECT_PATH,
   cliRoot,
   cliEnv,
-  createIsolatedGitRepo
+  createIsolatedGitRepo,
+  openTaskById
 } from '../fixtures/electron'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 import { addViewPanel, enableViews } from '../fixtures/views'
 import {
   getViewState,
@@ -21,8 +23,8 @@ import {
 import { homeTempDir, removeHomeTempDirs } from '../fixtures/home-temp-dirs'
 
 // Views (docs/plans/spaces-and-views.md, phase 2): the sidebar lists them; a click shows
-// one in the Home tab. "Needs me" is an Inbox of every agent's open questions, answered
-// in place. A view's panels can be added, and its layout is kept. Tasks is the Home
+// one in the Home tab. "Needs me" is a Tasks panel of the tasks in Needs you (a stopped
+// main agent not acknowledged yet). A view's panels can be added, and its layout is kept. Tasks is the Home
 // board of the view's project, or of every project (260 covers it in depth); a Web page
 // shows its URL in a browser view of the view's own (`view:<viewId>`).
 
@@ -86,11 +88,16 @@ const viewStore = (page: Page) => ({
     })
 })
 
-interface Asks {
-  id: string
-  question: string
-  answer: { text: string } | null
-}
+const mainState = (page: Page, taskId: string) =>
+  page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __slayzone_terminalStateStore: { getState: () => { byId: Record<string, string> } }
+        }
+      ).__slayzone_terminalStateStore.getState().byId[id],
+    getMainSessionId(taskId)
+  )
 
 test.describe('Views', () => {
   test.describe.configure({ timeout: 90_000 })
@@ -108,7 +115,13 @@ test.describe('Views', () => {
     const s = seed(mainWindow)
     const p = await s.createProject({ name: 'Views', color: '#a855f7', path: TEST_PROJECT_PATH })
     projectId = p.id
-    const t = await s.createTask({ projectId: p.id, title: 'Asking task', status: 'todo' })
+    // A plain shell agent: its main session settles at `idle` (a stopped agent).
+    const t = await s.createTask({
+      projectId: p.id,
+      title: 'Asking task',
+      status: 'todo',
+      agentId: 'terminal'
+    })
     taskId = t.id
     const scoped = await s.createProject({
       name: 'Scoped',
@@ -119,6 +132,12 @@ test.describe('Views', () => {
     scopedTaskId = (
       await s.createTask({ projectId: scoped.id, title: 'Scoped task', status: 'todo' })
     ).id
+    await s.refreshData()
+    // Its agent stopped, and the user has not acknowledged it: it needs you.
+    await openTaskById(mainWindow, taskId)
+    await waitForPtySession(mainWindow, getMainSessionId(taskId))
+    await expect.poll(() => mainState(mainWindow, taskId)).toBe('idle')
+    await s.updateTask({ id: taskId, acknowledged: false })
     await s.refreshData()
     // The Views section lives in the tree sidebar's Today space (spaces are off by default).
     await mainWindow.evaluate(() =>
@@ -134,40 +153,27 @@ test.describe('Views', () => {
 
   test.afterAll(() => removeHomeTempDirs())
 
-  async function api<T>(method: 'GET' | 'POST', route: string, body?: object) {
+  async function api(method: 'GET' | 'POST', route: string, body?: object) {
     const res = await fetch(`http://${hub}${route}`, {
       method,
       headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
       body: body ? JSON.stringify(body) : undefined
     })
-    return { status: res.status, body: (await res.json()) as { ok: boolean; data: T } }
+    return { status: res.status }
   }
 
-  test('Needs me shows open questions across tasks and answers them', async ({
+  test('Needs me shows the tasks that need you, in one Tasks panel', async ({
     mainWindow: page
   }) => {
-    const posted = await api<{ report: { id: string } }>('POST', `/api/tasks/${taskId}/reports`, {
-      type: 'ask',
-      text: 'Ship the patch first?',
-      options: [{ title: 'Yes', description: 'E2e test after' }, { title: 'No' }],
-      author: { type: 'agent', id: 'claude-code' }
-    })
-    expect(posted.status).toBe(200)
-
     const views = page.getByTestId('sidebar-views')
     await expect(views).toBeVisible()
     await views.locator('[data-view-id="view-needs-me"] button').first().click()
     const viewPage = page.locator('[data-testid="view-page"][data-view-id="view-needs-me"]')
     await expect(viewPage).toBeVisible()
-    const inbox = viewPage.getByTestId('view-inbox-panel')
-    await expect(inbox.getByTestId('inbox-row')).toContainText('Ship the patch first?', {
-      timeout: 20_000
-    })
-    await expect(inbox.getByTestId('inbox-card')).toContainText('Asking task')
-    await inbox.getByTestId('inbox-card').getByRole('button', { name: /Yes/ }).click()
-    await expect(inbox.getByTestId('inbox-row')).toHaveCount(0, { timeout: 15_000 })
-    const after = await api<{ asks: Asks[] }>('GET', `/api/tasks/${taskId}/reports`)
-    expect(after.body.data.asks[0].answer?.text).toBe('Yes')
+    const board = viewPage.getByTestId('view-tasks-panel')
+    await expect(board.getByText('Asking task', { exact: true })).toBeVisible({ timeout: 20_000 })
+    // The other task has no agent: nothing of it needs you.
+    await expect(board.getByText('Scoped task', { exact: true })).toHaveCount(0)
   })
 
   test('a new view: add Activity, and the layout is kept', async ({ mainWindow: page }) => {
@@ -189,10 +195,15 @@ test.describe('Views', () => {
         })
       )
       .toBe(true)
-    // The answered ask from the first test shows, with its task.
-    await expect(
-      activity.locator('[data-testid="view-activity-row"][data-type="answer"]')
-    ).toContainText('Yes', { timeout: 15_000 })
+    // An agent's note shows, with its task.
+    const posted = await api('POST', `/api/tasks/${taskId}/reports`, {
+      type: 'note',
+      text: 'Patch is ready',
+      author: { type: 'agent', id: 'claude-code' }
+    })
+    expect(posted.status).toBe(200)
+    const note = activity.locator('[data-testid="view-activity-row"][data-type="note"]')
+    await expect(note).toContainText('Patch is ready', { timeout: 15_000 })
     await expect
       .poll(() =>
         page.evaluate(() => {

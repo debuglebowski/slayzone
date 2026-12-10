@@ -66,9 +66,10 @@ export const HUB_FEATURES = [
    *  artifact procedure takes a view's owner id where it takes a task id. */
   'view-artifacts',
   /** Agents' reports and orchestration (docs/plans/spaces-and-views.md): `reports.*`
-   *  (notes, asks, answers, todos, handoffs, the board's digest) and `controls.*`
-   *  (Controlled by). An older hub stores none: the Inbox, Activity and the board's
-   *  report properties say to update it. */
+   *  (notes, turn-end replies, todos, the board's digest; asks and handoffs until
+   *  v0.47, when they were removed: `reports.asks` answers [] and `reports.handoff`
+   *  refuses, for older apps) and `controls.*` (Controlled by). An older hub stores
+   *  none: Activity and the board's report properties say to update it. */
   'task-reports',
   /** `timeline.lanes`: agent state history for a view's Timeline. */
   'agent-timeline',

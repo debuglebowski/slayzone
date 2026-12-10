@@ -1,7 +1,8 @@
 /**
  * `slay report` and orchestration commands → REST, end to end through the built CLI:
- * report/list/answer (first answer wins), ask --wait, report wait --controlled,
- * tasks update --controlled-by (loops refused), subtask-add controlled by its agent.
+ * report note/list, removed types pointing to their replacement, agent wait
+ * --controlled, tasks update --controlled-by (loops refused), subtask-add controlled by
+ * its agent.
  * Needs dist/slay.js (`pnpm --filter @slayzone/cli build`); skipped without it.
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/apps/cli/test/report-rest.test.ts
  */
@@ -16,6 +17,7 @@ import { createSlayzoneDbAdapter } from '../../../shared/test-utils/ipc-harness.
 import { mountRestApp } from '../../../shared/test-utils/rest-harness.js'
 import { DB_PRAGMAS } from '../../../shared/platform/src/index.js'
 import { registerRestApi } from '../../../apps/api/src/http/rest-api/index.js'
+import { recordAgentState } from '../../../domains/task/src/server/agent-states.js'
 
 const SLAY_BIN = path.resolve(import.meta.dirname, '../dist/slay.js')
 const HAS_SLAY_BIN = fs.existsSync(SLAY_BIN)
@@ -108,9 +110,7 @@ const controllerOf = (taskId: string) =>
   )?.controller_id ?? null
 
 describe.skipIf(!HAS_SLAY_BIN)('slay report', () => {
-  let askId = ''
-
-  test('note and ask from an agent: stored with the agent as author; ask prints its id', async () => {
+  test('note from an agent: stored with the agent as author; list prints it', async () => {
     const note = await runCli(['report', 'note', 'Root', 'cause', 'found'], agentEnv(worker))
     expect(note.exitCode, note.stderr).toBe(0)
     expect(rowsOf(worker, 'note')[0]).toMatchObject({
@@ -118,84 +118,33 @@ describe.skipIf(!HAS_SLAY_BIN)('slay report', () => {
       author_type: 'agent',
       author_id: 'claude-code'
     })
-    const ask = await runCli(
-      [
-        'report',
-        'ask',
-        'Re-record or pin?',
-        '--context',
-        'Three snapshots fail.',
-        '--option',
-        'Re-record|Accept the new rendering',
-        '--option',
-        'Pin 26.1',
-        '--artifact',
-        'diff.png'
-      ],
-      agentEnv(worker)
-    )
-    expect(ask.exitCode, ask.stderr).toBe(0)
-    askId = ask.stdout.trim()
-    expect(askId).toBe(rowsOf(worker, 'ask')[0].id)
-    expect(JSON.parse(rowsOf(worker, 'ask')[0].payload ?? '{}')).toEqual({
-      context: 'Three snapshots fail.',
-      options: [
-        { title: 'Re-record', description: 'Accept the new rendering' },
-        { title: 'Pin 26.1' }
-      ],
-      artifacts: ['diff.png']
-    })
+    const list = await runCli(['report', 'list', '--task', worker.slice(0, 8)])
+    expect(list.stdout).toMatch(/note\s+Root cause found\s+\[agent:claude-code\]/)
   })
 
-  test('list --open shows the open ask; a human shell answers as the user; a second answer fails', async () => {
-    const open = await runCli(['report', 'list', '--open', '--task', worker.slice(0, 8)])
-    expect(open.stdout).toContain(`${askId}  Re-record or pin?`)
-    const answer = await runCli([
-      'report',
-      'answer',
-      'Re-record',
-      '--ask',
-      askId.slice(0, 8),
-      '--task',
-      worker
-    ])
-    expect(answer.exitCode, answer.stderr).toBe(0)
-    // No agent runtime here: stored, not delivered.
-    expect(answer.stdout).toMatch(/^Answered \(not delivered/)
-    expect(rowsOf(worker, 'answer')[0]).toMatchObject({ ref_id: askId, author_type: 'user' })
-    const again = await runCli(['report', 'answer', 'Pin', '--ask', askId, '--task', worker])
-    expect(again.exitCode).not.toBe(0)
-    expect(again.stderr).toMatch(/already answered/)
-    expect((await runCli(['report', 'list', '--open', '--task', worker])).stdout).toContain(
-      'No open asks.'
-    )
-  })
-
-  test('bad input fails with the rule it broke', async () => {
+  test('a note needs text', async () => {
     const r = await runCli(['report', 'note'], agentEnv(worker))
     expect(r.exitCode).not.toBe(0)
-    expect(r.stderr).toMatch(/a note report needs text/)
+    expect(r.stderr).toMatch(/Usage: slay report note/)
   })
 
-  test('ask --wait blocks until answered and prints the answer', async () => {
-    const waiting = runCli(['report', 'ask', 'Ship now?', '--wait', '20'], agentEnv(worker))
-    // Answer it once it exists.
-    let id: string | undefined
-    for (let i = 0; i < 50 && !id; i++) {
-      await new Promise((r) => setTimeout(r, 200))
-      id = rowsOf(worker, 'ask').find((a) => a.text === 'Ship now?')?.id
+  test('each removed type exits 1 with one line naming its replacement; nothing stored', async () => {
+    for (const [args, hint] of [
+      [['report', 'done', 'Ready'], /slay tasks update --status review/],
+      [['report', 'blocked', 'CI'], /slay tasks snooze --wait/],
+      [['report', 'ask', 'Pin?', '--option', 'Yes'], /ask in your own session/],
+      [['report', 'answer', 'Yes', '--ask', 'abc'], /slay agent send/],
+      [['report', 'forward', '--ask', 'abc'], /slay agent send/],
+      [['report', 'todo', 'Step', '--id', 's', '--state', 'done'], /TodoWrite/],
+      [['report', 'wait', '--controlled'], /slay agent wait --controlled/]
+    ] as const) {
+      const r = await runCli([...args], agentEnv(worker))
+      expect(r.exitCode, args.join(' ')).toBe(1)
+      expect(r.stderr.trim().split('\n')).toHaveLength(1)
+      expect(r.stderr).toMatch(hint)
     }
-    expect(id).toBeTruthy()
-    await runCli(['report', 'answer', 'Yes, ship', '--ask', id!, '--task', worker])
-    const r = await waiting
-    expect(r.exitCode, r.stderr).toBe(0)
-    expect(r.stdout.trim()).toBe('Yes, ship')
-  })
-
-  test('ask --wait times out with exit 2 and leaves the ask open', async () => {
-    const r = await runCli(['report', 'ask', 'Anyone?', '--wait', '1'], agentEnv(worker))
-    expect(r.exitCode).toBe(2)
-    expect(r.stderr).toMatch(/stays open/)
+    for (const type of ['done', 'blocked', 'ask', 'answer', 'todo'])
+      expect(rowsOf(worker, type)).toEqual([])
   })
 })
 
@@ -219,27 +168,34 @@ describe.skipIf(!HAS_SLAY_BIN)('orchestration commands', () => {
     expect(controllerOf(worker)).toBeNull()
   })
 
-  test('report wait --controlled: blocks until a controlled task reports, then prints it and --since', async () => {
+  test("agent wait --controlled: blocks until a controlled task's turn ends, prints it and --since", async () => {
     await runCli(['tasks', 'update', worker, '--controlled-by', orchestrator])
     const waiting = runCli(
-      ['report', 'wait', '--controlled', '--timeout', '20'],
+      ['agent', 'wait', '--controlled', '--timeout', '20000'],
       agentEnv(orchestrator)
     )
     await new Promise((r) => setTimeout(r, 1500))
-    await runCli(['report', 'note', 'Patch is in'], agentEnv(worker))
+    const now = Date.now()
+    await recordAgentState(slayDb, `${worker}:${worker}`, 'running', new Date(now).toISOString())
+    await recordAgentState(slayDb, `${worker}:${worker}`, 'idle', new Date(now + 1).toISOString())
     const r = await waiting
     expect(r.exitCode, r.stderr).toBe(0)
-    expect(r.stdout).toContain('Worker')
-    expect(r.stdout).toContain('Patch is in')
-    expect(r.stdout).toMatch(/--since \d{4}-\d\d-\d\dT/)
-  })
-
-  test('report wait --controlled times out with exit 2', async () => {
-    const r = await runCli(
-      ['report', 'wait', '--controlled', '--timeout', '1'],
+    expect(r.stdout).toContain(`Worker (${worker.slice(0, 8)}): turn ended`)
+    const since = r.stdout.match(/--since (\S+)/)?.[1]
+    expect(since).toBe(new Date(now + 1).toISOString())
+    // From that cursor, nothing new: exit 2.
+    const next = await runCli(
+      ['agent', 'wait', '--controlled', '--since', since!, '--timeout', '1000'],
       agentEnv(orchestrator)
     )
-    expect(r.exitCode).toBe(2)
+    expect(next.exitCode).toBe(2)
+    expect(next.stderr).toContain(`--since ${since}`)
+  })
+
+  test('agent wait --controlled in a task that controls none fails saying how to link one', async () => {
+    const r = await runCli(['agent', 'wait', '--controlled', '--timeout', '1000'], agentEnv(worker))
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr).toMatch(/controls no tasks/)
   })
 
   test('subtask-add by an agent in its own task makes it the orchestrator; a human shell or --no-control does not', async () => {

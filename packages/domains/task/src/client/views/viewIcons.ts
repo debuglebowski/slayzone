@@ -45,7 +45,7 @@ export const VIEW_TASK_FILTER_ICON: Record<ViewTaskFilter, LucideIcon> = {
 
 /** What each task filter lets through (`passesTaskFilter`), in a line. */
 export const VIEW_TASK_FILTER_HINT: Record<ViewTaskFilter, string> = {
-  needs: 'An agent is asking you something',
+  needs: 'Its agent needs you: a finished turn, a question or a permission',
   running: 'An agent is working on it',
   review: 'In review (status or column)',
   bugs: 'Tagged as a bug'

@@ -434,14 +434,7 @@ export function KanbanCard({
                   </div>
                 )
               })()}
-              {extras && extrasCtx && (
-                <CardExtrasChips
-                  taskId={task.id}
-                  extras={extras}
-                  onAsks={extrasCtx.onAsks}
-                  className="mt-2.5"
-                />
-              )}
+              {extras && <CardExtrasChips extras={extras} className="mt-2.5" />}
             </div>
           </div>
         </CardContent>

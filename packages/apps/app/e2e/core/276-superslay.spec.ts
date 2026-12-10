@@ -13,8 +13,6 @@ import {
   closeSettingsView,
   settingsView,
   TEST_PROJECT_PATH,
-  cliRoot,
-  cliEnv,
   openTaskById
 } from '../fixtures/electron'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
@@ -63,7 +61,7 @@ test.describe('SuperSlay', () => {
   let second = ''
   let idleId = ''
 
-  test.beforeAll(async ({ mainWindow, electronApp }) => {
+  test.beforeAll(async ({ mainWindow }) => {
     // SuperSlay is a labs feature; the flag is this device's, so set it before the reset.
     await enableSuperSlayLab(mainWindow)
     await resetApp(mainWindow)
@@ -79,24 +77,8 @@ test.describe('SuperSlay', () => {
     const a = await task('Waiting A')
     const b = await task('Waiting B')
     const idle = await task('Not waiting')
-    // Each asks you something (an open `slay report ask` — a blocker, so it waits on you
-    // whatever its agent does). Unread and unacknowledged one after the other: A has
-    // waited longest.
-    const hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
-    for (const t of [a, b]) {
-      const res = await fetch(`http://${hub}/api/tasks/${t.id}/reports`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
-        body: JSON.stringify({
-          type: 'ask',
-          text: `${t.title}: go on?`,
-          author: { type: 'agent', id: 'claude-code' }
-        })
-      })
-      expect(res.status).toBe(200)
-    }
-    await s.refreshData()
-    // Their shells stopped (a stopped agent, so Acknowledge is offered): A first.
+    // Their shells stopped (a stopped agent, so Acknowledge is offered), unread and
+    // unacknowledged one after the other: they need you, and A has waited longest.
     for (const t of [a, b]) {
       await openTaskById(mainWindow, t.id)
       await waitForPtySession(mainWindow, getMainSessionId(t.id))
@@ -354,10 +336,10 @@ test.describe('SuperSlay', () => {
     const page = mainWindow.getByTestId('superslay-settings-page')
     const count = page.getByTestId('superslay-settings-count')
     await expect(count).toHaveText('1 of 1 waiting tasks')
-    // The queue preview: the one waiting task, with its open ask.
+    // The queue preview: the one waiting task, its agent's turn finished.
     const queued = page.getByTestId('superslay-preview-queue').getByTestId('superslay-preview-row')
     await expect(queued).toHaveCount(1)
-    await expect(queued).toHaveAttribute('data-reason', 'asks')
+    await expect(queued).toHaveAttribute('data-reason', 'finished')
 
     // Only crashed tasks: this one is left out.
     await page

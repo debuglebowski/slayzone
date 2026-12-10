@@ -46,8 +46,6 @@ export interface ViewTasksBoardProps {
   settings: Record<string, unknown>
   onSettings: (patch: Record<string, unknown>) => void
   onOpenTask: (task: Task) => void
-  /** Show an open question (by ask id) in an Inbox. */
-  onOpenAsk: (askId: string) => void
   /** The board's keyboard (arrows, pickers) answers: the panel is the one in use. */
   isActive: boolean
   /**
@@ -66,7 +64,6 @@ export function ViewTasksBoard({
   settings,
   onSettings,
   onOpenTask,
-  onOpenAsk,
   isActive,
   toolbarSlot = null
 }: ViewTasksBoardProps): React.JSX.Element {
@@ -130,8 +127,7 @@ export function ViewTasksBoard({
   const isMap = state.viewMode === 'map'
   const byOrchestrator = vc.groupBy === 'orchestrator'
   const reports = useBoardReports({
-    digest: cp.asks || cp.note || cp.progress || isMap,
-    asks: cp.asks || isMap,
+    digest: cp.note || cp.progress,
     controls: cp.orchestrator || byOrchestrator || isMap
   })
   const index = controlIndex(reports.controls)
@@ -140,20 +136,9 @@ export function ViewTasksBoard({
   const controlledCount = new Map<string, number>()
   for (const [id, kids] of index.controlled) controlledCount.set(id, kids.length)
 
-  /** A task's questions: its oldest open ask in the Inbox, else the task itself. */
-  const openAsks = (taskId: string): void => {
-    const ask = reports.openAsks.find((a) => a.taskId === taskId)
-    if (ask) onOpenAsk(ask.id)
-    else {
-      const task = taskById.get(taskId)
-      if (task) onOpenTask(task)
-    }
-  }
-
   const extras: CardExtras = {
     show: {
       project: cp.project && multiProject && vc.groupBy !== 'project',
-      asks: cp.asks,
       note: cp.note,
       progress: cp.progress,
       orchestrator: cp.orchestrator && !byOrchestrator
@@ -162,8 +147,7 @@ export function ViewTasksBoard({
     projectOf: (id) => projectById.get(id),
     controllerOf: index.controllerOf,
     controlledCount,
-    titleOf,
-    onAsks: openAsks
+    titleOf
   }
 
   // ── Groups the board makes itself ──
@@ -310,13 +294,10 @@ export function ViewTasksBoard({
               }
               showEmpty={vc.showEmptyColumns}
               index={index}
-              openAsksOf={(id) => reports.digest.get(id)?.openAsks ?? 0}
-              asks={reports.openAsks}
               projectColor={(id) => projectById.get(id)?.color}
               isDone={isDone}
               blockedTaskIds={data.blockedTaskIds}
               onOpenTask={onOpenTask}
-              onOpenAsks={openAsks}
             />
           ) : state.viewMode === 'list' ? (
             <KanbanListView {...shared} />

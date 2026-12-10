@@ -7,7 +7,6 @@ import {
   parseTaskLayout,
   PROJECT_VIEW_PANEL_KINDS,
   VIEW_PANEL_KINDS,
-  viewPresetLayout,
   webPageSettings,
   type PanelInstance,
   type TaskLayout,
@@ -16,7 +15,6 @@ import {
 import {
   dashboardProjectOf,
   dashboardView,
-  NEEDS_ME_VIEW_ID,
   soleProjectOf,
   useTabStore,
   type ViewDef
@@ -59,7 +57,6 @@ import {
 } from './viewPanels'
 import { ViewContext } from './ViewContext'
 import { useProjectDashboard, ViewProjectControls, ViewProjectGate } from './viewInjected'
-import { requestInboxFocus } from './inboxFocus'
 import { registerViewCommands, sendViewPanelCommand, viewPanelGitTab } from './viewPanelCommands'
 import { ConfigureViewDialog, configureView } from './ConfigureViewDialog'
 import { VIEW_TASK_FILTER_LABEL } from './viewIcons'
@@ -69,18 +66,6 @@ import { VIEW_TASK_FILTER_LABEL } from './viewIcons'
  * like a task's — tab groups, dragging, resizing, ⋯ Add panel — over the view's panel
  * kinds, laid out by the same engine (TaskLayoutView under a layout host of its own).
  */
-
-/** A placed Inbox panel of `layout`, if any. */
-const inboxOf = (layout: TaskLayout): string | null =>
-  Object.values(layout.instances).find((i) => i.kind === 'inbox' && findTab(layout, i.id))?.id ??
-  null
-
-/** Another view with an Inbox panel, Needs me first. */
-const viewWithInbox = (views: readonly ViewDef[], except: string): ViewDef | null =>
-  [...views]
-    .sort((a, b) => Number(b.id === NEEDS_ME_VIEW_ID) - Number(a.id === NEEDS_ME_VIEW_ID))
-    .find((v) => v.id !== except && inboxOf(v.layout ?? viewPresetLayout(v.preset)) !== null) ??
-  null
 
 const NO_OWNERSHIP = {
   hasOtherOwner: () => false,
@@ -278,24 +263,6 @@ function ViewWorkspace({
     return id
   }
 
-  const showInbox = (askId: string, nextTo?: string): void => {
-    const here = inboxOf(layout)
-    if (here) {
-      view.activateTab(here)
-      setFocusedPanel(here)
-      requestInboxFocus(viewId, askId)
-      return
-    }
-    const other = viewWithInbox(useTabStore.getState().views, viewId)
-    if (other) {
-      requestInboxFocus(other.id, askId)
-      useTabStore.getState().openView(other.id)
-      return
-    }
-    addPanel('inbox', nextTo)
-    requestInboxFocus(viewId, askId)
-  }
-
   // A project panel of `kind`: where it is, and whether it is on screen (its group
   // shown, it the group's shown tab).
   const placeOf = (
@@ -481,9 +448,7 @@ function ViewWorkspace({
   return (
     <div data-testid="view-page" data-view-id={viewId} className="flex h-full min-h-0 flex-col">
       <ViewProjectGate projectId={project} header={header}>
-        <ViewContext
-          value={{ viewId, projectIds, taskFilters, isResizing, showInbox, toolbarSlot }}
-        >
+        <ViewContext value={{ viewId, projectIds, taskFilters, isResizing, toolbarSlot }}>
           <LayoutHostProvider value={host}>
             {/* Padding outside the measured box: the strip gets exactly the width it fills. */}
             <div className="flex min-h-0 flex-1 p-4">

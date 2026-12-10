@@ -9,6 +9,8 @@
  *   POST send       { text, deliver? } → chat: queued like the composer (`deliver: 'steer'` = into the
  *                   running turn; required mid-turn); pty: submitted
  *   GET  wait       ?timeout= → { outcome: idle | prompt | dead | error | timeout }
+ *   GET  controlled/wait ?since=&timeout= → { events, since, outcome }: the first of the
+ *                   tasks it controls to settle or wait on a prompt (`_controlled.ts`)
  *   GET  read       ?last=&verbose= → text: chat transcript / terminal buffer
  *   POST interrupt  chat: stop the turn; pty: Ctrl-C
  */
@@ -30,6 +32,7 @@ import { waitForChat } from '../chat/_wait'
 import { ensureStarted, parseDelivery, sendChatMessage } from '../chat/act'
 import { waitForPtyState } from '../pty/_wait'
 import { startMainPty } from '../pty/_start-main'
+import { controlledWaitHandler } from './_controlled'
 
 const AUTO_START_TIMEOUT_MS = 5_000
 
@@ -42,6 +45,10 @@ const intParam = (v: unknown): number | undefined => {
   const n = Number(v)
   return Number.isInteger(n) ? n : undefined
 }
+
+/** `?timeout=` in ms for the waits: default 60 s, 1 s to 1 h. */
+const waitTimeoutMs = (req: Request): number =>
+  Math.min(Math.max(intParam(req.query.timeout) ?? 60_000, 1000), 3_600_000)
 
 async function resolveAgent(deps: RestApiDeps, taskRef: string): Promise<Agent> {
   if (!deps.chat) throw new ChatRouteError(501, NOT_AVAILABLE_STANDALONE)
@@ -97,16 +104,15 @@ async function ensurePty(
   return true
 }
 
-const NOT_RUNNING = 'The agent is not running: it reads the report when it next starts'
+const NOT_RUNNING = 'The agent is not running'
 
 /**
  * Deliver text into a task's main agent, the way `POST /api/agent/:id/send` does: queued
- * as a chat message, or submitted to the terminal (started first when cold). Used to
- * hand an answered ask back to the agent that asked (`slay report answer`, the app).
- * `startIfCold: false` (reports): an agent that is not running, chat or terminal, is
- * left alone (409) — starting a terminal one opens its task in the app, which must not
- * pull the user away from the Inbox, and a report must not start an agent the user
- * stopped. The report is kept; the agent reads it with `slay report list`.
+ * as a chat message, or submitted to the terminal (started first when cold). Used by the
+ * app (`reports.message`, findings, snooze wakes). `startIfCold: false`: an agent that is
+ * not running, chat or terminal, is left alone (409) — starting a terminal one opens its
+ * task in the app, which must not pull the user away from where they are, and a wake
+ * must not start an agent the user stopped.
  */
 export async function sendToTaskAgent(
   deps: RestApiDeps,
@@ -215,7 +221,7 @@ export function registerAgentRoutes(app: Express, deps: RestApiDeps): void {
   app.get(
     '/api/agent/:id/wait',
     agentHandler(deps, async (agent, req, res) => {
-      const timeoutMs = Math.min(Math.max(intParam(req.query.timeout) ?? 60_000, 1000), 3_600_000)
+      const timeoutMs = waitTimeoutMs(req)
       const abort = new AbortController()
       res.on('close', () => abort.abort())
       if (agent.kind === 'chat') {
@@ -249,6 +255,9 @@ export function registerAgentRoutes(app: Express, deps: RestApiDeps): void {
       })
     })
   )
+
+  // The tasks `:id` controls (an orchestrator's wait): not `:id`'s own agent.
+  app.get('/api/agent/:id/controlled/wait', controlledWaitHandler(deps, waitTimeoutMs))
 
   app.get(
     '/api/agent/:id/read',

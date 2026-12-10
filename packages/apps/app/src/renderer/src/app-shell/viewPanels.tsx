@@ -5,7 +5,6 @@ import {
   PanelFrame,
   registerViewPanels,
   useLayoutHost,
-  useOpenInInbox,
   useViewContext,
   useViewTaskFilter,
   type TaskPageEmbed,
@@ -61,7 +60,6 @@ function ViewTasksPanel({
   const board = use(BoardDataContext)
   const { isActive, panels } = useLayoutHost()
   const { toolbarSlot } = useViewContext()
-  const openInInbox = useOpenInInbox(panelId)
   // The view's projects and task filters (Configure view) narrow the board to its tasks.
   const inView = useViewTaskFilter()
   const data = board && {
@@ -86,7 +84,6 @@ function ViewTasksPanel({
           settings={instance.settings}
           onSettings={(patch) => panels.updateInstanceSettings(panelId, patch)}
           onOpenTask={(task) => useTabStore.getState().openTask(task.id)}
-          onOpenAsk={openInInbox}
           isActive={
             !!isActive && (!panels.multipleVisiblePanels || panels.focusedPanel === panelId)
           }

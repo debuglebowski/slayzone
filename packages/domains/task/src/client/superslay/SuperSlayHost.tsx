@@ -44,7 +44,7 @@ function SuperSlayHostOn({
   const open = useSuperSlay((s) => s.open)
   const buttonShown = useSuperSlay((s) => s.buttons > 0)
   const { settings, update } = useSuperSlaySettings()
-  const data = useSuperSlayData(board, settings, { asks: open || buttonShown })
+  const data = useSuperSlayData(board, settings, { controls: open || buttonShown })
   const count = data.queue.length
 
   useEffect(() => {

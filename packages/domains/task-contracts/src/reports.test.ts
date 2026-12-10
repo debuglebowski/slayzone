@@ -1,11 +1,13 @@
 /**
- * Agent reports: the input rules and what a task's reports imply.
+ * Agent reports: who may write what, and what a task's reports imply.
  */
 import { describe, expect, test } from 'vitest'
 import {
-  answerMessage,
   checkReportInput,
   deriveReports,
+  removedReportTypeHint,
+  replyLine,
+  REPLY_MAX,
   reportInput,
   reportPayload,
   statusLine,
@@ -30,25 +32,44 @@ function r(type: string, fields: Partial<TaskReport> = {}): TaskReport {
 }
 
 describe('checkReportInput', () => {
-  test('each known type needs its fields', () => {
-    expect(checkReportInput({ type: 'note' })).toMatch(/text/)
-    expect(checkReportInput({ type: 'note', text: 'hi' })).toBeNull()
-    expect(checkReportInput({ type: 'ask' })).toMatch(/question/)
-    expect(checkReportInput({ type: 'todo', item: 'snap' })).toBeNull()
-    expect(checkReportInput({ type: 'todo' })).toMatch(/todo/)
-    expect(checkReportInput({ type: 'answer', text: 'Yes' })).toMatch(/ref/)
-    expect(checkReportInput({ type: 'answer', ref: 'a1' })).toMatch(/text/)
-    expect(checkReportInput({ type: 'forward', ref: 'a1' })).toBeNull()
-    for (const type of ['done', 'blocked']) {
-      expect(checkReportInput({ type })).toMatch(/text/)
-      expect(checkReportInput({ type, text: 'x' })).toBeNull()
+  test('an agent or the user writes a note, with text', () => {
+    for (const author of ['agent', 'user'] as const) {
+      expect(checkReportInput({ type: 'note', text: 'hi' }, author)).toBeNull()
+      expect(checkReportInput({ type: 'note' }, author)).toMatch(/a note report needs text/)
     }
   })
 
-  test('unknown types are kept when they carry something', () => {
-    expect(checkReportInput({ type: 'milestone', text: 'v1 shipped' })).toBeNull()
-    expect(checkReportInput({ type: 'metric', payload: { p95: 182 } })).toBeNull()
-    expect(checkReportInput({ type: 'metric' })).toMatch(/text or a payload/)
+  test('a hook writes reply and todo, nothing else', () => {
+    expect(checkReportInput({ type: 'reply', text: 'Fixed it' }, 'hook')).toBeNull()
+    expect(checkReportInput({ type: 'reply' }, 'hook')).toMatch(/needs text/)
+    expect(checkReportInput({ type: 'todo', item: 'snap' }, 'hook')).toBeNull()
+    expect(checkReportInput({ type: 'todo' }, 'hook')).toMatch(/todo/)
+    // An older computer still relays its hook asks: refused, so the hub stores none.
+    expect(checkReportInput({ type: 'ask', text: 'Q?' }, 'hook')).not.toBeNull()
+    expect(checkReportInput({ type: 'answer', text: 'A' }, 'hook')).not.toBeNull()
+    expect(checkReportInput({ type: 'note', text: 'x' }, 'hook')).toMatch(/hook cannot/)
+  })
+
+  test('agents and users cannot write a reply or a todo', () => {
+    expect(checkReportInput({ type: 'reply', text: 'x' }, 'agent')).toMatch(/only a note/)
+    expect(checkReportInput({ type: 'todo', item: 'x' }, 'agent')).toMatch(/no slay report todo/)
+  })
+
+  test('a removed type is refused with its replacement', () => {
+    expect(checkReportInput({ type: 'done', text: 'x' }, 'agent')).toBe(
+      'slay report done was removed: set the task to review instead: slay tasks update --status review'
+    )
+    expect(checkReportInput({ type: 'blocked', text: 'x' }, 'agent')).toMatch(/snooze --wait/)
+    expect(checkReportInput({ type: 'ask', text: 'x' }, 'agent')).toMatch(/your own session/)
+    expect(checkReportInput({ type: 'answer', text: 'x' }, 'user')).toMatch(/slay agent send/)
+    expect(removedReportTypeHint('wait')).toMatch(/slay agent wait --controlled/)
+    expect(removedReportTypeHint('note')).toBeNull()
+  })
+
+  test('any other type is refused', () => {
+    expect(checkReportInput({ type: 'milestone', text: 'v1' }, 'agent')).toMatch(
+      /only a note can be reported/
+    )
   })
 
   test('the type is a lowercase word', () => {
@@ -60,71 +81,36 @@ describe('checkReportInput', () => {
 test('reportPayload keeps only what was given', () => {
   expect(reportPayload({ type: 'note', text: 'x' })).toBeNull()
   expect(
-    reportPayload({
-      type: 'ask',
-      text: 'q',
-      context: 'c',
-      options: [{ title: 'A', description: 'a' }],
-      artifacts: ['diff.png']
-    })
-  ).toEqual({
-    context: 'c',
-    options: [{ title: 'A', description: 'a' }],
-    artifacts: ['diff.png']
-  })
+    reportPayload({ type: 'todo', item: 'a', state: 'done', payload: { tabId: 't' } })
+  ).toEqual({ tabId: 't', state: 'done' })
 })
 
 describe('deriveReports', () => {
-  test('the newest note is the headline', () => {
-    const d = deriveReports([r('note', { text: 'old' }), r('note', { text: 'new' })])
-    expect(d.headline?.text).toBe('new')
-  })
-
-  test('done and blocked are status reports: the newest one is the headline', () => {
+  test('the newest note or reply is the headline', () => {
+    expect(
+      deriveReports([r('note', { text: 'old' }), r('note', { text: 'new' })]).headline?.text
+    ).toBe('new')
     const d = deriveReports([
       r('note', { text: 'working' }),
-      r('blocked', { text: 'no staging access' }),
+      r('reply', { text: 'Fixed the scope', author: { type: 'hook', id: 'claude-code' } }),
       r('todo', { item: 'x', text: 'x' })
     ])
-    expect(d.headline?.type).toBe('blocked')
-    expect(d.headline?.text).toBe('no staging access')
-    const later = deriveReports([r('blocked', { text: 'CI' }), r('done', { text: 'shipped' })])
-    expect(later.headline?.type).toBe('done')
+    expect(d.headline).toMatchObject({ type: 'reply', text: 'Fixed the scope' })
   })
 
-  test('an ask stays open until its first answer; later answers are ignored', () => {
-    const ask = r('ask', {
-      id: 'ask1',
-      text: 'Re-record?',
-      payload: {
-        context: 'ctx',
-        options: [{ title: 'Yes' }, { title: 'No', description: 'pin' }],
-        artifacts: ['d.png']
-      }
-    })
-    const open = deriveReports([ask]).asks[0]
-    expect(open).toMatchObject({
-      question: 'Re-record?',
-      context: 'ctx',
-      options: [{ title: 'Yes' }, { title: 'No', description: 'pin' }],
-      artifacts: ['d.png'],
-      answer: null
-    })
+  test('legacy done / blocked rows still count as the headline when newest', () => {
+    const d = deriveReports([r('note', { text: 'working' }), r('blocked', { text: 'CI' })])
+    expect(d.headline).toMatchObject({ type: 'blocked', text: 'CI' })
+    const later = deriveReports([r('done', { text: 'shipped' }), r('reply', { text: 'More' })])
+    expect(later.headline?.type).toBe('reply')
+  })
+
+  test('legacy asks are kept but imply nothing', () => {
     const d = deriveReports([
-      ask,
-      r('forward', { ref: 'ask1' }),
-      r('answer', {
-        ref: 'ask1',
-        text: 'Yes',
-        author: { type: 'user', id: 'u1' }
-      }),
-      r('answer', { ref: 'ask1', text: 'No' })
+      r('ask', { id: 'a1', text: 'Q?' }),
+      r('answer', { ref: 'a1', text: 'A' })
     ])
-    expect(d.asks[0].answer).toMatchObject({
-      text: 'Yes',
-      author: { type: 'user', id: 'u1' }
-    })
-    expect(d.asks[0].forwardedAt).not.toBeNull()
+    expect(d).toEqual({ headline: null, todos: [] })
   })
 
   test('todos: the last state per id wins, first-seen order kept', () => {
@@ -139,21 +125,6 @@ describe('deriveReports', () => {
     ])
   })
 
-  test('a handoff names who has the ask; a forward hands it back; same-millisecond replies count', () => {
-    const at = '2026-12-01T09:00:00.000Z'
-    const ask = r('ask', { id: 'zz-ask', text: 'Q?', createdAt: at })
-    const handoff = r('handoff', {
-      id: 'aa-handoff',
-      ref: 'zz-ask',
-      payload: { to: 't9' },
-      createdAt: at
-    })
-    expect(deriveReports([ask, handoff]).asks[0].handedTo).toBe('t9')
-    const back = r('forward', { ref: 'zz-ask' })
-    expect(deriveReports([ask, handoff, back]).asks[0]).toMatchObject({ handedTo: null })
-    expect(checkReportInput({ type: 'handoff', ref: 'a' })).toMatch(/payload.to/)
-  })
-
   test('order does not depend on input order', () => {
     const a = r('note', { text: 'first' })
     const b = r('note', { text: 'second' })
@@ -161,14 +132,35 @@ describe('deriveReports', () => {
   })
 })
 
-test('answerMessage names the question and the ask', () => {
-  expect(answerMessage({ id: '1234567890ab', question: 'Ship it?' }, 'Yes')).toBe(
-    'Answer to your question “Ship it?” (ask 12345678): Yes'
-  )
-})
-
-test('statusLine labels done and blocked; a note stays as written', () => {
+test('statusLine labels legacy done and blocked; a note or reply stays as written', () => {
   expect(statusLine('note', 'Root cause found')).toBe('Root cause found')
+  expect(statusLine('reply', 'All green')).toBe('All green')
   expect(statusLine('done', 'Ready to review')).toBe('Done: Ready to review')
   expect(statusLine('blocked', 'No access')).toBe('Blocked: No access')
+})
+
+describe('replyLine', () => {
+  test('the first non-empty line, markdown stripped, whitespace collapsed', () => {
+    expect(replyLine('\n\n## Fixed the   **upload** scope\nmore')).toBe('Fixed the upload scope')
+    expect(replyLine('> - `pnpm test` passes, *all* green')).toBe('pnpm test passes, all green')
+    expect(replyLine('1. __Done__ with ~~old~~ snake_case_name')).toBe(
+      'Done with old snake_case_name'
+    )
+    expect(replyLine('   \n\t\n')).toBeNull()
+    expect(replyLine('```\n')).toBeNull()
+  })
+
+  test('code fences and horizontal rules are skipped', () => {
+    expect(replyLine('```ts\ncode()\n```')).toBe('code()')
+    expect(replyLine('~~~\nx')).toBe('x')
+    expect(replyLine('---\nAfter the rule')).toBe('After the rule')
+    expect(replyLine('* * *\n___\nText')).toBe('Text')
+    expect(replyLine('---')).toBeNull()
+  })
+
+  test('clipped to REPLY_MAX', () => {
+    const line = replyLine('x'.repeat(1000))!
+    expect(line.length).toBe(REPLY_MAX)
+    expect(line.endsWith('…')).toBe(true)
+  })
 })

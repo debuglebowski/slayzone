@@ -33,7 +33,6 @@ export function SuperSlayLayout({
   onChange,
   content,
   projectIds,
-  onAnswer,
   onResizing
 }: {
   layout: TaskLayout
@@ -42,8 +41,6 @@ export function SuperSlayLayout({
   content: SuperSlayPanelContent
   /** The Timeline's lanes: SuperSlay's projects (empty: every project). */
   projectIds: string[]
-  /** The Timeline's Answer on an ask. */
-  onAnswer: (askId: string) => void
   /** A gap or a panel is being dragged: terminals pause their refits. */
   onResizing: (resizing: boolean) => void
 }): React.JSX.Element {
@@ -127,7 +124,6 @@ export function SuperSlayLayout({
           projectIds,
           taskFilters: [],
           isResizing,
-          showInbox: onAnswer,
           toolbarSlot: null
         }}
       >

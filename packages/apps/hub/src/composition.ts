@@ -436,12 +436,7 @@ import {
   webLogin,
   webSessionCookieSecure
 } from './web-sessions.js'
-import {
-  attachAgentHookRelayConsumer,
-  computerOwnerOf,
-  relayAgentNudgeDecision,
-  relayAgentStopDecision
-} from './agent-hook-relay-consumer.js'
+import { attachAgentHookRelayConsumer, computerOwnerOf } from './agent-hook-relay-consumer.js'
 import { attachAgentReportsRelayConsumer } from './agent-reports-relay-consumer.js'
 import { attachAgentFindingsRelayConsumer } from './agent-findings-relay-consumer.js'
 import { attachComputerStallConsumer } from './computer-stall-consumer.js'
@@ -2545,10 +2540,8 @@ export function composeServer(opts: {
     }
   }
 
-  // The app's side of agent reports (`reports.add`): an answer goes back into the
-  // asking agent's live session the same way the REST route delivers one.
+  // The app's side of agent reports (`reports.add`, a note): refresh the board after a write.
   setReportsRouterDeps({
-    deliver: (taskId, text) => sendToTaskAgent(restDeps, taskId, text, { startIfCold: false }),
     changed: (taskId) => notifyRenderer({ taskIds: [taskId] })
   })
   // Task findings' Let agent decide: the findings go to the task's agent the same way.
@@ -2788,13 +2781,6 @@ export function composeServer(opts: {
         return task !== undefined && task !== null && !task.pinned
       },
       chatIdlePolicy: () => ({ idleCloseMs: idleCloseWindowMs(idleClose.config()) }),
-      // The report-before-you-stop gate for a Stop hook a computer relays: decided by
-      // the same authority as the local route (agent-stop-gate.ts).
-      agentStopDecision: (computerId, params) =>
-        relayAgentStopDecision(computerId, params, restDeps),
-      // The mid-turn report nudge for a PostToolUse a computer relays (same authority).
-      agentNudgeDecision: (computerId, params) =>
-        relayAgentNudgeDecision(computerId, params, restDeps),
       diagnostic: (event, payload) =>
         recordDiagnosticEvent({
           // A refused oversized frame is a request that failed for the user.

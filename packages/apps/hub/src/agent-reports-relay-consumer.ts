@@ -1,19 +1,20 @@
 import type { RestApiDeps } from '@slayzone/api'
 import { AGENT_REPORTS_EVENT_NAME } from '@slayzone/computer-transport/shared'
 import { reportInput } from '@slayzone/task-contracts'
-import { addReport, askIdByHookKey, ReportError } from '@slayzone/task/server'
+import { addReport, ReportError } from '@slayzone/task/server'
 import type { AgentHookRelayGateway } from './agent-hook-relay-consumer.js'
 
 /**
  * Agent reports a computer derived from hooks (`agent-reports` events; the computer's
- * `handlers/agent-reports.ts`): an agent's TodoWrite, AskUserQuestion, permission
- * prompts and MCP elicitations, stored as reports by `hook`. An answer names its ask by
- * the hook key (`payload.hookKey`), and is not delivered back: the agent already has
- * it. Same trust model as relayed hooks (agent-hook-relay-consumer.ts): only an
- * enrolled computer reaches this channel.
+ * `handlers/agent-reports.ts`): an agent's TodoWrite (`todo`) and the first line of its
+ * last message at turn end (`reply`), stored as reports by `hook`. A hook may write
+ * nothing else (`checkReportInput`): the asks and answers an older computer still
+ * derives from AskUserQuestion and native prompts are dropped. Same trust model as
+ * relayed hooks (agent-hook-relay-consumer.ts): only an enrolled computer reaches this
+ * channel.
  *
- * Stored one event at a time, in the order they came: an ask's answer may follow it
- * within moments (a prompt the agent left at once), and must find it stored.
+ * Stored one event at a time, in the order they came: a task's newest reply must be
+ * the one its agent gave last.
  */
 export function attachAgentReportsRelayConsumer(
   gateway: AgentHookRelayGateway,
@@ -44,18 +45,11 @@ export async function storeRelayedReports(
   for (const raw of p.reports.slice(0, 50)) {
     const parsed = reportInput.safeParse(raw)
     if (!parsed.success) continue
-    const input = { ...parsed.data }
-    if (input.type === 'answer' && !input.ref) {
-      const key = input.payload?.hookKey
-      const ref = typeof key === 'string' ? await askIdByHookKey(deps.db, taskId, key) : null
-      if (!ref) continue
-      input.ref = ref
-    }
     try {
-      await addReport(deps.db, taskId, input, author)
+      await addReport(deps.db, taskId, parsed.data, author)
       stored++
     } catch (err) {
-      // Already answered (e.g. from the app first), or a stale ask: nothing to store.
+      // A type a hook may not write (an older computer's ask / answer), or a bad report.
       if (!(err instanceof ReportError)) throw err
     }
   }

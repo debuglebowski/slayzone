@@ -18,8 +18,8 @@ import {
  */
 export type AgentBucket = AgentGroup
 
-/** Whether any of a task's agents is clearly blocked on the user, or an ask is open
- *  (`isSessionBlocked` over its sessions, plus its open `slay report ask`s). */
+/** Whether any of a task's agents is clearly blocked on the user (`isSessionBlocked`
+ *  over its sessions: a question, permission prompt, elicitation). */
 export type BlockedOf = (taskId: string) => boolean
 
 /** A task's agent group, by its main agent's state, whether anything blocks it and

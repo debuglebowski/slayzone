@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * What a board across tasks reads of agents' reports: every hub's digest, open asks
- * (with who holds each) and Controlled by links, each only while wanted.
+ * What a board across tasks reads of agents' reports: every hub's digest and Controlled
+ * by links, each only while wanted.
  */
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
@@ -15,50 +15,31 @@ vi.mock('@slayzone/transport/client', async (importOriginal) => ({
 const { useBoardReports } = await import('./useBoardReports')
 const { acrossHubsTasksChanged, invalidateAcrossHubs, useAcrossHubs } = await import('./acrossHubs')
 
-const ask = (id: string, taskId: string, controllerId: string | null) => ({
-  id,
-  taskId,
-  question: 'Go?',
-  context: null,
-  options: [],
-  artifacts: [],
-  author: { type: 'agent', id: 'claude-code' },
-  createdAt: `2026-12-01T10:00:0${id.length}.000Z`,
-  answer: null,
-  forwardedAt: null,
-  source: null,
-  handedTo: null,
-  taskTitle: taskId,
-  projectId: 'p',
-  controllerId,
-  controllerTitle: controllerId ? 'Orch' : null,
-  handedToTitle: null
-})
-
 afterEach(cleanup)
 
-it('every open ask, with the orchestrator that holds it', async () => {
+it("every hub's digest and Controlled by links", async () => {
   const { wrapper } = createTrpcTest({
     procedures: {
       'hub.describe': () => ({ features: ['task-reports'] }),
       'reports.digest': () => [
-        { taskId: 'w', note: null, openAsks: 1, todos: { done: 0, total: 0 } }
+        {
+          taskId: 'w',
+          note: 'Fixed it',
+          noteAt: '2026-12-01T10:00:00.000Z',
+          noteType: 'reply',
+          todosDone: 0,
+          todosTotal: 0
+        }
       ],
-      'reports.asks': () => [ask('a1', 'w', 'o'), ask('a22', 's', null)],
       'controls.list': () => [{ taskId: 'w', controllerId: 'o' }]
     }
   })
-  const { result } = renderHook(
-    () => useBoardReports({ digest: true, asks: true, controls: true }),
-    { wrapper }
-  )
-  await waitFor(() => expect(result.current.openAsks).toHaveLength(2))
-  expect(result.current.openAsks.map((a) => [a.taskId, a.holderId])).toEqual([
-    ['w', 'o'],
-    ['s', null]
-  ])
+  const { result } = renderHook(() => useBoardReports({ digest: true, controls: true }), {
+    wrapper
+  })
+  await waitFor(() => expect(result.current.controls).toHaveLength(1))
   expect(result.current.controls).toEqual([{ taskId: 'w', controllerId: 'o', hubId: 'local' }])
-  expect(result.current.digest.get('w')?.openAsks).toBe(1)
+  await waitFor(() => expect(result.current.digest.get('w')?.noteType).toBe('reply'))
 })
 
 it('a hub that cannot be asked is retried, never taken for one too old', async () => {
@@ -70,15 +51,15 @@ it('a hub that cannot be asked is retried, never taken for one too old', async (
         if (describes === 1) throw new Error('hub restarting')
         return { features: ['task-reports'] }
       },
-      'reports.asks': () => [ask('a1', 'w', 'o')]
+      'reports.recent': () => [{ id: 'r1' }]
     }
   })
   const { result } = renderHook(
     () =>
       useAcrossHubs({
-        name: 'probe.asks',
+        name: 'probe.recent',
         feature: 'task-reports',
-        read: (client) => client.reports.asks.query({ state: 'open' })
+        read: (client) => client.reports.recent.query({ limit: 1 })
       }),
     { wrapper }
   )
@@ -87,8 +68,8 @@ it('a hub that cannot be asked is retried, never taken for one too old', async (
   await new Promise((r) => setTimeout(r, 20))
   expect(result.current.tooOld).toEqual([])
   expect(result.current.data).toBeUndefined()
-  // The next read (a retry, a poll, a refresh after a write) gets the asks.
-  await invalidateAcrossHubs('probe.asks')
+  // The next read (a retry, a poll, a refresh after a write) gets the reports.
+  await invalidateAcrossHubs('probe.recent')
   await waitFor(() => expect(result.current.data).toHaveLength(1))
   expect(result.current.tooOld).toEqual([])
 })
@@ -101,10 +82,9 @@ it("a write elsewhere refreshes the board's reads (invalidateAcrossHubs)", async
       'controls.list': () => links
     }
   })
-  const { result } = renderHook(
-    () => useBoardReports({ digest: false, asks: false, controls: true }),
-    { wrapper }
-  )
+  const { result } = renderHook(() => useBoardReports({ digest: false, controls: true }), {
+    wrapper
+  })
   await waitFor(() => expect(result.current.controls).toHaveLength(1))
   links = []
   await invalidateAcrossHubs('controls.list')
@@ -122,7 +102,7 @@ it('a hub saying tasks changed refreshes the reads: at once, then once more for 
       }
     }
   })
-  renderHook(() => useBoardReports({ digest: false, asks: false, controls: true }), { wrapper })
+  renderHook(() => useBoardReports({ digest: false, controls: true }), { wrapper })
   await waitFor(() => expect(reads).toBe(1))
   // A burst of changes: one refresh now, one after the window (the last change in it).
   acrossHubsTasksChanged()

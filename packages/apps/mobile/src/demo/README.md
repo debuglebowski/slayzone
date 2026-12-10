@@ -20,9 +20,9 @@ is the app's own and runs unchanged:
   Answers are copies (as a wire would hand them over) and writes push the same events a
   hub pushes (`notify.onTasksChanged`, `pty.onStateChange`, `chat.onEvent`, …).
 - `seed.ts`: three projects, tasks in every column, subtasks, tags, a blocker, four
-  agents (Codex terminal running, Claude chat finished + unread, Claude chat idle,
-  Claude Code asleep 💤), artifacts (markdown with mermaid diagrams, a PNG, a folder),
-  the agents' questions (three open, one answered: `reports`) and the user's views
+  agents (Codex terminal running and blocked on a question in its session — Needs you,
+  Claude chat finished + unread, Claude chat idle, Claude Code asleep 💤), artifacts
+  (markdown with mermaid diagrams, a PNG, a folder) and the user's views
   (`viewState`: four on the phone, one hidden from it). Times are relative to the moment
   the demo opens.
 - `transcripts.ts`: the chat agents' conversations (`AgentEvent`s, the shapes the
@@ -37,8 +37,8 @@ is the app's own and runs unchanged:
 Writes work, like on a hub, and are kept in memory only: creating projects, creating / editing / moving /
 archiving (one or a whole column) / deleting tasks and subtasks, tags, blockers, uploading artifacts, sending a
 chat message (the demo answers itself: no agent runs), typing into the terminal (echoed,
-with a note), start / stop / interrupt / restart / reset of agents, answering an agent's
-question from a view (kept, by the hub's rule: the first answer wins). Exit demo (the
+with a note), start / stop / interrupt / restart / reset of agents (stopping or
+interrupting the blocked one clears its question). Exit demo (the
 banner, or Settings → Hubs → Exit demo) drops the demo hub; the next "Try demo" starts from the
 sample data again. Signing in to a real hub from inside the demo (Settings → Add a hub) also
 ends it.

@@ -85,11 +85,9 @@ describe('demo hub: tRPC', () => {
     expect(board.blockedTaskIds).toContain(DEMO_IDS.rateLimit)
   })
 
-  it('serves the views and the agents’ questions; the first answer wins, like a hub', async () => {
+  it('serves the views, no questions (asks were removed), and an agent blocked on the user', async () => {
     const hub = demo()
     const client = clientOf(hub)
-    const changed: unknown[] = []
-    hub.backend.subscriptions?.['notify.onTasksChanged'](undefined, (e) => changed.push(e))
     const saved = JSON.parse((await client.settings.get.query({ key: 'viewState' })) ?? '{}')
     expect(saved.views.map((v: { name: string; phone: boolean }) => [v.name, v.phone])).toEqual([
       ['Needs me', true],
@@ -98,33 +96,19 @@ describe('demo hub: tRPC', () => {
       ['Bugs', true],
       ['Fleet', false]
     ])
-    // The agent that has waited longest first.
-    const open = await client.reports.asks.query({ state: 'open' })
-    expect(open.map((a) => a.id)).toEqual([
-      DEMO_IDS.cookieAsk,
-      DEMO_IDS.rankingAsk,
-      DEMO_IDS.emptyQueryAsk
-    ])
-    expect(open[1]).toMatchObject({ taskTitle: 'Search endpoint', projectId: DEMO_IDS.api })
-
-    const answer = (text: string) =>
-      client.reports.add.mutate({
-        taskId: DEMO_IDS.search,
-        report: { type: 'answer', ref: DEMO_IDS.rankingAsk, text }
-      })
-    expect(await answer('Keep trigram')).toMatchObject({ delivered: false })
-    expect(changed).toEqual([{ taskIds: [DEMO_IDS.search] }])
-    await expect(answer('Switch to BM25')).rejects.toMatchObject({
-      message: 'This ask is already answered',
-      data: { code: 'CONFLICT' }
-    })
-    const answered = await client.reports.asks.query({ state: 'answered' })
-    expect(answered.map((a) => [a.id, a.answer?.text])).toEqual([
-      [DEMO_IDS.rankingAsk, 'Keep trigram'],
-      [DEMO_IDS.themeAsk, 'Follow the system']
-    ])
-    const record = await client.reports.listForTask.query({ taskId: DEMO_IDS.search })
-    expect(record.asks[0]?.answer).toMatchObject({ text: 'Keep trigram', author: { type: 'user' } })
+    // What a current hub answers an older app.
+    expect(await client.reports.asks.query({ state: 'open' })).toEqual([])
+    // Needs you is agent state: the search agent asked a question in its session.
+    const main = `${DEMO_IDS.search}:${DEMO_IDS.search}`
+    const list = await client.pty.sessionList.query()
+    expect(list.find((s) => s.sessionId === main)).toMatchObject({ awaitingUser: true })
+    // Interrupted: the question it waited on is gone, and the app is told.
+    const waiting: unknown[] = []
+    hub.backend.subscriptions?.['pty.onWaitingOn'](undefined, (e) => waiting.push(e))
+    await client.pty.interrupt.mutate({ sessionId: main })
+    expect(waiting).toEqual([{ sessionId: main }])
+    const after = await client.pty.sessionList.query()
+    expect(after.find((s) => s.sessionId === main)?.awaitingUser).toBeUndefined()
   })
 
   it('answers copies: a screen holding an answer never sees the state change under it', async () => {

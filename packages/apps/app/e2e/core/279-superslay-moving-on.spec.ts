@@ -16,9 +16,7 @@ import {
   openTaskById,
   closeSettingsView,
   settingsView,
-  TEST_PROJECT_PATH,
-  cliRoot,
-  cliEnv
+  TEST_PROJECT_PATH
 } from '../fixtures/electron'
 import { shortcutKey } from '../fixtures/shortcuts'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
@@ -309,42 +307,8 @@ test.describe('SuperSlay moving on', () => {
     await expect(pane(shown!)).toBeVisible()
   })
 
-  test("the Timeline's Answer shows the asking task", async ({ mainWindow, electronApp }) => {
-    // An open ask (`slay report ask`): the task waits on you for it.
-    const asking = ids[2]
-    const hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
-    const res = await fetch(`http://${hub}/api/tasks/${asking}/reports`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
-      body: JSON.stringify({
-        type: 'ask',
-        text: 'Go on?',
-        author: { type: 'agent', id: 'claude-code' }
-      })
-    })
-    expect(res.status).toBe(200)
-
-    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
-    await expect(superslay(mainWindow)).toBeVisible()
-    await expect(value(mainWindow, 'waiting')).toHaveText('2')
-    if (
-      (await mainWindow.getByTestId('superslay-toggle-timeline').getAttribute('aria-pressed')) !==
-      'true'
-    )
-      await press(mainWindow, 'l')
-    await expect(mainWindow.locator('[data-panel-id="superslay:timeline"]')).toBeVisible()
-    await press(mainWindow, 'j')
-    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(asking)
-
-    await mainWindow
-      .locator(`[data-testid="timeline-lane"][data-task-id="${asking}"]`)
-      .getByTestId('timeline-answer')
-      .click()
-    await expect.poll(() => shownTaskId(mainWindow)).toBe(asking)
-    await expect(superslay(mainWindow)).toBeVisible()
-  })
-
   test('the clock sets the session length, counted from the start', async ({ mainWindow }) => {
+    await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(superslay(mainWindow)).toBeVisible()
     await startedAgo(mainWindow, 20 * 60_000)
     const clock = mainWindow.getByTestId('superslay-session-length')

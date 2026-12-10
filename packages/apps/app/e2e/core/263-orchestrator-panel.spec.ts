@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 import {
   test,
   expect,
@@ -14,7 +14,7 @@ import { addViewPanel, openViewAddPanel, enableViews } from '../fixtures/views'
 // Views, phase 4 (docs/plans/spaces-and-views.md): the Orchestrator panel shows the agent
 // of a task you pick (orchestrators first) and opens it; one place shows a task's agent
 // at a time. Activity filters by type, project and who, and groups by task or project,
-// kept in the panel's settings. The Inbox previews an ask's artifacts and answers by key.
+// kept in the panel's settings.
 // (The panel's chat itself, and task chips, run against the fake agent: e2e/chat/263.)
 
 interface ViewStore {
@@ -82,7 +82,37 @@ async function viewWith(page: Page, name: string, kind: string) {
   return { id, viewPage }
 }
 
-test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', () => {
+/**
+ * A report from an agent's hooks (a TodoWrite todo, a turn's reply), written straight
+ * into the app hub's database (E2E-gated `__db` forwarder): the computer relay writes
+ * them as `hook`, never REST. No renderer notice: the next REST report refreshes.
+ */
+const hookReport = (
+  app: ElectronApplication,
+  taskId: string,
+  r: { type: 'todo' | 'reply'; text: string; item?: string; state?: string }
+) =>
+  app.evaluate(
+    async ({}, a) => {
+      const db = (globalThis as Record<string, unknown>).__db as {
+        run: (sql: string, params?: unknown[]) => Promise<unknown>
+      }
+      await db.run(
+        "INSERT INTO task_reports (id, task_id, type, text, item, payload, author_type, author_id) VALUES (?, ?, ?, ?, ?, ?, 'hook', 'claude-code')",
+        a
+      )
+    },
+    [
+      crypto.randomUUID(),
+      taskId,
+      r.type,
+      r.text,
+      r.item ?? null,
+      r.state ? JSON.stringify({ state: r.state, source: 'hook' }) : null
+    ]
+  )
+
+test.describe('Orchestrator panel and Activity filters', () => {
   test.describe.configure({ timeout: 120_000 })
   let hub = ''
   let projectA = ''
@@ -148,7 +178,6 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
     await expect(
       menu.getByRole('group', { name: 'Orchestration' }).getByTestId('view-add-orchestrator')
     ).toHaveText('Orchestrator')
-    await expect(menu.getByTestId('view-add-inbox')).toHaveText('Inbox')
     // A view of every project offers no project panels.
     await expect(menu.getByTestId('view-add-git')).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -205,36 +234,39 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
   })
 
   test('Activity: filter by type, project and who; group by task; kept in the panel', async ({
+    electronApp,
     mainWindow: page
   }) => {
+    // The agents' hooks: a todo and a turn's reply.
+    await hookReport(electronApp, worker, {
+      type: 'todo',
+      text: 'Write the fix',
+      item: 'fix',
+      state: 'doing'
+    })
+    await hookReport(electronApp, other, { type: 'reply', text: 'Pinned the SDK.' })
     await report(worker, { type: 'note', text: 'Root cause found' })
     await report(other, { type: 'note', text: 'Other project note' })
-    await report(worker, { type: 'todo', text: 'Write the fix', item: 'fix', state: 'doing' })
-    const askId = await report(other, { type: 'ask', text: 'Pin the SDK?' })
-    expect(
-      (
-        await api('POST', `/api/tasks/${other}/reports`, {
-          type: 'answer',
-          ref: askId,
-          text: 'Yes',
-          author: { type: 'user', id: null }
-        })
-      ).status
-    ).toBe(200)
+    // A note of yours.
+    await report(worker, {
+      type: 'note',
+      text: 'Ship it after review',
+      author: { type: 'user', id: null }
+    })
 
     const { id, viewPage } = await viewWith(page, 'Activity view', 'activity')
     const activity = viewPage.getByTestId('view-activity-panel')
     const rows = activity.getByTestId('view-activity-row')
     const texts = async () => (await rows.allInnerTexts()).map((t) => t.split('\n').join(' '))
-    await expect(rows.filter({ hasText: 'Pin the SDK?' })).toBeVisible({ timeout: 20_000 })
+    await expect(rows.filter({ hasText: 'Pinned the SDK.' })).toBeVisible({ timeout: 20_000 })
     await expect(activity.getByTestId('view-activity-day').first()).toHaveText(/today/i)
     // Who badges: the agent by its provider's name, you.
     await expect(
       rows.filter({ hasText: 'Root cause found' }).getByTestId('view-activity-who')
     ).toHaveText('Claude')
-    await expect(rows.filter({ hasText: '“Yes”' }).getByTestId('view-activity-who')).toHaveText(
-      'You'
-    )
+    await expect(
+      rows.filter({ hasText: 'Ship it after review' }).getByTestId('view-activity-who')
+    ).toHaveText('You')
 
     const filterBy = async (sub: string, value: string) => {
       await activity.getByTestId('view-activity-filter').click()
@@ -248,10 +280,11 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
 
     // Type: notes only.
     await filterBy('type', 'note')
-    await expect(rows).toHaveCount(2)
+    await expect(rows).toHaveCount(3)
     const notes = await texts()
     expect(notes.some((t) => t.includes('Root cause found'))).toBe(true)
     expect(notes.some((t) => t.includes('Other project note'))).toBe(true)
+    expect(notes.some((t) => t.includes('Pinned the SDK.'))).toBe(false)
     await expect(activity.getByTestId('view-activity-filter')).toContainText('1')
     // And project B: its note only.
     await filterBy('project', projectB)
@@ -276,7 +309,7 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
     await expect(rows.filter({ hasText: 'Write the fix' })).toBeVisible()
     await filterBy('who', 'You')
     await expect(rows).toHaveCount(1)
-    await expect(rows.first()).toContainText('“Yes”')
+    await expect(rows.first()).toContainText('Ship it after review')
     await clearFilters()
 
     // Group by task: a section per task, the task's name in its header.
@@ -293,208 +326,5 @@ test.describe('Orchestrator panel, Activity filters, Inbox artifacts and keys', 
     await expect(groups.filter({ hasText: 'Worker B' })).toHaveCount(0)
     await expect(groups.filter({ hasText: 'Worker A' })).toBeVisible()
     await views(page).setScope(id, null)
-  })
-
-  test('Inbox: previews the artifacts an ask names; keys move, pick and send', async ({
-    mainWindow: page
-  }) => {
-    const s = seed(page)
-    const asking = (
-      await s.createTask({ projectId: projectA, title: 'Asking with files', status: 'todo' })
-    ).id
-    await s.createArtifact({
-      taskId: asking,
-      title: 'snapshot-notes.md',
-      content: '# Snapshot notes\n\nThe new rendering shifts text by two pixels.'
-    })
-    const plan = await s.createArtifact({
-      taskId: asking,
-      title: 'plan.md',
-      content: '# Plan\n\nPin the SDK until after the demo.'
-    })
-    await s.refreshData()
-    const first = await report(asking, {
-      type: 'ask',
-      text: 'Re-record the snapshots?',
-      context: 'Three snapshot tests fail after the SDK bump.',
-      options: [
-        { title: 'Re-record', description: 'Accept the new rendering.' },
-        { title: 'Pin 26.1', description: 'Stay on the old SDK.' }
-      ],
-      artifacts: ['snapshot-notes.md', plan!.id.slice(0, 8), 'missing.png']
-    })
-    const second = await report(worker, {
-      type: 'ask',
-      text: 'Ship tonight?',
-      options: [{ title: 'Tonight' }, { title: 'Tomorrow' }]
-    })
-
-    const { viewPage } = await viewWith(page, 'Inbox view', 'inbox')
-    const inbox = viewPage.getByTestId('view-inbox-panel')
-    const row = (q: string): Locator => inbox.getByTestId('inbox-row').filter({ hasText: q })
-    await expect(row('Re-record the snapshots?')).toBeVisible({ timeout: 20_000 })
-    await row('Re-record the snapshots?').click()
-
-    // Its artifacts: the task's own Artifacts panel (its sidebar too), the first named one
-    // open; the named ones as chips that open them.
-    const arts = inbox.getByTestId('inbox-artifacts')
-    const chips = arts.getByTestId('inbox-artifact-chip')
-    await expect(chips).toHaveText(['snapshot-notes.md', 'plan.md', 'missing.png'])
-    await expect(arts.getByTestId('artifacts-sidebar')).toBeVisible({ timeout: 20_000 })
-    const preview = arts.getByTestId('inbox-artifact-preview')
-    await expect(preview).toContainText('The new rendering shifts text by two pixels.', {
-      timeout: 20_000
-    })
-    await chips.nth(1).click()
-    await expect(preview).toContainText('Pin the SDK until after the demo.', { timeout: 20_000 })
-    await expect(chips.nth(1)).toHaveAttribute('data-active', 'true')
-    // Not one of the task's: struck, nothing to open.
-    await expect(chips.nth(2)).toBeDisabled()
-
-    // The artifacts have their own card beside the question, not inside it.
-    await expect(inbox.getByTestId('inbox-card').getByTestId('inbox-artifacts')).toHaveCount(0)
-    await expect(arts).toBeVisible()
-    // Keys: from the card, j / k move between asks; ↓ / ↑ move the highlighted option.
-    const selected = inbox.locator('[data-testid="inbox-row"][data-selected="true"]')
-    const options = inbox.getByTestId('inbox-option')
-    await expect(options.first()).toHaveAttribute('data-highlighted', 'true')
-    await inbox.getByTestId('inbox-card').locator('.text-lg').click()
-    await page.keyboard.press('ArrowDown')
-    await expect(options.nth(1)).toHaveAttribute('data-highlighted', 'true')
-    await expect(selected).toContainText('Re-record the snapshots?')
-    await page.keyboard.press('j')
-    await expect(selected).toContainText('Ship tonight?')
-    await page.keyboard.press('k')
-    await expect(selected).toContainText('Re-record the snapshots?')
-    await page.keyboard.press('j')
-    await expect(selected).toContainText('Ship tonight?')
-
-    // D opens ✦ Send to agent.
-    await page.keyboard.press('d')
-    await expect(page.getByText('Send this question to')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(page.getByText('Send this question to')).toHaveCount(0)
-
-    // 2 answers with the second option.
-    await inbox.getByTestId('inbox-card').locator('.text-lg').click()
-    await page.keyboard.press('2')
-    await expect(row('Ship tonight?')).toHaveCount(0, { timeout: 15_000 })
-    const answered = await api<{ asks: { id: string; answer: { text: string } | null }[] }>(
-      'GET',
-      `/api/tasks/${worker}/reports`
-    )
-    expect(answered.body.data.asks.find((a) => a.id === second)?.answer?.text).toBe('Tomorrow')
-
-    // ↗ opens the artifact in the asking task.
-    await row('Re-record the snapshots?').click()
-    await inbox.getByTestId('inbox-artifact-chip').nth(1).click()
-    await inbox.getByTestId('inbox-artifact-open').click()
-    await expect.poll(() => views(page).activeTab()).toEqual({ type: 'task', taskId: asking })
-    await expect
-      .poll(
-        async () =>
-          (await seed(page).getTasks()).find((t: { id: string }) => t.id === asking)
-            ?.active_artifact_id ?? null,
-        { timeout: 15_000 }
-      )
-      .toBe(plan!.id)
-    expect(first).toBeTruthy()
-  })
-  test("Inbox: no artifact named → the task's own; the task's activity beside it; A / C", async ({
-    mainWindow: page
-  }) => {
-    const s = seed(page)
-    const asking =
-      // A plain shell agent: its chat (C) shows without starting a provider.
-      (
-        await s.createTask({
-          projectId: projectA,
-          title: 'Prototype task',
-          status: 'todo',
-          agentId: 'terminal'
-        })
-      ).id
-    await s.createArtifact({ taskId: asking, title: 'older.md', content: '# Older' })
-    const builder = await s.createArtifact({
-      taskId: asking,
-      title: 'prototypes/sidebar-builder.html',
-      content: '<p>The sidebar builder prototype.</p>'
-    })
-    await s.refreshData()
-    await report(asking, { type: 'note', text: 'Built the first prototype' })
-    await report(asking, { type: 'todo', text: 'First prototype', item: 'p1', state: 'done' })
-    await report(asking, { type: 'todo', text: 'Second prototype', item: 'p2', state: 'doing' })
-    await report(asking, {
-      type: 'ask',
-      text: 'Fix the shared starter file?',
-      options: [
-        { title: 'Yes', description: 'Fix it in the starter file (sidebar-builder.html)' },
-        { title: 'No' }
-      ]
-    })
-
-    const { id, viewPage } = await viewWith(page, 'Inbox context view', 'inbox')
-    const inbox = viewPage.getByTestId('view-inbox-panel')
-    const row = inbox.getByTestId('inbox-row').filter({ hasText: 'Fix the shared starter file?' })
-    await expect(row).toBeVisible({ timeout: 20_000 })
-    await row.click()
-
-    // It names no artifact: the task's own, the one its text mentions first.
-    const arts = inbox.getByTestId('inbox-artifacts')
-    await expect(arts).toContainText('Task artifacts')
-    await expect(arts.getByTestId('inbox-artifact-chip')).toHaveCount(0)
-    await expect(arts.getByTestId(`artifact-row-${builder!.id}`)).toBeVisible({ timeout: 20_000 })
-
-    // The question keeps a readable width.
-    const question = inbox.getByTestId('inbox-card').locator('.text-lg')
-    expect((await question.boundingBox())!.width).toBeLessThanOrEqual(770)
-
-    // Beside it by default: the task's activity.
-    const side = inbox.getByTestId('inbox-side')
-    await expect(side).toHaveAttribute('data-side', 'activity')
-    await expect(inbox.getByTestId('inbox-story')).toContainText('Built the first prototype', {
-      timeout: 20_000
-    })
-    // Its todos, their own card: done of total.
-    await expect(inbox.getByTestId('inbox-todos')).toContainText('1/2')
-    await expect(inbox.getByTestId('inbox-todos')).toContainText('Second prototype')
-    // The queue bar: where this ask is in the list.
-    await expect(inbox.getByTestId('inbox-queue')).toContainText(/\d+ of \d+/)
-
-    // C: its chat; A: the activity again; A once more: nothing beside it.
-    await question.click()
-    await page.keyboard.press('c')
-    await expect(side).toHaveAttribute('data-side', 'chat')
-    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({ side: 'chat' })
-    await question.click()
-    await page.keyboard.press('a')
-    await expect(side).toHaveAttribute('data-side', 'activity')
-    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({})
-    await page.keyboard.press('a')
-    await expect(side).toHaveCount(0)
-    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({ side: 'none' })
-    await inbox.getByTestId('inbox-activity-toggle').click()
-    await expect(side).toHaveAttribute('data-side', 'activity')
-
-    // L: the list of questions hides (the card stays); L again shows it.
-    await question.click()
-    await page.keyboard.press('l')
-    await expect(row).toHaveCount(0)
-    await expect(inbox.getByTestId('inbox-card')).toBeVisible()
-    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({ list: false })
-    await page.keyboard.press('l')
-    await expect(row).toBeVisible()
-    await expect.poll(() => views(page).settings(id, 'inbox')).toEqual({})
-
-    // The one its text mentions is the open file: ↗ opens it in the task.
-    await inbox.getByTestId('inbox-artifact-open').click()
-    await expect
-      .poll(
-        async () =>
-          (await seed(page).getTasks()).find((t: { id: string }) => t.id === asking)
-            ?.active_artifact_id ?? null,
-        { timeout: 15_000 }
-      )
-      .toBe(builder!.id)
   })
 })

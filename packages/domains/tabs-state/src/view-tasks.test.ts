@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import {
+  needsYouNotifyingView,
   notifyingView,
   viewBadgeCount,
   reportNeeds,
@@ -22,12 +23,17 @@ const task = (
   id: string,
   project_id: string,
   status: string,
-  archived_at: string | null = null
+  archived_at: string | null = null,
+  acknowledged = true
 ) => ({
   id,
   project_id,
   status,
-  archived_at
+  archived_at,
+  acknowledged,
+  needs_attention: !acknowledged,
+  snoozed_until: null,
+  snooze_wake_on: null
 })
 
 /** A project whose own columns name a review column differently and finish in "Shipped". */
@@ -40,11 +46,12 @@ const CUSTOM: ColumnConfig[] = [
 
 const source: ViewTaskSource = {
   tasks: [
-    task('ask', 'p1', 'in_progress'),
+    // Its agent stopped and the user has not seen it: Needs you.
+    task('ask', 'p1', 'in_progress', null, false),
     task('run', 'p1', 'todo'),
     task('rev', 'p1', 'review'),
     task('bug', 'p2', 'todo'),
-    task('done', 'p1', 'done'),
+    task('done', 'p1', 'done', null, false),
     task('archived', 'p1', 'todo', '2026-01-01T00:00:00Z'),
     task('qa', 'p3', 'qa'),
     task('shipped', 'p3', 'shipped'),
@@ -60,8 +67,7 @@ const source: ViewTaskSource = {
     ['bug', ['t-other', 't-bug']],
     ['run', ['t-other']],
     ['qa', ['t-bugs']]
-  ]),
-  openAskTaskIds: new Set(['ask', 'done'])
+  ])
 }
 
 const states: Record<string, string> = {
@@ -71,14 +77,20 @@ const states: Record<string, string> = {
   rev: 'starting',
   done: 'dead'
 }
-const facts = viewTaskFacts(source, (id) => states[id])
+// `rev`'s agent waits on a permission prompt: Needs you, though it is starting.
+const blocked = new Set(['rev', 'done'])
+const facts = viewTaskFacts(
+  source,
+  (id) => states[id],
+  (id) => blocked.has(id)
+)
 const all = [...facts.values()]
 const ids = (list: ViewTaskFacts[]): string[] => list.map((f) => f.id).sort()
 
 const view = (patch: Partial<ViewDef>): ViewDef => ({ ...defaultViews()[1], ...patch })
 
 describe('task facts', () => {
-  it('reads done, review, bugs, running and asking from the board', () => {
+  it('reads done, review, bugs, running and Needs you from the board and agents', () => {
     expect(facts.get('ask')).toEqual({
       id: 'ask',
       projectId: 'p1',
@@ -86,12 +98,13 @@ describe('task facts', () => {
       inReview: false,
       bug: false,
       running: false,
-      asking: true
+      needsYou: true
     })
     expect(facts.get('run')).toMatchObject({ running: true, bug: false })
-    expect(facts.get('rev')).toMatchObject({ inReview: true, running: true })
+    expect(facts.get('rev')).toMatchObject({ inReview: true, running: true, needsYou: true })
     expect(facts.get('bug')).toMatchObject({ bug: true, running: true })
-    expect(facts.get('done')).toMatchObject({ done: true, asking: true, running: false })
+    // A done task never needs you, stopped or blocked.
+    expect(facts.get('done')).toMatchObject({ done: true, needsYou: false, running: false })
     expect(facts.get('archived')).toMatchObject({ done: true })
     // A project's own columns: a column named review, completed and canceled ones.
     expect(facts.get('qa')).toMatchObject({ inReview: true, done: false, bug: true })
@@ -99,9 +112,26 @@ describe('task facts', () => {
     expect(facts.get('dropped')).toMatchObject({ done: true })
   })
 
-  it('knows nothing it was not told: no asks, no tags, no agents', () => {
-    const bare = viewTaskFacts({ tasks: [task('x', 'p1', 'todo')] }, () => undefined)
-    expect(bare.get('x')).toMatchObject({ asking: false, bug: false, running: false })
+  it('knows nothing it was not told: no tags, no agents', () => {
+    const bare = viewTaskFacts({ tasks: [task('x', 'p1', 'todo', null, false)] }, () => undefined)
+    expect(bare.get('x')).toMatchObject({ needsYou: false, bug: false, running: false })
+  })
+
+  it('a snoozed task never needs you until it wakes', () => {
+    const now = Date.parse('2026-12-10T12:00:00Z')
+    const snoozed = {
+      ...task('z', 'p1', 'todo', null, false),
+      snoozed_until: '2026-12-11T00:00:00Z'
+    }
+    const f = viewTaskFacts(
+      { tasks: [snoozed] },
+      () => 'idle',
+      () => true,
+      now
+    )
+    expect(f.get('z')?.needsYou).toBe(false)
+    const woke = viewTaskFacts({ tasks: [snoozed] }, () => 'idle', undefined, now + 86_400_000)
+    expect(woke.get('z')?.needsYou).toBe(true)
   })
 })
 
@@ -110,7 +140,7 @@ describe('task filters', () => {
     const shown = (taskFilters: ViewDef['taskFilters']) =>
       ids(all.filter((f) => viewShowsTask(view({ taskFilters }), f)))
     expect(shown([])).toEqual(ids(all))
-    expect(shown(['needs'])).toEqual(['ask', 'done'])
+    expect(shown(['needs'])).toEqual(['ask', 'rev'])
     expect(shown(['running'])).toEqual(['bug', 'rev', 'run'])
     expect(shown(['review'])).toEqual(['qa', 'rev'])
     expect(shown(['bugs'])).toEqual(['bug', 'qa'])
@@ -119,7 +149,7 @@ describe('task filters', () => {
   it('several filters: a task that passes any one', () => {
     const shown = (taskFilters: ViewDef['taskFilters']) =>
       ids(all.filter((f) => viewShowsTask(view({ taskFilters }), f)))
-    expect(shown(['needs', 'bugs'])).toEqual(['ask', 'bug', 'done', 'qa'])
+    expect(shown(['needs', 'bugs'])).toEqual(['ask', 'bug', 'qa', 'rev'])
     expect(shown(['review', 'bugs'])).toEqual(['bug', 'qa', 'rev'])
   })
 
@@ -133,63 +163,49 @@ describe('task filters', () => {
     expect(shown({ projectIds: ['p2'], taskFilters: ['needs'] })).toEqual([])
   })
 
-  it('a row whose task is unknown passes by its own hints: its project, and an open ask', () => {
+  it('a row whose task is unknown passes by its own project, in a view without filters', () => {
     expect(viewShowsRow(view({}), undefined)).toBe(true)
     expect(viewShowsRow(view({ projectIds: ['p1'] }), undefined, { projectId: 'p1' })).toBe(true)
     expect(viewShowsRow(view({ projectIds: ['p1'] }), undefined, { projectId: 'p2' })).toBe(false)
     expect(viewShowsRow(view({ projectIds: ['p1'] }), undefined)).toBe(false)
     expect(viewShowsRow(view({ taskFilters: ['needs'] }), undefined)).toBe(false)
-    expect(viewShowsRow(view({ taskFilters: ['needs'] }), undefined, { asking: true })).toBe(true)
-    expect(viewShowsRow(view({ taskFilters: ['running'] }), undefined, { asking: true })).toBe(
-      false
-    )
-    // Known facts win over the row's own project; an open ask row makes its task asking.
+    // Known facts win over the row's own project.
     expect(viewShowsRow(view({ projectIds: ['p1'] }), facts.get('bug'), { projectId: 'p1' })).toBe(
       false
     )
     expect(viewShowsRow(view({ taskFilters: ['needs'] }), facts.get('run'))).toBe(false)
-    expect(viewShowsRow(view({ taskFilters: ['needs'] }), facts.get('run'), { asking: true })).toBe(
-      true
-    )
+    expect(viewShowsRow(view({ taskFilters: ['needs'] }), facts.get('ask'))).toBe(true)
   })
 })
 
 describe('sidebar badge', () => {
-  // Open asks as the Inbox lists them: three on `ask`, one on `done`, one on a task the
-  // board doesn't know (p1), one on an unknown task of p2.
-  const asks = [
-    { taskId: 'ask', projectId: 'p1' },
-    { taskId: 'ask', projectId: 'p1' },
-    { taskId: 'ask', projectId: 'p1' },
-    { taskId: 'done', projectId: 'p1' },
-    { taskId: 'elsewhere', projectId: 'p1' },
-    { taskId: 'elsewhere-2', projectId: 'p2' }
-  ]
-
-  it('Questions counts the open asks, as many as the Inbox lists; All tasks the open ones; Off nothing', () => {
-    expect(viewBadgeCount(view({ badge: 'asks' }), facts, asks)).toBe(6)
-    expect(viewBadgeCount(view({ badge: 'asks' }), facts, [])).toBe(0)
+  it('Needs you counts its tasks in Needs you; All tasks the open ones; Off nothing', () => {
+    expect(viewBadgeCount(view({ badge: 'needs' }), facts)).toBe(2)
     // Not done: everything but done, archived, shipped and dropped.
-    expect(viewBadgeCount(view({ badge: 'all' }), facts, asks)).toBe(5)
-    expect(viewBadgeCount(view({ badge: 'off' }), facts, asks)).toBe(0)
+    expect(viewBadgeCount(view({ badge: 'all' }), facts)).toBe(5)
+    expect(viewBadgeCount(view({ badge: 'off' }), facts)).toBe(0)
+    expect(viewBadgeCount(view({ badge: 'prs' }), facts, 4)).toBe(4)
+    expect(viewBadgeCount(view({ badge: 'triage' }), facts, 4, 3)).toBe(3)
   })
 
   it('counts within the projects and task filters', () => {
     expect(viewBadgeCount(view({ badge: 'all', projectIds: ['p1'] }), facts)).toBe(3)
     expect(viewBadgeCount(view({ badge: 'all', taskFilters: ['bugs'] }), facts)).toBe(2)
-    expect(viewBadgeCount(view({ badge: 'asks', projectIds: ['p2'] }), facts, asks)).toBe(1)
-    expect(viewBadgeCount(view({ badge: 'asks', projectIds: ['p1'] }), facts, asks)).toBe(5)
-    expect(viewBadgeCount(view({ badge: 'asks', taskFilters: ['needs'] }), facts, asks)).toBe(6)
-    // Running only: the known running tasks have no asks; unknown tasks can't be running.
-    expect(viewBadgeCount(view({ badge: 'asks', taskFilters: ['running'] }), facts, asks)).toBe(0)
+    expect(viewBadgeCount(view({ badge: 'needs', projectIds: ['p2'] }), facts)).toBe(0)
+    expect(viewBadgeCount(view({ badge: 'needs', projectIds: ['p1'] }), facts)).toBe(2)
+    expect(viewBadgeCount(view({ badge: 'needs', taskFilters: ['needs'] }), facts)).toBe(2)
+    expect(viewBadgeCount(view({ badge: 'needs', taskFilters: ['running'] }), facts)).toBe(1)
     expect(
       viewBadgeCount(view({ badge: 'all', taskFilters: ['running'], projectIds: ['p1'] }), facts)
     ).toBe(2)
   })
 
   it("a card's summary: who needs you and what runs", () => {
-    expect(viewSummaryCounts(view({}), all)).toEqual({ asking: 2, running: 3 })
-    expect(viewSummaryCounts(view({ projectIds: ['p2'] }), all)).toEqual({ asking: 0, running: 1 })
+    expect(viewSummaryCounts(view({}), all)).toEqual({ needsYou: 2, running: 3 })
+    expect(viewSummaryCounts(view({ projectIds: ['p2'] }), all)).toEqual({
+      needsYou: 0,
+      running: 1
+    })
   })
 })
 
@@ -201,50 +217,50 @@ describe('notifications', () => {
     type,
     author
   })
-  const needsMe = view({ id: 'needs', taskFilters: ['needs'], notify: 'asks' })
+  const needsMe = view({ id: 'needs', taskFilters: ['needs'], notify: 'needs' })
   const p2All = view({ id: 'p2', projectIds: ['p2'], notify: 'all' })
   const quiet = view({ id: 'quiet', notify: 'off' })
 
-  it('New questions notify on asks only; Everything on any report; Off never', () => {
-    expect(notifyingView([needsMe], report('ask', 'ask'), facts.get('ask'))?.id).toBe('needs')
-    expect(notifyingView([needsMe], report('ask', 'note'), facts.get('ask'))).toBeNull()
+  it('Everything notifies on any report; Needs you and Off never on a report', () => {
+    expect(notifyingView([needsMe], report('ask', 'reply'), facts.get('ask'))).toBeNull()
     expect(notifyingView([p2All], report('bug', 'note'), facts.get('bug'))?.id).toBe('p2')
     expect(notifyingView([p2All], report('bug', 'todo'), facts.get('bug'))?.id).toBe('p2')
-    expect(notifyingView([quiet], report('ask', 'ask'), facts.get('ask'))).toBeNull()
-  })
-
-  it("only for the view's tasks; a new ask is a task that needs you", () => {
-    const runningAsks = view({ id: 'running', taskFilters: ['running'], notify: 'asks' })
-    expect(notifyingView([runningAsks], report('ask', 'ask'), facts.get('ask'))).toBeNull()
-    expect(notifyingView([runningAsks], report('run', 'ask'), facts.get('run'))?.id).toBe('running')
-    expect(notifyingView([p2All], report('ask', 'ask'), facts.get('ask'))).toBeNull()
-    // `run` had no open ask yet: its new one makes it a task that needs you.
-    expect(notifyingView([needsMe], report('run', 'ask'), facts.get('run'))?.id).toBe('needs')
+    expect(notifyingView([p2All], report('ask', 'note'), facts.get('ask'))).toBeNull()
+    expect(notifyingView([quiet], report('ask', 'note'), facts.get('ask'))).toBeNull()
   })
 
   it('one report notifies once, through the first view that takes it', () => {
     const everything = view({ id: 'all', notify: 'all' })
+    const other = view({ id: 'all-2', notify: 'all' })
     expect(
-      notifyingView([quiet, everything, needsMe], report('ask', 'ask'), facts.get('ask'))?.id
+      notifyingView([quiet, everything, other], report('ask', 'note'), facts.get('ask'))?.id
     ).toBe('all')
   })
 
-  it('what people write never notifies; an unknown task by its project and its ask', () => {
+  it('what people write never notifies; an unknown task by its project', () => {
     const everything = view({ id: 'all', notify: 'all' })
     expect(
-      notifyingView([everything], report('ask', 'answer', { type: 'user' }), facts.get('ask'))
+      notifyingView([everything], report('ask', 'note', { type: 'user' }), facts.get('ask'))
     ).toBeNull()
     expect(
-      notifyingView([everything], report('ask', 'ask', { type: 'hook' }), facts.get('ask'))?.id
+      notifyingView([everything], report('ask', 'reply', { type: 'hook' }), facts.get('ask'))?.id
     ).toBe('all')
-    expect(notifyingView([needsMe, everything], report('nope', 'ask'), undefined)?.id).toBe('needs')
     expect(notifyingView([needsMe, everything], report('nope', 'note'), undefined)?.id).toBe('all')
     expect(notifyingView([needsMe, p2All], report('nope', 'note'), undefined)).toBeNull()
     const p2Note = { ...report('nope', 'note'), projectId: 'p2' }
     expect(notifyingView([needsMe, p2All], p2Note, undefined)?.id).toBe('p2')
   })
 
-  it('what the app reads: status lines and reasons, badges and cards, a Needs me view, notifications', () => {
+  it('a task entering Needs you notifies through the first Needs you view showing it', () => {
+    const p2Needs = view({ id: 'p2-needs', projectIds: ['p2'], notify: 'needs' })
+    const everything = view({ id: 'all', notify: 'all' })
+    expect(needsYouNotifyingView([everything, needsMe], facts.get('ask')!)?.id).toBe('needs')
+    expect(needsYouNotifyingView([p2Needs], facts.get('ask')!)).toBeNull()
+    expect(needsYouNotifyingView([needsMe], facts.get('run')!)).toBeNull()
+    expect(needsYouNotifyingView([quiet, everything], facts.get('ask')!)).toBeNull()
+  })
+
+  it('what the app reads from reports: status lines, and Everything notifications', () => {
     const quietViews: ViewDef[] = defaultViews().map((v) => ({
       ...v,
       notify: 'off',
@@ -258,76 +274,25 @@ describe('notifications', () => {
       hidden: false,
       blocks
     })
-    const needs = (
-      s: Space | undefined,
-      views: ViewDef[] = quietViews,
-      activeViewId: string | null = null
-    ) => reportNeeds({ space: s, views, activeViewId })
-    expect(needs(undefined)).toEqual({ lines: false, asks: false, recent: false })
+    const needs = (s: Space | undefined, views: ViewDef[] = quietViews) =>
+      reportNeeds({ space: s, views, activeViewId: null })
+    expect(needs(undefined)).toEqual({ lines: false, recent: false })
     expect(
       needs(space([newBlock('tasks', { config: { statusLine: true, time: false } })]))
-    ).toEqual({
-      lines: true,
-      asks: false,
-      recent: true
-    })
-    // A Tasks block that reads the agent group (an open ask puts a task in Needs you):
-    // grouped by agent, ordered by waiting, an agent condition, or showing the time.
-    const quiet = { time: false }
-    expect(needs(space([newBlock('tasks', { config: quiet })])).asks).toBe(false)
-    for (const config of [
-      { ...quiet, groupBy: 'agent' as const },
-      { ...quiet, sort: 'waiting' as const },
-      { ...quiet, time: true },
-      {
-        ...quiet,
-        conditions: {
-          op: 'and' as const,
-          items: [{ field: 'agent' as const, op: 'is' as const, values: ['needs-you'] }]
-        }
-      }
-    ])
-      expect(needs(space([newBlock('tasks', { config })])), JSON.stringify(config)).toMatchObject({
-        asks: true,
-        recent: false
-      })
-    // A Views block counting questions needs asks; without counts it doesn't.
-    expect(needs(space([newBlock('views')]))).toMatchObject({ asks: true })
-    expect(needs(space([newBlock('views', { config: { counts: false } })]))).toMatchObject({
-      asks: false
-    })
-    // Counting all tasks needs asks only for a view of what needs you; cards always.
-    const allCounted = quietViews.map((v) => ({ ...v, badge: 'all' as const }))
-    expect(needs(space([newBlock('views')]), allCounted).asks).toBe(false)
+    ).toEqual({ lines: true, recent: true })
+    // Needs you is agent state: grouping by agent or counting what needs you reads nothing.
     expect(
-      needs(space([newBlock('views')]), [{ ...allCounted[0], taskFilters: ['needs'] }]).asks
-    ).toBe(true)
-    expect(
-      needs(space([newBlock('views', { config: { counts: false, style: 'cards' } })]), allCounted)
-        .asks
-    ).toBe(true)
-    // Only the views the block lists.
-    expect(needs(space([newBlock('views', { config: { viewIds: ['other'] } })])).asks).toBe(false)
-    // The shown view of what needs you.
-    const needsView = [{ ...quietViews[0], taskFilters: ['needs'] as ViewDef['taskFilters'] }]
-    expect(needs(undefined, needsView).asks).toBe(false)
-    expect(needs(undefined, needsView, needsView[0].id).asks).toBe(true)
-    // Notifications: on questions (or for what needs you) read asks; on everything, recent.
-    expect(needs(undefined, [{ ...quietViews[0], notify: 'asks' }])).toMatchObject({
-      asks: true,
+      needs(space([newBlock('tasks', { config: { time: false, groupBy: 'agent' } })]))
+    ).toEqual({ lines: false, recent: false })
+    expect(needs(space([newBlock('views')]))).toEqual({ lines: false, recent: false })
+    expect(needs(undefined, [{ ...quietViews[0], notify: 'needs' }])).toEqual({
+      lines: false,
       recent: false
     })
-    expect(needs(undefined, [{ ...quietViews[0], notify: 'all' }])).toMatchObject({
-      asks: false,
+    expect(needs(undefined, [{ ...quietViews[0], notify: 'all' }])).toEqual({
+      lines: false,
       recent: true
     })
-    expect(
-      needs(undefined, [{ ...quietViews[0], notify: 'all', taskFilters: ['needs'] }])
-    ).toMatchObject({
-      asks: true,
-      recent: true
-    })
-    // The defaults: Needs me and Overview notify on new questions.
-    expect(needs(undefined, defaultViews())).toEqual({ lines: false, asks: true, recent: false })
+    expect(needs(undefined, defaultViews())).toEqual({ lines: false, recent: false })
   })
 })

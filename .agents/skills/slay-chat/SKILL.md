@@ -46,6 +46,7 @@ An agent may not `wait` on its own chat turn (it would never settle) — the CLI
 - `slay agent start [--json]` — start (wake) the agent without sending a message; no-op if already running
 - `slay agent send [text] [--deliver queue|steer] [--wait] [--timeout <ms>]` — chat: as `slay chat send` (`--deliver` required mid-turn); terminal: submitted. Starts the agent if needed
 - `slay agent wait [--timeout <ms>]` — same exit codes as `slay chat wait`
+- `slay agent wait --controlled [--since <iso>] [--timeout <ms>] [--json]` — an orchestrator's wait: until the first task this task controls ends its turn (0), fails or exits (1) or waits on a prompt (3); prints each such task and `--since <iso>` to pass to the next wait (a turn that ends in between is still found). Exit 2 on timeout
 - `slay agent read [--last <n>] [-v]` — chat transcript, or the terminal buffer
 - `slay agent interrupt` — chat: interrupt; terminal: Ctrl-C
 

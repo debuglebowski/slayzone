@@ -12,10 +12,8 @@ import {
   toast
 } from '@slayzone/ui'
 import {
-  AGENT_REPORT_ENFORCEMENT_SETTING,
   AGENT_STARTUP_SETTING,
   DEFAULT_AGENT_STARTUP_MODE,
-  parseAgentReportEnforcement,
   parseAgentStartupMode,
   type AgentStartupMode,
   type AgentId
@@ -49,16 +47,6 @@ const AGENT_STARTUP_OPTIONS: Array<{
   }
 ]
 
-/** What report enforcement does: the global toggle's and the project override's help. */
-export function ReportEnforcementDescription() {
-  return (
-    <>
-      Remind agents to report their progress with <code>slay report</code>, and send them back once
-      if they end a turn without a report.
-    </>
-  )
-}
-
 /**
  * A hub's agent defaults: read by the hub's own server code (task create,
  * the warm pool and boot restore, the idle-close sweep — `scope.ts` `hub` keys), so
@@ -70,9 +58,6 @@ export function AgentHubSettings() {
   const { modes } = useAgents()
   const { defaultAgentId, setDefaultAgentId } = useDefaultAgent()
   const startupQuery = useQuery(trpc.settings.get.queryOptions({ key: AGENT_STARTUP_SETTING }))
-  const enforcementQuery = useQuery(
-    trpc.settings.get.queryOptions({ key: AGENT_REPORT_ENFORCEMENT_SETTING })
-  )
   const autoCloseQuery = useQuery(
     trpc.settings.get.queryOptions({ key: 'terminal_auto_close_idle' })
   )
@@ -92,7 +77,6 @@ export function AgentHubSettings() {
   const [agentStartupMode, setAgentStartupMode] = useState<AgentStartupMode>(
     DEFAULT_AGENT_STARTUP_MODE
   )
-  const [reportEnforcement, setReportEnforcement] = useState(false)
   const [terminalAutoCloseIdle, setTerminalAutoCloseIdle] = useState(false)
   const [terminalIdleCloseValue, setTerminalIdleCloseValue] = useState('30')
   const [terminalIdleCloseUnit, setTerminalIdleCloseUnit] = useState('minutes')
@@ -104,12 +88,6 @@ export function AgentHubSettings() {
     setSeenStartup(startupQuery.data)
     if (startupQuery.data !== undefined)
       setAgentStartupMode(parseAgentStartupMode(startupQuery.data))
-  }
-  const [seenEnforcement, setSeenEnforcement] = useState<typeof enforcementQuery.data>()
-  if (enforcementQuery.data !== seenEnforcement) {
-    setSeenEnforcement(enforcementQuery.data)
-    if (enforcementQuery.data !== undefined)
-      setReportEnforcement(parseAgentReportEnforcement(enforcementQuery.data))
   }
   const [seenAutoClose, setSeenAutoClose] = useState<typeof autoCloseQuery.data>()
   if (autoCloseQuery.data !== seenAutoClose) {
@@ -192,25 +170,6 @@ export function AgentHubSettings() {
           </Select>
           <span className="text-xs text-muted-foreground">
             {AGENT_STARTUP_OPTIONS.find((o) => o.value === agentStartupMode)?.description}
-          </span>
-        </div>
-      </div>
-      <div className="grid grid-cols-[180px_minmax(0,1fr)] items-center gap-3">
-        <span className="flex flex-col items-start gap-1">
-          <span className="text-sm text-muted-foreground">Report enforcement</span>
-          <OverrideCount settingKey={AGENT_REPORT_ENFORCEMENT_SETTING} />
-        </span>
-        <div className="flex items-center gap-2">
-          <Switch
-            checked={reportEnforcement}
-            data-testid="agent-report-enforcement"
-            onCheckedChange={(c) => {
-              setReportEnforcement(c)
-              setSetting(AGENT_REPORT_ENFORCEMENT_SETTING, c ? '1' : '0')
-            }}
-          />
-          <span className="text-xs text-muted-foreground">
-            <ReportEnforcementDescription />
           </span>
         </div>
       </div>

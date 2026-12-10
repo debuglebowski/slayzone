@@ -202,6 +202,7 @@ export {
 } from './views'
 export {
   isAgentRunning,
+  needsYouNotifyingView,
   notifyingView,
   notifyWants,
   passesTaskFilter,
@@ -217,7 +218,7 @@ export {
   type NotifiableReport,
   type ReportNeeds,
   type ViewRowHints,
-  type OpenAskRow,
+  type AgentBlockedOf,
   type ViewTaskFacts,
   type ViewTaskRow,
   type ViewTaskSettings,

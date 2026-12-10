@@ -4,35 +4,55 @@
  * needed), the dot style swaps the number for a dot, and turning it off clears the
  * badge. Unread alone does not count: the group (`agentGroup`) decides.
  */
-import { test, expect, seed, resetApp, clickSettings, cliRoot, cliEnv } from '../fixtures/electron'
-import type { ElectronApplication } from '@playwright/test'
+import {
+  test,
+  expect,
+  seed,
+  resetApp,
+  clickSettings,
+  openTaskById,
+  TEST_PROJECT_PATH
+} from '../fixtures/electron'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
+import type { ElectronApplication, Page } from '@playwright/test'
 
 const dockBadge = (electronApp: ElectronApplication): Promise<string> =>
   electronApp.evaluate(({ app }) => app.dock?.getBadge() ?? '')
 
+const mainState = (page: Page, taskId: string) =>
+  page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __slayzone_terminalStateStore: { getState: () => { byId: Record<string, string> } }
+        }
+      ).__slayzone_terminalStateStore.getState().byId[id],
+    getMainSessionId(taskId)
+  )
+
 test.describe('App icon badge', () => {
   test.skip(process.platform !== 'darwin', 'dock badge is macOS-only')
 
-  test.beforeAll(async ({ mainWindow, electronApp }) => {
+  test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
     const s = seed(mainWindow)
-    const project = await s.createProject({ name: 'Badge Test', color: '#3b82f6' })
-    const a = await s.createTask({ projectId: project.id, title: 'Asks A', status: 'todo' })
-    const b = await s.createTask({ projectId: project.id, title: 'Asks B', status: 'todo' })
+    const project = await s.createProject({
+      name: 'Badge Test',
+      color: '#3b82f6',
+      path: TEST_PROJECT_PATH
+    })
+    // Plain shell agents: each main session settles at `idle` (a stopped agent).
+    const agentTask = (title: string) =>
+      s.createTask({ projectId: project.id, title, status: 'todo', agentId: 'terminal' })
+    const a = await agentTask('Stopped A')
+    const b = await agentTask('Stopped B')
     const c = await s.createTask({ projectId: project.id, title: 'Unread C', status: 'todo' })
-    // A and B ask you something (an open ask: Needs you whatever their agent does).
-    const hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
+    // A's and B's agents stopped, not acknowledged: Needs you.
     for (const t of [a, b]) {
-      const res = await fetch(`http://${hub}/api/tasks/${t.id}/reports`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
-        body: JSON.stringify({
-          type: 'ask',
-          text: `${t.title}?`,
-          author: { type: 'agent', id: 'claude-code' }
-        })
-      })
-      expect(res.status).toBe(200)
+      await openTaskById(mainWindow, t.id)
+      await waitForPtySession(mainWindow, getMainSessionId(t.id))
+      await expect.poll(() => mainState(mainWindow, t.id)).toBe('idle')
+      await s.updateTask({ id: t.id, acknowledged: false })
     }
     // C is only unread (no agent): not in Needs you, not counted.
     await s.updateTask({ id: c.id, needsAttention: true })

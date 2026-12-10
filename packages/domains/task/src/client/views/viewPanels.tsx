@@ -9,7 +9,6 @@ import {
   GitBranch,
   GitPullRequest,
   Globe,
-  Inbox,
   LayoutList,
   ListChecks,
   Paperclip,
@@ -28,7 +27,6 @@ import type {
   LayoutPanelRegistry
 } from '../layout/LayoutHostContext'
 import { PanelFrame } from '../layout/PanelFrame'
-import { InboxPanel } from './InboxPanel'
 import { TimelinePanel } from './TimelinePanel'
 import { OrchestratorPanel } from './OrchestratorPanel'
 import { PortalPanel } from './PortalPanel'
@@ -47,7 +45,7 @@ export {
 
 /**
  * The panels of a view (docs/plans/spaces-and-views.md, phase 2): what a view's layout
- * host renders. Inbox, Activity and Timeline read across tasks; Pull requests is the
+ * host renders. Activity and Timeline read across tasks; Pull requests is the
  * review inbox (my PRs across GitHub, injected: built on worktrees); Tasks is the Home board,
  * Artifacts / Artifact are the view's own files (the task's artifact panels, on the
  * view's owner id), Orchestrator is a task's own agent panel (the task page hosted
@@ -74,15 +72,6 @@ export const VIEW_PANEL_GROUPS: readonly ViewPanelKindDef['group'][] = [
 ]
 
 export const VIEW_KIND_DEFS: { readonly [K in ViewPanelKind]: ViewPanelKindDef } = {
-  inbox: {
-    label: 'Inbox',
-    icon: Inbox,
-    iconClassName: 'text-warning-foreground',
-    keepAlive: 'activity',
-    suspense: false,
-    multiInstance: true,
-    group: 'Attention'
-  },
   prs: {
     label: 'Pull requests',
     icon: GitPullRequest,
@@ -303,7 +292,6 @@ function projectKind(kind: ProjectViewPanelKind) {
 export const VIEW_PANEL_REGISTRY: LayoutPanelRegistry<ViewPanelKind> = {
   defs: VIEW_KIND_DEFS,
   components: {
-    inbox: InboxPanel,
     prs: PrsKind,
     triage: TriageKind,
     tasks: TasksKind,
@@ -322,7 +310,7 @@ export const VIEW_PANEL_REGISTRY: LayoutPanelRegistry<ViewPanelKind> = {
   tabAccessories: {},
   tabMeta: (instance, names) => {
     const kind = instance.kind as ViewPanelKind
-    const def = VIEW_KIND_DEFS[kind] ?? VIEW_KIND_DEFS.inbox
+    const def = VIEW_KIND_DEFS[kind] ?? VIEW_KIND_DEFS.tasks
     const url = typeof instance.settings.url === 'string' ? instance.settings.url : ''
     const file =
       kind === 'artifact'

@@ -5,10 +5,11 @@ import {
   seed,
   resetApp,
   TEST_PROJECT_PATH,
-  cliRoot,
-  cliEnv
+  openTaskById,
+  goHome
 } from '../fixtures/electron'
 import { enableViews } from '../fixtures/views'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
 // Spaces, what phase 3 left (docs/plans/spaces-and-views.md): the studio canvas zooms
 // (bottom right, next to Mock / Real data); the Views block draws its views as a list,
@@ -58,32 +59,48 @@ async function setViewsBlock(page: Page, studio: Locator, group: string, option:
 
 test.describe('Spaces leftovers', () => {
   test.describe.configure({ timeout: 90_000 })
-  let hub = ''
   let taskId = ''
 
-  test.beforeAll(async ({ electronApp, mainWindow }) => {
+  test.beforeAll(async ({ mainWindow }) => {
     await resetApp(mainWindow)
     await enableViews(mainWindow)
-    hub = cliEnv(await cliRoot(electronApp)).SLAYZONE_HUB_ADDRESS!
     const s = seed(mainWindow)
     const p = await s.createProject({
       name: 'Leftovers',
       color: '#3b82f6',
       path: TEST_PROJECT_PATH
     })
-    taskId = (await s.createTask({ projectId: p.id, title: 'Leftover task', status: 'todo' })).id
-    await s.refreshData()
-    // An agent asks: the views that count questions show 1.
-    const res = await fetch(`http://${hub}/api/tasks/${taskId}/reports`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
-      body: JSON.stringify({
-        type: 'ask',
-        text: 'Keep going?',
-        author: { type: 'agent', id: 'claude-code' }
+    // A plain shell agent: its main session settles at `idle` (a stopped agent).
+    taskId = (
+      await s.createTask({
+        projectId: p.id,
+        title: 'Leftover task',
+        status: 'todo',
+        agentId: 'terminal'
       })
-    })
-    expect(res.status).toBe(200)
+    ).id
+    await s.refreshData()
+    // Its agent stopped and the user has not acknowledged it: it needs you, so the views
+    // that count Needs you show 1.
+    await openTaskById(mainWindow, taskId)
+    await waitForPtySession(mainWindow, getMainSessionId(taskId))
+    await expect
+      .poll(() =>
+        mainWindow.evaluate(
+          (sid) =>
+            (
+              window as unknown as {
+                __slayzone_terminalStateStore: { getState: () => { byId: Record<string, string> } }
+              }
+            ).__slayzone_terminalStateStore.getState().byId[sid],
+          getMainSessionId(taskId)
+        )
+      )
+      .toBe('idle')
+    await s.updateTask({ id: taskId, acknowledged: false })
+    await s.refreshData()
+    // Back on Home: the task's terminal would take the focus the studio's popovers need.
+    await goHome(mainWindow)
     await mainWindow.evaluate(() => {
       const store = (window as unknown as Store).__slayzone_tabStore
       // Spaces are off by default (experimental); this spec uses them.
@@ -173,7 +190,7 @@ test.describe('Spaces leftovers', () => {
     mainWindow: page
   }) => {
     const views = block(page, 'views').getByTestId('sidebar-views')
-    // Today: a list with counts — Needs me and Overview count questions.
+    // Today: a list with counts — Needs me and Overview count the tasks in Needs you.
     await expect(views).toHaveAttribute('data-style', 'list')
     const needsMe = views.locator('[data-view-id="view-needs-me"]')
     await expect(needsMe.getByTestId('sidebar-view-badge')).toHaveText('1', { timeout: 20_000 })

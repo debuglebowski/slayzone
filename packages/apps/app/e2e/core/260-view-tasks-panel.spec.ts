@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 import {
   test,
   expect,
@@ -7,19 +7,23 @@ import {
   TEST_PROJECT_PATH,
   cliRoot,
   cliEnv,
-  createIsolatedGitRepo
+  createIsolatedGitRepo,
+  openTaskById
 } from '../fixtures/electron'
 import { addViewPanel, enableViews } from '../fixtures/views'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
 // A view's Tasks panel (docs/plans/spaces-and-views.md): the Home board across every
 // project of a view on one board, as a List, a Board or a Map, with card properties
-// from agents' reports (Asks, Latest note, Progress) and orchestration (grouping by
-// Orchestrator; the Map links each task to whoever controls it). Its Filter and
-// Display are the panel's own settings.
+// from agents' reports (Latest note, Progress) and orchestration (grouping by
+// Orchestrator; the Map links each task to whoever controls it, and shows who needs
+// you). Its Filter and Display are the panel's own settings.
 
 interface TabStore {
   __slayzone_tabStore: {
     getState: () => {
+      activeTabIndex: number
+      tabs: { type: string; taskId?: string }[]
       views: {
         id: string
         layout: {
@@ -48,6 +52,12 @@ const tabStore = (page: Page) => ({
           .updateView(v, { projectIds: p ? [p] : [] }),
       { v: id, p: scope }
     ),
+  activeTab: () =>
+    page.evaluate(() => {
+      const s = (window as unknown as TabStore).__slayzone_tabStore.getState()
+      const tab = s.tabs[s.activeTabIndex]
+      return { type: tab?.type ?? null, taskId: tab?.taskId ?? null }
+    }),
   /** The saved settings of a view's Tasks panel. */
   boardSettings: (id: string) =>
     page.evaluate((v) => {
@@ -61,6 +71,35 @@ const tabStore = (page: Page) => ({
       } | null
     }, id)
 })
+
+const mainState = (page: Page, taskId: string) =>
+  page.evaluate(
+    (id) =>
+      (
+        window as unknown as {
+          __slayzone_terminalStateStore: { getState: () => { byId: Record<string, string> } }
+        }
+      ).__slayzone_terminalStateStore.getState().byId[id],
+    getMainSessionId(taskId)
+  )
+
+/**
+ * A todo from an agent's hooks (TodoWrite), written straight into the app hub's database
+ * (E2E-gated `__db` forwarder): the computer relay writes it as `hook`, never REST.
+ */
+const hookTodo = (app: ElectronApplication, taskId: string, item: string, state: string) =>
+  app.evaluate(
+    async ({}, a) => {
+      const db = (globalThis as Record<string, unknown>).__db as {
+        run: (sql: string, params?: unknown[]) => Promise<unknown>
+      }
+      await db.run(
+        "INSERT INTO task_reports (id, task_id, type, text, item, payload, author_type, author_id) VALUES (?, ?, 'todo', ?, ?, ?, 'hook', 'claude-code')",
+        a
+      )
+    },
+    [crypto.randomUUID(), taskId, item, item, JSON.stringify({ state, source: 'hook' })]
+  )
 
 test.describe('View Tasks panel', () => {
   test.describe.configure({ timeout: 120_000 })
@@ -107,26 +146,30 @@ test.describe('View Tasks panel', () => {
     })
     ids.alpha = alpha.id
     ids.beta = beta.id
-    const task = async (projectId: string, title: string) =>
-      (await s.createTask({ projectId, title, status: 'todo' })).id
+    const task = async (projectId: string, title: string, agentId?: string) =>
+      (await s.createTask({ projectId, title, status: 'todo', ...(agentId ? { agentId } : {}) })).id
     ids.orchestrator = await task(alpha.id, 'Alpha orchestrator')
     ids.worker = await task(alpha.id, 'Alpha worker')
     ids.betaWorker = await task(beta.id, 'Beta worker')
-    ids.solo = await task(beta.id, 'Beta solo')
+    // A plain shell agent: its main session settles at `idle` (a stopped agent).
+    ids.solo = await task(beta.id, 'Beta solo', 'terminal')
+    await s.refreshData()
+    // Beta solo's agent stopped and the user has not acknowledged it: it needs you.
+    await openTaskById(mainWindow, ids.solo)
+    await waitForPtySession(mainWindow, getMainSessionId(ids.solo))
+    await expect.poll(() => mainState(mainWindow, ids.solo)).toBe('idle')
+    await s.updateTask({ id: ids.solo, acknowledged: false })
     await s.refreshData()
 
     // The orchestrator controls a task of each project.
     for (const id of [ids.worker, ids.betaWorker])
       await api('PUT', `/api/tasks/${id}/controller`, { controllerId: ids.orchestrator })
-    // The worker reported: a note, a question, two todos of three done.
+    // The worker's agent: two todos of three done (its hooks), then two notes.
+    await hookTodo(electronApp, ids.worker, 'Repro', 'done')
+    await hookTodo(electronApp, ids.worker, 'Fix', 'done')
+    await hookTodo(electronApp, ids.worker, 'E2e', 'doing')
     await report(ids.worker, { type: 'note', text: 'Old news' })
     await report(ids.worker, { type: 'note', text: 'Root cause found' })
-    await report(ids.worker, { type: 'ask', text: 'Pin the SDK?' })
-    await report(ids.worker, { type: 'todo', item: 'repro', text: 'Repro', state: 'done' })
-    await report(ids.worker, { type: 'todo', item: 'fix', text: 'Fix', state: 'done' })
-    await report(ids.worker, { type: 'todo', item: 'e2e', text: 'E2e', state: 'doing' })
-    // Beta's solo task asks the user directly (nobody controls it).
-    await report(ids.solo, { type: 'ask', text: 'Which region?' })
   })
 
   test('a view across two projects shows both projects on one board', async ({
@@ -169,7 +212,7 @@ test.describe('View Tasks panel', () => {
     })
   })
 
-  test('card properties show asks, the latest note and progress; Display toggles them', async ({
+  test('card properties show the latest note and progress; Display toggles them', async ({
     mainWindow: page
   }) => {
     const views = tabStore(page)
@@ -181,7 +224,6 @@ test.describe('View Tasks panel', () => {
     await expect(card.getByTestId('card-note')).toHaveText('Root cause found', {
       timeout: 15_000
     })
-    await expect(card.getByTestId('card-asks')).toHaveText('1 ask')
     await expect(card.getByTestId('card-progress')).toContainText('2/3')
     // Controlled by the orchestrator, which controls two.
     await expect(card.getByTestId('card-controlled-by')).toHaveText('Alpha orchestrator')
@@ -189,17 +231,15 @@ test.describe('View Tasks panel', () => {
       board.locator(`[data-task-id="${ids.orchestrator}"]`).getByTestId('card-orchestrates')
     ).toHaveText('2')
 
-    // Display › Card properties: Latest note and Asks off.
+    // Display › Card properties: Latest note off.
     await viewPage.getByTestId('board-display').click()
     await page.getByTestId('card-prop-note').click()
-    await page.getByTestId('card-prop-asks').click()
     await expect(card.getByTestId('card-note')).toHaveCount(0)
-    await expect(card.getByTestId('card-asks')).toHaveCount(0)
     await expect(card.getByTestId('card-progress')).toBeVisible()
     // Saved with the panel, not globally.
     await expect
       .poll(() => views.boardSettings(viewId))
-      .toMatchObject({ cardProperties: { note: false, asks: false, progress: true } })
+      .toMatchObject({ cardProperties: { note: false, progress: true } })
 
     // The List shows the same properties.
     await page.getByTestId('card-prop-note').click()
@@ -254,12 +294,13 @@ test.describe('View Tasks panel', () => {
     await expect(
       map.locator(`[data-testid="map-edge"][data-from="${ids.orchestrator}"]`)
     ).toHaveAttribute('data-to', 'you')
-    // The worker waits on a question its orchestrator holds; Beta solo's is for you.
-    await expect(
-      map.locator(`[data-testid="map-node"][data-task-id="${ids.worker}"]`)
-    ).toHaveAttribute('data-state', 'waiting')
-    await expect(map.locator('[data-testid="map-question"][data-held]')).toHaveCount(1)
-    await expect(map.getByTestId('map-you')).toContainText('1 question for you')
+    // Beta solo's stopped agent needs you; nothing else does.
+    const soloNode = map.locator(`[data-testid="map-node"][data-task-id="${ids.solo}"]`)
+    await expect(soloNode).toHaveAttribute('data-state', 'waiting')
+    await expect(soloNode).toHaveAttribute('data-needs-you', '')
+    await expect(map.locator('[data-testid="map-node"][data-needs-you]')).toHaveCount(1)
+    await expect(map.getByTestId('map-needs-you')).toHaveCount(1)
+    await expect(map.getByTestId('map-you')).toContainText('1 needs you')
 
     // Another grouping: one zone per project.
     await viewPage.getByTestId('board-display').click()
@@ -271,11 +312,8 @@ test.describe('View Tasks panel', () => {
       'Beta'
     )
 
-    // A dot with a question opens it in the Inbox (this view has none: Needs me).
+    // A click on a dot opens its task.
     await map.locator(`[data-testid="map-node"][data-task-id="${ids.solo}"] circle`).last().click()
-    const inbox = page.locator('[data-testid="view-page"][data-view-id="view-needs-me"]')
-    await expect(inbox.getByTestId('inbox-card')).toContainText('Which region?', {
-      timeout: 15_000
-    })
+    await expect.poll(() => views.activeTab()).toEqual({ type: 'task', taskId: ids.solo })
   })
 })

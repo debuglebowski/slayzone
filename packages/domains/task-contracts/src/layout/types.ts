@@ -23,7 +23,8 @@ export const PANEL_KINDS = [
   'settings',
   'activity',
   // View panels (docs/plans/spaces-and-views.md, phase 2): across tasks, so a view's.
-  'inbox',
+  // (The Inbox panel, `inbox`, was removed with agent asks: a stored one is read as a
+  // Tasks panel, `parseTaskLayout`.)
   'tasks',
   'timeline',
   // Phase 4: a task's agent (its normal chat or terminal) shown in a view.

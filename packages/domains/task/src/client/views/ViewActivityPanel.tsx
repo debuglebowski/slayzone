@@ -1,6 +1,11 @@
 import { format, isToday, isYesterday, parseISO } from 'date-fns'
 import { ChevronDown, Filter, SlidersHorizontal } from 'lucide-react'
-import type { ActivityGroupBy, TaskReport } from '@slayzone/task-contracts'
+import {
+  isStatusReportType,
+  statusLine,
+  type ActivityGroupBy,
+  type TaskReport
+} from '@slayzone/task-contracts'
 import { useTabStore } from '@slayzone/tabs-state'
 import { getModeLabel, useAgents } from '@slayzone/terminal'
 import {
@@ -29,6 +34,7 @@ import {
   activityFilterOf,
   filterActivity,
   groupActivity,
+  LEGACY_ACTIVITY_LABELS,
   whoOf,
   type ActivityFilter,
   type ActivityRow
@@ -46,11 +52,15 @@ import { useHubReports } from './hubReports'
 
 const GLYPH: Record<string, string> = {
   note: '•',
+  reply: '⏎',
+  todo: '☐',
+  // Stored before they were removed: history.
+  done: '✓',
+  blocked: '⊘',
   ask: '?',
   answer: '↩',
   forward: '↗',
-  handoff: '✦',
-  todo: '☐'
+  handoff: '✦'
 }
 
 const GROUP_LABELS: Record<ActivityGroupBy, string> = {
@@ -70,11 +80,14 @@ function textOf(r: TaskReport): string {
   if (r.type === 'forward') return 'Passed a question on to you'
   if (r.type === 'handoff') return 'Handed a question to an agent'
   if (r.type === 'todo') return `${r.text ?? r.item ?? ''}${state}`
+  if (isStatusReportType(r.type) && r.text) return statusLine(r.type, r.text)
   return r.text ?? JSON.stringify(r.payload)
 }
 
 const typeLabel = (type: string): string =>
-  ACTIVITY_TYPES.find((t) => t.type === type)?.label ?? type.charAt(0).toUpperCase() + type.slice(1)
+  ACTIVITY_TYPES.find((t) => t.type === type)?.label ??
+  LEGACY_ACTIVITY_LABELS[type] ??
+  type.charAt(0).toUpperCase() + type.slice(1)
 
 /** "All types", the one picked, or "2 types". */
 function summary(picked: readonly string[], noun: string, label: (v: string) => string): string {
@@ -151,7 +164,7 @@ export function ViewActivityPanel({ panelId, instance }: LayoutPanelProps): Reac
   const { modes } = useAgents()
   const board = useBoardTasksAndProjects({ enabled: true })
   // Every hub's newest reports (a view shows every hub's tasks); an older hub has none.
-  const recent = useHubReports({ asks: false, recent: true })
+  const recent = useHubReports({ recent: true })
   const filter = activityFilterOf(instance.settings)
   const save = (patch: Partial<ActivityFilter>): void => {
     const next = { ...filter, ...patch }

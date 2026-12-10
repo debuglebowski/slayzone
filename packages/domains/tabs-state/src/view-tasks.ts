@@ -4,12 +4,12 @@
  * sidebar counts them (`badge`) and notifications come from them (`notify`).
  *
  * SlayZone stays dumb: a task's facts are read from what it already has — its status
- * and its project's columns, its tags, its agent's state, and whether an agent asked
- * something still open. Pure; the app feeds in its board, agent states and open asks.
+ * and its project's columns, its tags, and its agents' state (Needs you: the agent
+ * group, `taskAgentGroup`). Pure; the app feeds in its board and its agents' states.
  */
-import type { Task } from '@slayzone/task-contracts'
+import { taskAgentGroup, type AgentGroupTask, type Task } from '@slayzone/task-contracts'
 import { resolveColumns, type ColumnConfig } from '@slayzone/projects-contracts'
-import { tasksBlockReadsAgentGroup, type Space } from './spaces'
+import type { Space } from './spaces'
 import type { ViewBadge, ViewDef, ViewNotify, ViewTaskFilter } from './views'
 
 /** What a view's settings need to know about one task. */
@@ -24,12 +24,14 @@ export interface ViewTaskFacts {
   bug: boolean
   /** Its agent is working (running, starting, or only background work left). */
   running: boolean
-  /** It has an open ask. */
-  asking: boolean
+  /** In Needs you: the agent group (`taskAgentGroup`), from its agents' state only. */
+  needsYou: boolean
 }
 
-/** The task fields the facts read. */
-export type ViewTaskRow = Pick<Task, 'id' | 'project_id' | 'status' | 'archived_at'>
+/** The task fields the facts read (`title`: only notifications show it). */
+export type ViewTaskRow = Pick<Task, 'id' | 'project_id' | 'status' | 'archived_at'> &
+  AgentGroupTask &
+  Partial<Pick<Task, 'title'>>
 
 /** Everything the facts are read from; the board's own maps, as the sidebar has them. */
 export interface ViewTaskSource {
@@ -40,12 +42,12 @@ export interface ViewTaskSource {
   tags?: readonly { id: string; name: string }[]
   /** Task id → its tag ids. */
   taskTags?: ReadonlyMap<string, readonly string[]>
-  /** Tasks with an open ask (absent: none known). */
-  openAskTaskIds?: ReadonlySet<string>
 }
 
 /** A task's main agent state (`taskId:taskId`), or undefined without one. */
 export type AgentStateOf = (taskId: string) => string | undefined
+/** Whether a session of the task is clearly blocked on the user (`isSessionBlocked`). */
+export type AgentBlockedOf = (taskId: string) => boolean
 
 const RUNNING_STATES = new Set(['running', 'starting', 'background'])
 const BUG_TAG = /^bugs?$/i
@@ -55,13 +57,19 @@ const REVIEW_LABEL = /\breview\b/i
 export const isAgentRunning = (state: string | undefined): boolean =>
   state !== undefined && RUNNING_STATES.has(state)
 
+const NOT_BLOCKED: AgentBlockedOf = () => false
+type MainState = Parameters<typeof taskAgentGroup>[1]
+
 /**
  * Facts for every task of `source`, by id. Columns are resolved once per project and
- * bug tags once, so this stays linear in the tasks.
+ * bug tags once, so this stays linear in the tasks. `blockedOf`: the tasks with a
+ * session blocked on the user (absent: none known). `now`: epoch ms (snoozes).
  */
 export function viewTaskFacts(
   source: ViewTaskSource,
-  stateOf: AgentStateOf
+  stateOf: AgentStateOf,
+  blockedOf: AgentBlockedOf = NOT_BLOCKED,
+  now: number = Date.now()
 ): Map<string, ViewTaskFacts> {
   const columnsOf = new Map<string, ColumnConfig[]>()
   const resolved = (projectId: string): ColumnConfig[] => {
@@ -81,14 +89,16 @@ export function viewTaskFacts(
     const terminal = column
       ? column.category === 'completed' || column.category === 'canceled'
       : t.status === 'done'
+    const done = terminal || !!t.archived_at
+    const state = stateOf(t.id)
     out.set(t.id, {
       id: t.id,
       projectId: t.project_id,
-      done: terminal || !!t.archived_at,
+      done,
       inReview: t.status === 'review' || (!!column && REVIEW_LABEL.test(column.label)),
       bug: bugTags.size > 0 && (source.taskTags?.get(t.id) ?? []).some((id) => bugTags.has(id)),
-      running: isAgentRunning(stateOf(t.id)),
-      asking: source.openAskTaskIds?.has(t.id) ?? false
+      running: isAgentRunning(state),
+      needsYou: taskAgentGroup(t, state as MainState, blockedOf(t.id), done, now) === 'needs-you'
     })
   }
   return out
@@ -101,7 +111,7 @@ export type ViewTaskSettings = Pick<ViewDef, 'projectIds' | 'taskFilters'>
 export function passesTaskFilter(filter: ViewTaskFilter, facts: ViewTaskFacts): boolean {
   switch (filter) {
     case 'needs':
-      return facts.asking
+      return facts.needsYou
     case 'running':
       return facts.running
     case 'review':
@@ -129,26 +139,20 @@ export function viewShowsTask(view: ViewTaskSettings, facts: ViewTaskFacts): boo
 export interface ViewRowHints {
   /** The row's project. */
   projectId?: string | null
-  /** The row is an open ask (or a new one): its task is asking. */
-  asking?: boolean
 }
 
 /**
  * Whether a row of some task belongs in a view. The task's facts may be unknown (a task
- * the board has not loaded, e.g. on a hub still connecting): then the row's own hints
- * decide — its project, and only no filter, or Needs me for an ask, let it through. A row that is an open ask makes its task asking even before the board's
- * list of open asks catches up.
+ * the board has not loaded, e.g. on a hub still connecting): then the row's project
+ * decides, and only a view without task filters lets it through.
  */
 export function viewShowsRow(
   view: ViewTaskSettings,
   facts: ViewTaskFacts | undefined,
   row: ViewRowHints = {}
 ): boolean {
-  if (facts) return viewShowsTask(view, row.asking ? { ...facts, asking: true } : facts)
-  if (!viewHasProject(view, row.projectId)) return false
-  return (
-    view.taskFilters.length === 0 || (view.taskFilters.includes('needs') && row.asking === true)
-  )
+  if (facts) return viewShowsTask(view, facts)
+  return viewHasProject(view, row.projectId) && view.taskFilters.length === 0
 }
 
 /** The tasks of `facts` a view is about. */
@@ -158,22 +162,14 @@ export function viewTasks(view: ViewTaskSettings, facts: Iterable<ViewTaskFacts>
   return out
 }
 
-/** An open ask as the sidebar counts it: the Inbox's row, its task and project. */
-export interface OpenAskRow {
-  taskId: string
-  projectId?: string | null
-}
-
 /**
- * The sidebar's count for a view: Questions = its open asks, one per question, exactly
- * the ones its Inbox lists (`viewShowsRow`, so asks on tasks the board hasn't loaded
- * count by their project too); All tasks = its open (not done) tasks; Pull requests =
- * `actionablePrs` (the review inbox's PRs that ask me to act, not about tasks); Off = 0.
+ * The sidebar's count for a view: Needs you = its tasks in Needs you; All tasks = its
+ * open (not done) tasks; Pull requests = `actionablePrs` (the review inbox's PRs that
+ * ask me to act, not about tasks); Triage = `triageCount`; Off = 0.
  */
 export function viewBadgeCount(
   view: ViewTaskSettings & { badge: ViewBadge },
   facts: ReadonlyMap<string, ViewTaskFacts>,
-  asks: readonly OpenAskRow[] = [],
   actionablePrs = 0,
   triageCount = 0
 ): number {
@@ -181,12 +177,10 @@ export function viewBadgeCount(
   if (view.badge === 'prs') return actionablePrs
   if (view.badge === 'triage') return triageCount
   let n = 0
-  if (view.badge === 'asks') {
-    for (const a of asks)
-      if (viewShowsRow(view, facts.get(a.taskId), { projectId: a.projectId, asking: true })) n++
-    return n
+  for (const f of facts.values()) {
+    if (!viewShowsTask(view, f)) continue
+    if (view.badge === 'needs' ? f.needsYou : !f.done) n++
   }
-  for (const f of facts.values()) if (viewShowsTask(view, f) && !f.done) n++
   return n
 }
 
@@ -194,43 +188,44 @@ export function viewBadgeCount(
 export function viewSummaryCounts(
   view: ViewTaskSettings,
   facts: Iterable<ViewTaskFacts>
-): { asking: number; running: number } {
-  let asking = 0
+): { needsYou: number; running: number } {
+  let needsYou = 0
   let running = 0
   for (const f of facts) {
     if (!viewShowsTask(view, f)) continue
-    if (f.asking) asking++
+    if (f.needsYou) needsYou++
     if (f.running) running++
   }
-  return { asking, running }
+  return { needsYou, running }
 }
 
 /** A report as notifications need it. */
 export interface NotifiableReport {
   id: string
   taskId: string
-  /** `ask`, `note`, `todo`, … */
+  /** `note`, `reply`, `todo`, … */
   type: string
   author: { type: string }
   projectId?: string | null
 }
 
-/** Whether a view's Notify me wants a report of this type (`prs`: none, PRs only). */
-export function notifyWants(notify: ViewNotify, type: string): boolean {
-  // `prs` and `triage` notify of their own things (ReviewNotifier, TriageNotifier).
-  return notify === 'all' || (notify === 'asks' && type === 'ask')
+/**
+ * Whether a view's Notify me wants a report: Everything only (`needs` notifies of tasks
+ * entering Needs you, {@link needsYouNotifyingView}; `prs` and `triage` of their own
+ * things: ReviewNotifier, TriageNotifier).
+ */
+export function notifyWants(notify: ViewNotify): boolean {
+  return notify === 'all'
 }
 
 /**
  * The view a new report notifies through, or null: the first view (sidebar order) whose
- * Notify me wants its type and whose projects and task filters take its task. One report is one
- * notification, however many views match.
+ * Notify me is Everything and whose projects and task filters take its task. One report
+ * is one notification, however many views match.
  *
- * What people write themselves (answers, hand-offs, take-backs: author `user`) never
- * notifies: the person did it, or a teammate answered for them. Agents' and hooks'
- * reports do. A new ask makes its task one that needs you. A task whose facts are
- * unknown counts by its project, for views showing everything (or, for an ask, what
- * needs you).
+ * What people write themselves (author `user`) never notifies: the person did it.
+ * Agents' and hooks' reports do. A task whose facts are unknown counts by its project,
+ * for views showing everything.
  */
 export function notifyingView<V extends ViewTaskSettings & { notify: ViewNotify }>(
   views: readonly V[],
@@ -239,33 +234,37 @@ export function notifyingView<V extends ViewTaskSettings & { notify: ViewNotify 
 ): V | null {
   if (report.author.type === 'user') return null
   for (const view of views) {
-    if (!notifyWants(view.notify, report.type)) continue
-    const row = { projectId: report.projectId, asking: report.type === 'ask' }
-    if (viewShowsRow(view, facts, row)) return view
+    if (!notifyWants(view.notify)) continue
+    if (viewShowsRow(view, facts, { projectId: report.projectId })) return view
   }
+  return null
+}
+
+/**
+ * The view a task that just entered Needs you notifies through, or null: the first view
+ * (sidebar order) whose Notify me is Needs you and which shows the task.
+ */
+export function needsYouNotifyingView<V extends ViewTaskSettings & { notify: ViewNotify }>(
+  views: readonly V[],
+  facts: ViewTaskFacts
+): V | null {
+  if (!facts.needsYou) return null
+  for (const view of views) if (view.notify === 'needs' && viewShowsTask(view, facts)) return view
   return null
 }
 
 /** What the app reads from agent reports (`reportNeeds`). */
 export interface ReportNeeds {
-  /** Each task's newest note: the Tasks blocks' status lines. */
+  /** Each task's newest status report: the Tasks blocks' status lines. */
   lines: boolean
-  /** Tasks with an open ask. */
-  asks: boolean
   /** The newest reports (status lines are read from them too). */
   recent: boolean
 }
 
 /**
- * What the app must read from agent reports for what the sidebar and the shown view
- * show, and for what notifies — and nothing more:
- * - the shown space's Tasks blocks: status lines (recent reports), and the agent group
- *   when they read it (asks: an open ask puts a task in Needs you);
- * - its Views blocks: a badge counting questions, any count of a view showing what
- *   needs you, and the cards' "need you" summary (asks);
- * - the shown view, when it filters on Needs me (asks);
- * - every view that notifies: on new questions or only for what needs you (asks), on
- *   everything (recent).
+ * What the app must read from agent reports for what the sidebar shows and for what
+ * notifies — and nothing more: the shown space's Tasks blocks' status lines, and every
+ * view notifying on Everything. (Needs you is agent state, never a report.)
  */
 export function reportNeeds(input: {
   space: Space | undefined
@@ -273,31 +272,9 @@ export function reportNeeds(input: {
   activeViewId: string | null
 }): ReportNeeds {
   let lines = false
-  let asks = false
   let recent = false
-  for (const block of input.space?.blocks ?? []) {
-    if (block.type === 'tasks') {
-      if (block.config.statusLine) lines = true
-      if (tasksBlockReadsAgentGroup(block.config)) asks = true
-    }
-    if (block.type !== 'views') continue
-    const picked = block.config.viewIds ? new Set(block.config.viewIds) : null
-    for (const v of input.views) {
-      if (picked && !picked.has(v.id)) continue
-      if (block.config.style === 'cards') asks = true
-      if (
-        block.config.counts &&
-        (v.badge === 'asks' || (v.badge === 'all' && v.taskFilters.includes('needs')))
-      )
-        asks = true
-    }
-  }
-  for (const v of input.views) {
-    const needs = v.taskFilters.includes('needs')
-    if (v.id === input.activeViewId && needs) asks = true
-    if (v.notify === 'off') continue
-    if (v.notify === 'asks' || needs) asks = true
-    if (v.notify === 'all') recent = true
-  }
-  return { lines, asks, recent: recent || lines }
+  for (const block of input.space?.blocks ?? [])
+    if (block.type === 'tasks' && block.config.statusLine) lines = true
+  for (const v of input.views) if (v.notify === 'all') recent = true
+  return { lines, recent: recent || lines }
 }

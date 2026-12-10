@@ -1,20 +1,35 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { format, isToday, isYesterday, parseISO } from 'date-fns'
-import { CircleCheck, CircleDashed, CircleDot, Send } from 'lucide-react'
-import type { DerivedAsk, DerivedTodo, ReportAuthor, TaskReport } from '@slayzone/task-contracts'
-import { Button, cn, Input } from '@slayzone/ui'
+import { CircleCheck, CircleDashed, CircleDot } from 'lucide-react'
+import {
+  isStatusReportType,
+  statusLine,
+  type DerivedTodo,
+  type ReportAuthor,
+  type TaskReport
+} from '@slayzone/task-contracts'
+import { cn } from '@slayzone/ui'
 import { useTRPC } from '../../trpc'
-import { invalidateAcrossHubs } from '../../views/acrossHubs'
 
 /**
- * A task's activity: what its agents reported with `slay report` (docs/plans/
- * spaces-and-views.md, phase 1). Open questions first — answered here when `answerHere`,
- * the answer goes into the agent's session — then the todo list, then every report,
- * newest first. The task's Activity panel (`ActivityKind`) and the Inbox's side show it.
+ * A task's activity (docs/plans/spaces-and-views.md, phase 1), read only: its todo list,
+ * then every report, newest first — notes an agent posted, the reply each turn ended
+ * with, todos; and, stored before they were removed, done / blocked reports and asks
+ * with their answers, forwards and hand-offs (history: nothing here acts on them). The
+ * task's Activity panel (`ActivityKind`) shows it.
  */
 
-const GLYPH: Record<string, string> = { note: '•', ask: '?', answer: '↩', forward: '↗', todo: '☐' }
+const GLYPH: Record<string, string> = {
+  note: '•',
+  reply: '⏎',
+  todo: '☐',
+  done: '✓',
+  blocked: '⊘',
+  ask: '?',
+  answer: '↩',
+  forward: '↗',
+  handoff: '⇄'
+}
 
 function authorLabel(a: ReportAuthor): string {
   if (a.type === 'user') return 'You'
@@ -25,92 +40,6 @@ function authorLabel(a: ReportAuthor): string {
 function dayLabel(iso: string): string {
   const d = parseISO(iso)
   return isToday(d) ? 'Today' : isYesterday(d) ? 'Yesterday' : format(d, 'EEE d MMM')
-}
-
-function OpenAsk({
-  ask,
-  onAnswer,
-  busy
-}: {
-  ask: DerivedAsk
-  onAnswer: (text: string) => void
-  busy: boolean
-}): React.JSX.Element {
-  const [own, setOwn] = useState('')
-  return (
-    <div
-      data-testid="activity-open-ask"
-      className="rounded-md border border-border bg-muted/30 p-3 flex flex-col gap-2"
-    >
-      <div className="text-sm font-medium text-foreground">{ask.question}</div>
-      {ask.context && <div className="text-xs text-muted-foreground">{ask.context}</div>}
-      {ask.artifacts.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {ask.artifacts.map((a) => (
-            <span
-              key={a}
-              className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
-            >
-              {a}
-            </span>
-          ))}
-        </div>
-      )}
-      {ask.source === 'hook' && (
-        <div className="text-[11px] text-muted-foreground">
-          Asked in the agent's own session: answer it there.
-        </div>
-      )}
-      {ask.options.length > 0 && ask.source !== 'hook' && (
-        <div className="flex flex-col gap-1">
-          {ask.options.map((o, i) => (
-            <button
-              key={o.title}
-              type="button"
-              disabled={busy}
-              onClick={() => onAnswer(o.title)}
-              className="flex items-start gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-left hover:border-ring disabled:opacity-50"
-            >
-              <span className="mt-0.5 shrink-0 rounded border border-border px-1 text-[10px] text-muted-foreground">
-                {i + 1}
-              </span>
-              <span className="flex flex-col">
-                <span className="text-xs font-medium text-foreground">{o.title}</span>
-                {o.description && (
-                  <span className="text-[11px] text-muted-foreground">{o.description}</span>
-                )}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-      <form
-        hidden={ask.source === 'hook'}
-        className="flex items-center gap-1.5"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (own.trim()) onAnswer(own.trim())
-        }}
-      >
-        <Input
-          value={own}
-          onChange={(e) => setOwn(e.target.value)}
-          placeholder={ask.options.length ? 'Or write your own answer…' : 'Your answer…'}
-          className="h-7 text-xs"
-          disabled={busy}
-        />
-        <Button
-          type="submit"
-          size="icon"
-          variant="ghost"
-          aria-label="Answer"
-          disabled={busy || !own.trim()}
-        >
-          <Send className="size-3.5" />
-        </Button>
-      </form>
-    </div>
-  )
 }
 
 function Todos({ todos }: { todos: DerivedTodo[] }): React.JSX.Element {
@@ -159,9 +88,13 @@ function ReportRow({
       ? `${askText ? `${askText} → ` : ''}“${report.text ?? ''}”`
       : report.type === 'forward'
         ? `Passed on to you${askText ? `: ${askText}` : ''}`
-        : report.type === 'todo'
-          ? `${report.text ?? report.item ?? ''}${state ? ` · ${state}` : ''}`
-          : (report.text ?? JSON.stringify(report.payload))
+        : report.type === 'handoff'
+          ? `Handed on${askText ? `: ${askText}` : ''}`
+          : report.type === 'todo'
+            ? `${report.text ?? report.item ?? ''}${state ? ` · ${state}` : ''}`
+            : isStatusReportType(report.type) && report.text
+              ? statusLine(report.type, report.text)
+              : (report.text ?? JSON.stringify(report.payload))
   return (
     <div
       className="flex items-start gap-2 py-1.5"
@@ -188,31 +121,20 @@ function ReportRow({
 export function TaskActivityFeed({
   taskId,
   enabled = true,
-  answerHere,
   className
 }: {
   taskId: string
   /** False while the hub cannot answer (older than reports). */
   enabled?: boolean
-  /** Its open questions as forms to answer; else they are rows like any report. */
-  answerHere: boolean
   className?: string
 }): React.JSX.Element {
   const trpc = useTRPC()
-  const queryClient = useQueryClient()
   const query = useQuery(trpc.reports.listForTask.queryOptions({ taskId }, { enabled }))
-  const add = useMutation(
-    trpc.reports.add.mutationOptions({
-      onSettled: () => {
-        void queryClient.invalidateQueries(trpc.reports.listForTask.queryFilter({ taskId }))
-        // Views showing this task's questions (Inbox, board, Timeline).
-        void invalidateAcrossHubs()
-      }
-    })
-  )
   const data = query.data
-  const open = answerHere ? (data?.asks.filter((a) => !a.answer) ?? []) : []
-  const asksById = new Map((data?.asks ?? []).map((a) => [a.id, a.question]))
+  // A stored ask's question, for the answer / forward / hand-off rows naming it.
+  const asksById = new Map(
+    (data?.reports ?? []).filter((r) => r.type === 'ask').map((r) => [r.id, r.text ?? ''])
+  )
   const newestFirst = [...(data?.reports ?? [])].reverse()
   // A day label before the first report of each day.
   const days = newestFirst.map((r) => dayLabel(r.createdAt))
@@ -223,18 +145,10 @@ export function TaskActivityFeed({
     >
       {data && data.reports.length === 0 && (
         <div className="m-auto max-w-64 text-center text-xs text-muted-foreground">
-          Nothing reported yet. Agents report with{' '}
-          <span className="font-mono">slay report note|ask|todo</span>.
+          Nothing reported yet. Each agent turn ends with its reply here; an agent may post progress
+          with <span className="font-mono">slay report note</span>.
         </div>
       )}
-      {open.map((ask) => (
-        <OpenAsk
-          key={ask.id}
-          ask={ask}
-          busy={add.isPending}
-          onAnswer={(text) => add.mutate({ taskId, report: { type: 'answer', ref: ask.id, text } })}
-        />
-      ))}
       {data && data.todos.length > 0 && <Todos todos={data.todos} />}
       {newestFirst.length > 0 && (
         <div className="flex flex-col">

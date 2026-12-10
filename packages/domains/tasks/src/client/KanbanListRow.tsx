@@ -251,15 +251,8 @@ function ListRowContent({
         {/* Assignee (a hub user) */}
         {task.assignee_user_id && <AssigneeBadge userId={task.assignee_user_id} />}
 
-        {/* A view's board: Asks, Progress, Orchestrator, Project */}
-        {extras && extrasCtx && (
-          <CardExtrasChips
-            taskId={task.id}
-            extras={extras}
-            onAsks={extrasCtx.onAsks}
-            className="flex-nowrap"
-          />
-        )}
+        {/* A view's board: Progress, Orchestrator, Project */}
+        {extras && <CardExtrasChips extras={extras} className="flex-nowrap" />}
       </div>
     </div>
   )

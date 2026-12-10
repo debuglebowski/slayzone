@@ -211,22 +211,18 @@ describe('mergeHubAgents', () => {
     ])
   })
 
-  it('an open ask (by hub + task) is a blocker', () => {
-    const asks = new Set([rowKey(home.id, 'a')])
-    const rows = mergeHubAgents(
-      [
-        feed(
-          home,
-          board(task('a', 'Asked', { acknowledged: true })),
-          sessions({ 'a:a': 'running' })
-        ),
-        feed(work, board(task('a', 'Same id elsewhere')), sessions({ 'a:a': 'running' }))
-      ],
-      asks
-    )
-    expect(rows.map((r) => [r.hubId, r.group])).toEqual([
-      [home.id, 'needs-you'],
-      [work.id, 'running']
+  it('a blocked session blocks only its own hub’s task (hubs may share task ids)', () => {
+    const rows = mergeHubAgents([
+      feed(
+        home,
+        board(task('a', 'Asked', { acknowledged: true })),
+        sessions({ 'a:a': 'running' }, { waitingById: { 'a:a': { awaitingUser: true } } })
+      ),
+      feed(work, board(task('a', 'Same id elsewhere')), sessions({ 'a:a': 'running' }))
+    ])
+    expect(rows.map((r) => [r.key, r.group])).toEqual([
+      [rowKey(home.id, 'a'), 'needs-you'],
+      [rowKey(work.id, 'a'), 'running']
     ])
   })
 

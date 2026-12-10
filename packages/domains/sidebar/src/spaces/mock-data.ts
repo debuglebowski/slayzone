@@ -131,9 +131,6 @@ export const MOCK_STATUS_LINES: ReadonlyMap<string, string> = new Map([
   ['mock-c', 'Waiting for the changelog']
 ])
 
-/** A sample open ask. */
-export const MOCK_OPEN_ASKS: ReadonlySet<string> = new Set(['mock-g'])
-
 /** The GitHub login the sample PRs are seen by. */
 export const MOCK_REVIEW_VIEWER = 'me'
 

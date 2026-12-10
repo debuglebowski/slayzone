@@ -12,7 +12,7 @@ import {
   recordAgentState,
   stampAgentStateAt
 } from './agent-states'
-import { addReport, closeHookAsksOfTab, readTaskReports } from './reports'
+import { addReport } from './reports'
 import { readTimeline } from './timeline'
 
 const h = await createTestHarness()
@@ -189,44 +189,8 @@ describe('when the main agent entered its state (tasks.agent_state_at)', () => {
   })
 })
 
-describe('closing hook asks of an agent that exited', () => {
-  it('answers the open hook asks of that tab (and tabless ones on the main tab)', async () => {
-    const t = task('Hooked')
-    const ask = async (text: string, payload: Record<string, unknown>) =>
-      (await addReport(h.slayDb, t, { type: 'ask', text, payload }, hook)).report.id
-    const mainTab = await ask('Allow Bash?', { source: 'hook', hookKey: 'k1', tabId: t })
-    const legacy = await ask('Re-record?', { source: 'hook', hookKey: 'k2' })
-    const otherTab = await ask('Allow Edit?', { source: 'hook', hookKey: 'k3', tabId: 'tab2' })
-    const own = (await addReport(h.slayDb, t, { type: 'ask', text: 'Ship it?' }, agent)).report.id
-    const later = new Date(Date.now() + 60_000).toISOString()
-
-    expect(await closeHookAsksOfTab(h.slayDb, t, t, later)).toBe(2)
-    const asks = new Map((await readTaskReports(h.slayDb, t)).asks.map((a) => [a.id, a]))
-    expect(asks.get(mainTab)?.answer).toMatchObject({
-      text: 'Agent stopped',
-      author: { type: 'hook' }
-    })
-    expect(asks.get(legacy)?.answer?.text).toBe('Agent stopped')
-    // Another tab's agent may still show its prompt; the agent's own `slay report` ask waits.
-    expect(asks.get(otherTab)?.answer).toBeNull()
-    expect(asks.get(own)?.answer).toBeNull()
-    expect(await closeHookAsksOfTab(h.slayDb, t, 'tab2', later)).toBe(1)
-  })
-
-  it('leaves asks made after the exit', async () => {
-    const t = task('Respawned')
-    await addReport(
-      h.slayDb,
-      t,
-      { type: 'ask', text: 'Allow Bash?', payload: { source: 'hook', hookKey: 'k', tabId: t } },
-      hook
-    )
-    expect(await closeHookAsksOfTab(h.slayDb, t, t, '2000-01-01T00:00:00.000Z')).toBe(0)
-  })
-})
-
 describe('readTimeline', () => {
-  it('one row per task with activity since: spans, asks open in the range, marks', async () => {
+  it('one row per task with activity since: spans, marks; a stored ask is no wait', async () => {
     const p = project('Timeline', [
       { id: 'todo', label: 'Todo', color: 'gray', position: 0, category: 'unstarted' },
       { id: 'shipped', label: 'Shipped', color: 'green', position: 1, category: 'completed' }
@@ -238,21 +202,23 @@ describe('readTimeline', () => {
     const ago = (min: number) => new Date(now - min * 60_000).toISOString()
     await recordAgentState(h.slayDb, `${ran}:${ran}`, 'running', ago(50))
     await recordAgentState(h.slayDb, `${ran}:${ran}`, 'idle', ago(40))
-    // An ask from before the range, still open, and one answered before it.
-    const openAsk = (await addReport(h.slayDb, asked, { type: 'ask', text: 'Pin 26.1?' }, agent))
-      .report.id
-    h.db.prepare('UPDATE task_reports SET created_at = ? WHERE id = ?').run(ago(300), openAsk)
-    const oldAsk = (await addReport(h.slayDb, quiet, { type: 'ask', text: 'Old?' }, agent)).report
-      .id
-    await addReport(h.slayDb, quiet, { type: 'answer', ref: oldAsk, text: 'Yes' }, agent)
-    h.db.prepare('UPDATE task_reports SET created_at = ? WHERE task_id = ?').run(ago(400), quiet)
+    // Asks are no longer written; rows stored before that, open from before the range,
+    // put no task on the timeline (only an agent that needs you waits, client side).
+    const storedAsk = h.db.prepare(
+      `INSERT INTO task_reports (id, task_id, type, text, author_type, author_id, created_at)
+       VALUES (?, ?, 'ask', ?, 'agent', 'claude-code', ?)`
+    )
+    storedAsk.run(crypto.randomUUID(), asked, 'Pin 26.1?', ago(300))
+    storedAsk.run(crypto.randomUUID(), quiet, 'Old?', ago(400))
+    // A reply in the range is a mark.
+    await addReport(h.slayDb, asked, { type: 'reply', text: 'Pinned 26.1' }, hook)
     await addReport(h.slayDb, ran, { type: 'note', text: 'Root cause found' }, agent)
     await new Promise((r) => setTimeout(r, 5))
     await addReport(
       h.slayDb,
       ran,
       { type: 'todo', text: 'Snapshot tests', item: 'snap', state: 'doing' },
-      agent
+      hook
     )
 
     const rows = await readTimeline(h.slayDb, { since: ago(60), projectId: p })
@@ -277,8 +243,8 @@ describe('readTimeline', () => {
     expect(byTitle.get('Asked')).toMatchObject({
       done: true,
       spans: [],
-      marks: [],
-      waits: [{ askId: openAsk, question: 'Pin 26.1?', askedAt: ago(300), answeredAt: null }]
+      marks: [{ type: 'reply', text: 'Pinned 26.1' }],
+      waits: []
     })
     // Another project: nothing of this one.
     expect(await readTimeline(h.slayDb, { since: ago(60), projectId: project('Empty') })).toEqual(

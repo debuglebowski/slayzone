@@ -67,8 +67,8 @@ describe('reviewNoticeViews', () => {
   it('views notifying pull requests that hold a Pull requests panel', () => {
     const views = [
       view('quiet', { notify: 'off' }),
-      view('asks', { notify: 'asks' }),
-      view('no-panel', { layout: viewPresetLayout('inbox'), preset: 'inbox' }),
+      view('needs', { notify: 'needs' }),
+      view('no-panel', { layout: viewPresetLayout('tasks'), preset: 'tasks' }),
       // No saved layout: its preset's.
       view('preset', { layout: null }),
       view('direct', {}, true)

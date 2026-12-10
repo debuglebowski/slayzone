@@ -77,14 +77,14 @@ export function configureView(viewId: string): void {
 }
 
 const BADGES: ReadonlyArray<readonly [ViewBadge, string]> = [
-  ['asks', 'Questions'],
+  ['needs', 'Needs you'],
   ['all', 'All tasks'],
   ['prs', 'Pull requests'],
   ['triage', 'Triage'],
   ['off', 'Off']
 ]
 const NOTIFIES: ReadonlyArray<readonly [ViewNotify, string]> = [
-  ['asks', 'New questions'],
+  ['needs', 'Needs you'],
   ['all', 'Everything'],
   ['prs', 'Pull requests'],
   ['triage', 'Triage'],

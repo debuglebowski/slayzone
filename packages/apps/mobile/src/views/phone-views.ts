@@ -8,7 +8,7 @@
  * DOM-free `@slayzone/tabs-state/views` subpath), so the phone lists exactly the views
  * desktop shows, the defaults included when none were ever saved. The phone's fields are
  * read from the parsed view when the parser keeps them, else from the saved record, each
- * with its default when missing or unreadable: shown on the phone, `asks`.
+ * with its default when missing or unreadable: shown on the phone, `needs`.
  *
  * Pure: no React, no hub.
  */
@@ -29,12 +29,12 @@ export const VIEW_TASK_FILTER_LABELS: Readonly<Record<ViewTaskFilter, string>> =
 }
 
 /**
- * A view's "Sidebar badge" setting: what desktop's count counts (`asks`: questions, `all`:
- * tasks, `prs`: pull requests to act on, `off`: no count). The phone shows a view's
- * questions only, so its count is the open questions for `asks` and `all`; `off` and
- * `prs` show none there.
+ * A view's "Sidebar badge" setting, as the phone counts it: `needs` its tasks in Needs
+ * you, `all` its open tasks, `off` no count. Desktop's `prs` and `triage` counts are not
+ * the phone's (none); a badge saved as `asks` (questions, before agents' asks were
+ * removed) reads as `needs`.
  */
-export const VIEW_BADGES = ['asks', 'all', 'off'] as const
+export const VIEW_BADGES = ['needs', 'all', 'off'] as const
 export type ViewBadge = (typeof VIEW_BADGES)[number]
 
 /** One view, with what the phone needs of it. */
@@ -70,6 +70,17 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const oneOf = <T extends string>(choices: readonly T[], value: unknown, fallback: T): T =>
   (choices as readonly unknown[]).includes(value) ? (value as T) : fallback
 
+/**
+ * The phone's count of a saved badge. A Pull requests or Triage count (desktop's review
+ * inbox, triage) is not the phone's yet: no count. Questions (`asks`, saved before asks
+ * were removed) count what needs you now; anything unreadable too.
+ */
+function badgeOf(saved: unknown): ViewBadge {
+  if (saved === 'prs' || saved === 'triage') return 'off'
+  if (saved === 'asks') return 'needs'
+  return oneOf(VIEW_BADGES, saved, 'needs')
+}
+
 /** The phone's fields of a view, read wherever they are: the parsed view first, the record second. */
 type PhoneFields = { badge?: unknown; phone?: unknown }
 
@@ -82,12 +93,7 @@ function phoneViewOf(view: ViewDef, saved: Record<string, unknown> | undefined):
     icon: view.icon,
     projectIds: view.projectIds,
     taskFilters: view.taskFilters,
-    // A Pull requests or Triage count (desktop's review inbox, triage) is not the
-    // phone's yet: no count.
-    badge:
-      field('badge') === 'prs' || field('badge') === 'triage'
-        ? 'off'
-        : oneOf(VIEW_BADGES, field('badge'), 'asks'),
+    badge: badgeOf(field('badge')),
     // Only an explicit Hide hides a view: missing (an older desktop) shows it.
     phone: field('phone') !== false
   }

@@ -5,11 +5,10 @@
  * joins a task's sessions with the task's board row (title, unread, acknowledged).
  *
  * A task's group is the shared rule (`taskAgentGroup`, `@slayzone/task-contracts`):
- * it follows the MAIN agent's state and whether the user acknowledged it, and any
- * blocker puts the task in Needs you — a session clearly blocked on the user
- * (`isSessionBlocked` over the hub's `waitingById`) or an open `slay report ask`
- * (`OpenAskKeys`, from the views' questions). Unread is a mark of its own; it never
- * decides the group. A hub too old to send blockers or `acknowledged` keeps working:
+ * it follows the MAIN agent's state and whether the user acknowledged it, and a
+ * session clearly blocked on the user (`isSessionBlocked` over the hub's
+ * `waitingById`) puts the task in Needs you. Agent state only: nothing else feeds it.
+ * Unread is a mark of its own; it never decides the group. A hub too old to send blockers or `acknowledged` keeps working:
  * nothing blocks, and `isAcknowledged` falls back to "not unread".
  *
  * Session ids are `<task id>:<tab id>`; a task's main tab has the task's id, so its
@@ -58,11 +57,6 @@ export const tabIdOfSession = (sessionId: string): string => {
 
 export const sessionIdOf = (taskId: string, tabId: string): string => `${taskId}:${tabId}`
 
-/** Tasks with an open `slay report ask`, by `rowKey(hubId, taskId)` (hubs may share ids). */
-export type OpenAskKeys = ReadonlySet<string>
-
-export const NO_OPEN_ASKS: OpenAskKeys = new Set()
-
 /** The state of the task's MAIN agent (`<task id>:<task id>`); undefined = none known. */
 export function taskMainState(state: TerminalStateData, taskId: string): TerminalState | undefined {
   return state.byId[sessionIdOf(taskId, taskId)]
@@ -76,9 +70,9 @@ export function sessionsBlocked(state: TerminalStateData, taskId: string): boole
   return false
 }
 
-/** A blocker of the task on `feed`'s hub: a blocked session, or an open ask. */
-export function taskBlocked(feed: HubFeed, taskId: string, asks: OpenAskKeys = NO_OPEN_ASKS) {
-  return asks.has(rowKey(feed.hub.id, taskId)) || sessionsBlocked(feed.agents.state, taskId)
+/** A blocker of the task on `feed`'s hub: one of its sessions is blocked on the user. */
+export function taskBlocked(feed: HubFeed, taskId: string): boolean {
+  return sessionsBlocked(feed.agents.state, taskId)
 }
 
 /** Whether the task is done (its status is a closed column of its project on `feed`'s hub). */
@@ -99,13 +93,12 @@ export function taskGroupOf(
     | 'snooze_wake_on'
     | 'status'
     | 'project_id'
-  >,
-  asks: OpenAskKeys = NO_OPEN_ASKS
+  >
 ): AgentGroup {
   return taskAgentGroup(
     task,
     taskMainState(feed.agents.state, task.id),
-    taskBlocked(feed, task.id, asks),
+    taskBlocked(feed, task.id),
     taskDoneOn(feed, task)
   )
 }
@@ -126,13 +119,12 @@ export function taskNeedsYouVerdict(
     | 'archived_at'
     | 'status'
     | 'project_id'
-  >,
-  asks: OpenAskKeys = NO_OPEN_ASKS
+  >
 ): NeedsYouVerdict {
   return needsYouVerdict(
     task,
     taskMainState(feed.agents.state, task.id),
-    taskBlocked(feed, task.id, asks),
+    taskBlocked(feed, task.id),
     taskDoneOn(feed, task)
   )
 }
@@ -183,7 +175,7 @@ export interface AgentRow {
   mainState: TerminalState | undefined
   /** The shared agent group (`taskAgentGroup`). */
   group: AgentGroup
-  /** A session is blocked on the user, or an ask is open. */
+  /** A session of the task is blocked on the user. */
   blocked: boolean
   /** The task's `needs_attention` (the dot only). */
   unread: boolean
@@ -209,10 +201,7 @@ const ACTIVITY: Readonly<Record<TerminalState, number>> = {
  * tie) while its group follows its main agent; a session whose task is not on the
  * board (yet) is left out — it has no title to show.
  */
-export function mergeHubAgents(
-  feeds: readonly HubFeed[],
-  asks: OpenAskKeys = NO_OPEN_ASKS
-): AgentRow[] {
+export function mergeHubAgents(feeds: readonly HubFeed[]): AgentRow[] {
   const rows: Array<AgentRow & { order: number }> = []
   let order = 0
   for (const feed of feeds) {
@@ -244,7 +233,7 @@ export function mergeHubAgents(
           Number(b.tabId === task.id) - Number(a.tabId === task.id)
       )[0]
       const mainState = taskMainState(agents.state, task.id)
-      const blocked = taskBlocked(feed, task.id, asks)
+      const blocked = taskBlocked(feed, task.id)
       rows.push({
         key: rowKey(hub.id, task.id),
         hubId: hub.id,

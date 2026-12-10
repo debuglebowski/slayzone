@@ -98,31 +98,11 @@ jest.mock('@slayzone/transport/client', () => ({
     return <Wrapper>{children}</Wrapper>
   }
 }))
-// The views and their questions come from the hubs (`views/views.test.tsx` tests that):
-// here one view on the phone with one open question of home's task t0.
+// The views come from the hubs (`views/views.test.tsx` tests that): here one view on
+// the phone, of every task (home's t0 among them).
 jest.mock('./views/PhoneViewsProvider', () => {
   const { hubEntryOf } = jest.requireActual('./hub-session')
   const hub = hubEntryOf('home.example')
-  const ask = {
-    id: 'q1',
-    taskId: 't0',
-    question: 'Ship it?',
-    context: null,
-    options: [{ title: 'Yes' }],
-    artifacts: [],
-    author: { type: 'agent', id: null },
-    createdAt: '2026-12-01T10:00:00.000Z',
-    answer: null,
-    forwardedAt: null,
-    source: null,
-    handedTo: null,
-    taskTitle: 'Write spec',
-    projectId: 'p',
-    controllerId: null,
-    controllerTitle: null,
-    handedToTitle: null
-  }
-  const loaded = (asks: unknown[]) => ({ asks, pending: false, error: null })
   const value = {
     viewsHub: hub,
     views: {
@@ -133,20 +113,17 @@ jest.mock('./views/PhoneViewsProvider', () => {
           icon: 'inbox',
           projectIds: [],
           taskFilters: [],
-          badge: 'asks',
+          badge: 'needs',
           phone: true
         }
       ],
       pending: false,
       error: null
-    },
-    hubs: [{ hub, open: loaded([ask]), answered: loaded([]), people: null }],
-    holdAnswered: () => () => undefined
+    }
   }
   return {
     PhoneViewsProvider: ({ children }: { children: ReactNode }) => children,
     usePhoneViews: () => value,
-    useAnsweredAsks: () => undefined,
     useViewsBadge: () => 1
   }
 })
@@ -308,7 +285,7 @@ describe('routing', () => {
       expect(screen).toHaveSegments(['(tabs)', '(search)', 'artifacts'])
     })
 
-    it('Views: the views on the phone; one opens its questions', async () => {
+    it('Views: the views on the phone; one opens its tasks', async () => {
       signedIn()
       await renderRouter(ROUTES, { initialUrl: '/views' })
       const views = tab('views')
@@ -317,14 +294,14 @@ describe('routing', () => {
       await userEvent.setup().press(views.getByText('Needs me'))
       expect(screen).toHavePathname('/views/v1')
       expect(screen).toHaveSegments(['(tabs)', '(views)', 'views', '[id]'])
-      expect(views.getByText('Ship it?')).toBeOnTheScreen()
+      expect(views.getByText('Write spec')).toBeOnTheScreen()
     })
 
-    it("a question's task opens in the Views tab, above the view; back returns", async () => {
+    it("a view's task opens in the Views tab, above the view; back returns", async () => {
       signedIn()
       await renderRouter(ROUTES, { initialUrl: link('slayzone://views/v1') })
       const views = tab('views')
-      await userEvent.setup().press(await views.findByText('Open task'))
+      await userEvent.setup().press(await views.findByText('Write spec'))
       expect(screen).toHavePathname('/task/home.example/t0')
       expect(screen).toHaveSegments(['(tabs)', '(views)', 'task', '[hub]', '[id]'])
       expect(views.getByText('task page home.example t0 agent')).toBeOnTheScreen()

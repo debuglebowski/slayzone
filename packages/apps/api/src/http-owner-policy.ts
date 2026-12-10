@@ -449,6 +449,8 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   'POST /api/agent/:id/start': checked(taskOwnerPrefix('params.id')),
   'POST /api/agent/:id/send': checked(taskOwnerPrefix('params.id')),
   'GET /api/agent/:id/wait': checked(taskOwnerPrefix('params.id')),
+  // Reads the agent state of the tasks `:id` controls (as the controller link shows them).
+  'GET /api/agent/:id/controlled/wait': checked(taskPrefix('params.id')),
   'GET /api/agent/:id/read': checked(taskOwnerPrefix('params.id')),
   'POST /api/agent/:id/interrupt': checked(taskOwnerPrefix('params.id')),
 
@@ -515,7 +517,6 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
     taskPrefix('params.id'),
     taskPrefix('body.controllerId')
   ),
-  'GET /api/tasks/:id/controlled/reports': checked(taskPrefix('params.id')),
   'DELETE /api/tasks/:id/blockers': then(
     checked(taskPrefix('params.id'), taskPrefix('body.remove[]')),
     taskRowsById

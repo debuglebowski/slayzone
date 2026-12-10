@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { isCompletedStatus, type Project } from '@slayzone/projects-contracts'
 import { RefChip, RefDot, resolveIdRef, type RefDotTone } from '@slayzone/refs/client'
-import { isStatusReportType, statusLine, type Task } from '@slayzone/task-contracts'
+import { isStatusReportType, statusLine, taskAgentGroup, type Task } from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { useSessionStateRaw } from '@slayzone/terminal/client'
+import { useBlockedTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { HubScope } from '@slayzone/transport/client'
 import { getColumnById } from '@slayzone/workflow'
 import { useTRPC } from './trpc'
-import { useOpenAsksAcrossHubs } from './views/hubReports'
 
 /**
  * A task reference as a chip (`@slayzone/refs`): the task's state as a dot and its title;
@@ -30,7 +29,7 @@ const STATE_TONE: Record<TaskChipState, RefDotTone> = {
   idle: 'muted'
 }
 
-/** Where a task stands, at a glance: an open question first, then its agent, then its status. */
+/** Where a task stands, at a glance: Needs you first, then its agent, then its status. */
 export function taskChipState(input: {
   waiting: boolean
   agent: TerminalState | undefined
@@ -53,13 +52,14 @@ export function resolveTaskRef(ref: string, tasks: readonly Task[]): Task | null
 
 function useTaskChipState(task: Task, projects: readonly Project[]): TaskChipState {
   const agent = useSessionStateRaw(`${task.id}:${task.id}`)
-  // Every hub's open asks, shared with the Inbox: one poll however many chips show.
-  const asks = useOpenAsksAcrossHubs()
+  const blocked = useBlockedTaskIds().has(task.id)
   const columns = projects.find((p) => p.id === task.project_id)?.columns_config
+  const done = isCompletedStatus(task.status, columns)
   return taskChipState({
-    waiting: (asks.data ?? []).some((a) => a.taskId === task.id),
+    // Needs you: the agent group (agent state only).
+    waiting: taskAgentGroup(task, agent, blocked, done) === 'needs-you',
     agent,
-    done: isCompletedStatus(task.status, columns)
+    done
   })
 }
 

@@ -27,7 +27,7 @@ describe('the Triage view', () => {
 
   it('its badge counts the triage tasks it is given', () => {
     const view = { projectIds: [], taskFilters: [], badge: 'triage' as const }
-    expect(viewBadgeCount(view, new Map(), [], 0, 4)).toBe(4)
+    expect(viewBadgeCount(view, new Map(), 0, 4)).toBe(4)
   })
 })
 

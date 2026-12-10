@@ -1,5 +1,5 @@
 /**
- * REST: /api/tasks/:id/reports contract tests (`slay report`).
+ * REST: /api/tasks/:id/reports contract tests (`slay report note` / `list`).
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/apps/api/src/http/rest-api/tasks/reports.test.ts
  */
 import express from 'express'
@@ -24,7 +24,6 @@ h.db
 const notified: unknown[] = []
 const app = express()
 app.use(express.json())
-// No chat/pty: an answer is stored but cannot be delivered (standalone).
 registerTaskReportRoutes(app, {
   db: h.slayDb,
   notifyRenderer: (c: unknown) => notified.push(c)
@@ -42,12 +41,6 @@ interface Report {
 interface Data {
   reports: Report[]
   headline: Report | null
-  asks: {
-    id: string
-    question: string
-    options: unknown[]
-    answer: { text: string } | null
-  }[]
   todos: { item: string; state: string }[]
 }
 const path = `/api/tasks/${taskId.slice(0, 8)}/reports`
@@ -58,9 +51,16 @@ const post = (body: unknown) =>
     }
   >('POST', path, body)
 
-describe('/api/tasks/:id/reports', () => {
-  let askId = ''
+/** A row as v0.46 stored it. */
+const legacy = (type: string, text: string): void => {
+  h.db
+    .prepare(
+      `INSERT INTO task_reports (id, task_id, type, text, author_type) VALUES (?, ?, ?, ?, 'agent')`
+    )
+    .run(crypto.randomUUID(), taskId, type, text)
+}
 
+describe('/api/tasks/:id/reports', () => {
   test('a note becomes the headline and pings the renderer', async () => {
     const res = await post({
       type: 'note',
@@ -68,72 +68,59 @@ describe('/api/tasks/:id/reports', () => {
       author: { type: 'agent', id: 'claude-code' }
     })
     expect(res.status).toBe(200)
-    expect(res.body.data.report).toMatchObject({
-      type: 'note',
-      author: { type: 'agent', id: 'claude-code' }
+    expect(res.body.data).toMatchObject({
+      report: { type: 'note', author: { type: 'agent', id: 'claude-code' } },
+      delivered: false
     })
     expect(notified.at(-1)).toEqual({ taskIds: [taskId] })
     const list = await rest.request<Ok<Data>>('GET', path)
     expect(list.body.data.headline?.text).toBe('Root cause found')
+    expect(list.body.data).not.toHaveProperty('asks')
   })
 
-  test('an ask keeps its options; open=1 lists it until answered', async () => {
+  test('a caller cannot pose as a hook: its reply is refused', async () => {
     const res = await post({
-      type: 'ask',
-      text: 'Re-record or pin 26.1?',
-      options: [
-        { title: 'Re-record', description: 'Accept the new rendering' },
-        { title: 'Pin 26.1' }
-      ]
+      type: 'reply',
+      text: 'x',
+      author: { type: 'hook', id: 'claude-code' }
     })
-    askId = res.body.data.report.id
-    const open = await rest.request<Ok<Data>>('GET', `${path}?open=1`)
-    expect(open.body.data.asks.map((a) => a.id)).toEqual([askId])
-    expect(open.body.data.asks[0].options).toHaveLength(2)
+    expect(res.status).toBe(400)
   })
 
-  test('the first answer wins (by id prefix); a second is refused', async () => {
-    const first = await post({
-      type: 'answer',
-      ref: askId.slice(0, 8),
-      text: 'Re-record'
-    })
-    expect(first.status).toBe(200)
-    expect(first.body.data.report.ref).toBe(askId)
-    expect(first.body.data.delivered).toBe(false)
-    expect(first.body.data.deliveryError).toBeTruthy()
-    const second = await post({ type: 'answer', ref: askId, text: 'Pin' })
-    expect(second.status).toBe(409)
-    const open = await rest.request<Ok<Data>>('GET', `${path}?open=1`)
-    expect(open.body.data.asks).toEqual([])
+  test('a removed type (an older CLI) is a 400 naming its replacement; nothing stored', async () => {
+    const before = (await rest.request<Ok<Data>>('GET', path)).body.data.reports.length
+    for (const [body, hint] of [
+      [{ type: 'done', text: 'x' }, /slay tasks update --status review/],
+      [{ type: 'blocked', text: 'x' }, /slay tasks snooze --wait/],
+      [{ type: 'ask', text: 'Q?', options: [{ title: 'A' }] }, /your own session/],
+      [{ type: 'answer', ref: 'abc', text: 'A' }, /slay agent send/],
+      [{ type: 'todo', item: 'x' }, /TodoWrite/],
+      [{ type: 'milestone', text: 'v1' }, /only a note/]
+    ] as const) {
+      const res = await post(body)
+      expect(res.status, body.type).toBe(400)
+      expect(res.body.error).toMatch(hint)
+    }
+    expect((await rest.request<Ok<Data>>('GET', path)).body.data.reports).toHaveLength(before)
   })
 
-  test('todos: the last state per id wins', async () => {
-    await post({
-      type: 'todo',
-      text: 'Snapshot tests',
-      item: 'snap',
-      state: 'doing'
-    })
-    await post({ type: 'todo', item: 'snap', state: 'done' })
-    const list = await rest.request<Ok<Data>>('GET', path)
-    expect(list.body.data.todos).toMatchObject([{ item: 'snap', state: 'done' }])
+  test('legacy rows are read as-is; a type filter; the newest legacy done is the headline', async () => {
+    await new Promise((r) => setTimeout(r, 5))
+    legacy('ask', 'Pin?')
+    legacy('done', 'Shipped')
+    const asks = await rest.request<Ok<Data>>('GET', `${path}?type=ask`)
+    expect(asks.body.data.reports.map((r) => r.text)).toEqual(['Pin?'])
+    const all = await rest.request<Ok<Data>>('GET', path)
+    expect(all.body.data.headline).toMatchObject({ type: 'done', text: 'Shipped' })
   })
 
-  test('bad input: 400; unknown ask: 404; unknown task: 404', async () => {
+  test('bad input: 400; unknown task: 404', async () => {
     expect((await post({ type: 'note' })).status).toBe(400)
     expect((await post({ type: 'Bad Type', text: 'x' })).status).toBe(400)
-    expect((await post({ type: 'forward', ref: 'nope' })).status).toBe(404)
     const missing = await rest.request('POST', '/api/tasks/ffffffff-0000/reports', {
       type: 'note',
       text: 'x'
     })
     expect(missing.status).toBe(404)
-  })
-
-  test('unknown types are stored as-is; type filter', async () => {
-    await post({ type: 'milestone', text: 'v1 shipped' })
-    const list = await rest.request<Ok<Data>>('GET', `${path}?type=milestone`)
-    expect(list.body.data.reports.map((r) => r.text)).toEqual(['v1 shipped'])
   })
 })

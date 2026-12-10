@@ -45,7 +45,6 @@ const CARD_PROPERTIES: { key: keyof BoardCardProperties; label: string }[] = [
   { key: 'merge', label: 'Merge' },
   { key: 'linear', label: 'Linear' },
   { key: 'project', label: 'Project' },
-  { key: 'asks', label: 'Asks' },
   { key: 'note', label: 'Latest note' },
   { key: 'progress', label: 'Progress' },
   { key: 'orchestrator', label: 'Orchestrator' }

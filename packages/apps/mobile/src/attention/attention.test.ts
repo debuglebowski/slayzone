@@ -72,11 +72,6 @@ describe('attentionRows', () => {
     expect(row.group).toBe('needs-you')
     expect(attentionSubtitle(row, false)).toBe('Website · Waiting for you')
   })
-
-  it('counts open asks as blockers', () => {
-    const asks = new Set([`${homeHub.id}\nrun`])
-    expect(attentionRows(feeds(), null, asks)[0].task.title).toBe('Cookie banner')
-  })
 })
 
 describe('attentionSections', () => {

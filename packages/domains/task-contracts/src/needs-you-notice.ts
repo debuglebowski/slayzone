@@ -32,8 +32,8 @@ const NOT_LIVE: ReadonlySet<TerminalState | undefined> = new Set<TerminalState |
 
 /**
  * `task`: its row (null: deleted or unknown). `mainState`: its MAIN agent's state.
- * `blocked`: any agent of it is clearly blocked on the user, or an ask is open
- * (`isSessionBlocked` over its sessions, plus open `slay report ask`s). `done`: its status
+ * `blocked`: any agent session of it is clearly blocked on the user (`isSessionBlocked`
+ * over its sessions). `done`: its status
  * is a done column of its project (`isTerminalStatus`).
  */
 export function needsYouVerdict(
@@ -50,8 +50,9 @@ export function needsYouVerdict(
 }
 
 /**
- * What a task in Needs you is told as: `asks` — something waits for the user's answer
- * (a question, a permission prompt, an open ask); `error` — its main agent stopped on
+ * What a task in Needs you is told as: `asks` — an agent waits for the user's answer
+ * (a question, a permission prompt; the name predates the removal of report asks and
+ * stays: it is on the wire to the phone); `error` — its main agent stopped on
  * an error; `ready` — it finished its turn.
  */
 export type NeedsYouNoticeKind = 'asks' | 'ready' | 'error'

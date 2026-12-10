@@ -4,16 +4,16 @@ import type {
   ReportAuthor,
   TimelineMark,
   TimelineSpan,
-  TimelineTask,
-  TimelineWait
+  TimelineTask
 } from '@slayzone/task-contracts'
 import { listAgentStates } from './agent-states'
 
 /**
  * What the Timeline view panel reads (`timeline.lanes`): each live task with agent
- * activity since `since` — the spans of its agents' state history that overlap it, its
- * asks open at any point in it (from ask to answer), and its reports since then as
- * marks. One row per task: the caller's visibility is applied by the owner policy
+ * activity since `since` — the spans of its agents' state history that overlap it and
+ * its reports since then as marks (notes, replies, todos; asks and answers stored before
+ * asks were removed). Waiting on you is the live agent group, the panel's (`waits` is
+ * always empty: kept for older apps). One row per task: the caller's visibility is applied by the owner policy
  * (rows by `taskId`). The panel derives bars, marks and totals (`deriveTimeline`).
  */
 
@@ -62,37 +62,14 @@ export async function readTimeline(
     `SELECT r.id, r.task_id, r.type, r.text, json_extract(r.payload, '$.state') AS state,
             r.author_type, r.author_id, r.created_at
        FROM task_reports r JOIN tasks t ON t.id = r.task_id
-      WHERE r.created_at >= ? AND r.type IN ('note', 'ask', 'answer', 'todo')
+      WHERE r.created_at >= ? AND r.type IN ('note', 'reply', 'ask', 'answer', 'todo')
         AND ${LIVE_TASK}${project}
       ORDER BY r.created_at DESC, r.id DESC
       LIMIT ?`,
     [...withProject([since]), MARK_LIMIT]
   )
 
-  // Asks open at some point since `since`: asked since, still open, or answered since.
-  const waits = await db.all<{
-    id: string
-    task_id: string
-    text: string | null
-    created_at: string
-    answered_at: string | null
-  }>(
-    `SELECT a.id, a.task_id, a.text, a.created_at, x.created_at AS answered_at
-       FROM task_reports a JOIN tasks t ON t.id = a.task_id
-       LEFT JOIN task_reports x ON x.ref_id = a.id AND x.type = 'answer'
-      WHERE a.type = 'ask' AND ${LIVE_TASK}${project}
-        AND (a.created_at >= ? OR x.id IS NULL OR x.created_at >= ?)
-      ORDER BY a.created_at`,
-    opts.projectId ? [opts.projectId, since, since] : [since, since]
-  )
-
-  const ids = [
-    ...new Set([
-      ...spans.map((s) => s.taskId),
-      ...marks.map((m) => m.task_id),
-      ...waits.map((w) => w.task_id)
-    ])
-  ]
+  const ids = [...new Set([...spans.map((s) => s.taskId), ...marks.map((m) => m.task_id)])]
   if (ids.length === 0) return []
   const tasks = await db.all<{
     id: string
@@ -131,15 +108,6 @@ export async function readTimeline(
       endedAt: s.endedAt
     }
     byTask.get(s.taskId)?.spans.push(span)
-  }
-  for (const w of waits) {
-    const wait: TimelineWait = {
-      askId: w.id,
-      question: clip(w.text) ?? '',
-      askedAt: w.created_at,
-      answeredAt: w.answered_at
-    }
-    byTask.get(w.task_id)?.waits.push(wait)
   }
   for (const m of [...marks].reverse()) {
     const mark: TimelineMark = {

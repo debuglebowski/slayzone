@@ -98,7 +98,6 @@ const KIND_SIZE_IDS: Record<PanelKind, string> = {
   processes: 'processes',
   settings: 'settings',
   activity: 'settings',
-  inbox: 'settings',
   tasks: 'settings',
   timeline: 'settings',
   orchestrator: 'terminal',

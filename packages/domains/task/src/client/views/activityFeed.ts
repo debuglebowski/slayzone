@@ -64,15 +64,26 @@ export function filterActivity<R extends ActivityRow>(
   )
 }
 
-/** The report types every Activity offers, in this order; others it saw follow. */
+/**
+ * The report types every Activity offers, in this order; others it saw follow (rows
+ * stored before asks and done / blocked were removed: their labels are
+ * {@link LEGACY_ACTIVITY_LABELS}').
+ */
 export const ACTIVITY_TYPES: readonly { type: string; label: string }[] = [
   { type: 'note', label: 'Note' },
-  { type: 'done', label: 'Done' },
-  { type: 'blocked', label: 'Blocked' },
-  { type: 'ask', label: 'Ask' },
-  { type: 'answer', label: 'Answer' },
+  { type: 'reply', label: 'Reply' },
   { type: 'todo', label: 'Todo' }
 ]
+
+/** Labels of types no longer written, for stored rows. */
+export const LEGACY_ACTIVITY_LABELS: Readonly<Record<string, string>> = {
+  done: 'Done',
+  blocked: 'Blocked',
+  ask: 'Ask',
+  answer: 'Answer',
+  forward: 'Forward',
+  handoff: 'Hand-off'
+}
 
 /** What the filter can pick from: the types, projects and writers the rows have. */
 export function activityFacets<R extends ActivityRow>(

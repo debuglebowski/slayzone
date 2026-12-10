@@ -1,69 +1,88 @@
 import { z } from 'zod'
 
 /**
- * Agent reports (docs/plans/spaces-and-views.md, phase 1): what `slay report` stores
- * on a task. SlayZone stays dumb: it keeps every report and derives the lists (open
- * asks, todos, the headline) from them. It never ranks, routes or decides.
+ * Agent reports (`task_reports`, migration v232): short lines stored on a task.
+ * SlayZone keeps every report and derives the headline and the todos from them; it
+ * never ranks, routes or decides.
  *
- * - `note`: a status line while working.
- * - `done`: finished, ready for the user to review. `blocked`: stopped until someone
- *   steps in — missing access, a broken environment, or CI / another task to come back
- *   to (an agent that ended its turn is idle; nothing wakes it). With `note` these are
- *   the status reports: the newest is the task's headline.
- * - `ask`: a short question with optional context, options and artifact references.
- *   It stays open until the first `answer` naming it (`ref`). Later answers are refused.
- * - `todo`: the agent's own work list; `item` is the todo's id, the last state wins.
- * - `answer` / `forward`: name an ask in `ref`. Anyone may answer; an orchestrator
- *   forwards to pass the ask on to the user.
- * - `handoff`: the user hands an ask to an agent (`payload.to`: its task) to answer.
- * - Any other type is kept and shown as-is.
+ * Written now:
+ * - `note`: an optional progress line an agent posts during a long turn
+ *   (`slay report note`), or one the user adds. Never required.
+ * - `reply`: the first line of the agent's last message when its turn ends, written by
+ *   the agent's own hook (Claude's `Stop`, Codex's notify) as author `hook`.
+ * - `todo`: the agent's own work list, mirrored from its TodoWrite hook (author
+ *   `hook`); `item` is the todo's id, the last state wins.
+ *
+ * The newest `note` or `reply` is the task's headline (its status line).
+ *
+ * Stored by v0.46 and older, kept and read as-is (Activity, the Timeline), never
+ * written now: `done` / `blocked` (still a headline when newest, with their label),
+ * and the asks — `ask`, `answer`, `forward`, `handoff` (an `answer` / `forward` /
+ * `handoff` names its ask in `ref`). Any other stored type is shown as-is.
  */
-export const REPORT_TYPES = [
-  'note',
-  'done',
-  'blocked',
-  'ask',
-  'todo',
-  'answer',
-  'forward',
-  'handoff'
-] as const
+export const REPORT_TYPES = ['note', 'reply', 'todo'] as const
 export type KnownReportType = (typeof REPORT_TYPES)[number]
-/** The reports that set a task's headline (its newest one). */
-export const STATUS_REPORT_TYPES = ['note', 'done', 'blocked'] as const
+
+export type ReportAuthorType = 'agent' | 'user' | 'hook'
+
+/**
+ * What each author may write: an agent or the user a `note`; an agent's hook its
+ * turn-end `reply` and its `todo`s. Anything else is refused ({@link checkReportInput}).
+ */
+const WRITABLE: Record<ReportAuthorType, readonly KnownReportType[]> = {
+  agent: ['note'],
+  user: ['note'],
+  hook: ['reply', 'todo']
+}
+
+/**
+ * The reports that set a task's headline (its newest one): `note` and `reply`, and the
+ * `done` / `blocked` rows older releases stored.
+ */
+export const STATUS_REPORT_TYPES = ['note', 'reply', 'done', 'blocked'] as const
 export type StatusReportType = (typeof STATUS_REPORT_TYPES)[number]
 export const isStatusReportType = (type: string): type is StatusReportType =>
   (STATUS_REPORT_TYPES as readonly string[]).includes(type)
 const STATUS_LABEL: Record<StatusReportType, string> = {
   note: '',
+  reply: '',
   done: 'Done',
   blocked: 'Blocked'
 }
-/** A status report as one line (a card, the sidebar): `Done: …`, a note as is. */
+/** A status report as one line (a card, the sidebar): `Done: …` (a stored legacy row), a note or reply as is. */
 export function statusLine(type: string, text: string): string {
   const label = isStatusReportType(type) ? STATUS_LABEL[type] : ''
   return label ? `${label}: ${text}` : text
 }
+
 /**
- * The report types that close an agent's turn: a status (`note`, `done` or `blocked`) or a question for the user (`ask`). An agent that ends
- * a turn in a task without one is told once, by its Stop hook, to report
- * (`@slayzone/terminal-contracts` agent-stop-gate.ts).
+ * Report types `slay report` had before v0.47, and what to do instead. Written to
+ * an older CLI (or app) that still sends one, so the refusal says where to go.
  */
-export const TURN_CLOSING_REPORT_TYPES = [...STATUS_REPORT_TYPES, 'ask'] as const
-export type TurnClosingReportType = (typeof TURN_CLOSING_REPORT_TYPES)[number]
+const REMOVED_REPORT_TYPES: Record<string, string> = {
+  done: 'set the task to review instead: slay tasks update --status review',
+  blocked:
+    'waiting on CI or another task: slay tasks snooze --wait <task>=<state> (or --until); otherwise ask in your own session',
+  ask: 'ask in your own session (chat or terminal); an orchestrator answers with slay agent send',
+  answer: 'answer the agent in its session: slay agent send --task <task> "<answer>"',
+  forward: 'answer the agent in its session: slay agent send --task <task> "<answer>"',
+  handoff: 'send the agent a message: slay agent send --task <task> "<text>"',
+  todo: 'todos come from your own todo tool (TodoWrite); there is no slay report todo',
+  wait: 'wait for the tasks you control with: slay agent wait --controlled'
+}
+
+/** For a report type that was removed, the one-line pointer to its replacement; else null. */
+export function removedReportTypeHint(type: string): string | null {
+  return REMOVED_REPORT_TYPES[type] ?? null
+}
+
 export const TODO_STATES = ['open', 'doing', 'done'] as const
 export type TodoState = (typeof TODO_STATES)[number]
 
-export type ReportAuthorType = 'agent' | 'user' | 'hook'
 export interface ReportAuthor {
   type: ReportAuthorType
   /** The agent id (`SLAYZONE_AGENT_ID`) or the hub user id; null when unknown. */
   id: string | null
-}
-
-export interface AskOption {
-  title: string
-  description?: string
 }
 
 export interface TaskReport {
@@ -71,7 +90,7 @@ export interface TaskReport {
   taskId: string
   type: string
   text: string | null
-  /** The ask an `answer` / `forward` names. */
+  /** A legacy row's ask (an `answer` / `forward` / `handoff` names one); null otherwise. */
   ref: string | null
   /** A todo's own id. */
   item: string | null
@@ -86,78 +105,46 @@ const reportType = z
   .min(1)
   .max(32)
   .regex(/^[a-z][a-z0-9_-]*$/, 'type: lowercase letters, digits, - and _')
-const optionInput = z.object({
-  title: z.string().trim().min(1).max(200),
-  description: z.string().trim().max(1000).optional()
-})
 
-/** What a writer sends (`slay report`, REST, the app). Type-specific rules: {@link checkReportInput}. */
+/**
+ * What a writer sends (`slay report note`, REST, the app's `reports.add`, a computer's
+ * hooks). Who may write which type: {@link checkReportInput}.
+ */
 export const reportInput = z.object({
   type: reportType,
   text: z.string().trim().max(4000).optional(),
-  context: z.string().trim().max(8000).optional(),
-  options: z.array(optionInput).max(12).optional(),
-  artifacts: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
   item: z.string().trim().min(1).max(200).optional(),
   state: z.enum(TODO_STATES).optional(),
-  ref: z.string().trim().min(1).max(64).optional(),
   payload: z.record(z.string(), z.unknown()).optional()
 })
 export type ReportInput = z.infer<typeof reportInput>
 
-/** The rules {@link reportInput}'s shape cannot say. Returns an error message, or null. */
-export function checkReportInput(input: ReportInput): string | null {
+/**
+ * The rules {@link reportInput}'s shape cannot say, for a report by `author`: the type is
+ * one this author may write (a removed type names its replacement), with its fields.
+ * Returns an error message, or null.
+ */
+export function checkReportInput(input: ReportInput, author: ReportAuthorType): string | null {
+  if (!(WRITABLE[author] as readonly string[]).includes(input.type)) {
+    const hint = removedReportTypeHint(input.type)
+    if (hint) return `slay report ${input.type} was removed: ${hint}`
+    return author === 'hook'
+      ? `a hook cannot write a ${input.type} report`
+      : `only a note can be reported (slay report note "<text>"), not ${input.type}`
+  }
   switch (input.type) {
-    case 'note':
-    case 'done':
-    case 'blocked':
-      return input.text ? null : `a ${input.type} report needs text`
-    case 'ask':
-      return input.text ? null : 'an ask needs a question (text)'
     case 'todo':
-      if (!input.text && !input.item) return 'a todo needs text or an item id'
-      return null
-    case 'answer':
-      if (!input.ref) return 'an answer needs the ask it answers (ref)'
-      return input.text ? null : 'an answer needs text'
-    case 'forward':
-      return input.ref ? null : 'a forward needs the ask it forwards (ref)'
-    case 'handoff':
-      if (!input.ref) return 'a handoff needs the ask it hands over (ref)'
-      return typeof input.payload?.to === 'string' && input.payload.to
-        ? null
-        : 'a handoff needs the task it goes to (payload.to)'
+      return input.text || input.item ? null : 'a todo needs text or an item id'
     default:
-      return input.text || input.payload ? null : 'a report needs text or a payload'
+      return input.text ? null : `a ${input.type} report needs text`
   }
 }
 
 /** The stored payload for an input: the type-specific fields, nothing else. */
 export function reportPayload(input: ReportInput): Record<string, unknown> | null {
   const p: Record<string, unknown> = { ...(input.payload ?? {}) }
-  if (input.context) p.context = input.context
-  if (input.options?.length) p.options = input.options
-  if (input.artifacts?.length) p.artifacts = input.artifacts
   if (input.state) p.state = input.state
   return Object.keys(p).length ? p : null
-}
-
-export interface DerivedAsk {
-  id: string
-  taskId: string
-  question: string
-  context: string | null
-  options: AskOption[]
-  artifacts: string[]
-  author: ReportAuthor
-  createdAt: string
-  answer: { text: string; author: ReportAuthor; createdAt: string } | null
-  /** When an orchestrator passed it on to the user (the latest forward). */
-  forwardedAt: string | null
-  /** `hook`: the agent asked with its own tool (answer it in the agent). */
-  source: string | null
-  /** The task whose agent the user handed it to (the latest handoff), if any. */
-  handedTo: string | null
 }
 
 export interface DerivedTodo {
@@ -168,17 +155,15 @@ export interface DerivedTodo {
 }
 
 export interface DerivedReports {
-  /** The newest status report (note, done or blocked). */
+  /** The newest status report (`note` or `reply`, or a legacy `done` / `blocked`). */
   headline: TaskReport | null
-  /** Every ask, oldest first. Open ones have `answer: null`. */
-  asks: DerivedAsk[]
   /** One per todo id, in the order each was first reported. */
   todos: DerivedTodo[]
 }
 
 /**
  * What a board card shows of one task's reports (`reports.digest`, the view's Tasks
- * panel): the newest note, the open asks and the todos done of total.
+ * panel): the headline and the todos done of total.
  */
 export interface TaskReportDigest {
   taskId: string
@@ -186,78 +171,24 @@ export interface TaskReportDigest {
   note: string | null
   noteAt: string | null
   /**
-   * Its type: note, done or blocked (null with no headline). Absent from a
-   * hub older than v0.47: read it as a note.
+   * Its type (null with no headline): note or reply, or a legacy done / blocked.
+   * Absent from a hub older than v0.47: read it as a note.
    */
   noteType?: StatusReportType | null
-  /** Asks with no answer yet. */
-  openAsks: number
   todosDone: number
   todosTotal: number
 }
 
-const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
-
-function optionsOf(v: unknown): AskOption[] {
-  if (!Array.isArray(v)) return []
-  return v.flatMap((o) => {
-    const title = str((o as { title?: unknown })?.title)
-    if (!title) return []
-    const description = str((o as { description?: unknown })?.description)
-    return [description ? { title, description } : { title }]
-  })
-}
-
-/** Derive the lists a task's reports imply. `reports` in any order. */
+/** Derive the headline and todos a task's reports imply. `reports` in any order. */
 export function deriveReports(reports: readonly TaskReport[]): DerivedReports {
   const sorted = [...reports].sort((a, b) =>
     a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt.localeCompare(b.createdAt)
   )
   let headline: TaskReport | null = null
-  const asks = new Map<string, DerivedAsk>()
   const todos = new Map<string, DerivedTodo>()
-  // Asks first: a reply in the same millisecond as its ask must still find it.
-  for (const r of sorted.filter((x) => x.type === 'ask')) {
-    if (r.type === 'ask') {
-      asks.set(r.id, {
-        id: r.id,
-        taskId: r.taskId,
-        question: r.text ?? '',
-        context: str(r.payload?.context),
-        options: optionsOf(r.payload?.options),
-        artifacts: Array.isArray(r.payload?.artifacts)
-          ? (r.payload!.artifacts as unknown[]).filter((a): a is string => typeof a === 'string')
-          : [],
-        author: r.author,
-        createdAt: r.createdAt,
-        answer: null,
-        forwardedAt: null,
-        source: str(r.payload?.source),
-        handedTo: null
-      })
-    }
-  }
   for (const r of sorted) {
     if (isStatusReportType(r.type)) headline = r
-    else if (r.type === 'answer' && r.ref) {
-      const ask = asks.get(r.ref)
-      if (ask && !ask.answer)
-        ask.answer = {
-          text: r.text ?? '',
-          author: r.author,
-          createdAt: r.createdAt
-        }
-    } else if (r.type === 'forward' && r.ref) {
-      const ask = asks.get(r.ref)
-      if (ask) {
-        ask.forwardedAt = r.createdAt
-        // Passed on to the user: no agent has it any more.
-        ask.handedTo = null
-      }
-    } else if (r.type === 'handoff' && r.ref) {
-      const ask = asks.get(r.ref)
-      if (ask) ask.handedTo = str(r.payload?.to)
-    } else if (r.type === 'todo') {
+    else if (r.type === 'todo') {
       const item = r.item ?? r.text ?? r.id
       const prev = todos.get(item)
       const state = (TODO_STATES as readonly string[]).includes(String(r.payload?.state))
@@ -271,24 +202,30 @@ export function deriveReports(reports: readonly TaskReport[]): DerivedReports {
       })
     }
   }
-  return { headline, asks: [...asks.values()], todos: [...todos.values()] }
+  return { headline, todos: [...todos.values()] }
 }
 
-/** The text delivered into the asking agent's session when its ask is answered. */
-/** The message an agent gets when the user hands it an ask (✦ Send to agent). */
-export function handoffMessage(
-  ask: { id: string; question: string; context: string | null },
-  from: { taskId: string; title: string }
-): string {
-  return [
-    `Can you answer this question from the task “${from.title}” (task:${from.taskId})?`,
-    `“${ask.question}”${ask.context ? ` — ${ask.context}` : ''}`,
-    `Answer it with: slay report answer "<answer>" --ask ${ask.id} --task ${from.taskId}`,
-    'or pass it back to the user with: slay report forward --ask ' +
-      `${ask.id} --task ${from.taskId}`
-  ].join('\n')
-}
-
-export function answerMessage(ask: { id: string; question: string }, answer: string): string {
-  return `Answer to your question “${ask.question}” (ask ${ask.id.slice(0, 8)}): ${answer}`
+/**
+ * The `reply` text for an agent's last message at its turn end: its first non-empty
+ * line, markdown markers stripped (leading `#`, `>`, list bullets, backticks, bold /
+ * italic markers), whitespace collapsed, clipped to {@link REPLY_MAX} characters. Null
+ * when nothing is left.
+ */
+export const REPLY_MAX = 300
+export function replyLine(message: string): string | null {
+  for (const raw of message.split(/\r?\n/)) {
+    // A code fence (```ts) or a horizontal rule (---, ***, ___) says nothing.
+    if (/^\s*(```|~~~)/.test(raw) || /^\s*([-*_])(\s*\1){2,}\s*$/.test(raw)) continue
+    const line = raw
+      .replace(/^\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)])\s+)+/, '')
+      .replace(/`+/g, '')
+      .replace(/(\*\*|\*|~~)(?=\S)(.*?\S)\1/g, '$2')
+      // `_` / `__` only around words: snake_case stays.
+      .replace(/(^|\W)(__|_)(?=\S)(.*?\S)\2(?!\w)/g, '$1$3')
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (!line) continue
+    return line.length > REPLY_MAX ? `${line.slice(0, REPLY_MAX - 1).trimEnd()}…` : line
+  }
+  return null
 }

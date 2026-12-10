@@ -10,8 +10,8 @@
  *
  * Direction map (v1):
  *  computer → hub requests:      enroll, hello, heartbeat, chat.hibernateCheck,
- *                              chat.idlePolicy, agentHook.stopDecision,
- *                              agentHook.nudgeDecision
+ *                              chat.idlePolicy, agentHook.stopDecision and
+ *                              agentHook.nudgeDecision (retired; older computers)
  *  computer → hub notifications: pty.data, pty.exit, proc.data, proc.exit,
  *                              event, fs.change
  *  hub → computer requests:      pty.spawn, pty.kill, pty.resize, pty.write,
@@ -211,9 +211,9 @@ export const ComputerToHubMethods = {
   chatHibernateCheck: 'chat.hibernateCheck',
   /** The hub's idle-close window for its chats. See {@link chatIdlePolicyResultSchema}. */
   chatIdlePolicy: 'chat.idlePolicy',
-  /** May this agent end its turn? See {@link agentStopDecisionParamsSchema}. */
+  /** Retired; older computers still ask. See {@link agentStopDecisionResultSchema}. */
   agentStopDecision: 'agentHook.stopDecision',
-  /** Remind this agent to report? See {@link agentNudgeDecisionParamsSchema}. */
+  /** Retired; older computers still ask. See {@link agentNudgeDecisionResultSchema}. */
   agentNudgeDecision: 'agentHook.nudgeDecision'
 } as const
 
@@ -474,39 +474,19 @@ export const chatIdlePolicyResultSchema = z.object({
 export type ChatIdlePolicyResult = z.infer<typeof chatIdlePolicyResultSchema>
 
 /**
- * `agentHook.stopDecision` (computer → hub): the report-before-you-stop gate
- * (terminal-contracts agent-stop-gate.ts) for an agent's Stop hook, asked by the
- * computer's loopback relay before it answers the agent's notify.sh. `hook` is the
- * same sanitized hook the `agent-hook` event carries (with the computer's `fromWarm`
- * claim); `turnAgeMs` is how long ago, on the COMPUTER's clock, that session's latest
- * UserPromptSubmit came (a duration, so clock skew cannot matter). The hub answers
- * the hook output to hand the agent, or `output: null` to let it stop. A hub from
- * before the gate answers method-not-found, which the computer reads as no block.
+ * `agentHook.stopDecision` / `agentHook.nudgeDecision` (computer → hub): RETIRED with
+ * report enforcement (the report-before-you-stop gate and the mid-turn report nudge).
+ * A computer from before the retirement still asks on an agent's Stop / PostToolUse
+ * hook (with `{ hook, turnAgeMs }`), so the hub still answers both, always with
+ * nothing to hand the agent: {@link AGENT_STOP_ALLOW} (let it stop) and
+ * {@link AGENT_NUDGE_NONE} (no reminder; ask again no sooner than a day later). A
+ * current computer never asks. Keep both methods answered while such computers exist.
  */
-export const agentStopDecisionParamsSchema = z.object({
-  hook: z.record(z.string(), z.unknown()),
-  turnAgeMs: z.number().nonnegative()
-})
-export type AgentStopDecisionParams = z.infer<typeof agentStopDecisionParamsSchema>
-
 export const agentStopDecisionResultSchema = z.object({
   output: z.object({ decision: z.literal('block'), reason: z.string().min(1).max(2000) }).nullable()
 })
 export type AgentStopDecisionResult = z.infer<typeof agentStopDecisionResultSchema>
-
-/**
- * `agentHook.nudgeDecision` (computer → hub): the mid-turn report nudge
- * (terminal-contracts agent-stop-gate.ts) for an agent's PostToolUse hook, asked by
- * the computer's loopback relay only when its turn clock says the session is due (the
- * turn has run 10+ minutes and no earlier answer deferred it), so the per-tool hot
- * path rarely crosses the link. Same `hook` and `turnAgeMs` as
- * {@link agentStopDecisionParamsSchema}. The hub answers the hook output to hand the
- * agent (or `output: null`) and `recheckInMs`, how long the computer waits before
- * asking about that session again. A hub from before the nudge answers
- * method-not-found, which the computer reads as no nudge for a full window.
- */
-export const agentNudgeDecisionParamsSchema = agentStopDecisionParamsSchema
-export type AgentNudgeDecisionParams = AgentStopDecisionParams
+export const AGENT_STOP_ALLOW: AgentStopDecisionResult = { output: null }
 
 export const agentNudgeDecisionResultSchema = z.object({
   output: z
@@ -520,6 +500,7 @@ export const agentNudgeDecisionResultSchema = z.object({
   recheckInMs: z.number().int().nonnegative().max(86_400_000)
 })
 export type AgentNudgeDecisionResult = z.infer<typeof agentNudgeDecisionResultSchema>
+export const AGENT_NUDGE_NONE: AgentNudgeDecisionResult = { output: null, recheckInMs: 86_400_000 }
 
 /** Liveness probe; also lets the computer detect an unresponsive hub. */
 export const heartbeatParamsSchema = z.object({

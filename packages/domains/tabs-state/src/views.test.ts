@@ -39,7 +39,8 @@ describe('views model', () => {
         projectIds: ['p1'],
         ...VIEW_SETTING_DEFAULTS,
         // Scoped to p1: a view filtered to it, never forced onto the dashboard preset.
-        preset: 'inbox',
+        // Saved on the Inbox preset (removed): its Tasks panel instead.
+        preset: 'tasks',
         layout: null
       },
       {
@@ -57,8 +58,8 @@ describe('views model', () => {
   it('a view saved before its settings existed gets the defaults: everything, counted, notified, on the phone', () => {
     expect(VIEW_SETTING_DEFAULTS).toEqual({
       taskFilters: [],
-      badge: 'asks',
-      notify: 'asks',
+      badge: 'needs',
+      notify: 'needs',
       phone: true
     })
     const old = parseView({ id: 'v', name: 'Old', icon: 'inbox', scope: null, preset: 'inbox' })
@@ -86,6 +87,88 @@ describe('views model', () => {
     ).toMatchObject({ projectIds: [], taskFilters: [] })
   })
 
+  it('a view saved in v0.46 (Inbox, asks): Needs you instead, same id and name', () => {
+    const inboxLayout = {
+      v: 1,
+      rev: 2,
+      layoutId: 'view:inbox',
+      columns: [
+        {
+          id: 'inbox:00000001',
+          size: { unit: 'fr', value: 1 },
+          slots: [
+            {
+              id: 'inbox:00000001',
+              weight: 1,
+              activeInstanceId: 'inbox:00000001',
+              tabs: [{ instanceId: 'inbox:00000001' }]
+            }
+          ]
+        }
+      ],
+      instances: { 'inbox:00000001': { id: 'inbox:00000001', kind: 'inbox', settings: {} } }
+    }
+    const needsMe = parseView({
+      id: 'view-needs-me',
+      name: 'Needs me',
+      icon: 'inbox',
+      projectIds: [],
+      taskFilters: ['needs'],
+      badge: 'asks',
+      notify: 'asks',
+      phone: true,
+      preset: 'inbox',
+      layout: inboxLayout
+    })
+    expect(needsMe).toMatchObject({
+      id: 'view-needs-me',
+      name: 'Needs me',
+      icon: 'inbox',
+      taskFilters: ['needs'],
+      badge: 'needs',
+      notify: 'needs',
+      preset: 'tasks'
+    })
+    expect(Object.values(needsMe!.layout!.instances).map((i) => i.kind)).toEqual(['tasks'])
+    // The old Overview: the board beside the Inbox and Activity — the Inbox just goes.
+    const overview = parseView({
+      id: 'view-overview',
+      name: 'Overview',
+      preset: 'overview',
+      badge: 'asks',
+      notify: 'all',
+      layout: {
+        v: 1,
+        rev: 0,
+        layoutId: 'view:overview',
+        columns: [
+          {
+            id: 'c1',
+            size: { unit: 'fr', value: 1 },
+            slots: [{ id: 's1', weight: 1, tabs: [{ instanceId: 'tasks:00000001' }] }]
+          },
+          {
+            id: 'c2',
+            size: { unit: 'fr', value: 1 },
+            slots: [
+              { id: 's2', weight: 1, tabs: [{ instanceId: 'inbox:00000001' }] },
+              { id: 's3', weight: 1, tabs: [{ instanceId: 'activity:00000001' }] }
+            ]
+          }
+        ],
+        instances: {
+          'tasks:00000001': { id: 'tasks:00000001', kind: 'tasks', settings: {} },
+          'inbox:00000001': { id: 'inbox:00000001', kind: 'inbox', settings: {} },
+          'activity:00000001': { id: 'activity:00000001', kind: 'activity', settings: {} }
+        }
+      }
+    })
+    expect(overview).toMatchObject({ badge: 'needs', notify: 'all', preset: 'overview' })
+    expect(
+      overview!.layout!.columns.map((c) => c.slots.map((sl) => sl.tabs[0].instanceId))
+    ).toEqual([['tasks:00000001'], ['activity:00000001']])
+  })
+
   it('reads saved settings, and falls back per field on unknown values', () => {
     const v = parseView({
       id: 'v',
@@ -104,15 +187,21 @@ describe('views model', () => {
     const [needs, overview] = defaultViews()
     expect(needs).toMatchObject({
       taskFilters: ['needs'],
-      badge: 'asks',
-      notify: 'asks',
+      badge: 'needs',
+      notify: 'needs',
+      phone: true,
+      preset: 'tasks'
+    })
+    expect(overview).toMatchObject({
+      taskFilters: [],
+      badge: 'needs',
+      notify: 'needs',
       phone: true
     })
-    expect(overview).toMatchObject({ taskFilters: [], badge: 'asks', notify: 'asks', phone: true })
   })
 
   it("the dashboards saved as views: each project's first scoped view, its layout kept only on the current preset", () => {
-    const custom = viewPresetLayout('inbox')
+    const custom = viewPresetLayout('tasks')
     const ids = ['tasks', 'editor', 'git', 'processes', 'automations'].map((k) => `${k}:00000001`)
     const tabbed = {
       v: 1,
@@ -242,7 +331,7 @@ describe('view actions', () => {
     // A view the user makes is counted but quiet, and off the phone.
     expect(s().views.find((v) => v.id === id)).toMatchObject({
       taskFilters: [],
-      badge: 'asks',
+      badge: 'needs',
       notify: 'off',
       phone: false
     })

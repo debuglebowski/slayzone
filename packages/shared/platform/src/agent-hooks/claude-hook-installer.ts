@@ -6,9 +6,10 @@ const MARKER_KEY = '_slayzoneManaged'
 
 /**
  * Claude Code hook event names we install on. Each maps to one entry in
- * `settings.hooks[event]`. The last four turn Claude's own prompts into asks (the
- * computer's `agent-reports.ts`): a permission prompt, an MCP elicitation and its
- * result, and a tool that failed (the agent moved on). All exist in every Claude Code
+ * `settings.hooks[event]`. The last four tell when the agent waits on the user and
+ * when it stops waiting (the agent tree's blocked state, terminal agent-tree.ts): a
+ * permission prompt, an MCP elicitation and its result, and a tool that failed (the
+ * agent moved on). All exist in every Claude Code
  * this app supports (`MIN_TESTED_CLAUDE_CLI_VERSION`).
  */
 export const CLAUDE_HOOK_EVENTS = [

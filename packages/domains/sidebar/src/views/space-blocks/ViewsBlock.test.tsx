@@ -37,7 +37,6 @@ const ctx = {
   columnsByProjectId: new Map(),
   tags: [],
   taskTags: new Map(),
-  taskOpenAsks: new Set(),
   onManageSpaces
 } as unknown as SidebarViewContext
 const untitled = (style: 'list' | 'chips' = 'list'): ViewsBlockDef =>
@@ -65,7 +64,7 @@ describe('ViewsBlock', () => {
 
   it('a badge is always there while it counts, 0 too; none when the view or block counts nothing', () => {
     const [one, two] = store.getState().views.map((v) => v.id)
-    store.getState().updateView(one, { badge: 'asks' })
+    store.getState().updateView(one, { badge: 'needs' })
     store.getState().updateView(two, { badge: 'off' })
     show(newBlock('views', { id: 'b3', showTitle: false, config: { counts: true } }))
     const badges = screen.getAllByTestId('sidebar-view-badge')
@@ -75,40 +74,33 @@ describe('ViewsBlock', () => {
     expect(screen.queryByTestId('sidebar-view-badge')).toBeNull()
   })
 
-  it('a Questions badge counts the questions, not the tasks asking them', () => {
+  it("a Needs you badge counts the view's tasks in Needs you (their agents' state)", () => {
     const [one, two] = store.getState().views.map((v) => v.id)
-    store.getState().updateView(one, { badge: 'asks' })
+    store.getState().updateView(one, { badge: 'needs' })
     store.getState().updateView(two, { badge: 'off' })
-    // Ten open asks on three tasks: the Inbox lists ten, so the badge says ten.
-    const asks = [5, 3, 2].flatMap((n, i) =>
-      Array.from({ length: n }, () => ({ taskId: `t${i}`, projectId: 'p' }))
-    )
-    const tasks = ['t0', 't1', 't2'].map((id) => ({
+    const row = (id: string, acknowledged: boolean) => ({
       id,
       project_id: 'p',
       status: 'in_progress',
-      archived_at: null
-    }))
+      archived_at: null,
+      acknowledged
+    })
+    // Finished, unseen: needs you. Running: no. Stopped, seen: no. No agent: no.
+    const tasks = [row('t0', false), row('t1', false), row('t2', true), row('t3', false)]
     render(
       <ViewsBlock
         block={newBlock('views', { id: 'b5', showTitle: false, config: { counts: true } })}
         host={live}
-        ctx={
-          {
-            ...ctx,
-            tasks,
-            taskOpenAsks: new Set(['t0', 't1', 't2']),
-            openAsks: asks
-          } as unknown as SidebarViewContext
-        }
+        ctx={{ ...ctx, tasks } as unknown as SidebarViewContext}
+        agentStates={{ 't0:t0': 'idle', 't1:t1': 'running', 't2:t2': 'error' }}
       />
     )
-    expect(screen.getAllByTestId('sidebar-view-badge').map((b) => b.textContent)).toEqual(['10'])
+    expect(screen.getAllByTestId('sidebar-view-badge').map((b) => b.textContent)).toEqual(['1'])
   })
 
   it('tabs: one segmented row of the views, icon over name, the active one marked', () => {
     const [one] = store.getState().views.map((v) => v.id)
-    store.getState().updateView(one, { badge: 'asks' })
+    store.getState().updateView(one, { badge: 'needs' })
     show(newBlock('views', { id: 'b4', showTitle: false, config: { style: 'tabs', counts: true } }))
     expect(screen.getByTestId('sidebar-views').dataset.style).toBe('tabs')
     const tabs = screen.getAllByTestId('sidebar-view-row')

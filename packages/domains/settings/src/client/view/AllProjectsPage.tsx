@@ -1,10 +1,7 @@
 import { useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getModeLabel, useAgents } from '@slayzone/terminal'
-import {
-  AGENT_REPORT_ENFORCEMENT_SETTING,
-  AGENT_STARTUP_SETTING
-} from '@slayzone/terminal-contracts'
+import { AGENT_STARTUP_SETTING } from '@slayzone/terminal-contracts'
 import { PR_MERGE_MARKS_DONE_SETTING } from '@slayzone/task-contracts'
 import {
   Button,
@@ -26,7 +23,6 @@ import { useNavHubs, type NavHub } from './SettingsNav'
 const COLUMNS = [
   { key: 'default_agent_id', label: 'Default agent', fallback: 'claude-code' },
   { key: AGENT_STARTUP_SETTING, label: 'Agent startup', fallback: 'auto' },
-  { key: AGENT_REPORT_ENFORCEMENT_SETTING, label: 'Report enforcement', fallback: '0' },
   { key: PR_MERGE_MARKS_DONE_SETTING, label: 'Move with PR', fallback: '1' }
 ] as const
 
@@ -106,7 +102,7 @@ function HubProjects({
   const label = (key: string, value: string) =>
     key === AGENT_STARTUP_SETTING
       ? (STARTUP_LABEL[value] ?? value)
-      : key === AGENT_REPORT_ENFORCEMENT_SETTING || key === PR_MERGE_MARKS_DONE_SETTING
+      : key === PR_MERGE_MARKS_DONE_SETTING
         ? value === '1'
           ? 'On'
           : 'Off'

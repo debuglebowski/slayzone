@@ -18,7 +18,7 @@ import { isAcknowledged, isTaskSnoozed, type Task } from '@slayzone/task-contrac
 import type { Tag } from '@slayzone/tags/shared'
 import { useTaskBlockers, useTerminalStateStore } from '@slayzone/terminal'
 import { useNow } from '@slayzone/ui'
-import { useBoardReports, type BoardAsk } from '../views/useBoardReports'
+import { useBoardReports } from '../views/useBoardReports'
 
 /** setTimeout's longest delay; a later snooze re-arms when it fires. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
@@ -55,8 +55,6 @@ export interface SuperSlayData {
   queue: WaitingTask<Task>[]
   /** What SuperSlay's rules read besides the tasks (a settings preview judges by them too). */
   facts: SuperSlayFacts
-  /** Every open ask (the Inbox's), oldest first. */
-  openAsks: readonly BoardAsk[]
   /** Tasks whose agent is working now, of SuperSlay's projects, in board order; none left out. */
   working: Task[]
   /** Open tasks left out of SuperSlay (`leftOutTaskIds`), in board order. */
@@ -73,23 +71,22 @@ export interface SuperSlayData {
 
 /**
  * What SuperSlay shows and counts, read live: the board, every agent's state and what
- * blocks it, the open asks across hubs (the Inbox's read, shared with the sidebar), the
- * open tabs and, when the rules ask, who orchestrates whom. Rules: `@slayzone/tabs-state`
+ * blocks it (Needs you: agent state only), the open tabs and, when the rules ask, who
+ * orchestrates whom. Rules: `@slayzone/tabs-state`
  * `superslay.ts`.
  */
 export function useSuperSlayData(
   board: SuperSlayBoard,
   settings: SuperSlaySettings,
-  /** Read the open asks (off: no task waits for an ask). */
-  want: { asks: boolean } = { asks: true }
+  /** Read who orchestrates whom when the rules ask (off: while SuperSlay is out of sight). */
+  want: { controls: boolean } = { controls: true }
 ): SuperSlayData {
   const states = useTerminalStateStore((s) => s.byId)
   // Agents blocked on a question / permission: they wait on you whatever their state.
   const blockers = useTaskBlockers()
   const reports = useBoardReports({
     digest: false,
-    asks: want.asks,
-    controls: want.asks && usesControlled(settings)
+    controls: want.controls && usesControlled(settings)
   })
   const tabs = useTabStore((s) => s.tabs)
   // "Waiting at least 30 min" and Overdue move with the clock; a minute is fine enough.
@@ -98,7 +95,6 @@ export function useSuperSlayData(
   const stateOf = (taskId: string): string | undefined => states[`${taskId}:${taskId}`]
   // Done for waiting: completed or canceled (a canceled task waits on no one).
   const isClosed = (t: Task): boolean => isTerminalStatus(t.status, columnsOf.get(t.project_id))
-  const openAskTaskIds = new Set(reports.openAsks.map((a) => a.taskId))
   // Snoozed tasks wait on no one until their snooze lapses: the clock moves on then.
   const [wokeAt, setWokeAt] = useState(0)
   const now = Math.max(clock, wokeAt)
@@ -112,7 +108,6 @@ export function useSuperSlayData(
   const waiting = waitingTasks({
     tasks: board.tasks,
     stateOf,
-    openAskTaskIds,
     blockers,
     isDone: isClosed,
     now
@@ -175,7 +170,6 @@ export function useSuperSlayData(
     waiting,
     queue,
     facts,
-    openAsks: reports.openAsks,
     working,
     leftOut,
     workingCount,

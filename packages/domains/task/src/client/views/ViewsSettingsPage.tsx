@@ -145,13 +145,13 @@ function summaryOf(view: ViewDef, nameOf: (id: string) => string | undefined): s
 }
 
 const BADGE_LABEL = {
-  asks: 'Counts questions',
+  needs: 'Counts tasks that need you',
   all: 'Counts all tasks',
   prs: 'Counts pull requests to act on',
   triage: 'Counts tasks in triage'
 } as const
 const NOTIFY_LABEL = {
-  asks: 'Notifies new questions',
+  needs: 'Notifies when a task needs you',
   all: 'Notifies everything',
   prs: 'Notifies pull requests',
   triage: 'Notifies new tasks in triage'

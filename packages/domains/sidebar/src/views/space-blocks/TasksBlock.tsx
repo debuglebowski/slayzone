@@ -68,12 +68,10 @@ export function TasksBlock({
     needsStates && !agentStates ? s.byId : NO_STATES
   )
   const stateOf = mainStateOf(agentStates ?? liveStates)
-  // Blockers (an agent on a question / permission, an open ask) put a task in Needs
-  // you whatever its state (`agentGroup`). A preview has only its mock asks.
+  // Blockers (an agent on a question / permission) put a task in Needs you whatever
+  // its state (`agentGroup`). A preview (mock states) has none.
   const blockedSessions = useBlockedTaskIds()
-  const openAsks = ctx.taskOpenAsks
-  const blockedOf = (taskId: string): boolean =>
-    (!agentStates && blockedSessions.has(taskId)) || (openAsks?.has(taskId) ?? false)
+  const blockedOf = (taskId: string): boolean => !agentStates && blockedSessions.has(taskId)
   // A done task never needs you (`agentGroup`).
   const doneOf = (taskId: string): boolean => doneTaskIds?.has(taskId) ?? false
   const now = useNow(60_000)

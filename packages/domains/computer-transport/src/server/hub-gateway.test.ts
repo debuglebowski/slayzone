@@ -1176,113 +1176,26 @@ describe('the hub log explains every computer outage (it used to log only reconn
   })
 })
 
-describe('agent Stop gate (computer → hub)', () => {
-  const block = { decision: 'block' as const, reason: 'Report first.' }
-  const params = {
-    hook: { agentId: 'claude-code', hookEvent: 'Stop', taskId: 't1', sessionId: 's1' },
-    turnAgeMs: 4_000
-  }
-
-  it('agentHook.stopDecision hands the hook and the turn age to the hub', async () => {
-    const seen: unknown[] = []
-    const hub = await startHub({
-      agentStopDecision: async (computerId, p) => {
-        seen.push({ computerId, p })
-        return { output: block }
-      }
-    })
+describe('retired report enforcement (older computers still ask)', () => {
+  it('agentHook.stopDecision always lets the agent stop; nudgeDecision never nudges', async () => {
+    const hub = await startHub()
     const dialer = makeDialer(hub.url)
     dialer.start()
     await dialer.events.once('connected')
+    const params = {
+      hook: { agentId: 'claude-code', hookEvent: 'Stop', taskId: 't1', sessionId: 's1' },
+      turnAgeMs: 700_000
+    }
     await expect(dialer.request('agentHook.stopDecision', params)).resolves.toEqual({
-      output: block
+      output: null
     })
-    expect(seen).toEqual([{ computerId: 'computer-1', p: params }])
-  })
-
-  it('answers no block when unwired, failing, malformed or the answer is not a block', async () => {
-    const none = { output: null }
-    const unwired = await startHub()
-    const a = makeDialer(unwired.url)
-    a.start()
-    await a.events.once('connected')
-    await expect(a.request('agentHook.stopDecision', params)).resolves.toEqual(none)
-
-    const failing = await startHub({
-      agentStopDecision: async () => {
-        throw new Error('db down')
-      }
+    await expect(dialer.request('agentHook.stopDecision', { junk: 1 })).resolves.toEqual({
+      output: null
     })
-    const b = makeDialer(failing.url)
-    b.start()
-    await b.events.once('connected')
-    await expect(b.request('agentHook.stopDecision', params)).resolves.toEqual(none)
-    await expect(b.request('agentHook.stopDecision', { turnAgeMs: -1 })).resolves.toEqual(none)
-
-    const odd = await startHub({
-      agentStopDecision: async () => ({ output: { decision: 'allow' } }) as never
-    })
-    const c = makeDialer(odd.url)
-    c.start()
-    await c.events.once('connected')
-    await expect(c.request('agentHook.stopDecision', params)).resolves.toEqual(none)
-  })
-})
-
-describe('agent report nudge (computer → hub)', () => {
-  const nudge = {
-    hookSpecificOutput: { hookEventName: 'PostToolUse' as const, additionalContext: 'Report.' }
-  }
-  const params = {
-    hook: { agentId: 'claude-code', hookEvent: 'PostToolUse', taskId: 't1', sessionId: 's1' },
-    turnAgeMs: 700_000
-  }
-
-  it('agentHook.nudgeDecision hands the hook and the turn age to the hub', async () => {
-    const seen: unknown[] = []
-    const hub = await startHub({
-      agentNudgeDecision: async (computerId, p) => {
-        seen.push({ computerId, p })
-        return { output: nudge, recheckInMs: 600_000 }
-      }
-    })
-    const dialer = makeDialer(hub.url)
-    dialer.start()
-    await dialer.events.once('connected')
     await expect(dialer.request('agentHook.nudgeDecision', params)).resolves.toEqual({
-      output: nudge,
-      recheckInMs: 600_000
+      output: null,
+      recheckInMs: 86_400_000
     })
-    expect(seen).toEqual([{ computerId: 'computer-1', p: params }])
-  })
-
-  it('answers no nudge when unwired, failing, malformed or the answer is not a nudge', async () => {
-    const none = { output: null, recheckInMs: 600_000 }
-    const unwired = await startHub()
-    const a = makeDialer(unwired.url)
-    a.start()
-    await a.events.once('connected')
-    await expect(a.request('agentHook.nudgeDecision', params)).resolves.toEqual(none)
-
-    const failing = await startHub({
-      agentNudgeDecision: async () => {
-        throw new Error('db down')
-      }
-    })
-    const b = makeDialer(failing.url)
-    b.start()
-    await b.events.once('connected')
-    await expect(b.request('agentHook.nudgeDecision', params)).resolves.toEqual(none)
-    await expect(b.request('agentHook.nudgeDecision', { turnAgeMs: -1 })).resolves.toEqual(none)
-
-    const odd = await startHub({
-      agentNudgeDecision: async () =>
-        ({ output: { hookSpecificOutput: { hookEventName: 'Stop' } }, recheckInMs: 1 }) as never
-    })
-    const c = makeDialer(odd.url)
-    c.start()
-    await c.events.once('connected')
-    await expect(c.request('agentHook.nudgeDecision', params)).resolves.toEqual(none)
   })
 })
 

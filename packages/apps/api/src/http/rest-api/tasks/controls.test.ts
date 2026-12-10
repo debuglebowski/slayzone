@@ -1,11 +1,10 @@
 /**
- * REST: who controls a task (`slay tasks update --controlled-by`) and what the tasks an
- * orchestrator controls reported (`slay report wait --controlled`).
+ * REST: who controls a task (`slay tasks update --controlled-by`). What an orchestrator
+ * waits for is `/api/agent/:id/controlled/wait` (agent/agent.test.ts).
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/apps/api/src/http/rest-api/tasks/controls.test.ts
  */
 import express from 'express'
 import { describe, test, expect } from 'vitest'
-import { addReport } from '@slayzone/task/server'
 import { createTestHarness } from '../../../../../../shared/test-utils/ipc-harness.js'
 import { mountRestApp } from '../../../../../../shared/test-utils/rest-harness.js'
 import { registerTaskControlRoutes } from './controls.js'
@@ -67,26 +66,6 @@ describe('/api/tasks/:id/controller', () => {
   })
 })
 
-describe('/api/tasks/:id/controlled/reports', () => {
-  test("what the controlled tasks reported after `since`, oldest first, with each task's title", async () => {
-    const since = new Date(Date.now() - 1000).toISOString()
-    await addReport(
-      h.slayDb,
-      leaf,
-      { type: 'ask', text: 'Ship first?' },
-      { type: 'agent', id: null }
-    )
-    // The orchestrator controls #184 only: the patch's ask is #184's to see.
-    const mine = await rest.request<Ok<{ reports: { text: string; taskTitle: string }[] }>>(
-      'GET',
-      `/api/tasks/${sub}/controlled/reports?since=${encodeURIComponent(since)}`
-    )
-    expect(mine.body.data.reports).toMatchObject([{ text: 'Ship first?', taskTitle: 'Patch' }])
-    const top = await rest.request<Ok<{ reports: unknown[]; now: string }>>(
-      'GET',
-      `/api/tasks/${orch}/controlled/reports?since=${encodeURIComponent(since)}`
-    )
-    expect(top.body.data.reports).toEqual([])
-    expect(top.body.data.now).toBeTruthy()
-  })
+test('the removed /controlled/reports long-poll is gone', async () => {
+  expect((await rest.request('GET', `/api/tasks/${orch}/controlled/reports`)).status).toBe(404)
 })

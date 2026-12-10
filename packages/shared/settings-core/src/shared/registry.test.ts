@@ -14,7 +14,7 @@ describe('settings registry', () => {
   it('only listed hub keys and chat defaults are overridable by a project', () => {
     expect(isProjectOverridable('default_agent_id')).toBe(true)
     expect(isProjectOverridable('chat_default_mode:claude-chat')).toBe(true)
-    expect(isProjectOverridable('agent_report_enforcement')).toBe(true)
+    expect(isProjectOverridable('pr_merge_marks_done')).toBe(true)
     expect(isProjectOverridable('chat_composer_suggestions')).toBe(true)
     expect(isProjectOverridable('worktree_base_path')).toBe(false)
     expect(isProjectOverridable('terminal_font_size')).toBe(false)

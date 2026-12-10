@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
  * Notify me: what is there on the first read is history; each new report notifies at
- * most once, through a view that wants it; what people write and what is on screen
- * stay quiet.
+ * most once, through a view that wants it (Everything); a task entering Needs you
+ * (agent state) notifies through a Needs you view; what people write and what is on
+ * screen stay quiet.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
@@ -15,28 +16,13 @@ vi.mock('@slayzone/transport/client', async (importOriginal) => ({
 
 const { ViewNotifier } = await import('./ViewNotifier')
 const { defaultViews, useTabStore } = await import('@slayzone/tabs-state')
+const { useTerminalStateStore } = await import('@slayzone/terminal')
 
 type Author = { type: string; id: string | null }
 const agent: Author = { type: 'agent', id: 'claude-code' }
 let clock = 0
 const at = (): string => new Date(Date.UTC(2026, 11, 1, 10, 0, clock++)).toISOString()
 
-const askRow = (id: string, taskId: string, question: string, author = agent) => ({
-  id,
-  taskId,
-  question,
-  context: null,
-  options: [],
-  artifacts: [],
-  author,
-  createdAt: at(),
-  answer: null,
-  forwardedAt: null,
-  source: null,
-  handedTo: null,
-  taskTitle: `Task ${taskId}`,
-  projectId: 'p1'
-})
 const report = (id: string, taskId: string, type: string, text: string, author = agent) => ({
   id,
   taskId,
@@ -59,31 +45,45 @@ class FakeNotification {
   }
 }
 
-const board = {
-  tasks: [
-    { id: 't1', project_id: 'p1', status: 'todo', archived_at: null },
-    { id: 't2', project_id: 'p1', status: 'todo', archived_at: null }
-  ]
-}
+const row = (id: string) => ({
+  id,
+  title: `Task ${id}`,
+  project_id: 'p1',
+  status: 'todo',
+  archived_at: null,
+  acknowledged: false,
+  needs_attention: true,
+  snoozed_until: null,
+  snooze_wake_on: null
+})
+const board = { tasks: [row('t1'), row('t2')] }
+
+const agentState = (taskId: string, state: string): void =>
+  act(() =>
+    useTerminalStateStore.setState((s) => ({
+      byId: { ...s.byId, [`${taskId}:${taskId}`]: state as never }
+    }))
+  )
 
 function setup() {
-  const asks: ReturnType<typeof askRow>[] = [askRow('old-ask', 't1', 'Old question?')]
   const recent: ReturnType<typeof report>[] = [report('old-note', 't1', 'note', 'Old note')]
   const t = createTrpcTest({
     procedures: {
       'hub.describe': () => ({ features: ['task-reports'] }),
-      'reports.asks': () => [...asks],
       'reports.recent': () => [...recent].reverse()
     }
   })
   render(<ViewNotifier board={board} />, { wrapper: t.wrapper })
   const refetch = () => act(() => t.queryClient.invalidateQueries())
-  return { asks, recent, refetch }
+  return { recent, refetch }
 }
+
+const settle = () => new Promise((r) => setTimeout(r, 50))
 
 beforeEach(() => {
   shown.length = 0
   vi.stubGlobal('Notification', FakeNotification)
+  useTerminalStateStore.setState({ byId: {}, waitingById: {} })
   useTabStore.setState({
     ...useTabStore.getInitialState(),
     views: defaultViews(),
@@ -96,66 +96,78 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('what is there on the first read is history; a new ask notifies once', async () => {
-  const { asks, refetch } = setup()
-  await new Promise((r) => setTimeout(r, 50))
+it('a task whose agent finishes its turn enters Needs you: notified once', async () => {
+  agentState('t2', 'running')
+  setup()
+  await settle()
   expect(shown).toEqual([])
-  asks.push(askRow('new-ask', 't2', 'Ship it?'))
-  await refetch()
-  await waitFor(() => expect(shown).toEqual([{ title: 'Task t2', body: 'Asks: Ship it?' }]))
-  await refetch()
-  await new Promise((r) => setTimeout(r, 50))
+  agentState('t2', 'idle')
+  await waitFor(() => expect(shown).toEqual([{ title: 'Task t2', body: 'Finished its turn' }]))
+  agentState('t2', 'error')
+  await settle()
   expect(shown).toHaveLength(1)
 })
 
-it('New questions ignore notes; Everything takes them', async () => {
+it('already in Needs you, or its agent not known yet, is no entry', async () => {
+  agentState('t1', 'idle')
+  setup()
+  await settle()
+  // Its agent appears already stopped (the app starting): nothing.
+  agentState('t2', 'idle')
+  await settle()
+  expect(shown).toEqual([])
+})
+
+it('Needs you views do not notify of reports; Everything does', async () => {
   const { recent, refetch } = setup()
-  await new Promise((r) => setTimeout(r, 50))
-  recent.push(report('n1', 't1', 'note', 'Halfway'))
+  await settle()
+  recent.push(report('n1', 't1', 'reply', 'Halfway'))
   await refetch()
-  await new Promise((r) => setTimeout(r, 50))
+  await settle()
   expect(shown).toEqual([])
 
-  // A view of everything: the next note notifies (the first read of recent reports,
+  // A view of everything: the next report notifies (the first read of recent reports,
   // when it starts being read, is history too).
   act(() => useTabStore.getState().updateView('view-overview', { notify: 'all' }))
-  await new Promise((r) => setTimeout(r, 50))
-  recent.push(report('n2', 't1', 'note', 'Tests pass'))
+  await settle()
+  recent.push(report('n2', 't1', 'reply', 'Tests pass'))
   await refetch()
   await waitFor(() => expect(shown).toEqual([{ title: 'Task t1', body: 'Tests pass' }]))
 })
 
 it('what people write, and the task on screen, stay quiet', async () => {
   useTabStore.getState().updateView('view-overview', { notify: 'all' })
-  const { asks, recent, refetch } = setup()
-  await new Promise((r) => setTimeout(r, 50))
-  recent.push(report('answer', 't1', 'answer', 'Yes', { type: 'user', id: 'u1' }))
+  agentState('t1', 'running')
+  agentState('t2', 'running')
+  const { recent, refetch } = setup()
+  await settle()
+  recent.push(report('mine', 't1', 'note', 'Yes', { type: 'user', id: 'u1' }))
   await refetch()
-  await new Promise((r) => setTimeout(r, 50))
+  await settle()
   expect(shown).toEqual([])
 
-  // Looking at t2 in a focused window: its new ask doesn't notify.
+  // Looking at t2 in a focused window: its stop doesn't notify.
   useTabStore.setState({
     tabs: [{ type: 'home' }, { type: 'task', taskId: 't2', title: 'Task t2' }],
     activeTabIndex: 1
   })
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
-  asks.push(askRow('seen-ask', 't2', 'Seen?'))
-  await refetch()
-  await new Promise((r) => setTimeout(r, 50))
+  agentState('t2', 'idle')
+  await settle()
   expect(shown).toEqual([])
-  // Another task's ask does.
-  asks.push(askRow('other-ask', 't1', 'Other?'))
-  await refetch()
-  await waitFor(() => expect(shown).toEqual([{ title: 'Task t1', body: 'Asks: Other?' }]))
+  // Another task's does.
+  agentState('t1', 'idle')
+  await waitFor(() => expect(shown).toEqual([{ title: 'Task t1', body: 'Finished its turn' }]))
 })
 
 it('nothing notifies when no view does', async () => {
   for (const v of defaultViews()) useTabStore.getState().updateView(v.id, { notify: 'off' })
-  const { asks, refetch } = setup()
-  await new Promise((r) => setTimeout(r, 50))
-  asks.push(askRow('quiet', 't2', 'Anyone?'))
+  agentState('t2', 'running')
+  const { recent, refetch } = setup()
+  await settle()
+  agentState('t2', 'idle')
+  recent.push(report('quiet', 't2', 'reply', 'Done'))
   await refetch()
-  await new Promise((r) => setTimeout(r, 50))
+  await settle()
   expect(shown).toEqual([])
 })

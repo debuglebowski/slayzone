@@ -682,10 +682,6 @@ export function SuperSlayView({
           }
           onResizing={setResizing}
           projectIds={superSlayProjectIds(settings.conditions)}
-          onAnswer={(askId) => {
-            const ask = data.openAsks.find((a) => a.id === askId)
-            if (ask) goTo(ask.taskId)
-          }}
           content={{
             queue: () => (
               <SuperSlayQueuePanel

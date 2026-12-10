@@ -175,14 +175,9 @@ describe('waitingTasks', () => {
     d: 'idle',
     e: 'background'
   }
-  const input = (
-    tasks: SuperSlayTask[],
-    asks: string[] = [],
-    blockers: Record<string, SuperSlayBlocker> = {}
-  ) => ({
+  const input = (tasks: SuperSlayTask[], blockers: Record<string, SuperSlayBlocker> = {}) => ({
     tasks,
     stateOf: (id: string) => states[id],
-    openAskTaskIds: new Set(asks),
     blockers: new Map(Object.entries(blockers)),
     isDone: (t: SuperSlayTask) => t.status === 'done',
     now: 0
@@ -198,7 +193,7 @@ describe('waitingTasks', () => {
           task('d', { acknowledged: true }),
           task('e', { acknowledged: false })
         ],
-        ['b']
+        { b: 'question' }
       )
     )
     expect(out.map((w) => [w.task.id, w.reason, w.since])).toEqual([
@@ -211,7 +206,7 @@ describe('waitingTasks', () => {
 
   it("an agent blocked on a question or permission waits on you, whatever it's acknowledged", () => {
     const out = waitingTasks(
-      input([task('b'), task('d', { acknowledged: true })], [], { b: 'question', d: 'permission' })
+      input([task('b'), task('d', { acknowledged: true })], { b: 'question', d: 'permission' })
     )
     expect(out.map((w) => [w.task.id, w.reason])).toEqual([
       ['b', 'asks'],
@@ -219,19 +214,12 @@ describe('waitingTasks', () => {
     ])
   })
 
-  it('an open ask is a question, even with a permission prompt up', () => {
-    const out = waitingTasks(input([task('b')], ['b'], { b: 'permission' }))
-    expect(out.map((w) => w.reason)).toEqual(['asks'])
-  })
-
   it('leaves out snoozed tasks, even blocked ones', () => {
     const snoozed = {
       snoozed_until: '2099-01-01T00:00:00Z',
       acknowledged: false
     }
-    const out = waitingTasks(
-      input([task('a', snoozed), task('b', snoozed)], ['b'], { b: 'question' })
-    )
+    const out = waitingTasks(input([task('a', snoozed), task('b', snoozed)], { b: 'question' }))
     expect(out).toEqual([])
   })
 
@@ -242,13 +230,13 @@ describe('waitingTasks', () => {
       task('b', { snoozed_until: '2026-06-01T13:00:00Z' }),
       task('c', { agent_state_at: 2, acknowledged: false, snoozed_until: '2026-06-01T11:00:00Z' })
     ]
-    expect(waitingTasks({ ...input(tasks, ['b']), now }).map((w) => w.task.id)).toEqual(['c'])
+    expect(waitingTasks({ ...input(tasks, { b: 'question' }), now }).map((w) => w.task.id)).toEqual(
+      ['c']
+    )
     const later = Date.parse('2026-06-01T13:00:01Z')
-    expect(waitingTasks({ ...input(tasks, ['b']), now: later }).map((w) => w.task.id)).toEqual([
-      'a',
-      'b',
-      'c'
-    ])
+    expect(
+      waitingTasks({ ...input(tasks, { b: 'question' }), now: later }).map((w) => w.task.id)
+    ).toEqual(['a', 'b', 'c'])
   })
 
   it('leaves out archived and done tasks', () => {

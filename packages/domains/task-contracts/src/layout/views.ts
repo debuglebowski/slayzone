@@ -1,7 +1,7 @@
 /**
  * Panel layouts of views (docs/plans/spaces-and-views.md, phase 2). A view is a
- * workspace like a task's, over the panels that make sense outside one task: its
- * Inbox, the board across projects, everything agents reported, agents over time, a
+ * workspace like a task's, over the panels that make sense outside one task: the
+ * board across projects, everything agents reported, agents over time, a
  * web page, its own artifacts (all of them, or one). A view scoped to one project also
  * offers that project's own panels (its Editor, Git, Processes, Automations: what the
  * project's Home showed beside its board). Same layout model and ops as a task
@@ -11,7 +11,6 @@ import type { LayoutColumn, PanelInstance, PanelKind, TaskLayout } from './types
 
 /** The kinds a view offers, in menu order. */
 export const VIEW_PANEL_KINDS = [
-  'inbox',
   'prs',
   'triage',
   'tasks',
@@ -71,14 +70,12 @@ function layoutOf(spec: Spec, layoutId: string, hidden: readonly string[] = []):
 /** What a view with no layout yet starts with (`ViewDef.preset`). */
 export function viewPresetLayout(preset: string): TaskLayout {
   switch (preset) {
-    case 'inbox':
-      return layoutOf([[[['inbox:00000001', 'inbox']]]], 'view:inbox')
+    case 'tasks':
+      // The board of the view's tasks, alone (Needs me: the tasks that need you).
+      return layoutOf([[[['tasks:00000001', 'tasks']]]], 'view:tasks')
     case 'overview':
       return layoutOf(
-        [
-          [[['tasks:00000001', 'tasks']]],
-          [[['inbox:00000001', 'inbox']], [['activity:00000001', 'activity']]]
-        ],
+        [[[['tasks:00000001', 'tasks']]], [[['activity:00000001', 'activity']]]],
         'view:overview'
       )
     case 'activity':

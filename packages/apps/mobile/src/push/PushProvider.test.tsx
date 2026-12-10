@@ -1,8 +1,6 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { AppState, Pressable, Text } from 'react-native'
-import { rowKey } from '../hub-board'
 import { hubEntryOf } from '../hub-session'
-import { OpenAsksContext } from '../views/open-asks'
 import { PushProvider, useSignOutHub } from './PushProvider'
 import type { PushNative } from './push-device'
 import type { TrayPlan } from './tray'
@@ -179,7 +177,7 @@ test('the tray follows Needs you: a task that left it is dropped, one only opene
             row('t1'),
             // Opened on desktop (read), not acknowledged: still Needs you.
             row('t2', { acknowledged: false }),
-            // An open ask: Needs you.
+            // Its agent blocked on the user (a question in its session): Needs you.
             row('t3'),
             // Snoozed: left it.
             row('t4', { acknowledged: false, snoozed_until: '2099-01-01T00:00:00.000Z' })
@@ -188,16 +186,17 @@ test('the tray follows Needs you: a task that left it is dropped, one only opene
       },
       agents: {
         loaded: true,
-        state: { byId: { 't1:t1': 'idle', 't2:t2': 'idle', 't3:t3': 'running', 't4:t4': 'idle' } }
+        state: {
+          byId: { 't1:t1': 'idle', 't2:t2': 'idle', 't3:t3': 'running', 't4:t4': 'idle' },
+          waitingById: { 't3:t3': { awaitingUser: true } }
+        }
       }
     }
   ]
   await render(
-    <OpenAsksContext.Provider value={new Set([rowKey(home.id, 't3')])}>
-      <PushProvider device={fakeNative()}>
-        <Text>app</Text>
-      </PushProvider>
-    </OpenAsksContext.Provider>
+    <PushProvider device={fakeNative()}>
+      <Text>app</Text>
+    </PushProvider>
   )
   await waitFor(() =>
     expect(applied.at(-1)).toEqual({ dismiss: ['n1', 'n4'], present: null, badge: 2 })

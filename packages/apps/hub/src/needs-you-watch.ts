@@ -1,5 +1,5 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import { isDoneRow, listOpenAskTaskIds } from '@slayzone/task/server'
+import { isDoneRow } from '@slayzone/task/server'
 import {
   needsYouNoticeKind,
   needsYouVerdict,
@@ -18,13 +18,13 @@ import {
  * (`taskAgentGroup` via `needsYouVerdict`, `@slayzone/task-contracts`), evaluated here
  * from what the hub holds: the main agent's state and every session's blockers
  * (`awaitingUser` + `waitingOn`, the session registry: terminal and chat, local and on
- * computers), the open asks (`task_reports`), and the task row (acknowledged, snoozed,
- * archived, deleted). It reports the edges — a task ENTERING Needs you, a task LEAVING
+ * computers) — agent state only, never a report — and the task row (acknowledged,
+ * snoozed, archived, deleted). It reports the edges — a task ENTERING Needs you, a task LEAVING
  * it — once each; the phone notifications follow them (`@slayzone/push`).
  *
  * The caller runs {@link NeedsYouWatch.check} on every change that can move a task: a
  * state change (after the attention flags are written), a waiting-on change, a task
- * write or report (`tasks-changed`). Checks run one at a time, in order.
+ * write (`tasks-changed`). Checks run one at a time, in order.
  *
  * `held` verdicts (the main agent not live: no session, starting, hibernated) keep what
  * the task had, so an agent resuming never re-enters nor leaves.
@@ -121,10 +121,9 @@ export function createNeedsYouWatch(deps: {
   /** Each task's verdict, with what an entry tells. */
   async function evaluate(ids: readonly string[] | undefined) {
     const sessions = await deps.sessions()
-    const asks = await listOpenAskTaskIds(deps.db, ids)
     const candidates = ids
       ? [...new Set(ids)]
-      : [...new Set([...inside, ...sessions.map((s) => taskIdOf(s.sessionId)), ...asks])]
+      : [...new Set([...inside, ...sessions.map((s) => taskIdOf(s.sessionId))])]
     const rows = await rowsOf(candidates)
     const t = now()
     return candidates.map((taskId) => {
@@ -133,7 +132,7 @@ export function createNeedsYouWatch(deps: {
         (s) => s.sessionId === taskId || s.sessionId === `${taskId}:${taskId}`
       )?.state
       const blockedSession = own.find((s) => isSessionBlocked(s))
-      const blocked = !!blockedSession || asks.has(taskId)
+      const blocked = !!blockedSession
       const row = rows.get(taskId)
       return {
         taskId,
@@ -154,11 +153,12 @@ export function createNeedsYouWatch(deps: {
   }
 
   async function seed(): Promise<void> {
-    // Every task not acknowledged (its agent may not be back yet) and every open ask:
-    // what stands in Needs you, or is held, after a restart.
+    // Every task not acknowledged (its agent may not be back yet) and every task with a
+    // live session (one may be blocked on the user): what stands in Needs you, or is
+    // held, after a restart.
     const unacked = [...(await rowsOf(undefined)).keys()]
-    const asks = [...(await listOpenAskTaskIds(deps.db))]
-    const verdicts = await evaluate([...new Set([...unacked, ...asks])])
+    const live = (await deps.sessions()).map((s) => taskIdOf(s.sessionId))
+    const verdicts = await evaluate([...new Set([...unacked, ...live])])
     for (const v of verdicts) if (v.verdict !== 'out') inside.add(v.taskId)
     if (inside.size > 0) deps.onSeed?.([...inside])
   }

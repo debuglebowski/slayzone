@@ -1,15 +1,15 @@
 /**
- * The Tasks panel's Map: dot states, the radial tree around You, where questions travel,
+ * The Tasks panel's Map: dot states, the radial tree around You, where a task that needs you signals,
  * and one zone per group.
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/domains/tasks/src/client/view-board/mapLayout.test.ts
  */
 import { describe, expect, it } from 'vitest'
-import { layoutRadial, layoutZones, mapLabel, mapNodeState, questionFlows, YOU } from './mapLayout'
+import { layoutRadial, layoutZones, mapLabel, mapNodeState, needsYouFlows, YOU } from './mapLayout'
 
 describe('mapNodeState', () => {
-  it('a question first, then a working agent, then the task', () => {
-    const base = { openAsks: 0, running: false, done: false, blocked: false }
-    expect(mapNodeState({ ...base, openAsks: 2, running: true })).toBe('waiting')
+  it('Needs you first, then a working agent, then the task', () => {
+    const base = { needsYou: false, running: false, done: false, blocked: false }
+    expect(mapNodeState({ ...base, needsYou: true, running: true })).toBe('waiting')
     expect(mapNodeState({ ...base, running: true, done: true })).toBe('running')
     expect(mapNodeState({ ...base, done: true, blocked: true })).toBe('done')
     expect(mapNodeState({ ...base, blocked: true })).toBe('blocked')
@@ -81,30 +81,22 @@ describe('layoutRadial', () => {
   })
 })
 
-describe('questionFlows', () => {
+describe('needsYouFlows', () => {
   const controllerOf = new Map([
     ['b', 'o2'],
     ['o2', 'o1']
   ])
   const layout = layoutRadial(['b', 'o1', 'o2', 'h'], controllerOf, (id) => id.startsWith('o'))
 
-  it('a question for you travels up the chain to You', () => {
-    expect(questionFlows(layout, [{ taskId: 'b', holderId: null }])).toEqual([
-      { taskId: 'b', path: ['b', 'o2', 'o1', YOU], held: false }
+  it('a task that needs you sends its dot up the chain to You', () => {
+    expect(needsYouFlows(layout, ['b', 'h'])).toEqual([
+      { taskId: 'b', path: ['b', 'o2', 'o1', YOU] },
+      { taskId: 'h', path: ['h', YOU] }
     ])
   })
 
-  it('a held question goes to its holder, or to the controller when the holder is not on the map', () => {
-    expect(questionFlows(layout, [{ taskId: 'b', holderId: 'h' }])).toEqual([
-      { taskId: 'b', path: ['b', 'h'], held: true }
-    ])
-    expect(questionFlows(layout, [{ taskId: 'b', holderId: 'elsewhere' }])).toEqual([
-      { taskId: 'b', path: ['b', 'o2'], held: true }
-    ])
-  })
-
-  it('a question of a task not on the map travels nowhere', () => {
-    expect(questionFlows(layout, [{ taskId: 'x', holderId: null }])).toEqual([])
+  it('a task not on the map sends nothing', () => {
+    expect(needsYouFlows(layout, ['x'])).toEqual([])
   })
 })
 

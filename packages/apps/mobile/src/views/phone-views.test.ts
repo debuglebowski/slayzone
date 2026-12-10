@@ -69,7 +69,7 @@ describe('parsePhoneViews', () => {
         icon: 'grid',
         projectIds: ['p1', 'p2'],
         taskFilters: [],
-        badge: 'asks',
+        badge: 'needs',
         phone: false
       }
     ])
@@ -88,9 +88,19 @@ describe('parsePhoneViews', () => {
       ])
     )
     expect(views.map((v) => [v.id, v.phone, v.taskFilters, v.badge])).toEqual([
-      ['old', true, [], 'asks'],
-      ['odd', true, [], 'asks']
+      ['old', true, [], 'needs'],
+      ['odd', true, [], 'needs']
     ])
+  })
+
+  it('counts what needs you for a badge saved as questions (before asks were removed)', () => {
+    const views = parsePhoneViews(
+      saved([
+        { id: 'q', name: 'Questions', badge: 'asks' },
+        { id: 'n', name: 'Needs', badge: 'needs' }
+      ])
+    )
+    expect(views.map((v) => v.badge)).toEqual(['needs', 'needs'])
   })
 
   it('counts nothing for a Pull requests or Triage badge (desktop-only counts)', () => {

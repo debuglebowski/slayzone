@@ -1,6 +1,4 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import type { TaskReport } from '@slayzone/task-contracts'
-import { listReports } from './reports'
 
 /**
  * "Controlled by" (docs/plans/spaces-and-views.md, phase 4): a task may be controlled by
@@ -93,21 +91,60 @@ export async function setController(
   return { taskId, controllerId }
 }
 
+/** A main agent of a controlled task that settled (`controlledSettles`). */
+export interface ControlledSettle {
+  taskId: string
+  taskTitle: string
+  /** `idle`: its turn ended; `error`: the turn failed; `dead`: the agent exited mid-turn. */
+  state: 'idle' | 'error' | 'dead'
+  /** When (ISO, this hub's clock): the settled span's start, or the exit. */
+  at: string
+}
+
 /**
- * What the tasks `controllerId` controls reported after `since` (oldest first): what an
- * orchestrator waits for (`slay report wait --controlled`).
+ * What an orchestrator waits for (`slay agent wait --controlled`): the main agents of
+ * the tasks `controllerId` controls that settled after `since`, read from the agent
+ * state history (`task_agent_states`, written by the hub on every transition), so a
+ * turn that ended between two waits is still found by the next one. A main tab's span
+ * of `idle` / `error` that began after `since` is a settle; a working span that ended
+ * after `since` with nothing after it is an exit (`dead`; a hub restart ends open
+ * spans the same way, so the caller confirms an exit against the live agent). The
+ * latest per task, oldest first.
  */
-export async function reportsOfControlled(
+export async function controlledSettles(
   db: SlayzoneDb,
   controllerId: string,
-  since: string | undefined
-): Promise<(TaskReport & { taskTitle: string })[]> {
-  const ids = await controlledBy(db, controllerId)
-  const out: (TaskReport & { taskTitle: string })[] = []
-  for (const id of ids) {
-    const title = await db.get<{ title: string }>('SELECT title FROM tasks WHERE id = ?', [id])
-    for (const r of await listReports(db, id, { since }))
-      out.push({ ...r, taskTitle: title?.title ?? '' })
-  }
-  return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  since: string
+): Promise<ControlledSettle[]> {
+  const rows = await db.all<{ task_id: string; title: string; state: string; at: string }>(
+    `WITH ev AS (
+       SELECT s.task_id, t.title, s.state, s.started_at AS at, s.id
+         FROM task_controls c
+         JOIN tasks t ON t.id = c.task_id AND t.deleted_at IS NULL
+         JOIN task_agent_states s ON s.task_id = c.task_id AND s.tab_id = c.task_id
+        WHERE c.controller_id = ? AND s.started_at > ? AND s.state IN ('idle', 'error')
+       UNION ALL
+       SELECT s.task_id, t.title, 'dead', s.ended_at, s.id
+         FROM task_controls c
+         JOIN tasks t ON t.id = c.task_id AND t.deleted_at IS NULL
+         JOIN task_agent_states s ON s.task_id = c.task_id AND s.tab_id = c.task_id
+        WHERE c.controller_id = ? AND s.ended_at > ? AND s.state NOT IN ('idle', 'error')
+          AND NOT EXISTS (
+            SELECT 1 FROM task_agent_states n
+             WHERE n.task_id = s.task_id AND n.tab_id = s.tab_id AND n.id <> s.id
+               AND n.started_at >= s.ended_at
+          )
+     ), ranked AS (
+       SELECT ev.*, ROW_NUMBER() OVER (PARTITION BY task_id ORDER BY at DESC, id DESC) AS n
+         FROM ev
+     )
+     SELECT task_id, title, state, at FROM ranked WHERE n = 1 ORDER BY at, id`,
+    [controllerId, since, controllerId, since]
+  )
+  return rows.map((r) => ({
+    taskId: r.task_id,
+    taskTitle: r.title,
+    state: r.state as ControlledSettle['state'],
+    at: r.at
+  }))
 }

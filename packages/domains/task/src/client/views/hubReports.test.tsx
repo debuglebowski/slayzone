@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Agent reports across hubs: the sidebar's status lines and open asks come from every
+ * Agent reports across hubs: the sidebar's status lines come from every
  * hub the user is signed in to, not only the default one, and nothing is read when
  * nothing shows it.
  */
@@ -43,30 +43,12 @@ const note = (
   taskTitle: taskId,
   projectId: 'p'
 })
-const ask = (id: string, taskId: string) => ({
-  id,
-  taskId,
-  question: 'Go?',
-  context: null,
-  options: [],
-  artifacts: [],
-  author: { type: 'agent', id: 'claude-code' },
-  createdAt: '2026-12-01T10:00:00.000Z',
-  answer: null,
-  forwardedAt: null,
-  source: null,
-  handedTo: null,
-  taskTitle: taskId,
-  projectId: 'p'
-})
-
 const describe = (features: string[]) => () => ({ features })
 
 function hubs(calls: string[], opts: { remoteTooOld?: boolean } = {}) {
   const local = createTrpcTest({
     procedures: {
       'hub.describe': describe(['task-reports']),
-      'reports.asks': () => (calls.push('local:asks'), [ask('a1', 'local-task')]),
       'reports.recent': () => (
         calls.push('local:recent'),
         [
@@ -79,7 +61,6 @@ function hubs(calls: string[], opts: { remoteTooOld?: boolean } = {}) {
   const remote = createTrpcTest({
     procedures: {
       'hub.describe': describe(opts.remoteTooOld ? [] : ['task-reports']),
-      'reports.asks': () => (calls.push('remote:asks'), [ask('a2', 'remote-task')]),
       'reports.recent': () => (
         calls.push('remote:recent'),
         [note('n3', 'remote-task', 'Remote line', '2026-12-01T10:03:00.000Z')]
@@ -100,8 +81,7 @@ function hubs(calls: string[], opts: { remoteTooOld?: boolean } = {}) {
 }
 
 const showStatusLinesAndReasons = (): void => {
-  // A Tasks block with status lines, grouped by agent (an open ask puts a task in
-  // Needs you, so the block reads the open asks).
+  // A Tasks block with status lines, grouped by agent.
   useTabStore.setState({
     spacesEnabled: true,
     spaces: [
@@ -128,7 +108,7 @@ afterEach(() => {
   fed.current = null
 })
 
-it("status lines and open asks come from every hub, each task's newest note", async () => {
+it("status lines come from every hub, each task's newest note", async () => {
   const calls: string[] = []
   const wrapper = hubs(calls)
   showStatusLinesAndReasons()
@@ -138,19 +118,16 @@ it("status lines and open asks come from every hub, each task's newest note", as
     'local-task': 'Local newest',
     'remote-task': 'Remote line'
   })
-  await waitFor(() => expect(result.current.openAsks?.size).toBe(2))
-  expect([...result.current.openAsks!].sort()).toEqual(['local-task', 'remote-task'])
 })
 
 it('reports are tagged with their hub', async () => {
   const wrapper = hubs([])
-  const { result } = renderHook(() => useHubReports({ asks: true, recent: false }), { wrapper })
-  await waitFor(() => expect(result.current.asks).toHaveLength(2))
-  expect(result.current.byHub.map((h) => [h.hubId, h.asks?.map((a) => a.id)])).toEqual([
-    ['local', ['a1']],
-    ['remote', ['a2']]
+  const { result } = renderHook(() => useHubReports({ recent: true }), { wrapper })
+  await waitFor(() => expect(result.current.recent).toHaveLength(3))
+  expect(result.current.byHub.map((h) => [h.hubId, h.recent?.map((a) => a.id)])).toEqual([
+    ['local', ['n2', 'n1']],
+    ['remote', ['n3']]
   ])
-  expect(result.current.recent).toBeUndefined()
 })
 
 it('nothing shows them: nothing is read, from any hub', async () => {
@@ -160,15 +137,18 @@ it('nothing shows them: nothing is read, from any hub', async () => {
   const { result } = renderHook(() => useTaskReportDigest(), { wrapper })
   await new Promise((r) => setTimeout(r, 50))
   expect(calls).toEqual([])
-  expect(result.current).toEqual({ statusLines: undefined, openAsks: undefined })
+  expect(result.current).toEqual({ statusLines: undefined })
 })
 
 it('a hub older than reports is never asked: the others still are', async () => {
   const calls: string[] = []
   const wrapper = hubs(calls, { remoteTooOld: true })
-  const { result } = renderHook(() => useHubReports({ asks: true, recent: false }), { wrapper })
-  await waitFor(() => expect(result.current.asks).toHaveLength(1))
-  expect(result.current.asks?.map((a) => [a.hubId, a.id])).toEqual([['local', 'a1']])
-  expect(result.current.byHub.find((h) => h.hubId === 'remote')?.asks).toEqual([])
-  expect(calls).toEqual(['local:asks'])
+  const { result } = renderHook(() => useHubReports({ recent: true }), { wrapper })
+  await waitFor(() => expect(result.current.recent).toHaveLength(2))
+  expect(result.current.recent?.map((a) => [a.hubId, a.id])).toEqual([
+    ['local', 'n2'],
+    ['local', 'n1']
+  ])
+  expect(result.current.byHub.find((h) => h.hubId === 'remote')?.recent).toEqual([])
+  expect(calls).toEqual(['local:recent'])
 })

@@ -21,8 +21,8 @@ import { PhoneViewsProvider, useViewsBadge } from '../../views/PhoneViewsProvide
  * `automatic` mode, which iPadOS may still show as a sidebar. The tasks open as tabs on
  * the board (`OpenTasksProvider`) are kept here, above every tab, and so are push
  * notifications (`PushProvider`: registering with each hub, opening a tapped one) and
- * the user's views with their questions (`PhoneViewsProvider`: the Views tab and its
- * badge, the open questions of the views on the phone).
+ * the user's views (`PhoneViewsProvider`: the Views tab and its badge, the tasks of the
+ * views on the phone that need you).
  *
  * A screen can hide the bar while it is focused (`tab-bar.tsx`): the phone's task page
  * and its sheet, whose conversation takes the whole screen.
@@ -37,7 +37,6 @@ export default function TabsLayout() {
   useDevLaunchLink()
   return (
     <OpenTasksProvider>
-      {/* Views first: push's tray reads the open asks they provide. */}
       <PhoneViewsProvider>
         <PushProvider>
           <Tabs />
@@ -52,7 +51,7 @@ function Tabs() {
   const variant = useThemeVariant()
   const content = { backgroundColor: theme.background }
   const tabBar = useTabBarHiding()
-  const questions = useViewsBadge()
+  const badge = useViewsBadge()
   return (
     <TabBarHiding value={tabBar}>
       <NativeTabs
@@ -69,9 +68,7 @@ function Tabs() {
         <NativeTabs.Trigger name="(views)" disableAutomaticContentInsets contentStyle={content}>
           <NativeTabs.Trigger.Icon sf="tray.full" />
           <NativeTabs.Trigger.Label>Views</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Badge hidden={questions === 0}>
-            {String(questions)}
-          </NativeTabs.Trigger.Badge>
+          <NativeTabs.Trigger.Badge hidden={badge === 0}>{String(badge)}</NativeTabs.Trigger.Badge>
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="(search)" disableAutomaticContentInsets contentStyle={content}>
           <NativeTabs.Trigger.Icon sf="magnifyingglass" />

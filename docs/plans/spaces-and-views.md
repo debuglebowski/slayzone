@@ -4,6 +4,8 @@ The design is in the task "Views in the dashboard" (artifacts `overview.md`, `si
 
 Principle: **SlayZone stays dumb.** Agents report events; SlayZone stores them and derives every list, badge and panel. No step bars, question kinds or ranking logic. Orchestration lives in agent instructions.
 
+> **Superseded 2026-12-10 (v0.47, report sunset):** asks are gone — `slay report ask|answer|forward|done|blocked|todo|wait`, hook-mirrored asks (AskUserQuestion, permission prompts, elicitation), the Inbox panel, ✦ Send to agent / handoff, "with X", the board's Asks property, and the Stop-hook "end every turn with a report" gate with its mid-turn nudge. What stays: `slay report note` (optional, mid-turn), a `reply` report the agent's turn-end hook writes (the first line of its last message; the newest note or reply is the headline), TodoWrite `todo`s, Controlled by, and stored rows read as-is. Questions are asked in the agent's own session; orchestrators wait with `slay agent wait --controlled` and answer with `slay agent send`; Needs you is agent state only. The phase notes below describe what shipped in v0.46.
+
 ## Phase 1: Events
 
 Status: done (`slay report`, `task_reports` v232, Activity panel, TodoWrite/AskUserQuestion hooks, e2e 256). Claude's permission prompts (`PermissionRequest`) and MCP elicitation (`Elicitation` / `ElicitationResult`) also become asks, answered in the agent's own session and closed when it moves on; an exited agent's open hook asks close ("Agent stopped"). Codex permission prompts are not converted.

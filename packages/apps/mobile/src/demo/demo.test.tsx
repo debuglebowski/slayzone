@@ -114,7 +114,7 @@ describe('the demo', () => {
     const board = tab('board')
     expect(board.getByTestId('demo-banner')).toBeOnTheScreen()
     expect(await board.findByText('API v2')).toBeOnTheScreen()
-    // Agents with an open question (a blocker: Needs you), an idle one, a paused one.
+    // Agents blocked on a question (Needs you), an idle one, a paused one.
     await press(board.getByTestId('bell'))
     const sheet = within(await screen.findByTestId('attention-sheet'))
     expect(await sheet.findByText('Search endpoint')).toBeOnTheScreen()
@@ -155,45 +155,28 @@ describe('the demo', () => {
     expect(await board.findByText('Auth refactor: session middleware')).toBeOnTheScreen()
   })
 
-  it('Views: the views on the phone; a question answered there leaves the pile', async () => {
+  it('Views: the views on the phone, each with its tasks, Needs you first', async () => {
     await enterDemo()
     await openTab('/views')
     const views = tab('views')
     expect(await views.findByText('Needs me')).toBeOnTheScreen()
-    // Each with its project and Show filter, and its open questions.
+    // Each with its project and Show filter, and its count (Needs you, or all its tasks).
     expect(views.getByTestId(`view-${DEMO_IDS.needsMeView}`)).toHaveAccessibleName(
-      'Needs me, All projects · Needs me, 3 open'
+      'Needs me, All projects · Needs me, 2'
     )
-    expect(views.getByTestId(`view-${DEMO_IDS.apiView}`)).toHaveAccessibleName(
-      'API v2, API v2, 3 open'
-    )
-    expect(views.getByTestId(`view-${DEMO_IDS.reviewView}`)).toHaveAccessibleName(
-      'In review, All projects · In review, 1 open'
-    )
+    expect(views.getByTestId(`view-${DEMO_IDS.apiView}`)).toHaveAccessibleName('API v2, API v2, 2')
     expect(views.getByTestId(`view-${DEMO_IDS.bugsView}`)).toHaveAccessibleName(
-      'Bugs, All projects · Bugs, 1 open'
+      'Bugs, All projects · Bugs, 1'
     )
     // Hidden from the phone on the desktop.
     expect(views.queryByText('Fleet')).toBeNull()
 
     await press(views.getByTestId(`view-${DEMO_IDS.needsMeView}`))
-    const card = within(await views.findByTestId('ask-card'))
-    // The agent that has waited longest first.
-    expect(card.getByText('Drop the old sid cookie now, or after v2.3?')).toBeOnTheScreen()
-    expect(views.getByText('1 of 3')).toBeOnTheScreen()
-    await press(card.getByText('After v2.3'))
-    expect(
-      await views.findByText('Answered “After v2.3”. The agent gets it when it checks.')
-    ).toBeOnTheScreen()
-    expect(
-      within(views.getByTestId('ask-card')).getByText('Keep trigram ranking, or switch to BM25?')
-    ).toBeOnTheScreen()
-
-    await press(views.getByTestId('view-answered'))
-    expect(await views.findByText('Drop the old sid cookie now, or after v2.3?')).toBeOnTheScreen()
-    expect(views.getByText('Follow the system setting by default?')).toBeOnTheScreen()
-    expect(views.getByText('You: After v2.3')).toBeOnTheScreen()
-    expect(views.getByText('You: Follow the system')).toBeOnTheScreen()
+    expect(await views.findByRole('header', { name: 'Needs you' })).toBeOnTheScreen()
+    // The agent blocked on a question in its session.
+    expect(views.getByTestId(`view-task-${DEMO_IDS.search}`)).toBeOnTheScreen()
+    await press(views.getByTestId(`view-task-${DEMO_IDS.search}`))
+    await views.findByTestId('task-page')
   })
 
   it('Settings: the demo hub, signed in as the demo account, with its computer', async () => {

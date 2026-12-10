@@ -62,23 +62,6 @@ export {
   type ResolvedAgentHook,
   type HookAgentId
 } from './agent-hook'
-export {
-  AGENT_HOOK_OUTPUT_CONTENT_TYPE,
-  AGENT_REPORT_ENFORCEMENT_SETTING,
-  DEFAULT_AGENT_REPORT_ENFORCEMENT,
-  REPORT_NUDGE_INTERVAL_MS,
-  REPORT_NUDGE_TEXT,
-  STOP_REPORT_REASON,
-  createAgentTurnClock,
-  isGatedNudge,
-  isGatedStop,
-  parseAgentReportEnforcement,
-  reportNudgeOutput,
-  stopReportBlock,
-  type AgentReportNudge,
-  type AgentStopBlock,
-  type AgentTurnClock
-} from './agent-stop-gate'
 
 export type {
   ComputerChatBackup,

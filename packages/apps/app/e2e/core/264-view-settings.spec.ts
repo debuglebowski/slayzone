@@ -11,14 +11,18 @@ import {
   cliEnv,
   createIsolatedGitRepo,
   openSettingsRoute,
-  closeSettingsView
+  closeSettingsView,
+  openTaskById
 } from '../fixtures/electron'
 import { addViewPanel, configureViewFromMenu, enableViews } from '../fixtures/views'
+import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 
 // View settings (docs/plans/spaces-and-views.md, "Views"): Configure view sets a view's
 // name, icon, projects, task filters, sidebar badge, notifications and phone listing,
-// live. The task filters narrow every panel; the badge counts the view's tasks in the sidebar; a new ask
-// notifies through a view that wants it; a project's home button opens its dashboard.
+// live. The task filters narrow every panel; the badge counts the view's tasks in the
+// sidebar (by default those in Needs you: a stopped main agent not acknowledged yet); a
+// task entering Needs you notifies through a view that wants it; a project's home button
+// opens its dashboard.
 
 interface ViewLike {
   id: string
@@ -87,9 +91,9 @@ test.describe('View settings', () => {
   let alpha = ''
   let beta = ''
   let betaPath = ''
-  let alphaAsks = ''
+  let alphaWaits = ''
   let alphaBug = ''
-  let betaAsks = ''
+  let betaWaits = ''
 
   test.beforeAll(async ({ electronApp, mainWindow }) => {
     await resetApp(mainWindow)
@@ -105,10 +109,13 @@ test.describe('View settings', () => {
         path: (betaPath = createIsolatedGitRepo(`view-settings-${Date.now()}`))
       })
     ).id
-    alphaAsks = (await s.createTask({ projectId: alpha, title: 'Alpha asks', status: 'todo' })).id
-    alphaBug = (await s.createTask({ projectId: alpha, title: 'Alpha bug', status: 'todo' })).id
+    // Plain shell agents: each main session settles at `idle` (a stopped agent).
+    const agentTask = async (projectId: string, title: string) =>
+      (await s.createTask({ projectId, title, status: 'todo', agentId: 'terminal' })).id
+    alphaWaits = await agentTask(alpha, 'Alpha waits')
+    alphaBug = await agentTask(alpha, 'Alpha bug')
     await s.createTask({ projectId: alpha, title: 'Alpha review', status: 'review' })
-    betaAsks = (await s.createTask({ projectId: beta, title: 'Beta asks', status: 'todo' })).id
+    betaWaits = await agentTask(beta, 'Beta waits')
     const bug = await s.createTag({ name: 'bug', projectId: alpha })
     await s.setTagsForTask(alphaBug, [bug.id])
     // Starred: Today's project tree shows them without open tabs.
@@ -119,11 +126,35 @@ test.describe('View settings', () => {
       },
       [alpha, beta]
     )
+    await s.refreshData()
+    // Their agents stopped. Alpha waits' and Beta waits' are not acknowledged: they need
+    // you. Alpha bug's is (as a new task's is): it does not.
+    for (const id of [alphaWaits, alphaBug, betaWaits]) {
+      await openTaskById(mainWindow, id)
+      await waitForPtySession(mainWindow, getMainSessionId(id))
+      await expect
+        .poll(() =>
+          mainWindow.evaluate(
+            (sid) =>
+              (
+                window as unknown as {
+                  __slayzone_terminalStateStore: {
+                    getState: () => { byId: Record<string, string> }
+                  }
+                }
+              ).__slayzone_terminalStateStore.getState().byId[sid],
+            getMainSessionId(id)
+          )
+        )
+        .toBe('idle')
+    }
+    for (const id of [alphaWaits, betaWaits]) await s.updateTask({ id, acknowledged: false })
+    // What their agents reported.
     for (const [taskId, text] of [
-      [alphaAsks, 'Alpha: ship it?'],
-      [betaAsks, 'Beta: which SDK?']
+      [alphaWaits, 'Alpha: halfway there'],
+      [betaWaits, 'Beta: halfway there']
     ])
-      expect((await ask(taskId, text)).status).toBe(200)
+      expect((await note(taskId, text)).status).toBe(200)
     await s.refreshData()
     await mainWindow.evaluate(() => {
       const store = (window as unknown as Store).__slayzone_tabStore
@@ -141,9 +172,9 @@ test.describe('View settings', () => {
     })
     return { status: res.status, body: (await res.json()) as { ok: boolean; data: T } }
   }
-  const ask = (taskId: string, text: string) =>
+  const note = (taskId: string, text: string) =>
     api('POST', `/api/tasks/${taskId}/reports`, {
-      type: 'ask',
+      type: 'note',
       text,
       author: { type: 'agent', id: 'claude-code' }
     })
@@ -167,46 +198,50 @@ test.describe('View settings', () => {
       name: 'Triage',
       projectIds: [],
       taskFilters: [],
-      badge: 'asks'
+      badge: 'needs'
     })
     await dialog.getByTestId('view-config-done').click()
     await expect(dialog).toHaveCount(0)
 
-    // An Inbox and an Activity: every project's questions.
+    // A Tasks panel and an Activity: every project's tasks and reports.
     const view = viewPage(page, id)
-    await addViewPanel(page, view, 'inbox')
-    const rows = view.getByTestId('view-inbox-panel').getByTestId('inbox-row')
-    await expect(rows).toHaveCount(2, { timeout: 20_000 })
+    await addViewPanel(page, view, 'tasks')
+    const board = view.getByTestId('view-tasks-panel')
+    const card = (taskId: string) => board.locator(`[data-task-id="${taskId}"]`)
+    await expect(card(betaWaits)).toBeVisible({ timeout: 20_000 })
+    await expect(card(alphaWaits)).toBeVisible()
     await addViewPanel(page, view, 'activity')
     const activity = view.getByTestId('view-activity-panel').getByTestId('view-activity-row')
-    await expect(activity.filter({ hasText: 'Beta asks' })).toHaveCount(1, { timeout: 20_000 })
-    // Badge (Questions): both asking tasks.
+    await expect(activity.filter({ hasText: 'Beta waits' })).toHaveCount(1, { timeout: 20_000 })
+    // Badge (Needs you): both waiting tasks.
     const badge = sidebarRow(page, id).getByTestId('sidebar-view-badge')
     await expect(badge).toHaveText('2', { timeout: 20_000 })
 
-    // One project: its questions only, in every panel and in the badge.
+    // One project: its tasks only, in every panel and in the badge.
     await configureViewFromMenu(view)
     await expect(dialog).toBeVisible()
     await pick(dialog, 'projects', [alpha])
-    await expect(rows).toHaveCount(1)
-    await expect(rows).toContainText('Alpha: ship it?')
-    await expect(activity.filter({ hasText: 'Beta asks' })).toHaveCount(0)
-    await expect(activity.filter({ hasText: 'Alpha asks' })).toHaveCount(1)
+    await expect(card(betaWaits)).toHaveCount(0)
+    await expect(card(alphaWaits)).toBeVisible()
+    await expect(activity.filter({ hasText: 'Beta waits' })).toHaveCount(0)
+    await expect(activity.filter({ hasText: 'Alpha waits' })).toHaveCount(1)
     await expect(badge).toHaveText('1')
     await expect(dialog.getByTestId('view-config-projects')).toHaveText('Alpha')
-    // Several projects: both their questions; then one again.
+    // Several projects: both their tasks; then one again.
     await pick(dialog, 'projects', [beta])
-    await expect(rows).toHaveCount(2)
+    await expect(card(betaWaits)).toBeVisible()
     await expect(badge).toHaveText('2')
     await expect(dialog.getByTestId('view-config-projects')).toHaveText('Alpha, Beta')
     expect((await viewOf(page, id))?.projectIds).toEqual([alpha, beta])
     await pick(dialog, 'projects', [beta])
-    await expect(rows).toHaveCount(1)
+    await expect(card(betaWaits)).toHaveCount(0)
     await expect(badge).toHaveText('1')
 
-    // Tasks › Bugs: no bug asks anything; the header says what the view shows.
+    // Tasks › Bugs: the bug only, and it does not need you; the header says what the
+    // view shows.
     await pick(dialog, 'tasks', ['bugs'])
-    await expect(rows).toHaveCount(0)
+    await expect(card(alphaWaits)).toHaveCount(0)
+    await expect(card(alphaBug)).toBeVisible()
     await expect(view.getByTestId('view-show-chip')).toHaveText('Bugs')
     await expect(badge).toHaveText('0')
     // All tasks counts the view's open tasks: the one bug.
@@ -221,13 +256,14 @@ test.describe('View settings', () => {
     await pick(dialog, 'tasks', ['all'])
     await expect(badge).toHaveText('3')
     await expect(view.getByTestId('view-show-chip')).toHaveCount(0)
-    // Needs me: the asking task's question again.
+    // Needs me: the waiting task only.
     await pick(dialog, 'tasks', ['needs'])
-    await expect(rows).toHaveCount(1)
+    await expect(card(alphaWaits)).toBeVisible()
+    await expect(card(alphaBug)).toHaveCount(0)
     await expect(badge).toHaveText('1')
     // Every project again.
     await pick(dialog, 'projects', ['all'])
-    await expect(rows).toHaveCount(2)
+    await expect(card(betaWaits)).toBeVisible()
     await expect(badge).toHaveText('2')
     await radio(dialog, 'Sidebar badge', 'Off').click()
     await expect(badge).toHaveCount(0)
@@ -357,7 +393,6 @@ test.describe('View settings', () => {
       await expect(toggles.nth(i)).toHaveAttribute('aria-pressed', 'false')
     const board = view.getByTestId('view-tasks-panel')
     await expect(board).toBeVisible()
-    await expect(view.getByTestId('view-inbox-panel')).toHaveCount(0)
     // The board alone is the page, as the project Home showed it: no card around it.
     const border = (): Promise<string> =>
       board.evaluate((el) => getComputedStyle(el).borderTopWidth)
@@ -506,7 +541,7 @@ test.describe('View settings', () => {
     await expect(page.getByTestId('sidebar-views')).toBeVisible()
   })
 
-  test('Notify me: a new question notifies once through a view that wants it', async ({
+  test('Notify me: a task entering Needs you notifies once through a view that wants it', async ({
     mainWindow: page
   }) => {
     // Record notifications instead of showing them.
@@ -542,17 +577,19 @@ test.describe('View settings', () => {
       { alpha }
     )
 
-    // Needs me and Overview notify on new questions (the defaults), the feed on
-    // everything of Alpha's: one notification, through the first of them.
-    expect((await ask(alphaBug, 'Alpha: reproduce on CI?')).status).toBe(200)
+    // Needs me and Overview notify when a task enters Needs you (the defaults), the feed
+    // on everything of Alpha's: Alpha bug's stopped agent no longer acknowledged is one
+    // notification, through the first of them.
+    await seed(page).updateTask({ id: alphaBug, acknowledged: false })
+    await seed(page).refreshData()
     await expect
       .poll(notes, { timeout: 40_000 })
-      .toEqual([{ title: 'Alpha bug', body: 'Asks: Alpha: reproduce on CI?' }])
+      .toEqual([{ title: 'Alpha bug', body: 'Finished its turn' }])
 
     // A note: only through the feed, so only for an Alpha task.
     expect(
       (
-        await api('POST', `/api/tasks/${betaAsks}/reports`, {
+        await api('POST', `/api/tasks/${betaWaits}/reports`, {
           type: 'note',
           text: 'Beta: halfway',
           author: { type: 'agent', id: 'claude-code' }
@@ -562,7 +599,7 @@ test.describe('View settings', () => {
     // … and Alpha's does.
     expect(
       (
-        await api('POST', `/api/tasks/${alphaAsks}/reports`, {
+        await api('POST', `/api/tasks/${alphaWaits}/reports`, {
           type: 'note',
           text: 'Alpha: tests pass',
           author: { type: 'agent', id: 'claude-code' }
@@ -570,6 +607,6 @@ test.describe('View settings', () => {
       ).status
     ).toBe(200)
     await expect.poll(notes, { timeout: 40_000 }).toHaveLength(2)
-    expect((await notes())[1]).toEqual({ title: 'Alpha asks', body: 'Alpha: tests pass' })
+    expect((await notes())[1]).toEqual({ title: 'Alpha waits', body: 'Alpha: tests pass' })
   })
 })

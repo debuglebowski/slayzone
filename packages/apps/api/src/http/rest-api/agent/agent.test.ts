@@ -9,6 +9,7 @@ import type { ChatTurnStatus, TerminalState } from '@slayzone/terminal-contracts
 import { createTestHarness } from '../../../../../../shared/test-utils/ipc-harness.js'
 import { mountRestApp } from '../../../../../../shared/test-utils/rest-harness.js'
 import type { ChatAccess, PtyAccess } from '../types'
+import { recordAgentState, setController } from '@slayzone/task/server'
 import { registerAgentRoutes, sendToTaskAgent } from './index.js'
 
 const h = await createTestHarness()
@@ -68,7 +69,17 @@ const chat: ChatAccess = {
     return {} as Awaited<ReturnType<ChatAccess['startMain']>>
   }
 }
+let ptyAwaiting = false
 const pty = {
+  listPtys: () => [
+    {
+      sessionId: ptySession,
+      taskId: ptyTask,
+      tabId: ptyTask,
+      state: ptyState,
+      awaitingUser: ptyAwaiting
+    }
+  ],
   hasLivePty: () => ptyLive,
   hasPty: () => ptyLive,
   getState: () => ptyState,
@@ -98,6 +109,7 @@ beforeEach(() => {
   chatStatus = { state: 'idle', turnOpen: false, pendingRequestIds: [], outboxInFlight: 0 }
   ptyState = 'running'
   ptyLive = true
+  ptyAwaiting = false
 })
 
 type Ok<T> = { ok: true; data: T }
@@ -238,21 +250,21 @@ describe('a terminal task', () => {
   })
 })
 
-// A report (an answered ask, a handoff) goes to the agent only while it runs: it never
+// A wake or a message from the app goes to the agent only while it runs: it never
 // starts one (`startIfCold: false`), chat or terminal.
 describe('sendToTaskAgent without a cold start', () => {
   const deliver = (taskId: string) =>
-    sendToTaskAgent(deps, taskId, 'Answer to your question', { startIfCold: false })
+    sendToTaskAgent(deps, taskId, 'Wake up', { startIfCold: false })
 
   test('a running chat gets it queued', async () => {
     await deliver(chatTask)
-    expect(calls).toEqual([['chat.push', chatTask, 'Answer to your question']])
+    expect(calls).toEqual([['chat.push', chatTask, 'Wake up']])
   })
 
   test('a running chat mid-turn gets it queued after the turn', async () => {
     chatStatus = { state: 'running', turnOpen: true, pendingRequestIds: [], outboxInFlight: 0 }
     await deliver(chatTask)
-    expect(calls).toEqual([['chat.push', chatTask, 'Answer to your question']])
+    expect(calls).toEqual([['chat.push', chatTask, 'Wake up']])
   })
 
   test.each([
@@ -269,7 +281,7 @@ describe('sendToTaskAgent without a cold start', () => {
 
   test('a live terminal gets it submitted', async () => {
     await deliver(ptyTask)
-    expect(calls).toEqual([['pty.submit', ptySession, 'Answer to your question']])
+    expect(calls).toEqual([['pty.submit', ptySession, 'Wake up']])
   })
 
   test('a terminal that is not running is left alone: 409, nothing started', async () => {
@@ -288,5 +300,104 @@ describe('sendToTaskAgent without a cold start', () => {
       ['chat.startMain', chatTask],
       ['chat.push', chatTask, 'go']
     ])
+  })
+})
+
+// `slay agent wait --controlled`: the first of the tasks an orchestrator controls to
+// settle (from the agent state history, after the cursor) or wait on a prompt (live).
+describe('controlled/wait', () => {
+  const orch = crypto.randomUUID()
+  const lonely = crypto.randomUUID()
+  insertTask.run(orch, projectId, 'Orchestrator')
+  insertTask.run(lonely, projectId, 'Controls nothing')
+  interface Wait {
+    events: { taskId: string; taskTitle: string; outcome: string; at: string }[]
+    since: string
+    outcome: string
+  }
+  const wait = (q: Record<string, string>) =>
+    rest.request<Ok<Wait> & { error?: string }>(
+      'GET',
+      `/api/agent/${orch.slice(0, 8)}/controlled/wait?${new URLSearchParams({ timeout: '1000', ...q })}`
+    )
+  const iso = (ms: number) => new Date(ms).toISOString()
+
+  test('a task that controls none is a 400 saying how to link one', async () => {
+    const res = await rest.request<{ error: string }>(
+      'GET',
+      `/api/agent/${lonely}/controlled/wait?timeout=1000`
+    )
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/--controlled-by/)
+  })
+
+  test('nothing settles: timeout, the cursor unchanged', async () => {
+    await setController(h.slayDb, chatTask, orch)
+    await setController(h.slayDb, ptyTask, orch)
+    const since = iso(Date.now())
+    const res = await wait({ since })
+    expect(res.body.data).toEqual({ events: [], since, outcome: 'timeout' })
+  })
+
+  test('a turn that ended after the cursor, even before the wait began; the next cursor skips it', async () => {
+    const t0 = Date.now() + 10_000
+    await recordAgentState(h.slayDb, ptySession, 'running', iso(t0))
+    await recordAgentState(h.slayDb, ptySession, 'idle', iso(t0 + 1000))
+    const res = await wait({ since: iso(t0) })
+    expect(res.body.data).toEqual({
+      events: [{ taskId: ptyTask, taskTitle: 'Terminal', outcome: 'idle', at: iso(t0 + 1000) }],
+      since: iso(t0 + 1000),
+      outcome: 'idle'
+    })
+    expect((await wait({ since: res.body.data.since })).body.data.outcome).toBe('timeout')
+  })
+
+  test('it holds until a turn ends during the wait', async () => {
+    // Past the earlier tests' (future-dated) spans.
+    const t0 = Date.now() + 100_000
+    const waiting = wait({ since: iso(t0), timeout: '10000' })
+    await new Promise((r) => setTimeout(r, 300))
+    await recordAgentState(h.slayDb, `${chatTask}:${chatTask}`, 'running', iso(t0 + 1))
+    await recordAgentState(h.slayDb, `${chatTask}:${chatTask}`, 'idle', iso(t0 + 2))
+    const res = await waiting
+    expect(res.body.data.events).toMatchObject([
+      { taskId: chatTask, taskTitle: 'Chat', outcome: 'idle' }
+    ])
+  })
+
+  test('a chat that settled on a prompt reads prompt; a pending one is reported at once', async () => {
+    const t0 = Date.now() + 20_000
+    await recordAgentState(h.slayDb, `${chatTask}:${chatTask}`, 'idle', iso(t0))
+    chatStatus = { state: 'idle', turnOpen: true, pendingRequestIds: ['p1'], outboxInFlight: 0 }
+    expect((await wait({ since: iso(t0 - 1) })).body.data).toMatchObject({
+      outcome: 'prompt',
+      events: [{ taskId: chatTask, outcome: 'prompt' }]
+    })
+    // Pending before the cursor: still waiting on the user, so reported.
+    expect((await wait({ since: iso(t0 + 1) })).body.data.outcome).toBe('prompt')
+  })
+
+  test('a terminal blocked on the user is a prompt, more urgent than a turn end', async () => {
+    const t0 = Date.now() + 30_000
+    await recordAgentState(h.slayDb, `${chatTask}:${chatTask}`, 'idle', iso(t0))
+    ptyAwaiting = true
+    const res = await wait({ since: iso(t0 - 1) })
+    expect(res.body.data.events.map((e) => [e.taskId, e.outcome])).toEqual([
+      [ptyTask, 'prompt'],
+      [chatTask, 'idle']
+    ])
+    expect(res.body.data.outcome).toBe('prompt')
+  })
+
+  test('an exit mid-turn is dead once the agent is gone; a live one (hub restart) is not', async () => {
+    const t0 = Date.now() + 200_000
+    await recordAgentState(h.slayDb, ptySession, 'running', iso(t0))
+    await recordAgentState(h.slayDb, ptySession, 'dead', iso(t0 + 1))
+    expect((await wait({ since: iso(t0) })).body.data.outcome).toBe('timeout')
+    ptyLive = false
+    expect((await wait({ since: iso(t0) })).body.data).toMatchObject({
+      outcome: 'dead',
+      events: [{ taskId: ptyTask, outcome: 'dead' }]
+    })
   })
 })

@@ -139,11 +139,9 @@ export { ViewsSettingsPage } from './views/ViewsSettingsPage'
 export { ViewNotifier } from './views/ViewNotifier'
 export { showDesktopNotification, type DesktopNotice } from './views/desktopNotification'
 export { VIEW_ICON, VIEW_TASK_FILTER_LABEL } from './views/viewIcons'
-export { useHubReports, type HubAsk, type HubReport } from './views/hubReports'
-export { useBoardReports, type BoardAsk, type BoardReports } from './views/useBoardReports'
-export { useOpenInInbox } from './views/openInInbox'
+export { useHubReports, type HubReport } from './views/hubReports'
+export { useBoardReports, type BoardReports } from './views/useBoardReports'
 export { acrossHubsTasksChanged } from './views/acrossHubs'
-export { askHolder } from './views/askHolder'
 export { TASK_TAB_PLACE, type AgentPlace } from './agentPlace'
 export {
   requestTaskPage,

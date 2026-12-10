@@ -10,7 +10,6 @@ import {
 } from '@slayzone/task-contracts'
 import { isKnownStatus, isTerminalStatus, parseColumnsConfig } from '@slayzone/projects-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { listOpenAskTaskIds } from './reports.js'
 
 /**
  * Snooze until other tasks reach a state (`snooze.ts` in @slayzone/task-contracts), on
@@ -68,12 +67,11 @@ export async function readSnoozeWatchFacts(
         AND t.id IN (${ids.map(() => '?').join(', ')})`,
     ids
   )
-  const asks = await listOpenAskTaskIds(db, ids)
   const facts = new Map<string, WatchedTask>()
   for (const row of rows) {
     const columns = parseColumnsConfig(row.columns_config)
     const mainState = agentFactsReader?.mainState(row.id)
-    const blocked = (agentFactsReader?.blocked(row.id) ?? false) || asks.has(row.id)
+    const blocked = agentFactsReader?.blocked(row.id) ?? false
     const task = {
       acknowledged: row.acknowledged === null ? undefined : !!row.acknowledged,
       needs_attention: !!row.needs_attention,

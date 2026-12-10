@@ -10,8 +10,9 @@ import { NOTIFY_SCRIPT_SOURCE } from './sources'
 /**
  * notify.sh stdout: the ONE JSON object the agent reads as hook output. The script
  * prints the endpoint's body only when the endpoint marks it as hook output
- * (`application/vnd.slayzone.hook-output+json`, see terminal-contracts
- * agent-stop-gate.ts) and it is a JSON object; anything else — an older endpoint's
+ * (`application/vnd.slayzone.hook-output+json`; no endpoint sends any since report
+ * enforcement was retired, but the shared script keeps the contract for every release
+ * channel) and it is a JSON object; anything else — an older endpoint's
  * `{"ok":true}` (Codex refuses unknown fields), an error, a timeout — prints `{}`.
  * It always exits 0, and stdout is always exactly one line.
  */

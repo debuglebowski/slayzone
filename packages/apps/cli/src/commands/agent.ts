@@ -8,6 +8,10 @@ import { deliverOption, EXIT_PROMPT, refuseSelfWait, type Delivery } from './cha
  * (`slay chat`) or a terminal (`slay pty`). For orchestrators that should not
  * care which mode a subtask uses. Exit codes as `slay chat wait`:
  * 0 settled, 1 error / not running, 2 timeout, 3 waiting on a prompt (chat).
+ *
+ * `slay agent wait --controlled`: an orchestrator waits for the first of the tasks it
+ * controls to settle or wait on a prompt (same exit codes), and gets `--since` to pass
+ * to its next wait so a turn that ends in between is not missed.
  */
 
 interface AgentOpts {
@@ -53,6 +57,64 @@ function exitFor(result: AgentWait, json: boolean): never {
           ? 2
           : 1
   )
+}
+
+interface ControlledWait {
+  events: { taskId: string; taskTitle: string; outcome: AgentWait['outcome']; at: string }[]
+  since: string
+  outcome: AgentWait['outcome']
+}
+
+const OUTCOME_TEXT: Record<string, string> = {
+  idle: 'turn ended',
+  prompt: 'waiting on a prompt',
+  error: 'turn failed',
+  dead: 'agent exited'
+}
+
+/** Wait for the tasks `opts.task` (default: this one) controls; exits like `exitFor`. */
+async function waitControlled(
+  opts: AgentOpts & { timeout: string; since?: string; json?: boolean }
+): Promise<never> {
+  const timeoutMs = parseInt(opts.timeout, 10)
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+    console.error('--timeout takes milliseconds')
+    process.exit(1)
+  }
+  if (opts.since !== undefined && Number.isNaN(Date.parse(opts.since))) {
+    console.error('--since takes an ISO time (the --since a previous wait printed)')
+    process.exit(1)
+  }
+  let since = opts.since ?? new Date().toISOString()
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    // The hub holds one request up to an hour: a longer wait asks again from the cursor.
+    const slice = Math.min(3_600_000, Math.max(1000, deadline - Date.now()))
+    const { data } = await apiGet<{ ok: true; data: ControlledWait }>(
+      await agentPath(opts, 'controlled/wait', { since, timeout: slice })
+    )
+    since = data.since
+    if (data.outcome === 'timeout' && Date.now() < deadline) continue
+    if (opts.json) console.log(JSON.stringify(data, null, 2))
+    else if (data.outcome === 'timeout')
+      console.error(`Nothing settled within ${timeoutMs} ms. --since ${since}`)
+    else {
+      for (const e of data.events)
+        console.log(
+          `${e.taskTitle} (${e.taskId.slice(0, 8)}): ${OUTCOME_TEXT[e.outcome] ?? e.outcome}`
+        )
+      console.log(`--since ${since}`)
+    }
+    process.exit(
+      data.outcome === 'idle'
+        ? 0
+        : data.outcome === 'prompt'
+          ? EXIT_PROMPT
+          : data.outcome === 'timeout'
+            ? 2
+            : 1
+    )
+  }
 }
 
 async function readStdin(): Promise<string> {
@@ -134,14 +196,31 @@ export function agentCommand(): Command {
   withTask(cmd.command('wait'))
     .description('Wait until the agent settles (0), asks (3), dies (1) or timeout (2)')
     .option('--timeout <ms>', 'Timeout in milliseconds', '600000')
+    .option(
+      '--controlled',
+      'Wait for the first task this task controls to settle or wait on a prompt (orchestrators); prints the task and --since'
+    )
+    .option(
+      '--since <iso>',
+      '--controlled: only what settled after this (the --since a previous wait printed; default now)'
+    )
     .option('--json', 'Output as JSON')
-    .action(async (opts: AgentOpts & { timeout: string; json?: boolean }) => {
-      refuseSelfWait(await resolveId(opts.task), undefined)
-      const { data } = await apiGet<{ ok: true; data: AgentWait }>(
-        await agentPath(opts, 'wait', { timeout: parseInt(opts.timeout, 10) })
-      )
-      exitFor(data, opts.json === true)
-    })
+    .action(
+      async (
+        opts: AgentOpts & { timeout: string; json?: boolean; controlled?: boolean; since?: string }
+      ) => {
+        if (opts.controlled) return waitControlled(opts)
+        if (opts.since !== undefined) {
+          console.error('--since goes with --controlled')
+          process.exit(1)
+        }
+        refuseSelfWait(await resolveId(opts.task), undefined)
+        const { data } = await apiGet<{ ok: true; data: AgentWait }>(
+          await agentPath(opts, 'wait', { timeout: parseInt(opts.timeout, 10) })
+        )
+        exitFor(data, opts.json === true)
+      }
+    )
 
   withTask(cmd.command('read'))
     .description('Print what the agent said: chat transcript, or the terminal buffer')

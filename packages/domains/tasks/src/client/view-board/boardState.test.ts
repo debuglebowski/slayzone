@@ -13,7 +13,7 @@ describe('parseViewBoardState', () => {
     expect(s).toEqual(defaultViewBoardState)
     expect(s.board.groupBy).toBe('status')
     expect(s.map.groupBy).toBe('orchestrator')
-    expect(s.cardProperties).toMatchObject({ asks: true, note: true, progress: true })
+    expect(s.cardProperties).toMatchObject({ note: true, progress: true })
   })
 
   it('reads every field and drops what it cannot read', () => {

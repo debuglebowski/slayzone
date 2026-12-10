@@ -19,7 +19,7 @@ import { cn, useNow } from '@slayzone/ui'
 import { triageTasks } from '@slayzone/task-contracts'
 import { configureView, VIEW_ICON, VIEW_TASK_FILTER_LABEL } from '@slayzone/task/client'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { useTerminalStateStore } from '@slayzone/terminal'
+import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import {
   useTabStore,
   viewBadgeCount,
@@ -86,7 +86,7 @@ function BadgeCount({ view, n }: { view: ViewDef; n: number }): React.JSX.Elemen
       data-count={n}
       className={cn(
         'shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold tabular-nums',
-        (view.badge === 'asks' || view.badge === 'prs' || view.badge === 'triage') && n > 0
+        (view.badge === 'needs' || view.badge === 'prs' || view.badge === 'triage') && n > 0
           ? 'bg-warning/15 text-warning-foreground'
           : 'bg-muted text-muted-foreground'
       )}
@@ -230,11 +230,11 @@ function ViewRow({
 /** What a card's second line says: who needs you, what runs, and where. */
 function summaryOf(
   view: ViewDef,
-  counts: { asking: number; running: number },
+  counts: { needsYou: number; running: number },
   projects: string | undefined
 ): string {
   const parts = [
-    counts.asking > 0 ? `${counts.asking} need you` : '',
+    counts.needsYou > 0 ? `${counts.needsYou} need you` : '',
     counts.running > 0 ? `${counts.running} running` : '',
     projects ?? '',
     view.taskFilters.map((f) => VIEW_TASK_FILTER_LABEL[f]).join(', ')
@@ -412,7 +412,7 @@ function CornerCount({ view, n }: { view: ViewDef; n: number }): React.JSX.Eleme
       data-count={n}
       className={cn(
         'absolute -top-1 left-full ml-0.5 text-[9.5px] leading-none font-bold tabular-nums',
-        (view.badge === 'asks' || view.badge === 'prs' || view.badge === 'triage') && n > 0
+        (view.badge === 'needs' || view.badge === 'prs' || view.badge === 'triage') && n > 0
           ? 'text-warning'
           : 'text-muted-foreground'
       )}
@@ -500,13 +500,19 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
   const picked = block.config.viewIds ? new Set(block.config.viewIds) : null
   const views = picked ? allViews.filter((v) => picked.has(v.id)) : allViews
   const cards = style === 'cards'
-  // Agent states matter to a running count (a badge of a Running view, a card's
-  // summary); otherwise a stable empty map, so agent changes don't re-render the block.
-  const needsStates =
-    cards || (counts && views.some((v) => v.taskFilters.includes('running') && v.badge !== 'off'))
+  // Agent states matter to a Needs you or running count (a Needs you badge, a badge of a
+  // view filtered on agents, a card's summary); otherwise a stable empty map, so agent
+  // changes don't re-render the block.
+  const readsAgents = (v: ViewDef): boolean =>
+    v.badge === 'needs' ||
+    (v.badge === 'all' && (v.taskFilters.includes('running') || v.taskFilters.includes('needs')))
+  const needsStates = cards || (counts && views.some(readsAgents))
   const liveStates = useTerminalStateStore((s) =>
     needsStates && !agentStates ? s.byId : NO_STATES
   )
+  // Blockers (an agent on a question / permission) put a task in Needs you whatever its
+  // state (`agentGroup`). A preview (mock states) has none.
+  const blockedSessions = useBlockedTaskIds()
   const facts =
     counts || cards
       ? viewTaskFacts(
@@ -514,15 +520,14 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
             tasks: ctx.tasks,
             columnsByProjectId: ctx.columnsByProjectId,
             tags: ctx.tags,
-            taskTags: ctx.taskTags,
-            openAskTaskIds: ctx.taskOpenAsks
+            taskTags: ctx.taskTags
           },
-          mainStateOf(agentStates ?? liveStates)
+          mainStateOf(agentStates ?? liveStates),
+          (taskId) => !agentStates && blockedSessions.has(taskId)
         )
       : NO_FACTS
   // A Pull requests badge counts PRs, not tasks: its own component reads them (`PrsCount`).
-  // Questions badges count the open asks themselves, as many as the view's Inbox lists.
-  // A Triage badge counts the view's projects' tasks in triage (snoozed ones wake on the
+  // A Needs you badge counts the view's tasks in Needs you. A Triage badge counts the view's projects' tasks in triage (snoozed ones wake on the
   // minute's clock).
   const now = useNow(60_000, { enabled: counts && views.some((v) => v.badge === 'triage') })
   const triageCountOf = (v: ViewDef): number =>
@@ -531,7 +536,7 @@ function ViewsBlockOn({ block, host, ctx, agentStates }: ViewsBlockProps): React
           .length
       : 0
   const countOf = (v: ViewDef): number | null =>
-    counts && v.badge !== 'off' ? viewBadgeCount(v, facts, ctx.openAsks, 0, triageCountOf(v)) : null
+    counts && v.badge !== 'off' ? viewBadgeCount(v, facts, 0, triageCountOf(v)) : null
   // Its projects: one or two by name, more by count; none for all projects.
   const projectsOf = (v: ViewDef): string | undefined => {
     if (v.projectIds.length === 0) return undefined

@@ -8,7 +8,7 @@ import {
   SidebarGroupContent,
   cn
 } from '@slayzone/ui'
-import { useTabStore, type OpenAskRow } from '@slayzone/tabs-state'
+import { useTabStore } from '@slayzone/tabs-state'
 import type { ReactNode } from 'react'
 import type { Task } from '@slayzone/task-contracts'
 import type { Tag } from '@slayzone/tags/shared'
@@ -91,10 +91,6 @@ interface AppSidebarProps {
   blockedTaskIds?: Set<string>
   /** Task id → its agent's latest note, for Tasks blocks showing a status line. */
   taskStatusLines?: ReadonlyMap<string, string>
-  /** Tasks with an open ask, for Tasks blocks showing why a task needs you. */
-  taskOpenAsks?: ReadonlySet<string>
-  /** Every open ask, one per question, for views' Questions badges. */
-  openAsks?: readonly OpenAskRow[]
   /** Host-only More-menu entries for the tree toolbar (explode mode, agent panels, …). */
   toolbarMoreItems?: SidebarMenuEntry[]
   /** Host-supplied usage meter, at the left of the footer toolbar. */
@@ -212,8 +208,6 @@ export function AppSidebar({
   taskTags,
   blockedTaskIds,
   taskStatusLines,
-  taskOpenAsks,
-  openAsks,
   toolbarMoreItems,
   usageSlot,
   updateState,
@@ -319,8 +313,6 @@ export function AppSidebar({
               taskTags,
               blockedTaskIds,
               taskStatusLines,
-              taskOpenAsks,
-              openAsks,
               usageSlot,
               onManageSpaces
             })}

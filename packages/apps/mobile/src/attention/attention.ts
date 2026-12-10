@@ -7,22 +7,12 @@
  */
 import { type AgentGroup, canAcknowledge } from '@slayzone/task-contracts'
 import { agentStateLabel } from '../agents/agent-status'
-import {
-  type AgentRow,
-  agentGroupTitle,
-  mergeHubAgents,
-  NO_OPEN_ASKS,
-  type OpenAskKeys
-} from '../agents/hub-agents'
+import { type AgentRow, agentGroupTitle, mergeHubAgents } from '../agents/hub-agents'
 import type { HubFeed } from '../hub-board'
 import type { ProjectRef } from '../projects/hub-projects'
 
-export function attentionRows(
-  feeds: readonly HubFeed[],
-  scope: ProjectRef | null,
-  asks: OpenAskKeys = NO_OPEN_ASKS
-): AgentRow[] {
-  const rows = mergeHubAgents(feeds, asks)
+export function attentionRows(feeds: readonly HubFeed[], scope: ProjectRef | null): AgentRow[] {
+  const rows = mergeHubAgents(feeds)
   if (!scope) return rows
   return rows.filter((r) => r.hubId === scope.hubId && r.task.project_id === scope.projectId)
 }
@@ -30,7 +20,7 @@ export function attentionRows(
 /**
  * `Website · Idle` (with several hubs, the hub too): the state of the main agent (the
  * one the group follows; else the session the row shows), or "Waiting for you" while
- * an agent is blocked on the user (a question, a permission, an open ask).
+ * an agent is blocked on the user (a question, a permission).
  */
 export function attentionSubtitle(row: AgentRow, showHub: boolean): string {
   const state = row.blocked ? 'Waiting for you' : agentStateLabel(row.mainState ?? row.state)

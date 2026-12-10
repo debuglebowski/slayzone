@@ -9,8 +9,7 @@
  * notification whose task left Needs you (`taskNeedsYouVerdict`: acknowledged, its
  * agent working again, the blocker answered, snoozed, archived, gone — not merely
  * opened) or whose hub was signed out of is dropped, the summary rewritten, and the
- * badge set to the tasks left (`tray.ts`). Its open asks come from `PhoneViewsProvider`
- * above it (`useOpenAskKeys`).
+ * badge set to the tasks left (`tray.ts`). Needs you is agent state only.
  *
  * `useSignOutHub` is the sign-out every screen uses: it tells the hub to stop first
  * (best effort, a few seconds at most), then signs out.
@@ -23,7 +22,6 @@ import { useHubFeeds } from '../hub-connections'
 import type { HubSession } from '../hub-session'
 import { useHubSessions } from '../hub-sessions'
 import { useStableCallback } from '../chat/useStableCallback'
-import { useOpenAskKeys } from '../views/open-asks'
 import { createPushController, type PushHub } from './push-controller'
 import { expoPushDevice, type PushNative } from './push-device'
 import { planTray, type TrayKeep } from './tray'
@@ -66,7 +64,6 @@ export function PushProvider({
   const router = useRouter()
   const pathname = usePathname()
   const controller = useMemo(() => createPushController(device), [device])
-  const openAsks = useOpenAskKeys()
 
   const real = sessions.filter((s) => s.inProcess === undefined)
   const pushHub = (session: HubSession): PushHub | null => {
@@ -137,7 +134,7 @@ export function PushProvider({
     const task = board.tasks.find((row) => row.id === t.taskId)
     if (!task) return false
     // Kept while it stands in Needs you, or is held there (its agent not live yet).
-    return taskNeedsYouVerdict(feed, task, openAsks) !== 'out'
+    return taskNeedsYouVerdict(feed, task) !== 'out'
   }
   const tidying = useRef<{ running: boolean; again: boolean }>({ running: false, again: false })
   // One pass, with the boards as they are when it runs (a stable callback).

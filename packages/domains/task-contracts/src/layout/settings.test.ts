@@ -53,7 +53,7 @@ describe('kind settings', () => {
     expect(parseInstanceSettings('artifact', { artifactId: 'a1' })).toEqual({ artifactId: 'a1' })
   })
 
-  test('view panels: Activity filters, the Inbox chat, the Orchestrator task', () => {
+  test('view panels: Activity filters, the Orchestrator task', () => {
     expect(
       parseInstanceSettings('activity', {
         filterTypes: ['note', 'note', '', 3, 'ask'],
@@ -63,13 +63,6 @@ describe('kind settings', () => {
       })
     ).toEqual({ filterTypes: ['note', 'ask'], filterWho: ['You'], groupBy: 'project' })
     expect(parseInstanceSettings('activity', { groupBy: 'day', keep: 1 })).toEqual({ keep: 1 })
-    expect(parseInstanceSettings('inbox', { showChat: true })).toEqual({ showChat: true })
-    expect(parseInstanceSettings('inbox', { showChat: 'yes' })).toEqual({})
-    expect(parseInstanceSettings('inbox', { side: 'chat' })).toEqual({ side: 'chat' })
-    expect(parseInstanceSettings('inbox', { side: 'none' })).toEqual({ side: 'none' })
-    expect(parseInstanceSettings('inbox', { side: 'map' })).toEqual({})
-    expect(parseInstanceSettings('inbox', { list: false })).toEqual({ list: false })
-    expect(parseInstanceSettings('inbox', { list: 'no' })).toEqual({})
     expect(parseInstanceSettings('orchestrator', { taskId: 't1' })).toEqual({ taskId: 't1' })
     expect(parseInstanceSettings('orchestrator', { taskId: 7 })).toEqual({})
     expect(parseInstanceSettings('portal', { taskId: 't1' })).toEqual({ taskId: 't1' })
@@ -377,5 +370,79 @@ describe('parseTaskLayoutsSetting', () => {
     expect(parseTaskLayoutsSetting({ v: 1, defaultLayoutId: 'ghost' }).defaultLayoutId).toBe(
       CLASSIC_LAYOUT_ID
     )
+  })
+})
+
+/** A stored view layout from v0.46, before the Inbox panel was removed. */
+const storedView = (columns: [string, string][][][]): unknown => {
+  const instances: Record<string, unknown> = {}
+  return {
+    v: 1,
+    rev: 3,
+    layoutId: 'view:x',
+    columns: columns.map((slots, c) => ({
+      id: `c${c}`,
+      size: { unit: 'fr', value: 1 },
+      slots: slots.map((tabs, s) => {
+        for (const [id, kind] of tabs) instances[id] = { id, kind, settings: { side: 'chat' } }
+        return {
+          id: `s${c}-${s}`,
+          weight: 1,
+          activeInstanceId: tabs[0][0],
+          tabs: tabs.map(([instanceId]) => ({ instanceId }))
+        }
+      })
+    })),
+    instances
+  }
+}
+
+const shape = (layout: TaskLayout | null): [string, string][][][] =>
+  (layout?.columns ?? []).map((c) =>
+    c.slots.map((s) => s.tabs.map((t) => [t.instanceId, layout!.instances[t.instanceId].kind]))
+  )
+
+describe('a stored Inbox panel (removed)', () => {
+  test('becomes a Tasks panel in its place, settings dropped', () => {
+    const layout = parseTaskLayout(
+      storedView([[[['inbox:00000001', 'inbox']]], [[['activity:1', 'activity']]]])
+    )
+    expect(shape(layout)).toEqual([[[['inbox:00000001', 'tasks']]], [[['activity:1', 'activity']]]])
+    expect(layout?.instances['inbox:00000001'].settings).toEqual({})
+    expect(layout?.columns[0].slots[0].activeInstanceId).toBe('inbox:00000001')
+  })
+
+  test('is dropped when the layout already has a Tasks panel (the old Overview)', () => {
+    const layout = parseTaskLayout(
+      storedView([
+        [[['tasks:00000001', 'tasks']]],
+        [[['inbox:00000001', 'inbox']], [['activity:00000001', 'activity']]]
+      ])
+    )
+    expect(shape(layout)).toEqual([
+      [[['tasks:00000001', 'tasks']]],
+      [[['activity:00000001', 'activity']]]
+    ])
+    expect(layout?.instances['inbox:00000001']).toBeUndefined()
+  })
+
+  test('a tab beside others goes, the group stays', () => {
+    const layout = parseTaskLayout(
+      storedView([
+        [
+          [
+            ['inbox:1', 'inbox'],
+            ['tasks:1', 'tasks']
+          ]
+        ]
+      ])
+    )
+    expect(shape(layout)).toEqual([[[['tasks:1', 'tasks']]]])
+    expect(layout?.columns[0].slots[0].activeInstanceId).toBe('tasks:1')
+  })
+
+  test('two Inbox panels become one Tasks panel', () => {
+    const layout = parseTaskLayout(storedView([[[['inbox:1', 'inbox']]], [[['inbox:2', 'inbox']]]]))
+    expect(shape(layout)).toEqual([[[['inbox:1', 'tasks']]]])
   })
 })

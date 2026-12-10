@@ -6,7 +6,7 @@
  */
 import type { Project } from '@slayzone/projects-contracts'
 import { type Tag, TAG_PRESETS } from '@slayzone/tags/shared'
-import type { ArtifactFolder, Task, TaskArtifact, TaskReport } from '@slayzone/task-contracts'
+import type { ArtifactFolder, Task, TaskArtifact } from '@slayzone/task-contracts'
 import type { TerminalTab } from '@slayzone/task-terminals/shared'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 
@@ -146,6 +146,8 @@ export interface DemoSession {
   taskId: string
   tabId: string
   state: TerminalState
+  /** Blocked on the user (a question the agent asked in its session): Needs you. */
+  awaitingUser?: boolean
 }
 
 export interface DemoSeed {
@@ -163,8 +165,6 @@ export interface DemoSeed {
   folders: ArtifactFolder[]
   /** Text artifacts' content by artifact id. */
   content: Record<string, string>
-  /** What the agents reported (`slay report`): their questions, one answered. */
-  reports: TaskReport[]
   /** The user's saved views (`viewState`, the setting desktop keeps them in). */
   viewState: string
 }
@@ -197,10 +197,6 @@ export const DEMO_IDS = {
   authFlowArtifact: 'demo-artifact-auth-flow',
   darkTokensArtifact: 'demo-artifact-dark-tokens',
   notesFolder: 'demo-folder-search-notes',
-  rankingAsk: 'demo-ask-ranking',
-  cookieAsk: 'demo-ask-cookie',
-  emptyQueryAsk: 'demo-ask-empty-query',
-  themeAsk: 'demo-ask-theme',
   needsMeView: 'demo-view-needs-me',
   apiView: 'demo-view-api',
   bugsView: 'demo-view-bugs',
@@ -558,7 +554,7 @@ export function seedDemo(now: number): DemoSeed {
     mainTab(I.pagination, 'claude-code', 'auto_stopped')
   ]
   const sessions: DemoSession[] = [
-    { taskId: I.search, tabId: I.search, state: 'running' },
+    { taskId: I.search, tabId: I.search, state: 'running', awaitingUser: true },
     { taskId: I.auth, tabId: I.auth, state: 'idle' },
     { taskId: I.darkMode, tabId: I.darkMode, state: 'idle' }
   ]
@@ -588,8 +584,6 @@ export function seedDemo(now: number): DemoSeed {
     }
   ]
 
-  const reports = demoReports(now)
-
   return {
     projects,
     tags,
@@ -607,74 +601,8 @@ export function seedDemo(now: number): DemoSeed {
       [I.authFlowArtifact]: AUTH_FLOW_MD,
       [I.darkTokensArtifact]: DARK_TOKENS_MD
     },
-    reports,
     viewState: JSON.stringify({ views: DEMO_VIEWS })
   }
-}
-
-/** ISO time (what a hub stores reports with), `minutes` before `now`. */
-const reportTime = (now: number, minutes: number): string =>
-  new Date(now - minutes * 60_000).toISOString()
-
-/** Three open questions (one per "Show" filter worth trying) and one answered. */
-function demoReports(now: number): TaskReport[] {
-  const I = DEMO_IDS
-  const agent = { type: 'agent' as const, id: 'claude-code' }
-  const ask = (
-    id: string,
-    taskId: string,
-    minutes: number,
-    text: string,
-    payload: Record<string, unknown>
-  ): TaskReport => ({
-    id,
-    taskId,
-    type: 'ask',
-    text,
-    ref: null,
-    item: null,
-    payload,
-    author: agent,
-    createdAt: reportTime(now, minutes)
-  })
-  return [
-    ask(I.cookieAsk, I.auth, 42, 'Drop the old sid cookie now, or after v2.3?', {
-      context: 'Two internal clients still send sid. Dropping it signs their users out once.',
-      options: [
-        { title: 'Now', description: 'Their users sign in again once.' },
-        { title: 'After v2.3', description: 'Read both cookie names until the release.' }
-      ],
-      artifacts: ['Auth flow.md']
-    }),
-    ask(I.rankingAsk, I.search, 14, 'Keep trigram ranking, or switch to BM25?', {
-      context: 'BM25 ranks 12% better on the relevance set, but needs FTS5 on the hub.',
-      options: [
-        { title: 'Keep trigram', description: 'No new extension; ships this week.' },
-        { title: 'Switch to BM25', description: 'Better ranking; adds FTS5 to the hub image.' }
-      ],
-      artifacts: ['Benchmarks.md']
-    }),
-    ask(I.emptyQueryAsk, I.emptyQuery, 6, 'Answer an empty query with a 400, or an empty list?', {
-      options: [
-        { title: '400', description: 'The client sees its mistake.' },
-        { title: 'Empty list', description: 'Like /api/v2/items with no filter.' }
-      ]
-    }),
-    ask(I.themeAsk, I.darkMode, 150, 'Follow the system setting by default?', {
-      options: [{ title: 'Follow the system' }, { title: 'Always dark' }]
-    }),
-    {
-      id: 'demo-answer-theme',
-      taskId: I.darkMode,
-      type: 'answer',
-      text: 'Follow the system',
-      ref: I.themeAsk,
-      item: null,
-      payload: null,
-      author: { type: 'user', id: null },
-      createdAt: reportTime(now, 120)
-    }
-  ]
 }
 
 /** The views desktop would have saved: four on the phone, one hidden from it. */
@@ -689,7 +617,7 @@ const DEMO_VIEWS = [
   preset: 'inbox',
   layout: null,
   taskFilters: [] as string[],
-  badge: 'asks',
+  badge: 'needs',
   notify: 'off',
   phone: true,
   ...v

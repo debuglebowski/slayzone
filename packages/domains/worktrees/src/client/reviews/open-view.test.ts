@@ -24,7 +24,7 @@ import { renderHook, act } from '@testing-library/react'
 
 /** A view whose saved layout holds one panel of `kind`. */
 function viewWith(id: string, kind: string): ViewDef {
-  const layout = viewPresetLayout('inbox')
+  const layout = viewPresetLayout('tasks')
   const [instanceId] = Object.keys(layout.instances)
   const instances = { [instanceId]: { ...layout.instances[instanceId], kind } }
   return {
@@ -54,7 +54,7 @@ afterEach(() => {
 
 describe('openReviewsView', () => {
   it('finds the first view with a prs panel', () => {
-    const views = [viewWith('a', 'inbox'), viewWith('b', 'prs'), viewWith('c', 'prs')]
+    const views = [viewWith('a', 'tasks'), viewWith('b', 'prs'), viewWith('c', 'prs')]
     expect(findReviewsViewId(views)).toBe('b')
     expect(findReviewsViewId(views.slice(0, 1))).toBeNull()
   })
@@ -62,7 +62,7 @@ describe('openReviewsView', () => {
   it('opens it, the PR picked and requested', () => {
     useTabStore.setState({
       viewsEnabled: true,
-      views: [viewWith('a', 'inbox'), viewWith('b', 'prs')]
+      views: [viewWith('a', 'tasks'), viewWith('b', 'prs')]
     })
     const request = renderHook(() => useReviewRequest())
     act(() => {
@@ -79,7 +79,7 @@ describe('openReviewsView', () => {
   })
 
   it('no such view: one made from the Reviews template, opened', () => {
-    useTabStore.setState({ viewsEnabled: true, views: [viewWith('a', 'inbox')] })
+    useTabStore.setState({ viewsEnabled: true, views: [viewWith('a', 'tasks')] })
     expect(openReviewsView('u')).toBe(true)
     const { views, activeViewId } = useTabStore.getState()
     expect(views).toHaveLength(2)

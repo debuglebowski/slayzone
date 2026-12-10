@@ -8,8 +8,8 @@ import type { Task } from './types'
  *
  * The group follows the task's MAIN agent only; subagents, Monitors and background
  * jobs never change it. One exception: a clear blocker from ANY agent (main or
- * subagent) — a question / plan approval, a permission prompt, an MCP elicitation,
- * an open `slay report ask` — puts the task in Needs you.
+ * subagent) — a question / plan approval, a permission prompt, an MCP elicitation —
+ * puts the task in Needs you. Agent state only: what an agent reported never does.
  *
  * - `needs-you`: blocked, OR the main agent stopped (finished its turn, idle at its
  *   prompt, errored, only subagents left — `background` — or paused — `hibernated`)
@@ -45,8 +45,8 @@ export interface AgentGroupFacts {
   mainState: TerminalState | undefined
   /** The user acknowledged the stopped main agent (`isAcknowledged`). */
   acknowledged: boolean
-  /** Any agent of the task is clearly blocked on the user, or an ask is open
-   *  (`isSessionBlocked` over its sessions, plus open `slay report ask`s). */
+  /** Any agent session of the task is clearly blocked on the user
+   *  (`isSessionBlocked` over its sessions). Sessions only: reports never block. */
   blocked: boolean
   /** The task is done (its status is in a completed column): never needs you. */
   done: boolean

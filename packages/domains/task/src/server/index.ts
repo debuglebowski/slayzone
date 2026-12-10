@@ -36,25 +36,19 @@ export {
   ControlError,
   controlledBy,
   controllerOf,
+  controlledSettles,
   listControls,
-  reportsOfControlled,
   setController
 } from './controls'
-export type { TaskControl } from './controls'
+export type { ControlledSettle, TaskControl } from './controls'
 export type { ReportsRouter, ReportsRouterDeps, ReportsMounts } from './reports-router'
 export {
   addReport,
-  askIdByHookKey,
-  closeHookAsksOfTab,
-  hasTurnClosingReportSince,
-  latestAgentReportAt,
-  listOpenAskTaskIds,
   listReports,
   readTaskReports,
   getReport,
   ReportError
 } from './reports'
-export type { AddedReport } from './reports'
 export { taskMovesRouter } from './task-moves-router'
 export { anyTaskMoveLocking, lockedProjectIds, lockedTaskIds } from './ops/task-moves'
 // For project-scoped jobs (the automation engine) that do not depend on @slayzone/projects.

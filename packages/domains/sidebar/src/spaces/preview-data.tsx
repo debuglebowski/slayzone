@@ -3,13 +3,7 @@ import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useNow } from '@slayzone/ui'
 import { useSidebarSnapshot } from '../views/sidebar-snapshot'
 import type { SidebarViewContext } from '../views/types'
-import {
-  MOCK_OPEN_ASKS,
-  MOCK_PROJECTS,
-  MOCK_REVIEW_ROWS,
-  MOCK_STATUS_LINES,
-  mockTasks
-} from './mock-data'
+import { MOCK_PROJECTS, MOCK_REVIEW_ROWS, MOCK_STATUS_LINES, mockTasks } from './mock-data'
 
 const NOOP = (): void => {
   // Read-only preview: no action does anything.
@@ -18,7 +12,9 @@ const NOOP = (): void => {
 export const MOCK_AGENT_STATES: Record<string, TerminalState> = {
   'mock-a:mock-a': 'running',
   'mock-e:mock-e': 'running',
-  'mock-c:mock-c': 'idle'
+  'mock-c:mock-c': 'idle',
+  // Stopped on an error: a sample task that needs you.
+  'mock-g:mock-g': 'error'
 }
 
 function mockContext(now: number): SidebarViewContext {
@@ -31,11 +27,7 @@ function mockContext(now: number): SidebarViewContext {
     doneTaskIds: new Set(tasks.filter((t) => t.status === 'done').map((t) => t.id)),
     blockedTaskIds: new Set(tasks.filter((t) => t.is_blocked).map((t) => t.id)),
     taskStatusLines: MOCK_STATUS_LINES,
-    taskOpenAsks: MOCK_OPEN_ASKS,
     reviewsPreview: { rows: MOCK_REVIEW_ROWS },
-    openAsks: tasks
-      .filter((t) => MOCK_OPEN_ASKS.has(t.id))
-      .map((t) => ({ taskId: t.id, projectId: t.project_id })),
     onSelectProject: NOOP,
     onProjectSettings: NOOP,
     onReorderProjects: NOOP
@@ -56,8 +48,6 @@ function readOnly(ctx: SidebarViewContext): SidebarViewContext {
     taskTags: ctx.taskTags,
     blockedTaskIds: ctx.blockedTaskIds,
     taskStatusLines: ctx.taskStatusLines,
-    taskOpenAsks: ctx.taskOpenAsks,
-    openAsks: ctx.openAsks,
     onSelectProject: NOOP,
     onProjectSettings: NOOP,
     onReorderProjects: NOOP

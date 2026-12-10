@@ -66,7 +66,6 @@ import { IconButton, ProjectAvatar } from '../ui-kit/Chrome'
 import { AgentDot } from '../ui-kit/TaskGlyphs'
 import { sameTask, type TaskRef } from './open-tasks'
 import { useOpenTasks } from './OpenTasksProvider'
-import { useOpenAskKeys } from '../views/open-asks'
 
 export interface BoardHomeProps {
   /** Every signed-in hub's feed, in sign-in order (`useHubFeeds`). */
@@ -154,9 +153,8 @@ export function BoardHome(props: BoardHomeProps) {
   const view: BoardView = !wide && kept.view === 'tree' ? 'kanban' : kept.view
   const views: BoardView[] = wide ? ['kanban', 'list', 'tree'] : ['kanban', 'list']
   const narrows = filterNarrows(filter)
-  const openAsks = useOpenAskKeys()
-  const bell = waitingAgentCount(feeds, openAsks)
-  const waitingByProject = projectWaitingCounts(feeds, openAsks)
+  const bell = waitingAgentCount(feeds)
+  const waitingByProject = projectWaitingCounts(feeds)
 
   const newTask = (draft: NewTaskDraft) => {
     if (!current) return

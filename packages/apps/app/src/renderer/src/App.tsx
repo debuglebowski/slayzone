@@ -598,8 +598,7 @@ function App(): React.JSX.Element {
     projects,
     columnsByProjectId,
     tags,
-    taskTags,
-    openAskTaskIds: reportDigest.openAsks
+    taskTags
   }
   const { idleTasks: rawIdleTasks } = useIdleTasks(tasks, null, columnsByProjectId)
   // Shut down / pause act on the hub that owns the task (a task on another hub has
@@ -652,8 +651,7 @@ function App(): React.JSX.Element {
     hubIdByProject,
     defaultHubId,
     columnsByProjectId,
-    openTaskIds,
-    openAskTaskIds: reportDigest.openAsks
+    openTaskIds
   })
   const idleTasks = useMemo(
     () =>
@@ -1626,8 +1624,6 @@ function App(): React.JSX.Element {
               taskTags={taskTags}
               blockedTaskIds={blockedTaskIds}
               taskStatusLines={reportDigest.statusLines}
-              taskOpenAsks={reportDigest.openAsks}
-              openAsks={reportDigest.asks}
               toolbarMoreItems={toolbarMoreItems}
               usageSlot={<UsagePopover data={usageData} onRefresh={refreshUsage} compact />}
               statusSlot={<StartupProgressStatus />}

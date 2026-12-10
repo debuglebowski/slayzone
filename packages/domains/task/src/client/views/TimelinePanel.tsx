@@ -50,14 +50,15 @@ import { useAcrossHubs } from './acrossHubs'
 import { HubTooOld } from '../HubTooOld'
 import { PanelFrame } from '../layout/PanelFrame'
 import { useLayoutHost, type LayoutPanelProps } from '../layout/LayoutHostContext'
-import { useViewContext, useViewTaskFilter } from './ViewContext'
+import { useViewContext, useViewTaskFilter, useViewWaitingSince } from './ViewContext'
 
 /**
  * A view's Timeline (docs/plans/spaces-and-views.md; design "TIMELINE v2"): one lane per
  * task with agent activity in the range. Bars: the agent running (done, once the task
- * is), and waiting on you (an ask, until its answer). Marks: the task's reports. Range
- * Today / 24 hours / 7 days; Filter (project, state) and Display (ordering, grouping,
- * marks) are the panel's own settings. An open ask's Answer opens it in an Inbox.
+ * is), and waiting on you (since the task needs you, while it does: the agent group).
+ * Marks: the task's reports (notes, replies, todos; asks and answers stored before asks
+ * were removed). Range Today / 24 hours / 7 days; Filter (project, state) and Display
+ * (ordering, grouping, marks) are the panel's own settings.
  */
 
 /** A segment's look. The wait stripes take the theme's warning colour. */
@@ -71,12 +72,19 @@ const WAIT_STRIPES: CSSProperties = {
     'repeating-linear-gradient(45deg, color-mix(in oklab, var(--warning) 34%, transparent) 0 5px, color-mix(in oklab, var(--warning) 12%, transparent) 5px 10px)'
 }
 const MARK: Record<string, string> = {
+  reply: 'text-muted-foreground border-border',
   ask: 'text-warning-foreground border-warning/60',
   answer: 'text-agent border-agent/60',
   todo: 'text-success border-success/50',
   note: 'text-muted-foreground border-border'
 }
-const GLYPH: Record<string, string> = { ask: '?', answer: '↩', todo: '☐', note: '•' }
+const GLYPH: Record<string, string> = {
+  reply: '⏎',
+  ask: '?',
+  answer: '↩',
+  todo: '☐',
+  note: '•'
+}
 const DOT: Record<TimelineLaneState, string> = {
   wait: 'bg-warning ring-2 ring-warning/20',
   run: 'bg-info',
@@ -102,13 +110,11 @@ function ProjectDot({ color }: { color: string | null }): React.JSX.Element {
 function Lane({
   lane,
   t,
-  showProject,
-  onAnswer
+  showProject
 }: {
   lane: TimelineLane
   t: DerivedTimeline
   showProject: boolean
-  onAnswer: (askId: string) => void
 }): React.JSX.Element {
   const { from, to, now } = t.window
   const span = to - from
@@ -147,10 +153,9 @@ function Lane({
           />
         ))}
         {lane.segments.map((s) => {
-          const openWait = s.kind === 'wait' && s.open && lane.openAskId !== null
           const label =
             s.kind === 'wait'
-              ? `${s.open ? 'Waiting on you' : 'Waited for an answer'} · ${formatTimelineDuration(s.to - s.from)}`
+              ? `Waiting on you · ${formatTimelineDuration(s.to - s.from)}`
               : `Agent running · ${formatTimelineDuration(s.to - s.from)}`
           return (
             <div
@@ -159,12 +164,9 @@ function Lane({
               data-kind={s.kind}
               data-open={s.open ? '' : undefined}
               title={label}
-              role={openWait ? 'button' : undefined}
-              onClick={openWait ? () => onAnswer(lane.openAskId!) : undefined}
               className={cn(
                 'absolute top-2.5 flex h-3.5 min-w-[3px] items-center justify-center overflow-hidden rounded',
-                BAR[s.kind],
-                openWait && 'cursor-pointer hover:border-warning'
+                BAR[s.kind]
               )}
               style={{
                 left: x(s.from),
@@ -204,18 +206,6 @@ function Lane({
           className="pointer-events-none absolute inset-y-0 z-[1] w-px bg-warning/55"
           style={{ left: x(now) }}
         />
-        {lane.openAskId && (
-          <button
-            type="button"
-            data-testid="timeline-answer"
-            title="Answer in the Inbox"
-            onClick={() => onAnswer(lane.openAskId!)}
-            className="absolute top-[9px] z-[3] ml-[7px] h-4 rounded-[5px] bg-warning px-[7px] text-[10.5px] leading-4 font-semibold whitespace-nowrap text-warning-contrast hover:brightness-110"
-            style={{ left: x(now) }}
-          >
-            Answer
-          </button>
-        )}
       </div>
     </div>
   )
@@ -441,8 +431,9 @@ function Controls({
 
 export function TimelinePanel({ panelId, instance }: LayoutPanelProps): React.JSX.Element {
   const { panels } = useLayoutHost()
-  const { projectIds, showInbox } = useViewContext()
+  const { projectIds } = useViewContext()
   const inView = useViewTaskFilter()
+  const waitingSince = useViewWaitingSince()
   const settings = timelineSettingsOf(instance.settings)
   const set = (patch: Partial<TimelineSettings>): void =>
     panels.updateInstanceSettings(panelId, patch)
@@ -460,26 +451,16 @@ export function TimelinePanel({ panelId, instance }: LayoutPanelProps): React.JS
   })
   const tasks = (query.data ?? []) as TimelineTask[]
   // Which tasks this view shows: its projects and its task filters (Configure view) —
-  // `timelineTasksInView`, inside `deriveTimeline`. A lane with an open ask is a question.
+  // `timelineTasksInView`, inside `deriveTimeline`.
   const include = (task: TimelineTask): boolean =>
-    inView(task.taskId, {
-      projectId: task.projectId,
-      asking: task.waits.some((w) => w.answeredAt === null)
-    })
-  const t = deriveTimeline(tasks, { now, settings, view: { projectIds, include } })
+    inView(task.taskId, { projectId: task.projectId })
+  const t = deriveTimeline(tasks, { now, settings, view: { projectIds, include }, waitingSince })
   const { from, to } = t.window
   const x = (at: number): string => pct((at - from) / (to - from))
   const nowLabel = t.ticks.every((tick) => Math.abs(now - tick.at) / (to - from) > 0.06)
-  const answer = (askId: string): void => showInbox(askId, panelId)
   const lanes = (list: TimelineLane[]): React.JSX.Element[] =>
     list.map((l) => (
-      <Lane
-        key={l.task.taskId}
-        lane={l}
-        t={t}
-        showProject={settings.group !== 'project'}
-        onAnswer={answer}
-      />
+      <Lane key={l.task.taskId} lane={l} t={t} showProject={settings.group !== 'project'} />
     ))
   return (
     <PanelFrame

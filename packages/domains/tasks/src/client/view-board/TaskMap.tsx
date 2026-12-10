@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react'
-import type { Task } from '@slayzone/task-contracts'
-import { useTaskTerminalState } from '@slayzone/terminal'
+import { taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { cn, useAppearance } from '@slayzone/ui'
 import type { Column } from '../kanban'
 import type { ControlIndex } from './groups'
@@ -12,18 +12,18 @@ import {
   type MapPoint,
   mapLabel,
   mapNodeState,
-  type QuestionFlow,
-  questionFlows,
+  type NeedsYouFlow,
+  needsYouFlows,
   YOU
 } from './mapLayout'
 
 /**
  * The Tasks panel's Map display (docs/plans/spaces-and-views.md). Grouped by
  * orchestrator: You in the middle, each task linked to whoever controls it, and every
- * open question a dot travelling toward whoever holds it — up to You when it is yours.
- * Any other grouping: one zone per group. A dot's fill is its state, its ring its
+ * task that needs you (the agent group's Needs you) a dot travelling up its links to
+ * You. Any other grouping: one zone per group. A dot's fill is its state, its ring its
  * project's colour; an orchestrator is bigger and shows how many tasks it controls.
- * A click opens the dot's question in the Inbox, or else the task.
+ * A click opens the task.
  */
 
 const STATE_FILL: { readonly [S in MapNodeState]: string } = {
@@ -35,7 +35,7 @@ const STATE_FILL: { readonly [S in MapNodeState]: string } = {
 }
 
 const LEGEND: { state: MapNodeState; label: string }[] = [
-  { state: 'waiting', label: 'Waiting' },
+  { state: 'waiting', label: 'Needs you' },
   { state: 'running', label: 'Running' },
   { state: 'idle', label: 'Idle' },
   { state: 'blocked', label: 'Blocked' },
@@ -60,18 +60,28 @@ export interface TaskMapProps {
   groups: readonly Column[]
   showEmpty: boolean
   index: ControlIndex
-  openAsksOf: (taskId: string) => number
-  /** Open questions and who holds each (null: you). */
-  asks: ReadonlyArray<{ taskId: string; holderId: string | null }>
   projectColor: (projectId: string) => string | undefined
   isDone: (task: Task) => boolean
   blockedTaskIds?: ReadonlySet<string>
   onOpenTask: (task: Task) => void
-  onOpenAsks: (taskId: string) => void
 }
 
+/** What the map's parts read beside its props: the tasks that need you. */
+type MapProps = TaskMapProps & { needsYouIds: ReadonlySet<string> }
+
 export function TaskMap(props: TaskMapProps): React.JSX.Element {
-  const { tasks, byOrchestrator, groups, showEmpty } = props
+  const { tasks, taskById, byOrchestrator, groups, showEmpty, isDone } = props
+  // Needs you: the agent group of each task's main agent and its sessions' blockers.
+  const states = useTerminalStateStore((s) => s.byId)
+  const agentBlocked = useBlockedTaskIds()
+  const needsYouIds = new Set<string>()
+  for (const t of taskById.values())
+    if (
+      taskAgentGroup(t, states[`${t.id}:${t.id}`], agentBlocked.has(t.id), isDone(t)) ===
+      'needs-you'
+    )
+      needsYouIds.add(t.id)
+  const mapProps: MapProps = { ...props, needsYouIds }
   if (tasks.length === 0 && (byOrchestrator || !showEmpty))
     return (
       <MapFrame>
@@ -83,9 +93,9 @@ export function TaskMap(props: TaskMapProps): React.JSX.Element {
   return (
     <MapFrame>
       {byOrchestrator ? (
-        <OrchestratorMap {...props} />
+        <OrchestratorMap {...mapProps} />
       ) : (
-        <ZonesMap {...props} groups={groups} showEmpty={showEmpty} />
+        <ZonesMap {...mapProps} groups={groups} showEmpty={showEmpty} />
       )}
     </MapFrame>
   )
@@ -111,10 +121,7 @@ function MapFrame({ children }: { children: React.ReactNode }): React.JSX.Elemen
   )
 }
 
-type NodeProps = Pick<
-  TaskMapProps,
-  'projectColor' | 'isDone' | 'blockedTaskIds' | 'onOpenTask' | 'onOpenAsks'
->
+type NodeProps = Pick<TaskMapProps, 'projectColor' | 'isDone' | 'blockedTaskIds' | 'onOpenTask'>
 
 const viewBoxOf = (b: MapBox): string => `${b.x} ${b.y} ${b.width} ${b.height}`
 
@@ -123,12 +130,11 @@ const nodePropsOf = (p: TaskMapProps): NodeProps => ({
   projectColor: p.projectColor,
   isDone: p.isDone,
   blockedTaskIds: p.blockedTaskIds,
-  onOpenTask: p.onOpenTask,
-  onOpenAsks: p.onOpenAsks
+  onOpenTask: p.onOpenTask
 })
 
-function OrchestratorMap(props: TaskMapProps): React.JSX.Element {
-  const { tasks, taskById, index, asks, openAsksOf } = props
+function OrchestratorMap(props: MapProps): React.JSX.Element {
+  const { tasks, taskById, index, needsYouIds } = props
   const node = nodePropsOf(props)
   const { reduceMotion } = useAppearance()
   const ids = tasks.map((t) => t.id)
@@ -140,8 +146,8 @@ function OrchestratorMap(props: TaskMapProps): React.JSX.Element {
   )
   const nodes = layout.nodes.filter((n) => taskById.has(n.id))
   const at = new Map<string, MapPoint>([[YOU, layout.you], ...nodes.map((n) => [n.id, n] as const)])
-  const flows = questionFlows(layout, asks).filter((f) => f.path.every((p) => at.has(p)))
-  const forYou = flows.filter((f) => !f.held).length
+  const flows = needsYouFlows(layout, needsYouIds).filter((f) => f.path.every((p) => at.has(p)))
+  const forYou = flows.length
   return (
     <svg
       viewBox={viewBoxOf(layout.box)}
@@ -163,7 +169,7 @@ function OrchestratorMap(props: TaskMapProps): React.JSX.Element {
             x2={from.x}
             y2={from.y}
             strokeWidth={1.5}
-            className={openAsksOf(n.id) > 0 ? 'stroke-warning/50' : 'stroke-border'}
+            className={needsYouIds.has(n.id) ? 'stroke-warning/50' : 'stroke-border'}
           />
         )
       })}
@@ -173,7 +179,7 @@ function OrchestratorMap(props: TaskMapProps): React.JSX.Element {
           You
         </text>
         <text y={44} textAnchor="middle" className="fill-warning-foreground text-[11px]">
-          {forYou} question{forYou === 1 ? '' : 's'} for you
+          {forYou} need{forYou === 1 ? 's' : ''} you
         </text>
       </g>
       {nodes.map((n) => {
@@ -185,37 +191,36 @@ function OrchestratorMap(props: TaskMapProps): React.JSX.Element {
             x={n.x}
             y={n.y}
             controls={isOrchestrator(n.id) ? (index.controlled.get(n.id)?.length ?? 0) : 0}
-            openAsks={openAsksOf(n.id)}
+            needsYou={needsYouIds.has(n.id)}
             maxChars={n.depth >= 2 ? 16 : 20}
             {...node}
           />
         )
       })}
       {flows.map((f, i) => (
-        <QuestionDot key={`${f.taskId}:${i}`} flow={f} at={at} still={reduceMotion} />
+        <NeedsYouDot key={`${f.taskId}:${i}`} flow={f} at={at} still={reduceMotion} />
       ))}
     </svg>
   )
 }
 
-function QuestionDot({
+function NeedsYouDot({
   flow,
   at,
   still
 }: {
-  flow: QuestionFlow
+  flow: NeedsYouFlow
   at: ReadonlyMap<string, MapPoint>
   still: boolean
 }): React.JSX.Element {
   const points = flow.path.map((id) => at.get(id)!)
   const d = `M${points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' L')}`
-  const className = flow.held ? 'fill-agent' : 'fill-warning'
+  const className = 'fill-warning'
   if (still) {
     const [a, b] = points
     return (
       <circle
-        data-testid="map-question"
-        data-held={flow.held ? '' : undefined}
+        data-testid="map-needs-you"
         r={4.5}
         cx={(a.x + b.x) / 2}
         cy={(a.y + b.y) / 2}
@@ -224,12 +229,7 @@ function QuestionDot({
     )
   }
   return (
-    <circle
-      data-testid="map-question"
-      data-held={flow.held ? '' : undefined}
-      r={4.5}
-      className={className}
-    >
+    <circle data-testid="map-needs-you" r={4.5} className={className}>
       <animateMotion
         dur={`${(1.4 * points.length - 0.4).toFixed(1)}s`}
         repeatCount="indefinite"
@@ -239,8 +239,8 @@ function QuestionDot({
   )
 }
 
-function ZonesMap(props: TaskMapProps): React.JSX.Element {
-  const { groups, showEmpty, openAsksOf, taskById, index } = props
+function ZonesMap(props: MapProps): React.JSX.Element {
+  const { groups, showEmpty, needsYouIds, taskById, index } = props
   const node = nodePropsOf(props)
   const { zones, box } = layoutZones(
     groups.map((g) => ({
@@ -293,7 +293,7 @@ function ZonesMap(props: TaskMapProps): React.JSX.Element {
               x={n.x}
               y={n.y}
               controls={index.controlled.get(n.id)?.length ?? 0}
-              openAsks={openAsksOf(n.id)}
+              needsYou={needsYouIds.has(n.id)}
               maxChars={z.labelChars}
               {...node}
             />
@@ -309,30 +309,29 @@ function MapNode({
   x,
   y,
   controls,
-  openAsks,
+  needsYou,
   maxChars,
   projectColor,
   isDone,
   blockedTaskIds,
-  onOpenTask,
-  onOpenAsks
+  onOpenTask
 }: {
   task: Task
   x: number
   y: number
   controls: number
-  openAsks: number
+  needsYou: boolean
   maxChars: number
 } & NodeProps): React.JSX.Element {
-  const agent = useTaskTerminalState(task.id)
+  const agent = useTerminalStateStore((s) => s.byId[`${task.id}:${task.id}`])
   const state = mapNodeState({
-    openAsks,
+    needsYou,
     running: agent === 'running' || agent === 'background',
     done: isDone(task),
     blocked: !!blockedTaskIds?.has(task.id) || !!task.is_blocked
   })
   const r = controls > 0 ? 15 : 10
-  const open = (): void => (openAsks > 0 ? onOpenAsks(task.id) : onOpenTask(task))
+  const open = (): void => onOpenTask(task)
   const color = projectColor(task.project_id)
   return (
     <g
@@ -341,7 +340,7 @@ function MapNode({
       data-testid="map-node"
       data-task-id={task.id}
       data-state={state}
-      data-asks={openAsks || undefined}
+      data-needs-you={needsYou ? '' : undefined}
       transform={`translate(${x.toFixed(1)},${y.toFixed(1)})`}
       className="group cursor-pointer outline-none"
       onClick={open}
@@ -354,10 +353,10 @@ function MapNode({
     >
       <title>
         {task.title}
-        {openAsks > 0 ? ` · ${openAsks} question${openAsks === 1 ? '' : 's'}` : ''}
+        {needsYou ? ' · needs you' : ''}
         {controls > 0 ? ` · controls ${controls}` : ''}
       </title>
-      {openAsks > 0 && (
+      {needsYou && (
         <circle
           r={r + 8}
           strokeWidth={1.5}

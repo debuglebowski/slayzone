@@ -36,7 +36,6 @@ export interface BoardModeConfig extends Omit<ViewConfig, 'groupBy'> {
 /** The card properties agents' reports and the board across projects add. */
 export interface ExtraCardProperties {
   project: boolean
-  asks: boolean
   note: boolean
   progress: boolean
   orchestrator: boolean
@@ -66,7 +65,6 @@ export const GROUPS_BY_MODE: { readonly [M in BoardMode]: readonly BoardGroupKey
 
 export const defaultExtraCardProperties: ExtraCardProperties = {
   project: true,
-  asks: true,
   note: true,
   progress: true,
   orchestrator: true
@@ -155,7 +153,6 @@ export function homeFilterOf(s: ViewBoardState): FilterState {
   const mode = s.viewMode === 'list' ? 'list' : 'board'
   const {
     project: _p,
-    asks: _a,
     note: _n,
     progress: _g,
     orchestrator: _o,

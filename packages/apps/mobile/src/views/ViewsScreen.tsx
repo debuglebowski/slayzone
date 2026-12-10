@@ -12,7 +12,7 @@ import {
   viewsOnPhone
 } from './phone-views'
 import { usePhoneViews } from './PhoneViewsProvider'
-import { mergeAsks, viewCount } from './view-asks'
+import { openHubTasks, viewCount } from './view-tasks'
 
 /** The list stays a readable width on an iPad. */
 const MAX_CONTENT_WIDTH = 720
@@ -46,21 +46,21 @@ export function viewSubtitle(view: PhoneView, feeds: readonly HubFeed[]): string
 
 /**
  * The Views tab: the user's views marked "On the phone" (a view's settings on desktop),
- * in desktop's order, each with its open questions' count (unless its badge is off).
- * Tap one: its questions, one card at a time.
+ * in desktop's order, each with its count (`viewCount`: its tasks in Needs you, or all
+ * its open tasks; none when its badge is off). Tap one: its tasks.
  *
  * Until the views are in: a spinner; when they can't be read: why, and Retry. With
  * several hubs signed in it says which hub the views are from (the first one signed in
- * to); a hub whose questions can't be read says so under the list.
+ * to); a hub whose board can't be read says so under the list.
  */
 export function ViewsScreen({ onOpen }: { onOpen: (viewId: string) => void }) {
   const theme = useTheme()
   const styles = makeStyles(theme)
   const { feeds, retry } = useHubFeeds()
-  const { viewsHub, views, hubs } = usePhoneViews()
+  const { viewsHub, views } = usePhoneViews()
   const shown = views.list ? viewsOnPhone(views.list) : []
-  const open = mergeAsks(hubs, 'open')
-  const failed = hubs.filter((h) => h.open.error !== null)
+  const tasks = openHubTasks(feeds)
+  const failed = feeds.filter((f) => f.board.data === undefined && f.board.error)
 
   let body: ReactNode
   if (!views.list && views.error !== null) {
@@ -96,13 +96,13 @@ export function ViewsScreen({ onOpen }: { onOpen: (viewId: string) => void }) {
         keyExtractor={(view) => view.id}
         contentContainerStyle={styles.list}
         renderItem={({ item }) => {
-          const count = viewCount(item, open, feeds)
+          const count = viewCount(item, tasks)
           const subtitle = viewSubtitle(item, feeds)
           return (
             <Pressable
               testID={`view-${item.id}`}
               accessibilityRole="button"
-              accessibilityLabel={`${item.name}, ${subtitle}${count ? `, ${count} open` : ''}`}
+              accessibilityLabel={`${item.name}, ${subtitle}${count ? `, ${count}` : ''}`}
               onPress={() => onOpen(item.id)}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
@@ -125,9 +125,9 @@ export function ViewsScreen({ onOpen }: { onOpen: (viewId: string) => void }) {
         ListFooterComponent={
           failed.length > 0 ? (
             <View style={styles.footer}>
-              {failed.map((h) => (
-                <Text key={h.hub.id} style={styles.problem}>
-                  Couldn’t load the questions of {h.hub.label}. {h.open.error}
+              {failed.map((f) => (
+                <Text key={f.hub.id} style={styles.problem}>
+                  Couldn’t load the tasks of {f.hub.label}. {f.board.error}
                 </Text>
               ))}
             </View>
@@ -143,7 +143,7 @@ export function ViewsScreen({ onOpen }: { onOpen: (viewId: string) => void }) {
         <Text style={styles.headerTitle} accessibilityRole="header">
           Views
         </Text>
-        {viewsHub && hubs.length > 1 ? (
+        {viewsHub && feeds.length > 1 ? (
           <Text style={styles.headerMeta}>From {viewsHub.label}</Text>
         ) : null}
       </View>

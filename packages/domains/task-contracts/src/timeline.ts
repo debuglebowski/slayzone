@@ -3,9 +3,11 @@ import type { ReportAuthor } from './reports'
 /**
  * The Timeline view panel (docs/plans/spaces-and-views.md, phase 2; design
  * "TIMELINE v2"): one lane per task with agent activity in the range. Bars come from
- * the agents' state history (running) and from asks (waiting on you, from the ask to
- * its answer); marks are the reports (notes, asks, answers, todos). Everything here is
- * derived from what the hub stores — SlayZone ranks and decides nothing.
+ * the agents' state history (running) and, for a task in Needs you now, from when it
+ * began to need you (waiting on you: the live agent group, `waitingSince`); marks are
+ * the reports (notes, replies, todos; asks and answers stored before asks were removed).
+ * Everything here is derived from what the hub stores and the live agent state —
+ * SlayZone ranks and decides nothing.
  *
  * What the hub sends (`timeline.lanes`) is {@link TimelineTask}; the panel shapes it
  * with {@link deriveTimeline}, a pure function of the data, the time and the panel's
@@ -22,7 +24,7 @@ export const TIMELINE_RANGE_LABELS: Record<TimelineRange, string> = {
   '7d': '7 days'
 }
 
-/** A lane's state now: an open ask, an agent working, the task done, or none of these. */
+/** A lane's state now: it needs you, an agent working, the task done, or none of these. */
 export const TIMELINE_LANE_STATES = ['wait', 'run', 'idle', 'done'] as const
 export type TimelineLaneState = (typeof TIMELINE_LANE_STATES)[number]
 export const TIMELINE_LANE_STATE_LABELS: Record<TimelineLaneState, string> = {
@@ -47,10 +49,11 @@ export const TIMELINE_GROUP_LABELS: Record<TimelineGroup, string> = {
 }
 
 /** The report types drawn as marks. */
-export const TIMELINE_MARK_TYPES = ['note', 'ask', 'answer', 'todo'] as const
+export const TIMELINE_MARK_TYPES = ['note', 'reply', 'ask', 'answer', 'todo'] as const
 export type TimelineMarkType = (typeof TIMELINE_MARK_TYPES)[number]
 export const TIMELINE_MARK_LABELS: Record<TimelineMarkType, string> = {
   note: 'Notes',
+  reply: 'Replies',
   ask: 'Asks',
   answer: 'Answers',
   todo: 'Todos'
@@ -109,7 +112,11 @@ export interface TimelineSpan {
   endedAt: string | null
 }
 
-/** An ask, from when it was asked until its answer (null: still open). */
+/**
+ * An ask, from when it was asked until its answer (null: still open).
+ * @deprecated Asks were removed: this hub always sends `waits: []` (kept on the wire so
+ * an older app reading `waits` still works); the panel never reads it.
+ */
 export interface TimelineWait {
   askId: string
   question: string
@@ -138,6 +145,7 @@ export interface TimelineTask {
   /** In a done (terminal) status. */
   done: boolean
   spans: TimelineSpan[]
+  /** @deprecated Always empty (see {@link TimelineWait}); never read. */
   waits: TimelineWait[]
   marks: TimelineMark[]
 }
@@ -325,9 +333,7 @@ export interface TimelineLane {
   state: TimelineLaneState
   segments: TimelineSegment[]
   marks: TimelineMarkGroup[]
-  /** The oldest open ask (its Answer opens it in the Inbox). */
-  openAskId: string | null
-  /** How long it has been waiting on you, now (0: nothing open). */
+  /** How long it has been waiting on you, now (0: it does not need you). */
   waitingFor: number
   /** Agent time in the window. */
   agentTime: number
@@ -357,11 +363,15 @@ export function timelineMarkLine(mark: TimelineMark, withDay: boolean): string {
 const isMarkType = (t: string): t is TimelineMarkType =>
   (TIMELINE_MARK_TYPES as readonly string[]).includes(t)
 
-/** One task's lane in window `w`, or null when it had no activity in it. */
+/**
+ * One task's lane in window `w`, or null when it had no activity in it. `waitingSince`:
+ * when the task began to need you, if it does now (epoch ms; null: it does not).
+ */
 export function timelineLane(
   task: TimelineTask,
   w: TimelineWindow,
-  marks: readonly TimelineMarkType[]
+  marks: readonly TimelineMarkType[],
+  waitingSince: number | null = null
 ): TimelineLane | null {
   const OPEN = Number.POSITIVE_INFINITY
   const runAll = union(
@@ -369,9 +379,7 @@ export function timelineLane(
       .filter((s) => RUN_STATES.has(s.state))
       .map((s) => ({ from: ms(s.startedAt), to: s.endedAt ? ms(s.endedAt) : OPEN }))
   )
-  const waitAll = union(
-    task.waits.map((x) => ({ from: ms(x.askedAt), to: x.answeredAt ? ms(x.answeredAt) : OPEN }))
-  )
+  const waitAll = waitingSince === null ? [] : [{ from: waitingSince, to: OPEN }]
   const run = clip(runAll, w.from, w.now)
   const wait = clip(waitAll, w.from, w.now)
   const inWindow = task.marks.filter((m) => {
@@ -422,9 +430,6 @@ export function timelineLane(
   }
   flush()
 
-  const openAsks = task.waits
-    .filter((x) => !x.answeredAt)
-    .sort((a, b) => ms(a.askedAt) - ms(b.askedAt))
   const lastActivity = Math.max(
     Number.NEGATIVE_INFINITY,
     ...inWindow.map((m) => ms(m.createdAt)),
@@ -436,7 +441,6 @@ export function timelineLane(
     state,
     segments,
     marks: groups,
-    openAskId: openAsks[0]?.askId ?? null,
     waitingFor: openWait ? Math.max(0, w.now - openWait.from) : 0,
     agentTime: total(run),
     lastActivity
@@ -495,19 +499,29 @@ const projectOf = (t: TimelineTask): TimelineProject => ({
   color: t.projectColor
 })
 
-/** Everything the Timeline panel draws, from the hub's data. */
+/**
+ * Everything the Timeline panel draws, from the hub's data. `waitingSince`: when a task
+ * began to need you, if it does now (the live agent group; absent: none does).
+ */
 export function deriveTimeline(
   tasks: readonly TimelineTask[],
-  opts: { now: number; settings: TimelineSettings; view: TimelineViewFilter }
+  opts: {
+    now: number
+    settings: TimelineSettings
+    view: TimelineViewFilter
+    waitingSince?: (taskId: string) => number | null
+  }
 ): DerivedTimeline {
   const { now, settings } = opts
   const inView = timelineTasksInView(tasks, opts.view)
   const since = timelineSince(settings.range, now)
   let earliest: number | null = null
+  const waitingOf = (taskId: string): number | null => opts.waitingSince?.(taskId) ?? null
   for (const t of inView) {
+    const since0 = waitingOf(t.taskId)
     const times = [
       ...t.spans.filter((s) => RUN_STATES.has(s.state)).map((s) => ms(s.startedAt)),
-      ...t.waits.map((x) => ms(x.askedAt)),
+      ...(since0 === null ? [] : [since0]),
       ...t.marks.map((m) => ms(m.createdAt))
     ]
     for (const at of times) {
@@ -517,7 +531,7 @@ export function deriveTimeline(
   }
   const window = timelineWindow(settings.range, now, earliest)
   const all = inView.flatMap((t) => {
-    const lane = timelineLane(t, window, settings.marks)
+    const lane = timelineLane(t, window, settings.marks, waitingOf(t.taskId))
     return lane ? [lane] : []
   })
   const projects = new Map<string, TimelineProject>()
@@ -556,7 +570,7 @@ export function deriveTimeline(
     groups,
     projects: [...projects.values()].sort((a, b) => a.name.localeCompare(b.name)),
     waitingNow: lanes.reduce((s, l) => s + l.waitingFor, 0),
-    waitingTasks: lanes.filter((l) => l.openAskId !== null).length,
+    waitingTasks: lanes.filter((l) => l.state === 'wait').length,
     agentTime: lanes.reduce((s, l) => s + l.agentTime, 0)
   }
 }

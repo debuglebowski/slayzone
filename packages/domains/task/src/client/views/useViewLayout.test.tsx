@@ -34,15 +34,14 @@ const slotOf = (layout: TaskLayout, instanceId: string): LayoutSlot => {
 }
 
 const TASKS = 'tasks:00000001'
-const INBOX = 'inbox:00000001'
 const ACTIVITY = 'activity:00000001'
 
-/** Inbox and Activity as two tabs of one group (Activity shown). */
+/** Tasks and Activity as two tabs of one group (Activity shown). */
 const twoTabs = (): TaskLayout =>
   addInstance(
-    viewPresetLayout('inbox'),
+    viewPresetLayout('tasks'),
     'activity',
-    { type: 'tab', slotId: INBOX },
+    { type: 'tab', slotId: TASKS },
     { id: ACTIVITY }
   ).layout
 
@@ -55,7 +54,7 @@ describe('useViewLayout: the starting layout', () => {
     expect(result.current.layout).toEqual(viewPresetLayout('overview'))
     expect(
       result.current.layout.columns.map((c) => c.slots.map((s) => s.activeInstanceId))
-    ).toEqual([[TASKS], [INBOX, ACTIVITY]])
+    ).toEqual([[TASKS], [ACTIVITY]])
     expect(save).not.toHaveBeenCalled()
   })
 
@@ -75,9 +74,9 @@ describe('useViewLayout: committed edits', () => {
   it('activateTab shows a tab, bumps the rev once and saves', async () => {
     const stored = twoTabs()
     const { result, save } = setup(stored)
-    expect(slotOf(result.current.layout, INBOX).activeInstanceId).toBe(ACTIVITY)
-    await run(() => result.current.activateTab(INBOX))
-    expect(slotOf(result.current.layout, INBOX).activeInstanceId).toBe(INBOX)
+    expect(slotOf(result.current.layout, TASKS).activeInstanceId).toBe(ACTIVITY)
+    await run(() => result.current.activateTab(TASKS))
+    expect(slotOf(result.current.layout, TASKS).activeInstanceId).toBe(TASKS)
     expect(result.current.layout.rev).toBe(stored.rev + 1)
     expect(save).toHaveBeenCalledTimes(1)
     expect(save).toHaveBeenLastCalledWith(result.current.layout)
@@ -96,15 +95,15 @@ describe('useViewLayout: committed edits', () => {
     await run(() => result.current.hideTab(ACTIVITY))
     const slot = slotOf(result.current.layout, ACTIVITY)
     expect(slot.tabs.find((t) => t.instanceId === ACTIVITY)?.hidden).toBe(true)
-    expect(slot.activeInstanceId).toBe(INBOX)
+    expect(slot.activeInstanceId).toBe(TASKS)
     expect(result.current.layout.instances[ACTIVITY]).toBeDefined()
     expect(save).toHaveBeenLastCalledWith(result.current.layout)
   })
 
   it('renameTab names the panel', async () => {
     const { result, save } = setup()
-    await run(() => result.current.renameTab(INBOX, 'Questions'))
-    expect(result.current.layout.instances[INBOX].name).toBe('Questions')
+    await run(() => result.current.renameTab(TASKS, 'Questions'))
+    expect(result.current.layout.instances[TASKS].name).toBe('Questions')
     expect(save).toHaveBeenLastCalledWith(result.current.layout)
   })
 
@@ -114,7 +113,7 @@ describe('useViewLayout: committed edits', () => {
     const layout = result.current.layout
     expect(layout.columns).toHaveLength(2)
     expect(findTab(layout, ACTIVITY)?.columnIndex).toBe(1)
-    expect(slotOf(layout, INBOX).tabs.map((t) => t.instanceId)).toEqual([INBOX])
+    expect(slotOf(layout, TASKS).tabs.map((t) => t.instanceId)).toEqual([TASKS])
     expect(save).toHaveBeenLastCalledWith(layout)
   })
 
@@ -173,8 +172,8 @@ describe('useViewLayout: committed edits', () => {
 
   it('each committed edit bumps the rev by one', async () => {
     const { result, save } = setup()
-    await run(() => result.current.renameTab(INBOX, 'A'))
-    await run(() => result.current.renameTab(INBOX, 'B'))
+    await run(() => result.current.renameTab(TASKS, 'A'))
+    await run(() => result.current.renameTab(TASKS, 'B'))
     await run(() => result.current.closeTab(ACTIVITY))
     expect(save.mock.calls.map(([l]) => l.rev)).toEqual([1, 2, 3])
     expect(result.current.layout.rev).toBe(3)
@@ -197,12 +196,12 @@ describe('useViewLayout: live drags', () => {
 
   it('resizeSlots saves only when the drag ends (persist)', async () => {
     const { result, save } = setup()
-    await run(() => result.current.resizeSlots(INBOX, { [INBOX]: 2, [ACTIVITY]: 1 }, false))
-    expect(slotOf(result.current.layout, INBOX).weight).toBe(2)
+    await run(() => result.current.resizeSlots(TASKS, { [TASKS]: 2, [ACTIVITY]: 1 }, false))
+    expect(slotOf(result.current.layout, TASKS).weight).toBe(2)
     expect(save).not.toHaveBeenCalled()
 
-    await run(() => result.current.resizeSlots(INBOX, { [INBOX]: 3, [ACTIVITY]: 1 }, true))
-    expect(slotOf(result.current.layout, INBOX).weight).toBe(3)
+    await run(() => result.current.resizeSlots(TASKS, { [TASKS]: 3, [ACTIVITY]: 1 }, true))
+    expect(slotOf(result.current.layout, TASKS).weight).toBe(3)
     expect(save).toHaveBeenCalledTimes(1)
     expect(save).toHaveBeenLastCalledWith(result.current.layout)
   })

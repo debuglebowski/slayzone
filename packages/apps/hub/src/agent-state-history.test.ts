@@ -1,11 +1,10 @@
 /**
  * The hub records every agent state change as history (the Timeline), ends what its
- * last run left open, prunes old spans, and closes the hook asks of an agent that exited.
+ * last run left open, and prunes old spans.
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/apps/hub/src/agent-state-history.test.ts
  */
 import { describe, expect, it } from 'vitest'
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { addReport, readTaskReports } from '@slayzone/task/server'
 import { createTestHarness } from '../../../shared/test-utils/ipc-harness.js'
 import { wireAgentStateHistory } from './agent-state-history'
 
@@ -127,32 +126,17 @@ describe('wireAgentStateHistory', () => {
     ])
   })
 
-  it('an agent that exits closes what its session asked, and refreshes the task', async () => {
+  it('an agent that exits ends its span; no new one begins', async () => {
     const t = task()
     const bus = stateBus()
-    const notified: unknown[] = []
     const history = wireAgentStateHistory({
       db: h.slayDb,
       onGlobalStateChange: bus.onGlobalStateChange,
-      notifyRenderer: (c) => notified.push(c)
+      notifyRenderer: () => undefined
     })
     await history.ready
-    const ask = await addReport(
-      h.slayDb,
-      t,
-      { type: 'ask', text: 'Allow Bash?', payload: { source: 'hook', hookKey: 'k', tabId: t } },
-      { type: 'hook', id: 'claude-code' }
-    )
     await bus.emit(`${t}:${t}`, 'running', 'idle')
-    // Its time changed.
-    expect(notified).toEqual([{ taskIds: [t] }])
-    notified.length = 0
     await bus.emit(`${t}:${t}`, 'dead', 'running')
-    const data = await readTaskReports(h.slayDb, t)
-    expect(data.asks.find((a) => a.id === ask.report.id)?.answer?.text).toBe('Agent stopped')
-    // Once, for its time and its asks.
-    expect(notified).toEqual([{ taskIds: [t] }])
-    // The exit ended the span; no new one began.
     expect(spans(t)).toMatchObject([{ state: 'running', ended_at: expect.any(String) }])
     history.stop()
   })

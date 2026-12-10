@@ -1,3 +1,4 @@
+import type { ElectronApplication } from '@playwright/test'
 import {
   test,
   expect,
@@ -9,9 +10,11 @@ import {
 } from '../fixtures/electron'
 import { layoutOf, openTaskWithLayout, panel } from '../fixtures/task-layout'
 
-// The task's Activity panel (docs/plans/spaces-and-views.md, phase 1): what agents
-// reported with `slay report`, via the REST route the CLI calls. Open asks come first
-// and are answered in place; the answer is stored as the user's and closes the ask.
+// The task's Activity panel (docs/plans/spaces-and-views.md, phase 1), read only: the
+// task's todo list, then every report — notes an agent posted with `slay report note`
+// (the REST route the CLI calls), the reply each turn ended with and todos (both from
+// the agent's hooks, written by the hub as `hook`), and, stored before asks were
+// removed, asks with their answers (history: nothing here acts on them).
 
 const ACTIVITY = 'activity:aaaa1111'
 const LAYOUT = layoutOf([
@@ -19,12 +22,48 @@ const LAYOUT = layoutOf([
   { id: 'act', slots: [{ id: 's-act', tabs: [ACTIVITY] }] }
 ])
 
-interface Reports {
-  asks: {
-    id: string
-    question: string
-    answer: { text: string; author: { type: string } } | null
-  }[]
+/**
+ * A report row written straight into the app hub's database (E2E-gated `__db`
+ * forwarder): what the computer relay writes from a hook (`reply`, `todo`), or a type
+ * no longer written at all (`ask`, `answer`). No renderer notice: the next REST report
+ * on the task refreshes the panel.
+ */
+async function storeReport(
+  app: ElectronApplication,
+  row: {
+    taskId: string
+    type: string
+    text: string
+    author: { type: string; id: string | null }
+    item?: string
+    refId?: string
+    payload?: Record<string, unknown>
+  }
+): Promise<string> {
+  const id = crypto.randomUUID()
+  await app.evaluate(
+    async ({}, a) => {
+      const db = (globalThis as Record<string, unknown>).__db as {
+        run: (sql: string, params?: unknown[]) => Promise<unknown>
+      }
+      await db.run(
+        'INSERT INTO task_reports (id, task_id, type, text, ref_id, item, payload, author_type, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        a
+      )
+    },
+    [
+      id,
+      row.taskId,
+      row.type,
+      row.text,
+      row.refId ?? null,
+      row.item ?? null,
+      row.payload ? JSON.stringify(row.payload) : null,
+      row.author.type,
+      row.author.id
+    ]
+  )
+  return id
 }
 
 test.describe('Activity panel', () => {
@@ -44,65 +83,67 @@ test.describe('Activity panel', () => {
     projectId = p.id
   })
 
-  async function api<T>(method: 'GET' | 'POST', route: string, body?: object) {
+  async function api(route: string, body: object) {
     const res = await fetch(`http://${hub}${route}`, {
-      method,
+      method: 'POST',
       headers: { 'content-type': 'application/json', 'x-slayzone-caller': 'agent' },
-      body: body ? JSON.stringify(body) : undefined
+      body: JSON.stringify(body)
     })
-    return { status: res.status, body: (await res.json()) as { ok: boolean; data: T } }
+    return { status: res.status, body: (await res.json()) as { ok: boolean; error?: string } }
   }
 
-  test('shows notes, todos and an open ask; answering it closes the ask', async ({
+  test('shows notes, replies, todos and stored asks with their answers', async ({
+    electronApp,
     mainWindow: page
   }) => {
     const taskId = await openTaskWithLayout(page, projectId, 'Reporting task', LAYOUT, [ACTIVITY])
     const route = `/api/tasks/${taskId}/reports`
     const author = { type: 'agent', id: 'claude-code' }
-    expect(
-      (await api('POST', route, { type: 'note', text: 'Root cause found', author })).status
-    ).toBe(200)
-    expect(
-      (
-        await api('POST', route, {
-          type: 'todo',
-          text: 'Snapshot tests',
-          item: 'snap',
-          state: 'doing',
-          author
-        })
-      ).status
-    ).toBe(200)
-    const ask = await api<{ report: { id: string } }>('POST', route, {
+    const hook = { type: 'hook', id: 'claude-code' }
+    // An agent may only post notes: an ask is refused.
+    const ask = await api(route, { type: 'ask', text: 'Go on?', author })
+    expect(ask.status).toBe(400)
+
+    // From the agent's hooks: a todo and its turn's reply.
+    await storeReport(electronApp, {
+      taskId,
+      type: 'todo',
+      text: 'Snapshot tests',
+      item: 'snap',
+      payload: { state: 'doing', source: 'hook' },
+      author: hook
+    })
+    await storeReport(electronApp, {
+      taskId,
+      type: 'reply',
+      text: 'Fixed the snapshot drift.',
+      author: hook
+    })
+    // History: an ask and its answer, stored before asks were removed.
+    const askId = await storeReport(electronApp, {
+      taskId,
       type: 'ask',
       text: 'Re-record or pin 26.1?',
-      context: 'Three snapshot tests fail after the SDK bump.',
-      options: [
-        { title: 'Re-record', description: 'Accept the new rendering' },
-        { title: 'Pin 26.1' }
-      ],
       author
     })
-    expect(ask.status).toBe(200)
+    await storeReport(electronApp, {
+      taskId,
+      type: 'answer',
+      text: 'Re-record',
+      refId: askId,
+      author: { type: 'user', id: null }
+    })
+    expect((await api(route, { type: 'note', text: 'Root cause found', author })).status).toBe(200)
 
     const activity = panel(page, ACTIVITY)
-    const openAsk = activity.getByTestId('activity-open-ask')
-    await expect(openAsk).toContainText('Re-record or pin 26.1?', { timeout: 10_000 })
-    await expect(openAsk).toContainText('Accept the new rendering')
+    const row = (type: string) =>
+      activity.locator(`[data-testid="activity-row"][data-type="${type}"]`)
+    await expect(row('note')).toContainText('Root cause found', { timeout: 10_000 })
+    await expect(row('reply')).toContainText('Fixed the snapshot drift.')
+    await expect(row('reply')).toContainText('Auto')
     await expect(activity.getByTestId('activity-todos')).toContainText('Snapshot tests')
-    await expect(activity.locator('[data-testid="activity-row"][data-type="note"]')).toContainText(
-      'Root cause found'
-    )
-
-    await openAsk.getByRole('button', { name: /Re-record/ }).click()
-    await expect(openAsk).toHaveCount(0, { timeout: 10_000 })
-    const after = await api<Reports>('GET', route)
-    expect(after.body.data.asks[0].answer).toMatchObject({
-      text: 'Re-record',
-      author: { type: 'user' }
-    })
-    await expect(
-      activity.locator('[data-testid="activity-row"][data-type="answer"]')
-    ).toContainText('Re-record')
+    await expect(row('todo')).toContainText('Snapshot tests · doing')
+    await expect(row('ask')).toContainText('Re-record or pin 26.1?')
+    await expect(row('answer')).toContainText('Re-record or pin 26.1? → “Re-record”')
   })
 })

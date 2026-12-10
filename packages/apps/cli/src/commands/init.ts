@@ -25,9 +25,7 @@ Never read or write SlayZone's own data (\`$SLAYZONE_ROOT\`, \`~/.slayzone\`, it
 
 Prefer native file-editing tools for ordinary source changes. Use scripts when bulk transformations materially benefit from them. Formatters, generators, and package managers may write their normal outputs.
 
-## Report what you are doing
-
-The user follows your work through \`slay report\` (see the slay-report skill), often without opening your task. End every turn with exactly one report: \`done\` (finished, ready to review), \`note\` (progress), \`blocked\` (until someone steps in, including to come back after CI or another task), or \`ask\` when you need the user's decision. Use \`todo\` for the steps of multi-step work.
+During a long turn you may post a progress line with \`slay report note "<text>"\` (optional, never required). When your turn ends, SlayZone shows the first line of your last message as the task's status.
 `
 
 type SkillStats = { installed: number; updated: number; skipped: number }

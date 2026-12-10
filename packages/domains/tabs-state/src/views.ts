@@ -1,6 +1,6 @@
 /**
  * Views (docs/plans/spaces-and-views.md, phase 2): user-made workspaces of panels that
- * are not a task's: an Inbox, the board across projects, everything agents reported.
+ * are not a task's: what needs you, the board across projects, everything agents reported.
  * The Home tab shows the active view (none: today's Home board). A view is global,
  * optionally filtered to one project (`scope`). A project's dashboard (its 🏠) is not
  * one of them: it lives on the project (`dashboardView`).
@@ -28,9 +28,12 @@ export const VIEW_ICONS = [
 ] as const
 export type ViewIcon = (typeof VIEW_ICONS)[number]
 
-/** What an empty view starts with (`layout` null). */
+/**
+ * What an empty view starts with (`layout` null). `tasks`: one Tasks panel (Needs me's).
+ * Saved before the Inbox panel was removed, `inbox` reads as `tasks` ({@link parseView}).
+ */
 export const VIEW_PRESETS = [
-  'inbox',
+  'tasks',
   'overview',
   'activity',
   'project',
@@ -41,28 +44,30 @@ export const VIEW_PRESETS = [
 export type ViewPreset = (typeof VIEW_PRESETS)[number]
 
 /**
- * A filter on a view's tasks (`view-tasks.ts` decides): the ones that need you (an open
- * ask), running agents, tasks in review, or bugs. A view shows the tasks passing any of
+ * A filter on a view's tasks (`view-tasks.ts` decides): the ones that need you (Needs
+ * you: the agent group, `agentGroup`), running agents, tasks in review, or bugs. A view shows the tasks passing any of
  * its filters; with none, all of them.
  */
 export const VIEW_TASK_FILTERS = ['needs', 'running', 'review', 'bugs'] as const
 export type ViewTaskFilter = (typeof VIEW_TASK_FILTERS)[number]
 
 /**
- * The count next to a view in the sidebar: its tasks with an open ask, its open tasks,
+ * The count next to a view in the sidebar: its tasks in Needs you, its open tasks,
  * the pull requests that ask me to act (review, address, merge: the review inbox's
- * `actionable`), the tasks in triage, or none.
+ * `actionable`), the tasks in triage, or none. Saved before asks were removed, `asks`
+ * (its open asks) reads as `needs` ({@link parseView}).
  */
-export const VIEW_BADGES = ['asks', 'all', 'prs', 'triage', 'off'] as const
+export const VIEW_BADGES = ['needs', 'all', 'prs', 'triage', 'off'] as const
 export type ViewBadge = (typeof VIEW_BADGES)[number]
 
 /**
- * Desktop notifications for a view: its tasks' new asks, every report, or none — or, for
+ * Desktop notifications for a view: a task of it entering Needs you, every report, or
+ * none (saved before asks were removed, `asks` reads as `needs`) — or, for
  * a view holding a Pull requests panel, a PR newly needing my review or returned to me
  * (the review inbox's `ReviewNotifier`; task reports stay quiet) — or, `triage`, a task
  * newly in triage (`TriageNotifier`).
  */
-export const VIEW_NOTIFIES = ['asks', 'all', 'prs', 'triage', 'off'] as const
+export const VIEW_NOTIFIES = ['needs', 'all', 'prs', 'triage', 'off'] as const
 export type ViewNotify = (typeof VIEW_NOTIFIES)[number]
 
 export interface ViewDef {
@@ -86,15 +91,15 @@ export interface ViewDef {
 /** What a view's settings are when nothing says otherwise (saved before they existed). */
 export const VIEW_SETTING_DEFAULTS: Pick<ViewDef, 'taskFilters' | 'badge' | 'notify' | 'phone'> = {
   taskFilters: [],
-  badge: 'asks',
-  notify: 'asks',
+  badge: 'needs',
+  notify: 'needs',
   phone: true
 }
 
 /** The settings a view the user makes starts with: counted, quiet, off the phone. */
 const MADE_VIEW_SETTINGS: Pick<ViewDef, 'taskFilters' | 'badge' | 'notify' | 'phone'> = {
   taskFilters: [],
-  badge: 'asks',
+  badge: 'needs',
   notify: 'off',
   phone: false
 }
@@ -112,7 +117,7 @@ export function defaultViews(): ViewDef[] {
       projectIds: [],
       ...VIEW_SETTING_DEFAULTS,
       taskFilters: ['needs'],
-      preset: 'inbox',
+      preset: 'tasks',
       layout: null
     },
     {
@@ -287,6 +292,14 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const oneOf = <T extends string>(list: readonly T[], v: unknown, fallback: T): T =>
   list.includes(v as T) ? (v as T) : fallback
 
+/**
+ * Values saved before agent asks were removed (v0.46): the Inbox preset is a Tasks
+ * panel's, a count or notification of open asks is one of the tasks in Needs you.
+ */
+const LEGACY_VIEW_VALUES: Readonly<Record<string, string>> = { inbox: 'tasks', asks: 'needs' }
+const current = (v: unknown): unknown =>
+  typeof v === 'string' && Object.hasOwn(LEGACY_VIEW_VALUES, v) ? LEGACY_VIEW_VALUES[v] : v
+
 /** Each distinct non-empty string of `v` (an array); null when `v` is not an array. */
 const idsOf = (v: unknown): string[] | null =>
   Array.isArray(v)
@@ -319,7 +332,9 @@ export function cleanViewPatch(patch: ViewSettingsPatch): ViewSettingsPatch {
 
 /**
  * One saved view, or null when it cannot be read. Settings saved before they existed
- * (or unreadable) take {@link VIEW_SETTING_DEFAULTS}. Saved with one project (`scope`,
+ * (or unreadable) take {@link VIEW_SETTING_DEFAULTS}; ones saved before asks were removed
+ * read as their Needs-you successors (`LEGACY_VIEW_VALUES`; its layout's Inbox panel:
+ * `parseTaskLayout`). Saved with one project (`scope`,
  * null for all) and one Show (`show`, 'all' for everything) before both took several.
  */
 export function parseView(raw: unknown): ViewDef | null {
@@ -328,9 +343,7 @@ export function parseView(raw: unknown): ViewDef | null {
   const icon = (VIEW_ICONS as readonly unknown[]).includes(raw.icon)
     ? (raw.icon as ViewIcon)
     : 'grid'
-  const preset = (VIEW_PRESETS as readonly unknown[]).includes(raw.preset)
-    ? (raw.preset as ViewPreset)
-    : 'blank'
+  const preset = oneOf(VIEW_PRESETS, current(raw.preset), 'blank')
   return {
     id: raw.id,
     name,
@@ -338,8 +351,8 @@ export function parseView(raw: unknown): ViewDef | null {
     projectIds:
       idsOf(raw.projectIds) ?? (typeof raw.scope === 'string' && raw.scope ? [raw.scope] : []),
     taskFilters: filtersOf(raw.taskFilters) ?? VIEW_TASK_FILTERS.filter((f) => f === raw.show),
-    badge: oneOf(VIEW_BADGES, raw.badge, VIEW_SETTING_DEFAULTS.badge),
-    notify: oneOf(VIEW_NOTIFIES, raw.notify, VIEW_SETTING_DEFAULTS.notify),
+    badge: oneOf(VIEW_BADGES, current(raw.badge), VIEW_SETTING_DEFAULTS.badge),
+    notify: oneOf(VIEW_NOTIFIES, current(raw.notify), VIEW_SETTING_DEFAULTS.notify),
     phone: typeof raw.phone === 'boolean' ? raw.phone : VIEW_SETTING_DEFAULTS.phone,
     preset,
     layout: raw.layout == null ? null : parseTaskLayout(raw.layout)

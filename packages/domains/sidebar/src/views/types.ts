@@ -4,7 +4,6 @@ import type { Task } from '@slayzone/task-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import type { Project, ColumnConfig } from '@slayzone/projects-contracts'
 import type { ReviewPrRow } from '@slayzone/worktrees/client/reviews'
-import type { OpenAskRow } from '@slayzone/tabs-state'
 
 export interface SidebarViewContext {
   projects: Project[]
@@ -45,15 +44,11 @@ export interface SidebarViewContext {
   blockedTaskIds?: Set<string>
   /** Task id → its agent's latest note (the Tasks block's status line). Absent: none shown. */
   taskStatusLines?: ReadonlyMap<string, string>
-  /** Tasks with an open ask (a Tasks block's reason says "asks"). */
-  taskOpenAsks?: ReadonlySet<string>
   /**
    * The space builder's sample PRs (Mock data): a Reviews block draws these instead of
    * asking GitHub. Absent: the live review inbox (`useReviewPrs`).
    */
   reviewsPreview?: { rows: ReviewPrRow[] }
-  /** Every open ask, one per question (a view's Questions badge counts them). */
-  openAsks?: readonly OpenAskRow[]
   /** Reorder a flat list of task ids (writes "order" col). */
   onTaskReorder?: (taskIds: string[]) => void
   /**

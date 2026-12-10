@@ -124,19 +124,6 @@ const activitySettings = z.looseObject({
   filterWho: optStringSet,
   groupBy: z.enum(ACTIVITY_GROUP_BYS).optional()
 })
-export const INBOX_SIDES = ['activity', 'chat', 'none'] as const
-export type InboxSide = (typeof INBOX_SIDES)[number]
-const inboxSettings = z.looseObject({
-  /**
-   * What shows beside the question: the asking task's activity (absent: the default),
-   * its chat, or nothing.
-   */
-  side: z.enum(INBOX_SIDES).optional(),
-  /** Before `side`: the chat showed beside the question. Read when `side` is absent. */
-  showChat: z.boolean().optional(),
-  /** The list of questions left of the card (absent: shown; `false`: hidden, L). */
-  list: z.boolean().optional()
-})
 const orchestratorSettings = z.looseObject({
   /** The task whose agent the panel shows (absent: none picked yet). */
   taskId: optString
@@ -173,7 +160,6 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   processes: noSettings,
   settings: settingsSettings,
   activity: activitySettings,
-  inbox: inboxSettings,
   tasks: noSettings,
   timeline: timelineSettings,
   orchestrator: orchestratorSettings,
@@ -193,7 +179,6 @@ export type ArtifactPanelSettings = z.infer<typeof artifactSettings>
 export type GitPanelSettings = z.infer<typeof gitSettings>
 export type SettingsPanelSettings = z.infer<typeof settingsSettings>
 export type ActivityPanelSettings = z.infer<typeof activitySettings>
-export type InboxPanelSettings = z.infer<typeof inboxSettings>
 export type OrchestratorPanelSettings = z.infer<typeof orchestratorSettings>
 export type PortalPanelSettings = z.infer<typeof portalSettings>
 export type PrsPanelSettings = z.infer<typeof prsSettings>
@@ -312,8 +297,21 @@ const LEGACY_CARD_KINDS: Readonly<Record<string, SettingsCardId>> = {
   details: 'details'
 }
 
+/**
+ * The Inbox panel (a view's open agent asks), removed with the asks: a stored one is
+ * read as a Tasks panel in its place — or dropped, when the layout already has a Tasks
+ * panel (the old Overview: the board beside the Inbox). See {@link normalizeLayoutTree}.
+ */
+const LEGACY_INBOX_KIND = 'inbox'
+
 function parseInstance(id: string, raw: unknown): PanelInstance | null {
   if (!isRecord(raw)) return null
+  if (raw.kind === LEGACY_INBOX_KIND) {
+    const inst: PanelInstance = { id, kind: 'tasks', settings: {} }
+    const name = cleanName(raw.name)
+    if (name) inst.name = name
+    return inst
+  }
   const card =
     typeof raw.kind === 'string' && hasOwn(LEGACY_CARD_KINDS, raw.kind)
       ? LEGACY_CARD_KINDS[raw.kind]
@@ -344,11 +342,28 @@ export function pickActiveTab(tabs: readonly LayoutTab[], preferred: unknown): s
   return (tabs.find((t) => !t.hidden) ?? tabs[0])?.instanceId ?? null
 }
 
+/** Whether a tab of the raw tree shows an instance of `kind`. */
+function hasTabOfKind(rawColumns: unknown, instIn: Record<string, unknown>, kind: string): boolean {
+  for (const rc of Array.isArray(rawColumns) ? rawColumns : []) {
+    if (!isRecord(rc)) continue
+    for (const rs of Array.isArray(rc.slots) ? rc.slots : []) {
+      if (!isRecord(rs)) continue
+      for (const rt of Array.isArray(rs.tabs) ? rs.tabs : []) {
+        if (!isRecord(rt) || typeof rt.instanceId !== 'string') continue
+        const inst = hasOwn(instIn, rt.instanceId) ? instIn[rt.instanceId] : undefined
+        if (isRecord(inst) && inst.kind === kind) return true
+      }
+    }
+  }
+  return false
+}
+
 /**
  * Repair a layout tree: every instance in exactly one tab (later duplicates and
  * dangling refs dropped, unreferenced instances dropped), unique column/slot ids,
  * positive weights, a valid active tab, no empty slots or columns. Hidden slots
- * and tabs stay where they are. Does not cap the column count.
+ * and tabs stay where they are. Does not cap the column count. A removed Inbox panel
+ * becomes a Tasks panel, unless the layout has one already ({@link LEGACY_INBOX_KIND}).
  */
 export function normalizeLayoutTree(rawColumns: unknown, rawInstances: unknown): LayoutTree {
   const instIn = isRecord(rawInstances) ? rawInstances : {}
@@ -359,6 +374,8 @@ export function normalizeLayoutTree(rawColumns: unknown, rawInstances: unknown):
   // Tabs an older app parked (hidden, set aside by a layout switch): they join the
   // last shown group as tabs once the tree is read.
   const legacyParked: string[] = []
+  // A stored Inbox panel becomes the layout's Tasks panel, only when it has none.
+  let keepLegacyInbox = !hasTabOfKind(rawColumns, instIn, 'tasks')
   for (const rc of Array.isArray(rawColumns) ? rawColumns : []) {
     if (!isRecord(rc)) continue
     const slots: LayoutSlot[] = []
@@ -369,6 +386,10 @@ export function normalizeLayoutTree(rawColumns: unknown, rawInstances: unknown):
         if (!isRecord(rt) || typeof rt.instanceId !== 'string') continue
         const id = rt.instanceId
         if (hasOwn(instances, id) || !hasOwn(instIn, id)) continue
+        if (isRecord(instIn[id]) && instIn[id].kind === LEGACY_INBOX_KIND) {
+          if (!keepLegacyInbox) continue
+          keepLegacyInbox = false
+        }
         const inst = parseInstance(id, instIn[id])
         if (!inst) continue
         instances[id] = inst

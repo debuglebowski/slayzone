@@ -39,12 +39,12 @@ beforeEach(() => {
 
 describe('openTriageView', () => {
   it('finds the first view holding a triage panel', () => {
-    const views = [view('a', { preset: 'inbox' }), view('b', { preset: 'triage' })]
+    const views = [view('a', { preset: 'tasks' }), view('b', { preset: 'triage' })]
     expect(findTriageViewId(views)).toBe('b')
     expect(findTriageViewId(views.slice(0, 1))).toBeNull()
     // A saved layout counts as it is, not its preset.
     expect(
-      findTriageViewId([view('c', { preset: 'triage', layout: viewPresetLayout('inbox') })])
+      findTriageViewId([view('c', { preset: 'triage', layout: viewPresetLayout('tasks') })])
     ).toBeNull()
   })
 

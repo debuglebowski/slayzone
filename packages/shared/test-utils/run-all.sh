@@ -1166,7 +1166,6 @@ run_harness packages/domains/voice/src/shared/turn-detector.test.ts
 run_harness packages/domains/voice/src/shared/voice-loop.test.ts
 run_harness packages/apps/hub/src/store-rollback-recovery.test.ts
 run_harness packages/domains/terminal-contracts/src/agent-hook.test.ts
-run_harness packages/domains/terminal-contracts/src/agent-stop-gate.test.ts
 run_harness packages/domains/terminal-contracts/src/session-blocker.test.ts
 # Background work beside the main agent: the row marker's count (dev servers not counted) + tooltip.
 run_harness packages/domains/terminal-contracts/src/background-work.test.ts
@@ -1392,6 +1391,7 @@ run_harness packages/apps/api/src/http/rest-api/tasks/controls.test.ts
 run_harness packages/domains/task/src/server/reports.test.ts
 run_harness packages/domains/task/src/server/mentions.test.ts
 run_harness packages/domains/task/src/server/reports-router.test.ts
+run_harness packages/domains/task/src/server/controls.test.ts
 run_harness packages/apps/computer/src/handlers/agent-reports.test.ts
 run_harness packages/apps/hub/src/agent-reports-relay-consumer.test.ts
 run_harness packages/domains/task/src/server/findings-router.test.ts
@@ -1443,7 +1443,6 @@ run_harness packages/apps/api/src/http/rest-api/artifacts/versions.test.ts
 # run host-side; asserts the CLI's exact result shape + flag semantics.
 run_harness packages/apps/api/src/http/rest-api/artifacts/search.test.ts
 run_harness packages/apps/api/src/http/rest-api/agent-hook-attention.test.ts
-run_harness packages/apps/api/src/http/rest-api/agent-stop-gate.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/archive-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/archive-many-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/create-task.test.ts
@@ -2050,7 +2049,6 @@ run_vitest_files "vitest (swept-in suites)" \
   packages/domains/task/src/client/task-computer-place.test.ts \
   packages/domains/task/src/client/DescriptionDialog.test.tsx \
   packages/domains/task/src/client/task-detail/useDescriptionDraft.test.tsx \
-  packages/domains/task/src/client/views/askArtifacts.test.ts \
   packages/domains/task/src/client/agentPlace.test.tsx \
   packages/domains/task/src/client/TaskRefChip.test.ts \
   packages/domains/task/src/client/views/OrchestratorPanel.test.ts \

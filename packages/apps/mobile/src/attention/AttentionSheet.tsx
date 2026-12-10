@@ -9,7 +9,6 @@ import {
   View
 } from 'react-native'
 import { agentDotOf } from '../board/card-model'
-import { useOpenAskKeys } from '../views/open-asks'
 import type { AgentRow } from '../agents/hub-agents'
 import type { HubFeed } from '../hub-board'
 import { useHubFeeds } from '../hub-connections'
@@ -52,8 +51,7 @@ export function AttentionSheet({
   const styles = makeStyles(theme)
   const { clientFor } = useHubFeeds()
   const [onlyProject, setOnlyProject] = useState(false)
-  const asks = useOpenAskKeys()
-  const rows = attentionRows(feeds, onlyProject && project ? project : null, asks)
+  const rows = attentionRows(feeds, onlyProject && project ? project : null)
   const load = attentionLoad(feeds)
   const severalHubs = feeds.length > 1
 

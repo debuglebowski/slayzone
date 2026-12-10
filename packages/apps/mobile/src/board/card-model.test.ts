@@ -206,9 +206,20 @@ describe('waiting counts', () => {
       )
     ]
     expect(waitingAgentCount(list)).toBe(1)
-    const asks = new Set([`${homeHub.id}\nc`])
-    expect(waitingAgentCount(list, asks)).toBe(2)
-    expect(projectWaitingCounts(list, asks).get(`${homeHub.id}\np`)).toBe(2)
+    expect(projectWaitingCounts(list).get(`${homeHub.id}\np`)).toBe(1)
+    // A session blocked on the user (agent state) puts a running task in Needs you.
+    const [one] = list
+    const blocked = [
+      {
+        ...one,
+        agents: {
+          ...one.agents,
+          state: { ...one.agents.state, waitingById: { 'c:c': { awaitingUser: true } } }
+        }
+      }
+    ]
+    expect(waitingAgentCount(blocked)).toBe(2)
+    expect(projectWaitingCounts(blocked).get(`${homeHub.id}\np`)).toBe(2)
   })
 })
 

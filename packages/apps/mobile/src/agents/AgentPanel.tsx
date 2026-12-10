@@ -45,7 +45,6 @@ import { BottomSheet } from '../ui-kit/Chrome'
 import { AgentDot } from '../ui-kit/TaskGlyphs'
 import { agentStateLabel } from './agent-status'
 import { sessionIdOf, taskBlocked, taskGroupOf } from './hub-agents'
-import { useOpenAskKeys } from '../views/open-asks'
 import { claimOpening } from './opening-reads'
 import { AGENT_SNAPSHOT_QUERY_KEY } from './use-hub-agent-sessions'
 import {
@@ -107,8 +106,8 @@ export interface AgentNav {
   needsYou: boolean
   /** It works (starting, running, subagents): Stop is up front. */
   working: boolean
-  /** An agent of the task is blocked on the user (a question, a permission, an open
-   *  ask — the hub's blockers), or a chat's agent waits for the user's answer. */
+  /** An agent of the task is blocked on the user (a question, a permission — the hub's
+   *  blockers), or a chat's agent waits for the user's answer. */
   waiting: boolean
   /** An action runs, or the agents' states are still loading. */
   busy: boolean
@@ -343,10 +342,9 @@ export function AgentPanel({
   if (jobs > 0) statusParts.push(`${jobs} background ${jobs === 1 ? 'job' : 'jobs'}`)
   if (showHub) statusParts.push(feed.hub.label)
   // The dot: the main agent's state only. Needs you (the shared group) is its own fact.
-  const openAsks = useOpenAskKeys()
   const dot = agentDotOf(state)
-  const needsYou = taskGroupOf(feed, task, openAsks) === 'needs-you'
-  const blocked = taskBlocked(feed, taskId, openAsks)
+  const needsYou = taskGroupOf(feed, task) === 'needs-you'
+  const blocked = taskBlocked(feed, taskId)
 
   const actions: Array<{
     name: string

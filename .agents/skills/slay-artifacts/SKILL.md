@@ -160,7 +160,7 @@ curl -s https://example.com/data.json | slay tasks artifacts append <artifactId>
 
 ## View artifacts
 
-Views (the user's workspaces in the sidebar: Inbox, Tasks board, Activity …) own artifacts too, shown in a view's Artifacts and Artifact panels. Use them for what belongs to no one task: an orchestrator's daily brief, a status page, a release checklist. A view is the user's own; name it by its id or its name (any case), or a unique prefix of either.
+Views (the user's workspaces in the sidebar: Tasks board, Activity …) own artifacts too, shown in a view's Artifacts and Artifact panels. Use them for what belongs to no one task: an orchestrator's daily brief, a status page, a release checklist. A view is the user's own; name it by its id or its name (any case), or a unique prefix of either.
 
 - `slay views list [--json]` — the user's views: id, name, how many artifacts each has.
 - `slay views artifacts list <view> [--json] [--tree]` — a view's artifacts and folders.

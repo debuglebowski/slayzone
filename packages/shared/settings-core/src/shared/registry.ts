@@ -63,9 +63,6 @@ const KEYS: Readonly<Record<string, SettingRule>> = {
   // agent startup mode (warm pool in hub composition.ts, task create's warm reserve,
   // boot restore in task-terminals tab-flags.ts)
   terminal_agent_startup: overridable,
-  // report enforcement: Stop gate + mid-turn nudge (api agent-stop-gate.ts, decided
-  // by the sidecar route locally and the hub for relayed hooks)
-  agent_report_enforcement: overridable,
   // move a task with its PR: the master switch (key kept from when merged → done was
   // the only move) and the PR phase → column mapping (worktrees pr-merge-done-watcher.ts)
   pr_merge_marks_done: overridable,

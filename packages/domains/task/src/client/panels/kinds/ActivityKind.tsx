@@ -17,7 +17,7 @@ export function ActivityKind({ panelId }: PanelKindProps): React.JSX.Element {
       className="overflow-hidden flex flex-col"
     >
       {hasReports === false && <HubTooOld what="Agents' reports" />}
-      <TaskActivityFeed taskId={task.id} enabled={hasReports === true} answerHere />
+      <TaskActivityFeed taskId={task.id} enabled={hasReports === true} />
     </PanelFrame>
   )
 }

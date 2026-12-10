@@ -6,10 +6,10 @@ import type { ExtraCardProperties } from './boardState'
 
 /**
  * The card properties a view's Tasks panel adds to the Home board's cards and rows
- * (docs/plans/spaces-and-views.md): Project, Asks (open questions; a click opens them in
- * the Inbox), Latest note, Progress (todos done of total) and Orchestrator (🧭 N for a
- * task that controls N, ↳ for who controls it). A board without the context — the Home
- * tab's — shows none of them.
+ * (docs/plans/spaces-and-views.md): Project, Latest note (the newest note or reply),
+ * Progress (todos done of total) and Orchestrator (🧭 N for a task that controls N, ↳
+ * for who controls it). A board without the context — the Home tab's — shows none of
+ * them.
  */
 export interface CardExtras {
   show: ExtraCardProperties
@@ -18,8 +18,6 @@ export interface CardExtras {
   controllerOf: ReadonlyMap<string, string>
   controlledCount: ReadonlyMap<string, number>
   titleOf: (taskId: string) => string | undefined
-  /** Open the task's questions (the Inbox). */
-  onAsks: (taskId: string) => void
 }
 
 export const CardExtrasContext = createContext<CardExtras | null>(null)
@@ -38,7 +36,6 @@ export function cardExtrasOf(x: CardExtras | null, task: Task) {
   const controller = x.show.orchestrator ? x.controllerOf.get(task.id) : undefined
   const extras = {
     note: x.show.note && d?.note ? statusLine(d.noteType ?? 'note', d.note) : null,
-    asks: x.show.asks ? (d?.openAsks ?? 0) : 0,
     progress: x.show.progress && d && d.todosTotal > 0 ? d : null,
     project,
     controls,
@@ -46,7 +43,6 @@ export function cardExtrasOf(x: CardExtras | null, task: Task) {
   }
   const any =
     extras.note !== null ||
-    extras.asks > 0 ||
     extras.progress !== null ||
     !!extras.project ||
     extras.controls > 0 ||
@@ -74,20 +70,16 @@ export function CardNote({
   )
 }
 
-/** Asks · Progress · Orchestrator · Project, as small chips. */
+/** Progress · Orchestrator · Project, as small chips. */
 export function CardExtrasChips({
-  taskId,
   extras,
-  onAsks,
   className
 }: {
-  taskId: string
   extras: CardExtrasData
-  onAsks: (taskId: string) => void
   className?: string
 }): React.JSX.Element | null {
-  const { asks, progress, controls, controllerTitle, project } = extras
-  if (!asks && !progress && !controls && !controllerTitle && !project) return null
+  const { progress, controls, controllerTitle, project } = extras
+  if (!progress && !controls && !controllerTitle && !project) return null
   return (
     <span className={cn('flex min-w-0 flex-wrap items-center gap-2', className)}>
       {controls > 0 && (
@@ -109,21 +101,6 @@ export function CardExtrasChips({
           <CornerDownRight className="size-3 shrink-0" />
           <span className="truncate">{controllerTitle}</span>
         </span>
-      )}
-      {asks > 0 && (
-        <button
-          type="button"
-          data-testid="card-asks"
-          title="Open in Inbox"
-          className="shrink-0 rounded-full bg-warning px-1.5 text-[10px] font-semibold leading-4 text-warning-contrast hover:bg-warning-emphasis"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            onAsks(taskId)
-          }}
-        >
-          {asks} ask{asks === 1 ? '' : 's'}
-        </button>
       )}
       {progress && (
         <span
