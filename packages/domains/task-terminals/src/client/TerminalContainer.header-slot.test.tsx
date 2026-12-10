@@ -82,6 +82,7 @@ const { TooltipProvider } = await import('@slayzone/ui')
 
 beforeEach(() => {
   groups = [mainGroup]
+  pins = ['sessions']
   sessions = [
     { id: 'a', isCurrent: true },
     { id: 'b', isCurrent: false }
@@ -89,7 +90,17 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const container = <TerminalContainer isActive taskId="task" cwd="/repo" defaultMode="claude-chat" />
+/** The user's header pins (one list for every agent panel). */
+let pins: string[] = ['sessions']
+const container = (): React.JSX.Element => (
+  <TerminalContainer
+    isActive
+    taskId="task"
+    cwd="/repo"
+    defaultMode="claude-chat"
+    headerPins={{ pins, toggle: () => {}, move: () => {} }}
+  />
+)
 
 /** A host's header with its slot, the agent under it (SuperSlay's Agent panel). */
 function Host(): React.JSX.Element {
@@ -97,17 +108,17 @@ function Host(): React.JSX.Element {
   return (
     <TooltipProvider>
       <div data-testid="host-header" ref={setSlot} />
-      <AgentHeaderSlotContext value={slot}>{container}</AgentHeaderSlotContext>
+      <AgentHeaderSlotContext value={slot}>{container()}</AgentHeaderSlotContext>
     </TooltipProvider>
   )
 }
 
 test('without a host slot the tab bar shows', () => {
-  render(container)
+  render(container())
   expect(screen.getByTestId('terminal-tabbar')).toBeTruthy()
 })
 
-test('in a host with one session: no tab bar, History and ⋯ in the host header', () => {
+test('in a host with one session: no tab bar, its pins and ⋯ in the host header', () => {
   render(<Host />)
   expect(screen.queryByTestId('terminal-tabbar')).toBeNull()
   const header = screen.getByTestId('host-header')
@@ -126,6 +137,14 @@ test('in a host with no other sessions the header shows ⋯ but no History', () 
   sessions = [{ id: 'a', isCurrent: true }]
   render(<Host />)
   expect(screen.queryByTestId('terminal-tabbar')).toBeNull()
+  const header = screen.getByTestId('host-header')
+  expect(within(header).queryByTestId('session-history-toggle')).toBeNull()
+  expect(within(header).getByTestId('panel-menu')).toBeTruthy()
+})
+
+test('in a host, an unpinned History stays in ⋯ only', () => {
+  pins = []
+  render(<Host />)
   const header = screen.getByTestId('host-header')
   expect(within(header).queryByTestId('session-history-toggle')).toBeNull()
   expect(within(header).getByTestId('panel-menu')).toBeTruthy()

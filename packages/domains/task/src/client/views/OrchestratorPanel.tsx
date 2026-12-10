@@ -113,7 +113,7 @@ export function OrchestratorPanel({ panelId, instance }: LayoutPanelProps): Reac
   const host = useLayoutHost()
   const { viewId, isResizing, projectIds } = useViewContext()
   const [picking, setPicking] = useState(false)
-  // The agent's History and ⋯ sit here; its tab bar shows only with a second session.
+  // The agent's pinned items and ⋯ sit here; its tab bar shows only with a second session.
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null)
   const board = useBoardTasksAndProjects({ enabled: true })
   // Every hub's links (the board shows every hub's tasks); an older hub has none.

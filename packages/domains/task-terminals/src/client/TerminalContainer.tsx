@@ -39,12 +39,7 @@ import { AgentPromptsSidebar, usePromptsSidebarOpen } from './agent-prompts/Agen
 import { SessionsSidebar, useSessionsSidebarOpen } from './agent-sessions/SessionsSidebar'
 import { useFamilySessions } from './agent-sessions/useFamilySessions'
 import { ChatFontSizeControl, ChatFontSizeStepper } from './chat/ChatFontSizeControl'
-import {
-  AgentHeaderBar,
-  AgentHeaderButton,
-  type AgentHeaderItem,
-  type AgentHeaderPins
-} from './agent-header'
+import { AgentHeaderBar, type AgentHeaderItem, type AgentHeaderPins } from './agent-header'
 import { useAgentHeaderSlot } from './agent-header-slot'
 
 export interface TerminalContainerHandle {
@@ -740,19 +735,18 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
         )
       })
     }
-    const sessionsItem: AgentHeaderItem | null = canShowSessions
-      ? {
-          id: 'sessions',
-          section: 'view',
-          label: 'Sessions',
-          icon: History,
-          checked: sessionsOpen,
-          testId: 'session-history-toggle',
-          ariaLabel: sessionsOpen ? 'Hide sessions sidebar' : 'Show sessions sidebar',
-          onSelect: toggleSessions
-        }
-      : null
-    if (sessionsItem) ownHeaderItems.push(sessionsItem)
+    if (canShowSessions) {
+      ownHeaderItems.push({
+        id: 'sessions',
+        section: 'view',
+        label: 'Sessions',
+        icon: History,
+        checked: sessionsOpen,
+        testId: 'session-history-toggle',
+        ariaLabel: sessionsOpen ? 'Hide sessions sidebar' : 'Show sessions sidebar',
+        onSelect: toggleSessions
+      })
+    }
     if (canShowPrompts) {
       ownHeaderItems.push({
         id: 'messages',
@@ -770,7 +764,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
     const allHeaderItems = headerItems ? [...ownHeaderItems, ...headerItems] : ownHeaderItems
 
     // A host with its own header (agent-header-slot.ts): no tab bar while there is one
-    // session; History and ⋯ go in the host's header instead (no other pins).
+    // session; its pinned items and ⋯ go in the host's header instead.
     const headerSlot = useAgentHeaderSlot()
     const showTabBar = headerSlot === undefined || groups.length > 1
 
@@ -784,14 +778,12 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
           {!showTabBar &&
             headerSlot &&
             createPortal(
-              <div className="flex items-center gap-1">
-                {sessionsItem && <AgentHeaderButton item={sessionsItem} />}
-                <AgentHeaderBar
-                  items={allHeaderItems}
-                  beforeMenu={rightContent}
-                  menuTestId={headerMenuTestId}
-                />
-              </div>,
+              <AgentHeaderBar
+                items={allHeaderItems}
+                pins={headerPins}
+                beforeMenu={rightContent}
+                menuTestId={headerMenuTestId}
+              />,
               headerSlot
             )}
           {showTabBar && (
