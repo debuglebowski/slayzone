@@ -21,6 +21,9 @@ import {
   waitReason,
   waitingTasks,
   withProjectToggled,
+  superSlayStep,
+  sessionClockStep,
+  nextSnoozeWake,
   type SuperSlayReason,
   type SuperSlaySettings,
   type SuperSlayTask,
@@ -492,5 +495,129 @@ describe('the task shown, as the queue changes', () => {
 
   it('is held when it stopped waiting without you (its agent resumed as it showed)', () => {
     expect(fate()).toBe('held')
+  })
+})
+
+describe('moving on (superSlayStep)', () => {
+  type In = Parameters<typeof superSlayStep>[0]
+  const step = (over: Partial<In> = {}) =>
+    superSlayStep({
+      currentId: 'a',
+      following: true,
+      fate: 'stays',
+      queueIds: ['a', 'b'],
+      advance: 'countdown',
+      countdown: null,
+      ...over
+    })
+
+  it('the task shown stays while it is in the queue: nothing happens', () => {
+    expect(step()).toEqual({ countdown: null })
+  })
+
+  it('none shown and a task waits: shows the first in line', () => {
+    expect(step({ currentId: null, fate: null, queueIds: ['b', 'c'] })).toEqual({
+      countdown: null,
+      show: 'b'
+    })
+  })
+
+  it('the task shown is gone from the board: the first in line, or none', () => {
+    expect(step({ fate: null, queueIds: ['b'] })).toEqual({ countdown: null, show: 'b' })
+    expect(step({ fate: null, queueIds: [] })).toEqual({ countdown: null, show: null })
+  })
+
+  it('none shown and none waiting: stays on all slain', () => {
+    expect(step({ currentId: null, fate: null, queueIds: [] })).toEqual({ countdown: null })
+  })
+
+  it('moves on after the countdown: starts it once, from the task shown', () => {
+    const first = step({ fate: 'moves-on', queueIds: ['b'] })
+    expect(first).toEqual({ countdown: { from: 'a' } })
+    // Running: kept as it is (the same object), the timer is not restarted.
+    const again = step({ fate: 'moves-on', queueIds: ['b'], countdown: first.countdown })
+    expect(again.countdown).toBe(first.countdown)
+    expect(again.show).toBeUndefined()
+  })
+
+  it('moves on at once when Instant', () => {
+    expect(step({ fate: 'moves-on', queueIds: ['b', 'c'], advance: 'instant' })).toEqual({
+      countdown: null,
+      show: 'b'
+    })
+  })
+
+  it('stays put when Manual', () => {
+    expect(step({ fate: 'moves-on', queueIds: ['b'], advance: 'manual' })).toEqual({
+      countdown: null
+    })
+  })
+
+  it('the last one dealt with: on to none at once, whatever the setting', () => {
+    for (const advance of ['countdown', 'instant'] as const)
+      expect(step({ fate: 'moves-on', queueIds: [], advance })).toEqual({
+        countdown: null,
+        show: null
+      })
+  })
+
+  it('a held task stays shown', () => {
+    expect(step({ fate: 'held', queueIds: ['b'] })).toEqual({ countdown: null })
+  })
+
+  it('Stay (not following): nothing moves, and a running countdown stops', () => {
+    expect(
+      step({ fate: 'moves-on', queueIds: ['b'], following: false, countdown: { from: 'a' } })
+    ).toEqual({ countdown: null })
+    expect(step({ currentId: null, fate: null, following: false })).toEqual({ countdown: null })
+  })
+
+  it('a running countdown stops when the task waits again, another shows, or the setting changes', () => {
+    const countdown = { from: 'a' }
+    expect(step({ fate: 'stays', countdown })).toEqual({ countdown: null })
+    expect(step({ currentId: 'b', fate: 'stays', countdown })).toEqual({ countdown: null })
+    expect(step({ fate: 'moves-on', queueIds: ['b'], advance: 'manual', countdown })).toEqual({
+      countdown: null
+    })
+    expect(step({ fate: 'moves-on', queueIds: ['b', 'c'], advance: 'instant', countdown })).toEqual(
+      { countdown: null, show: 'b' }
+    )
+  })
+})
+
+describe('the session clock (sessionClockStep)', () => {
+  it('no length: nothing', () => {
+    expect(sessionClockStep(null, false, 'ask')).toBeNull()
+  })
+
+  it('time left: nothing; going again if it was up (a longer length set)', () => {
+    expect(sessionClockStep(1000, false, 'ask')).toBeNull()
+    expect(sessionClockStep(1000, true, 'ask')).toBe('resume')
+  })
+
+  it('time up: asks (Ask me) or closes SuperSlay (End), once', () => {
+    expect(sessionClockStep(0, false, 'ask')).toBe('end')
+    expect(sessionClockStep(-5, false, 'end')).toBe('close')
+    expect(sessionClockStep(-5, true, 'ask')).toBeNull()
+  })
+})
+
+describe('nextSnoozeWake', () => {
+  const now = Date.parse('2026-06-01T12:00:00Z')
+  it('the earliest snooze still ahead; none without one', () => {
+    expect(
+      nextSnoozeWake(
+        [
+          { snoozed_until: '2026-06-01T15:00:00Z' },
+          { snoozed_until: '2026-06-01T11:00:00Z' },
+          { snoozed_until: null },
+          { snoozed_until: '2026-06-01T13:00:00Z' },
+          {}
+        ],
+        now
+      )
+    ).toBe(Date.parse('2026-06-01T13:00:00Z'))
+    expect(nextSnoozeWake([{ snoozed_until: '2026-06-01T11:00:00Z' }], now)).toBeNull()
+    expect(nextSnoozeWake([{ snoozed_until: 'not a date' }], now)).toBeNull()
   })
 })

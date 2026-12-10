@@ -417,10 +417,84 @@ export function shownFate(shown: {
   closed: boolean
   /** You acted on its page since it was shown (typed, pressed a button). */
   touched: boolean
-}): 'stays' | 'moves-on' | 'held' {
+}): ShownFate {
   if (shown.inQueue) return 'stays'
   if (shown.closed || shown.waiting || shown.touched) return 'moves-on'
   return 'held'
+}
+
+export type ShownFate = 'stays' | 'moves-on' | 'held'
+
+/** "After 3 s" running: from the task shown when it started. */
+export interface SuperSlayCountdown {
+  from: string
+}
+
+/**
+ * SuperSlay's next move, after any change: the countdown as it now runs (the same
+ * object while it keeps running) and, when `show` is present, the task to show (null:
+ * none, all slain). Nothing shown, or the task shown gone: the first in line. The task
+ * shown dealt with (`shownFate` moves on): Instant shows the next at once, After 3 s
+ * starts the countdown (its end shows the first in line), Manual stays; the last one
+ * dealt with goes to none at once. Not following (Stay pressed): nothing moves. A running
+ * countdown stops once its task is no longer the one moving on, or the setting changed.
+ */
+export function superSlayStep(s: {
+  currentId: string | null
+  /** False after Stay, until you move yourself. */
+  following: boolean
+  /** The task shown's fate; null: none shown, or it is gone from the board. */
+  fate: ShownFate | null
+  queueIds: readonly string[]
+  advance: SuperSlayAdvance
+  countdown: SuperSlayCountdown | null
+}): { countdown: SuperSlayCountdown | null; show?: string | null } {
+  const running =
+    s.countdown &&
+    s.following &&
+    s.countdown.from === s.currentId &&
+    s.fate === 'moves-on' &&
+    s.advance === 'countdown'
+      ? s.countdown
+      : null
+  if (!s.following) return { countdown: null }
+  const first = s.queueIds[0] ?? null
+  if (!s.currentId || !s.fate)
+    return first || s.currentId ? { countdown: null, show: first } : { countdown: running }
+  if (s.fate !== 'moves-on' || s.advance === 'manual') return { countdown: running }
+  if (!first) return { countdown: null, show: null }
+  if (s.advance === 'instant') return { countdown: null, show: first }
+  return { countdown: running ?? { from: s.currentId } }
+}
+
+/**
+ * What the session clock does with the time left (`sessionLeftMs`): nothing without a
+ * length or while time is left; `resume` when time is left again (a longer length set)
+ * after it was up; once up, `end` (show "Session over", When time is up: Ask me) or
+ * `close` (leave SuperSlay, End) — once: an ended session is left as it is.
+ */
+export function sessionClockStep(
+  leftMs: number | null,
+  ended: boolean,
+  whenUp: SuperSlayWhenUp
+): 'resume' | 'end' | 'close' | null {
+  if (leftMs === null) return null
+  if (leftMs > 0) return ended ? 'resume' : null
+  if (ended) return null
+  return whenUp === 'end' ? 'close' : 'end'
+}
+
+/** The earliest snooze still ahead of `now` (epoch ms): when a snoozed task waits again. */
+export function nextSnoozeWake(
+  tasks: Iterable<{ snoozed_until?: string | null }>,
+  now: number
+): number | null {
+  let wake: number | null = null
+  for (const t of tasks) {
+    const until = t.snoozed_until ? Date.parse(t.snoozed_until) : Number.NaN
+    if (until > now && (wake === null || until < wake)) wake = until
+  }
+  return wake
 }
 
 /** A session's clock: when it started and the time "Keep going" added. */

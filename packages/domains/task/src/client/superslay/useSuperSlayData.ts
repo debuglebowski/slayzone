@@ -2,6 +2,7 @@ import { createContext, useEffect, useState } from 'react'
 import { isCompletedStatus, isTerminalStatus, type Project } from '@slayzone/projects-contracts'
 import {
   isAgentRunning,
+  nextSnoozeWake,
   superSlayQueue,
   waitingTasks,
   type SuperSlaySettings,
@@ -70,11 +71,7 @@ export function useSuperSlayData(
   const openAskTaskIds = new Set(reports.openAsks.map((a) => a.taskId))
   // Snoozed tasks wait on no one until their snooze lapses: the clock moves on then.
   const [now, setNow] = useState(() => Date.now())
-  let wakeAt: number | null = null
-  for (const t of board.tasks) {
-    const until = t.snoozed_until ? Date.parse(t.snoozed_until) : NaN
-    if (until > now && (wakeAt === null || until < wakeAt)) wakeAt = until
-  }
+  const wakeAt = nextSnoozeWake(board.tasks, now)
   useEffect(() => {
     if (wakeAt === null) return
     const delay = Math.min(MAX_TIMEOUT_MS, Math.max(0, wakeAt - Date.now()) + 50)
