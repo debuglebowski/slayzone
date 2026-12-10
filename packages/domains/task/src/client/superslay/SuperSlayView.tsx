@@ -724,7 +724,7 @@ function SessionClock({
             <Stat
               icon={<Hourglass className="size-3.5" />}
               value={clockText(left)}
-              label={session.ended ? 'time’s up' : 'left'}
+              label={session.ended ? 'time’s up' : undefined}
               tone={tone}
               testId="superslay-time-left"
             />
@@ -766,7 +766,8 @@ function Stat({
 }: {
   icon: ReactNode
   value: ReactNode
-  label: string
+  /** Words after the value; none: the value alone. */
+  label?: string
   tone?: string
   testId: string
 }): React.JSX.Element {

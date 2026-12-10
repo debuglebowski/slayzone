@@ -218,7 +218,8 @@ test.describe('SuperSlay moving on', () => {
     await mainWindow.keyboard.press('ControlOrMeta+Shift+S')
     await expect(superslay(mainWindow)).toBeVisible()
     await expect(card).toBeHidden()
-    await expect(mainWindow.getByTestId('superslay-time-left')).toContainText('left')
+    // Just the time, no "left".
+    await expect(mainWindow.getByTestId('superslay-time-left')).toHaveText(/^\d+:\d\d$/)
 
     // Keep going, from just past the end: time left again.
     await mainWindow.evaluate(() => {
@@ -236,7 +237,7 @@ test.describe('SuperSlay moving on', () => {
     await expect(card).toBeVisible()
     await mainWindow.getByTestId('superslay-keep-going').click()
     await expect(card).toBeHidden()
-    await expect(mainWindow.getByTestId('superslay-time-left')).toContainText('left')
+    await expect(mainWindow.getByTestId('superslay-time-left')).toHaveText(/^\d+:\d\d$/)
 
     // When time is up: End the session — SuperSlay closes itself.
     await mainWindow.getByTestId('superslay-menu').click()
