@@ -113,40 +113,6 @@ export const reportsRouter = router({
         }
       }
       return { report: added.report, delivered, deliveryError }
-    }),
-
-  /**
-   * A message you type to a task's agent without its page (SuperSlay's message bar), as
-   * typed: queued like the chat composer, or submitted to the terminal. An agent that
-   * is not running is left alone (CONFLICT with why): starting one would open its task.
-   */
-  message: publicProcedure
-    .input(
-      z.object({
-        taskId: z.string(),
-        text: z.string().refine((t) => t.trim() !== '', 'The message is empty')
-      })
-    )
-    .mutation(async ({ ctx, input }) => {
-      const task = await ctx.db.get<{ id: string }>('SELECT id FROM tasks WHERE id = ?', [
-        input.taskId
-      ])
-      if (!task) throw new TRPCError({ code: 'NOT_FOUND', message: 'Task not found' })
-      if (!deps)
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message: 'This hub cannot reach agents'
-        })
-      try {
-        await deps.deliver(input.taskId, input.text)
-      } catch (err) {
-        const status = (err as { status?: unknown }).status
-        throw new TRPCError({
-          code: status === 404 ? 'NOT_FOUND' : status === 400 ? 'BAD_REQUEST' : 'CONFLICT',
-          message: err instanceof Error ? err.message : String(err)
-        })
-      }
-      return { delivered: true as const }
     })
 })
 

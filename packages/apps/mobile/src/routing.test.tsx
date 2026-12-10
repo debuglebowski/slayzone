@@ -192,7 +192,14 @@ const homeFeed: HubFeed = {
   stalled: false,
   board: { data: board, pending: false, error: null, refreshing: false },
   agents: {
-    state: { byId: {}, hibernated: {}, lastPushedAt: {}, workById: {}, waitingById: {} },
+    state: {
+      byId: {},
+      hibernated: {},
+      lastPushedAt: {},
+      workById: {},
+      waitingById: {},
+      sinceById: {}
+    },
     loaded: true,
     error: null
   }

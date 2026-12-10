@@ -122,6 +122,12 @@ export function useSessionStateRaw(sessionId: string): TerminalState | undefined
   return useTerminalStateStore((s) => s.byId[sessionId])
 }
 
+/** When this client saw the session enter its current state (epoch ms); undefined =
+ *  unknown (hydrated, or adopted from a snapshot). */
+export function useSessionSince(sessionId: string): number | undefined {
+  return useTerminalStateStore((s) => s.sinceById[sessionId])
+}
+
 /** What a session runs beside its main loop (background jobs, subagents); undefined =
  *  nothing. Stable reference until it changes. */
 export function useSessionBackgroundWork(sessionId: string): BackgroundWork | undefined {

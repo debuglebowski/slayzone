@@ -149,37 +149,3 @@ describe('controls', () => {
     ).not.toBeNull()
   })
 })
-
-describe('reports.message', () => {
-  it('delivers what you typed to the task’s agent, as typed', async () => {
-    const t = task('Orchestrator')
-    await expect(reports.message({ taskId: t, text: 'Status?\nAnd the PR?' })).resolves.toEqual({
-      delivered: true
-    })
-    expect(delivered).toEqual([{ taskId: t, text: 'Status?\nAnd the PR?' }])
-  })
-
-  it('a blank message is a BAD_REQUEST and goes nowhere', async () => {
-    const t = task('Blank')
-    await expect(reports.message({ taskId: t, text: '  \n ' })).rejects.toMatchObject({
-      code: 'BAD_REQUEST'
-    })
-    expect(delivered).toEqual([])
-  })
-
-  it('an agent that cannot take it is a CONFLICT with the reason', async () => {
-    const t = task('Stopped')
-    failDelivery = true
-    await expect(reports.message({ taskId: t, text: 'Hi' })).rejects.toMatchObject({
-      code: 'CONFLICT',
-      message: 'The agent is not running'
-    })
-  })
-
-  it('an unknown task is NOT_FOUND', async () => {
-    await expect(
-      reports.message({ taskId: crypto.randomUUID(), text: 'Hi' })
-    ).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(delivered).toEqual([])
-  })
-})

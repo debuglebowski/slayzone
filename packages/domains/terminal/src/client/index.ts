@@ -11,6 +11,7 @@ export {
 export {
   useSessionState,
   useSessionStateRaw,
+  useSessionSince,
   useSessionBackgroundWork,
   useSessionWaiting,
   useBlockedTaskIds,

@@ -60,6 +60,10 @@ export interface TerminalStateData {
    *  `awaitingUser`, `pty.onWaitingOn`). Absent = nothing. A separate fact from
    *  `byId`; the agent group reads it as a blocker (`isSessionBlocked`). */
   waitingById: Record<string, SessionWaiting>
+  /** sessionId -> when this client saw the session enter its current `byId` state
+   *  (a push's time). Absent = unknown: hydrated, or a change adopted from a snapshot
+   *  (the drift happened some time before). What "working for 1m 12s" reads. */
+  sinceById: Record<string, number>
 }
 
 export type TerminalStatePatch = Partial<TerminalStateData>
@@ -69,7 +73,8 @@ export const EMPTY_TERMINAL_STATE: TerminalStateData = {
   hibernated: {},
   lastPushedAt: {},
   workById: {},
-  waitingById: {}
+  waitingById: {},
+  sinceById: {}
 }
 
 // `background` (main agent done, its background subagents still working) is as
@@ -96,10 +101,19 @@ export function applyStateChange(
     // a real reopen/respawn — drop the marker and flow through.
     if (newState === 'dead') return { lastPushedAt }
     const { [sessionId]: _omit, ...hibernated } = s.hibernated
-    return { hibernated, byId: { ...s.byId, [sessionId]: newState }, lastPushedAt }
+    return {
+      hibernated,
+      byId: { ...s.byId, [sessionId]: newState },
+      sinceById: { ...s.sinceById, [sessionId]: now },
+      lastPushedAt
+    }
   }
   if (s.byId[sessionId] === newState) return { lastPushedAt }
-  return { byId: { ...s.byId, [sessionId]: newState }, lastPushedAt }
+  return {
+    byId: { ...s.byId, [sessionId]: newState },
+    sinceById: { ...s.sinceById, [sessionId]: now },
+    lastPushedAt
+  }
 }
 
 /** pty:exit → 'dead' (preserve 'hibernated'). */
@@ -120,6 +134,7 @@ export function applyExit(
   if (s.byId[sessionId] === 'dead') return { lastPushedAt, ...jobs }
   return {
     byId: { ...s.byId, [sessionId]: 'dead' },
+    sinceById: { ...s.sinceById, [sessionId]: now },
     lastPushedAt,
     ...jobs
   }
@@ -213,6 +228,9 @@ export function applyHibernated(
   return {
     hibernated: { ...s.hibernated, [sessionId]: true },
     byId: { ...s.byId, [sessionId]: 'hibernated' },
+    ...(s.byId[sessionId] === 'hibernated'
+      ? {}
+      : { sinceById: { ...s.sinceById, [sessionId]: now } }),
     lastPushedAt: { ...s.lastPushedAt, [sessionId]: now }
   }
 }
@@ -224,7 +242,8 @@ export function clearSession(s: TerminalStateData, sessionId: string): TerminalS
   const { [sessionId]: _p, ...lastPushedAt } = s.lastPushedAt
   const { [sessionId]: _j, ...workById } = s.workById
   const { [sessionId]: _w, ...waitingById } = s.waitingById
-  return { byId, hibernated, lastPushedAt, workById, waitingById }
+  const { [sessionId]: _s, ...sinceById } = s.sinceById
+  return { byId, hibernated, lastPushedAt, workById, waitingById, sinceById }
 }
 
 /** Seed from the session list — fill-only, never overwrite a known value. */
@@ -381,5 +400,21 @@ export function reconcile(
     changed = true
   }
 
-  return changed ? { byId, hibernated, workById, waitingById } : {}
+  // A state adopted from the snapshot began at some unknown time before it.
+  let sinceById = s.sinceById
+  for (const sid in byId) {
+    if (byId[sid] === s.byId[sid] || !(sid in sinceById)) continue
+    if (sinceById === s.sinceById) sinceById = { ...s.sinceById }
+    delete sinceById[sid]
+  }
+
+  return changed
+    ? {
+        byId,
+        hibernated,
+        workById,
+        waitingById,
+        ...(sinceById === s.sinceById ? {} : { sinceById })
+      }
+    : {}
 }

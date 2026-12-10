@@ -167,6 +167,8 @@ export interface SuperSlayViewProps {
 const TASK_FRAME = `[data-panel-id="${superSlayInstanceId('task')}"]`
 /** The Agent panel's frame, whose composer M gives the line to. */
 const AGENT_FRAME = `[data-panel-id="${superSlayInstanceId('agent')}"]`
+/** The message window (M), whose composer takes the keys as it opens. */
+const MESSAGE_FRAME = '[data-testid="superslay-message"]'
 
 const PANEL_KEYS: Record<string, SuperSlayPanel> = {
   q: 'queue',
@@ -189,6 +191,16 @@ function focusTaskPage(page: Element | null | undefined): boolean {
   return !!target
 }
 
+/** The page at `selector` takes focus (`focusTaskPage`) once its agent has mounted. */
+function focusWhenReady(root: Element | null, selector: string): void {
+  let frames = 0
+  const tryFocus = (): void => {
+    if (focusTaskPage(root?.querySelector(selector)) || ++frames > 90) return
+    requestAnimationFrame(tryFocus)
+  }
+  requestAnimationFrame(tryFocus)
+}
+
 /**
  * SuperSlay, open: the window taken over by the tasks waiting on you, one whole task page
  * at a time, beside the queue, an agent of your choosing and (when shown) the Timeline —
@@ -200,7 +212,7 @@ function focusTaskPage(page: Element | null | undefined): boolean {
  * orchestrator (the Agent panel's task), ⏎ into the task (or the control it has keyboard
  * focus on), ? the shortcuts, Esc exit; no other key reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D
  * (mark the task done) work in both modes. In the task (after ⏎ or a click in it) every
- * key is the task's but ⌃Esc, which comes back, and ⌘⇧O, the message bar. The glow
+ * key is the task's but ⌃Esc, which comes back, and ⌘⇧O, the message window. The glow
  * behind the panels is the task's project color, brighter while the keys are the task's.
  */
 export function SuperSlayView({
@@ -227,7 +239,7 @@ export function SuperSlayView({
   const [keysOpen, setKeysOpen] = useState(false)
   // How SuperSlay works (the ? button): the loop, step by step.
   const [guideOpen, setGuideOpen] = useState(false)
-  // The message bar (M, ⌘⇧O): a line to the Agent panel's task without its panel.
+  // The message window (M, ⌘⇧O): the Agent panel's task while that panel is off.
   const [messageOpen, setMessageOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
   // The page's Acknowledge and Snooze, pressed by A and H.
@@ -263,7 +275,7 @@ export function SuperSlayView({
       rootRef.current?.focus({ preventScroll: true })
   })
   // M / ⌘⇧O: the Agent panel, shown with its task, takes the line in its own composer;
-  // else the message bar opens.
+  // else the message window opens, its composer focused.
   const openMessage = useStableCallback((): void => {
     const agent = rootRef.current?.querySelector(AGENT_FRAME)
     const agentTask = settings.agentTaskId
@@ -272,16 +284,25 @@ export function SuperSlayView({
     const agentShown = superSlayPanelsOnScreen(settings.layout).includes('agent')
     if (agentTask && agentShown && focusTaskPage(agent)) return
     setMessageOpen(true)
+    focusWhenReady(rootRef.current, MESSAGE_FRAME)
   })
-  // The bar closed (sent, or Esc): the keys go back where they were.
+  // The window closed (Esc, ✕): the keys go back where they were.
   const closeMessage = useStableCallback((): void => {
     setMessageOpen(false)
     if (getSuperSlayState().mode === 'task') focusTaskPage(taskPanel())
     else rootRef.current?.focus({ preventScroll: true })
   })
-  const togglePanel = useStableCallback((panel: SuperSlayPanel): void =>
+  const togglePanel = useStableCallback((panel: SuperSlayPanel): void => {
+    // The Agent panel takes the agent the message window shows: one of the two.
+    if (panel === 'agent' && messageOpen) setMessageOpen(false)
     update((s) => ({ layout: toggleSuperSlayPanel(s.layout, panel) }))
-  )
+  })
+  // The message window's ⧉: the same agent, in the Agent panel.
+  const showMessageInPanel = useStableCallback((): void => {
+    setMessageOpen(false)
+    if (!superSlayPanelsOnScreen(settings.layout).includes('agent')) togglePanel('agent')
+    focusWhenReady(rootRef.current, AGENT_FRAME)
+  })
 
   // Entering (the view mounts as SuperSlay opens): the task shown last time when it
   // still waits, else the first in line.
@@ -405,15 +426,12 @@ export function SuperSlayView({
       return take(() => current && markDone(current))
 
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey
+    // Esc in the message window closes it — not its chat's Esc (stop the turn).
+    const inMessage = e.target instanceof Element && !!e.target.closest(MESSAGE_FRAME)
+    if (e.key === 'Escape' && plain && !e.shiftKey && messageOpen && inMessage)
+      return take(closeMessage)
     if (getSuperSlayState().mode === 'task') {
-      // Esc in the message bar (opened by ⌘⇧O from the task) is the bar's, not the task's.
-      const inBar =
-        e.target instanceof Element && !!e.target.closest('[data-testid="superslay-message"]')
-      if (
-        e.key === 'Escape' &&
-        messageOpen &&
-        (inBar || !taskPanel()?.contains(document.activeElement))
-      )
+      if (e.key === 'Escape' && messageOpen && !taskPanel()?.contains(document.activeElement))
         return take(closeMessage)
       if (e.key === 'Escape' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)
         take(() => setMode('control'))
@@ -426,7 +444,7 @@ export function SuperSlayView({
     // Typing elsewhere (the Agent panel's chat, a search): those keys are the field's.
     if (!inTask && keyBelongsToFocus(target)) return
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
-    // Esc closes the message bar (its picker holds no focus) before it leaves SuperSlay.
+    // Esc closes the message window (its picker holds no focus) before it leaves SuperSlay.
     if (k === 'Escape' && messageOpen) return take(closeMessage)
     // ⏎ on a control of SuperSlay's reached by keyboard (Exit, a queue row, a toggle)
     // presses it. One focused by a click leaves ⏎ to SuperSlay.
@@ -734,7 +752,12 @@ export function SuperSlayView({
           <SuperSlayMessageBar
             board={board}
             taskId={settings.agentTaskId}
-            onPick={(agentTaskId) => update({ agentTaskId })}
+            onPick={(agentTaskId) => {
+              update({ agentTaskId })
+              focusWhenReady(rootRef.current, MESSAGE_FRAME)
+            }}
+            onShowInPanel={showMessageInPanel}
+            onOpen={openInTab}
             onClose={closeMessage}
           />
         )}

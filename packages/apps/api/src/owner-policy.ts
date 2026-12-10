@@ -1183,7 +1183,6 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'reports.recent': listed(rows('taskId', 'task')),
   'reports.digest': listed(rows('taskId', 'task')),
   'reports.handoff': checked(task('taskId'), task('toTaskId')),
-  'reports.message': checked(task('taskId')),
   'findings.listForTask': checked(task('taskId')),
   'findings.record': checked(task('taskId')),
   'findings.dismiss': checked(task('taskId')),

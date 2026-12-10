@@ -157,3 +157,45 @@ test('taskBlockers: what blocks each task; a question on any session beats a per
   )
   expect(taskBlockers(s.waitingById)).toEqual(['t1:permission', 't2:question'])
 })
+
+test('sinceById: a state change stamps when the new state began; the same state keeps it', () => {
+  let s = apply(EMPTY_TERMINAL_STATE, applyStateChange(EMPTY_TERMINAL_STATE, 'a:a', 'running', 100))
+  expect(s.sinceById['a:a']).toBe(100)
+  s = apply(s, applyStateChange(s, 'a:a', 'running', 200))
+  expect(s.sinceById['a:a']).toBe(100)
+  s = apply(s, applyStateChange(s, 'a:a', 'idle', 300))
+  expect(s.sinceById['a:a']).toBe(300)
+})
+
+test('sinceById: exit and hibernate stamp; the kill’s swallowed dead does not', () => {
+  let s = apply(EMPTY_TERMINAL_STATE, applyStateChange(EMPTY_TERMINAL_STATE, 'a:a', 'running', 100))
+  s = apply(s, applyHibernated(s, 'a:a', 200))
+  expect(s.sinceById['a:a']).toBe(200)
+  s = apply(s, applyStateChange(s, 'a:a', 'dead', 300))
+  expect(s.sinceById['a:a']).toBe(200)
+  s = apply(s, applyStateChange(s, 'a:a', 'running', 400))
+  expect(s.sinceById['a:a']).toBe(400)
+  s = apply(s, applyExit(s, 'a:a', 500))
+  expect(s.sinceById['a:a']).toBe(500)
+})
+
+test('sinceById: unknown after hydrate or a reconcile-adopted change; cleared with the session', () => {
+  let s = apply(
+    EMPTY_TERMINAL_STATE,
+    hydrate(EMPTY_TERMINAL_STATE, [{ sessionId: 'a:a', state: 'running' }])
+  )
+  expect(s.sinceById['a:a']).toBeUndefined()
+  s = apply(s, applyStateChange(s, 'b:b', 'running', 100))
+  s = apply(
+    s,
+    reconcile(s, [
+      { sessionId: 'a:a', state: 'running' },
+      { sessionId: 'b:b', state: 'idle' }
+    ])
+  )
+  expect(s.byId['b:b']).toBe('idle')
+  expect('b:b' in s.sinceById).toBe(false)
+  s = apply(s, applyStateChange(s, 'a:a', 'idle', 200))
+  s = apply(s, clearSession(s, 'a:a'))
+  expect('a:a' in s.sinceById).toBe(false)
+})

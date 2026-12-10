@@ -1,115 +1,70 @@
-import { useState } from 'react'
-import { Bot, SendHorizontal } from 'lucide-react'
-import { useTerminalStateStore } from '@slayzone/terminal'
-import { getClientForHub, getHubIdForTask, hubHasFeature } from '@slayzone/transport/client'
-import { cn, getTerminalStateStyle, toast } from '@slayzone/ui'
-import { getClientForTask } from '../trpc'
+import { useEffect, useState } from 'react'
+import { Bot, ExternalLink, PanelRight, X } from 'lucide-react'
+import { useSessionSince, useSessionState } from '@slayzone/terminal'
+import { Button, cn, getTerminalStateStyle } from '@slayzone/ui'
 import { OrchestratorTaskList, orchestratorCandidates } from '../views/OrchestratorPanel'
 import { useAcrossHubs } from '../views/acrossHubs'
+import { ViewTaskAgent } from '../views/viewInjected'
 import type { SuperSlayBoard } from './useSuperSlayData'
 
+/** Where the message window's agent shows in this window (agentPlace.ts). */
+const PLACE = { id: 'superslay:message', label: 'SuperSlay’s message window' }
+
 /**
- * SuperSlay's message bar (M, ⌘⇧O): a line to the Agent panel's task — your
- * orchestrator — without its panel. ⏎ sends it as typed (`reports.message`: queued
- * like the chat composer, or submitted to the terminal) and closes the bar; ⇧⏎ a new
- * line; Esc closes. No task picked yet: the bar picks one first. Sending does nothing
- * to the task SuperSlay shows.
+ * SuperSlay's message window (M, ⌘⇧O): the Agent panel's task — your orchestrator —
+ * over the bottom of SuperSlay, while that panel is off. Its real agent: the chat's
+ * last messages, what it works on, what waits in its queue, and its composer (or its
+ * terminal). Esc or ✕ closes it. No task picked yet: the window picks one first.
+ * Nothing in it touches the task SuperSlay shows.
  */
 export function SuperSlayMessageBar({
   board,
   taskId,
   onPick,
+  onShowInPanel,
+  onOpen,
   onClose
 }: {
   board: SuperSlayBoard
   taskId: string | null
   onPick: (taskId: string) => void
+  /** Turn the Agent panel on (it takes the agent) and close the window. */
+  onShowInPanel: () => void
+  onOpen: (taskId: string) => void
   onClose: () => void
 }): React.JSX.Element {
-  const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
   const task = taskId ? (board.tasks.find((t) => t.id === taskId) ?? null) : null
-  const state = useTerminalStateStore((s) => (task ? s.byId[`${task.id}:${task.id}`] : undefined))
-  const style = getTerminalStateStyle(state)
-
-  const send = (): void => {
-    if (!task || sending || text.trim() === '') return
-    const target = task
-    setSending(true)
-    void hubHasFeature(getClientForHub(getHubIdForTask(target.id)), 'agent-message')
-      .then(async (has) => {
-        if (!has) {
-          toast.error('Update this task’s hub to message its agent from SuperSlay')
-          return
-        }
-        await getClientForTask(target.id).reports.message.mutate({ taskId: target.id, text })
-        toast.success(`Sent to ${target.title}`)
-        setText('')
-        onClose()
-      })
-      .catch((err: unknown) =>
-        toast.error(err instanceof Error ? err.message : 'Couldn’t send the message')
-      )
-      .then(() => setSending(false))
-  }
-
   return (
     <div
       data-testid="superslay-message"
-      className="pointer-events-none absolute inset-x-0 bottom-6 z-30 flex justify-center px-6"
+      className={cn(
+        'pointer-events-none absolute inset-x-0 bottom-5 z-30 flex justify-center px-6',
+        task && 'top-5 items-end'
+      )}
     >
       <div
-        className="pointer-events-auto w-full max-w-2xl overflow-hidden rounded-lg border border-ring/55 bg-popover shadow-2xl"
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape') return
-          e.preventDefault()
-          e.stopPropagation()
-          onClose()
-        }}
+        className={cn(
+          'pointer-events-auto flex w-[min(700px,84%)] flex-col overflow-hidden rounded-[10px] border border-ring/55 bg-surface-1 shadow-2xl',
+          task && 'h-full max-h-[560px]'
+        )}
       >
         {task ? (
           <>
-            <div className="flex h-8 items-center gap-1.5 border-b border-border px-3 text-xs">
-              <Bot className="size-3.5 shrink-0 text-agent" />
-              <span className="text-muted-foreground">To</span>
-              <span data-testid="superslay-message-target" className="truncate font-medium">
-                {task.title}
-              </span>
-              {style && (
-                <span className={cn('flex shrink-0 items-center gap-1', style.textColor)}>
-                  <span className={cn('block size-1.5 rounded-full', style.color)} />
-                  {style.label}
-                </span>
-              )}
-              <span className="flex-1" />
-              <span className="shrink-0 text-muted-foreground">
-                ⏎ send · ⇧⏎ new line · Esc close
-              </span>
-            </div>
-            <div className="flex items-end gap-2 p-2">
-              <textarea
-                autoFocus
-                rows={1}
-                value={text}
-                placeholder={`Message ${task.title}…`}
-                data-testid="superslay-message-input"
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-                  e.preventDefault()
-                  send()
-                }}
-                className="max-h-40 min-h-8 flex-1 resize-none bg-transparent px-1 py-1.5 text-sm outline-none [field-sizing:content] placeholder:text-muted-foreground"
+            <MessageHeader
+              taskId={task.id}
+              title={task.title}
+              onShowInPanel={onShowInPanel}
+              onOpen={() => onOpen(task.id)}
+              onClose={onClose}
+            />
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <ViewTaskAgent
+                key={task.id}
+                taskId={task.id}
+                place={PLACE}
+                isActive
+                isResizing={false}
               />
-              <button
-                type="button"
-                aria-label="Send"
-                disabled={sending || text.trim() === ''}
-                onClick={() => send()}
-                className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground disabled:opacity-40"
-              >
-                <SendHorizontal className="size-4" />
-              </button>
             </div>
           </>
         ) : (
@@ -117,6 +72,107 @@ export function SuperSlayMessageBar({
         )}
       </div>
     </div>
+  )
+}
+
+/** The agent at a glance: who, its state (the ring) and how long it has worked. */
+function MessageHeader({
+  taskId,
+  title,
+  onShowInPanel,
+  onOpen,
+  onClose
+}: {
+  taskId: string
+  title: string
+  onShowInPanel: () => void
+  onOpen: () => void
+  onClose: () => void
+}): React.JSX.Element {
+  const sessionId = `${taskId}:${taskId}`
+  const state = useSessionState(sessionId)
+  const since = useSessionSince(sessionId)
+  const style = getTerminalStateStyle(state)
+  return (
+    <div
+      data-panel-header
+      className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-agent/25 bg-gradient-to-b from-agent/12 to-transparent pr-2.5 pl-3.5"
+    >
+      <span className="relative grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-agent/15">
+        <Bot className="size-4 text-agent" />
+        {style && (
+          <span
+            data-testid="superslay-message-state"
+            data-state={state}
+            title={style.label}
+            className={cn(
+              'absolute -right-[3px] -bottom-[3px] block size-2.5 rounded-full border-2 border-surface-1',
+              style.color
+            )}
+          />
+        )}
+      </span>
+      <span
+        data-testid="superslay-message-target"
+        className="min-w-0 truncate text-sm font-semibold"
+      >
+        {title}
+      </span>
+      {state === 'running' && since !== undefined && <Elapsed since={since} />}
+      <span className="flex-1" />
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-7"
+        aria-label="Show in Agent panel"
+        title="Show in Agent panel"
+        data-testid="superslay-message-show-in-panel"
+        onClick={onShowInPanel}
+      >
+        <PanelRight className="size-3.5" />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-7"
+        aria-label="Open task"
+        title="Open task"
+        data-testid="superslay-message-open"
+        onClick={onOpen}
+      >
+        <ExternalLink className="size-3.5" />
+      </Button>
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-7"
+        aria-label="Close"
+        title="Close (Esc)"
+        data-testid="superslay-message-close"
+        onClick={onClose}
+      >
+        <X className="size-3.5" />
+      </Button>
+    </div>
+  )
+}
+
+/** 1m 12s, 8s — ticking. */
+function Elapsed({ since }: { since: number }): React.JSX.Element {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  const total = Math.max(0, Math.floor((now - since) / 1000))
+  const m = Math.floor(total / 60)
+  return (
+    <span
+      data-testid="superslay-message-elapsed"
+      className="shrink-0 text-[11.5px] text-muted-foreground tabular-nums"
+    >
+      {m ? `${m}m ${total % 60}s` : `${total}s`}
+    </span>
   )
 }
 

@@ -594,7 +594,6 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'reports.recent': 'read',
   'reports.digest': 'read',
   'reports.handoff': 'tasks',
-  'reports.message': 'tasks',
   'findings.listForTask': 'read',
   'findings.record': 'tasks',
   'findings.dismiss': 'tasks',

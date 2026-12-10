@@ -107,9 +107,7 @@ export const HUB_FEATURES = [
   /** "Blocked by" links that wait for a state of their blocker and clear themselves
    *  (`task.getBlockerWaits` / `task.setBlockerState`, `task.addBlocker`'s `state`). An
    *  older hub ignores the state: the app does not offer it there. */
-  'blocker-waits',
-  /** `reports.message`: type to a task's agent without its page (SuperSlay's message bar). */
-  'agent-message'
+  'blocker-waits'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 
