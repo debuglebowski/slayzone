@@ -424,7 +424,10 @@ function Screen({
             </span>
           ))}
           <Dot />
-          <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs">
+          <span
+            data-superslay-keep=""
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs"
+          >
             {writing ? 'Back' : 'Exit'}
             <kbd className="inline-flex h-4 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground">
               {writing ? (unfocusKeys ?? '') : 'Esc'}
@@ -439,6 +442,7 @@ function Screen({
       <div data-superslay-body="" className="relative flex min-h-0 flex-1 gap-2 px-4 pb-4">
         <div
           inert
+          data-superslay-frame="queue"
           className={cn(
             'flex w-[300px] shrink-0 flex-col',
             FADE,

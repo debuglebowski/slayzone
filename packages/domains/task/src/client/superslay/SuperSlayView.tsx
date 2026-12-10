@@ -628,6 +628,8 @@ export function SuperSlayView({
             onClick={() => (inTask ? setMode('control') : closeSuperSlay())}
             title={inTask ? 'Back to SuperSlay' : 'Exit SuperSlay'}
             data-testid="superslay-exit"
+            // Stays lit while the rest of SuperSlay dims for the task: the way back.
+            data-superslay-keep=""
             className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs text-foreground transition-colors hover:bg-accent"
           >
             {inTask ? 'Back' : 'Exit'}

@@ -1238,7 +1238,7 @@
  * (`--superslay-glow`, set on [data-superslay]): two soft lights drifting
  * (aurora — the second turned on the hue wheel), moved by transform and opacity
  * only (compositor, no repaint). Keys on the task (data-mode=task): the glow
- * doubles and the task's frame takes its color.
+ * softens and all but the task dims (below).
  */
 @property --superslay-glow { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --superslay-glow-a { syntax: '<percentage>'; inherits: true; initial-value: 30%; }
@@ -1248,7 +1248,7 @@
   --superslay-glow-a: var(--superslay-glow-base);
   transition: --superslay-glow .6s ease, --superslay-glow-a .5s ease;
 }
-[data-superslay][data-mode='task'] { --superslay-glow-a: calc(var(--superslay-glow-base) * 2); }
+[data-superslay][data-mode='task'] { --superslay-glow-a: calc(var(--superslay-glow-base) * .45); }
 [data-superslay-body] { isolation: isolate; overflow: clip; }
 [data-superslay-body]::before,
 [data-superslay-body]::after {
@@ -1284,10 +1284,22 @@
   33% { transform: translate3d(-5%, 4%, 0) scale(.95); }
   66% { transform: translate3d(-2%, -4%, 0) scale(1.06); }
 }
-/* The task's panel frame (SuperSlay's layout): lit while the keys are the task's. */
-[data-superslay] [data-panel-id='superslay:task'] { transition: border-color .25s ease; }
-[data-superslay][data-mode='task'] [data-panel-id='superslay:task'] {
-  border-color: color-mix(in oklab, var(--superslay-glow) 55%, var(--border));
+/* Keys on the task: all of SuperSlay but the task dims, so where the keys go shows at a
+   glance. SuperSlay's own panels (`superslay:*` in its layout; `data-superslay-frame` in
+   the guide's copy) and the header, all but what leads back ([data-superslay-keep]). */
+[data-superslay] > header > *,
+[data-superslay] > header > * > *,
+[data-superslay-body] :is([data-panel-id^='superslay:'], [data-superslay-frame]) {
+  transition: opacity .3s ease, filter .3s ease;
+}
+[data-superslay][data-mode='task'] > header > :not(:has([data-superslay-keep])),
+[data-superslay][data-mode='task'] > header > :has([data-superslay-keep]) > :not([data-superslay-keep]),
+[data-superslay][data-mode='task'] [data-superslay-body] :is(
+  [data-panel-id^='superslay:']:not([data-panel-id='superslay:task']),
+  [data-superslay-frame]:not([data-superslay-frame='task'])
+) {
+  opacity: .3;
+  filter: saturate(.3);
 }
 @media (prefers-reduced-motion: reduce) {
   [data-superslay-body]::before,

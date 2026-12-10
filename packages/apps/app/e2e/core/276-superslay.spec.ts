@@ -204,14 +204,27 @@ test.describe('SuperSlay', () => {
 
     // ⏎: the keys are the task's (Esc too); ⇧Esc takes them back.
     const exit = mainWindow.getByTestId('superslay-exit')
+    // Meanwhile all of SuperSlay but the task and the way back dims.
+    const opacity = (l: Locator) => l.evaluate((el) => Number(getComputedStyle(el).opacity))
+    const dimmed = [
+      panel(mainWindow, 'queue'),
+      panel(mainWindow, 'agent'),
+      mainWindow.getByTestId('superslay-stats'),
+      mainWindow.getByTestId('superslay-panel-toggles')
+    ]
+    const lit = [panel(mainWindow, 'task'), exit, exit.locator('..')]
+    for (const l of [...dimmed, ...lit]) await expect.poll(() => opacity(l)).toBe(1)
     await press('Enter')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
     await expect(exit).toContainText('Back')
+    for (const l of dimmed) await expect.poll(() => opacity(l)).toBeLessThan(0.5)
+    for (const l of lit) await expect.poll(() => opacity(l)).toBe(1)
     await mainWindow.keyboard.press('Escape')
     await expect(superslay(mainWindow)).toBeVisible()
     await mainWindow.keyboard.press('Shift+Escape')
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
     await expect(exit).toContainText('Exit')
+    for (const l of dimmed) await expect.poll(() => opacity(l)).toBe(1)
     // A press in the task hands it the keys; one elsewhere on SuperSlay takes them back.
     await mainWindow.getByTestId('superslay-task').click({ position: { x: 300, y: 300 } })
     await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
