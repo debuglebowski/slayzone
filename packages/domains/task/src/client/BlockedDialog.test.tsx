@@ -123,6 +123,16 @@ describe('BlockedDialog', () => {
     expect(h.onBlock).toHaveBeenCalledWith({ watches: ALPHA, comment: null, until: null })
   })
 
+  it('Tab switches between the tabs, each focusing its field; ⇧Tab too', () => {
+    const h = setup()
+    fireEvent.keyDown(h.search, { key: 'Tab' })
+    expect(screen.getByTestId('blocked-mode-reason').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByTestId('blocked-comment'))
+    fireEvent.keyDown(screen.getByTestId('blocked-comment'), { key: 'Tab', shiftKey: true })
+    expect(screen.getByTestId('blocked-mode-task').getAttribute('aria-checked')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByTestId('blocked-search'))
+  })
+
   it('⌘⏎ marks it blocked once, from any field', () => {
     const h = setup()
     toReason()

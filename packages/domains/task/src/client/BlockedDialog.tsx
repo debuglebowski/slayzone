@@ -1,14 +1,6 @@
 import { useState } from 'react'
-import { Ban } from 'lucide-react'
-import {
-  Button,
-  cn,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  SegmentedControl
-} from '@slayzone/ui'
+import { Ban, ListChecks, MessageSquareText } from 'lucide-react'
+import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import { parseSnoozeText } from './snooze-text'
 import { formatSnoozeAt } from './snooze-time'
@@ -55,8 +47,9 @@ export interface BlockedDialogProps {
  * one of two tabs — Task: other tasks, each until a state (done, a column, where its
  * agent stands), at least one; it comes back on its own once they get there (the hub
  * clears each "blocked by" link, `blocker-wake.ts`). Reason: blocked by hand, the reason
- * optional. Either way "at the latest" brings it back then, whatever blocks it. ⌘⏎,
- * Enter on an empty search or in the reason, marks it blocked.
+ * optional. Either way "at the latest" brings it back then, whatever blocks it. Tab
+ * (or ⇧Tab) switches tabs; ⌘⏎, Enter on an empty search or in the reason, marks it
+ * blocked.
  */
 export function BlockedDialog({
   open,
@@ -101,6 +94,22 @@ export function BlockedDialog({
     </Dialog>
   )
 }
+
+/** The two tabs, as cards. */
+const MODES: ReadonlyArray<{
+  mode: BlockedMode
+  title: string
+  detail: string
+  Icon: typeof Ban
+}> = [
+  { mode: 'task', title: 'Task', detail: 'Back once other tasks get there', Icon: ListChecks },
+  {
+    mode: 'reason',
+    title: 'Reason',
+    detail: 'Back when you unblock it',
+    Icon: MessageSquareText
+  }
+]
 
 function BlockedDialogBody({
   taskId,
@@ -166,31 +175,60 @@ function BlockedDialogBody({
     })
   }
 
-  // ⌘⏎ anywhere in the dialog, before any field reads the Enter.
-  const submitOnModEnter = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+  const switchTo = (next: BlockedMode): void => {
+    setMode(next)
+    setError(null)
+  }
+
+  // Before any field reads the key: ⌘⏎ marks it blocked; Tab / ⇧Tab switches tabs (the
+  // new tab's field takes the focus as it mounts).
+  const onKeyDownCapture = (e: React.KeyboardEvent): void => {
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
       e.stopPropagation()
       submit()
+    } else if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault()
+      e.stopPropagation()
+      switchTo(onTasks ? 'reason' : 'task')
     }
   }
 
   return (
-    <div data-testid="blocked" onKeyDownCapture={submitOnModEnter}>
-      <div className="px-9 pt-4">
-        <SegmentedControl
-          label="Blocked on"
-          value={mode}
-          onChange={(next) => {
-            setMode(next)
-            setError(null)
-          }}
-          options={[
-            ['task', 'Task'],
-            ['reason', 'Reason']
-          ]}
-          testIdPrefix="blocked-mode"
-        />
+    <div data-testid="blocked" onKeyDownCapture={onKeyDownCapture}>
+      <div
+        role="radiogroup"
+        aria-label="Blocked on"
+        className="grid grid-cols-2 gap-3 px-9 pt-5 pb-2"
+      >
+        {MODES.map(({ mode: m, title, detail, Icon }) => {
+          const on = mode === m
+          return (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={-1}
+              data-testid={`blocked-mode-${m}`}
+              onClick={() => switchTo(m)}
+              className={cn(
+                'flex items-start gap-3 rounded-lg border p-4 text-left transition-colors outline-none',
+                on
+                  ? 'border-primary bg-surface-2 text-foreground'
+                  : 'border-border text-muted-foreground hover:bg-surface-1 hover:text-foreground'
+              )}
+            >
+              <Icon className={cn('mt-0.5 size-4 shrink-0', on && 'text-primary')} />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-sm font-medium">{title}</span>
+                <span className="text-xs text-muted-foreground">{detail}</span>
+              </span>
+              {!on && <kbd className="shrink-0 font-sans text-[10px] opacity-70">Tab</kbd>}
+            </button>
+          )
+        })}
       </div>
 
       {onTasks ? (

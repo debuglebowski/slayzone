@@ -111,7 +111,11 @@ test.describe('SuperSlay header actions', () => {
     await expect(action(mainWindow, 'blocked')).toHaveAttribute('aria-pressed', 'false')
     await press(mainWindow, 'b')
     await expect(mainWindow.getByTestId('blocked-search')).toBeFocused()
-    await mainWindow.getByTestId('blocked-mode-reason').click()
+    await mainWindow.keyboard.press('Tab')
+    await expect(mainWindow.getByTestId('blocked-mode-reason')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
     await expect(mainWindow.getByTestId('blocked-comment')).toBeFocused()
     await mainWindow.keyboard.press('Enter')
     await expect.poll(async () => (await getTask(mainWindow, shown))?.is_blocked).toBe(true)
