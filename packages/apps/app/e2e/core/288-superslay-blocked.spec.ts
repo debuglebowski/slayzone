@@ -1,6 +1,6 @@
 /**
  * SuperSlay's Blocked (B) works like Snooze: a dialog says what the task is blocked on
- * — other tasks (each until a state), a note, or when to look again — and the task
+ * — other tasks (each until a state) or a reason, and when at the latest — and the task
  * leaves SuperSlay until that clears, then comes back to Needs you on its own (the
  * hub's waker clears the link, `blocker-wake.ts`). Two tasks whose shell agents stopped
  * and wait on you, and a third (not waiting) to be blocked on.
@@ -109,7 +109,7 @@ test.describe('SuperSlay Blocked', () => {
     await search.fill('legal')
     await search.press('Enter')
     await expect(mainWindow.getByTestId('blocked-watch')).toHaveCount(1)
-    await mainWindow.getByTestId('blocked-comment').fill('needs sign-off')
+    await mainWindow.getByTestId('blocked-until').fill('in 3 days')
     await mainWindow.keyboard.press('ControlOrMeta+Enter')
     await expect(mainWindow.getByTestId('blocked-dialog')).toBeHidden()
 
@@ -118,11 +118,8 @@ test.describe('SuperSlay Blocked', () => {
       .poll(async () => (await client(mainWindow).waits(shown)).map((w) => w.blockerTaskId))
       .toEqual([blockerId])
     const blocked = await client(mainWindow).task(shown)
-    expect(blocked).toMatchObject({
-      is_blocked: false,
-      blocked_comment: 'needs sign-off',
-      acknowledged: true
-    })
+    expect(blocked).toMatchObject({ is_blocked: false, acknowledged: true })
+    expect(blocked?.blocked_until).toEqual(expect.any(String))
     await expect(waiting(mainWindow)).toHaveText('1')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
 
@@ -131,18 +128,26 @@ test.describe('SuperSlay Blocked', () => {
     await expect(waiting(mainWindow)).toHaveText('2')
     await expect
       .poll(async () => await client(mainWindow).task(shown))
-      .toMatchObject({ acknowledged: false, needs_attention: true, blocked_comment: null })
+      .toMatchObject({ acknowledged: false, needs_attention: true, blocked_until: null })
   })
 
-  test('blocked by hand with a time to look again: leaves SuperSlay', async ({ mainWindow }) => {
+  test('blocked for a reason, back at the latest in 3 days: leaves SuperSlay', async ({
+    mainWindow
+  }) => {
     const shown = (await shownTaskId(mainWindow))!
     await press(mainWindow, 'b')
+    await mainWindow.getByTestId('blocked-mode-reason').click()
+    await mainWindow.getByTestId('blocked-comment').fill('needs sign-off')
     await mainWindow.getByTestId('blocked-until').fill('in 3 days')
     await mainWindow.getByTestId('blocked-until').press('Enter')
     await expect(mainWindow.getByTestId('blocked-dialog')).toBeHidden()
     await expect
       .poll(async () => await client(mainWindow).task(shown))
-      .toMatchObject({ is_blocked: true, blocked_until: expect.any(String) })
+      .toMatchObject({
+        is_blocked: true,
+        blocked_comment: 'needs sign-off',
+        blocked_until: expect.any(String)
+      })
     await expect(waiting(mainWindow)).toHaveText('1')
   })
 })

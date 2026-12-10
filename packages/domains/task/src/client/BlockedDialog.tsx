@@ -1,6 +1,14 @@
 import { useState } from 'react'
 import { Ban } from 'lucide-react'
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } from '@slayzone/ui'
+import {
+  Button,
+  cn,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  SegmentedControl
+} from '@slayzone/ui'
 import type { Task } from '@slayzone/task-contracts'
 import { parseSnoozeText } from './snooze-text'
 import { formatSnoozeAt } from './snooze-time'
@@ -13,14 +21,19 @@ import {
   type WatchBoard
 } from './TaskWatchPicker'
 
-/** What a task is blocked on: tasks (each until a state), a note, and — blocked by hand
- *  only — when to look at it again. */
+/** What a task is blocked on — tasks (each until a state) or a reason (by hand; may be
+ *  empty) — and when it comes back at the latest. */
 export interface BlockedInput {
+  /** Blocked on tasks; empty: blocked by hand, for `comment`. */
   watches: TaskWatch[]
+  /** The reason (blocked by hand only); null: none given. */
   comment: string | null
-  /** ISO; only without tasks (with them, they say when). */
+  /** ISO: back at the latest then, whatever blocks it. */
   until: string | null
 }
+
+/** Blocked on tasks, or by hand for a reason: one or the other. */
+export type BlockedMode = 'task' | 'reason'
 
 export interface BlockedDialogProps {
   open: boolean
@@ -38,11 +51,12 @@ export interface BlockedDialogProps {
 }
 
 /**
- * The Blocked dialog, in Snooze's look (`SnoozeDialog`): what the task is blocked on —
- * other tasks, each until a state (done, a column, where its agent stands), and/or a
- * note. Blocked on tasks, it comes back on its own once they get there (the hub clears
- * each "blocked by" link, `blocker-wake.ts`); blocked by hand (a note alone, or nothing),
- * it may say when to look again. ⌘⏎ / Enter on an empty search marks it blocked.
+ * The Blocked dialog, in Snooze's look (`SnoozeDialog`): what the task is blocked on, in
+ * one of two tabs — Task: other tasks, each until a state (done, a column, where its
+ * agent stands), at least one; it comes back on its own once they get there (the hub
+ * clears each "blocked by" link, `blocker-wake.ts`). Reason: blocked by hand, the reason
+ * optional. Either way "at the latest" brings it back then, whatever blocks it. ⌘⏎,
+ * Enter on an empty search or in the reason, marks it blocked.
  */
 export function BlockedDialog({
   open,
@@ -100,6 +114,10 @@ function BlockedDialogBody({
   onDone: () => void
 }): React.JSX.Element {
   const loaded = useBoardTasksAndProjects({ enabled: true })
+  // Blocked by hand now (no tasks): open on its reason; else on tasks.
+  const [mode, setMode] = useState<BlockedMode>(
+    blocked && initial.watches.length === 0 ? 'reason' : 'task'
+  )
   const [watches, setWatches] = useState<TaskWatch[]>(initial.watches)
   const [comment, setComment] = useState(initial.comment ?? '')
   const [untilText, setUntilText] = useState('')
@@ -113,34 +131,35 @@ function BlockedDialogBody({
       task ? loaded?.projects.find((p) => p.id === task.project_id)?.columns_config : undefined
   }
 
-  // When to look again (by hand only): typed, or the current one kept.
-  const byHand = watches.length === 0
+  // Back at the latest: typed, or the current one kept.
   const typedUntil = untilText.trim() ? parseSnoozeText(untilText, now) : null
   const until =
     typedUntil ??
     (!untilText.trim() && initial.until && new Date(initial.until) > now
       ? new Date(initial.until)
       : null)
-  const untilBad = byHand && !!untilText.trim() && (!typedUntil || typedUntil <= now)
+  const untilBad = !!untilText.trim() && (!typedUntil || typedUntil <= now)
 
-  // Every task picked already there: it would not be blocked at all.
-  const alreadyMet = watchesAlreadyMet(watches, board)
-  const metAtOnce = watches.length > 0 && alreadyMet.length === watches.length
+  // On tasks: at least one, not every one there already (it would not be blocked at all).
+  const onTasks = mode === 'task'
+  const alreadyMet = onTasks ? watchesAlreadyMet(watches, board) : []
+  const noTask = onTasks && watches.length === 0
+  const metAtOnce = onTasks && watches.length > 0 && alreadyMet.length === watches.length
   const hint = untilBad
-    ? 'no time in “look again”'
+    ? 'no time in “at the latest”'
     : metAtOnce
       ? `${alreadyMet.join(', ')} already`
-      : error
-  const canBlock = !untilBad && !metAtOnce && !busy
+      : (error ?? (noTask ? 'pick a task it waits on' : null))
+  const canBlock = !untilBad && !noTask && !metAtOnce && !busy
 
   const submit = (): void => {
     if (!canBlock) return
     setBusy(true)
     setError(null)
     onBlock({
-      watches,
-      comment: comment.trim() || null,
-      until: byHand && until ? until.toISOString() : null
+      watches: onTasks ? watches : [],
+      comment: onTasks ? null : comment.trim() || null,
+      until: until ? until.toISOString() : null
     }).then(onDone, (err: unknown) => {
       setBusy(false)
       setError(err instanceof Error ? err.message : String(err))
@@ -158,30 +177,46 @@ function BlockedDialogBody({
 
   return (
     <div data-testid="blocked" onKeyDownCapture={submitOnModEnter}>
-      <TaskWatchPicker
-        board={board}
-        watches={watches}
-        onChange={(next) => {
-          setWatches(next)
-          setError(null)
-        }}
-        excludeTaskIds={[taskId]}
-        label="on"
-        placeholder="Blocked on a task… (optional)"
-        fullPlaceholder="That is as many as it can be blocked on"
-        ariaLabel="Task it is blocked on"
-        removeLabel={(t) => `Not blocked on ${t}`}
-        onSubmit={submit}
-        testIdPrefix="blocked"
-      />
+      <div className="px-9 pt-4">
+        <SegmentedControl
+          label="Blocked on"
+          value={mode}
+          onChange={(next) => {
+            setMode(next)
+            setError(null)
+          }}
+          options={[
+            ['task', 'Task'],
+            ['reason', 'Reason']
+          ]}
+          testIdPrefix="blocked-mode"
+        />
+      </div>
 
-      <div className="flex flex-col gap-2 px-9 pb-4">
-        <div className="flex items-start gap-3">
-          <span className={cn(LABEL, 'w-24 shrink-0 pt-0.5')}>note</span>
+      {onTasks ? (
+        <TaskWatchPicker
+          board={board}
+          watches={watches}
+          onChange={(next) => {
+            setWatches(next)
+            setError(null)
+          }}
+          excludeTaskIds={[taskId]}
+          label="on"
+          placeholder="Blocked on a task…"
+          fullPlaceholder="That is as many as it can be blocked on"
+          ariaLabel="Task it is blocked on"
+          removeLabel={(t) => `Not blocked on ${t}`}
+          onSubmit={submit}
+          testIdPrefix="blocked"
+        />
+      ) : (
+        <div className="flex items-start gap-4 border-l-2 border-primary py-4 pr-9 pl-[34px]">
           <textarea
+            autoFocus
             data-testid="blocked-comment"
-            aria-label="Note"
-            placeholder="what it waits on (optional)"
+            aria-label="Reason"
+            placeholder="Blocked because… (optional)"
             rows={2}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
@@ -192,30 +227,29 @@ function BlockedDialogBody({
                 submit()
               }
             }}
-            className="min-w-0 flex-1 resize-none bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
+            className="min-w-0 flex-1 resize-none bg-transparent font-mono text-xl text-foreground outline-none placeholder:text-muted-foreground/60"
           />
         </div>
-        {byHand && (
-          <div className="flex items-center gap-3">
-            <span className={cn(LABEL, 'w-24 shrink-0')}>look again</span>
-            <input
-              data-testid="blocked-until"
-              aria-label="Look again"
-              placeholder={until ? formatSnoozeAt(until, now) : 'optional: fri, 3 days…'}
-              value={untilText}
-              onChange={(e) => setUntilText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  submit()
-                }
-              }}
-              className="min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
-            />
-            {typedUntil && !untilBad && (
-              <span className={cn(LABEL, 'shrink-0')}>{formatSnoozeAt(typedUntil, now)}</span>
-            )}
-          </div>
+      )}
+
+      <div className="flex items-center gap-3 px-9 pb-4">
+        <span className={cn(LABEL, 'shrink-0')}>at the latest</span>
+        <input
+          data-testid="blocked-until"
+          aria-label="At the latest"
+          placeholder={until ? formatSnoozeAt(until, now) : 'optional: fri, 3 days…'}
+          value={untilText}
+          onChange={(e) => setUntilText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              submit()
+            }
+          }}
+          className="min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-muted-foreground/60"
+        />
+        {typedUntil && !untilBad && (
+          <span className={cn(LABEL, 'shrink-0')}>{formatSnoozeAt(typedUntil, now)}</span>
         )}
       </div>
 

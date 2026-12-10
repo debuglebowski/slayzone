@@ -281,10 +281,11 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       {
         isBlocked: byHand,
         blockedComment: input.comment,
-        blockedUntil: byHand ? input.until : null,
+        // At the latest: lifts the reason, or ends the waits on tasks.
+        blockedUntil: input.until,
         ...(ack ? { acknowledged: true, needsAttention: false } : {})
       },
-      { blockers: input.watches.length, until: byHand ? input.until : null }
+      { blockers: input.watches.length, until: input.until }
     )
     settle(done ? { ...done, extra: linksExtra(before, input.watches) } : null)
   }

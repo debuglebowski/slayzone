@@ -104,11 +104,15 @@ test.describe('SuperSlay header actions', () => {
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
   })
 
-  test('B opens Blocked; Enter marks the task blocked and moves on', async ({ mainWindow }) => {
+  test('B opens Blocked; a reason, Enter marks the task blocked and moves on', async ({
+    mainWindow
+  }) => {
     const shown = (await shownTaskId(mainWindow))!
     await expect(action(mainWindow, 'blocked')).toHaveAttribute('aria-pressed', 'false')
     await press(mainWindow, 'b')
     await expect(mainWindow.getByTestId('blocked-search')).toBeFocused()
+    await mainWindow.getByTestId('blocked-mode-reason').click()
+    await expect(mainWindow.getByTestId('blocked-comment')).toBeFocused()
     await mainWindow.keyboard.press('Enter')
     await expect.poll(async () => (await getTask(mainWindow, shown))?.is_blocked).toBe(true)
     await expect(value(mainWindow, 'slain')).toHaveText('2')

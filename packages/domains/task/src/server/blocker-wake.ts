@@ -87,14 +87,14 @@ export async function clearMetBlockers(
 
 /**
  * The task is no longer blocked (the hub saw to it): unread and unacknowledged, why
- * (`unblocked_by`), and the note on what blocked it gone with the block.
+ * (`unblocked_by`), and the note and fallback time of what blocked it gone with the block.
  */
 async function unblocked(db: SlayzoneDb, taskId: string, by: TaskUnblockedBy): Promise<void> {
   await updateTask(db, { id: taskId, needsAttention: true, acknowledged: false })
-  await db.run('UPDATE tasks SET unblocked_by = ?, blocked_comment = NULL WHERE id = ?', [
-    JSON.stringify(by),
-    taskId
-  ])
+  await db.run(
+    'UPDATE tasks SET unblocked_by = ?, blocked_comment = NULL, blocked_until = NULL WHERE id = ?',
+    [JSON.stringify(by), taskId]
+  )
 }
 
 /** Unblocked links and remote blockers still blocking `taskId`. */
@@ -108,11 +108,13 @@ async function stillBlockedByLinks(db: SlayzoneDb, taskId: string): Promise<bool
 }
 
 /**
- * Blocks by hand that reach the time they were set to lift (`tasks.blocked_until`), run
- * with every look of the waker: the flag, its note and its time cleared; a task no link
- * still blocks is unblocked as a link clearing makes it (unread, `unblocked_by`: time).
- * A time left on a task no longer blocked by hand is just dropped. Returns the tasks
- * whose row changed, and the nearest time still ahead (epoch ms; null: none).
+ * Blocks that reach the time they were set to end (`tasks.blocked_until`), run with every
+ * look of the waker. Blocked by hand (a reason): the flag, its note and its time cleared;
+ * links it has stay. Blocked on tasks (no flag): the time is their fallback — the links
+ * still waiting are dropped. Either way a task nothing local or remote still blocks is
+ * unblocked as a link clearing makes it (unread, `unblocked_by`: time). A time left on a
+ * task nothing blocks is just dropped. Returns the tasks whose row changed, and the
+ * nearest time still ahead (epoch ms; null: none).
  */
 export async function liftLapsedBlocks(
   db: SlayzoneDb,
@@ -140,7 +142,15 @@ export async function liftLapsedBlocks(
       )
       if (lifted.changes === 0) continue
       changed.push(row.id)
-      if (!row.is_blocked || (await stillBlockedByLinks(db, row.id))) continue
+      if (!row.is_blocked) {
+        // Blocked on tasks: the fallback ends the waits still open.
+        const dropped = await db.run(
+          'DELETE FROM task_dependencies WHERE blocks_task_id = ? AND met_at IS NULL',
+          [row.id]
+        )
+        if (dropped.changes === 0) continue
+      }
+      if (await stillBlockedByLinks(db, row.id)) continue
       await unblocked(db, row.id, { at: now, reason: 'time', taskIds: [] })
     } catch (err) {
       onError?.(err)

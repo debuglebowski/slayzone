@@ -359,6 +359,36 @@ describe('a block by hand that lifts at a time', () => {
     expect(state(b)).toMatchObject({ is_blocked: 0, blocked_until: null, needs_attention: 0 })
     expect(await blocked(b)).toBe(true)
   })
+
+  test('blocked on tasks with a fallback time: the time comes, the waits drop, unblocked', async () => {
+    const a = await task()
+    const c = await task()
+    const b = await task()
+    await setBlockerWaitsOp(h.slayDb, b, [{ blockerTaskId: a }, { blockerTaskId: c }])
+    await updateTaskOp(h.slayDb, { id: b, blockedUntil: iso(60_000) }, NOOP_DEPS)
+    const w = waker()
+    await w.look()
+    expect(await blocked(b)).toBe(true)
+    expect(state(b).needs_attention).toBe(0)
+    h.db.prepare('UPDATE tasks SET blocked_until = ? WHERE id = ?').run(iso(-1000), b)
+    await w.look()
+    expect(state(b)).toMatchObject({ is_blocked: 0, blocked_until: null, needs_attention: 1 })
+    expect(JSON.parse(state(b).unblocked_by!)).toMatchObject({ reason: 'time' })
+    expect(await blocked(b)).toBe(false)
+    expect(
+      h.db.prepare('SELECT COUNT(*) AS n FROM task_dependencies WHERE blocks_task_id = ?').get(b)
+    ).toEqual({ n: 0 })
+  })
+
+  test('blocked on tasks that get there first: the fallback time goes with the block', async () => {
+    const a = await task()
+    const b = await task()
+    await setBlockerWaitsOp(h.slayDb, b, [{ blockerTaskId: a }])
+    await updateTaskOp(h.slayDb, { id: b, blockedUntil: iso(60_000) }, NOOP_DEPS)
+    await move(a, 'done')
+    await waker().look()
+    expect(state(b)).toMatchObject({ blocked_until: null, needs_attention: 1 })
+  })
 })
 
 describe('unblocked by the hub: the note goes with the block', () => {

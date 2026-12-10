@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * The Blocked dialog: blocked on tasks (each until a state) and/or a note; blocked by
- * hand, when to look again. Enter on an empty search or in the note, or ⌘⏎ anywhere,
- * marks it blocked. Clock pinned to Wed 2026-12-09 11:30.
+ * The Blocked dialog: a Task tab (blocked on tasks, each until a state; at least one) or
+ * a Reason tab (blocked by hand; the reason optional), and "at the latest" in both.
+ * Enter on an empty search or in the reason, or ⌘⏎ anywhere, marks it blocked. Clock
+ * pinned to Wed 2026-12-09 11:30.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -46,26 +47,40 @@ afterEach(() => {
 })
 
 describe('BlockedDialog', () => {
-  it('Enter on the empty search marks it blocked by hand, then closes', async () => {
+  const ALPHA = [{ taskId: 'a', state: { kind: 'category', category: 'completed' } }]
+  const pick = (search: HTMLElement, q: string) => {
+    fireEvent.change(search, { target: { value: q } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+  }
+  const toReason = () => fireEvent.click(screen.getByTestId('blocked-mode-reason'))
+
+  it('opens on tasks: none picked, it cannot be blocked yet', () => {
     const h = setup()
+    expect(screen.getByTestId('blocked-mode-task').getAttribute('aria-checked')).toBe('true')
     fireEvent.keyDown(h.search, { key: 'Enter' })
-    expect(h.onBlock).toHaveBeenCalledWith(NONE)
+    expect(h.onBlock).not.toHaveBeenCalled()
+    expect(screen.getByTestId('blocked-hint').textContent).toBe('pick a task it waits on')
+    expect(screen.getByTestId('blocked-submit')).toHaveProperty('disabled', true)
+  })
+
+  it('a task picked: blocked on it until it is done, then closes', async () => {
+    const h = setup()
+    pick(h.search, 'alp')
+    expect(screen.getAllByTestId('blocked-watch')).toHaveLength(1)
+    fireEvent.keyDown(h.search, { key: 'Enter' })
+    expect(h.onBlock).toHaveBeenCalledWith({ watches: ALPHA, comment: null, until: null })
     await settle()
     expect(h.onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('a task picked: blocked on it until it is done; no "look again" then', async () => {
+  it('on tasks with a fallback: back at the latest then', () => {
     const h = setup()
-    fireEvent.change(h.search, { target: { value: 'alp' } })
-    fireEvent.keyDown(h.search, { key: 'Enter' })
-    expect(screen.getAllByTestId('blocked-watch')).toHaveLength(1)
-    expect(screen.queryByTestId('blocked-until')).toBeNull()
-    fireEvent.keyDown(h.search, { key: 'Enter' })
-    expect(h.onBlock).toHaveBeenCalledWith({
-      watches: [{ taskId: 'a', state: { kind: 'category', category: 'completed' } }],
-      comment: null,
-      until: null
-    })
+    pick(h.search, 'alp')
+    fireEvent.change(screen.getByTestId('blocked-until'), { target: { value: 'in 2 days' } })
+    fireEvent.keyDown(screen.getByTestId('blocked-until'), { key: 'Enter' })
+    const input = h.onBlock.mock.calls[0][0]
+    expect(input.watches).toEqual(ALPHA)
+    expect(new Date(input.until!).getDate()).toBe(11)
   })
 
   it('never offers the task itself', () => {
@@ -74,28 +89,50 @@ describe('BlockedDialog', () => {
     expect(screen.queryAllByTestId('blocked-result').map((r) => r.textContent)).toEqual([])
   })
 
-  it('a note and when to look again; Enter in the note marks it blocked', () => {
+  it('a reason, empty: blocked by hand', () => {
     const h = setup()
+    toReason()
+    expect(screen.queryByTestId('blocked-search')).toBeNull()
+    fireEvent.keyDown(screen.getByTestId('blocked-comment'), { key: 'Enter' })
+    expect(h.onBlock).toHaveBeenCalledWith(NONE)
+  })
+
+  it('a reason and a fallback; tasks picked first are not sent with it', () => {
+    const h = setup()
+    pick(h.search, 'alp')
+    toReason()
     fireEvent.change(screen.getByTestId('blocked-until'), { target: { value: 'in 2 days' } })
     const note = screen.getByTestId('blocked-comment')
     fireEvent.change(note, { target: { value: '  waiting on legal  ' } })
     fireEvent.keyDown(note, { key: 'Enter' })
     expect(h.onBlock).toHaveBeenCalledTimes(1)
     const input = h.onBlock.mock.calls[0][0]
+    expect(input.watches).toEqual([])
     expect(input.comment).toBe('waiting on legal')
     expect(new Date(input.until!).getDate()).toBe(11)
   })
 
+  it('back to tasks keeps what was picked; the reason is not sent with them', () => {
+    const h = setup()
+    pick(h.search, 'alp')
+    toReason()
+    fireEvent.change(screen.getByTestId('blocked-comment'), { target: { value: 'legal' } })
+    fireEvent.click(screen.getByTestId('blocked-mode-task'))
+    expect(screen.getAllByTestId('blocked-watch')).toHaveLength(1)
+    fireEvent.click(screen.getByTestId('blocked-submit'))
+    expect(h.onBlock).toHaveBeenCalledWith({ watches: ALPHA, comment: null, until: null })
+  })
+
   it('⌘⏎ marks it blocked once, from any field', () => {
     const h = setup()
+    toReason()
     fireEvent.keyDown(screen.getByTestId('blocked-comment'), { key: 'Enter', metaKey: true })
     expect(h.onBlock).toHaveBeenCalledTimes(1)
   })
 
   it('every task picked already there: refused, says why', () => {
     const h = setup()
-    fireEvent.change(h.search, { target: { value: 'delta' } })
-    fireEvent.keyDown(h.search, { key: 'Enter' })
+    pick(h.search, 'delta')
     expect(screen.getByTestId('blocked-hint').textContent).toBe('Delta is done already')
     expect(screen.getByTestId('blocked-submit')).toHaveProperty('disabled', true)
     fireEvent.keyDown(h.search, { key: 'Enter' })
@@ -105,26 +142,44 @@ describe('BlockedDialog', () => {
   it("the hub's refusal shows, and the dialog stays", async () => {
     const h = setup()
     h.onBlock.mockRejectedValue(new Error('A task cannot block itself.'))
+    pick(h.search, 'alp')
     fireEvent.keyDown(h.search, { key: 'Enter' })
     await settle()
     expect(screen.getByTestId('blocked-hint').textContent).toBe('A task cannot block itself.')
     expect(h.onOpenChange).not.toHaveBeenCalled()
   })
 
-  it('starts from the block it has; Unblock while blocked', () => {
+  it('blocked on tasks: opens on them; Unblock', () => {
     const h = setup({
       blocked: true,
       initial: {
         watches: [{ taskId: 'a', state: { kind: 'agent', agent: 'stopped' } }],
-        comment: 'after Alpha',
+        comment: null,
         until: null
       }
     })
     expect(screen.getAllByTestId('blocked-watch')).toHaveLength(1)
-    expect((screen.getByTestId('blocked-comment') as HTMLTextAreaElement).value).toBe('after Alpha')
     fireEvent.click(screen.getByTestId('blocked-unblock'))
     expect(h.onUnblock).toHaveBeenCalled()
     expect(h.onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('blocked by hand: opens on its reason and its time', () => {
+    render(
+      <BlockedDialog
+        open
+        taskId="me"
+        title="Me"
+        blocked
+        initial={{ watches: [], comment: 'after legal', until: '2026-12-11T09:00:00.000Z' }}
+        onBlock={vi.fn()}
+        onUnblock={vi.fn()}
+        onOpenChange={vi.fn()}
+      />
+    )
+    expect(screen.getByTestId('blocked-mode-reason').getAttribute('aria-checked')).toBe('true')
+    expect((screen.getByTestId('blocked-comment') as HTMLTextAreaElement).value).toBe('after legal')
+    expect(screen.getByTestId('blocked-until').getAttribute('placeholder')).not.toMatch(/optional/)
   })
 
   it('no Unblock while not blocked', () => {
