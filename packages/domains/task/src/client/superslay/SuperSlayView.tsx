@@ -20,8 +20,10 @@ import { getFirstCompletedStatus } from '@slayzone/projects-contracts'
 import {
   nextInQueue,
   prevInQueue,
+  sessionClockStep,
   sessionLeftMs,
   shownFate,
+  superSlayStep,
   startTally,
   SUPERSLAY_ADVANCES,
   SUPERSLAY_COUNTDOWN_MS,
@@ -33,6 +35,7 @@ import {
   waitedOrder,
   withWaitedOrder,
   type SuperSlayAdvance,
+  type SuperSlayCountdown,
   type SuperSlayOrder,
   type SuperSlayPanel,
   type SuperSlaySettings
@@ -217,7 +220,7 @@ export function SuperSlayView({
   // The task keys are the shown page's, not those of the tab under SuperSlay.
   useClaimTaskKeys(PLACE.id)
   // "After 3 s": the task left the queue and SuperSlay moves on unless you stay.
-  const [countdown, setCountdown] = useState<{ from: string } | null>(null)
+  const [countdown, setCountdown] = useState<SuperSlayCountdown | null>(null)
   const [keysOpen, setKeysOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
   // The page's Acknowledge and Snooze, pressed by A and H.
@@ -255,11 +258,11 @@ export function SuperSlayView({
   })
   useEffect(() => start(), [start])
 
-  // Moving on, after every change: the task shown is dealt with (`shownFate`: you
-  // answered it, it is done, or it no longer fits the settings), or nothing is shown
-  // (or the task shown is gone) and a task waits.
+  // Moving on, after every change (`superSlayStep`): the task shown is dealt with
+  // (`shownFate`: you answered it, it is done, or it no longer fits the settings), or
+  // nothing is shown (or the task shown is gone) and a task waits.
   const step = useStableCallback((): void => {
-    const { currentId: id, following: follow, touchedId } = getSuperSlayState()
+    const { currentId: id, following, touchedId } = getSuperSlayState()
     const fate =
       id && board.tasks.some((t) => t.id === id)
         ? shownFate({
@@ -269,16 +272,16 @@ export function SuperSlayView({
             touched: touchedId === id
           })
         : null
-    if (countdown && (countdown.from !== id || fate !== 'moves-on' || !follow)) setCountdown(null)
-    if (!follow) return
-    if (!id || !fate) {
-      if (queueIds[0] || id) goTo(queueIds[0] ?? null)
-      return
-    }
-    if (fate !== 'moves-on' || settings.advance === 'manual') return
-    if (!queueIds[0]) setSuperSlayState({ currentId: null })
-    else if (settings.advance === 'instant') goTo(queueIds[0])
-    else if (!countdown) setCountdown({ from: id })
+    const next = superSlayStep({
+      currentId: id,
+      following,
+      fate,
+      queueIds,
+      advance: settings.advance,
+      countdown
+    })
+    if ('show' in next) goTo(next.show ?? null)
+    else if (next.countdown !== countdown) setCountdown(next.countdown)
   })
   useEffect(() => step())
 
@@ -666,15 +669,10 @@ function SessionClock({
   const now = useNow(1000)
   const left = sessionLeftMs(session, settings.sessionMinutes, now)
   useEffect(() => {
-    if (left === null) return
-    if (left > 0) {
-      // A longer session set while time was up: going again.
-      if (session.ended) setEnded(false)
-      return
-    }
-    if (session.ended) return
-    if (settings.whenUp === 'end') closeSuperSlay()
-    else setEnded(true)
+    const act = sessionClockStep(left, session.ended, settings.whenUp)
+    if (act === 'resume') setEnded(false)
+    else if (act === 'end') setEnded(true)
+    else if (act === 'close') closeSuperSlay()
   })
   if (left === null) return null
   const tone = session.ended

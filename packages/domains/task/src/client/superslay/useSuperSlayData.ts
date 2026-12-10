@@ -4,6 +4,7 @@ import {
   isAgentRunning,
   isConditionGroup,
   superSlayProjectIds,
+  nextSnoozeWake,
   superSlayQueue,
   useTabStore,
   waitingTasks,
@@ -97,11 +98,7 @@ export function useSuperSlayData(
   // Snoozed tasks wait on no one until their snooze lapses: the clock moves on then.
   const [wokeAt, setWokeAt] = useState(0)
   const now = Math.max(clock, wokeAt)
-  let wakeAt: number | null = null
-  for (const t of board.tasks) {
-    const until = t.snoozed_until ? Date.parse(t.snoozed_until) : NaN
-    if (until > now && (wakeAt === null || until < wakeAt)) wakeAt = until
-  }
+  const wakeAt = nextSnoozeWake(board.tasks, now)
   useEffect(() => {
     if (wakeAt === null) return
     const delay = Math.min(MAX_TIMEOUT_MS, Math.max(0, wakeAt - Date.now()) + 50)
