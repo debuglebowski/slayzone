@@ -144,4 +144,12 @@ describe('SuperSlay shortcuts', () => {
       'mod+o'
     ])
   })
+
+  it('message your orchestrator inside SuperSlay: ⌘⇧O, taken by nothing else', async () => {
+    const d = await defaultsOn('mac')
+    expect(d['superslay-message']).toBe('mod+shift+o')
+    expect(
+      Object.entries(d).filter(([id, k]) => id !== 'superslay-message' && k === 'mod+shift+o')
+    ).toEqual([])
+  })
 })

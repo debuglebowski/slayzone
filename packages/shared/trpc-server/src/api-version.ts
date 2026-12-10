@@ -103,7 +103,9 @@ export const HUB_FEATURES = [
   /** Snooze until other tasks reach a state (`task.update`'s `snoozeWakeOn`, the
    *  `snooze_wake_on` / `snooze_woke_by` task fields). An older hub drops the condition
    *  — a snooze sent to it would unsnooze — so the app does not offer it there. */
-  'snooze-wake-on'
+  'snooze-wake-on',
+  /** `reports.message`: type to a task's agent without its page (SuperSlay's message bar). */
+  'agent-message'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

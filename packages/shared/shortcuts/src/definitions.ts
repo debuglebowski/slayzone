@@ -164,6 +164,14 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
     defaultKeys: 'mod+o',
     scope: 'global'
   },
+  {
+    // A line to the Agent panel's task (your orchestrator) without its panel; M on SuperSlay.
+    id: 'superslay-message',
+    label: 'Message Orchestrator',
+    group: 'SuperSlay',
+    defaultKeys: 'mod+shift+o',
+    scope: 'global'
+  },
 
   // Tabs (global scope)
   {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bot, ChevronDown, ExternalLink } from 'lucide-react'
+import { Bot, ChevronDown, ExternalLink, Zap, ZapOff } from 'lucide-react'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { useAcrossHubs } from '../views/acrossHubs'
 import { OrchestratorTaskList, orchestratorCandidates } from '../views/OrchestratorPanel'
@@ -20,7 +20,9 @@ export function SuperSlayAgentPanel({
   isActive,
   isResizing,
   onPick,
-  onOpen
+  onOpen,
+  leftOut,
+  onLeaveOut
 }: {
   board: SuperSlayBoard
   taskId: string | null
@@ -28,6 +30,9 @@ export function SuperSlayAgentPanel({
   isResizing: boolean
   onPick: (taskId: string) => void
   onOpen: (taskId: string) => void
+  /** Whether the picked task is left out of SuperSlay's queue (`leftOutTaskIds`). */
+  leftOut: boolean
+  onLeaveOut: (taskId: string, leave: boolean) => void
 }): React.JSX.Element {
   const [picking, setPicking] = useState(false)
   // Every hub's links (the board shows every hub's tasks); an older hub has none.
@@ -68,6 +73,21 @@ export function SuperSlayAgentPanel({
           </PopoverContent>
         </Popover>
         <span className="flex-1" />
+        {task && (
+          // An orchestrator you talk to here mostly should not wait in the queue too.
+          <Button
+            size="icon"
+            variant="ghost"
+            className="size-7"
+            aria-pressed={leftOut}
+            aria-label={leftOut ? 'Bring back to SuperSlay' : 'Leave out of SuperSlay'}
+            title={leftOut ? 'Left out of SuperSlay — bring back' : 'Leave out of SuperSlay'}
+            data-testid="superslay-agent-leave-out"
+            onClick={() => onLeaveOut(task.id, !leftOut)}
+          >
+            {leftOut ? <ZapOff className="size-3.5" /> : <Zap className="size-3.5" />}
+          </Button>
+        )}
         {task && (
           <Button
             size="icon"

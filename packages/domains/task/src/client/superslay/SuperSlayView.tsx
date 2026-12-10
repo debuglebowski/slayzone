@@ -79,6 +79,7 @@ import { ViewTaskPage } from '../views/viewInjected'
 import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
 import { SuperSlayCorner } from './SuperSlayCorner'
 import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
+import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayPanels } from './SuperSlayPanels'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
 import { SuperSlayTimeline } from './SuperSlayTimeline'
@@ -183,14 +184,18 @@ const PANEL_KEYS: Record<string, SuperSlayPanel> = {
   l: 'timeline'
 }
 
-/** What the task page takes focus on when the keys go to it: its question, its chat, its terminal. */
-function focusTaskPage(page: Element | null | undefined): void {
+/**
+ * What a page takes focus on when the keys go to it: its question, its chat, its
+ * terminal. False: nothing there to type in.
+ */
+function focusTaskPage(page: Element | null | undefined): boolean {
   const target =
     page?.querySelector<HTMLElement>('[data-question-composer]') ??
     page?.querySelector<HTMLElement>('[data-chat-panel] textarea') ??
     page?.querySelector<HTMLElement>('.xterm-helper-textarea') ??
     page?.querySelector<HTMLElement>('textarea')
   target?.focus({ preventScroll: true })
+  return !!target
 }
 
 /**
@@ -200,9 +205,10 @@ function focusTaskPage(page: Element | null | undefined): void {
  * SuperSlay moves on as "Move on after you reply" says.
  *
  * Keys come in two modes. On SuperSlay (control) single keys steer: J / K, 1–9 answer, A
- * acknowledge, H snooze, Q T G L the panels, O open the task's tab, ⏎ into the task, ?
- * the shortcuts, Esc exit. In the task (after ⏎ or a click in it) every key is the task's
- * but ⌃Esc, which comes back. The glow behind the panels is the task's project color,
+ * acknowledge, H snooze, Q T G L the panels, O open the task's tab, M message your
+ * orchestrator (the Agent panel's task), ⏎ into the task, ? the shortcuts, Esc exit. In
+ * the task (after ⏎ or a click in it) every key is the task's but ⌃Esc, which comes back,
+ * and ⌘⇧O, the message bar. The glow behind the panels is the task's project color,
  * brighter while the keys are the task's.
  */
 export function SuperSlayView({
@@ -226,6 +232,8 @@ export function SuperSlayView({
   // "After 3 s": the task left the queue and SuperSlay moves on unless you stay.
   const [countdown, setCountdown] = useState<SuperSlayCountdown | null>(null)
   const [keysOpen, setKeysOpen] = useState(false)
+  // The message bar (M, ⌘⇧O): a line to the Agent panel's task without its panel.
+  const [messageOpen, setMessageOpen] = useState(false)
   const [resizing, setResizing] = useState(false)
   // The page's Acknowledge and Snooze, pressed by A and H.
   const [page] = useState(createSuperSlayPageBridge)
@@ -249,6 +257,22 @@ export function SuperSlayView({
     if (next === 'task') focusTaskPage(taskPanel())
     else if (taskPanel()?.contains(document.activeElement))
       rootRef.current?.focus({ preventScroll: true })
+  })
+  // M / ⌘⇧O: the Agent panel, shown with its task, takes the line in its own composer;
+  // else the message bar opens.
+  const openMessage = useStableCallback((): void => {
+    const agent = rootRef.current?.querySelector('[data-superslay-panel="agent"]')
+    const agentTask = settings.agentTaskId
+      ? board.tasks.some((t) => t.id === settings.agentTaskId)
+      : false
+    if (agentTask && settings.panels.shown.includes('agent') && focusTaskPage(agent)) return
+    setMessageOpen(true)
+  })
+  // The bar closed (sent, or Esc): the keys go back where they were.
+  const closeMessage = useStableCallback((): void => {
+    setMessageOpen(false)
+    if (getSuperSlayState().mode === 'task') focusTaskPage(taskPanel())
+    else rootRef.current?.focus({ preventScroll: true })
   })
   const togglePanel = useStableCallback((panel: SuperSlayPanel): void =>
     update((s) => ({ panels: toggleSuperSlayPanel(s.panels, panel) }))
@@ -349,9 +373,19 @@ export function SuperSlayView({
     if (matchesShortcut(e, getKeys('superslay-next'))) return take(() => nextId && goTo(nextId))
     if (matchesShortcut(e, getKeys('superslay-open-task')))
       return take(() => currentId && openInTab(currentId))
+    if (matchesShortcut(e, getKeys('superslay-message'))) return take(openMessage)
 
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey
     if (getSuperSlayState().mode === 'task') {
+      // Esc in the message bar (opened by ⌘⇧O from the task) is the bar's, not the task's.
+      const inBar =
+        e.target instanceof Element && !!e.target.closest('[data-testid="superslay-message"]')
+      if (
+        e.key === 'Escape' &&
+        messageOpen &&
+        (inBar || !taskPanel()?.contains(document.activeElement))
+      )
+        return take(closeMessage)
       if (e.key === 'Escape' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey)
         take(() => setMode('control'))
       return
@@ -363,6 +397,8 @@ export function SuperSlayView({
     // Typing elsewhere (the Agent panel's chat, a search): those keys are the field's.
     if (!inTask && keyBelongsToFocus(target)) return
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    // Esc closes the message bar (its picker holds no focus) before it leaves SuperSlay.
+    if (k === 'Escape' && messageOpen) return take(closeMessage)
     if (/^[1-9]$/.test(k)) {
       // The task's question takes the digit: it picks that answer.
       const question = task?.querySelector<HTMLElement>('[data-question-composer]')
@@ -387,11 +423,13 @@ export function SuperSlayView({
                 ? () => togglePanel(PANEL_KEYS[k])
                 : k === 'o'
                   ? () => currentId && openInTab(currentId)
-                  : k === 'Enter'
-                    ? () => current && setMode('task')
-                    : k === '?'
-                      ? () => setKeysOpen(true)
-                      : null
+                  : k === 'm'
+                    ? openMessage
+                    : k === 'Enter'
+                      ? () => current && setMode('task')
+                      : k === '?'
+                        ? () => setKeysOpen(true)
+                        : null
     if (act) return take(act)
     // Keys are SuperSlay's: none types into the task.
     if (inTask && e.key.length === 1) take(() => undefined)
@@ -612,6 +650,14 @@ export function SuperSlayView({
                 isResizing={resizing}
                 onPick={(agentTaskId) => update({ agentTaskId })}
                 onOpen={openInTab}
+                leftOut={
+                  !!settings.agentTaskId && settings.leftOutTaskIds.includes(settings.agentTaskId)
+                }
+                onLeaveOut={(taskId, leave) =>
+                  update((s) => ({
+                    leftOutTaskIds: toggleLeftOut(s.leftOutTaskIds, taskId, leave)
+                  }))
+                }
               />
             ),
             timeline: () => (
@@ -637,6 +683,14 @@ export function SuperSlayView({
             minutes={settings.sessionMinutes}
             session={session}
             waiting={queueIds.length}
+          />
+        )}
+        {messageOpen && (
+          <SuperSlayMessageBar
+            board={board}
+            taskId={settings.agentTaskId}
+            onPick={(agentTaskId) => update({ agentTaskId })}
+            onClose={closeMessage}
           />
         )}
       </div>

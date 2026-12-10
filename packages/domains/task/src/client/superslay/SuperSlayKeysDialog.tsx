@@ -1,4 +1,11 @@
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@slayzone/ui'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  useShortcutDisplay
+} from '@slayzone/ui'
 
 /** One key per entry of a row: ⌃Esc is one key, J K are two. */
 type Row = { keys: string[]; label: string }
@@ -10,6 +17,7 @@ const ON_SUPERSLAY: Row[] = [
   { keys: ['H'], label: 'Snooze' },
   { keys: ['⏎'], label: 'Into the task' },
   { keys: ['O'], label: 'Open the task in its tab' },
+  { keys: ['M'], label: 'Message your orchestrator' },
   { keys: ['Q'], label: 'Queue panel' },
   { keys: ['T'], label: 'Task panel' },
   { keys: ['G'], label: 'Agent panel' },
@@ -59,6 +67,11 @@ export function SuperSlayKeysDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
+  // Customizable (Settings › Shortcuts), so read, not written in.
+  const messageKeys = useShortcutDisplay('superslay-message')
+  const inTask = messageKeys
+    ? [...IN_TASK, { keys: [messageKeys], label: 'Message your orchestrator' }]
+    : IN_TASK
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="superslay-keys" className="sm:max-w-2xl">
@@ -71,7 +84,7 @@ export function SuperSlayKeysDialog({
         <div className="grid grid-cols-2 gap-x-8">
           <Rows title="On SuperSlay" rows={ON_SUPERSLAY} />
           <div>
-            <Rows title="In the task" rows={IN_TASK} />
+            <Rows title="In the task" rows={inTask} />
             <div className="pt-2 text-xs leading-relaxed text-muted-foreground">
               Every other key goes to the task, and the task’s own shortcuts work as in its tab.
             </div>
