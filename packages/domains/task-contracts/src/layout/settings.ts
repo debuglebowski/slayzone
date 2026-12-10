@@ -169,7 +169,8 @@ export const PANEL_KIND_SETTINGS_SCHEMAS = {
   triage: noSettings,
   'superslay-queue': noSettings,
   'superslay-task': noSettings,
-  'superslay-agent': noSettings
+  'superslay-agent': noSettings,
+  'superslay-history': noSettings
 } satisfies Record<PanelKind, z.ZodType<Record<string, unknown>>>
 
 export type AgentPanelSettings = z.infer<typeof agentSettings>

@@ -1,5 +1,8 @@
 import { createContext, use, useEffect } from 'react'
 import { useStableCallback } from '@slayzone/ui'
+import type { TaskChange } from './taskChange'
+
+export type { TaskChange, TaskChangePatch } from './taskChange'
 
 /**
  * Between SuperSlay and the task page it shows: SuperSlay's header holds the task's
@@ -10,9 +13,15 @@ import { useStableCallback } from '@slayzone/ui'
  */
 export type SuperSlayPageAction = 'acknowledge' | 'snooze' | 'block' | 'done'
 
+/**
+ * Running an action: what it changed once it landed, null when it changed nothing (a
+ * dialog cancelled, a write that failed); nothing from an action that does not say.
+ */
+export type TaskActionRun = () => Promise<TaskChange | null> | void
+
 export interface SuperSlayPageBridge {
   /** The page offers `action`; the undo, when it no longer does. */
-  register: (action: SuperSlayPageAction, run: () => void) => () => void
+  register: (action: SuperSlayPageAction, run: TaskActionRun) => () => void
 }
 
 /** Present only around the task page SuperSlay shows. */
@@ -25,11 +34,12 @@ export const SuperSlayPageContext = createContext<SuperSlayPageBridge | null>(nu
  */
 export function createSuperSlayPageBridge(): {
   bridge: SuperSlayPageBridge
-  run: (action: SuperSlayPageAction) => boolean
+  /** What it changed (see `TaskActionRun`); false: the page offers no such action. */
+  run: (action: SuperSlayPageAction) => Promise<TaskChange | null> | false
   available: () => ReadonlySet<SuperSlayPageAction>
   subscribe: (listener: () => void) => () => void
 } {
-  const actions = new Map<SuperSlayPageAction, () => void>()
+  const actions = new Map<SuperSlayPageAction, TaskActionRun>()
   const listeners = new Set<() => void>()
   let snapshot: ReadonlySet<SuperSlayPageAction> = new Set()
   const changed = (): void => {
@@ -51,8 +61,8 @@ export function createSuperSlayPageBridge(): {
     },
     run: (action) => {
       const run = actions.get(action)
-      run?.()
-      return !!run
+      if (!run) return false
+      return Promise.resolve(run()).then((change) => change ?? null)
     },
     available: () => snapshot,
     subscribe: (listener) => {
@@ -79,12 +89,12 @@ export const unfocusPage = createSuperSlayPageBridge()
  */
 export function useSuperSlayPageAction(
   action: SuperSlayPageAction,
-  run: (() => void) | null,
+  run: TaskActionRun | null,
   ownsKeys: boolean
 ): void {
   const inSuperSlay = use(SuperSlayPageContext)
   const bridge = inSuperSlay ?? (ownsKeys ? unfocusPage.bridge : null)
-  const press = useStableCallback((): void => run?.())
+  const press = useStableCallback((): Promise<TaskChange | null> | void => run?.())
   const on = !!bridge && !!run
   useEffect(
     () => (on && bridge ? bridge.register(action, press) : undefined),

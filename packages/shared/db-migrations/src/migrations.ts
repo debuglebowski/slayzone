@@ -6484,6 +6484,37 @@ export const migrations: Migration[] = [
         ALTER TABLE tasks ADD COLUMN unblocked_by TEXT DEFAULT NULL;
       `)
     }
+  },
+  {
+    // SuperSlay's history (`@slayzone/history` shared/superslay.ts): each session a user
+    // ran (its settings and counts in `meta_json`) and what happened in it — actions,
+    // tasks shown, tasks slain — with where each action's undo stands. Per user
+    // (`user_id`; null on a hub without login). No task content: entries hold task ids.
+    version: 250,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE superslay_sessions (
+          id TEXT PRIMARY KEY,
+          user_id TEXT,
+          started_at INTEGER NOT NULL,
+          ended_at INTEGER,
+          meta_json TEXT NOT NULL DEFAULT '{}'
+        );
+        CREATE INDEX idx_superslay_sessions_user ON superslay_sessions(user_id, started_at);
+        CREATE TABLE superslay_events (
+          id TEXT PRIMARY KEY,
+          session_id TEXT NOT NULL REFERENCES superslay_sessions(id) ON DELETE CASCADE,
+          at INTEGER NOT NULL,
+          kind TEXT NOT NULL,
+          task_id TEXT,
+          payload_json TEXT,
+          undo TEXT,
+          undone_at INTEGER
+        );
+        CREATE INDEX idx_superslay_events_session ON superslay_events(session_id, at);
+        CREATE INDEX idx_superslay_events_task ON superslay_events(task_id);
+      `)
+    }
   }
 ]
 

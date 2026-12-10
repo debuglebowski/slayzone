@@ -16,6 +16,8 @@ import {
  */
 
 export interface SuperSlaySession extends SuperSlayClock {
+  /** The session's id: its history's (`superSlayHistory.ts`). */
+  id: string
   /** Time ran out: the "Session over" card asks what next (When time is up: Ask me). */
   ended: boolean
   /** What the session counted; null until the board is first seen. */
@@ -81,6 +83,9 @@ const subscribe = (listener: () => void): (() => void) => {
   return () => listeners.delete(listener)
 }
 
+/** Hear of every change of SuperSlay's state (outside React: `useSuperSlay`). */
+export const subscribeSuperSlay = subscribe
+
 export function getSuperSlayState(): SuperSlayState {
   return state
 }
@@ -127,7 +132,13 @@ function mirrorOpen(open: boolean): void {
     following: true,
     mode: 'control',
     corner: nextSuperSlayCorner(state.corner),
-    session: { startedAt: Date.now(), extendedMs: 0, ended: false, tally: null }
+    session: {
+      id: crypto.randomUUID(),
+      startedAt: Date.now(),
+      extendedMs: 0,
+      ended: false,
+      tally: null
+    }
   })
 }
 mirrorOpen(useTabStore.getState().superSlayOpen)

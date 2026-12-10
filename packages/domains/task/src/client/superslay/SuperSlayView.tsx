@@ -66,6 +66,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
   HIDDEN_PANE_CLASS,
+  focusOwnsUndoKey,
   isModalDialogOpen,
   isTextEntryElement,
   matchesShortcut,
@@ -99,6 +100,16 @@ import {
   type SuperSlayPageAction
 } from './superSlayPage'
 import { SuperSlayTaskActions } from './SuperSlayTaskActions'
+import type { SuperSlayShowVia } from '@slayzone/history/shared'
+import { SuperSlayHistoryPanel } from './SuperSlayHistoryPanel'
+import {
+  logSuperSlayChange,
+  logSuperSlayShow,
+  noteSuperSlaySettings,
+  redoSuperSlay,
+  setSuperSlayHistoryHost,
+  undoSuperSlay
+} from './superSlayHistory'
 import {
   closeSuperSlay,
   getSuperSlayState,
@@ -183,7 +194,8 @@ const PANEL_KEYS: Record<string, SuperSlayPanel> = {
   q: 'queue',
   t: 'task',
   g: 'agent',
-  l: 'timeline'
+  l: 'timeline',
+  e: 'history'
 }
 
 /** The page at `selector` takes focus (`focusTaskPage`) once its agent has mounted. */
@@ -272,19 +284,23 @@ export function SuperSlayView({
       root.focus({ preventScroll: true })
   }
   // Every task shows unfocused: the keys are SuperSlay's until you go into it (⏎).
-  const goTo = useStableCallback((taskId: string | null, entering?: boolean): void => {
-    setCountdown(null)
-    if (taskId) requestTaskPage(taskId, PLACE.id)
-    setSuperSlayState({
-      currentId: taskId,
-      following: true,
-      touchedId: null,
-      queuedId: taskId && queueIds.includes(taskId) ? taskId : null,
-      shownAt: Date.now(),
-      mode: 'control'
-    })
-    takeKeys(!!entering)
-  })
+  // `via`: how you got there, for the history (none: entering, an undo showing its task).
+  const goTo = useStableCallback(
+    (taskId: string | null, entering?: boolean, via?: SuperSlayShowVia): void => {
+      if (via && taskId && taskId !== getSuperSlayState().currentId) logSuperSlayShow(taskId, via)
+      setCountdown(null)
+      if (taskId) requestTaskPage(taskId, PLACE.id)
+      setSuperSlayState({
+        currentId: taskId,
+        following: true,
+        touchedId: null,
+        queuedId: taskId && queueIds.includes(taskId) ? taskId : null,
+        shownAt: Date.now(),
+        mode: 'control'
+      })
+      takeKeys(!!entering)
+    }
+  )
   // You acted on the shown task's page: its leaving the queue now is your doing.
   const touch = useStableCallback((): void => {
     const { currentId: id } = getSuperSlayState()
@@ -376,15 +392,15 @@ export function SuperSlayView({
       advance: settings.advance,
       countdown
     })
-    if ('show' in next) goTo(next.show ?? null)
+    if ('show' in next) goTo(next.show ?? null, false, 'auto')
     else if (next.countdown !== countdown) setCountdown(next.countdown)
   })
   useEffect(() => step())
 
-  const fire = useStableCallback(() => goTo(nextInQueue(queueIds, null)))
+  const fire = useStableCallback(() => goTo(nextInQueue(queueIds, null), false, 'auto'))
   // The page's own Close (its completed screen): on to the next task.
   const closeCurrent = useStableCallback(() =>
-    goTo(nextInQueue(queueIds, getSuperSlayState().currentId))
+    goTo(nextInQueue(queueIds, getSuperSlayState().currentId), false, 'auto')
   )
   useEffect(() => {
     if (!countdown) return
@@ -403,9 +419,29 @@ export function SuperSlayView({
   })
 
   // The header's task actions (A H B D): the shown page's own, run as you acting on it.
+  // What it changed goes to the history, where Z undoes it.
   const runAction = useStableCallback((action: SuperSlayPageAction): void => {
     touch()
-    page.run(action)
+    const ran = page.run(action)
+    if (ran) void ran.then((change) => change && logSuperSlayChange(change))
+  })
+
+  // Undo (Z) shows the task it put back.
+  useEffect(() => {
+    setSuperSlayHistoryHost({
+      getTask: (taskId) => board.tasks.find((t) => t.id === taskId),
+      show: (taskId) => {
+        if (taskId !== getSuperSlayState().currentId) goTo(taskId)
+      }
+    })
+    return () => setSuperSlayHistoryHost(null)
+  })
+  useEffect(() => {
+    noteSuperSlaySettings({
+      lengthMinutes: settings.sessionMinutes,
+      projectIds: superSlayProjectIds(settings.conditions),
+      keepDays: settings.historyKeepDays
+    })
   })
 
   // Ahead of the task underneath and its tab: ⌘[ ⌘] ⌘O and Complete (⌘⇧D, on the task
@@ -422,8 +458,10 @@ export function SuperSlayView({
       e.stopPropagation()
       act()
     }
-    if (matchesShortcut(e, getKeys('superslay-prev'))) return take(() => prevId && goTo(prevId))
-    if (matchesShortcut(e, getKeys('superslay-next'))) return take(() => nextId && goTo(nextId))
+    if (matchesShortcut(e, getKeys('superslay-prev')))
+      return take(() => prevId && goTo(prevId, false, 'prev'))
+    if (matchesShortcut(e, getKeys('superslay-next')))
+      return take(() => nextId && goTo(nextId, false, 'next'))
     if (matchesShortcut(e, getKeys('superslay-open-task')))
       return take(() => currentId && openInTab(currentId))
     if (matchesShortcut(e, getKeys('superslay-message'))) return take(openMessage)
@@ -444,6 +482,11 @@ export function SuperSlayView({
       return
     }
     if (unfocus) return take(() => current && setMode('task'))
+    // ⌘Z / ⇧⌘Z: SuperSlay's undo, not the board's — but a text field keeps its own.
+    if (!focusOwnsUndoKey(e)) {
+      if (matchesShortcut(e, getKeys('redo'))) return take(() => void redoSuperSlay())
+      if (matchesShortcut(e, getKeys('undo'))) return take(() => void undoSuperSlay())
+    }
     if (!plain) return
     const target = e.target instanceof Element ? e.target : null
     const task = taskPanel()
@@ -457,26 +500,24 @@ export function SuperSlayView({
     // presses it. One focused by a click leaves ⏎ to SuperSlay.
     if (k === 'Enter' && !inTask && target === keyboardFocus.current && target?.closest(PRESSABLE))
       return
-    const act: (() => void) | null =
-      k === 'Escape'
-        ? closeSuperSlay
-        : k === 'j'
-          ? () => nextId && goTo(nextId)
-          : k === 'k'
-            ? () => prevId && goTo(prevId)
-            : k in ACTION_KEYS
-              ? () => runAction(ACTION_KEYS[k])
-              : k in PANEL_KEYS
-                ? () => togglePanel(PANEL_KEYS[k])
-                : k === 'o'
-                  ? () => currentId && openInTab(currentId)
-                  : k === 'm'
-                    ? openMessage
-                    : k === 'Enter'
-                      ? () => current && setMode('task')
-                      : k === '?'
-                        ? () => setKeysOpen(true)
-                        : null
+    const keys: Record<string, () => void> = {
+      Escape: closeSuperSlay,
+      j: () => nextId && goTo(nextId, false, 'next'),
+      k: () => prevId && goTo(prevId, false, 'prev'),
+      // Undo the session's last action; ⇧Z redoes.
+      z: () => void (e.shiftKey ? redoSuperSlay() : undoSuperSlay()),
+      o: () => currentId && openInTab(currentId),
+      m: openMessage,
+      Enter: () => current && setMode('task'),
+      '?': () => setKeysOpen(true)
+    }
+    const act: (() => void) | null = Object.hasOwn(keys, k)
+      ? keys[k]
+      : k in ACTION_KEYS
+        ? () => runAction(ACTION_KEYS[k])
+        : k in PANEL_KEYS
+          ? () => togglePanel(PANEL_KEYS[k])
+          : null
     if (act) return take(act)
     // Keys are SuperSlay's: none reaches the task (a character, Backspace, an arrow, Tab).
     if (inTask) take(() => undefined)
@@ -644,8 +685,8 @@ export function SuperSlayView({
             hasPrev={!!prevId}
             hasNext={!!nextId}
             current={current}
-            onPrev={() => prevId && goTo(prevId)}
-            onNext={() => nextId && goTo(nextId)}
+            onPrev={() => prevId && goTo(prevId, false, 'prev')}
+            onNext={() => nextId && goTo(nextId, false, 'next')}
             onAdvance={(advance) => {
               update({ advance })
               setSuperSlayState({ following: true })
@@ -687,7 +728,14 @@ export function SuperSlayView({
                 currentId={currentId}
                 order={waitedOrder(settings.sorts)}
                 onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
-                onPick={(taskId) => goTo(taskId)}
+                onPick={(taskId) => goTo(taskId, false, 'pick')}
+              />
+            ),
+            history: () => (
+              <SuperSlayHistoryPanel
+                board={board}
+                sessionMinutes={settings.sessionMinutes}
+                onShow={(taskId) => goTo(taskId, false, 'pick')}
               />
             ),
             task: (isActive) => (

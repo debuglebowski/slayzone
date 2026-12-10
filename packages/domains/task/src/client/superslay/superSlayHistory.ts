@@ -1,0 +1,335 @@
+import { useSyncExternalStore } from 'react'
+import {
+  EMPTY_SESSION_META,
+  superSlayRedoTarget,
+  superSlayUndoTarget,
+  withSuperSlayEntry,
+  withSuperSlayUndo,
+  type SuperSlayHistoryEntry,
+  type SuperSlayHistoryKind,
+  type SuperSlaySessionMeta,
+  type SuperSlayShowVia,
+  type SuperSlayUndoState
+} from '@slayzone/history/shared'
+import type { Task } from '@slayzone/task-contracts'
+import { toast } from '@slayzone/ui'
+import { getClientForTask, getTrpcClient } from '../trpc'
+import { getSuperSlayState, subscribeSuperSlay, type SuperSlaySession } from './superSlayStore'
+import { taskHolds, type TaskChange, type TaskChangePatch } from './taskChange'
+
+/**
+ * SuperSlay's history in this window: the session running now — its entries, kept here
+ * and saved to the default hub as they happen (`history.superslay`) — and undo / redo of
+ * its actions. Earlier sessions are read from the hub (the History panel). A hub that
+ * keeps no history (older than it) leaves this session's in this window only.
+ */
+
+export interface SuperSlayHistoryState {
+  /** The session the entries are of; null: SuperSlay is closed. */
+  sessionId: string | null
+  /** Oldest first. */
+  entries: readonly SuperSlayHistoryEntry[]
+  /** The hub keeps no history: only this session's, in this window. */
+  unsaved: boolean
+  /** Counts the sessions saved as ended: the History panel reads the hub's list again. */
+  endedSaved: number
+}
+
+let state: SuperSlayHistoryState = { sessionId: null, entries: [], unsaved: false, endedSaved: 0 }
+const listeners = new Set<() => void>()
+const subscribe = (l: () => void): (() => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+function set(patch: Partial<SuperSlayHistoryState>): void {
+  state = { ...state, ...patch }
+  for (const l of listeners) l()
+}
+
+export function getSuperSlayHistory(): SuperSlayHistoryState {
+  return state
+}
+
+/** A slice of the history; re-renders when it changes (compare by `Object.is`). */
+export function useSuperSlayHistory<T>(select: (s: SuperSlayHistoryState) => T): T {
+  return useSyncExternalStore(subscribe, () => select(state))
+}
+
+/** What an action changed, by its entry: what undo writes back (this session's only). */
+const changes = new Map<string, TaskChange>()
+
+// ── Saving ──────────────────────────────────────────────────────────────────────
+
+/** The hub's writes, one after another: a session exists before its entries. */
+let writes: Promise<unknown> = Promise.resolve()
+function save(write: () => Promise<unknown>): void {
+  writes = writes
+    .then(() => (state.unsaved ? undefined : write()))
+    .catch(() => {
+      // A hub without `history.superslay`, or offline: this session stays in this window.
+      set({ unsaved: true })
+    })
+}
+
+const history = () => getTrpcClient().history.superslay
+
+/** What the view knows of the session that the store does not: its settings. */
+interface SessionSettings {
+  lengthMinutes: number
+  projectIds: string[]
+  keepDays: number
+}
+let settings: SessionSettings = { lengthMinutes: 0, projectIds: [], keepDays: 0 }
+let pruned: { sessionId: string; keepDays: number } | null = null
+
+function metaOf(session: SuperSlaySession): SuperSlaySessionMeta {
+  return {
+    ...EMPTY_SESSION_META,
+    lengthMinutes: settings.lengthMinutes,
+    projectIds: settings.projectIds,
+    extendedMs: session.extendedMs,
+    slain: session.tally?.slain ?? 0,
+    done: session.tally?.done ?? 0
+  }
+}
+
+/** The session's counts, saved a beat after they change (and as it ends). */
+let metaTimer: ReturnType<typeof setTimeout> | null = null
+function saveMetaSoon(session: SuperSlaySession): void {
+  if (metaTimer) return
+  metaTimer = setTimeout(() => {
+    metaTimer = null
+    const { session: now } = getSuperSlayState()
+    if (now?.id !== session.id) return
+    const meta = metaOf(now)
+    save(() => history().updateSession.mutate({ id: now.id, meta }))
+  }, 2_000)
+}
+
+/** Drops sessions older than the setting keeps: once a session, and as it changes. */
+function pruneIfDue(): void {
+  const { sessionId } = state
+  if (!sessionId) return
+  if (pruned?.sessionId === sessionId && pruned.keepDays === settings.keepDays) return
+  pruned = { sessionId, keepDays: settings.keepDays }
+  if (settings.keepDays > 0) {
+    const keepDays = settings.keepDays
+    save(() => history().prune.mutate({ keepDays }))
+  }
+}
+
+/**
+ * The view's settings of the session (its length, its projects) and how long history
+ * is kept; called as they change.
+ */
+export function noteSuperSlaySettings(next: SessionSettings): void {
+  const changed =
+    next.lengthMinutes !== settings.lengthMinutes ||
+    next.keepDays !== settings.keepDays ||
+    next.projectIds.join() !== settings.projectIds.join()
+  settings = next
+  if (!changed) return
+  const { session } = getSuperSlayState()
+  if (session) saveMetaSoon(session)
+  pruneIfDue()
+}
+
+// ── Entries ─────────────────────────────────────────────────────────────────────
+
+function add(
+  kind: SuperSlayHistoryKind,
+  taskId: string | null,
+  payload: Record<string, unknown> | null = null
+): SuperSlayHistoryEntry | null {
+  const { sessionId } = state
+  if (!sessionId) return null
+  const entry: SuperSlayHistoryEntry = {
+    id: crypto.randomUUID(),
+    at: Date.now(),
+    kind,
+    taskId,
+    payload,
+    undo: null,
+    undoneAt: null
+  }
+  const { entries, finalized } = withSuperSlayEntry(state.entries, entry)
+  for (const f of finalized) changes.delete(f.id)
+  set({ entries })
+  save(() => history().addEvents.mutate({ sessionId, events: [entry] }))
+  if (finalized.length)
+    save(() =>
+      history().setUndo.mutate({
+        updates: finalized.map((f) => ({ id: f.id, undo: f.undo, undoneAt: f.undoneAt }))
+      })
+    )
+  return entry
+}
+
+/** A task shown, and how it came to be. */
+export function logSuperSlayShow(taskId: string, via: SuperSlayShowVia): void {
+  add('show', taskId, { via })
+}
+
+/** An action you took on the task shown, as it landed: undo and redo take it. */
+export function logSuperSlayChange(change: TaskChange): void {
+  const entry = add(change.kind, change.taskId, change.payload ?? null)
+  if (entry) changes.set(entry.id, change)
+}
+
+// ── Following the session ───────────────────────────────────────────────────────
+
+/** The session followed, as last seen: its counts when it ends (the store drops it). */
+let current: SuperSlaySession | null = null
+/** What of it is logged already: time added, tasks slain. */
+let logged = { extendedMs: 0, slain: 0 }
+
+function begin(session: SuperSlaySession): void {
+  changes.clear()
+  logged = { extendedMs: session.extendedMs, slain: 0 }
+  set({ sessionId: session.id, entries: [], unsaved: false })
+  const start = { id: session.id, startedAt: session.startedAt, meta: metaOf(session) }
+  save(() => history().startSession.mutate(start))
+  pruneIfDue()
+}
+
+/** More time, and tasks slain since: an entry each. */
+function follow(session: SuperSlaySession): void {
+  if (session.extendedMs > logged.extendedMs)
+    add('extend', null, {
+      minutes: Math.round((session.extendedMs - logged.extendedMs) / 60_000)
+    })
+  const slainIds = session.tally?.slainIds ?? []
+  for (const id of slainIds.slice(logged.slain)) add('slain', id)
+  const moved = session.extendedMs !== logged.extendedMs || slainIds.length !== logged.slain
+  logged = { extendedMs: session.extendedMs, slain: slainIds.length }
+  if (moved) saveMetaSoon(session)
+}
+
+/** The session ended (SuperSlay closed, or a new one began): its counts as it ended. */
+function end(session: SuperSlaySession): void {
+  if (metaTimer) clearTimeout(metaTimer)
+  metaTimer = null
+  const update = { id: session.id, meta: metaOf(session), endedAt: Date.now() }
+  save(() =>
+    history()
+      .updateSession.mutate(update)
+      .then(() => set({ endedSaved: state.endedSaved + 1 }))
+  )
+  changes.clear()
+  set({ sessionId: null, entries: [] })
+}
+
+function onSuperSlay(): void {
+  const { session } = getSuperSlayState()
+  if (session === current) return
+  if (current && current.id !== session?.id) end(current)
+  if (session && session.id !== state.sessionId) begin(session)
+  if (session) follow(session)
+  current = session
+}
+subscribeSuperSlay(onSuperSlay)
+onSuperSlay()
+
+// ── Undo / redo ─────────────────────────────────────────────────────────────────
+
+/** What SuperSlay lends undo: the board's task, and showing a task. */
+export interface SuperSlayHistoryHost {
+  getTask: (taskId: string) => Task | undefined
+  show: (taskId: string) => void
+}
+let host: SuperSlayHistoryHost | null = null
+export function setSuperSlayHistoryHost(next: SuperSlayHistoryHost | null): void {
+  host = next
+}
+
+const VERBS: Record<TaskChange['kind'], string> = {
+  acknowledge: 'Acknowledge',
+  snooze: 'Snooze',
+  unsnooze: 'Unsnooze',
+  block: 'Blocked',
+  unblock: 'Unblock',
+  done: 'Done'
+}
+
+function mark(id: string, undo: SuperSlayUndoState | null): void {
+  const at = Date.now()
+  set({ entries: withSuperSlayUndo(state.entries, id, undo, at) })
+  const entry = state.entries.find((e) => e.id === id)
+  if (entry)
+    save(() =>
+      history().setUndo.mutate({ updates: [{ id, undo: entry.undo, undoneAt: entry.undoneAt }] })
+    )
+}
+
+let busy = false
+
+const BOARD_WAIT_MS = 3000
+
+/** Resolves once the board's task holds `patch`, or after `BOARD_WAIT_MS`. */
+async function onBoard(taskId: string, patch: TaskChangePatch): Promise<void> {
+  const until = Date.now() + BOARD_WAIT_MS
+  while (Date.now() < until) {
+    const task = host?.getTask(taskId)
+    if (task && taskHolds(task, patch)) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
+/**
+ * Undo (`'undo'`) or redo the action it takes next: the task's fields written back
+ * (`before`, or `after` again) when the task still holds what the action left; else
+ * the entry is marked changed since and the task left as it is. The task shows.
+ */
+async function step(which: 'undo' | 'redo'): Promise<void> {
+  if (busy) return
+  const target =
+    which === 'undo' ? superSlayUndoTarget(state.entries) : superSlayRedoTarget(state.entries)
+  if (!target) {
+    toast(which === 'undo' ? 'Nothing to undo' : 'Nothing to redo')
+    return
+  }
+  const change = changes.get(target.id)
+  const task = target.taskId ? host?.getTask(target.taskId) : undefined
+  const verb = change ? VERBS[change.kind] : 'that'
+  const title = task?.title ? ` · ${task.title}` : ''
+  if (!change || !task) {
+    mark(target.id, 'stale')
+    toast(`Can't ${which} ${verb}: the task is gone`)
+    return
+  }
+  const from = which === 'undo' ? change.after : change.before
+  const to = which === 'undo' ? change.before : change.after
+  if (!taskHolds(task, from)) {
+    mark(target.id, 'stale')
+    toast(`Can't ${which} ${verb}${title}: it changed since`)
+    return
+  }
+  busy = true
+  mark(target.id, which === 'undo' ? 'undone' : null)
+  try {
+    await getClientForTask(change.taskId).task.update.mutate({ id: change.taskId, ...to })
+    await (which === 'undo' ? change.extra?.undo() : change.extra?.redo())
+    toast(`${which === 'undo' ? 'Undid' : 'Redid'}: ${verb}${title}`)
+    // Shown once the board has it: a task shown while the board still has it done
+    // would be moved past at once.
+    await onBoard(change.taskId, to)
+    host?.show(change.taskId)
+  } catch (error) {
+    mark(target.id, which === 'undo' ? null : 'undone')
+    toast.error(
+      `Couldn't ${which} ${verb}: ${error instanceof Error ? error.message : String(error)}`
+    )
+  } finally {
+    busy = false
+  }
+}
+
+export const undoSuperSlay = (): Promise<void> => step('undo')
+export const redoSuperSlay = (): Promise<void> => step('redo')
+
+/** What undo and redo would take now: the panel's buttons. */
+export function useSuperSlayUndoable(): { canUndo: boolean; canRedo: boolean } {
+  const canUndo = useSuperSlayHistory((s) => superSlayUndoTarget(s.entries) !== null)
+  const canRedo = useSuperSlayHistory((s) => superSlayRedoTarget(s.entries) !== null)
+  return { canUndo, canRedo }
+}

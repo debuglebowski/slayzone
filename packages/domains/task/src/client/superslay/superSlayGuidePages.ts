@@ -96,7 +96,9 @@ export const GUIDE_PAGES: readonly GuidePage[] = [
       k('B'),
       ' marks it blocked, ',
       k('D'),
-      ' done.'
+      ' done. ',
+      k('Z'),
+      ' undoes the last one.'
     ]
   },
   {

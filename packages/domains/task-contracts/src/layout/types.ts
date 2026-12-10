@@ -38,10 +38,12 @@ export const PANEL_KINDS = [
   // Triage: new tasks not looked at yet, across projects, with one-key actions.
   'triage',
   // SuperSlay's own panels (its Timeline is the view's `timeline`): the tasks waiting
-  // on you, the task being slain (its whole page), the agent of a task you pick.
+  // on you, the task being slain (its whole page), the agent of a task you pick, what
+  // happened in your sessions (and undo).
   'superslay-queue',
   'superslay-task',
-  'superslay-agent'
+  'superslay-agent',
+  'superslay-history'
 ] as const
 export type PanelKind = (typeof PANEL_KINDS)[number]
 

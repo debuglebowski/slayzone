@@ -180,6 +180,7 @@ import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
 import { SnoozeButton } from './layout/header/SnoozeButton'
 import { useInSuperSlay, useSuperSlayPageAction } from './superslay/superSlayPage'
+import { taskPatchOf, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -2624,6 +2625,40 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     onDelete: () => setDeleteDialogOpen(true),
     onSetPinned: onSetTaskPinned
   })
+  // Snooze from SuperSlay's header (H): the dialog's outcome, for SuperSlay's history —
+  // what it changed, or null once it closed without a snooze.
+  const snoozeOutcome = useRef<{
+    resolve: (change: TaskChange | null) => void
+    /** A snooze was picked: the dialog closing is not a cancel. */
+    chosen: boolean
+  } | null>(null)
+  const settleSnooze = (change: TaskChange | null): void => {
+    const outcome = snoozeOutcome.current
+    snoozeOutcome.current = null
+    outcome?.resolve(change)
+  }
+  const snoozeForSuperSlay = (): Promise<TaskChange | null> =>
+    new Promise((resolve) => {
+      settleSnooze(null)
+      snoozeOutcome.current = { resolve, chosen: false }
+      setSnoozeDialogOpen(true)
+    })
+  /** A snooze written from the dialog: SuperSlay hears what it changed. */
+  const snoozed = (
+    kind: 'snooze' | 'unsnooze',
+    before: TaskChangePatch,
+    updated: Task | null
+  ): void => {
+    if (!task || !updated) return settleSnooze(null)
+    settleSnooze({
+      kind,
+      taskId: task.id,
+      before,
+      after: { snoozedUntil: updated.snoozed_until, snoozeWakeOn: updated.snooze_wake_on ?? null },
+      payload: kind === 'snooze' ? { until: updated.snoozed_until } : undefined
+    })
+  }
+
   // Acknowledge: while the stopped agent still needs you (Needs you → Idle). Opening
   // the task already cleared its unread mark.
   const showAcknowledge = !!task && taskActions.acknowledgeable && canEdit && !embedded
@@ -2637,11 +2672,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     shortcutActive
   )
   const superSlayEditable = !!task && canEdit && !embedded
-  useSuperSlayPageAction(
-    'snooze',
-    superSlayEditable ? () => setSnoozeDialogOpen(true) : null,
-    shortcutActive
-  )
+  useSuperSlayPageAction('snooze', superSlayEditable ? snoozeForSuperSlay : null, shortcutActive)
   // Blocked (B) toggles the flag; blocking also acknowledges, so the task stops waiting.
   useSuperSlayPageAction(
     'block',
@@ -3629,22 +3660,50 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       <MountWhenOpened open={snoozeDialogOpen}>
         <SnoozeDialog
           open={snoozeDialogOpen}
-          onOpenChange={setSnoozeDialogOpen}
+          onOpenChange={(open) => {
+            setSnoozeDialogOpen(open)
+            if (!open && !snoozeOutcome.current?.chosen) settleSnooze(null)
+          }}
           description={task.title}
           snoozedUntil={task.snoozed_until}
           snoozeWakeOn={task.snooze_wake_on}
           snoozeTaskIds={[task.id]}
-          onSnooze={async (until) => {
+          onSnooze={(until) => {
             trackTask(task.id, 'task_snoozed')
-            handleTaskUpdate(await updateTaskAsync({ id: task.id, snoozedUntil: until }))
+            if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
+            const before = taskPatchOf(task, { snoozedUntil: until })
+            updateTaskAsync({ id: task.id, snoozedUntil: until }).then(
+              (updated) => {
+                handleTaskUpdate(updated)
+                snoozed('snooze', before, updated)
+              },
+              () => {
+                toast.error("Couldn't snooze the task")
+                settleSnooze(null)
+              }
+            )
           }}
           onWaitSnoozed={([updated]) => {
             trackTask(task.id, 'task_snoozed')
+            if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
+            const before = taskPatchOf(task, { snoozedUntil: null })
             if (updated) handleTaskUpdate(updated)
+            snoozed('snooze', before, updated ?? null)
           }}
-          onUnsnooze={async () => {
+          onUnsnooze={() => {
             trackTask(task.id, 'task_unsnoozed')
-            handleTaskUpdate(await updateTaskAsync({ id: task.id, snoozedUntil: null }))
+            if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
+            const before = taskPatchOf(task, { snoozedUntil: null })
+            updateTaskAsync({ id: task.id, snoozedUntil: null }).then(
+              (updated) => {
+                handleTaskUpdate(updated)
+                snoozed('unsnooze', before, updated)
+              },
+              () => {
+                toast.error("Couldn't unsnooze the task")
+                settleSnooze(null)
+              }
+            )
           }}
         />
       </MountWhenOpened>

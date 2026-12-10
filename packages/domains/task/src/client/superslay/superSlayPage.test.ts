@@ -2,13 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { createSuperSlayPageBridge } from './superSlayPage'
 
 describe('createSuperSlayPageBridge', () => {
-  it('runs a registered action; nothing registered: false', () => {
+  it('runs a registered action; nothing registered: false', async () => {
     const page = createSuperSlayPageBridge()
     const ack = vi.fn()
     expect(page.run('acknowledge')).toBe(false)
     page.bridge.register('acknowledge', ack)
-    expect(page.run('acknowledge')).toBe(true)
+    expect(await page.run('acknowledge')).toBeNull()
     expect(ack).toHaveBeenCalledOnce()
+  })
+
+  it('hands back what the action changed, once it landed', async () => {
+    const page = createSuperSlayPageBridge()
+    const change = {
+      kind: 'acknowledge' as const,
+      taskId: 't',
+      before: { acknowledged: false },
+      after: { acknowledged: true }
+    }
+    page.bridge.register('acknowledge', async () => change)
+    expect(await page.run('acknowledge')).toBe(change)
   })
 
   it('tells the header which actions the page offers, as they come and go', () => {

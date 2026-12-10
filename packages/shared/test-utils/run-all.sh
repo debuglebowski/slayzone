@@ -111,6 +111,10 @@ run_harness packages/domains/task/src/server/artifact-watcher.test.ts
 run_harness packages/domains/task/src/server/artifact-watcher.linux.test.ts
 run_harness packages/domains/task/src/client/views/viewPanelCommands.test.ts
 run_vitest_files 'views: Settings › Views page' packages/domains/task/src/client/views/ViewsSettingsPage.test.tsx
+run_vitest_files 'SuperSlay history: undo/redo order, task changes, page actions' \
+  packages/domains/history/src/shared/superslay.test.ts \
+  packages/domains/task/src/client/superslay/taskChange.test.ts \
+  packages/domains/task/src/client/superslay/superSlayPage.test.ts
 # v147 first-class agent-session entity — new resolver parity vs the v145 ledger.
 # Entity-model B — one-row-per-spawn session lifecycle (spawn→confirm→dead→bind).
 # v151 `in-band-clear` origin — CHECK-widening table rebuild. Guards the data copy
@@ -942,6 +946,7 @@ run_harness packages/apps/api/src/routers/history.test.ts
 # history.listForTask answers an app only the event kinds it can draw (`kinds`; an older
 # app, which throws on an unknown kind, gets LEGACY_ACTIVITY_EVENT_KINDS).
 run_harness packages/domains/history/src/server/history-router.test.ts
+run_harness packages/domains/history/src/server/superslay-router.test.ts
 # Browser relay: which client owns a task's tabs + slay browser request/reply — no DB
 run_harness packages/domains/task-browser/src/server/browser-relay.test.ts
 run_harness packages/domains/task-browser/src/shared/browser-partition.test.ts

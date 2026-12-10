@@ -16,6 +16,8 @@ const ON_SUPERSLAY: Row[] = [
   { keys: ['H'], label: 'Snooze' },
   { keys: ['B'], label: 'Blocked (and acknowledge)' },
   { keys: ['D'], label: 'Done' },
+  { keys: ['Z', '⌘Z'], label: 'Undo the last action' },
+  { keys: ['⇧Z', '⇧⌘Z'], label: 'Redo' },
   { keys: ['⏎'], label: 'Into the task (or Unfocus)' },
   { keys: ['O'], label: 'Open the task in its tab' },
   { keys: ['M'], label: 'Message your orchestrator' },
@@ -23,6 +25,7 @@ const ON_SUPERSLAY: Row[] = [
   { keys: ['T'], label: 'Task panel' },
   { keys: ['G'], label: 'Agent panel' },
   { keys: ['L'], label: 'Timeline panel' },
+  { keys: ['E'], label: 'History panel' },
   { keys: ['?'], label: 'These shortcuts' },
   { keys: ['Esc'], label: 'Exit SuperSlay' }
 ]

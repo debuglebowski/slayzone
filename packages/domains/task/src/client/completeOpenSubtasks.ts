@@ -41,12 +41,18 @@ export interface CompletionGate {
   /**
    * Completes the subtasks the user picked and unpins what they chose to unpin (none:
    * a no-op). Call once the task's own status change landed; it says how it went and
-   * offers undo.
+   * offers undo. Resolves to how to undo and redo what it did (null: it did nothing).
    */
-  afterComplete: () => Promise<void>
+  afterComplete: () => Promise<CompletionUndo | null>
 }
 
-const NOTHING = async () => undefined
+/** Undoing what `afterComplete` did (SuperSlay's history), and doing it again. */
+export interface CompletionUndo {
+  undo: () => Promise<void>
+  redo: () => Promise<void>
+}
+
+const NOTHING = async (): Promise<CompletionUndo | null> => null
 const PROCEED: CompletionGate = { proceed: true, afterComplete: NOTHING }
 const CANCEL: CompletionGate = { proceed: false, afterComplete: NOTHING }
 
@@ -161,7 +167,7 @@ function afterCompleteOf(
   groups: Group[],
   picked: ReadonlySet<string>,
   unpins: Unpin[]
-): () => Promise<void> {
+): () => Promise<CompletionUndo | null> {
   return async () => {
     const chosen = groups.map((g) => ({
       ...g,
@@ -169,7 +175,7 @@ function afterCompleteOf(
     }))
     const count = chosen.reduce((n, g) => n + g.rows.length, 0)
     const unpinCount = unpins.reduce((n, u) => n + u.ids.length, 0)
-    if (count === 0 && unpinCount === 0) return
+    if (count === 0 && unpinCount === 0) return null
     const noun = count === 1 ? 'subtask' : 'subtasks'
     try {
       await Promise.all([
@@ -182,7 +188,7 @@ function afterCompleteOf(
       toast.error(
         `Couldn't ${count ? `complete the ${noun}` : 'unpin the task'}: ${errorText(error)}`
       )
-      return
+      return null
     }
     // Undo puts each subtask back to the status it had, and the pins back.
     const restore = chosen.flatMap((g) => {
@@ -203,16 +209,26 @@ function afterCompleteOf(
     ]
       .filter(Boolean)
       .join(', ')
+    const undo = async (): Promise<void> => {
+      await Promise.all([setStatuses(restore), setPinned(unpins, true)])
+    }
+    const redo = async (): Promise<void> => {
+      await Promise.all([
+        setStatuses(
+          chosen.map((g) => ({ client: g.client, status: g.status, ids: g.rows.map((r) => r.id) }))
+        ),
+        setPinned(unpins, false)
+      ])
+    }
     toast.success(message, {
       action: {
         label: 'Undo',
         onClick: () => {
-          Promise.all([setStatuses(restore), setPinned(unpins, true)]).catch((error: unknown) =>
-            toast.error(`Couldn't undo: ${errorText(error)}`)
-          )
+          undo().catch((error: unknown) => toast.error(`Couldn't undo: ${errorText(error)}`))
         }
       }
     })
+    return { undo, redo }
   }
 }
 

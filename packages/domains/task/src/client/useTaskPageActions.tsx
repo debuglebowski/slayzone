@@ -10,6 +10,7 @@ import { noteMarkedUnread } from '@slayzone/tabs-state'
 import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
+import { taskPatchOf, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
@@ -50,21 +51,23 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   items: ReactNode
   dialogs: ReactNode
   /** Acknowledges the task: Needs you → Idle (until its agent's next user turn), and
-   *  clears its unread flag (the header's Acknowledge). */
-  acknowledge: () => void
+   *  clears its unread flag (the header's Acknowledge). What it changed, once it
+   *  landed (null: it failed). */
+  acknowledge: () => Promise<TaskChange | null>
   /** Acknowledging would move it out of Needs you (`canAcknowledge`). */
   acknowledgeable: boolean
   /**
    * Moves the task to its project's first completed status (done), through the same
-   * gate as the status menu (open subtasks ask first).
+   * gate as the status menu (open subtasks ask first). What it changed, once it landed
+   * (null: cancelled or failed).
    */
-  markDone: () => void
+  markDone: () => Promise<TaskChange | null>
   /**
    * Marks the task blocked or not (unblocking drops its blocked comment). With
    * `acknowledge`, blocking also acknowledges it when it can be (`acknowledgeable`):
-   * blocked, it no longer waits on you.
+   * blocked, it no longer waits on you. What it changed, once it landed (null: failed).
    */
-  setBlocked: (blocked: boolean, opts?: { acknowledge?: boolean }) => void
+  setBlocked: (blocked: boolean, opts?: { acknowledge?: boolean }) => Promise<TaskChange | null>
 } {
   const { task } = input
   const trpc = useTRPC()
@@ -89,10 +92,10 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     return {
       items: null,
       dialogs: null,
-      acknowledge: () => undefined,
+      acknowledge: async () => null,
       acknowledgeable: false,
-      markDone: () => undefined,
-      setBlocked: () => undefined
+      markDone: async () => null,
+      setBlocked: async () => null
     }
   const acknowledgeable = canAcknowledge(task, mainState)
   // Snoozed: neither unread nor unacknowledged (snooze.ts), so neither action is offered.
@@ -111,18 +114,41 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       .catch(() => toast.error("Couldn't update the task"))
   }
 
+  /**
+   * `update`, as a change SuperSlay's history can undo: `after` written, `before` the
+   * task's values of the same fields. Null when the write failed (its toast said so).
+   */
+  const change = (
+    kind: TaskChange['kind'],
+    after: TaskChangePatch,
+    payload?: Record<string, unknown>
+  ): Promise<TaskChange | null> => {
+    const before = taskPatchOf(task, after)
+    return new Promise((resolve) => {
+      updateTask({ id: task.id, ...after })
+        .then((updated) => {
+          input.onTaskUpdated(updated)
+          resolve({ kind, taskId: task.id, before, after, payload })
+        })
+        .catch(() => {
+          toast.error("Couldn't update the task")
+          resolve(null)
+        })
+    })
+  }
+
   const unsnooze = (): void => {
     trackTask(task.id, 'task_unsnoozed')
     update({ snoozedUntil: null })
   }
 
-  const acknowledge = (): void => {
+  const acknowledge = (): Promise<TaskChange | null> => {
     trackTask(task.id, 'task_acknowledged')
-    update({ acknowledged: true, needsAttention: false })
+    return change('acknowledge', { acknowledged: true, needsAttention: false })
   }
 
-  const setStatus = (status: string): void => {
-    void confirmTaskCompletion([
+  const setStatus = (status: string): Promise<TaskChange | null> =>
+    confirmTaskCompletion([
       {
         taskId: task.id,
         status,
@@ -132,25 +158,34 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         columns: input.columns,
         client: trpcClient
       }
-    ]).then((gate) => {
-      if (!gate.proceed) return
+    ]).then(async (gate) => {
+      if (!gate.proceed) return null
       trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
-      update({ status }, () => void gate.afterComplete())
+      const done = await change('done', { status }, { from: task.status, to: status })
+      if (!done) return null
+      // Subtasks completed and the pin dropped with it: undone with it.
+      const extra = await gate.afterComplete()
+      return extra ? { ...done, extra } : done
     })
-  }
 
-  const markDone = (): void => setStatus(getFirstCompletedStatus(input.columns) ?? 'done')
+  const markDone = (): Promise<TaskChange | null> =>
+    setStatus(getFirstCompletedStatus(input.columns) ?? 'done')
 
-  const setBlocked = (blocked: boolean, opts?: { acknowledge?: boolean }): void => {
+  const setBlocked = (
+    blocked: boolean,
+    opts?: { acknowledge?: boolean }
+  ): Promise<TaskChange | null> => {
     if (!blocked) {
       trackTask(task.id, 'task_unblocked')
-      update({ isBlocked: false, blockedComment: null })
-      return
+      return change('unblock', { isBlocked: false, blockedComment: null })
     }
     trackTask(task.id, 'task_blocked', {})
     const ack = !!opts?.acknowledge && acknowledgeable
     if (ack) trackTask(task.id, 'task_acknowledged')
-    update({ isBlocked: true, ...(ack ? { acknowledged: true, needsAttention: false } : {}) })
+    return change('block', {
+      isBlocked: true,
+      ...(ack ? { acknowledged: true, needsAttention: false } : {})
+    })
   }
 
   const toggleTag = (tagId: string, checked: boolean): void => {

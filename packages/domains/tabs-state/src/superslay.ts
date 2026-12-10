@@ -261,7 +261,15 @@ export interface SuperSlaySettings {
    * resized by the same drag and drop. The Timeline's own settings are its instance's.
    */
   layout: TaskLayout
+  /** How long SuperSlay's history keeps a session (days); 0: forever. */
+  historyKeepDays: number
 }
+
+/** The choices of how long SuperSlay's history keeps a session (days); 0: forever. */
+export const SUPERSLAY_HISTORY_KEEP_DAYS: readonly number[] = [0, 7, 30, 90, 365]
+
+export const superSlayKeepLabel = (days: number): string =>
+  days === 0 ? 'Forever' : days === 365 ? '1 year' : `${days} days`
 
 /** The per-user setting SuperSlay's settings are kept under (JSON). */
 export const SUPERSLAY_SETTING_KEY = 'superslay'
@@ -274,7 +282,8 @@ export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   sessionMinutes: 25,
   whenUp: 'ask',
   agentTaskId: null,
-  layout: DEFAULT_SUPERSLAY_LAYOUT
+  layout: DEFAULT_SUPERSLAY_LAYOUT,
+  historyKeepDays: 0
 }
 
 const oneOf = <K extends string>(
@@ -388,7 +397,12 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
       superSlayLayoutFromLegacy(
         parseLegacySuperSlayPanels(value.panels, value.timeline),
         isRecord(value.timelineSettings) ? value.timelineSettings : {}
-      )
+      ),
+    historyKeepDays:
+      typeof value.historyKeepDays === 'number' &&
+      SUPERSLAY_HISTORY_KEEP_DAYS.includes(value.historyKeepDays)
+        ? value.historyKeepDays
+        : d.historyKeepDays
   }
 }
 

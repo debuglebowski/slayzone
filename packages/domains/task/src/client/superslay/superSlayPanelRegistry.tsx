@@ -1,5 +1,5 @@
 import { createContext, use, type ReactNode } from 'react'
-import { AppWindow, Bot, LayoutList } from 'lucide-react'
+import { AppWindow, Bot, History, LayoutList } from 'lucide-react'
 import type { SuperSlayPanel } from '@slayzone/tabs-state'
 import type {
   LayoutPanelKindDef,
@@ -13,13 +13,14 @@ import { VIEW_KIND_DEFS } from '../views/viewPanels'
 
 /**
  * SuperSlay's panels as the layout engine's panel kinds (its layout host's registry):
- * the queue, the task being slain, an agent — SuperSlay's own, their content from
- * SuperSlayView — and a view's Timeline panel.
+ * the queue, the task being slain, an agent, the history — SuperSlay's own, their
+ * content from SuperSlayView — and a view's Timeline panel.
  */
 export type SuperSlayPanelKind =
   | 'superslay-queue'
   | 'superslay-task'
   | 'superslay-agent'
+  | 'superslay-history'
   | 'timeline'
 
 /** What SuperSlay's own panels show; `isActive`: not a tab in the background. */
@@ -56,6 +57,14 @@ const DEFS: { readonly [K in SuperSlayPanelKind]: LayoutPanelKindDef } = {
     suspense: false,
     multiInstance: false
   },
+  'superslay-history': {
+    label: 'History',
+    icon: History,
+    iconClassName: 'text-chart-5',
+    keepAlive: 'activity',
+    suspense: false,
+    multiInstance: false
+  },
   timeline: { ...VIEW_KIND_DEFS.timeline, multiInstance: false }
 }
 
@@ -84,6 +93,7 @@ export const SUPERSLAY_PANEL_REGISTRY: LayoutPanelRegistry<SuperSlayPanelKind> =
     'superslay-queue': ownPanel('queue', 'superslay-queue'),
     'superslay-task': ownPanel('task', 'superslay-task'),
     'superslay-agent': ownPanel('agent', 'superslay-agent'),
+    'superslay-history': ownPanel('history', 'superslay-history'),
     timeline: TimelinePanel
   },
   tabAccessories: {},

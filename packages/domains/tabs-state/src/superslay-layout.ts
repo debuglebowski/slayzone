@@ -19,9 +19,15 @@ import {
   type TaskLayout
 } from '@slayzone/task-contracts'
 
-/** SuperSlay's panels: the queue, the task's page, an agent, the Timeline. */
-export type SuperSlayPanel = 'queue' | 'task' | 'agent' | 'timeline'
-export const SUPERSLAY_PANELS: readonly SuperSlayPanel[] = ['queue', 'task', 'agent', 'timeline']
+/** SuperSlay's panels: the queue, the task's page, an agent, the Timeline, the history. */
+export type SuperSlayPanel = 'queue' | 'task' | 'agent' | 'timeline' | 'history'
+export const SUPERSLAY_PANELS: readonly SuperSlayPanel[] = [
+  'queue',
+  'task',
+  'agent',
+  'timeline',
+  'history'
+]
 
 /** The least a panel is dragged down to. */
 export const SUPERSLAY_PANEL_MIN_WIDTH = 220
@@ -31,7 +37,8 @@ export const SUPERSLAY_PANEL_KINDS: { readonly [P in SuperSlayPanel]: PanelKind 
   queue: 'superslay-queue',
   task: 'superslay-task',
   agent: 'superslay-agent',
-  timeline: 'timeline'
+  timeline: 'timeline',
+  history: 'superslay-history'
 }
 
 /** The `layoutId` of SuperSlay's layout. */
@@ -49,7 +56,8 @@ export function superSlayPanelOf(instanceId: string): SuperSlayPanel | null {
 const DEFAULT_WIDTHS: { readonly [P in SuperSlayPanel]?: number } = {
   queue: 300,
   agent: 480,
-  timeline: 420
+  timeline: 420,
+  history: 320
 }
 
 const MIN = { unit: 'px', value: SUPERSLAY_PANEL_MIN_WIDTH } as const
@@ -157,7 +165,7 @@ export function superSlayLayoutFromLegacy(
   return layout
 }
 
-/** What SuperSlay starts with: the queue, the task and the agent; the Timeline hidden. */
+/** What SuperSlay starts with: the queue, the task and the agent; the Timeline and history hidden. */
 export const DEFAULT_SUPERSLAY_LAYOUT: TaskLayout = superSlayLayoutFromLegacy({
   order: [...SUPERSLAY_PANELS],
   shown: [...DEFAULT_SHOWN],

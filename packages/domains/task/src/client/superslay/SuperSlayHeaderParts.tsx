@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AppWindow, Bot, ChartGantt, LayoutList } from 'lucide-react'
+import { AppWindow, Bot, ChartGantt, History, LayoutList } from 'lucide-react'
 import type { SuperSlayPanel } from '@slayzone/tabs-state'
 import { cn } from '@slayzone/ui'
 
@@ -23,6 +23,12 @@ export const PANEL_TOGGLES: ReadonlyArray<{
     label: 'Timeline',
     keyHint: 'L',
     icon: <ChartGantt className="size-4 text-chart-4" />
+  },
+  {
+    panel: 'history',
+    label: 'History',
+    keyHint: 'E',
+    icon: <History className="size-4 text-chart-5" />
   }
 ]
 

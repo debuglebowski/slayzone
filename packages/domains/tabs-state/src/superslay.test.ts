@@ -474,13 +474,15 @@ describe('settings', () => {
       advance: 'countdown',
       sessionMinutes: 25,
       whenUp: 'ask',
-      agentTaskId: null
+      agentTaskId: null,
+      historyKeepDays: 0
     })
     expect(panelColumns(DEFAULT_SUPERSLAY_SETTINGS.layout)).toEqual([
       ['queue', 'shown'],
       ['task', 'shown'],
       ['agent', 'shown'],
-      ['timeline', 'hidden']
+      ['timeline', 'hidden'],
+      ['history', 'hidden']
     ])
   })
 
@@ -540,7 +542,8 @@ describe('settings', () => {
       whenUp: 'end',
       agentTaskId: 't9',
       leftOutTaskIds: ['t3'],
-      layout: expect.anything()
+      layout: expect.anything(),
+      historyKeepDays: 0
     })
     // Panels kept before they were a layout: a column each.
     expect(panelColumns(parsed.layout)).toEqual([
@@ -549,7 +552,8 @@ describe('settings', () => {
       ['agent', 'hidden', 520],
       ['task', 'shown'],
       ['queue', 'hidden'],
-      ['timeline', 'shown', 220]
+      ['timeline', 'shown', 220],
+      ['history', 'hidden']
     ])
     // The Timeline's settings are its instance's.
     expect(parsed.layout.instances['superslay:timeline'].settings).toEqual({ range: 'today' })

@@ -109,7 +109,8 @@ const KIND_SIZE_IDS: Record<PanelKind, string> = {
   // SuperSlay sizes its own columns (`superSlayLayout` in @slayzone/tabs-state).
   'superslay-queue': 'settings',
   'superslay-task': 'browser',
-  'superslay-agent': 'terminal'
+  'superslay-agent': 'terminal',
+  'superslay-history': 'settings'
 }
 
 /**

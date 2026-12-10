@@ -28,7 +28,9 @@ import {
   SUPERSLAY_ADVANCES,
   SUPERSLAY_CONDITION_FIELDS,
   SUPERSLAY_REASONS,
+  SUPERSLAY_HISTORY_KEEP_DAYS,
   SUPERSLAY_SESSION_LENGTHS,
+  superSlayKeepLabel,
   superSlayLengthLabel,
   SUPERSLAY_SORTS,
   SUPERSLAY_SORT_FIELDS,
@@ -77,6 +79,7 @@ import {
 } from '../rules'
 import { SuperSlayBoardContext, useSuperSlayData, type SuperSlayBoard } from './useSuperSlayData'
 import { useSuperSlaySettings } from './useSuperSlaySettings'
+import { getTrpcClient } from '../trpc'
 
 const NO_BOARD: SuperSlayBoard = { tasks: [], projects: [] }
 
@@ -368,6 +371,25 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
                     update((s) => ({ layout: toggleSuperSlayPanel(s.layout, 'timeline') }))
                   }
                   data-testid="superslay-settings-timeline"
+                />
+              </Line>
+              <Line label="Keep history">
+                <Choice
+                  value={String(settings.historyKeepDays)}
+                  options={SUPERSLAY_HISTORY_KEEP_DAYS.map((d) => ({
+                    key: String(d),
+                    label: superSlayKeepLabel(d)
+                  }))}
+                  onChange={(d) => {
+                    const keepDays = Number(d)
+                    update({ historyKeepDays: keepDays })
+                    // Older sessions go now, not when SuperSlay next opens.
+                    if (keepDays > 0)
+                      getTrpcClient()
+                        .history.superslay.prune.mutate({ keepDays })
+                        .catch(() => undefined)
+                  }}
+                  testId="superslay-settings-keep-history"
                 />
               </Line>
             </Section>

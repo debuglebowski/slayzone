@@ -520,6 +520,13 @@ function commit(db: Database, p: { id: string }): ErasureManifest {
       ])
         if (exists(db, table))
           db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(m.scope.userId)
+      // Their SuperSlay history: every session, with what happened in it.
+      if (exists(db, 'superslay_sessions')) {
+        db.prepare(
+          'DELETE FROM superslay_events WHERE session_id IN (SELECT id FROM superslay_sessions WHERE user_id=?)'
+        ).run(m.scope.userId)
+        db.prepare('DELETE FROM superslay_sessions WHERE user_id=?').run(m.scope.userId)
+      }
     }
     const removed = new Set([...m.taskIds, ...m.projectIds])
     function scrub(value: unknown): unknown {

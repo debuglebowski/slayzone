@@ -34,7 +34,13 @@ describe('SuperSlay layout', () => {
     expect(superSlayPanelsOnScreen(noQueue)).toEqual(['task', 'agent'])
     const back = toggleSuperSlayPanel(noQueue, 'queue')
     expect(superSlayPanelsOnScreen(back)).toEqual(['queue', 'task', 'agent'])
-    expect(panelColumns(back).map(([p]) => p)).toEqual(['queue', 'task', 'agent', 'timeline'])
+    expect(panelColumns(back).map(([p]) => p)).toEqual([
+      'queue',
+      'task',
+      'agent',
+      'timeline',
+      'history'
+    ])
 
     const alone = toggleSuperSlayPanel(toggleSuperSlayPanel(back, 'queue'), 'agent')
     expect(superSlayPanelsOnScreen(alone)).toEqual(['task'])
@@ -89,11 +95,12 @@ describe('SuperSlay layout', () => {
     }
     const layout = parseSuperSlayLayout(raw)!
     expect(Object.keys(layout.instances).sort()).toEqual(
-      [id('agent'), id('queue'), id('task'), id('timeline')].sort()
+      [id('agent'), id('history'), id('queue'), id('task'), id('timeline')].sort()
     )
     expect(panelColumns(layout)).toEqual([
       ['task', 'shown'],
       ['timeline', 'hidden'],
+      ['history', 'hidden'],
       ['queue', 'hidden'],
       ['agent', 'hidden']
     ])

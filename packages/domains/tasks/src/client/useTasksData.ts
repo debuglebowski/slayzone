@@ -102,7 +102,7 @@ function hasTaskIdentity(task: Task | null | undefined): task is Task {
 const LOCAL_FALLBACK_HUB_ID = 'local'
 
 /** What a completion gate that threw stands for: nothing proceeds, nothing to finish. */
-const GATE_FAILED: CompletionGate = { proceed: false, afterComplete: () => Promise.resolve() }
+const GATE_FAILED: CompletionGate = { proceed: false, afterComplete: () => Promise.resolve(null) }
 
 /** Live reads of the cross-hub ownership maps. Module scope so the mutation
  *  callbacks below keep their existing dep lists (a `.getState()` read is not a
