@@ -74,10 +74,10 @@ no dynamic registration.
 ## The app tools (shipped)
 
 An app signed in over MCP OAuth gets its own tools on `/mcp` (api `http/mcp-app/`); the
-agents inside SlayZone keep theirs (`http/mcp-tools/`). 26 tools: `inbox`, `activity`,
+agents inside SlayZone keep theirs (`http/mcp-tools/`). 27 tools: `inbox`, `activity`,
 `projects_list`; tasks `find`, `get`, `create`, `update`, `done`, `triage`, `snooze`,
 `blockers`, `tags`, `archive`, `delete`, `note`; agents `list`, `read`, `start`,
-`message`, `answer`, `interrupt`, `pause`, `settings`; artifacts `list`, `read`,
+`message`, `answer`, `approve`, `interrupt`, `pause`, `settings`; artifacts `list`, `read`,
 `write`.
 
 - **One way in.** Each tool calls the REST API (the routes `slay` uses) in process, as
@@ -86,6 +86,10 @@ agents inside SlayZone keep theirs (`http/mcp-tools/`). 26 tools: `inbox`, `acti
 - **Voice.** Tasks are named by words from their title or an id prefix; several
   matches answer "which one?" with the list. Every answer starts with one sentence to
   say aloud, then compact JSON.
+- **Labels people can act on.** Every tool that sets an agent acting (start, message,
+  answer, approve, settings) is marked destructive and open-world, and approving a plan
+  or permission is its own tool, so a person can set exactly those to "ask first" in
+  the app. Creating or changing a task never reaches an agent.
 - **Left out on purpose:** ending (killing) an agent, terminals and shell commands, hub
   administration, git and PR actions.
 - New REST routes for it: `GET /api/agents`, `POST /api/agent/:id/pause`,

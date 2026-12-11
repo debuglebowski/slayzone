@@ -36,7 +36,15 @@ export interface AppTool<S extends ZodRawShape = ZodRawShape> {
   description: string
   input: S
   /** `readOnly` read-only; otherwise `destructive` says whether it removes or ends things. */
-  hints: { readOnly: true } | { readOnly: false; destructive: boolean; idempotent: boolean }
+  hints:
+    | { readOnly: true }
+    | {
+        readOnly: false
+        destructive: boolean
+        idempotent: boolean
+        /** It reaches past SlayZone: it sets an agent acting on a computer. */
+        openWorld?: boolean
+      }
   run: (args: z.infer<z.ZodObject<S>>, ctx: AppToolContext) => Promise<ToolReply>
 }
 
@@ -51,7 +59,7 @@ export function annotationsOf(tool: AppTool): ToolAnnotations {
         readOnlyHint: false,
         destructiveHint: tool.hints.destructive,
         idempotentHint: tool.hints.idempotent,
-        openWorldHint: false
+        openWorldHint: tool.hints.openWorld ?? false
       }
 }
 

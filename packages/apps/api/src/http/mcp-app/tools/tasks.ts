@@ -185,7 +185,7 @@ export const tasksCreate = defineTool({
   name: 'tasks_create',
   title: 'Create a task',
   description:
-    "Create a task in a project, or a subtask of another task. Can hand it straight to the task's agent with a first message.",
+    'Create a task in a project, or a subtask of another task. To set its agent working, use agents_start.',
   input: {
     title: z.string().min(1).describe('What the task is'),
     project: z
@@ -199,11 +199,7 @@ export const tasksCreate = defineTool({
     due_date: z.string().optional().describe('Due date, ISO (YYYY-MM-DD)'),
     assignee: z.string().optional().describe('A hub user: "me", an email, or a user id'),
     template: z.string().optional().describe('A task template, by name'),
-    agent: z.string().optional().describe('Which agent runs it, e.g. "claude-code", "codex"'),
-    start_agent_with: z
-      .string()
-      .optional()
-      .describe("Start the task's agent right away with this first message")
+    agent: z.string().optional().describe('Which agent runs it, e.g. "claude-code", "codex"')
   },
   hints: { readOnly: false, destructive: false, idempotent: false },
   run: async (args, ctx) => {
@@ -236,16 +232,7 @@ export const tasksCreate = defineTool({
         }
       })
     }
-    let started = ''
-    if (args.start_agent_with?.trim()) {
-      await ctx.api({
-        method: 'POST',
-        path: `/api/agent/${created.id}/send`,
-        body: { text: args.start_agent_with }
-      })
-      started = ' Its agent has started on it.'
-    }
-    return reply(`Created "${created.title}".${started}`, {
+    return reply(`Created "${created.title}".`, {
       ...brief(created),
       link: taskLink(created.id)
     })
@@ -256,7 +243,7 @@ export const tasksUpdate = defineTool({
   name: 'tasks_update',
   title: 'Change a task',
   description:
-    'Change a task: title, description (replace or add to it), status, priority, due date, assignee, parent, project, or which agent runs it. Moving to a finished status stops its agents.',
+    'Change a task: title, description (replace or add to it), status, priority, due date, assignee, parent or project. Moving to a finished status stops its agents. To switch which agent runs it: agents_settings.',
   input: {
     task: taskRef,
     title: z.string().optional(),
@@ -276,10 +263,6 @@ export const tasksUpdate = defineTool({
       .optional()
       .describe('Move under this task (words or id); null makes it a top-level task'),
     project: z.string().optional().describe('Move it to this project (by name)'),
-    agent: z
-      .string()
-      .optional()
-      .describe('Switch which agent runs it (stops the current agent and starts fresh)'),
     force: z
       .boolean()
       .optional()
@@ -299,7 +282,6 @@ export const tasksUpdate = defineTool({
     if (args.parent !== undefined)
       body.parentId = args.parent === null ? null : (await resolveTask(ctx, args.parent)).id
     if (args.project !== undefined) body.project = args.project
-    if (args.agent !== undefined) body.agentId = args.agent
     if (args.force) body.force = true
     if (Object.keys(body).length === 0) throw new ToolFailure('Say what to change.')
     const updated = await ctx.api<TaskRow>({
