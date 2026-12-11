@@ -61,6 +61,12 @@ export interface HttpIdRef {
   readonly match: HttpIdMatch
   /** Literal values that are not ids (a folder field's `'root'`). */
   readonly except?: readonly string[]
+  /**
+   * Checked only when the request carries a value at this path (same addressing as
+   * `at`): a field that turns an ordinary change into one needing more (switching a
+   * task's agent stops it, so it needs the task's owner, as tRPC `task.switchMode`).
+   */
+  readonly when?: string
 }
 
 /** The gate refuses the whole response (404 + audit) when an output filter returns this. */
@@ -457,8 +463,10 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   'GET /api/agent/:id/read': checked(taskOwnerPrefix('params.id')),
   'POST /api/agent/:id/interrupt': checked(taskOwnerPrefix('params.id')),
   'POST /api/agent/:id/pause': checked(taskOwnerPrefix('params.id')),
-  // Every running main agent: cut to the caller's tasks.
-  'GET /api/agents': listed(dataRows('taskId', 'task')),
+  // Every running main agent: cut to the tasks whose agent the caller may drive (the
+  // task's owner, as `GET /api/agent/:id/status`) — a project member sees no one
+  // else's agent state.
+  'GET /api/agents': listed(dataRows('taskId', 'taskOwner')),
 
   // ── terminal tabs ──
   'POST /api/tabs/create': checked(taskOwner('body.taskId')),
@@ -496,6 +504,12 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   'PATCH /api/tasks/:id': checked(
     taskPrefix('params.id'),
     projectExact('body.projectId'),
+    // A project by name (the slay CLI's `--project`, the Claude app's tasks_update):
+    // the handler resolves it after this gate, so the gate checks it too.
+    projectRef('body.project'),
+    // Switching the agent stops the running one and clears its conversations: the
+    // task's owner only, as `task.switchMode` / `reset-conversation`.
+    { ...taskOwnerPrefix('params.id'), when: 'body.agentId' },
     taskPrefix('body.parentId'),
     taskPrefix('body.duplicateOfId'),
     task('body.snoozeWakeOn.watches[].taskId'),
@@ -513,7 +527,10 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   ),
   'GET /api/tasks/:id/reports': checked(taskPrefix('params.id')),
   // The newest reports across tasks: cut to the caller's tasks.
-  'GET /api/reports/recent': listed(dataRows('taskId', 'task')),
+  'GET /api/reports/recent': listed(
+    dataRows('taskId', 'task'),
+    'the SQL itself is restricted to the caller’s projects, so `limit` counts only their rows'
+  ),
   'POST /api/tasks/:id/reports': checked(taskPrefix('params.id')),
   'GET /api/tasks/:id/findings': checked(taskPrefix('params.id')),
   'POST /api/tasks/:id/findings/dismiss': checked(taskPrefix('params.id')),

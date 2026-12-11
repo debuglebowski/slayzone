@@ -156,6 +156,24 @@ export async function ownedRowsClause(table: string): Promise<{ sql: string; par
   return rowsClause(scope, PROJECT_OF[kind]!)
 }
 
+/**
+ * The rows of `table` the current request may see, in order. {@link ownedRowsClause}
+ * cuts by project; a shared project still holds private tasks of others (T-100), so a
+ * resolver that names what it found (an ambiguity) cuts each row too. Unchanged
+ * outside an enforcing request.
+ */
+export async function visibleRowsOf<T extends { id: string }>(
+  table: string,
+  rows: readonly T[]
+): Promise<T[]> {
+  const scope = currentOwnerScope()
+  const kind = KIND_OF_TABLE[table]
+  if (!scope?.enforcing || !kind) return [...rows]
+  const out: T[] = []
+  for (const row of rows) if (await scope.allows({ kind, id: row.id })) out.push(row)
+  return out
+}
+
 /** For a list handler's own SQL: `AND <column> IN (caller's projects)`, or nothing. */
 export async function ownedProjectsClause(
   column: string
@@ -197,6 +215,16 @@ export async function visibleTaskIds(db: SlayzoneDb, scope: AccessScope): Promis
 }
 
 // ── deciding the ids a request names ──────────────────────────────────────────
+
+/** Whether `raw` has any value (null included) at a dotted path (an HttpIdRef's `when`). */
+export function presentAt(raw: unknown, at: string): boolean {
+  let node: unknown = raw
+  for (const seg of at.split('.')) {
+    if (node === null || typeof node !== 'object' || !(seg in node)) return false
+    node = (node as Record<string, unknown>)[seg]
+  }
+  return node !== undefined
+}
 
 /** Every value at `at` in `raw`, and whether one is not an id at all. */
 export function idValuesAt(
@@ -365,6 +393,7 @@ export async function firstDeniedRef(
   need: AccessRole = 'view'
 ): Promise<DeniedRef | null> {
   for (const ref of refs) {
+    if (ref.when !== undefined && !presentAt(raw, ref.when)) continue
     const { values, invalid } = idValuesAt(raw, ref.at, ref.except)
     if (invalid) return { ref, reason: 'not_owner' }
     for (const value of values) {

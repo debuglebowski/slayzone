@@ -315,6 +315,8 @@ run_harness packages/apps/hub/src/owner-checks-login-off.test.ts
 # Sharing (T-100): members, roles, private tasks and grants for four users on a real
 # hub with login; a shared computer-held artifact moving to the hub.
 run_harness packages/apps/hub/src/sharing.test.ts
+# The Claude app's tools on a shared project: agent switch, project by name, feeds, prefixes.
+run_harness packages/apps/hub/src/mcp-app-access.test.ts
 run_harness packages/apps/hub/src/artifact-promotion.test.ts
 # Owner checks over REST, MCP and agent hooks (T-18): two users on a real hub with
 # login (ids, lists, artifact files, relayed hooks, admin), then login off.

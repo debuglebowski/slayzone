@@ -382,7 +382,8 @@ describe('T-100 sharing: members, roles, private tasks and grants on a real hub'
       assigneeUser: 'ghost@example.com'
     })
     expect(unknown.status).toBe(400)
-    expect(unknown.body.error).toMatch(/no user/i)
+    // An unknown email reads like an outsider: whether it has an account is not B's to learn.
+    expect(unknown.body.error).toMatch(/not in this task's project/i)
 
     // A subtask, and an update that reassigns and then clears.
     const sub = await rest('POST', `/api/tasks/${mine.body.data!.id}/subtasks`, {

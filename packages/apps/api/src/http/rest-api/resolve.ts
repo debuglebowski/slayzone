@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import { projectNotInTransitSql } from '@slayzone/projects/server'
-import { matchProjectRefIn, ownedRowsClause } from '../owner-scope'
+import { matchProjectRefIn, ownedRowsClause, visibleRowsOf } from '../owner-scope'
 
 /**
  * Shared id-prefix / project-reference resolution for the CLI-parity REST
@@ -61,10 +61,14 @@ export async function resolveByIdPrefix<T extends { id: string }>(
 ): Promise<Resolved<T>> {
   const extra = opts.where ? ` AND ${opts.where}` : ''
   const owned = await ownedRowsClause(table)
-  const rows = await db.all<T>(
-    `SELECT ${columns} FROM ${table} WHERE id LIKE ? || '%'${extra}${owned.sql} LIMIT 2`,
+  // A project of the caller's may hold rows they may not see (a private task): read a
+  // few more candidates and keep the visible ones, so neither the match nor an
+  // ambiguity names someone else's row.
+  const candidates = await db.all<T>(
+    `SELECT ${columns} FROM ${table} WHERE id LIKE ? || '%'${extra}${owned.sql} LIMIT ${owned.sql ? 20 : 2}`,
     [prefix, ...owned.params]
   )
+  const rows = (await visibleRowsOf(table, candidates)).slice(0, 2)
   if (rows.length === 0) return { status: 404, error: `${entity} not found: ${prefix}` }
   if (rows.length > 1) {
     return {
