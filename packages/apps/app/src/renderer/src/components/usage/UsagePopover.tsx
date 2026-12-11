@@ -307,6 +307,9 @@ export function UsagePopover({
         side={compact ? 'top' : 'bottom'}
         align={align}
         className="w-72 p-3 space-y-3"
+        // A hover card: opening or closing it moves no focus (the terminal, SuperSlay keep their keys).
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => e.preventDefault()}
         onMouseEnter={handleEnter}
         onMouseLeave={handleLeave}
       >

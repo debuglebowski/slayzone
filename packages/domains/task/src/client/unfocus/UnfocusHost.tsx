@@ -58,7 +58,7 @@ export function UnfocusHost({ board }: { board: SuperSlayBoard }): React.JSX.Ele
   useEffect(() => {
     if (on) return
     const onKey = (e: KeyboardEvent): void => {
-      if (getSuperSlayState().open || somethingAbove() || isModalDialogOpen(e)) return
+      if (getSuperSlayState().open || somethingAbove(e) || isModalDialogOpen(e)) return
       const { isRecording, getKeys } = useShortcutStore.getState()
       if (isRecording || !matchesShortcut(e, getKeys('unfocus'))) return
       e.preventDefault()
@@ -114,7 +114,7 @@ function UnfocusBar({ board }: { board: SuperSlayBoard }): React.JSX.Element {
   })
 
   const onKey = useStableCallback((e: KeyboardEvent): void => {
-    if (!isUnfocused() || somethingAbove() || isModalDialogOpen(e)) return
+    if (!isUnfocused() || somethingAbove(e) || isModalDialogOpen(e)) return
     const { isRecording, getKeys } = useShortcutStore.getState()
     if (isRecording) return
     const take = (act: () => void): void => {

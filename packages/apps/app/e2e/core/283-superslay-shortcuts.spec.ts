@@ -3,11 +3,13 @@
  * either mode and at the queue's ends; in the task every key is the task's but ⇧Esc; on
  * SuperSlay a single key steers even with focus in the task's terminal, and no key
  * reaches it; a key with a modifier never steers; a field of SuperSlay's own (the Agent
- * panel's terminal) keeps its keys; nothing steers under a dialog, menu or popover, nor
- * on a synthetic key; ⏎ presses a control focused by keyboard; the tab keys leave the
- * tabs under SuperSlay alone and ⌘⇧D marks the task shown done, not the tab's; the Task
- * panel back on shows the task again; ? lists the keys that work either way; a rebound
- * key moves and the old one no longer does.
+ * panel's terminal) keeps its keys until ⇧Esc; nothing steers under a dialog, menu or
+ * popover, nor on a synthetic key, but a popover holding no focus (the usage bars' card)
+ * leaves the keys; a press in a browser view hands the task the keys; ⏎ presses a
+ * control focused by keyboard; the tab keys leave the tabs under SuperSlay alone and ⌘⇧D
+ * marks the task shown done, not the tab's; the Task panel back on shows the task again;
+ * ? lists the keys that work either way; a rebound key moves and the old one no longer
+ * does.
  *
  * A key that must NOT act is followed by one that must (a sentinel): keys are handled in
  * order, so once the sentinel's effect shows, the key before it was handled too.
@@ -322,6 +324,63 @@ test.describe('SuperSlay shortcuts', () => {
     await expect(panel(mainWindow, 'queue')).toBeVisible()
   })
 
+  test('a popover holding no focus leaves the keys: the pointer resting on the usage bars', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    const first = await toFirst(mainWindow)
+    await superslay(mainWindow).focus()
+    const bars = superslay(mainWindow).getByTestId('superslay-usage').getByRole('button')
+    const card = mainWindow
+      .getByRole('dialog')
+      .filter({ hasText: /Updated|Resets in|Not logged in/ })
+    const keys = mainWindow.getByTestId('superslay-keys')
+
+    // The pointer onto the bars from off them (a slide can take them from under it).
+    const hoverBars = async (): Promise<void> => {
+      await taskPage(mainWindow).hover()
+      await expect(card).toBeHidden()
+      await bars.hover()
+      await expect(card).toBeVisible()
+    }
+
+    // Hovering opens the card and moves no focus: ? and J are still SuperSlay's.
+    await hoverBars()
+    await expect(superslay(mainWindow)).toBeFocused()
+    await mainWindow.keyboard.press('?')
+    await expect(keys).toBeVisible()
+    await mainWindow.keyboard.press('Escape')
+    await expect(keys).toBeHidden()
+    await hoverBars()
+    await mainWindow.keyboard.press('j')
+    await expect.poll(() => shownTaskId(mainWindow)).not.toBe(first)
+
+    // Esc closes the card first, not SuperSlay.
+    await hoverBars()
+    await mainWindow.keyboard.press('Escape')
+    await expect(card).toBeHidden()
+    await expect(superslay(mainWindow)).toBeVisible()
+    await taskPage(mainWindow).hover()
+  })
+
+  test('a press in a page of its own (a browser view) hands the task the keys', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    await pageHere(mainWindow)
+    if ((await mode(mainWindow)) === 'task') await mainWindow.keyboard.press('Shift+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    // A web contents of its own taking the keyboard is never a DOM press: the app relays
+    // it as a made-up focusin on its panel (useAppIpcListeners).
+    await taskPage(mainWindow)
+      .locator('[data-panel-id]')
+      .first()
+      .evaluate((el) => el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })))
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'task')
+    await mainWindow.keyboard.press('Shift+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+  })
+
   test('? lists the keys that work either way, as bound', async ({ mainWindow }) => {
     await openSuperSlay(mainWindow)
     await press(mainWindow, '?')
@@ -538,6 +597,23 @@ test.describe('SuperSlay shortcuts', () => {
     await echoed(mainWindow, other, 'slzE')
     await expect(superslay(mainWindow)).toBeVisible()
     await mainWindow.keyboard.press('Control+C')
+    expect(await shownTaskId(mainWindow)).toBe(shown)
+
+    // ⇧Esc there hands the keys back to SuperSlay (not into the task); so after M, which
+    // takes the line in the Agent panel's own composer.
+    const keys = mainWindow.getByTestId('superslay-keys')
+    for (const into of ['click', 'm'] as const) {
+      if (into === 'click') await agentTerm.click()
+      else await mainWindow.keyboard.press('m')
+      await expect(agent.locator('.xterm-helper-textarea')).toBeFocused()
+      await mainWindow.keyboard.press('Shift+Escape')
+      await expect(agent.locator('.xterm-helper-textarea')).not.toBeFocused()
+      await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+      await mainWindow.keyboard.press('?')
+      await expect(keys).toBeVisible()
+      await mainWindow.keyboard.press('Escape')
+      await expect(keys).toBeHidden()
+    }
     expect(await shownTaskId(mainWindow)).toBe(shown)
   })
 

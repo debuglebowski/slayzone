@@ -199,7 +199,8 @@ export function useAppIpcListeners(deps: AppIpcListenersDeps): void {
   })
 
   // When a WebContentsView gains focus, dispatch a synthetic focusin on the
-  // owning panel element so TaskDetailPage's glow tracking picks it up.
+  // owning panel element so TaskDetailPage's glow tracking picks it up, and
+  // SuperSlay hands the task the keys (the only made-up focusin: it reads it so).
   // Uses DOM lookup via data-view-id → closest data-panel-id to work for
   // both browser tabs and web panels.
   useBrowserHostEvent('focused', ({ viewId }) => {

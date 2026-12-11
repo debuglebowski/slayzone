@@ -601,7 +601,7 @@ export function SuperSlayView({
     pressing.current = false
     // Triage mode has keys of its own (`SuperSlayTriage`).
     if (getSuperSlayState().triaging && triage) return
-    if (somethingAbove() || isModalDialogOpen(e)) return
+    if (somethingAbove(e) || isModalDialogOpen(e)) return
     const { isRecording, getKeys } = useShortcutStore.getState()
     if (isRecording) return
     const take = (act: () => void): void => {
@@ -645,7 +645,14 @@ export function SuperSlayView({
         return take(closeMessage)
       return
     }
-    if (unfocus) return take(() => current && setMode('task'))
+    // From a field of SuperSlay's own (the Agent panel's terminal or chat, after a press
+    // there or M): back to SuperSlay, not into the task.
+    if (unfocus) {
+      const ownField = !taskPanel()?.contains(e.target as Node) && keyBelongsToFocus(e.target)
+      return take(() =>
+        ownField ? rootRef.current?.focus({ preventScroll: true }) : current && setMode('task')
+      )
+    }
     // ⌘Z / ⇧⌘Z: SuperSlay's undo, not the board's — but a text field keeps its own.
     if (!focusOwnsUndoKey(e)) {
       if (matchesShortcut(e, getKeys('redo'))) return take(() => void redoSuperSlay())
@@ -746,6 +753,15 @@ export function SuperSlayView({
       onFocusCapture={(e) => {
         keyboardFocus.current = pressing.current ? null : e.target
         pressing.current = false
+        // A page with a keyboard of its own took it in the task, by a press SuperSlay never
+        // sees: a browser view (the app relays it as a made-up focusin on its panel), an
+        // iframe or <webview>. Its keys never come here: they are the task's, ⇧Esc back.
+        if (
+          getSuperSlayState().mode === 'control' &&
+          e.target.closest(TASK_FRAME) &&
+          (!e.nativeEvent.isTrusted || e.target.matches('iframe, webview'))
+        )
+          setSuperSlayState({ mode: 'task' })
       }}
       className="absolute inset-0 z-20 flex flex-col bg-sidebar text-foreground outline-none"
     >

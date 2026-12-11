@@ -149,7 +149,7 @@ export function SuperSlayTriage({
   // SuperSlay's own keys stand aside in Triage mode (`SuperSlayView`): these are its keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
-      if (dialog || somethingAbove() || isModalDialogOpen(e)) return
+      if (dialog || somethingAbove(e) || isModalDialogOpen(e)) return
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       const target = e.target instanceof Element ? e.target : null
       if (target && isTextEntryElement(target)) return
