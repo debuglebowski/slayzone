@@ -1453,6 +1453,7 @@ run_harness packages/apps/api/src/http/mcp-tools/archive-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/archive-many-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/create-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/annotations.test.ts
+run_harness packages/apps/api/src/http/mcp-app/mcp-app.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/delete-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/unarchive-task.test.ts
 run_harness packages/apps/api/src/http/mcp-tools/update-task.test.ts

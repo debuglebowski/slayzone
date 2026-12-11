@@ -24,7 +24,7 @@ export function mcpAuthInfo(principal: RestPrincipal): AuthInfo {
     token: '',
     clientId: principal.userId,
     scopes: [...principal.scopes],
-    extra: { role: principal.role }
+    extra: { role: principal.role, ...(principal.client ? { client: principal.client } : {}) }
   }
 }
 

@@ -10,6 +10,7 @@ import { AGENT_HOOK_BODY_LIMIT, AGENT_HOOK_PATH } from './rest-api/agent-hook'
 import { registerRestApi } from './rest-api'
 import type { RestApiDeps } from './rest-api/types'
 import { registerMcpTools } from './mcp-tools'
+import { APP_SERVER_INSTRUCTIONS, createRestCall, registerAppTools, type RestCall } from './mcp-app'
 import { mcpAuthInfo } from './mcp-tools/admin-gate'
 import { restPrincipalOf } from './rest-api/principal'
 import { computerErrorMiddleware } from './rest-api/computer-frame-limit'
@@ -37,6 +38,16 @@ function createMcpServer(deps: RestApiDeps): McpServer {
   return server
 }
 
+/** The server an AI app (the Claude app over MCP OAuth) gets: the app tools only. */
+function createAppMcpServer(call: RestCall): McpServer {
+  const server = new McpServer(
+    { name: 'slayzone', title: 'SlayZone', version: '1.0.0' },
+    { instructions: APP_SERVER_INSTRUCTIONS }
+  )
+  registerAppTools(server, call)
+  return server
+}
+
 export type McpRestAppHandle = {
   app: Express
   /** Clears the session idle-eviction timer + closes live MCP transports. */
@@ -60,6 +71,8 @@ export function createMcpRestApp(deps: RestApiDeps): McpRestAppHandle {
     (req.path === AGENT_HOOK_PATH ? agentHookJson : defaultJson)(req, res, next)
   )
 
+  // The app tools' in-process REST caller, built on the first AI-app session.
+  let appCall: RestCall | null = null
   const transports = new Map<string, StreamableHTTPServerTransport>()
   const sessionActivity = new Map<string, number>()
   /** Who opened each session: the verified principal's user id, null without login. */
@@ -143,7 +156,11 @@ export function createMcpRestApp(deps: RestApiDeps): McpRestAppHandle {
       }
 
       if (!sessionId && isInitializeRequest(req.body)) {
-        const mcpServer = createMcpServer(deps)
+        // An AI app signed in over MCP OAuth gets the app tools; everyone else (the
+        // agents inside SlayZone) the agent tools.
+        const mcpServer = principal?.client
+          ? createAppMcpServer((appCall ??= createRestCall(deps)))
+          : createMcpServer(deps)
         const owner = principal?.userId ?? null
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),

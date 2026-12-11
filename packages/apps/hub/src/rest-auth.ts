@@ -707,7 +707,9 @@ export function withRestAuth(opts: {
             userId: principal.userId,
             role: principal.role,
             orgId: null,
-            scopes: ['full']
+            scopes: ['full'],
+            // `/mcp` serves this app the app tools (api `mcp-app/`).
+            client: principal.clientId
           })
           admit(principal.userId)
         })

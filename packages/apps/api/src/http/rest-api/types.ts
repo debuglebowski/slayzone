@@ -30,6 +30,10 @@ export interface RestPrincipal {
   role: PrincipalRole
   orgId?: string | null
   scopes: readonly Scope[]
+  /** The AI app (its OAuth client id) this request comes from, when it signed in to the
+   *  hub over MCP OAuth (hub-auth `mcp-oauth.ts`): `/mcp` then serves the app tools
+   *  (`mcp-app/`). Absent for every other credential. */
+  client?: string
 }
 
 /** One account as `/api/hub/users` returns it (hub-auth `HubUserRow`, mirrored). */
