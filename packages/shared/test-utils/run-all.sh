@@ -795,6 +795,8 @@ run_harness scripts/release/check-glibc-floor.test.mjs
 # Native-arch release gate: cross-built releases ship the TARGET arch's natives
 # (node-datachannel's per-platform binary) — Mach-O/PE/ELF header reader + package check.
 run_harness scripts/release/check-native-arch.test.mjs
+# Dev passkeys signing: identity + bundle id from the profile; refuses a profile that can't sign
+run_harness scripts/sign-dev-electron.test.mjs
 # `pnpm lint:trpc-deps`: flags a useMutation() result object bare in a hook dep array
 # (by `*Mutation` name and by binding, multi-line arrays included); quiet on stable forms.
 run_harness scripts/check-trpc-stable-deps.test.mjs

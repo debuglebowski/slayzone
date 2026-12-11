@@ -48,7 +48,6 @@ describe('webauthnKeychainGroup', () => {
 function host(over: Partial<TouchIdPasskeysHost> = {}) {
   return {
     platform: 'darwin' as NodeJS.Platform,
-    isPackaged: true,
     execPath: '/Applications/SlayZone.app/Contents/MacOS/SlayZone',
     readEntitlements: vi.fn<TouchIdPasskeysHost['readEntitlements']>(async () => SIGNED_XML),
     configureWebAuthn: vi.fn<TouchIdPasskeysHost['configureWebAuthn']>(),
@@ -77,10 +76,15 @@ describe('enableTouchIdPasskeys', () => {
     expect(h.configureWebAuthn).not.toHaveBeenCalled()
   })
 
-  it('leaves WebAuthn alone in an unpackaged (dev) app', async () => {
-    const h = host({ isPackaged: false })
-    await expect(enableTouchIdPasskeys(h)).resolves.toBe('unpackaged')
-    expect(h.configureWebAuthn).not.toHaveBeenCalled()
+  // The signature decides, not app.isPackaged: `pnpm dev` with
+  // SLAYZONE_DEV_PROVISIONING_PROFILE_PATH signs the dev Electron for passkeys.
+  it('turns on in the dev app when its Electron is signed for passkeys', async () => {
+    const h = host({
+      execPath: '/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
+    })
+    await expect(enableTouchIdPasskeys(h)).resolves.toBe('enabled')
+    expect(h.readEntitlements).toHaveBeenCalledWith(h.execPath)
+    expect(h.configureWebAuthn).toHaveBeenCalledOnce()
   })
 
   it('leaves WebAuthn alone when the build carries no keychain group', async () => {

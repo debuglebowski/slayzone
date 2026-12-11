@@ -3066,7 +3066,6 @@ app
     // with its keychain group; the read is off the boot path.
     void enableTouchIdPasskeys({
       platform: process.platform,
-      isPackaged: app.isPackaged,
       execPath: process.execPath,
       readEntitlements: readSignedEntitlements,
       configureWebAuthn: (options) => app.configureWebAuthn(options),

@@ -12,8 +12,9 @@
  * app must be SIGNED with (`keychain-access-groups`). That entitlement is
  * provisioning-profile backed: claimed without an embedded profile, macOS kills the app
  * at launch. So the build decides (build/entitlements.mac.passkeys.plist + an embedded
- * profile, release workflow) and the app follows its own signature: the group is read
- * back from the running binary, so the two can never disagree.
+ * profile, release workflow; scripts/sign-dev-electron.js for `pnpm dev`) and the app
+ * follows its own signature: the group is read back from the running binary, so the two
+ * can never disagree.
  *
  * Electron also cancels every discoverable-credential sign-in (`get()` without
  * allowCredentials — the passkey case) unless a session answers
@@ -41,7 +42,6 @@ export function webauthnKeychainGroup(entitlementsXml: string): string | null {
 
 export interface TouchIdPasskeysHost {
   platform: NodeJS.Platform
-  isPackaged: boolean
   /** The running app's executable; its code signature holds the entitlements. */
   execPath: string
   /** The signature's entitlements as an XML plist (`codesign -d --entitlements - --xml`). */
@@ -50,15 +50,15 @@ export interface TouchIdPasskeysHost {
   log: (message: string) => void
 }
 
-export type TouchIdPasskeysResult = 'enabled' | 'not-mac' | 'unpackaged' | 'no-entitlement'
+export type TouchIdPasskeysResult = 'enabled' | 'not-mac' | 'no-entitlement'
 
 /** Turns on the Touch ID passkey authenticator when this build is signed for it. */
 export async function enableTouchIdPasskeys(
   host: TouchIdPasskeysHost
 ): Promise<TouchIdPasskeysResult> {
   if (host.platform !== 'darwin') return 'not-mac'
-  // The dev app runs Electron's own bundle, signed by Electron's team, not ours.
-  if (!host.isPackaged) return 'unpackaged'
+  // Packaged or dev alike: the dev Electron is ad-hoc signed (no group) unless `pnpm dev`
+  // ran with SLAYZONE_DEV_PROVISIONING_PROFILE_PATH (scripts/sign-dev-electron.js).
   const xml = await host.readEntitlements(host.execPath).catch((err: unknown) => {
     host.log(`[passkeys] cannot read own entitlements: ${String(err)}`)
     return ''

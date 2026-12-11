@@ -127,6 +127,15 @@ function startApp() {
   })
 }
 
+// 0. Passkeys in dev (scripts/sign-dev-electron.js): SLAYZONE_DEV_PROVISIONING_PROFILE_PATH
+//    signs the dev Electron with that profile; unset, a previous passkeys signing is
+//    undone. Seconds once, then a no-op. A bad profile stops here, saying why.
+if (process.platform === 'darwin') {
+  createRequire(import.meta.url)('../../../scripts/sign-dev-electron.js').signDevElectron({
+    checkAdHoc: false
+  })
+}
+
 // 1. Build the sidecar + computer once up front, in parallel — electron main
 //    resolves + spawns both from dist/bin.cjs at boot, so they must exist
 //    before electron-vite starts.
