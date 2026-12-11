@@ -522,6 +522,17 @@ function commit(db: Database, p: { id: string }): ErasureManifest {
       ])
         if (exists(db, table))
           db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(m.scope.userId)
+      // Their calendar: the events fetched, the account, its token (an integration
+      // credential, in settings).
+      if (exists(db, 'calendar_accounts')) {
+        db.prepare(
+          'DELETE FROM calendar_events WHERE account_id IN (SELECT id FROM calendar_accounts WHERE user_id=?)'
+        ).run(m.scope.userId)
+        db.prepare('DELETE FROM calendar_accounts WHERE user_id=?').run(m.scope.userId)
+        db.prepare('DELETE FROM settings WHERE key=?').run(
+          `integration:credential:google-calendar:${m.scope.userId}`
+        )
+      }
       // Their SuperSlay history: every session, with what happened in it.
       if (exists(db, 'superslay_sessions')) {
         db.prepare(

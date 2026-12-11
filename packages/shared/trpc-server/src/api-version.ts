@@ -136,7 +136,10 @@ export const HUB_FEATURES = [
   /** `rest.log.*` / `rest.state` / `rest.onState`: SuperSlay's rest log on the hub and
    *  the rest state it pushes (the meter, breaks due). An older hub has neither: the app
    *  logs no rest there and shows no meter or break. */
-  'rest'
+  'rest',
+  /** `rest.calendar.*`: Google Calendar (read only) for SuperSlay's rest. An older hub has
+   *  none: Settings › Rest shows no Calendar section there. */
+  'rest-calendar'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

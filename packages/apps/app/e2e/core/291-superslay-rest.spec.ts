@@ -92,6 +92,10 @@ test.describe('SuperSlay rest', () => {
       'aria-checked',
       'true'
     )
+    // Google Calendar: offered when the build carries a Google client, else "Not set up".
+    await expect(mainWindow.getByTestId('superslay-section-rest-calendar')).toContainText(
+      /Not set up|Not connected/
+    )
     await closeSettingsView(mainWindow)
     await expect(superslay(mainWindow)).toBeVisible()
   })

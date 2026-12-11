@@ -23,6 +23,7 @@ import {
   TooltipTrigger
 } from '@slayzone/ui'
 import { Choice, Line, Section } from './SuperSlaySettingsParts'
+import { RestCalendarSection } from './RestCalendarSection'
 import {
   BEFORE_MEETING_OPTIONS,
   clockLabel,
@@ -225,6 +226,8 @@ export function RestSettingsPage(): React.JSX.Element {
                 </Line>
               </Section>
             )}
+
+            <RestCalendarSection />
 
             <Section
               id="rest-breaks"

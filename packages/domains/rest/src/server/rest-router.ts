@@ -4,7 +4,10 @@ import { TypedEmitter } from '@slayzone/platform/events'
 import { getNotifyEvents } from '@slayzone/notify/server'
 import { SettingsService } from '@slayzone/settings-core/server'
 import { router, publicProcedure, type TrpcContext } from '@slayzone/trpc-server'
+import { randomUUID } from 'node:crypto'
+import { hubGoogleClient } from '@slayzone/platform/hub-switches'
 import {
+  classifyEvents,
   computeRestState,
   REST_LOG_KINDS,
   REST_LOOKBACK_MS,
@@ -13,6 +16,32 @@ import {
   type RestState
 } from '../shared'
 import { closeRestEntry, listRestLog, openRestEntry, touchRestEntries } from './rest-log-store'
+import {
+  deleteCalendarAccount,
+  getCalendarAccount,
+  listCalendarEvents,
+  putCalendarAccount,
+  setCalendarIds
+} from './calendar-store'
+import {
+  CALENDAR_AHEAD_MS,
+  CALENDAR_STALE_MS,
+  CALENDAR_SYNC_MS,
+  calendarCredentialRef,
+  calendarCredentials,
+  calendarsFor,
+  dropAccessToken,
+  hasCalendarCredentials,
+  keepAccessToken,
+  syncCalendar
+} from './calendar-sync'
+import {
+  exchangeGoogleCode,
+  GOOGLE_AUTHORIZE_URL,
+  GOOGLE_CALENDAR_SCOPE,
+  listGoogleCalendars,
+  revokeGoogleToken
+} from './google-calendar'
 
 /**
  * `rest`: SuperSlay's rest log per user (`rest-log-store.ts`) and where their rest
@@ -54,17 +83,18 @@ export interface RestStateAt {
 async function stateFor(ctx: TrpcContext, tz: string): Promise<RestStateAt> {
   const user = userOf(ctx)
   const now = Date.now()
-  const [raw, entries] = await Promise.all([
+  const [raw, entries, events] = await Promise.all([
     SettingsService.forDatabase(ctx.db).forUser(user).get(REST_SETTING_KEY),
-    listRestLog(ctx.db, user, now - REST_LOOKBACK_MS)
+    listRestLog(ctx.db, user, now - REST_LOOKBACK_MS),
+    listCalendarEvents(ctx.db, user, now - REST_LOOKBACK_MS, now + CALENDAR_AHEAD_MS)
   ])
+  const settings = restFromSuperSlaySetting(raw)
   return {
     at: now,
-    // The calendar comes with Google Calendar (phase 5).
     state: computeRestState({
-      settings: restFromSuperSlaySetting(raw),
+      settings,
       entries,
-      events: [],
+      events: classifyEvents(events, settings.calendarRules, settings.breaks),
       now,
       timeZone: tz
     })
@@ -114,14 +144,117 @@ const logRouter = router({
     .query(({ ctx, input }) => listRestLog(ctx.db, userOf(ctx), input.since))
 })
 
+/** Fetch the user's calendar; their state listeners hear of it when anything changed. */
+function syncFor(ctx: TrpcContext, opts: { ifStaleMs?: number } = {}): Promise<boolean> {
+  const user = userOf(ctx)
+  return syncCalendar(ctx.db, user, opts).then((did) => {
+    if (did) restEvents.emit('changed', user)
+    return did
+  })
+}
+
+/** The browser came back to the loopback on the user's computer (the desktop app). */
+const loopbackRedirect = z
+  .string()
+  .max(200)
+  .regex(/^http:\/\/127\.0\.0\.1:\d{1,5}\/[\w/-]*$/)
+
+const calendarRouter = router({
+  /** Whether this hub can connect Google Calendar, and how the client signs in. */
+  config: publicProcedure.query(() => {
+    const google = hubGoogleClient()
+    return google && hasCalendarCredentials()
+      ? {
+          available: true as const,
+          clientId: google.clientId,
+          authorizeUrl: GOOGLE_AUTHORIZE_URL,
+          scope: GOOGLE_CALENDAR_SCOPE
+        }
+      : { available: false as const }
+  }),
+
+  /** The caller's connected calendar; null: none. */
+  status: publicProcedure.query(({ ctx }) => getCalendarAccount(ctx.db, userOf(ctx))),
+
+  /** The code from the sign-in, for a refresh token kept on the hub; then a first fetch. */
+  connect: publicProcedure
+    .input(
+      z.object({
+        code: z.string().min(1).max(2000),
+        verifier: z.string().min(43).max(128),
+        redirectUri: loopbackRedirect
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const user = userOf(ctx)
+      const tokens = await exchangeGoogleCode(input)
+      const primary = (await listGoogleCalendars(tokens.accessToken)).find((c) => c.primary)
+      if (!primary) throw new Error('Google Calendar has no primary calendar for this account')
+      await calendarCredentials().store(calendarCredentialRef(user), tokens.refreshToken)
+      const id = randomUUID()
+      await putCalendarAccount(ctx.db, user, {
+        id,
+        email: primary.id,
+        calendarIds: [primary.id],
+        connectedAt: Date.now()
+      })
+      keepAccessToken(id, tokens.accessToken, tokens.expiresAt)
+      await syncFor(ctx)
+      return getCalendarAccount(ctx.db, user)
+    }),
+
+  /** Forget the calendar: the token (Google revokes it too), the account, its events. */
+  disconnect: publicProcedure.mutation(async ({ ctx }) => {
+    const user = userOf(ctx)
+    const account = await getCalendarAccount(ctx.db, user)
+    const creds = hasCalendarCredentials() ? calendarCredentials() : null
+    const ref = calendarCredentialRef(user)
+    const token = await creds?.read(ref).catch(() => null)
+    if (token) await revokeGoogleToken(token)
+    await creds?.remove(ref)
+    if (account) dropAccessToken(account.id)
+    await deleteCalendarAccount(ctx.db, user)
+    restEvents.emit('changed', user)
+    return null
+  }),
+
+  /** The caller's Google calendars, and which are read. */
+  calendars: publicProcedure.query(async ({ ctx }) => {
+    const user = userOf(ctx)
+    const account = await getCalendarAccount(ctx.db, user)
+    if (!account) return []
+    const read = new Set(account.calendarIds)
+    return (await calendarsFor(ctx.db, user)).map((c) => ({ ...c, read: read.has(c.id) }))
+  }),
+
+  /** Which calendars to read; then a fetch. */
+  select: publicProcedure
+    .input(z.object({ ids: z.array(z.string().min(1).max(300)).min(1).max(50) }))
+    .mutation(async ({ ctx, input }) => {
+      const account = await getCalendarAccount(ctx.db, userOf(ctx))
+      if (!account) throw new Error('No calendar connected')
+      await setCalendarIds(ctx.db, account.id, [...new Set(input.ids)])
+      await syncFor(ctx)
+      return getCalendarAccount(ctx.db, userOf(ctx))
+    }),
+
+  /** Fetch now. */
+  sync: publicProcedure.mutation(async ({ ctx }) => {
+    await syncFor(ctx)
+    return getCalendarAccount(ctx.db, userOf(ctx))
+  })
+})
+
 export const restRouter = router({
   log: logRouter,
+  calendar: calendarRouter,
 
   state: publicProcedure.input(timeZone).query(({ ctx, input }) => stateFor(ctx, input.timeZone)),
 
   /**
-   * The caller's rest state now, then again whenever their log or SuperSlay's
-   * setting changes, and every `REST_STATE_TICK_MS`.
+   * The caller's rest state now, then again whenever their log, calendar or SuperSlay's
+   * setting changes, and every `REST_STATE_TICK_MS`. While watched, their calendar is
+   * fetched (now if stale, then every `CALENDAR_SYNC_MS`).
    */
   onState: publicProcedure.input(timeZone).subscription(({ ctx, input }) =>
     observable<RestStateAt>((emit) => {
@@ -161,10 +294,16 @@ export const restRouter = router({
       const bus = notifyBus()
       bus?.on('settings-changed', onSettings)
       const tick = setInterval(send, REST_STATE_TICK_MS)
+      const fetchCalendar = (ifStaleMs: number): void => {
+        if (!stopped) void syncFor(ctx, { ifStaleMs }).catch(() => undefined)
+      }
+      const calendarTick = setInterval(() => fetchCalendar(CALENDAR_SYNC_MS / 2), CALENDAR_SYNC_MS)
       send()
+      fetchCalendar(CALENDAR_STALE_MS)
       return () => {
         stopped = true
         clearInterval(tick)
+        clearInterval(calendarTick)
         restEvents.off('changed', onChanged)
         bus?.off('settings-changed', onSettings)
       }

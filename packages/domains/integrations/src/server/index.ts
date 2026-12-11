@@ -28,11 +28,14 @@ export type { ProviderAdapter, NormalizedIssue, ExternalGroup, ExternalScope } f
 export {
   CREDENTIAL_RECONNECT_REQUIRED,
   decryptLegacyForBridge,
+  deleteCredential,
+  findCredential,
   legacyDecryptorOverBridge,
   migrateStoredCredentials,
   setCredentialKeyContext,
   setCredentialKeyRing,
-  setLegacyCredentialDecryptor
+  setLegacyCredentialDecryptor,
+  storeCredential
 } from './credentials'
 export type {
   CredentialKeyContext,

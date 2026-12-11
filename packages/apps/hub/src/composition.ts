@@ -301,7 +301,10 @@ import {
 import type { AgentId } from '@slayzone/terminal-contracts'
 import {
   createIntegrationOps,
+  deleteCredential,
   ensureIntegrationSchema,
+  findCredential,
+  storeCredential,
   resetSyncFlags,
   migrateStoredCredentials,
   setCredentialKeyContext,
@@ -310,6 +313,7 @@ import {
   setLegacyCredentialDecryptor,
   setIntegrationOps
 } from '@slayzone/integrations/server'
+import { setCalendarCredentials } from '@slayzone/rest/server'
 import { setTelemetryEvents, type TelemetryEventMap } from '@slayzone/telemetry/server'
 import {
   initAiConfigOps,
@@ -1876,6 +1880,12 @@ export function composeServer(opts: {
     }
   }
   bootBestEffort('credential-migration', runCredentialMigration)
+  // Google Calendar's refresh tokens (SuperSlay rest) are integration credentials too.
+  setCalendarCredentials({
+    store: (ref, token) => storeCredential(db, ref, token),
+    read: (ref) => findCredential(db, ref),
+    remove: (ref) => deleteCredential(db, ref)
+  })
   // A key the desktop could unlock only after this hub started (a keychain prompt
   // answered late, review-2 L4): use it now — reads work again, and the pass reruns to
   // clear the "unlock" marks and migrate what it could not before.

@@ -411,12 +411,17 @@ test('hub-side config the app inherited never reaches the child hub', async () =
     SLAYZONE_HUB_CONVEX_ADDRESS: 'metadata.internal',
     // Inherited, the desktop's hub would hand every WebRTC peer someone else's STUN server.
     SLAYZONE_HUB_STUN_ADDRESSES: 'stun.elsewhere.example:3478',
+    // Inherited, the desktop's hub would sign people in to Google with someone else's client.
+    SLAYZONE_HUB_GOOGLE_CLIENT_ID: 'inherited-google-client',
+    SLAYZONE_HUB_GOOGLE_CLIENT_SECRET: 'inherited-google-secret',
     // Inherited, a shared hub's telemetry opt-out would silently switch off the desktop's.
     SLAYZONE_HUB_ENABLE_TELEMETRY: '0',
     // Inherited, a shared hub's push opt-out would silently stop the desktop's phone pushes.
     SLAYZONE_HUB_ENABLE_PUSH: '0',
     // Inherited, a shared hub's redaction rule would strip task names from the desktop's pushes.
     SLAYZONE_HUB_REQUIRE_PUSH_REDACTED: '1',
+    // Inherited, the desktop's hub would let AI apps sign in to its /mcp over OAuth.
+    SLAYZONE_HUB_ENABLE_MCP_OAUTH: '1',
     // Inherited, the desktop's hub would relay its phone pushes through someone else's service.
     SLAYZONE_HUB_PUSH_SERVICE_ADDRESS: 'push.elsewhere.example',
     // Inherited, the desktop's hub would sign people in against someone else's OpenID
@@ -481,6 +486,25 @@ test("the app's own Convex deployment reaches the hub, never an inherited one", 
       env.SLAYZONE_HUB_CONVEX_ADDRESS,
       'the hub signs in against the deployment the renderer was built for'
     ).toBe('happy-animal-123.convex.cloud')
+  } finally {
+    await handle.stop()
+  }
+})
+
+test("the app's own Google client reaches the hub, never an inherited one", async () => {
+  const dir = mkTmp()
+  const dump = path.join(dir, 'child-env.json')
+  const { handle } = makeHarness(
+    dir,
+    { FAKE_ENV_DUMP_FILE: dump, SLAYZONE_HUB_GOOGLE_CLIENT_ID: 'inherited-google-client' },
+    { healthPollIntervalMs: 40 },
+    { googleClient: { clientId: 'own-client', clientSecret: 'own-secret' } }
+  )
+  try {
+    await handle.waitForReady()
+    const env = JSON.parse(fs.readFileSync(dump, 'utf8')) as Record<string, string | undefined>
+    expect(env.SLAYZONE_HUB_GOOGLE_CLIENT_ID).toBe('own-client')
+    expect(env.SLAYZONE_HUB_GOOGLE_CLIENT_SECRET).toBe('own-secret')
   } finally {
     await handle.stop()
   }

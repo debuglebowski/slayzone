@@ -98,7 +98,12 @@ export default defineConfig(({ mode, command }) => {
       // from the same `root` env + mode), so main can hand the hub the one deployment
       // the renderer signs in against (T-99, hub-convex.ts). '' = Convex off.
       define: {
-        __SLAYZONE_CONVEX_URL__: JSON.stringify(env.VITE_CONVEX_URL ?? '')
+        __SLAYZONE_CONVEX_URL__: JSON.stringify(env.VITE_CONVEX_URL ?? ''),
+        // The Google OAuth client (a "Desktop app" one) the app's own hub connects
+        // calendars with, from the same `root` env; '' = no calendar. Handed to the hub
+        // as SLAYZONE_HUB_GOOGLE_CLIENT_ID / _SECRET (platform hub-switches.ts).
+        __SLAYZONE_GOOGLE_CLIENT_ID__: JSON.stringify(env.SLAYZONE_GOOGLE_CLIENT_ID ?? ''),
+        __SLAYZONE_GOOGLE_CLIENT_SECRET__: JSON.stringify(env.SLAYZONE_GOOGLE_CLIENT_SECRET ?? '')
       },
       build: {
         rolldownOptions: {

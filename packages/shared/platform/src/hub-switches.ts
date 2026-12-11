@@ -159,6 +159,29 @@ export const HUB_CREDENTIALS_ENV = {
   fd: 'SLAYZONE_HUB_CREDENTIALS_FD'
 } as const
 
+/**
+ * The Google OAuth client the hub connects users' Google Calendars with (SuperSlay's
+ * rest, `@slayzone/rest` server `google-calendar.ts`): a "Desktop app" client, the user
+ * signing in through their browser and a loopback redirect on their computer. Unset:
+ * the hub offers no calendar. The desktop app hands its own hub the client its build
+ * carries; an operator sets their own. The secret of a Desktop app client is not
+ * confidential (Google: it ships inside the app), but it stays out of
+ * `hub.config.json` like every client secret.
+ */
+export const HUB_GOOGLE_ENV = {
+  clientId: 'SLAYZONE_HUB_GOOGLE_CLIENT_ID',
+  clientSecret: 'SLAYZONE_HUB_GOOGLE_CLIENT_SECRET'
+} as const
+
+/** The hub's Google OAuth client ({@link HUB_GOOGLE_ENV}); null unless both are set. */
+export function hubGoogleClient(
+  env: NodeJS.ProcessEnv = process.env
+): { clientId: string; clientSecret: string } | null {
+  const clientId = env[HUB_GOOGLE_ENV.clientId]?.trim()
+  const clientSecret = env[HUB_GOOGLE_ENV.clientSecret]?.trim()
+  return clientId && clientSecret ? { clientId, clientSecret } : null
+}
+
 /** The old hub-side name of {@link HUB_ADDRESS_ENV.listen}. */
 export const LEGACY_HUB_LISTEN_ENV = 'SLAYZONE_HUB_ADDRESS'
 
@@ -274,6 +297,7 @@ export const HUB_PROCESS_ENV: readonly string[] = [
   RETIRED_HUB_SSO_CLIENT_SECRET_ENV,
   ...Object.values(HUB_ADDRESS_ENV),
   ...Object.values(HUB_CREDENTIALS_ENV),
+  ...Object.values(HUB_GOOGLE_ENV),
   LEGACY_HUB_LISTEN_ENV,
   HUB_ALLOWED_WEB_ORIGINS_ENV,
   HUB_TRUSTED_PROXIES_ENV,

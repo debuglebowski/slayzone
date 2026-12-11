@@ -4,7 +4,11 @@ import net from 'node:net'
 import { readFileSync, watchFile, unwatchFile } from 'node:fs'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import { HUB_SLOW_BOOT_TIMEOUT_MS, isHubSlowBootLine } from '@slayzone/platform/hub-boot-signal'
-import { HUB_CREDENTIALS_ENV, HUB_PROCESS_ENV } from '@slayzone/platform/hub-switches'
+import {
+  HUB_CREDENTIALS_ENV,
+  HUB_GOOGLE_ENV,
+  HUB_PROCESS_ENV
+} from '@slayzone/platform/hub-switches'
 import { HUB_DYNAMIC_PORT_RANGE } from '@slayzone/platform/paths'
 import { SUPERVISED_STOP_SIGKILL_GRACE_MS } from '@slayzone/platform/parent-watch'
 import { createChildReaper } from './child-reaper'
@@ -132,6 +136,14 @@ export type SidecarServerOpts = {
    * client names (T-99). Absent = the hub has no Convex sign-in.
    */
   convexAddress?: string
+  /**
+   * The Google OAuth client this build carries, handed to the hub as
+   * `SLAYZONE_HUB_GOOGLE_CLIENT_ID` / `_SECRET` (after the inherited hub config is
+   * stripped): users connect their Google Calendar with it. Absent = no calendar. A
+   * Desktop app client's secret ships inside the app anyway (not confidential), so the
+   * environment is fine here, unlike the credentials key.
+   */
+  googleClient?: { clientId: string; clientSecret: string }
 }
 
 export type SidecarHealth = 'starting' | 'ready' | 'restarting' | 'failed'
@@ -512,7 +524,13 @@ export function startSidecarServer(opts: SidecarServerOpts): SidecarServerHandle
           // whatever the app was launched with. Boot rule B1 is what keeps such a hub
           // on loopback.
           SLAYZONE_HUB_REQUIRE_LOGIN: '0',
-          ...(opts.convexAddress ? { SLAYZONE_HUB_CONVEX_ADDRESS: opts.convexAddress } : {})
+          ...(opts.convexAddress ? { SLAYZONE_HUB_CONVEX_ADDRESS: opts.convexAddress } : {}),
+          ...(opts.googleClient
+            ? {
+                [HUB_GOOGLE_ENV.clientId]: opts.googleClient.clientId,
+                [HUB_GOOGLE_ENV.clientSecret]: opts.googleClient.clientSecret
+              }
+            : {})
         }
         // The credentials key goes on an inherited pipe (fd 3), never in the child's
         // environment, where `ps eww` and every process the hub spawns (git, its

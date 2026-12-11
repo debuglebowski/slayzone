@@ -151,6 +151,13 @@
     "rest.log.touch added": "Gated: SuperSlay logs rest to the hub (`useRest`'s logger: open, close, touch) only when the default hub has the 'rest' feature (`useHubHasFeature`); on an older hub rest is off there and nothing is written.",
     "rest.log.list added": "Gated: the rest meter's graph reads the log only when the hub has 'rest' (`useHubHasFeature` → query `enabled`); an older hub pushes no state, so no meter shows and nothing is read.",
     "rest.onState added": "Gated: `useRest` subscribes only when the hub has 'rest' (`useHubHasFeature`); an older hub pushes no rest state, so no meter or break shows there.",
-    "rest.state added": "No app client calls it (state arrives by `rest.onState`, gated on 'rest'); it is for the hub's own callers and tests, so an older hub lacking it breaks nothing here."
+    "rest.state added": "No app client calls it (state arrives by `rest.onState`, gated on 'rest'); it is for the hub's own callers and tests, so an older hub lacking it breaks nothing here.",
+    "rest.calendar.calendars added": "Gated: Settings › Rest's Calendar section (`RestCalendarSection`) shows, and reads or calls `rest.calendar.*`, only when the hub has 'rest-calendar' (`useHubHasFeature`); an older hub has no calendar, so the section is not there.",
+    "rest.calendar.config added": "Gated: Settings › Rest's Calendar section (`RestCalendarSection`) shows, and reads or calls `rest.calendar.*`, only when the hub has 'rest-calendar' (`useHubHasFeature`); an older hub has no calendar, so the section is not there.",
+    "rest.calendar.connect added": "Gated: Settings › Rest's Calendar section (`RestCalendarSection`) shows, and reads or calls `rest.calendar.*`, only when the hub has 'rest-calendar' (`useHubHasFeature`); an older hub has no calendar, so the section is not there.",
+    "rest.calendar.disconnect added": "Gated: Settings › Rest's Calendar section (`RestCalendarSection`) shows, and reads or calls `rest.calendar.*`, only when the hub has 'rest-calendar' (`useHubHasFeature`); an older hub has no calendar, so the section is not there.",
+    "rest.calendar.select added": "Gated: Settings › Rest's Calendar section (`RestCalendarSection`) shows, and reads or calls `rest.calendar.*`, only when the hub has 'rest-calendar' (`useHubHasFeature`); an older hub has no calendar, so the section is not there.",
+    "rest.calendar.status added": "Gated: Settings › Rest's Calendar section (`RestCalendarSection`) shows, and reads or calls `rest.calendar.*`, only when the hub has 'rest-calendar' (`useHubHasFeature`); an older hub has no calendar, so the section is not there.",
+    "rest.calendar.sync added": "Gated: Settings › Rest's Calendar section (`RestCalendarSection`) shows, and reads or calls `rest.calendar.*`, only when the hub has 'rest-calendar' (`useHubHasFeature`); an older hub has no calendar, so the section is not there."
   }
 }

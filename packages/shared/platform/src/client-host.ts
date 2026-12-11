@@ -36,6 +36,12 @@ export type UpdateStatus =
   | { type: 'not-available' }
   | { type: 'error'; message: string }
 
+/** How a browser sign-in ended (`oauth.loopback`). */
+export type OAuthLoopbackResult =
+  | { status: 'ok'; code: string; redirectUri: string }
+  | { status: 'denied'; error: string }
+  | { status: 'timeout' | 'cancelled' | 'unsupported' }
+
 /** Everything the device keeps for itself, in one read. */
 export interface ClientSettingsSnapshot {
   /** The stored theme mode ('system' = follow the OS). */
@@ -77,6 +83,13 @@ export interface ClientHostMethods {
    * shell cannot tell (web, chromium). SuperSlay's rest log counts long idle as away.
    */
   'idle.seconds': () => number | null
+  /**
+   * Sign in through the person's browser, back to a loopback on this computer (OAuth
+   * for desktop apps, RFC 8252): opens `authorizeUrl` (https) with `redirect_uri` set
+   * to that loopback, and resolves with the code it receives. The URL's `state` must
+   * come back unchanged. `unsupported`: this shell cannot (web, chromium).
+   */
+  'oauth.loopback': (authorizeUrl: string) => OAuthLoopbackResult
 }
 export type ClientHostMethod = keyof ClientHostMethods
 
@@ -89,7 +102,8 @@ export const CLIENT_HOST_METHODS = [
   'zoom.adjust',
   'update.restart',
   'update.check',
-  'idle.seconds'
+  'idle.seconds',
+  'oauth.loopback'
 ] as const satisfies readonly ClientHostMethod[]
 
 /** Event → payload (`undefined` = a bare signal). */
@@ -306,7 +320,8 @@ export function createStorageClientHost(opts: {
     'zoom.adjust': () => 1,
     'update.restart': () => undefined,
     'update.check': () => undefined,
-    'idle.seconds': () => null
+    'idle.seconds': () => null,
+    'oauth.loopback': () => ({ status: 'unsupported' as const })
   }
 
   return {

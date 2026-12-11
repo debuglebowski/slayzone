@@ -111,6 +111,13 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
     expect(await call(host, 'idle.seconds')).toBeNull()
   })
 
+  it('cannot sign in through a loopback', async () => {
+    const host = createStorageClientHost({ kv: memoryKv(), systemTheme: () => 'dark' })
+    expect(await call(host, 'oauth.loopback', 'https://accounts.example/auth')).toEqual({
+      status: 'unsupported'
+    })
+  })
+
   it('rejects a method outside the contract', async () => {
     const host = createStorageClientHost({ kv: memoryKv(), systemTheme: () => 'dark' })
     await expect(call(host, 'app.quit')).rejects.toThrow(/unknown method/)
