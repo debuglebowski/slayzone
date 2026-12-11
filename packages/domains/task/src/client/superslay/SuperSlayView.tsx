@@ -781,8 +781,6 @@ export function SuperSlayView({
               type="button"
               aria-pressed={spotlight}
               data-testid="superslay-spotlight"
-              // Lit in the spotlight, where the rest of the header fades: the way out.
-              data-superslay-spotlight-keep=""
               onClick={toggleSpotlight}
               className={panelToggleClass(spotlight)}
             >
