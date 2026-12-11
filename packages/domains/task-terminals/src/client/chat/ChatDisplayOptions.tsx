@@ -5,6 +5,7 @@ import {
   FileText,
   Maximize2,
   MessageSquare,
+  MessagesSquare,
   PanelRight,
   Paperclip,
   Rows3,
@@ -90,12 +91,15 @@ export function ChatDisplayOptions({ appearance }: { appearance: AppearanceSetti
         />
         {appearance.chatShowActivities && (
           <>
-            <Option
-              nested
-              label="Messages"
-              checked={appearance.chatShowActivityMessages}
-              onChange={toggle('chat_show_activity_messages')}
-            />
+            {/* Messages outside the Activities are rows: none is left in here to filter. */}
+            {!appearance.chatShowMessagesOutsideActivities && (
+              <Option
+                nested
+                label="Messages"
+                checked={appearance.chatShowActivityMessages}
+                onChange={toggle('chat_show_activity_messages')}
+              />
+            )}
             <Option
               nested
               label="Thinking"
@@ -110,6 +114,12 @@ export function ChatDisplayOptions({ appearance }: { appearance: AppearanceSetti
             />
           </>
         )}
+        <Option
+          icon={MessagesSquare}
+          label="Show messages outside Activities"
+          checked={appearance.chatShowMessagesOutsideActivities}
+          onChange={toggle('chat_show_messages_outside_activities')}
+        />
       </section>
       <section aria-label="Scrolling">
         <h3 className="px-2 pb-1 pt-2 text-4xs font-medium uppercase tracking-widest text-muted-foreground">

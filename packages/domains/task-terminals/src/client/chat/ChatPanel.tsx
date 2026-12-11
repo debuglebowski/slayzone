@@ -471,6 +471,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       finalOnly,
       showLastMessageTools,
       groupActivity: true,
+      messagesOutsideActivities: appearance.chatShowMessagesOutsideActivities,
       inFlight,
       showThinking: true,
       searchThinking: appearance.chatShowThinking,

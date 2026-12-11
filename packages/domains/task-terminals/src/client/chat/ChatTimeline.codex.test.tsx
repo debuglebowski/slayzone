@@ -162,6 +162,7 @@ function Harness({
     finalOnly: compactTools,
     showLastMessageTools: false,
     groupActivity: grouped,
+    messagesOutsideActivities: appearanceOverrides?.chatShowMessagesOutsideActivities,
     inFlight,
     follow
   })
@@ -490,6 +491,47 @@ describe('Codex chat on the virtualized timeline', () => {
     expect(panels.textContent!.indexOf('Inspect status')).toBeLessThan(
       panels.textContent!.indexOf('git status')
     )
+  })
+
+  it('shows messages outside Activities: in order, the work between them folded', async () => {
+    const events: AgentEvent[] = [
+      { kind: 'turn-init', sessionId: 'thread-1', model: 'codex', cwd: '/repo', tools: [] },
+      { kind: 'user-message', text: 'Why does it fail?' },
+      { kind: 'assistant-text', messageId: 'answer', text: 'The cache key misses the locale' },
+      {
+        kind: 'tool-call',
+        id: 'cmd',
+        name: 'codex/commandExecution',
+        input: { command: 'git status' }
+      },
+      { kind: 'tool-result', toolUseId: 'cmd', isError: false, rawContent: '', structured: null },
+      { kind: 'assistant-text', messageId: 'final', text: 'Checked, nothing else' },
+      codexSession(1).at(-1)!
+    ]
+    const client = new QueryClient()
+    const view = render(
+      <QueryClientProvider client={client}>
+        <Harness key="folded" events={events} grouped />
+      </QueryClientProvider>
+    )
+    await settle()
+    expect(document.body.textContent).not.toContain('The cache key misses the locale')
+    view.rerender(
+      <QueryClientProvider client={client}>
+        <Harness
+          key="outside"
+          events={events}
+          grouped
+          appearanceOverrides={{ chatShowMessagesOutsideActivities: true }}
+        />
+      </QueryClientProvider>
+    )
+    await settle()
+    const text = document.body.textContent!
+    expect(text.indexOf('The cache key misses the locale')).toBeGreaterThan(-1)
+    expect(text.indexOf('The cache key misses the locale')).toBeLessThan(text.indexOf('Activities'))
+    expect(text.indexOf('Activities')).toBeLessThan(text.indexOf('Checked, nothing else'))
+    expect(document.querySelectorAll('[data-testid="chat-activity"]')).toHaveLength(1)
   })
 
   it('previews the latest enabled kind even when activities are hidden', async () => {

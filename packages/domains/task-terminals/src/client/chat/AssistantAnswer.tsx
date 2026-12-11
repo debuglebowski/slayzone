@@ -48,6 +48,7 @@ export function AssistantAnswer({
     | 'chatShowActivityMessages'
     | 'chatShowThinking'
     | 'chatShowActivityTools'
+    | 'chatShowMessagesOutsideActivities'
   >
   rowOf?: (item: TimelineItem) => number | undefined
   /** The conversation's newest answer: its actions and time always show. */

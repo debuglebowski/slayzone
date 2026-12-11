@@ -120,11 +120,12 @@ export function ChatTimeline({
       return next
     })
   }, [])
-  const rows = useMemo(
-    () => turnRows(state.timeline, openBranches, inFlight).reverse(),
-    [state.timeline, openBranches, inFlight]
-  )
   const [display] = useChatDisplayPrefs()
+  const { messagesOutsideActivities } = display
+  const rows = useMemo(
+    () => turnRows(state.timeline, openBranches, inFlight, messagesOutsideActivities).reverse(),
+    [state.timeline, openBranches, inFlight, messagesOutsideActivities]
+  )
   const { timeline, childIndex } = state
   const loadSubAgent = useCallback(
     (id: string) => {

@@ -260,6 +260,22 @@ describe('display settings', () => {
     expect(screen.getByText('Two files.')).toBeOnTheScreen()
   })
 
+  it('shows messages outside Activities: in order, the work after one folded under it', async () => {
+    const found = answer(1.5, 'The config is stale.')
+    await show([user1, found, thought, bash, answer(3, 'Two files.'), result(4)])
+    expect(screen.queryByText('The config is stale.')).toBeNull()
+    await act(async () =>
+      chatDisplayPrefsFile.set({
+        ...DEFAULT_CHAT_ACTIVITY_SETTINGS,
+        messagesOutsideActivities: true
+      })
+    )
+    expect(screen.getByText('The config is stale.')).toBeOnTheScreen()
+    expect(screen.getByText('Two files.')).toBeOnTheScreen()
+    expect(screen.getAllByTestId('chat-activities-toggle')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Activities, 2 items' })).toBeOnTheScreen()
+  })
+
   it('the Display options change what every chat shows', async () => {
     const { wrapper } = trpcTest(fakeHub({ tabId: 't1', taskId: 't1' }).backend)
     await render(<ChatDisplayOptions />, { wrapper })
@@ -268,5 +284,19 @@ describe('display settings', () => {
     await fireEvent(screen.getByTestId('chat-display-showActivities'), 'valueChange', false)
     // Its parts only matter while activities show.
     expect(screen.queryByTestId('chat-display-showActivityTools')).toBeNull()
+  })
+
+  it('messages outside Activities: the Messages filter has nothing left to filter', async () => {
+    const { wrapper } = trpcTest(fakeHub({ tabId: 't1', taskId: 't1' }).backend)
+    await render(<ChatDisplayOptions />, { wrapper })
+    expect(screen.getByTestId('chat-display-showActivityMessages')).toBeOnTheScreen()
+    await fireEvent(
+      screen.getByTestId('chat-display-messagesOutsideActivities'),
+      'valueChange',
+      true
+    )
+    expect(chatDisplayPrefsFile.get().messagesOutsideActivities).toBe(true)
+    expect(screen.queryByTestId('chat-display-showActivityMessages')).toBeNull()
+    expect(screen.getByTestId('chat-display-showThinking')).toBeOnTheScreen()
   })
 })
