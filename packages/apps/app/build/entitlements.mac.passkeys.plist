@@ -24,12 +24,12 @@
     <key>com.apple.security.device.audio-input</key>
     <true/>
     <key>com.apple.application-identifier</key>
-    <string>DRAYKWYC94.com.slayzone.app</string>
+    <string>DRAYKWYC94.zone.slay.app</string>
     <key>com.apple.developer.team-identifier</key>
     <string>DRAYKWYC94</string>
     <key>keychain-access-groups</key>
     <array>
-      <string>DRAYKWYC94.com.slayzone.app.webauthn</string>
+      <string>DRAYKWYC94.zone.slay.app.webauthn</string>
     </array>
   </dict>
 </plist>

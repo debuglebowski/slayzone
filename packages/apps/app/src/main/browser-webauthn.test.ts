@@ -14,25 +14,25 @@ import {
 // `codesign -d --entitlements - --xml` of a build signed with the passkeys entitlements
 // (captured from a real signed Electron bundle).
 const SIGNED_XML =
-  '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.network.client</key><true/><key>keychain-access-groups</key><array><string>DRAYKWYC94.com.slayzone.app.webauthn</string></array></dict></plist>'
+  '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.network.client</key><true/><key>keychain-access-groups</key><array><string>DRAYKWYC94.zone.slay.app.webauthn</string></array></dict></plist>'
 // Today's shipped build: no keychain group.
 const PLAIN_XML =
   '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.network.client</key><true/></dict></plist>'
 
 describe('webauthnKeychainGroup', () => {
   it('finds the .webauthn keychain group', () => {
-    expect(webauthnKeychainGroup(SIGNED_XML)).toBe('DRAYKWYC94.com.slayzone.app.webauthn')
+    expect(webauthnKeychainGroup(SIGNED_XML)).toBe('DRAYKWYC94.zone.slay.app.webauthn')
   })
 
   it('skips other groups and handles pretty-printed plists', () => {
     const xml = `<plist><dict>
       <key>keychain-access-groups</key>
       <array>
-        <string>DRAYKWYC94.com.slayzone.app.shared</string>
-        <string>DRAYKWYC94.com.slayzone.app.webauthn</string>
+        <string>DRAYKWYC94.zone.slay.app.shared</string>
+        <string>DRAYKWYC94.zone.slay.app.webauthn</string>
       </array>
     </dict></plist>`
-    expect(webauthnKeychainGroup(xml)).toBe('DRAYKWYC94.com.slayzone.app.webauthn')
+    expect(webauthnKeychainGroup(xml)).toBe('DRAYKWYC94.zone.slay.app.webauthn')
   })
 
   it('is null without the entitlement', () => {
@@ -64,7 +64,7 @@ describe('enableTouchIdPasskeys', () => {
     expect(h.readEntitlements).toHaveBeenCalledWith(h.execPath)
     expect(h.configureWebAuthn).toHaveBeenCalledExactlyOnceWith({
       touchID: {
-        keychainAccessGroup: 'DRAYKWYC94.com.slayzone.app.webauthn',
+        keychainAccessGroup: 'DRAYKWYC94.zone.slay.app.webauthn',
         promptReason: TOUCH_ID_PROMPT_REASON
       }
     })
@@ -202,9 +202,10 @@ describe('mac entitlements', () => {
   const build = resolve(__dirname, '../../build')
   const base = readFileSync(resolve(build, 'entitlements.mac.plist'), 'utf8')
   const passkeys = readFileSync(resolve(build, 'entitlements.mac.passkeys.plist'), 'utf8')
-  const appId = /^appId:\s*(\S+)/m.exec(
-    readFileSync(resolve(__dirname, '../../electron-builder.yml'), 'utf8')
-  )?.[1]
+  // The Mac app's own bundle id (the Apple App ID the provisioning profile is made for).
+  // Windows/Linux keep the top-level appId: NSIS derives its install GUID from it.
+  const builderYml = readFileSync(resolve(__dirname, '../../electron-builder.yml'), 'utf8')
+  const appId = /^mac:\n(?:[ ].*\n)*?[ ]+appId:\s*(\S+)/m.exec(builderYml)?.[1]
   const PROFILE_BACKED = [
     'keychain-access-groups',
     'com.apple.application-identifier',
@@ -219,7 +220,8 @@ describe('mac entitlements', () => {
   })
 
   it('the passkeys plist is the default plus the keychain group for this app id', () => {
-    expect(appId).toBe('com.slayzone.app')
+    expect(appId).toBe('zone.slay.app')
+    expect(/^appId:\s*(\S+)/m.exec(builderYml)?.[1]).toBe('com.slayzone.app')
     const team =
       /<key>com\.apple\.developer\.team-identifier<\/key>\s*<string>([A-Z0-9]{10})<\/string>/.exec(
         passkeys

@@ -55,6 +55,13 @@ nsis:
   createDesktopShortcut: always
 afterPack: build/afterPack.cjs
 mac:
+  # The Mac bundle id = the Apple App ID the passkeys provisioning profile is made for
+  # (build/entitlements.mac.passkeys.plist). Windows/Linux keep the top-level appId:
+  # NSIS derives its install GUID from it, so changing that orphans every install.
+  # Was com.slayzone.app until 2026-12: builds from before can't auto-update across it
+  # (Squirrel.Mac checks the update against the running app's code requirement, which
+  # names the bundle id), so those users reinstall once.
+  appId: zone.slay.app
   artifactName: ${productName}-${arch}.${ext}
   hardenedRuntime: true
   gatekeeperAssess: false

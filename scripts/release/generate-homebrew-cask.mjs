@@ -79,6 +79,8 @@ function main() {
     "~/Library/Application Support/SlayZone",
     "~/Library/Preferences/com.slayzone.app.plist",
     "~/Library/Caches/com.slayzone.app",
+    "~/Library/Preferences/zone.slay.app.plist",
+    "~/Library/Caches/zone.slay.app",
     "~/Library/Logs/SlayZone",
   ]
 end
