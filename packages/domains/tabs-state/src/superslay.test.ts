@@ -25,6 +25,7 @@ import {
   waitReason,
   waitedOrder,
   waitingTasks,
+  snoozedAndBlockedTasks,
   withWaitedOrder,
   type SuperSlayBlocker,
   type SuperSlayCondition,
@@ -316,6 +317,104 @@ describe('waitingTasks', () => {
       input([task('a', { archived_at: '2026-01-02' }), task('d', { status: 'done' })])
     )
     expect(out).toEqual([])
+  })
+})
+
+describe('snoozedAndBlockedTasks', () => {
+  const stageOf = (t: SuperSlayTask) =>
+    t.status === 'done'
+      ? ('done' as const)
+      : t.status === 'inbox'
+        ? ('triage' as const)
+        : ('open' as const)
+  const run = (
+    tasks: SuperSlayTask[],
+    over: {
+      blockers?: Record<string, SuperSlayBlocker>
+      blockedIds?: string[]
+      states?: Record<string, string>
+      rules?: ReturnType<typeof rules>
+    } = {}
+  ) => {
+    const out = snoozedAndBlockedTasks(
+      {
+        tasks,
+        stateOf: (id) => over.states?.[id] ?? 'idle',
+        blockers: new Map(Object.entries(over.blockers ?? {})),
+        blockedIds: new Set(over.blockedIds ?? []),
+        stageOf,
+        now: NOW
+      },
+      over.rules ?? rules(),
+      facts()
+    )
+    return { snoozed: out.snoozed.map((t) => t.id), blocked: out.blocked.map((t) => t.id) }
+  }
+  const later = (h: number): string => new Date(NOW + h * 3_600_000).toISOString()
+  const wait = { match: 'any' as const, watches: [] }
+
+  it('snoozed tasks, soonest wake first; a wait with no time last', () => {
+    expect(
+      run([
+        task('a', { snoozed_until: later(5) }),
+        task('b', { snooze_wake_on: wait }),
+        task('c', { snoozed_until: later(1) }),
+        task('d', { snoozed_until: later(-1) }),
+        task('e')
+      ])
+    ).toEqual({ snoozed: ['c', 'a', 'b'], blocked: [] })
+  })
+
+  it('blocked tasks (by hand or by a task), unless their agent asks; a time to lift first', () => {
+    expect(
+      run(
+        [
+          task('a', { is_blocked: true }),
+          task('b', { is_blocked: true, blocked_until: later(2) }),
+          task('c'),
+          task('d', { is_blocked: true })
+        ],
+        { blockedIds: ['c'], blockers: { d: 'question' } }
+      )
+    ).toEqual({ snoozed: [], blocked: ['b', 'a', 'c'] })
+  })
+
+  it('snoozed and blocked counts as snoozed', () => {
+    expect(run([task('a', { is_blocked: true, snoozed_until: later(1) })])).toEqual({
+      snoozed: ['a'],
+      blocked: []
+    })
+  })
+
+  it('whatever their agent does: a running one is still out of the queue', () => {
+    expect(run([task('a', { snoozed_until: later(1) })], { states: { a: 'running' } })).toEqual({
+      snoozed: ['a'],
+      blocked: []
+    })
+  })
+
+  it("leaves out what wouldn't come back to the queue: done, archived, triage, left out, not taken", () => {
+    const snoozed = { snoozed_until: later(1) }
+    expect(
+      run(
+        [
+          task('a', { ...snoozed, status: 'done' }),
+          task('b', { ...snoozed, archived_at: '2026-01-02' }),
+          task('c', { ...snoozed, status: 'inbox' }),
+          task('d', snoozed),
+          task('e', { ...snoozed, project_id: 'p2' }),
+          task('f', { ...snoozed })
+        ],
+        {
+          rules: rules(
+            [{ field: 'project', op: 'is', values: ['p1'] } as SuperSlayCondition],
+            [],
+            'and',
+            ['d']
+          )
+        }
+      )
+    ).toEqual({ snoozed: ['f'], blocked: [] })
   })
 })
 

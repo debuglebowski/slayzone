@@ -446,6 +446,10 @@ run_harness packages/domains/task-contracts/src/agent-group.test.ts
 run_harness packages/domains/task-contracts/src/snooze.test.ts
 run_harness packages/domains/task/src/client/snooze-text.test.ts
 run_harness packages/domains/task/src/client/snooze-time.test.ts
+# A blocked task's block in words (SuperSlay's Queue panel, Blocked group).
+run_harness packages/domains/task/src/client/blocked-describe.test.ts
+run_vitest_files 'SuperSlay queue panel: Snoozed + Blocked groups' \
+  packages/domains/task/src/client/superslay/SuperSlayQueuePanel.test.tsx
 run_vitest_files 'snooze: dialog + header button' \
   packages/domains/task/src/client/SnoozeDialog.test.tsx \
   packages/domains/task/src/client/layout/header/SnoozeButton.test.tsx

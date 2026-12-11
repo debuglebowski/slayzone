@@ -1,8 +1,19 @@
-import { useState } from 'react'
-import { ArrowUpDown, ChevronDown, LayoutList, Zap, ZapOff } from 'lucide-react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import {
+  AlarmClockOff,
+  ArrowUpDown,
+  Ban,
+  ChevronDown,
+  LayoutList,
+  Zap,
+  ZapOff,
+  type LucideIcon
+} from 'lucide-react'
 import { SUPERSLAY_ORDERS, type SuperSlayOrder, type WaitingTask } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
 import { useTerminalStateStore } from '@slayzone/terminal'
+import { HubScope, useHubId, useHubOwnershipStore } from '@slayzone/transport/client'
 import {
   cn,
   ContextMenu,
@@ -18,6 +29,10 @@ import {
   TerminalProgressDot,
   useNow
 } from '@slayzone/ui'
+import { describeBlocked } from '../blocked-describe'
+import { describeSnooze, type SnoozeTaskLookup } from '../snooze-describe'
+import { useTRPC } from '../trpc'
+import { useHubHasFeature } from '../useHubHasFeature'
 import type { SuperSlayBoard } from './useSuperSlayData'
 import { SuperSlayTip } from './SuperSlayTip'
 import { SmartChipRow, smartBreakdown, type SmartChips } from './smartChips'
@@ -26,6 +41,8 @@ import { SmartChipRow, smartBreakdown, type SmartChips } from './smartChips'
 const SECTION_TIPS: Record<string, string> = {
   'needs-you': 'Tasks waiting on you, in the order SuperSlay takes you through them',
   running: 'Tasks whose agents are at work: they join Needs you when they stop',
+  snoozed: 'Tasks you snoozed: they join Needs you when they wake',
+  blocked: 'Tasks blocked on something: they join Needs you once it clears',
   'left-out': 'Tasks you hid from SuperSlay: right-click one to show it again'
 }
 
@@ -38,16 +55,28 @@ function ageLabel(since: number, now: number): string {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
 }
 
+/** What a snoozed or blocked task waits for: a mark (time left, how many cleared) and
+ *  the sentence. */
+interface QueueWait {
+  Icon: LucideIcon
+  short: string | null
+  long: string
+}
+
 /**
  * SuperSlay's Queue panel: every task it takes you through, in its order (Needs you),
- * then the tasks whose agents are at work (Running), then — folded — the tasks you left
- * out (Hidden). A click shows the task; the one shown is marked, and ringed while the
+ * then the tasks whose agents are at work (Running), the snoozed and the blocked ones
+ * (out of the queue until they wake or what blocks them clears; each with what it waits
+ * for), then — folded — the tasks you left out (Hidden). A click shows the task; the one shown is marked, and ringed while the
  * keys are SuperSlay's (J / K move through them). A right-click leaves a task out, or
  * brings it back.
  */
 export function SuperSlayQueuePanel({
   queue,
   working,
+  snoozed = [],
+  blocked = [],
+  tasks = [],
   leftOut,
   onLeaveOut,
   projects,
@@ -59,6 +88,12 @@ export function SuperSlayQueuePanel({
 }: {
   queue: readonly WaitingTask<Task>[]
   working: readonly Task[]
+  /** Snoozed tasks SuperSlay takes once they wake, soonest first. */
+  snoozed?: readonly Task[]
+  /** Blocked tasks SuperSlay takes once what blocks them clears, soonest first. */
+  blocked?: readonly Task[]
+  /** The board's tasks: what a snooze or a block waits on is named from them. */
+  tasks?: readonly Task[]
   /** Open tasks left out of SuperSlay. */
   leftOut: readonly Task[]
   /** Leave the task out (true) or bring it back (false). */
@@ -80,6 +115,18 @@ export function SuperSlayQueuePanel({
       if (!next.delete(key)) next.add(key)
       return next
     })
+  const lookup: SnoozeTaskLookup = (id) => {
+    const t = tasks.find((x) => x.id === id)
+    if (!t) return undefined
+    return {
+      title: t.title,
+      columns: projects.find((p) => p.id === t.project_id)?.columns_config
+    }
+  }
+  const snoozeWait = (task: Task): QueueWait | null => {
+    const d = describeSnooze(task, lookup, new Date(now))
+    return d && { Icon: AlarmClockOff, short: d.short, long: d.long }
+  }
   const orderLabel = chipsOf
     ? 'Smart'
     : (SUPERSLAY_ORDERS.find((o) => o.key === order)?.label ?? 'Custom')
@@ -95,6 +142,18 @@ export function SuperSlayQueuePanel({
       label: 'Running',
       tone: 'text-muted-foreground',
       rows: working.map((task) => ({ task, since: null as number | null, chips: null }))
+    },
+    {
+      key: 'snoozed',
+      label: 'Snoozed',
+      tone: 'text-muted-foreground',
+      rows: snoozed.map((task) => ({ task, since: null as number | null, chips: null }))
+    },
+    {
+      key: 'blocked',
+      label: 'Blocked',
+      tone: 'text-muted-foreground',
+      rows: blocked.map((task) => ({ task, since: null as number | null, chips: null }))
     },
     {
       key: 'left-out',
@@ -169,19 +228,32 @@ export function SuperSlayQueuePanel({
                 </button>
               </SuperSlayTip>
               {!folded.has(section.key) &&
-                section.rows.map(({ task, since, chips }) => (
-                  <QueueRow
-                    key={task.id}
-                    task={task}
-                    chips={chips}
-                    project={projects.find((p) => p.id === task.project_id)}
-                    age={since === null ? null : ageLabel(since, now)}
-                    active={task.id === currentId}
-                    onPick={() => onPick(task.id)}
-                    leftOut={section.key === 'left-out'}
-                    onLeaveOut={(leave) => onLeaveOut(task.id, leave)}
-                  />
-                ))}
+                section.rows.map(({ task, since, chips }) => {
+                  const row = (wait: QueueWait | null): React.JSX.Element => (
+                    <QueueRow
+                      task={task}
+                      chips={chips}
+                      wait={wait}
+                      project={projects.find((p) => p.id === task.project_id)}
+                      age={since === null ? null : ageLabel(since, now)}
+                      active={task.id === currentId}
+                      onPick={() => onPick(task.id)}
+                      leftOut={section.key === 'left-out'}
+                      onLeaveOut={(leave) => onLeaveOut(task.id, leave)}
+                    />
+                  )
+                  if (section.key === 'blocked')
+                    return (
+                      <BlockedQueueRow key={task.id} task={task} lookup={lookup} now={now}>
+                        {row}
+                      </BlockedQueueRow>
+                    )
+                  return (
+                    <Fragment key={task.id}>
+                      {row(section.key === 'snoozed' ? snoozeWait(task) : null)}
+                    </Fragment>
+                  )
+                })}
               {section.key === 'needs-you' && section.rows.length === 0 && (
                 <div className="px-2 py-1.5 text-xs text-muted-foreground">
                   Nothing waits on you.
@@ -195,9 +267,72 @@ export function SuperSlayQueuePanel({
   )
 }
 
+/**
+ * A blocked task's row: what blocks it is read from the task's own hub (its links,
+ * `task.getBlockerWaits`), then worded (`describeBlocked`); until then, or on a hub too
+ * old to say, from the task's fields alone.
+ */
+function BlockedQueueRow({
+  task,
+  lookup,
+  now,
+  children
+}: {
+  task: Task
+  lookup: SnoozeTaskLookup
+  now: number
+  children: (wait: QueueWait) => React.JSX.Element
+}): ReactNode {
+  const ambientHubId = useHubId()
+  const taskHubId = useHubOwnershipStore((s) => s.hubIdByTask.get(task.id))
+  const wait = (waits: Parameters<typeof describeBlocked>[1]): QueueWait => ({
+    Icon: Ban,
+    ...describeBlocked(task, waits, lookup, new Date(now))
+  })
+  const body = (
+    <BlockerWaitsReader taskId={task.id}>{(waits) => children(wait(waits))}</BlockerWaitsReader>
+  )
+  return taskHubId && taskHubId !== ambientHubId ? (
+    <HubScope hubId={taskHubId} fallback={children(wait(null))}>
+      {body}
+    </HubScope>
+  ) : (
+    body
+  )
+}
+
+/** A task's links to its blockers, from the hub in scope; null until read, or on a hub
+ *  without them. Read again when the board's blocked set changes. */
+function BlockerWaitsReader({
+  taskId,
+  children
+}: {
+  taskId: string
+  children: (waits: Parameters<typeof describeBlocked>[1]) => React.JSX.Element
+}): React.JSX.Element {
+  const trpc = useTRPC()
+  const hasWaits = useHubHasFeature('blocker-waits') === true
+  const { data, refetch } = useQuery(
+    // Fresh on mount: a copy cached before the task got blocked (its page's Blocked by
+    // section) would show none, and the board's change came before this row did.
+    trpc.task.getBlockerWaits.queryOptions(
+      { taskId },
+      { enabled: hasWaits, refetchOnMount: 'always' }
+    )
+  )
+  useEffect(() => {
+    if (!hasWaits) return
+    const again = (): void => void refetch()
+    window.addEventListener('slayzone:blocked-changed', again)
+    return () => window.removeEventListener('slayzone:blocked-changed', again)
+  }, [hasWaits, refetch])
+  return children(hasWaits ? (data ?? null) : null)
+}
+
 function QueueRow({
   task,
   chips,
+  wait,
   project,
   age,
   active,
@@ -207,6 +342,8 @@ function QueueRow({
 }: {
   task: Task
   chips: SmartChips | null
+  /** What a snoozed or blocked task waits for; null: it waits on nothing. */
+  wait: QueueWait | null
   project: SuperSlayBoard['projects'][number] | undefined
   age: string | null
   active: boolean
@@ -223,6 +360,7 @@ function QueueRow({
           project?.name,
           `agent ${(getTerminalStateStyle(state)?.label ?? 'not started').toLowerCase()}`,
           age && `waiting ${age}`,
+          wait?.long,
           chips && smartBreakdown(chips)
         ]
           .filter(Boolean)
@@ -256,6 +394,16 @@ function QueueRow({
             )}
             <span className="min-w-0 flex-1 truncate">{task.title || 'Untitled'}</span>
             {chips && <SmartChipRow chips={chips} />}
+            {wait && (
+              <span
+                data-testid="superslay-queue-row-wait"
+                aria-label={wait.long}
+                className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums"
+              >
+                <wait.Icon className="size-3" />
+                {wait.short}
+              </span>
+            )}
             {age && (
               <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{age}</span>
             )}

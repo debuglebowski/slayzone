@@ -279,6 +279,7 @@ export {
   waitReason,
   waitedOrder,
   waitingTasks,
+  snoozedAndBlockedTasks,
   withWaitedOrder,
   type SessionTally,
   type SuperSlayAdvance,
@@ -301,6 +302,7 @@ export {
   type SuperSlayTask,
   type TallySnapshot,
   type WaitingTask,
+  type WaitingInput,
   smartContextOf
 } from './superslay'
 export {

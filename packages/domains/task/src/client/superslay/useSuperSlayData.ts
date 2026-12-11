@@ -6,6 +6,7 @@ import {
   superSlayProjectIds,
   nextSnoozeWake,
   smartContextFromRest,
+  snoozedAndBlockedTasks,
   superSlayQueue,
   useTabStore,
   waitingTasks,
@@ -66,8 +67,13 @@ export interface SuperSlayData {
   queue: WaitingTask<Task>[]
   /** What SuperSlay's rules read besides the tasks (a settings preview judges by them too). */
   facts: SuperSlayFacts
-  /** Tasks whose agent is working now, of SuperSlay's projects, in board order; none left out. */
+  /** Tasks whose agent is working now, of SuperSlay's projects, in board order; none left
+   *  out, snoozed or blocked (they join Needs you when they stop). */
   working: Task[]
+  /** Snoozed tasks SuperSlay takes once they wake, soonest first (`snoozedAndBlockedTasks`). */
+  snoozed: Task[]
+  /** Blocked tasks SuperSlay takes once what blocks them clears, soonest first. */
+  blocked: Task[]
   /** Open tasks left out of SuperSlay (`leftOutTaskIds`), in board order. */
   leftOut: Task[]
   /** Tasks whose agent is working now (every project). */
@@ -125,14 +131,15 @@ export function useSuperSlayData(
     const timer = window.setTimeout(() => setWokeAt(Date.now()), delay)
     return () => window.clearTimeout(timer)
   }, [wakeAt, now])
-  const waiting = waitingTasks({
+  const waitingInput = {
     tasks: board.tasks,
     stateOf,
     blockers,
     blockedIds: board.blockedTaskIds,
-    stageOf: (t) => taskStage(t.status, columnsOf.get(t.project_id), isClosed(t)),
+    stageOf: (t: Task) => taskStage(t.status, columnsOf.get(t.project_id), isClosed(t)),
     now
-  })
+  }
+  const waiting = waitingTasks(waitingInput)
   const byId = new Map(board.tasks.map((t) => [t.id, t]))
   const facts: SuperSlayFacts = {
     now,
@@ -147,6 +154,8 @@ export function useSuperSlayData(
     }
   }
   const queue = superSlayQueue(waiting, settings, facts)
+  const { snoozed, blocked } = snoozedAndBlockedTasks(waitingInput, settings, facts)
+  const away = new Set([...snoozed, ...blocked].map((t) => t.id))
   let workingCount = 0
   const working: Task[] = []
   const leftOut: Task[] = []
@@ -158,7 +167,8 @@ export function useSuperSlayData(
     if (out && !isClosed(t)) leftOut.push(t)
     if (!isAgentRunning(stateOf(t.id))) continue
     workingCount++
-    if (!out && (projectIds.length === 0 || projectIds.includes(t.project_id))) working.push(t)
+    if (!out && !away.has(t.id) && (projectIds.length === 0 || projectIds.includes(t.project_id)))
+      working.push(t)
   }
 
   const inbox = triageTasks(board.tasks, columnsOf, new Date(now), projectIds)
@@ -200,6 +210,8 @@ export function useSuperSlayData(
     queue,
     facts,
     working,
+    snoozed,
+    blocked,
     leftOut,
     workingCount,
     inbox,

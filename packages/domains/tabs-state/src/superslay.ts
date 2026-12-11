@@ -501,7 +501,8 @@ export type SuperSlayTask = Pick<
   | 'created_at'
   | 'snoozed_until'
   | 'snooze_wake_on'
->
+> &
+  Partial<Pick<Task, 'blocked_until'>>
 
 /**
  * Why a task waits on you, by the shared agent group (`agentGroup`); null when it
@@ -565,15 +566,8 @@ export interface WaitingTask<T extends SuperSlayTask = SuperSlayTask> {
   since: number | null
 }
 
-/**
- * Every task waiting on you, in board order, whatever SuperSlay's settings: the count a
- * session's "slain" is judged on. Archived and done tasks left out, ones in triage (not
- * accepted yet) unless an agent of it asks something, snoozed ones until
- * their snooze lapses (`snoozed_until` after `now`): snoozing is "not now" — and blocked
- * ones (by hand or by a task not yet there) until unblocked, unless their agent asks
- * something (a question, a permission): blocked is "not until that clears".
- */
-export function waitingTasks<T extends SuperSlayTask>(input: {
+/** What `waitingTasks` reads: the board, every agent's state, what blocks each. */
+export interface WaitingInput<T extends SuperSlayTask> {
   tasks: readonly T[]
   /** A task's main agent state (`taskId:taskId`), or undefined without one. */
   stateOf: (taskId: string) => string | undefined
@@ -587,7 +581,17 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   stageOf: (task: T) => TaskStage
   /** The clock snoozes are measured against (epoch ms). */
   now: number
-}): WaitingTask<T>[] {
+}
+
+/**
+ * Every task waiting on you, in board order, whatever SuperSlay's settings: the count a
+ * session's "slain" is judged on. Archived and done tasks left out, ones in triage (not
+ * accepted yet) unless an agent of it asks something, snoozed ones until
+ * their snooze lapses (`snoozed_until` after `now`): snoozing is "not now" — and blocked
+ * ones (by hand or by a task not yet there) until unblocked, unless their agent asks
+ * something (a question, a permission): blocked is "not until that clears".
+ */
+export function waitingTasks<T extends SuperSlayTask>(input: WaitingInput<T>): WaitingTask<T>[] {
   const out: WaitingTask<T>[] = []
   for (const task of input.tasks) {
     const stage = input.stageOf(task)
@@ -599,6 +603,58 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
     if (reason) out.push({ task, reason, since: needsYouSince(task) })
   }
   return out
+}
+
+/** Epoch ms of an ISO time; none or unreadable: never (sorts last). */
+function timeOrNever(iso: string | null | undefined): number {
+  const at = iso ? Date.parse(iso) : Number.NaN
+  return Number.isFinite(at) ? at : Number.POSITIVE_INFINITY
+}
+
+/**
+ * Tasks out of the queue for now that come back on their own: snoozed (until the snooze
+ * lapses or what it waits on gets there) and blocked (until what blocks it clears; an
+ * agent asking still waits on you, `waitingTasks`). A task both counts as snoozed. Only
+ * the ones SuperSlay would take once back (`superSlayTakes`, judged as woken: unread,
+ * unacknowledged, since `now`) — so not done, archived, in triage (they wake to the
+ * Inbox) or left out. Soonest back first (`snoozed_until`, `blocked_until`; none: last),
+ * else in board order.
+ */
+export function snoozedAndBlockedTasks<T extends SuperSlayTask>(
+  input: WaitingInput<T>,
+  rules: Pick<SuperSlayRules, 'conditions' | 'leftOutTaskIds'>,
+  facts: SuperSlayFacts
+): { snoozed: T[]; blocked: T[] } {
+  const snoozed: T[] = []
+  const blocked: T[] = []
+  for (const task of input.tasks) {
+    const stage = input.stageOf(task)
+    if (task.archived_at || stage !== 'open') continue
+    const isSnoozed = isTaskSnoozed(task, input.now)
+    const isBlocked =
+      !isSnoozed &&
+      !input.blockers?.has(task.id) &&
+      (task.is_blocked || !!input.blockedIds?.has(task.id))
+    if (!isSnoozed && !isBlocked) continue
+    // As it comes back: unread, not acknowledged, nothing holding it.
+    const woken: T = {
+      ...task,
+      snoozed_until: null,
+      snooze_wake_on: null,
+      is_blocked: false,
+      needs_attention: true,
+      needs_attention_at: input.now,
+      acknowledged: false
+    }
+    // Its agent at work comes back once it stops: judged as stopped then.
+    const reason = waitReason(woken, input.stateOf(task.id), null, stage) ?? 'finished'
+    if (!superSlayTakes(rules, { task: woken, reason, since: input.now }, facts)) continue
+    ;(isSnoozed ? snoozed : blocked).push(task)
+  }
+  // Stable sorts: board order breaks ties.
+  snoozed.sort((a, b) => timeOrNever(a.snoozed_until) - timeOrNever(b.snoozed_until))
+  blocked.sort((a, b) => timeOrNever(a.blocked_until) - timeOrNever(b.blocked_until))
+  return { snoozed, blocked }
 }
 
 /** What SuperSlay's rules read besides the task and why it waits. */

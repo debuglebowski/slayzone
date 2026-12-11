@@ -122,6 +122,10 @@ test.describe('SuperSlay header actions', () => {
     await expect(value(mainWindow, 'slain')).toHaveText('2')
     await expect(value(mainWindow, 'waiting')).toHaveText('2')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
+    // Out of the queue, into the Queue panel's Blocked group.
+    await expect(
+      mainWindow.getByTestId('superslay-queue-blocked').getByTestId(`superslay-queue-row-${shown}`)
+    ).toBeVisible()
   })
 
   test('D marks the task done and moves on', async ({ mainWindow }) => {
@@ -134,11 +138,21 @@ test.describe('SuperSlay header actions', () => {
   })
 
   test('Snooze in the header opens the snooze dialog', async ({ mainWindow }) => {
+    const shown = (await shownTaskId(mainWindow))!
     await action(mainWindow, 'snooze').click()
     const input = mainWindow.getByTestId('snooze-input')
     await input.fill('in 2 days')
     await input.press('Enter')
     await expect(value(mainWindow, 'waiting')).toHaveText('0')
+    // Out of the queue, into the Queue panel's Snoozed group, with when it wakes.
+    const row = mainWindow
+      .getByTestId('superslay-queue-snoozed')
+      .getByTestId(`superslay-queue-row-${shown}`)
+    await expect(row.getByTestId('superslay-queue-row-wait')).toHaveText('1d')
+    await expect(row.getByTestId('superslay-queue-row-wait')).toHaveAttribute(
+      'aria-label',
+      /^Snoozed until /
+    )
     await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()
     // Nothing shown: no actions.
     await expect(action(mainWindow, 'done')).toHaveCount(0)

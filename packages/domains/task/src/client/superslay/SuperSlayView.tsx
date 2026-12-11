@@ -916,6 +916,9 @@ export function SuperSlayView({
               <SuperSlayQueuePanel
                 queue={data.queue}
                 working={data.working}
+                snoozed={data.snoozed}
+                blocked={data.blocked}
+                tasks={board.tasks}
                 leftOut={data.leftOut}
                 onLeaveOut={leaveOut}
                 projects={board.projects}

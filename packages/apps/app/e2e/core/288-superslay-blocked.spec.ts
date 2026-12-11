@@ -122,10 +122,19 @@ test.describe('SuperSlay Blocked', () => {
     expect(blocked?.blocked_until).toEqual(expect.any(String))
     await expect(waiting(mainWindow)).toHaveText('1')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
+    // The Queue panel's Blocked group holds it, naming what it waits on.
+    const row = mainWindow
+      .getByTestId('superslay-queue-blocked')
+      .getByTestId(`superslay-queue-row-${shown}`)
+    await expect(row.getByTestId('superslay-queue-row-wait')).toHaveAttribute(
+      'aria-label',
+      /^Blocked until Legal review is done, or until .+ at the latest$/
+    )
 
     // The task it waits on is done: the hub clears the link, the task needs you again.
     await seed(mainWindow).updateTask({ id: blockerId, status: 'done' })
     await expect(waiting(mainWindow)).toHaveText('2')
+    await expect(mainWindow.getByTestId('superslay-queue-blocked')).toBeHidden()
     await expect
       .poll(async () => await client(mainWindow).task(shown))
       .toMatchObject({ acknowledged: false, needs_attention: true, blocked_until: null })
@@ -149,5 +158,11 @@ test.describe('SuperSlay Blocked', () => {
         blocked_until: expect.any(String)
       })
     await expect(waiting(mainWindow)).toHaveText('1')
+    await expect(
+      mainWindow
+        .getByTestId('superslay-queue-blocked')
+        .getByTestId(`superslay-queue-row-${shown}`)
+        .getByTestId('superslay-queue-row-wait')
+    ).toHaveAttribute('aria-label', /^Blocked until .+ — needs sign-off$/)
   })
 })
