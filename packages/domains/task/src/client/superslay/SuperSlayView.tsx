@@ -99,6 +99,12 @@ import {
   SuperSlayPageContext,
   type SuperSlayPageAction
 } from './superSlayPage'
+import {
+  playSuperSlaySlide,
+  prefersReducedMotion,
+  superSlaySlideOf,
+  type SuperSlaySlide
+} from './superSlaySlide'
 import { SuperSlayTaskActions } from './SuperSlayTaskActions'
 import { SuperSlayTip } from './SuperSlayTip'
 import {
@@ -243,6 +249,15 @@ export function SuperSlayView({
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
   const prevId = prevInQueue(queueIds, currentId)
+  // A move slides (`superSlaySlide.ts`): the page shown before stays on screen, inert,
+  // while it goes out and the new one comes in; then it hides as any page not shown.
+  const slide = useSuperSlay((s) => s.slide)
+  const [shownBefore, setShownBefore] = useState(currentId)
+  const [leaving, setLeaving] = useState<Leaving | null>(null)
+  if (currentId !== shownBefore) {
+    setShownBefore(currentId)
+    setLeaving(shownBefore && currentId && slide ? { id: shownBefore, to: currentId, slide } : null)
+  }
   // The pages a move can go to next (J, K, moving on to the first in line) stay mounted,
   // hidden: a move then only swaps which page shows. Which ones are mounted follows a
   // move once the browser is idle — not in the frames right after it (a deferred render
@@ -251,7 +266,7 @@ export function SuperSlayView({
     [nextId, prevId, nextInQueue(queueIds, null)].filter(Boolean).join(' '),
     false
   )
-  const pageIds = [...new Set([currentId, ...neighbours.split(' ')])]
+  const pageIds = [...new Set([currentId, leaving?.id, ...neighbours.split(' ')])]
     .filter((id): id is string => !!id && board.tasks.some((t) => t.id === id))
     // A stable order: a page never moves in the DOM (that would reload its web views).
     .sort()
@@ -295,11 +310,17 @@ export function SuperSlayView({
   // `via`: how you got there, for the history (none: entering, an undo showing its task).
   const goTo = useStableCallback(
     (taskId: string | null, entering?: boolean, via?: SuperSlayShowVia): void => {
-      if (via && taskId && taskId !== getSuperSlayState().currentId) logSuperSlayShow(taskId, via)
+      const { currentId: fromId } = getSuperSlayState()
+      if (via && taskId && taskId !== fromId) logSuperSlayShow(taskId, via)
       setCountdown(null)
       if (taskId) requestTaskPage(taskId, PLACE.id)
       setSuperSlayState({
         currentId: taskId,
+        // Entering does not slide; a move with no way of its own (Z showing a task) is an undo.
+        slide:
+          entering || prefersReducedMotion()
+            ? null
+            : superSlaySlideOf({ queueIds, fromId, toId: taskId, via: via ?? 'undo' }),
         following: true,
         touchedId: null,
         queuedId: taskId && queueIds.includes(taskId) ? taskId : null,
@@ -423,6 +444,16 @@ export function SuperSlayView({
     const timer = window.setTimeout(fire, SUPERSLAY_COUNTDOWN_MS)
     return () => window.clearTimeout(timer)
   }, [countdown, fire])
+
+  // The slide of a move, on the two pages (the old one stays mounted until it ends).
+  useLayoutEffect(() => {
+    if (!leaving) return
+    const pageOf = (id: string): HTMLElement | null =>
+      taskPanel()?.querySelector<HTMLElement>(`[data-superslay-page="${CSS.escape(id)}"]`) ?? null
+    return playSuperSlaySlide(leaving.slide, pageOf(leaving.id), pageOf(leaving.to), () =>
+      setLeaving((l) => (l === leaving ? null : l))
+    )
+  }, [leaving])
 
   // The session's count of slain and done tasks, after every change of the board.
   useEffect(() => {
@@ -892,14 +923,23 @@ export function SuperSlayView({
                 )}
                 {pageIds.map((id) => {
                   const shown = id === current?.id
+                  // Going out (the slide): on screen, but nobody's to act on.
+                  const going = !shown && id === leaving?.id
                   return (
                     // Every page fills the panel, shown or not: showing one resizes nothing.
                     <div
                       key={id}
                       data-testid={shown ? 'superslay-task' : undefined}
                       data-task-id={shown ? id : undefined}
+                      data-superslay-page={id}
+                      data-superslay-leaving={going ? '' : undefined}
                       inert={shown ? undefined : true}
-                      className={cn('absolute inset-0 flex flex-col', !shown && HIDDEN_PANE_CLASS)}
+                      aria-hidden={going ? true : undefined}
+                      className={cn(
+                        'absolute inset-0 flex flex-col',
+                        going && 'pointer-events-none',
+                        !shown && !going && HIDDEN_PANE_CLASS
+                      )}
                     >
                       {/* The header's task actions (A H B D) are the shown page's. */}
                       <SuperSlayPageContext value={shown ? page.bridge : null}>
@@ -971,6 +1011,13 @@ export function SuperSlayView({
       <SuperSlayGuide open={guideOpen} onOpenChange={setGuideOpen} corner={corner} />
     </div>
   )
+}
+
+/** The page going out as another comes in, and which way (`superSlaySlide.ts`). */
+interface Leaving {
+  id: string
+  to: string
+  slide: SuperSlaySlide
 }
 
 /** A task's whole page, held here while SuperSlay shows it or keeps it ready (hidden). */
