@@ -157,7 +157,28 @@ describe('the tool list', () => {
     const destructive = APP_TOOLS.filter((t) => !t.hints.readOnly && t.hints.destructive).map(
       (t) => t.name
     )
-    expect(destructive).toEqual(['tasks_delete'])
+    // Everything that sets an agent acting (it changes files, runs commands) is marked
+    // destructive and open-world, so an app can ask first; approving is its own tool.
+    expect(destructive).toEqual([
+      'tasks_delete',
+      'agents_start',
+      'agents_message',
+      'agents_answer',
+      'agents_approve',
+      'agents_settings'
+    ])
+    const openWorld = APP_TOOLS.filter((t) => !t.hints.readOnly && t.hints.openWorld).map(
+      (t) => t.name
+    )
+    expect(openWorld).toEqual(destructive.filter((n) => n !== 'tasks_delete'))
+    // No other tool reaches an agent: creating or changing a task never messages one.
+    for (const name of ['tasks_create', 'tasks_update'])
+      expect(Object.keys(APP_TOOLS.find((t) => t.name === name)!.input)).not.toContain(
+        'start_agent_with'
+      )
+    expect(Object.keys(APP_TOOLS.find((t) => t.name === 'tasks_update')!.input)).not.toContain(
+      'agent'
+    )
   })
 
   test('registered tools answer as the caller from the request, and refuse without one', async () => {

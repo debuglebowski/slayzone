@@ -143,7 +143,8 @@ export const agentsStart = defineTool({
     model: z.string().optional(),
     effort: z.string().optional()
   },
-  hints: { readOnly: false, destructive: false, idempotent: true },
+  // A started agent works on its task: it changes files and runs commands.
+  hints: { readOnly: false, destructive: true, idempotent: true, openWorld: true },
   run: async (args, ctx) => {
     const ref = await resolveTask(ctx, args.task)
     if (args.permission_mode || args.model || args.effort) {
@@ -191,7 +192,8 @@ export const agentsMessage = defineTool({
       .optional()
       .describe('Deliver into its current turn instead of after it (a chat agent mid-turn)')
   },
-  hints: { readOnly: false, destructive: false, idempotent: false },
+  // An agent changes files and runs commands: a message is an instruction to it.
+  hints: { readOnly: false, destructive: true, idempotent: false, openWorld: true },
   run: async ({ task, text, steer }, ctx) => {
     const ref = await resolveTask(ctx, task)
     await ctx.api({
@@ -203,53 +205,121 @@ export const agentsMessage = defineTool({
   }
 })
 
+/** Permission and plan prompts: approving one lets the agent act. */
+const APPROVALS = new Set<PromptView['kind']>(['permission', 'plan'])
+
+/**
+ * The prompt of `kinds` a call answers: the one named, else the only one. A prompt of
+ * the other kind is never answered here, so approving stays its own tool that a person
+ * can set to "ask first" on its own (agents_answer vs agents_approve).
+ */
+async function promptFor(
+  ctx: AppToolContext,
+  taskRef: string,
+  approvals: boolean,
+  named: string | undefined
+): Promise<{ ref: { id: string; title: string }; target: PromptView }> {
+  const ref = await resolveTask(ctx, taskRef)
+  const status = await statusOf(ctx, ref.id)
+  const all = await promptsOf(ctx, ref.id, status)
+  if (all.length === 0)
+    throw new ToolFailure(`The agent on "${ref.title}" is not waiting for an answer.`)
+  const prompts = all.filter((p) => APPROVALS.has(p.kind) === approvals)
+  if (prompts.length === 0)
+    throw new ToolFailure(
+      approvals
+        ? `The agent on "${ref.title}" is asking a question, not for approval: use agents_answer.`
+        : `The agent on "${ref.title}" is asking for approval, not a question: use agents_approve.`
+    )
+  const target = named
+    ? prompts.find((p) => p.requestId.startsWith(named))
+    : prompts.length === 1
+      ? prompts[0]
+      : undefined
+  if (!target)
+    throw new ToolFailure(
+      `It waits on ${count(prompts.length, 'prompt')}; say which: ` +
+        prompts.map((p) => `${p.requestId.slice(0, 8)} (${p.title})`).join(', ')
+    )
+  return { ref, target }
+}
+
+async function respond(
+  ctx: AppToolContext,
+  taskId: string,
+  target: PromptView,
+  body: Record<string, unknown>
+): Promise<{ decision: string }> {
+  return ctx.api<{ decision: string }>({
+    method: 'POST',
+    path: `/api/chat/${taskId}/prompts/${encodeURIComponent(target.requestId)}`,
+    body
+  })
+}
+
+const promptRef = z
+  .string()
+  .optional()
+  .describe('Which prompt, when it waits on several (its id from agents_read)')
+
 export const agentsAnswer = defineTool({
   name: 'agents_answer',
-  title: 'Answer an agent',
+  title: "Answer an agent's question",
   description:
-    "Answer what a task's agent is waiting on: a question (answers), a plan or a permission (choice: allow, deny, always, or a choice's id). Read it first with agents_read. A message adds feedback (with deny: why, and the agent goes on).",
+    "Answer a question a task's agent asked you. Read it first with agents_read. Not for approving a plan or a permission: that is agents_approve.",
   input: {
     task: taskRef,
-    choice: z.string().optional().describe('allow, deny, always, or the id of one of its choices'),
     answers: z
       .record(z.string(), z.union([z.string(), z.array(z.string())]))
       .optional()
-      .describe("For questions: each question (its text, header or number '1') → the answer"),
-    message: z.string().optional().describe('Feedback to send with it'),
-    prompt: z
+      .describe("Each question (its text, header or number '1') → the answer"),
+    choice: z
       .string()
       .optional()
-      .describe('Which prompt, when it waits on several (its id from agents_read)')
+      .describe('Instead of answers: decline, or clarify (with a message saying what is unclear)'),
+    message: z.string().optional().describe('Something to add'),
+    prompt: promptRef
   },
-  hints: { readOnly: false, destructive: false, idempotent: false },
+  // It steers what the agent does next, and an agent changes files and runs commands.
+  hints: { readOnly: false, destructive: true, idempotent: false, openWorld: true },
   run: async (args, ctx) => {
-    const ref = await resolveTask(ctx, args.task)
-    const status = await statusOf(ctx, ref.id)
-    const prompts = await promptsOf(ctx, ref.id, status)
-    if (prompts.length === 0)
-      throw new ToolFailure(`The agent on "${ref.title}" is not waiting for an answer.`)
-    const target = args.prompt
-      ? prompts.find((p) => p.requestId.startsWith(args.prompt!))
-      : prompts.length === 1
-        ? prompts[0]
-        : undefined
-    if (!target)
-      throw new ToolFailure(
-        `It waits on ${count(prompts.length, 'prompt')}; say which: ` +
-          prompts.map((p) => `${p.requestId.slice(0, 8)} (${p.title})`).join(', ')
-      )
-    if (!args.choice && !args.answers && args.message === undefined)
+    const { ref, target } = await promptFor(ctx, args.task, false, args.prompt)
+    if (!args.answers && !args.choice && args.message === undefined)
       throw new ToolFailure(`Say the answer. It asks: ${promptWords(target)}`)
-    const done = await ctx.api<{ decision: string }>({
-      method: 'POST',
-      path: `/api/chat/${ref.id}/prompts/${encodeURIComponent(target.requestId)}`,
-      body: {
-        ...(args.choice ? { option: args.choice } : {}),
-        ...(args.answers ? { answers: args.answers } : {}),
-        ...(args.message !== undefined ? { message: args.message } : {})
-      }
+    const done = await respond(ctx, ref.id, target, {
+      ...(args.answers ? { answers: args.answers } : {}),
+      ...(args.choice ? { option: args.choice } : {}),
+      ...(args.message !== undefined ? { message: args.message } : {})
     })
     return reply(`Answered the agent on "${ref.title}".`, done)
+  }
+})
+
+export const agentsApprove = defineTool({
+  name: 'agents_approve',
+  title: "Approve or deny an agent's request",
+  description:
+    "Decide a plan or a permission a task's agent is waiting on: allow (once), always (from now on), deny, or one of its choices by id. Read it first with agents_read. Approving lets the agent act, e.g. run a command: confirm with the user.",
+  input: {
+    task: taskRef,
+    choice: z.string().min(1).describe('allow, always, deny, or the id of one of its choices'),
+    message: z
+      .string()
+      .optional()
+      .describe('Feedback; with deny it says why and the agent goes on'),
+    prompt: promptRef
+  },
+  hints: { readOnly: false, destructive: true, idempotent: false, openWorld: true },
+  run: async (args, ctx) => {
+    const { ref, target } = await promptFor(ctx, args.task, true, args.prompt)
+    const done = await respond(ctx, ref.id, target, {
+      option: args.choice,
+      ...(args.message !== undefined ? { message: args.message } : {})
+    })
+    return reply(
+      `${done.decision === 'deny' ? 'Denied' : 'Approved'} the request of the agent on "${ref.title}".`,
+      done
+    )
   }
 })
 
@@ -293,31 +363,49 @@ export const agentsSettings = defineTool({
   name: 'agents_settings',
   title: "Change an agent's settings",
   description:
-    "Change a task's chat agent's permission mode (e.g. plan, default, acceptEdits), model or effort.",
+    "Change a task's agent: its permission mode (e.g. plan, default, acceptEdits), model or effort; or switch to another agent (e.g. codex), which stops the current one and starts a fresh conversation.",
   input: {
     task: taskRef,
     permission_mode: z.string().optional(),
     model: z.string().optional(),
-    effort: z.string().optional()
+    effort: z.string().optional(),
+    agent: z
+      .string()
+      .optional()
+      .describe('Switch to this agent, e.g. "claude-code", "codex" (ends the current conversation)')
   },
-  hints: { readOnly: false, destructive: false, idempotent: true },
+  // A permission mode decides what the agent may do unasked; a switch ends its conversation.
+  hints: { readOnly: false, destructive: true, idempotent: true, openWorld: true },
   run: async (args, ctx) => {
     const ref = await resolveTask(ctx, args.task)
-    if (!args.permission_mode && !args.model && !args.effort)
-      throw new ToolFailure('Say what to change: permission mode, model or effort.')
-    const now = await ctx.api<{ permissionMode: string; model: string; effort: string }>({
-      method: 'POST',
-      path: `/api/chat/${ref.id}/settings`,
-      body: {
-        ...(args.permission_mode ? { permissionMode: args.permission_mode } : {}),
-        ...(args.model ? { model: args.model } : {}),
-        ...(args.effort ? { effort: args.effort } : {})
-      }
-    })
-    return reply(
-      `The agent on "${ref.title}" now uses ${now.model ?? 'its default model'}, ${now.permissionMode ?? 'default'} mode${now.effort ? `, ${now.effort} effort` : ''}.`,
-      now
-    )
+    if (!args.permission_mode && !args.model && !args.effort && !args.agent)
+      throw new ToolFailure('Say what to change: permission mode, model, effort or agent.')
+    const said: string[] = []
+    if (args.agent) {
+      await ctx.api({
+        method: 'PATCH',
+        path: `/api/tasks/${ref.id}`,
+        body: { agentId: args.agent }
+      })
+      said.push(`"${ref.title}" now runs ${args.agent}.`)
+    }
+    let now: { permissionMode: string; model: string; effort: string } | undefined
+    if (args.permission_mode || args.model || args.effort) {
+      const changed = await ctx.api<{ permissionMode: string; model: string; effort: string }>({
+        method: 'POST',
+        path: `/api/chat/${ref.id}/settings`,
+        body: {
+          ...(args.permission_mode ? { permissionMode: args.permission_mode } : {}),
+          ...(args.model ? { model: args.model } : {}),
+          ...(args.effort ? { effort: args.effort } : {})
+        }
+      })
+      now = changed
+      said.push(
+        `The agent on "${ref.title}" now uses ${changed.model ?? 'its default model'}, ${changed.permissionMode ?? 'default'} mode${changed.effort ? `, ${changed.effort} effort` : ''}.`
+      )
+    }
+    return reply(said.join(' '), { taskId: ref.id, ...(now ?? {}) })
   }
 })
 
@@ -327,6 +415,7 @@ export const AGENT_TOOLS = [
   agentsStart,
   agentsMessage,
   agentsAnswer,
+  agentsApprove,
   agentsInterrupt,
   agentsPause,
   agentsSettings
