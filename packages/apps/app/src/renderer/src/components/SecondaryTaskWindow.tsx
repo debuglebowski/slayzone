@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, lazy, Suspense } from 'react'
 import { Pin } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useSubscription } from '@slayzone/transport/client'
-import { useBrowserEngagementForwarder } from '@slayzone/task-browser/client'
+import { KeptBrowserRelays, useBrowserEngagementForwarder } from '@slayzone/task-browser/client'
 import { useTRPC, useTRPCClient } from '../trpc'
 import type { Task, PanelVisibility } from '@slayzone/task-contracts'
 import { TaskShell } from '@slayzone/task/client/TaskShell'
@@ -183,6 +183,8 @@ export function SecondaryTaskWindow({ taskId: initialTaskId }: Props) {
           <UsagePopover data={usageData} onRefresh={refreshUsage} />
         </div>
       </div>
+      {/* This window's browser tabs no panel shows (a task it followed away from). */}
+      <KeptBrowserRelays />
       <div className="flex-1 min-h-0 flex">
         {/* Like the main window's: no frame or corners, it runs to the window's edges;
             the task page draws its own 16px frame (header, panel strip). */}

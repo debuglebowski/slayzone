@@ -52,7 +52,9 @@ export function useBrowserRelayHostHandle(): BrowserRelayHostHandle | null {
  */
 export function useBrowserRelayHost(
   taskId: string | undefined,
-  primary = true
+  primary = true,
+  /** Each request this host answers (the keeper's relay: the tab was just used). */
+  onRequest?: () => void
 ): BrowserRelayHostHandle {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
@@ -98,6 +100,7 @@ export function useBrowserRelayHost(
       void settle({ ok: false, error: 'That task is not open here.' })
       return
     }
+    onRequest?.()
     // A slow page load is still work, not silence: report progress so the hub does
     // not cut the request off (its limit is on silence, not on duration).
     // Must fire while the window is hidden: agents drive the browser exactly then, and a

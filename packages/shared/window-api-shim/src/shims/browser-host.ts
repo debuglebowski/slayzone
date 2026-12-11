@@ -33,6 +33,8 @@ const METHODS: Record<string, (args: unknown[]) => unknown> = {
   'view.reparentToCurrentWindow': (a) => call(browser, 'reparentToCurrentWindow', a, { ok: false }),
   'view.setBounds': (a) => call(browser, 'setBounds', a),
   'view.setVisible': (a) => call(browser, 'setVisible', a),
+  // No off-window bounds in the fork: a parked view is hidden instead.
+  'view.park': (a) => call(browser, 'setVisible', [a[0], false]),
   'view.setLocked': (a) => call(browser, 'setLocked', a),
   'view.hideAll': (a) => call(browser, 'hideAll', a),
   'view.showAll': (a) => call(browser, 'showAll', a),

@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { callBrowserHost, getBrowserHost, useBrowserHostEvent } from './browser-host'
 import { BrowserRelayHostContext, useBrowserRelayHost } from './useBrowserRelayHost'
+import { browserViewKeeper } from './browser-view-keeper'
 import { useTrack } from '@slayzone/telemetry/client'
 import { cn, isPrimaryModifier, useShortcutAction, useShortcutDisplay } from '@slayzone/ui'
 import { useAppearance } from '@slayzone/ui'
@@ -281,7 +282,9 @@ export const BrowserPanel = forwardRef<BrowserPanelHandle, BrowserPanelProps>(fu
     if (!taskId) return
     callBrowserHost('tabs.setActive', taskId, tabs.activeTabId)
     relayHost.setActiveTab(tabs.activeTabId)
-  }, [taskId, tabs.activeTabId, relayHost])
+    // The active tab once no panel shows the task (the keeper's relay answers then).
+    if (primaryInstance) browserViewKeeper.setActiveTab(taskId, tabs.activeTabId)
+  }, [taskId, tabs.activeTabId, relayHost, primaryInstance])
 
   // Sync keyboard passthrough to this device's browser host.
   useEffect(() => {

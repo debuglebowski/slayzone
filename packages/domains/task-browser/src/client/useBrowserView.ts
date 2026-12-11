@@ -23,6 +23,8 @@ interface UseBrowserViewOpts {
   offScreen?: boolean
   kind?: 'browser-tab' | 'web-panel'
   desktopHandoffPolicy?: DesktopHandoffPolicy | null
+  /** The view outlives this component, held by the browser-view keeper (browser tabs). */
+  keep?: boolean
   onPopupRoute?: (url: string) => void
 }
 
@@ -51,6 +53,7 @@ export function useBrowserView(opts: UseBrowserViewOpts) {
     offScreen,
     kind,
     desktopHandoffPolicy,
+    keep,
     onPopupRoute
   } = opts
 
@@ -60,7 +63,8 @@ export function useBrowserView(opts: UseBrowserViewOpts) {
     url,
     partition,
     kind,
-    desktopHandoffPolicy
+    desktopHandoffPolicy,
+    keep
   })
   const { placeholderRef, hiddenByOverlay } = useBrowserViewBounds(viewId, {
     visible,

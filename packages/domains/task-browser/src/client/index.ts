@@ -13,6 +13,9 @@ export {
   useBrowserHostEvent,
   type BrowserHostClient
 } from './browser-host'
+export { browserViewKeeper, MAX_PARKED_VIEWS } from './browser-view-keeper'
+export type { BrowserViewKeeper, KeptTask } from './browser-view-keeper'
+export { KeptBrowserRelays } from './KeptBrowserRelays'
 export { useBrowserEngagementForwarder } from './useBrowserEngagementForwarder'
 export { hubMayNavigateTo, hubSuppliedUrlAllowed, planHubSuppliedUrl } from './useBrowserRelayHost'
 export { queueUntrustedLoad } from './hub-supplied-loads'

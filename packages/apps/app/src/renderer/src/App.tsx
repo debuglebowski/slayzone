@@ -142,6 +142,8 @@ import {
 } from '@slayzone/task/client'
 import { ReviewNotifier } from '@slayzone/worktrees/client/reviews'
 import { AppRefs } from './app-shell/AppRefs'
+import { useClosedTabsDropBrowsers } from './app-shell/useClosedTabsDropBrowsers'
+import { KeptBrowserRelays } from '@slayzone/task-browser/client'
 import { TriageNotifier, useTriageAction, useTriageUndo } from '@slayzone/tasks/triage'
 import {
   BoardDataContext,
@@ -1024,6 +1026,9 @@ function App(): React.JSX.Element {
   const hideSidebarPanel =
     floatingGlobalAgentPanelState.kind === 'detached' &&
     floatingGlobalAgentPanelState.mode === 'manual'
+
+  // A closed task tab ends the browser views kept for it.
+  useClosedTabsDropBrowsers()
 
   // Main↔renderer IPC subscriptions (extracted — close/open/toggle/settings + browser view wiring)
   useAppIpcListeners({
@@ -1979,6 +1984,9 @@ function App(): React.JSX.Element {
                 usage={<UsagePopover data={usageData} onRefresh={refreshUsage} align="start" />}
               />
             )}
+
+            {/* `slay tasks browser` for the browser tabs no panel shows (parked, kept live). */}
+            <KeptBrowserRelays />
 
             {/* Full-window Settings: covers sidebar + tab bar, panes stay mounted below. */}
             {settingsViewOpen && (

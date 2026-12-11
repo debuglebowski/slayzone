@@ -61,7 +61,13 @@ import {
 } from './browser-link-context-menu'
 import { classifyBrowserViewKey } from './browser-view-keys'
 import { focusRestoreTarget, NavFocusGuard } from './browser-view-nav-focus-guard'
-import { isOutsideWindow, planNativeBounds, type Size } from './browser-view-park'
+import {
+  isOutsideWindow,
+  PARK_FALLBACK_SIZE,
+  PARK_ORIGIN,
+  planNativeBounds,
+  type Size
+} from './browser-view-park'
 import {
   BROWSER_CREATE_TASK_FROM_LINK_BRIDGE_KEY,
   BROWSER_CREATE_TASK_FROM_LINK_INSTALLED_KEY,
@@ -408,6 +414,34 @@ export class BrowserViewManager {
     } else {
       this.removeFromWindow(entry)
     }
+  }
+
+  /**
+   * No panel shows the view any more, but it lives on (the renderer's browser-view
+   * keeper holds it for its task): move it off the window at its current size, so it
+   * never covers what is on screen now and its page keeps its layout. Visibility is
+   * kept, so the tab that was painting keeps painting (parked live: agents drive it).
+   * Focus inside it goes back to the window.
+   */
+  park(viewId: string): void {
+    const entry = this.views.get(viewId)
+    if (!entry) return
+    // The size it was last given; a view never sized yet (1x1) takes its page's size.
+    const size =
+      entry.bounds.width > 1 && entry.bounds.height > 1
+        ? entry.bounds
+        : (entry.nativeSize ?? entry.bounds)
+    const width = size.width > 1 ? size.width : PARK_FALLBACK_SIZE.width
+    const height = size.height > 1 ? size.height : PARK_FALLBACK_SIZE.height
+    const hadFocus = !entry.view.webContents.isDestroyed() && entry.view.webContents.isFocused()
+    this.setBounds(viewId, { x: PARK_ORIGIN.x, y: PARK_ORIGIN.y, width, height })
+    if (
+      hadFocus &&
+      this.mainWindow &&
+      !this.mainWindow.isDestroyed() &&
+      this.mainWindow.isFocused()
+    )
+      this.mainWindow.webContents.focus()
   }
 
   /**

@@ -124,9 +124,11 @@ test.describe('Browser view lifecycle (WebContentsView)', () => {
       .toBe(viewsBefore.length - 1)
   })
 
-  test('destroys all views on browser panel close', async ({ mainWindow }) => {
+  // Hidden, not closed: the views stay live but leave the screen (parked by the
+  // browser-view keeper, 91-browser-kept-alive); showing the panel takes them back.
+  test('parks all views on browser panel hide, off screen', async ({ mainWindow }) => {
     await ensureBrowserPanelVisible(mainWindow)
-    const viewsBefore = await getViewsForTask(mainWindow, taskId)
+    const viewsBefore = (await getViewsForTask(mainWindow, taskId)).sort()
     expect(viewsBefore.length).toBeGreaterThan(0)
 
     // A tab that never loaded a real page stays detached behind the loading cover, so
@@ -145,31 +147,22 @@ test.describe('Browser view lifecycle (WebContentsView)', () => {
       })
       .toBe(true)
 
-    // Count native child views BEFORE close
-    const nativeCountBefore = (await testInvoke(
-      mainWindow,
-      'browser:get-native-child-view-count'
-    )) as number
-    expect(nativeCountBefore).toBeGreaterThan(0)
-
     await ensureBrowserPanelHidden(mainWindow)
 
-    // Map should be empty
+    // Same views, off screen: parked at the park spot, outside the window.
+    expect((await getViewsForTask(mainWindow, taskId)).sort()).toEqual(viewsBefore)
     await expect
       .poll(async () => {
-        return (await getViewsForTask(mainWindow, taskId)).length
+        const b = (await testInvoke(mainWindow, 'browser:get-bounds', viewId)) as {
+          x: number
+          y: number
+        } | null
+        return b ? b.x + b.y : null
       })
-      .toBe(0)
+      .toBe(-40000)
 
-    // CRITICAL: Native child views must ALSO decrease — not just the Map
-    await expect
-      .poll(async () => {
-        return (await testInvoke(mainWindow, 'browser:get-native-child-view-count')) as number
-      })
-      .toBeLessThan(nativeCountBefore)
-
-    // Re-open for subsequent tests
     await ensureBrowserPanelVisible(mainWindow)
+    expect((await getViewsForTask(mainWindow, taskId)).sort()).toEqual(viewsBefore)
   })
 
   test('view has webContentsId (native backing)', async ({ mainWindow }) => {

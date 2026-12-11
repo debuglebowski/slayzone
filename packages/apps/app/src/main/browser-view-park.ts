@@ -15,6 +15,11 @@
  *   genuinely live: rAF-driven charts draw, background video keeps playing.
  */
 
+/** Where a parked view sits: fully outside any window (the panel's own park spot too). */
+export const PARK_ORIGIN = { x: -20000, y: -20000 } as const
+/** A parked view never shown at a real size (created 1x1) lays out at this size. */
+export const PARK_FALLBACK_SIZE = { width: 800, height: 600 } as const
+
 export interface Rect {
   x: number
   y: number

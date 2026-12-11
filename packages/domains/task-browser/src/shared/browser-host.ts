@@ -110,6 +110,11 @@ export interface BrowserHostMethods {
   'view.reparentToCurrentWindow': (viewId: string) => { ok: boolean }
   'view.setBounds': (viewId: string, bounds: BrowserViewBounds) => void
   'view.setVisible': (viewId: string, visible: boolean) => void
+  /**
+   * Park the view off-window at its current size: no panel shows it now, but it stays
+   * live (painting if it was) for agents to drive. The next panel's bounds bring it back.
+   */
+  'view.park': (viewId: string) => void
   /** Agent lock: drop OS-origin input while keeping the view rendering. */
   'view.setLocked': (viewId: string, locked: boolean) => void
   'view.hideAll': () => void
@@ -231,6 +236,7 @@ export const BROWSER_HOST_METHODS = [
   'view.reparentToCurrentWindow',
   'view.setBounds',
   'view.setVisible',
+  'view.park',
   'view.setLocked',
   'view.hideAll',
   'view.showAll',

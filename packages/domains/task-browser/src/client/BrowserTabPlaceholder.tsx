@@ -82,7 +82,10 @@ export const BrowserTabPlaceholder = forwardRef<
     visible,
     hidden,
     isResizing,
-    offScreen
+    offScreen,
+    // A task's browser tab: alive while no panel shows it (SuperSlay moving on, the page
+    // moving between places) until the tab closes for good.
+    keep: true
   })
 
   useImperativeHandle(ref, () => ({ viewId, state, actions, hiddenByOverlay }), [

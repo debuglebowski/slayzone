@@ -159,7 +159,12 @@ import {
   type EditorThemeColors
 } from '@slayzone/ui'
 import type { BrowserPanelHandle } from '@slayzone/task-browser'
-import { getBrowserHost, planHubSuppliedUrl, queueUntrustedLoad } from '@slayzone/task-browser'
+import {
+  browserViewKeeper,
+  getBrowserHost,
+  planHubSuppliedUrl,
+  queueUntrustedLoad
+} from '@slayzone/task-browser'
 import type { LinkOpenTarget } from '@slayzone/editor'
 import type { FileEditorViewHandle } from '@slayzone/file-editor/client'
 import type { OpenFileOptions } from '@slayzone/file-editor/shared'
@@ -1272,9 +1277,13 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // The task's ONE flat browser tab list, plus which tabs each non-primary browser
   // panel shows (`byPanel`): every write goes through here.
   const commitBrowserTabs = useStableCallback(async (next: BrowserTabsState) => {
+    const kept = new Set(next.tabs.map((t) => t.id))
+    const gone = browserTabsRef.current.tabs.filter((t) => !kept.has(t.id)).map((t) => t.id)
     browserTabsRef.current = next
     setBrowserTabs(next)
     if (!task) return
+    // A closed tab's web view goes with it, not to the keeper (browser-view-keeper.ts).
+    if (gone.length) browserViewKeeper.discard(task.id, gone)
     // Persist to DB (debounced via the tab state itself)
     await updateTaskAsync({ id: task.id, browserTabs: next })
   })
@@ -1702,6 +1711,17 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
    */
   const releaseInstance = useStableCallback((inst: PanelInstance) => {
     const instanceId = inst.id
+    // A closed browser panel's tabs are not kept live: an agent's `slay tasks browser
+    // navigate` opens the panel again (its tabs reload), as before the keeper.
+    if (inst.kind === 'browser' && task)
+      browserViewKeeper.discard(
+        task.id,
+        browserTabsForInstance(
+          browserTabsRef.current,
+          instanceId,
+          isPrimaryInstance(inst)
+        ).tabs.map((t) => t.id)
+      )
     if (!isPrimaryInstance(inst) && task) {
       if (inst.kind === 'browser')
         void commitBrowserTabs(removeBrowserInstanceTabs(browserTabsRef.current, instanceId))

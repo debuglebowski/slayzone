@@ -3635,6 +3635,7 @@ app
       },
       'view.setBounds': (_s, viewId, bounds) => browserViewManager.setBounds(viewId, bounds),
       'view.setVisible': (_s, viewId, visible) => browserViewManager.setVisible(viewId, visible),
+      'view.park': (_s, viewId) => browserViewManager.park(viewId),
       'view.setLocked': (_s, viewId, locked) => browserViewManager.setLocked(viewId, locked),
       'view.hideAll': () => browserViewManager.hideAll(),
       'view.showAll': () => browserViewManager.showAll(),

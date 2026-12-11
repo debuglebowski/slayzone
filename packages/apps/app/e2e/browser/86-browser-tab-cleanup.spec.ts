@@ -87,19 +87,26 @@ test.describe('Browser panel — WCV cleanup', () => {
       .toBe(0)
   })
 
-  test('toggling browser panel off (Cmd+B) destroys WCVs for that task', async ({ mainWindow }) => {
+  // Hidden, not closed: the task's browser tabs stay live (parked by the browser-view
+  // keeper, 91-browser-kept-alive) — showing the panel again takes the same views back.
+  test('toggling browser panel off (Cmd+B) parks the WCVs, showing it takes them back', async ({
+    mainWindow
+  }) => {
     const taskId = await newTaskAndOpen(mainWindow, 'Panel-toggle task')
     await ensureBrowserPanelVisible(mainWindow)
     await newTabBtn(mainWindow).click()
     await expect
       .poll(async () => (await getViewsForTask(mainWindow, taskId)).length, { timeout: 10_000 })
       .toBe(2)
+    const views = (await getViewsForTask(mainWindow, taskId)).sort()
 
     await ensureBrowserPanelHidden(mainWindow)
+    expect((await getViewsForTask(mainWindow, taskId)).sort()).toEqual(views)
 
-    await expect
-      .poll(async () => (await getViewsForTask(mainWindow, taskId)).length, { timeout: 10_000 })
-      .toBe(0)
+    await ensureBrowserPanelVisible(mainWindow)
+    expect((await getViewsForTask(mainWindow, taskId)).sort()).toEqual(views)
+    // Left hidden, as later tests expect (one visible browser panel: theirs).
+    await ensureBrowserPanelHidden(mainWindow)
   })
 
   test('switching to another task tab does NOT destroy the inactive task WCVs (they hide)', async ({
