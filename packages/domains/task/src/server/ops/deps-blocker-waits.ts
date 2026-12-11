@@ -5,12 +5,14 @@ import {
   describeBlockerWait,
   snoozeWatchMet,
   snoozeWatchStateSchema,
+  type BlockerMatch,
   type BlockerWait,
   type SnoozeWatchState
 } from '@slayzone/task-contracts'
 import { isKnownStatus } from '@slayzone/projects-contracts'
 import { readSnoozeWatchFacts } from '../snooze-condition.js'
 import { InvalidTaskUpdateError, type OpDeps } from './shared.js'
+import { isTaskBlocked, settleBlockAttention } from './block-attention.js'
 
 /**
  * "Blocked by" links that clear themselves (`blocker-wait.ts` in @slayzone/task-contracts):
@@ -37,8 +39,11 @@ const stored = (state: SnoozeWatchState): string | null =>
  * ones still blocking (met ones stay, as the record of what cleared). A state given
  * re-arms the link (met again only if the blocker is there now). `refuseMet`: refused
  * when links are given and every one is met at once (the task would not be blocked).
- * One transaction. Returns every task whose row changed (the blocked task, blockers
- * gained or lost).
+ * `match`: when the task is unblocked — all its links met, or the first one (with 'any',
+ * one met at once meets them all; `refuseMet` refuses it). One transaction; then the
+ * task blocked by it is acknowledged, or unblocked by it asks for you again
+ * (`block-attention.ts`). Returns every task whose row changed (the blocked task,
+ * blockers gained or lost).
  */
 export async function writeBlockerLinks(
   db: SlayzoneDb,
@@ -46,7 +51,7 @@ export async function writeBlockerLinks(
   links: readonly BlockerLinkInput[],
   mode: 'add' | 'set' | 'unmet',
   now: number = Date.now(),
-  opts: { refuseMet?: boolean } = {}
+  opts: { refuseMet?: boolean; match?: BlockerMatch } = {}
 ): Promise<string[]> {
   for (const link of links) {
     if (link.blockerTaskId === taskId)
@@ -60,6 +65,17 @@ export async function writeBlockerLinks(
     met_at: number | null
   }>('SELECT task_id, wait_state, met_at FROM task_dependencies WHERE blocks_task_id = ?', [taskId])
   const had = new Map(existing.map((r) => [r.task_id, r.wait_state]))
+  const wasBlocked = await isTaskBlocked(db, taskId)
+  const match: BlockerMatch =
+    opts.match ??
+    ((
+      await db.get<{ blocker_match: string | null }>(
+        'SELECT blocker_match FROM tasks WHERE id = ?',
+        [taskId]
+      )
+    )?.blocker_match === 'any'
+      ? 'any'
+      : 'all')
   const facts = await readSnoozeWatchFacts(
     db,
     links.map((l) => l.blockerTaskId),
@@ -112,6 +128,22 @@ export async function writeBlockerLinks(
   }
   if (opts.refuseMet && links.length > 0 && metAtOnce.length === links.length)
     throw new InvalidTaskUpdateError(`${metAtOnce.join(', ')} already`)
+  // Any: one there already is the task's block over before it starts.
+  if (match === 'any' && metAtOnce.length > 0) {
+    if (opts.refuseMet) throw new InvalidTaskUpdateError(`${metAtOnce[0]} already`)
+    blocksAgain = false
+    ops.push({
+      type: 'run',
+      sql: 'UPDATE task_dependencies SET met_at = ? WHERE blocks_task_id = ? AND met_at IS NULL',
+      params: [now, taskId]
+    })
+  }
+  if (opts.match)
+    ops.push({
+      type: 'run',
+      sql: 'UPDATE tasks SET blocker_match = ? WHERE id = ?',
+      params: [opts.match === 'any' ? 'any' : null, taskId]
+    })
   // Blocked again: the last reason it was unblocked no longer stands.
   if (blocksAgain)
     ops.push({
@@ -120,6 +152,7 @@ export async function writeBlockerLinks(
       params: [taskId]
     })
   if (ops.length > 0) await db.batchTxn(ops)
+  await settleBlockAttention(db, taskId, wasBlocked)
   return [...new Set([taskId, ...had.keys(), ...wanted])]
 }
 
@@ -141,14 +174,15 @@ export async function getBlockerWaitsOp(db: SlayzoneDb, taskId: string): Promise
 /**
  * `taskId`'s links still blocking become exactly `links` (each re-armed with its state,
  * default done); links already met stay. The Blocked popover's write: `refuseMet` refuses
- * tasks that are all there already (the task would not be blocked).
+ * tasks that are all there already (the task would not be blocked); `match`: all of them
+ * or the first one there unblocks it.
  */
 export async function setBlockerWaitsOp(
   db: SlayzoneDb,
   taskId: string,
   links: readonly BlockerLinkInput[],
   deps: Pick<OpDeps, 'onMutation'> = {},
-  opts: { refuseMet?: boolean } = {}
+  opts: { refuseMet?: boolean; match?: BlockerMatch } = {}
 ): Promise<void> {
   const changed = await writeBlockerLinks(
     db,

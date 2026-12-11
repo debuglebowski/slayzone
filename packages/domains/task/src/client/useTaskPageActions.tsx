@@ -7,6 +7,7 @@ import {
   isTaskSnoozed,
   isUnread,
   statusStage,
+  type BlockerMatch,
   type Task
 } from '@slayzone/task-contracts'
 import { getFirstCompletedStatus, type ColumnConfig } from '@slayzone/projects-contracts'
@@ -108,6 +109,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   // The Blocked dialog: open with the block it starts from (its links still blocking,
   // read as it opens), and who hears what it changed.
   const hubBlockedUntil = useHubHasFeature('blocked-until') === true
+  const hubBlockerMatch = useHubHasFeature('blocker-match') === true
   const [blocking, setBlocking] = useState<{ initial: BlockedInput; links: TaskWatch[] } | null>(
     null
   )
@@ -231,8 +233,11 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const settleBlocked = (change: TaskChange | null): void => takeBlockedOutcome()(change)
 
   /** The task's links still blocking become `links` (met ones stay). */
-  const writeLinks = (links: readonly TaskWatch[], refuseMet = false): Promise<void> =>
-    writeBlockerLinks(trpcClient, task.id, links, refuseMet)
+  const writeLinks = (
+    links: readonly TaskWatch[],
+    refuseMet = false,
+    match?: BlockerMatch
+  ): Promise<void> => writeBlockerLinks(trpcClient, task.id, links, refuseMet, match)
 
   /** Undo / redo of the links, beside the fields: only when they changed. */
   const linksExtra = (from: readonly TaskWatch[], to: readonly TaskWatch[]): TaskChange['extra'] =>
@@ -253,6 +258,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
         links,
         initial: {
           watches: links,
+          match: task.blocker_match ?? 'all',
           comment: task.blocked_comment,
           until: task.blocked_until ?? null
         }
@@ -263,7 +269,11 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   /** The dialog's Mark blocked: the links, then the task's fields. Rejects: the hub's
    *  reason, which the dialog shows (nothing written). */
   const block = async (input: BlockedInput, before: readonly TaskWatch[]): Promise<void> => {
-    await writeLinks(input.watches, input.watches.length > 0)
+    await writeLinks(
+      input.watches,
+      input.watches.length > 0,
+      hubBlockerMatch ? input.match : undefined
+    )
     const settle = takeBlockedOutcome()
     const byHand = input.watches.length === 0
     const ack = acknowledgeable
@@ -405,6 +415,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
           title={task.title}
           blocked={task.is_blocked || blocking.links.length > 0}
           initial={blocking.initial}
+          offerMatch={hubBlockerMatch}
           onBlock={(input) => block(input, blocking.links)}
           onUnblock={() => unblock(blocking.links)}
         />

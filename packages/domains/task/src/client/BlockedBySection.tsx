@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTRPC } from './trpc'
 import { Check, ListChecks, MessageSquare, SearchIcon, X } from 'lucide-react'
-import type { SnoozeWatchState, Task } from '@slayzone/task-contracts'
+import type { BlockerMatch, SnoozeWatchState, Task } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import { isTerminalStatus } from '@slayzone/projects-contracts'
-import { SplitButton, SplitButtonItem } from '@slayzone/ui'
+import { SegmentedControl, SplitButton, SplitButtonItem } from '@slayzone/ui'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@slayzone/ui'
 import { Button } from '@slayzone/ui'
 import { Input, Textarea } from '@slayzone/ui'
@@ -46,6 +46,7 @@ export function BlockedBySection({
   const addBlocker = useMutation(trpc.task.addBlocker.mutationOptions())
   const removeBlocker = useMutation(trpc.task.removeBlocker.mutationOptions())
   const setBlockerState = useMutation(trpc.task.setBlockerState.mutationOptions())
+  const setBlockerWaits = useMutation(trpc.task.setBlockerWaits.mutationOptions())
   const queryClient = useQueryClient()
   // What each link waits for (a hub with 'blocker-waits'): the hub clears a link once
   // its blocker gets there, so a met link no longer blocks.
@@ -54,6 +55,20 @@ export function BlockedBySection({
     trpc.task.getBlockerWaits.queryOptions({ taskId: task.id }, { enabled: hasWaits })
   )
   const waitOf = new Map(hasWaits ? (waitsQuery.data ?? []).map((w) => [w.blockerTaskId, w]) : [])
+  // Two or more still blocking: unblocked once all get there, or the first one does.
+  const hasMatch = useHubHasFeature('blocker-match') === true
+  const unmet = hasWaits ? (waitsQuery.data ?? []).filter((w) => w.metAt === null) : []
+  const handleSetMatch = async (match: BlockerMatch): Promise<void> => {
+    await setBlockerWaits.mutateAsync({
+      taskId: task.id,
+      blockers: unmet.map((w) => ({ blockerTaskId: w.blockerTaskId, state: w.state })),
+      match
+    })
+    onUpdate({ ...task, blocker_match: match })
+    await queryClient.invalidateQueries({
+      queryKey: trpc.task.getBlockerWaits.queryKey({ taskId: task.id })
+    })
+  }
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [blockedComment, setBlockedComment] = useState('')
@@ -174,6 +189,19 @@ export function BlockedBySection({
             )
           })}
         </div>
+      )}
+      {hasMatch && unmet.length > 1 && (
+        <SegmentedControl
+          label="Unblocked when"
+          value={task.blocker_match ?? 'all'}
+          onChange={(match) => void handleSetMatch(match)}
+          options={[
+            ['all', 'all get there'],
+            ['any', 'any gets there']
+          ]}
+          testIdPrefix="blocked-by-match"
+          className="mb-2"
+        />
       )}
 
       {/* Split button: Set blocked / Unblock */}

@@ -6631,6 +6631,14 @@ export const migrations: Migration[] = [
     up: (db) => {
       installContentErasureFences(db)
     }
+  },
+  {
+    // A task blocked on several tasks waits for all of them (null) or for the first
+    // one to get there ('any'; `blocker-wake.ts` then counts the rest as cleared).
+    version: 258,
+    up: (db) => {
+      db.exec(`ALTER TABLE tasks ADD COLUMN blocker_match TEXT DEFAULT NULL`)
+    }
   }
 ]
 

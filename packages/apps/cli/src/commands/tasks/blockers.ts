@@ -8,10 +8,17 @@ export interface BlockersOpts {
   clear?: boolean
   /** What the added links wait for (default: the blocker done). */
   until?: string
+  /** Unblocked by the first blocker there (`any`), or once all got there (`all`). */
+  any?: boolean
+  all?: boolean
   json?: boolean
 }
 
-type BlockerRow = TaskRow & { wait_state?: string | null; met_at?: number | null }
+type BlockerRow = TaskRow & {
+  wait_state?: string | null
+  met_at?: number | null
+  blocker_match?: string | null
+}
 
 export async function blockersAction(
   taskId: string | undefined,
@@ -23,16 +30,23 @@ export async function blockersAction(
   // The REST routes own id-prefix resolution (of both the task and each blocker
   // ref), self-block rejection, the mutation, the renderer ping, and returning
   // the resulting blocker list. Exactly one of add/set/remove/clear is a write.
+  if (opts.any && opts.all) {
+    console.error('Use one of --any, --all.')
+    process.exit(1)
+  }
+  const match = opts.any ? { match: 'any' } : opts.all ? { match: 'all' } : {}
   let blockers: BlockerRow[]
   if (opts.set) {
     ;({ data: blockers } = await apiPost<{ ok: true; data: BlockerRow[] }>(path, {
       set: opts.set,
-      ...(opts.until ? { until: opts.until } : {})
+      ...(opts.until ? { until: opts.until } : {}),
+      ...match
     }))
   } else if (opts.add) {
     ;({ data: blockers } = await apiPost<{ ok: true; data: BlockerRow[] }>(path, {
       add: opts.add,
-      ...(opts.until ? { until: opts.until } : {})
+      ...(opts.until ? { until: opts.until } : {}),
+      ...match
     }))
   } else if (opts.remove) {
     ;({ data: blockers } = await apiDelete<{ ok: true; data: BlockerRow[] }>(path, {
@@ -49,6 +63,12 @@ export async function blockersAction(
   } else if (blockers.length > 0) {
     printTasks(blockers)
     // Each link waits for a state of its blocker and clears itself then.
+    if (blockers.length > 1)
+      console.log(
+        blockers[0].blocker_match === 'any'
+          ? '  Unblocked by the first one to get there.'
+          : '  Unblocked once all got there.'
+      )
     for (const b of blockers) {
       const waits = b.wait_state ? describeWait(b.wait_state) : 'done'
       console.log(

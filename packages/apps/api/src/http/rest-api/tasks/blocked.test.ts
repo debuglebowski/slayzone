@@ -136,6 +136,22 @@ describe('/api/tasks/:id/blocked', () => {
     expect(res.status).toBe(400)
   })
 
+  test('POST on: acknowledged; off: asks for you again (nothing else blocks it)', async () => {
+    const id = crypto.randomUUID()
+    h.db
+      .prepare(
+        `INSERT INTO tasks (id, project_id, title, status, priority, "order", needs_attention, acknowledged)
+         VALUES (?, ?, ?, ?, ?, ?, 1, 0)`
+      )
+      .run(id, projectId, 'Waiting on you', 'todo', 3, 2)
+    const flags = () =>
+      h.db.prepare('SELECT needs_attention, acknowledged FROM tasks WHERE id = ?').get(id)
+    await rest.request<Resp>('POST', `/api/tasks/${id}/blocked`, { on: true })
+    expect(flags()).toEqual({ needs_attention: 0, acknowledged: 1 })
+    await rest.request<Resp>('POST', `/api/tasks/${id}/blocked`, { off: true })
+    expect(flags()).toEqual({ needs_attention: 1, acknowledged: 0 })
+  })
+
   test('GET 404: unknown task', async () => {
     const res = await rest.request<Resp>('GET', '/api/tasks/ffffffff/blocked')
     expect(res.status).toBe(404)

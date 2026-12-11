@@ -1,4 +1,5 @@
 import type { Express } from 'express'
+import { isTaskBlocked, settleBlockAttention } from '@slayzone/task/server'
 import type { RestApiDeps } from '../types'
 import { isResolveFailure, resolveByIdPrefix } from '../resolve'
 
@@ -109,6 +110,7 @@ export function registerTaskBlockedRoutes(app: Express, deps: RestApiDeps): void
       }
       const task = resolved.row
       const now = new Date().toISOString()
+      const wasBlocked = await isTaskBlocked(db, task.id)
 
       if (body.on === true) {
         await db.run(`UPDATE tasks SET is_blocked = 1, updated_at = ? WHERE id = ?`, [now, task.id])
@@ -160,7 +162,11 @@ export function registerTaskBlockedRoutes(app: Express, deps: RestApiDeps): void
         typeof body.comment === 'string' ||
         (hasComment && body.comment === null) ||
         hasUntil
-      if (isWrite) deps.notifyRenderer({ taskIds: [task.id] })
+      // Blocked: acknowledged; unblocked: asks for you again (`block-attention.ts`).
+      if (isWrite) {
+        await settleBlockAttention(db, task.id, wasBlocked)
+        deps.notifyRenderer({ taskIds: [task.id] })
+      }
 
       res.json({ ok: true, data: await readState(db, task.id) })
     } catch (err) {

@@ -18,7 +18,7 @@ type MockSplitButtonProps = MockChildren & {
 }
 
 vi.mock('@slayzone/ui', async (importOriginal) => {
-  const { useDepsChanged } = await importOriginal<typeof import('@slayzone/ui')>()
+  const { useDepsChanged, SegmentedControl } = await importOriginal<typeof import('@slayzone/ui')>()
   const Passthrough = ({ children }: MockChildren) => <>{children}</>
   const Button = ({
     children,
@@ -45,6 +45,7 @@ vi.mock('@slayzone/ui', async (importOriginal) => {
   const Textarea = (props: React.ComponentProps<'textarea'>) => <textarea {...props} />
 
   return {
+    SegmentedControl,
     Select: Passthrough,
     SelectContent: Passthrough,
     SelectItem: ({ children }: MockChildren) => <div>{children}</div>,
@@ -265,6 +266,7 @@ const mutationMocks: Record<string, ReturnType<typeof vi.fn>> = {
   'task.addBlocker': vi.fn(),
   'task.removeBlocker': vi.fn(),
   'task.setBlockerState': vi.fn(),
+  'task.setBlockerWaits': vi.fn(),
   'tags.setForTask': vi.fn(),
   'computers.setTaskComputer': vi.fn()
 }
@@ -297,6 +299,7 @@ vi.mock('@slayzone/transport/client', () => ({
         queryKey: (input: { taskId: string }) => ['task.getBlockerWaits', input]
       },
       setBlockerState: { mutationOptions: () => ({ __mutationKey: 'task.setBlockerState' }) },
+      setBlockerWaits: { mutationOptions: () => ({ __mutationKey: 'task.setBlockerWaits' }) },
       update: { mutationOptions: () => ({ __mutationKey: 'task.update' }) },
       addBlocker: { mutationOptions: () => ({ __mutationKey: 'task.addBlocker' }) },
       removeBlocker: { mutationOptions: () => ({ __mutationKey: 'task.removeBlocker' }) }
@@ -410,6 +413,7 @@ beforeEach(() => {
   blockerWaitsData = []
   hubFeatures = new Set()
   mutationMocks['task.setBlockerState'].mockResolvedValue(undefined)
+  mutationMocks['task.setBlockerWaits'].mockResolvedValue(undefined)
   mutationMocks['task.update'].mockResolvedValue(makeTask())
   mutationMocks['task.addBlocker'].mockResolvedValue(undefined)
   mutationMocks['task.removeBlocker'].mockResolvedValue(undefined)
@@ -547,6 +551,46 @@ describe('TaskMetadataSidebar', () => {
         state: { kind: 'status', status: 'todo' }
       })
     })
+  })
+
+  it('two blockers still blocking: unblocked by all of them or the first one there', async () => {
+    hubFeatures = new Set(['blocker-waits', 'blocker-match'])
+    const done = { kind: 'category', category: 'completed' }
+    blockerWaitsData = [
+      { blockerTaskId: 'blocker-1', state: done, metAt: null },
+      { blockerTaskId: 'blocker-2', state: done, metAt: null }
+    ]
+    renderSidebar()
+    fireEvent.click(await screen.findByTestId('blocked-by-match-any'))
+    await waitFor(() => {
+      expect(mutationMocks['task.setBlockerWaits']).toHaveBeenCalledWith({
+        taskId: 'task-1',
+        blockers: [
+          { blockerTaskId: 'blocker-1', state: done },
+          { blockerTaskId: 'blocker-2', state: done }
+        ],
+        match: 'any'
+      })
+    })
+  })
+
+  it('no all/any choice with one blocker, or on a hub without it', async () => {
+    hubFeatures = new Set(['blocker-waits'])
+    blockerWaitsData = [
+      {
+        blockerTaskId: 'blocker-1',
+        state: { kind: 'category', category: 'completed' },
+        metAt: null
+      },
+      {
+        blockerTaskId: 'blocker-2',
+        state: { kind: 'category', category: 'completed' },
+        metAt: null
+      }
+    ]
+    renderSidebar()
+    await screen.findByText('Fix API')
+    expect(screen.queryByTestId('blocked-by-match-any')).toBeNull()
   })
 
   it('shows "Set blocked" when task is not blocked', async () => {

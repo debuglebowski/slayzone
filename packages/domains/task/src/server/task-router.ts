@@ -569,13 +569,16 @@ export const taskRouter = router({
         blockers: z
           .array(z.object({ blockerTaskId: z.string(), state: snoozeWatchStateSchema }))
           .max(SNOOZE_WATCH_LIMIT),
-        refuseMet: z.boolean().optional()
+        refuseMet: z.boolean().optional(),
+        /** Unblocked once all got there, or the first one (hub feature 'blocker-match'). */
+        match: z.enum(['all', 'any']).optional()
       })
     )
     .mutation(({ ctx, input }) =>
       asBadRequest(() =>
         ops().setBlockerWaitsOp(ctx.db, input.taskId, input.blockers, deps(), {
-          refuseMet: input.refuseMet
+          refuseMet: input.refuseMet,
+          match: input.match
         })
       )
     ),

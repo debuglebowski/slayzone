@@ -895,6 +895,11 @@ export interface Task {
    */
   unblocked_by?: SnoozeWokeBy | null
   /**
+   * Blocked on several tasks: unblocked once all got there, or the first one does
+   * (`blocker-wait.ts`). Optional: an older hub has no column (all).
+   */
+  blocker_match?: 'all' | 'any'
+  /**
    * The task this one duplicates (triage "Mark duplicate"); null = none. Optional: an
    * older hub has no column.
    */

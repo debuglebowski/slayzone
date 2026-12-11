@@ -109,6 +109,9 @@ export const HUB_FEATURES = [
    *  (`task.getBlockerWaits` / `task.setBlockerState`, `task.addBlocker`'s `state`). An
    *  older hub ignores the state: the app does not offer it there. */
   'blocker-waits',
+  /** A task blocked on several tasks unblocked by the first one there
+   *  (`task.setBlockerWaits`'s `match`, `tasks.blocker_match`); an older hub strips it. */
+  'blocker-match',
   /** Blocked that comes back on its own: `blocked_until` on a block by hand (`task.update`'s
    *  `blockedUntil`), lifted by the hub's waker, and `task.setBlockerWaits` (the Blocked
    *  popover's links). An older hub drops the time and has no such procedure: the app

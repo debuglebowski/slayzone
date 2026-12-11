@@ -298,6 +298,8 @@ export function tasksCommand(): Command {
       'With --add/--set: what the blockers must reach to stop blocking (default: done) — ' +
         'stopped, needs-you or running (its agent), a column of its project, or a category'
     )
+    .option('--any', 'With --add/--set: unblocked by the first blocker to get there')
+    .option('--all', 'With --add/--set: unblocked once every blocker got there (the default)')
     .option('--json', 'Output as JSON')
     .action(blockersAction)
 

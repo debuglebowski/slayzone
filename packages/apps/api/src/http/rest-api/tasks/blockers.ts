@@ -1,6 +1,11 @@
 import type { Express, Response } from 'express'
 import type { SlayzoneDb } from '@slayzone/platform'
-import { InvalidTaskUpdateError, writeBlockerLinks } from '@slayzone/task/server'
+import {
+  InvalidTaskUpdateError,
+  isTaskBlocked,
+  settleBlockAttention,
+  writeBlockerLinks
+} from '@slayzone/task/server'
 import { resolveSnoozeWatchState, type SnoozeWatchState } from '@slayzone/task-contracts'
 import { parseColumnsConfig } from '@slayzone/projects-contracts'
 import type { RestApiDeps } from '../types'
@@ -12,7 +17,9 @@ import { isResolveFailure, resolveByIdPrefix } from '../resolve'
  *
  * - GET    /api/tasks/:id/blockers            → current blockers
  * - POST   /api/tasks/:id/blockers  { add: string[] } | { set: string[] }, optional
- *                                    { until: string } — what the added links wait for
+ *                                    { until: string } — what the added links wait for,
+ *                                    { match: 'all' | 'any' } — unblocked once all got
+ *                                    there, or the first one
  * - DELETE /api/tasks/:id/blockers  { remove: string[] } | { clear: true }
  *
  * Blocker refs are id prefixes; self-blocking is rejected. A link waits for its
@@ -23,7 +30,8 @@ import { isResolveFailure, resolveByIdPrefix } from '../resolve'
  */
 
 const BLOCKERS_SQL = `SELECT t.id, t.project_id, t.title, t.status, t.priority, p.name AS project_name, t.created_at,
-          td.wait_state, td.met_at
+          td.wait_state, td.met_at,
+          (SELECT blocker_match FROM tasks WHERE id = td.blocks_task_id) AS blocker_match
    FROM tasks t JOIN task_dependencies td ON t.id = td.task_id
    JOIN projects p ON t.project_id = p.id
    WHERE td.blocks_task_id = ?`
@@ -74,7 +82,16 @@ export function registerTaskBlockersRoutes(app: Express, deps: RestApiDeps): voi
   })
 
   app.post('/api/tasks/:id/blockers', async (req, res) => {
-    const body = (req.body ?? {}) as { add?: unknown; set?: unknown; until?: unknown }
+    const body = (req.body ?? {}) as {
+      add?: unknown
+      set?: unknown
+      until?: unknown
+      match?: unknown
+    }
+    if (body.match !== undefined && body.match !== 'all' && body.match !== 'any') {
+      res.status(400).json({ ok: false, error: 'match must be all or any' })
+      return
+    }
     if ((body.add === undefined) === (body.set === undefined)) {
       res.status(400).json({ ok: false, error: 'Provide exactly one of add, set' })
       return
@@ -121,7 +138,14 @@ export function registerTaskBlockersRoutes(app: Express, deps: RestApiDeps): voi
       }
       let changed: string[]
       try {
-        changed = await writeBlockerLinks(db, taskId, links, body.set !== undefined ? 'set' : 'add')
+        changed = await writeBlockerLinks(
+          db,
+          taskId,
+          links,
+          body.set !== undefined ? 'set' : 'add',
+          Date.now(),
+          { match: body.match as 'all' | 'any' | undefined }
+        )
       } catch (err) {
         if (!(err instanceof InvalidTaskUpdateError)) throw err
         res.status(400).json({ ok: false, error: err.message })
@@ -153,6 +177,7 @@ export function registerTaskBlockersRoutes(app: Express, deps: RestApiDeps): voi
       }
       const taskId = task.row.id
       const before = await blockerIdsOf(db, taskId)
+      const wasBlocked = await isTaskBlocked(db, taskId)
 
       if (clear) {
         await db.run(`DELETE FROM task_dependencies WHERE blocks_task_id = ?`, [taskId])
@@ -168,6 +193,8 @@ export function registerTaskBlockersRoutes(app: Express, deps: RestApiDeps): voi
         )
       }
 
+      // Its last block gone: it asks for you again (`block-attention.ts`).
+      await settleBlockAttention(db, taskId, wasBlocked)
       // The blocked task's row and every blocker it had.
       deps.notifyRenderer({ taskIds: [...new Set([taskId, ...before])] })
       const blockers = await db.all(BLOCKERS_SQL, [taskId])

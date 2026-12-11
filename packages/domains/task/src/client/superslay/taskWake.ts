@@ -1,22 +1,25 @@
-import { blockerWaitsUnmet, type Task } from '@slayzone/task-contracts'
+import { blockerWaitsUnmet, type BlockerMatch, type Task } from '@slayzone/task-contracts'
 import { getClientForTask, type TaskTrpcClient } from '../trpc'
 import type { TaskWatch } from '../TaskWatchPicker'
 import { taskPatchOf, type TaskChange, type TaskChangePatch } from './taskChange'
 
 /**
  * Sets the task's links still blocking to `links` (met ones stay), on the hub `client`
- * talks to. `refuseMet`: the hub refuses a link already met.
+ * talks to. `refuseMet`: the hub refuses a link already met. `match`: unblocked once all
+ * got there, or the first one (absent: as it was).
  */
 export async function writeBlockerLinks(
   client: TaskTrpcClient,
   taskId: string,
   links: readonly TaskWatch[],
-  refuseMet = false
+  refuseMet = false,
+  match?: BlockerMatch
 ): Promise<void> {
   await client.task.setBlockerWaits.mutate({
     taskId,
     blockers: links.map((l) => ({ blockerTaskId: l.taskId, state: l.state })),
-    refuseMet
+    refuseMet,
+    ...(match ? { match } : {})
   })
   // The board's blocked set (links block without the flag).
   window.dispatchEvent(new CustomEvent('slayzone:blocked-changed'))

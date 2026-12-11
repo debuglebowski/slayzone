@@ -19,7 +19,8 @@ interface LinkRow {
  * The hub's pass over "blocked by" links not yet met (`blocker-wait.ts` in
  * @slayzone/task-contracts), run with every look of its waker (`snooze-wake.ts`): a
  * link whose blocker got there — or was deleted or archived — is marked met (`met_at`;
- * it stays met). A task whose last link just cleared, and that is not blocked by hand
+ * it stays met); for a task unblocked by the first one there (`blocker_match` 'any'),
+ * its other links with it. A task whose last link just cleared, and that is not blocked by hand
  * or by a task on another hub, is unblocked: unread and unacknowledged, with why
  * (`unblocked_by`) — unless every link that cleared predates self-clearing links
  * (`added_at` null), which clear quietly. Returns the tasks whose row changed.
@@ -65,6 +66,13 @@ export async function clearMetBlockers(
   for (const [taskId, list] of cleared) {
     try {
       changed.push(taskId)
+      // Unblocked by the first one there (`blocker_match` 'any'): the rest count as cleared.
+      await db.run(
+        `UPDATE task_dependencies SET met_at = ?
+          WHERE blocks_task_id = ? AND met_at IS NULL
+            AND (SELECT blocker_match FROM tasks WHERE id = ?) = 'any'`,
+        [now, taskId, taskId]
+      )
       const still = await db.get<{ n: number }>(
         `SELECT (SELECT COUNT(*) FROM task_dependencies WHERE blocks_task_id = ? AND met_at IS NULL)
               + (SELECT COUNT(*) FROM task_remote_blockers WHERE task_id = ? AND role = 'blocked_by')

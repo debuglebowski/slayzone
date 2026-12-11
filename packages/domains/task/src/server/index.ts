@@ -135,6 +135,8 @@ export {
   setBlockerStateOp,
   setBlockerWaitsOp,
   type BlockerLinkInput,
+  isTaskBlocked,
+  settleBlockAttention,
   createTaskWorktreeOp,
   TaskWorktreeError,
   moveTasksToProjectOp,

@@ -33,7 +33,7 @@ const board = {
 vi.mock('./useBoardTasks', () => ({ useBoardTasksAndProjects: () => board }))
 
 const NOW = new Date(2026, 11, 9, 11, 30)
-const NONE: BlockedInput = { watches: [], comment: null, until: null }
+const NONE: BlockedInput = { watches: [], match: 'all', comment: null, until: null }
 
 function setup(props: Partial<React.ComponentProps<typeof BlockedDialog>> = {}) {
   const h = {
@@ -81,7 +81,12 @@ describe('BlockedDialog', () => {
     pick(h.search, 'alp')
     expect(screen.getAllByTestId('blocked-watch')).toHaveLength(1)
     fireEvent.keyDown(h.search, { key: 'Enter' })
-    expect(h.onBlock).toHaveBeenCalledWith({ watches: ALPHA, comment: null, until: null })
+    expect(h.onBlock).toHaveBeenCalledWith({
+      watches: ALPHA,
+      match: 'all',
+      comment: null,
+      until: null
+    })
     await settle()
     expect(h.onOpenChange).toHaveBeenCalledWith(false)
   })
@@ -145,7 +150,12 @@ describe('BlockedDialog', () => {
     fireEvent.click(screen.getByTestId('blocked-mode-task'))
     expect(screen.getAllByTestId('blocked-watch')).toHaveLength(1)
     fireEvent.click(screen.getByTestId('blocked-submit'))
-    expect(h.onBlock).toHaveBeenCalledWith({ watches: ALPHA, comment: null, until: null })
+    expect(h.onBlock).toHaveBeenCalledWith({
+      watches: ALPHA,
+      match: 'all',
+      comment: null,
+      until: null
+    })
   })
 
   it('⌘1 / ⌘2 pick the tab, each focusing its field', () => {
@@ -196,7 +206,7 @@ describe('BlockedDialog', () => {
   it('its current time can be cleared', () => {
     const h = setup({
       blocked: true,
-      initial: { watches: [], comment: null, until: '2026-12-11T09:00:00.000Z' }
+      initial: { watches: [], match: 'all', comment: null, until: '2026-12-11T09:00:00.000Z' }
     })
     fireEvent.click(screen.getByTestId('blocked-until-clear'))
     fireEvent.click(screen.getByTestId('blocked-submit'))
@@ -219,6 +229,32 @@ describe('BlockedDialog', () => {
     expect(h.onBlock).not.toHaveBeenCalled()
   })
 
+  it('two tasks or more: all of them or the first one there (a hub that has it)', () => {
+    const h = setup({ offerMatch: true })
+    pick(h.search, 'alp')
+    expect(screen.queryByTestId('blocked-match-any')).toBeNull()
+    pick(h.search, 'bet')
+    fireEvent.click(screen.getByTestId('blocked-match-any'))
+    fireEvent.click(screen.getByTestId('blocked-submit'))
+    expect(h.onBlock.mock.calls[0][0]).toMatchObject({ match: 'any' })
+  })
+
+  it('no choice on a hub without it', () => {
+    const h = setup()
+    pick(h.search, 'alp')
+    pick(h.search, 'bet')
+    expect(screen.queryByTestId('blocked-match-any')).toBeNull()
+  })
+
+  it('the first one there, one there already: refused, says why', () => {
+    const h = setup({ offerMatch: true })
+    pick(h.search, 'alp')
+    pick(h.search, 'delta')
+    fireEvent.click(screen.getByTestId('blocked-match-any'))
+    expect(screen.getByTestId('blocked-hint').textContent).toBe('Delta is done already')
+    expect(screen.getByTestId('blocked-submit')).toHaveProperty('disabled', true)
+  })
+
   it("the hub's refusal shows, and the dialog stays", async () => {
     const h = setup()
     h.onBlock.mockRejectedValue(new Error('A task cannot block itself.'))
@@ -234,6 +270,7 @@ describe('BlockedDialog', () => {
       blocked: true,
       initial: {
         watches: [{ taskId: 'a', state: { kind: 'agent', agent: 'stopped' } }],
+        match: 'all',
         comment: null,
         until: null
       }
@@ -251,7 +288,12 @@ describe('BlockedDialog', () => {
         taskId="me"
         title="Me"
         blocked
-        initial={{ watches: [], comment: 'after legal', until: '2026-12-11T09:00:00.000Z' }}
+        initial={{
+          watches: [],
+          match: 'all',
+          comment: 'after legal',
+          until: '2026-12-11T09:00:00.000Z'
+        }}
         onBlock={vi.fn()}
         onUnblock={vi.fn()}
         onOpenChange={vi.fn()}

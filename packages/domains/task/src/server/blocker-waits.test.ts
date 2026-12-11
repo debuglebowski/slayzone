@@ -12,6 +12,7 @@ import { createTaskOp } from './ops/create.js'
 import { updateTaskOp } from './ops/update.js'
 import { addBlockerOp } from './ops/deps-add-blocker.js'
 import { setBlockersOp } from './ops/deps-set-blockers.js'
+import { removeBlockerOp } from './ops/deps-remove-blocker.js'
 import { getAllBlockedTaskIdsOp } from './ops/deps-get-all-blocked-ids.js'
 import {
   getBlockerWaitsOp,
@@ -408,5 +409,136 @@ describe('unblocked by the hub: the note goes with the block', () => {
         }
       ).blocked_comment
     ).toBeNull()
+  })
+})
+
+describe('blocking acknowledges, unblocking by hand asks for you again', () => {
+  /** An unread, unacknowledged task: it stands in Needs you. */
+  const waiting = async (): Promise<string> => {
+    const id = await task()
+    h.db.prepare('UPDATE tasks SET needs_attention = 1, acknowledged = 0 WHERE id = ?').run(id)
+    return id
+  }
+
+  test('a blocker added: acknowledged and read', async () => {
+    const a = await task()
+    const b = await waiting()
+    await addBlockerOp(h.slayDb, b, a)
+    expect(unread(b)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+  })
+
+  test('a blocker already there blocks nothing: left as it was', async () => {
+    const a = await task()
+    const b = await waiting()
+    await move(a, 'done')
+    await addBlockerOp(h.slayDb, b, a)
+    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+  })
+
+  test('blocked by hand: acknowledged; unblocked by hand: unread again', async () => {
+    const b = await waiting()
+    await updateTaskOp(h.slayDb, { id: b, isBlocked: true }, NOOP_DEPS)
+    expect(unread(b)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+    await updateTaskOp(h.slayDb, { id: b, isBlocked: false }, NOOP_DEPS)
+    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+  })
+
+  test('the last blocker removed: unread again; one of two: still blocked, still read', async () => {
+    const a = await task()
+    const c = await task()
+    const b = await task()
+    await setBlockersOp(h.slayDb, b, [a, c])
+    await removeBlockerOp(h.slayDb, b, a)
+    expect(unread(b)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+    await removeBlockerOp(h.slayDb, b, c)
+    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+  })
+
+  test('the flag lifted while a blocker still waits: still blocked, nothing changes', async () => {
+    const a = await task()
+    const b = await task()
+    await addBlockerOp(h.slayDb, b, a)
+    await updateTaskOp(h.slayDb, { id: b, isBlocked: true }, NOOP_DEPS)
+    await updateTaskOp(h.slayDb, { id: b, isBlocked: false }, NOOP_DEPS)
+    expect(unread(b)).toMatchObject({ needs_attention: 0, acknowledged: 1 })
+  })
+
+  test('the popover clearing every wait: unread again', async () => {
+    const a = await task()
+    const b = await task()
+    await setBlockerWaitsOp(h.slayDb, b, [{ blockerTaskId: a }])
+    await setBlockerWaitsOp(h.slayDb, b, [])
+    expect(unread(b)).toMatchObject({ needs_attention: 1, acknowledged: 0 })
+  })
+})
+
+describe('blocked until any blocker gets there', () => {
+  const match = (id: string) =>
+    (
+      h.db.prepare('SELECT blocker_match FROM tasks WHERE id = ?').get(id) as {
+        blocker_match: string | null
+      }
+    ).blocker_match
+
+  test('the first one there unblocks; the others count as cleared', async () => {
+    const a = await task()
+    const c = await task()
+    const b = await task()
+    await setBlockerWaitsOp(
+      h.slayDb,
+      b,
+      [{ blockerTaskId: a }, { blockerTaskId: c }],
+      {},
+      {
+        match: 'any'
+      }
+    )
+    expect(match(b)).toBe('any')
+    const w = waker()
+    await move(a, 'done')
+    await w.look()
+    expect(await blocked(b)).toBe(false)
+    expect(unread(b).needs_attention).toBe(1)
+    expect(JSON.parse(unread(b).unblocked_by!)).toMatchObject({ reason: 'met', taskIds: [a] })
+    expect((await getBlockerWaitsOp(h.slayDb, b)).every((x) => x.metAt !== null)).toBe(true)
+  })
+
+  test('all (the default): one there is not enough', async () => {
+    const a = await task()
+    const c = await task()
+    const b = await task()
+    await setBlockerWaitsOp(h.slayDb, b, [{ blockerTaskId: a }, { blockerTaskId: c }])
+    expect(match(b)).toBeNull()
+    const w = waker()
+    await move(a, 'done')
+    await w.look()
+    expect(await blocked(b)).toBe(true)
+  })
+
+  test('any, with one there already: refused (it would never block)', async () => {
+    const a = await task()
+    const c = await task()
+    const b = await task()
+    await move(a, 'done')
+    await expect(
+      setBlockerWaitsOp(
+        h.slayDb,
+        b,
+        [{ blockerTaskId: a }, { blockerTaskId: c }],
+        {},
+        {
+          match: 'any',
+          refuseMet: true
+        }
+      )
+    ).rejects.toThrow(/already/)
+  })
+
+  test('back to all: stored as the default', async () => {
+    const a = await task()
+    const b = await task()
+    await setBlockerWaitsOp(h.slayDb, b, [{ blockerTaskId: a }], {}, { match: 'any' })
+    await setBlockerWaitsOp(h.slayDb, b, [{ blockerTaskId: a }], {}, { match: 'all' })
+    expect(match(b)).toBeNull()
   })
 })

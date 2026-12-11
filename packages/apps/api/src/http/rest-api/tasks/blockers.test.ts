@@ -84,6 +84,38 @@ describe('GET/POST/DELETE /api/tasks/:id/blockers', () => {
     expect(res.body.error).toMatch(/Unknown state "nowhere"/)
   })
 
+  test('POST match: any is stored on the task; anything else refused', async () => {
+    const d = crypto.randomUUID()
+    insertTask.run(d, projectId, 'D')
+    const res = await rest.request<{ ok: boolean; data: { blocker_match: string | null }[] }>(
+      'POST',
+      `/api/tasks/${d}/blockers`,
+      { add: [a, b], match: 'any' }
+    )
+    expect(res.status).toBe(200)
+    expect(res.body.data.every((x) => x.blocker_match === 'any')).toBe(true)
+    const bad = await rest.request<BlockersResponse>('POST', `/api/tasks/${d}/blockers`, {
+      add: [c],
+      match: 'some'
+    })
+    expect(bad.status).toBe(400)
+  })
+
+  test('blocked by a link: acknowledged; its last link removed: asks for you again', async () => {
+    const e = crypto.randomUUID()
+    h.db
+      .prepare(
+        'INSERT INTO tasks (id, project_id, title, needs_attention, acknowledged) VALUES (?, ?, ?, 1, 0)'
+      )
+      .run(e, projectId, 'E')
+    const flags = () =>
+      h.db.prepare('SELECT needs_attention, acknowledged FROM tasks WHERE id = ?').get(e)
+    await rest.request('POST', `/api/tasks/${e}/blockers`, { add: [a] })
+    expect(flags()).toEqual({ needs_attention: 0, acknowledged: 1 })
+    await rest.request('DELETE', `/api/tasks/${e}/blockers`, { clear: true })
+    expect(flags()).toEqual({ needs_attention: 1, acknowledged: 0 })
+  })
+
   test('POST 400: self-block rejected', async () => {
     const res = await rest.request<BlockersResponse>('POST', `/api/tasks/${a}/blockers`, {
       add: [a]

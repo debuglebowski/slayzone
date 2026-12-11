@@ -425,6 +425,7 @@ export function parseTask(row: Record<string, unknown> | undefined): Task | null
     snooze_wake_on: parseSnoozeWakeOn(row.snooze_wake_on),
     snooze_woke_by: parseSnoozeWokeBy(row.snooze_woke_by),
     unblocked_by: parseSnoozeWokeBy(row.unblocked_by),
+    blocker_match: row.blocker_match === 'any' ? 'any' : 'all',
     dev_url_toast_dismissed: Boolean(row.dev_url_toast_dismissed),
     pinned: Boolean(row.pinned),
     tree_collapsed: Boolean(row.tree_collapsed),
@@ -1104,6 +1105,7 @@ interface UpdateTargetRow {
   project_id: string
   status: string
   is_temporary: number
+  is_blocked: number
   snoozed_until: string | null
   snooze_wake_on: string | null
 }
@@ -1119,7 +1121,7 @@ interface UpdateTarget {
 
 async function readUpdateTarget(db: SlayzoneDb, data: UpdateTaskInput): Promise<UpdateTarget> {
   const existing = await db.get<UpdateTargetRow>(
-    'SELECT project_id, status, is_temporary, snoozed_until, snooze_wake_on FROM tasks WHERE id = ?',
+    'SELECT project_id, status, is_temporary, is_blocked, snoozed_until, snooze_wake_on FROM tasks WHERE id = ?',
     [data.id]
   )
   const targetProjectId = data.projectId ?? existing?.project_id
@@ -1366,6 +1368,16 @@ async function pushPanelLayoutFields(
   if (next === layout) return
   fields.push('panel_layout = ?')
   values.push(serializeTaskLayout(next))
+}
+
+/** Whether a link still waiting or a task on another hub blocks `taskId`. */
+export async function blockedByLinks(db: SlayzoneDb, taskId: string): Promise<boolean> {
+  const row = await db.get<{ n: number }>(
+    `SELECT (SELECT COUNT(*) FROM task_dependencies WHERE blocks_task_id = ? AND met_at IS NULL)
+          + (SELECT COUNT(*) FROM task_remote_blockers WHERE task_id = ? AND role = 'blocked_by') AS n`,
+    [taskId, taskId]
+  )
+  return (row?.n ?? 0) > 0
 }
 
 export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise<Task | null> {
@@ -1849,6 +1861,22 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
       },
       data
     )
+  // Blocking a task by hand acknowledges it (it waits on someone else, not on you);
+  // unblocking it asks for you again — unless a link or a task on another hub still
+  // blocks it either way (`block-attention.ts`). A flag the caller sets itself wins.
+  const blockFlips =
+    !!existing &&
+    data.isBlocked !== undefined &&
+    Boolean(existing.is_blocked) !== data.isBlocked &&
+    !(await blockedByLinks(db, data.id))
+  if (blockFlips && data.needsAttention === undefined) {
+    fields.push('needs_attention = ?', 'needs_attention_at = ?')
+    values.push(data.isBlocked ? 0 : 1, data.isBlocked ? null : Date.now())
+  }
+  if (blockFlips && data.acknowledged === undefined) {
+    fields.push('acknowledged = ?')
+    values.push(data.isBlocked ? 1 : 0)
+  }
   if (wakes && data.needsAttention === undefined) {
     fields.push('needs_attention = ?', 'needs_attention_at = ?')
     values.push(1, Date.now())
@@ -1893,7 +1921,8 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   } else if (
     data.untouched === false ||
     data.acknowledged === true ||
-    (closing && data.acknowledged === undefined)
+    (closing && data.acknowledged === undefined) ||
+    (blockFlips && data.isBlocked === true && data.acknowledged === undefined)
   )
     fields.push('untouched = 0')
   if (data.devUrlToastDismissed !== undefined) {

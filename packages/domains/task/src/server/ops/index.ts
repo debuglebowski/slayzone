@@ -70,6 +70,7 @@ export {
   setBlockerWaitsOp,
   type BlockerLinkInput
 } from './deps-blocker-waits.js'
+export { isTaskBlocked, settleBlockAttention } from './block-attention.js'
 export {
   boardAsColumns,
   loadArchivedRowsOp,

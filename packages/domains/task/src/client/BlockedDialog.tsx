@@ -1,6 +1,15 @@
 import { useRef, useState } from 'react'
 import { AlarmClock, Ban, ListChecks, MessageSquareText, X } from 'lucide-react'
-import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } from '@slayzone/ui'
+import {
+  Button,
+  cn,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  SegmentedControl
+} from '@slayzone/ui'
+import type { BlockerMatch } from '@slayzone/task-contracts'
 import { parseSnoozeText } from './snooze-text'
 import { formatSnoozeAt, getSnoozePresets } from './snooze-time'
 import { useBoardTasksAndProjects } from './useBoardTasks'
@@ -11,6 +20,8 @@ import { TaskWatchPicker, watchesAlreadyMet, type TaskWatch, watchBoardOf } from
 export interface BlockedInput {
   /** Blocked on tasks; empty: blocked by hand, for `comment`. */
   watches: TaskWatch[]
+  /** On several tasks: unblocked once all got there, or the first one does. */
+  match: BlockerMatch
   /** The reason (blocked by hand only); null: none given. */
   comment: string | null
   /** ISO: back at the latest then, whatever blocks it. */
@@ -30,6 +41,8 @@ export interface BlockedDialogProps {
   blocked: boolean
   /** What it is blocked on now, to change it. */
   initial: BlockedInput
+  /** The hub can unblock on the first task there (feature 'blocker-match'): offer it. */
+  offerMatch?: boolean
   /** Writes the block; rejects with the hub's reason, shown in the dialog. */
   onBlock: (input: BlockedInput) => Promise<void>
   onUnblock: () => void
@@ -52,6 +65,7 @@ export function BlockedDialog({
   title,
   blocked,
   initial,
+  offerMatch = false,
   onBlock,
   onUnblock
 }: BlockedDialogProps): React.JSX.Element {
@@ -77,6 +91,7 @@ export function BlockedDialog({
             taskId={taskId}
             blocked={blocked}
             initial={initial}
+            offerMatch={offerMatch}
             onBlock={onBlock}
             onUnblock={() => {
               onUnblock()
@@ -146,10 +161,12 @@ function BlockedDialogBody({
   taskId,
   blocked,
   initial,
+  offerMatch,
   onBlock,
   onUnblock,
   onDone
 }: Pick<BlockedDialogProps, 'taskId' | 'blocked' | 'initial' | 'onBlock'> & {
+  offerMatch: boolean
   onUnblock: () => void
   onDone: () => void
 }): React.JSX.Element {
@@ -160,6 +177,7 @@ function BlockedDialogBody({
     blocked && initial.watches.length === 0 ? 'reason' : 'task'
   )
   const [watches, setWatches] = useState<TaskWatch[]>(initial.watches)
+  const [match, setMatch] = useState<BlockerMatch>(initial.match)
   const [comment, setComment] = useState(initial.comment ?? '')
   // At the latest: picked (a preset, or the current one kept), unless a time is typed.
   const [untilAt, setUntilAt] = useState<Date | null>(() =>
@@ -184,11 +202,16 @@ function BlockedDialogBody({
   const onTasks = mode === 'task'
   const alreadyMet = onTasks ? watchesAlreadyMet(watches, board) : []
   const noTask = onTasks && watches.length === 0
-  const metAtOnce = onTasks && watches.length > 0 && alreadyMet.length === watches.length
+  // The first one there unblocks it: one there already ends the block before it starts.
+  const firstThere = offerMatch && match === 'any' && watches.length > 1
+  const metAtOnce =
+    onTasks &&
+    watches.length > 0 &&
+    (firstThere ? alreadyMet.length > 0 : alreadyMet.length === watches.length)
   const hint = untilBad
     ? 'no time in “at the latest”'
     : metAtOnce
-      ? `${alreadyMet.join(', ')} already`
+      ? `${(firstThere ? alreadyMet.slice(0, 1) : alreadyMet).join(', ')} already`
       : error
   const canBlock = !untilBad && !noTask && !metAtOnce && !busy
 
@@ -198,6 +221,7 @@ function BlockedDialogBody({
     setError(null)
     onBlock({
       watches: onTasks ? watches : [],
+      match: firstThere ? 'any' : offerMatch ? 'all' : initial.match,
       comment: onTasks ? null : comment.trim() || null,
       until: until ? until.toISOString() : null
     }).then(onDone, (err: unknown) => {
@@ -318,6 +342,19 @@ function BlockedDialogBody({
           />
         )}
       </div>
+      {onTasks && offerMatch && watches.length > 1 && (
+        <SegmentedControl
+          label="Unblocked when"
+          value={match}
+          onChange={setMatch}
+          options={[
+            ['all', 'all get there'],
+            ['any', 'any gets there']
+          ]}
+          testIdPrefix="blocked-match"
+          className="mx-9 mt-3"
+        />
+      )}
 
       <section
         aria-label="At the latest"

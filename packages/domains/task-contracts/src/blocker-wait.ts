@@ -26,6 +26,12 @@ export interface BlockerWait {
   metAt: number | null
 }
 
+/**
+ * When a task blocked on several tasks is unblocked: once all of them got there, or the
+ * first one does (`tasks.blocker_match`; the hub then counts the rest as cleared).
+ */
+export type BlockerMatch = 'all' | 'any'
+
 /** Why the hub cleared a task's last blocker (`tasks.unblocked_by`). */
 export type TaskUnblockedBy = SnoozeWokeBy
 
