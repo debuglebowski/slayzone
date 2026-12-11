@@ -790,6 +790,20 @@ describe('ArtifactsPanel sidebar toggle', () => {
     expect(screen.getByTestId('artifacts-sidebar')).toBeTruthy()
   })
 
+  it('sets the sidebar to a given visibility, saving only a change', async () => {
+    const onSidebarStateChange = vi.fn()
+    render(<Tab mode="visible" panel={{ onSidebarStateChange }} />)
+    await waitFor(() => expect(viewer().dataset.artifact).toBe('a1'))
+    await idle()
+    act(() => handle.current?.setSidebarVisible(true))
+    expect(onSidebarStateChange).not.toHaveBeenCalled()
+    act(() => handle.current?.setSidebarVisible(false))
+    expect(screen.queryByTestId('artifacts-sidebar')).toBeNull()
+    expect(onSidebarStateChange).toHaveBeenLastCalledWith({ visible: false, width: 300 })
+    act(() => handle.current?.setSidebarVisible(false))
+    expect(onSidebarStateChange).toHaveBeenCalledTimes(1)
+  })
+
   it('never takes ⇧⌘X off window itself', async () => {
     await mountLoaded()
     expect(pressSidebarShortcut()).toBe(false)

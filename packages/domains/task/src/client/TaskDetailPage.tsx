@@ -1538,6 +1538,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     if (!isInstanceShown(instanceId)) void handlePanelToggle(instanceId, true)
     activateTab(instanceId)
   })
+  /** Show an instance: brought forward when the layout holds it, else added. */
+  const bringUpInstance = useStableCallback((instanceId: string) => {
+    if (findTab(taskLayout.layout, instanceId)) revealInstance(instanceId)
+    else void handlePanelToggle(instanceId, true)
+  })
 
   /**
    * Show a panel by its legacy id (`diff`, `processes`, `web:figma`): a reference opened
@@ -2035,12 +2040,17 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         bound('panel-terminal', builtin('terminal'), () => togglePanelKind('terminal')),
         bound('panel-processes', builtin('processes'), () => togglePanelKind('processes')),
         bound('panel-artifacts', builtin('artifacts'), () => togglePanelKind('artifacts')),
-        // The target artifacts panel's file tree (the focused one), when it is shown.
-        bound(
-          'artifacts-toggle-sidebar',
-          () => builtin('artifacts')() && isInstanceOnScreenNow(targetOf('artifacts')),
-          () => artifactsHandles.get(targetOf('artifacts'))?.toggleSidebar()
-        ),
+        // The target artifacts panel's file tree (the focused one). Off screen, the
+        // panel comes up with its tree closed: the key asks for the file, not the tree.
+        bound('artifacts-toggle-sidebar', builtin('artifacts'), () => {
+          const id = targetOf('artifacts')
+          if (isInstanceOnScreenNow(id)) {
+            artifactsHandles.get(id)?.toggleSidebar()
+            return
+          }
+          bringUpInstance(id)
+          artifactsHandles.whenReady(id, (handle) => handle.setSidebarVisible(false))
+        }),
         bound('panel-tests', builtin('tests'), () => togglePanelKind('tests')),
         bound('panel-browser', builtin('browser'), () => togglePanelKind('browser'), 'rich'),
         bound('panel-settings', builtin('settings'), () => togglePanelKind('settings'), 'editor'),
@@ -2084,6 +2094,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     targetOf,
     isInstanceShown,
     isInstanceOnScreenNow,
+    bringUpInstance,
     togglePanelKind,
     toggleGitTab,
     browserHandles,

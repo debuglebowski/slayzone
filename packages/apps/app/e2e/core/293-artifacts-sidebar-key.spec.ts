@@ -31,6 +31,8 @@ const WITH_ARTIFACTS = layoutOf([
   { id: 'artifacts', slots: [{ id: 'artifacts', tabs: ['artifacts'] }] }
 ])
 
+const NO_ARTIFACTS = layoutOf([{ id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] }])
+
 const TWO_ARTIFACTS = layoutOf([
   { id: 'terminal', slots: [{ id: 'terminal', tabs: ['terminal'] }] },
   { id: 'artifacts', slots: [{ id: 'artifacts', tabs: ['artifacts'] }] },
@@ -129,8 +131,13 @@ test.describe('⇧⌘X toggles the artifacts sidebar wherever focus is', () => {
   })
 
   /** A terminal task with `code.ts` + `page.html` and `layout`, open; its shell up. */
-  async function openTask(page: Page, title: string, layout = WITH_ARTIFACTS): Promise<string> {
-    const taskId = await openTaskWithLayout(page, projectId, title, layout, ['artifacts'], {
+  async function openTask(
+    page: Page,
+    title: string,
+    layout = WITH_ARTIFACTS,
+    waitFor = ['artifacts']
+  ): Promise<string> {
+    const taskId = await openTaskWithLayout(page, projectId, title, layout, waitFor, {
       agentId: 'terminal'
     })
     const s = seed(page)
@@ -213,6 +220,25 @@ test.describe('⇧⌘X toggles the artifacts sidebar wherever focus is', () => {
       () => rowOf(second, 'code.ts').focus()
     )
     await expect(sidebarOf(first), 'the unfocused panel keeps its sidebar').toBeVisible()
+  })
+
+  test('no artifacts panel on screen: ⇧⌘X opens it, its sidebar closed', async ({
+    electronApp,
+    mainWindow
+  }) => {
+    await openTask(mainWindow, 'Opens it', NO_ARTIFACTS, ['terminal'])
+    const arts = panel(mainWindow, 'artifacts')
+    await expect(arts).toBeHidden()
+    await panel(mainWindow, 'terminal').locator('.xterm').click()
+
+    await pressNative(electronApp)
+    await expect(arts).toBeVisible({ timeout: 5_000 })
+    await expect(arts.locator('[data-testid="artifacts-header"]')).toBeVisible({ timeout: 10_000 })
+    await expect(sidebarOf(arts), 'opens with the sidebar closed').toBeHidden()
+
+    // On screen now: the next ⇧⌘X is the sidebar's.
+    await pressNative(electronApp)
+    await expect(sidebarOf(arts)).toBeVisible({ timeout: 3_000 })
   })
 
   test('a browser panel forwards ⇧⌘X to the app', async ({ mainWindow }) => {

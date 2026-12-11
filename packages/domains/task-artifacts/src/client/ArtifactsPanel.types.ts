@@ -7,6 +7,8 @@ export interface ArtifactsPanelHandle {
   toggleSearch: () => void
   /** Show or hide the file tree (⇧⌘X, sent by the page around the panel). Pinned: no tree. */
   toggleSidebar: () => void
+  /** Show or hide the file tree (⇧⌘X opening the panel: closed). Pinned: no tree. */
+  setSidebarVisible: (visible: boolean) => void
 }
 
 export interface ArtifactsPanelProps {

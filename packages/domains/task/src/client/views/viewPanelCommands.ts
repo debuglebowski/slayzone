@@ -12,6 +12,7 @@ export type ViewPanelCommand =
   | { type: 'toggle-search' }
   /** An Artifacts panel's file tree (⇧⌘X). */
   | { type: 'toggle-sidebar' }
+  | { type: 'set-sidebar'; visible: boolean }
 
 export interface ViewPanelHandle {
   run: (command: ViewPanelCommand) => void

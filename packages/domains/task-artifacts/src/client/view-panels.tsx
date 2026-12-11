@@ -135,6 +135,7 @@ export function ViewArtifactsPanel({ panelId, instance }: LayoutPanelProps): Rea
       ? registerViewPanelHandle(panelId, {
           run: (command) => {
             if (command.type === 'toggle-sidebar') handle.toggleSidebar()
+            else if (command.type === 'set-sidebar') handle.setSidebarVisible(command.visible)
           }
         })
       : undefined

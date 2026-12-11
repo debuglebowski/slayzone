@@ -301,14 +301,15 @@ function ViewWorkspace({
     if (isRecording) return
     const pressed = (id: string | undefined): boolean => !!id && matchesShortcut(e, getKeys(id))
     // ⇧⌘X: the file tree of the Artifacts panel focused last, else the first on screen.
+    // None on screen: the view's Artifacts comes up (added if it has none), tree closed.
     if (pressed('artifacts-toggle-sidebar')) {
+      e.preventDefault()
       const onScreen = (id: string | null): id is string =>
         !!id && layout.instances[id]?.kind === 'artifacts' && isInstanceOnScreen(layout, id)
       const first = Object.keys(layout.instances).find(onScreen) ?? null
       const target = onScreen(focusedPanel) ? focusedPanel : first
-      if (!target) return
-      e.preventDefault()
-      sendViewPanelCommand(target, { type: 'toggle-sidebar' })
+      if (target) sendViewPanelCommand(target, { type: 'toggle-sidebar' })
+      else sendViewPanelCommand(showKind('artifacts'), { type: 'set-sidebar', visible: false })
       return
     }
     if (!project) return

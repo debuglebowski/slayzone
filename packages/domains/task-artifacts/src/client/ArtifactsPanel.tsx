@@ -420,9 +420,12 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
         toggleSearch: () => setSidebarMode((m) => (m === 'search' ? 'tree' : 'search')),
         toggleSidebar: () => {
           if (!pinned) toggleSidebar()
+        },
+        setSidebarVisible: (visible: boolean) => {
+          if (!pinned && visible !== sidebarShown) commitSidebar({ visible })
         }
       }),
-      [setSelectedId, readOnly, pinned, toggleSidebar]
+      [setSelectedId, readOnly, pinned, toggleSidebar, sidebarShown, commitSidebar]
     )
 
     // --- Inline create/rename handlers ---
