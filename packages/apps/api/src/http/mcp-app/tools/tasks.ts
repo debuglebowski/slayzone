@@ -53,7 +53,7 @@ async function ids(ctx: AppToolContext, refs: string[]): Promise<string[]> {
 export const projectsList = defineTool({
   name: 'projects_list',
   title: 'List projects',
-  description: 'List your SlayZone projects with how many open tasks each has.',
+  description: 'List your SlayZone projects with how many tasks each has (finished ones included).',
   input: {},
   hints: { readOnly: true },
   run: async (_args, ctx) => {
