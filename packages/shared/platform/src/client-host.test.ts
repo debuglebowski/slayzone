@@ -106,6 +106,11 @@ describe('createStorageClientHost (web shell / chromium shell, D3)', () => {
     expect(await call(host, 'update.check')).toBeUndefined()
   })
 
+  it('cannot tell how long the computer was idle', async () => {
+    const host = createStorageClientHost({ kv: memoryKv(), systemTheme: () => 'dark' })
+    expect(await call(host, 'idle.seconds')).toBeNull()
+  })
+
   it('rejects a method outside the contract', async () => {
     const host = createStorageClientHost({ kv: memoryKv(), systemTheme: () => 'dark' })
     await expect(call(host, 'app.quit')).rejects.toThrow(/unknown method/)

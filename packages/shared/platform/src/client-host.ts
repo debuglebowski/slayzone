@@ -72,6 +72,11 @@ export interface ClientHostMethods {
   'zoom.adjust': (command: ZoomCommand) => number
   'update.restart': () => void
   'update.check': () => void
+  /**
+   * Seconds since the person last used this computer (keyboard, mouse); null where the
+   * shell cannot tell (web, chromium). SuperSlay's rest log counts long idle as away.
+   */
+  'idle.seconds': () => number | null
 }
 export type ClientHostMethod = keyof ClientHostMethods
 
@@ -83,7 +88,8 @@ export const CLIENT_HOST_METHODS = [
   'zoom.get',
   'zoom.adjust',
   'update.restart',
-  'update.check'
+  'update.check',
+  'idle.seconds'
 ] as const satisfies readonly ClientHostMethod[]
 
 /** Event → payload (`undefined` = a bare signal). */
@@ -299,7 +305,8 @@ export function createStorageClientHost(opts: {
     'zoom.get': () => 1,
     'zoom.adjust': () => 1,
     'update.restart': () => undefined,
-    'update.check': () => undefined
+    'update.check': () => undefined,
+    'idle.seconds': () => null
   }
 
   return {

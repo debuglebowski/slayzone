@@ -83,7 +83,8 @@ const ARGS: { [K in ClientHostMethod]: z.ZodType<Parameters<ClientHostMethods[K]
   'zoom.get': z.tuple([]),
   'zoom.adjust': z.tuple([z.enum(['in', 'out', 'reset'])]),
   'update.restart': z.tuple([]),
-  'update.check': z.tuple([])
+  'update.check': z.tuple([]),
+  'idle.seconds': z.tuple([])
 }
 
 const ALLOWED = new Set<string>(CLIENT_HOST_METHODS)

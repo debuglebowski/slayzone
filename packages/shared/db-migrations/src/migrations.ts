@@ -6535,6 +6535,29 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec(`ALTER TABLE tasks ADD COLUMN untouched INTEGER NOT NULL DEFAULT 0;`)
     }
+  },
+  {
+    // SuperSlay's rest log (`@slayzone/rest` shared/log.ts), per user (`user_id`; null on
+    // a hub without login): time slaying (SuperSlay open), breaks taken, time away (the
+    // computer idle) and due breaks put off — what the rest meter and the Pomodoro clock
+    // are computed from, and the break stats. An entry still going has no `end_at`; its
+    // client's heartbeat moves `seen_at`. No task content.
+    version: 253,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE rest_log (
+          id TEXT PRIMARY KEY,
+          user_id TEXT,
+          kind TEXT NOT NULL,
+          start_at INTEGER NOT NULL,
+          end_at INTEGER,
+          seen_at INTEGER NOT NULL,
+          break_id TEXT,
+          reason TEXT
+        );
+        CREATE INDEX idx_rest_log_user ON rest_log(user_id, start_at);
+      `)
+    }
   }
 ]
 

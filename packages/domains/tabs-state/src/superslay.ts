@@ -25,8 +25,8 @@ import {
 } from './superslay-layout'
 import {
   DEFAULT_REST_SETTINGS,
-  parseRestSettings,
-  restFromLegacySession,
+  REST_SETTING_KEY,
+  restFromSettingValue,
   type RestSettings
 } from '@slayzone/rest'
 
@@ -276,7 +276,7 @@ export const superSlayKeepLabel = (days: number): string =>
   days === 0 ? 'Forever' : days === 365 ? '1 year' : `${days} days`
 
 /** The per-user setting SuperSlay's settings are kept under (JSON). */
-export const SUPERSLAY_SETTING_KEY = 'superslay'
+export const SUPERSLAY_SETTING_KEY = REST_SETTING_KEY
 
 export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   conditions: { op: 'and', items: [] },
@@ -389,8 +389,7 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
     advance: oneOf(SUPERSLAY_ADVANCES, value.advance, d.advance),
     // Saved before rhythms: the session length as one (No limit: Off; a length: Pomodoro).
     // "When time is up: End the session" is gone: SuperSlay never closes by itself.
-    rest:
-      'rest' in value ? parseRestSettings(value.rest) : restFromLegacySession(value.sessionMinutes),
+    rest: restFromSettingValue(value),
     agentTaskId: typeof value.agentTaskId === 'string' ? value.agentTaskId : d.agentTaskId,
     // Kept before the panels were a layout: their order, which were shown, widths.
     layout:

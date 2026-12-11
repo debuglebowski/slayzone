@@ -516,7 +516,9 @@ function commit(db: Database, p: { id: string }): ErasureManifest {
         'artifact_grants',
         'task_workspaces',
         'open_task_tabs',
-        'push_devices'
+        'push_devices',
+        // Their rest log (SuperSlay's breaks).
+        'rest_log'
       ])
         if (exists(db, table))
           db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(m.scope.userId)

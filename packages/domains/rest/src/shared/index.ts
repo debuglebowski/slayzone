@@ -30,3 +30,21 @@ export {
   restFromLegacySession
 } from './parse'
 export { simulateRest, type SimulatedBreak, type SimulateInput, type Simulation } from './simulate'
+export {
+  computeRestState,
+  intervalsOf,
+  laterUntilOf,
+  localMinuteAt,
+  REST_HEARTBEAT_MS,
+  REST_LOG_KINDS,
+  REST_LOOKBACK_MS,
+  REST_SETTING_KEY,
+  REST_STALE_MS,
+  restFromSettingValue,
+  restFromSuperSlaySetting,
+  restStats,
+  type ComputeRestInput,
+  type RestLogEntry,
+  type RestLogKind,
+  type RestStats
+} from './log'

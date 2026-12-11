@@ -21,7 +21,8 @@ import {
   protocol,
   screen,
   crashReporter,
-  nativeImage
+  nativeImage,
+  powerMonitor
 } from 'electron'
 import { join, sep, resolve } from 'path'
 import { pathToFileURL } from 'url'
@@ -2397,7 +2398,8 @@ app
         'zoom.get': () => mainWindow?.webContents.zoomFactor ?? 1,
         'zoom.adjust': (command) => applyAppZoom(command),
         'update.restart': () => restartForUpdate(),
-        'update.check': () => checkForUpdates()
+        'update.check': () => checkForUpdates(),
+        'idle.seconds': () => powerMonitor.getSystemIdleTime()
       }
     })
     logBoot('client host registered')

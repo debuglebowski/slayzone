@@ -2323,6 +2323,9 @@ run_harness packages/domains/rest/src/shared/pick-break.test.ts
 run_harness packages/domains/rest/src/shared/rest-state.test.ts
 run_harness packages/domains/rest/src/shared/parse.test.ts
 run_harness packages/domains/rest/src/shared/simulate.test.ts
+run_harness packages/domains/rest/src/shared/log.test.ts
+run_harness packages/domains/rest/src/server/rest-router.test.ts
+run_harness packages/domains/task/src/client/superslay/restLogger.test.ts
 
 # Everything registered above runs here, in concurrent lanes (see runners.sh): the node
 # harness runs, ONE vitest run over every run_vitest_files group, and the package runs.

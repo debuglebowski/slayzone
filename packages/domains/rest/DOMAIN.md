@@ -14,12 +14,20 @@ Design: task f377c72c, artifacts `superslay-rest.html` (design) and `superslay-r
 - Defaults: `DEFAULT_REST_SETTINGS`, `DEFAULT_BREAKS`, `BREAK_SUGGESTIONS`, `DEFAULT_CALENDAR_RULES`
 - `parseRestSettings`, `parseBreak`: saved settings, every value checked (`REST_LIMITS` clamps the levers); `restFromLegacySession`: the old session length as a rhythm (No limit → Off, a length → Pomodoro work)
 - `simulateRest`: a stretch of time as the rhythm runs it (slaying all along, each break taken when shown): Settings › Rest's preview
+- The log: `RestLogEntry` (slaying, break, away, skipped; `seenAt` = last heard from), `intervalsOf` (an open entry not heard from in `REST_STALE_MS` ends where it was last heard), `restStats`, `computeRestState` (the log + settings + calendar → `restState` in the user's time zone)
+- `restFromSettingValue`: the `rest` of the saved `superslay` setting (`REST_SETTING_KEY`)
+
+## Server (server/) — on the hub, per user
+
+- `rest_log` table (migration 253), erased with the user's content: `openRestEntry`, `closeRestEntry`, `touchRestEntries` (heartbeat), `listRestLog`. A late heartbeat or close never counts the silence before it
+- `restRouter` (`rest`): `log.open/close/touch/list`, `state`, `onState` (pushed on the user's log changes, `superslay` setting changes, and every `REST_STATE_TICK_MS`)
 
 ## Where it is used
 
 - Stored in the per-user `superslay` setting as `rest` (`@slayzone/tabs-state` `SuperSlaySettings`); a Pomodoro's work is the session clock's length (`superSlaySessionMinutes`)
 - Settings › Rest (`@slayzone/task` `RestSettingsPage`): rhythm and levers, how a due break shows, the user's breaks, the preview
+- The log is written by each device (`@slayzone/task` `RestLogger` via `useRestLog`, mounted with SuperSlay's host): slaying while SuperSlay is open, away while the computer is idle (client host `idle.seconds`, desktop only); nothing with the rhythm Off. `useRestState` reads `rest.onState`
 
 ## Dependencies
 
-None.
+- server: `@slayzone/notify` (settings changes), `@slayzone/platform`, `@slayzone/settings-core`, `@slayzone/trpc-server`

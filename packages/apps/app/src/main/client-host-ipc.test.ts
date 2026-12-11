@@ -60,7 +60,8 @@ beforeEach(() => {
     'zoom.get': vi.fn(() => 1),
     'zoom.adjust': vi.fn(() => 1.1),
     'update.restart': vi.fn(),
-    'update.check': vi.fn()
+    'update.check': vi.fn(),
+    'idle.seconds': vi.fn(() => 42)
   }
   registerClientHostIpc({
     ipc: {

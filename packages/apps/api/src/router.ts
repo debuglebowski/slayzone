@@ -60,6 +60,7 @@ import {
 } from '@slayzone/file-editor/hub'
 import { historyRouter, type HistoryMounts } from '@slayzone/history/server'
 import { hubRouter } from './routers/hub'
+import { restRouter, type RestMounts } from '@slayzone/rest/server'
 import { integrationsRouter, type IntegrationsMounts } from '@slayzone/integrations/server'
 import { notifyRouter, type NotifyMounts } from '@slayzone/notify/server'
 import {
@@ -129,6 +130,8 @@ export const appRouter = router({
   pty: ptyRouter,
   // The signed-in user's phones for push notifications (plans/mobile-push-notifications.md).
   push: pushRouter,
+  // SuperSlay's breaks: the signed-in user's rest log and the rest state from it.
+  rest: restRouter,
   computers: computersRouter,
   settings: settingsRouter,
   // Who else may reach a project, task or artifact (T-100, projects domain).
@@ -205,6 +208,7 @@ export type DomainRouterSlices = [
   AssertAppSlice<IsAppSlice<FeedbackMounts>>,
   AssertAppSlice<IsAppSlice<FileEditorMounts>>,
   AssertAppSlice<IsAppSlice<HistoryMounts>>,
+  AssertAppSlice<IsAppSlice<RestMounts>>,
   AssertAppSlice<IsAppSlice<IntegrationsMounts>>,
   AssertAppSlice<IsAppSlice<MenuMounts>>,
   AssertAppSlice<IsAppSlice<NotifyMounts>>,

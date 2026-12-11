@@ -35,6 +35,7 @@
     "@slayzone/projects": "workspace:*",
     "@slayzone/projects-contracts": "workspace:*",
     "@slayzone/push": "workspace:*",
+    "@slayzone/rest": "workspace:*",
     "@slayzone/settings": "workspace:*",
     "@slayzone/settings-core": "workspace:*",
     "@slayzone/tabs-state": "workspace:*",

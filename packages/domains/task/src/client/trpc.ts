@@ -14,6 +14,7 @@ import type {
 import type { NotifyMounts } from '@slayzone/notify/server'
 import type { ProcessesMounts } from '@slayzone/processes/server'
 import type { ProjectsMounts } from '@slayzone/projects/server'
+import type { RestMounts } from '@slayzone/rest/server'
 import type { SettingsMounts } from '@slayzone/settings-core/server'
 import type { TagsMounts } from '@slayzone/tags/server'
 import type { ChatMounts, PtyMounts } from '@slayzone/terminal/server'
@@ -26,7 +27,7 @@ import type { TimelineMounts } from '../server/timeline-router'
 
 /**
  * Every router task's UI calls: its own `task`, `agentSessions` and `template`, plus
- * `tags`, `history`, `workspace`, `projects`, `settings`, `computers`, `processes`,
+ * `tags`, `history`, `rest`, `workspace`, `projects`, `settings`, `computers`, `processes`,
  * `pty`, `chat` (the chat tab's Sessions picker), `menu`, `notify` and
  * `app.{meta,screenshot,shell,taskWindows,window}`.
  */
@@ -39,6 +40,7 @@ type TaskClientMounts = TaskMounts &
   AgentPromptsMounts &
   TagsMounts &
   HistoryMounts &
+  RestMounts &
   WorkspaceMounts &
   ProjectsMounts &
   SettingsMounts &

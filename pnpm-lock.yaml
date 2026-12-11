@@ -328,6 +328,9 @@ importers:
       '@slayzone/push':
         specifier: workspace:*
         version: link:../../domains/push
+      '@slayzone/rest':
+        specifier: workspace:*
+        version: link:../../domains/rest
       '@slayzone/settings':
         specifier: workspace:*
         version: link:../../domains/settings
@@ -2506,7 +2509,30 @@ importers:
         specifier: workspace:*
         version: link:../../shared/test-utils
 
-  packages/domains/rest: {}
+  packages/domains/rest:
+    dependencies:
+      '@slayzone/notify':
+        specifier: workspace:*
+        version: link:../../shared/notify
+      '@slayzone/platform':
+        specifier: workspace:*
+        version: link:../../shared/platform
+      '@slayzone/settings-core':
+        specifier: workspace:*
+        version: link:../../shared/settings-core
+      '@slayzone/trpc-server':
+        specifier: workspace:*
+        version: link:../../shared/trpc-server
+      '@trpc/server':
+        specifier: ^11.29.0
+        version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@slayzone/test-utils':
+        specifier: workspace:*
+        version: link:../../shared/test-utils
 
   packages/domains/search:
     dependencies:

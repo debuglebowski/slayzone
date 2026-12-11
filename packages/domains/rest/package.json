@@ -7,9 +7,21 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./shared": "./src/shared/index.ts"
+    "./shared": "./src/shared/index.ts",
+    "./server": "./src/server/index.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"
+  },
+  "dependencies": {
+    "@slayzone/notify": "workspace:*",
+    "@slayzone/platform": "workspace:*",
+    "@slayzone/settings-core": "workspace:*",
+    "@slayzone/trpc-server": "workspace:*",
+    "@trpc/server": "^11.29.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@slayzone/test-utils": "workspace:*"
   }
 }
