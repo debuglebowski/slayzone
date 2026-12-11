@@ -145,6 +145,12 @@
     "history.superslay.setUndo added": "Gated: SuperSlay saves a session and its entries only when the default hub has the 'superslay-history' feature (`hubKeepsSuperSlayHistory` → hubHasFeature); on an older hub the session stays in its window and the History panel says so.",
     "history.superslay.listSessions added": "Gated: the History panel lists earlier sessions only when the default hub has 'superslay-history' (`hubKeepsSuperSlayHistory`); an older hub keeps none, so it lists none and nothing is called.",
     "history.superslay.prune added": "Gated: SuperSlay and Settings › Keep history drop old sessions only when the default hub has 'superslay-history' (`hubKeepsSuperSlayHistory`); an older hub keeps none to drop and gets no call.",
-    "pty.onWaitingOn added": "Gated: desktop's terminal-state store and the phone's agent sessions subscribe only when the hub has 'agent-waiting-on' (`useHubHasFeature` / `hubFeatureOrThrow`); an older hub pushes no waits, so nothing shows as waiting there."
+    "pty.onWaitingOn added": "Gated: desktop's terminal-state store and the phone's agent sessions subscribe only when the hub has 'agent-waiting-on' (`useHubHasFeature` / `hubFeatureOrThrow`); an older hub pushes no waits, so nothing shows as waiting there.",
+    "rest.log.open added": "Gated: SuperSlay logs rest to the hub (`useRest`'s logger: open, close, touch) only when the default hub has the 'rest' feature (`useHubHasFeature`); on an older hub rest is off there and nothing is written.",
+    "rest.log.close added": "Gated: SuperSlay logs rest to the hub (`useRest`'s logger: open, close, touch) only when the default hub has the 'rest' feature (`useHubHasFeature`); on an older hub rest is off there and nothing is written.",
+    "rest.log.touch added": "Gated: SuperSlay logs rest to the hub (`useRest`'s logger: open, close, touch) only when the default hub has the 'rest' feature (`useHubHasFeature`); on an older hub rest is off there and nothing is written.",
+    "rest.log.list added": "Gated: the rest meter's graph reads the log only when the hub has 'rest' (`useHubHasFeature` → query `enabled`); an older hub pushes no state, so no meter shows and nothing is read.",
+    "rest.onState added": "Gated: `useRest` subscribes only when the hub has 'rest' (`useHubHasFeature`); an older hub pushes no rest state, so no meter or break shows there.",
+    "rest.state added": "No app client calls it (state arrives by `rest.onState`, gated on 'rest'); it is for the hub's own callers and tests, so an older hub lacking it breaks nothing here."
   }
 }

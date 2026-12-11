@@ -10,6 +10,7 @@ import {
   type PickedBreak,
   type RestState
 } from '@slayzone/rest'
+import { useHubHasFeature } from '@slayzone/transport/client'
 import { cn, Popover, PopoverContent, PopoverTrigger, useNow } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
 import { minutesLabel, openRestSettings } from './restLabels'
@@ -136,7 +137,12 @@ function MeterGraph({ rest, now }: { rest: RestControls; now: number }): React.J
   const trpc = useTRPC()
   // From the hour, so the query stays the same while the popover is open.
   const since = Math.floor((now - GRAPH_MS) / (60 * MIN)) * 60 * MIN
-  const log = useQuery(trpc.rest.log.list.queryOptions({ since: since - GRAPH_MS }))
+  // A hub older than `rest.log` has none to read.
+  const hubHasRest = useHubHasFeature('rest') === true
+  const log = useQuery({
+    ...trpc.rest.log.list.queryOptions({ since: since - GRAPH_MS }),
+    enabled: hubHasRest
+  })
   const W = 240
   const H = 56
   if (!log.data) return <div style={{ height: H }} />

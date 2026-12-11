@@ -9,7 +9,7 @@ import {
   type RestState
 } from '@slayzone/rest'
 import type { RestStateAt } from '@slayzone/rest/server'
-import { getClientHost, useSubscription } from '@slayzone/transport/client'
+import { getClientHost, useHubHasFeature, useSubscription } from '@slayzone/transport/client'
 import { useStableCallback } from '@slayzone/ui'
 import { getTrpcClient, useTRPC } from '../trpc'
 import { RestLogger, type RestLogApi } from './restLogger'
@@ -52,7 +52,10 @@ const timeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone 
  */
 export function useRest({ open, rest }: { open: boolean; rest: RestSettings }): RestControls {
   const trpc = useTRPC()
-  const on = rest.rhythm !== 'off'
+  // A hub older than `rest.*` keeps no rest log and pushes no state: with it, rest is off
+  // (nothing logged, nothing subscribed — `pnpm check:api-compat`).
+  const hubHasRest = useHubHasFeature('rest') === true
+  const on = rest.rhythm !== 'off' && hubHasRest
   // Writes not yet landed, and when the last one landed: a break shows again only from a
   // state the hub computed after them (else Back would show the break it just ended).
   const [written, setWritten] = useState({ pending: 0, at: 0 })
