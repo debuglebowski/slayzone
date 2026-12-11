@@ -2,7 +2,8 @@
  * needs_attention (unread) flag — running → idle/error only flags the task when the
  * session has had real user input. Spawn/banner settle on auto-respawn after
  * task open must NOT flag. `acknowledged` (Needs you → Idle) is cleared only by the
- * MAIN agent starting a user turn; other tabs and a spawn settle keep it.
+ * MAIN agent's user turn — as it starts or as it ends (a turn's running edge can come
+ * before its input mark, `attention.ts`); other tabs and a spawn settle keep it.
  */
 import { test, expect, seed, resetApp } from '../fixtures/electron'
 import { TEST_PROJECT_PATH } from '../fixtures/electron'
@@ -175,10 +176,17 @@ test.describe('Attention flag gating', () => {
     expect(await readAck(electronApp, taskId)).toBe(1)
   })
 
-  test('a turn ending never touches acknowledged', async ({ electronApp }) => {
+  test('a user turn ending clears acknowledged: its stop needs you', async ({ electronApp }) => {
     await markUserInput(electronApp, sid(taskId))
     await fireStateChange(electronApp, sid(taskId), 'idle', 'running')
     expect(await readFlag(electronApp, taskId)).toBe(1)
+    expect(await readAck(electronApp, taskId)).toBe(0)
+  })
+
+  test('a turn ending without user input (a settle) keeps acknowledged', async ({
+    electronApp
+  }) => {
+    await fireStateChange(electronApp, sid(taskId), 'idle', 'running')
     expect(await readAck(electronApp, taskId)).toBe(1)
   })
 })
