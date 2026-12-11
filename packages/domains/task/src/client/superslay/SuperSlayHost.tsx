@@ -38,9 +38,12 @@ function SuperSlayHostOn({ board, usage }: SuperSlayHostProps): React.JSX.Elemen
   const open = useSuperSlay((s) => s.open)
   const buttonShown = useSuperSlay((s) => s.buttons > 0)
   const { settings, update } = useSuperSlaySettings()
-  const data = useSuperSlayData(board, settings, { controls: open || buttonShown })
-  const count = data.queue.length
   const rest = useRest({ open, rest: settings.rest })
+  const data = useSuperSlayData(board, settings, {
+    controls: open || buttonShown,
+    rest: rest.state
+  })
+  const count = data.queue.length
 
   useEffect(() => {
     setSuperSlayState({ available: true })

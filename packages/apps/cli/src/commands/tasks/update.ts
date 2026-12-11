@@ -13,6 +13,10 @@ export interface UpdateOpts {
   priority?: string
   /** On the project's scale (the hub checks it); false (`--no-estimate`) clears. */
   estimate?: string | false
+  /** Like `estimate`, set as the task's agent: dropped while a person's estimate is set. */
+  agentEstimate?: string
+  /** The next run (`45`, `90m`, `1.5h`); false (`--no-next-run`) clears it. */
+  nextRun?: string | false
   due?: string | false
   parent?: string | false
   /** A hub user (`me`, an email or a user id); false (`--no-assignee`) unassigns. */
@@ -57,6 +61,20 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     console.error('Cannot use both --description and --append-description.')
     process.exit(1)
   }
+  if (opts.estimate !== undefined && opts.agentEstimate !== undefined) {
+    console.error('Cannot use both --estimate and --agent-estimate.')
+    process.exit(1)
+  }
+  const nextRun =
+    opts.nextRun === false
+      ? null
+      : opts.nextRun === undefined
+        ? undefined
+        : parseNextRun(opts.nextRun)
+  if (nextRun === 'invalid') {
+    console.error('--next-run takes minutes or hours: 45, 90m, 1.5h (up to 24h).')
+    process.exit(1)
+  }
   if (
     opts.project === undefined &&
     opts.title === undefined &&
@@ -65,6 +83,8 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     opts.status === undefined &&
     opts.priority === undefined &&
     opts.estimate === undefined &&
+    opts.agentEstimate === undefined &&
+    opts.nextRun === undefined &&
     opts.due === undefined &&
     opts.parent === undefined &&
     opts.assignee === undefined &&
@@ -76,7 +96,7 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     opts.needsAttention === undefined
   ) {
     console.error(
-      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --pr, --no-pr, --issue, --no-issue, --needs-attention, --no-needs-attention'
+      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --agent-estimate, --next-run, --no-next-run, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --pr, --no-pr, --issue, --no-issue, --needs-attention, --no-needs-attention'
     )
     process.exit(1)
   }
@@ -105,6 +125,11 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
   if (opts.priority) body.priority = parseInt(opts.priority, 10)
   if (typeof opts.estimate === 'string') body.estimate = opts.estimate
   else if (opts.estimate === false) body.estimate = null
+  if (opts.agentEstimate !== undefined) {
+    body.estimate = opts.agentEstimate
+    body.estimateBy = 'agent'
+  }
+  if (nextRun !== undefined) body.nextRunMinutes = nextRun
   if (typeof opts.due === 'string') body.dueDate = opts.due
   else if (opts.due === false) body.dueDate = null
   if (opts.parent === false) body.parentId = null
@@ -173,9 +198,23 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     body.repoName = sourceRepo === projectPath ? null : path.relative(projectPath, sourceRepo)
   }
 
-  const { data: updated } = await apiPatch<{ ok: true; data: { id: string; title: string } }>(
-    `/api/tasks/${encodeURIComponent(idPrefix)}`,
-    body
-  )
+  const { data: updated } = await apiPatch<{
+    ok: true
+    data: { id: string; title: string; estimate_source?: string | null }
+  }>(`/api/tasks/${encodeURIComponent(idPrefix)}`, body)
   console.log(`Updated: ${updated.id.slice(0, 8)}  ${updated.title}`)
+  if (opts.agentEstimate !== undefined && updated.estimate_source === 'user')
+    console.log('Kept the estimate a person set: an agent never overwrites it.')
+}
+
+/**
+ * `--next-run`: whole minutes (`45`, `90m`, `90 min`) or hours (`1.5h`), 1 min – 24 h;
+ * 'invalid' otherwise.
+ */
+export function parseNextRun(raw: string): number | 'invalid' {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?)?\s*$/i.exec(raw)
+  if (!m) return 'invalid'
+  const n = Number(m[1]) * (m[2] && /^h/i.test(m[2]) ? 60 : 1)
+  const minutes = Math.round(n)
+  return minutes >= 1 && minutes <= 1440 ? minutes : 'invalid'
 }

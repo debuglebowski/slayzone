@@ -8,6 +8,8 @@ export interface CreateOpts {
   priority?: string
   /** On the project's scale: a number or a t-shirt size (the hub checks it). */
   estimate?: string
+  /** Like `estimate`, set as the task's agent (`estimateBy: 'agent'`). */
+  agentEstimate?: string
   due?: string
   /** A hub user: `me`, an email or a user id (the hub resolves it). */
   assignee?: string
@@ -30,6 +32,11 @@ export async function createAction(title: string, opts: CreateOpts): Promise<voi
       console.error('Priority must be 1-5.')
       process.exit(1)
     }
+  }
+
+  if (opts.estimate !== undefined && opts.agentEstimate !== undefined) {
+    console.error('Cannot use both --estimate and --agent-estimate.')
+    process.exit(1)
   }
 
   // POST /api/tasks owns project-ref resolution, status-alias resolution against
@@ -56,7 +63,8 @@ export async function createAction(title: string, opts: CreateOpts): Promise<voi
     description: opts.description,
     status: opts.status,
     priority: opts.priority ? parseInt(opts.priority, 10) : undefined,
-    estimate: opts.estimate,
+    estimate: opts.estimate ?? opts.agentEstimate,
+    ...(opts.agentEstimate !== undefined ? { estimateBy: 'agent' } : {}),
     dueDate: opts.due,
     assigneeUser: opts.assignee,
     template: opts.template,

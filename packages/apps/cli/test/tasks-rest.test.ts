@@ -865,6 +865,62 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI id-prefix addressing works without a local d
     }
   })
 
+  test('tasks update --agent-estimate sizes the task as its agent; a person’s estimate stays', async () => {
+    db.prepare("UPDATE projects SET estimate_scale = 'tshirt' WHERE id = ?").run(projectId)
+    try {
+      const id = seed('AgentEstimate')
+      const row = () =>
+        db.prepare('SELECT estimate, estimate_source FROM tasks WHERE id = ?').get(id) as {
+          estimate: number | null
+          estimate_source: string | null
+        }
+      let r = await runCli(['tasks', 'update', id.slice(0, 8), '--agent-estimate', 'L'], noDbEnv)
+      expect(r.exitCode).toBe(0)
+      expect(row()).toEqual({ estimate: 5, estimate_source: 'agent' })
+      r = await runCli(['tasks', 'update', id.slice(0, 8), '--estimate', 'S'], noDbEnv)
+      expect(row()).toEqual({ estimate: 2, estimate_source: 'user' })
+      r = await runCli(['tasks', 'update', id.slice(0, 8), '--agent-estimate', 'XL'], noDbEnv)
+      expect(r.exitCode).toBe(0)
+      expect(r.stdout).toContain('Kept the estimate a person set')
+      expect(row()).toEqual({ estimate: 2, estimate_source: 'user' })
+      r = await runCli(
+        ['tasks', 'update', id.slice(0, 8), '--estimate', 'M', '--agent-estimate', 'L'],
+        noDbEnv
+      )
+      expect(r.exitCode).toBe(1)
+      expect(r.stderr).toContain('Cannot use both --estimate and --agent-estimate.')
+    } finally {
+      db.prepare('UPDATE projects SET estimate_scale = NULL WHERE id = ?').run(projectId)
+    }
+  })
+
+  test('tasks update --next-run sets the minutes (60, 90m, 1.5h); --no-next-run clears', async () => {
+    const id = seed('NextRun')
+    const minutes = () =>
+      (
+        db.prepare('SELECT next_run_minutes FROM tasks WHERE id = ?').get(id) as {
+          next_run_minutes: number | null
+        }
+      ).next_run_minutes
+    for (const [arg, want] of [
+      ['60', 60],
+      ['90m', 90],
+      ['1.5h', 90],
+      ['2h', 120]
+    ] as const) {
+      const r = await runCli(['tasks', 'update', id.slice(0, 8), '--next-run', arg], noDbEnv)
+      expect(r.exitCode).toBe(0)
+      expect(minutes()).toBe(want)
+    }
+    let r = await runCli(['tasks', 'update', id.slice(0, 8), '--next-run', 'soon'], noDbEnv)
+    expect(r.exitCode).toBe(1)
+    expect(r.stderr).toContain('--next-run takes minutes or hours: 45, 90m, 1.5h (up to 24h).')
+    expect(minutes()).toBe(120)
+    r = await runCli(['tasks', 'update', id.slice(0, 8), '--no-next-run'], noDbEnv)
+    expect(r.exitCode).toBe(0)
+    expect(minutes()).toBeNull()
+  })
+
   test('tasks update: unknown status exits 1 with the CLI wording', async () => {
     const id = seed('PrefixBadStatus')
     const r = await runCli(['tasks', 'update', id.slice(0, 8), '--status', 'nonsense'], noDbEnv)

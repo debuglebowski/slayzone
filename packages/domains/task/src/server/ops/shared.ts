@@ -16,6 +16,7 @@ import {
   serializeTaskLayout,
   prioritySchema,
   estimateSchema,
+  nextRunMinutesSchema,
   validateReparent,
   reparentErrorMessage,
   wakesFromSnooze,
@@ -1165,6 +1166,15 @@ function assertValidTaskUpdate(data: UpdateTaskInput, target: UpdateTarget): voi
       `Invalid estimate ${JSON.stringify(data.estimate)}: must be an integer 1-16.`
     )
   }
+  if (
+    data.nextRunMinutes !== undefined &&
+    data.nextRunMinutes !== null &&
+    !nextRunMinutesSchema.safeParse(data.nextRunMinutes).success
+  ) {
+    throw new InvalidTaskUpdateError(
+      `Invalid next run ${JSON.stringify(data.nextRunMinutes)}: must be whole minutes 1-1440.`
+    )
+  }
   if (target.assigneeOutsideProject) {
     throw new InvalidTaskUpdateError(ASSIGNEE_OUTSIDE_PROJECT)
   }
@@ -1453,8 +1463,21 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     values.push(data.priority)
   }
   if (data.estimate !== undefined) {
-    fields.push('estimate = ?')
-    values.push(data.estimate)
+    const source = data.estimate === null ? null : (data.estimateBy ?? 'user')
+    if (data.estimateBy === 'agent') {
+      // An agent sizes a task, but never over a person's estimate (SET reads the row as
+      // it was, so both columns test the old values).
+      const keep = "estimate_source = 'user' AND estimate IS NOT NULL"
+      fields.push(
+        `estimate = CASE WHEN ${keep} THEN estimate ELSE ? END`,
+        `estimate_source = CASE WHEN ${keep} THEN estimate_source ELSE ? END`
+      )
+    } else fields.push('estimate = ?', 'estimate_source = ?')
+    values.push(data.estimate, source)
+  }
+  if (data.nextRunMinutes !== undefined) {
+    fields.push('next_run_minutes = ?')
+    values.push(data.nextRunMinutes)
   }
   if (data.progress !== undefined) {
     fields.push('progress = ?')

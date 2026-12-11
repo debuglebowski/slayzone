@@ -1,12 +1,15 @@
 /**
  * Task estimates (Linear-style). A project picks a scale (`projects.estimate_scale`;
- * null = estimates off, the default); a task stores its estimate as points
+ * null = estimates off; a new project starts on `DEFAULT_ESTIMATE_SCALE`); a task stores its estimate as points
  * (`tasks.estimate`, null = none). Points, not a scale index: sums stay meaningful
  * and a value survives a scale switch (shown on the new scale by its nearest step).
  */
 
 export const ESTIMATE_SCALES = ['exponential', 'fibonacci', 'linear', 'tshirt'] as const
 export type EstimateScale = (typeof ESTIMATE_SCALES)[number]
+
+/** The scale a new project starts on: T-shirt sizes, which SuperSlay's Smart rule reads. */
+export const DEFAULT_ESTIMATE_SCALE: EstimateScale = 'tshirt'
 
 export interface EstimateOption {
   value: number

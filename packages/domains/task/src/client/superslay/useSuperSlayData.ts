@@ -5,6 +5,7 @@ import {
   isConditionGroup,
   superSlayProjectIds,
   nextSnoozeWake,
+  smartContextFromRest,
   superSlayQueue,
   useTabStore,
   waitingTasks,
@@ -15,6 +16,7 @@ import {
   type WaitingTask
 } from '@slayzone/tabs-state'
 import { isAcknowledged, isTaskSnoozed, type Task } from '@slayzone/task-contracts'
+import type { RestState } from '@slayzone/rest'
 import type { Tag } from '@slayzone/tags/shared'
 import { useTaskBlockers, useTerminalStateStore } from '@slayzone/terminal'
 import { useNow } from '@slayzone/ui'
@@ -81,15 +83,19 @@ export interface SuperSlayData {
 export function useSuperSlayData(
   board: SuperSlayBoard,
   settings: SuperSlaySettings,
-  /** Read who orchestrates whom when the rules ask (off: while SuperSlay is out of sight). */
-  want: { controls: boolean } = { controls: true }
+  want: {
+    /** Read who orchestrates whom when the rules ask. Default on; off while SuperSlay is out of sight. */
+    controls?: boolean
+    /** Where the user's rest stands (`useRest`), for the Smart rule; null: not known. */
+    rest?: RestState | null
+  } = {}
 ): SuperSlayData {
   const states = useTerminalStateStore((s) => s.byId)
   // Agents blocked on a question / permission: they wait on you whatever their state.
   const blockers = useTaskBlockers()
   const reports = useBoardReports({
     digest: false,
-    controls: want.controls && usesControlled(settings)
+    controls: (want.controls ?? true) && usesControlled(settings)
   })
   const tabs = useTabStore((s) => s.tabs)
   // "Waiting at least 30 min" and Overdue move with the clock; a minute is fine enough.
@@ -116,11 +122,18 @@ export function useSuperSlayData(
     isDone: isClosed,
     now
   })
+  const byId = new Map(board.tasks.map((t) => [t.id, t]))
   const facts: SuperSlayFacts = {
     now,
     controlledIds: new Set(reports.controls.map((c) => c.taskId)),
     openTabIds: new Set(tabs.flatMap((t) => (t.type === 'task' ? [t.taskId] : []))),
-    tagsOf: (id) => board.taskTags?.get(id) ?? NO_TAGS
+    tagsOf: (id) => board.taskTags?.get(id) ?? NO_TAGS,
+    // The Smart rule: the next meeting and the rest meter, as the hub pushes them, and
+    // each wait's Next run, as its agent said.
+    smart: {
+      ...smartContextFromRest(want.rest ?? null, now),
+      nextRunOf: (id) => byId.get(id)?.next_run_minutes ?? null
+    }
   }
   const queue = superSlayQueue(waiting, settings, facts)
   let workingCount = 0
@@ -137,7 +150,6 @@ export function useSuperSlayData(
     if (!out && (projectIds.length === 0 || projectIds.includes(t.project_id))) working.push(t)
   }
 
-  const byId = new Map(board.tasks.map((t) => [t.id, t]))
   const closed = (id: string): boolean => {
     const t = byId.get(id)
     return !t || !!t.archived_at || isClosed(t)

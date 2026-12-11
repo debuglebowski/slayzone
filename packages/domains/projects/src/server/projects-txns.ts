@@ -1,7 +1,11 @@
 import type { Database } from 'better-sqlite3'
 import type { TxnSigOf } from '@slayzone/platform'
 import type { ColumnConfig, WorkflowCategory } from '@slayzone/projects-contracts'
-import { getDefaultStatus, resolveColumns } from '@slayzone/projects-contracts'
+import {
+  DEFAULT_ESTIMATE_SCALE,
+  getDefaultStatus,
+  resolveColumns
+} from '@slayzone/projects-contracts'
 
 /**
  * Named-transaction adapters for the projects domain. These are the conditional
@@ -299,8 +303,8 @@ export const projectsTxns = {
         )
         .get() as { sort_order: number }
       const stmt = db.prepare(`
-        INSERT INTO projects (id, name, color, path, default_computer_id, columns_config, sort_order, created_at, updated_at, owner_user_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO projects (id, name, color, path, default_computer_id, columns_config, sort_order, created_at, updated_at, owner_user_id, estimate_scale)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       stmt.run(
         p.id,
@@ -312,7 +316,8 @@ export const projectsTxns = {
         nextOrder,
         p.createdAt,
         p.updatedAt,
-        p.ownerUserId
+        p.ownerUserId,
+        DEFAULT_ESTIMATE_SCALE
       )
       return db.prepare('SELECT * FROM projects WHERE id = ?').get(p.id) as Row
     })(),

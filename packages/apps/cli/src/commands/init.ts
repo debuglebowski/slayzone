@@ -26,6 +26,8 @@ Never read or write SlayZone's own data (\`$SLAYZONE_ROOT\`, \`~/.slayzone\`, it
 Prefer native file-editing tools for ordinary source changes. Use scripts when bulk transformations materially benefit from them. Formatters, generators, and package managers may write their normal outputs.
 
 During a long turn you may post a progress line with \`slay report note "<text>"\` (optional, never required). When your turn ends, SlayZone shows the first line of your last message as the task's status.
+
+Help SuperSlay order the user's queue: once you know the work (after planning, or at the end of your first turn), size your task with \`slay tasks update --agent-estimate <XS|S|M|L|XL>\` (a person's estimate is kept). When you stop to wait on the user and their answer lets you work alone for a while, say how long first: \`slay tasks update --next-run 45m\`.
 `
 
 type SkillStats = { installed: number; updated: number; skipped: number }

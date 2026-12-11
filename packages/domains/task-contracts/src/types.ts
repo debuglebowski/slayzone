@@ -785,6 +785,9 @@ export interface TaskCommitGraphConfig {
   breakOnMerges?: boolean
 }
 
+/** Who set a task's estimate: a person, or the task's agent. */
+export type EstimateSource = 'user' | 'agent'
+
 export interface Task {
   id: string
   project_id: string
@@ -805,6 +808,19 @@ export interface Task {
    * not estimated. Optional: an older hub has no column.
    */
   estimate?: number | null
+  /**
+   * Who set `estimate`: a person (`user`) or the task's agent (`agent`, sizing it for
+   * SuperSlay's Smart rule). An agent never overwrites a person's. Null: no estimate.
+   * Optional: an older hub has no column.
+   */
+  estimate_source?: EstimateSource | null
+  /**
+   * Minutes the task's agent says it works alone once you answer its current wait
+   * (SuperSlay's Smart rule: Unblocks). Set by the agent (`slay tasks update
+   * --next-run`), cleared by the hub when the main agent runs again. Null: unsaid.
+   * Optional: an older hub has no column.
+   */
+  next_run_minutes?: number | null
   progress: number // 0-100, default 0
   order: number
   due_date: string | null
@@ -991,6 +1007,8 @@ export interface CreateTaskInput {
   priority?: number
   /** Points on the project's estimate scale (`estimateSchema`). */
   estimate?: number | null
+  /** Who sets `estimate`; absent: a person. */
+  estimateBy?: EstimateSource
   dueDate?: string
   agentId?: AgentId
   claudeFlags?: string
@@ -1056,6 +1074,13 @@ export interface UpdateTaskInput {
   priority?: number
   /** Points on the project's estimate scale (`estimateSchema`); null clears. */
   estimate?: number | null
+  /**
+   * Who sets `estimate`; absent: a person. An agent's (`agent`) is dropped while the
+   * task has a person's estimate.
+   */
+  estimateBy?: EstimateSource
+  /** `next_run_minutes` (1 – 1440); null clears. */
+  nextRunMinutes?: number | null
   progress?: number
   dueDate?: string | null
   projectId?: string

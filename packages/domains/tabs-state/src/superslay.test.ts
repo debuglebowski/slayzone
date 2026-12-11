@@ -43,6 +43,7 @@ import {
 } from './superslay'
 import { superSlayPanelsOnScreen } from './superslay-layout'
 import { panelColumns } from './superslay-layout.testing'
+import { DEFAULT_SMART_WEIGHTS } from './superslay-smart'
 
 const task = (id: string, over: Partial<SuperSlayTask> = {}): SuperSlayTask => ({
   id,
@@ -486,6 +487,41 @@ describe('superSlayQueue', () => {
         ids(superSlayQueue(list, rules([], [{ ...sortRule('pinned'), dir: 'desc' }]), facts()))
       ).toEqual(['a', 'b', 'c'])
     })
+
+    describe('Smart', () => {
+      const list = [
+        w('review', NOW - 60_000, { estimate: 8 }, 'finished'),
+        w('perm', NOW - 60_000, {}, 'permission'),
+        w('plan', NOW - 60_000, { pinned: true }, 'asks')
+      ]
+
+      it('a new Smart rule carries the Balanced weights', () => {
+        expect(sortRule('smart').weights).toEqual(DEFAULT_SMART_WEIGHTS)
+      })
+
+      it('orders by its score; no context needed', () => {
+        const q = superSlayQueue(list, rules([], [sortRule('smart')]), facts())
+        expect(ids(q)).toEqual(['perm', 'plan', 'review'])
+      })
+
+      it('reads the Next run and the meeting from the facts', () => {
+        const busy = {
+          ...sortRule('smart'),
+          weights: { importance: 0, quick: 0, unblocks: 5, waited: 0 }
+        }
+        const smart = {
+          meetingInMinutes: null,
+          restMeter: null,
+          nextRunOf: (id: string) => (id === 'review' ? 90 : null)
+        }
+        expect(ids(superSlayQueue(list, rules([], [busy]), facts({ smart })))[0]).toBe('review')
+      })
+
+      it('rules above it still win', () => {
+        const q = superSlayQueue(list, rules([], [sortRule('pinned'), sortRule('smart')]), facts())
+        expect(ids(q)).toEqual(['plan', 'perm', 'review'])
+      })
+    })
   })
 })
 
@@ -555,6 +591,7 @@ describe('settings', () => {
           { field: 'due', dir: 'desc' },
           { field: 'due', dir: 'asc' },
           { field: 'tags', order: ['t1', 3] },
+          { field: 'smart', weights: { importance: 9, quick: 1 } },
           { field: 'nope' }
         ],
         advance: 'sideways',
@@ -585,7 +622,13 @@ describe('settings', () => {
       sorts: [
         { field: 'reason', dir: 'asc', order: ['error', 'asks'] },
         { field: 'due', dir: 'desc', order: [] },
-        { field: 'tags', dir: 'asc', order: ['t1'] }
+        { field: 'tags', dir: 'asc', order: ['t1'] },
+        {
+          field: 'smart',
+          dir: 'asc',
+          order: [],
+          weights: { importance: 5, quick: 1, unblocks: 3, waited: 1 }
+        }
       ],
       advance: 'countdown',
       rest: expect.objectContaining({ rhythm: 'pomodoro', show: 'nudge' }),

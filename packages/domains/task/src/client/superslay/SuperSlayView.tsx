@@ -92,6 +92,7 @@ import { SuperSlayLayout } from './SuperSlayLayout'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
 import { BreakPill, BreakScreen, RestMeter, useBreakOffer } from './SuperSlayRest'
+import { smartChipsOf } from './smartChips'
 import {
   createSuperSlayPageBridge,
   SuperSlayPageContext,
@@ -868,6 +869,7 @@ export function SuperSlayView({
                 order={waitedOrder(settings.sorts)}
                 onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
                 onPick={(taskId) => goTo(taskId, false, 'pick')}
+                chipsOf={smartChipsOf(settings.sorts, data.facts)}
               />
             ),
             history: () => (

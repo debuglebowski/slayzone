@@ -6558,6 +6558,23 @@ export const migrations: Migration[] = [
         CREATE INDEX idx_rest_log_user ON rest_log(user_id, start_at);
       `)
     }
+  },
+  {
+    // SuperSlay's Smart rule. `next_run_minutes`: how long the task's agent says it
+    // works alone once you answer its current wait (null: unsaid), cleared when the
+    // agent runs again. `estimate_source`: who set the estimate ('user' | 'agent'); an
+    // agent never overwrites a person's, and estimates set before this were a person's.
+    // Estimates go on for every project that has them off, as T-shirt sizes (Smart
+    // reads a task's size; new projects start with T-shirt too).
+    version: 254,
+    up: (db) => {
+      db.exec(`
+        ALTER TABLE tasks ADD COLUMN next_run_minutes INTEGER DEFAULT NULL;
+        ALTER TABLE tasks ADD COLUMN estimate_source TEXT DEFAULT NULL;
+        UPDATE tasks SET estimate_source = 'user' WHERE estimate IS NOT NULL;
+        UPDATE projects SET estimate_scale = 'tshirt' WHERE estimate_scale IS NULL;
+      `)
+    }
   }
 ]
 

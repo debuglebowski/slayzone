@@ -298,5 +298,26 @@ export {
   type SuperSlaySortKind,
   type SuperSlayTask,
   type TallySnapshot,
-  type WaitingTask
+  type WaitingTask,
+  smartContextOf
 } from './superslay'
+export {
+  DEFAULT_SMART_WEIGHTS,
+  handleMinutes,
+  nextRunMinutes,
+  smartPresetOf,
+  smartSize,
+  smartContextFromRest,
+  smartWhy,
+  SMART_INPUTS,
+  SMART_INPUT_LABELS,
+  SMART_PRESETS,
+  SMART_WEIGHT_MAX,
+  type SmartContext,
+  type SmartInput,
+  type SmartPreset,
+  type SmartSize,
+  type SmartWeights,
+  type SmartWhy,
+  type SmartWhyKey
+} from './superslay-smart'

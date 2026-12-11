@@ -46,13 +46,14 @@ import type { ValueOption } from './ConditionBuilder'
  * Priority, then Time waiting"), each a chip (field · how · ×), dragged by its grip into
  * another order. A `rank` field picks the values that go first in a checkbox list
  * (checked come first, top to bottom; dragged into their order); a `value` or `flag`
- * field flips between its two directions.
+ * field flips between its two directions; a `custom` field (SuperSlay's Smart) edits
+ * itself with the rule set's own `customHow`.
  */
 
 export interface SortField {
   label: string
   icon: LucideIcon
-  kind: 'rank' | 'value' | 'flag'
+  kind: 'rank' | 'value' | 'flag' | 'custom'
   /** A value / flag field's directions as read (`asc`, `desc`): "Urgent first", … */
   dirs?: readonly [string, string]
 }
@@ -72,14 +73,20 @@ export interface SortFields<F extends string> {
   options: (field: F) => ValueOption[]
   /** A new rule on `field`, at its defaults. */
   newRule: (field: F) => SortRule<F>
+  /**
+   * A `custom` field's "how" segment, its own editor. The rule is the rule set's own
+   * (extra keys kept through every edit), so the caller reads its own keys off it.
+   */
+  customHow?: (rule: SortRule<F>, onEdit: (edit: RuleEdit<F>) => void) => ReactNode
 }
 
 /** A change to the rules, made from the newest ones (quick changes all land). */
 export type SortsEdit<F extends string> = (current: SortRule<F>[]) => SortRule<F>[]
 /** A change to one rule as it is now; null removes it. */
-type RuleEdit<F extends string> = (current: SortRule<F>) => SortRule<F> | null
+export type RuleEdit<F extends string> = (current: SortRule<F>) => SortRule<F> | null
 
 const KIND_HEADINGS: Record<SortField['kind'], string> = {
+  custom: 'Smart',
   rank: 'Order of values',
   value: 'Values',
   flag: 'First or last'
@@ -117,7 +124,7 @@ function FieldMenu<F extends string>({
   onPick: (field: F) => void
   testId: string
 }): React.JSX.Element {
-  const kinds = (['rank', 'value', 'flag'] as const).filter((k) =>
+  const kinds = (['custom', 'rank', 'value', 'flag'] as const).filter((k) =>
     fields.order.some((f) => fields.fields[f].kind === k)
   )
   return (
@@ -244,7 +251,7 @@ export function SortRules<F extends string>({
   )
 }
 
-const SEG =
+export const SEG =
   'flex h-full min-w-0 items-center gap-1.5 px-2 text-xs whitespace-nowrap outline-none hover:bg-accent focus-visible:bg-accent'
 
 /** One rule: "then" · [grip, field] · how · ×. */
@@ -329,7 +336,9 @@ function RuleRow<F extends string>({
             </PopoverContent>
           </Popover>
         </span>
-        {def.kind === 'rank' ? (
+        {def.kind === 'custom' && fields.customHow ? (
+          fields.customHow(rule, onEdit)
+        ) : def.kind === 'rank' ? (
           <RankValues rule={rule} fields={fields} label={def.label} onEdit={onEdit} />
         ) : (
           <button

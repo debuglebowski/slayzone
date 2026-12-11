@@ -56,6 +56,8 @@ import {
   TooltipTrigger,
   useNow
 } from '@slayzone/ui'
+import { SmartRuleHow } from './SmartRuleHow'
+import { SmartChipRow, smartChipsOf, type SmartChips } from './smartChips'
 import {
   AddCondition,
   AddSort,
@@ -135,11 +137,16 @@ const SORT_LABELS: Record<SuperSlaySortField, { label: string; icon: SortField['
   open: { label: 'Open in a tab', icon: AppWindow },
   overdue: { label: 'Overdue', icon: TriangleAlert },
   controlled: { label: 'Orchestrated', icon: Network },
-  subtask: { label: 'Sub-task', icon: GitFork }
+  subtask: { label: 'Sub-task', icon: GitFork },
+  smart: { label: 'Smart', icon: Sparkles }
 }
 
 const SORT_FIELDS = Object.fromEntries(
-  SUPERSLAY_SORT_FIELDS.map((f) => [f, { ...SORT_LABELS[f], ...SUPERSLAY_SORTS[f] }])
+  SUPERSLAY_SORT_FIELDS.map((f) => {
+    const { kind, ...rest } = SUPERSLAY_SORTS[f]
+    // Smart edits itself (`SmartRuleHow`).
+    return [f, { ...SORT_LABELS[f], ...rest, kind: kind === 'smart' ? 'custom' : kind }]
+  })
 ) as Record<SuperSlaySortField, SortField>
 
 const dot = (color: string): ReactNode => (
@@ -227,7 +234,8 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
     order: SUPERSLAY_SORT_FIELDS,
     options: listOptions,
     // A new rank rule ranks every value in its natural order; uncheck to narrow.
-    newRule: (f) => sortRule(f, f === 'reason' ? [] : listOptions(f).map((o) => o.value))
+    newRule: (f) => sortRule(f, f === 'reason' ? [] : listOptions(f).map((o) => o.value)),
+    customHow: (rule, onEdit) => <SmartRuleHow rule={rule} onEdit={onEdit} />
   }
   const editor = useConditionEditor(
     settings.conditions,
@@ -394,6 +402,7 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
               onBringBack={bringBack}
               projects={b.projects}
               counts={SUPERSLAY_REASONS.map((r) => ({ ...r, count: waitingFor(r.key) }))}
+              chipsOf={smartChipsOf(settings.sorts, data.facts)}
             />
           )}
         </div>
@@ -480,7 +489,8 @@ function QueuePreview({
   leftOutIds,
   onBringBack,
   projects,
-  counts
+  counts,
+  chipsOf
 }: {
   queue: readonly WaitingTask<Task>[]
   left: readonly WaitingTask<Task>[]
@@ -489,6 +499,8 @@ function QueuePreview({
   onBringBack: (taskId: string) => void
   projects: SuperSlayBoard['projects']
   counts: ReadonlyArray<{ key: SuperSlayReason; label: string; count: number }>
+  /** A queued task's Smart chips, while the order has a Smart rule; null: none. */
+  chipsOf: ((w: WaitingTask<Task>) => SmartChips) | null
 }): React.JSX.Element {
   const now = useNow(60_000)
   const colorOf = new Map(projects.map((p) => [p.id, p.color]))
@@ -511,6 +523,7 @@ function QueuePreview({
       </span>
       {dot(colorOf.get(w.task.project_id) ?? 'var(--muted-foreground)')}
       <span className="min-w-0 flex-1 truncate">{w.task.title}</span>
+      {n != null && chipsOf && <SmartChipRow chips={chipsOf(w)} />}
       {leftOutIds.includes(w.task.id) && <BringBack taskId={w.task.id} onBringBack={onBringBack} />}
       <PriorityIcon priority={w.task.priority} className="size-3.5 shrink-0" />
       <span className="w-8 shrink-0 text-right text-xs tabular-nums text-muted-foreground">

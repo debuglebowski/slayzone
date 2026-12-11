@@ -1,6 +1,6 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import { currentSecurityContext } from '@slayzone/platform/security-log'
-import type { ProviderConfig, Task } from '@slayzone/task-contracts'
+import type { EstimateSource, ProviderConfig, Task } from '@slayzone/task-contracts'
 import { ensureMainTab } from '@slayzone/task-terminals/server'
 import { buildTaskCreatedEvents } from '../history.js'
 import { assertAssigneeInProject, parseTask } from './shared.js'
@@ -24,6 +24,8 @@ export interface TaskRowData {
   priority: number
   /** Estimate points (`estimateSchema`). Omitted: none. */
   estimate?: number | null
+  /** Who set the estimate; omitted with one: a person. */
+  estimateSource?: EstimateSource | null
   dueDate: string | null
   agentId: string
   providerConfig: ProviderConfig
@@ -68,10 +70,10 @@ const INSERT_SQL = `
     is_temporary, repo_name,
     dangerously_skip_permissions, panel_visibility, panel_sizes, panel_layout, browser_tabs,
     web_panel_urls, external_id, external_provider,
-    updated_at, "order", created_by_user_id, estimate, acknowledged, untouched
+    updated_at, "order", created_by_user_id, estimate, estimate_source, acknowledged, untouched
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     COALESCE(?, datetime('now')), COALESCE(?, 0),
-    COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?, ?, ?)
+    COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?, ?, ?, ?)
 `
 
 /**
@@ -125,6 +127,7 @@ export async function insertTaskRow(db: SlayzoneDb, row: TaskRowData): Promise<T
     row.createdByUserId ?? currentSecurityContext()?.actor ?? null,
     row.projectId,
     row.estimate ?? null,
+    row.estimate == null ? null : (row.estimateSource ?? 'user'),
     row.acknowledged ? 1 : 0,
     row.acknowledged ? 0 : 1
   ]

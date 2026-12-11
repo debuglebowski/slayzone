@@ -20,6 +20,7 @@ import {
 } from '@slayzone/ui'
 import type { SuperSlayBoard } from './useSuperSlayData'
 import { SuperSlayTip } from './SuperSlayTip'
+import { SmartChipRow, smartBreakdown, type SmartChips } from './smartChips'
 
 /** What each section of the queue holds, on its header's hover. */
 const SECTION_TIPS: Record<string, string> = {
@@ -53,7 +54,8 @@ export function SuperSlayQueuePanel({
   currentId,
   order,
   onOrder,
-  onPick
+  onPick,
+  chipsOf = null
 }: {
   queue: readonly WaitingTask<Task>[]
   working: readonly Task[]
@@ -67,6 +69,8 @@ export function SuperSlayQueuePanel({
   order: SuperSlayOrder | null
   onOrder: (order: SuperSlayOrder) => void
   onPick: (taskId: string) => void
+  /** A waiting task's Smart chips, while the order has a Smart rule; null: none. */
+  chipsOf?: ((w: WaitingTask<Task>) => SmartChips) | null
 }): React.JSX.Element {
   const now = useNow(30_000)
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set(['left-out']))
@@ -76,25 +80,27 @@ export function SuperSlayQueuePanel({
       if (!next.delete(key)) next.add(key)
       return next
     })
-  const orderLabel = SUPERSLAY_ORDERS.find((o) => o.key === order)?.label ?? 'Custom'
+  const orderLabel = chipsOf
+    ? 'Smart'
+    : (SUPERSLAY_ORDERS.find((o) => o.key === order)?.label ?? 'Custom')
   const sections = [
     {
       key: 'needs-you',
       label: 'Needs you',
       tone: 'text-warning',
-      rows: queue.map((w) => ({ task: w.task, since: w.since }))
+      rows: queue.map((w) => ({ task: w.task, since: w.since, chips: chipsOf?.(w) ?? null }))
     },
     {
       key: 'running',
       label: 'Running',
       tone: 'text-muted-foreground',
-      rows: working.map((task) => ({ task, since: null as number | null }))
+      rows: working.map((task) => ({ task, since: null as number | null, chips: null }))
     },
     {
       key: 'left-out',
       label: 'Hidden',
       tone: 'text-muted-foreground',
-      rows: leftOut.map((task) => ({ task, since: null as number | null }))
+      rows: leftOut.map((task) => ({ task, since: null as number | null, chips: null }))
     }
   ]
   return (
@@ -163,10 +169,11 @@ export function SuperSlayQueuePanel({
                 </button>
               </SuperSlayTip>
               {!folded.has(section.key) &&
-                section.rows.map(({ task, since }) => (
+                section.rows.map(({ task, since, chips }) => (
                   <QueueRow
                     key={task.id}
                     task={task}
+                    chips={chips}
                     project={projects.find((p) => p.id === task.project_id)}
                     age={since === null ? null : ageLabel(since, now)}
                     active={task.id === currentId}
@@ -190,6 +197,7 @@ export function SuperSlayQueuePanel({
 
 function QueueRow({
   task,
+  chips,
   project,
   age,
   active,
@@ -198,6 +206,7 @@ function QueueRow({
   onLeaveOut
 }: {
   task: Task
+  chips: SmartChips | null
   project: SuperSlayBoard['projects'][number] | undefined
   age: string | null
   active: boolean
@@ -213,7 +222,8 @@ function QueueRow({
           task.title || 'Untitled',
           project?.name,
           `agent ${(getTerminalStateStyle(state)?.label ?? 'not started').toLowerCase()}`,
-          age && `waiting ${age}`
+          age && `waiting ${age}`,
+          chips && smartBreakdown(chips)
         ]
           .filter(Boolean)
           .join(' · ')
@@ -245,6 +255,7 @@ function QueueRow({
               />
             )}
             <span className="min-w-0 flex-1 truncate">{task.title || 'Untitled'}</span>
+            {chips && <SmartChipRow chips={chips} />}
             {age && (
               <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{age}</span>
             )}

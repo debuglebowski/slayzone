@@ -29,6 +29,13 @@ import {
   restFromSettingValue,
   type RestSettings
 } from '@slayzone/rest'
+import {
+  DEFAULT_SMART_WEIGHTS,
+  parseSmartWeights,
+  smartCompare,
+  type SmartContext,
+  type SmartWeights
+} from './superslay-smart'
 
 /**
  * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`):
@@ -188,10 +195,11 @@ export const SUPERSLAY_SORT_FIELDS = [
   'open',
   'overdue',
   'controlled',
-  'subtask'
+  'subtask',
+  'smart'
 ] as const
 export type SuperSlaySortField = (typeof SUPERSLAY_SORT_FIELDS)[number]
-export type SuperSlaySortKind = 'rank' | 'value' | 'flag'
+export type SuperSlaySortKind = 'rank' | 'value' | 'flag' | 'smart'
 
 /** Each sort field: its kind and, for value / flag fields, what `asc` / `desc` read as and its default. */
 export const SUPERSLAY_SORTS: Record<
@@ -214,26 +222,34 @@ export const SUPERSLAY_SORTS: Record<
   open: { kind: 'flag', dirs: ['Open first', 'Open last'], dir: 'asc' },
   overdue: { kind: 'flag', dirs: ['Overdue first', 'Overdue last'], dir: 'asc' },
   controlled: { kind: 'flag', dirs: ['Orchestrated first', 'Orchestrated last'], dir: 'desc' },
-  subtask: { kind: 'flag', dirs: ['Sub-tasks first', 'Sub-tasks last'], dir: 'desc' }
+  subtask: { kind: 'flag', dirs: ['Sub-tasks first', 'Sub-tasks last'], dir: 'desc' },
+  smart: { kind: 'smart' }
 }
 
 /**
  * One sort rule. `order`: a rank field's values picked to go first, in that order (the
- * rest follow, tied); `dir`: a value / flag field's direction.
+ * rest follow, tied); `dir`: a value / flag field's direction; `weights`: the Smart
+ * rule's blend (./superslay-smart), on that rule only.
  */
 export interface SuperSlaySort {
   field: SuperSlaySortField
   dir: 'asc' | 'desc'
   order: string[]
+  weights?: SmartWeights
 }
 
-/** A new rule on `field`, at its defaults (a reason rank: every reason, in their order). */
+/**
+ * A new rule on `field`, at its defaults (a reason rank: every reason, in their order;
+ * Smart: the Balanced weights).
+ */
 export function sortRule(field: SuperSlaySortField, order: string[] = []): SuperSlaySort {
-  return {
+  const rule: SuperSlaySort = {
     field,
     dir: SUPERSLAY_SORTS[field].dir ?? 'asc',
     order: field === 'reason' && order.length === 0 ? [...REASON_KEYS] : order
   }
+  if (field === 'smart') rule.weights = { ...DEFAULT_SMART_WEIGHTS }
+  return rule
 }
 
 // ── Settings ────────────────────────────────────────────────────────────────────
@@ -333,6 +349,7 @@ function parseSorts(raw: readonly unknown[]): SuperSlaySort[] {
     if (field === 'reason') order = order.filter((v) => REASON_KEYS.includes(v))
     const rule = sortRule(field, order)
     if (r.dir === 'asc' || r.dir === 'desc') rule.dir = r.dir
+    if (field === 'smart') rule.weights = parseSmartWeights(r.weights)
     out.push(rule)
   }
   return out
@@ -573,6 +590,19 @@ export interface SuperSlayFacts {
   openTabIds: ReadonlySet<string>
   /** A task's tag ids. */
   tagsOf: (taskId: string) => readonly string[]
+  /** What the Smart rule reads besides the clock; absent: no meeting, no meter, no Next run. */
+  smart?: Omit<SmartContext, 'now'>
+}
+
+const NO_SMART_CONTEXT: Omit<SmartContext, 'now'> = {
+  meetingInMinutes: null,
+  restMeter: null,
+  nextRunOf: () => null
+}
+
+/** The Smart rule's context from the facts. */
+export function smartContextOf(facts: SuperSlayFacts): SmartContext {
+  return { ...(facts.smart ?? NO_SMART_CONTEXT), now: facts.now }
 }
 
 /** Today (YYYY-MM-DD, as due dates are kept), as the board reads it. */
@@ -706,6 +736,8 @@ function compareBy<T extends SuperSlayTask>(
   facts: SuperSlayFacts
 ): number {
   const kind = SUPERSLAY_SORTS[rule.field].kind
+  if (kind === 'smart')
+    return smartCompare(rule.weights ?? DEFAULT_SMART_WEIGHTS, a, b, smartContextOf(facts))
   if (kind === 'rank') {
     const rank = (w: WaitingTask<T>): number => {
       let best = rule.order.length

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { estimateSchema } from '../schemas'
+import { estimateSchema, estimateSourceSchema, nextRunMinutesSchema } from '../schemas'
 import { snoozeWakeOnSchema } from '../snooze'
 
 // Mirrors UpdateTaskInput (packages/domains/task-contracts/src/types.ts).
@@ -24,6 +24,8 @@ export const updateTaskInputSchema = z
     status: z.string().min(1).optional(),
     priority: z.number().int().min(1).max(5).optional(),
     estimate: estimateSchema.nullable().optional(),
+    estimateBy: estimateSourceSchema.optional(),
+    nextRunMinutes: nextRunMinutesSchema.nullable().optional(),
     progress: z.number().int().min(0).max(100).optional(),
     dueDate: z.string().nullable().optional(),
     projectId: z.string().optional(),

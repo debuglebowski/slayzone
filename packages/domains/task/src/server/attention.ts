@@ -56,6 +56,9 @@ import { updateTask } from './ops/shared.js'
  * Untouched (MAIN session only): the first real turn — its start or, as above, its
  * end — clears it, for good.
  *
+ * Next run (`next_run_minutes`, MAIN session only): `* → running` in a real turn clears
+ * it — the wait the agent said it for is over.
+ *
  * Returns true if either value changed, false otherwise.
  */
 export interface AttentionGate {
@@ -86,12 +89,15 @@ export async function handleAttentionTransition(
     const clearUnread = !!row.needs_attention
     const clearAck = isMain && realTurn && !!row.acknowledged
     const clearUntouched = isMain && realTurn && !!row.untouched
-    if (!clearUnread && !clearAck && !clearUntouched) return false
+    // The wait its Next run was said for is over: the agent works again.
+    const clearNextRun = isMain && realTurn && row.next_run_minutes != null
+    if (!clearUnread && !clearAck && !clearUntouched && !clearNextRun) return false
     await updateTask(db, {
       id: taskId,
       ...(clearUnread ? { needsAttention: false } : {}),
       ...(clearAck ? { acknowledged: false } : {}),
-      ...(clearUntouched ? { untouched: false } : {})
+      ...(clearUntouched ? { untouched: false } : {}),
+      ...(clearNextRun ? { nextRunMinutes: null } : {})
     })
     return true
   }
@@ -158,6 +164,7 @@ interface AttentionRow {
   needs_attention: number
   acknowledged: number
   untouched: number
+  next_run_minutes: number | null
   status: string
   columns_config: string | null
 }
@@ -165,7 +172,8 @@ interface AttentionRow {
 async function readAttentionRow(db: SlayzoneDb, taskId: string): Promise<AttentionRow | undefined> {
   return (await db
     .prepare(
-      `SELECT t.needs_attention, t.acknowledged, t.untouched, t.status, p.columns_config
+      `SELECT t.needs_attention, t.acknowledged, t.untouched, t.next_run_minutes, t.status,
+              p.columns_config
        FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`
     )
     .get(taskId)) as AttentionRow | undefined

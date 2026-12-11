@@ -63,6 +63,10 @@ export function tasksCommand(): Command {
       '--estimate <value>',
       "Estimate on the project's scale: a number, or XS-XL on a t-shirt scale"
     )
+    .option(
+      '--agent-estimate <value>',
+      "Like --estimate, as the task's agent sizing it (for SuperSlay's Smart order)"
+    )
     .option('--due <date>', 'Due date (YYYY-MM-DD or ISO 8601)')
     .option('--assignee <who>', 'Assign to a hub user in the project: me, an email, or a user id')
     .option('--template <name|id>', 'Task template for defaults')
@@ -145,6 +149,15 @@ export function tasksCommand(): Command {
       "Set the estimate on the project's scale: a number, or XS-XL on a t-shirt scale"
     )
     .option('--no-estimate', 'Clear the estimate')
+    .option(
+      '--agent-estimate <value>',
+      "Size the task as its agent (same values as --estimate); a person's estimate is kept"
+    )
+    .option(
+      '--next-run <duration>',
+      "How long you'll work alone once the user answers your current wait: 45, 90m, 1.5h (SuperSlay's Smart order); cleared when you run again"
+    )
+    .option('--no-next-run', 'Clear the next run')
     .option('--due <date>', 'Set due date (YYYY-MM-DD or ISO 8601)')
     .option('--no-due', 'Clear due date')
     .option('--assignee <who>', 'Assign to a hub user in the project: me, an email, or a user id')

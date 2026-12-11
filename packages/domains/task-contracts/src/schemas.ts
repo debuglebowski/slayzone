@@ -12,6 +12,12 @@ export const prioritySchema = z.number().int().min(1).max(5)
 // caller's check (`parseEstimateInput`); a scale switch keeps old values.
 export const estimateSchema = z.number().int().min(1).max(16)
 
+/** Who sets a task's estimate (`EstimateSource`). */
+export const estimateSourceSchema = z.enum(['user', 'agent'])
+
+/** Minutes an agent says it works alone after your answer (`next_run_minutes`): up to a day. */
+export const nextRunMinutesSchema = z.number().int().min(1).max(1440)
+
 // Task creation schema - explicit non-optional for form
 export const createTaskSchema = z.object({
   projectId: z.string().min(1, 'Project required'),

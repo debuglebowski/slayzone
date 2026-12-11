@@ -1,6 +1,8 @@
 /**
- * The project's estimate scale (projects-contracts estimates.ts, v241): off (null)
- * by default, set and cleared by `updateProject`, unknown scales refused.
+ * The project's estimate scale (projects-contracts estimates.ts, v241): a new project
+ * starts with T-shirt sizes (SuperSlay's Smart rule reads them; v254 turned them on for
+ * every project that had them off); a row without one reads as off. Set and cleared by
+ * `updateProject`, unknown scales refused.
  *
  * Run with: ./node_modules/.bin/vitest run \
  *   --config packages/shared/test-utils/vitest.harness.config.ts \
@@ -10,7 +12,7 @@ import crypto from 'node:crypto'
 import os from 'node:os'
 import { expect, test } from 'vitest'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
-import { listAllProjects, parseProject, updateProject } from './project-store.js'
+import { createProject, listAllProjects, parseProject, updateProject } from './project-store.js'
 
 const h = await createTestHarness()
 const iconsDir = os.tmpdir()
@@ -21,7 +23,12 @@ function seed(): string {
   return id
 }
 
-test('estimates are off by default', async () => {
+test('a new project starts with T-shirt estimates', async () => {
+  const p = await createProject(h.slayDb, { name: 'New', color: '#000000' }, null)
+  expect(p.estimate_scale).toBe('tshirt')
+})
+
+test('a row without a scale reads as off', async () => {
   const id = seed()
   const p = (await listAllProjects(h.slayDb)).find((x) => x.id === id)
   expect(p?.estimate_scale).toBeNull()
