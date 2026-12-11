@@ -62,6 +62,11 @@ async function run(
   })
   let stdout = ''
   child.stdout.on('data', (c: Buffer) => (stdout += c.toString()))
+  // Outside SlayZone (no hook URL) the script exits without reading its input, so
+  // the write can meet a closed pipe: EPIPE is that, not a failure (CI flake).
+  child.stdin.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code !== 'EPIPE') throw err
+  })
   child.stdin.end('{"hook_event_name":"Stop","session_id":"s"}')
   const status = await new Promise<number | null>((r) => child.on('close', r))
   return { status, stdout }
