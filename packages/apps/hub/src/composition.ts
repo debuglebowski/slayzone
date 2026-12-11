@@ -1654,12 +1654,18 @@ export function composeServer(opts: {
     testing: computerChat.testing,
     availability: async (tabId) => {
       const status = await computerChat.availability(tabId)
+      const gate = localBootGate
       if (
         status.state === 'offline' &&
         status.computer &&
-        (await localBootGate?.waitingFor(status.computer.id))
+        (await gate?.waitingFor(status.computer.id))
       )
-        return { ...status, historyWaiting: true }
+        return {
+          ...status,
+          historyWaiting: true,
+          // The local computer has been starting since the hub booted.
+          waitProgress: { phase: 'starting', elapsedMs: gate?.startingMs() ?? 0 }
+        }
       return status
     },
     watchEvents: chatRelayWatch.watch

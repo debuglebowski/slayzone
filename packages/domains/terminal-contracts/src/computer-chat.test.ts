@@ -3,6 +3,7 @@ import {
   CHAT_UNAVAILABLE_TITLE,
   chatAvailabilityMessage,
   chatUnavailableDetail,
+  chatWaitMessage,
   chatUnavailableMessage
 } from './computer-chat'
 
@@ -59,4 +60,41 @@ test('as an error: the title, then the detail (the removed text as before v215)'
   expect(chatUnavailableMessage('not-returned')).toBe(
     `${CHAT_UNAVAILABLE_TITLE}. ${chatUnavailableDetail('not-returned')}`
   )
+})
+
+test('a chat waiting on its computer says what it waits on, and for how long', () => {
+  const computer = { id: 'pc', name: 'Mac mini' }
+  const waiting = (waitProgress?: Parameters<typeof chatWaitMessage>[0]['waitProgress']) => ({
+    state: 'offline' as const,
+    computer,
+    historyWaiting: true as const,
+    ...(waitProgress ? { waitProgress } : {})
+  })
+  // An older hub sends no progress: the old line.
+  expect(chatWaitMessage(waiting(), 0)).toBe('Waiting for computer…')
+  expect(chatWaitMessage(waiting({ phase: 'starting', elapsedMs: 400 }), 0)).toBe(
+    'Starting Mac mini…'
+  )
+  // Seconds count on from the answer, between polls.
+  expect(chatWaitMessage(waiting({ phase: 'starting', elapsedMs: 11_200 }), 1_000)).toBe(
+    'Starting Mac mini… 12s'
+  )
+  expect(
+    chatWaitMessage(waiting({ phase: 'recovering', step: 'checking', elapsedMs: 3_000 }), 0)
+  ).toBe('Checking chats on Mac mini… 3s')
+  expect(
+    chatWaitMessage(
+      waiting({ phase: 'recovering', step: 'moving', done: 2, total: 7, elapsedMs: 5_000 }),
+      0
+    )
+  ).toBe('Moving chats to Mac mini: 2 of 7… 5s')
+  expect(
+    chatWaitMessage(waiting({ phase: 'recovering', step: 'syncing', elapsedMs: 9_000 }), 0)
+  ).toBe('Syncing chat history from Mac mini… 9s')
+  expect(
+    chatWaitMessage(waiting({ phase: 'recovering', step: 'finishing', elapsedMs: 0 }), 0)
+  ).toBe('Finishing on Mac mini…')
+  expect(
+    chatWaitMessage({ ...waiting({ phase: 'starting', elapsedMs: 0 }), computer: null }, 0)
+  ).toBe('Starting its computer…')
 })

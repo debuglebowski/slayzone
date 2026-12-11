@@ -3,10 +3,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { chatWaitMessage } from '@slayzone/terminal-contracts'
 import { useTRPC } from '../trpc'
 import { useStableCallback } from '@slayzone/ui'
 import { chatRestorationQueueFor, type ChatRestorationTicket } from './chat-restoration-queue'
@@ -68,6 +70,7 @@ export function ChatRestorationBoundary({
   tabId,
   active,
   computerReadiness = 'ready',
+  waitMessage,
   children
 }: {
   client: object
@@ -75,6 +78,8 @@ export function ChatRestorationBoundary({
   tabId: string
   active: boolean
   computerReadiness?: ComputerReadiness
+  /** While waiting: what the chat waits on (see {@link useChatWaitMessage}). */
+  waitMessage?: string | null
   children: ReactNode
 }) {
   const initialActive = useStableCallback(() => active)
@@ -103,7 +108,9 @@ export function ChatRestorationBoundary({
         role="status"
         className="flex h-full items-center justify-center text-sm text-muted-foreground"
       >
-        {computerReadiness === 'waiting' ? 'Waiting for computer…' : 'Loading chat…'}
+        {computerReadiness === 'waiting'
+          ? (waitMessage ?? 'Waiting for computer…')
+          : 'Loading chat…'}
       </div>
     )
   return (
@@ -112,9 +119,10 @@ export function ChatRestorationBoundary({
 }
 
 /** Resolve metadata outside the history queue. Only known startup waits are retried. */
-export function useChatHistoryReadiness(tabId: string): ComputerReadiness {
+/** The chat's availability, re-read every 2s while it waits on its computer. */
+function useChatAvailability(tabId: string) {
   const trpc = useTRPC()
-  const query = useQuery({
+  return useQuery({
     ...trpc.chat.availability.queryOptions({ tabId }),
     enabled: Boolean(tabId),
     retry: false,
@@ -123,6 +131,29 @@ export function useChatHistoryReadiness(tabId: string): ComputerReadiness {
       state.status !== 'error' && state.data?.historyWaiting ? 2_000 : false,
     refetchIntervalInBackground: true
   })
+}
+
+/**
+ * While the chat waits on its computer: what it waits on and for how long
+ * ("Starting Mac mini… 12s"), the seconds counting on between the hub's answers.
+ * Null when it does not wait.
+ */
+export function useChatWaitMessage(tabId: string): string | null {
+  const query = useChatAvailability(tabId)
+  const data = query.data
+  const waiting = Boolean(data?.historyWaiting)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(() => setNow(Date.now()), 1_000)
+    return () => clearInterval(timer)
+  }, [waiting])
+  if (!data || !waiting) return null
+  return chatWaitMessage(data, now - query.dataUpdatedAt)
+}
+
+export function useChatHistoryReadiness(tabId: string): ComputerReadiness {
+  const query = useChatAvailability(tabId)
   // Unknown readiness and older hubs use the normal open and its recovery UI.
   if (!tabId || query.isError || query.fetchStatus === 'paused') return 'ready'
   if (query.data?.historyWaiting) return 'waiting'

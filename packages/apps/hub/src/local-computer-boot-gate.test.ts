@@ -10,7 +10,7 @@ import { TypedEventEmitter } from '@slayzone/computer-transport/shared'
 import type { ComputerGatewayEvents } from '@slayzone/computer-transport/server'
 import { createLocalComputerBootGate } from './local-computer-boot-gate'
 
-function setup(timeoutMs = 1_000, registered = true) {
+function setup(timeoutMs = 1_000, registered = true, clock = { now: 0 }) {
   const events = new TypedEventEmitter<ComputerGatewayEvents>()
   const usable = new Set<string>()
   const gate = createLocalComputerBootGate({
@@ -18,7 +18,8 @@ function setup(timeoutMs = 1_000, registered = true) {
     localComputerId: 'local',
     usable: (id) => usable.has(id),
     registered: async () => registered,
-    timeoutMs
+    timeoutMs,
+    now: () => clock.now
   })
   const connect = (id: string) => {
     usable.add(id)
@@ -55,6 +56,13 @@ describe('local computer boot gate', () => {
     const other = setup()
     other.gate.close()
     expect(await other.gate.waitingFor('local')).toBe(false)
+  })
+
+  test('how long the local computer has been starting: since the hub booted', () => {
+    const clock = { now: 50_000 }
+    const { gate } = setup(60_000, true, clock)
+    clock.now = 62_400
+    expect(gate.startingMs()).toBe(12_400)
   })
 
   test('a usable answer never waits', async () => {

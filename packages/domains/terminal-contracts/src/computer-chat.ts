@@ -226,6 +226,8 @@ export interface ChatAvailability {
   lastLiveAgents?: number
   /** A known computer boot or chat reconciliation is still in progress. */
   historyWaiting?: true
+  /** With `historyWaiting`, when the hub knows: what it waits on, for a progress line. */
+  waitProgress?: ChatWaitProgress
   /** Socket survived a hub freeze; liveness is being confirmed, not known offline. */
   recovering?: boolean
   /**
@@ -237,6 +239,21 @@ export interface ChatAvailability {
   recoveryGeneration?: string
 }
 /**
+ * What a chat waiting on its computer (`historyWaiting`) waits on. `starting`: the
+ * computer has not connected since the hub booted. `recovering`: it is connected and
+ * the hub is reconciling its chats, at `step` (`moving`: `done` of `total`
+ * conversations moved onto it).
+ */
+export interface ChatWaitProgress {
+  phase: 'starting' | 'recovering'
+  /** How long this phase had run when the hub answered. */
+  elapsedMs: number
+  step?: 'checking' | 'moving' | 'syncing' | 'finishing'
+  done?: number
+  total?: number
+}
+
+/**
  * Whether the chat's computer can run its agent now: 'ready', or 'preparing' (the
  * computer's normal chat load). Anything else (offline, upgrading, paused, …) fails
  * a start — a restore waits for the computer instead of attempting one.
@@ -244,6 +261,33 @@ export interface ChatAvailability {
 export function chatComputerCanStart(state: ChatAvailability['state']): boolean {
   return state === 'ready' || state === 'preparing'
 }
+/**
+ * The line a chat shows while it waits on its computer (`historyWaiting`): the phase
+ * and, past a second, how long it has run. `sinceAnswerMs`: time since the hub's
+ * answer, so the seconds count on between polls. A hub that sends no progress gets
+ * the old line.
+ */
+export function chatWaitMessage(status: ChatAvailability, sinceAnswerMs: number): string {
+  const progress = status.waitProgress
+  if (!progress) return 'Waiting for computer…'
+  const name = status.computer?.name ?? 'its computer'
+  const seconds = Math.floor((progress.elapsedMs + Math.max(0, sinceAnswerMs)) / 1000)
+  const elapsed = seconds >= 1 ? ` ${seconds}s` : ''
+  if (progress.phase === 'starting') return `Starting ${name}…${elapsed}`
+  switch (progress.step) {
+    case 'moving':
+      return progress.total
+        ? `Moving chats to ${name}: ${progress.done ?? 0} of ${progress.total}…${elapsed}`
+        : `Moving chats to ${name}…${elapsed}`
+    case 'syncing':
+      return `Syncing chat history from ${name}…${elapsed}`
+    case 'finishing':
+      return `Finishing on ${name}…${elapsed}`
+    default:
+      return `Checking chats on ${name}…${elapsed}`
+  }
+}
+
 export function chatAvailabilityMessage(
   status: ChatAvailability
 ): { title: string; detail: string } | null {

@@ -420,9 +420,15 @@ test('availability reports recovery without waiting for it or probing other comp
       resolveComputer: async () => 'different-pc',
       connected: () => true,
       hasLiveTask: async () => false,
-      historyRecovering: (id) => id === 'pc' && recovering
+      historyRecovering: (id) => id === 'pc' && recovering,
+      historyProgress: (id) =>
+        id === 'pc' ? { phase: 'recovering', step: 'syncing', elapsedMs: 1_500 } : undefined
     })
-    expect(await availability('tab')).toMatchObject({ state: 'ready', historyWaiting: true })
+    expect(await availability('tab')).toMatchObject({
+      state: 'ready',
+      historyWaiting: true,
+      waitProgress: { phase: 'recovering', step: 'syncing', elapsedMs: 1_500 }
+    })
     recovering = false
     expect(await availability('tab')).toEqual({
       state: 'ready',

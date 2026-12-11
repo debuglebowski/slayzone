@@ -7,7 +7,8 @@ import type { ChatAvailability } from '@slayzone/terminal-contracts'
 import {
   ChatRestorationBoundary,
   useChatHistoryReadiness,
-  useChatHistoryTracker
+  useChatHistoryTracker,
+  useChatWaitMessage
 } from './chat-restoration'
 
 const readAvailability = vi.hoisted(() => vi.fn<(tabId: string) => Promise<ChatAvailability>>())
@@ -266,3 +267,43 @@ test.each(['ready', 'error'] as const)(
     }
   }
 )
+
+test('a chat waiting on its computer shows what the hub says it waits on, seconds counting on', async () => {
+  const queries = new QueryClient()
+  readAvailability.mockResolvedValue({
+    state: 'offline',
+    computer: { id: 'pc', name: 'Mac mini' },
+    historyWaiting: true,
+    waitProgress: { phase: 'starting', elapsedMs: 3_000 }
+  })
+  function Chat() {
+    const computerReadiness = useChatHistoryReadiness('t')
+    const waitMessage = useChatWaitMessage('t')
+    return (
+      <ChatRestorationBoundary
+        client={{}}
+        taskId="p"
+        tabId="t"
+        active
+        computerReadiness={computerReadiness}
+        waitMessage={waitMessage}
+      >
+        <span>Chat opened</span>
+      </ChatRestorationBoundary>
+    )
+  }
+  try {
+    const view = render(
+      <QueryClientProvider client={queries}>
+        <Chat />
+      </QueryClientProvider>
+    )
+    expect(await view.findByText('Starting Mac mini… 3s')).toBeDefined()
+    // Between the hub's answers (every 2s) the seconds still count on.
+    expect(await view.findByText('Starting Mac mini… 4s', {}, { timeout: 2_000 })).toBeDefined()
+  } finally {
+    readAvailability.mockReset()
+    cleanup()
+    queries.clear()
+  }
+})

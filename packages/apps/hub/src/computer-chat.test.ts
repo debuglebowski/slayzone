@@ -972,3 +972,45 @@ test('login hub: a caller who may not control the chat sends zero frames to the 
     await close()
   }
 })
+
+test("a chat waiting on its computer's recovery is told the step and how long it has run", async () => {
+  const h = await createTestHarness()
+  try {
+    h.db.exec(
+      "INSERT INTO projects(id,name,color) VALUES('p','P','#000'); INSERT INTO tasks(id,project_id,title) VALUES('task','p','Task'); INSERT INTO terminal_tabs(id,task_id,mode,position) VALUES('tab','task','claude-chat',0)"
+    )
+    const clock = { now: 1_000 }
+    let fail!: (error: Error) => void
+    const held = new Promise<never>((_, reject) => {
+      fail = reject
+    })
+    const services = createComputerChatServices({
+      db: h.slayDb,
+      legacyData: {
+        ...createDbChatDataOps(h.slayDb, taskSessionStore),
+        buildMcpEnv: async () => ({})
+      },
+      attachments: { read: async () => Buffer.alloc(0) },
+      // The computer is connected but slow: every request waits.
+      request: () => held,
+      connected: () => true,
+      resolveComputer: async () => 'pc',
+      defaultComputer: async () => 'pc',
+      hasLiveTask: async () => false,
+      now: () => clock.now
+    })
+    const recovery = services.recoverComputer('pc')
+    clock.now = 4_500
+    expect(await services.availability('tab')).toMatchObject({
+      historyWaiting: true,
+      waitProgress: { phase: 'recovering', step: 'checking', elapsedMs: 3_500 }
+    })
+    fail(new Error('computer went away'))
+    await expect(recovery).rejects.toThrow('computer went away')
+    const after = await services.availability('tab')
+    expect(after.historyWaiting).toBeUndefined()
+    expect(after.waitProgress).toBeUndefined()
+  } finally {
+    h.cleanup()
+  }
+})

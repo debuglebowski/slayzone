@@ -80,14 +80,16 @@ export type {
   ArchivedArtifactOriginal,
   ChatComputerOps,
   ChatAvailability,
-  ChatUnavailableReason
+  ChatUnavailableReason,
+  ChatWaitProgress
 } from './computer-chat'
 export {
   CHAT_UNAVAILABLE_TITLE,
   chatAvailabilityMessage,
   chatComputerCanStart,
   chatUnavailableDetail,
-  chatUnavailableMessage
+  chatUnavailableMessage,
+  chatWaitMessage
 } from './computer-chat'
 export * from './chat-command-schemas'
 export * from './chat-saved-summary'

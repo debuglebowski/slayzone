@@ -33,6 +33,8 @@ export interface LocalComputerBootGateDeps {
   registered(): Promise<boolean>
   /** The boot window: the longest wait for the local computer's first connect, from boot. */
   timeoutMs: number
+  /** Clock for how long the local computer has been starting (tests). */
+  now?: () => number
 }
 
 /** When to wait in {@link LocalComputerBootGate.settleWith}: what counts as "no computer". */
@@ -44,6 +46,9 @@ export interface BootUnanswered<T> {
 }
 
 export function createLocalComputerBootGate(deps: LocalComputerBootGateDeps) {
+  const now = deps.now ?? Date.now
+  /** The hub's boot: the local computer has been starting since then. */
+  const createdAt = now()
   let booted = deps.usable(deps.localComputerId)
   /** The boot window closed without a connect (deadline or a reported failure). */
   let closed = false
@@ -104,6 +109,10 @@ export function createLocalComputerBootGate(deps: LocalComputerBootGateDeps) {
     /** Whether the boot window is still open (calls that find no computer wait). */
     get booting(): boolean {
       return !booted && !closed
+    },
+    /** How long the local computer has been starting: since the hub booted. */
+    startingMs(): number {
+      return Math.max(0, now() - createdAt)
     },
     /** A nonblocking readiness check for work that has yet to acquire a slot. */
     async waitingFor(computerId: string): Promise<boolean> {

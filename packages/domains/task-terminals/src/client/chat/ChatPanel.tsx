@@ -14,6 +14,7 @@ import {
 import {
   ChatRestorationBoundary,
   useChatHistoryReadiness,
+  useChatWaitMessage,
   useChatRestorationQueuedMs,
   useChatHistoryTracker
 } from './chat-restoration'
@@ -183,6 +184,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(
   function ScheduledChatPanel(props, ref) {
     const client = useTRPCClient()
     const computerReadiness = useChatHistoryReadiness(props.tabId)
+    const waitMessage = useChatWaitMessage(props.tabId)
     return (
       <ChatRestorationBoundary
         client={client}
@@ -190,6 +192,7 @@ export const ChatPanel = forwardRef<ChatPanelHandle, ChatPanelProps>(
         tabId={props.tabId}
         active={props.isActive ?? true}
         computerReadiness={computerReadiness}
+        waitMessage={waitMessage}
       >
         <ChatPanelBody {...props} ref={ref} />
       </ChatRestorationBoundary>

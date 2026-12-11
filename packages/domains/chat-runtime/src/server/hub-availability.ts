@@ -2,6 +2,7 @@ import type { SlayzoneDb } from '@slayzone/platform'
 import {
   type ChatAvailability,
   type ChatUnavailableReason,
+  type ChatWaitProgress,
   chatUnavailableDetail
 } from '@slayzone/terminal-contracts'
 import { computerStanding, type ComputerStanding } from '@slayzone/computers/server'
@@ -36,6 +37,8 @@ export function createChatAvailability(opts: {
   connected(computerId: string): boolean
   recovering?(computerId: string): boolean
   historyRecovering?(computerId: string): boolean
+  /** What a recovering computer's chats wait on (see {@link ChatWaitProgress}). */
+  historyProgress?(computerId: string): ChatWaitProgress | undefined
   chatRuntimeReady?(computerId: string): boolean
   /** The conversation's history generation (see {@link chatHistoryGeneration}). */
   historyGeneration?(computerId: string, conversationId: string, epoch: number): string
@@ -125,8 +128,11 @@ export function createChatAvailability(opts: {
     }
     if (opts.chatRuntimeReady?.(computer.id) === false) return { state: 'upgrading', computer }
     const computerId = computer.id
-    const waiting = () =>
-      opts.historyRecovering?.(computerId) ? { historyWaiting: true as const } : {}
+    const waiting = () => {
+      if (!opts.historyRecovering?.(computerId)) return {}
+      const progress = opts.historyProgress?.(computerId)
+      return { historyWaiting: true as const, ...(progress ? { waitProgress: progress } : {}) }
+    }
     if (!owner) return { state: 'preparing', computer, ...waiting() }
     const missing = await opts.ownership.unavailable(owner.id)
     if (missing) return unavailable(computer, missing.reason)

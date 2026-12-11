@@ -29,7 +29,8 @@ import {
   type ChatComputerOps,
   type ChatAttachment,
   type UserContentBlock,
-  type AgentWaitingOn
+  type AgentWaitingOn,
+  type ChatWaitProgress
 } from '@slayzone/terminal-contracts'
 import {
   applyComputerRetirements,
@@ -148,6 +149,8 @@ export function createComputerChatServices(opts: {
   resolveComputer(taskId: string): Promise<string | null>
   resolveAvailabilityComputer?(taskId: string): Promise<string | null>
   connected?(computerId: string): boolean
+  /** Clock for how long a recovery has run (tests). */
+  now?(): number
   recovering?(computerId: string): boolean
   chatRuntimeReady?(computerId: string): boolean
   chatControlInvocations?(computerId: string): boolean
@@ -316,6 +319,17 @@ export function createComputerChatServices(opts: {
   )
   const recovered = new Map<string, Promise<void>>()
   const recoveryFinished = new Set<string>()
+  const now = opts.now ?? Date.now
+  /** Per computer: when its running recovery started, and the step it is at. */
+  const recoveryProgress = new Map<
+    string,
+    {
+      startedAt: number
+      step: NonNullable<ChatWaitProgress['step']>
+      done?: number
+      total?: number
+    }
+  >()
   const recoveryNonce = randomUUID()
   /** Computers recovered at least once since hub start. Their first recovery is the baseline. */
   const recoveredOnce = new Set<string>()
@@ -350,6 +364,7 @@ export function createComputerChatServices(opts: {
   function invalidateRecovery(computerId: string) {
     recovered.delete(computerId)
     recoveryFinished.delete(computerId)
+    recoveryProgress.delete(computerId)
   }
   function recoverComputer(computerId: string, force = false) {
     if (opts.chatRuntimeReady?.(computerId) === false) {
@@ -373,6 +388,15 @@ export function createComputerChatServices(opts: {
     for (const [id, t] of takeovers) if (t.holderComputerId === computerId) takeovers.delete(id)
     let inventory: ComputerChatInventory[] = []
     let restoredMetadata: ReadonlySet<string> = new Set()
+    /** Shown to chats waiting on this pass (only while it is the computer's pass). */
+    const stepTo = (
+      step: NonNullable<ChatWaitProgress['step']>,
+      counts?: { done: number; total: number }
+    ): void => {
+      const current = recoveryProgress.get(computerId)
+      if (recovered.get(computerId) !== work || !current) return
+      recoveryProgress.set(computerId, { startedAt: current.startedAt, step, ...counts })
+    }
     // Work still addressed to a re-enrolled or removed computer moves or is
     // retired first: this pass must never wait on a computer that is gone.
     // The pass on a computer that can answer: reconcile, deliver, configure.
@@ -399,12 +423,15 @@ export function createComputerChatServices(opts: {
                 SELECT 1 FROM chat_unavailable_owners u WHERE u.conversation_id=o.id AND u.computer_id=o.computer_id AND u.epoch=o.epoch) ORDER BY id`,
             [computerId, computerId]
           )
-          for (const owner of owners)
+          for (const [index, owner] of owners.entries()) {
+            stepTo('moving', { done: index, total: owners.length })
             await isolateItem(
               `migration of conversation ${owner.id} to computer ${computerId}`,
               () => migration.ensure(owner.id, computerId),
               () => unfinished.add(owner.id)
             )
+          }
+          stepTo('syncing')
         })
         // Migrated chats hold their settings now: the hub's starting values go.
         .then(() => relay.settleStartingValues(computerId))
@@ -423,6 +450,7 @@ export function createComputerChatServices(opts: {
         })
         .then(() => lifecycle.sync(computerId))
         .then(async () => {
+          stepTo('finishing')
           await opts.request(computerId, {
             kind: 'diagnostics.configure',
             ...(opts.diagnosticsConfig?.() ?? { enabled: true, verbose: false })
@@ -444,6 +472,7 @@ export function createComputerChatServices(opts: {
             const changed = changedConversations(inventory, restoredMetadata)
             recoveredOnce.add(computerId)
             recoveryFinished.add(computerId)
+            recoveryProgress.delete(computerId)
             if (!first) {
               for (const id of changed) historyMarks.set(id, (historyMarks.get(id) ?? 0) + 1)
               await relay.notifyReplayRequired(computerId, changed, (id, epoch) =>
@@ -479,6 +508,7 @@ export function createComputerChatServices(opts: {
         throw error
       })
     recovered.set(computerId, work)
+    recoveryProgress.set(computerId, { startedAt: now(), step: 'checking' })
     return work
   }
   /**
@@ -1623,6 +1653,16 @@ export function createComputerChatServices(opts: {
       connected: opts.connected ?? (() => false),
       recovering: opts.recovering,
       historyRecovering: (id) => recovered.has(id) && !recoveryFinished.has(id),
+      historyProgress: (id): ChatWaitProgress | undefined => {
+        const p = recoveryProgress.get(id)
+        if (!p || !recovered.has(id) || recoveryFinished.has(id)) return undefined
+        return {
+          phase: 'recovering',
+          step: p.step,
+          elapsedMs: Math.max(0, now() - p.startedAt),
+          ...(p.total !== undefined ? { done: p.done, total: p.total } : {})
+        }
+      },
       chatRuntimeReady: opts.chatRuntimeReady,
       hasLiveTask: opts.hasLiveTask,
       gate: opts.gate,
@@ -1784,6 +1824,7 @@ export function createComputerChatServices(opts: {
     async resetForTest() {
       recovered.clear()
       recoveryFinished.clear()
+      recoveryProgress.clear()
       await relay.resetCaches()
     },
     async artifactOwner(taskId: string, preferredComputer?: string) {
