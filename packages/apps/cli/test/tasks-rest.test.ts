@@ -49,6 +49,7 @@ import { registerOpenTaskRoute } from '../../../apps/api/src/http/rest-api/tasks
 // `tasks update --worktree-path` reads the project path from the task detail
 // route (it must not open the hub's DB file), so that route has to be mounted here.
 import { registerGetTaskRoute } from '../../../apps/api/src/http/rest-api/tasks/get.js'
+import { registerTaskPathsRoute } from '../../../apps/api/src/http/rest-api/tasks/paths.js'
 import { registerTaskWorktreeRoute } from '../../../apps/api/src/http/rest-api/tasks/worktree.js'
 import { registerTaskFindingRoutes } from '../../../apps/api/src/http/rest-api/tasks/findings.js'
 import { recordFindings } from '../../../domains/task/src/server/findings.js'
@@ -174,6 +175,7 @@ registerTaskFindingRoutes(app, {
     notifyCount++
   }
 } as never)
+registerTaskPathsRoute(app, { db: slayDb, notifyRenderer: () => {} })
 registerGetTaskRoute(app, {
   db: slayDb,
   taskBus,
@@ -615,8 +617,19 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks update --worktree-path', () => {
     // The folder goes; the task still names it.
     git(`git worktree remove --force ${wtPath}`, wtProjectDir)
 
+    // `view` names the folder (from the task's computer), so a gone one can be spotted.
+    const viewed = await runCli(['tasks', 'view', taskId])
+    expect(viewed.stdout).toContain(`Worktree: ${path.resolve(wtPath)}`)
+    const json = await runCli(['tasks', 'view', taskId, '--json'])
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      id: taskId,
+      worktree_path: path.resolve(wtPath),
+      base_dir: null
+    })
+
     const r = await runCli(['tasks', 'update', taskId, '--no-worktree-path'])
     expect(r.exitCode).toBe(0)
+    expect((await runCli(['tasks', 'view', taskId])).stdout).not.toContain('Worktree:')
     const row = db
       .prepare('SELECT has_worktree, worktree_parent_branch FROM tasks WHERE id = ?')
       .get(taskId) as { has_worktree: number; worktree_parent_branch: string | null }

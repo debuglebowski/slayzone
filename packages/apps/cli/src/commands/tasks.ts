@@ -78,6 +78,7 @@ export function tasksCommand(): Command {
   cmd
     .command('view [id]')
     .description('Show task details (id prefix supported; defaults to $SLAYZONE_TASK_ID)')
+    .option('--json', 'Output as JSON (with worktree_path and base_dir)')
     .action(viewAction)
 
   // slay tasks done

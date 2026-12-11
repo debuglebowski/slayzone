@@ -31,6 +31,7 @@ import { registerSnoozeTaskRoutes } from './tasks/snooze'
 import { registerListTasksRoute } from './tasks/list'
 import { registerSearchTasksRoute } from './tasks/search'
 import { registerGetTaskRoute } from './tasks/get'
+import { registerTaskPathsRoute } from './tasks/paths'
 import { registerTaskSubtasksRoutes } from './tasks/subtasks'
 import { registerTaskBlockersRoutes } from './tasks/blockers'
 import { registerTaskBlockingRoute } from './tasks/blocking'
@@ -148,6 +149,7 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   registerListTasksRoute(app, deps)
   registerSearchTasksRoute(app, deps)
   registerGetTaskRoute(app, deps)
+  registerTaskPathsRoute(app, deps)
   registerTaskSubtasksRoutes(app, deps)
   registerTaskBlockersRoutes(app, deps)
   registerTaskBlockingRoute(app, deps)
