@@ -11,8 +11,9 @@
  *
  * Passkeys (opt-in): with SLAYZONE_DEV_PROVISIONING_PROFILE_PATH = a Developer ID
  * (shell env, else the repo root's gitignored .env.local, else .env)
- * provisioning profile, the bundle takes the profile's app id (zone.slay.app, shared with
- * the packaged app), embeds the profile and is signed with the matching Developer ID
+ * provisioning profile, the bundle takes the profile's app id (zone.slay.app; releases
+ * keep com.slayzone.app until the bundle-id mover ships), embeds the profile and is
+ * signed with the matching Developer ID
  * identity plus packages/apps/app/build/entitlements.mac.passkeys.plist — so the dev app
  * gets the Touch ID passkey authenticator (src/main/browser-webauthn.ts reads the keychain
  * group back from this signature). No hardened runtime: library validation would refuse

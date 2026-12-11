@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  The main app's entitlements (electron-builder.yml mac.entitlements; the dev app via
-  scripts/sign-dev-electron.js), signed with embedded.provisionprofile: entitlements.mac.plist plus the
+  The dev app's entitlements (scripts/sign-dev-electron.js; releases too once their bundle
+  id is zone.slay.app), signed with embedded.provisionprofile: entitlements.mac.plist plus the
   keychain group the Touch ID passkey authenticator stores credentials under
   (src/main/browser-webauthn.ts reads it back from the signature).
 

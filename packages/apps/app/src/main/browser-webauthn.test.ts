@@ -206,10 +206,12 @@ describe('mac entitlements', () => {
   const build = resolve(__dirname, '../../build')
   const base = readFileSync(resolve(build, 'entitlements.mac.plist'), 'utf8')
   const passkeys = readFileSync(resolve(build, 'entitlements.mac.passkeys.plist'), 'utf8')
-  // The Mac app's own bundle id (the Apple App ID the provisioning profile is made for).
-  // Windows/Linux keep the top-level appId: NSIS derives its install GUID from it.
+  // The App ID the committed passkeys profile is made for. Releases don't use it yet:
+  // a bundle-id change breaks auto-update (Squirrel.Mac refuses an update with another
+  // id), so releases keep com.slayzone.app until the in-app mover ships. Dev uses it.
+  const appId = 'zone.slay.app'
   const builderYml = readFileSync(resolve(__dirname, '../../electron-builder.yml'), 'utf8')
-  const appId = /^mac:\n(?:[ ].*\n)*?[ ]+appId:\s*(\S+)/m.exec(builderYml)?.[1]
+  const mac = /^mac:\n((?:[ ].*\n|\n)*)/m.exec(builderYml)?.[1] ?? ''
   const PROFILE_BACKED = [
     'keychain-access-groups',
     'com.apple.application-identifier',
@@ -223,25 +225,26 @@ describe('mac entitlements', () => {
     for (const key of PROFILE_BACKED) expect(keys(base)).not.toContain(key)
   })
 
-  // One profile for releases and the dev app (it holds no key: the Developer ID private
-  // key stays in the signer's keychain). Its XML plist sits unencrypted inside the CMS.
-  it('mac signing uses the committed profile for this app id + the passkeys plist', () => {
-    const mac = /^mac:\n((?:[ ].*\n|\n)*)/m.exec(builderYml)?.[1] ?? ''
-    expect(/^\s+provisioningProfile:\s*(\S+)/m.exec(mac)?.[1]).toBe(
-      'build/embedded.provisionprofile'
-    )
-    expect(/^\s+entitlements:\s*(\S+)/m.exec(mac)?.[1]).toBe(
-      'build/entitlements.mac.passkeys.plist'
-    )
+  // Releases ship the old bundle id with no profile and the plain plist. Switching any
+  // of these alone breaks the app: a new id breaks every Mac auto-update, a profile for
+  // another App ID or the passkeys plist without its profile = SIGKILL at launch.
+  it('release Mac builds keep com.slayzone.app, no profile, plain entitlements', () => {
+    expect(/^appId:\s*(\S+)/m.exec(builderYml)?.[1]).toBe('com.slayzone.app')
+    expect(/^\s+appId:/m.test(mac)).toBe(false)
+    expect(/^\s+provisioningProfile:/m.test(mac)).toBe(false)
+    expect(/^\s+entitlements:\s*(\S+)/m.exec(mac)?.[1]).toBe('build/entitlements.mac.plist')
     expect(/^\s+entitlementsInherit:\s*(\S+)/m.exec(mac)?.[1]).toBe('build/entitlements.mac.plist')
+  })
+
+  // The dev app's profile (it holds no key: the Developer ID private key stays in the
+  // signer's keychain). Its XML plist sits unencrypted inside the CMS.
+  it('the committed profile is for the passkeys App ID', () => {
     const profile = readFileSync(resolve(build, 'embedded.provisionprofile')).toString('latin1')
     expect(profile).toContain(`<string>DRAYKWYC94.${appId}</string>`)
     expect(profile).toContain('<string>DRAYKWYC94.*</string>')
   })
 
   it('the passkeys plist is the default plus the keychain group for this app id', () => {
-    expect(appId).toBe('zone.slay.app')
-    expect(/^appId:\s*(\S+)/m.exec(builderYml)?.[1]).toBe('com.slayzone.app')
     const team =
       /<key>com\.apple\.developer\.team-identifier<\/key>\s*<string>([A-Z0-9]{10})<\/string>/.exec(
         passkeys

@@ -55,23 +55,16 @@ nsis:
   createDesktopShortcut: always
 afterPack: build/afterPack.cjs
 mac:
-  # The Mac bundle id = the Apple App ID the passkeys provisioning profile is made for
-  # (build/entitlements.mac.passkeys.plist). Windows/Linux keep the top-level appId:
-  # NSIS derives its install GUID from it, so changing that orphans every install.
-  # Was com.slayzone.app until 2026-12: builds from before can't auto-update across it
-  # (Squirrel.Mac checks the update against the running app's code requirement, which
-  # names the bundle id), so those users reinstall once.
-  appId: zone.slay.app
+  # Bundle id stays the top-level com.slayzone.app. Passkeys need zone.slay.app (the App
+  # ID of build/embedded.provisionprofile), but an id change breaks every Mac
+  # auto-update (Squirrel.Mac refuses an update with another id), so it waits for the
+  # in-app mover release. Until then: no profile, plain entitlements (a profile for
+  # another App ID, or the passkeys plist without its profile = SIGKILL at launch).
   artifactName: ${productName}-${arch}.${ext}
   hardenedRuntime: true
   gatekeeperAssess: false
   icon: build/icon.icns
-  # Passkeys (src/main/browser-webauthn.ts): the main app claims the Touch ID keychain
-  # group, which macOS only honours with this profile embedded (Developer ID, App ID
-  # zone.slay.app; no key inside, safe to commit; the dev app uses it too). Helpers
-  # inherit the plain plist: they carry no profile, and a profile-backed key there = SIGKILL.
-  provisioningProfile: build/embedded.provisionprofile
-  entitlements: build/entitlements.mac.passkeys.plist
+  entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
