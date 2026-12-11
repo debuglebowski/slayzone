@@ -210,6 +210,8 @@ export const MOVE_DROPPED_TABLES: Readonly<Record<string, string>> = {
     "artifact links between tasks (one task's file shown in another's): the source hub's entries; link them again on the target",
   open_task_tabs:
     "open tabs of the source hub's accounts: users are per hub; a client re-keys its tab to the moved task and opens it on the target",
+  superslay_events:
+    "SuperSlay history of the source hub's accounts (per user, ids only): users are per hub; the history stays where it was made",
   task_workspaces:
     "other users' personal workspaces (computer, folders) on the source hub's computers: users are per hub",
   // A project's

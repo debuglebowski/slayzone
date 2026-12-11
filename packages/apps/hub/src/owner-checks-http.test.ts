@@ -104,14 +104,29 @@ function idOf(o: Owned, ref: HttpIdRef): string {
   return o[ref.kind as keyof Owned] as string
 }
 
-/** Put `value` at a `body.x` / `body.x[]` / `query.x` / `params.x` location. */
+/**
+ * Put `value` at a `body.x` / `body.x[]` / `query.x` / `params.x` location. A body path
+ * may go deeper, as the policy's refs do: `body.wait[].task` → `{ wait: [{ task }] }`,
+ * `body.a.b[].c` → `{ a: { b: [{ c }] } }`.
+ */
 function place(req: Req, at: string, value: string): void {
-  const [where, field] = at.split('.') as [keyof Req, string]
-  const isArray = field.endsWith('[]')
-  const name = isArray ? field.slice(0, -2) : field
-  if (where === 'params') req.params[name] = value
-  else if (where === 'query') req.query[name] = value
-  else (req.body ??= {})[name] = isArray ? [value] : value
+  const [where, ...fields] = at.split('.') as [keyof Req, ...string[]]
+  if (where === 'params') req.params[fields[0]!] = value
+  else if (where === 'query') req.query[fields[0]!] = value
+  else {
+    let node: Record<string, unknown> = (req.body ??= {})
+    fields.forEach((field, i) => {
+      const isArray = field.endsWith('[]')
+      const name = isArray ? field.slice(0, -2) : field
+      if (i === fields.length - 1) {
+        node[name] = isArray ? [value] : value
+        return
+      }
+      const child: Record<string, unknown> = {}
+      node[name] = isArray ? [child] : child
+      node = child
+    })
+  }
 }
 
 /**

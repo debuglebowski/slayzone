@@ -608,6 +608,10 @@ const OWN_VIEWS =
   "the caller's own views (`viewState`, per user, T-16): the view id is looked up among theirs only (`view_artifact_owners` keyed by their user id)"
 const OWN_TABS =
   "the caller's own open-tab rows (`open_task_tabs`, keyed by their user id): an id that is not one of them changes nothing"
+const OWN_SUPERSLAY =
+  "the caller's own SuperSlay history (`superslay_sessions` / `superslay_events`, keyed by their user id): another user's session or entry id reads and changes nothing; an entry holds a task id only, never task content"
+const OWN_REST =
+  "the caller's own rest log, rest state and calendar (`rest_log`, the calendar tables and the refresh-token ref, keyed by their user id): nothing of another user's is named or reached"
 
 // ── the policy ────────────────────────────────────────────────────────────────
 
@@ -619,6 +623,30 @@ const searchHits: OutputFilter = async (data, scope) =>
     ? { ...data, tasks: await taskRows(data.tasks, scope) }
     : data
 const chatOpts = checked(tab('tabId'), task('taskId'))
+
+/**
+ * `history.superslay.listSessions` (`{ sessions: [{ titles: { [taskId]: title } }] }`):
+ * the caller's own history, but an entry's task id is whatever their client sent, and
+ * the hub fills `titles` from its own task rows. Each title is kept only for a task the
+ * caller may see, so naming someone else's task id in an entry reveals nothing.
+ */
+const superslayTitles: OutputFilter = async (data, scope) => {
+  if (!isRecord(data) || !Array.isArray(data.sessions)) return data
+  const sessions: unknown[] = []
+  for (const session of data.sessions) {
+    if (!isRecord(session) || !isRecord(session.titles)) {
+      sessions.push(session)
+      continue
+    }
+    const titles: Record<string, unknown> = {}
+    for (const [taskId, title] of Object.entries(session.titles)) {
+      const r = res('task', taskId)
+      if (r && (await scope.allows(r))) titles[taskId] = title
+    }
+    sessions.push({ ...session, titles })
+  }
+  return { ...data, sessions }
+}
 
 export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // ── agent lifecycle / prompts / sessions / turns ──
@@ -1176,6 +1204,13 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
 
   // ── history, usage ──
   'history.listForTask': checked(task('taskId')),
+  // ── SuperSlay's history ── the caller's own (user_id = the caller).
+  'history.superslay.addEvents': none(OWN_SUPERSLAY),
+  'history.superslay.listSessions': listed(superslayTitles),
+  'history.superslay.prune': none(OWN_SUPERSLAY),
+  'history.superslay.setUndo': none(OWN_SUPERSLAY),
+  'history.superslay.startSession': none(OWN_SUPERSLAY),
+  'history.superslay.updateSession': none(OWN_SUPERSLAY),
   'reports.listForTask': checked(task('taskId')),
   'reports.add': checked(task('taskId')),
   // Across tasks: only the rows of tasks the caller may see.
@@ -1376,6 +1411,22 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
     checked(group('groupId'), projOwner('projectIds[]')),
     groups
   ),
+
+  // ── rest ── SuperSlay's rest: the caller's own log, state and calendar.
+  'rest.calendar.calendars': none(OWN_REST),
+  'rest.calendar.config': none(`${META}: whether this hub can connect Google Calendar`),
+  'rest.calendar.connect': none(OWN_REST),
+  'rest.calendar.disconnect': none(OWN_REST),
+  'rest.calendar.events': none(OWN_REST),
+  'rest.calendar.select': none(OWN_REST),
+  'rest.calendar.status': none(OWN_REST),
+  'rest.calendar.sync': none(OWN_REST),
+  'rest.log.close': none(OWN_REST),
+  'rest.log.list': none(OWN_REST),
+  'rest.log.open': none(OWN_REST),
+  'rest.log.touch': none(OWN_REST),
+  'rest.onState': none(OWN_REST),
+  'rest.state': none(OWN_REST),
 
   // ── push ── the caller's own phones (user_id = the caller). What a phone is later
   // told is decided by the hub (the agent's tab owner), never by these calls.

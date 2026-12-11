@@ -125,6 +125,8 @@ const automationPrefix = ref('automation', 'prefix')
 /** The computer side of a task / project (T-100): its one owner user, never shared. */
 const taskOwner = ref('taskOwner', 'exact')
 const taskOwnerPrefix = ref('taskOwner', 'prefix')
+/** Running a task on one's OWN computer (T-100): anyone who may edit it. */
+const taskRunnerPrefix = ref('taskRunner', 'prefix')
 const projectOwnerExact = ref('projectOwner', 'exact')
 const projectOwnerRef = ref('projectOwner', 'projectRef')
 
@@ -526,6 +528,8 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
     nestedRows(['blockers'], 'id', 'task')
   ),
   'GET /api/tasks/:id/reports': checked(taskPrefix('params.id')),
+  // The task's folders, read from its computer: the same rule as `task.paths`.
+  'GET /api/tasks/:id/paths': checked(taskRunnerPrefix('params.id')),
   // The newest reports across tasks: cut to the caller's tasks.
   'GET /api/reports/recent': listed(
     dataRows('taskId', 'task'),
