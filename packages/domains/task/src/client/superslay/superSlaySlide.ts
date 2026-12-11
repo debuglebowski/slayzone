@@ -1,9 +1,9 @@
 import type { SuperSlayShowVia } from '@slayzone/history/shared'
 
 /**
- * The slide between two task pages as SuperSlay moves on: the old page goes out one
- * side as the new one comes in from the other, the way the queue runs (forward: the
- * new from the right). Short, so it never holds up slaying: the new page takes clicks
+ * The slide between two task pages as SuperSlay moves on: the old page goes out the
+ * top or bottom as the new one comes in from the other, the way the queue runs
+ * (forward: up, the new from below). Short, so it never holds up slaying: the new page takes clicks
  * and keys at once; the old one is inert while it goes. None under reduced motion.
  */
 export type SuperSlaySlide = 'forward' | 'back'
@@ -42,8 +42,8 @@ export function superSlaySlideFrames(slide: SuperSlaySlide): {
 } {
   const side = slide === 'forward' ? 1 : -1
   return {
-    out: [{ transform: 'none' }, { transform: `translateX(${-side * 100}%)` }],
-    in: [{ transform: `translateX(${side * 100}%)` }, { transform: 'none' }]
+    out: [{ transform: 'none' }, { transform: `translateY(${-side * 100}%)` }],
+    in: [{ transform: `translateY(${side * 100}%)` }, { transform: 'none' }]
   }
 }
 

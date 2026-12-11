@@ -1,6 +1,6 @@
 /**
- * SuperSlay slides between tasks: the old page goes out the way the queue runs (J: left,
- * K: right) as the new one comes in, fast, with the new page shown at once. Nothing
+ * SuperSlay slides between tasks: the old page goes out the way the queue runs (J: up,
+ * K: down) as the new one comes in, fast, with the new page shown at once. Nothing
  * slides under reduced motion.
  */
 import type { Page } from '@playwright/test'
@@ -19,8 +19,8 @@ interface Sample {
   t: number
   shown: string | null
   leaving: string | null
-  /** The leaving page's horizontal offset, px. */
-  leavingX: number
+  /** The leaving page's vertical offset, px. */
+  leavingY: number
 }
 
 const shownTaskId = (page: Page) => page.getByTestId('superslay-task').getAttribute('data-task-id')
@@ -37,10 +37,11 @@ async function sampleMove(page: Page, key: string, ms = 600): Promise<Sample[]> 
         samples.push({
           t: performance.now() - start,
           shown:
-            document.querySelector('[data-testid="superslay-task"]')?.getAttribute('data-task-id') ??
-            null,
+            document
+              .querySelector('[data-testid="superslay-task"]')
+              ?.getAttribute('data-task-id') ?? null,
           leaving: leaving?.getAttribute('data-superslay-page') ?? null,
-          leavingX: leaving ? new DOMMatrix(getComputedStyle(leaving).transform).m41 : 0
+          leavingY: leaving ? new DOMMatrix(getComputedStyle(leaving).transform).m42 : 0
         })
         if (performance.now() - start < duration) requestAnimationFrame(frame)
         else resolve(samples)
@@ -110,8 +111,8 @@ test.describe('SuperSlay: the slide between tasks', () => {
       // The old page goes out as the new one shows: in the same frame.
       expect(samples[moved].leaving).toBe(before)
       const going = samples.filter((s) => s.leaving === before)
-      // It moves the queue's way (J: out left, K: out right).
-      expect(going.some((s) => Math.sign(s.leavingX) === sign && Math.abs(s.leavingX) > 20)).toBe(
+      // It moves the queue's way (J: out the top, K: out the bottom).
+      expect(going.some((s) => Math.sign(s.leavingY) === sign && Math.abs(s.leavingY) > 20)).toBe(
         true
       )
       // Fast: gone well within the sampled window.
