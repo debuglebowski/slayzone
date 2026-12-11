@@ -14,7 +14,7 @@ import crypto from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { TypedEmitter } from '@slayzone/platform/events'
 import { setChatDeps, setPtyDeps, type ChatDeps, type PtyDeps } from '@slayzone/terminal/server'
 import { listTabsForTask } from '@slayzone/task-terminals/server'
@@ -28,7 +28,11 @@ import {
   setTaskPathsDelegate
 } from './ops/shared'
 import { resolveChatAgentLaunch, resolveTerminalTabLaunch, setMainAgentDeps } from './main-agent'
-import { openTasksFromViewState, restoreRunningChatAgents } from './agent-restore'
+import {
+  agentRestoreProgress,
+  openTasksFromViewState,
+  restoreRunningChatAgents
+} from './agent-restore'
 import { setTaskSessionLedger, type SessionLedgerClient } from './ops'
 
 const h = await createTestHarness()
@@ -82,6 +86,8 @@ let livePtys: Map<string, string>
 let liveChats: Map<string, string>
 let ptyCreates: Array<Record<string, unknown>>
 let chatStarts: Array<Record<string, unknown>>
+/** When set, each chat start waits for it to resolve (to look at a pass mid-way). */
+let chatStartHold: (() => Promise<void>) | null = null
 let failNextCreate: string | null
 let killed: string[]
 const ptyOps = {
@@ -116,7 +122,7 @@ setChatDeps({
     },
     start: async (o: { taskId: string; tabId: string }) => {
       chatStarts.push(o)
-      await tick(20)
+      await (chatStartHold ? chatStartHold() : tick(20))
       liveChats.set(`${o.taskId}:${o.tabId}`, 'idle')
       return {}
     }
@@ -138,6 +144,7 @@ setMainAgentDeps({
 })
 
 beforeEach(() => {
+  chatStartHold = null
   livePtys = new Map()
   liveChats = new Map()
   ptyCreates = []
@@ -558,6 +565,36 @@ describe('boot restore of running chat agents', () => {
     ])
     expect(chatStarts[0]).toMatchObject({ taskId: b, mode: 'codex-chat', cwd: '/base' })
     expect(ptyCreates).toEqual([])
+  })
+
+  test('while it runs, each tab can tell how many agents are done and where it is in line', async () => {
+    const a = runningTask('claude-chat')
+    const b = runningTask('codex-chat')
+    const extra = extraTab(b)
+    setSetting('viewState', viewState([a, b], 2))
+    // Order: b (active), extra, a — one at a time, each held until released.
+    const releases: Array<() => void> = []
+    chatStartHold = () => new Promise<void>((resolve) => releases.push(resolve))
+    const pass = restoreRunningChatAgents(h.slayDb, {
+      getTask,
+      belongsHere: everywhere,
+      concurrency: 1
+    })
+    await vi.waitFor(() => expect(chatStarts.map((s) => s.tabId)).toEqual([b]))
+    expect(agentRestoreProgress(b)).toEqual({ total: 3, done: 0, state: 'starting' })
+    expect(agentRestoreProgress(extra)).toEqual({ total: 3, done: 0, state: 'queued', ahead: 0 })
+    expect(agentRestoreProgress(a)).toEqual({ total: 3, done: 0, state: 'queued', ahead: 1 })
+    releases[0]!()
+    await vi.waitFor(() => expect(chatStarts.map((s) => s.tabId)).toEqual([b, extra]))
+    expect(agentRestoreProgress(b)).toEqual({ total: 3, done: 1, state: 'started' })
+    expect(agentRestoreProgress(a)).toEqual({ total: 3, done: 1, state: 'queued', ahead: 0 })
+    releases[1]!()
+    await vi.waitFor(() => expect(releases).toHaveLength(3))
+    releases[2]!()
+    await pass
+    // The pass is over: nothing to tell.
+    expect(agentRestoreProgress(a)).toBeNull()
+    expect(agentRestoreProgress('unknown-tab')).toBeNull()
   })
 
   test('a live agent is answered, never started again', async () => {

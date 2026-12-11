@@ -3,14 +3,14 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   useSyncExternalStore,
   type ReactNode
 } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { chatWaitMessage } from '@slayzone/terminal-contracts'
+import { LoaderCircle } from 'lucide-react'
 import { useTRPC } from '../trpc'
-import { useStableCallback } from '@slayzone/ui'
+import { useNow, useStableCallback } from '@slayzone/ui'
+import { ChatWaitCard, type ChatWait } from './ChatWaitCard'
 import { chatRestorationQueueFor, type ChatRestorationTicket } from './chat-restoration-queue'
 import { trackChatLoading } from './chat-loading'
 
@@ -70,7 +70,7 @@ export function ChatRestorationBoundary({
   tabId,
   active,
   computerReadiness = 'ready',
-  waitMessage,
+  wait,
   children
 }: {
   client: object
@@ -78,8 +78,8 @@ export function ChatRestorationBoundary({
   tabId: string
   active: boolean
   computerReadiness?: ComputerReadiness
-  /** While waiting: what the chat waits on (see {@link useChatWaitMessage}). */
-  waitMessage?: string | null
+  /** While waiting: what the chat waits on (see {@link useChatWait}). */
+  wait?: ChatWait | null
   children: ReactNode
 }) {
   const initialActive = useStableCallback(() => active)
@@ -102,17 +102,19 @@ export function ChatRestorationBoundary({
     if (ready) ticket?.mounted()
   }, [ticket, ready])
   useEffect(() => (!ready ? trackChatLoading() : undefined), [ready])
-  if (!ready || !ticket)
+  if (!ready || !ticket) {
+    if (computerReadiness === 'waiting' && wait?.status.waitProgress)
+      return <ChatWaitCard wait={wait} />
     return (
       <div
         role="status"
-        className="flex h-full items-center justify-center text-sm text-muted-foreground"
+        className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground"
       >
-        {computerReadiness === 'waiting'
-          ? (waitMessage ?? 'Waiting for computer…')
-          : 'Loading chat…'}
+        <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+        {computerReadiness === 'waiting' ? 'Waiting for computer…' : 'Loading chat…'}
       </div>
     )
+  }
   return (
     <ChatRestorationContext.Provider value={ticket}>{children}</ChatRestorationContext.Provider>
   )
@@ -134,22 +136,16 @@ function useChatAvailability(tabId: string) {
 }
 
 /**
- * While the chat waits on its computer: what it waits on and for how long
- * ("Starting Mac mini… 12s"), the seconds counting on between the hub's answers.
- * Null when it does not wait.
+ * While the chat waits on its computer: the hub's answer of what it waits on, and
+ * its age (re-rendered each second so elapsed times count on). Null otherwise.
  */
-export function useChatWaitMessage(tabId: string): string | null {
+export function useChatWait(tabId: string): ChatWait | null {
   const query = useChatAvailability(tabId)
   const data = query.data
   const waiting = Boolean(data?.historyWaiting)
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!waiting) return
-    const timer = setInterval(() => setNow(Date.now()), 1_000)
-    return () => clearInterval(timer)
-  }, [waiting])
+  const now = useNow(1_000, { enabled: waiting })
   if (!data || !waiting) return null
-  return chatWaitMessage(data, now - query.dataUpdatedAt)
+  return { status: data, sinceAnswerMs: now - query.dataUpdatedAt }
 }
 
 export function useChatHistoryReadiness(tabId: string): ComputerReadiness {

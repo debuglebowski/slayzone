@@ -214,6 +214,7 @@ import {
   resolveTerminalTabLaunch,
   startMainAgent,
   restoreRunningChatAgents,
+  agentRestoreProgress,
   type TaskRuntimeAdapters
 } from '@slayzone/task/server'
 import { PR_MERGE_MARKS_DONE_SETTING, type TasksChange } from '@slayzone/task-contracts'
@@ -1653,7 +1654,11 @@ export function composeServer(opts: {
     computers: computerChat.computers,
     testing: computerChat.testing,
     availability: async (tabId) => {
-      const status = await computerChat.availability(tabId)
+      const restore = agentRestoreProgress(tabId)
+      const status = {
+        ...(await computerChat.availability(tabId)),
+        ...(restore ? { agentRestore: restore } : {})
+      }
       const gate = localBootGate
       if (
         status.state === 'offline' &&

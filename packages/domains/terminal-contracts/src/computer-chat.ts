@@ -228,6 +228,8 @@ export interface ChatAvailability {
   historyWaiting?: true
   /** With `historyWaiting`, when the hub knows: what it waits on, for a progress line. */
   waitProgress?: ChatWaitProgress
+  /** While the hub's boot restore of chat agents runs: how far it is, and this chat's place. */
+  agentRestore?: ChatAgentRestoreProgress
   /** Socket survived a hub freeze; liveness is being confirmed, not known offline. */
   recovering?: boolean
   /**
@@ -251,6 +253,18 @@ export interface ChatWaitProgress {
   step?: 'checking' | 'moving' | 'syncing' | 'finishing'
   done?: number
   total?: number
+}
+
+/**
+ * One chat's place in the hub's boot restore of chat agents. `done` of `total`: agents
+ * the pass has finished with. `ahead`: while `queued`, the agents before this one
+ * that have not begun yet.
+ */
+export interface ChatAgentRestoreProgress {
+  total: number
+  done: number
+  state: 'queued' | 'starting' | 'started' | 'failed'
+  ahead?: number
 }
 
 /**

@@ -81,7 +81,8 @@ export type {
   ChatComputerOps,
   ChatAvailability,
   ChatUnavailableReason,
-  ChatWaitProgress
+  ChatWaitProgress,
+  ChatAgentRestoreProgress
 } from './computer-chat'
 export {
   CHAT_UNAVAILABLE_TITLE,

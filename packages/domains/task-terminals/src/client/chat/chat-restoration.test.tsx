@@ -8,7 +8,7 @@ import {
   ChatRestorationBoundary,
   useChatHistoryReadiness,
   useChatHistoryTracker,
-  useChatWaitMessage
+  useChatWait
 } from './chat-restoration'
 
 const readAvailability = vi.hoisted(() => vi.fn<(tabId: string) => Promise<ChatAvailability>>())
@@ -268,17 +268,18 @@ test.each(['ready', 'error'] as const)(
   }
 )
 
-test('a chat waiting on its computer shows what the hub says it waits on, seconds counting on', async () => {
+test('a chat waiting on its computer shows the steps, agents started and its place in line', async () => {
   const queries = new QueryClient()
   readAvailability.mockResolvedValue({
-    state: 'offline',
+    state: 'ready',
     computer: { id: 'pc', name: 'Mac mini' },
     historyWaiting: true,
-    waitProgress: { phase: 'starting', elapsedMs: 3_000 }
+    waitProgress: { phase: 'recovering', step: 'syncing', elapsedMs: 3_000 },
+    agentRestore: { total: 15, done: 6, state: 'queued', ahead: 3 }
   })
   function Chat() {
     const computerReadiness = useChatHistoryReadiness('t')
-    const waitMessage = useChatWaitMessage('t')
+    const wait = useChatWait('t')
     return (
       <ChatRestorationBoundary
         client={{}}
@@ -286,7 +287,7 @@ test('a chat waiting on its computer shows what the hub says it waits on, second
         tabId="t"
         active
         computerReadiness={computerReadiness}
-        waitMessage={waitMessage}
+        wait={wait}
       >
         <span>Chat opened</span>
       </ChatRestorationBoundary>
@@ -298,9 +299,14 @@ test('a chat waiting on its computer shows what the hub says it waits on, second
         <Chat />
       </QueryClientProvider>
     )
-    expect(await view.findByText('Starting Mac mini… 3s')).toBeDefined()
+    expect(await view.findByText('Connected to Mac mini')).toBeDefined()
+    expect(view.getByText('Syncing chat history')).toBeDefined()
+    expect(view.getByText('3s')).toBeDefined()
+    expect(view.getByText('6 of 15')).toBeDefined()
+    expect(view.getByText('3 agents ahead of this one')).toBeDefined()
+    expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('6')
     // Between the hub's answers (every 2s) the seconds still count on.
-    expect(await view.findByText('Starting Mac mini… 4s', {}, { timeout: 2_000 })).toBeDefined()
+    expect(await view.findByText('4s', {}, { timeout: 2_000 })).toBeDefined()
   } finally {
     readAvailability.mockReset()
     cleanup()

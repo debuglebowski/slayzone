@@ -23,6 +23,7 @@
  */
 import type { SlayzoneDb } from '@slayzone/platform'
 import type { Task } from '@slayzone/task-contracts'
+import type { ChatAgentRestoreProgress } from '@slayzone/terminal-contracts'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import { listAutoRestoreChatTabs, type AutoRestoreChatTab } from '@slayzone/task-terminals/server'
 import { getChatDeps, getPtyDeps } from '@slayzone/terminal/hub'
@@ -52,6 +53,37 @@ export interface AgentRestorePassResult {
   /** ms from the pass start until each started agent was up, ascending. */
   readyMs: number[]
   totalMs: number
+}
+
+/**
+ * One tab's place in a running restore pass, for the chat waiting on it ("6 of 15
+ * agents started, 2 ahead of this one"). `done` counts tabs found elsewhere too.
+ */
+export type AgentRestoreProgress = ChatAgentRestoreProgress
+
+interface PassState {
+  total: number
+  done: number
+  /** Not begun yet, in order (the pass's own queue). */
+  queue: readonly AutoRestoreChatTab[]
+  starting: Set<string>
+  finished: Map<string, 'started' | 'failed'>
+}
+
+/** Restore passes running now (one per computer connect). */
+const runningPasses = new Set<PassState>()
+
+/** Where `tabId` is in a running restore pass, or null when no pass holds it. */
+export function agentRestoreProgress(tabId: string): AgentRestoreProgress | null {
+  for (const pass of runningPasses) {
+    const base = { total: pass.total, done: pass.done }
+    if (pass.starting.has(tabId)) return { ...base, state: 'starting' }
+    const finished = pass.finished.get(tabId)
+    if (finished) return { ...base, state: finished }
+    const ahead = pass.queue.findIndex((tab) => tab.tabId === tabId)
+    if (ahead !== -1) return { ...base, state: 'queued', ahead }
+  }
+  return null
 }
 
 interface SavedTab {
@@ -171,8 +203,17 @@ export async function restoreRunningChatAgents(
     return result
   }
   result.tabs = queue.length
+  const pass: PassState = {
+    total: queue.length,
+    done: 0,
+    queue,
+    starting: new Set(),
+    finished: new Map()
+  }
+  runningPasses.add(pass)
   const worker = async (): Promise<void> => {
     for (let tab = queue.shift(); tab; tab = queue.shift()) {
+      pass.starting.add(tab.tabId)
       try {
         const outcome = await restoreTab(db, tab, tab.taskId === active, opts)
         if (outcome === 'started') {
@@ -180,7 +221,9 @@ export async function restoreRunningChatAgents(
           result.readyMs.push(now() - startedAt)
         } else if (outcome === 'live') result.alreadyLive++
         else result.elsewhere++
+        if (outcome !== 'elsewhere') pass.finished.set(tab.tabId, 'started')
       } catch (error) {
+        pass.finished.set(tab.tabId, 'failed')
         result.failed++
         recordDiagnosticEvent({
           level: 'warn',
@@ -190,11 +233,14 @@ export async function restoreRunningChatAgents(
           message: error instanceof Error ? error.message : String(error),
           payload: { tabId: tab.tabId, isMain: tab.isMain }
         })
+      } finally {
+        pass.starting.delete(tab.tabId)
+        pass.done++
       }
     }
   }
   const width = Math.max(1, opts.concurrency ?? RESTORE_PASS_CONCURRENCY)
-  await Promise.all(Array.from({ length: width }, worker))
+  await Promise.all(Array.from({ length: width }, worker)).finally(() => runningPasses.delete(pass))
   result.readyMs.sort((a, b) => a - b)
   result.totalMs = now() - startedAt
   const pct = (p: number): number | null =>

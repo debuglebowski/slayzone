@@ -82,6 +82,8 @@ export {
 } from './main-agent'
 // The hub's boot restore of the chat agents that ran at shutdown.
 export {
+  agentRestoreProgress,
+  type AgentRestoreProgress,
   restoreRunningChatAgents,
   type AgentRestorePassOptions,
   type AgentRestorePassResult
