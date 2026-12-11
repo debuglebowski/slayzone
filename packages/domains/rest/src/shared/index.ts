@@ -19,3 +19,14 @@ export {
   type RestState,
   type RestStateInput
 } from './rest-state'
+export {
+  BREAK_BEFORE_MEETING,
+  BREAK_SHOWS,
+  CALENDAR_KINDS,
+  parseBreak,
+  parseRestSettings,
+  REST_LIMITS,
+  REST_RHYTHMS,
+  restFromLegacySession
+} from './parse'
+export { simulateRest, type SimulatedBreak, type SimulateInput, type Simulation } from './simulate'

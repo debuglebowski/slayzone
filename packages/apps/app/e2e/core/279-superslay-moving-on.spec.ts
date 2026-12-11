@@ -3,8 +3,8 @@
  * whose shell agents stopped and wait on you (Needs you: stopped, not acknowledged).
  * Acknowledge and Snooze deal with the task shown; "Move on after you reply" then shows
  * the next after the countdown (Stay holds it), at once, or not at all; the last one
- * dealt with leaves none. The session's time running out asks or ends; the task alone
- * fills the body.
+ * dealt with leaves none. The session's time running out asks, never closes SuperSlay;
+ * the task alone fills the body.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -114,6 +114,8 @@ test.describe('SuperSlay moving on', () => {
       ids.push(t.id)
     }
     await s.refreshData()
+    // A 25 min Pomodoro: the session clock counts down (the default, Smart, has none).
+    await s.setSetting('superslay', JSON.stringify({ rest: { rhythm: 'pomodoro' } }))
     for (const id of ids) {
       await openTaskById(mainWindow, id)
       await waitForPtySession(mainWindow, getMainSessionId(id))
@@ -202,7 +204,7 @@ test.describe('SuperSlay moving on', () => {
     await expect(value(mainWindow, 'waiting')).toHaveText('0')
   })
 
-  test('time up: Session over asks, Keep going goes on; End the session closes', async ({
+  test('time up: Session over asks, Keep going goes on; it never closes by itself', async ({
     mainWindow
   }) => {
     await timeUp(mainWindow)
@@ -240,22 +242,12 @@ test.describe('SuperSlay moving on', () => {
     await expect(card).toBeHidden()
     await expect(mainWindow.getByTestId('superslay-time-left')).toHaveText(/^\d+:\d\d$/)
 
-    // When time is up: End the session — SuperSlay closes itself.
-    await mainWindow.getByTestId('superslay-menu').click()
-    await mainWindow.getByTestId('superslay-settings').click()
-    await expect(settingsView(mainWindow)).toBeVisible()
-    // The Session section starts folded.
-    const session = mainWindow.getByTestId('superslay-section-session')
-    if ((await session.getAttribute('data-open')) !== 'true')
-      await session.locator('button[aria-expanded]').first().click()
-    await mainWindow.getByTestId('superslay-settings-when-up').click()
-    await mainWindow.getByRole('option', { name: 'End the session' }).click()
-    await expect(mainWindow.getByTestId('superslay-settings-when-up')).toContainText(
-      'End the session'
-    )
-    await closeSettingsView(mainWindow)
-    await expect(superslay(mainWindow)).toBeVisible()
+    // Up again: it asks again; SuperSlay stays until you decide.
     await timeUp(mainWindow)
+    await expect(card).toBeVisible()
+    await mainWindow.waitForTimeout(1_500)
+    await expect(superslay(mainWindow)).toBeVisible()
+    await mainWindow.getByTestId('superslay-end-session').click()
     await expect(superslay(mainWindow)).toBeHidden()
   })
 
@@ -341,19 +333,28 @@ test.describe('SuperSlay moving on', () => {
     await pick(50)
     await expect(left).toHaveText(/^(29:\d\d|30:00)$/)
 
-    // The setting itself: Settings › SuperSlay shows it.
+    // The setting itself: a Pomodoro's work, in Settings › Rest (from Settings › SuperSlay).
     await mainWindow.getByTestId('superslay-menu').click()
     await mainWindow.getByTestId('superslay-settings').click()
     await expect(settingsView(mainWindow)).toBeVisible()
     const section = mainWindow.getByTestId('superslay-section-session')
     if ((await section.getAttribute('data-open')) !== 'true')
       await section.locator('button[aria-expanded]').first().click()
-    await expect(mainWindow.getByTestId('superslay-settings-length')).toContainText('50 min')
+    await mainWindow.getByTestId('superslay-settings-open-rest').click()
+    await expect(mainWindow.getByTestId('rest-settings-page')).toBeVisible()
+    await expect(mainWindow.getByTestId('rest-rhythm-pomodoro')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    await expect(mainWindow.getByTestId('rest-work')).toHaveValue('50')
+    // The preview runs the afternoon with it: a break after each 50 min.
+    await expect(mainWindow.getByTestId('rest-preview-break').first()).toBeVisible()
     await closeSettingsView(mainWindow)
     await expect(superslay(mainWindow)).toBeVisible()
 
-    // A length already over ends the time at once (When time is up: End, set above).
+    // A length already over ends the time at once: it asks, SuperSlay stays.
     await pick(15)
-    await expect(superslay(mainWindow)).toBeHidden()
+    await expect(mainWindow.getByTestId('superslay-session-over')).toBeVisible()
+    await expect(superslay(mainWindow)).toBeVisible()
   })
 })

@@ -37,6 +37,8 @@ import {
   SUPERSLAY_ORDERS,
   SUPERSLAY_SESSION_LENGTHS,
   superSlayLengthLabel,
+  superSlaySessionMinutes,
+  withSessionMinutes,
   superSlayInstanceId,
   superSlayPanelsOnScreen,
   superSlayProjectIds,
@@ -441,7 +443,7 @@ export function SuperSlayView({
   })
   useEffect(() => {
     noteSuperSlaySettings({
-      lengthMinutes: settings.sessionMinutes,
+      lengthMinutes: superSlaySessionMinutes(settings),
       projectIds: superSlayProjectIds(settings.conditions),
       keepDays: settings.historyKeepDays
     })
@@ -592,7 +594,7 @@ export function SuperSlayView({
           <SuperSlayCorner
             corner={corner}
             session={session}
-            sessionMinutes={settings.sessionMinutes}
+            sessionMinutes={superSlaySessionMinutes(settings)}
             waiting={queueIds.length}
             slain={tally?.slain ?? 0}
           />
@@ -622,7 +624,9 @@ export function SuperSlayView({
               <SessionClock
                 session={session}
                 settings={settings}
-                onLength={(sessionMinutes) => update({ sessionMinutes })}
+                onLength={(minutes) =>
+                  update((s) => ({ rest: withSessionMinutes(s.rest, minutes) }))
+                }
               />
               <Dot />
             </>
@@ -774,7 +778,7 @@ export function SuperSlayView({
             history: () => (
               <SuperSlayHistoryPanel
                 board={board}
-                sessionMinutes={settings.sessionMinutes}
+                sessionMinutes={superSlaySessionMinutes(settings)}
                 onShow={(taskId) => goTo(taskId, false, 'pick')}
               />
             ),
@@ -851,9 +855,9 @@ export function SuperSlayView({
             )
           }}
         />
-        {ended && settings.whenUp === 'ask' && settings.sessionMinutes > 0 && session && (
+        {ended && superSlaySessionMinutes(settings) > 0 && session && (
           <SessionOverCard
-            minutes={settings.sessionMinutes}
+            minutes={superSlaySessionMinutes(settings)}
             session={session}
             waiting={queueIds.length}
           />
@@ -941,12 +945,12 @@ function SessionClock({
   onLength: (minutes: number) => void
 }): React.JSX.Element {
   const now = useNow(1000)
-  const left = sessionLeftMs(session, settings.sessionMinutes, now)
+  const minutes = superSlaySessionMinutes(settings)
+  const left = sessionLeftMs(session, minutes, now)
   useEffect(() => {
-    const act = sessionClockStep(left, session.ended, settings.whenUp)
+    const act = sessionClockStep(left, session.ended)
     if (act === 'resume') setEnded(false)
     else if (act === 'end') setEnded(true)
-    else if (act === 'close') closeSuperSlay()
   })
   const tone = session.ended
     ? 'text-destructive'
@@ -990,11 +994,8 @@ function SessionClock({
       </SuperSlayTip>
       <DropdownMenuContent align="center" className="w-44">
         <DropdownMenuLabel>Session length</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={String(settings.sessionMinutes)}
-          onValueChange={(v) => onLength(Number(v))}
-        >
-          {SUPERSLAY_SESSION_LENGTHS.map((m) => {
+        <DropdownMenuRadioGroup value={String(minutes)} onValueChange={(v) => onLength(Number(v))}>
+          {clockLengths(minutes).map((m) => {
             const over = (sessionLeftMs(session, m, now) ?? 1) <= 0
             return (
               <DropdownMenuRadioItem
@@ -1012,6 +1013,12 @@ function SessionClock({
     </DropdownMenu>
   )
 }
+
+/** The lengths the clock offers, with the one set in Settings › Rest if it is not among them. */
+const clockLengths = (minutes: number): number[] =>
+  SUPERSLAY_SESSION_LENGTHS.includes(minutes)
+    ? [...SUPERSLAY_SESSION_LENGTHS]
+    : [...SUPERSLAY_SESSION_LENGTHS, minutes].sort((a, b) => a - b)
 
 function SuperSlayMenu({
   settings,

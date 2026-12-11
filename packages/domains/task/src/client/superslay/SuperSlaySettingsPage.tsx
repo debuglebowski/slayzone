@@ -1,4 +1,4 @@
-import { use, useState, type ReactNode } from 'react'
+import { use, type ReactNode } from 'react'
 import {
   AppWindow,
   Ban,
@@ -10,7 +10,6 @@ import {
   Contrast,
   GitFork,
   Hourglass,
-  Info,
   Lock,
   MessageCircle,
   MessageCircleQuestion,
@@ -29,12 +28,9 @@ import {
   SUPERSLAY_CONDITION_FIELDS,
   SUPERSLAY_REASONS,
   SUPERSLAY_HISTORY_KEEP_DAYS,
-  SUPERSLAY_SESSION_LENGTHS,
   superSlayKeepLabel,
-  superSlayLengthLabel,
   SUPERSLAY_SORTS,
   SUPERSLAY_SORT_FIELDS,
-  SUPERSLAY_WHEN_UP,
   countConditions,
   sortRule,
   superSlayFieldKind,
@@ -53,11 +49,6 @@ import {
   buildStatusOptions,
   cn,
   PriorityIcon,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Switch,
   TerminalProgressDot,
   Tooltip,
@@ -77,6 +68,8 @@ import {
   type SortFields,
   type ValueOption
 } from '../rules'
+import { Choice, Line, Section } from './SuperSlaySettingsParts'
+import { openRestSettings, RHYTHM_LABELS } from './restLabels'
 import { SuperSlayBoardContext, useSuperSlayData, type SuperSlayBoard } from './useSuperSlayData'
 import { useSuperSlaySettings } from './useSuperSlaySettings'
 import { getTrpcClient } from '../trpc'
@@ -339,30 +332,22 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
             <Section
               id="session"
               title="Session"
-              tip="A session counts down from its length. No limit: no countdown."
-              summary={`${superSlayLengthLabel(settings.sessionMinutes)} · ${
-                SUPERSLAY_WHEN_UP.find((w) => w.key === settings.whenUp)?.label ?? ''
-              }`}
+              tip="How a session runs: its breaks (Settings › Rest), the Timeline, its history."
+              summary={`${RHYTHM_LABELS[settings.rest.rhythm]} · history ${superSlayKeepLabel(
+                settings.historyKeepDays
+              ).toLowerCase()}`}
               defaultOpen={false}
             >
-              <Line label="Length">
-                <Choice
-                  value={String(settings.sessionMinutes)}
-                  options={SUPERSLAY_SESSION_LENGTHS.map((m) => ({
-                    key: String(m),
-                    label: superSlayLengthLabel(m)
-                  }))}
-                  onChange={(m) => update({ sessionMinutes: Number(m) })}
-                  testId="superslay-settings-length"
-                />
-              </Line>
-              <Line label="When time is up">
-                <Choice
-                  value={settings.whenUp}
-                  options={SUPERSLAY_WHEN_UP}
-                  onChange={(whenUp) => update({ whenUp })}
-                  testId="superslay-settings-when-up"
-                />
+              <Line label="Breaks">
+                <button
+                  type="button"
+                  onClick={openRestSettings}
+                  data-testid="superslay-settings-open-rest"
+                  className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  {RHYTHM_LABELS[settings.rest.rhythm]}
+                  <ChevronRight className="size-3" />
+                </button>
               </Line>
               <Line label="Timeline">
                 <Switch
@@ -408,72 +393,6 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
         </div>
       </div>
     </div>
-  )
-}
-
-/**
- * A section of the rules card: a title that folds it, an ⓘ for the why, a summary while
- * folded and an action while open. Sections sit apart by a rule the card's full width.
- */
-function Section({
-  id,
-  title,
-  tip,
-  summary,
-  action,
-  defaultOpen = true,
-  children
-}: {
-  id: string
-  title: string
-  tip: string
-  summary?: ReactNode
-  action?: ReactNode
-  defaultOpen?: boolean
-  children: ReactNode
-}): React.JSX.Element {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <section
-      data-testid={`superslay-section-${id}`}
-      data-open={open}
-      className="-mr-4 -ml-6 pt-1.5 pr-4 pl-6 [&+&]:mt-2 [&+&]:border-t [&+&]:border-border/50"
-    >
-      <div className="flex h-8 items-center gap-2">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
-            className="relative flex items-center text-[13px] font-semibold text-foreground outline-none focus-visible:underline"
-          >
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                'absolute -left-4 size-3 text-muted-foreground transition-transform duration-150',
-                open && 'rotate-90'
-              )}
-            />
-            {title}
-          </button>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Info className="size-3 shrink-0 cursor-default text-muted-foreground/50 hover:text-muted-foreground" />
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-64 text-xs leading-relaxed">
-              {tip}
-            </TooltipContent>
-          </Tooltip>
-        </span>
-        <span className="min-w-0 flex-1" />
-        {open
-          ? action
-          : summary && (
-              <span className="min-w-0 truncate text-xs text-muted-foreground">{summary}</span>
-            )}
-      </div>
-      {open && <div className="pb-1.5">{children}</div>}
-    </section>
   )
 }
 
@@ -537,43 +456,6 @@ function LeftOutList({
         </div>
       ))}
     </div>
-  )
-}
-
-/** One setting: its label on the left, its control on the right. */
-function Line({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
-  return (
-    <div className="flex min-h-9 items-center justify-between gap-4">
-      <span className="text-sm">{label}</span>
-      {children}
-    </div>
-  )
-}
-
-function Choice<K extends string>({
-  value,
-  options,
-  onChange,
-  testId
-}: {
-  value: K
-  options: ReadonlyArray<{ key: K; label: string }>
-  onChange: (value: K) => void
-  testId: string
-}): React.JSX.Element {
-  return (
-    <Select value={value} onValueChange={(v) => onChange(v as K)}>
-      <SelectTrigger size="sm" className="w-48 text-xs" data-testid={testId}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent position="popper" side="bottom" className="max-h-none">
-        {options.map((o) => (
-          <SelectItem key={o.key} value={o.key} className="text-xs">
-            {o.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }
 

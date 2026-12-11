@@ -23,6 +23,12 @@ import {
   parseSuperSlayLayout,
   superSlayLayoutFromLegacy
 } from './superslay-layout'
+import {
+  DEFAULT_REST_SETTINGS,
+  parseRestSettings,
+  restFromLegacySession,
+  type RestSettings
+} from '@slayzone/rest'
 
 /**
  * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`):
@@ -70,7 +76,6 @@ export type SuperSlayBlocker = 'question' | 'permission'
 /** "Longest waiting first" / "Newest first": the Time waiting rule's direction. */
 export type SuperSlayOrder = 'oldest' | 'newest'
 export type SuperSlayAdvance = 'instant' | 'countdown' | 'manual'
-export type SuperSlayWhenUp = 'ask' | 'end'
 
 export const SUPERSLAY_ORDERS: ReadonlyArray<{ key: SuperSlayOrder; label: string }> = [
   { key: 'oldest', label: 'Longest waiting first' },
@@ -83,12 +88,7 @@ export const SUPERSLAY_ADVANCES: ReadonlyArray<{ key: SuperSlayAdvance; label: s
   { key: 'manual', label: 'Manually' }
 ]
 
-export const SUPERSLAY_WHEN_UP: ReadonlyArray<{ key: SuperSlayWhenUp; label: string }> = [
-  { key: 'ask', label: 'Ask me' },
-  { key: 'end', label: 'End the session' }
-]
-
-/** Session lengths offered, in minutes; 0: no limit. */
+/** Session lengths the clock offers, in minutes; 0: no limit (rhythm Off). */
 export const SUPERSLAY_SESSION_LENGTHS: readonly number[] = [0, 15, 25, 50, 90]
 
 /** A session length as shown: "25 min", or "No limit" for 0. */
@@ -253,10 +253,11 @@ export interface SuperSlaySettings {
   sorts: SuperSlaySort[]
   /** When SuperSlay moves on after you reply. */
   advance: SuperSlayAdvance
-  /** A session counts down from this many minutes; 0: no limit, no countdown. */
-  sessionMinutes: number
-  /** When time is up: ask to keep going, or end the session. */
-  whenUp: SuperSlayWhenUp
+  /**
+   * Breaks: the rhythm (Off, Pomodoro, Smart), the user's breaks and calendar rules
+   * (@slayzone/rest). A Pomodoro's work is the session's length (`superSlaySessionMinutes`).
+   */
+  rest: RestSettings
   /** The task whose agent the Agent panel shows; null: none picked yet. */
   agentTaskId: string | null
   /**
@@ -282,8 +283,7 @@ export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   leftOutTaskIds: [],
   sorts: [sortRule('reason'), sortRule('priority'), sortRule('waited')],
   advance: 'countdown',
-  sessionMinutes: 25,
-  whenUp: 'ask',
+  rest: DEFAULT_REST_SETTINGS,
   agentTaskId: null,
   layout: DEFAULT_SUPERSLAY_LAYOUT,
   historyKeepDays: 0
@@ -387,12 +387,10 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
     ...rules,
     leftOutTaskIds: strings(value.leftOutTaskIds) ?? d.leftOutTaskIds,
     advance: oneOf(SUPERSLAY_ADVANCES, value.advance, d.advance),
-    sessionMinutes:
-      typeof value.sessionMinutes === 'number' &&
-      SUPERSLAY_SESSION_LENGTHS.includes(value.sessionMinutes)
-        ? value.sessionMinutes
-        : d.sessionMinutes,
-    whenUp: oneOf(SUPERSLAY_WHEN_UP, value.whenUp, d.whenUp),
+    // Saved before rhythms: the session length as one (No limit: Off; a length: Pomodoro).
+    // "When time is up: End the session" is gone: SuperSlay never closes by itself.
+    rest:
+      'rest' in value ? parseRestSettings(value.rest) : restFromLegacySession(value.sessionMinutes),
     agentTaskId: typeof value.agentTaskId === 'string' ? value.agentTaskId : d.agentTaskId,
     // Kept before the panels were a layout: their order, which were shown, widths.
     layout:
@@ -407,6 +405,16 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
         ? value.historyKeepDays
         : d.historyKeepDays
   }
+}
+
+/** How long a session counts down: a Pomodoro's work; 0 (no countdown) for Off and Smart. */
+export const superSlaySessionMinutes = (settings: Pick<SuperSlaySettings, 'rest'>): number =>
+  settings.rest.rhythm === 'pomodoro' ? settings.rest.pomodoro.workMinutes : 0
+
+/** The rest settings with a session length picked on the clock: 0 → Off; else Pomodoro, that much work. */
+export function withSessionMinutes(rest: RestSettings, minutes: number): RestSettings {
+  if (minutes <= 0) return { ...rest, rhythm: 'off' }
+  return { ...rest, rhythm: 'pomodoro', pomodoro: { ...rest.pomodoro, workMinutes: minutes } }
 }
 
 /** The Time waiting rule's direction as an order; null without one. */
@@ -858,17 +866,12 @@ export function superSlayStep(s: {
 /**
  * What the session clock does with the time left (`sessionLeftMs`): nothing while time is
  * left or without a length; `resume` when it was up and time is left again or there is no
- * length any more (a longer length or No limit set); once up, `end` (show "Session over", When time is up: Ask me) or
- * `close` (leave SuperSlay, End) — once: an ended session is left as it is.
+ * length any more (a longer length or No limit set); once up, `end` (show "Session over":
+ * you decide; SuperSlay never closes by itself) — once: an ended session is left as it is.
  */
-export function sessionClockStep(
-  leftMs: number | null,
-  ended: boolean,
-  whenUp: SuperSlayWhenUp
-): 'resume' | 'end' | 'close' | null {
+export function sessionClockStep(leftMs: number | null, ended: boolean): 'resume' | 'end' | null {
   if (leftMs === null || leftMs > 0) return ended ? 'resume' : null
-  if (ended) return null
-  return whenUp === 'end' ? 'close' : 'end'
+  return ended ? null : 'end'
 }
 
 /** The earliest snooze still ahead of `now` (epoch ms): when a snoozed task waits again. */

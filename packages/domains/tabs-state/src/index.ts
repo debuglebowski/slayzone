@@ -251,7 +251,6 @@ export {
   SUPERSLAY_SETTING_KEY,
   SUPERSLAY_SORTS,
   SUPERSLAY_SORT_FIELDS,
-  SUPERSLAY_WHEN_UP,
   SUPERSLAY_CORNERS,
   nextSuperSlayCorner,
   type SuperSlayCorner,
@@ -263,6 +262,8 @@ export {
   sessionClockStep,
   sessionLeftMs,
   superSlayLengthLabel,
+  superSlaySessionMinutes,
+  withSessionMinutes,
   answeredElsewhere,
   shownFate,
   sortRule,
@@ -297,7 +298,6 @@ export {
   type SuperSlaySortField,
   type SuperSlaySortKind,
   type SuperSlayTask,
-  type SuperSlayWhenUp,
   type TallySnapshot,
   type WaitingTask
 } from './superslay'

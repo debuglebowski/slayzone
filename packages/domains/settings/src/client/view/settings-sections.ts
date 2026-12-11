@@ -81,7 +81,15 @@ export const FIXED_SECTIONS: FixedSection[] = [
         testId: 'settings-nav-superslay',
         lab: 'superSlay',
         keywords:
-          'superslay super slay focus queue waiting needs you asks questions next task advance countdown session pomodoro timer length slain done order oldest newest orchestrated'
+          'superslay super slay focus queue waiting needs you asks questions next task advance countdown session timer length slain done order oldest newest orchestrated'
+      },
+      {
+        route: prefs('rest'),
+        label: 'Rest',
+        testId: 'settings-nav-rest',
+        lab: 'superSlay',
+        keywords:
+          'rest break breaks pause pomodoro smart meter rhythm tired walk stretch eyes meditate workout lunch calendar meeting nudge session length'
       }
     ]
   },

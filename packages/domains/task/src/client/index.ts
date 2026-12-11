@@ -166,6 +166,7 @@ export { CompleteTaskDialog } from './CompleteTaskDialog'
 export { SuperSlayHost } from './superslay/SuperSlayHost'
 export { UnfocusHost } from './unfocus/UnfocusHost'
 export { SuperSlaySettingsPage } from './superslay/SuperSlaySettingsPage'
+export { RestSettingsPage } from './superslay/RestSettingsPage'
 export { SuperSlayBoardContext, type SuperSlayBoard } from './superslay/useSuperSlayData'
 export {
   closeSuperSlay,

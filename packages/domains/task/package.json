@@ -66,6 +66,7 @@
     "@slayzone/projects": "workspace:*",
     "@slayzone/projects-contracts": "workspace:*",
     "@slayzone/refs": "workspace:*",
+    "@slayzone/rest": "workspace:*",
     "@slayzone/settings-core": "workspace:*",
     "@slayzone/suspense": "workspace:*",
     "@slayzone/tabs-state": "workspace:*",

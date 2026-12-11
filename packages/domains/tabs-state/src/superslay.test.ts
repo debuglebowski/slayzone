@@ -3,6 +3,7 @@
  * between them, and how a session counts what you slew and finished.
  */
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_REST_SETTINGS } from '@slayzone/rest'
 import {
   DEFAULT_SUPERSLAY_SETTINGS,
   needsYouSince,
@@ -31,6 +32,8 @@ import {
   superSlayStep,
   sessionClockStep,
   superSlayLengthLabel,
+  superSlaySessionMinutes,
+  withSessionMinutes,
   nextSnoozeWake,
   type SuperSlayReason,
   type SuperSlaySettings,
@@ -507,7 +510,7 @@ describe('moving through the queue', () => {
 })
 
 describe('settings', () => {
-  it('defaults: every waiting task by reason, priority, then time waiting; 25 minute sessions', () => {
+  it('defaults: every waiting task by reason, priority, then time waiting; the default rest', () => {
     expect(parseSuperSlaySettings(undefined)).toEqual(DEFAULT_SUPERSLAY_SETTINGS)
     expect(DEFAULT_SUPERSLAY_SETTINGS).toMatchObject({
       conditions: { op: 'and', items: [] },
@@ -520,8 +523,7 @@ describe('settings', () => {
         { field: 'waited', dir: 'asc' }
       ],
       advance: 'countdown',
-      sessionMinutes: 25,
-      whenUp: 'ask',
+      rest: DEFAULT_REST_SETTINGS,
       agentTaskId: null,
       historyKeepDays: 0
     })
@@ -586,8 +588,7 @@ describe('settings', () => {
         { field: 'tags', dir: 'asc', order: ['t1'] }
       ],
       advance: 'countdown',
-      sessionMinutes: 50,
-      whenUp: 'end',
+      rest: expect.objectContaining({ rhythm: 'pomodoro', show: 'nudge' }),
       agentTaskId: 't9',
       leftOutTaskIds: ['t3'],
       layout: expect.anything(),
@@ -638,7 +639,7 @@ describe('settings', () => {
       ]
     })
     expect(parsed.sorts).toEqual([{ field: 'waited', dir: 'desc', order: [] }])
-    expect(parsed.sessionMinutes).toBe(50)
+    expect(superSlaySessionMinutes(parsed)).toBe(50)
   })
 
   it('old settings with every project and reason, oldest first: no conditions, longest first', () => {
@@ -657,10 +658,32 @@ describe('settings', () => {
     expect(parseSuperSlaySettings('{"leftOutTaskIds": "a"}').leftOutTaskIds).toEqual([])
   })
 
-  it('an unknown session length or broken JSON falls back to the defaults', () => {
-    expect(parseSuperSlaySettings('{"sessionMinutes": 7}').sessionMinutes).toBe(25)
-    expect(parseSuperSlaySettings('{').sessionMinutes).toBe(25)
-    expect(parseSuperSlaySettings('{"sessionMinutes": 0}').sessionMinutes).toBe(0)
+  it('a session length saved before rhythms: No limit is Off, a length a Pomodoro', () => {
+    const rest = (raw: string) => parseSuperSlaySettings(raw).rest
+    expect(rest('{"sessionMinutes": 0}').rhythm).toBe('off')
+    expect(rest('{"sessionMinutes": 50, "whenUp": "end"}')).toMatchObject({
+      rhythm: 'pomodoro',
+      pomodoro: { workMinutes: 50 },
+      show: 'nudge'
+    })
+    expect(rest('{}')).toEqual(DEFAULT_REST_SETTINGS)
+    expect(rest('{')).toEqual(DEFAULT_REST_SETTINGS)
+    // Saved since: the rest settings win over an old length.
+    expect(rest('{"sessionMinutes": 50, "rest": {"rhythm": "smart"}}').rhythm).toBe('smart')
+  })
+
+  it("the session length is a Pomodoro's work; Off and Smart have none", () => {
+    const d = DEFAULT_REST_SETTINGS
+    expect(superSlaySessionMinutes({ rest: { ...d, rhythm: 'smart' } })).toBe(0)
+    expect(superSlaySessionMinutes({ rest: { ...d, rhythm: 'off' } })).toBe(0)
+    expect(superSlaySessionMinutes({ rest: { ...d, rhythm: 'pomodoro' } })).toBe(
+      d.pomodoro.workMinutes
+    )
+    expect(withSessionMinutes(d, 0).rhythm).toBe('off')
+    expect(withSessionMinutes(d, 50)).toMatchObject({
+      rhythm: 'pomodoro',
+      pomodoro: { workMinutes: 50, shortBreakMinutes: d.pomodoro.shortBreakMinutes }
+    })
   })
 
   it("the Time waiting rule's direction reads and sets as an order", () => {
@@ -978,19 +1001,18 @@ describe('moving on (superSlayStep)', () => {
 
 describe('the session clock (sessionClockStep)', () => {
   it('no length: nothing; going again if it was up (No limit set)', () => {
-    expect(sessionClockStep(null, false, 'ask')).toBeNull()
-    expect(sessionClockStep(null, true, 'ask')).toBe('resume')
+    expect(sessionClockStep(null, false)).toBeNull()
+    expect(sessionClockStep(null, true)).toBe('resume')
   })
 
   it('time left: nothing; going again if it was up (a longer length set)', () => {
-    expect(sessionClockStep(1000, false, 'ask')).toBeNull()
-    expect(sessionClockStep(1000, true, 'ask')).toBe('resume')
+    expect(sessionClockStep(1000, false)).toBeNull()
+    expect(sessionClockStep(1000, true)).toBe('resume')
   })
 
-  it('time up: asks (Ask me) or closes SuperSlay (End), once', () => {
-    expect(sessionClockStep(0, false, 'ask')).toBe('end')
-    expect(sessionClockStep(-5, false, 'end')).toBe('close')
-    expect(sessionClockStep(-5, true, 'ask')).toBeNull()
+  it('time up: shows it once, never closes SuperSlay', () => {
+    expect(sessionClockStep(0, false)).toBe('end')
+    expect(sessionClockStep(-5, true)).toBeNull()
   })
 })
 

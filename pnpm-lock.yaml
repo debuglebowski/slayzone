@@ -2506,6 +2506,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared/test-utils
 
+  packages/domains/rest: {}
+
   packages/domains/search:
     dependencies:
       '@slayzone/dialogs':
@@ -2770,6 +2772,9 @@ importers:
       '@slayzone/projects-contracts':
         specifier: workspace:*
         version: link:../projects-contracts
+      '@slayzone/rest':
+        specifier: workspace:*
+        version: link:../rest
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
@@ -2907,6 +2912,9 @@ importers:
       '@slayzone/refs':
         specifier: workspace:*
         version: link:../../shared/refs
+      '@slayzone/rest':
+        specifier: workspace:*
+        version: link:../rest
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
