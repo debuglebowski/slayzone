@@ -6524,6 +6524,17 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec(`ALTER TABLE tasks ADD COLUMN blocked_until TEXT DEFAULT NULL;`)
     }
+  },
+  {
+    // A new task nobody touched yet (`@slayzone/task-contracts` agent-group.ts): it
+    // stands in Needs you, unacknowledged, until the user acknowledges it or starts a
+    // real turn of its agent, but it has nothing to read (no unread dot), tells no
+    // phone, and SuperSlay names it "New". Set by the task insert, cleared with the
+    // first real turn or an acknowledgement. Existing rows: 0, nothing changes.
+    version: 252,
+    up: (db) => {
+      db.exec(`ALTER TABLE tasks ADD COLUMN untouched INTEGER NOT NULL DEFAULT 0;`)
+    }
   }
 ]
 

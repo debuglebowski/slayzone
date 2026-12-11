@@ -26,6 +26,12 @@ export interface CreateImportedTaskInput {
   assignee: string | null
   /** Source-of-truth timestamp from the external system (preserves sync skew detection). */
   externalUpdatedAt: string
+  /**
+   * Start acknowledged (out of Needs you): a bulk import — an integration's first sync,
+   * or issues the user imports by hand. False: an issue that arrived later starts in
+   * Needs you, as any new task (`insertTaskRow`).
+   */
+  acknowledged: boolean
 }
 
 export async function createImportedTaskOp(
@@ -65,7 +71,8 @@ export async function createImportedTaskOp(
     panelSizes: null,
     browserTabs: null,
     webPanelUrls: null,
-    updatedAt: data.externalUpdatedAt
+    updatedAt: data.externalUpdatedAt,
+    acknowledged: data.acknowledged
   })
 
   if (!initialTask) return null

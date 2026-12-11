@@ -13,7 +13,9 @@ import { updateTask } from './ops/shared.js'
  *
  * THE RULE: every task that enters Needs you is marked unread. A stop of the main
  * agent or a blocker appearing that moves the task into Needs you sets the flag
- * (`entersNeedsYou`, by the shared `agentGroup`). A comeback is no entry: a restart,
+ * (`entersNeedsYou`, by the shared `agentGroup`). One exception: a new task nobody
+ * touched yet (`untouched`) has nothing to read — its agent settling at its prompt
+ * brings it back into Needs you, unmarked. A comeback is no entry: a restart,
  * resume or respawn re-announcing a wait the task already had (a transition out of
  * dead / starting / hibernated, a blocker before the session was seen live) never
  * marks it again.
@@ -51,6 +53,9 @@ import { updateTask } from './ops/shared.js'
  *   be seen — a user turn's stop of the main agent always needs you.
  * - Other tabs' agents and background work (`→ background`) never touch it.
  *
+ * Untouched (MAIN session only): the first real turn — its start or, as above, its
+ * end — clears it, for good.
+ *
  * Returns true if either value changed, false otherwise.
  */
 export interface AttentionGate {
@@ -80,11 +85,13 @@ export async function handleAttentionTransition(
   if (newState === 'running') {
     const clearUnread = !!row.needs_attention
     const clearAck = isMain && realTurn && !!row.acknowledged
-    if (!clearUnread && !clearAck) return false
+    const clearUntouched = isMain && realTurn && !!row.untouched
+    if (!clearUnread && !clearAck && !clearUntouched) return false
     await updateTask(db, {
       id: taskId,
       ...(clearUnread ? { needsAttention: false } : {}),
-      ...(clearAck ? { acknowledged: false } : {})
+      ...(clearAck ? { acknowledged: false } : {}),
+      ...(clearUntouched ? { untouched: false } : {})
     })
     return true
   }
@@ -96,22 +103,26 @@ export async function handleAttentionTransition(
   // The turn ended (only subagents left is not the end yet: `→ background`).
   const turnEnded = newState === 'idle' || newState === 'error'
   const clearAck = isMain && realTurn && turnEnded && !!row.acknowledged
+  const clearUntouched = isMain && realTurn && turnEnded && !!row.untouched
   const acknowledged = !!row.acknowledged && !clearAck
+  const untouched = !!row.untouched && !clearUntouched
   const done = isDone(row)
   const entered =
     isMain &&
+    !untouched &&
     entersNeedsYou(
       { mainState: oldState, acknowledged: !!row.acknowledged, blocked, done },
       { mainState: newState, acknowledged, blocked, done }
     )
   // Unread: the task entered Needs you (the rule), or any agent of it ended a real turn.
   const setUnread = !row.needs_attention && (entered || (turnEnded && realTurn))
-  if (!setUnread && !clearAck) return false
+  if (!setUnread && !clearAck && !clearUntouched) return false
 
   await updateTask(db, {
     id: taskId,
     ...(setUnread ? { needsAttention: true } : {}),
-    ...(clearAck ? { acknowledged: false } : {})
+    ...(clearAck ? { acknowledged: false } : {}),
+    ...(clearUntouched ? { untouched: false } : {})
   })
   return true
 }
@@ -119,13 +130,15 @@ export async function handleAttentionTransition(
 /**
  * A blocker appeared or went (`AgentFacts.noteWaiting`): a task it brings into Needs
  * you is marked unread. A comeback's blocker (`live: false` — a restart, resume or
- * respawn re-announcing the one it had) is not new: no mark. True if it marked.
+ * respawn re-announcing the one it had) is not new: no mark. A new task nobody touched
+ * yet stands in Needs you with nothing to read: a blocker on it is news, so it counts
+ * as an entry. True if it marked.
  */
 export async function handleBlockerTransition(db: SlayzoneDb, edge: BlockerEdge): Promise<boolean> {
   if (!edge.live || edge.before || !edge.after) return false
   const row = await readAttentionRow(db, edge.taskId)
   if (!row || row.needs_attention) return false
-  const acknowledged = !!row.acknowledged
+  const acknowledged = !!row.acknowledged || !!row.untouched
   const done = isDone(row)
   const entered = entersNeedsYou(
     { mainState: edge.mainState, acknowledged, blocked: false, done },
@@ -144,6 +157,7 @@ function entersNeedsYou(before: AgentGroupFacts, after: AgentGroupFacts): boolea
 interface AttentionRow {
   needs_attention: number
   acknowledged: number
+  untouched: number
   status: string
   columns_config: string | null
 }
@@ -151,7 +165,7 @@ interface AttentionRow {
 async function readAttentionRow(db: SlayzoneDb, taskId: string): Promise<AttentionRow | undefined> {
   return (await db
     .prepare(
-      `SELECT t.needs_attention, t.acknowledged, t.status, p.columns_config
+      `SELECT t.needs_attention, t.acknowledged, t.untouched, t.status, p.columns_config
        FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`
     )
     .get(taskId)) as AttentionRow | undefined

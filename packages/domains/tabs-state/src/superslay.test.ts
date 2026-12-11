@@ -142,6 +142,7 @@ describe('waitReason', () => {
       'asks',
       'permission',
       'error',
+      'new',
       'finished',
       'background'
     ])
@@ -151,9 +152,27 @@ describe('waitReason', () => {
     expect(waitReason(unacked, 'hibernated', false)).toBe('finished')
   })
 
-  it('a working agent or none is not waiting on you', () => {
-    for (const state of ['running', 'starting', 'dead', undefined])
+  it('a working agent is not waiting on you', () => {
+    for (const state of ['running', 'starting'])
       expect(waitReason(unacked, state, false)).toBeNull()
+  })
+
+  it('no live agent, not acknowledged: its agent stopped (finished)', () => {
+    for (const state of ['dead', undefined])
+      expect(waitReason(unacked, state, false)).toBe('finished')
+    for (const state of ['dead', undefined])
+      expect(waitReason({ ...unacked, acknowledged: true }, state, false)).toBeNull()
+  })
+
+  it('a new task nobody touched yet is new, whatever its agent does at its prompt', () => {
+    const fresh = { ...unacked, untouched: true }
+    for (const state of ['idle', 'dead', undefined, 'background', 'hibernated'])
+      expect(waitReason(fresh, state, false), String(state)).toBe('new')
+    expect(waitReason(fresh, 'running', false)).toBeNull()
+    // A blocker or a crash says more.
+    expect(waitReason(fresh, 'idle', 'question')).toBe('asks')
+    expect(waitReason(fresh, 'error', false)).toBe('error')
+    expect(waitReason({ ...fresh, acknowledged: true }, 'idle', false)).toBeNull()
   })
 })
 
@@ -165,6 +184,13 @@ describe('needsYouSince', () => {
     expect(needsYouSince(task('a', { agent_state_at: 9, last_interaction_at: 3 }))).toBe(9)
     expect(needsYouSince(task('a', { last_interaction_at: 3 }))).toBe(3)
     expect(needsYouSince(task('a'))).toBeNull()
+  })
+
+  it('a new task nobody touched yet: since it was created', () => {
+    const created_at = '2026-12-10T10:00:00.000Z'
+    expect(needsYouSince(task('a', { untouched: true, created_at, agent_state_at: 9 }))).toBe(
+      Date.parse(created_at)
+    )
   })
 })
 
@@ -486,7 +512,10 @@ describe('settings', () => {
     expect(DEFAULT_SUPERSLAY_SETTINGS).toMatchObject({
       conditions: { op: 'and', items: [] },
       sorts: [
-        { field: 'reason', order: ['asks', 'permission', 'error', 'finished', 'background'] },
+        {
+          field: 'reason',
+          order: ['asks', 'permission', 'error', 'new', 'finished', 'background']
+        },
         { field: 'priority', dir: 'asc' },
         { field: 'waited', dir: 'asc' }
       ],

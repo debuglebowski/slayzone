@@ -13,11 +13,15 @@ import type { Task } from './types'
  * - `out`: it is not, for a reason the user can see — acknowledged, the main agent
  *   working with nothing blocking, the agent gone (`dead`), snoozed, done, archived,
  *   deleted.
+ *   A new task nobody touched yet (`untouched`) tells no one either: it is in Needs
+ *   you, but there is no news in it (the user or an agent just made it) — unless an
+ *   agent of it is blocked on the user.
  * - `held`: not acknowledged, but the main agent is not live: no session known (a hub
- *   that just started, a computer reconnecting), `starting` (a spawn or resume) or
- *   hibernated. Its lifecycle is not the user's doing, so neither an entry nor a leave:
- *   the verdict the task had stands. Without it every resumed agent would buzz the
- *   phone again, and every hub restart would withdraw what is still waiting.
+ *   that just started, a computer reconnecting), `starting` (a spawn or resume),
+ *   hibernated, or gone (`dead`: exited, killed). Its lifecycle is not the user's news,
+ *   so neither an entry nor a leave: the verdict the task had stands. Without it every
+ *   resumed agent would buzz the phone again, and every hub restart would withdraw what
+ *   is still waiting.
  */
 export type NeedsYouVerdict = 'in' | 'out' | 'held'
 
@@ -27,7 +31,14 @@ export type NeedsYouTask = AgentGroupTask & Pick<Task, 'archived_at'>
 const NOT_LIVE: ReadonlySet<TerminalState | undefined> = new Set<TerminalState | undefined>([
   undefined,
   'starting',
-  'hibernated'
+  'hibernated',
+  'dead'
+])
+
+/** Of {@link NOT_LIVE}, the ones in Needs you when not acknowledged: no agent at all. */
+const NO_AGENT: ReadonlySet<TerminalState | undefined> = new Set<TerminalState | undefined>([
+  undefined,
+  'dead'
 ])
 
 /**
@@ -44,7 +55,13 @@ export function needsYouVerdict(
   now: number = Date.now()
 ): NeedsYouVerdict {
   if (!task || task.archived_at || done) return 'out'
-  if (taskAgentGroup(task, mainState, blocked, false, now) === 'needs-you') return 'in'
+  // A new task nobody touched yet: no news, whatever its agent does, unless blocked.
+  if (task.untouched && !blocked) return 'out'
+  if (taskAgentGroup(task, mainState, blocked, false, now) === 'needs-you') {
+    // In the group by a blocker (never while snoozed: the group drops it then).
+    if (blocked) return 'in'
+    return NO_AGENT.has(mainState) ? 'held' : 'in'
+  }
   if (isAcknowledged(task, now)) return 'out'
   return NOT_LIVE.has(mainState) ? 'held' : 'out'
 }

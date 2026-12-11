@@ -28,12 +28,14 @@ import {
  * Why a task waits on you (it is in the Needs-you agent group, `agentGroup`):
  * `asks` — an agent blocked on a question, a plan to approve or an MCP server's request
  * for input (the key predates the removal of report asks and stays: settings store it); `permission` — an agent waits for you to allow a tool;
- * `error` — its main agent stopped with an error; `finished` — its main agent finished
- * its turn; `background` — it finished its turn but subagents or background jobs still
- * run. The last three until acknowledged. (A retired `idle` — an agent idle at its
+ * `error` — its main agent stopped with an error; `new` — a new task nobody touched yet
+ * (`untouched`: neither acknowledged nor a real turn of its agent), its agent at its
+ * prompt or not started; `finished` — its main agent finished its turn (or is gone);
+ * `background` — it finished its turn but subagents or background jobs still run. The
+ * last four until acknowledged. (A retired `idle` — an agent idle at its
  * prompt — is now acknowledged "Idle", and dropped from stored settings.)
  */
-export type SuperSlayReason = 'asks' | 'permission' | 'error' | 'finished' | 'background'
+export type SuperSlayReason = 'asks' | 'permission' | 'error' | 'new' | 'finished' | 'background'
 
 /**
  * The reasons, in the order `waitReason` tries them: a task waiting for several counts
@@ -51,6 +53,7 @@ export const SUPERSLAY_REASONS: ReadonlyArray<{
   },
   { key: 'permission', label: 'Needs permission', hint: 'An agent waits for you to allow a tool' },
   { key: 'error', label: 'Crashed', hint: 'Its agent stopped with an error' },
+  { key: 'new', label: 'New', hint: 'A new task nobody looked at yet' },
   { key: 'finished', label: 'Done', hint: 'Its agent finished its turn' },
   {
     key: 'background',
@@ -455,6 +458,7 @@ export type SuperSlayTask = Pick<
   | 'needs_attention'
   | 'needs_attention_at'
   | 'acknowledged'
+  | 'untouched'
   | 'agent_state_at'
   | 'last_interaction_at'
   | 'created_at'
@@ -466,12 +470,15 @@ export type SuperSlayTask = Pick<
  * Why a task waits on you, by the shared agent group (`agentGroup`); null when it
  * doesn't. A blocker (an agent blocked on a question / permission;
  * `true`: a blocker of unknown kind, counted a question) wins, then an unacknowledged
- * error, then any other unacknowledged stop: with subagents or jobs still running
- * (`background`) or not. Unread alone never makes a task wait on you, and a snoozed one
+ * error, then a new task nobody touched yet (`new`), then any other unacknowledged
+ * stop: with subagents or jobs still running (`background`) or not. Unread alone never makes a task wait on you, and a snoozed one
  * waits on no one, blocked or not (`snooze.ts` in @slayzone/task-contracts).
  */
 export function waitReason(
-  task: Pick<Task, 'needs_attention' | 'acknowledged' | 'snoozed_until' | 'snooze_wake_on'>,
+  task: Pick<
+    Task,
+    'needs_attention' | 'acknowledged' | 'snoozed_until' | 'snooze_wake_on' | 'untouched'
+  >,
   mainState: string | undefined,
   blocker: SuperSlayBlocker | boolean | null | undefined,
   done = false
@@ -482,21 +489,32 @@ export function waitReason(
   if (taskAgentGroup(task, state, !!blocker, false) !== 'needs-you') return null
   if (blocker) return blocker === 'permission' ? 'permission' : 'asks'
   if (mainState === 'error') return 'error'
+  if (task.untouched) return 'new'
   return mainState === 'background' ? 'background' : 'finished'
 }
 
 /**
  * Since when (epoch ms) `task` needs you: when it was flagged unread
- * (`needs_attention_at`), else (an agent waiting or errored) when its agent got there
+ * (`needs_attention_at`), else a new task nobody touched yet (`untouched`) since it was
+ * created, else (an agent waiting or errored) when its agent got there
  * (`agent_state_at`), else (a hub too old to say) its last interaction. Null: unknown.
  */
 export function needsYouSince(
   task: Pick<
     Task,
-    'needs_attention' | 'needs_attention_at' | 'agent_state_at' | 'last_interaction_at'
+    | 'needs_attention'
+    | 'needs_attention_at'
+    | 'agent_state_at'
+    | 'last_interaction_at'
+    | 'untouched'
+    | 'created_at'
   >
 ): number | null {
   if (task.needs_attention && task.needs_attention_at != null) return task.needs_attention_at
+  if (task.untouched) {
+    const created = Date.parse(task.created_at)
+    if (Number.isFinite(created)) return created
+  }
   return task.agent_state_at ?? task.last_interaction_at ?? null
 }
 

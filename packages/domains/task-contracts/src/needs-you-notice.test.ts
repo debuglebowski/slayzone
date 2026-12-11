@@ -25,7 +25,15 @@ describe('needsYouVerdict: in Needs you, out of it, or held while the main agent
     expect(needsYouVerdict(acked, 'idle', false, false, NOW)).toBe('out')
     expect(needsYouVerdict(acked, undefined, false, false, NOW)).toBe('out')
     expect(needsYouVerdict(unacked, 'running', false, false, NOW)).toBe('out')
-    expect(needsYouVerdict(unacked, 'dead', false, false, NOW)).toBe('out')
+  })
+
+  test('out: a new task nobody touched yet tells no one (untouched), unless blocked', () => {
+    const fresh = { ...unacked, untouched: true }
+    for (const s of [undefined, 'starting', 'idle', 'error', 'dead'] as Array<
+      TerminalState | undefined
+    >)
+      expect(needsYouVerdict(fresh, s, false, false, NOW), String(s)).toBe('out')
+    expect(needsYouVerdict(fresh, 'idle', true, false, NOW)).toBe('in')
   })
 
   test('out: snoozed (even blocked), archived, or gone', () => {
@@ -37,11 +45,15 @@ describe('needsYouVerdict: in Needs you, out of it, or held while the main agent
     expect(needsYouVerdict(null, 'idle', true, false, NOW)).toBe('out')
   })
 
-  test('held: unacknowledged while the main agent is unknown, starting or hibernated', () => {
-    for (const s of [undefined, 'starting', 'hibernated'] as Array<TerminalState | undefined>)
+  test('held: unacknowledged while the main agent is unknown, starting, hibernated or gone', () => {
+    for (const s of [undefined, 'starting', 'hibernated', 'dead'] as Array<
+      TerminalState | undefined
+    >)
       expect(needsYouVerdict(unacked, s, false, false, NOW)).not.toBe('out')
     expect(needsYouVerdict(unacked, undefined, false, false, NOW)).toBe('held')
     expect(needsYouVerdict(unacked, 'starting', false, false, NOW)).toBe('held')
+    // Its agent exited: still Needs you, but no news of the user's to tell or withdraw.
+    expect(needsYouVerdict(unacked, 'dead', false, false, NOW)).toBe('held')
   })
 })
 

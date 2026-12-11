@@ -39,7 +39,8 @@ function expected(
     case 'hibernated':
       return acknowledged ? 'idle' : 'needs-you'
     default:
-      return 'none'
+      // No live agent: a new task nobody looked at yet, or its agent gone.
+      return acknowledged ? 'none' : 'needs-you'
   }
 }
 
@@ -87,12 +88,12 @@ describe('agentGroup', () => {
         expect(agentGroup({ mainState, acknowledged, blocked: false, done: false })).toBe('running')
   })
 
-  test('no agent is untouched by the acknowledgement', () => {
-    for (const acknowledged of [false, true]) {
-      expect(agentGroup({ mainState: 'dead', acknowledged, blocked: false, done: false })).toBe(
-        'none'
+  test('no live agent (a new task, or its agent gone): needs you until acknowledged', () => {
+    for (const mainState of ['dead', undefined] as const) {
+      expect(agentGroup({ mainState, acknowledged: false, blocked: false, done: false })).toBe(
+        'needs-you'
       )
-      expect(agentGroup({ mainState: undefined, acknowledged, blocked: false, done: false })).toBe(
+      expect(agentGroup({ mainState, acknowledged: true, blocked: false, done: false })).toBe(
         'none'
       )
     }
@@ -145,17 +146,16 @@ describe('taskAgentGroup', () => {
 })
 
 describe('canAcknowledge', () => {
-  test('only a stopped main agent not yet acknowledged (what Acknowledge moves to Idle)', () => {
+  test('any main agent not working, not yet acknowledged (what Acknowledge moves out)', () => {
     const unacked = {
       acknowledged: false,
       needs_attention: false,
       snoozed_until: null
     }
-    for (const s of ['idle', 'error', 'background', 'hibernated'] as const) {
+    for (const s of ['idle', 'error', 'background', 'hibernated', 'dead', undefined] as const) {
       expect(canAcknowledge(unacked, s)).toBe(true)
       expect(canAcknowledge({ ...unacked, acknowledged: true }, s)).toBe(false)
     }
-    for (const s of ['running', 'starting', 'dead', undefined] as const)
-      expect(canAcknowledge(unacked, s)).toBe(false)
+    for (const s of ['running', 'starting'] as const) expect(canAcknowledge(unacked, s)).toBe(false)
   })
 })

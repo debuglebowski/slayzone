@@ -113,8 +113,13 @@ describe('task facts', () => {
   })
 
   it('knows nothing it was not told: no tags, no agents', () => {
-    const bare = viewTaskFacts({ tasks: [task('x', 'p1', 'todo', null, false)] }, () => undefined)
+    const bare = viewTaskFacts({ tasks: [task('x', 'p1', 'todo')] }, () => undefined)
     expect(bare.get('x')).toMatchObject({ needsYou: false, bug: false, running: false })
+  })
+
+  it('no agent, not acknowledged (a new task): needs you', () => {
+    const fresh = viewTaskFacts({ tasks: [task('x', 'p1', 'todo', null, false)] }, () => undefined)
+    expect(fresh.get('x')).toMatchObject({ needsYou: true, running: false })
   })
 
   it('a snoozed task never needs you until it wakes', () => {

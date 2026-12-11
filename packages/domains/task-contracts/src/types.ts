@@ -929,6 +929,14 @@ export interface Task {
    */
   acknowledged?: boolean
   /**
+   * A new task nobody touched yet: created unacknowledged (so in Needs you), and
+   * neither acknowledged since nor a real turn of its main agent run. It has nothing
+   * to read (never unread for it), tells no phone, and SuperSlay names it "New". Set
+   * by the hub at create, cleared by it; never sent by a client. Optional: an older
+   * hub has no column (absent: not untouched).
+   */
+  untouched?: boolean
+  /**
    * Epoch ms `needs_attention` last turned on (the sidebar's "Needs you" lists the
    * newest on top and shows its age); null while the flag is off. Set by the hub
    * with the flag, never sent by a client. Optional: an older hub has no column.
@@ -1128,6 +1136,11 @@ export interface UpdateTaskInput {
   needsAttention?: boolean
   // `acknowledged` (true = the user acknowledged the stopped agent, false = clear)
   acknowledged?: boolean
+  /**
+   * Clear `untouched` (the main agent ran a real turn). Server-only (the hub's
+   * attention handler); not in the API schema. Acknowledging clears it as well.
+   */
+  untouched?: false
   // Persisted dismissal of the dev-server URL detected toast (per task)
   devUrlToastDismissed?: boolean
   // Tree-view: pinned to top of sidebar tree

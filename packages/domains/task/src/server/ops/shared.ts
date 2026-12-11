@@ -420,6 +420,7 @@ export function parseTask(row: Record<string, unknown> | undefined): Task | null
     artifacts_sidebar: safeJsonParse(row.artifacts_sidebar),
     needs_attention: Boolean(row.needs_attention),
     acknowledged: Boolean(row.acknowledged ?? !row.needs_attention),
+    untouched: Boolean(row.untouched),
     snooze_wake_on: parseSnoozeWakeOn(row.snooze_wake_on),
     snooze_woke_by: parseSnoozeWokeBy(row.snooze_woke_by),
     unblocked_by: parseSnoozeWokeBy(row.unblocked_by),
@@ -1860,6 +1861,14 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('acknowledged = ?')
     values.push(data.acknowledged ? 1 : 0)
   }
+  // A new task is untouched until acknowledged (by the user, or by closing it) or its
+  // main agent runs a real turn (`attention.ts`). Never set back.
+  if (
+    data.untouched === false ||
+    data.acknowledged === true ||
+    (closing && data.acknowledged === undefined)
+  )
+    fields.push('untouched = 0')
   if (data.devUrlToastDismissed !== undefined) {
     fields.push('dev_url_toast_dismissed = ?')
     values.push(data.devUrlToastDismissed ? 1 : 0)

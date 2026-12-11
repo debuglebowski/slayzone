@@ -60,7 +60,8 @@ test('an imported task gets no claude-chat flags', async () => {
     status: 'todo',
     priority: 3,
     assignee: null,
-    externalUpdatedAt: new Date().toISOString()
+    externalUpdatedAt: new Date().toISOString(),
+    acknowledged: false
   })
   expect(task?.provider_config['claude-chat']?.flags).toBeUndefined()
   expect(task?.provider_config['claude-code']?.flags).toBe('--allow-dangerously-skip-permissions')

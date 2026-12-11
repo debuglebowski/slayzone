@@ -85,8 +85,8 @@ describe('ViewsBlock', () => {
       archived_at: null,
       acknowledged
     })
-    // Finished, unseen: needs you. Running: no. Stopped, seen: no. No agent: no.
-    const tasks = [row('t0', false), row('t1', false), row('t2', true), row('t3', false)]
+    // Finished, unseen: needs you. Running: no. Stopped, seen: no. No agent, seen: no.
+    const tasks = [row('t0', false), row('t1', false), row('t2', true), row('t3', true)]
     render(
       <ViewsBlock
         block={newBlock('views', { id: 'b5', showTitle: false, config: { counts: true } })}

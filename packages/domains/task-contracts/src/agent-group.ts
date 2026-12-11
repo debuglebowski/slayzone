@@ -11,13 +11,16 @@ import type { Task } from './types'
  * subagent) — a question / plan approval, a permission prompt, an MCP elicitation —
  * puts the task in Needs you. Agent state only: what an agent reported never does.
  *
- * - `needs-you`: blocked, OR the main agent stopped (finished its turn, idle at its
- *   prompt, errored, only subagents left — `background` — or paused — `hibernated`)
- *   and the user has not acknowledged it. A finished turn needs you on purpose; an
- *   error is a stop like any other (acknowledgeable), not a permanent blocker.
+ * - `needs-you`: blocked, OR the main agent is not working (finished its turn, idle at
+ *   its prompt, errored, only subagents left — `background` —, paused — `hibernated` —,
+ *   or no live agent at all: never started, or gone) and the user has not acknowledged
+ *   the task. A finished turn needs you on purpose; an error is a stop like any other
+ *   (acknowledgeable), not a permanent blocker. A NEW task starts unacknowledged
+ *   (`untouched`, Task): it needs you until acknowledged or its agent runs a real turn,
+ *   however it was created and whether its agent started or not.
  * - `running`: the main agent is working (or starting), nothing blocks.
  * - `idle`: the main agent stopped (or is paused) and the user acknowledged it.
- * - `none`: no live agent.
+ * - `none`: no live agent, and the user acknowledged the task.
  *
  * A done task never needs you: it groups as if acknowledged with nothing blocking
  * (a stop reads `idle`), on every surface alike.
@@ -70,14 +73,15 @@ export function agentGroup({
     case 'hibernated':
       return acknowledged ? 'idle' : 'needs-you'
     default:
-      return 'none'
+      // No live agent (never started, or gone).
+      return acknowledged ? 'none' : 'needs-you'
   }
 }
 
 /** The task fields the agent group reads. */
 export type AgentGroupTask = Pick<
   Task,
-  'acknowledged' | 'needs_attention' | 'snoozed_until' | 'snooze_wake_on'
+  'acknowledged' | 'needs_attention' | 'snoozed_until' | 'snooze_wake_on' | 'untouched'
 >
 
 /**
@@ -92,8 +96,9 @@ export function isAcknowledged(task: AgentGroupTask, now: number = Date.now()): 
 }
 
 /**
- * Whether "Acknowledge" would move the task out of Needs you: its main agent stopped
- * (finished, errored, only subagents left, paused) and the user has not acknowledged it yet.
+ * Whether "Acknowledge" would move the task out of Needs you: its main agent is not
+ * working (finished, errored, only subagents left, paused, none — a new task, or its
+ * agent gone) and the user has not acknowledged it yet.
  * A blocker keeps the task in Needs you either way; it is not part of this.
  */
 export function canAcknowledge(

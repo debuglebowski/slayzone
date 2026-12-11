@@ -439,7 +439,7 @@ test.describe('SuperSlay', () => {
     const reason = page.locator('[data-testid="sort-rule"][data-field="reason"]')
     await reason.getByTestId('sort-rule-values').click()
     const rank = mainWindow.getByTestId('sort-rank')
-    for (const label of ['Needs permission', 'Crashed', 'Done', 'Background work'])
+    for (const label of ['Needs permission', 'Crashed', 'New', 'Done', 'Background work'])
       await rank.getByRole('checkbox', { name: label }).click()
     await expect(rank.getByRole('checkbox', { checked: true })).toHaveCount(1)
     await mainWindow.keyboard.press('Escape')

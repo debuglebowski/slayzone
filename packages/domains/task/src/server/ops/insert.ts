@@ -52,6 +52,12 @@ export interface TaskRowData {
   order?: number | null
   /** Who created it. Omitted: the request's acting user, else the project's owner. */
   createdByUserId?: string | null
+  /**
+   * Start acknowledged: out of Needs you (an integration's bulk import). Omitted: a new
+   * task starts unacknowledged and untouched — in Needs you until the user acknowledges
+   * it or its agent runs a real turn (`agentGroup`, @slayzone/task-contracts).
+   */
+  acknowledged?: boolean
 }
 
 const INSERT_SQL = `
@@ -62,15 +68,16 @@ const INSERT_SQL = `
     is_temporary, repo_name,
     dangerously_skip_permissions, panel_visibility, panel_sizes, panel_layout, browser_tabs,
     web_panel_urls, external_id, external_provider,
-    updated_at, "order", created_by_user_id, estimate
+    updated_at, "order", created_by_user_id, estimate, acknowledged, untouched
   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
     COALESCE(?, datetime('now')), COALESCE(?, 0),
-    COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?)
+    COALESCE(?, (SELECT owner_user_id FROM projects WHERE id = ?)), ?, ?, ?)
 `
 
 /**
  * Canonical task INSERT seam. All task-creation paths (in-app, importers, MCP,
- * REST + MCP subtasks) route through here. Atomically inserts row + records `task.created` activity event
+ * REST + MCP subtasks) route through here. A new task starts unacknowledged and
+ * untouched (in Needs you) unless the caller says `acknowledged`. Atomically inserts row + records `task.created` activity event
  * via the `task:insert-row` named transaction (runs inside the DB worker).
  *
  * Also writes the task's main terminal tab row with `agent_state = 'new'`.
@@ -117,7 +124,9 @@ export async function insertTaskRow(db: SlayzoneDb, row: TaskRowData): Promise<T
     // hub itself (an automation, an import) acts for the project.
     row.createdByUserId ?? currentSecurityContext()?.actor ?? null,
     row.projectId,
-    row.estimate ?? null
+    row.estimate ?? null,
+    row.acknowledged ? 1 : 0,
+    row.acknowledged ? 0 : 1
   ]
 
   // Activity events are derived from the task being created; all fields the

@@ -1300,7 +1300,19 @@ export function seed(page: Page) {
     // the subset silently dropped fields specs DO pass (agentId, repoName,
     // isTemporary, title-on-update), and nothing flagged it while e2e was
     // outside every tsconfig.
+    // A seeded task is one the user has already seen: acknowledged, so it stands in
+    // Needs you only as its agent leads it there. A new task starts in Needs you
+    // (`agentGroup`, @slayzone/task-contracts) — `createNewTask` keeps it that way.
     createTask: (data: CreateTaskInput) =>
+      page.evaluate(async (d) => {
+        const c = window.getTrpcVanillaClient()
+        const task = await c.task.create.mutate(d)
+        if (!task) return task
+        return (await c.task.update.mutate({ id: task.id, acknowledged: true })) ?? task
+      }, data),
+
+    /** A task as created, nobody touched yet: in Needs you until acknowledged. */
+    createNewTask: (data: CreateTaskInput) =>
       page.evaluate((d) => window.getTrpcVanillaClient().task.create.mutate(d), data),
 
     updateTask: (data: UpdateTaskInput) =>

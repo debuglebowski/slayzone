@@ -62,15 +62,18 @@ const task = (id: string, extra: Partial<Task> = {}): Task =>
 describe('agent buckets', () => {
   const unacked = (id: string, extra: Partial<Task> = {}) =>
     task(id, { acknowledged: false, ...extra })
-  test('a stopped main agent needs you until acknowledged; running/starting run', () => {
+  test('a main agent not working (or none) needs you until acknowledged; running/starting run', () => {
     for (const s of ['idle', 'error', 'background', 'hibernated'] as TerminalState[]) {
       expect(agentBucket(unacked('a'), s, false, false)).toBe('needs-you')
       expect(agentBucket(task('a', { acknowledged: true }), s, false, false)).toBe('idle')
     }
     for (const s of ['running', 'starting'] as TerminalState[])
       expect(agentBucket(unacked('a'), s, false, false)).toBe('running')
-    for (const s of [undefined, 'dead'] as Array<TerminalState | undefined>)
-      expect(agentBucket(unacked('a'), s, false, false)).toBe('none')
+    // No live agent: a new task, or its agent gone.
+    for (const s of [undefined, 'dead'] as Array<TerminalState | undefined>) {
+      expect(agentBucket(unacked('a'), s, false, false)).toBe('needs-you')
+      expect(agentBucket(task('a', { acknowledged: true }), s, false, false)).toBe('none')
+    }
   })
 
   test('unread alone no longer decides the bucket', () => {

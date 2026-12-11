@@ -60,6 +60,7 @@ export interface NeedsYouWatch {
 interface TaskRow {
   id: string
   acknowledged: number | null
+  untouched: number | null
   needs_attention: number
   snoozed_until: string | null
   snooze_wake_on: string | null
@@ -92,7 +93,7 @@ export function createNeedsYouWatch(deps: {
   const inside = new Set<string>()
 
   async function rowsOf(ids: readonly string[] | undefined): Promise<Map<string, TaskRow>> {
-    const cols = `t.id, t.acknowledged, t.needs_attention, t.snoozed_until, t.snooze_wake_on,
+    const cols = `t.id, t.acknowledged, t.untouched, t.needs_attention, t.snoozed_until, t.snooze_wake_on,
       t.archived_at,
       t.status, p.columns_config`
     const from = 'tasks t LEFT JOIN projects p ON p.id = t.project_id'
@@ -112,6 +113,7 @@ export function createNeedsYouWatch(deps: {
 
   const asTask = (r: TaskRow): NeedsYouTask => ({
     acknowledged: r.acknowledged === null ? undefined : !!r.acknowledged,
+    untouched: !!r.untouched,
     needs_attention: !!r.needs_attention,
     snoozed_until: r.snoozed_until,
     snooze_wake_on: parseSnoozeWakeOn(r.snooze_wake_on),
