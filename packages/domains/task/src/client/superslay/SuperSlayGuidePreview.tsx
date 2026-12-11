@@ -32,7 +32,7 @@ import type { SuperSlayCorner as Corner, WaitingTask } from '@slayzone/tabs-stat
 import type { Task } from '@slayzone/task-contracts'
 import { cn, useShortcutDisplay, useVisibleInterval } from '@slayzone/ui'
 import { queueAges, type GuideReply } from './superSlayGuidePages'
-import { SuperSlayCorner } from './SuperSlayCorner'
+import { SuperSlayCornerLook } from './SuperSlayCorner'
 import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SuperSlayHeaderParts'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
 import type { SuperSlayBoard } from './useSuperSlayData'
@@ -386,13 +386,7 @@ function Screen({
         )}
       >
         <div className="flex min-w-0 items-center gap-4">
-          <SuperSlayCorner
-            corner={corner}
-            session={null}
-            sessionMinutes={0}
-            waiting={queue.length}
-            slain={slain}
-          />
+          <SuperSlayCornerLook corner={corner} meter={0.6} waiting={queue.length} slain={slain} />
           <span className="grid size-7 place-items-center rounded-md text-muted-foreground">
             <CircleHelp className="size-4" />
           </span>

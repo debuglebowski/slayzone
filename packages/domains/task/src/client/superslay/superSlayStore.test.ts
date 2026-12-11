@@ -24,7 +24,6 @@ describe('SuperSlay open across restarts', () => {
     loadSaved(true)
     const s = getSuperSlayState()
     expect(s.open).toBe(true)
-    expect(s.session?.ended).toBe(false)
     expect(s.session?.tally).toBeNull()
   })
 

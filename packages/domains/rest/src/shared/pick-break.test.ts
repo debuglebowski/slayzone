@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { BREAK_SUGGESTIONS, DEFAULT_BREAKS } from './defaults'
-import { MOVE_AFTER_MINUTES, pickBreak, type PickContext } from './pick-break'
+import { MOVE_AFTER_MINUTES, pickBreak, rankBreaks, type PickContext } from './pick-break'
 import type { BreakDef } from './types'
 
 const ctx = (patch: Partial<PickContext> = {}): PickContext => ({
@@ -106,5 +106,26 @@ describe('pickBreak', () => {
 
   test('nothing fits: null', () => {
     expect(pickBreak(DEFAULT_BREAKS, slot(90), ctx())).toBeNull()
+  })
+})
+
+describe('rankBreaks (⟳ swap)', () => {
+  test('every fitting break, each the pick once the ones before it are offered', () => {
+    const ranked = rankBreaks(
+      DEFAULT_BREAKS,
+      { minMinutes: 0, maxMinutes: 30, targetMinutes: 5 },
+      ctx()
+    )
+    expect(ranked[0]).toEqual(
+      pickBreak(DEFAULT_BREAKS, { minMinutes: 0, maxMinutes: 30, targetMinutes: 5 }, ctx())
+    )
+    expect(new Set(ranked.map((r) => r.break.id)).size).toBe(ranked.length)
+    expect(ranked.map((r) => r.break.id).sort()).toEqual(['eyes', 'nothing', 'stretch', 'walk'])
+  })
+
+  test('the last one taken comes last; none fits: empty', () => {
+    const ranked = rankBreaks(DEFAULT_BREAKS, slot(5), ctx({ recent: ['stretch'] }))
+    expect(ranked.at(-1)?.break.id).toBe('stretch')
+    expect(rankBreaks(DEFAULT_BREAKS, slot(500), ctx())).toEqual([])
   })
 })

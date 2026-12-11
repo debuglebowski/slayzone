@@ -115,9 +115,8 @@ test.describe('SuperSlay', () => {
     await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('2')
     await expect(mainWindow.getByTestId('superslay-slain-value')).toHaveText('0')
     await expect(mainWindow.getByTestId('superslay-done-value')).toHaveText('0')
-    // Smart rest by default: no session countdown.
-    await expect(mainWindow.getByTestId('superslay-time-left')).toHaveCount(0)
-    await expect(mainWindow.getByTestId('superslay-session-length')).toContainText('No limit')
+    // Smart rest by default: the rest meter, top left.
+    await expect(mainWindow.getByTestId('superslay-rest-meter')).toContainText('rest')
     await expect.poll(() => shownTaskId(mainWindow)).toBe(first)
     // Queue, Task and Agent by default; the Timeline only when switched on.
     for (const p of ['queue', 'task', 'agent']) await expect(panel(mainWindow, p)).toBeVisible()

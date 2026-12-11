@@ -7,14 +7,12 @@ import {
   type ReactNode
 } from 'react'
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
   CircleHelp,
   Ellipsis,
   ExternalLink,
-  Hourglass,
   Keyboard,
   LogOut,
   ScanEye,
@@ -28,8 +26,6 @@ import {
   answeredElsewhere,
   nextInQueue,
   prevInQueue,
-  sessionClockStep,
-  sessionLeftMs,
   showSuperSlayPanel,
   shownFate,
   superSlayStep,
@@ -37,10 +33,7 @@ import {
   SUPERSLAY_ADVANCES,
   SUPERSLAY_COUNTDOWN_MS,
   SUPERSLAY_ORDERS,
-  SUPERSLAY_SESSION_LENGTHS,
-  superSlayLengthLabel,
   superSlaySessionMinutes,
-  withSessionMinutes,
   superSlayInstanceId,
   superSlayPanelsOnScreen,
   superSlayProjectIds,
@@ -73,7 +66,6 @@ import {
   isModalDialogOpen,
   isTextEntryElement,
   matchesShortcut,
-  useNow,
   useShortcutDisplay,
   useShortcutStore,
   cn,
@@ -99,6 +91,7 @@ import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
 import { SuperSlayLayout } from './SuperSlayLayout'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
+import { BreakPill, BreakScreen, RestMeter, useBreakOffer } from './SuperSlayRest'
 import {
   createSuperSlayPageBridge,
   SUPERSLAY_READING_WIDTH,
@@ -122,11 +115,11 @@ import {
   getSuperSlayState,
   setSuperSlayState,
   useSuperSlay,
-  type SuperSlayMode,
-  type SuperSlaySession
+  type SuperSlayMode
 } from './superSlayStore'
 import type { SuperSlayBoard, SuperSlayData } from './useSuperSlayData'
 import type { SuperSlaySettingsPatch } from './useSuperSlaySettings'
+import type { RestControls } from './useRest'
 
 /** Where SuperSlay shows a task's page (taskPagePlace.ts): one place per window. */
 const PLACE = { id: 'superslay', label: 'SuperSlay' }
@@ -143,16 +136,6 @@ function keyBelongsToFocus(target: EventTarget | null): boolean {
     isTextEntryElement(target) ||
     !!target.closest('.xterm, [contenteditable="true"], .cm-editor, [data-panel-id="editor"]')
   )
-}
-
-/** 1:05:09, 24:53 — never below zero. */
-function clockText(ms: number): string {
-  const total = Math.max(0, Math.ceil(ms / 1000))
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
-  const ss = String(s).padStart(2, '0')
-  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
 /** What, pressed on a task's page, is acting on it (answering an ask, sending). */
@@ -179,6 +162,8 @@ export interface SuperSlayViewProps {
   update: (patch: SuperSlaySettingsPatch) => void
   /** The shell's rate limit bars, shown right of the title. */
   usage?: ReactNode
+  /** Breaks: the meter, the one due, the one being taken (`useRest`). */
+  rest: RestControls
 }
 
 /** The task's panel frame (the layout's), which the keys go into. */
@@ -239,7 +224,8 @@ export function SuperSlayView({
   data,
   settings,
   update,
-  usage
+  usage,
+  rest
 }: SuperSlayViewProps): React.JSX.Element {
   const currentId = useSuperSlay((s) => s.currentId)
   const following = useSuperSlay((s) => s.following)
@@ -490,6 +476,12 @@ export function SuperSlayView({
       e.stopPropagation()
       act()
     }
+    // On a break SuperSlay's keys rest too; ⏎ or Esc: back to slaying.
+    if (rest.onBreak) {
+      const plainKey = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+      if (plainKey && (e.key === 'Enter' || e.key === 'Escape')) take(rest.endBreak)
+      return
+    }
     if (matchesShortcut(e, getKeys('superslay-prev')))
       return take(() => prevId && goTo(prevId, false, 'prev'))
     if (matchesShortcut(e, getKeys('superslay-next')))
@@ -569,8 +561,27 @@ export function SuperSlayView({
     return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [onKey])
 
-  const ended = !!session?.ended
   const tally = session?.tally
+
+  // A break due: a pill (nudge), the break screen once you move on from this task, or at once.
+  const restDue = rest.due
+  const offer = useBreakOffer(restDue)
+  const show = rest.settings.show
+  const startBreak = rest.startBreak
+  const afterTaskOf = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (!restDue || show === 'nudge') {
+      afterTaskOf.current = undefined
+      return
+    }
+    if (show === 'after-task') {
+      if (afterTaskOf.current === undefined) afterTaskOf.current = currentId
+      // Still on the task it came up on: the break waits for you to move on.
+      if (currentId && currentId === afterTaskOf.current) return
+    }
+    afterTaskOf.current = undefined
+    startBreak(offer.pick, restDue)
+  }, [restDue, show, currentId, offer.pick, startBreak])
   const glow =
     (current && board.projects.find((p) => p.id === current.project_id)?.color) || 'var(--ring)'
   const spotlight = settings.spotlight
@@ -615,8 +626,7 @@ export function SuperSlayView({
         <div className="flex min-w-0 items-center gap-4">
           <SuperSlayCorner
             corner={corner}
-            session={session}
-            sessionMinutes={superSlaySessionMinutes(settings)}
+            rest={rest}
             waiting={queueIds.length}
             slain={tally?.slain ?? 0}
           />
@@ -631,6 +641,7 @@ export function SuperSlayView({
               <CircleHelp className="size-4" />
             </button>
           </SuperSlayTip>
+          <RestMeter rest={rest} />
           {usage && (
             <div data-testid="superslay-usage" className="window-no-drag flex min-w-0 items-center">
               {usage}
@@ -641,18 +652,6 @@ export function SuperSlayView({
           className="window-no-drag flex items-center text-xs text-muted-foreground"
           data-testid="superslay-stats"
         >
-          {session && (
-            <>
-              <SessionClock
-                session={session}
-                settings={settings}
-                onLength={(minutes) =>
-                  update((s) => ({ rest: withSessionMinutes(s.rest, minutes) }))
-                }
-              />
-              <Dot />
-            </>
-          )}
           <Stat
             icon={<span className="block size-2 rounded-full bg-warning" />}
             value={queueIds.length}
@@ -905,13 +904,16 @@ export function SuperSlayView({
             )
           }}
         />
-        {ended && superSlaySessionMinutes(settings) > 0 && session && (
-          <SessionOverCard
-            minutes={superSlaySessionMinutes(settings)}
-            session={session}
-            waiting={queueIds.length}
+        {restDue && !rest.onBreak && rest.settings.show !== 'right-away' && (
+          <BreakPill
+            key={`${restDue.reason}:${restDue.options.map((o) => o.break.id).join(' ')}`}
+            rest={rest}
+            due={restDue}
+            offer={offer}
+            afterTask={rest.settings.show === 'after-task' && !!currentId}
           />
         )}
+        {rest.onBreak && <BreakScreen taking={rest.onBreak} onBack={rest.endBreak} />}
         {messageOpen && (
           <SuperSlayMessageBar
             board={board}
@@ -974,101 +976,6 @@ function CurrentTaskPage({
     </div>
   )
 }
-
-/** Mark the session's time as up (or going again), keeping whatever else changed. */
-function setEnded(ended: boolean): void {
-  setSuperSlayState((s) => ({ session: s.session && { ...s.session, ended } }))
-}
-
-/**
- * Time left in the session; ticks each second and ends the session when it runs out. A
- * press picks the session's length (the setting, also for later sessions), counted from
- * the session's start: a length already over ends the time at once.
- */
-function SessionClock({
-  session,
-  settings,
-  onLength
-}: {
-  session: SuperSlaySession
-  settings: SuperSlaySettings
-  onLength: (minutes: number) => void
-}): React.JSX.Element {
-  const now = useNow(1000)
-  const minutes = superSlaySessionMinutes(settings)
-  const left = sessionLeftMs(session, minutes, now)
-  useEffect(() => {
-    const act = sessionClockStep(left, session.ended)
-    if (act === 'resume') setEnded(false)
-    else if (act === 'end') setEnded(true)
-  })
-  const tone = session.ended
-    ? 'text-destructive'
-    : left !== null && left <= 5 * 60_000
-      ? 'text-warning'
-      : 'text-foreground'
-  return (
-    <DropdownMenu>
-      <SuperSlayTip
-        tip={
-          left === null
-            ? 'No session length: SuperSlay runs until you exit. Pick a length'
-            : session.ended
-              ? 'Time’s up. Pick a longer session to keep going'
-              : 'Time left in this session. Pick its length'
-        }
-      >
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            data-testid="superslay-session-length"
-            className="-mx-1.5 inline-flex h-7 items-center rounded-md px-1.5 transition-colors hover:bg-surface-2 hover:text-foreground aria-expanded:bg-surface-2"
-          >
-            {left === null ? (
-              <span className="flex items-center gap-1.5 whitespace-nowrap">
-                <Hourglass className="size-3.5" />
-                {superSlayLengthLabel(0)}
-              </span>
-            ) : (
-              <Stat
-                icon={<Hourglass className="size-3.5" />}
-                value={clockText(left)}
-                label={session.ended ? 'time’s up' : undefined}
-                tone={tone}
-                testId="superslay-time-left"
-              />
-            )}
-            <ChevronDown aria-hidden className="ml-1 size-3 text-muted-foreground" />
-          </button>
-        </DropdownMenuTrigger>
-      </SuperSlayTip>
-      <DropdownMenuContent align="center" className="w-44">
-        <DropdownMenuLabel>Session length</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={String(minutes)} onValueChange={(v) => onLength(Number(v))}>
-          {clockLengths(minutes).map((m) => {
-            const over = (sessionLeftMs(session, m, now) ?? 1) <= 0
-            return (
-              <DropdownMenuRadioItem
-                key={m}
-                value={String(m)}
-                data-testid={`superslay-length-${m}`}
-              >
-                {superSlayLengthLabel(m)}
-                {over && <span className="ml-auto text-xs text-muted-foreground">up now</span>}
-              </DropdownMenuRadioItem>
-            )
-          })}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-/** The lengths the clock offers, with the one set in Settings › Rest if it is not among them. */
-const clockLengths = (minutes: number): number[] =>
-  SUPERSLAY_SESSION_LENGTHS.includes(minutes)
-    ? [...SUPERSLAY_SESSION_LENGTHS]
-    : [...SUPERSLAY_SESSION_LENGTHS, minutes].sort((a, b) => a - b)
 
 function SuperSlayMenu({
   settings,
@@ -1305,63 +1212,6 @@ function NextToast({
           })
         }}
       />
-    </div>
-  )
-}
-
-/** Time is up (When time is up: Ask me): end, or keep going for another session length. */
-function SessionOverCard({
-  minutes,
-  session,
-  waiting
-}: {
-  minutes: number
-  session: SuperSlaySession
-  waiting: number
-}): React.JSX.Element {
-  const length = minutes * 60_000 + session.extendedMs
-  return (
-    <div
-      role="alertdialog"
-      aria-label="Session over"
-      data-testid="superslay-session-over"
-      className="absolute top-2 left-1/2 z-30 w-72 -translate-x-1/2 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg"
-    >
-      <div className="text-sm font-semibold">Session over</div>
-      <div className="mt-0.5 text-xs text-muted-foreground">
-        {clockText(length)} · {session.tally?.slain ?? 0} slain · {session.tally?.done ?? 0} done ·{' '}
-        {waiting} still waiting
-      </div>
-      <div className="mt-3 flex items-center justify-end gap-2">
-        <SuperSlayTip tip="End the session and exit SuperSlay">
-          <button
-            type="button"
-            onClick={closeSuperSlay}
-            data-testid="superslay-end-session"
-            className="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-          >
-            End session
-          </button>
-        </SuperSlayTip>
-        <SuperSlayTip tip={`Another ${minutes} minutes, same session`}>
-          <button
-            type="button"
-            onClick={() =>
-              setSuperSlayState((s) => ({
-                session: s.session && {
-                  ...s.session,
-                  ended: false,
-                  extendedMs: s.session.extendedMs + minutes * 60_000
-                }
-              }))
-            }
-            data-testid="superslay-keep-going"
-            className="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            Keep going · {minutes} min
-          </button>
-        </SuperSlayTip>
-      </div>
     </div>
   )
 }

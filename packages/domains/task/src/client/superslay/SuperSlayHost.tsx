@@ -5,7 +5,7 @@ import { SuperSlayView } from './SuperSlayView'
 import { closeSuperSlay, setSuperSlayState, toggleSuperSlay, useSuperSlay } from './superSlayStore'
 import { useSuperSlayData, type SuperSlayBoard } from './useSuperSlayData'
 import { useSuperSlaySettings } from './useSuperSlaySettings'
-import { useRestLog } from './useRest'
+import { useRest } from './useRest'
 
 /**
  * SuperSlay in a shell: mounted once, inside a `relative` container that it covers while
@@ -40,7 +40,7 @@ function SuperSlayHostOn({ board, usage }: SuperSlayHostProps): React.JSX.Elemen
   const { settings, update } = useSuperSlaySettings()
   const data = useSuperSlayData(board, settings, { controls: open || buttonShown })
   const count = data.queue.length
-  useRestLog({ open, rest: settings.rest })
+  const rest = useRest({ open, rest: settings.rest })
 
   useEffect(() => {
     setSuperSlayState({ available: true })
@@ -52,6 +52,13 @@ function SuperSlayHostOn({ board, usage }: SuperSlayHostProps): React.JSX.Elemen
 
   if (!open) return null
   return (
-    <SuperSlayView board={board} data={data} settings={settings} update={update} usage={usage} />
+    <SuperSlayView
+      board={board}
+      data={data}
+      settings={settings}
+      update={update}
+      usage={usage}
+      rest={rest}
+    />
   )
 }

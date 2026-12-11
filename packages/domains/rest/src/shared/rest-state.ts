@@ -1,5 +1,5 @@
 import { meterFullAt, meterLevel, RECOVERY_RATIO } from './meter'
-import { pickBreak, type BreakBudget, type PickContext, type PickedBreak } from './pick-break'
+import { rankBreaks, type BreakBudget, type PickContext, type PickedBreak } from './pick-break'
 import { pomodoroState } from './pomodoro'
 import { covers, isAway, MIN, settle } from './timeline'
 import type { ClassifiedEvent, RestInterval, RestRhythm, RestSettings } from './types'
@@ -31,6 +31,8 @@ export interface DueBreak {
   budget: BreakBudget
   /** The break to offer; null: none of yours fits (a plain timer). */
   suggestion: PickedBreak | null
+  /** The breaks to offer, `suggestion` first: what ⟳ swap goes through. */
+  options: PickedBreak[]
   /** In a meeting or focus time: not shown until it ends. */
   held: boolean
 }
@@ -115,19 +117,15 @@ export function restState(input: RestStateInput): RestState {
     const minutes = (plan.end - plan.start) / MIN
     const budget = { minMinutes: 0, maxMinutes: minutes, targetMinutes: minutes }
     const def = plan.breakId ? settings.breaks.find((b) => b.id === plan.breakId) : undefined
-    const suggestion = def ? { break: def, minutes } : pickBreak(settings.breaks, budget, ctx)
-    return { reason: 'planned', budget, suggestion, held: false }
+    const others = rankBreaks(settings.breaks, budget, { ...ctx, exclude: def ? [def.id] : [] })
+    const options = def ? [{ break: def, minutes }, ...others] : others
+    return { reason: 'planned', budget, ...offer(options), held: false }
   }
 
   function clockOrFull(): DueBreak | null {
     if (!isDue) return null
     const reason = settings.rhythm === 'smart' ? 'full' : 'clock'
-    return {
-      reason,
-      budget: slot,
-      suggestion: pickBreak(settings.breaks, slot, ctx),
-      held: holding
-    }
+    return { reason, budget: slot, ...offer(rankBreaks(settings.breaks, slot, ctx)), held: holding }
   }
 
   function beforeMeeting(): DueBreak | null {
@@ -145,10 +143,17 @@ export function restState(input: RestStateInput): RestState {
     )
     if (justRested) return null
     const budget = { minMinutes: 0, maxMinutes: untilBlockMin, targetMinutes: restMinutes }
-    const suggestion = pickBreak(settings.breaks, budget, ctx)
-    return suggestion ? { reason: 'before-meeting', budget, suggestion, held: false } : null
+    const options = rankBreaks(settings.breaks, budget, ctx)
+    return options.length
+      ? { reason: 'before-meeting', budget, ...offer(options), held: false }
+      : null
   }
 }
+
+const offer = (options: PickedBreak[]): Pick<DueBreak, 'suggestion' | 'options'> => ({
+  suggestion: options[0] ?? null,
+  options
+})
 
 /** What the break pick needs: the breaks taken (latest first), how long since you moved, the time. */
 function pickContext(

@@ -8,7 +8,7 @@ Design: task f377c72c, artifacts `superslay-rest.html` (design) and `superslay-r
 - Rhythms: `off` · `pomodoro` (work / short / long / long every N) · `smart` (the rest meter)
 - `meterLevel`, `meterSeries`, `meterFullAt`: the meter over the user's log (slaying, break, away) and calendar. Fills only while SuperSlay is open, slower in meetings; breaks, being away and rest events empty it `RECOVERY_RATIO` times as fast
 - `pomodoroState`: slaying since the last break, until the next one, short or long
-- `pickBreak`: the user's break that fits a length budget (moves you after `MOVE_AFTER_MINUTES` still, not the last one, closest to the target)
+- `pickBreak`: the user's break that fits a length budget (moves you after `MOVE_AFTER_MINUTES` still, not the last one, closest to the target); `rankBreaks`: all that fit, best first (a due break's `options`, what ⟳ swap goes through)
 - `classifyEvent(s)`: calendar event → `meeting | focus | rest | off | ignore` by the user's rules (first match); a break's calendar name → that break, planned
 - `restState`: everything above for now: the level or clock, the break due (planned, full, clock, before a meeting; held in meetings and focus), the calendar now/next and the warning
 - Defaults: `DEFAULT_REST_SETTINGS`, `DEFAULT_BREAKS`, `BREAK_SUGGESTIONS`, `DEFAULT_CALENDAR_RULES`
@@ -26,7 +26,8 @@ Design: task f377c72c, artifacts `superslay-rest.html` (design) and `superslay-r
 
 - Stored in the per-user `superslay` setting as `rest` (`@slayzone/tabs-state` `SuperSlaySettings`); a Pomodoro's work is the session clock's length (`superSlaySessionMinutes`)
 - Settings › Rest (`@slayzone/task` `RestSettingsPage`): rhythm and levers, how a due break shows, the user's breaks, the preview
-- The log is written by each device (`@slayzone/task` `RestLogger` via `useRestLog`, mounted with SuperSlay's host): slaying while SuperSlay is open, away while the computer is idle (client host `idle.seconds`, desktop only); nothing with the rhythm Off. `useRestState` reads `rest.onState`
+- The log is written by each device (`@slayzone/task` `RestLogger` via `useRest`, mounted with SuperSlay's host): slaying while SuperSlay is open, breaks taken (no slaying meanwhile), Later (a skip for `REST_LATER_MS`), away while the computer is idle (client host `idle.seconds`, desktop only); nothing with the rhythm Off. `useRest` reads `rest.onState` while SuperSlay is open; a break shows again only from a state computed after the device's last write (`log.open/close` return `at`)
+- SuperSlay (`SuperSlayRest.tsx`): the meter top left (Smart's level, Pomodoro's time to the break; its popover: the last hours' meter), the corner's Ring, the break pill (Start · Later · ⟳), the break screen (timer, steps, chime; ⏎/Esc back). Show as: nudge = the pill; after this task = the pill, then the screen once you move on; right away = the screen
 
 ## Dependencies
 

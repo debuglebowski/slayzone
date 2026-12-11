@@ -48,7 +48,8 @@ const {
   taskPathQueryKey,
   resetTaskPath,
   useTaskPathChanges,
-  useHeldTaskPath
+  useHeldTaskPath,
+  TASK_PATH_OFFLINE_RETRY_MS
 } = await import('./useTaskPath')
 
 let qc = new QueryClient()
@@ -115,6 +116,30 @@ describe('useTaskPath', () => {
       wrapper
     })
     await waitFor(() => expect(result.current).toEqual({ state: 'offline', computerId: 'wt-pc' }))
+  })
+
+  it('an offline answer is asked again until the computer answers; an ok one is not', async () => {
+    // A connected but swamped computer (a read timed out) answers offline: no connect
+    // event follows, so only asking again ends "connect it to start".
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let n = 0
+      respond = async () =>
+        ++n === 1
+          ? { a: { state: 'offline', computerId: 'pc' } }
+          : { a: { state: 'ok', worktreePath: '/w/a', baseDir: null } }
+      const { result } = renderHook(() => useTaskPath(task('a')), { wrapper })
+      await waitFor(() => expect(result.current.state).toBe('offline'))
+      await act(() => vi.advanceTimersByTimeAsync(TASK_PATH_OFFLINE_RETRY_MS))
+      await waitFor(() =>
+        expect(result.current).toEqual({ state: 'ok', worktreePath: '/w/a', baseDir: null })
+      )
+      expect(calls).toEqual([['a'], ['a']])
+      await act(() => vi.advanceTimersByTimeAsync(TASK_PATH_OFFLINE_RETRY_MS * 4))
+      expect(calls).toEqual([['a'], ['a']])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('the read itself fails: offline, never a throw at render', async () => {
@@ -244,5 +269,23 @@ describe('useTaskWorktreePaths (board / sidebar level)', () => {
     const first = result.current
     await act(async () => {})
     expect(result.current).toBe(first)
+  })
+
+  it('an offline task is asked again; its worktree appears once its computer answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let n = 0
+      respond = async () =>
+        ++n === 1
+          ? { a: { state: 'offline', computerId: 'pc' } }
+          : { a: { state: 'ok', worktreePath: '/w/a', baseDir: null } }
+      const tasks = [task('a')]
+      const { result } = renderHook(() => useTaskWorktreePaths(tasks), { wrapper })
+      await waitFor(() => expect(calls).toEqual([['a']]))
+      await act(() => vi.advanceTimersByTimeAsync(TASK_PATH_OFFLINE_RETRY_MS))
+      await waitFor(() => expect([...result.current]).toEqual([['a', '/w/a']]))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

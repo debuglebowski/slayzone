@@ -10,7 +10,9 @@ function setup() {
   let now = 1_000 * MIN
   const api: RestLogApi = {
     open: (e) => {
-      calls.push(`open ${e.id} ${e.kind} ${e.start}${e.end != null ? `-${e.end}` : ''}`)
+      calls.push(
+        `open ${e.id} ${e.kind} ${e.start}${e.end != null ? `-${e.end}` : ''}${e.breakId ? ` ${e.breakId}` : ''}${e.reason ? ` (${e.reason})` : ''}`
+      )
     },
     close: (id, end) => {
       calls.push(`close ${id} ${end}`)
@@ -94,5 +96,61 @@ describe('RestLogger', () => {
       `close e1 ${t0}`,
       `close e2 ${t0}`
     ])
+  })
+
+  it('a break: slaying stops for it, the break is heard from, slaying again after', () => {
+    const s = setup()
+    const t0 = s.now
+    s.log.setSlaying(true)
+    s.at(t0 + MIN)
+    s.log.startBreak({ breakId: 'walk', reason: 'full' })
+    s.log.setSlaying(true)
+    s.at(t0 + 2 * MIN)
+    s.log.beat()
+    s.at(t0 + 11 * MIN)
+    s.log.endBreak()
+    expect(s.calls).toEqual([
+      `open e1 slaying ${t0}`,
+      `close e1 ${t0 + MIN}`,
+      `open e2 break ${t0 + MIN} walk (full)`,
+      `touch e2 ${t0 + 2 * MIN}`,
+      `close e2 ${t0 + 11 * MIN}`,
+      `open e3 slaying ${t0 + 11 * MIN}`
+    ])
+    expect(s.log.onBreak).toBe(false)
+  })
+
+  it('a break with SuperSlay closed after it: no slaying; slept through: the break goes on', () => {
+    const s = setup()
+    const t0 = s.now
+    s.log.startBreak({ breakId: null, reason: 'clock' })
+    expect(s.log.onBreak).toBe(true)
+    const back = t0 + REST_STALE_MS + 5 * MIN
+    s.at(back)
+    s.log.beat()
+    s.log.endBreak()
+    expect(s.calls).toEqual([
+      `open e1 break ${t0} (clock)`,
+      `close e1 ${t0}`,
+      `open e2 away ${t0}-${back}`,
+      `open e3 break ${back} (clock)`,
+      `close e3 ${back}`
+    ])
+  })
+
+  it('Later: a skip until then, logged whole', () => {
+    const s = setup()
+    const t0 = s.now
+    s.log.later({ until: t0 + 10 * MIN, breakId: 'stretch', reason: 'full' })
+    expect(s.calls).toEqual([`open e1 skipped ${t0}-${t0 + 10 * MIN} stretch (full)`])
+  })
+
+  it('stop ends a break too', () => {
+    const s = setup()
+    const t0 = s.now
+    s.log.startBreak({ breakId: 'eyes', reason: 'full' })
+    s.log.stop()
+    expect(s.calls).toEqual([`open e1 break ${t0} eyes (full)`, `close e1 ${t0}`])
+    expect(s.log.onBreak).toBe(false)
   })
 })

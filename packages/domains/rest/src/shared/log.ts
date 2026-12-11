@@ -59,6 +59,8 @@ export interface RestLogEntry {
 export const REST_HEARTBEAT_MS = MIN
 /** No heartbeat this long: the client is gone, the entry ended when it was last seen. */
 export const REST_STALE_MS = 3 * MIN
+/** “Later” on a due break: it comes back after this long. */
+export const REST_LATER_MS = 10 * MIN
 /** How far back the meter reads the log: rest a day ago no longer counts. */
 export const REST_LOOKBACK_MS = 24 * 60 * MIN
 

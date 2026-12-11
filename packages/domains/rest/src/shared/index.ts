@@ -6,6 +6,7 @@ export { pomodoroState, type PomodoroInput, type PomodoroState } from './pomodor
 export {
   MOVE_AFTER_MINUTES,
   pickBreak,
+  rankBreaks,
   type BreakBudget,
   type PickContext,
   type PickedBreak
@@ -36,6 +37,7 @@ export {
   laterUntilOf,
   localMinuteAt,
   REST_HEARTBEAT_MS,
+  REST_LATER_MS,
   REST_LOG_KINDS,
   REST_LOOKBACK_MS,
   REST_SETTING_KEY,

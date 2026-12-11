@@ -88,9 +88,6 @@ export const SUPERSLAY_ADVANCES: ReadonlyArray<{ key: SuperSlayAdvance; label: s
   { key: 'manual', label: 'Manually' }
 ]
 
-/** Session lengths the clock offers, in minutes; 0: no limit (rhythm Off). */
-export const SUPERSLAY_SESSION_LENGTHS: readonly number[] = [0, 15, 25, 50, 90]
-
 /** A session length as shown: "25 min", or "No limit" for 0. */
 export const superSlayLengthLabel = (minutes: number): string =>
   minutes ? `${minutes} min` : 'No limit'
@@ -416,12 +413,6 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
 /** How long a session counts down: a Pomodoro's work; 0 (no countdown) for Off and Smart. */
 export const superSlaySessionMinutes = (settings: Pick<SuperSlaySettings, 'rest'>): number =>
   settings.rest.rhythm === 'pomodoro' ? settings.rest.pomodoro.workMinutes : 0
-
-/** The rest settings with a session length picked on the clock: 0 → Off; else Pomodoro, that much work. */
-export function withSessionMinutes(rest: RestSettings, minutes: number): RestSettings {
-  if (minutes <= 0) return { ...rest, rhythm: 'off' }
-  return { ...rest, rhythm: 'pomodoro', pomodoro: { ...rest.pomodoro, workMinutes: minutes } }
-}
 
 /** The Time waiting rule's direction as an order; null without one. */
 export function waitedOrder(sorts: readonly SuperSlaySort[]): SuperSlayOrder | null {
@@ -867,17 +858,6 @@ export function superSlayStep(s: {
   if (!first) return { countdown: null, show: null }
   if (s.advance === 'instant') return { countdown: null, show: first }
   return { countdown: running ?? { from: s.currentId } }
-}
-
-/**
- * What the session clock does with the time left (`sessionLeftMs`): nothing while time is
- * left or without a length; `resume` when it was up and time is left again or there is no
- * length any more (a longer length or No limit set); once up, `end` (show "Session over":
- * you decide; SuperSlay never closes by itself) — once: an ended session is left as it is.
- */
-export function sessionClockStep(leftMs: number | null, ended: boolean): 'resume' | 'end' | null {
-  if (leftMs === null || leftMs > 0) return ended ? 'resume' : null
-  return ended ? null : 'end'
 }
 
 /** The earliest snooze still ahead of `now` (epoch ms): when a snoozed task waits again. */

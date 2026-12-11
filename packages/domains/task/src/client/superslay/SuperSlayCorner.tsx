@@ -1,8 +1,9 @@
 import { Swords } from 'lucide-react'
-import { sessionLeftMs, type SuperSlayCorner as Corner } from '@slayzone/tabs-state'
+import type { SuperSlayCorner as Corner } from '@slayzone/tabs-state'
 import { useNow } from '@slayzone/ui'
-import type { SuperSlaySession } from './superSlayStore'
+import { restProgress } from './SuperSlayRest'
 import { SuperSlayTip } from './SuperSlayTip'
+import type { RestControls } from './useRest'
 
 /** The sparks rising off Ember's swords: where each starts, drifts, how long it takes. */
 const EMBERS = [
@@ -13,17 +14,9 @@ const EMBERS = [
   { x: 17, dx: -9, d: 2.6, delay: 0.35 }
 ]
 
-/** How much of the session is left, 0–1; a session without a length is never used up. */
-function useSessionLeft(session: SuperSlaySession | null, minutes: number): number {
-  const now = useNow(1000)
-  const left = session ? sessionLeftMs(session, minutes, now) : null
-  if (left === null || !session) return 1
-  return Math.min(1, Math.max(0, left / (minutes * 60_000 + session.extendedMs)))
-}
-
 /** The corner's tip: the name, and what its look counts (Ring, Badge, Combo). */
 function cornerTip(corner: Corner, waiting: number, slain: number): string {
-  if (corner === 'ring') return 'SuperSlay — the ring is the session’s time left'
+  if (corner === 'ring') return 'SuperSlay — the ring fills toward your next break'
   if (corner === 'badge') return `SuperSlay — ${waiting} waiting on you`
   if (corner === 'combo') return `SuperSlay — ×${slain}: slain this session`
   return 'SuperSlay — the tasks waiting on you, one at a time'
@@ -32,24 +25,34 @@ function cornerTip(corner: Corner, waiting: number, slain: number): string {
 /**
  * SuperSlay's name, top left: one of nine looks (`corner`, a different one each time
  * SuperSlay opens), each in the current task's project color and exactly as tall as
- * the others. Ring shows the session's time left, Badge the tasks waiting, Combo the
+ * the others. Ring shows the rest meter (filling toward the next break), Badge the tasks waiting, Combo the
  * tasks slain. The looks are drawn in CSS (theme-css, `.ssc-*`). Its tip says which,
  * and the SuperSlay key (⇧⌘S); out of the window's drag region, so it gets the hover.
  */
 export function SuperSlayCorner({
+  rest,
+  ...props
+}: {
+  corner: Corner
+  rest: RestControls
+  waiting: number
+  slain: number
+}): React.JSX.Element {
+  return <SuperSlayCornerLook {...props} meter={restProgress(rest, useNow(1000))} />
+}
+
+/** The corner as drawn; `meter`: Ring's fill, 0–1. */
+export function SuperSlayCornerLook({
   corner,
-  session,
-  sessionMinutes,
+  meter,
   waiting,
   slain
 }: {
   corner: Corner
-  session: SuperSlaySession | null
-  sessionMinutes: number
+  meter: number
   waiting: number
   slain: number
 }): React.JSX.Element {
-  const left = useSessionLeft(session, sessionMinutes)
   return (
     <SuperSlayTip tip={cornerTip(corner, waiting, slain)} shortcut="superslay">
       <span data-testid="superslay-title" data-corner={corner} className="ssc window-no-drag">
@@ -65,7 +68,7 @@ export function SuperSlayCorner({
                     cy="18"
                     r="15"
                     className="ssc-ring-fill"
-                    style={{ '--p': left } as React.CSSProperties}
+                    style={{ '--p': meter } as React.CSSProperties}
                   />
                 </svg>
                 <Swords className="ssc-ring-swords" />

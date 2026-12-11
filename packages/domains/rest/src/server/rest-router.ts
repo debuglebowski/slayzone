@@ -30,8 +30,13 @@ restEvents.setMaxListeners(0)
 /** The user the request is from (a hub without login: null, the one user). */
 const userOf = (ctx: TrpcContext): string | null => ctx.principal?.userId ?? null
 
-const changed = (ctx: TrpcContext, didChange: boolean): void => {
+/**
+ * Tell the user's `onState` listeners; `at`: when the write landed — a state computed
+ * from then on includes it (the client waits for one before it shows a break again).
+ */
+const changed = (ctx: TrpcContext, didChange: boolean): { at: number } => {
   if (didChange) restEvents.emit('changed', userOf(ctx))
+  return { at: Date.now() }
 }
 
 const id = z.string().min(1).max(100)
@@ -89,13 +94,15 @@ const logRouter = router({
         reason
       })
     )
-    .mutation(async ({ ctx, input }) => {
+    .mutation(async ({ ctx, input }) =>
       changed(ctx, await openRestEntry(ctx.db, userOf(ctx), input))
-    }),
+    ),
 
-  close: publicProcedure.input(z.object({ id, end: time })).mutation(async ({ ctx, input }) => {
-    changed(ctx, await closeRestEntry(ctx.db, userOf(ctx), input))
-  }),
+  close: publicProcedure
+    .input(z.object({ id, end: time }))
+    .mutation(async ({ ctx, input }) =>
+      changed(ctx, await closeRestEntry(ctx.db, userOf(ctx), input))
+    ),
 
   /** The heartbeat of the caller's entries still going. */
   touch: publicProcedure

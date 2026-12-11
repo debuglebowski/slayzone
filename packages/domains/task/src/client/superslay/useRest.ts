@@ -1,37 +1,101 @@
 import { useEffect, useState } from 'react'
-import { REST_HEARTBEAT_MS, type RestSettings } from '@slayzone/rest'
+import {
+  REST_HEARTBEAT_MS,
+  REST_LATER_MS,
+  type DueBreak,
+  type DueReason,
+  type PickedBreak,
+  type RestSettings,
+  type RestState
+} from '@slayzone/rest'
 import type { RestStateAt } from '@slayzone/rest/server'
 import { getClientHost, useSubscription } from '@slayzone/transport/client'
+import { useStableCallback } from '@slayzone/ui'
 import { getTrpcClient, useTRPC } from '../trpc'
 import { RestLogger, type RestLogApi } from './restLogger'
 
 /** How often the computer's idle time is read. */
 const IDLE_POLL_MS = 15_000
 
-const restLog = (): RestLogApi => {
-  const log = () => getTrpcClient().rest.log
-  const quiet = (p: Promise<unknown>): void => void p.catch(() => undefined)
-  return {
-    open: (entry) => quiet(log().open.mutate(entry)),
-    close: (id, end) => quiet(log().close.mutate({ id, end })),
-    touch: (ids, at) => quiet(log().touch.mutate({ ids, at }))
-  }
+/** The break being taken on this device. */
+export interface RestBreakOn {
+  /** The break; null: a plain timer. */
+  pick: PickedBreak | null
+  minutes: number
+  reason: DueReason | null
+  startedAt: number
 }
+
+/** SuperSlay's rest, as its views use it. */
+export interface RestControls {
+  settings: RestSettings
+  /** The latest state the hub pushed, and when it computed it; null until the first. */
+  state: RestState | null
+  stateAt: number | null
+  /** A break due to show now: not held, none being taken, nothing written since unseen. */
+  due: DueBreak | null
+  onBreak: RestBreakOn | null
+  startBreak: (pick: PickedBreak | null, due: DueBreak | null) => void
+  endBreak: () => void
+  /** Put the due break off for `REST_LATER_MS`. */
+  later: (due: DueBreak, pick: PickedBreak | null) => void
+}
+
+/** The user's IANA time zone: break hours go by their clock. */
+const timeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 /**
  * Logs this device's rest to the hub (`RestLogger`): slaying while SuperSlay is open,
- * away while the computer is idle (desktop; other shells cannot tell). With the rhythm
- * Off nothing is logged. Mounted once, with SuperSlay's host.
+ * breaks taken and put off, away while the computer is idle (desktop; other shells cannot
+ * tell). With the rhythm Off nothing is logged. Reads the state the hub pushes
+ * (`rest.onState`) while SuperSlay is open. Mounted once, with SuperSlay's host.
  */
-export function useRestLog({ open, rest }: { open: boolean; rest: RestSettings }): void {
-  const [logger] = useState(
-    () =>
-      new RestLogger({ api: restLog(), now: () => Date.now(), newId: () => crypto.randomUUID() })
-  )
+export function useRest({ open, rest }: { open: boolean; rest: RestSettings }): RestControls {
+  const trpc = useTRPC()
   const on = rest.rhythm !== 'off'
-  const awayAfter = rest.smart.awayAfterMinutes
+  // Writes not yet landed, and when the last one landed: a break shows again only from a
+  // state the hub computed after them (else Back would show the break it just ended).
+  const [written, setWritten] = useState({ pending: 0, at: 0 })
+  const [logger] = useState(() => {
+    const log = () => getTrpcClient().rest.log
+    const track = (p: Promise<{ at: number }>): void => {
+      setWritten((w) => ({ ...w, pending: w.pending + 1 }))
+      void p
+        .then(
+          (r) => r.at,
+          () => 0
+        )
+        .then((at) => {
+          setWritten((w) => ({ pending: w.pending - 1, at: Math.max(w.at, at) }))
+        })
+    }
+    const api: RestLogApi = {
+      open: (entry) => track(log().open.mutate(entry)),
+      close: (id, end) => track(log().close.mutate({ id, end })),
+      touch: (ids, at) =>
+        void log()
+          .touch.mutate({ ids, at })
+          .catch(() => undefined)
+    }
+    return new RestLogger({ api, now: () => Date.now(), newId: () => crypto.randomUUID() })
+  })
+  const [onBreak, setOnBreak] = useState<RestBreakOn | null>(null)
+  const [pushed, setPushed] = useState<RestStateAt | null>(null)
+  useSubscription(
+    trpc.rest.onState.subscriptionOptions(
+      { timeZone: timeZone() },
+      { enabled: open && on, onData: setPushed }
+    )
+  )
 
+  const awayAfter = rest.smart.awayAfterMinutes
   useEffect(() => logger.setSlaying(on && open), [logger, on, open])
+  // Leaving SuperSlay (or rest switched Off) ends a break: nothing shows it any more.
+  const active = open && on
+  if (!active && onBreak) setOnBreak(null)
+  useEffect(() => {
+    if (!active) logger.endBreak()
+  }, [logger, active])
 
   useEffect(() => {
     if (!on) return
@@ -55,20 +119,41 @@ export function useRestLog({ open, rest }: { open: boolean; rest: RestSettings }
       logger.stop()
     }
   }, [logger, on, awayAfter])
-}
 
-/** The user's IANA time zone: break hours go by their clock. */
-const timeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  const startBreak = useStableCallback((pick: PickedBreak | null, due: DueBreak | null): void => {
+    if (logger.onBreak) return
+    const reason = due?.reason ?? null
+    logger.startBreak({ breakId: pick?.break.id ?? null, reason })
+    setOnBreak({
+      pick,
+      minutes: pick?.minutes ?? Math.max(1, Math.round(due?.budget.targetMinutes ?? 5)),
+      reason,
+      startedAt: Date.now()
+    })
+  })
+  const endBreak = useStableCallback((): void => {
+    logger.endBreak()
+    setOnBreak(null)
+  })
+  const later = useStableCallback((due: DueBreak, pick: PickedBreak | null): void => {
+    logger.later({
+      until: Date.now() + REST_LATER_MS,
+      breakId: pick?.break.id ?? null,
+      reason: due.reason
+    })
+  })
 
-/**
- * Where the user's rest stands, as the hub computes and pushes it (`rest.onState`);
- * null until the first one arrives.
- */
-export function useRestState(enabled = true): RestStateAt | null {
-  const trpc = useTRPC()
-  const [state, setState] = useState<RestStateAt | null>(null)
-  useSubscription(
-    trpc.rest.onState.subscriptionOptions({ timeZone: timeZone() }, { enabled, onData: setState })
-  )
-  return state
+  const state = on ? (pushed?.state ?? null) : null
+  const fresh = !!pushed && written.pending === 0 && pushed.at >= written.at
+  const due = state?.due && !state.due.held && !onBreak && fresh ? state.due : null
+  return {
+    settings: rest,
+    state,
+    stateAt: pushed?.at ?? null,
+    due,
+    onBreak,
+    startBreak,
+    endBreak,
+    later
+  }
 }

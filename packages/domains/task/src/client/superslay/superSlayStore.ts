@@ -18,8 +18,6 @@ import {
 export interface SuperSlaySession extends SuperSlayClock {
   /** The session's id: its history's (`superSlayHistory.ts`). */
   id: string
-  /** Time ran out: the "Session over" card asks what next (When time is up: Ask me). */
-  ended: boolean
   /** What the session counted; null until the board is first seen. */
   tally: SessionTally | null
 }
@@ -136,7 +134,6 @@ function mirrorOpen(open: boolean): void {
       id: crypto.randomUUID(),
       startedAt: Date.now(),
       extendedMs: 0,
-      ended: false,
       tally: null
     }
   })

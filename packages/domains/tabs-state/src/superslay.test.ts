@@ -30,10 +30,8 @@ import {
   type SuperSlayCondition,
   type SuperSlayFacts,
   superSlayStep,
-  sessionClockStep,
   superSlayLengthLabel,
   superSlaySessionMinutes,
-  withSessionMinutes,
   nextSnoozeWake,
   type SuperSlayReason,
   type SuperSlaySettings,
@@ -683,11 +681,6 @@ describe('settings', () => {
     expect(superSlaySessionMinutes({ rest: { ...d, rhythm: 'pomodoro' } })).toBe(
       d.pomodoro.workMinutes
     )
-    expect(withSessionMinutes(d, 0).rhythm).toBe('off')
-    expect(withSessionMinutes(d, 50)).toMatchObject({
-      rhythm: 'pomodoro',
-      pomodoro: { workMinutes: 50, shortBreakMinutes: d.pomodoro.shortBreakMinutes }
-    })
   })
 
   it("the Time waiting rule's direction reads and sets as an order", () => {
@@ -1000,23 +993,6 @@ describe('moving on (superSlayStep)', () => {
     expect(step({ fate: 'moves-on', queueIds: ['b', 'c'], advance: 'instant', countdown })).toEqual(
       { countdown: null, show: 'b' }
     )
-  })
-})
-
-describe('the session clock (sessionClockStep)', () => {
-  it('no length: nothing; going again if it was up (No limit set)', () => {
-    expect(sessionClockStep(null, false)).toBeNull()
-    expect(sessionClockStep(null, true)).toBe('resume')
-  })
-
-  it('time left: nothing; going again if it was up (a longer length set)', () => {
-    expect(sessionClockStep(1000, false)).toBeNull()
-    expect(sessionClockStep(1000, true)).toBe('resume')
-  })
-
-  it('time up: shows it once, never closes SuperSlay', () => {
-    expect(sessionClockStep(0, false)).toBe('end')
-    expect(sessionClockStep(-5, true)).toBeNull()
   })
 })
 

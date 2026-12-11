@@ -63,3 +63,22 @@ export function pickBreak(
     null
   )
 }
+
+/**
+ * Every break that fits, best first: each one the pick once the ones before it were
+ * offered (⟳ swap goes down this list).
+ */
+export function rankBreaks(
+  breaks: readonly BreakDef[],
+  budget: BreakBudget,
+  ctx: PickContext
+): PickedBreak[] {
+  const out: PickedBreak[] = []
+  const exclude = [...ctx.exclude]
+  for (;;) {
+    const next = pickBreak(breaks, budget, { ...ctx, exclude })
+    if (!next) return out
+    out.push(next)
+    exclude.push(next.break.id)
+  }
+}

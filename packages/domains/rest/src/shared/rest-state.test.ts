@@ -125,6 +125,12 @@ describe('Smart', () => {
     ).toBeNull()
   })
 
+  test('⟳ swap: the other breaks that fit, the suggestion first', () => {
+    const due = state(70, [iv('slaying', 0, null)]).due
+    expect(due?.options[0]).toEqual(due?.suggestion)
+    expect(due?.options.map((o) => o.break.id)).toEqual(['walk', 'nothing', 'stretch', 'eyes'])
+  })
+
   test('not the break you just had', () => {
     const log = [iv('slaying', 0, 70), iv('break', 70, 84, 'walk'), iv('slaying', 84, null)]
     expect(state(154, log).due?.suggestion?.break.id).not.toBe('walk')
@@ -172,6 +178,8 @@ describe('planned breaks (a rest event)', () => {
     const s = state(31, [iv('slaying', 0, null)], plan)
     expect(s.due).toMatchObject({ reason: 'planned', held: false })
     expect(s.due?.suggestion).toMatchObject({ break: { id: 'walk' }, minutes: 10 })
+    expect(s.due?.options[0]?.break.id).toBe('walk')
+    expect(s.due?.options.filter((o) => o.break.id === 'walk')).toHaveLength(1)
     const taken = [iv('slaying', 0, null), iv('break', 31, 32, 'walk')]
     expect(state(33, taken, plan).due).toBeNull()
   })
