@@ -28,6 +28,7 @@ import {
   useSuperSlayTargets,
   useSuperSlayUndoable
 } from './superSlayHistory'
+import { hubKeepsSuperSlayHistory } from './superSlayHistoryHub'
 import { useSuperSlay, type SuperSlaySession } from './superSlayStore'
 import type { SuperSlayBoard } from './useSuperSlayData'
 import { SuperSlayTip } from './SuperSlayTip'
@@ -60,8 +61,11 @@ export function SuperSlayHistoryPanel({
     // Read again as a session starts, and once the one before is saved as ended.
     queryKey: ['superslay-history', session?.id ?? null, endedSaved],
     placeholderData: keepPreviousData,
-    queryFn: ({ pageParam }) =>
-      getTrpcClient().history.superslay.listSessions.query({ before: pageParam, limit: PAGE }),
+    queryFn: async ({ pageParam }) =>
+      // A hub older than `history.superslay` keeps no earlier sessions: none to list.
+      (await hubKeepsSuperSlayHistory())
+        ? getTrpcClient().history.superslay.listSessions.query({ before: pageParam, limit: PAGE })
+        : { sessions: [], nextBefore: null },
     initialPageParam: null as number | null,
     getNextPageParam: (page) => page.nextBefore,
     retry: false

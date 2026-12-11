@@ -22,6 +22,7 @@ import {
   type SuperSlaySession
 } from './superSlayStore'
 import { taskHolds, type TaskChange, type TaskChangePatch } from './taskChange'
+import { hubKeepsSuperSlayHistory } from './superSlayHistoryHub'
 
 /**
  * SuperSlay's history in this window: the session running now — its entries, kept here
@@ -74,9 +75,14 @@ const visits = new Map<string, { slain: number; done: number }>()
 let writes: Promise<unknown> = Promise.resolve()
 function save(write: () => Promise<unknown>): void {
   writes = writes
-    .then(() => (state.unsaved ? undefined : write()))
+    .then(async () => {
+      if (state.unsaved) return
+      // A hub older than `history.superslay` never gets the call.
+      if (!(await hubKeepsSuperSlayHistory())) return set({ unsaved: true })
+      await write()
+    })
     .catch(() => {
-      // A hub without `history.superslay`, or offline: this session stays in this window.
+      // Offline, or the write failed: this session stays in this window.
       set({ unsaved: true })
     })
 }

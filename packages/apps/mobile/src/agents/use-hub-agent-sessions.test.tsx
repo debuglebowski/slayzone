@@ -5,7 +5,7 @@ import { useHubAgentSessions } from './use-hub-agent-sessions'
 type Emit = (data: unknown) => void
 
 /** A hub whose pushes the test drives, and whose snapshot it can change. */
-function hub(initial: { sessions?: unknown[]; hibernated?: string[] } = {}) {
+function hub(initial: { sessions?: unknown[]; hibernated?: string[]; features?: string[] } = {}) {
   const emitters: Record<string, Emit> = {}
   const snapshot = { sessions: initial.sessions ?? [], hibernated: initial.hibernated ?? [] }
   const calls = { sessionList: 0 }
@@ -16,6 +16,7 @@ function hub(initial: { sessions?: unknown[]; hibernated?: string[] } = {}) {
     }
   const test = trpcTest({
     procedures: {
+      'hub.describe': () => ({ features: initial.features ?? ['agent-waiting-on'] }),
       'pty.sessionList': () => {
         calls.sessionList++
         return snapshot.sessions
@@ -33,7 +34,8 @@ function hub(initial: { sessions?: unknown[]; hibernated?: string[] } = {}) {
   const emit = async (name: string, data: unknown) => {
     await act(async () => emitters[name](data))
   }
-  return { ...test, snapshot, calls, emit }
+  const subscribed = (name: string): boolean => name in emitters
+  return { ...test, snapshot, calls, emit, subscribed }
 }
 
 describe('useHubAgentSessions', () => {
@@ -98,12 +100,21 @@ describe('useHubAgentSessions', () => {
     })
 
     // Each push is the session's full current value: an empty one clears it.
+    await waitFor(() => expect(h.subscribed('waiting')).toBe(true))
     await h.emit('waiting', { sessionId: 'a:a' })
     expect(result.current.state.waitingById['a:a']).toBeUndefined()
     await h.emit('waiting', { sessionId: 'c:c', awaitingUser: true })
     expect(result.current.state.waitingById['c:c']).toEqual({
       awaitingUser: true
     })
+  })
+
+  it('never subscribes to waits on a hub without them (older than pty.onWaitingOn)', async () => {
+    const h = hub({ sessions: [{ sessionId: 'a:a', state: 'idle', kind: 'pty' }], features: [] })
+    const { result } = await renderHook(() => useHubAgentSessions(), { wrapper: h.wrapper })
+    await waitFor(() => expect(result.current.loaded).toBe(true))
+    await waitFor(() => expect(h.subscribed('state')).toBe(true))
+    expect(h.subscribed('waiting')).toBe(false)
   })
 
   it('reports why the snapshot failed', async () => {

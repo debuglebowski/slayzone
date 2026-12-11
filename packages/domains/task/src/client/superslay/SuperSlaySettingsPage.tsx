@@ -73,6 +73,7 @@ import { openRestSettings, RHYTHM_LABELS } from './restLabels'
 import { SuperSlayBoardContext, useSuperSlayData, type SuperSlayBoard } from './useSuperSlayData'
 import { useSuperSlaySettings } from './useSuperSlaySettings'
 import { getTrpcClient } from '../trpc'
+import { hubKeepsSuperSlayHistory } from './superSlayHistoryHub'
 
 const NO_BOARD: SuperSlayBoard = { tasks: [], projects: [] }
 
@@ -369,9 +370,14 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
                     const keepDays = Number(d)
                     update({ historyKeepDays: keepDays })
                     // Older sessions go now, not when SuperSlay next opens.
+                    // A hub older than `history.superslay` keeps none: nothing to drop.
                     if (keepDays > 0)
-                      getTrpcClient()
-                        .history.superslay.prune.mutate({ keepDays })
+                      void hubKeepsSuperSlayHistory()
+                        .then((keeps) =>
+                          keeps
+                            ? getTrpcClient().history.superslay.prune.mutate({ keepDays })
+                            : undefined
+                        )
                         .catch(() => undefined)
                   }}
                   testId="superslay-settings-keep-history"

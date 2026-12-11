@@ -124,7 +124,15 @@ export const HUB_FEATURES = [
    *  `agentMessage.target` says where a message goes (the chat tab files upload to, the
    *  mode that says how they travel): SuperSlay's message window attaches images. An
    *  older hub drops `attachments`, so the window offers none there. */
-  'agent-message-files'
+  'agent-message-files',
+  /** `history.superslay.*`: SuperSlay sessions and their entries kept on the hub (the
+   *  History panel's past sessions, Keep history's prune). An older hub keeps none: the
+   *  session running stays in its window and the panel lists no earlier ones. */
+  'superslay-history',
+  /** `pty.onWaitingOn`: what an agent waits on the user for, pushed as it changes (and
+   *  `waitingOn` / `awaitingUser` in `pty.sessionList`). An older hub has neither: the
+   *  app does not subscribe there and nothing shows as waiting. */
+  'agent-waiting-on'
 ] as const
 export type HubFeature = (typeof HUB_FEATURES)[number]
 

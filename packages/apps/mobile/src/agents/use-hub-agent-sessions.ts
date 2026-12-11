@@ -16,7 +16,7 @@
  *
  * Must run inside the hub's `HubScope`.
  */
-import { useSubscription } from '@slayzone/transport/client'
+import { hubFeatureOrThrow, useSubscription } from '@slayzone/transport/client'
 import { backgroundWorkOf, type TerminalState } from '@slayzone/terminal-contracts'
 import {
   applyBackgroundJobs,
@@ -51,6 +51,18 @@ export function useHubAgentSessions(): HubAgentSessions {
   const trpc = useTRPC()
   const client = useTRPCClient()
   const [state, dispatch] = useReducer(applyStep, EMPTY_TERMINAL_STATE)
+  // A hub older than `pty.onWaitingOn` pushes no waits: never subscribed there.
+  const hasWaitingOn =
+    useQuery({
+      queryKey: ['hub-feature', 'agent-waiting-on'],
+      // Rejects while the hub cannot be asked (retried), never a lasting "too old".
+      queryFn: () =>
+        hubFeatureOrThrow(
+          client as unknown as Parameters<typeof hubFeatureOrThrow>[0],
+          'agent-waiting-on'
+        ),
+      staleTime: Number.POSITIVE_INFINITY
+    }).data === true
 
   const snapshot = useQuery({
     queryKey: AGENT_SNAPSHOT_QUERY_KEY,
@@ -97,6 +109,7 @@ export function useHubAgentSessions(): HubAgentSessions {
   )
   useSubscription(
     trpc.pty.onWaitingOn.subscriptionOptions(undefined, {
+      enabled: hasWaitingOn,
       onData: ({ sessionId, waitingOn, awaitingUser }) =>
         dispatch((s) => applyWaiting(s, sessionId, { waitingOn, awaitingUser }, Date.now()))
     })

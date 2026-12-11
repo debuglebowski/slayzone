@@ -16,7 +16,7 @@ import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useMemo } from 'react'
-import { useSubscription } from '@slayzone/transport/client'
+import { useHubHasFeature, useSubscription } from '@slayzone/transport/client'
 import { getTrpcClient, listHubClients, useTRPC, useTRPCClient } from './trpc'
 import type {
   AgentWaitingOn,
@@ -297,6 +297,8 @@ export function useWireTerminalStateStore(): void {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
   const store = (): TerminalStateStore => useTerminalStateStore.getState()
+  // A hub older than `pty.onWaitingOn` pushes no waits: never subscribed there.
+  const hasWaitingOn = useHubHasFeature('agent-waiting-on') === true
 
   useSubscription(
     trpc.pty.onStateChange.subscriptionOptions(undefined, {
@@ -325,6 +327,7 @@ export function useWireTerminalStateStore(): void {
 
   useSubscription(
     trpc.pty.onWaitingOn.subscriptionOptions(undefined, {
+      enabled: hasWaitingOn,
       onData: ({ sessionId, waitingOn, awaitingUser }) =>
         store().applyWaiting(sessionId, { waitingOn, awaitingUser })
     })
