@@ -243,6 +243,7 @@ export {
 export {
   DEFAULT_SUPERSLAY_SETTINGS,
   SUPERSLAY_ADVANCES,
+  SUPERSLAY_SLIDES,
   SUPERSLAY_CONDITION_FIELDS,
   SUPERSLAY_COUNTDOWN_MS,
   SUPERSLAY_ORDERS,
@@ -281,6 +282,7 @@ export {
   withWaitedOrder,
   type SessionTally,
   type SuperSlayAdvance,
+  type SuperSlaySlideStyle,
   type SuperSlayBlocker,
   type SuperSlayClock,
   type SuperSlayCondition,

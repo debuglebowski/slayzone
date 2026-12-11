@@ -33,13 +33,19 @@ describe('superSlaySlideOf: which way a move slides', () => {
 
 describe('superSlaySlideFrames', () => {
   it('forward: the old page goes up, the new comes from below; back mirrors it', () => {
-    const f = superSlaySlideFrames('forward')
+    const f = superSlaySlideFrames('forward', 'vertical')
     expect(f.out.at(-1)?.transform).toBe('translateY(-100%)')
     expect(f.in[0]?.transform).toBe('translateY(100%)')
-    const b = superSlaySlideFrames('back')
+    const b = superSlaySlideFrames('back', 'vertical')
     expect(b.out.at(-1)?.transform).toBe('translateY(100%)')
     expect(b.in[0]?.transform).toBe('translateY(-100%)')
     expect(f.in.at(-1)?.transform).toBe('none')
+  })
+
+  it('horizontal: the old page leaves left, the new comes from the right', () => {
+    const f = superSlaySlideFrames('forward', 'horizontal')
+    expect(f.out.at(-1)?.transform).toBe('translateX(-100%)')
+    expect(f.in[0]?.transform).toBe('translateX(100%)')
   })
 
   it('is fast enough never to slow slaying', () => {

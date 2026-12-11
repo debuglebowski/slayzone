@@ -1,9 +1,10 @@
 import type { SuperSlayShowVia } from '@slayzone/history/shared'
+import type { SuperSlaySlideStyle } from '@slayzone/tabs-state'
 
 /**
- * The slide between two task pages as SuperSlay moves on: the old page goes out the
- * top or bottom as the new one comes in from the other, the way the queue runs
- * (forward: up, the new from below). Short, so it never holds up slaying: the new page takes clicks
+ * The slide between two task pages as SuperSlay moves on: the old page goes out one
+ * side as the new one comes in from the other, the way the queue runs (forward: up,
+ * the new from below; sideways: left, the new from the right; the setting's `slide`). Short, so it never holds up slaying: the new page takes clicks
  * and keys at once; the old one is inert while it goes. None under reduced motion.
  */
 export type SuperSlaySlide = 'forward' | 'back'
@@ -36,14 +37,18 @@ export function superSlaySlideOf({
 }
 
 /** The keyframes of both pages: `out` the old one's, `in` the new one's. */
-export function superSlaySlideFrames(slide: SuperSlaySlide): {
+export function superSlaySlideFrames(
+  slide: SuperSlaySlide,
+  style: Exclude<SuperSlaySlideStyle, 'off'>
+): {
   out: Keyframe[]
   in: Keyframe[]
 } {
   const side = slide === 'forward' ? 1 : -1
+  const axis = style === 'vertical' ? 'Y' : 'X'
   return {
-    out: [{ transform: 'none' }, { transform: `translateY(${-side * 100}%)` }],
-    in: [{ transform: `translateY(${side * 100}%)` }, { transform: 'none' }]
+    out: [{ transform: 'none' }, { transform: `translate${axis}(${-side * 100}%)` }],
+    in: [{ transform: `translate${axis}(${side * 100}%)` }, { transform: 'none' }]
   }
 }
 
@@ -53,6 +58,7 @@ export function superSlaySlideFrames(slide: SuperSlaySlide): {
  */
 export function playSuperSlaySlide(
   slide: SuperSlaySlide,
+  style: Exclude<SuperSlaySlideStyle, 'off'>,
   outgoing: HTMLElement | null,
   incoming: HTMLElement | null,
   done: () => void
@@ -61,7 +67,7 @@ export function playSuperSlaySlide(
     done()
     return () => undefined
   }
-  const frames = superSlaySlideFrames(slide)
+  const frames = superSlaySlideFrames(slide, style)
   const options: KeyframeAnimationOptions = { duration: SUPERSLAY_SLIDE_MS, easing: EASING }
   const played = [
     outgoing?.animate(frames.out, { ...options, fill: 'forwards' }),

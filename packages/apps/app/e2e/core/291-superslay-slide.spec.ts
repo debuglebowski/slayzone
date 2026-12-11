@@ -19,7 +19,8 @@ interface Sample {
   t: number
   shown: string | null
   leaving: string | null
-  /** The leaving page's vertical offset, px. */
+  /** The leaving page's offsets, px. */
+  leavingX: number
   leavingY: number
 }
 
@@ -41,6 +42,7 @@ async function sampleMove(page: Page, key: string, ms = 600): Promise<Sample[]> 
               .querySelector('[data-testid="superslay-task"]')
               ?.getAttribute('data-task-id') ?? null,
           leaving: leaving?.getAttribute('data-superslay-page') ?? null,
+          leavingX: leaving ? new DOMMatrix(getComputedStyle(leaving).transform).m41 : 0,
           leavingY: leaving ? new DOMMatrix(getComputedStyle(leaving).transform).m42 : 0
         })
         if (performance.now() - start < duration) requestAnimationFrame(frame)
@@ -51,6 +53,19 @@ async function sampleMove(page: Page, key: string, ms = 600): Promise<Sample[]> 
   }, ms)
   await page.keyboard.press(key)
   return sampling
+}
+
+/** SuperSlay reopened with the slide setting `slide`. */
+async function withSlide(page: Page, slide: string): Promise<void> {
+  if (await page.getByTestId('superslay').isVisible()) {
+    await page.getByTestId('superslay-exit').focus()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('superslay')).toBeHidden()
+  }
+  const s = seed(page)
+  await s.setSetting('superslay', JSON.stringify({ slide }))
+  await s.refreshData()
+  await openSuperSlay(page)
 }
 
 async function openSuperSlay(page: Page): Promise<void> {
@@ -123,11 +138,33 @@ test.describe('SuperSlay: the slide between tasks', () => {
     }
   })
 
+  test('the setting: sideways slides along X; Off slides nothing', async ({ mainWindow }) => {
+    await mainWindow.emulateMedia({ reducedMotion: 'no-preference' })
+    for (const [slide, axis] of [
+      ['horizontal', 'x'],
+      ['off', null]
+    ] as const) {
+      await withSlide(mainWindow, slide)
+      const before = await shownTaskId(mainWindow)
+      const samples = await sampleMove(mainWindow, 'j')
+      expect(samples.some((s) => s.shown !== before)).toBe(true)
+      const going = samples.filter((s) => s.leaving === before)
+      if (!axis) {
+        expect(going).toHaveLength(0)
+        continue
+      }
+      expect(going.some((s) => s.leavingX < -20)).toBe(true)
+      expect(going.every((s) => s.leavingY === 0)).toBe(true)
+    }
+    await withSlide(mainWindow, 'vertical')
+  })
+
   test('reduced motion: nothing slides', async ({ mainWindow }) => {
     await mainWindow.emulateMedia({ reducedMotion: 'reduce' })
     await openSuperSlay(mainWindow)
     const before = await shownTaskId(mainWindow)
-    const samples = await sampleMove(mainWindow, 'j', 300)
+    // The tests above moved on to the last in line: back from there.
+    const samples = await sampleMove(mainWindow, 'k', 300)
     expect(samples.some((s) => s.shown !== before)).toBe(true)
     expect(samples.every((s) => s.leaving === null)).toBe(true)
   })

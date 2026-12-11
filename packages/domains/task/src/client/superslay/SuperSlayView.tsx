@@ -49,7 +49,8 @@ import {
   type SuperSlayCountdown,
   type SuperSlayOrder,
   type SuperSlayPanel,
-  type SuperSlaySettings
+  type SuperSlaySettings,
+  type SuperSlaySlideStyle
 } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
 import {
@@ -268,7 +269,12 @@ export function SuperSlayView({
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   if (currentId !== shownBefore) {
     setShownBefore(currentId)
-    setLeaving(shownBefore && currentId && slide ? { id: shownBefore, to: currentId, slide } : null)
+    const style = settings.slide
+    setLeaving(
+      shownBefore && currentId && slide && style !== 'off'
+        ? { id: shownBefore, to: currentId, slide, style }
+        : null
+    )
   }
   // The pages a move can go to next (J, K, moving on to the first in line) stay mounted,
   // hidden: a move then only swaps which page shows. Which ones are mounted follows a
@@ -330,7 +336,7 @@ export function SuperSlayView({
         currentId: taskId,
         // Entering does not slide; a move with no way of its own (Z showing a task) is an undo.
         slide:
-          entering || prefersReducedMotion()
+          entering || settings.slide === 'off' || prefersReducedMotion()
             ? null
             : superSlaySlideOf({ queueIds, fromId, toId: taskId, via: via ?? 'undo' }),
         following: true,
@@ -462,8 +468,12 @@ export function SuperSlayView({
     if (!leaving) return
     const pageOf = (id: string): HTMLElement | null =>
       taskPanel()?.querySelector<HTMLElement>(`[data-superslay-page="${CSS.escape(id)}"]`) ?? null
-    return playSuperSlaySlide(leaving.slide, pageOf(leaving.id), pageOf(leaving.to), () =>
-      setLeaving((l) => (l === leaving ? null : l))
+    return playSuperSlaySlide(
+      leaving.slide,
+      leaving.style,
+      pageOf(leaving.id),
+      pageOf(leaving.to),
+      () => setLeaving((l) => (l === leaving ? null : l))
     )
   }, [leaving])
 
@@ -1050,6 +1060,7 @@ interface Leaving {
   id: string
   to: string
   slide: SuperSlaySlide
+  style: Exclude<SuperSlaySlideStyle, 'off'>
 }
 
 /** A task's whole page, held here while SuperSlay shows it or keeps it ready (hidden). */
