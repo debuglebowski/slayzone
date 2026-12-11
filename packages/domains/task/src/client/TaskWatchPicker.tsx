@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
-import { cn } from '@slayzone/ui'
+import { cn, useNow } from '@slayzone/ui'
 import {
   describeSnoozeWatchState,
   SNOOZE_WATCH_LIMIT,
@@ -198,7 +198,8 @@ export function TaskWatchPicker({
   const active = Math.min(selected, results.length - 1)
   const full = watches.length >= SNOOZE_WATCH_LIMIT
   const raised = look === 'raised'
-  const now = Date.now()
+  // The ages ("5m", "3h") count in minutes: a minute's tick keeps them current.
+  const now = useNow(60_000)
 
   const add = (task: Task | undefined): void => {
     if (!task || full) return

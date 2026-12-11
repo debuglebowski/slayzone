@@ -111,9 +111,7 @@ export function BulkTaskContextMenu({
   const allBlocked = useMemo(() => tasks.length > 0 && tasks.every((t) => t.is_blocked), [tasks])
   const noneBlocked = useMemo(() => tasks.every((t) => !t.is_blocked), [tasks])
   const isSnoozedAll = useMemo(
-    () =>
-      tasks.length > 0 &&
-      tasks.every((t) => isTaskSnoozed(t)),
+    () => tasks.length > 0 && tasks.every((t) => isTaskSnoozed(t)),
     [tasks]
   )
 

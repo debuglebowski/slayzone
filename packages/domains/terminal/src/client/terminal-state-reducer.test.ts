@@ -282,7 +282,10 @@ test('an error, exit or pause ends the assumption: the agent did not take the tu
 })
 
 test('nothing to assume while running, or while the agent waits on the user', () => {
-  const running = apply(EMPTY_TERMINAL_STATE, applyStateChange(EMPTY_TERMINAL_STATE, 't:t', 'running', 1))
+  const running = apply(
+    EMPTY_TERMINAL_STATE,
+    applyStateChange(EMPTY_TERMINAL_STATE, 't:t', 'running', 1)
+  )
   expect(assumeTurnStarted(running, 't:t', 100)).toEqual({})
   let asking = idleSession()
   asking = apply(asking, applyWaiting(asking, 't:t', { awaitingUser: true }, 2))

@@ -4,12 +4,7 @@ import { Button, cn, Dialog, DialogContent, DialogDescription, DialogTitle } fro
 import { parseSnoozeText } from './snooze-text'
 import { formatSnoozeAt, getSnoozePresets } from './snooze-time'
 import { useBoardTasksAndProjects } from './useBoardTasks'
-import {
-  TaskWatchPicker,
-  watchesAlreadyMet,
-  type TaskWatch,
-  watchBoardOf
-} from './TaskWatchPicker'
+import { TaskWatchPicker, watchesAlreadyMet, type TaskWatch, watchBoardOf } from './TaskWatchPicker'
 
 /** What a task is blocked on — tasks (each until a state) or a reason (by hand; may be
  *  empty) — and when it comes back at the latest. */

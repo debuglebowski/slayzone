@@ -333,7 +333,11 @@ export function dropAssumedTurn(s: TerminalStateData, sessionId: string): Termin
   const { [sessionId]: _s, ...sinceById } = s.sinceById
   const { [sessionId]: _b, ...byId } = s.byId
   const real = assumed.held ?? assumed.prev
-  return { assumedById, sinceById, byId: real === undefined ? byId : { ...byId, [sessionId]: real } }
+  return {
+    assumedById,
+    sinceById,
+    byId: real === undefined ? byId : { ...byId, [sessionId]: real }
+  }
 }
 
 /** Every assumed turn whose time ran out by `now` without the agent's own `running`. */
