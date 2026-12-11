@@ -1,6 +1,6 @@
 /**
  * GET /api/agents — every task's main agent that is running now (alive: starting,
- * working, idle, waiting on the user), with its task: what the Claude app's
+ * working, idle, waiting on the user), terminal or chat, with its task: what the Claude app's
  * `agents_list` and `inbox` read. One row per task; scratch terminals and side chats
  * are not agents of the task and are left out. On a hub with login the owner gate cuts
  * the rows to the caller's tasks (`http-owner-policy.ts`).
@@ -34,7 +34,15 @@ export function registerAgentsListRoute(app: Express, deps: RestApiDeps): void {
       return
     }
     try {
-      const sessions = (await deps.pty.listPtys()).filter((s) => s.state !== 'dead')
+      // Terminals, then chats (the hub's mirror of every computer's chat sessions). A
+      // paused chat is not running; a dead terminal neither.
+      const sessions = [
+        ...(await deps.pty.listPtys()),
+        ...(deps.chat?.sessions?.() ?? []).map((c) => ({
+          ...c,
+          tabId: c.sessionId.slice(c.taskId.length + 1)
+        }))
+      ].filter((s) => s.state !== 'dead' && s.state !== 'hibernated')
       if (sessions.length === 0) {
         res.json({ ok: true, data: [] })
         return

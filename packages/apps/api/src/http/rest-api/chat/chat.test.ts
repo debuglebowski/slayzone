@@ -366,6 +366,16 @@ describe('transcript + control', () => {
     expect(fake.calls.map((c) => c[0])).toEqual(['setModel'])
     expect((await rest.request('POST', `/api/chat/${chatTask}/settings`, {})).status).toBe(400)
   })
+
+  test('a permission mode the agent does not have is a 400 naming the ones it has', async () => {
+    const res = await rest.request<{ ok: false; error: string }>(
+      'POST',
+      `/api/chat/${chatTask}/settings`,
+      { permissionMode: 'default' }
+    )
+    expect(res.status).toBe(400)
+    expect(res.body.error).toMatch(/Use one of: plan, ask, auto-accept, auto, bypass/)
+  })
 })
 
 /** Read an SSE stream until `until` matches what arrived (or time out). */

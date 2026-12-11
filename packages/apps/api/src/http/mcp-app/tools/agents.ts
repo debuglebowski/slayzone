@@ -38,6 +38,14 @@ type PromptView = ChatPromptView
 
 const MAX_TRANSCRIPT = 6000
 
+/** A chat agent's permission modes (terminal-contracts `chatModesForMode`). */
+const permissionMode = z
+  .string()
+  .optional()
+  .describe(
+    'How much it may do without asking. Claude: plan, ask, auto-accept, auto, bypass. Codex: approval-required, auto-accept-edits, full-access'
+  )
+
 const stateWords = (s: AgentStatus): string => {
   if (s.pendingPrompts > 0) return 'waiting for your answer'
   if (s.state === 'not-spawned' || s.state === 'dead') return 'not running'
@@ -177,7 +185,7 @@ export const agentsStart = defineTool({
   input: {
     task: taskRef,
     message: z.string().optional().describe('What to tell it first'),
-    permission_mode: z.string().optional().describe('e.g. "plan", "default", "acceptEdits"'),
+    permission_mode: permissionMode,
     model: z.string().optional(),
     effort: z.string().optional()
   },
@@ -396,7 +404,7 @@ export const agentsSettings = defineTool({
     "Change a task's agent: its permission mode (e.g. plan, default, acceptEdits), model or effort; or switch to another agent (e.g. codex), which stops the current one and starts a fresh conversation.",
   input: {
     task: taskRef,
-    permission_mode: z.string().optional(),
+    permission_mode: permissionMode,
     model: z.string().optional(),
     effort: z.string().optional(),
     agent: z

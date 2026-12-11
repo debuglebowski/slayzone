@@ -164,6 +164,8 @@ export interface ChatAccess {
   launch: (taskId: string) => Promise<import('@slayzone/task/server').MainAgentLaunch>
   /** Start the task's main agent unless one is live (`task.startMainAgent`). */
   startMain: (taskId: string) => Promise<import('@slayzone/task/server').StartMainAgentResult>
+  /** Every chat session the hub knows of, on every computer (`GET /api/agents`). */
+  sessions?: () => import('@slayzone/terminal-contracts').ChatSessionStateEntry[]
 }
 
 /** Process-manager access. Mirrors the host's live process registry (module

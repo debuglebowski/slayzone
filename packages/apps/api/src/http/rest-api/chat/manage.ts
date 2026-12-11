@@ -1,6 +1,11 @@
 import type { Express } from 'express'
 import { updateTaskOp } from '@slayzone/task/server'
-import { isChatSupported, terminalAgentIdForChat } from '@slayzone/terminal-contracts'
+import {
+  chatModesForMode,
+  isChatSupported,
+  isValidChatModeForMode,
+  terminalAgentIdForChat
+} from '@slayzone/terminal-contracts'
 import type { RestApiDeps } from '../types'
 import { NOOP_TASK_BUS } from '../types'
 import { chatHandler, chatOpts, ChatRouteError } from './_chat'
@@ -90,6 +95,12 @@ export function registerChatManageRoutes(app: Express, deps: RestApiDeps): void 
         body.effort === undefined
       )
         throw new ChatRouteError(400, 'Set at least one of permissionMode, model, effort')
+      // A mode this agent does not have is the caller's mistake: say which ones it has.
+      if (isStr(body.permissionMode) && !isValidChatModeForMode(target.mode, body.permissionMode))
+        throw new ChatRouteError(
+          400,
+          `Unknown permission mode "${body.permissionMode}" for ${target.mode}. Use one of: ${chatModesForMode(target.mode).join(', ')}.`
+        )
       const ops = chat.deps().ops
       const opts = await chatOpts(chat, target)
       if (isStr(body.permissionMode)) await ops.setMode({ ...opts, chatMode: body.permissionMode })
