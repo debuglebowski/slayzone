@@ -190,7 +190,7 @@ import {
   useSuperSlayPageWidth,
   SUPERSLAY_READING_WIDTH
 } from './superslay/superSlayPage'
-import { taskPatchOf, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
+import { landedPatches, type TaskChange } from './superslay/taskChange'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
 import { SaveLayoutAsDialog } from './layouts/SaveLayoutAsDialog'
@@ -2697,17 +2697,14 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       setSnoozeDialogOpen(true)
     })
   /** A snooze written from the dialog: SuperSlay hears what it changed. */
-  const snoozed = (
-    kind: 'snooze' | 'unsnooze',
-    before: TaskChangePatch,
-    updated: Task | null
-  ): void => {
+  // `from`: the task as it was before the write. With what the hub changed along with it
+  // (unsnoozing wakes the task: unread, unacknowledged), so undo restores that too.
+  const snoozed = (kind: 'snooze' | 'unsnooze', from: Task, updated: Task | null): void => {
     if (!task || !updated) return settleSnooze(null)
     settleSnooze({
       kind,
       taskId: task.id,
-      before,
-      after: { snoozedUntil: updated.snoozed_until },
+      ...landedPatches(from, { snoozedUntil: updated.snoozed_until }, updated),
       payload: kind === 'snooze' ? { until: updated.snoozed_until } : undefined
     })
   }
@@ -2836,7 +2833,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   }
   const markReadButton =
     showAcknowledge && !inSuperSlay ? (
-      <AcknowledgeButton onAcknowledge={taskActions.acknowledge} />
+      <AcknowledgeButton onAcknowledge={() => void taskActions.acknowledge()} />
     ) : null
   // Snooze, beside Acknowledge (shown with it): the other way to deal with the task for now.
   const snoozeButton =
@@ -3729,11 +3726,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           onSnooze={(until) => {
             trackTask(task.id, 'task_snoozed')
             if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
-            const before = taskPatchOf(task, { snoozedUntil: until })
+            const from = task
             updateTaskAsync({ id: task.id, snoozedUntil: until }).then(
               (updated) => {
                 handleTaskUpdate(updated)
-                snoozed('snooze', before, updated)
+                snoozed('snooze', from, updated)
               },
               () => {
                 toast.error("Couldn't snooze the task")
@@ -3744,11 +3741,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           onUnsnooze={() => {
             trackTask(task.id, 'task_unsnoozed')
             if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
-            const before = taskPatchOf(task, { snoozedUntil: null })
+            const from = task
             updateTaskAsync({ id: task.id, snoozedUntil: null }).then(
               (updated) => {
                 handleTaskUpdate(updated)
-                snoozed('unsnooze', before, updated)
+                snoozed('unsnooze', from, updated)
               },
               () => {
                 toast.error("Couldn't unsnooze the task")

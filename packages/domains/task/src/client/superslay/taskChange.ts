@@ -55,6 +55,20 @@ const READ: { readonly [K in keyof Required<TaskChangePatch>]: (t: TaskFields) =
   status: (t) => t.status
 }
 
+const same = (a: unknown, b: unknown): boolean =>
+  a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+/** The row's column each patch field reads (`READ`). */
+const COLUMN: { readonly [K in keyof Required<TaskChangePatch>]: keyof TaskFields } = {
+  acknowledged: 'acknowledged',
+  needsAttention: 'needs_attention',
+  isBlocked: 'is_blocked',
+  blockedComment: 'blocked_comment',
+  blockedUntil: 'blocked_until',
+  snoozedUntil: 'snoozed_until',
+  status: 'status'
+}
+
 const keysOf = (patch: TaskChangePatch): Array<keyof TaskChangePatch> =>
   (Object.keys(patch) as Array<keyof TaskChangePatch>).filter((k) => k in READ)
 
@@ -67,6 +81,32 @@ export function taskPatchOf(task: TaskFields, after: TaskChangePatch): TaskChang
 }
 
 /**
+ * What a write changed, as undo and redo need it: the fields written, plus any the hub
+ * changed along with them (closing a task acknowledges it; waking or unblocking one asks
+ * for you again). `before`: `task`'s values; `after`: the written row's (`updated`).
+ * No row back: the fields written alone.
+ */
+export function landedPatches(
+  task: TaskFields,
+  written: TaskChangePatch,
+  updated: TaskFields | null | undefined
+): { before: TaskChangePatch; after: TaskChangePatch } {
+  const before: Record<string, unknown> = { ...taskPatchOf(task, written) }
+  const after: Record<string, unknown> = { ...written }
+  if (updated)
+    for (const k of Object.keys(READ) as Array<keyof TaskChangePatch>) {
+      // Written, or not in the row sent back (a hub too old to send it): nothing to add.
+      if (k in written || updated[COLUMN[k]] === undefined) continue
+      const was = READ[k](task)
+      const now = READ[k](updated)
+      if (same(was, now)) continue
+      before[k] = was
+      after[k] = now
+    }
+  return { before: before as TaskChangePatch, after: after as TaskChangePatch }
+}
+
+/**
  * The fields that say an action is still in effect: what undo checks the task still
  * holds. The unread flag is left out — opening the task clears it by itself.
  */
@@ -76,9 +116,6 @@ const GUARDED: ReadonlyArray<keyof TaskChangePatch> = [
   'snoozedUntil',
   'status'
 ]
-
-const same = (a: unknown, b: unknown): boolean =>
-  a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 /**
  * Whether `task` still holds what `patch` wrote: false once something else changed it

@@ -511,34 +511,50 @@ export function SuperSlayView({
 
   // The header's task actions (A H B D): the shown page's own, run as you acting on it.
   // What it changed goes to the history, where Z undoes it — and its toast's Undo.
-  const perform = (action: SuperSlayPageAction): void => {
-    const ran = page.run(action)
+  // Acknowledge and Done ask first, naming the task (unless turned off): a key pressed
+  // as SuperSlay moves on would otherwise land on the next task unseen. The action asks
+  // when nothing else does (Done not while the Complete dialog asks: it confirms itself).
+  const asking = useRef<SuperSlayAsk | null>(null)
+  const [confirming, setConfirming] = useState<SuperSlayAsk | null>(null)
+  const answerAsk = useStableCallback((yes: boolean): void => {
+    const ask = asking.current
+    asking.current = null
+    setConfirming(null)
+    ask?.answer(yes)
+  })
+  const ask = useStableCallback(
+    (request: SuperSlayConfirmRequest): Promise<boolean> =>
+      new Promise((answer) => {
+        answerAsk(false)
+        // Moved on while the action got ready to ask: not this task's to answer.
+        if (getSuperSlayState().currentId !== request.taskId) return answer(false)
+        asking.current = { ...request, answer }
+        setConfirming(asking.current)
+      })
+  )
+  // The task shown changed under the question (moved on, the task left): cancelled.
+  useEffect(() => {
+    if (confirming && confirming.taskId !== currentId) answerAsk(false)
+  }, [confirming, currentId, answerAsk])
+  useEffect(() => () => answerAsk(false), [answerAsk])
+  const runAction = useStableCallback((action: SuperSlayPageAction): void => {
+    touch()
+    const shown = current
+    const confirm =
+      shown && isSuperSlayConfirmAction(action) && settings.confirm[action]
+        ? () => ask({ action, taskId: shown.id, title: shown.title })
+        : undefined
+    const ran = page.run(action, { confirm })
     if (!ran) return
-    const shownTitle = current?.title ?? ''
+    const shownTitle = shown?.title ?? ''
     void ran.then((change) => {
       if (change) announce(change, shownTitle)
     })
-  }
-  // Acknowledge and Done ask first, naming the task (unless turned off): a key pressed
-  // as SuperSlay moves on would otherwise land on the next task unseen.
-  const [confirming, setConfirming] = useState<SuperSlayConfirmRequest | null>(null)
-  // The task shown changed under the question (moved on, the task left): it goes unasked.
-  if (confirming && confirming.taskId !== currentId) setConfirming(null)
-  const runAction = useStableCallback((action: SuperSlayPageAction): void => {
-    touch()
-    if (!page.available().has(action)) return
-    if (current && isSuperSlayConfirmAction(action) && settings.confirm[action]) {
-      setConfirming({ action, taskId: current.id, title: current.title })
-      return
-    }
-    perform(action)
   })
   const confirmAction = useStableCallback((dontShowAgain: boolean): void => {
-    const asked = confirming
-    setConfirming(null)
-    if (!asked || asked.taskId !== getSuperSlayState().currentId) return
-    if (dontShowAgain) update((s) => ({ confirm: { ...s.confirm, [asked.action]: false } }))
-    perform(asked.action)
+    const ask = asking.current
+    if (ask && dontShowAgain) update((s) => ({ confirm: { ...s.confirm, [ask.action]: false } }))
+    answerAsk(true)
   })
 
   // Unsnooze / Unblock (the queue's menu on a snoozed or blocked task): back now.
@@ -1112,14 +1128,17 @@ export function SuperSlayView({
       </div>
       <SuperSlayKeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
       <SuperSlayConfirmDialog
-        request={confirming}
+        request={confirming && confirming.taskId === currentId ? confirming : null}
         onConfirm={confirmAction}
-        onCancel={() => setConfirming(null)}
+        onCancel={() => answerAsk(false)}
       />
       <SuperSlayGuide open={guideOpen} onOpenChange={setGuideOpen} corner={corner} />
     </div>
   )
 }
+
+/** A question SuperSlay's confirm dialog asks, and who hears the answer. */
+type SuperSlayAsk = SuperSlayConfirmRequest & { answer: (yes: boolean) => void }
 
 /** The show key of the pages not shown (`ShowLatestContext`): one, never a show's. */
 const HIDDEN_SHOW = 'hidden'

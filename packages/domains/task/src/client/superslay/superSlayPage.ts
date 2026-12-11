@@ -13,11 +13,20 @@ export type { TaskChange, TaskChangePatch } from './taskChange'
  */
 export type SuperSlayPageAction = 'acknowledge' | 'snooze' | 'block' | 'done'
 
+/** How SuperSlay runs an action. */
+export interface TaskActionOptions {
+  /**
+   * Ask the user first (SuperSlay's confirm dialog); false: cancelled. The action asks
+   * when nothing else does: Done not while the Complete dialog asks (it confirms itself).
+   */
+  confirm?: () => Promise<boolean>
+}
+
 /**
  * Running an action: what it changed once it landed, null when it changed nothing (a
  * dialog cancelled, a write that failed); nothing from an action that does not say.
  */
-export type TaskActionRun = () => Promise<TaskChange | null> | void
+export type TaskActionRun = (options?: TaskActionOptions) => Promise<TaskChange | null> | void
 
 export interface SuperSlayPageBridge {
   /** The page offers `action`; the undo, when it no longer does. */
@@ -40,7 +49,10 @@ export const SuperSlayPageContext = createContext<SuperSlayPageBridge | null>(nu
 export function createSuperSlayPageBridge(): {
   bridge: SuperSlayPageBridge
   /** What it changed (see `TaskActionRun`); false: the page offers no such action. */
-  run: (action: SuperSlayPageAction) => Promise<TaskChange | null> | false
+  run: (
+    action: SuperSlayPageAction,
+    options?: TaskActionOptions
+  ) => Promise<TaskChange | null> | false
   available: () => ReadonlySet<SuperSlayPageAction>
   /** The width the page reads best at; null: none told (full width). */
   width: () => number | null
@@ -81,10 +93,10 @@ export function createSuperSlayPageBridge(): {
         }
       }
     },
-    run: (action) => {
+    run: (action, options) => {
       const run = actions.get(action)
       if (!run) return false
-      return Promise.resolve(run()).then((change) => change ?? null)
+      return Promise.resolve(run(options)).then((change) => change ?? null)
     },
     available: () => snapshot,
     width: () => shownWidth?.width ?? null,
@@ -117,7 +129,9 @@ export function useSuperSlayPageAction(
 ): void {
   const inSuperSlay = use(SuperSlayPageContext)
   const bridge = inSuperSlay ?? (ownsKeys ? unfocusPage.bridge : null)
-  const press = useStableCallback((): Promise<TaskChange | null> | void => run?.())
+  const press = useStableCallback(
+    (options?: TaskActionOptions): Promise<TaskChange | null> | void => run?.(options)
+  )
   const on = !!bridge && !!run
   useEffect(
     () => (on && bridge ? bridge.register(action, press) : undefined),

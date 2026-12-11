@@ -132,6 +132,44 @@ describe('confirmTaskCompletion', () => {
     expect(updateMany).toHaveBeenCalledWith({ ids: ['b1'], updates: { status: 'done' } })
   })
 
+  it("SuperSlay's confirm: asked when the dialog doesn't ask; no: nothing proceeds", async () => {
+    const { client } = fakeClient()
+    const confirm = vi.fn(async () => false)
+    const gate = await confirmTaskCompletion(
+      [{ taskId: 'd', status: 'done', columns: null, client }],
+      { confirm }
+    )
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(gate.proceed).toBe(false)
+    confirm.mockResolvedValueOnce(true)
+    expect(
+      (
+        await confirmTaskCompletion([{ taskId: 'd', status: 'done', columns: null, client }], {
+          confirm
+        })
+      ).proceed
+    ).toBe(true)
+  })
+
+  it("SuperSlay's confirm: not asked while the dialog asks (it confirms itself)", async () => {
+    const { client } = fakeClient()
+    const confirm = vi.fn(async () => true)
+    const stop = answerDialog(() => ({ kind: 'complete', subtaskIds: [], unpin: false }))
+    const gate = await confirmTaskCompletion(
+      [{ taskId: 'parent', status: 'done', title: 'Parent', columns: null, client }],
+      { confirm }
+    )
+    stop()
+    expect(gate.proceed).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+    // Not a completion: nothing to confirm.
+    await confirmTaskCompletion(
+      [{ taskId: 'parent', status: 'in_progress', columns: null, client }],
+      { confirm }
+    )
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
   it('cancel in the dialog: nothing proceeds', async () => {
     const { client, updateMany } = fakeClient()
     const stop = answerDialog(() => ({ kind: 'cancel' }))

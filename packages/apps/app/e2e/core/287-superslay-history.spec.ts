@@ -199,9 +199,10 @@ test.describe('SuperSlay history', () => {
       .id
     await s.refreshData()
     await press(mainWindow, 'd')
-    await confirmAction(mainWindow)
+    // The Complete dialog asks (open subtasks): it confirms by itself, so SuperSlay doesn't.
     const dialog = mainWindow.getByTestId('complete-task-dialog')
     await expect(dialog).toBeVisible()
+    await expect(mainWindow.getByTestId('superslay-confirm')).toHaveCount(0)
     await dialog.getByTestId('complete-task-main').click()
     await expect(dialog).toBeHidden()
     await expect

@@ -18,8 +18,9 @@ import { noteMarkedUnread } from '@slayzone/tabs-state'
 import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
-import { taskPatchOf, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
+import { landedPatches, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
 import { blockerLinksExtra, writeBlockerLinks } from './superslay/taskWake'
+import type { TaskActionOptions } from './superslay/superSlayPage'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
@@ -65,7 +66,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   /** Acknowledges the task: Needs you → Idle (until its agent's next user turn), and
    *  clears its unread flag (the header's Acknowledge). What it changed, once it
    *  landed (null: it failed). */
-  acknowledge: () => Promise<TaskChange | null>
+  acknowledge: (options?: TaskActionOptions) => Promise<TaskChange | null>
   /** Acknowledging would move it out of Needs you (`canAcknowledge`). */
   acknowledgeable: boolean
   /**
@@ -73,7 +74,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
    * gate as the status menu (open subtasks ask first). What it changed, once it landed
    * (null: cancelled or failed).
    */
-  markDone: () => Promise<TaskChange | null>
+  markDone: (options?: TaskActionOptions) => Promise<TaskChange | null>
   /**
    * Marks the task blocked or not (unblocking drops its blocked comment). With
    * `acknowledge`, blocking also acknowledges it when it can be (`acknowledgeable`):
@@ -151,12 +152,13 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     after: TaskChangePatch,
     payload?: Record<string, unknown>
   ): Promise<TaskChange | null> => {
-    const before = taskPatchOf(task, after)
     return new Promise((resolve) => {
       updateTask({ id: task.id, ...after })
         .then((updated) => {
           input.onTaskUpdated(updated)
-          resolve({ kind, taskId: task.id, before, after, payload })
+          // With what the hub changed along with it (Done acknowledges): undo restores it.
+          const landed = landedPatches(task, after, updated)
+          resolve({ kind, taskId: task.id, ...landed, payload })
         })
         .catch(() => {
           toast.error("Couldn't update the task")
@@ -170,23 +172,27 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
     update({ snoozedUntil: null })
   }
 
-  const acknowledge = (): Promise<TaskChange | null> => {
+  const acknowledge = async (options?: TaskActionOptions): Promise<TaskChange | null> => {
+    if (options?.confirm && !(await options.confirm())) return null
     trackTask(task.id, 'task_acknowledged')
     return change('acknowledge', { acknowledged: true, needsAttention: false })
   }
 
-  const setStatus = (status: string): Promise<TaskChange | null> =>
-    confirmTaskCompletion([
-      {
-        taskId: task.id,
-        status,
-        title: task.title,
-        pinned: task.pinned,
-        pinOrder: task.pin_order,
-        columns: input.columns,
-        client: trpcClient
-      }
-    ]).then(async (gate) => {
+  const setStatus = (status: string, options?: TaskActionOptions): Promise<TaskChange | null> =>
+    confirmTaskCompletion(
+      [
+        {
+          taskId: task.id,
+          status,
+          title: task.title,
+          pinned: task.pinned,
+          pinOrder: task.pin_order,
+          columns: input.columns,
+          client: trpcClient
+        }
+      ],
+      { confirm: options?.confirm }
+    ).then(async (gate) => {
       if (!gate.proceed) return null
       trackTask(task.id, 'task_status_changed', { from: task.status, to: status })
       const done = await change('done', { status }, { from: task.status, to: status })
@@ -196,8 +202,8 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       return extra ? { ...done, extra } : done
     })
 
-  const markDone = (): Promise<TaskChange | null> =>
-    setStatus(getFirstCompletedStatus(input.columns) ?? 'done')
+  const markDone = (options?: TaskActionOptions): Promise<TaskChange | null> =>
+    setStatus(getFirstCompletedStatus(input.columns) ?? 'done', options)
 
   const setBlocked = (
     blocked: boolean,
@@ -340,7 +346,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       onUnsnooze={unsnooze}
       onOpenSnooze={input.onOpenSnooze}
       onTogglePin={input.onSetPinned ? () => input.onSetPinned?.(task.id, !task.pinned) : undefined}
-      onAcknowledge={acknowledgeable || unread ? acknowledge : undefined}
+      onAcknowledge={acknowledgeable || unread ? () => void acknowledge() : undefined}
       onMarkUnread={
         offerMarkUnread
           ? () => {

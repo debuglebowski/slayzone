@@ -270,7 +270,14 @@ const savePinnedDefault = (value: CompletePinnedDefault) =>
  */
 export async function confirmTaskCompletion(
   changes: TaskStatusChange[],
-  opts: { closesTab?: boolean } = {}
+  opts: {
+    closesTab?: boolean
+    /**
+     * Asked when the Complete dialog does not ask (it confirms by itself): SuperSlay's
+     * confirm. False: cancelled. Only when a task is being completed.
+     */
+    confirm?: () => Promise<boolean>
+  } = {}
 ): Promise<CompletionGate> {
   const closesTab = opts.closesTab ?? false
   const completed = changes.filter((c) => isCompletedStatus(c.status, c.columns))
@@ -327,11 +334,13 @@ export async function confirmTaskCompletion(
         : new Set(defaultBehavior === 'all' ? listed : [])
   const autoUnpin: boolean | null =
     pinned.length === 0 ? false : pinnedBehavior === 'ask' ? null : pinnedBehavior === 'unpin'
-  if (!closesTab && autoSubtasks && autoUnpin !== null)
+  if (!closesTab && autoSubtasks && autoUnpin !== null) {
+    if (opts.confirm && !(await opts.confirm())) return CANCEL
     return {
       proceed: true,
       afterComplete: afterCompleteOf(groups, autoSubtasks, unpinsOf(autoUnpin))
     }
+  }
 
   const choice = await useDialogStore.getState().requestCompletion({
     tasks: completed.map((c) => ({

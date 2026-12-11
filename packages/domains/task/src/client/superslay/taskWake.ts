@@ -1,7 +1,7 @@
 import { blockerWaitsUnmet, type BlockerMatch, type Task } from '@slayzone/task-contracts'
 import { getClientForTask, type TaskTrpcClient } from '../trpc'
 import type { TaskWatch } from '../TaskWatchPicker'
-import { taskPatchOf, type TaskChange, type TaskChangePatch } from './taskChange'
+import { landedPatches, type TaskChange, type TaskChangePatch } from './taskChange'
 
 /**
  * Sets the task's links still blocking to `links` (met ones stay), on the hub `client`
@@ -58,9 +58,9 @@ async function write(
   task: WakeFields,
   after: TaskChangePatch
 ): Promise<TaskChange> {
-  const before = taskPatchOf(task, after)
-  await client.task.update.mutate({ id: task.id, ...after })
-  return { kind, taskId: task.id, before, after }
+  const updated = await client.task.update.mutate({ id: task.id, ...after })
+  // With what the hub changed along with it (a wake asks for you again).
+  return { kind, taskId: task.id, ...landedPatches(task, after, updated) }
 }
 
 /**

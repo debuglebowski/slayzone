@@ -138,6 +138,29 @@ test.describe('SuperSlay confirms Acknowledge and Done', () => {
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
   })
 
+  test('Z after Done: the task waits on you again (status and acknowledge back)', async ({
+    mainWindow
+  }) => {
+    const shown = (await shownTaskId(mainWindow))!
+    const before = (await getTask(mainWindow, shown))!
+    expect(before.acknowledged).toBe(false)
+    await press(mainWindow, 'd')
+    await expect(mainWindow.getByTestId('superslay-confirm-ok')).toBeFocused()
+    await mainWindow.keyboard.press('Enter')
+    await expect
+      .poll(async () => await getTask(mainWindow, shown))
+      .toMatchObject({ status: 'done', acknowledged: true })
+    await press(mainWindow, 'z')
+    await expect
+      .poll(async () => await getTask(mainWindow, shown))
+      .toMatchObject({
+        status: before.status,
+        acknowledged: false,
+        needs_attention: before.needs_attention
+      })
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
+  })
+
   test("Don't show again: Acknowledge then runs at once; Done still asks", async ({
     mainWindow
   }) => {
