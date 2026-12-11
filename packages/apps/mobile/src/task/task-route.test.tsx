@@ -97,7 +97,8 @@ const homeFeed: HubFeed = {
       lastPushedAt: {},
       workById: {},
       waitingById: {},
-      sinceById: {}
+      sinceById: {},
+      assumedById: {}
     },
     loaded: true,
     error: null

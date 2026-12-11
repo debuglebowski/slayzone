@@ -31,6 +31,7 @@ import { listHibernatedSessionIds } from './hibernated-sessions-source'
 import { taskIdFromSessionId } from './session-id'
 import {
   ALIVE_STATES,
+  ASSUMED_TURN_MS,
   applyBackgroundJobs,
   applyExit,
   applyWaiting,
@@ -38,7 +39,10 @@ import {
   taskBlockers,
   applyHibernated,
   applyStateChange,
+  assumeTurnStarted,
   clearSession,
+  dropAssumedTurn,
+  expireAssumedTurns,
   EMPTY_TERMINAL_STATE,
   hydrate,
   reconcile,
@@ -60,6 +64,11 @@ export interface TerminalStateStore extends TerminalStateData {
   applyHibernated: (sessionId: string) => void
   /** resetTaskState/cleanupTask → forget a session entirely. */
   clearSession: (sessionId: string) => void
+  /** A message was sent to the session's agent: `running` now, not once the agent
+   *  reports it; lapses on its own without that report (`assumeTurnStarted`). */
+  assumeTurnStarted: (sessionId: string) => void
+  /** The message's send failed: back to the agent's real state (`dropAssumedTurn`). */
+  dropAssumedTurn: (sessionId: string) => void
   /** Seed from session.list() on init — fill-only, never overwrite a known value. */
   hydrate: (sessions: SessionInfoLite[]) => void
   /** Self-heal: converge local state to the authoritative session list
@@ -95,6 +104,15 @@ export const useTerminalStateStore = create<TerminalStateStore>()(
     applyHibernated: (sessionId) => set((s) => applyHibernated(s, sessionId, Date.now())),
 
     clearSession: (sessionId) => set((s) => clearSession(s, sessionId)),
+
+    assumeTurnStarted: (sessionId) => {
+      set((s) => assumeTurnStarted(s, sessionId, Date.now()))
+      if (!get().assumedById[sessionId]) return
+      // A turn the agent never reports lapses: one check once its time is up.
+      setTimeout(() => set((s) => expireAssumedTurns(s, Date.now())), ASSUMED_TURN_MS + 50)
+    },
+
+    dropAssumedTurn: (sessionId) => set((s) => dropAssumedTurn(s, sessionId)),
 
     hydrate: (sessions) => set((s) => hydrate(s, sessions)),
 

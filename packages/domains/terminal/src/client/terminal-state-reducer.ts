@@ -64,7 +64,32 @@ export interface TerminalStateData {
    *  (a push's time). Absent = unknown: hydrated, or a change adopted from a snapshot
    *  (the drift happened some time before). What "working for 1m 12s" reads. */
   sinceById: Record<string, number>
+  /** sessionId -> a turn assumed started (`assumeTurnStarted`): a message sent from
+   *  here, shown `running` until the agent reports the turn itself. Absent = none. */
+  assumedById: Record<string, AssumedTurn>
 }
+
+/**
+ * A turn this client assumed started (a message sent) before its agent said so: the
+ * session reads `running` meanwhile. `prev`: the state before (undefined: none
+ * known); `held`: the latest real state pushed since, not shown (an `idle` sent
+ * before the message landed, a `starting` on the way to the turn); `until`: when the
+ * assumption lapses without the agent's own `running`.
+ */
+export interface AssumedTurn {
+  prev: TerminalState | undefined
+  held?: TerminalState
+  until: number
+}
+
+/**
+ * How long a sent message's turn is assumed without the agent's own `running`: a
+ * paused agent spawning, the workspace baseline and the write fit well inside.
+ */
+export const ASSUMED_TURN_MS = 15_000
+
+/** Pushed while a turn is assumed: held back, not shown (see `AssumedTurn.held`). */
+const HELD_STATES: ReadonlySet<TerminalState> = new Set(['idle', 'starting', 'background'])
 
 export type TerminalStatePatch = Partial<TerminalStateData>
 
@@ -74,7 +99,8 @@ export const EMPTY_TERMINAL_STATE: TerminalStateData = {
   lastPushedAt: {},
   workById: {},
   waitingById: {},
-  sinceById: {}
+  sinceById: {},
+  assumedById: {}
 }
 
 // `background` (main agent done, its background subagents still working) is as
@@ -96,6 +122,23 @@ export function applyStateChange(
   now: number
 ): TerminalStatePatch {
   const lastPushedAt = { ...s.lastPushedAt, [sessionId]: now }
+  const assumed = s.assumedById[sessionId]
+  if (assumed) {
+    // A paused agent woken by the message: its kill's late 'dead' changes nothing.
+    if (newState === 'dead' && s.hibernated[sessionId]) return { lastPushedAt }
+    if (HELD_STATES.has(newState)) {
+      const { [sessionId]: _h, ...hibernated } = s.hibernated
+      return {
+        assumedById: { ...s.assumedById, [sessionId]: { ...assumed, held: newState } },
+        ...(s.hibernated[sessionId] ? { hibernated } : {}),
+        lastPushedAt
+      }
+    }
+    // The agent's own running confirms the turn; an error or a death ends it.
+    const { [sessionId]: _a, ...assumedById } = s.assumedById
+    const rest = applyStateChange({ ...s, assumedById }, sessionId, newState, now)
+    return { assumedById, ...rest }
+  }
   if (s.hibernated[sessionId]) {
     // The kill's own 'dead' must not clear 💤; any other transition means
     // a real reopen/respawn — drop the marker and flow through.
@@ -129,6 +172,10 @@ export function applyExit(
   const jobs = {
     ...(sessionId in s.workById ? { workById } : {}),
     ...(sessionId in s.waitingById ? { waitingById } : {})
+  }
+  if (s.assumedById[sessionId]) {
+    const { [sessionId]: _a, ...assumedById } = s.assumedById
+    return { assumedById, ...applyExit({ ...s, assumedById }, sessionId, now) }
   }
   if (s.hibernated[sessionId]) return { lastPushedAt, ...jobs } // keep 'hibernated', not 'dead'
   if (s.byId[sessionId] === 'dead') return { lastPushedAt, ...jobs }
@@ -225,7 +272,9 @@ export function applyHibernated(
   sessionId: string,
   now: number
 ): TerminalStatePatch {
+  const { [sessionId]: _a, ...assumedById } = s.assumedById
   return {
+    ...(s.assumedById[sessionId] ? { assumedById } : {}),
     hibernated: { ...s.hibernated, [sessionId]: true },
     byId: { ...s.byId, [sessionId]: 'hibernated' },
     ...(s.byId[sessionId] === 'hibernated'
@@ -243,7 +292,58 @@ export function clearSession(s: TerminalStateData, sessionId: string): TerminalS
   const { [sessionId]: _j, ...workById } = s.workById
   const { [sessionId]: _w, ...waitingById } = s.waitingById
   const { [sessionId]: _s, ...sinceById } = s.sinceById
-  return { byId, hibernated, lastPushedAt, workById, waitingById, sinceById }
+  const { [sessionId]: _a, ...assumedById } = s.assumedById
+  return { byId, hibernated, lastPushedAt, workById, waitingById, sinceById, assumedById }
+}
+
+/**
+ * A message was sent to the session's agent: read it as working now, not once the
+ * agent reports its turn (that report trails the send — the message is written to the
+ * agent after its workspace baseline, and the state travels back through the hub).
+ * Until the agent's own `running`, other pushes are held back (`AssumedTurn.held`);
+ * an error, exit or pause ends it, and so do a failed send (`dropAssumedTurn`) and
+ * no turn in time (`expireAssumedTurns`). Nothing to assume while it already runs, or
+ * while it waits on the user (the message waits behind the question).
+ */
+export function assumeTurnStarted(
+  s: TerminalStateData,
+  sessionId: string,
+  now: number,
+  ttlMs: number = ASSUMED_TURN_MS
+): TerminalStatePatch {
+  const cur = s.byId[sessionId]
+  const assumed = s.assumedById[sessionId]
+  if (!assumed && cur === 'running') return {}
+  if (isSessionBlocked(s.waitingById[sessionId])) return {}
+  return {
+    byId: { ...s.byId, [sessionId]: 'running' },
+    ...(assumed ? {} : { sinceById: { ...s.sinceById, [sessionId]: now } }),
+    assumedById: {
+      ...s.assumedById,
+      [sessionId]: assumed ? { ...assumed, until: now + ttlMs } : { prev: cur, until: now + ttlMs }
+    }
+  }
+}
+
+/** The assumed turn did not happen: back to the latest real state (`held`, else `prev`). */
+export function dropAssumedTurn(s: TerminalStateData, sessionId: string): TerminalStatePatch {
+  const assumed = s.assumedById[sessionId]
+  if (!assumed) return {}
+  const { [sessionId]: _a, ...assumedById } = s.assumedById
+  const { [sessionId]: _s, ...sinceById } = s.sinceById
+  const { [sessionId]: _b, ...byId } = s.byId
+  const real = assumed.held ?? assumed.prev
+  return { assumedById, sinceById, byId: real === undefined ? byId : { ...byId, [sessionId]: real } }
+}
+
+/** Every assumed turn whose time ran out by `now` without the agent's own `running`. */
+export function expireAssumedTurns(s: TerminalStateData, now: number): TerminalStatePatch {
+  let next = s
+  for (const sid in s.assumedById)
+    if (s.assumedById[sid].until <= now) next = { ...next, ...dropAssumedTurn(next, sid) }
+  return next === s
+    ? {}
+    : { byId: next.byId, sinceById: next.sinceById, assumedById: next.assumedById }
 }
 
 /** Seed from the session list — fill-only, never overwrite a known value. */
@@ -312,6 +412,7 @@ export function reconcile(
   const hibSet = hibernatedIds ? new Set(hibernatedIds) : null
   const byId = { ...s.byId }
   const hibernated = { ...s.hibernated }
+  const assumedById = { ...s.assumedById }
   let changed = false
 
   // Pass 0 — adopt the DB hibernated set (authoritative). Wins over a stale
@@ -319,6 +420,8 @@ export function reconcile(
   // genuine reopen clears the DB flag, so a sid still in the set is asleep.
   if (hibSet) {
     for (const sid of hibSet) {
+      // A paused agent a message is waking: its flag clears once it runs again.
+      if (assumedById[sid]) continue
       if (byId[sid] !== 'hibernated') {
         byId[sid] = 'hibernated'
         changed = true
@@ -338,6 +441,18 @@ export function reconcile(
   // it. When a set IS given and the sid dropped out of it but is alive in
   // the list, that's a cross-window reopen → clear the marker + flow through.
   for (const [sid, listState] of present) {
+    // An assumed turn: the list confirms it (running) or is held back like a push.
+    const assumed = assumedById[sid]
+    if (assumed) {
+      if (listState === 'running') {
+        delete assumedById[sid]
+        changed = true
+      } else if (assumed.held !== listState) {
+        assumedById[sid] = { ...assumed, held: listState }
+        changed = true
+      }
+      continue
+    }
     const lockedHibernated = hibSet ? hibSet.has(sid) : !!s.hibernated[sid]
     if (lockedHibernated) continue
     if (hibSet && hibernated[sid]) {
@@ -360,7 +475,7 @@ export function reconcile(
   // marker here — only positive alive evidence in Pass 1 clears it — so a
   // DB-write lag right after hibernate can't flicker 💤 off.)
   for (const sid of complete ? Object.keys(byId) : []) {
-    if (hibernated[sid]) continue
+    if (hibernated[sid] || assumedById[sid]) continue
     if (ALIVE_STATES.has(byId[sid]) && !present.has(sid) && !isStale(sid)) {
       byId[sid] = 'dead'
       changed = true
@@ -414,6 +529,7 @@ export function reconcile(
         hibernated,
         workById,
         waitingById,
+        assumedById,
         ...(sinceById === s.sinceById ? {} : { sinceById })
       }
     : {}

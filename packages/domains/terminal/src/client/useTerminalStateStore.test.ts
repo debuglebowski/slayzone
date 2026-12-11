@@ -6,7 +6,8 @@
  * `window` so it is a no-op here. We exercise the actions via the non-hook
  * `getState()` API (no React / DOM needed).
  */
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { ASSUMED_TURN_MS } from './terminal-state-reducer'
 import { useTerminalStateStore } from './useTerminalStateStore'
 
 // Reset state between tests for isolation (actions are preserved by merge).
@@ -16,8 +17,13 @@ beforeEach(() => {
     hibernated: {},
     lastPushedAt: {},
     workById: {},
-    waitingById: {}
+    waitingById: {},
+    sinceById: {},
+    assumedById: {}
   })
+})
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 const s = () => useTerminalStateStore.getState()
@@ -263,4 +269,33 @@ test('reconcile keeps a count pushed after the fetch was dispatched', () => {
   s().applyBackgroundJobs('f:f', { count: 1 })
   s().reconcile([{ sessionId: 'f:f', state: 'idle' }], undefined, dispatchedAt)
   expect(jobs('f:f')).toBe(1)
+})
+
+// --- A sent message's assumed turn ---
+
+test('a sent message reads running at once and lapses by itself without a turn', () => {
+  vi.useFakeTimers()
+  s().applyStateChange('m:m', 'idle')
+  s().assumeTurnStarted('m:m')
+  expect(s().getSessionState('m:m')).toBe('running')
+  vi.advanceTimersByTime(ASSUMED_TURN_MS - 1)
+  expect(s().getSessionState('m:m')).toBe('running')
+  vi.advanceTimersByTime(100)
+  expect(s().getSessionState('m:m')).toBe('idle')
+})
+
+test("the agent's own running keeps the turn past the lapse", () => {
+  vi.useFakeTimers()
+  s().applyStateChange('n:n', 'idle')
+  s().assumeTurnStarted('n:n')
+  s().applyStateChange('n:n', 'running')
+  vi.advanceTimersByTime(ASSUMED_TURN_MS + 100)
+  expect(s().getSessionState('n:n')).toBe('running')
+})
+
+test('a failed send goes back to the real state at once', () => {
+  s().applyStateChange('o:o', 'idle')
+  s().assumeTurnStarted('o:o')
+  s().dropAssumedTurn('o:o')
+  expect(s().getSessionState('o:o')).toBe('idle')
 })

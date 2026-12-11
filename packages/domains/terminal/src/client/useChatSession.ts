@@ -1,3 +1,4 @@
+import { useTerminalStateStore } from './useTerminalStateStore'
 import {
   useCallback,
   useEffect,
@@ -1195,6 +1196,11 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
       // reducer confirms it in place by id — single source of truth for replay.
       // `user-sent` is renderer-only; never persisted.
       dispatchLocal({ type: 'user-sent', id, text: userMessageText(content), content })
+      // Working from now, not once the agent reports its turn (~1 s later): every
+      // surface — SuperSlay moving on, the task's group, its dot — reads it at once.
+      const sessionId = `${opts.taskId}:${opts.tabId}`
+      const states = useTerminalStateStore.getState()
+      states.assumeTurnStarted(sessionId)
       try {
         await sessionReady.ready()
         await trpcClient.chat.send.mutate({
@@ -1203,6 +1209,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
           operationId: safeRandomUUID()
         })
       } catch (err) {
+        states.dropAssumedTurn(sessionId)
         dispatchLocal({
           type: 'user-send-failed',
           id,
@@ -1211,7 +1218,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
         throw err
       }
     },
-    [opts.tabId, trpcClient, dispatchLocal, sessionReady]
+    [opts.taskId, opts.tabId, trpcClient, dispatchLocal, sessionReady]
   )
 
   // Read the failed message's text from the reducer; `state` is read via a
@@ -1222,6 +1229,9 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
     const item = rows ? state.timeline[rows[rows.length - 1]] : undefined
     if (!item || item.kind !== 'user-text') return
     dispatchLocal({ type: 'user-retry', id })
+    const sessionId = `${opts.taskId}:${opts.tabId}`
+    const states = useTerminalStateStore.getState()
+    states.assumeTurnStarted(sessionId)
     // The whole message, files included (attachments first, as it was sent).
     const content: UserContentBlock[] = [
       ...(item.attachments ?? []).map((attachment) => ({
@@ -1239,6 +1249,7 @@ export function useChatSession(opts: UseChatSessionOpts): UseChatSessionResult {
         operationId: safeRandomUUID()
       })
     } catch (err) {
+      states.dropAssumedTurn(sessionId)
       dispatchLocal({
         type: 'user-send-failed',
         id,

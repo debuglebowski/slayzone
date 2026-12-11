@@ -6,6 +6,10 @@
  */
 import { expect, test } from 'vitest'
 import {
+  ASSUMED_TURN_MS,
+  assumeTurnStarted,
+  dropAssumedTurn,
+  expireAssumedTurns,
   applyExit,
   applyWaiting,
   blockedTaskIds,
@@ -198,4 +202,127 @@ test('sinceById: unknown after hydrate or a reconcile-adopted change; cleared wi
   s = apply(s, applyStateChange(s, 'a:a', 'idle', 200))
   s = apply(s, clearSession(s, 'a:a'))
   expect('a:a' in s.sinceById).toBe(false)
+})
+
+// ── A sent message's turn, assumed until the agent reports it ───────────────────
+
+const idleSession = (): TerminalStateData =>
+  apply(EMPTY_TERMINAL_STATE, applyStateChange(EMPTY_TERMINAL_STATE, 't:t', 'idle', 1))
+
+test('sending a message reads as running at once, before the agent says so', () => {
+  const s = idleSession()
+  const assumed = apply(s, assumeTurnStarted(s, 't:t', 100))
+  expect(sessionStateOf(assumed, 't:t')).toBe('running')
+  expect(assumed.sinceById['t:t']).toBe(100)
+  expect(s.byId['t:t']).toBe('idle')
+})
+
+test("the agent's own running confirms the turn: nothing left to undo", () => {
+  let s = idleSession()
+  s = apply(s, assumeTurnStarted(s, 't:t', 100))
+  s = apply(s, applyStateChange(s, 't:t', 'running', 400))
+  expect(s.byId['t:t']).toBe('running')
+  expect(s.sinceById['t:t']).toBe(100)
+  expect(s.assumedById['t:t']).toBeUndefined()
+  // Later expiry checks leave the confirmed turn alone.
+  expect(expireAssumedTurns(s, 100 + ASSUMED_TURN_MS + 1)).toEqual({})
+})
+
+test('a non-running push while assumed is held back (stale or on the way to running)', () => {
+  let s = idleSession()
+  s = apply(s, assumeTurnStarted(s, 't:t', 100))
+  for (const state of ['idle', 'starting', 'background'] as const) {
+    s = apply(s, applyStateChange(s, 't:t', state, 200))
+    expect(sessionStateOf(s, 't:t')).toBe('running')
+  }
+  s = apply(s, applyStateChange(s, 't:t', 'running', 300))
+  expect(s.assumedById['t:t']).toBeUndefined()
+})
+
+test('a send that failed undoes the assumption: back to the latest real state', () => {
+  let s = idleSession()
+  s = apply(s, assumeTurnStarted(s, 't:t', 100))
+  expect(sessionStateOf(apply(s, dropAssumedTurn(s, 't:t')), 't:t')).toBe('idle')
+  s = apply(s, applyStateChange(s, 't:t', 'background', 200))
+  const dropped = apply(s, dropAssumedTurn(s, 't:t'))
+  expect(sessionStateOf(dropped, 't:t')).toBe('background')
+  expect(dropped.assumedById['t:t']).toBeUndefined()
+  expect(dropped.sinceById['t:t']).toBeUndefined()
+})
+
+test('no turn in time: the assumption lapses to the latest real state', () => {
+  let s = idleSession()
+  s = apply(s, assumeTurnStarted(s, 't:t', 100))
+  expect(expireAssumedTurns(s, 100 + ASSUMED_TURN_MS - 1)).toEqual({})
+  const lapsed = apply(s, expireAssumedTurns(s, 100 + ASSUMED_TURN_MS))
+  expect(sessionStateOf(lapsed, 't:t')).toBe('idle')
+  expect(lapsed.assumedById).toEqual({})
+})
+
+test('a session never heard of: the lapse forgets it again', () => {
+  let s = EMPTY_TERMINAL_STATE
+  s = apply(s, assumeTurnStarted(s, 'n:n', 100))
+  expect(sessionStateOf(s, 'n:n')).toBe('running')
+  const lapsed = apply(s, expireAssumedTurns(s, 100 + ASSUMED_TURN_MS))
+  expect(lapsed.byId['n:n']).toBeUndefined()
+})
+
+test('an error, exit or pause ends the assumption: the agent did not take the turn', () => {
+  for (const end of [
+    (s: TerminalStateData) => applyStateChange(s, 't:t', 'error', 200),
+    (s: TerminalStateData) => applyExit(s, 't:t', 200),
+    (s: TerminalStateData) => applyHibernated(s, 't:t', 200)
+  ]) {
+    let s = idleSession()
+    s = apply(s, assumeTurnStarted(s, 't:t', 100))
+    s = apply(s, end(s))
+    expect(sessionStateOf(s, 't:t')).not.toBe('running')
+    expect(s.assumedById['t:t']).toBeUndefined()
+  }
+})
+
+test('nothing to assume while running, or while the agent waits on the user', () => {
+  const running = apply(EMPTY_TERMINAL_STATE, applyStateChange(EMPTY_TERMINAL_STATE, 't:t', 'running', 1))
+  expect(assumeTurnStarted(running, 't:t', 100)).toEqual({})
+  let asking = idleSession()
+  asking = apply(asking, applyWaiting(asking, 't:t', { awaitingUser: true }, 2))
+  expect(assumeTurnStarted(asking, 't:t', 100)).toEqual({})
+})
+
+test("a paused agent woken by a message: the kill's late dead does not end the assumption", () => {
+  let s = apply(EMPTY_TERMINAL_STATE, applyHibernated(EMPTY_TERMINAL_STATE, 't:t', 1))
+  s = apply(s, assumeTurnStarted(s, 't:t', 100))
+  s = apply(s, applyStateChange(s, 't:t', 'dead', 150))
+  expect(sessionStateOf(s, 't:t')).toBe('running')
+  s = apply(s, applyStateChange(s, 't:t', 'starting', 200))
+  s = apply(s, applyStateChange(s, 't:t', 'running', 300))
+  expect(sessionStateOf(s, 't:t')).toBe('running')
+  expect(s.hibernated['t:t']).toBeUndefined()
+  expect(s.assumedById['t:t']).toBeUndefined()
+})
+
+test('a snapshot keeps an assumed turn, unless it lists the agent running', () => {
+  let s = idleSession()
+  s = apply(s, assumeTurnStarted(s, 't:t', 100))
+  // Listed idle (fetched before the turn started), or not listed at all (not spawned yet).
+  for (const list of [[{ sessionId: 't:t', state: 'idle' as const }], []]) {
+    const after = apply(s, reconcile(s, list, [], 50))
+    expect(sessionStateOf(after, 't:t')).toBe('running')
+    expect(after.assumedById['t:t']).toBeDefined()
+  }
+  const confirmed = apply(s, reconcile(s, [{ sessionId: 't:t', state: 'running' }], [], 50))
+  expect(confirmed.assumedById['t:t']).toBeUndefined()
+  expect(sessionStateOf(confirmed, 't:t')).toBe('running')
+})
+
+test('forgetting a session forgets its assumption', () => {
+  let s = idleSession()
+  s = apply(s, assumeTurnStarted(s, 't:t', 100))
+  expect(apply(s, clearSession(s, 't:t')).assumedById).toEqual({})
+})
+
+test("a snapshot's paused set does not undo a message waking the agent", () => {
+  let s = apply(EMPTY_TERMINAL_STATE, applyHibernated(EMPTY_TERMINAL_STATE, 't:t', 1))
+  s = apply(s, assumeTurnStarted(s, 't:t', 100))
+  expect(reconcile(s, [], ['t:t'], 50)).toEqual({})
 })
