@@ -422,9 +422,6 @@ importers:
       '@reflink/reflink':
         specifier: 0.1.19
         version: 0.1.19
-      '@slayzone/refs':
-        specifier: workspace:*
-        version: link:../../shared/refs
       '@slayzone/settings-core':
         specifier: workspace:*
         version: link:../../shared/settings-core
@@ -564,6 +561,9 @@ importers:
       '@slayzone/react-compiler-config':
         specifier: workspace:*
         version: link:../../shared/react-compiler-config
+      '@slayzone/refs':
+        specifier: workspace:*
+        version: link:../../shared/refs
       '@slayzone/search':
         specifier: workspace:*
         version: link:../../domains/search

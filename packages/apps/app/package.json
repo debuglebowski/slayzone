@@ -30,7 +30,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "@reflink/reflink": "0.1.19",
-    "@slayzone/refs": "workspace:*",
     "@slayzone/settings-core": "workspace:*",
     "@trpc/server": "^11.29.0",
     "better-sqlite3": "^13.2.0",
@@ -79,6 +78,7 @@
     "@slayzone/projects": "workspace:*",
     "@slayzone/projects-contracts": "workspace:*",
     "@slayzone/react-compiler-config": "workspace:*",
+    "@slayzone/refs": "workspace:*",
     "@slayzone/search": "workspace:*",
     "@slayzone/settings": "workspace:*",
     "@slayzone/shortcuts": "workspace:*",
