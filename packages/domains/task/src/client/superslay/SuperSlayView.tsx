@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CircleCheck,
   CircleHelp,
+  CornerUpLeft,
   Ellipsis,
   ExternalLink,
   Keyboard,
@@ -639,8 +640,6 @@ export function SuperSlayView({
   // In the spotlight only the task shows: the toggles say so.
   const shown: SuperSlayPanel[] = spotlight ? ['task'] : superSlayPanelsOnScreen(settings.layout)
   const inTask = mode === 'task'
-  // The Unfocus key (⇧Esc), back from the task: as the user bound it.
-  const unfocusKeys = useShortcutDisplay('unfocus')
 
   return (
     <div
@@ -769,6 +768,7 @@ export function SuperSlayView({
               )
             })}
           </div>
+          <Dot />
           <SuperSlayTip
             tip={
               spotlight
@@ -788,7 +788,6 @@ export function SuperSlayView({
               <span className="sr-only">Spotlight</span>
             </button>
           </SuperSlayTip>
-          <Dot />
           {/* Says whose the keys are: the mode, which this button leaves. */}
           <SuperSlayTip
             tip={
@@ -805,12 +804,10 @@ export function SuperSlayView({
               data-testid="superslay-exit"
               // Stays lit while the rest of SuperSlay dims for the task: the way back.
               data-superslay-keep=""
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs text-foreground transition-colors hover:bg-accent"
+              className="grid size-7 shrink-0 place-items-center rounded-md border border-border bg-surface-1 text-foreground transition-colors hover:bg-accent active:translate-y-px"
             >
-              {inTask ? 'Back' : 'Exit'}
-              <kbd className="inline-flex h-4 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground">
-                {inTask ? (unfocusKeys ?? '') : 'Esc'}
-              </kbd>
+              {inTask ? <CornerUpLeft className="size-4" /> : <LogOut className="size-4" />}
+              <span className="sr-only">{inTask ? 'Back' : 'Exit'}</span>
             </button>
           </SuperSlayTip>
           <Dot />
