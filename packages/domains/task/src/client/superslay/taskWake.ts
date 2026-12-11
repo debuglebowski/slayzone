@@ -49,7 +49,6 @@ type WakeFields = Pick<
   | 'blocked_comment'
   | 'blocked_until'
   | 'snoozed_until'
-  | 'snooze_wake_on'
   | 'status'
 >
 

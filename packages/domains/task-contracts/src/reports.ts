@@ -62,7 +62,7 @@ export function statusLine(type: string, text: string): string {
 const REMOVED_REPORT_TYPES: Record<string, string> = {
   done: 'set the task to review instead: slay tasks update --status review',
   blocked:
-    'waiting on CI or another task: slay tasks snooze --wait <task>=<state> (or --until); otherwise ask in your own session',
+    'waiting on another task: slay tasks blockers --add <task> [--until <state>]; on CI or a time: slay tasks snooze --until <time>; otherwise ask in your own session',
   ask: 'ask in your own session (chat or terminal); an orchestrator answers with slay agent send',
   answer: 'answer the agent in its session: slay agent send --task <task> "<answer>"',
   forward: 'answer the agent in its session: slay agent send --task <task> "<answer>"',

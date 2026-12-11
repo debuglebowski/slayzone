@@ -198,10 +198,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
 
 - \`slay tasks open [id] [--background]\` — focus the task in the SlayZone app window. \`--background\` adds the tab without switching focus or stealing OS window focus (use for bulk-dispatch flows).
 
-- \`slay tasks snooze [id] [--until <YYYY-MM-DD|ISO|+Nd|+Nh>] [--wait <task>=<state>]... [--any]\` — snooze a task (hidden from the board's columns and SuperSlay until it wakes, then unread): until a time, until other tasks reach a state, or both (whichever comes first). Replaces any snooze it had.
-  - \`--wait\` is repeatable; \`<state>\` is a status of the task's project (\`review\`), a category (\`completed\`, \`started\`), or where its agent stands (\`agent:stopped\`, \`agent:needs-you\`, \`agent:running\`). Prefix \`status:\` / \`category:\` when a name is ambiguous
-  - Several \`--wait\`: wakes when all get there; \`--any\`: when the first does. A watched task deleted or archived wakes it at once
-  - Refused when the wait is already the case, or a task waits on itself
+- \`slay tasks snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>\` — snooze a task until a time (hidden from the board's columns and SuperSlay until it wakes, then unread). Replaces any snooze it had. To wait on other tasks, block on them (\`slay tasks blockers\`)
 - \`slay tasks unsnooze [id]\` — end the task's snooze now.
 
 - \`slay tasks search <query> [--project <name|id>] [--limit <n>] [--json]\` — case-insensitive substring search across title and description.
@@ -254,7 +251,7 @@ Two independent blocking mechanisms: dependency-based blockers (task A blocks ta
 
 - \`slay tasks blockers [id] [--add <ids...>] [--remove <ids...>] [--set <ids...>] [--clear] [--until <state>] [--any | --all] [--json]\` — view or modify dependency blockers — tasks that must reach a state (default: done) before this one.
   - Without write flags, lists current blockers, each with what it waits for and whether it got there
-  - \`--until <state>\` (with \`--add\`/\`--set\`): what the blockers must reach — same states as \`snooze --wait\` (a status, a category, \`agent:stopped\` …)
+  - \`--until <state>\` (with \`--add\`/\`--set\`): what the blockers must reach — a status of the blocker's project (\`review\`), a category (\`completed\`, \`started\`), or where its agent stands (\`agent:stopped\`, \`agent:needs-you\`, \`agent:running\`). Prefix \`status:\` / \`category:\` when a name is ambiguous. Different states for different blockers: one \`--add\` per state
   - The hub clears a blocker once it gets there (or is deleted/archived): it stays listed but no longer blocks. When the last one clears (and the task is not \`blocked --on\`), the task becomes unread
   - \`--any\` (with \`--add\`/\`--set\`): unblocked by the first blocker to get there (the rest count as cleared); \`--all\` (default): once every one got there
   - A task cannot block itself
@@ -938,7 +935,7 @@ One line, written for someone who has not read the conversation.
 | Old | Now |
 |---|---|
 | \`slay report done\` | \`slay tasks update --status review\` (or the project's review status) |
-| \`slay report blocked\` on CI or another task | \`slay tasks snooze --wait <task>=<state>\` or \`--until <time>\` (see slay-tasks) |
+| \`slay report blocked\` on CI or another task | Another task: \`slay tasks blockers --add <task> [--until <state>]\`; CI or a time: \`slay tasks snooze --until <time>\` (see slay-tasks) |
 | \`slay report ask\` | Ask in your own session (chat or terminal); the user, or your orchestrator, answers you there |
 | \`slay report answer\` / \`forward\` | An orchestrator answers a task's agent with \`slay agent send --task <id> "…"\` (see slay-orchestrate) |
 | \`slay report todo\` | Use your own todo tool; SlayZone mirrors it |
@@ -1113,7 +1110,7 @@ It returns as soon as a task you control ends its turn, fails, exits, or waits o
 | Turn ended | Read what it said: \`slay agent read --task <id> --last 20\`. A question: answer it if the task, the code or the user's earlier answers settle it (\`slay agent send --task <id> "…"\`); otherwise ask the user in your own session and pass the answer on. Never guess on the user's behalf. Finished: verify (below), then \`slay tasks update <id> --status review\` (or the project's review status). |
 | Plan waiting (\`slay agent status\`: prompt kind \`plan\`) | Review it against the bar below. Chat agent: \`slay chat allow <requestId> --task <id>\`, or \`slay chat deny <requestId> -m "<specific feedback>" --task <id>\` and review again. Terminal agent: read it with \`slay agent read --task <id>\` and answer the menu with \`slay pty submit\`. |
 | Other prompt (permission, question) | Chat: \`slay chat prompts\` then \`allow\` / \`answer\`. Edits inside an approved plan: allow. Anything outside the plan or destructive: ask the user in your own session first. |
-| Waiting on CI or another task | Snooze it until then (\`slay tasks snooze <id> --wait <task>=<state>\` or \`--until\`), then \`slay agent send\` it on when it wakes. |
+| Waiting on CI or another task | Block it on that task (\`slay tasks blockers <id> --add <task> [--until <state>]\`) or snooze it until a time (\`slay tasks snooze <id> --until <time>\`), then \`slay agent send\` it on when it is unblocked or wakes. |
 | Failed or exited | \`slay agent read --task <id> --last 20\`; restart it with \`slay agent send\`, or tell the user what you saw. |
 | No progress for a long time, or the same output again and again | \`slay agent read --task <id> --last 20\`; nudge with \`slay agent send\`, or tell the user what you saw. |
 

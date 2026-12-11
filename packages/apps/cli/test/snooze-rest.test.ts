@@ -1,6 +1,5 @@
 /**
- * CLI → REST: `slay tasks snooze` (until a time, until other tasks reach a state, or
- * both) and `slay tasks unsnooze`. Spawns the bundled CLI (dist/slay.js) against an
+ * CLI → REST: `slay tasks snooze` (until a time) and `slay tasks unsnooze`. Spawns the bundled CLI (dist/slay.js) against an
  * in-process REST stack, with a root that holds no database (as triage-rest.test.ts).
  *
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/apps/cli/test/snooze-rest.test.ts
@@ -76,11 +75,8 @@ function runCli(
 }
 
 const row = (id: string) =>
-  db
-    .prepare('SELECT snoozed_until, snooze_wake_on, needs_attention FROM tasks WHERE id = ?')
-    .get(id) as {
+  db.prepare('SELECT snoozed_until, needs_attention FROM tasks WHERE id = ?').get(id) as {
     snoozed_until: string | null
-    snooze_wake_on: string | null
     needs_attention: number
   }
 
@@ -91,57 +87,27 @@ async function create(title: string): Promise<string> {
 }
 
 describe.skipIf(!HAS_SLAY_BIN)('slay tasks snooze / unsnooze', () => {
-  test('--wait (repeatable) and --any; --until is the limit', async () => {
-    const a = await create('Alpha')
-    const c = await create('Gamma')
-    const b = await create('Waits')
-    const r = await runCli([
-      'tasks',
-      'snooze',
-      b.slice(0, 8),
-      '--wait',
-      `${a.slice(0, 8)}=Done`,
-      '--wait',
-      `${c.slice(0, 8)}=stopped`,
-      '--any',
-      '--until',
-      '+3d'
-    ])
+  test('--until: snoozed until then', async () => {
+    const b = await create('Snoozes')
+    const r = await runCli(['tasks', 'snooze', b.slice(0, 8), '--until', '+3d'])
     expect(r.exitCode, r.stderr).toBe(0)
     expect(r.stdout).toContain('Snoozed')
-    expect(JSON.parse(row(b).snooze_wake_on!)).toEqual({
-      match: 'any',
-      watches: [
-        { taskId: a, state: { kind: 'status', status: 'done' } },
-        { taskId: c, state: { kind: 'agent', agent: 'stopped' } }
-      ]
-    })
     expect(Date.parse(row(b).snoozed_until ?? '') - Date.now()).toBeGreaterThan(2.9 * 86_400_000)
   })
 
   test('unsnooze wakes it', async () => {
-    const a = await create('Beta')
-    const b = await create('Waits too')
-    await runCli(['tasks', 'snooze', b.slice(0, 8), '--wait', `${a.slice(0, 8)}=completed`])
+    const b = await create('Snoozes too')
+    await runCli(['tasks', 'snooze', b.slice(0, 8), '--until', '+1d'])
     const r = await runCli(['tasks', 'unsnooze', b.slice(0, 8)])
     expect(r.exitCode, r.stderr).toBe(0)
-    expect(row(b)).toMatchObject({ snooze_wake_on: null, needs_attention: 1 })
+    expect(row(b)).toMatchObject({ snoozed_until: null, needs_attention: 1 })
   })
 
-  test('nothing to wait for, or an unknown state: exit 1, saying why', async () => {
+  test('no time: exit 1, pointing to blockers for waiting on tasks', async () => {
     const a = await create('Delta')
     const none = await runCli(['tasks', 'snooze', a.slice(0, 8)])
     expect(none.exitCode).toBe(1)
-    expect(none.stderr).toContain('--until, --wait')
-    const b = await create('Epsilon')
-    const bad = await runCli([
-      'tasks',
-      'snooze',
-      b.slice(0, 8),
-      '--wait',
-      `${a.slice(0, 8)}=dancing`
-    ])
-    expect(bad.exitCode).toBe(1)
-    expect(bad.stderr).toContain('Unknown state "dancing"')
+    expect(none.stderr).toContain('--until')
+    expect(none.stderr).toContain('slay tasks blockers')
   })
 })

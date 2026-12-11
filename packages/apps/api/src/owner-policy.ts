@@ -1573,23 +1573,12 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.getSubTasks': then(checked(task('parentId')), taskRows),
   // A worktree or base dir is judged by the computer holding the task's folders
   // (§9 7e): never inside another task's or project's folder there.
-  'task.update': checked(
-    task('id'),
-    project('projectId'),
-    task('parentId'),
-    task('duplicateOfId'),
-    task('snoozeWakeOn.watches[].taskId')
-  ),
+  'task.update': checked(task('id'), project('projectId'), task('parentId'), task('duplicateOfId')),
   'task.triage': checked(task('id'), task('duplicateOfId')),
   'task.resetConversation': checked(taskOwner('id')),
   'task.switchConversation': checked(taskOwner('id')),
   'task.deleteConversation': checked(taskOwner('id')),
-  'task.updateMany': checked(
-    task('ids[]'),
-    project('updates.projectId'),
-    task('updates.parentId'),
-    task('updates.snoozeWakeOn.watches[].taskId')
-  ),
+  'task.updateMany': checked(task('ids[]'), project('updates.projectId'), task('updates.parentId')),
   'task.moveToProject': checked(task('taskIds[]'), project('targetProjectId')),
   'task.duplicate': checked(task('taskId'), project('targetProjectId')),
   // ── moving tasks to another hub (this hub's journal) ──

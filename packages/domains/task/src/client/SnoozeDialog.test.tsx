@@ -4,25 +4,8 @@
  * and — while snoozed — unsnooze. Clock pinned to Wed 2026-12-09 11:30.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { SnoozeWakeOn } from '@slayzone/task-contracts'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SnoozeDialog } from './SnoozeDialog'
-
-// The board (tasks to wait for), the hub's features, the wait write.
-const board = {
-  tasks: [
-    { id: 'me', title: 'Me', status: 'todo', project_id: 'p' },
-    { id: 'a', title: 'Alpha', status: 'in_progress', project_id: 'p' },
-    { id: 'b', title: 'Beta', status: 'todo', project_id: 'p' },
-    { id: 'd', title: 'Delta', status: 'done', project_id: 'p' }
-  ],
-  projects: [{ id: 'p', columns_config: null }]
-}
-vi.mock('./useBoardTasks', () => ({ useBoardTasksAndProjects: () => board }))
-let hasWait: boolean | undefined = true
-vi.mock('@slayzone/transport/client', () => ({ useHubHasFeature: () => hasWait }))
-const snoozeWait = vi.fn<(wakeOn: SnoozeWakeOn, until: string | null) => Promise<unknown[]>>()
-vi.mock('./useSnoozeWait', () => ({ useSnoozeWait: () => ({ snooze: snoozeWait, busy: false }) }))
 
 const NOW = new Date(2026, 11, 9, 11, 30)
 
@@ -40,8 +23,6 @@ const snoozedTo = (h: { onSnooze: ReturnType<typeof vi.fn> }) =>
   new Date(h.onSnooze.mock.calls[0][0] as string)
 
 beforeEach(() => {
-  hasWait = true
-  snoozeWait.mockReset().mockResolvedValue([])
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
 })
@@ -127,92 +108,5 @@ describe('SnoozeDialog', () => {
   it('no unsnooze once the snooze has woken', () => {
     setup({ snoozedUntil: new Date(2026, 11, 9, 9).toISOString() })
     expect(options()).not.toContain('unsnooze')
-  })
-})
-
-describe('SnoozeDialog: until a task…', () => {
-  const openWait = (props: Partial<React.ComponentProps<typeof SnoozeDialog>> = {}) => {
-    const h = setup({ snoozeTaskIds: ['me'], ...props })
-    fireEvent.click(screen.getByTestId('snooze-option-wait'))
-    return { ...h, search: screen.getByTestId('snooze-wait-search') }
-  }
-  const pickTask = (search: HTMLElement, query: string) => {
-    fireEvent.change(search, { target: { value: query } })
-    fireEvent.keyDown(search, { key: 'Enter' })
-  }
-  const results = () => screen.queryAllByTestId('snooze-wait-result').map((r) => r.textContent)
-
-  it('offered for tasks, before the calendar; not without tasks or on a hub without it', () => {
-    setup({ snoozeTaskIds: ['me'] })
-    expect(options().slice(-2)).toEqual(['wait', 'calendar'])
-    cleanup()
-    hasWait = false
-    setup({ snoozeTaskIds: ['me'] })
-    expect(options()).not.toContain('wait')
-  })
-
-  it('pick a task: waits for it to be done, until it is (all), no time limit', async () => {
-    const h = openWait()
-    expect(results()).not.toContain('Me')
-    pickTask(h.search, 'alp')
-    expect(screen.getAllByTestId('snooze-wait-watch').map((w) => w.textContent)).toEqual([
-      expect.stringContaining('Alpha')
-    ])
-    await act(async () => fireEvent.click(screen.getByTestId('snooze-wait-submit')))
-    expect(snoozeWait).toHaveBeenCalledWith(
-      {
-        match: 'all',
-        watches: [{ taskId: 'a', state: { kind: 'category', category: 'completed' } }]
-      },
-      null
-    )
-    expect(h.onOpenChange).toHaveBeenCalledWith(false)
-    expect(h.onSnooze).not.toHaveBeenCalled()
-  })
-
-  it('two tasks: all by default, any on the toggle; a time at the latest', async () => {
-    const h = openWait()
-    pickTask(h.search, 'alp')
-    pickTask(h.search, 'bet')
-    fireEvent.click(screen.getByTestId('snooze-wait-match-any'))
-    fireEvent.change(screen.getByTestId('snooze-wait-limit'), {
-      target: { value: 'in 2 days 3pm' }
-    })
-    await act(async () => fireEvent.click(screen.getByTestId('snooze-wait-submit')))
-    const [wakeOn, until] = snoozeWait.mock.calls[0]
-    expect(wakeOn.match).toBe('any')
-    expect(wakeOn.watches.map((w) => w.taskId)).toEqual(['a', 'b'])
-    expect(new Date(until as string)).toEqual(new Date(2026, 11, 11, 15, 0))
-  })
-
-  it('a task already done is refused, saying so', () => {
-    const h = openWait()
-    pickTask(h.search, 'del')
-    expect(screen.getByTestId('snooze-wait-hint').textContent).toBe('Delta is done already')
-    expect((screen.getByTestId('snooze-wait-submit') as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it("the hub's refusal shows, and the dialog stays open", async () => {
-    snoozeWait.mockRejectedValue(new Error('Already the case: Alpha agent stops'))
-    const h = openWait()
-    pickTask(h.search, 'alp')
-    await act(async () => fireEvent.click(screen.getByTestId('snooze-wait-submit')))
-    expect(screen.getByTestId('snooze-wait-hint').textContent).toBe(
-      'Already the case: Alpha agent stops'
-    )
-    expect(h.onOpenChange).not.toHaveBeenCalledWith(false)
-  })
-
-  it('a snooze waiting on a task: says on what, and offers unsnooze', () => {
-    const h = setup({
-      snoozeTaskIds: ['me'],
-      snoozeWakeOn: {
-        match: 'all',
-        watches: [{ taskId: 'a', state: { kind: 'category', category: 'completed' } }]
-      }
-    })
-    expect(screen.getByText('until Alpha is done')).toBeTruthy()
-    fireEvent.click(screen.getByTestId('snooze-option-unsnooze'))
-    expect(h.onUnsnooze).toHaveBeenCalledTimes(1)
   })
 })

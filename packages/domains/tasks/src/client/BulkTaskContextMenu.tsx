@@ -394,7 +394,6 @@ export function BulkTaskContextMenu({
           onOpenChange={setSnoozeOpen}
           description={`${taskIds.length} tasks`}
           onSnooze={handleSnooze}
-          snoozeTaskIds={taskIds}
         />
       )}
 

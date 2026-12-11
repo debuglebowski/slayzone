@@ -11,7 +11,7 @@
  * CLI's `slay tasks triage`), its intake (`createTaskOp`) and the Triage view.
  */
 import { z } from 'zod'
-import { isTaskSnoozed, type SnoozeWakeOn } from './snooze'
+import { isTaskSnoozed } from './snooze'
 import { timeOf } from './time'
 import {
   getDefaultStatus,
@@ -146,8 +146,6 @@ export interface TriageTaskRow {
   created_at: string
   archived_at: string | null
   snoozed_until: string | null
-  /** Absent: an older hub (no snooze on other tasks). */
-  snooze_wake_on?: SnoozeWakeOn | null
   is_temporary: boolean | number
 }
 
@@ -206,8 +204,6 @@ export interface TriageUndoSource {
   id: string
   status: string
   snoozed_until: string | null
-  /** Absent: an older hub (no snooze on other tasks). */
-  snooze_wake_on?: SnoozeWakeOn | null
   /** Absent: an older hub with no column; the link is then left alone. */
   duplicate_of_id?: string | null
 }
@@ -217,15 +213,12 @@ export function triageUndoPatch(task: TriageUndoSource): {
   id: string
   status: string
   snoozedUntil: string | null
-  snoozeWakeOn?: SnoozeWakeOn | null
   duplicateOfId?: string | null
 } {
   return {
     id: task.id,
     status: task.status,
     snoozedUntil: task.snoozed_until,
-    // Only a snooze on other tasks is written back: an older hub may not know the field.
-    ...(task.snooze_wake_on ? { snoozeWakeOn: task.snooze_wake_on } : {}),
     ...(task.duplicate_of_id !== undefined ? { duplicateOfId: task.duplicate_of_id } : {})
   }
 }

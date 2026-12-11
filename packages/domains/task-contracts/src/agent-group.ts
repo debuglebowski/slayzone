@@ -112,7 +112,7 @@ export function agentGroup({
 /** The task fields the agent group reads. */
 export type AgentGroupTask = Pick<
   Task,
-  'acknowledged' | 'needs_attention' | 'snoozed_until' | 'snooze_wake_on' | 'untouched'
+  'acknowledged' | 'needs_attention' | 'snoozed_until' | 'untouched'
 >
 
 /**

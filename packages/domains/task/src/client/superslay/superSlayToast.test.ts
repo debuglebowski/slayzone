@@ -41,17 +41,13 @@ describe('SuperSlay action toasts: the text', () => {
     expect(text('unhide')).toBe('"Fix login" is back in SuperSlay')
   })
 
-  it('a snooze says until when: a time, a wait, or both', () => {
-    const snooze = (until: string | null, wait?: string) =>
-      superSlayActionText({ kind: 'snooze', title: 'Fix login', now: NOW, until, wait })
+  it('a snooze says until when', () => {
+    const snooze = (until: string | null) =>
+      superSlayActionText({ kind: 'snooze', title: 'Fix login', now: NOW, until })
     expect(snooze(at(14))).toBe(`Snoozed "Fix login" until ${fmt(at(14))}`)
     expect(fmt(at(14))).not.toContain(',')
     expect(fmt(at(8, 0, 14))).toMatch(/^Mon, /)
     expect(snooze(at(8, 0, 14))).toBe(`Snoozed "Fix login" until ${fmt(at(8, 0, 14))}`)
-    expect(snooze(null, 'Beta is done')).toBe('Snoozed "Fix login" until Beta is done')
-    expect(snooze(at(14), 'Beta is done')).toBe(
-      `Snoozed "Fix login" until Beta is done, or ${fmt(at(14))}`
-    )
     expect(snooze(null)).toBe('Snoozed "Fix login"')
   })
 
@@ -67,34 +63,22 @@ describe('SuperSlay action toasts: the text', () => {
 
 describe('SuperSlay action toasts: from what an action changed', () => {
   const base = { taskId: 't1', before: {}, after: {} }
-  const wakeOn = {
-    match: 'any' as const,
-    watches: [{ taskId: 'b', state: { kind: 'category' as const, category: 'completed' as const } }]
-  }
-  const lookup = (id: string) => (id === 'b' ? { title: 'Beta' } : undefined)
-
-  it('a snooze: its time and its wait, as written', () => {
-    const change = {
-      ...base,
-      kind: 'snooze' as const,
-      after: { snoozedUntil: at(14), snoozeWakeOn: wakeOn }
-    }
-    expect(superSlayChangeText(change, 'Fix login', NOW, lookup)).toMatch(
-      /^Snoozed "Fix login" until Beta is .+, or /
+  it('a snooze: its time, as written', () => {
+    const change = { ...base, kind: 'snooze' as const, after: { snoozedUntil: at(14) } }
+    expect(superSlayChangeText(change, 'Fix login', NOW)).toBe(
+      `Snoozed "Fix login" until ${fmt(at(14))}`
     )
   })
 
   it('a block: how many tasks, or until when (its payload)', () => {
     const change = { ...base, kind: 'block' as const, payload: { blockers: 2, until: null } }
-    expect(superSlayChangeText(change, 'Fix login', NOW, lookup)).toBe(
-      'Blocked "Fix login" on 2 tasks'
-    )
+    expect(superSlayChangeText(change, 'Fix login', NOW)).toBe('Blocked "Fix login" on 2 tasks')
   })
 
   it('done: the subtasks it completed too', () => {
     const extra = { undo: async () => {}, redo: async () => {}, completedIds: ['x', 'y'] }
     const change = { ...base, kind: 'done' as const, extra }
-    expect(superSlayChangeText(change, 'Fix login', NOW, lookup)).toBe(
+    expect(superSlayChangeText(change, 'Fix login', NOW)).toBe(
       'Marked "Fix login" done, and 2 subtasks'
     )
   })

@@ -351,18 +351,16 @@ describe('snoozedAndBlockedTasks', () => {
     return { snoozed: out.snoozed.map((t) => t.id), blocked: out.blocked.map((t) => t.id) }
   }
   const later = (h: number): string => new Date(NOW + h * 3_600_000).toISOString()
-  const wait = { match: 'any' as const, watches: [] }
 
-  it('snoozed tasks, soonest wake first; a wait with no time last', () => {
+  it('snoozed tasks, soonest wake first', () => {
     expect(
       run([
         task('a', { snoozed_until: later(5) }),
-        task('b', { snooze_wake_on: wait }),
         task('c', { snoozed_until: later(1) }),
         task('d', { snoozed_until: later(-1) }),
         task('e')
       ])
-    ).toEqual({ snoozed: ['c', 'a', 'b'], blocked: [] })
+    ).toEqual({ snoozed: ['c', 'a'], blocked: [] })
   })
 
   it('blocked tasks (by hand or by a task), unless their agent asks; a time to lift first', () => {

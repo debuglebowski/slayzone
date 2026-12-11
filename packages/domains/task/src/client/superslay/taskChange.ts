@@ -9,7 +9,6 @@ export type TaskChangePatch = Pick<
   | 'blockedComment'
   | 'blockedUntil'
   | 'snoozedUntil'
-  | 'snoozeWakeOn'
   | 'status'
 >
 
@@ -41,7 +40,6 @@ type TaskFields = Pick<
   | 'blocked_comment'
   | 'blocked_until'
   | 'snoozed_until'
-  | 'snooze_wake_on'
   | 'status'
 >
 
@@ -54,21 +52,15 @@ const READ: { readonly [K in keyof Required<TaskChangePatch>]: (t: TaskFields) =
   blockedComment: (t) => t.blocked_comment,
   blockedUntil: (t) => t.blocked_until ?? null,
   snoozedUntil: (t) => t.snoozed_until,
-  snoozeWakeOn: (t) => t.snooze_wake_on ?? null,
   status: (t) => t.status
 }
 
 const keysOf = (patch: TaskChangePatch): Array<keyof TaskChangePatch> =>
   (Object.keys(patch) as Array<keyof TaskChangePatch>).filter((k) => k in READ)
 
-/**
- * `task`'s values of the fields `after` writes: what writing them back restores. A
- * snooze writes its time and its wait together (`snoozeOfWrite`), so both are kept.
- */
+/** `task`'s values of the fields `after` writes: what writing them back restores. */
 export function taskPatchOf(task: TaskFields, after: TaskChangePatch): TaskChangePatch {
   const keys = keysOf(after)
-  if (keys.includes('snoozedUntil') || keys.includes('snoozeWakeOn'))
-    for (const k of ['snoozedUntil', 'snoozeWakeOn'] as const) if (!keys.includes(k)) keys.push(k)
   const out: Record<string, unknown> = {}
   for (const k of keys) out[k] = READ[k](task)
   return out as TaskChangePatch
@@ -82,7 +74,6 @@ const GUARDED: ReadonlyArray<keyof TaskChangePatch> = [
   'acknowledged',
   'isBlocked',
   'snoozedUntil',
-  'snoozeWakeOn',
   'status'
 ]
 

@@ -53,8 +53,7 @@ const row = (id: string) => ({
   archived_at: null,
   acknowledged: false,
   needs_attention: true,
-  snoozed_until: null,
-  snooze_wake_on: null
+  snoozed_until: null
 })
 const board = { tasks: [row('t1'), row('t2')] }
 

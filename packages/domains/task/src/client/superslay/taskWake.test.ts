@@ -27,7 +27,6 @@ const task = (over: Partial<Task>): Task =>
     blocked_comment: null,
     blocked_until: null,
     snoozed_until: null,
-    snooze_wake_on: null,
     status: 'in_progress',
     ...over
   }) as Task
@@ -35,18 +34,15 @@ const task = (over: Partial<Task>): Task =>
 const done = { kind: 'category', category: 'completed' } as const
 
 describe('unsnoozeTask', () => {
-  it("ends the snooze on the task's hub; undo puts time and wait back", async () => {
-    const wakeOn = { match: 'any' as const, watches: [{ taskId: 'a', state: done }] }
-    const change = await unsnoozeTask(
-      task({ snoozed_until: '2099-01-01T00:00:00Z', snooze_wake_on: wakeOn })
-    )
+  it("ends the snooze on the task's hub; undo puts its time back", async () => {
+    const change = await unsnoozeTask(task({ snoozed_until: '2099-01-01T00:00:00Z' }))
     expect(getClientForTask).toHaveBeenCalledWith('t1')
     expect(client.task.update.mutate).toHaveBeenCalledWith({ id: 't1', snoozedUntil: null })
     expect(change).toMatchObject({
       kind: 'unsnooze',
       taskId: 't1',
       after: { snoozedUntil: null },
-      before: { snoozedUntil: '2099-01-01T00:00:00Z', snoozeWakeOn: wakeOn }
+      before: { snoozedUntil: '2099-01-01T00:00:00Z' }
     })
   })
 })

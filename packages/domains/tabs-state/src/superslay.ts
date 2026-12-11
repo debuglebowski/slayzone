@@ -500,7 +500,6 @@ export type SuperSlayTask = Pick<
   | 'last_interaction_at'
   | 'created_at'
   | 'snoozed_until'
-  | 'snooze_wake_on'
 > &
   Partial<Pick<Task, 'blocked_until'>>
 
@@ -515,10 +514,7 @@ export type SuperSlayTask = Pick<
  * in triage (not accepted yet) only on a blocker.
  */
 export function waitReason(
-  task: Pick<
-    Task,
-    'needs_attention' | 'acknowledged' | 'snoozed_until' | 'snooze_wake_on' | 'untouched'
-  >,
+  task: Pick<Task, 'needs_attention' | 'acknowledged' | 'snoozed_until' | 'untouched'>,
   mainState: string | undefined,
   blocker: SuperSlayBlocker | boolean | null | undefined,
   stage: TaskStage = 'open'
@@ -640,7 +636,6 @@ export function snoozedAndBlockedTasks<T extends SuperSlayTask>(
     const woken: T = {
       ...task,
       snoozed_until: null,
-      snooze_wake_on: null,
       is_blocked: false,
       needs_attention: true,
       needs_attention_at: input.now,

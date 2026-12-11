@@ -101,10 +101,6 @@ export const HUB_FEATURES = [
    *  the tasks whose text names one. An older hub shows
    *  those references as written. */
   'refs',
-  /** Snooze until other tasks reach a state (`task.update`'s `snoozeWakeOn`, the
-   *  `snooze_wake_on` / `snooze_woke_by` task fields). An older hub drops the condition
-   *  — a snooze sent to it would unsnooze — so the app does not offer it there. */
-  'snooze-wake-on',
   /** "Blocked by" links that wait for a state of their blocker and clear themselves
    *  (`task.getBlockerWaits` / `task.setBlockerState`, `task.addBlocker`'s `state`). An
    *  older hub ignores the state: the app does not offer it there. */

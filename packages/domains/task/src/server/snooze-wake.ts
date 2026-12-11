@@ -1,31 +1,22 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import {
-  evaluateSnoozeWakeOn,
-  nextSnoozeWake,
-  parseSnoozeWakeOn,
-  timeOf,
-  type SnoozeWokeBy
-} from '@slayzone/task-contracts'
+import { nextSnoozeWake } from '@slayzone/task-contracts'
 import { updateTask } from './ops/shared.js'
 import { clearMetBlockers, liftLapsedBlocks } from './blocker-wake.js'
-import { readSnoozeWatchFacts } from './snooze-condition.js'
 
 /**
- * The hub wakes snoozed tasks as their snooze runs out, or as the tasks they wait on get
- * there — one authority, whether or not any client is open (it was a timer in each
- * desktop window: no window, no wake; two windows, two). Waking is `updateTask` clearing
- * the snooze, the same write as the user unsnoozing the task, which also makes it unread
- * and unacknowledged (`snooze.ts` in @slayzone/task-contracts). A wake on other tasks
- * records why (`snooze_woke_by`): the desktop's notification says it.
+ * The hub wakes snoozed tasks as their snooze runs out — one authority, whether or not
+ * any client is open (it was a timer in each desktop window: no window, no wake; two
+ * windows, two). Waking is `updateTask` clearing the snooze, the same write as the user
+ * unsnoozing the task, which also makes it unread and unacknowledged (`snooze.ts` in
+ * @slayzone/task-contracts).
  *
- * `start` wakes whatever ran out while the hub was down, then one timer waits for the
- * nearest snooze. `reschedule` looks again — on every task write (a snooze set, changed
- * or cleared; a watched task's status) and every agent state or blocker change (a
- * watched agent) — so each is picked up. A watch met is latched in the row (`metAt`).
- * Archived and deleted tasks are left as they are.
+ * Each look also clears "blocked by" links whose blockers got there, and lifts blocks
+ * whose time came (`blocker-wake.ts`).
  *
- * Each look also clears "blocked by" links whose blockers got there, and lifts blocks by
- * hand whose time came (`blocker-wake.ts`): the same triggers, the same facts, one timer.
+ * `start` does whatever came due while the hub was down, then one timer waits for the
+ * nearest time. `reschedule` looks again — on every task write (a snooze set, changed or
+ * cleared; a blocker's status) and every agent state or blocker change (a blocker's
+ * agent) — so each is picked up. Archived and deleted tasks are left as they are.
  */
 
 /** The longest a Node timer waits (setTimeout fires at once beyond 2^31-1 ms). */
@@ -43,8 +34,7 @@ export interface SnoozeWaker {
 
 export interface SnoozeWakerDeps {
   db: SlayzoneDb
-  /** Tasks just woken, or a watch of theirs latched (their rows changed): tell clients
-   *  (`tasks-changed`). */
+  /** Tasks just woken or unblocked (their rows changed): tell clients (`tasks-changed`). */
   onWoken: (taskIds: readonly string[]) => void
   /** Epoch ms; default the clock. */
   now?: () => number
@@ -82,88 +72,15 @@ export function createSnoozeWaker(deps: SnoozeWakerDeps): SnoozeWaker {
     return true
   }
 
-  /**
-   * Wakes a task waiting on other tasks, recording why — if it still waits on exactly
-   * what was looked at (`raw`: its stored condition).
-   */
-  async function wakeOnCondition(id: string, raw: string, by: SnoozeWokeBy): Promise<boolean> {
-    const row = await deps.db.get<{ snooze_wake_on: string | null }>(
-      'SELECT snooze_wake_on FROM tasks WHERE id = ? AND deleted_at IS NULL AND archived_at IS NULL',
-      [id]
-    )
-    if (row?.snooze_wake_on !== raw) return false
-    await updateTask(deps.db, { id, snoozedUntil: null })
-    await deps.db.run(
-      `UPDATE tasks SET snooze_woke_by = ?
-        WHERE id = ? AND snoozed_until IS NULL AND snooze_wake_on IS NULL`,
-      [JSON.stringify(by), id]
-    )
-    return true
-  }
-
-  /**
-   * The snoozes waiting on other tasks (not run out by time: the timed path wakes
-   * those): each looked at against its watched tasks now. Returns the tasks whose row
-   * changed (woken, or a watch latched).
-   */
-  async function lookAtConditions(
-    rows: ReadonlyArray<{ id: string; snoozed_until: string | null; snooze_wake_on: string }>,
-    t: number
-  ): Promise<string[]> {
-    const waiting = rows
-      .filter((r) => !r.snoozed_until || timeOf(r.snoozed_until) > t)
-      .map((r) => ({
-        id: r.id,
-        raw: r.snooze_wake_on,
-        wakeOn: parseSnoozeWakeOn(r.snooze_wake_on)
-      }))
-    if (waiting.length === 0) return []
-    const facts = await readSnoozeWatchFacts(
-      deps.db,
-      waiting.flatMap((w) => w.wakeOn?.watches.map((watch) => watch.taskId) ?? []),
-      t
-    )
-    const changed: string[] = []
-    for (const { id, raw, wakeOn } of waiting) {
-      try {
-        // Unreadable: end it rather than leave the task hidden for good.
-        const verdict = wakeOn
-          ? evaluateSnoozeWakeOn(wakeOn, (watched) => facts.get(watched) ?? null, t)
-          : { changed: false, wakeOn: null, wake: { reason: 'gone' as const, taskIds: [] } }
-        if (verdict.wake) {
-          if (await wakeOnCondition(id, raw, { at: t, ...verdict.wake })) changed.push(id)
-        } else if (verdict.changed) {
-          const latched = await deps.db.run(
-            'UPDATE tasks SET snooze_wake_on = ? WHERE id = ? AND snooze_wake_on = ?',
-            [JSON.stringify(verdict.wakeOn), id, raw]
-          )
-          if (latched.changes > 0) changed.push(id)
-        }
-      } catch (err) {
-        deps.onError?.(err)
-      }
-    }
-    return changed
-  }
-
   async function look(): Promise<void> {
     if (stopped) return
-    const rows = await deps.db.all<{
-      id: string
-      snoozed_until: string | null
-      snooze_wake_on: string | null
-    }>(
-      `SELECT id, snoozed_until, snooze_wake_on FROM tasks
-        WHERE (snoozed_until IS NOT NULL OR snooze_wake_on IS NOT NULL)
-          AND deleted_at IS NULL AND archived_at IS NULL`
+    const rows = await deps.db.all<{ id: string; snoozed_until: string }>(
+      `SELECT id, snoozed_until FROM tasks
+        WHERE snoozed_until IS NOT NULL AND deleted_at IS NULL AND archived_at IS NULL`
     )
     const t = now()
-    const timed = rows.filter(
-      (r): r is { id: string; snoozed_until: string; snooze_wake_on: string | null } =>
-        r.snoozed_until !== null
-    )
-    const { due, nextAt } = nextSnoozeWake(timed, t)
-    const until = new Map(timed.map((r) => [r.id, r.snoozed_until]))
+    const { due, nextAt } = nextSnoozeWake(rows, t)
+    const until = new Map(rows.map((r) => [r.id, r.snoozed_until]))
     const woken: string[] = []
     for (const id of due) {
       try {
@@ -172,15 +89,6 @@ export function createSnoozeWaker(deps: SnoozeWakerDeps): SnoozeWaker {
         deps.onError?.(err)
       }
     }
-    woken.push(
-      ...(await lookAtConditions(
-        rows.filter(
-          (r): r is { id: string; snoozed_until: string | null; snooze_wake_on: string } =>
-            r.snooze_wake_on !== null
-        ),
-        t
-      ))
-    )
     woken.push(...(await clearMetBlockers(deps.db, t, deps.onError)))
     const lifts = await liftLapsedBlocks(deps.db, t, deps.onError)
     woken.push(...lifts.changed)

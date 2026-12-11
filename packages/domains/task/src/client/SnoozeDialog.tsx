@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { setHours, setMinutes } from 'date-fns'
-import { AlarmClock, ArrowLeft, Hourglass } from 'lucide-react'
+import { AlarmClock, ArrowLeft } from 'lucide-react'
 import {
   Button,
   Calendar,
@@ -12,13 +12,9 @@ import {
   Input,
   useNow
 } from '@slayzone/ui'
-import { useHubHasFeature } from '@slayzone/transport/client'
-import { isTaskSnoozed, type SnoozeWakeOn, type Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed } from '@slayzone/task-contracts'
 import { parseSnoozeText } from './snooze-text'
 import { formatSnoozeAt, getSnoozePresets, SNOOZE_WAKE_HOUR } from './snooze-time'
-import { useSnoozeDescription } from './SnoozeMark'
-import { SnoozeWaitPicker } from './SnoozeWaitPicker'
-import { useSnoozeWait } from './useSnoozeWait'
 
 export interface SnoozeDialogProps {
   open: boolean
@@ -27,15 +23,6 @@ export interface SnoozeDialogProps {
   onSnooze: (until: string) => void
   /** The current snooze: the dialog says until when and offers Unsnooze. */
   snoozedUntil?: string | null
-  /** The current snooze's wait on other tasks, if any. */
-  snoozeWakeOn?: SnoozeWakeOn | null
-  /**
-   * The tasks being snoozed: offers "until a task…" (snooze until other tasks reach a
-   * state), which the dialog writes itself (`useSnoozeWait`), showing a refusal.
-   */
-  snoozeTaskIds?: readonly string[]
-  /** After "until a task…" wrote: the tasks as they are now. */
-  onWaitSnoozed?: (tasks: Task[]) => void
   onUnsnooze?: () => void
   /** What is snoozed, beside the title: a task's title, "3 tasks". */
   description?: string
@@ -44,7 +31,6 @@ export interface SnoozeDialogProps {
 type SnoozeOption =
   | { id: string; label: string; kind: 'at'; at: Date }
   | { id: 'unsnooze'; label: string; kind: 'unsnooze'; was: string }
-  | { id: 'wait'; label: string; kind: 'wait' }
   | { id: 'calendar'; label: string; kind: 'calendar' }
 
 /** One row: lowercase label left, the wake moment right in small caps; full-bleed highlight. */
@@ -54,68 +40,25 @@ const ROW_HINT = 'shrink-0 text-xs uppercase tracking-wide'
 /**
  * The one snooze dialog, opened from every snooze entry point (task menus, the header
  * button, ⌘K, Triage), after Superhuman's "Remind me": type a time ("tue 3pm", "in 2
- * days", "fri 15.30") or pick a preset, ↑/↓ and Enter, pick a date on a calendar, or
- * — given the tasks — wait until other tasks reach a state ("until a task…").
+ * days", "fri 15.30") or pick a preset, ↑/↓ and Enter, or pick a date on a calendar.
+ * Waiting on other tasks is blocking, not snoozing (`BlockedDialog`).
  */
-export function SnoozeDialog(props: SnoozeDialogProps): React.JSX.Element {
-  // Only given the tasks does it ask the hub (whether it can wait) and write the wait
-  // itself: without them it needs nothing around it (Triage's list, tests).
-  return props.snoozeTaskIds?.length ? (
-    <SnoozeDialogWithWait {...props} />
-  ) : (
-    <SnoozeDialogView {...props} wait={null} />
-  )
-}
-
-type Wait = ReturnType<typeof useSnoozeWait>
-
-function SnoozeDialogWithWait(props: SnoozeDialogProps): React.JSX.Element {
-  const wait = useSnoozeWait(props.snoozeTaskIds ?? [])
-  // A hub without it would drop the wait and leave the task unsnoozed.
-  const hubWaits = useHubHasFeature('snooze-wake-on') === true
-  return <SnoozeDialogView {...props} wait={hubWaits ? wait : null} />
-}
-
-/** The current wait in words ("until Alpha is done"), its tasks' titles from the board. */
-function CurrentWait({
-  snoozedUntil,
-  snoozeWakeOn
-}: {
-  snoozedUntil: string | null
-  snoozeWakeOn: SnoozeWakeOn
-}): React.ReactNode {
-  return (
-    useSnoozeDescription({ snoozed_until: snoozedUntil, snooze_wake_on: snoozeWakeOn })?.until ?? ''
-  )
-}
-
-function SnoozeDialogView({
+export function SnoozeDialog({
   open,
   onOpenChange,
   onSnooze,
   snoozedUntil,
-  snoozeWakeOn,
-  snoozeTaskIds,
-  onWaitSnoozed,
   onUnsnooze,
-  description,
-  wait
-}: SnoozeDialogProps & {
-  /** "until a task…": absent when not offered. */
-  wait: Wait | null
-}): React.JSX.Element {
+  description
+}: SnoozeDialogProps): React.JSX.Element {
   const [text, setText] = useState('')
   const [selected, setSelected] = useState(0)
-  const [view, setView] = useState<'list' | 'calendar' | 'wait'>('list')
-  const [waitError, setWaitError] = useState<string | null>(null)
+  const [view, setView] = useState<'list' | 'calendar'>('list')
   const nowMs = useNow(30_000, { enabled: open })
 
   const now = new Date(nowMs)
   const until = snoozedUntil ? new Date(snoozedUntil) : null
-  const isSnoozed = isTaskSnoozed(
-    { snoozed_until: snoozedUntil ?? null, snooze_wake_on: snoozeWakeOn ?? null },
-    nowMs
-  )
+  const isSnoozed = isTaskSnoozed({ snoozed_until: snoozedUntil ?? null }, nowMs)
 
   const query = text.trim().toLowerCase()
   const typed = parseSnoozeText(text, now)
@@ -134,12 +77,9 @@ function SnoozeDialogView({
             id: 'unsnooze' as const,
             label: 'unsnooze',
             kind: 'unsnooze' as const,
-            was: snoozeWakeOn || !until ? 'waiting' : `was ${formatSnoozeAt(until, now)}`
+            was: until ? `was ${formatSnoozeAt(until, now)}` : ''
           }
         ]
-      : []),
-    ...(wait && matches('until a task wait status agent done')
-      ? [{ id: 'wait' as const, label: 'until a task…', kind: 'wait' as const }]
       : []),
     ...(matches('pick date time calendar')
       ? [{ id: 'calendar' as const, label: 'pick date & time…', kind: 'calendar' as const }]
@@ -152,15 +92,14 @@ function SnoozeDialogView({
       setText('')
       setSelected(0)
       setView('list')
-      setWaitError(null)
     }
     onOpenChange(next)
   }
 
   const pick = (option: SnoozeOption | undefined): void => {
     if (!option) return
-    if (option.kind === 'calendar' || option.kind === 'wait') {
-      setView(option.kind)
+    if (option.kind === 'calendar') {
+      setView('calendar')
       return
     }
     if (option.kind === 'unsnooze') onUnsnooze?.()
@@ -196,40 +135,11 @@ function SnoozeDialogView({
           <AlarmClock className="size-4 shrink-0 text-muted-foreground" />
           <DialogTitle className="shrink-0 text-[15px] font-normal">Snooze</DialogTitle>
           <DialogDescription className="min-w-0 flex-1 truncate text-right text-xs">
-            {description ??
-              (!isSnoozed ? (
-                ''
-              ) : snoozeWakeOn ? (
-                <CurrentWait snoozedUntil={snoozedUntil ?? null} snoozeWakeOn={snoozeWakeOn} />
-              ) : (
-                until && `until ${formatSnoozeAt(until, now)}`
-              ))}
+            {description ?? (isSnoozed && until ? `until ${formatSnoozeAt(until, now)}` : '')}
           </DialogDescription>
         </div>
 
-        {view === 'wait' && wait ? (
-          <SnoozeWaitPicker
-            excludeTaskIds={snoozeTaskIds ?? []}
-            initial={snoozeWakeOn}
-            initialUntil={snoozeWakeOn ? snoozedUntil : null}
-            error={waitError}
-            busy={wait.busy}
-            onBack={() => {
-              setView('list')
-              setWaitError(null)
-            }}
-            onSnooze={(wakeOn, until) => {
-              setWaitError(null)
-              wait.snooze(wakeOn, until).then(
-                (tasks) => {
-                  onWaitSnoozed?.(tasks)
-                  close(false)
-                },
-                (err: unknown) => setWaitError(err instanceof Error ? err.message : String(err))
-              )
-            }}
-          />
-        ) : view === 'calendar' ? (
+        {view === 'calendar' ? (
           <CalendarPicker
             onBack={() => setView('list')}
             onPick={(at) => {
@@ -282,9 +192,6 @@ function SnoozeDialogView({
                     <span className={ROW_HINT}>{formatSnoozeAt(option.at, now)}</span>
                   )}
                   {option.kind === 'unsnooze' && <span className={ROW_HINT}>{option.was}</span>}
-                  {option.kind === 'wait' && (
-                    <Hourglass className="size-3.5 shrink-0" aria-hidden />
-                  )}
                 </button>
               ))}
             </div>

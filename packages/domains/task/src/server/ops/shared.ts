@@ -21,11 +21,9 @@ import {
   reparentErrorMessage,
   wakesFromSnooze,
   snoozeOfWrite,
-  parseSnoozeWakeOn,
   parseSnoozeWokeBy,
   type ReparentTaskRow
 } from '@slayzone/task-contracts'
-import { checkSnoozeWakeOn } from '../snooze-condition.js'
 import { resetConversation } from './task-conversations.js'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import { buildTaskUpdatedEvents } from '../history.js'
@@ -422,8 +420,6 @@ export function parseTask(row: Record<string, unknown> | undefined): Task | null
     needs_attention: Boolean(row.needs_attention),
     acknowledged: Boolean(row.acknowledged ?? !row.needs_attention),
     untouched: Boolean(row.untouched),
-    snooze_wake_on: parseSnoozeWakeOn(row.snooze_wake_on),
-    snooze_woke_by: parseSnoozeWokeBy(row.snooze_woke_by),
     unblocked_by: parseSnoozeWokeBy(row.unblocked_by),
     blocker_match: row.blocker_match === 'any' ? 'any' : 'all',
     dev_url_toast_dismissed: Boolean(row.dev_url_toast_dismissed),
@@ -1107,7 +1103,6 @@ interface UpdateTargetRow {
   is_temporary: number
   is_blocked: number
   snoozed_until: string | null
-  snooze_wake_on: string | null
 }
 
 interface UpdateTarget {
@@ -1121,7 +1116,7 @@ interface UpdateTarget {
 
 async function readUpdateTarget(db: SlayzoneDb, data: UpdateTaskInput): Promise<UpdateTarget> {
   const existing = await db.get<UpdateTargetRow>(
-    'SELECT project_id, status, is_temporary, is_blocked, snoozed_until, snooze_wake_on FROM tasks WHERE id = ?',
+    'SELECT project_id, status, is_temporary, is_blocked, snoozed_until FROM tasks WHERE id = ?',
     [data.id]
   )
   const targetProjectId = data.projectId ?? existing?.project_id
@@ -1185,11 +1180,6 @@ function assertValidTaskUpdate(data: UpdateTaskInput, target: UpdateTarget): voi
 /** `updateTask`'s invariant check on its own, for validating a batch before writing any of it. */
 export async function validateTaskUpdate(db: SlayzoneDb, data: UpdateTaskInput): Promise<void> {
   assertValidTaskUpdate(data, await readUpdateTarget(db, data))
-  // A snooze on other tasks: checked before a batch writes anything, too.
-  if (data.snoozeWakeOn) {
-    const checked = await checkSnoozeWakeOn(db, data.id, data.snoozeWakeOn)
-    if (!checked.ok) throw new InvalidTaskUpdateError(checked.error)
-  }
 }
 
 /**
@@ -1779,20 +1769,10 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     fields.push('loop_config = ?')
     values.push(data.loopConfig ? JSON.stringify(data.loopConfig) : null)
   }
-  // A snooze is one thing (`snoozeOfWrite`): writing its time or its condition replaces
-  // both, and drops why the hub last woke the task. A condition is checked first (the
-  // tasks it waits on exist, it is not met already) and comes back with its watches
-  // already met latched.
   const snooze = snoozeOfWrite(data)
   if (snooze) {
-    let wakeOn = snooze.wakeOn
-    if (wakeOn) {
-      const checked = await checkSnoozeWakeOn(db, data.id, wakeOn)
-      if (!checked.ok) throw new InvalidTaskUpdateError(checked.error)
-      wakeOn = checked.wakeOn
-    }
-    fields.push('snoozed_until = ?', 'snooze_wake_on = ?', 'snooze_woke_by = ?')
-    values.push(snooze.until, wakeOn ? JSON.stringify(wakeOn) : null, null)
+    fields.push('snoozed_until = ?')
+    values.push(snooze.until)
   }
   if (data.duplicateOfId !== undefined) {
     if (data.duplicateOfId !== null) {
@@ -1852,15 +1832,7 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     normalizedStatusForWrite !== undefined &&
     isTerminalStatus(normalizedStatusForWrite, targetColumns)
   const wakes =
-    !!existing &&
-    !closing &&
-    wakesFromSnooze(
-      {
-        snoozed_until: existing.snoozed_until,
-        snooze_wake_on: parseSnoozeWakeOn(existing.snooze_wake_on)
-      },
-      data
-    )
+    !!existing && !closing && wakesFromSnooze({ snoozed_until: existing.snoozed_until }, data)
   // Blocking a task by hand acknowledges it (it waits on someone else, not on you);
   // unblocking it asks for you again — unless a link or a task on another hub still
   // blocks it either way (`block-attention.ts`). A flag the caller sets itself wins.
@@ -2092,11 +2064,10 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
   if (reachedTerminal) {
     runtimeAdapters.onReachedTerminal(data.id)
   }
-  // Clear snooze (its time and its condition) when task reaches terminal status
+  // Clear snooze when task reaches terminal status
   if (reachedTerminal && !snooze) {
     await db.run(
-      `UPDATE tasks SET snoozed_until = NULL, snooze_wake_on = NULL
-        WHERE id = ? AND (snoozed_until IS NOT NULL OR snooze_wake_on IS NOT NULL)`,
+      `UPDATE tasks SET snoozed_until = NULL WHERE id = ? AND snoozed_until IS NOT NULL`,
       [data.id]
     )
   }

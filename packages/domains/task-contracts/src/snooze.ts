@@ -14,29 +14,29 @@ import type { Task } from './types'
 /**
  * Snooze and the agent statuses — the ONE rule every surface follows.
  *
- * A snooze waits for a time (`snoozed_until`), for other tasks to reach a state
- * (`snooze_wake_on`: their status, or where their agent stands), or both — then it
- * wakes at whichever comes first. While a task is snoozed ({@link isTaskSnoozed}) it is
+ * A snooze waits for a time (`snoozed_until`). Waiting for other tasks to reach a state
+ * is blocking, not snoozing (`blocker-wait.ts`): the states it waits for are defined
+ * here. While a task is snoozed ({@link isTaskSnoozed}) it is
  * just snoozed: NEITHER unread (the dot, `needs_attention`) NOR unacknowledged (Needs
  * you). Both are masked, not erased: the hub keeps maintaining the stored flags, nothing
  * reads them until the task wakes. A blocker (a question or permission prompt) does not
  * pull a snoozed task into Needs you either — the user asked not to be bothered until
  * then.
  *
- * Waking — the time runs out or the watched tasks get there (the hub's scheduler,
- * `snooze-wake.ts` in `@slayzone/task`), or the user unsnoozes it — gives the task
+ * Waking — the time runs out (the hub's scheduler, `snooze-wake.ts` in
+ * `@slayzone/task`), or the user unsnoozes it — gives the task
  * BOTH: unread, stamped now, and unacknowledged ({@link snoozeWakePatch}), so it lands
  * in Needs you with its dot. Every wake is one write, the hub's `updateTask` clearing a
  * snooze the task had ({@link wakesFromSnooze}).
  */
 
-// --- Waiting on other tasks --------------------------------------------------------
+// --- Waiting on other tasks (blockers) ---------------------------------------------
 
-/** Where a watched task's agent stands, as a snooze can wait for it. */
+/** Where a watched task's agent stands, as a blocker can be waited for. */
 export const SNOOZE_AGENT_STATES = ['stopped', 'needs-you', 'running'] as const
 export type SnoozeAgentState = (typeof SNOOZE_AGENT_STATES)[number]
 
-/** The most tasks one snooze can wait on. */
+/** The most tasks one task can be blocked on at once. */
 export const SNOOZE_WATCH_LIMIT = 20
 
 export const snoozeWatchStateSchema = z.discriminatedUnion('kind', [
@@ -48,53 +48,22 @@ export const snoozeWatchStateSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent'), agent: z.enum(SNOOZE_AGENT_STATES) })
 ])
 
-const watchSchema = z.object({
-  taskId: z.string().min(1),
-  state: snoozeWatchStateSchema,
-  /** When the hub saw it met (epoch ms): it stays met from then on. Set by the hub. */
-  metAt: z.number().nullable().optional()
-})
-
-/** A snooze's condition: wake once all (or any) of these tasks reached their state. */
-export const snoozeWakeOnSchema = z.object({
-  match: z.enum(['all', 'any']),
-  watches: z.array(watchSchema).min(1).max(SNOOZE_WATCH_LIMIT)
-})
-
 export type SnoozeWatchState = z.infer<typeof snoozeWatchStateSchema>
-export type SnoozeWatch = z.infer<typeof watchSchema>
-export type SnoozeWakeOn = z.infer<typeof snoozeWakeOnSchema>
 
-/** Why the hub woke a task waiting on other tasks (`tasks.snooze_woke_by`). */
+/** Why the hub unblocked a task (`tasks.unblocked_by`). */
 export interface SnoozeWokeBy {
   /** Epoch ms. */
   at: number
   /**
-   * `met`: the watched tasks got there. `gone`: a watched task was deleted or archived.
-   * `time`: a block by hand reached the time it was set to lift (`blocked_until`; only
-   * in `tasks.unblocked_by`).
+   * `met`: the blockers got there. `gone`: a blocker was deleted or archived. `time`:
+   * the block reached the time it was set to lift (`blocked_until`).
    */
   reason: 'met' | 'gone' | 'time'
-  /** The watched tasks that did it. */
+  /** The blockers that did it. */
   taskIds: string[]
 }
 
-/** A stored condition (the JSON column, or already parsed); null when absent or malformed. */
-export function parseSnoozeWakeOn(raw: unknown): SnoozeWakeOn | null {
-  if (raw === null || raw === undefined || raw === '') return null
-  let value = raw
-  if (typeof raw === 'string') {
-    try {
-      value = JSON.parse(raw)
-    } catch {
-      return null
-    }
-  }
-  const parsed = snoozeWakeOnSchema.safeParse(value)
-  return parsed.success ? parsed.data : null
-}
-
-/** A stored wake reason; null when absent or malformed. */
+/** A stored unblock reason; null when absent or malformed. */
 export function parseSnoozeWokeBy(raw: unknown): SnoozeWokeBy | null {
   if (raw === null || raw === undefined || raw === '') return null
   try {
@@ -149,47 +118,8 @@ export function snoozeWatchMet(state: SnoozeWatchState, facts: SnoozeWatchFacts)
   }
 }
 
-export interface SnoozeWakeOnVerdict {
-  /** The condition with every watch met now latched (`metAt`). */
-  wakeOn: SnoozeWakeOn
-  /** A watch was latched: store `wakeOn`. */
-  changed: boolean
-  /** Wake the task, and why; null: keep waiting. */
-  wake: Omit<SnoozeWokeBy, 'at'> | null
-}
-
 /**
- * Looks at a condition against its watched tasks now (`factsOf`: null = the task is
- * deleted or archived). A watch met is latched — it stays met even if its task moves on
- * — so "all" means every one got there at some point since the snooze. A watched task
- * gone wakes the task at once: it can never get there.
- */
-export function evaluateSnoozeWakeOn(
-  wakeOn: SnoozeWakeOn,
-  factsOf: (taskId: string) => SnoozeWatchFacts | null,
-  now: number
-): SnoozeWakeOnVerdict {
-  const gone: string[] = []
-  let changed = false
-  const watches = wakeOn.watches.map((watch) => {
-    const facts = factsOf(watch.taskId)
-    if (!facts) {
-      gone.push(watch.taskId)
-      return watch
-    }
-    if (watch.metAt != null || !snoozeWatchMet(watch.state, facts)) return watch
-    changed = true
-    return { ...watch, metAt: now }
-  })
-  const next = changed ? { ...wakeOn, watches } : wakeOn
-  if (gone.length > 0) return { wakeOn: next, changed, wake: { reason: 'gone', taskIds: gone } }
-  const met = watches.filter((w) => w.metAt != null).map((w) => w.taskId)
-  const wakes = wakeOn.match === 'any' ? met.length > 0 : met.length === watches.length
-  return { wakeOn: next, changed, wake: wakes ? { reason: 'met', taskIds: met } : null }
-}
-
-/**
- * A watched state as typed (`slay tasks snooze --wait <task>=<state>`): `agent:`,
+ * A watched state as typed (`slay tasks blockers --until <state>`): `agent:`,
  * `status:` or `category:` says which kind; bare, an agent word (stopped, needs-you,
  * running) first, then a column of the watched task's project (`columns`: id, label or
  * slug), then a category (completed, canceled, …). Null: none of them.
@@ -221,22 +151,20 @@ export function resolveSnoozeWatchState(
 
 // --- Snoozed or not ----------------------------------------------------------------
 
-/** The task fields a snooze is made of. `snooze_wake_on` absent: an older hub. */
-export type SnoozeFields = Pick<Task, 'snoozed_until'> & Partial<Pick<Task, 'snooze_wake_on'>>
+/** The task fields a snooze is made of. */
+export type SnoozeFields = Pick<Task, 'snoozed_until'>
 
 /**
  * Whether `task` is snoozed at `now` (epoch ms; default: the clock): its time is still
- * ahead, or it has no time and waits on other tasks. A time passed is due — the hub
- * wakes it — even if the tasks it waits on are not there yet.
+ * ahead. A time passed is due — the hub wakes it.
  */
 export function isTaskSnoozed(task: SnoozeFields, now: number = Date.now()): boolean {
-  if (task.snoozed_until) return timeOf(task.snoozed_until) > now
-  return !!task.snooze_wake_on
+  return !!task.snoozed_until && timeOf(task.snoozed_until) > now
 }
 
 /** Whether `task` has a snooze at all: snoozed now, or run out and not woken yet. */
 export function hasSnooze(task: SnoozeFields): boolean {
-  return !!task.snoozed_until || !!task.snooze_wake_on
+  return !!task.snoozed_until
 }
 
 /** Whether `task` shows as unread: its `needs_attention`, masked while it is snoozed. */
@@ -250,14 +178,12 @@ export function isUnread(
 /** The row a task wakes to (`now`: epoch ms): unread from now, unacknowledged, not snoozed. */
 export function snoozeWakePatch(now: number): {
   snoozed_until: null
-  snooze_wake_on: null
   needs_attention: true
   needs_attention_at: number
   acknowledged: false
 } {
   return {
     snoozed_until: null,
-    snooze_wake_on: null,
     needs_attention: true,
     needs_attention_at: now,
     acknowledged: false
@@ -267,19 +193,12 @@ export function snoozeWakePatch(now: number): {
 /** A task write's snooze fields (`UpdateTaskInput`). */
 export interface SnoozeWrite {
   snoozedUntil?: string | null
-  snoozeWakeOn?: SnoozeWakeOn | null
 }
 
-/**
- * The snooze a write leaves; undefined: it writes none. A snooze is one thing: writing
- * either field replaces all of it, the other cleared — so `snoozedUntil: null` (every
- * Unsnooze) ends a snooze of any kind, and snoozing to a time drops a condition.
- */
-export function snoozeOfWrite(
-  write: SnoozeWrite
-): { until: string | null; wakeOn: SnoozeWakeOn | null } | undefined {
-  if (write.snoozedUntil === undefined && write.snoozeWakeOn === undefined) return undefined
-  return { until: write.snoozedUntil ?? null, wakeOn: write.snoozeWakeOn ?? null }
+/** The snooze a write leaves; undefined: it writes none (`snoozedUntil: null`: Unsnooze). */
+export function snoozeOfWrite(write: SnoozeWrite): { until: string | null } | undefined {
+  if (write.snoozedUntil === undefined) return undefined
+  return { until: write.snoozedUntil }
 }
 
 /**
@@ -290,7 +209,7 @@ export function snoozeOfWrite(
  */
 export function wakesFromSnooze(before: SnoozeFields, write: SnoozeWrite): boolean {
   const next = snoozeOfWrite(write)
-  return hasSnooze(before) && !!next && next.until === null && next.wakeOn === null
+  return hasSnooze(before) && !!next && next.until === null
 }
 
 /**
@@ -344,28 +263,4 @@ export function describeSnoozeWatchState(
     case 'agent':
       return AGENT_LABELS[state.agent]
   }
-}
-
-/**
- * What a snooze waits for, in words: each watched task's title and state, joined by
- * "and" (all) or "or" (any); a watch already met is marked ✓. `lookup`: a watched
- * task's title and its project's columns (undefined: unknown here — "a task").
- */
-export function describeSnoozeWait(
-  wakeOn: SnoozeWakeOn,
-  lookup: (taskId: string) => { title: string; columns?: ColumnConfig[] | null } | undefined
-): string {
-  const parts = wakeOn.watches.map((watch) => {
-    const known = lookup(watch.taskId)
-    const met = watch.metAt != null ? ' ✓' : ''
-    const title = known?.title ?? 'a task'
-    // "Beta's agent stops", "Beta needs you", "Beta is in Review".
-    const owner =
-      watch.state.kind === 'agent' && watch.state.agent !== 'needs-you' ? `${title}'s` : title
-    return `${owner} ${describeSnoozeWatchState(watch.state, known?.columns)}${met}`
-  })
-  const join = wakeOn.match === 'any' ? ' or ' : ' and '
-  return parts.length <= 2
-    ? parts.join(join)
-    : `${parts.slice(0, -1).join(', ')}${join}${parts[parts.length - 1]}`
 }

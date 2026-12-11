@@ -406,11 +406,7 @@ export function openDemoHub(options: DemoHubOptions = {}): DemoHub {
       if (input.blockedComment !== undefined) fields.blocked_comment = input.blockedComment
       // A snooze write replaces the whole snooze, as the hub's updateTask does.
       const snooze = snoozeOfWrite(input)
-      if (snooze) {
-        fields.snoozed_until = snooze.until
-        fields.snooze_wake_on = snooze.wakeOn
-        fields.snooze_woke_by = null
-      }
+      if (snooze) fields.snoozed_until = snooze.until
       // Unsnoozing wakes the task, as the hub's updateTask does (snooze.ts).
       if (wakesFromSnooze(task, input)) {
         const wake = snoozeWakePatch(Date.now())

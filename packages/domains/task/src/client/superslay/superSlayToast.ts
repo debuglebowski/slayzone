@@ -1,4 +1,3 @@
-import { describeSnoozeWait } from '@slayzone/task-contracts'
 import { toast } from '@slayzone/ui'
 import { formatSnoozeAt } from '../snooze-time'
 import type { TaskChange } from './taskChange'
@@ -38,8 +37,6 @@ export interface SuperSlayToastInput {
   now: Date
   /** Snooze, Blocked: when it ends (ISO). */
   until?: string | null
-  /** Snooze: what it waits for, in words (`describeSnoozeWait`). */
-  wait?: string
   /** Blocked: how many tasks it waits on. */
   blockers?: number
   /** Done: the subtasks completed with it. */
@@ -55,10 +52,8 @@ export function superSlayActionText(input: SuperSlayToastInput): string {
   switch (input.kind) {
     case 'acknowledge':
       return `Acknowledged ${t}`
-    case 'snooze': {
-      const until = [input.wait, when].filter(Boolean).join(', or ')
-      return until ? `Snoozed ${t} until ${until}` : `Snoozed ${t}`
-    }
+    case 'snooze':
+      return when ? `Snoozed ${t} until ${when}` : `Snoozed ${t}`
     case 'unsnooze':
       return `Unsnoozed ${t}`
     case 'block':
@@ -81,27 +76,13 @@ export function superSlayActionText(input: SuperSlayToastInput): string {
   }
 }
 
-/** A watched task's title and its project's columns, for a snooze's wait in words. */
-export type SuperSlayToastLookup = Parameters<typeof describeSnoozeWait>[1]
-
 /** What `change` did to the task titled `title`, in a line. */
-export function superSlayChangeText(
-  change: TaskChange,
-  title: string,
-  now: Date,
-  lookup: SuperSlayToastLookup
-): string {
+export function superSlayChangeText(change: TaskChange, title: string, now: Date): string {
   const p = change.payload ?? {}
   const base = { kind: change.kind, title, now }
   switch (change.kind) {
-    case 'snooze': {
-      const wakeOn = change.after.snoozeWakeOn
-      return superSlayActionText({
-        ...base,
-        until: change.after.snoozedUntil ?? null,
-        wait: wakeOn?.watches.length ? describeSnoozeWait(wakeOn, lookup) : undefined
-      })
-    }
+    case 'snooze':
+      return superSlayActionText({ ...base, until: change.after.snoozedUntil ?? null })
     case 'block':
       return superSlayActionText({
         ...base,

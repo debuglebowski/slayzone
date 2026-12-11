@@ -32,8 +32,7 @@ const task = (
   archived_at,
   acknowledged,
   needs_attention: !acknowledged,
-  snoozed_until: null,
-  snooze_wake_on: null
+  snoozed_until: null
 })
 
 /** A project whose own columns name a review column differently and finish in "Shipped". */

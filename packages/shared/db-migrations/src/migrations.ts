@@ -6639,6 +6639,70 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec(`ALTER TABLE tasks ADD COLUMN blocker_match TEXT DEFAULT NULL`)
     }
+  },
+  {
+    // Snoozing until other tasks reach a state is gone: blocking on them does it. A task
+    // still waiting becomes blocked on those tasks — each link with its state (null:
+    // done), a watch already met already met, "any" kept — its time limit becomes the
+    // block's time (`blocked_until`; a block time it had stays when there is none), and
+    // it is no longer snoozed. Blocked, it is acknowledged (blocking does that): out of
+    // Needs you, as it was while snoozed. Unreadable: the snooze just ends. Then the
+    // snooze-wait columns go.
+    version: 259,
+    up: (db) => {
+      const rows = db
+        .prepare(
+          'SELECT id, snoozed_until, snooze_wake_on FROM tasks WHERE snooze_wake_on IS NOT NULL'
+        )
+        .all() as Array<{ id: string; snoozed_until: string | null; snooze_wake_on: string }>
+      const now = Date.now()
+      const link = db.prepare(
+        `INSERT OR IGNORE INTO task_dependencies (task_id, blocks_task_id, wait_state, met_at, added_at)
+         SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?)`
+      )
+      const blocked = db.prepare(
+        `UPDATE tasks SET snoozed_until = NULL, blocked_until = COALESCE(?, blocked_until),
+           blocker_match = COALESCE(?, blocker_match), acknowledged = 1, needs_attention = 0,
+           needs_attention_at = NULL
+         WHERE id = ?`
+      )
+      const ended = db.prepare('UPDATE tasks SET snoozed_until = NULL WHERE id = ?')
+      for (const row of rows) {
+        let wait: {
+          match?: unknown
+          watches?: Array<{ taskId?: unknown; state?: unknown; metAt?: unknown }>
+        } | null = null
+        try {
+          wait = JSON.parse(row.snooze_wake_on)
+        } catch {
+          wait = null
+        }
+        const watches = Array.isArray(wait?.watches)
+          ? wait.watches.filter((w) => typeof w?.taskId === 'string' && w.taskId !== row.id)
+          : []
+        if (watches.length === 0) {
+          ended.run(row.id)
+          continue
+        }
+        for (const w of watches) {
+          const state = w.state as { kind?: string; category?: string } | undefined
+          const isDone = state?.kind === 'category' && state.category === 'completed'
+          link.run(
+            w.taskId,
+            row.id,
+            isDone || !state ? null : JSON.stringify(state),
+            typeof w.metAt === 'number' ? w.metAt : null,
+            now,
+            w.taskId
+          )
+        }
+        blocked.run(row.snoozed_until, wait?.match === 'any' ? 'any' : null, row.id)
+      }
+      db.exec(`
+        ALTER TABLE tasks DROP COLUMN snooze_wake_on;
+        ALTER TABLE tasks DROP COLUMN snooze_woke_by;
+      `)
+    }
   }
 ]
 

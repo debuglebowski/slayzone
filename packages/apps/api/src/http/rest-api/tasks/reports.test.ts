@@ -91,7 +91,7 @@ describe('/api/tasks/:id/reports', () => {
     const before = (await rest.request<Ok<Data>>('GET', path)).body.data.reports.length
     for (const [body, hint] of [
       [{ type: 'done', text: 'x' }, /slay tasks update --status review/],
-      [{ type: 'blocked', text: 'x' }, /slay tasks snooze --wait/],
+      [{ type: 'blocked', text: 'x' }, /slay tasks blockers --add/],
       [{ type: 'ask', text: 'Q?', options: [{ title: 'A' }] }, /your own session/],
       [{ type: 'answer', ref: 'abc', text: 'A' }, /slay agent send/],
       [{ type: 'todo', item: 'x' }, /TodoWrite/],

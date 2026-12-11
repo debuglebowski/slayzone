@@ -20,7 +20,7 @@ One line, written for someone who has not read the conversation.
 | Old | Now |
 |---|---|
 | `slay report done` | `slay tasks update --status review` (or the project's review status) |
-| `slay report blocked` on CI or another task | `slay tasks snooze --wait <task>=<state>` or `--until <time>` (see slay-tasks) |
+| `slay report blocked` on CI or another task | Another task: `slay tasks blockers --add <task> [--until <state>]`; CI or a time: `slay tasks snooze --until <time>` (see slay-tasks) |
 | `slay report ask` | Ask in your own session (chat or terminal); the user, or your orchestrator, answers you there |
 | `slay report answer` / `forward` | An orchestrator answers a task's agent with `slay agent send --task <id> "…"` (see slay-orchestrate) |
 | `slay report todo` | Use your own todo tool; SlayZone mirrors it |

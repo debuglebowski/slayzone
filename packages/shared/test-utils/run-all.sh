@@ -2369,13 +2369,14 @@ run_harness packages/domains/task/src/server/new-task-needs-you.test.ts
 run_harness packages/domains/task/src/server/smart-queue-fields.test.ts
 run_harness packages/domains/task/src/server/snooze-condition.test.ts
 run_harness packages/domains/task-contracts/src/blocker-wait.test.ts
-run_harness packages/domains/task-contracts/src/snooze-wake-on.test.ts
+run_harness packages/domains/task-contracts/src/watch-state.test.ts
 run_harness packages/shared/db-migrations/src/v248-task-snooze-wake-on-migration.test.ts
 run_harness packages/shared/db-migrations/src/v249-blocker-waits-migration.test.ts
 run_harness packages/shared/db-migrations/src/v251-blocked-until-migration.test.ts
 run_harness packages/shared/db-migrations/src/v252-task-untouched-migration.test.ts
 run_harness packages/shared/db-migrations/src/v254-smart-queue-migration.test.ts
 run_harness packages/shared/db-migrations/src/v257-superslay-events-fence-migration.test.ts
+run_harness packages/shared/db-migrations/src/v259-snooze-waits-to-blockers-migration.test.ts
 run_harness packages/shared/workflow/src/columns.cache.test.ts
 run_vitest_files 'SuperSlay + snooze: Blocked dialog, watch state, tips, messages hook, stable app refs' \
   packages/apps/app/src/renderer/src/app-shell/AppRefs.stable.test.tsx \

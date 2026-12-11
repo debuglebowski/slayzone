@@ -31,8 +31,8 @@ import {
   TerminalProgressDot,
   useNow
 } from '@slayzone/ui'
-import { describeBlocked } from '../blocked-describe'
-import { describeSnooze, type SnoozeTaskLookup } from '../snooze-describe'
+import { describeBlocked, type BlockerLookup } from '../blocked-describe'
+import { describeSnooze } from '../snooze-describe'
 import { useTRPC } from '../trpc'
 import { useHubHasFeature } from '../useHubHasFeature'
 import type { SuperSlayBoard } from './useSuperSlayData'
@@ -122,7 +122,7 @@ export function SuperSlayQueuePanel({
       if (!next.delete(key)) next.add(key)
       return next
     })
-  const lookup: SnoozeTaskLookup = (id) => {
+  const lookup: BlockerLookup = (id) => {
     const t = tasks.find((x) => x.id === id)
     if (!t) return undefined
     return {
@@ -131,7 +131,7 @@ export function SuperSlayQueuePanel({
     }
   }
   const snoozeWait = (task: Task): QueueWait | null => {
-    const d = describeSnooze(task, lookup, new Date(now))
+    const d = describeSnooze(task, new Date(now))
     return d && { Icon: AlarmClockOff, short: d.short, long: d.long }
   }
   const orderLabel = chipsOf
@@ -294,7 +294,7 @@ function BlockedQueueRow({
   children
 }: {
   task: Task
-  lookup: SnoozeTaskLookup
+  lookup: BlockerLookup
   now: number
   children: (wait: QueueWait) => React.JSX.Element
 }): ReactNode {

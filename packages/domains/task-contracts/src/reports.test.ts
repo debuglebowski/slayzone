@@ -59,7 +59,9 @@ describe('checkReportInput', () => {
     expect(checkReportInput({ type: 'done', text: 'x' }, 'agent')).toBe(
       'slay report done was removed: set the task to review instead: slay tasks update --status review'
     )
-    expect(checkReportInput({ type: 'blocked', text: 'x' }, 'agent')).toMatch(/snooze --wait/)
+    expect(checkReportInput({ type: 'blocked', text: 'x' }, 'agent')).toMatch(
+      /slay tasks blockers --add/
+    )
     expect(checkReportInput({ type: 'ask', text: 'x' }, 'agent')).toMatch(/your own session/)
     expect(checkReportInput({ type: 'answer', text: 'x' }, 'user')).toMatch(/slay agent send/)
     expect(removedReportTypeHint('wait')).toMatch(/slay agent wait --controlled/)

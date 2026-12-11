@@ -38,6 +38,12 @@ describe('describeBlocked', () => {
     })
   })
 
+  it('on any of several: joined by "or", no count (the first one there unblocks)', () => {
+    expect(
+      describeBlocked({ ...byLinks, blocker_match: 'any' }, [link('a'), link('b')], lookup, NOW)
+    ).toEqual({ short: null, long: 'Blocked until Alpha is done or Beta is done' })
+  })
+
   it('on tasks with a time at the latest, and a note', () => {
     const d = describeBlocked(
       { ...byLinks, blocked_comment: 'needs the API', blocked_until: at(30 * 60_000) },

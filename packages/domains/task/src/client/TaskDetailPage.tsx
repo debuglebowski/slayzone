@@ -2687,7 +2687,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       kind,
       taskId: task.id,
       before,
-      after: { snoozedUntil: updated.snoozed_until, snoozeWakeOn: updated.snooze_wake_on ?? null },
+      after: { snoozedUntil: updated.snoozed_until },
       payload: kind === 'snooze' ? { until: updated.snoozed_until } : undefined
     })
   }
@@ -3706,8 +3706,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           }}
           description={task.title}
           snoozedUntil={task.snoozed_until}
-          snoozeWakeOn={task.snooze_wake_on}
-          snoozeTaskIds={[task.id]}
           onSnooze={(until) => {
             trackTask(task.id, 'task_snoozed')
             if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
@@ -3722,13 +3720,6 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                 settleSnooze(null)
               }
             )
-          }}
-          onWaitSnoozed={([updated]) => {
-            trackTask(task.id, 'task_snoozed')
-            if (snoozeOutcome.current) snoozeOutcome.current.chosen = true
-            const before = taskPatchOf(task, { snoozedUntil: null })
-            if (updated) handleTaskUpdate(updated)
-            snoozed('snooze', before, updated ?? null)
           }}
           onUnsnooze={() => {
             trackTask(task.id, 'task_unsnoozed')

@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { estimateSchema, estimateSourceSchema, nextRunMinutesSchema } from '../schemas'
-import { snoozeWakeOnSchema } from '../snooze'
 
 // Mirrors UpdateTaskInput (packages/domains/task-contracts/src/types.ts).
 // Scalars validated strictly; opaque JSON-blob shapes (providerConfig,
@@ -75,7 +74,6 @@ export const updateTaskInputSchema = z
 
     // Snooze + PR
     snoozedUntil: z.string().nullable().optional(),
-    snoozeWakeOn: snoozeWakeOnSchema.nullable().optional(),
     duplicateOfId: z.string().nullable().optional(),
     prUrl: z.string().nullable().optional(),
     issueUrl: z.string().nullable().optional(),

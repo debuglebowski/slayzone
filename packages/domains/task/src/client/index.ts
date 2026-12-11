@@ -42,7 +42,7 @@ export { TemplatesSettingsTab } from './TemplatesSettingsTab'
 export { SnoozeDialog, type SnoozeDialogProps } from './SnoozeDialog'
 export { DeclineDialog, DuplicateDialog } from './TriageDialogs'
 export { SnoozeMark, useSnoozeDescription } from './SnoozeMark'
-export { describeSnooze, formatSnoozeTimeLeft, type SnoozeTaskLookup } from './snooze-describe'
+export { describeSnooze, formatSnoozeTimeLeft } from './snooze-describe'
 export {
   getSnoozePresets,
   formatSnoozeTime,

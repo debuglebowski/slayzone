@@ -81,24 +81,14 @@ describe('SuperSlayQueuePanel', () => {
     expect(screen.queryByTestId('superslay-queue-blocked')).toBeNull()
   })
 
-  it('Snoozed: each task with its time left, or what it waits on', () => {
-    const alpha = task('a', 'Alpha')
+  it('Snoozed: each task with its time left', () => {
     const timed = task('s1', 'Timed', { snoozed_until: inHours(3) })
-    const waits = task('s2', 'Waits', {
-      snooze_wake_on: {
-        match: 'any',
-        watches: [{ taskId: 'a', state: { kind: 'category', category: 'completed' } }]
-      }
-    })
-    renderPanel({ snoozed: [timed, waits], tasks: [alpha, timed, waits] })
+    renderPanel({ snoozed: [timed], tasks: [timed] })
     const group = screen.getByTestId('superslay-queue-snoozed')
-    fireEvent.click(within(group).getByText(/Snoozed · 2/i))
-    expect(within(group).getByText(/Snoozed · 2/i)).toBeTruthy()
-    const [first, second] = within(group).getAllByTestId('superslay-queue-row-wait')
+    fireEvent.click(within(group).getByText(/Snoozed · 1/i))
+    const [first] = within(group).getAllByTestId('superslay-queue-row-wait')
     expect(first.textContent).toMatch(/^[23]h$/)
     expect(first.getAttribute('aria-label')).toMatch(/^Snoozed until /)
-    expect(second.textContent).toBe('waiting')
-    expect(second.getAttribute('aria-label')).toBe('Snoozed until Alpha is done')
   })
 
   it('Blocked: by hand with its note; on tasks, naming them', async () => {

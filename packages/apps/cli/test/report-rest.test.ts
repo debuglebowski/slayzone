@@ -131,7 +131,7 @@ describe.skipIf(!HAS_SLAY_BIN)('slay report', () => {
   test('each removed type exits 1 with one line naming its replacement; nothing stored', async () => {
     for (const [args, hint] of [
       [['report', 'done', 'Ready'], /slay tasks update --status review/],
-      [['report', 'blocked', 'CI'], /slay tasks snooze --wait/],
+      [['report', 'blocked', 'CI'], /slay tasks blockers --add/],
       [['report', 'ask', 'Pin?', '--option', 'Yes'], /ask in your own session/],
       [['report', 'answer', 'Yes', '--ask', 'abc'], /slay agent send/],
       [['report', 'forward', '--ask', 'abc'], /slay agent send/],

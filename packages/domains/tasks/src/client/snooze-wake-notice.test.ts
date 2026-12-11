@@ -1,24 +1,16 @@
 import { describe, expect, test } from 'vitest'
-import type { SnoozeWakeOn, SnoozeWokeBy } from '@slayzone/task-contracts'
-import { snoozeWakeBody, snoozeWakeNotices, unblockNotices } from './snooze-wake-notice'
+import type { SnoozeWokeBy } from '@slayzone/task-contracts'
+import { snoozeWakeNotices, unblockBody, unblockNotices } from './snooze-wake-notice'
 
 const NOW = Date.parse('2026-12-09T12:00:00Z')
-const row = (
-  id: string,
-  snoozed_until: string | null,
-  wait: { snooze_wake_on?: SnoozeWakeOn | null; snooze_woke_by?: SnoozeWokeBy | null } = {}
-) => ({ id, title: `T ${id}`, snoozed_until, ...wait })
-const WAIT: SnoozeWakeOn = {
-  match: 'all',
-  watches: [{ taskId: 'x', state: { kind: 'category', category: 'completed' } }]
-}
+const row = (id: string, snoozed_until: string | null) => ({ id, title: `T ${id}`, snoozed_until })
 
 describe('snoozeWakeNotices: which tasks the hub just woke (a desktop notification each)', () => {
   test('a snooze that ran out and is now cleared: woken', () => {
     const first = snoozeWakeNotices(new Map(), [row('a', '2026-12-09T11:59:59.000Z')], NOW)
     expect(first.woken).toEqual([])
     const next = snoozeWakeNotices(first.seen, [row('a', null)], NOW)
-    expect(next.woken.map((w) => w.task.id)).toEqual(['a'])
+    expect(next.woken.map((t) => t.id)).toEqual(['a'])
     expect(next.seen.size).toBe(0)
   })
 
@@ -29,9 +21,7 @@ describe('snoozeWakeNotices: which tasks the hub just woke (a desktop notificati
 
   test("a hub clock a little ahead of this one still counts (the hub's wake is the truth)", () => {
     const { seen } = snoozeWakeNotices(new Map(), [row('a', '2026-12-09T12:00:30.000Z')], NOW)
-    expect(snoozeWakeNotices(seen, [row('a', null)], NOW).woken.map((w) => w.task.id)).toEqual([
-      'a'
-    ])
+    expect(snoozeWakeNotices(seen, [row('a', null)], NOW).woken.map((t) => t.id)).toEqual(['a'])
   })
 
   test('first sight, re-snoozed, or gone: nothing', () => {
@@ -39,42 +29,27 @@ describe('snoozeWakeNotices: which tasks the hub just woke (a desktop notificati
     const { seen } = snoozeWakeNotices(new Map(), [row('a', '2026-12-09T11:00:00.000Z')], NOW)
     const resnoozed = snoozeWakeNotices(seen, [row('a', '2026-12-10T00:00:00.000Z')], NOW)
     expect(resnoozed.woken).toEqual([])
-    expect(resnoozed.seen.get('a')).toEqual({ until: '2026-12-10T00:00:00.000Z', waiting: false })
+    expect(resnoozed.seen.get('a')).toBe('2026-12-10T00:00:00.000Z')
     const gone = snoozeWakeNotices(seen, [], NOW)
     expect(gone.woken).toEqual([])
     expect(gone.seen.size).toBe(0)
   })
-
-  test('a wait the hub saw met: woken, with why', () => {
-    const { seen } = snoozeWakeNotices(new Map(), [row('a', null, { snooze_wake_on: WAIT })], NOW)
-    const wokeBy: SnoozeWokeBy = { at: NOW, reason: 'met', taskIds: ['x'] }
-    const next = snoozeWakeNotices(seen, [row('a', null, { snooze_woke_by: wokeBy })], NOW)
-    expect(next.woken).toEqual([{ task: expect.objectContaining({ id: 'a' }), wokeBy }])
-  })
-
-  test('a wait unsnoozed by hand (no wake recorded): nothing', () => {
-    const { seen } = snoozeWakeNotices(new Map(), [row('a', null, { snooze_wake_on: WAIT })], NOW)
-    expect(snoozeWakeNotices(seen, [row('a', null)], NOW).woken).toEqual([])
-  })
 })
 
-describe('snoozeWakeBody: what the notification says', () => {
+describe('unblockBody: what the notification says', () => {
   const titles = (id: string) => ({ x: 'Alpha', y: 'Beta' })[id]
-  test('a time: the title', () => {
-    expect(snoozeWakeBody({ title: 'Me' }, null, titles)).toBe('Me')
-  })
   test('met: which tasks got there', () => {
     expect(
-      snoozeWakeBody({ title: 'Me' }, { at: 1, reason: 'met', taskIds: ['x', 'y'] }, titles)
+      unblockBody({ title: 'Me' }, { at: 1, reason: 'met', taskIds: ['x', 'y'] }, titles)
     ).toBe('Me — Alpha and Beta got there')
   })
   test('time: a block by hand that lifted', () => {
-    expect(snoozeWakeBody({ title: 'Me' }, { at: 1, reason: 'time', taskIds: [] }, titles)).toBe(
+    expect(unblockBody({ title: 'Me' }, { at: 1, reason: 'time', taskIds: [] }, titles)).toBe(
       'Me — time to look at it again'
     )
   })
   test('gone: which task went', () => {
-    expect(snoozeWakeBody({ title: 'Me' }, { at: 1, reason: 'gone', taskIds: ['z'] }, titles)).toBe(
+    expect(unblockBody({ title: 'Me' }, { at: 1, reason: 'gone', taskIds: ['z'] }, titles)).toBe(
       'Me — a task was deleted or archived'
     )
   })

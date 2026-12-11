@@ -191,13 +191,10 @@ export function TaskStatusMenu({
           onOpenChange={setSnoozeOpen}
           description={task.title}
           snoozedUntil={task.snoozed_until}
-          snoozeWakeOn={task.snooze_wake_on}
-          snoozeTaskIds={[task.id]}
           onSnooze={(until) => {
             trackTask(task.id, 'task_snoozed')
             update({ snoozedUntil: until })
           }}
-          onWaitSnoozed={() => trackTask(task.id, 'task_snoozed')}
           onUnsnooze={() => {
             trackTask(task.id, 'task_unsnoozed')
             update({ snoozedUntil: null })

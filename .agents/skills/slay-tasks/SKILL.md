@@ -49,10 +49,7 @@ Task commands are the core of the slay CLI. Most commands accept an optional `[i
 
 - `slay tasks open [id] [--background]` — focus the task in the SlayZone app window. `--background` adds the tab without switching focus or stealing OS window focus (use for bulk-dispatch flows).
 
-- `slay tasks snooze [id] [--until <YYYY-MM-DD|ISO|+Nd|+Nh>] [--wait <task>=<state>]... [--any]` — snooze a task (hidden from the board's columns and SuperSlay until it wakes, then unread): until a time, until other tasks reach a state, or both (whichever comes first). Replaces any snooze it had.
-  - `--wait` is repeatable; `<state>` is a status of the task's project (`review`), a category (`completed`, `started`), or where its agent stands (`agent:stopped`, `agent:needs-you`, `agent:running`). Prefix `status:` / `category:` when a name is ambiguous
-  - Several `--wait`: wakes when all get there; `--any`: when the first does. A watched task deleted or archived wakes it at once
-  - Refused when the wait is already the case, or a task waits on itself
+- `slay tasks snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>` — snooze a task until a time (hidden from the board's columns and SuperSlay until it wakes, then unread). Replaces any snooze it had. To wait on other tasks, block on them (`slay tasks blockers`)
 - `slay tasks unsnooze [id]` — end the task's snooze now.
 
 - `slay tasks search <query> [--project <name|id>] [--limit <n>] [--json]` — case-insensitive substring search across title and description.
@@ -105,7 +102,7 @@ Two independent blocking mechanisms: dependency-based blockers (task A blocks ta
 
 - `slay tasks blockers [id] [--add <ids...>] [--remove <ids...>] [--set <ids...>] [--clear] [--until <state>] [--any | --all] [--json]` — view or modify dependency blockers — tasks that must reach a state (default: done) before this one.
   - Without write flags, lists current blockers, each with what it waits for and whether it got there
-  - `--until <state>` (with `--add`/`--set`): what the blockers must reach — same states as `snooze --wait` (a status, a category, `agent:stopped` …)
+  - `--until <state>` (with `--add`/`--set`): what the blockers must reach — a status of the blocker's project (`review`), a category (`completed`, `started`), or where its agent stands (`agent:stopped`, `agent:needs-you`, `agent:running`). Prefix `status:` / `category:` when a name is ambiguous. Different states for different blockers: one `--add` per state
   - The hub clears a blocker once it gets there (or is deleted/archived): it stays listed but no longer blocks. When the last one clears (and the task is not `blocked --on`), the task becomes unread
   - `--any` (with `--add`/`--set`): unblocked by the first blocker to get there (the rest count as cleared); `--all` (default): once every one got there
   - A task cannot block itself

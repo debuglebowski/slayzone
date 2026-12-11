@@ -56,7 +56,7 @@ It returns as soon as a task you control ends its turn, fails, exits, or waits o
 | Turn ended | Read what it said: `slay agent read --task <id> --last 20`. A question: answer it if the task, the code or the user's earlier answers settle it (`slay agent send --task <id> "…"`); otherwise ask the user in your own session and pass the answer on. Never guess on the user's behalf. Finished: verify (below), then `slay tasks update <id> --status review` (or the project's review status). |
 | Plan waiting (`slay agent status`: prompt kind `plan`) | Review it against the bar below. Chat agent: `slay chat allow <requestId> --task <id>`, or `slay chat deny <requestId> -m "<specific feedback>" --task <id>` and review again. Terminal agent: read it with `slay agent read --task <id>` and answer the menu with `slay pty submit`. |
 | Other prompt (permission, question) | Chat: `slay chat prompts` then `allow` / `answer`. Edits inside an approved plan: allow. Anything outside the plan or destructive: ask the user in your own session first. |
-| Waiting on CI or another task | Snooze it until then (`slay tasks snooze <id> --wait <task>=<state>` or `--until`), then `slay agent send` it on when it wakes. |
+| Waiting on CI or another task | Block it on that task (`slay tasks blockers <id> --add <task> [--until <state>]`) or snooze it until a time (`slay tasks snooze <id> --until <time>`), then `slay agent send` it on when it is unblocked or wakes. |
 | Failed or exited | `slay agent read --task <id> --last 20`; restart it with `slay agent send`, or tell the user what you saw. |
 | No progress for a long time, or the same output again and again | `slay agent read --task <id> --last 20`; nudge with `slay agent send`, or tell the user what you saw. |
 

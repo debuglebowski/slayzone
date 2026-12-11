@@ -514,7 +514,6 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
     { ...taskOwnerPrefix('params.id'), when: 'body.agentId' },
     taskPrefix('body.parentId'),
     taskPrefix('body.duplicateOfId'),
-    task('body.snoozeWakeOn.watches[].taskId'),
     path('body.worktreePath'),
     path('body.baseDir')
   ),

@@ -7,7 +7,6 @@ const task = {
   is_blocked: false,
   blocked_comment: null,
   snoozed_until: null,
-  snooze_wake_on: null,
   status: 'in_progress'
 }
 
@@ -20,10 +19,9 @@ describe('task changes (SuperSlay undo)', () => {
     expect(taskPatchOf(task, { status: 'done' })).toEqual({ status: 'in_progress' })
   })
 
-  it('a snooze keeps its time and its wait together', () => {
+  it('a snooze: its time', () => {
     expect(taskPatchOf(task, { snoozedUntil: '2026-12-11T08:00:00.000Z' })).toEqual({
-      snoozedUntil: null,
-      snoozeWakeOn: null
+      snoozedUntil: null
     })
   })
 

@@ -6,61 +6,50 @@ import { timeOf, type SnoozeWokeBy, type Task } from '@slayzone/task-contracts'
  */
 const CLOCK_SKEW_MS = 60_000
 
-type SnoozeRow = Pick<Task, 'id' | 'title' | 'snoozed_until'> &
-  Partial<Pick<Task, 'snooze_wake_on' | 'snooze_woke_by'>>
-
-/** A snooze as last seen: its time, and whether it waited on other tasks. */
-export interface SeenSnooze {
-  until: string | null
-  waiting: boolean
-}
+type SnoozeRow = Pick<Task, 'id' | 'title' | 'snoozed_until'>
 
 /**
  * Which tasks the hub just woke from their snooze (`snooze-wake.ts` in @slayzone/task),
- * from snoozes `seen` before that are now cleared: a time that had run out (give or
- * take {@link CLOCK_SKEW_MS}), or a wait on other tasks the hub saw met (it records
- * why: `snooze_woke_by`). One unsnoozed by hand is not one. Returns them, with why for a
- * wait, and the snoozes to remember for next time (task id → snooze).
+ * from snoozes `seen` before that are now cleared with their time run out (give or take
+ * {@link CLOCK_SKEW_MS}). One unsnoozed by hand is not one. Returns them, and the
+ * snoozes to remember for next time (task id → `snoozed_until`).
  */
 export function snoozeWakeNotices<T extends SnoozeRow>(
-  seen: ReadonlyMap<string, SeenSnooze>,
+  seen: ReadonlyMap<string, string>,
   tasks: readonly T[],
   now: number
-): { woken: Array<{ task: T; wokeBy: SnoozeWokeBy | null }>; seen: Map<string, SeenSnooze> } {
-  const woken: Array<{ task: T; wokeBy: SnoozeWokeBy | null }> = []
-  const next = new Map<string, SeenSnooze>()
+): { woken: T[]; seen: Map<string, string> } {
+  const woken: T[] = []
+  const next = new Map<string, string>()
   for (const task of tasks) {
-    if (task.snoozed_until || task.snooze_wake_on) {
-      next.set(task.id, { until: task.snoozed_until, waiting: !!task.snooze_wake_on })
+    if (task.snoozed_until) {
+      next.set(task.id, task.snoozed_until)
       continue
     }
-    const before = seen.get(task.id)
-    if (!before) continue
-    if (before.waiting && task.snooze_woke_by) woken.push({ task, wokeBy: task.snooze_woke_by })
-    else if (before.until !== null && timeOf(before.until) <= now + CLOCK_SKEW_MS)
-      woken.push({ task, wokeBy: null })
+    const until = seen.get(task.id)
+    if (until !== undefined && timeOf(until) <= now + CLOCK_SKEW_MS) woken.push(task)
   }
   return { woken, seen: next }
 }
 
 /**
- * A wake notification's body: the task's title, and for a wait why it woke ("Alpha and
- * Beta got there", "a task was deleted or archived"). `titleOf`: a task's title, if known.
+ * An unblock notification's body: the task's title and why it was unblocked ("Alpha and
+ * Beta got there", "a task was deleted or archived", its time ran out). `titleOf`: a
+ * task's title, if known.
  */
-export function snoozeWakeBody(
+export function unblockBody(
   task: { title: string },
-  wokeBy: SnoozeWokeBy | null,
+  unblockedBy: SnoozeWokeBy,
   titleOf: (taskId: string) => string | undefined
 ): string {
-  if (!wokeBy) return task.title
-  if (wokeBy.reason === 'time') return `${task.title} — time to look at it again`
-  const names = wokeBy.taskIds.map((id) => titleOf(id) ?? 'a task')
+  if (unblockedBy.reason === 'time') return `${task.title} — time to look at it again`
+  const names = unblockedBy.taskIds.map((id) => titleOf(id) ?? 'a task')
   const who =
     names.length <= 2
       ? names.join(' and ')
       : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   const what =
-    wokeBy.reason === 'gone'
+    unblockedBy.reason === 'gone'
       ? `${names.length > 1 ? 'were' : 'was'} deleted or archived`
       : 'got there'
   return `${task.title} — ${who} ${what}`

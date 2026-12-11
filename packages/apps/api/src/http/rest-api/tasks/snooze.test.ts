@@ -1,7 +1,7 @@
 /**
  * REST: POST / DELETE /api/tasks/:id/snooze (CLI `slay tasks snooze` / `unsnooze`):
- * snooze until a time, until other tasks reach a state (ids by prefix, states as typed),
- * or both; unsnooze wakes the task.
+ * snooze until a time; unsnooze wakes the task. Waiting on other tasks is blocking
+ * (`/api/tasks/:id/blockers`): a `wait` is refused, saying so.
  * Run with: ELECTRON_RUN_AS_NODE=1 ./node_modules/.bin/electron node_modules/vitest/vitest.mjs run --config packages/shared/test-utils/vitest.harness.config.ts packages/apps/api/src/http/rest-api/tasks/snooze.test.ts
  */
 import express from 'express'
@@ -10,7 +10,6 @@ import { createTestHarness } from '../../../../../../shared/test-utils/ipc-harne
 import { mountRestApp } from '../../../../../../shared/test-utils/rest-harness.js'
 import { ipcMain } from '../../../../../../shared/test-utils/mock-electron.js'
 import { configureTaskRuntimeAdapters } from '@slayzone/task/server'
-import type { SnoozeWakeOn } from '@slayzone/task-contracts'
 import { tmpdir } from 'node:os'
 import { registerCreateTaskRoute } from './create.js'
 import { registerSnoozeTaskRoutes } from './snooze.js'
@@ -40,7 +39,6 @@ type TaskBody = {
   data: {
     id: string
     snoozed_until: string | null
-    snooze_wake_on: SnoozeWakeOn | null
     needs_attention: boolean
   }
 }
@@ -51,66 +49,38 @@ const snooze = (id: string, body: Record<string, unknown>) =>
   rest.request<TaskBody>('POST', `/api/tasks/${id}/snooze`, body)
 
 describe('POST /api/tasks/:id/snooze', () => {
-  test('until other tasks reach a state: ids by prefix, states as typed', async () => {
-    const a = await task()
-    const c = await task()
-    const b = await task()
-    const res = await snooze(b.slice(0, 12), {
-      wait: [
-        { task: a.slice(0, 12), state: 'Done' },
-        { task: c, state: 'stopped' }
-      ],
-      match: 'any'
-    })
-    expect(res.status).toBe(200)
-    expect(res.body.data.snooze_wake_on).toEqual({
-      match: 'any',
-      watches: [
-        { taskId: a, state: { kind: 'status', status: 'done' } },
-        { taskId: c, state: { kind: 'agent', agent: 'stopped' } }
-      ]
-    })
-    expect(res.body.data.snoozed_until).toBeNull()
-  })
-
-  test('with a time limit; match defaults to all', async () => {
-    const a = await task()
+  test('until a time: by id prefix', async () => {
     const b = await task()
     const until = new Date(Date.now() + 3_600_000).toISOString()
-    const res = await snooze(b, { until, wait: [{ task: a, state: 'category:completed' }] })
+    const res = await snooze(b.slice(0, 12), { until })
+    expect(res.status).toBe(200)
     expect(res.body.data.snoozed_until).toBe(until)
-    expect(res.body.data.snooze_wake_on?.match).toBe('all')
   })
 
-  test('refuses nothing to wait for, a past time, an unknown state, a missing task', async () => {
-    const a = await task()
+  test('refuses no time, a past time, a missing task', async () => {
     const b = await task()
     expect((await snooze(b, {})).status).toBe(400)
     expect((await snooze(b, { until: '2020-01-01T00:00:00Z' })).status).toBe(400)
-    const unknown = await snooze(b, { wait: [{ task: a, state: 'dancing' }] })
-    expect(unknown.status).toBe(400)
-    expect(unknown.body.error).toMatch(/Unknown state "dancing"/)
-    expect((await snooze(b, { wait: [{ task: 'ffffffff', state: 'done' }] })).status).toBe(404)
+    const future = new Date(Date.now() + 3_600_000).toISOString()
+    expect((await snooze('ffffffff', { until: future })).status).toBe(404)
   })
 
-  test('a condition already met is refused (400), saying which', async () => {
+  test('a wait on other tasks is refused: that is blocking', async () => {
     const a = await task()
     const b = await task()
-    h.db.prepare("UPDATE tasks SET status = 'done' WHERE id = ?").run(a)
     const res = await snooze(b, { wait: [{ task: a, state: 'done' }] })
     expect(res.status).toBe(400)
-    expect(res.body.error).toMatch(/Already the case/)
+    expect(res.body.error).toMatch(/blockers/)
   })
 })
 
 describe('DELETE /api/tasks/:id/snooze', () => {
   test('unsnoozes: the task wakes now', async () => {
-    const a = await task()
     const b = await task()
-    await snooze(b, { wait: [{ task: a, state: 'done' }] })
+    await snooze(b, { until: new Date(Date.now() + 3_600_000).toISOString() })
     const res = await rest.request<TaskBody>('DELETE', `/api/tasks/${b.slice(0, 12)}/snooze`)
     expect(res.status).toBe(200)
-    expect(res.body.data.snooze_wake_on).toBeNull()
+    expect(res.body.data.snoozed_until).toBeNull()
     expect(res.body.data.needs_attention).toBe(true)
   })
 })

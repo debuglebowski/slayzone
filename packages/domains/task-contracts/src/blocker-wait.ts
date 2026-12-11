@@ -9,7 +9,7 @@ import {
 /**
  * "Blocked by" that clears itself: each link (`task_dependencies`) waits for its blocker
  * to reach a state — by default being done, or a column, a category, where its agent
- * stands (the snooze's states, `snooze.ts`). The hub (`snooze-wake.ts` in @slayzone/task)
+ * stands (`snooze.ts` holds the states and when one is met). The hub (`snooze-wake.ts` in @slayzone/task)
  * marks a link met when its blocker gets there (`met_at`; it stays met), and when the
  * last one clears — and the task is not blocked by hand — makes the task unread and
  * unacknowledged, recording why (`tasks.unblocked_by`). Only links not yet met block.
@@ -61,4 +61,28 @@ export function describeBlockerWait(
   columns?: ColumnConfig[] | null
 ): string {
   return describeSnoozeWatchState(state, columns)
+}
+
+/**
+ * What a task's links wait for, in words: each blocker's title and its state, joined by
+ * "and" (all) or "or" (any) — "Alpha is done and Beta's agent stops". `lookup`: a
+ * blocker's title and its project's columns (undefined: unknown here — "a task").
+ */
+export function describeBlockerWaits(
+  waits: readonly Pick<BlockerWait, 'blockerTaskId' | 'state'>[],
+  match: BlockerMatch,
+  lookup: (taskId: string) => { title: string; columns?: ColumnConfig[] | null } | undefined
+): string {
+  const parts = waits.map((wait) => {
+    const known = lookup(wait.blockerTaskId)
+    const title = known?.title ?? 'a task'
+    // "Beta's agent stops", "Beta needs you", "Beta is in Review".
+    const owner =
+      wait.state.kind === 'agent' && wait.state.agent !== 'needs-you' ? `${title}'s` : title
+    return `${owner} ${describeSnoozeWatchState(wait.state, known?.columns)}`
+  })
+  const join = match === 'any' ? ' or ' : ' and '
+  return parts.length <= 2
+    ? parts.join(join)
+    : `${parts.slice(0, -1).join(', ')}${join}${parts[parts.length - 1]}`
 }

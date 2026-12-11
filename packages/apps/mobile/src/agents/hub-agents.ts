@@ -93,13 +93,7 @@ export function taskGroupOf(
   feed: HubFeed,
   task: Pick<
     BoardTask,
-    | 'id'
-    | 'acknowledged'
-    | 'needs_attention'
-    | 'snoozed_until'
-    | 'snooze_wake_on'
-    | 'status'
-    | 'project_id'
+    'id' | 'acknowledged' | 'needs_attention' | 'snoozed_until' | 'status' | 'project_id'
   >
 ): AgentGroup {
   return taskAgentGroup(
@@ -122,7 +116,6 @@ export function taskNeedsYouVerdict(
     | 'acknowledged'
     | 'needs_attention'
     | 'snoozed_until'
-    | 'snooze_wake_on'
     | 'archived_at'
     | 'status'
     | 'project_id'

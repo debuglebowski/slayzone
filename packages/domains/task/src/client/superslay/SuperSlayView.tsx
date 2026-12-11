@@ -503,17 +503,7 @@ export function SuperSlayView({
   // What an action changed goes to the history (Z undoes it), and a toast says it.
   const announce = (change: TaskChange, fallbackTitle = ''): void => {
     const entryId = logSuperSlayChange(change)
-    const text = superSlayChangeText(
-      change,
-      titleOf(change.taskId) || fallbackTitle,
-      new Date(),
-      (id) => {
-        const task = board.tasks.find((t) => t.id === id)
-        if (!task) return undefined
-        const project = board.projects.find((p) => p.id === task.project_id)
-        return { title: task.title, columns: project?.columns_config }
-      }
-    )
+    const text = superSlayChangeText(change, titleOf(change.taskId) || fallbackTitle, new Date())
     showSuperSlayToast(text, { undo: entryId ? () => void undoSuperSlay(entryId) : undefined })
   }
 

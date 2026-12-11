@@ -63,10 +63,7 @@ export function SnoozeProgressCard({
               onClick={() => setSnoozeOpen(true)}
               className="min-w-0 flex-1 truncate text-left"
             >
-              {/* A time alone: when; a wait: on what ("Alpha is done"). */}
-              {task.snooze_wake_on
-                ? snooze.until.slice('until '.length)
-                : formatSnoozeWhen(new Date(task.snoozed_until as string))}
+              {formatSnoozeWhen(new Date(task.snoozed_until as string))}
             </button>
             <button
               type="button"
@@ -93,14 +90,8 @@ export function SnoozeProgressCard({
             onOpenChange={setSnoozeOpen}
             description={task.title}
             snoozedUntil={task.snoozed_until}
-            snoozeWakeOn={task.snooze_wake_on}
-            snoozeTaskIds={[task.id]}
             onSnooze={handleSnooze}
             onUnsnooze={handleUnsnooze}
-            onWaitSnoozed={([updated]) => {
-              trackTask(task.id, 'task_snoozed')
-              if (updated) onUpdate(updated)
-            }}
           />
         </MountWhenOpened>
       </div>

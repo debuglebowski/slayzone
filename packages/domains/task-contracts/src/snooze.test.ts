@@ -73,7 +73,6 @@ describe('waking', () => {
   test('wakes to unread (stamped now) and unacknowledged, snooze cleared', () => {
     expect(snoozeWakePatch(NOW)).toEqual({
       snoozed_until: null,
-      snooze_wake_on: null,
       needs_attention: true,
       needs_attention_at: NOW,
       acknowledged: false
