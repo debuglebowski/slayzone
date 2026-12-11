@@ -2315,6 +2315,13 @@ run_vitest_files 'hub feature gates: triage, artifact links, agent pause' \
 # e2e: a private Xvfb when Linux has no display (fixtures/virtual-display.ts).
 run_harness packages/apps/app/e2e/fixtures/virtual-display.test.ts
 
+# Rest (SuperSlay breaks): calendar rules, the meter, the Pomodoro clock, break picking, the state.
+run_harness packages/domains/rest/src/shared/calendar.test.ts
+run_harness packages/domains/rest/src/shared/meter.test.ts
+run_harness packages/domains/rest/src/shared/pomodoro.test.ts
+run_harness packages/domains/rest/src/shared/pick-break.test.ts
+run_harness packages/domains/rest/src/shared/rest-state.test.ts
+
 # Everything registered above runs here, in concurrent lanes (see runners.sh): the node
 # harness runs, ONE vitest run over every run_vitest_files group, and the package runs.
 run_suites
