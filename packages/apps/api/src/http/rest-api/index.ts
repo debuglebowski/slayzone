@@ -72,6 +72,8 @@ import { registerPtyRespawnRoute } from './pty/respawn'
 import { registerPtyStartRoute } from './pty/start'
 import { registerChatRoutes } from './chat'
 import { registerAgentRoutes } from './agent'
+import { registerAgentsListRoute } from './agent/list'
+import { registerRecentReportsRoute } from './tasks/reports-recent'
 import { registerBrowserUrlRoute } from './browser/url'
 import { registerBrowserNavigateRoute } from './browser/navigate'
 import { registerBrowserClickRoute } from './browser/click'
@@ -212,6 +214,10 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
   registerChatRoutes(app, deps)
   // A task's main agent, chat or terminal (`slay agent`)
   registerAgentRoutes(app, deps)
+  // Every task's running main agent, and the newest reports across tasks (the Claude
+  // app's agents_list / inbox / activity).
+  registerAgentsListRoute(app, deps)
+  registerRecentReportsRoute(app, deps)
 
   // Terminal tabs
   registerTabsCreateRoute(app, deps)

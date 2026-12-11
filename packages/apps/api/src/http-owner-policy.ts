@@ -453,6 +453,9 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   'GET /api/agent/:id/controlled/wait': checked(taskPrefix('params.id')),
   'GET /api/agent/:id/read': checked(taskOwnerPrefix('params.id')),
   'POST /api/agent/:id/interrupt': checked(taskOwnerPrefix('params.id')),
+  'POST /api/agent/:id/pause': checked(taskOwnerPrefix('params.id')),
+  // Every running main agent: cut to the caller's tasks.
+  'GET /api/agents': listed(dataRows('taskId', 'task')),
 
   // ── terminal tabs ──
   'POST /api/tabs/create': checked(taskOwner('body.taskId')),
@@ -506,6 +509,8 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
     nestedRows(['blockers'], 'id', 'task')
   ),
   'GET /api/tasks/:id/reports': checked(taskPrefix('params.id')),
+  // The newest reports across tasks: cut to the caller's tasks.
+  'GET /api/reports/recent': listed(dataRows('taskId', 'task')),
   'POST /api/tasks/:id/reports': checked(taskPrefix('params.id')),
   'GET /api/tasks/:id/findings': checked(taskPrefix('params.id')),
   'POST /api/tasks/:id/findings/dismiss': checked(taskPrefix('params.id')),

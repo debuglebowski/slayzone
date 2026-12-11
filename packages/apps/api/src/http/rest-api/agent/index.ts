@@ -13,6 +13,8 @@
  *                   tasks it controls to settle or wait on a prompt (`_controlled.ts`)
  *   GET  read       ?last=&verbose= → text: chat transcript / terminal buffer
  *   POST interrupt  chat: stop the turn; pty: Ctrl-C
+ *   POST pause      hibernate the agent now: it stops, its conversation stays, it resumes
+ *                   when the task is opened (a chat: on its next message). 409 with why not
  */
 import type { Express, Request, Response } from 'express'
 import { formatChatTranscript } from '@slayzone/terminal/chat-transcript'
@@ -33,6 +35,7 @@ import { ensureStarted, parseDelivery, sendChatMessage } from '../chat/act'
 import { waitForPtyState } from '../pty/_wait'
 import { startMainPty } from '../pty/_start-main'
 import { controlledWaitHandler } from './_controlled'
+import { pauseTaskAgent } from '@slayzone/terminal/hub'
 
 const AUTO_START_TIMEOUT_MS = 5_000
 
@@ -284,6 +287,26 @@ export function registerAgentRoutes(app: Express, deps: RestApiDeps): void {
         .send(last !== undefined && last >= 0 ? lines.slice(-last).join('\n') : buffer)
     })
   )
+
+  app.post('/api/agent/:id/pause', async (req, res) => {
+    const task = await resolveByIdPrefix<{ id: string }>(
+      deps.db,
+      'tasks',
+      String(req.params.id),
+      'Task',
+      'id'
+    )
+    if (isResolveFailure(task)) {
+      res.status(task.status).json({ ok: false, error: task.error })
+      return
+    }
+    try {
+      await pauseTaskAgent(task.row.id)
+      res.json({ ok: true, data: { taskId: task.row.id, paused: true } })
+    } catch (err) {
+      res.status(409).json({ ok: false, error: err instanceof Error ? err.message : String(err) })
+    }
+  })
 
   app.post(
     '/api/agent/:id/interrupt',

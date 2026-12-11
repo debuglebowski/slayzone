@@ -52,6 +52,7 @@ export {
   addReport,
   listReports,
   readTaskReports,
+  listRecentReports,
   getReport,
   ReportError
 } from './reports'
