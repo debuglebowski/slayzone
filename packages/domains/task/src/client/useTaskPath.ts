@@ -86,6 +86,24 @@ function loaderFor(client: PathsClient): (taskId: string) => Promise<TaskPathSta
 export const TASK_PATHS_QUERY_ROOT = ['task-paths'] as const
 
 /**
+ * How often an `offline` answer is asked again. A connect re-reads every answer
+ * (computer-connect-refetch), but a computer that stays connected while too busy to
+ * answer (a read timed out, e.g. swamped just after boot) sends no connect: without
+ * asking again, "connect it to start" would stay until the task page remounts.
+ */
+export const TASK_PATH_OFFLINE_RETRY_MS = 5_000
+
+/** Shared by every task-path query: answers age out; an offline one is asked again. */
+const TASK_PATH_QUERY_OPTIONS = {
+  // A path changes through an explicit event (useTaskPathChanges) or a key field;
+  // an answer also ages out and is re-read on next mount / connect.
+  staleTime: 15_000,
+  retry: false,
+  refetchInterval: (query: { state: { data?: TaskPathState } }) =>
+    query.state.data?.state === 'offline' ? TASK_PATH_OFFLINE_RETRY_MS : false
+} as const
+
+/**
  * The react-query key of one task's paths: the task, whether it has each folder, and
  * the computers that may hold them. Never its version (see {@link TaskPathSubject}).
  */
@@ -134,10 +152,7 @@ export function useTaskPath(task: TaskPathSubject | null | undefined): TaskPathV
     queryKey: task ? taskPathQueryKey(task) : [...TASK_PATHS_QUERY_ROOT, null],
     queryFn: () => loaderFor(client)(task!.id),
     enabled: !!task && own,
-    // A path changes through an explicit event (useTaskPathChanges) or a key field;
-    // an answer also ages out and is re-read on next mount / connect.
-    staleTime: 15_000,
-    retry: false
+    ...TASK_PATH_QUERY_OPTIONS
   })
   if (!task) return LOADING
   if (!own) return NONE
@@ -192,8 +207,7 @@ export function useTaskWorktreePaths(
         loaderFor(
           getClientForHub(getHubIdForTask(task.id), ambient as never) as unknown as PathsClient
         )(task.id),
-      staleTime: 15_000,
-      retry: false
+      ...TASK_PATH_QUERY_OPTIONS
     }))
   })
   const entries: Array<[string, string]> = []
