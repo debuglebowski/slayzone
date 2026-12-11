@@ -6,7 +6,6 @@ import { formatSnoozeAt, getSnoozePresets } from './snooze-time'
 import { useBoardTasksAndProjects } from './useBoardTasks'
 import {
   TaskWatchPicker,
-  WATCH_LABEL as LABEL,
   watchesAlreadyMet,
   type TaskWatch,
   watchBoardOf
