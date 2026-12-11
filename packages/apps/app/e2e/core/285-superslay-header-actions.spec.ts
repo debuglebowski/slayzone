@@ -53,6 +53,13 @@ const mainState = (page: Page, taskId: string) =>
     getMainSessionId(taskId)
   )
 
+/** SuperSlay asks before Acknowledge and Done (294-superslay-confirm): ⏎ runs it. */
+async function confirmAction(page: Page): Promise<void> {
+  await expect(page.getByTestId('superslay-confirm-ok')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('superslay-confirm')).toHaveCount(0)
+}
+
 test.describe('SuperSlay header actions', () => {
   const ids: string[] = []
 
@@ -106,6 +113,7 @@ test.describe('SuperSlay header actions', () => {
   test('Acknowledge in the header slays the task', async ({ mainWindow }) => {
     const shown = await shownTaskId(mainWindow)
     await action(mainWindow, 'acknowledge').click()
+    await confirmAction(mainWindow)
     await expect(value(mainWindow, 'slain')).toHaveText('1')
     await expect(value(mainWindow, 'waiting')).toHaveText('3')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
@@ -139,6 +147,7 @@ test.describe('SuperSlay header actions', () => {
   test('D marks the task done and moves on', async ({ mainWindow }) => {
     const shown = (await shownTaskId(mainWindow))!
     await press(mainWindow, 'd')
+    await confirmAction(mainWindow)
     await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('done')
     await expect(value(mainWindow, 'done')).toHaveText('1')
     await expect(value(mainWindow, 'waiting')).toHaveText('1')

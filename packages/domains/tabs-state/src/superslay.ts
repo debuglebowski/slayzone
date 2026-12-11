@@ -297,7 +297,20 @@ export interface SuperSlaySettings {
   spotlight: boolean
   /** The slide between tasks as SuperSlay moves (none under reduced motion either way). */
   slide: SuperSlaySlideStyle
+  /**
+   * Ask before the action runs on the task shown (its confirm dialog names the task), so
+   * a key pressed as SuperSlay moves on does not land on the next task. Off: the dialog's
+   * "Don't show again", or Settings › SuperSlay.
+   */
+  confirm: Record<SuperSlayConfirmAction, boolean>
 }
+
+/** The header's actions SuperSlay asks about before running them. */
+export const SUPERSLAY_CONFIRM_ACTIONS = ['acknowledge', 'done'] as const
+export type SuperSlayConfirmAction = (typeof SUPERSLAY_CONFIRM_ACTIONS)[number]
+
+export const isSuperSlayConfirmAction = (action: string): action is SuperSlayConfirmAction =>
+  (SUPERSLAY_CONFIRM_ACTIONS as readonly string[]).includes(action)
 
 /** The choices of how long SuperSlay's history keeps a session (days); 0: forever. */
 export const SUPERSLAY_HISTORY_KEEP_DAYS: readonly number[] = [0, 7, 30, 90, 365]
@@ -318,7 +331,8 @@ export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   layout: DEFAULT_SUPERSLAY_LAYOUT,
   historyKeepDays: 0,
   spotlight: false,
-  slide: 'vertical'
+  slide: 'vertical',
+  confirm: { acknowledge: true, done: true }
 }
 
 const oneOf = <K extends string>(
@@ -437,7 +451,18 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
         ? value.historyKeepDays
         : d.historyKeepDays,
     spotlight: typeof value.spotlight === 'boolean' ? value.spotlight : d.spotlight,
-    slide: oneOf(SUPERSLAY_SLIDES, value.slide, d.slide)
+    slide: oneOf(SUPERSLAY_SLIDES, value.slide, d.slide),
+    confirm: parseConfirm(value.confirm)
+  }
+}
+
+/** Each action asked about unless stored as off (`false`); anything else: on. */
+function parseConfirm(raw: unknown): SuperSlaySettings['confirm'] {
+  const stored = isRecord(raw) ? raw : {}
+  const d = DEFAULT_SUPERSLAY_SETTINGS.confirm
+  return {
+    acknowledge: typeof stored.acknowledge === 'boolean' ? stored.acknowledge : d.acknowledge,
+    done: typeof stored.done === 'boolean' ? stored.done : d.done
   }
 }
 

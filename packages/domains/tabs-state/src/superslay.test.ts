@@ -761,9 +761,21 @@ describe('settings', () => {
       layout: expect.anything(),
       historyKeepDays: 0,
       spotlight: false,
-      slide: 'vertical'
+      slide: 'vertical',
+      confirm: { acknowledge: true, done: true }
     })
     expect(parseSuperSlaySettings('{"spotlight": true}').spotlight).toBe(true)
+    // Asking before Acknowledge / Done: on unless turned off ("Don't show again").
+    expect(parseSuperSlaySettings('{"confirm": {"done": false}}').confirm).toEqual({
+      acknowledge: true,
+      done: false
+    })
+    expect(
+      parseSuperSlaySettings('{"confirm": {"acknowledge": "no", "x": false}}').confirm
+    ).toEqual({
+      acknowledge: true,
+      done: true
+    })
     expect(parseSuperSlaySettings('{"slide": "horizontal"}').slide).toBe('horizontal')
     expect(parseSuperSlaySettings('{"slide": "off"}').slide).toBe('off')
     // Panels kept before they were a layout: a column each.

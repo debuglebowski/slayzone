@@ -48,6 +48,13 @@ const mainState = (page: Page, taskId: string) =>
     getMainSessionId(taskId)
   )
 
+/** SuperSlay asks before Acknowledge and Done (294-superslay-confirm): ⏎ runs it. */
+async function confirmAction(page: Page): Promise<void> {
+  await expect(page.getByTestId('superslay-confirm-ok')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('superslay-confirm')).toHaveCount(0)
+}
+
 test.describe('SuperSlay history', () => {
   const ids: string[] = []
   let projectId = ''
@@ -103,6 +110,7 @@ test.describe('SuperSlay history', () => {
   test('Z undoes Acknowledge and shows the task again; ⇧Z redoes it', async ({ mainWindow }) => {
     const shown = (await shownTaskId(mainWindow))!
     await press(mainWindow, 'a')
+    await confirmAction(mainWindow)
     await expect(entries(mainWindow, 'acknowledge')).toHaveCount(1)
     await expect(waiting(mainWindow)).toHaveText('2')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
@@ -127,6 +135,7 @@ test.describe('SuperSlay history', () => {
   test('⌘Z undoes Done', async ({ mainWindow }) => {
     const shown = (await shownTaskId(mainWindow))!
     await press(mainWindow, 'd')
+    await confirmAction(mainWindow)
     await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('done')
     await expect(entries(mainWindow, 'done')).toHaveCount(1)
     await expect(count(mainWindow, 'done')).toHaveText('1')
@@ -190,6 +199,7 @@ test.describe('SuperSlay history', () => {
       .id
     await s.refreshData()
     await press(mainWindow, 'd')
+    await confirmAction(mainWindow)
     const dialog = mainWindow.getByTestId('complete-task-dialog')
     await expect(dialog).toBeVisible()
     await dialog.getByTestId('complete-task-main').click()
@@ -215,6 +225,7 @@ test.describe('SuperSlay history', () => {
   test('a task changed since is left as it is: its entry says so', async ({ mainWindow }) => {
     const shown = (await shownTaskId(mainWindow))!
     await press(mainWindow, 'd')
+    await confirmAction(mainWindow)
     await expect.poll(async () => (await getTask(mainWindow, shown))?.status).toBe('done')
     const done = entries(mainWindow, 'done').first()
     await expect(done).not.toHaveAttribute('data-undo', /.+/)
@@ -266,6 +277,7 @@ test.describe('SuperSlay history', () => {
     const shown = (await shownTaskId(mainWindow))!
     const title = (await getTask(mainWindow, shown))!.title
     await press(mainWindow, 'a')
+    await confirmAction(mainWindow)
     await expect(toast).toHaveCount(1)
     await expect(toast).toContainText(`Acknowledged "${title}"`)
     await toast.getByRole('button', { name: 'Undo', exact: true }).click()

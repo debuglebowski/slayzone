@@ -45,6 +45,7 @@ import {
   waitedOrder,
   toggleLeftOut,
   withWaitedOrder,
+  isSuperSlayConfirmAction,
   type SuperSlayAdvance,
   type SuperSlayCountdown,
   type SuperSlayOrder,
@@ -88,6 +89,7 @@ import { useClaimTaskKeys } from '../taskKeysOwner'
 import { ViewTaskPage } from '../views/viewInjected'
 import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
 import { SuperSlayCorner } from './SuperSlayCorner'
+import { SuperSlayConfirmDialog, type SuperSlayConfirmRequest } from './SuperSlayConfirmDialog'
 import { SuperSlayGuide } from './SuperSlayGuide'
 import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SuperSlayHeaderParts'
 import { Key, SuperSlayKeysDialog } from './SuperSlayKeysDialog'
@@ -509,14 +511,34 @@ export function SuperSlayView({
 
   // The header's task actions (A H B D): the shown page's own, run as you acting on it.
   // What it changed goes to the history, where Z undoes it — and its toast's Undo.
-  const runAction = useStableCallback((action: SuperSlayPageAction): void => {
-    touch()
+  const perform = (action: SuperSlayPageAction): void => {
     const ran = page.run(action)
     if (!ran) return
     const shownTitle = current?.title ?? ''
     void ran.then((change) => {
       if (change) announce(change, shownTitle)
     })
+  }
+  // Acknowledge and Done ask first, naming the task (unless turned off): a key pressed
+  // as SuperSlay moves on would otherwise land on the next task unseen.
+  const [confirming, setConfirming] = useState<SuperSlayConfirmRequest | null>(null)
+  // The task shown changed under the question (moved on, the task left): it goes unasked.
+  if (confirming && confirming.taskId !== currentId) setConfirming(null)
+  const runAction = useStableCallback((action: SuperSlayPageAction): void => {
+    touch()
+    if (!page.available().has(action)) return
+    if (current && isSuperSlayConfirmAction(action) && settings.confirm[action]) {
+      setConfirming({ action, taskId: current.id, title: current.title })
+      return
+    }
+    perform(action)
+  })
+  const confirmAction = useStableCallback((dontShowAgain: boolean): void => {
+    const asked = confirming
+    setConfirming(null)
+    if (!asked || asked.taskId !== getSuperSlayState().currentId) return
+    if (dontShowAgain) update((s) => ({ confirm: { ...s.confirm, [asked.action]: false } }))
+    perform(asked.action)
   })
 
   // Unsnooze / Unblock (the queue's menu on a snoozed or blocked task): back now.
@@ -1089,6 +1111,11 @@ export function SuperSlayView({
         )}
       </div>
       <SuperSlayKeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
+      <SuperSlayConfirmDialog
+        request={confirming}
+        onConfirm={confirmAction}
+        onCancel={() => setConfirming(null)}
+      />
       <SuperSlayGuide open={guideOpen} onOpenChange={setGuideOpen} corner={corner} />
     </div>
   )

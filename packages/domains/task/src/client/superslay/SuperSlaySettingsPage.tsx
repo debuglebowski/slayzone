@@ -26,6 +26,7 @@ import {
 import {
   SUPERSLAY_ADVANCES,
   SUPERSLAY_SLIDES,
+  SUPERSLAY_CONFIRM_ACTIONS,
   SUPERSLAY_CONDITION_FIELDS,
   SUPERSLAY_REASONS,
   SUPERSLAY_HISTORY_KEEP_DAYS,
@@ -40,6 +41,7 @@ import {
   toggleLeftOut,
   toggleSuperSlayPanel,
   type SuperSlayConditionField,
+  type SuperSlayConfirmAction,
   type SuperSlayReason,
   type SuperSlaySortField,
   type WaitingTask
@@ -348,6 +350,30 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
             </Section>
 
             <Section
+              id="confirm"
+              title="Confirm"
+              tip="Ask before an action runs on the task shown, naming the task: a key pressed as SuperSlay moves on doesn't land on the next task unseen."
+              summary={
+                SUPERSLAY_CONFIRM_ACTIONS.filter((a) => settings.confirm[a])
+                  .map((a) => CONFIRM_LABELS[a])
+                  .join(', ') || 'Never'
+              }
+              defaultOpen={false}
+            >
+              {SUPERSLAY_CONFIRM_ACTIONS.map((action) => (
+                <Line key={action} label={`Ask before ${CONFIRM_LABELS[action]}`}>
+                  <Switch
+                    checked={settings.confirm[action]}
+                    onCheckedChange={(on) =>
+                      update((s) => ({ confirm: { ...s.confirm, [action]: on } }))
+                    }
+                    data-testid={`superslay-settings-confirm-${action}`}
+                  />
+                </Line>
+              ))}
+            </Section>
+
+            <Section
               id="session"
               title="Session"
               tip="How a session runs: its breaks (Settings › Rest), the Timeline, its history."
@@ -418,6 +444,11 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
       </div>
     </div>
   )
+}
+
+const CONFIRM_LABELS: Record<SuperSlayConfirmAction, string> = {
+  acknowledge: 'Acknowledge',
+  done: 'Done'
 }
 
 /** The ✕ that brings a task left out back into SuperSlay. */

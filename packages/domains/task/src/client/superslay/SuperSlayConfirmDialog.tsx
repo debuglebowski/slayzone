@@ -1,0 +1,165 @@
+import { useRef, useState, type ReactNode } from 'react'
+import { CheckCheck, CircleCheck } from 'lucide-react'
+import type { SuperSlayConfirmAction } from '@slayzone/tabs-state'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Button,
+  Checkbox,
+  cn
+} from '@slayzone/ui'
+
+/** An action SuperSlay asks about, on the task it was asked for. */
+export interface SuperSlayConfirmRequest {
+  action: SuperSlayConfirmAction
+  taskId: string
+  title: string
+}
+
+const LOOK: Record<
+  SuperSlayConfirmAction,
+  {
+    title: (task: string) => string
+    text: string
+    label: string
+    icon: ReactNode
+    tone: string
+  }
+> = {
+  acknowledge: {
+    title: (task) => `Acknowledge “${task}”?`,
+    text: 'Off your list until its agent’s next turn.',
+    label: 'Acknowledge',
+    icon: <CheckCheck className="size-4" />,
+    tone: 'bg-warning/10 text-warning'
+  },
+  done: {
+    title: (task) => `Mark “${task}” done?`,
+    text: 'Moves the task to done.',
+    label: 'Done',
+    icon: <CircleCheck className="size-4" />,
+    tone: 'bg-success/10 text-success'
+  }
+}
+
+function Kbd({ children }: { children: ReactNode }): React.JSX.Element {
+  return (
+    <kbd className="ml-0.5 inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
+      {children}
+    </kbd>
+  )
+}
+
+/**
+ * Asks before Acknowledge or Done runs on the task SuperSlay shows, naming the task: a
+ * key pressed as SuperSlay moves on would otherwise land on the next task unseen. ⏎
+ * runs it (the action's button has focus), Esc cancels. "Don't show again" stops asking
+ * for that action (Settings › SuperSlay › Confirm asks again).
+ */
+export function SuperSlayConfirmDialog({
+  request,
+  onConfirm,
+  onCancel
+}: {
+  /** What to ask; null: closed. */
+  request: SuperSlayConfirmRequest | null
+  /** Run it; `dontShowAgain`: stop asking for this action. */
+  onConfirm: (dontShowAgain: boolean) => void
+  onCancel: () => void
+}): React.JSX.Element {
+  // The last question stays on screen while the dialog fades out.
+  const [shown, setShown] = useState(request)
+  if (request && request !== shown) setShown(request)
+  return (
+    <AlertDialog
+      open={!!request}
+      onOpenChange={(open) => {
+        if (!open) onCancel()
+      }}
+    >
+      {shown && (
+        <ConfirmBody
+          key={shown.taskId + shown.action}
+          request={shown}
+          onConfirm={onConfirm}
+          onCancel={onCancel}
+        />
+      )}
+    </AlertDialog>
+  )
+}
+
+function ConfirmBody({
+  request,
+  onConfirm,
+  onCancel
+}: {
+  request: SuperSlayConfirmRequest
+  onConfirm: (dontShowAgain: boolean) => void
+  onCancel: () => void
+}): React.JSX.Element {
+  const [dontShow, setDontShow] = useState(false)
+  const ok = useRef<HTMLButtonElement>(null)
+  const look = LOOK[request.action]
+  return (
+    <AlertDialogContent
+      data-testid="superslay-confirm"
+      data-action={request.action}
+      className="gap-5 sm:max-w-[480px]"
+      // ⏎ runs the action: its button, not Cancel, takes the focus.
+      onOpenAutoFocus={(e) => {
+        e.preventDefault()
+        ok.current?.focus()
+      }}
+    >
+      <div className="flex items-start gap-3">
+        <div
+          className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', look.tone)}
+        >
+          {look.icon}
+        </div>
+        <div className="flex min-w-0 flex-col gap-1">
+          <AlertDialogTitle
+            data-testid="superslay-confirm-title"
+            className="text-base leading-snug break-words"
+          >
+            {look.title(request.title || 'Untitled task')}
+          </AlertDialogTitle>
+          <AlertDialogDescription>{look.text}</AlertDialogDescription>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <label className="flex cursor-pointer items-center gap-2 text-sm whitespace-nowrap text-muted-foreground select-none">
+          <Checkbox
+            checked={dontShow}
+            onCheckedChange={(v) => setDontShow(v === true)}
+            data-testid="superslay-confirm-dont-show"
+          />
+          Don't show again
+        </label>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onCancel}
+            data-testid="superslay-confirm-cancel"
+          >
+            Cancel
+            <Kbd>Esc</Kbd>
+          </Button>
+          <Button
+            ref={ok}
+            size="sm"
+            onClick={() => onConfirm(dontShow)}
+            data-testid="superslay-confirm-ok"
+          >
+            {look.label}
+            <Kbd>⏎</Kbd>
+          </Button>
+        </div>
+      </div>
+    </AlertDialogContent>
+  )
+}

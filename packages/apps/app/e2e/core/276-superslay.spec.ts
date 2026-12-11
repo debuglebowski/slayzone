@@ -334,6 +334,9 @@ test.describe('SuperSlay', () => {
     await expect.poll(() => shownTaskId(mainWindow)).toBe(second)
 
     await openMenuItem(mainWindow, 'superslay-mark-done')
+    // It asks first (294-superslay-confirm); ⏎ runs it, the menu's focus return aside.
+    await expect(mainWindow.getByTestId('superslay-confirm-ok')).toBeFocused()
+    await mainWindow.keyboard.press('Enter')
     await expect(mainWindow.getByTestId('superslay-done-value')).toHaveText('1')
     await expect(mainWindow.getByTestId('superslay-slain-value')).toHaveText('1')
     await expect(mainWindow.getByTestId('superslay-waiting-value')).toHaveText('1')
