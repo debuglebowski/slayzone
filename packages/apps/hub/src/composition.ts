@@ -2547,7 +2547,8 @@ export function composeServer(opts: {
         return () => ptyEvents.off('state-change', listener)
       },
       launch: (taskId) => resolveMainAgentLaunch(db, taskId, (id) => getTaskOp(db, id)),
-      startMain: (taskId) => startMainAgent(db, { taskId }, (id) => getTaskOp(db, id))
+      startMain: (taskId) => startMainAgent(db, { taskId }, (id) => getTaskOp(db, id)),
+      sessions: () => computerChat.relay.sessions.list()
     },
     terminalStateBridge,
     processes: {

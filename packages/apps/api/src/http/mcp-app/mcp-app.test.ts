@@ -448,3 +448,39 @@ describe('a terminal agent', () => {
     expect(typed).toEqual(['hello[201~\n1'])
   })
 })
+
+describe('a chat agent', () => {
+  test('agents_list and inbox include chat agents; a paused one is not running', async () => {
+    const chatTask = insertTask('Chat agent task')
+    const chatTab = mainTabOf(chatTask)
+    const pausedTask = insertTask('Paused chat task')
+    const pausedTab = mainTabOf(pausedTask)
+    const chatCall = createRestCall({
+      db: h.slayDb,
+      notifyRenderer: () => {},
+      pty: { listPtys: () => [] } as never,
+      chat: {
+        sessions: () => [
+          {
+            sessionId: `${chatTask}:${chatTab}`,
+            taskId: chatTask,
+            mode: 'claude-chat',
+            lastOutputTime: Date.now(),
+            state: 'attention',
+            awaitingUser: true
+          },
+          {
+            sessionId: `${pausedTask}:${pausedTab}`,
+            taskId: pausedTask,
+            mode: 'claude-chat',
+            lastOutputTime: Date.now(),
+            state: 'hibernated'
+          }
+        ]
+      } as never
+    })
+    const chatCtx = toolContext(chatCall, principal)
+    const list = await runTool(APP_TOOLS.find((t) => t.name === 'agents_list')!, {}, chatCtx)
+    expect(said(list)).toBe('1 agent running. Waiting for you: "Chat agent task".')
+  })
+})
