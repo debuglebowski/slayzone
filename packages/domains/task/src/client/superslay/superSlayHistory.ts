@@ -13,7 +13,6 @@ import {
 } from '@slayzone/history/shared'
 import { untally } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
-import { toast } from '@slayzone/ui'
 import { getClientForTask, getTrpcClient } from '../trpc'
 import {
   getSuperSlayState,
@@ -23,6 +22,7 @@ import {
 } from './superSlayStore'
 import { taskHolds, type TaskChange, type TaskChangePatch } from './taskChange'
 import { hubKeepsSuperSlayHistory } from './superSlayHistoryHub'
+import { showSuperSlayToast } from './superSlayToast'
 
 /**
  * SuperSlay's history in this window: the session running now — its entries, kept here
@@ -189,10 +189,14 @@ export function logSuperSlayShow(taskId: string, via: SuperSlayShowVia): void {
     visits.set(entry.id, { slain: tally?.slainIds.length ?? 0, done: tally?.doneIds.length ?? 0 })
 }
 
-/** An action you took on the task shown, as it landed: undo and redo take it. */
-export function logSuperSlayChange(change: TaskChange): void {
+/**
+ * An action you took on the task shown, as it landed: undo and redo take it. Its
+ * entry's id (`undoSuperSlay(id)`); null while no session runs.
+ */
+export function logSuperSlayChange(change: TaskChange): string | null {
   const entry = add(change.kind, change.taskId, change.payload ?? null)
   if (entry) changes.set(entry.id, change)
+  return entry?.id ?? null
 }
 
 // ── Following the session ───────────────────────────────────────────────────────
@@ -352,19 +356,26 @@ async function untallyUndone(target: SuperSlayHistoryEntry, change: TaskChange):
  * Undo (`'undo'`) or redo the action it takes next: the task's fields written back
  * (`before`, or `after` again) when the task still holds what the action left; else
  * the entry is marked changed since and the task left as it is. The task shows.
+ * `entryId` (a toast's Undo / Redo): only when that action is the one it takes next.
  */
-async function step(which: 'undo' | 'redo'): Promise<void> {
+async function step(which: 'undo' | 'redo', entryId?: string): Promise<void> {
   const target =
     which === 'undo' ? superSlayUndoTarget(state.entries) : superSlayRedoTarget(state.entries)
   if (!target) {
-    toast(which === 'undo' ? 'Nothing to undo' : 'Nothing to redo')
+    showSuperSlayToast(which === 'undo' ? 'Nothing to undo' : 'Nothing to redo')
+    return
+  }
+  if (entryId && target.id !== entryId) {
+    showSuperSlayToast(
+      which === 'undo' ? "Can't undo it: other actions came after" : "Can't redo it now"
+    )
     return
   }
   const change = changes.get(target.id)
   const verb = change ? VERBS[change.kind] : 'that'
   if (!change) {
     mark(target.id, 'stale')
-    toast(`Can't ${which} ${verb}: the task is gone`)
+    showSuperSlayToast(`Can't ${which} ${verb}: the task is gone`)
     return
   }
   await apply(which, target, change, verb)
@@ -389,14 +400,14 @@ async function apply(
   const title = task?.title ? ` · ${task.title}` : ''
   if (!task) {
     mark(target.id, 'stale')
-    toast(`Can't ${which} ${verb}: the task is gone`)
+    showSuperSlayToast(`Can't ${which} ${verb}: the task is gone`)
     return
   }
   const from = which === 'undo' ? change.after : change.before
   const to = which === 'undo' ? change.before : change.after
   if (!taskHolds(task, from)) {
     mark(target.id, 'stale')
-    toast(`Can't ${which} ${verb}${title}: it changed since`)
+    showSuperSlayToast(`Can't ${which} ${verb}${title}: it changed since`)
     return
   }
   mark(target.id, which === 'undo' ? 'undone' : null)
@@ -406,7 +417,12 @@ async function apply(
   try {
     await getClientForTask(change.taskId).task.update.mutate({ id: change.taskId, ...to })
     await (which === 'undo' ? change.extra?.undo() : change.extra?.redo())
-    toast(`${which === 'undo' ? 'Undid' : 'Redid'}: ${verb}${title}`)
+    // Its toast takes it back again: Redo after an undo, Undo after a redo.
+    const again = (): void => void enqueue(which === 'undo' ? 'redo' : 'undo', target.id)
+    showSuperSlayToast(
+      `${which === 'undo' ? 'Undid' : 'Redid'}: ${verb}${title}`,
+      which === 'undo' ? { redo: again } : { undo: again }
+    )
     // Shown once the board has it: a task shown while the board still has it done
     // would be moved past at once.
     await onBoard(change.taskId, to)
@@ -414,19 +430,22 @@ async function apply(
     if (which === 'undo') void untallyUndone(target, change)
   } catch (error) {
     mark(target.id, which === 'undo' ? null : 'undone')
-    toast.error(
-      `Couldn't ${which} ${verb}: ${error instanceof Error ? error.message : String(error)}`
+    showSuperSlayToast(
+      `Couldn't ${which} ${verb}: ${error instanceof Error ? error.message : String(error)}`,
+      { error: true }
     )
   }
 }
 
-function enqueue(which: 'undo' | 'redo'): Promise<void> {
-  queue = queue.then(() => step(which)).catch(() => undefined)
+function enqueue(which: 'undo' | 'redo', entryId?: string): Promise<void> {
+  queue = queue.then(() => step(which, entryId)).catch(() => undefined)
   return queue
 }
 
-export const undoSuperSlay = (): Promise<void> => enqueue('undo')
-export const redoSuperSlay = (): Promise<void> => enqueue('redo')
+/** Undo the last action (Z); `entryId`: only that one (its toast's Undo). */
+export const undoSuperSlay = (entryId?: string): Promise<void> => enqueue('undo', entryId)
+/** Redo the last undone (⇧Z); `entryId`: only that one (its toast's Redo). */
+export const redoSuperSlay = (entryId?: string): Promise<void> => enqueue('redo', entryId)
 
 /** What undo and redo would take now: the panel's buttons. */
 export function useSuperSlayUndoable(): { canUndo: boolean; canRedo: boolean } {

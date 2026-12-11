@@ -258,4 +258,25 @@ test.describe('SuperSlay history', () => {
     // Undo reaches only the session running now.
     await expect(mainWindow.getByTestId('superslay-undo')).toBeDisabled()
   })
+
+  test('each action says what it did, in one toast; its Undo takes it back', async ({
+    mainWindow
+  }) => {
+    const toast = mainWindow.getByTestId('superslay-toast')
+    const shown = (await shownTaskId(mainWindow))!
+    const title = (await getTask(mainWindow, shown))!.title
+    await press(mainWindow, 'a')
+    await expect(toast).toHaveCount(1)
+    await expect(toast).toContainText(`Acknowledged "${title}"`)
+    await toast.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.acknowledged).toBe(false)
+    await expect(toast).toContainText(`Undid: Acknowledge · ${title}`)
+    await expect(toast.getByRole('button', { name: 'Redo', exact: true })).toBeVisible()
+    await expect.poll(() => shownTaskId(mainWindow)).toBe(shown)
+    // Slaying fast: each toast replaces the last, none piles up.
+    await press(mainWindow, 'j')
+    await expect(toast).toHaveCount(1)
+    await expect(toast).toContainText(`Skipped "${title}"`)
+    await expect(toast.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  })
 })

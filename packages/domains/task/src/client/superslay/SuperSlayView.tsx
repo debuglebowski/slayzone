@@ -100,6 +100,12 @@ import {
 } from './superSlayPage'
 import { SuperSlayTaskActions } from './SuperSlayTaskActions'
 import { SuperSlayTip } from './SuperSlayTip'
+import {
+  showSuperSlayToast,
+  superSlayActionText,
+  superSlayChangeText,
+  type SuperSlayToastKind
+} from './superSlayToast'
 import type { SuperSlayShowVia } from '@slayzone/history/shared'
 import { SuperSlayHistoryPanel } from './SuperSlayHistoryPanel'
 import {
@@ -427,12 +433,59 @@ export function SuperSlayView({
     if (tally !== s.tally) setSuperSlayState({ session: { ...s, tally } })
   })
 
+  const titleOf = (taskId: string): string => board.tasks.find((t) => t.id === taskId)?.title ?? ''
+  // A line on what you just did (one toast: each replaces the last).
+  const say = (kind: SuperSlayToastKind, taskId: string, undo?: () => void): void =>
+    showSuperSlayToast(superSlayActionText({ kind, title: titleOf(taskId), now: new Date() }), {
+      undo
+    })
+
   // The header's task actions (A H B D): the shown page's own, run as you acting on it.
-  // What it changed goes to the history, where Z undoes it.
+  // What it changed goes to the history, where Z undoes it — and its toast's Undo.
   const runAction = useStableCallback((action: SuperSlayPageAction): void => {
     touch()
     const ran = page.run(action)
-    if (ran) void ran.then((change) => change && logSuperSlayChange(change))
+    if (!ran) return
+    const shownTitle = current?.title ?? ''
+    void ran.then((change) => {
+      if (!change) return
+      const entryId = logSuperSlayChange(change)
+      const text = superSlayChangeText(
+        change,
+        titleOf(change.taskId) || shownTitle,
+        new Date(),
+        (id) => {
+          const task = board.tasks.find((t) => t.id === id)
+          if (!task) return undefined
+          const project = board.projects.find((p) => p.id === task.project_id)
+          return { title: task.title, columns: project?.columns_config }
+        }
+      )
+      showSuperSlayToast(text, { undo: entryId ? () => void undoSuperSlay(entryId) : undefined })
+    })
+  })
+
+  // J / K (⌘] ⌘[): on past the task shown, or back to the one before.
+  const skip = useStableCallback((): void => {
+    if (!nextId) return
+    if (currentId) say('skip', currentId)
+    goTo(nextId, false, 'next')
+  })
+  const back = useStableCallback((): void => {
+    if (!prevId) return
+    say('back', prevId)
+    goTo(prevId, false, 'prev')
+  })
+
+  // Hide from SuperSlay / Show in SuperSlay (the queue's menu, the Agent panel's ⚡).
+  const leaveOut = useStableCallback((taskId: string, leave: boolean): void => {
+    const set = (to: boolean): void =>
+      update((s) => ({ leftOutTaskIds: toggleLeftOut(s.leftOutTaskIds, taskId, to) }))
+    set(leave)
+    say(leave ? 'hide' : 'unhide', taskId, () => {
+      set(!leave)
+      say(leave ? 'unhide' : 'hide', taskId)
+    })
   })
 
   // Undo (Z) shows the task it put back.
@@ -482,10 +535,8 @@ export function SuperSlayView({
       if (plainKey && (e.key === 'Enter' || e.key === 'Escape')) take(rest.endBreak)
       return
     }
-    if (matchesShortcut(e, getKeys('superslay-prev')))
-      return take(() => prevId && goTo(prevId, false, 'prev'))
-    if (matchesShortcut(e, getKeys('superslay-next')))
-      return take(() => nextId && goTo(nextId, false, 'next'))
+    if (matchesShortcut(e, getKeys('superslay-prev'))) return take(back)
+    if (matchesShortcut(e, getKeys('superslay-next'))) return take(skip)
     if (matchesShortcut(e, getKeys('superslay-open-task')))
       return take(() => currentId && openInTab(currentId))
     if (matchesShortcut(e, getKeys('superslay-message'))) return take(openMessage)
@@ -535,8 +586,8 @@ export function SuperSlayView({
       return
     const keys: Record<string, () => void> = {
       Escape: closeSuperSlay,
-      j: () => nextId && goTo(nextId, false, 'next'),
-      k: () => prevId && goTo(prevId, false, 'prev'),
+      j: skip,
+      k: back,
       // Undo the session's last action; ⇧Z redoes.
       z: () => void (e.shiftKey ? redoSuperSlay() : undoSuperSlay()),
       o: () => currentId && openInTab(currentId),
@@ -771,8 +822,8 @@ export function SuperSlayView({
             hasPrev={!!prevId}
             hasNext={!!nextId}
             current={current}
-            onPrev={() => prevId && goTo(prevId, false, 'prev')}
-            onNext={() => nextId && goTo(nextId, false, 'next')}
+            onPrev={back}
+            onNext={skip}
             onAdvance={(advance) => {
               update({ advance })
               setSuperSlayState({ following: true })
@@ -812,11 +863,7 @@ export function SuperSlayView({
                 queue={data.queue}
                 working={data.working}
                 leftOut={data.leftOut}
-                onLeaveOut={(taskId, leave) =>
-                  update((s) => ({
-                    leftOutTaskIds: toggleLeftOut(s.leftOutTaskIds, taskId, leave)
-                  }))
-                }
+                onLeaveOut={leaveOut}
                 projects={board.projects}
                 currentId={currentId}
                 order={waitedOrder(settings.sorts)}
@@ -895,11 +942,7 @@ export function SuperSlayView({
                 leftOut={
                   !!settings.agentTaskId && settings.leftOutTaskIds.includes(settings.agentTaskId)
                 }
-                onLeaveOut={(taskId, leave) =>
-                  update((s) => ({
-                    leftOutTaskIds: toggleLeftOut(s.leftOutTaskIds, taskId, leave)
-                  }))
-                }
+                onLeaveOut={leaveOut}
               />
             )
           }}
