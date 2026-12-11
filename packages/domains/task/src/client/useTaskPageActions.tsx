@@ -18,6 +18,7 @@ import { useLiveSessionTaskIds, useSessionStateRaw } from '@slayzone/terminal/cl
 import { useTRPC, useTRPCClient } from './trpc'
 import { confirmTaskCompletion } from './completeOpenSubtasks'
 import { taskPatchOf, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
+import { blockerLinksExtra, writeBlockerLinks } from './superslay/taskWake'
 import { TaskActionsMenuItems, type TaskActionsMenuItemsProps } from './TaskActionsMenuItems'
 import { BlockerDialog } from './BlockerDialog'
 import { BlockedCommentDialog } from './BlockedCommentDialog'
@@ -230,21 +231,12 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   const settleBlocked = (change: TaskChange | null): void => takeBlockedOutcome()(change)
 
   /** The task's links still blocking become `links` (met ones stay). */
-  const writeLinks = async (links: readonly TaskWatch[], refuseMet = false): Promise<void> => {
-    await trpcClient.task.setBlockerWaits.mutate({
-      taskId: task.id,
-      blockers: links.map((l) => ({ blockerTaskId: l.taskId, state: l.state })),
-      refuseMet
-    })
-    // The board's blocked set (links block without the flag).
-    window.dispatchEvent(new CustomEvent('slayzone:blocked-changed'))
-  }
+  const writeLinks = (links: readonly TaskWatch[], refuseMet = false): Promise<void> =>
+    writeBlockerLinks(trpcClient, task.id, links, refuseMet)
 
   /** Undo / redo of the links, beside the fields: only when they changed. */
   const linksExtra = (from: readonly TaskWatch[], to: readonly TaskWatch[]): TaskChange['extra'] =>
-    from.length === 0 && to.length === 0
-      ? undefined
-      : { undo: () => writeLinks(from), redo: () => writeLinks(to) }
+    blockerLinksExtra(trpcClient, task.id, from, to)
 
   const openBlocked = async (): Promise<TaskChange | null> => {
     if (!hubBlockedUntil) return setBlocked(!task.is_blocked, { acknowledge: true })

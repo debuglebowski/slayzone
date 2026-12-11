@@ -4,7 +4,7 @@
  * Acknowledge or Snooze of its own. Four tasks whose shell agents stopped and wait on
  * you (Needs you: stopped, not acknowledged); "Move on after you reply" is At once.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import {
   test,
   expect,
@@ -15,6 +15,13 @@ import {
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
+
+/** Unfolds a Queue panel group (Snoozed, Blocked) unless it is open already. */
+async function unfold(group: Locator): Promise<void> {
+  const header = group.getByRole('button').first()
+  if ((await header.getAttribute('aria-expanded')) === 'false') await header.click()
+  await expect(header).toHaveAttribute('aria-expanded', 'true')
+}
 
 const superslay = (page: Page) => page.getByTestId('superslay')
 const shownTaskId = (page: Page) => page.getByTestId('superslay-task').getAttribute('data-task-id')
@@ -122,10 +129,11 @@ test.describe('SuperSlay header actions', () => {
     await expect(value(mainWindow, 'slain')).toHaveText('2')
     await expect(value(mainWindow, 'waiting')).toHaveText('2')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
-    // Out of the queue, into the Queue panel's Blocked group.
-    await expect(
-      mainWindow.getByTestId('superslay-queue-blocked').getByTestId(`superslay-queue-row-${shown}`)
-    ).toBeVisible()
+    // Out of the queue, into the Queue panel's Blocked group (folded at first).
+    const blocked = mainWindow.getByTestId('superslay-queue-blocked')
+    await expect(blocked.getByTestId(`superslay-queue-row-${shown}`)).toBeHidden()
+    await unfold(blocked)
+    await expect(blocked.getByTestId(`superslay-queue-row-${shown}`)).toBeVisible()
   })
 
   test('D marks the task done and moves on', async ({ mainWindow }) => {
@@ -145,9 +153,9 @@ test.describe('SuperSlay header actions', () => {
     await input.press('Enter')
     await expect(value(mainWindow, 'waiting')).toHaveText('0')
     // Out of the queue, into the Queue panel's Snoozed group, with when it wakes.
-    const row = mainWindow
-      .getByTestId('superslay-queue-snoozed')
-      .getByTestId(`superslay-queue-row-${shown}`)
+    const snoozed = mainWindow.getByTestId('superslay-queue-snoozed')
+    await unfold(snoozed)
+    const row = snoozed.getByTestId(`superslay-queue-row-${shown}`)
     await expect(row.getByTestId('superslay-queue-row-wait')).toHaveText('1d')
     await expect(row.getByTestId('superslay-queue-row-wait')).toHaveAttribute(
       'aria-label',
@@ -156,5 +164,12 @@ test.describe('SuperSlay header actions', () => {
     await expect(mainWindow.getByTestId('superslay-all-slain')).toBeVisible()
     // Nothing shown: no actions.
     await expect(action(mainWindow, 'done')).toHaveCount(0)
+
+    // Right-click → Unsnooze: back in the queue at once, out of Snoozed.
+    await row.click({ button: 'right' })
+    await mainWindow.getByTestId('superslay-queue-row-unsnooze').click()
+    await expect.poll(async () => (await getTask(mainWindow, shown))?.snoozed_until).toBeNull()
+    await expect(value(mainWindow, 'waiting')).toHaveText('1')
+    await expect(snoozed).toBeHidden()
   })
 })

@@ -5,7 +5,7 @@
  * hub's waker clears the link, `blocker-wake.ts`). Two tasks whose shell agents stopped
  * and wait on you, and a third (not waiting) to be blocked on.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import {
   test,
   expect,
@@ -16,6 +16,13 @@ import {
   TEST_PROJECT_PATH
 } from '../fixtures/electron'
 import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
+
+/** Unfolds a Queue panel group (Snoozed, Blocked) unless it is open already. */
+async function unfold(group: Locator): Promise<void> {
+  const header = group.getByRole('button').first()
+  if ((await header.getAttribute('aria-expanded')) === 'false') await header.click()
+  await expect(header).toHaveAttribute('aria-expanded', 'true')
+}
 
 const superslay = (page: Page) => page.getByTestId('superslay')
 const shownTaskId = (page: Page) => page.getByTestId('superslay-task').getAttribute('data-task-id')
@@ -123,9 +130,9 @@ test.describe('SuperSlay Blocked', () => {
     await expect(waiting(mainWindow)).toHaveText('1')
     await expect.poll(() => shownTaskId(mainWindow)).not.toBe(shown)
     // The Queue panel's Blocked group holds it, naming what it waits on.
-    const row = mainWindow
-      .getByTestId('superslay-queue-blocked')
-      .getByTestId(`superslay-queue-row-${shown}`)
+    const group = mainWindow.getByTestId('superslay-queue-blocked')
+    await unfold(group)
+    const row = group.getByTestId(`superslay-queue-row-${shown}`)
     await expect(row.getByTestId('superslay-queue-row-wait')).toHaveAttribute(
       'aria-label',
       /^Blocked until Legal review is done, or until .+ at the latest$/
@@ -158,11 +165,21 @@ test.describe('SuperSlay Blocked', () => {
         blocked_until: expect.any(String)
       })
     await expect(waiting(mainWindow)).toHaveText('1')
-    await expect(
-      mainWindow
-        .getByTestId('superslay-queue-blocked')
-        .getByTestId(`superslay-queue-row-${shown}`)
-        .getByTestId('superslay-queue-row-wait')
-    ).toHaveAttribute('aria-label', /^Blocked until .+ — needs sign-off$/)
+    const group = mainWindow.getByTestId('superslay-queue-blocked')
+    await unfold(group)
+    const row = group.getByTestId(`superslay-queue-row-${shown}`)
+    await expect(row.getByTestId('superslay-queue-row-wait')).toHaveAttribute(
+      'aria-label',
+      /^Blocked until .+ — needs sign-off$/
+    )
+
+    // Right-click → Unblock: back in the queue at once.
+    await row.click({ button: 'right' })
+    await mainWindow.getByTestId('superslay-queue-row-unblock').click()
+    await expect
+      .poll(async () => await client(mainWindow).task(shown))
+      .toMatchObject({ is_blocked: false, blocked_comment: null, blocked_until: null })
+    await expect(waiting(mainWindow)).toHaveText('2')
+    await expect(group).toBeHidden()
   })
 })

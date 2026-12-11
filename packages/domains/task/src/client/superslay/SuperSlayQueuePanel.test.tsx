@@ -92,6 +92,7 @@ describe('SuperSlayQueuePanel', () => {
     })
     renderPanel({ snoozed: [timed, waits], tasks: [alpha, timed, waits] })
     const group = screen.getByTestId('superslay-queue-snoozed')
+    fireEvent.click(within(group).getByText(/Snoozed · 2/i))
     expect(within(group).getByText(/Snoozed · 2/i)).toBeTruthy()
     const [first, second] = within(group).getAllByTestId('superslay-queue-row-wait')
     expect(first.textContent).toMatch(/^[23]h$/)
@@ -109,6 +110,7 @@ describe('SuperSlayQueuePanel', () => {
     ]
     renderPanel({ blocked: [byHand, onTask], tasks: [alpha, byHand, onTask] })
     const group = screen.getByTestId('superslay-queue-blocked')
+    fireEvent.click(within(group).getByText(/Blocked · 2/i))
     expect(within(group).getByText(/Blocked · 2/i)).toBeTruthy()
     const row = (id: string) =>
       within(screen.getByTestId(`superslay-queue-row-${id}`)).getByTestId(
@@ -118,9 +120,31 @@ describe('SuperSlayQueuePanel', () => {
     expect(await screen.findByLabelText('Blocked until Alpha is done')).toBeTruthy()
   })
 
-  it('the groups fold', () => {
-    renderPanel({ snoozed: [task('s1', 'Timed', { snoozed_until: inHours(1) })] })
-    fireEvent.click(screen.getByText(/Snoozed · 1/i))
+  it('Snoozed and Blocked start folded; a click unfolds', () => {
+    renderPanel({
+      snoozed: [task('s1', 'Timed', { snoozed_until: inHours(1) })],
+      blocked: [task('b1', 'By hand', { is_blocked: true })]
+    })
     expect(screen.queryByTestId('superslay-queue-row-s1')).toBeNull()
+    expect(screen.queryByTestId('superslay-queue-row-b1')).toBeNull()
+    fireEvent.click(screen.getByText(/Snoozed · 1/i))
+    expect(screen.getByTestId('superslay-queue-row-s1')).toBeTruthy()
+  })
+
+  it('right-click: Unsnooze on a snoozed task, Unblock on a blocked one', async () => {
+    const onWake = vi.fn()
+    renderPanel({
+      snoozed: [task('s1', 'Timed', { snoozed_until: inHours(1) })],
+      blocked: [task('b1', 'By hand', { is_blocked: true })],
+      onWake
+    })
+    fireEvent.click(screen.getByText(/Snoozed · 1/i))
+    fireEvent.click(screen.getByText(/Blocked · 1/i))
+    fireEvent.contextMenu(screen.getByTestId('superslay-queue-row-s1'))
+    fireEvent.click(await screen.findByTestId('superslay-queue-row-unsnooze'))
+    expect(onWake).toHaveBeenLastCalledWith('s1', 'unsnooze')
+    fireEvent.contextMenu(screen.getByTestId('superslay-queue-row-b1'))
+    fireEvent.click(await screen.findByTestId('superslay-queue-row-unblock'))
+    expect(onWake).toHaveBeenLastCalledWith('b1', 'unblock')
   })
 })

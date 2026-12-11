@@ -109,6 +109,8 @@ import {
   type SuperSlaySlide
 } from './superSlaySlide'
 import { SuperSlayTaskActions } from './SuperSlayTaskActions'
+import { unblockTask, unsnoozeTask } from './taskWake'
+import type { TaskChange } from './taskChange'
 import { SuperSlayTip } from './SuperSlayTip'
 import {
   showSuperSlayToast,
@@ -494,6 +496,23 @@ export function SuperSlayView({
       undo
     })
 
+  // What an action changed goes to the history (Z undoes it), and a toast says it.
+  const announce = (change: TaskChange, fallbackTitle = ''): void => {
+    const entryId = logSuperSlayChange(change)
+    const text = superSlayChangeText(
+      change,
+      titleOf(change.taskId) || fallbackTitle,
+      new Date(),
+      (id) => {
+        const task = board.tasks.find((t) => t.id === id)
+        if (!task) return undefined
+        const project = board.projects.find((p) => p.id === task.project_id)
+        return { title: task.title, columns: project?.columns_config }
+      }
+    )
+    showSuperSlayToast(text, { undo: entryId ? () => void undoSuperSlay(entryId) : undefined })
+  }
+
   // The header's task actions (A H B D): the shown page's own, run as you acting on it.
   // What it changed goes to the history, where Z undoes it — and its toast's Undo.
   const runAction = useStableCallback((action: SuperSlayPageAction): void => {
@@ -502,21 +521,22 @@ export function SuperSlayView({
     if (!ran) return
     const shownTitle = current?.title ?? ''
     void ran.then((change) => {
-      if (!change) return
-      const entryId = logSuperSlayChange(change)
-      const text = superSlayChangeText(
-        change,
-        titleOf(change.taskId) || shownTitle,
-        new Date(),
-        (id) => {
-          const task = board.tasks.find((t) => t.id === id)
-          if (!task) return undefined
-          const project = board.projects.find((p) => p.id === task.project_id)
-          return { title: task.title, columns: project?.columns_config }
-        }
-      )
-      showSuperSlayToast(text, { undo: entryId ? () => void undoSuperSlay(entryId) : undefined })
+      if (change) announce(change, shownTitle)
     })
+  })
+
+  // Unsnooze / Unblock (the queue's menu on a snoozed or blocked task): back now.
+  const wake = useStableCallback((taskId: string, kind: 'unsnooze' | 'unblock'): void => {
+    const task = board.tasks.find((t) => t.id === taskId)
+    if (!task) return
+    void (kind === 'unsnooze' ? unsnoozeTask(task) : unblockTask(task)).then(
+      (change) => announce(change),
+      () =>
+        showSuperSlayToast(
+          kind === 'unsnooze' ? "Couldn't unsnooze the task" : "Couldn't unblock the task",
+          { error: true }
+        )
+    )
   })
 
   // J / K (⌘] ⌘[): on past the task shown, or back to the one before.
@@ -921,6 +941,7 @@ export function SuperSlayView({
                 tasks={board.tasks}
                 leftOut={data.leftOut}
                 onLeaveOut={leaveOut}
+                onWake={wake}
                 projects={board.projects}
                 currentId={currentId}
                 order={waitedOrder(settings.sorts)}

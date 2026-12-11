@@ -6,6 +6,8 @@ import {
   Ban,
   ChevronDown,
   LayoutList,
+  ShieldCheck,
+  X,
   Zap,
   ZapOff,
   type LucideIcon
@@ -79,6 +81,7 @@ export function SuperSlayQueuePanel({
   tasks = [],
   leftOut,
   onLeaveOut,
+  onWake,
   projects,
   currentId,
   order,
@@ -98,6 +101,8 @@ export function SuperSlayQueuePanel({
   leftOut: readonly Task[]
   /** Leave the task out (true) or bring it back (false). */
   onLeaveOut: (taskId: string, leave: boolean) => void
+  /** Unsnooze or unblock a snoozed or blocked task (its menu); absent: not offered. */
+  onWake?: (taskId: string, kind: 'unsnooze' | 'unblock') => void
   projects: SuperSlayBoard['projects']
   currentId: string | null
   /** The Time waiting rule's direction; null when no rule sorts by it. */
@@ -108,7 +113,9 @@ export function SuperSlayQueuePanel({
   chipsOf?: ((w: WaitingTask<Task>) => SmartChips) | null
 }): React.JSX.Element {
   const now = useNow(30_000)
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set(['left-out']))
+  const [folded, setFolded] = useState<ReadonlySet<string>>(
+    new Set(['snoozed', 'blocked', 'left-out'])
+  )
   const fold = (key: string): void =>
     setFolded((f) => {
       const next = new Set(f)
@@ -212,6 +219,7 @@ export function SuperSlayQueuePanel({
               >
                 <button
                   type="button"
+                  aria-expanded={!folded.has(section.key)}
                   onClick={() => fold(section.key)}
                   className={cn(
                     'flex h-7 w-full items-center gap-1 px-1 text-[11px] font-semibold tracking-wide uppercase',
@@ -240,6 +248,13 @@ export function SuperSlayQueuePanel({
                       onPick={() => onPick(task.id)}
                       leftOut={section.key === 'left-out'}
                       onLeaveOut={(leave) => onLeaveOut(task.id, leave)}
+                      onWake={
+                        onWake && (section.key === 'snoozed' || section.key === 'blocked')
+                          ? () =>
+                              onWake(task.id, section.key === 'snoozed' ? 'unsnooze' : 'unblock')
+                          : undefined
+                      }
+                      wakeKind={section.key === 'snoozed' ? 'unsnooze' : 'unblock'}
                     />
                   )
                   if (section.key === 'blocked')
@@ -338,7 +353,9 @@ function QueueRow({
   active,
   onPick,
   leftOut,
-  onLeaveOut
+  onLeaveOut,
+  onWake,
+  wakeKind
 }: {
   task: Task
   chips: SmartChips | null
@@ -350,6 +367,9 @@ function QueueRow({
   onPick: () => void
   leftOut: boolean
   onLeaveOut: (leave: boolean) => void
+  /** Unsnooze or unblock it (`wakeKind`); absent: not offered. */
+  onWake?: () => void
+  wakeKind: 'unsnooze' | 'unblock'
 }): React.JSX.Element {
   const state = useTerminalStateStore((s) => s.byId[`${task.id}:${task.id}`])
   return (
@@ -366,7 +386,7 @@ function QueueRow({
           .filter(Boolean)
           .join(' · ')
           .concat(
-            `. ${active ? 'Shown now' : 'Click to show it'}; right-click to ${leftOut ? 'show it in' : 'hide it from'} SuperSlay`
+            `. ${active ? 'Shown now' : 'Click to show it'}; right-click to ${onWake ? `${wakeKind} it or ` : ''}${leftOut ? 'show it in' : 'hide it from'} SuperSlay`
           )}
         keys={active ? undefined : 'J / K'}
         side="right"
@@ -411,6 +431,16 @@ function QueueRow({
         </ContextMenuTrigger>
       </SuperSlayTip>
       <ContextMenuContent>
+        {onWake && (
+          <ContextMenuItem data-testid={`superslay-queue-row-${wakeKind}`} onSelect={onWake}>
+            {wakeKind === 'unsnooze' ? (
+              <X className="mr-2 size-3.5" />
+            ) : (
+              <ShieldCheck className="mr-2 size-3.5" />
+            )}
+            {wakeKind === 'unsnooze' ? 'Unsnooze' : 'Unblock'}
+          </ContextMenuItem>
+        )}
         <ContextMenuItem
           data-testid="superslay-queue-row-left-out"
           onSelect={() => onLeaveOut(!leftOut)}
