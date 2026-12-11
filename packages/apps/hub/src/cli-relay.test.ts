@@ -72,6 +72,9 @@ test('relay binds current computer owner internally; forbids administrative and 
   // `slay views`: the computer owner's own views and their artifacts.
   for (const path of ['/api/views', '/api/views/Daily/artifacts?x=1'])
     expect(await (await request(path)).json(), path).toEqual({ user: 'bob', computer: 'c' })
+  // `slay tasks move` waits on the transfer it started; `slay tasks moves` lists them.
+  for (const path of ['/api/task-moves', '/api/task-moves/m1'])
+    expect(await (await request(path)).json(), path).toEqual({ user: 'bob', computer: 'c' })
   for (const path of [
     '/api/auth/get-session',
     '/api/viewsx',
