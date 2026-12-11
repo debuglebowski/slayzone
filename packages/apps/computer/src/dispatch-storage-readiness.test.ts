@@ -14,6 +14,14 @@ import { createHubRequestHandler } from './main'
 import type { ScopeJail } from './path-jail'
 import { COMPUTER_NATIVE_EXTERNALS } from './native-externals.mjs'
 
+// The proof child owns its budget; the vitest timeout covers that budget plus cc/esbuild
+// setup. execFileSync blocks the loop, so a shorter outer timeout fails completed proofs.
+// The budget only guards against a hung child (what the proof asserts is in its output):
+// public-codex takes ~10 s on an idle CI runner and ~3x that on a loaded one, which once
+// blew a 25 s budget (spawnSync ETIMEDOUT) on a proof that was still running fine.
+const CHILD_BUDGET_MS = 45_000
+const PROOF_TIMEOUT_MS = CHILD_BUDGET_MS + 15_000
+
 const actor = {
   userId: 'fixture',
   route: 'storage readiness',
@@ -162,7 +170,7 @@ test
   ])(
   '%s: real native sync leaves authorized scoped controls responsive across actual online hubs',
   (proof) => nativeProof(proof),
-  proofTimeoutMs()
+  PROOF_TIMEOUT_MS
 )
 
 test.skipIf(process.platform === 'win32').each([
@@ -177,17 +185,8 @@ test.skipIf(process.platform === 'win32').each([
       'dispatch-network-controls-public' + (mode === 'codex-chat' ? '-codex' : ''),
       scenario
     ),
-  proofTimeoutMs('lifetime')
+  PROOF_TIMEOUT_MS
 )
-
-// The proof child owns its budget; the vitest timeout covers that budget plus cc/esbuild
-// setup. execFileSync blocks the loop, so a shorter outer timeout fails completed proofs.
-function childBudgetMs(lifetimeCase?: string) {
-  return lifetimeCase ? 45000 : 25000
-}
-function proofTimeoutMs(lifetimeCase?: string) {
-  return childBudgetMs(lifetimeCase) + 15000
-}
 
 async function nativeProof(proof: string, lifetimeCase?: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'dispatch-native-owner-')))
@@ -283,7 +282,7 @@ async function nativeProof(proof: string, lifetimeCase?: string) {
         ...(proof.includes('-public') ? { SLAYZONE_TEST_PUBLIC_CONTROLS: '1' } : {}),
         ...(lifetimeCase ? { SLAYZONE_TEST_CONTROL_LIFETIME_CASE: lifetimeCase } : {})
       },
-      timeout: childBudgetMs(lifetimeCase)
+      timeout: CHILD_BUDGET_MS
     })
     const nativeChildMs = performance.now() - childStarted
     const hash = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex')
