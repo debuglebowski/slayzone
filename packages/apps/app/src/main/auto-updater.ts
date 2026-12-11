@@ -1,10 +1,29 @@
-import { app, BrowserWindow, powerMonitor, autoUpdater as nativeAutoUpdater } from 'electron'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  powerMonitor,
+  shell,
+  autoUpdater as nativeAutoUpdater
+} from 'electron'
 // electron-updater is CJS. electron-vite v5 outputs ESM for main, and Node's
 // CJS→ESM interop doesn't detect Object.defineProperty getters as named exports.
 // A default import gives us the raw CJS exports object where the getter works.
 import electronUpdater from 'electron-updater'
 import { recordDiagnosticEvent } from '@slayzone/diagnostics/server'
 import { clientEvents } from './client-events'
+import {
+  canReplaceApp,
+  decideMacUpdate,
+  MAC_BUNDLE_MOVE,
+  realMoveHost,
+  removeStaleStages,
+  startSwap
+} from './mac-bundle-move'
+import { MacUpdateFlow } from './mac-update-flow'
+import { parseAppUpdateYml, ZoneGitHubProvider } from './zone-github-provider'
 
 let isRestarting = false
 
@@ -14,6 +33,76 @@ let downloadedVersion: string | null = null
 // This tracks when Squirrel has finished staging (separate from electron-updater's download).
 // quitAndInstall() works immediately when true; if false, MacUpdater waits for Squirrel.
 let nativeSquirrelReady = false
+let squirrelWaiters: Array<{ resolve: () => void; reject: (err: Error) => void }> = []
+// macOS only: decides per download between Squirrel and the bundle-id move.
+let macFlow: MacUpdateFlow | null = null
+
+function releasesPage(feed: Record<string, string>): string {
+  return `https://github.com/${feed.owner}/${feed.repo}/releases/latest`
+}
+
+/**
+ * macOS: read the zone-*-mac.yml feed (zone-github-provider.ts) and route each download
+ * through MacUpdateFlow (Squirrel, or the one-time move to the new bundle id).
+ */
+function setUpMac(updater: typeof electronUpdater.autoUpdater): void {
+  let feed: Record<string, string> = {}
+  try {
+    feed = parseAppUpdateYml(
+      readFileSync(path.join(process.resourcesPath, 'app-update.yml'), 'utf8')
+    )
+    if (feed.provider === 'github') {
+      updater.setFeedURL({ ...feed, provider: 'custom', updateProvider: ZoneGitHubProvider })
+    }
+  } catch (err) {
+    console.error('[updater] app-update.yml unreadable:', err instanceof Error ? err.message : err)
+  }
+  updater.autoInstallOnAppQuit = false
+  removeStaleStages()
+  const host = realMoveHost(process.execPath)
+  const logPath = path.join(app.getPath('logs'), 'bundle-move.log')
+  macFlow = new MacUpdateFlow({
+    decide: (zip) => decideMacUpdate(zip, MAC_BUNDLE_MOVE, host),
+    stageWithSquirrel: () => nativeAutoUpdater.checkForUpdates(),
+    squirrelStaged: () =>
+      nativeSquirrelReady
+        ? Promise.resolve()
+        : new Promise((resolve, reject) => squirrelWaiters.push({ resolve, reject })),
+    quitAndInstall: () => updater.quitAndInstall(false, true),
+    canReplaceApp: () => canReplaceApp(host.appPath),
+    startSwap: (move, relaunch) =>
+      startSwap({
+        pid: process.pid,
+        appPath: host.appPath,
+        stageDir: move.stageDir,
+        stagedApp: move.stagedApp,
+        logPath,
+        relaunch
+      }),
+    quit: () => app.quit(),
+    askManualReinstall: () => {
+      void dialog
+        .showMessageBox({
+          type: 'info',
+          message: 'This update needs a one-time reinstall',
+          detail: `SlayZone can't replace itself in ${path.dirname(host.appPath)}. Download the new version and drag it into Applications. Your data stays.`,
+          buttons: ['Download', 'Later'],
+          defaultId: 0,
+          cancelId: 1
+        })
+        .then(({ response }) => {
+          if (response === 0) void shell.openExternal(releasesPage(feed))
+        })
+    },
+    discard: (move) => host.removeDir(move.stageDir),
+    error: (message) => sendUpdateStatus({ type: 'error', message }),
+    record: (event, payload) => {
+      console.log(`[updater] ${event}`, JSON.stringify(payload))
+      recordDiagnosticEvent({ level: 'info', source: 'main', event, payload })
+    }
+  })
+  app.on('will-quit', () => macFlow?.onWillQuit())
+}
 
 function getAutoUpdater() {
   if (!autoUpdater) {
@@ -33,6 +122,7 @@ function getAutoUpdater() {
     })
     autoUpdater.on('update-downloaded', (info) => {
       console.log('[updater] downloaded:', info.version)
+      macFlow?.onDownloaded(info.downloadedFile)
       downloadedVersion = info.version
       const win = BrowserWindow.getAllWindows()[0]
       win?.setProgressBar(-1)
@@ -47,7 +137,14 @@ function getAutoUpdater() {
       nativeAutoUpdater.on('update-downloaded', () => {
         nativeSquirrelReady = true
         console.log('[updater] squirrel: staged and ready to install')
+        for (const w of squirrelWaiters) w.resolve()
+        squirrelWaiters = []
       })
+      nativeAutoUpdater.on('error', (err) => {
+        for (const w of squirrelWaiters) w.reject(err)
+        squirrelWaiters = []
+      })
+      setUpMac(autoUpdater)
     }
   }
   return autoUpdater
@@ -127,7 +224,8 @@ export async function restartForUpdate(): Promise<void> {
       payload: { result: 'skipped-preload-removed' }
     })
 
-    autoUpdater.quitAndInstall(false, true)
+    if (macFlow) await macFlow.restart()
+    else autoUpdater.quitAndInstall(false, true)
   } catch (err) {
     console.error('[updater] quitAndInstall failed:', err)
     sendUpdateStatus({ type: 'error', message: err instanceof Error ? err.message : String(err) })

@@ -18,18 +18,25 @@ const updater = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({
-  app: { isPackaged: true },
+  app: { isPackaged: true, getPath: () => '/tmp', on: () => {}, quit: () => {} },
+  dialog: { showMessageBox: () => Promise.resolve({ response: 1 }) },
+  shell: { openExternal: () => Promise.resolve() },
   BrowserWindow: { getAllWindows: () => [] },
   powerMonitor: {
     on: (event: string, handler: () => void) => updater.powerHandlers.set(event, handler)
   },
-  autoUpdater: { on: () => {} }
+  autoUpdater: { on: () => {}, checkForUpdates: () => {} }
+}))
+vi.mock('./mac-bundle-move', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./mac-bundle-move')>()),
+  removeStaleStages: () => {}
 }))
 vi.mock('electron-updater', () => ({
   default: {
     autoUpdater: {
       autoInstallOnAppQuit: false,
       on: () => {},
+      setFeedURL: () => {},
       checkForUpdatesAndNotify: () => {
         updater.calls += 1
         return updater.impl()

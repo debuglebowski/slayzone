@@ -598,6 +598,9 @@ jobs:
 
       - name: Assemble release bundle
         shell: bash
+        env:
+          # mac-update-feeds.mjs downloads the mover release's zips for the bridge.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
 
@@ -627,6 +630,12 @@ jobs:
             fi
             cp "$file" "$ASSETS_DIR/$name"
           done < <(find "$RUNNER_TEMP/release-builds" -type f -print0)
+
+          # Mac feeds around the bundle-id move: zone-latest-mac.yml always; once the
+          # bundle id changed, latest-mac.yml bridges old clients to the mover release.
+          node scripts/release/mac-update-feeds.mjs \
+            --assets-dir "$ASSETS_DIR" \
+            --repo "$GITHUB_REPOSITORY"
 
           node scripts/release/generate-release-manifest.mjs \
             --assets-dir "$ASSETS_DIR" \
