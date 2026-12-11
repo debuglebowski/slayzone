@@ -1,12 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import express from 'express'
-import inject from 'light-my-request'
 import {
   currentSecurityContext,
   routeOf,
   runWithSecurityContext
 } from '@slayzone/platform/security-log'
 import { jsonBodyParser } from '../json-body'
+import { injectRequest } from './inject'
 import { registerRestApi } from '../rest-api'
 import { computerErrorMiddleware } from '../rest-api/computer-frame-limit'
 import { bindRestPrincipal } from '../rest-api/principal'
@@ -20,10 +20,10 @@ import type { RestApiDeps, RestPrincipal } from '../rest-api/types'
  * the caller's rows) and the move lock all run on every call, fail closed.
  *
  * The routes are registered on a PRIVATE Express app nothing listens on: requests are
- * injected (light-my-request), never sent over a socket, and the caller's verified
- * principal is bound to each injected request the way the hub's bearer gate binds it
- * (`bindRestPrincipal`). Private because injection patches the app's request and
- * response prototypes; the app that serves real traffic is never touched.
+ * injected (`inject.ts`), never sent over a socket, and the caller's verified principal
+ * is bound to each injected request the way the hub's bearer gate binds it
+ * (`bindRestPrincipal`). A call that has not answered after {@link CALL_TIMEOUT_MS}
+ * answers 504.
  */
 export interface RestCallRequest {
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
@@ -41,6 +41,9 @@ export interface RestCallResult {
   json: unknown
   text: string
 }
+
+/** How long one call may take before it answers 504. */
+export const CALL_TIMEOUT_MS = 60_000
 
 export type RestCall = (principal: RestPrincipal, req: RestCallRequest) => Promise<RestCallResult>
 
@@ -70,32 +73,41 @@ export function createRestCall(
   app.use(computerErrorMiddleware)
 
   return async (principal, req) => {
-    const query: Record<string, string> = {}
-    for (const [k, v] of Object.entries(req.query ?? {})) if (v !== undefined) query[k] = String(v)
-    // Awaited INSIDE `run`: injection starts when its result is awaited, and the
-    // caller must be in context then.
-    const res = await callers.run(
-      principal,
-      async () =>
-        await inject(app, {
-          method: req.method,
-          url: req.path,
-          query,
-          ...(req.text !== undefined
-            ? { payload: req.text, headers: { 'content-type': 'text/plain; charset=utf-8' } }
-            : req.body !== undefined
-              ? { payload: req.body as object }
-              : {})
-        })
+    const query = new URLSearchParams()
+    for (const [k, v] of Object.entries(req.query ?? {}))
+      if (v !== undefined) query.set(k, String(v))
+    const url = query.size ? `${req.path}?${query}` : req.path
+    const injected = callers.run(principal, () =>
+      injectRequest(app, {
+        method: req.method,
+        url,
+        ...(req.text !== undefined
+          ? { body: req.text, headers: { 'content-type': 'text/plain; charset=utf-8' } }
+          : req.body !== undefined
+            ? { body: JSON.stringify(req.body), headers: { 'content-type': 'application/json' } }
+            : {})
+      })
     )
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), CALL_TIMEOUT_MS)
+    })
+    const res = await Promise.race([injected, timeout]).finally(() => clearTimeout(timer))
+    if (!res)
+      return {
+        status: 504,
+        json: { ok: false, error: 'SlayZone took too long to answer' },
+        text: ''
+      }
+    const text = res.body.toString('utf8')
     let json: unknown
     if (String(res.headers['content-type'] ?? '').includes('application/json')) {
       try {
-        json = res.json()
+        json = JSON.parse(text)
       } catch {
         json = undefined
       }
     }
-    return { status: res.statusCode, json, text: res.payload }
+    return { status: res.status, json, text }
   }
 }

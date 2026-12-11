@@ -56,7 +56,6 @@
     "better-sqlite3": "^13.2.0",
     "bufferutil": "^4.2.0",
     "express": "^5.3.0",
-    "light-my-request": "^6.8.1",
     "superjson": "^2.2.6",
     "ws": "^8.23.0",
     "zod": "^4.6.7"

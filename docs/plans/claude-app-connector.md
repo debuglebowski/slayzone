@@ -71,6 +71,26 @@ cleared from the browser (the code is session-bound); one `mcp` scope; access 1h
 refresh 30 days rotating; only Claude's client metadata document is accepted (CIMD);
 no dynamic registration.
 
+## The app tools (shipped)
+
+An app signed in over MCP OAuth gets its own tools on `/mcp` (api `http/mcp-app/`); the
+agents inside SlayZone keep theirs (`http/mcp-tools/`). 26 tools: `inbox`, `activity`,
+`projects_list`; tasks `find`, `get`, `create`, `update`, `done`, `triage`, `snooze`,
+`blockers`, `tags`, `archive`, `delete`, `note`; agents `list`, `read`, `start`,
+`message`, `answer`, `interrupt`, `pause`, `settings`; artifacts `list`, `read`,
+`write`.
+
+- **One way in.** Each tool calls the REST API (the routes `slay` uses) in process, as
+  the caller (`rest-call.ts`, `inject.ts`): every route's role gate, owner gate and move
+  lock apply, so a tool never does more than `slay` can for that account.
+- **Voice.** Tasks are named by words from their title or an id prefix; several
+  matches answer "which one?" with the list. Every answer starts with one sentence to
+  say aloud, then compact JSON.
+- **Left out on purpose:** ending (killing) an agent, terminals and shell commands, hub
+  administration, git and PR actions.
+- New REST routes for it: `GET /api/agents`, `POST /api/agent/:id/pause`,
+  `GET /api/reports/recent`.
+
 ## Open decisions
 
 - A read/write scope split when the tool surface grows.

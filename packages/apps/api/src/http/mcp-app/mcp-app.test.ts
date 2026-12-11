@@ -8,10 +8,12 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import express from 'express'
 import { describe, expect, test } from 'vitest'
 import type { PtyInfo } from '@slayzone/terminal-contracts'
 import { currentSecurityContext } from '@slayzone/platform/security-log'
 import { createTestHarness } from '../../../../../shared/test-utils/ipc-harness.js'
+import { mountRestApp } from '../../../../../shared/test-utils/rest-harness.js'
 
 // The artifact store writes under <ROOT>: a throwaway dir, before the routes load.
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'slay-mcp-app-'))
@@ -107,6 +109,40 @@ describe('the in-process REST caller', () => {
       audit: { actor: 'ada', ip: null, route: 'POST /api/probe' },
       body: { a: 1 }
     })
+  })
+
+  test('leaves every other Express app alone (a real server still answers after calls)', async () => {
+    const requestProto = Object.getPrototypeOf(express.request)
+    const responseProto = Object.getPrototypeOf(express.response)
+    await call(principal, { method: 'GET', path: '/api/projects' })
+    await call(principal, { method: 'POST', path: '/api/tasks/search', body: { x: 1 } })
+    expect(Object.getPrototypeOf(express.request)).toBe(requestProto)
+    expect(Object.getPrototypeOf(express.response)).toBe(responseProto)
+    const real = express()
+    real.get('/ping', (_req, res) => {
+      res.json({ pong: true })
+    })
+    const served = await mountRestApp(real)
+    const r = await served.request<{ pong: boolean }>('GET', '/ping')
+    expect(r).toMatchObject({ status: 200, body: { pong: true } })
+  })
+
+  test('a query string and a text body reach the route', async () => {
+    const probe = createRestCall({ db: h.slayDb, notifyRenderer: () => {} }, (app) => {
+      app.put('/api/echo', (req, res) => {
+        let body = ''
+        req.setEncoding('utf8')
+        req.on('data', (c: string) => (body += c))
+        req.on('end', () => res.json({ q: req.query, body }))
+      })
+    })
+    const r = await probe(principal, {
+      method: 'PUT',
+      path: '/api/echo',
+      query: { a: 'b c', n: 2, skip: undefined },
+      text: '# Hi'
+    })
+    expect(r.json).toEqual({ q: { a: 'b c', n: '2' }, body: '# Hi' })
   })
 })
 
