@@ -918,6 +918,7 @@ run_harness packages/domains/agent-turns/src/server/turn-recording.test.ts
 run_harness packages/domains/agent-turns/src/server/agent-turns-router.test.ts
 run_harness packages/domains/agent-turns/src/server/turn-git-routing.test.ts
 run_harness packages/domains/agent-turns/src/server/workspace-capture.test.ts
+run_harness packages/domains/agent-turns/src/server/workspace-tree.test.ts
 run_harness packages/domains/terminal/src/server/chat-router.test.ts
 run_harness packages/domains/terminal/src/server/chat-threads-store.test.ts
 # pty.onData's server-side sessionIds filter — the web-bandwidth fix (§2.6).
