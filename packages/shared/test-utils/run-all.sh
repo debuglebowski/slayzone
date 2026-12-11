@@ -2383,7 +2383,8 @@ run_vitest_files 'SuperSlay + snooze: Blocked dialog, watch state, tips, message
   packages/domains/task/src/client/BlockedDialog.test.tsx \
   packages/domains/task/src/client/superslay/superSlayMessages.hook.test.tsx \
   packages/domains/task/src/client/superslay/SuperSlayTip.test.tsx \
-  packages/domains/task/src/client/WatchStateSelect.test.tsx
+  packages/domains/task/src/client/WatchStateSelect.test.tsx \
+  packages/domains/task/src/client/keysAbove.test.ts
 
 run_suites
 
