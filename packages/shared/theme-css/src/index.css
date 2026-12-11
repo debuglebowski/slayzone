@@ -1301,8 +1301,8 @@
   opacity: .3;
   filter: saturate(.3);
 }
-/* Spotlight (S, data-spotlight): the task alone, centered at a reading width
-   (SuperSlayLayout). The glow around it softens, the task's frame glows, and the header
+/* Spotlight (S, data-spotlight): the task alone — its agent alone centered at a reading
+   width, else full width (SuperSlayLayout). The glow around it softens, the task's frame glows, and the header
    fades back — all but the way out ([data-superslay-spotlight-keep]) — until pointed at
    or tabbed into. */
 [data-superslay][data-spotlight] { --superslay-glow-a: calc(var(--superslay-glow-base) * .6); }

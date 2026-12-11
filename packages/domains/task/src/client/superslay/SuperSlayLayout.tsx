@@ -33,7 +33,8 @@ const NO_OWNERSHIP = {
  * Closing a panel hides it in place: each is there once, and one always shows.
  *
  * In the spotlight (S) the task shows alone (`superSlaySpotlightLayout`: the others
- * hidden in place, still mounted), centered, no wider than `spotlightWidth`; the stored
+ * hidden in place, still mounted), centered, no wider than its width when it has one
+ * (its agent shown alone), else full width; the stored
  * layout stays as it is. Closing the task's panel there ends the spotlight.
  */
 export function SuperSlayLayout({
@@ -53,8 +54,11 @@ export function SuperSlayLayout({
   projectIds: string[]
   /** A gap or a panel is being dragged: terminals pause their refits. */
   onResizing: (resizing: boolean) => void
-  /** The task in the spotlight, no wider than `width` (px); null: the layout as stored. */
-  spotlight: { width: number } | null
+  /**
+   * The task in the spotlight, no wider than `width` (px; null: full width); null: the
+   * layout as stored.
+   */
+  spotlight: { width: number | null } | null
   onLeaveSpotlight: () => void
 }): React.JSX.Element {
   // A live drag's layout, until it is let go of (and saved).
@@ -149,7 +153,7 @@ export function SuperSlayLayout({
               ref={measure}
               data-layout-root
               data-spotlight={spotlight ? '' : undefined}
-              style={spotlight ? { maxWidth: spotlight.width } : undefined}
+              style={spotlight?.width ? { maxWidth: spotlight.width } : undefined}
               className="mx-auto flex min-h-0 w-full min-w-0 flex-1 overflow-x-auto"
             >
               <TaskLayoutView

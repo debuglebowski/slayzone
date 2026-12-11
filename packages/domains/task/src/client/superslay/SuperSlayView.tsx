@@ -94,7 +94,6 @@ import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
 import { BreakPill, BreakScreen, RestMeter, useBreakOffer } from './SuperSlayRest'
 import {
   createSuperSlayPageBridge,
-  SUPERSLAY_READING_WIDTH,
   SuperSlayPageContext,
   type SuperSlayPageAction
 } from './superSlayPage'
@@ -267,7 +266,7 @@ export function SuperSlayView({
   // The shown page's task actions, held in the header (A H B D).
   const [page] = useState(createSuperSlayPageBridge)
   const available = useSyncExternalStore(page.subscribe, page.available)
-  // The width the shown page's panels read best at: the spotlight's follows it.
+  // The width the shown page reads best at (its agent alone): the spotlight's; else full.
   const pageWidth = useSyncExternalStore(page.subscribe, page.width)
   const rootRef = useRef<HTMLDivElement>(null)
   const trpcClient = useTRPCClient()
@@ -772,8 +771,8 @@ export function SuperSlayView({
           <SuperSlayTip
             tip={
               spotlight
-                ? 'Spotlight on: the task alone, at a reading width. Off: your panels back'
-                : 'Spotlight the task: it alone, centered at a reading width'
+                ? 'Spotlight on: the task alone (its agent alone: at a reading width). Off: your panels back'
+                : 'Spotlight the task: it alone; its agent alone, centered at a reading width'
             }
             keys="S"
           >
@@ -852,7 +851,7 @@ export function SuperSlayView({
           onResizing={setResizing}
           spotlight={
             spotlight
-              ? { width: (pageWidth ?? SUPERSLAY_READING_WIDTH) + TASK_FRAME_BORDER_X }
+              ? { width: pageWidth === null ? null : pageWidth + TASK_FRAME_BORDER_X }
               : null
           }
           onLeaveSpotlight={() => update({ spotlight: false })}

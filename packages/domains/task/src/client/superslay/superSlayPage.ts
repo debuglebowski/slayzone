@@ -23,8 +23,8 @@ export interface SuperSlayPageBridge {
   /** The page offers `action`; the undo, when it no longer does. */
   register: (action: SuperSlayPageAction, run: TaskActionRun) => () => void
   /**
-   * The width (px) the page's panels read best at (`readingWidth`): the spotlight's,
-   * which follows it. The undo, when it no longer says.
+   * The width (px) the page reads best at — told while its agent shows alone: the
+   * spotlight's, which is full width otherwise. The undo, when it no longer says.
    */
   showWidth: (width: number) => () => void
 }
@@ -42,7 +42,7 @@ export function createSuperSlayPageBridge(): {
   /** What it changed (see `TaskActionRun`); false: the page offers no such action. */
   run: (action: SuperSlayPageAction) => Promise<TaskChange | null> | false
   available: () => ReadonlySet<SuperSlayPageAction>
-  /** The width the page's panels read best at; null until it says. */
+  /** The width the page reads best at; null: none told (full width). */
   width: () => number | null
   subscribe: (listener: () => void) => () => void
 } {
@@ -126,13 +126,16 @@ export function useSuperSlayPageAction(
 }
 
 /**
- * How wide (px) a flexible column of panels reads well — a chat's lines at a comfortable
- * length: the spotlight's (S) width per such column.
+ * How wide (px) an agent shown alone reads well — a chat's lines at a comfortable
+ * length: the spotlight's (S) width for it.
  */
-export const SUPERSLAY_READING_WIDTH = 880
+export const SUPERSLAY_READING_WIDTH = 1320
 
-/** The page SuperSlay shows tells it the width its panels read best at (`width`, px). */
-export function useSuperSlayPageWidth(width: number): void {
+/**
+ * The page SuperSlay shows tells it the width it reads best at (`width`, px); null: none
+ * (the spotlight full width).
+ */
+export function useSuperSlayPageWidth(width: number | null): void {
   const bridge = use(SuperSlayPageContext)
-  useEffect(() => bridge?.showWidth(width), [bridge, width])
+  useEffect(() => (width === null ? undefined : bridge?.showWidth(width)), [bridge, width])
 }

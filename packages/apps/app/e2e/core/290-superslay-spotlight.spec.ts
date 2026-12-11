@@ -1,5 +1,6 @@
 /**
- * SuperSlay's spotlight (S): the task alone, centered at a reading width, the other
+ * SuperSlay's spotlight (S): the task alone — centered at a reading width while its
+ * page shows its agent alone, else full width — the other
  * panels hidden in place; S again, the header's toggle or the menu's
  * item brings the layout back as it was. A panel's key ends the spotlight, that panel
  * shown. The spotlight is kept: SuperSlay opens with it again.
@@ -19,6 +20,7 @@ import { getMainSessionId, waitForPtySession } from '../fixtures/terminal'
 const superslay = (page: Page) => page.getByTestId('superslay')
 const panel = (page: Page, p: string) => page.locator(`[data-panel-id="superslay:${p}"]`)
 const toggle = (page: Page, p: string) => page.getByTestId(`superslay-toggle-${p}`)
+const taskPage = (page: Page) => page.getByTestId('superslay-task')
 const spotlightButton = (page: Page) => page.getByTestId('superslay-spotlight')
 const layoutRoot = (page: Page) =>
   page.getByTestId('superslay-panels').locator('[data-layout-root][data-spotlight]')
@@ -93,26 +95,44 @@ test.describe('SuperSlay spotlight', () => {
     await expect(mainWindow.getByTestId('superslay-task')).toBeVisible()
   })
 
-  test('S: the task alone, centered at a reading width; S again: the layout as it was', async ({
+  test('S: the task alone — its agent alone centered at a reading width, else full width; S again: the layout as it was', async ({
     mainWindow
   }) => {
     await expectLayout(mainWindow)
     const queueBefore = await box(mainWindow, 'queue')
     const agentBefore = await box(mainWindow, 'agent')
+    const body = async () => (await mainWindow.getByTestId('superslay-panels').boundingBox())!
 
     await press(mainWindow, 's')
     await expectLit(mainWindow)
-    // The page's panels at the width they read best at: its agent at a reading width
-    // (880), its settings at theirs (440), the gap between (16), the page's padding (32)
-    // and the task frame's border (6).
-    await expect(layoutRoot(mainWindow)).toHaveCSS('max-width', '1374px')
-    const body = (await mainWindow.getByTestId('superslay-panels').boundingBox())!
+    // The default page: its agent and its settings — full width.
+    await expect(layoutRoot(mainWindow)).toHaveCSS('max-width', 'none')
+    const full = await body()
+    await expect
+      .poll(async () => (await box(mainWindow, 'task')).width)
+      .toBeGreaterThan(full.width - 40)
+
+    // Its settings off: the agent alone, at a reading width (1320), with the page's
+    // padding (32) and the task frame's border (6), centered.
+    const settingsToggle = taskPage(mainWindow).locator('[data-panel-toggle="settings"]')
+    // Focus off Exit (where `press` left it): its tooltip would cover the page's toggles.
+    await superslay(mainWindow).focus()
+    await expect(mainWindow.getByRole('tooltip')).toHaveCount(0)
+    await settingsToggle.click()
+    await expect(settingsToggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(layoutRoot(mainWindow)).toHaveCSS('max-width', '1358px')
+    await expect.poll(async () => (await box(mainWindow, 'task')).width).toBeLessThanOrEqual(1358)
     const task = await box(mainWindow, 'task')
-    expect(task.width).toBeLessThanOrEqual(1374)
-    // Centered: as much room left of it as right (the body's padding is even).
-    const left = task.x - body.x
-    const right = body.x + body.width - (task.x + task.width)
+    const b = await body()
+    const left = task.x - b.x
+    const right = b.x + b.width - (task.x + task.width)
     expect(Math.abs(left - right)).toBeLessThanOrEqual(2)
+
+    // Back on: full width again.
+    await superslay(mainWindow).focus()
+    await settingsToggle.click()
+    await expect(settingsToggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(layoutRoot(mainWindow)).toHaveCSS('max-width', 'none')
 
     await press(mainWindow, 's')
     await expectLayout(mainWindow)

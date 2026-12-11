@@ -10,6 +10,7 @@ import {
   mergeInto,
   orderIdToTaskId,
   renameSlot,
+  setActiveTab,
   setSlotHidden,
   setTabHidden
 } from '@slayzone/task-contracts'
@@ -20,7 +21,7 @@ import {
   domOrderedColumns,
   isInTabStrip,
   placePanels,
-  readingWidth,
+  onlyAgentOnScreen,
   resolveLayoutStrip,
   slotShares
 } from './strip'
@@ -316,26 +317,26 @@ describe('arrangementKey', () => {
   })
 })
 
-describe('readingWidth', () => {
-  const derive = (vis: Record<string, boolean>, sizes: PanelSizes = {}) =>
-    deriveLayoutFromLegacy({ panel_visibility: vis, panel_sizes: sizes }, config())
+describe('onlyAgentOnScreen', () => {
+  const derive = (vis: Record<string, boolean>) =>
+    deriveLayoutFromLegacy({ panel_visibility: vis }, config())
 
-  it('a flexible column at the reading width, a fixed one at its own, a gap between', () => {
-    // The default page: the agent (flexible) and the task's settings (440px).
-    expect(readingWidth(derive({ terminal: true, settings: true }), 880)).toBe(880 + 16 + 440)
-    expect(readingWidth(derive({ terminal: true, settings: false }), 880)).toBe(880)
-    expect(readingWidth(derive({ terminal: true, editor: true, settings: false }), 880)).toBe(
-      880 + 16 + 880
+  it('the agent alone on screen; anything beside it, or nothing, is not', () => {
+    expect(onlyAgentOnScreen(derive({ terminal: true, settings: false }))).toBe(true)
+    // The default page: the agent and the task's settings.
+    expect(onlyAgentOnScreen(derive({ terminal: true, settings: true }))).toBe(false)
+    expect(onlyAgentOnScreen(derive({ terminal: true, editor: true, settings: false }))).toBe(false)
+    expect(onlyAgentOnScreen(derive({ terminal: false, editor: true, settings: false }))).toBe(
+      false
     )
   })
 
-  it('a dragged width counts as dragged; nothing shown: none', () => {
-    expect(
-      readingWidth(
-        derive({ terminal: true, settings: true }, { settings: { unit: 'px', value: 300 } }),
-        880
-      )
-    ).toBe(880 + 16 + 300)
-    expect(readingWidth({ ...derive({ terminal: true }), columns: [] }, 880)).toBe(0)
+  it('a panel stacked behind the agent is not on screen; in front of it, the agent is not', () => {
+    const both = derive({ terminal: true, editor: true, settings: false })
+    const agentSlot = both.columns.find((c) => c.id === 'terminal')!.slots[0].id
+    const stacked = mergeInto(both, 'editor', agentSlot)
+    // Merged in: the editor in front.
+    expect(onlyAgentOnScreen(stacked)).toBe(false)
+    expect(onlyAgentOnScreen(setActiveTab(stacked, 'terminal'))).toBe(true)
   })
 })

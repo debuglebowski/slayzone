@@ -166,7 +166,7 @@ import type { OpenFileOptions } from '@slayzone/file-editor/shared'
 import { useTrack } from '@slayzone/telemetry/client'
 import { useTaskLayout } from './layout/useTaskLayout'
 import { isInTabStrip } from './layout/strip'
-import { readingWidth, resolveLayoutStrip } from './layout/strip'
+import { onlyAgentOnScreen, resolveLayoutStrip } from './layout/strip'
 import { TaskLayoutView } from './layout/TaskLayoutView'
 import { LayoutHostProvider, type LayoutHost } from './layout/LayoutHostContext'
 import { usePanelCloseRequest } from './layout/usePanelCloseRequest'
@@ -2694,10 +2694,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       : null,
     shortcutActive
   )
-  // SuperSlay's spotlight (S) is as wide as this page's panels read best at, with the
-  // panels' padding (`#task-panels`, p-4 when not compact).
+  // SuperSlay's spotlight (S): the agent alone at a reading width, with the panels'
+  // padding (`#task-panels`, p-4 when not compact); anything beside it, full width.
   useSuperSlayPageWidth(
-    readingWidth(taskLayout.layout, SUPERSLAY_READING_WIDTH) + (compact ? 0 : PANELS_PADDING_X)
+    onlyAgentOnScreen(taskLayout.layout)
+      ? SUPERSLAY_READING_WIDTH + (compact ? 0 : PANELS_PADDING_X)
+      : null
   )
 
   if (!task) {

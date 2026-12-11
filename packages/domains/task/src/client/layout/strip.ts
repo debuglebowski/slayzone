@@ -18,11 +18,11 @@ import {
   columnEffectiveLayout,
   findTab,
   isColumnVisible,
+  isInstanceOnScreen,
   isSlotVisible,
   tabRuns
 } from '@slayzone/task-contracts'
 import {
-  HANDLE_WIDTH,
   planPanelStrip,
   resolveLayout,
   type PanelStripPlan,
@@ -49,21 +49,10 @@ export function resolveLayoutStrip(layout: TaskLayout, containerWidth: number): 
   return { columns, layouts, resolved, plan: planPanelStrip(resolved) }
 }
 
-/**
- * The width the strip reads best at: each flexible column (fr, %) at `reading` px per
- * share, each fixed one (px) at its own or dragged width, the gaps between them (one at
- * every boundary, as `resolveLayout` places them). 0 with nothing shown.
- */
-export function readingWidth(layout: TaskLayout, reading: number): number {
-  const layouts = layout.columns.filter(isColumnVisible).map(columnEffectiveLayout)
-  const left = layouts.filter((l) => (l.align ?? 'left') !== 'right').length
-  const right = layouts.length - left
-  const handles = Math.max(0, left - 1) + Math.max(0, right - 1) + (left > 0 && right > 0 ? 1 : 0)
-  const columns = layouts.reduce(
-    (sum, l) => sum + (l.unit === 'px' ? l.value : l.unit === 'fr' ? l.value * reading : reading),
-    0
-  )
-  return columns + handles * HANDLE_WIDTH
+/** Shown alone on the page: the agent, nothing else on screen beside or in front of it. */
+export function onlyAgentOnScreen(layout: TaskLayout): boolean {
+  const onScreen = Object.keys(layout.instances).filter((id) => isInstanceOnScreen(layout, id))
+  return onScreen.length === 1 && layout.instances[onScreen[0]].kind === 'agent'
 }
 
 /** The kind of a column's first tab (what the column shows when it holds one panel). */

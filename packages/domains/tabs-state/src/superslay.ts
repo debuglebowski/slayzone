@@ -265,7 +265,8 @@ export interface SuperSlaySettings {
   /** How long SuperSlay's history keeps a session (days); 0: forever. */
   historyKeepDays: number
   /**
-   * The task in the spotlight (S): its panel alone, at a reading width, centered; the
+   * The task in the spotlight (S): its panel alone — its agent alone, centered at a
+   * reading width; anything beside it, full width. The
    * layout (`layout`) kept as it is, back as the spotlight goes.
    */
   spotlight: boolean

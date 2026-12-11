@@ -18,7 +18,7 @@ import {
 
 export type { PanelLayout, PanelSizeOverride, PanelSizes }
 
-export const HANDLE_WIDTH = 16 // w-4 = 1rem
+const HANDLE_WIDTH = 16 // w-4 = 1rem
 
 /** Fallback minimum width (px) for a runtime panel id, when no resolved bound is handy. */
 export function minWidthFor(id: string): number {
