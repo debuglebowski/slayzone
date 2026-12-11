@@ -66,7 +66,12 @@ mac:
   hardenedRuntime: true
   gatekeeperAssess: false
   icon: build/icon.icns
-  entitlements: build/entitlements.mac.plist
+  # Passkeys (src/main/browser-webauthn.ts): the main app claims the Touch ID keychain
+  # group, which macOS only honours with this profile embedded (Developer ID, App ID
+  # zone.slay.app; no key inside, safe to commit; the dev app uses it too). Helpers
+  # inherit the plain plist: they carry no profile, and a profile-backed key there = SIGKILL.
+  provisioningProfile: build/embedded.provisionprofile
+  entitlements: build/entitlements.mac.passkeys.plist
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.

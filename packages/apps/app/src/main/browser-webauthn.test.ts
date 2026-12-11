@@ -223,6 +223,22 @@ describe('mac entitlements', () => {
     for (const key of PROFILE_BACKED) expect(keys(base)).not.toContain(key)
   })
 
+  // One profile for releases and the dev app (it holds no key: the Developer ID private
+  // key stays in the signer's keychain). Its XML plist sits unencrypted inside the CMS.
+  it('mac signing uses the committed profile for this app id + the passkeys plist', () => {
+    const mac = /^mac:\n((?:[ ].*\n|\n)*)/m.exec(builderYml)?.[1] ?? ''
+    expect(/^\s+provisioningProfile:\s*(\S+)/m.exec(mac)?.[1]).toBe(
+      'build/embedded.provisionprofile'
+    )
+    expect(/^\s+entitlements:\s*(\S+)/m.exec(mac)?.[1]).toBe(
+      'build/entitlements.mac.passkeys.plist'
+    )
+    expect(/^\s+entitlementsInherit:\s*(\S+)/m.exec(mac)?.[1]).toBe('build/entitlements.mac.plist')
+    const profile = readFileSync(resolve(build, 'embedded.provisionprofile')).toString('latin1')
+    expect(profile).toContain(`<string>DRAYKWYC94.${appId}</string>`)
+    expect(profile).toContain('<string>DRAYKWYC94.*</string>')
+  })
+
   it('the passkeys plist is the default plus the keychain group for this app id', () => {
     expect(appId).toBe('zone.slay.app')
     expect(/^appId:\s*(\S+)/m.exec(builderYml)?.[1]).toBe('com.slayzone.app')

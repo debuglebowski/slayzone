@@ -30,8 +30,6 @@ docs/superpowers/
 
 # Generated icon intermediates
 packages/apps/app/build/icon.iconset/
-# Written by the release workflow from MAC_PROVISIONING_PROFILE (passkeys signing).
-*.provisionprofile
 
 # Playwright
 test-results/
