@@ -6623,6 +6623,14 @@ export const migrations: Migration[] = [
     up: (db) => {
       db.exec(`ALTER TABLE tasks ADD COLUMN accepted_at INTEGER;`)
     }
+  },
+  {
+    // SuperSlay's events (v250) carry a task_id but came after the last fence install:
+    // fenced like every such table, so a late write cannot bring an erased task back.
+    version: 257,
+    up: (db) => {
+      installContentErasureFences(db)
+    }
   }
 ]
 
