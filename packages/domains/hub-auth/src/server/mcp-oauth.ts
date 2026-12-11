@@ -102,6 +102,17 @@ export const MCP_OAUTH_ROUTE_PREFIX = '/api/auth/oauth2/'
 /** The authorize route: the hub strips its `Cookie` header (step 1 above). */
 export const MCP_OAUTH_AUTHORIZE_PATH = '/api/auth/oauth2/authorize'
 
+/**
+ * Make an authorize request credential-free before better-auth sees it (`server.ts`):
+ * no browser cookie and no bearer, so it never finds a session and always sends the
+ * person through the sign-in and consent pages. better-auth's bearer plugin would
+ * otherwise read a hub session token as a session and issue a code for it.
+ */
+export function stripAuthorizeCredentials(headers: Record<string, unknown>): void {
+  delete headers.cookie
+  delete headers.authorization
+}
+
 /** The token route, audited per grant by the hub. */
 export const MCP_OAUTH_TOKEN_PATH = '/api/auth/oauth2/token'
 
@@ -282,6 +293,12 @@ export async function verifyMcpAccessToken(
       ]
     })
     if (!consent) return null
+    // A token from before this consent was given (one revoked by a disconnect, then
+    // the person connected again) stays revoked: only the new flow's tokens work.
+    const consentAt = new Date(String((consent as Row).createdAt ?? 0)).getTime()
+    if (!Number.isFinite(consentAt) || Number(payload.iat) < Math.floor(consentAt / 1000)) {
+      return null
+    }
     const idp = idpRolesOf(auth)
     if (!idp) {
       if (!idpModeFenceOk(auth)) return null
@@ -351,7 +368,12 @@ export async function listMcpConnections(auth: HubAuth, userId: string): Promise
 }
 
 /** Why connections were removed (the audit line's `detail.reason`). */
-export type McpRevokeReason = 'revoked' | 'account_disabled' | 'sso_recheck' | 'break_glass'
+export type McpRevokeReason =
+  | 'revoked'
+  | 'account_disabled'
+  | 'sso_recheck'
+  | 'break_glass'
+  | 'password_changed'
 
 /**
  * Remove `userId`'s connections — to `clientId`, or every one: consent, refresh tokens
@@ -431,9 +453,15 @@ export function signedOAuthQuery(search: string): string | null {
  * time, the flow id and the client id, so a cookie from one client's flow is no use to
  * another's, and nothing in it can be moved.
  */
-function flowMac(secret: string, startedAt: number, flowId: string, clientId: string): string {
+function flowMac(
+  secret: string,
+  startedAt: number,
+  flowId: string,
+  clientId: string,
+  query: string
+): string {
   return createHmac('sha256', secret)
-    .update(`mcp-oauth-flow\0${startedAt}\0${flowId}\0${clientId}`)
+    .update(`mcp-oauth-flow\0${startedAt}\0${flowId}\0${clientId}\0${requestRef(query)}`)
     .digest('base64url')
 }
 
@@ -451,13 +479,14 @@ function flowStartedAt(
   req: IncomingMessage,
   secret: string,
   clientId: string,
+  query: string,
   now: number
 ): number | null {
   const raw = readCookie(req, FLOW_COOKIE)
   const [startedRaw, flowId, mac] = raw?.split('.') ?? []
   const startedAt = Number(startedRaw)
   if (!flowId || !mac || !Number.isFinite(startedAt)) return null
-  const want = Buffer.from(flowMac(secret, startedAt, flowId, clientId))
+  const want = Buffer.from(flowMac(secret, startedAt, flowId, clientId, query))
   const got = Buffer.from(mac)
   if (want.length !== got.length || !timingSafeEqual(want, got)) return null
   if (startedAt > now || now - startedAt > MCP_OAUTH_FLOW_TTL_MS) return null
@@ -522,8 +551,26 @@ async function clientOf(auth: HubAuth, query: string): Promise<FlowClient | null
   }
 }
 
+/**
+ * A better-auth `Set-Cookie` from the password page, re-scoped to these pages and the
+ * flow's lifetime: the browser never holds a hub session it could use anywhere else.
+ */
+export function flowScopedCookie(cookie: string): string {
+  const [pair, ...attrs] = cookie.split(';').map((p) => p.trim())
+  const kept = attrs.filter((a) => !/^(path|max-age|expires|domain)=/i.test(a))
+  return [
+    pair,
+    `Path=${MCP_OAUTH_PAGE_BASE}`,
+    `Max-Age=${Math.floor(MCP_OAUTH_FLOW_TTL_MS / 1000)}`,
+    ...kept
+  ].join('; ')
+}
+
 const SCOPE_TEXT: Record<string, string> = {
-  [MCP_OAUTH_SCOPE]: "Use this hub's MCP tools as you: read and change your tasks.",
+  [MCP_OAUTH_SCOPE]:
+    'Act as you on this hub: read, create, change and delete your tasks and their files, and ' +
+    'start, message and steer your agents, answer their questions and approve their ' +
+    'actions. Agents run code on your computers.',
   offline_access: 'Stay connected until you disconnect it (no need to sign in again).'
 }
 
@@ -558,19 +605,53 @@ export function createMcpOAuthPages(
     })
   }
 
-  /** `Set-Cookie` values that remove better-auth's cookies from the browser. */
+  /**
+   * The browser's session cookies, moved to these pages and the flow's lifetime (an
+   * Entra sign-in sets them for the whole hub): removed where better-auth put them,
+   * set again with {@link flowScopedCookie}.
+   */
+  async function rescopedSessionCookies(req: IncomingMessage): Promise<string[]> {
+    const ctx = await auth.$context
+    const cookies = ctx.authCookies as Record<string, { name: string; attributes: Row }>
+    const out: string[] = []
+    for (const { name, attributes } of Object.values(cookies)) {
+      const value = readCookie(req, name)
+      if (value === null) continue
+      const secure = attributes.secure === true ? ['Secure'] : []
+      const path = typeof attributes.path === 'string' ? attributes.path : '/'
+      if (path !== MCP_OAUTH_PAGE_BASE) {
+        out.push(
+          [`${name}=`, `Path=${path}`, 'Max-Age=0', 'HttpOnly', 'SameSite=Lax', ...secure].join(
+            '; '
+          )
+        )
+      }
+      out.push(
+        flowScopedCookie([`${name}=${value}`, 'HttpOnly', 'SameSite=Lax', ...secure].join('; '))
+      )
+    }
+    return out
+  }
+
+  /**
+   * `Set-Cookie` values that remove better-auth's cookies from the browser: where
+   * better-auth sets them, and where the password page scopes them.
+   */
   async function clearedAuthCookies(): Promise<string[]> {
     const ctx = await auth.$context
     const cookies = ctx.authCookies as Record<string, { name: string; attributes: Row }>
-    return Object.values(cookies).map(({ name, attributes }) =>
-      [
-        `${name}=`,
-        `Path=${typeof attributes.path === 'string' ? attributes.path : '/'}`,
-        'Max-Age=0',
-        'HttpOnly',
-        'SameSite=Lax',
-        ...(attributes.secure === true ? ['Secure'] : [])
-      ].join('; ')
+    return Object.values(cookies).flatMap(({ name, attributes }) =>
+      [typeof attributes.path === 'string' ? attributes.path : '/', MCP_OAUTH_PAGE_BASE].map(
+        (path) =>
+          [
+            `${name}=`,
+            `Path=${path}`,
+            'Max-Age=0',
+            'HttpOnly',
+            'SameSite=Lax',
+            ...(attributes.secure === true ? ['Secure'] : [])
+          ].join('; ')
+      )
     )
   }
 
@@ -629,7 +710,7 @@ export function createMcpOAuthPages(
     const started = now()
     const flowId = randomUUID()
     const cookie = flowCookie(
-      `${started}.${flowId}.${flowMac(ctx.secret, started, flowId, client.clientId)}`,
+      `${started}.${flowId}.${flowMac(ctx.secret, started, flowId, client.clientId, query)}`,
       opts.secureCookie,
       Math.floor(MCP_OAUTH_FLOW_TTL_MS / 1000)
     )
@@ -661,7 +742,7 @@ export function createMcpOAuthPages(
       return
     }
     const client = await clientOf(auth, query)
-    if (!client || flowStartedAt(req, ctx.secret, client.clientId, now()) === null) {
+    if (!client || flowStartedAt(req, ctx.secret, client.clientId, query, now()) === null) {
       errorPage(res, 400, 'This sign-in has expired.')
       return
     }
@@ -673,9 +754,11 @@ export function createMcpOAuthPages(
         headers: new Headers(),
         returnHeaders: true
       })
+      // This session only proves who the person is to the consent page: its cookie
+      // goes to these pages only, for as long as the flow lasts.
       res.writeHead(303, {
         location: `${MCP_OAUTH_CONSENT_PATH}?${query}`,
-        'set-cookie': headers.getSetCookie(),
+        'set-cookie': headers.getSetCookie().map(flowScopedCookie),
         'cache-control': 'no-store'
       })
       res.end()
@@ -722,12 +805,13 @@ export function createMcpOAuthPages(
         reason: 'unknown_client'
       }
     }
-    const startedAt = flowStartedAt(req, ctx.secret, client.clientId, now())
+    const startedAt = flowStartedAt(req, ctx.secret, client.clientId, query, now())
     const signIn = `${MCP_OAUTH_SIGN_IN_PATH}?${query}`
     if (startedAt === null) {
       return { ok: false, status: 400, message: 'Sign in first.', reason: 'no_flow', signIn }
     }
-    const session = await verifySession(auth, cookieOnlyHeaders(req))
+    // Never renewed here: the consent POST ends it (`endBrowserSession`).
+    const session = await verifySession(auth, cookieOnlyHeaders(req), { disableRefresh: true })
     const createdAt = session ? new Date(session.session.createdAt).getTime() : Number.NaN
     // Only a sign-in made in THIS flow: never a session this browser already had.
     if (!session || !(createdAt >= startedAt)) {
@@ -757,6 +841,7 @@ export function createMcpOAuthPages(
       return
     }
     const host = await hubName()
+    res.setHeader('set-cookie', await rescopedSessionCookies(req))
     const scopes = state.client.scopes.map((s) => `<li>${esc(SCOPE_TEXT[s] ?? s)}</li>`).join('')
     const form = (accept: boolean, label: string) =>
       `<form method="post" action="${MCP_OAUTH_CONSENT_PATH}">` +

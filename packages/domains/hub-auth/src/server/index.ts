@@ -145,6 +145,7 @@ export {
   mcpOAuthConfigOf,
   mcpOAuthRouteOf,
   revokeMcpConnections,
+  stripAuthorizeCredentials,
   verifyMcpAccessToken,
   type McpAccessPrincipal,
   type McpConnection,

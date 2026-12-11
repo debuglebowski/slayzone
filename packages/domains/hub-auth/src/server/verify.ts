@@ -34,9 +34,16 @@ function toWebHeaders(headers: Headers | IncomingHttpHeaders): Headers {
  */
 export async function verifySession(
   auth: HubAuth,
-  headers: Headers | IncomingHttpHeaders
+  headers: Headers | IncomingHttpHeaders,
+  opts: {
+    /** Never renew the session's expiry (better-auth renews one used near its end). */
+    disableRefresh?: boolean
+  } = {}
 ): Promise<HubAuthContext | null> {
-  const result = await auth.api.getSession({ headers: toWebHeaders(headers) })
+  const result = await auth.api.getSession({
+    headers: toWebHeaders(headers),
+    ...(opts.disableRefresh ? { query: { disableRefresh: true } } : {})
+  })
   if (!result) return null
   const user = result.user as typeof result.user & Record<string, unknown>
   if (isDisabled(user)) return null
