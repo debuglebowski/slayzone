@@ -74,6 +74,11 @@ export interface ChatViewState {
   /** `restartAgent` is running: Retry is busy until the agent is up (or failed again). */
   restartingAgent?: boolean
   /**
+   * The task's worktree folder is gone (`cwd-missing`): unlink it from the task, then
+   * start the agent in the project folder. Deletes nothing.
+   */
+  unlinkWorktree?: () => void
+  /**
    * The start was refused because the terminal runs this conversation: stop
    * the terminal and start here (the card's "Continue here").
    */

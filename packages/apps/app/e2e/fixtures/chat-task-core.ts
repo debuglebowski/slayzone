@@ -93,6 +93,11 @@ export interface OpenChatTaskCoreOpts<M extends ChatMode> {
   spawn?: 'on-open' | 'on-send'
   /** Create it as a temporary (scratch) task. */
   isTemporary?: boolean
+  /**
+   * The task's worktree path (from its repo), set before the task opens — a folder
+   * that need not exist (a deleted worktree the task still names).
+   */
+  worktreePath?: (repo: string) => string
   /** Resolves once the fake's first spawn exists (`epoch.waitForRun(0)`). */
   waitForFirstRun: () => Promise<unknown>
 }
@@ -125,6 +130,13 @@ export async function openChatTaskCore<M extends ChatMode>(
     agentId: mode,
     ...(o.isTemporary ? { isTemporary: true } : {})
   })
+  if (o.worktreePath) {
+    await page.evaluate(
+      ({ id, worktreePath }) =>
+        window.getTrpcVanillaClient().task.update.mutate({ id, worktreePath }),
+      { id: task.id, worktreePath: o.worktreePath(repo) }
+    )
+  }
   const tabId = await page.evaluate(
     async ({ id, m }) => {
       const tab = await window

@@ -123,6 +123,20 @@ describe('routed chat start', () => {
     expect(spawned).toBe(false)
   })
 
+  it('a missing working folder is its own start failure, never "not installed"', async () => {
+    const gateway = new Gateway()
+    gateway.on('proc.spawn', () => {
+      throw new RpcError(
+        ComputerTransportErrorCodes.refusedByComputer,
+        'working folder /r/wt no longer exists on this computer',
+        { reason: 'cwd-missing', path: '/r/wt' }
+      )
+    })
+    const handle = await backendFor(gateway).spawn(spec())
+    const err = await new Promise<Error>((resolve) => handle.onError(resolve))
+    expect(err).toMatchObject({ code: 'cwd-missing', path: '/r/wt' })
+  })
+
   it('any other refusal is a start failure carrying the computer’s words', async () => {
     const gateway = new Gateway()
     gateway.on('proc.spawn', () => {

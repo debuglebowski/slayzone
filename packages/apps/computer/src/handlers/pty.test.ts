@@ -100,6 +100,27 @@ describe('remote session ownership', () => {
     pty.disposeAll()
   })
 
+  it('a working folder that no longer exists is refused, naming it — nothing spawned', async () => {
+    const { ctx } = makeCtx()
+    const spawnPty = vi.fn()
+    const pty = createPtyHandlers(ctx, undefined, { spawnPty: spawnPty as never })
+    const gone = join(tmpdir(), `slz-deleted-worktree-${process.pid}`)
+    const err = await Promise.resolve()
+      .then(() =>
+        pty.handlers['pty.spawn']({ sessionId: 'gone', taskId: 'task', command: 'cat', cwd: gone })
+      )
+      .then(
+        () => null,
+        (e: unknown) => e
+      )
+    expect(err).toBeInstanceOf(RpcError)
+    expect((err as RpcError).code).toBe(ComputerTransportErrorCodes.refusedByComputer)
+    expect((err as RpcError).data).toMatchObject({ reason: 'cwd-missing' })
+    expect((err as RpcError).message).toContain('no longer exists')
+    expect(spawnPty).not.toHaveBeenCalled()
+    pty.disposeAll()
+  })
+
   it('task stop awaits its opaque native session exit and preserves other tasks', async () => {
     const { ctx } = makeCtx(),
       first = controlledPty(9992),

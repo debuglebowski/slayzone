@@ -132,17 +132,21 @@ export function agentProblemText(item: Extract<TimelineItem, { kind: 'agent-prob
   const title =
     item.code === 'cli-not-installed'
       ? `${name} isn't installed`
-      : item.code === 'spawn-refused'
-        ? 'The computer refused to start the agent'
-        : inUse
-          ? 'This conversation is running in the terminal'
-          : "The agent couldn't start"
+      : item.code === 'cwd-missing'
+        ? "This task's folder no longer exists"
+        : item.code === 'spawn-refused'
+          ? 'The computer refused to start the agent'
+          : inUse
+            ? 'This conversation is running in the terminal'
+            : "The agent couldn't start"
   const hint =
     item.code === 'cli-not-installed'
       ? `Install ${name} on the computer this task runs on (it must be on that computer's PATH), then retry.`
-      : inUse
-        ? 'One conversation runs in one place at a time. Continue it here (the terminal stops first), or stop it there and retry.'
-        : 'Fix the cause below, then retry.'
+      : item.code === 'cwd-missing'
+        ? 'Its worktree was deleted. Unlink it to run in the project folder, or restore the folder and retry.'
+        : inUse
+          ? 'One conversation runs in one place at a time. Continue it here (the terminal stops first), or stop it there and retry.'
+          : 'Fix the cause below, then retry.'
   return { title, hint, inUse }
 }
 

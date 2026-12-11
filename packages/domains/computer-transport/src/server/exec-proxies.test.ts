@@ -16,6 +16,7 @@ import {
   ComputerTransportErrorCodes,
   FS_READ_BYTES_MAX_CHUNK,
   PTY_SIGNAL_EVENT_NAME,
+  cwdMissingError,
   projectNotPlacedError
 } from '../shared/frames'
 import { JSON_RPC_INTERNAL_ERROR, RpcDisposedError, RpcError } from '../shared/rpc'
@@ -1812,6 +1813,26 @@ describe('createRoutingPtyBackend', () => {
 
     await expect(handle.whenSpawned).rejects.toThrow(/no folder for project proj-1/)
     expect(exit).toMatchObject({ reason: 'project-not-placed' })
+  })
+
+  // A deleted worktree: the fix is unlinking (or restoring) the folder, never the computer.
+  it('a folder that no longer exists ends with reason cwd-missing', async () => {
+    const gateway = new FakeGateway()
+    gateway.onMethod('pty.spawn', () => {
+      throw cwdMissingError('/r/wt')
+    })
+    const backend = createRoutingPtyBackend({
+      gateway,
+      resolveComputerId: (s) => s.computerId ?? null
+    })
+    connect(gateway, 'epoch-a')
+    const handle = backend.spawn(ptySpec()) as PtyHandle
+    let exit: PtyExitEvent | null = null
+    handle.onExit((e) => {
+      exit = e
+    })
+    await expect(handle.whenSpawned).rejects.toThrow(/no longer exists/)
+    expect(exit).toMatchObject({ reason: 'cwd-missing' })
   })
 
   it('a session closed while detached is never re-spawned or resumed', async () => {

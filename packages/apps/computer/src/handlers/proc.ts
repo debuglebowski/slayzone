@@ -63,9 +63,10 @@ import {
   procWriteParamsSchema,
   ComputerNotificationMethods,
   RpcError,
-  projectNotPlacedError
+  projectNotPlacedError,
+  cwdMissingError
 } from '@slayzone/computer-transport/shared'
-import { spawnCwd } from '../path-jail'
+import { isExistingFolder, spawnCwd } from '../path-jail'
 import { createProcGroupLedger, type LedgerOwner } from '../proc-group-ledger'
 import { ExitTombstones } from '../exit-tombstones'
 import { RingBuffer } from '@slayzone/terminal/pty-detection'
@@ -386,6 +387,9 @@ export function createProcHandlers(
       if (!resolved) throw projectNotPlacedError(params.projectId)
     }
     const cwd = spawnCwd(resolved, ctx.config.allowedRoots)
+    // A folder deleted under the task (a removed worktree): Node would answer
+    // `spawn <cmd> ENOENT`, indistinguishable from a missing binary. Say which.
+    if (!isExistingFolder(cwd)) throw cwdMissingError(cwd)
 
     // Replace any pre-existing process with the same sessionId.
     const existing = procs.get(params.sessionId)

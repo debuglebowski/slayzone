@@ -64,6 +64,7 @@ import {
   RpcError,
   ComputerNotificationMethods,
   ComputerTransportErrorCodes,
+  cwdMissingError,
   projectNotPlacedError
 } from '@slayzone/computer-transport/shared'
 import { writeSync } from 'node:fs'
@@ -80,7 +81,7 @@ import { armStartupDeadline, type StartupDeadline } from '@slayzone/platform/sta
 import { probeBackgroundJobs } from '../background-jobs'
 import { createCliVersionProbe } from '../cli-version'
 import { restoredPrefix, type PtyHistory, type PtyHistoryTracker } from '../pty-history'
-import { spawnCwd } from '../path-jail'
+import { isExistingFolder, spawnCwd } from '../path-jail'
 import { CARRY_WINDOW_MS, ExitTombstones } from '../exit-tombstones'
 import { WarmHookOrigins } from '../warm-hook-origins'
 import {
@@ -524,13 +525,19 @@ export function createPtyHandlers(
    * which is the exact failure this whole seam removes.
    *
    * Either way the result passes the jail (T-27, `spawnCwd`): a cwd outside
-   * `allowedRoots` is refused, never started.
+   * `allowedRoots` is refused, never started. A folder deleted under the task (a
+   * removed worktree) is refused by name, not left to fail as a bare ENOENT.
    */
   function resolveCwd(opts: { cwd?: string; projectId?: string }): string {
-    if (opts.cwd) return spawnCwd(opts.cwd, ctx.config.allowedRoots)
-    if (!opts.projectId) throw new Error('pty.spawn needs either cwd or projectId')
-    const entry = getProjectPaths?.()?.get(opts.projectId)
-    if (!entry) throw projectNotPlacedError(opts.projectId)
+    const cwd = opts.cwd ? spawnCwd(opts.cwd, ctx.config.allowedRoots) : projectCwd(opts.projectId)
+    if (!isExistingFolder(cwd)) throw cwdMissingError(cwd)
+    return cwd
+  }
+
+  function projectCwd(projectId: string | undefined): string {
+    if (!projectId) throw new Error('pty.spawn needs either cwd or projectId')
+    const entry = getProjectPaths?.()?.get(projectId)
+    if (!entry) throw projectNotPlacedError(projectId)
     return spawnCwd(entry.path, ctx.config.allowedRoots)
   }
 

@@ -118,6 +118,7 @@ import {
   ptyCliVersionResultSchema,
   ptyWarmSpawnResultSchema,
   computerSetAllowedRootsResultSchema,
+  isCwdMissingError,
   isProjectNotPlacedError
 } from '../shared/frames'
 import { RpcDisposedError, RpcError, RpcTimeoutError } from '../shared/rpc'
@@ -1820,13 +1821,17 @@ export function createRoutingPtyBackend(options: RoutingPtyBackendOptions): PtyB
                 // through the buffering emitter, so a not-yet-subscribed caller still
                 // gets it) AND propagate, so a caller awaiting confirmation sees the
                 // failure rather than a promise that never settles.
-                // A project with no folder on that computer is its own reason: the fix
-                // is picking the folder, not anything about the computer.
+                // A project with no folder on that computer, or a task folder deleted
+                // there, is its own reason: the fix is the folder, not the computer.
                 finalize(
                   entry,
                   null,
                   null,
-                  isProjectNotPlacedError(err) ? 'project-not-placed' : 'spawn-failed',
+                  isProjectNotPlacedError(err)
+                    ? 'project-not-placed'
+                    : isCwdMissingError(err)
+                      ? 'cwd-missing'
+                      : 'spawn-failed',
                   errorMessage(err)
                 )
                 reject(err)
@@ -1993,11 +1998,17 @@ function writeError(code: ChatWriteFailureCode, message: string): ChatWriteError
 }
 
 /** Same shape `chatSpawnError` builds. */
-function spawnError(code: ChatSpawnFailureCode, message: string, binary?: string): ChatSpawnError {
+function spawnError(
+  code: ChatSpawnFailureCode,
+  message: string,
+  binary?: string,
+  path?: string
+): ChatSpawnError {
   return Object.assign(new Error(message), {
     name: 'ChatSpawnError',
     code,
-    ...(binary ? { binary } : {})
+    ...(binary ? { binary } : {}),
+    ...(path ? { path } : {})
   }) as ChatSpawnError
 }
 
@@ -2544,7 +2555,17 @@ export function createRoutingChatBackend(options: RoutingChatBackendOptions): Ch
   /** Why the start failed, from the computer's refusal or the exit it reported. */
   function toSpawnError(spec: ChatSpawnSpec, outcome: ProcOutcome | undefined): ChatSpawnError {
     const detail = outcome?.detail ?? 'the process ended before it started'
-    const data = outcome?.refusal?.data as { reason?: unknown; binary?: unknown } | undefined
+    const data = outcome?.refusal?.data as
+      | { reason?: unknown; binary?: unknown; path?: unknown }
+      | undefined
+    if (data?.reason === ProcRefusalReasons.cwdMissing) {
+      return spawnError(
+        'cwd-missing',
+        detail,
+        undefined,
+        typeof data.path === 'string' ? data.path : spec.cwd
+      )
+    }
     if (data?.reason === ProcRefusalReasons.binaryNotFound) {
       return spawnError(
         'cli-not-installed',
@@ -2552,6 +2573,8 @@ export function createRoutingChatBackend(options: RoutingChatBackendOptions): Ch
         typeof data.binary === 'string' ? data.binary : spec.binaryName
       )
     }
+    // A computer older than the `cwd-missing` refusal: Node's bare ENOENT is either a
+    // missing binary or a missing cwd, and the binary was already found there.
     if (/\bENOENT\b/.test(detail)) return spawnError('cli-not-installed', detail, spec.binaryName)
     if (outcome?.refusal?.code === ComputerTransportErrorCodes.refusedByComputer) {
       return spawnError('spawn-refused', detail)
