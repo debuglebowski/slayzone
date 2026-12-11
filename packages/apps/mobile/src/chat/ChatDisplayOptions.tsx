@@ -29,11 +29,15 @@ export function ChatDisplayOptions({ inset = false }: { inset?: boolean }) {
       {option('showActivities', 'Show activities')}
       {settings.showActivities ? (
         <>
-          {option('showActivityMessages', 'Messages', true)}
+          {/* Messages outside the Activities are rows: none is left in here to filter. */}
+          {settings.messagesOutsideActivities
+            ? null
+            : option('showActivityMessages', 'Messages', true)}
           {option('showThinking', 'Thinking', true)}
           {option('showActivityTools', 'Tool calls', true)}
         </>
       ) : null}
+      {option('messagesOutsideActivities', 'Show messages outside Activities')}
     </View>
   )
 }

@@ -165,14 +165,16 @@ export function ChatTimeline({
       chatPreviewLatestActivity: appearance.chatPreviewLatestActivity,
       chatShowActivityMessages: appearance.chatShowActivityMessages,
       chatShowThinking: appearance.chatShowThinking,
-      chatShowActivityTools: appearance.chatShowActivityTools
+      chatShowActivityTools: appearance.chatShowActivityTools,
+      chatShowMessagesOutsideActivities: appearance.chatShowMessagesOutsideActivities
     }),
     [
       appearance.chatShowActivities,
       appearance.chatPreviewLatestActivity,
       appearance.chatShowActivityMessages,
       appearance.chatShowThinking,
-      appearance.chatShowActivityTools
+      appearance.chatShowActivityTools,
+      appearance.chatShowMessagesOutsideActivities
     ]
   )
   const showToolSummary = appearance.chatShowToolCallSummary !== false

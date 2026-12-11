@@ -153,6 +153,7 @@ function parseAppearance(all: Record<string, string>): AppearanceSettings {
           : get('chat_final_only') !== '1'
         : get('chat_show_activity_messages') !== '0',
     chatShowActivityTools: get('chat_show_activity_tools') !== '0',
+    chatShowMessagesOutsideActivities: get('chat_show_messages_outside_activities') === '1',
     chatShowThinking: get('chat_show_thinking') !== '0',
     chatWrapCode: get('chat_wrap_code') === '1',
     chatCompactSpacing: get('chat_compact_spacing') === '1',

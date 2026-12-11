@@ -55,13 +55,17 @@ export function timelineRows(
 export function turnRows(
   timeline: Readonly<TimelineRows>,
   openBranches: ReadonlySet<string> = new Set(),
-  inFlight = false
+  inFlight = false,
+  /** A turn's messages stay rows; only the work between them folds (`activityView`). */
+  messagesOutsideActivities = false
 ): TimelineRow[] {
   const rows = timelineRows(timeline, openBranches)
   const keys = new Map(rows.map((row) => [row.item, row.key]))
   const view = activityView(
     rows.map((row) => row.item),
-    inFlight
+    inFlight,
+    undefined,
+    { messagesOutsideActivities }
   )
   return view.rows.flatMap((item) => {
     const key = keys.get(item)
