@@ -267,7 +267,8 @@ describe('REST and MCP archive-many', () => {
       }) => Promise<{ isError?: boolean; content: Array<{ text: string }> }>)
     | null = null
   registerArchiveManyTaskTool(
-    { tool: (...args: unknown[]) => (tool = args[3] as typeof tool) } as never,
+    // server.tool(name, description, shape, annotations, handler): the handler is last.
+    { tool: (...args: unknown[]) => (tool = args[args.length - 1] as typeof tool) } as never,
     { db: h.slayDb, notifyRenderer: () => undefined }
   )
 

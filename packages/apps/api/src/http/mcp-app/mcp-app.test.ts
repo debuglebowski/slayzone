@@ -9,7 +9,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import express from 'express'
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import type { PtyInfo } from '@slayzone/terminal-contracts'
 import { currentSecurityContext } from '@slayzone/platform/security-log'
 import { createTestHarness } from '../../../../../shared/test-utils/ipc-harness.js'
@@ -25,6 +25,8 @@ const { configureTaskRuntimeAdapters } = await import('@slayzone/task/server')
 configureTaskRuntimeAdapters({ getDataRoot: () => tmpRoot })
 const { toolContext, principalOf } = await import('./kit.js')
 const { restPrincipalOf } = await import('../rest-api/principal.js')
+const { injectRequest, InjectAborted, InjectTooLarge } = await import('./inject.js')
+const { terminalText } = await import('./tools/agents.js')
 
 const h = await createTestHarness()
 const projectId = crypto.randomUUID()
@@ -159,7 +161,10 @@ describe('the tool list', () => {
     )
     // Everything that sets an agent acting (it changes files, runs commands) is marked
     // destructive and open-world, so an app can ask first; approving is its own tool.
+    // Finishing a task stops its agents: destructive, not open-world.
     expect(destructive).toEqual([
+      'tasks_update',
+      'tasks_done',
       'tasks_delete',
       'agents_start',
       'agents_message',
@@ -170,7 +175,7 @@ describe('the tool list', () => {
     const openWorld = APP_TOOLS.filter((t) => !t.hints.readOnly && t.hints.openWorld).map(
       (t) => t.name
     )
-    expect(openWorld).toEqual(destructive.filter((n) => n !== 'tasks_delete'))
+    expect(openWorld).toEqual(destructive.filter((n) => n.startsWith('agents_')))
     // No other tool reaches an agent: creating or changing a task never messages one.
     for (const name of ['tasks_create', 'tasks_update'])
       expect(Object.keys(APP_TOOLS.find((t) => t.name === name)!.input)).not.toContain(
@@ -340,5 +345,106 @@ describe('artifacts', () => {
     )
     const read = await tool('artifacts_read')({ task: 'login bug', file: 'notes' })
     expect(read.content[0]!.text).toBe('"notes.md":\n\n# Two')
+  })
+})
+
+describe('the in-process REST caller, under load it should not carry', () => {
+  test('an aborted call ends the route as a dropped connection', async () => {
+    let closed = false
+    const app = express()
+    app.get('/slow', (req) => {
+      req.on('close', () => (closed = true))
+    })
+    const abort = new AbortController()
+    const pending = injectRequest(app, { method: 'GET', url: '/slow', signal: abort.signal })
+    abort.abort()
+    await expect(pending).rejects.toBeInstanceOf(InjectAborted)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(closed).toBe(true)
+  })
+
+  test('an answer past the cap is dropped, not buffered', async () => {
+    const app = express()
+    app.get('/big', (_req, res) => {
+      res.write(Buffer.alloc(600))
+      res.write(Buffer.alloc(600))
+      res.end()
+    })
+    await expect(
+      injectRequest(app, { method: 'GET', url: '/big', maxBytes: 1000 })
+    ).rejects.toBeInstanceOf(InjectTooLarge)
+  })
+
+  test("a server fault's message stays in the hub's log", async () => {
+    const probe = createRestCall({ db: h.slayDb, notifyRenderer: () => {} }, (app) => {
+      app.get('/api/projects', (_req, res) => {
+        res.status(500).json({ ok: false, error: 'SQLITE_ERROR: no such column: secret_path' })
+      })
+    })
+    const r = await runTool(
+      APP_TOOLS.find((t) => t.name === 'projects_list')!,
+      {},
+      toolContext(probe, principal)
+    )
+    expect(r).toMatchObject({ isError: true })
+    expect(said(r)).toBe('Something went wrong in SlayZone. Try again.')
+  })
+})
+
+describe('a terminal agent', () => {
+  const typed: string[] = []
+  const termSessions: PtyInfo[] = []
+  beforeAll(() => {
+    const quietTask = insertTask('Quiet terminal task')
+    const quietTab = mainTabOf(quietTask)
+    termSessions.push(
+      { ...sessions[0]! },
+      {
+        ...sessions[0]!,
+        sessionId: `${quietTask}:${quietTab}`,
+        taskId: quietTask,
+        tabId: quietTab,
+        awaitingUser: false
+      }
+    )
+  })
+  const termCall = createRestCall({
+    db: h.slayDb,
+    notifyRenderer: () => {},
+    chat: {
+      launch: async (taskId: string) => ({
+        kind: 'pty',
+        taskId,
+        sessionId: termSessions.find((s) => s.taskId === taskId)!.sessionId,
+        mode: 'claude-code'
+      })
+    } as never,
+    pty: {
+      listPtys: () => termSessions,
+      hasLivePty: () => true,
+      getState: () => 'idle',
+      submitPty: async (_sid: string, text: string) => {
+        typed.push(text)
+        return true
+      }
+    } as never
+  })
+  const termCtx = toolContext(termCall, principal)
+  const send = (args: Record<string, unknown>) =>
+    runTool(APP_TOOLS.find((t) => t.name === 'agents_message')!, args, termCtx)
+
+  test('types only text and line breaks: no control key, no escape sequence', async () => {
+    // A carriage return is a line break, never Enter on its own.
+    expect(terminalText('yes\r1\u001b[A\u0003 ok\r\nnext\ttab')).toBe('yes\n1[A ok\nnext\ttab')
+    const r = await send({ task: 'Quiet terminal', text: 'hello\u001b[201~\r1' })
+    expect(r.isError, said(r)).toBeFalsy()
+    expect(typed).toEqual(['hello[201~\n1'])
+  })
+
+  test('never answers a prompt the agent waits at in its terminal', async () => {
+    const r = await send({ task: 'login bug', text: '1' })
+    expect(r).toMatchObject({ isError: true })
+    expect(said(r)).toMatch(/waiting at a prompt in its terminal/)
+    expect(typed).toEqual(['hello[201~\n1'])
   })
 })

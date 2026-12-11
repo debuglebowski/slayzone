@@ -92,12 +92,22 @@ export const count = (n: number, thing: string): string => `${n} ${thing}${n ===
 
 /** The REST error message of a refused call (`{ ok: false, error }` or `{ error }`). */
 function errorOf(status: number, json: unknown, text: string): string {
+  // A server fault's message is about the hub's insides (SQL, paths), not for the app:
+  // the hub's own log has it.
+  if (status >= 500 && status !== 502 && status !== 503 && status !== 504) {
+    console.error(`[mcp-app] hub answered ${status}:`, errorText(json, text))
+    return 'Something went wrong in SlayZone. Try again.'
+  }
+  return errorText(json, text, status)
+}
+
+function errorText(json: unknown, text: string, status?: number): string {
   if (json && typeof json === 'object' && 'error' in json) {
     const e = (json as { error: unknown }).error
     if (typeof e === 'string' && e) return e
   }
   if (status === 404) return 'Not found'
-  return text.slice(0, 300) || `The hub refused the request (${status})`
+  return text.slice(0, 300) || `The hub refused the request (${status ?? 'error'})`
 }
 
 /** The tool context for one call, as the caller `extra.authInfo` names. */

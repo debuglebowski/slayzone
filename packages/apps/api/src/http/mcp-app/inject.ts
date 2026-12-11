@@ -19,6 +19,24 @@ export interface InjectRequest {
   url: string
   headers?: Record<string, string>
   body?: string | Buffer
+  /** Aborting ends the request as a dropped connection: `close` on both sides, rejected. */
+  signal?: AbortSignal
+  /** Answers larger than this abort the request and reject ({@link InjectTooLarge}). */
+  maxBytes?: number
+}
+
+/** The answer grew past `maxBytes`. */
+export class InjectTooLarge extends Error {
+  constructor(readonly maxBytes: number) {
+    super(`answer larger than ${maxBytes} bytes`)
+  }
+}
+
+/** The caller aborted (`signal`). */
+export class InjectAborted extends Error {
+  constructor() {
+    super('request aborted')
+  }
 }
 
 export interface InjectResponse {
@@ -56,22 +74,46 @@ export function injectRequest(
 
     const res = new ServerResponse(req)
     const chunks: Buffer[] = []
+    let size = 0
     let ended = false
+    /** The request is over for the caller: the route sees a dropped connection. */
+    const drop = (err: Error): void => {
+      if (ended) return
+      ended = true
+      input.signal?.removeEventListener('abort', onAbort)
+      reject(err)
+      process.nextTick(() => {
+        req.destroy()
+        res.emit('close')
+        socket.destroy()
+      })
+    }
+    const onAbort = (): void => drop(new InjectAborted())
+    if (input.signal?.aborted) {
+      reject(new InjectAborted())
+      return
+    }
+    input.signal?.addEventListener('abort', onAbort, { once: true })
     const chunk = (data: unknown, encoding?: unknown): void => {
-      if (data === undefined || data === null || typeof data === 'function') return
-      chunks.push(
-        Buffer.isBuffer(data)
-          ? data
-          : data instanceof Uint8Array
-            ? Buffer.from(data)
-            : Buffer.from(
-                String(data),
-                typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8'
-              )
-      )
+      if (ended || data === undefined || data === null || typeof data === 'function') return
+      const buf = Buffer.isBuffer(data)
+        ? data
+        : data instanceof Uint8Array
+          ? Buffer.from(data)
+          : Buffer.from(
+              String(data),
+              typeof encoding === 'string' ? (encoding as BufferEncoding) : 'utf8'
+            )
+      size += buf.length
+      if (input.maxBytes !== undefined && size > input.maxBytes) {
+        drop(new InjectTooLarge(input.maxBytes))
+        return
+      }
+      chunks.push(buf)
     }
     const own = res as unknown as Record<string, unknown>
     own.write = (data: unknown, encoding?: unknown, cb?: unknown): boolean => {
+      if (ended) return false
       if (!res.headersSent) res.writeHead(res.statusCode)
       chunk(data, encoding)
       const done = typeof encoding === 'function' ? encoding : cb
@@ -80,9 +122,11 @@ export function injectRequest(
     }
     own.end = (data?: unknown, encoding?: unknown, cb?: unknown): ServerResponse => {
       if (ended) return res
-      ended = true
       if (!res.headersSent) res.writeHead(res.statusCode)
       chunk(data, encoding)
+      if (ended) return res
+      ended = true
+      input.signal?.removeEventListener('abort', onAbort)
       own.finished = true
       const done =
         typeof data === 'function' ? data : typeof encoding === 'function' ? encoding : cb
@@ -99,7 +143,7 @@ export function injectRequest(
     try {
       listener(req, res)
     } catch (err) {
-      reject(err)
+      drop(err instanceof Error ? err : new Error(String(err)))
     }
   })
 }

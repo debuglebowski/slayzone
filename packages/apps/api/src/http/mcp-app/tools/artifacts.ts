@@ -86,11 +86,17 @@ export const artifactsRead = defineTool({
     if (!artifact) throw new ToolFailure(`"${ref.title}" has no file "${file}".`, 404)
     if (BINARY_MODES.has(artifact.render_mode ?? ''))
       throw new ToolFailure(`"${artifact.title}" is not a text file; open it in SlayZone.`)
-    const text = await ctx.api<string>({
+    // Only the bytes that can be shown (a character is at most 4 UTF-8 bytes).
+    const res = await ctx.raw({
       method: 'GET',
-      path: `/api/artifacts/${artifact.id}/content`
+      path: `/api/artifacts/${artifact.id}/content`,
+      headers: { range: `bytes=0-${MAX_READ * 4 - 1}` }
     })
-    const body = typeof text === 'string' ? text : JSON.stringify(text)
+    // 416: an empty file has no byte 0.
+    if (res.status >= 400 && res.status !== 416) {
+      throw new ToolFailure(`Could not read "${artifact.title}".`, res.status)
+    }
+    const body = res.status === 416 ? '' : res.text
     const cut = body.length > MAX_READ
     return reply(
       `"${artifact.title}"${cut ? ` (first ${MAX_READ} characters)` : ''}:\n\n${cut ? body.slice(0, MAX_READ) : body}`

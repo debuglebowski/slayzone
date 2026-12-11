@@ -75,8 +75,14 @@ export function createMcpRestApp(deps: RestApiDeps): McpRestAppHandle {
   let appCall: RestCall | null = null
   const transports = new Map<string, StreamableHTTPServerTransport>()
   const sessionActivity = new Map<string, number>()
-  /** Who opened each session: the verified principal's user id, null without login. */
+  /** Who opened each session (`sessionOwnerKey`): the account, plus the AI app if any; null without login. */
   const sessionOwners = new Map<string, string | null>()
+
+  /** Who a session belongs to: the account, and the AI app when one opened it. */
+  function sessionOwnerKey(principal: ReturnType<typeof restPrincipalOf>): string | null {
+    if (!principal) return null
+    return principal.client ? `${principal.userId}\0${principal.client}` : principal.userId
+  }
 
   function touchSession(sid: string): void {
     sessionActivity.set(sid, Date.now())
@@ -105,8 +111,13 @@ export function createMcpRestApp(deps: RestApiDeps): McpRestAppHandle {
     const transport = sid ? transports.get(sid) : undefined
     if (!getAuthGate()) return transport ?? null
     if (!sid) return null
-    const caller = restPrincipalOf(req)?.userId ?? null
-    if (transport && caller !== null && sessionOwners.get(sid) === caller) return transport
+    const principal = restPrincipalOf(req)
+    const caller = principal?.userId ?? null
+    // The same account AND the same way in: an AI app's session (its OAuth token) and an
+    // agent's (a hub session) are different tool sets, never usable with the other's
+    // credential.
+    if (transport && caller !== null && sessionOwners.get(sid) === sessionOwnerKey(principal))
+      return transport
     if (transport) {
       securityEvent({
         event: 'authz.denied',
@@ -161,7 +172,7 @@ export function createMcpRestApp(deps: RestApiDeps): McpRestAppHandle {
         const mcpServer = principal?.client
           ? createAppMcpServer((appCall ??= createRestCall(deps)))
           : createMcpServer(deps)
-        const owner = principal?.userId ?? null
+        const owner = sessionOwnerKey(principal)
         const transport = new StreamableHTTPServerTransport({
           sessionIdGenerator: () => randomUUID(),
           onsessioninitialized: (sid) => {
