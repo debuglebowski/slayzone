@@ -92,6 +92,10 @@ async function sendToAgent(
   })
 }
 
+/** Alive: neither never started, ended, nor paused. */
+const isRunning = (s: AgentStatus): boolean =>
+  !['not-spawned', 'dead', 'hibernated'].includes(s.state)
+
 async function statusOf(ctx: AppToolContext, taskId: string): Promise<AgentStatus> {
   return ctx.api<AgentStatus>({ method: 'GET', path: `/api/agent/${taskId}/status` })
 }
@@ -193,6 +197,9 @@ export const agentsStart = defineTool({
   hints: { readOnly: false, destructive: true, idempotent: true, openWorld: true },
   run: async (args, ctx) => {
     const ref = await resolveTask(ctx, args.task)
+    // Read before the settings: changing a paused chat's mode wakes it, so "was it
+    // running" is only true of the state the person asked about.
+    const wasRunning = isRunning(await statusOf(ctx, ref.id))
     if (args.permission_mode || args.model || args.effort) {
       await ctx.api({
         method: 'POST',
@@ -208,14 +215,14 @@ export const agentsStart = defineTool({
       await sendToAgent(ctx, ref, args.message)
       return reply(`The agent on "${ref.title}" has your message.`, { taskId: ref.id })
     }
-    const started = await ctx.api<{ started: boolean }>({
+    await ctx.api<{ started: boolean }>({
       method: 'POST',
       path: `/api/agent/${ref.id}/start`
     })
     return reply(
-      started.started
-        ? `Started the agent on "${ref.title}".`
-        : `The agent on "${ref.title}" was already running.`,
+      wasRunning
+        ? `The agent on "${ref.title}" was already running.`
+        : `Started the agent on "${ref.title}". It has no message yet: tell it what to do with agents_message.`,
       { taskId: ref.id }
     )
   }
