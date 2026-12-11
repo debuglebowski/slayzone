@@ -142,10 +142,16 @@ export function isProtectedPath(absolute: string): boolean {
   return protectedHit(absolute, false)
 }
 
-/** `dev:ino` of `p` itself (a link is not followed), or null when it does not exist. */
+/**
+ * `dev:ino` of `p` itself (a link is not followed), or null when it does not exist.
+ * Read as bigints: an NTFS file id is 64 bits (sequence << 48 | MFT index), and as a
+ * double it loses its low bits once above 2^53 — a new folder and the config file just
+ * written into it (neighbouring MFT records) then read as ONE file, and the folder was
+ * refused as "this computer's own state" (Windows CI, persistent-host.test.ts).
+ */
 function identity(p: string): string | null {
   try {
-    const st = lstatSync(p)
+    const st = lstatSync(p, { bigint: true })
     return `${st.dev}:${st.ino}`
   } catch {
     return null
