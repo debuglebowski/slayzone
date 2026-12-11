@@ -214,6 +214,8 @@ test('renaming an original preserves bytes without buffering the entire existing
   expect(readFileSync(newPath, 'utf8')).toBe('original bytes')
 })
 
+// Every step fsyncs: ~1.4 s on a Windows CI runner, once 10.5 s on a slow one. The
+// timeout only guards against a hang, so it leaves that room (vitest's default is 5 s).
 test('Windows flush semantics: create, import from a read-only source, write and rename all publish', async () => {
   // FlushFileBuffers needs a writable handle; a read-only open made every save EPERM on Windows.
   const dir = mkdtempSync(join(tmpdir(), 'artifact-windows-fsync-'))
@@ -258,7 +260,7 @@ test('Windows flush semantics: create, import from a read-only source, write and
     restore()
     raw.close()
   }
-})
+}, 30_000)
 
 test('one corrupt working-copy journal is quarantined; recovery, writes and task cleanup go on', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'artifact-corrupt-journal-'))

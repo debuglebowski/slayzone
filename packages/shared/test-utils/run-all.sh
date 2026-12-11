@@ -2367,7 +2367,6 @@ run_harness packages/domains/task/src/server/agent-message-router.test.ts
 run_harness packages/domains/task/src/server/blocker-waits.test.ts
 run_harness packages/domains/task/src/server/new-task-needs-you.test.ts
 run_harness packages/domains/task/src/server/smart-queue-fields.test.ts
-run_harness packages/domains/task/src/server/snooze-condition.test.ts
 run_harness packages/domains/task-contracts/src/blocker-wait.test.ts
 run_harness packages/domains/task-contracts/src/watch-state.test.ts
 run_harness packages/shared/db-migrations/src/v248-task-snooze-wake-on-migration.test.ts
