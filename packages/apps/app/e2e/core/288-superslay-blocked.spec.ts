@@ -88,6 +88,13 @@ test.describe('SuperSlay Blocked', () => {
     })
     await s.updateTask({ id: blocker.id, acknowledged: true, needsAttention: false })
     blockerId = blocker.id
+    // A title longer than the dialog is wide: it truncates, never widens the dialog.
+    const long = await s.createTask({
+      projectId: project.id,
+      title: `Long ${'very '.repeat(40)}long title`,
+      status: 'todo'
+    })
+    await s.updateTask({ id: long.id, acknowledged: true, needsAttention: false })
     await s.refreshData()
     for (const id of ids) {
       await openTaskById(mainWindow, id)
@@ -104,6 +111,27 @@ test.describe('SuperSlay Blocked', () => {
 
   test.afterAll(async ({ mainWindow }) => {
     await seed(mainWindow).setSetting('superslay', '{}')
+  })
+
+  test('a click on Blocked opens the dialog, all of it inside its frame; Esc closes it', async ({
+    mainWindow
+  }) => {
+    await mainWindow.getByTestId('superslay-action-blocked').click()
+    const dialog = mainWindow.getByTestId('blocked-dialog')
+    await expect(mainWindow.getByTestId('blocked-search')).toBeFocused()
+    await expect(dialog.getByText(/^Long very/)).toBeVisible()
+    // Nothing reaches past the dialog's right edge (a long title once widened it).
+    const overflow = await dialog.evaluate((d) => {
+      const right = d.getBoundingClientRect().right
+      return [...d.querySelectorAll('*')]
+        .filter((el) => el.getBoundingClientRect().right > right + 0.5)
+        .map((el) => el.getAttribute('data-testid') ?? el.tagName)
+        .slice(0, 5)
+    })
+    expect(overflow).toEqual([])
+    await mainWindow.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(superslay(mainWindow)).toBeVisible()
   })
 
   test('blocked on a task: leaves SuperSlay, back in Needs you once that task is done', async ({

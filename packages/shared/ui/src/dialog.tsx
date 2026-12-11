@@ -81,7 +81,7 @@ function DialogContent({
     <DialogPrimitive.Content
       data-slot="dialog-content"
       className={cn(
-        'bg-modal data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-[var(--modal-border)] p-6 shadow-lg outline-none',
+        'bg-modal data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg grid-cols-1 translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-[var(--modal-border)] p-6 shadow-lg outline-none',
         // Playwright: no close animation, so a closed dialog leaves the DOM at once.
         // Added (Radix dialog 1.1.15) when the modal content held `body { pointer-events:
         // none }` until it unmounted, i.e. through the whole exit. It still shortens the
