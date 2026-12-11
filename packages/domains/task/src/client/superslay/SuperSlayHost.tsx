@@ -40,7 +40,7 @@ export function SuperSlayHost(props: SuperSlayHostProps): React.JSX.Element | nu
 function SuperSlayHostOn({ board, usage, triage }: SuperSlayHostProps): React.JSX.Element | null {
   const open = useSuperSlay((s) => s.open)
   const buttonShown = useSuperSlay((s) => s.buttons > 0)
-  const { settings, update } = useSuperSlaySettings()
+  const { settings, loaded, update } = useSuperSlaySettings()
   const rest = useRest({ open, rest: settings.rest })
   const data = useSuperSlayData(board, settings, {
     controls: open || buttonShown,
@@ -56,7 +56,9 @@ function SuperSlayHostOn({ board, usage, triage }: SuperSlayHostProps): React.JS
   useEffect(() => setSuperSlayState({ queueCount: count }), [count])
   useShortcutAction('superslay', toggleSuperSlay)
 
-  if (!open) return null
+  // Shown on the user's settings, never the defaults first (a launch reopening it): the
+  // spotlight, the layout and the queue's rules as they left them.
+  if (!open || !loaded) return null
   return (
     <SuperSlayView
       board={board}

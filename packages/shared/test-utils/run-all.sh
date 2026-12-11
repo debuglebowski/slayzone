@@ -112,6 +112,9 @@ run_harness packages/domains/task/src/server/artifact-watcher.test.ts
 run_harness packages/domains/task/src/server/artifact-watcher.linux.test.ts
 run_harness packages/domains/task/src/client/views/viewPanelCommands.test.ts
 run_vitest_files 'views: Settings › Views page' packages/domains/task/src/client/views/ViewsSettingsPage.test.tsx
+# SuperSlay settings: a change before the stored value loads waits for it (spotlight kept).
+run_vitest_files 'SuperSlay settings: changes wait for the stored value' \
+  packages/domains/task/src/client/superslay/useSuperSlaySettings.test.tsx
 run_vitest_files 'SuperSlay history: undo/redo order, task changes, page actions' \
   packages/domains/history/src/shared/superslay.test.ts \
   packages/domains/task/src/client/superslay/taskChange.test.ts \
