@@ -67,7 +67,8 @@ export const shortcutDefinitions: ShortcutDefinition[] = [
   },
   {
     // Focus out of every panel: single keys then act on the task (A H B D, J K), ⏎ or
-    // the key again puts focus back. On SuperSlay: between its keys and the task's.
+    // the key again puts focus back. On SuperSlay: one way, from the task back to its keys
+    // (⏎ goes in).
     // Handled ahead of the panels (capture), so it works in a terminal or editor too.
     id: 'unfocus',
     label: 'Unfocus Panels',

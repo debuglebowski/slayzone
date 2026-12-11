@@ -18,7 +18,7 @@ const ON_SUPERSLAY: Row[] = [
   { keys: ['D'], label: 'Done' },
   { keys: ['Z', '⌘Z'], label: 'Undo the last action' },
   { keys: ['⇧Z', '⇧⌘Z'], label: 'Redo' },
-  { keys: ['⏎'], label: 'Into the task (or Unfocus)' },
+  { keys: ['⏎'], label: 'Into the task' },
   { keys: ['O'], label: 'Open the task in its tab' },
   { keys: ['M'], label: 'Message your orchestrator' },
   { keys: ['Q'], label: 'Queue panel' },

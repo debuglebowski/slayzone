@@ -532,6 +532,44 @@ test.describe('SuperSlay shortcuts', () => {
     await expect(superslay(mainWindow)).toBeFocused()
   })
 
+  test('⇧Esc only leaves the task: on SuperSlay it does nothing (⏎ goes in)', async ({
+    mainWindow
+  }) => {
+    await openSuperSlay(mainWindow)
+    await pageHere(mainWindow)
+    const shown = (await shownTaskId(mainWindow))!
+    const term = taskPage(mainWindow).locator('.xterm-helper-textarea')
+    const keys = mainWindow.getByTestId('superslay-keys')
+    /**
+     * ⇧Esc on SuperSlay, then ? (the sentinel): the shortcuts open only while the keys are
+     * still SuperSlay's. Had ⇧Esc gone into the task, ? would be the task's.
+     */
+    const shiftEscStays = async (): Promise<void> => {
+      await mainWindow.keyboard.press('Shift+Escape')
+      await mainWindow.keyboard.press('?')
+      await expect(keys).toBeVisible()
+      await mainWindow.keyboard.press('Escape')
+      await expect(keys).toBeHidden()
+      await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+      expect(await shownTaskId(mainWindow)).toBe(shown)
+    }
+
+    // Focus on SuperSlay itself, on a control of it, in the task's terminal (no press in it).
+    await superslay(mainWindow).focus()
+    await shiftEscStays()
+    await mainWindow.getByTestId('superslay-exit').focus()
+    await shiftEscStays()
+    await term.focus()
+    await shiftEscStays()
+
+    // From the task: out once, and a second ⇧Esc stays out.
+    await intoTask(mainWindow)
+    await mainWindow.keyboard.press('Shift+Escape')
+    await expect(superslay(mainWindow)).toHaveAttribute('data-mode', 'control')
+    await shiftEscStays()
+    await expect(term).not.toBeFocused()
+  })
+
   test('on SuperSlay with focus in the task’s terminal: J steers, no other key reaches it', async ({
     mainWindow
   }) => {

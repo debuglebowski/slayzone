@@ -238,10 +238,10 @@ function focusWhenReady(root: Element | null, selector: string): void {
  * focused, however you got to it. On SuperSlay single keys steer: J / K, the
  * header's task actions (A acknowledge, H snooze, B blocked, D done), Q T G L the panels,
  * O open the task's tab, M message your orchestrator (the Agent panel's task), ⏎ into the
- * task (or the control it has keyboard focus on; the Unfocus key too), ? the shortcuts,
- * Esc exit; no other key reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D (mark the task done) work in
+ * task (or the control it has keyboard focus on), ? the shortcuts, Esc exit; the Unfocus
+ * key does nothing there, and no other key reaches the task. ⌘[ ⌘] ⌘O and ⌘⇧D (mark the task done) work in
  * both modes. In the task (after ⏎ or a click in it) every key is the task's but Unfocus
- * (⇧Esc), which comes back, and ⌘⇧O, the message window. The glow behind the panels is
+ * (⇧Esc), which only comes back (never goes in), and ⌘⇧O, the message window. The glow behind the panels is
  * the task's project color, brighter while the keys are the task's.
  */
 export function SuperSlayView({
@@ -628,7 +628,8 @@ export function SuperSlayView({
     const inMessage = e.target instanceof Element && !!e.target.closest(MESSAGE_FRAME)
     if (e.key === 'Escape' && plain && !e.shiftKey && messageOpen && inMessage)
       return take(closeMessage)
-    // Unfocus (⇧Esc): the keys go back to SuperSlay from the task, or into it.
+    // Unfocus (⇧Esc): one way, the keys back to SuperSlay from the task. On SuperSlay it
+    // does nothing (⏎ goes in), taken so it reaches nothing under it.
     const unfocus = matchesShortcut(e, getKeys('unfocus'))
     if (getSuperSlayState().mode === 'task') {
       if (unfocus)
@@ -646,12 +647,12 @@ export function SuperSlayView({
       return
     }
     // From a field of SuperSlay's own (the Agent panel's terminal or chat, after a press
-    // there or M): back to SuperSlay, not into the task.
+    // there or M): back to SuperSlay. Elsewhere on SuperSlay it does nothing (⏎ goes in).
     if (unfocus) {
       const ownField = !taskPanel()?.contains(e.target as Node) && keyBelongsToFocus(e.target)
-      return take(() =>
-        ownField ? rootRef.current?.focus({ preventScroll: true }) : current && setMode('task')
-      )
+      return take(() => {
+        if (ownField) rootRef.current?.focus({ preventScroll: true })
+      })
     }
     // ⌘Z / ⇧⌘Z: SuperSlay's undo, not the board's — but a text field keeps its own.
     if (!focusOwnsUndoKey(e)) {
