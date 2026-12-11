@@ -268,7 +268,8 @@ export const tasksUpdate = defineTool({
       .optional()
       .describe('Finish it even while its agent is mid-reply (the agent is stopped)')
   },
-  hints: { readOnly: false, destructive: false, idempotent: true },
+  // Moving a task to a done status stops its agents (with force, even mid-reply).
+  hints: { readOnly: false, destructive: true, idempotent: true },
   run: async (args, ctx) => {
     const ref = await resolveTask(ctx, args.task)
     const body: Record<string, unknown> = {}
@@ -302,7 +303,8 @@ export const tasksDone = defineTool({
     task: taskRef,
     force: z.boolean().optional().describe('Finish even while its agent is mid-reply')
   },
-  hints: { readOnly: false, destructive: false, idempotent: true },
+  // Stops the task's agents (with force, even mid-reply).
+  hints: { readOnly: false, destructive: true, idempotent: true },
   run: async ({ task, force }, ctx) => {
     const ref = await resolveTask(ctx, task)
     await ctx.api({

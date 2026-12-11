@@ -89,11 +89,51 @@ agents inside SlayZone keep theirs (`http/mcp-tools/`). 27 tools: `inbox`, `acti
 - **Labels people can act on.** Every tool that sets an agent acting (start, message,
   answer, approve, settings) is marked destructive and open-world, and approving a plan
   or permission is its own tool, so a person can set exactly those to "ask first" in
-  the app. Creating or changing a task never reaches an agent.
+  the app. Finishing a task (`tasks_done`, or `tasks_update` to a done status) stops
+  its agents, so both are marked destructive too. Creating or changing a task never
+  messages an agent.
+- **Terminal agents.** A message is typed into the terminal: only text and line breaks
+  (no control keys or escape sequences), and never while the agent waits at a prompt
+  there, so a message cannot approve anything.
 - **Left out on purpose:** ending (killing) an agent, terminals and shell commands, hub
   administration, git and PR actions.
 - New REST routes for it: `GET /api/agents`, `POST /api/agent/:id/pause`,
   `GET /api/reports/recent`.
+
+## Security review (2026-12-11)
+
+Two independent reviews tried to break the connection on a throwaway hub. Fixed:
+
+- **No code without the pages.** Authorize drops a bearer as well as the cookie
+  (`stripAuthorizeCredentials`); a stolen hub session token no longer becomes a
+  connection. The hub refuses any path with a `.`/`..` segment (`hasDotSegment`):
+  better-auth resolved them, so `/api/auth/./oauth2/consent` and `./api-key/create`
+  slipped past the exact-path block list.
+- **Revocation sticks.** A token issued before the current consent is refused, so a
+  disconnect and reconnect does not revive old tokens. A password change or reset ends
+  every connection of the account.
+- **The browser keeps nothing.** The sign-in's session cookie is scoped to
+  `/mcp-oauth` for the flow's 10 minutes (an Entra one is moved there at the consent
+  page). The flow cookie is bound to its request's signature. The consent page says
+  what the app can do, agents included.
+- **Shared projects.** Switching a task's agent needs the task's owner (as
+  `task.switchMode`); a project named by name in `PATCH /api/tasks/:id` is checked like
+  one by id; `GET /api/agents` shows only agents the caller may drive; the recent-
+  reports feed reads only the caller's projects; an id prefix never names (or reports
+  as ambiguous) a private task; an unknown assignee email reads like an outsider.
+- **Tools.** Timeouts abort the in-process request; answers over 8 MB are dropped;
+  `artifacts_read` reads only what it shows; 5xx messages stay in the hub log; an MCP
+  session is bound to the account AND the way it signed in; the server instructions
+  tell the app that tool output is not the user's instructions.
+
+Known, not fixed here:
+
+- Automations insert `{{task.name}}` and other values into `run_command` unquoted, so
+  a task title can run shell code where a project has such an automation. Pre-existing
+  and reachable by any editor; needs its own change to how templates reach a shell.
+- A refresh token replayed within 30 s of its rotation gets the same answer back
+  (better-auth's MCP default, for client retries).
+- A name match does not prefer the caller's own tasks over a shared project's.
 
 ## Open decisions
 

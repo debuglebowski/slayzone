@@ -33,6 +33,7 @@ import {
   mcpOAuthConfigOf,
   mcpOAuthRouteOf,
   revokeMcpConnections,
+  stripAuthorizeCredentials,
   ssoDisplayLabelOf
 } from '@slayzone/hub-auth/server'
 import {
@@ -76,7 +77,7 @@ import {
 import { createLogger } from './log.js'
 import { claimServerPort } from './port-claim.js'
 import { createHubTrpcContext } from './trpc-socket-context.js'
-import { parseCookieHeader, withRestAuth } from './rest-auth.js'
+import { hasDotSegment, parseCookieHeader, withRestAuth } from './rest-auth.js'
 import { handleDevSql, isDevSqlEnabled } from './dev-sql.js'
 import { cookieOriginDecision, resolveAllowedWebOrigins } from './ws-origin.js'
 import {
@@ -615,6 +616,13 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
   // last thing that should be reachable unauthenticated) rather than being piped
   // onward to an unauthenticated loopback listener on the desktop.
   const dispatchRequest = (req: IncomingMessage, res: ServerResponse): void => {
+    // One path, one route: a `.`/`..` segment would read as one route to the hub's own
+    // checks and as another to better-auth (rest-auth.ts hasDotSegment).
+    if (hasDotSegment(req.url ?? '')) {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ error: 'Bad request path' }))
+      return
+    }
     // E2E-only raw SQL. Off unless PLAYWRIGHT=1.
     //
     // This is `withRestAuth`'s `next`, so it runs BELOW the bearer gate — the old
@@ -666,10 +674,10 @@ export async function startServer(cfg: StartServerConfig = {}): Promise<ServerHa
       res.end(JSON.stringify({ error: 'Not found' }))
       return
     }
-    // Authorize never sees the browser's cookies, so it never finds a session and
+    // Authorize never sees the browser's cookies or a bearer, so it never finds a session and
     // always sends the person through the hub's own sign-in + consent pages: nothing is
     // ever issued to a client silently (mcp-oauth.ts).
-    if (mcpOAuthRoute === 'authorize') delete req.headers.cookie
+    if (mcpOAuthRoute === 'authorize') stripAuthorizeCredentials(req.headers)
     if (authApp && mcpOAuthRoute && !authPath.startsWith('/api/auth/')) {
       authApp(req, res)
       return

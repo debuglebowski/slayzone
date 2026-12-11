@@ -9,7 +9,7 @@ import { CLIENT_ADDRESS_HEADER } from '@slayzone/platform/client-address'
 import { defineRequestState, hasRequestState } from '@better-auth/core/context'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { refuseDisabledSessions } from './account'
-import { auditAuthResponse, auditDatabaseHooks } from './audit'
+import { auditAuthResponseOf, auditDatabaseHooks } from './audit'
 import { deviceSignIn, markSignInMethod } from './device'
 import {
   entraSso,
@@ -33,7 +33,12 @@ import {
   setIdpRoles
 } from './idp-roles'
 import type { HubRole } from '../shared/types'
-import { type McpOAuthConfig, mcpOAuthPlugins, setMcpOAuthConfig } from './mcp-oauth'
+import {
+  type McpOAuthConfig,
+  mcpOAuthPlugins,
+  revokeMcpConnections,
+  setMcpOAuthConfig
+} from './mcp-oauth'
 import { PASSWORD_AUTH_ENDPOINTS } from './password'
 import { hubAuthRateLimit } from './rate-limit'
 import { demoteNonEntraAdmins, ensureFirstAdmin, roleForNewAccount } from './users'
@@ -134,6 +139,21 @@ function buildAuth(config: HubAuthConfig, database: DatabaseSync) {
   let newAccountRole = (): Promise<HubRole> =>
     Promise.reject(new Error('[hub-auth] role lookup used before the instance was built'))
   let self: object | null = null
+  // After an endpoint: a changed password ends the account's AI-app connections (the
+  // reset route does it in `onPasswordReset`), then the audit line.
+  const afterAuthResponse = createAuthMiddleware(async (ctx) => {
+    const context = ctx.context as unknown as {
+      returned?: unknown
+      session?: { user?: { id?: unknown } }
+    }
+    const returned = context.returned as { statusCode?: unknown } | null | undefined
+    const failed = typeof returned?.statusCode === 'number' && returned.statusCode >= 400
+    const userId = context.session?.user?.id
+    if (ctx.path === '/change-password' && !failed && self && typeof userId === 'string') {
+      await revokeMcpConnections(self as HubAuth, userId, 'password_changed')
+    }
+    await auditAuthResponseOf(ctx)
+  })
   const captureDeviceBinding = createAuthMiddleware(async (ctx) => {
     if (ctx.path !== '/device/token') return
     const idp = self ? idpRolesOf(self) : null
@@ -178,7 +198,15 @@ function buildAuth(config: HubAuthConfig, database: DatabaseSync) {
     //
     // With the password switch off (T-10) email + password is off altogether and its
     // endpoints are not served (404) — see ./password.ts.
-    emailAndPassword: { enabled: passwordOn, disableSignUp: true },
+    // A new password ends every AI-app connection of the account (mcp-oauth.ts), as it
+    // would a stolen session: a connection outlives the session that approved it.
+    emailAndPassword: {
+      enabled: passwordOn,
+      disableSignUp: true,
+      onPasswordReset: async ({ user }) => {
+        if (self) await revokeMcpConnections(self as HubAuth, user.id, 'password_changed')
+      }
+    },
     // The jwt plugin's `/token` (a session as a JWT) is never served: nothing uses it, and
     // its JWTs are signed with the same key as the connectors' access tokens
     // (./mcp-oauth.ts, which also checks `typ` and `aud` so one could never pass).
@@ -256,7 +284,7 @@ function buildAuth(config: HubAuthConfig, database: DatabaseSync) {
     // Security audit lines on stdout (T-03): sign-in, sign-out, sessions, password
     // change. See ./audit.ts.
     // Before: the device code a token request redeems (IdP-role issuance binding).
-    hooks: { before: captureDeviceBinding, after: auditAuthResponse },
+    hooks: { before: captureDeviceBinding, after: afterAuthResponse },
     databaseHooks: {
       // The Entra hooks act only inside an Entra callback whose ID token passed the
       // checks (request-scoped, see entra.ts); everywhere else they return untouched.

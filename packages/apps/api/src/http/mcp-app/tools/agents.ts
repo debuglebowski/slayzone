@@ -46,6 +46,44 @@ const stateWords = (s: AgentStatus): string => {
   return s.state
 }
 
+/** Text safe to type into a terminal: printable characters, tabs and line breaks only. */
+export function terminalText(text: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: removing them is the point
+  return text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '')
+}
+
+/**
+ * Send `text` to a task's agent (`slay agent send`). A terminal agent gets it typed into
+ * its terminal, so a message must never answer a prompt there (approving is
+ * agents_approve's, which a person can set to ask first), and only text and line breaks
+ * are typed, never a control key or an escape sequence.
+ */
+async function sendToAgent(
+  ctx: AppToolContext,
+  ref: { id: string; title: string },
+  text: string,
+  steer?: boolean
+): Promise<void> {
+  const status = await statusOf(ctx, ref.id)
+  let message = text
+  if (status.kind === 'pty') {
+    const rows = await ctx.api<AgentRow[]>({ method: 'GET', path: '/api/agents' })
+    if (rows.some((r) => r.taskId === ref.id && r.waitingForYou)) {
+      throw new ToolFailure(
+        `The agent on "${ref.title}" is waiting at a prompt in its terminal. Answer it in SlayZone.`,
+        409
+      )
+    }
+    message = terminalText(text)
+    if (!message.trim()) throw new ToolFailure('That message has no text to type.')
+  }
+  await ctx.api({
+    method: 'POST',
+    path: `/api/agent/${ref.id}/send`,
+    body: { text: message, ...(steer ? { deliver: 'steer' } : {}) }
+  })
+}
+
 async function statusOf(ctx: AppToolContext, taskId: string): Promise<AgentStatus> {
   return ctx.api<AgentStatus>({ method: 'GET', path: `/api/agent/${taskId}/status` })
 }
@@ -159,11 +197,7 @@ export const agentsStart = defineTool({
       })
     }
     if (args.message?.trim()) {
-      await ctx.api({
-        method: 'POST',
-        path: `/api/agent/${ref.id}/send`,
-        body: { text: args.message }
-      })
+      await sendToAgent(ctx, ref, args.message)
       return reply(`The agent on "${ref.title}" has your message.`, { taskId: ref.id })
     }
     const started = await ctx.api<{ started: boolean }>({
@@ -183,7 +217,7 @@ export const agentsMessage = defineTool({
   name: 'agents_message',
   title: 'Message an agent',
   description:
-    "Send a message to a task's agent. It is queued like a typed message (started first if it isn't running); with steer it goes into the turn it is working on now.",
+    "Send a message to a task's agent. It is queued like a typed message (started first if it isn't running); with steer it goes into the turn it is working on now. A terminal agent gets it typed into its terminal (a shell task runs it as a command); while one waits at a prompt in its terminal, answer that in SlayZone.",
   input: {
     task: taskRef,
     text: z.string().min(1),
@@ -196,11 +230,7 @@ export const agentsMessage = defineTool({
   hints: { readOnly: false, destructive: true, idempotent: false, openWorld: true },
   run: async ({ task, text, steer }, ctx) => {
     const ref = await resolveTask(ctx, task)
-    await ctx.api({
-      method: 'POST',
-      path: `/api/agent/${ref.id}/send`,
-      body: { text, ...(steer ? { deliver: 'steer' } : {}) }
-    })
+    await sendToAgent(ctx, ref, text, steer)
     return reply(`Sent to the agent on "${ref.title}".`, { taskId: ref.id })
   }
 })

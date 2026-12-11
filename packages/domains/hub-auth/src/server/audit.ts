@@ -110,8 +110,11 @@ async function auditEntraCallback(
   })
 }
 
+/** What a `hooks.after` middleware is handed. */
+export type AuthHookContext = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0]
+
 /** `hooks.after`: one line per sign-in or password change. Never throws, never alters the response. */
-export const auditAuthResponse = createAuthMiddleware(async (ctx) => {
+export async function auditAuthResponseOf(ctx: AuthHookContext): Promise<void> {
   try {
     const path = ctx.path ?? ''
     const context = ctx.context as unknown as Record<string, unknown>
@@ -172,7 +175,9 @@ export const auditAuthResponse = createAuthMiddleware(async (ctx) => {
   } catch {
     // An audit line must never fail a sign-in.
   }
-})
+}
+
+export const auditAuthResponse = createAuthMiddleware(auditAuthResponseOf)
 
 interface SessionRow {
   id?: unknown

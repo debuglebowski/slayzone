@@ -6,7 +6,7 @@ import {
   runWithSecurityContext
 } from '@slayzone/platform/security-log'
 import { jsonBodyParser } from '../json-body'
-import { injectRequest } from './inject'
+import { InjectTooLarge, injectRequest } from './inject'
 import { registerRestApi } from '../rest-api'
 import { computerErrorMiddleware } from '../rest-api/computer-frame-limit'
 import { bindRestPrincipal } from '../rest-api/principal'
@@ -33,6 +33,8 @@ export interface RestCallRequest {
   body?: unknown
   /** A raw text body (routes whose body IS the bytes, e.g. artifact content). */
   text?: string
+  /** Extra request headers (e.g. `range`); never identity — the caller is bound, not sent. */
+  headers?: { range?: string }
 }
 
 export interface RestCallResult {
@@ -42,8 +44,11 @@ export interface RestCallResult {
   text: string
 }
 
-/** How long one call may take before it answers 504. */
+/** How long one call may take before it answers 504 (the route sees a dropped connection). */
 export const CALL_TIMEOUT_MS = 60_000
+
+/** The largest answer a tool reads (bigger ones answer 502 and are not buffered further). */
+export const MAX_ANSWER_BYTES = 8 * 1024 * 1024
 
 export type RestCall = (principal: RestPrincipal, req: RestCallRequest) => Promise<RestCallResult>
 
@@ -77,28 +82,47 @@ export function createRestCall(
     for (const [k, v] of Object.entries(req.query ?? {}))
       if (v !== undefined) query.set(k, String(v))
     const url = query.size ? `${req.path}?${query}` : req.path
-    const injected = callers.run(principal, () =>
-      injectRequest(app, {
-        method: req.method,
-        url,
-        ...(req.text !== undefined
-          ? { body: req.text, headers: { 'content-type': 'text/plain; charset=utf-8' } }
-          : req.body !== undefined
-            ? { body: JSON.stringify(req.body), headers: { 'content-type': 'application/json' } }
-            : {})
-      })
-    )
-    let timer: NodeJS.Timeout | undefined
-    const timeout = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), CALL_TIMEOUT_MS)
-    })
-    const res = await Promise.race([injected, timeout]).finally(() => clearTimeout(timer))
-    if (!res)
-      return {
-        status: 504,
-        json: { ok: false, error: 'SlayZone took too long to answer' },
-        text: ''
+    const headers: Record<string, string> = {}
+    if (req.headers?.range) headers.range = req.headers.range
+    if (req.text !== undefined) headers['content-type'] = 'text/plain; charset=utf-8'
+    else if (req.body !== undefined) headers['content-type'] = 'application/json'
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), CALL_TIMEOUT_MS)
+    let res: Awaited<ReturnType<typeof injectRequest>>
+    try {
+      res = await callers.run(principal, () =>
+        injectRequest(app, {
+          method: req.method,
+          url,
+          headers,
+          ...(req.text !== undefined
+            ? { body: req.text }
+            : req.body !== undefined
+              ? { body: JSON.stringify(req.body) }
+              : {}),
+          signal: abort.signal,
+          maxBytes: MAX_ANSWER_BYTES
+        })
+      )
+    } catch (err) {
+      if (err instanceof InjectTooLarge) {
+        return {
+          status: 502,
+          json: { ok: false, error: 'The answer is too large to read here' },
+          text: ''
+        }
       }
+      if (abort.signal.aborted) {
+        return {
+          status: 504,
+          json: { ok: false, error: 'SlayZone took too long to answer' },
+          text: ''
+        }
+      }
+      throw err
+    } finally {
+      clearTimeout(timer)
+    }
     const text = res.body.toString('utf8')
     let json: unknown
     if (String(res.headers['content-type'] ?? '').includes('application/json')) {

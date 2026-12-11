@@ -307,6 +307,18 @@ export function routePathKey(url: string): string | null {
   return collapsed.length > 1 ? collapsed.replace(/\/$/, '') : collapsed
 }
 
+/**
+ * Whether a request path has a `.` or `..` segment (raw or percent-encoded). Express
+ * routes such a path literally while better-auth resolves it, so one path could be
+ * two routes: `/api/auth/./oauth2/consent` passes every exact-path check here and in
+ * `server.ts`, then better-auth serves `oauth2/consent`. The hub refuses them all
+ * (no client of the hub sends one; a browser resolves them before sending).
+ */
+export function hasDotSegment(url: string): boolean {
+  const raw = url.split(/[?#]/)[0] ?? ''
+  return raw.split(/\/|\\|%2f|%5c/i).some((seg) => /^(\.|%2e){1,2}$/i.test(seg))
+}
+
 /** The MCP tool endpoint — same power as the tRPC router, so same gating. */
 const MCP_PATH = '/mcp'
 

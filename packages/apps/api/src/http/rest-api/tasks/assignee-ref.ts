@@ -36,7 +36,14 @@ export async function applyAssigneeRef(
     const users = admin?.users.ready() ? await admin.users.list() : []
     const email = wanted.toLowerCase()
     const user = users.find((u) => u.disabledAt === null && u.email.toLowerCase() === email)
-    if (!user) return { status: 400, error: `No user with email ${wanted} on this hub.` }
+    // The same answer as for an account outside the project (task ops): whether an
+    // email has an account on this hub is not this caller's to learn.
+    if (!user) {
+      return {
+        status: 400,
+        error: "That person is not in this task's project. Add them to the project first."
+      }
+    }
     body.assigneeUserId = user.id
     return null
   }

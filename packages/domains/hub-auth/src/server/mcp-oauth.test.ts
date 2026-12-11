@@ -23,7 +23,9 @@ import {
   MCP_OAUTH_SIGN_IN_PATH,
   mcpOAuthChallenge,
   mcpOAuthRouteOf,
+  MCP_OAUTH_FLOW_TTL_MS,
   revokeMcpConnections,
+  stripAuthorizeCredentials,
   verifyMcpAccessToken
 } from './mcp-oauth'
 import { createHubUser, disableHubUser, setHubUserRole } from './users'
@@ -72,7 +74,7 @@ beforeEach(async () => {
       res.writeHead(404).end()
       return
     }
-    if (route === 'authorize') delete req.headers.cookie
+    if (route === 'authorize') stripAuthorizeCredentials(req.headers)
     if (route || path.startsWith('/api/auth/')) {
       void provider(req, res)
       return
@@ -143,6 +145,8 @@ afterEach(async () => {
  */
 function browser() {
   const jar = new Map<string, string>()
+  /** Every Set-Cookie the browser was sent, raw. */
+  const setCookies: string[] = []
   return {
     go(
       url: string,
@@ -161,6 +165,7 @@ function browser() {
           res.on('data', (c: Buffer) => chunks.push(c))
           res.on('end', () => {
             const setCookie = res.headers['set-cookie'] ?? []
+            setCookies.push(...setCookie)
             for (const c of setCookie) {
               const [pair, ...attrs] = c.split(';')
               const eq = pair!.indexOf('=')
@@ -189,7 +194,8 @@ function browser() {
         req.end()
       })
     },
-    jar
+    jar,
+    setCookies
   }
 }
 
@@ -363,6 +369,41 @@ describe('mcp-oauth: connecting', () => {
     expect(new URL(res.headers.get('location')!, base).pathname).toBe(MCP_OAUTH_SIGN_IN_PATH)
   })
 
+  it('never issues for a bearer: a hub session token on authorize still goes to sign-in', async () => {
+    await connectAndRedeem()
+    const session = await auth.api.signInEmail({
+      body: { email: 'ada@example.com', password: PASSWORD }
+    })
+    const { challenge } = pkce()
+    const q = new URLSearchParams({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: CALLBACK,
+      scope: 'mcp offline_access',
+      state: 'x',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      resource
+    })
+    const res = await fetch(`${base}/api/auth/oauth2/authorize?${q}`, {
+      headers: { authorization: `Bearer ${session.token}` },
+      redirect: 'manual'
+    })
+    // Not a navigation: better-auth answers the redirect as JSON.
+    const { url } = (await res.json()) as { url: string }
+    expect(new URL(url, base).pathname).toBe(MCP_OAUTH_SIGN_IN_PATH)
+  })
+
+  it("keeps the sign-in's cookie to these pages and the session to the flow", async () => {
+    const { b } = await connect({ accept: true })
+    const sessionCookies = b.setCookies.filter((c) => c.includes('session_token=') && !/=;/.test(c))
+    expect(sessionCookies.length).toBeGreaterThan(0)
+    for (const c of sessionCookies) {
+      expect(c).toContain('Path=/mcp-oauth')
+      expect(c).toContain(`Max-Age=${MCP_OAUTH_FLOW_TTL_MS / 1000}`)
+    }
+  })
+
   it('refuses the consent page without a sign-in made in this flow', async () => {
     const b = browser()
     const { challenge } = pkce()
@@ -432,6 +473,42 @@ describe('mcp-oauth: access tokens', () => {
     const again = await token({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token! })
     expect(again.status).not.toBe(200)
     expect(audit.some((l) => l.event === 'auth.mcp_oauth.revoke')).toBe(true)
+  })
+
+  it('a token revoked by a disconnect stays dead after connecting again', async () => {
+    const first = await connectAndRedeem()
+    expect(await revokeMcpConnections(auth, userId, 'revoked', clientId)).toBe(1)
+    // iat is in whole seconds: the new consent is made in a later second.
+    await new Promise((r) => setTimeout(r, 1100))
+    const second = await connectAndRedeem()
+    expect(await verifyMcpAccessToken(auth, first.tokens.access_token!)).toBeNull()
+    expect(await verifyMcpAccessToken(auth, second.tokens.access_token!)).not.toBeNull()
+  })
+
+  it('stops when the password changes', async () => {
+    const { tokens } = await connectAndRedeem()
+    const session = await auth.api.signInEmail({
+      body: { email: 'ada@example.com', password: PASSWORD }
+    })
+    const res = await fetch(`${base}/api/auth/change-password`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${session.token}`,
+        origin: base
+      },
+      body: JSON.stringify({ currentPassword: PASSWORD, newPassword: `${PASSWORD} 2` })
+    })
+    expect(res.status, await res.clone().text()).toBe(200)
+    expect(await verifyMcpAccessToken(auth, tokens.access_token!)).toBeNull()
+    expect(await listMcpConnections(auth, userId)).toEqual([])
+    expect(
+      audit.some(
+        (l) =>
+          l.event === 'auth.mcp_oauth.revoke' &&
+          (l.detail as { reason?: string }).reason === 'password_changed'
+      )
+    ).toBe(true)
   })
 
   it('stops when the account is disabled', async () => {

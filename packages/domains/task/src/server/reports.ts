@@ -247,18 +247,33 @@ export async function listReportDigests(db: SlayzoneDb): Promise<TaskReportDiges
 /** The newest reports across every live task (the Activity view), newest first. */
 export async function listRecentReports(
   db: SlayzoneDb,
-  opts: { limit?: number; before?: string } = {}
+  opts: {
+    limit?: number
+    before?: string
+    /** Only these projects' tasks (the caller's, on a hub with login); unset = every one. */
+    projectIds?: readonly string[] | null
+  } = {}
 ): Promise<(TaskReport & TaskRef)[]> {
   const limit = Math.min(Math.max(opts.limit ?? 200, 1), 500)
+  const params: unknown[] = []
+  let where = LIVE_TASK
+  if (opts.projectIds) {
+    where += ' AND t.project_id IN (SELECT value FROM json_each(?))'
+    params.push(JSON.stringify(opts.projectIds))
+  }
+  if (opts.before) {
+    where += ' AND r.created_at < ?'
+    params.push(opts.before)
+  }
   const rows = await db.all<ReportRow>(
     `SELECT ${COLS.split(', ')
       .map((c) => `r.${c}`)
       .join(', ')}
        FROM task_reports r JOIN tasks t ON t.id = r.task_id
-      WHERE ${LIVE_TASK}${opts.before ? ' AND r.created_at < ?' : ''}
+      WHERE ${where}
       ORDER BY r.created_at DESC, r.id DESC
       LIMIT ?`,
-    opts.before ? [opts.before, limit] : [limit]
+    [...params, limit]
   )
   const tasks = await taskRefs(db, [...new Set(rows.map((r) => r.task_id))])
   return rows.map((r) => ({
