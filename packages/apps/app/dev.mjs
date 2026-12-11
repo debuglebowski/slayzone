@@ -128,7 +128,7 @@ function startApp() {
 }
 
 // 0. Passkeys in dev (scripts/sign-dev-electron.js): SLAYZONE_DEV_PROVISIONING_PROFILE_PATH
-//    signs the dev Electron with that profile; unset, a previous passkeys signing is
+//    (shell env or the repo root's .env.local / .env) signs the dev Electron with that profile; unset, a previous passkeys signing is
 //    undone. Seconds once, then a no-op. A bad profile stops here, saying why.
 if (process.platform === 'darwin') {
   createRequire(import.meta.url)('../../../scripts/sign-dev-electron.js').signDevElectron({

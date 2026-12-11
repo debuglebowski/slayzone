@@ -10,6 +10,7 @@
  * are signed for real by electron-builder and never use this bundle.
  *
  * Passkeys (opt-in): with SLAYZONE_DEV_PROVISIONING_PROFILE_PATH = a Developer ID
+ * (shell env, else the repo root's gitignored .env.local, else .env)
  * provisioning profile, the bundle takes the profile's app id (zone.slay.app, shared with
  * the packaged app), embeds the profile and is signed with the matching Developer ID
  * identity plus packages/apps/app/build/entitlements.mac.passkeys.plist — so the dev app
@@ -26,7 +27,9 @@
 const { execFileSync } = require('child_process')
 const { createHash } = require('crypto')
 const { existsSync, readFileSync, copyFileSync, rmSync } = require('fs')
+const os = require('os')
 const path = require('path')
+const { parseEnv } = require('util')
 
 const PROFILE_ENV = 'SLAYZONE_DEV_PROVISIONING_PROFILE_PATH'
 /** Info.plist key holding the bundle id from before the passkeys signing, for the undo. */
@@ -40,6 +43,41 @@ const PASSKEYS_ENTITLEMENTS = path.join(
   'build',
   'entitlements.mac.passkeys.plist'
 )
+
+const REPO_ROOT = path.join(__dirname, '..')
+
+/**
+ * The profile path: the shell env wins (empty = off), else the repo root's .env.local,
+ * else .env (Vite's order). Only this key is read from the files — their tokens stay out
+ * of every process env. `~/` and repo-relative paths resolve.
+ */
+function profilePathFrom({ env, envFiles, home, repo }) {
+  let value = env[PROFILE_ENV]
+  if (value === undefined) {
+    for (const content of envFiles) {
+      if (content == null) continue
+      const parsed = parseEnv(content)[PROFILE_ENV]
+      if (parsed !== undefined) {
+        value = parsed
+        break
+      }
+    }
+  }
+  if (!value) return null
+  if (value === '~' || value.startsWith('~/')) return path.join(home, value.slice(1))
+  return path.resolve(repo, value)
+}
+
+const readIfExists = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null)
+
+function configuredProfilePath() {
+  return profilePathFrom({
+    env: process.env,
+    envFiles: ['.env.local', '.env'].map((f) => readIfExists(path.join(REPO_ROOT, f))),
+    home: os.homedir(),
+    repo: REPO_ROOT
+  })
+}
 
 function devElectronApp() {
   const electronDir = path.join(__dirname, '..', 'node_modules', 'electron')
@@ -184,10 +222,10 @@ function signDevElectron({ app = devElectronApp(), checkAdHoc = true } = {}) {
     console.log('Dev Electron.app not found, skipping signing')
     return
   }
-  const profilePath = process.env[PROFILE_ENV]
+  const profilePath = configuredProfilePath()
   if (profilePath) {
     if (!existsSync(profilePath)) throw new Error(`${PROFILE_ENV}: no file at ${profilePath}`)
-    signForPasskeys(app, path.resolve(profilePath))
+    signForPasskeys(app, profilePath)
     return
   }
   if (existsSync(embeddedProfile(app))) {
@@ -199,6 +237,12 @@ function signDevElectron({ app = devElectronApp(), checkAdHoc = true } = {}) {
   console.log(`✓ Ad-hoc signed ${path.basename(app)} (macOS notifications need a signed bundle)`)
 }
 
-module.exports = { signDevElectron, parseIdentities, planPasskeySigning, PROFILE_ENV }
+module.exports = {
+  signDevElectron,
+  parseIdentities,
+  planPasskeySigning,
+  profilePathFrom,
+  PROFILE_ENV
+}
 
 if (require.main === module) signDevElectron({ app: process.argv[2] || devElectronApp() })

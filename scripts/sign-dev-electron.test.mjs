@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
 import signing from './sign-dev-electron.js'
 
-const { parseIdentities, planPasskeySigning } = signing
+const { parseIdentities, planPasskeySigning, profilePathFrom } = signing
 
 const CERT = Buffer.from('fake-der-certificate')
 const CERT_SHA1 = createHash('sha1').update(CERT).digest('hex').toUpperCase()
@@ -67,4 +67,38 @@ test('refuses when no keychain identity matches the profile certificates', () =>
       identities: [{ sha1: 'FFFF', name: 'Apple Development: Someone' }]
     })
   ).toThrow(/no signing identity/i)
+})
+
+// The flag can live in the repo's gitignored .env.local / .env instead of the command.
+// Only this key is read from them: their tokens must not reach the app's env.
+test('profile path: shell env, then .env.local, then .env; ~ and relative resolved', () => {
+  const home = '/Users/me'
+  const repo = '/repo'
+  const local = 'SLAYZONE_DEV_PROVISIONING_PROFILE_PATH=~/p/local.provisionprofile\n'
+  const dotenv =
+    'GITHUB_TOKEN=x\nSLAYZONE_DEV_PROVISIONING_PROFILE_PATH="build/dev.provisionprofile"\n'
+  expect(
+    profilePathFrom({
+      env: { SLAYZONE_DEV_PROVISIONING_PROFILE_PATH: '/abs/shell.provisionprofile' },
+      envFiles: [local, dotenv],
+      home,
+      repo
+    })
+  ).toBe('/abs/shell.provisionprofile')
+  expect(profilePathFrom({ env: {}, envFiles: [local, dotenv], home, repo })).toBe(
+    '/Users/me/p/local.provisionprofile'
+  )
+  expect(profilePathFrom({ env: {}, envFiles: [null, dotenv], home, repo })).toBe(
+    '/repo/build/dev.provisionprofile'
+  )
+  expect(profilePathFrom({ env: {}, envFiles: [null, 'GITHUB_TOKEN=x\n'], home, repo })).toBeNull()
+  // An empty value switches it off, also over a file that sets it.
+  expect(
+    profilePathFrom({
+      env: { SLAYZONE_DEV_PROVISIONING_PROFILE_PATH: '' },
+      envFiles: [local],
+      home,
+      repo
+    })
+  ).toBeNull()
 })
