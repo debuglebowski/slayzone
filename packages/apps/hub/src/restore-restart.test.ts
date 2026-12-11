@@ -423,13 +423,16 @@ test('H3: a backup whose migration fails is rolled back at boot: old data, a not
     const { client, close } = hubClient(first)
     try {
       backup = await client.app.backup.create.mutate({ name: 'migrates badly' })
-      // Valid, passes quick_check, an older schema — but its last migration cannot run
+      // Valid, passes quick_check, an older schema — but its next migration cannot run
       // on it (the column that migration adds is already there), like the drifted
-      // schemas migrations.ts repairs elsewhere.
+      // schemas migrations.ts repairs elsewhere. Pinned to v256 (a bare
+      // `ALTER TABLE tasks ADD COLUMN accepted_at`), not "latest - 1": the newest
+      // migration may be idempotent (v257 reinstalls the erasure fences) and replay
+      // cleanly. Shipped migrations are never edited, so v256 stays non-replayable.
       const Database = require('better-sqlite3') as typeof import('better-sqlite3')
       const b = new Database(join(root, 'backups', backup.filename))
-      const v = b.pragma('user_version', { simple: true }) as number
-      b.pragma(`user_version = ${v - 1}`)
+      expect(b.pragma('user_version', { simple: true })).toBeGreaterThanOrEqual(256)
+      b.pragma('user_version = 255')
       b.close()
       await client.app.backup.restore.mutate({ filename: backup.filename })
     } finally {

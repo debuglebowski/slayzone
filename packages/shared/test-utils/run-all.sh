@@ -2340,6 +2340,41 @@ run_harness packages/domains/task/src/client/superslay/restLabels.test.ts
 
 # Everything registered above runs here, in concurrent lanes (see runners.sh): the node
 # harness runs, ONE vitest run over every run_vitest_files group, and the package runs.
+# SuperSlay (layout, smart queue, messages to agents, guide, tips, toasts), snooze until
+# other tasks reach a state, blocker waits, task paths over REST, federation.
+run_harness packages/apps/api/src/http/rest-api/federation.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/paths.test.ts
+run_harness packages/apps/api/src/http/rest-api/tasks/snooze.test.ts
+run_harness packages/apps/cli/src/federation.test.ts
+run_harness packages/apps/cli/test/snooze-rest.test.ts
+run_harness packages/domains/tabs-state/src/superslay-layout.test.ts
+run_harness packages/domains/tabs-state/src/superslay-smart.test.ts
+run_harness packages/domains/task/src/client/snooze-describe.test.ts
+run_harness packages/domains/task/src/client/superslay/superSlayGuidePages.test.ts
+run_harness packages/domains/task/src/client/superslay/superSlayMessages.test.ts
+run_harness packages/domains/task/src/client/superslay/superSlaySlide.test.ts
+run_harness packages/domains/task/src/client/superslay/superSlayToast.test.ts
+run_harness packages/domains/task/src/server/agent-message-router.test.ts
+run_harness packages/domains/task/src/server/blocker-waits.test.ts
+run_harness packages/domains/task/src/server/new-task-needs-you.test.ts
+run_harness packages/domains/task/src/server/smart-queue-fields.test.ts
+run_harness packages/domains/task/src/server/snooze-condition.test.ts
+run_harness packages/domains/task-contracts/src/blocker-wait.test.ts
+run_harness packages/domains/task-contracts/src/snooze-wake-on.test.ts
+run_harness packages/shared/db-migrations/src/v248-task-snooze-wake-on-migration.test.ts
+run_harness packages/shared/db-migrations/src/v249-blocker-waits-migration.test.ts
+run_harness packages/shared/db-migrations/src/v251-blocked-until-migration.test.ts
+run_harness packages/shared/db-migrations/src/v252-task-untouched-migration.test.ts
+run_harness packages/shared/db-migrations/src/v254-smart-queue-migration.test.ts
+run_harness packages/shared/db-migrations/src/v257-superslay-events-fence-migration.test.ts
+run_harness packages/shared/workflow/src/columns.cache.test.ts
+run_vitest_files 'SuperSlay + snooze: Blocked dialog, watch state, tips, messages hook, stable app refs' \
+  packages/apps/app/src/renderer/src/app-shell/AppRefs.stable.test.tsx \
+  packages/domains/task/src/client/BlockedDialog.test.tsx \
+  packages/domains/task/src/client/superslay/superSlayMessages.hook.test.tsx \
+  packages/domains/task/src/client/superslay/SuperSlayTip.test.tsx \
+  packages/domains/task/src/client/WatchStateSelect.test.tsx
+
 run_suites
 
 # Every test file in every package must be run or skipped above, file by file or as

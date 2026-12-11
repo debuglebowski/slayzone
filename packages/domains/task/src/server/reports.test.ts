@@ -95,6 +95,9 @@ describe('reading', () => {
 
   it('recent: newest first across tasks, paged by created_at', async () => {
     const c = task('C')
+    // Recent reads every task, earlier tests' rows too: step past the last of them
+    // (same millisecond = a tie the random id breaks, either way).
+    await tick()
     await addReport(h.slayDb, c, { type: 'note', text: 'one' }, agent)
     await tick()
     await addReport(h.slayDb, c, { type: 'note', text: 'two' }, agent)

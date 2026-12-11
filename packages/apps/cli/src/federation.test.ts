@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FederationHub } from '@slayzone/platform/hub-registry'
+import { TEST_ISOLATION_ENV } from '../../../shared/test-utils/caller-env.js'
 import { entityRefOf, matchFederationHub } from './federation'
 
 // Never reach the developer's real app: the gateway is found through
@@ -95,8 +96,10 @@ describe('routing to the hub that holds it', () => {
       }
       return fakeHub(local, log, 'local')(req, res)
     })
+    // Keep the run's moved hub port block: without it, a lookup that falls back to
+    // the port block would land on the shipped one, where the developer's app runs.
     for (const key of Object.keys(process.env))
-      if (key.startsWith('SLAYZONE_')) delete process.env[key]
+      if (key.startsWith('SLAYZONE_') && !TEST_ISOLATION_ENV.has(key)) delete process.env[key]
     process.env.SLAYZONE_HUB_ADDRESS = `127.0.0.1:${port}`
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(process, 'exit').mockImplementation(((code: number) => {

@@ -31,6 +31,15 @@ const remote = {
   template: { getByProject: { query: vi.fn(() => Promise.resolve([])) } }
 }
 
+/**
+ * The default hub (`getTrpcClient()`): where the user's default layout for new tasks
+ * is read (`withDefaultPanelLayout`). Nothing stored, so new tasks get no layout. Kept
+ * apart from `ambient` so the per-project reads above stay attributable.
+ */
+const defaultHub = {
+  settings: { get: { query: vi.fn(() => Promise.resolve(null)) } }
+}
+
 /** Ownership: `p-remote` lives on hub `remote-a`, everything else on the default. */
 const hubIdFor = (projectId?: string): string | undefined =>
   projectId === 'p-remote' ? 'remote-a' : projectId ? 'local' : undefined
@@ -44,6 +53,7 @@ vi.mock('@slayzone/transport/client', () => ({
     projects: { list: { queryOptions: () => ({ __data: [] }) } }
   }),
   useTRPCClient: () => ambient,
+  getTrpcClient: () => defaultHub,
   // The seam under test: the dialog must resolve its client from the selected
   // project, and the real implementation of this hook is covered by
   // hubOwnershipStore.test.ts.

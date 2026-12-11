@@ -1,12 +1,13 @@
 /**
  * Tests for ChatTransportManager.
  */
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import type { ChildProcess } from 'node:child_process'
 import * as mgr from './chat-transport-manager'
 import { agentStarts } from './agent-starts'
@@ -15,6 +16,13 @@ import type { AgentEvent } from '@slayzone/terminal-contracts'
 import './chat-lifecycle-strict-testkit'
 
 const __filename = fileURLToPath(import.meta.url)
+
+/** A real folder for this test: a chat start refuses a cwd that does not exist. */
+function makeCwd(): string {
+  const dir = mkdtempSync(resolve(tmpdir(), 'chat-cwd-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
 const __dirname = dirname(__filename)
 
 interface FakeChild extends ChildProcess {
@@ -799,6 +807,8 @@ test('reset race: live session exit (not stale) still broadcasts', async () => {
 
 test('createChat: same tabId with different (taskId,cwd) → tears down zombie + spawns fresh', async () => {
   await setup()
+  const cwdA = makeCwd()
+  const cwdB = makeCwd()
   const fakeOld = makeFakeChild()
   const fakeNew = makeFakeChild()
   let spawnCount = 0
@@ -819,12 +829,12 @@ test('createChat: same tabId with different (taskId,cwd) → tears down zombie +
     broadcastExit: () => {},
     broadcastStateChange: () => {}
   })
-  // First create: taskA, cwd /a
+  // First create: taskA, cwdA
   await createChat({
     tabId: 'shared-tab',
     taskId: 'taskA',
     mode: 'claude-chat',
-    cwd: '/a',
+    cwd: cwdA,
     conversationId: null,
     providerFlags: []
   })
@@ -835,7 +845,7 @@ test('createChat: same tabId with different (taskId,cwd) → tears down zombie +
     tabId: 'shared-tab',
     taskId: 'taskB',
     mode: 'claude-chat',
-    cwd: '/b',
+    cwd: cwdB,
     conversationId: null,
     providerFlags: []
   })
@@ -850,6 +860,7 @@ test('createChat: same tabId with different (taskId,cwd) → tears down zombie +
 
 test('createChat: same tabId AND same identity → returns existing session (idempotent)', async () => {
   await setup()
+  const cwdA = makeCwd()
   const fake = makeFakeChild()
   let spawnCount = 0
   mgr.setTransportDepsForTests({
@@ -866,7 +877,7 @@ test('createChat: same tabId AND same identity → returns existing session (ide
     tabId: 'idem-tab',
     taskId: 'taskA',
     mode: 'claude-chat',
-    cwd: '/a',
+    cwd: cwdA,
     conversationId: null,
     providerFlags: []
   })
@@ -874,7 +885,7 @@ test('createChat: same tabId AND same identity → returns existing session (ide
     tabId: 'idem-tab',
     taskId: 'taskA',
     mode: 'claude-chat',
-    cwd: '/a',
+    cwd: cwdA,
     conversationId: null,
     providerFlags: []
   })
