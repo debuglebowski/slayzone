@@ -58,6 +58,11 @@ interface TerminalSplitGroupProps {
   prefetchOnly?: boolean
   /** Panel is mid-resize — pause xterm re-fit in each pane (no remount). */
   paused?: boolean
+  /**
+   * Black out each terminal pane while `paused`: the paused xterm would show a stale,
+   * mis-sized grid. Chat panes are DOM and reflow live, so they are never covered.
+   */
+  coverPausedTerminals?: boolean
   onAttached?: (api: { sessionId: string; focus: () => void }) => void
   onOpenUrl?: (url: string) => void
   onOpenFile?: (filePath: string, options?: { position?: { line: number; col?: number } }) => void
@@ -73,6 +78,7 @@ export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalS
       isActive,
       prefetchOnly,
       paused,
+      coverPausedTerminals,
       onAttached,
       onOpenUrl,
       onOpenFile,
@@ -265,7 +271,14 @@ export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalS
             style={{ width: `${sizes[i]}%` }}
             data-session-id={pane.sessionId}
           >
-            <div className="flex-1 min-w-0">{renderPane(pane)}</div>
+            <div className="relative flex-1 min-w-0">
+              {renderPane(pane)}
+              {/* The terminal stays mounted underneath (active group, focused pane
+                  kept) while `paused` skips its xterm fit churn. */}
+              {paused && coverPausedTerminals && !isChatPane(pane) && (
+                <div data-testid="agent-resize-cover" className="absolute inset-0 z-10 bg-black" />
+              )}
+            </div>
             {i < panes.length - 1 && (
               <div
                 className="w-1 cursor-col-resize bg-accent dark:bg-accent hover:bg-blue-400 dark:hover:bg-blue-500 transition-colors shrink-0"

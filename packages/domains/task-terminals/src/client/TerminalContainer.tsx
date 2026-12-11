@@ -60,6 +60,8 @@ interface TerminalContainerProps {
   isActive?: boolean
   /** Panel is mid-resize — keep the terminal mounted but pause xterm re-fit. */
   paused?: boolean
+  /** Black out terminal panes (never chat panes) while `paused` — see TerminalSplitGroup. */
+  coverPausedTerminals?: boolean
   /** Owns keyboard shortcuts (Cmd+D, Cmd+T). Defaults to `isActive`. In explode mode, only the focused cell has this true. */
   hasShortcutFocus?: boolean
   focusRequestId?: number
@@ -170,6 +172,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       isTemporary,
       isActive = true,
       paused = false,
+      coverPausedTerminals = false,
       hasShortcutFocus,
       focusRequestId = 0,
       onStartFresh,
@@ -896,6 +899,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
                       isActive={isActive && shown}
                       prefetchOnly={!mountedGroupIds.has(group.id)}
                       paused={paused}
+                      coverPausedTerminals={coverPausedTerminals}
                       onAttached={shown ? handlePaneAttached : undefined}
                       onOpenUrl={onOpenUrl}
                       onOpenFile={onOpenFile}

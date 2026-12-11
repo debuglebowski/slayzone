@@ -571,6 +571,8 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
                 claimedTerminalGroupIds.length > 0 ? { except: claimedTerminalGroupIds } : undefined
               }
               paused={isResizing}
+              // Black only over terminal panes while resizing; a chat reflows live.
+              coverPausedTerminals
               key={`${terminalKey}-${task.project_id}-${effectiveRepoPath || ''}-${worktreePath || ''}-${baseDir || ''}`}
               taskId={task.id}
               isTemporary={task.is_temporary}
@@ -790,12 +792,6 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
                 )}
               </div>
             </div>
-          )}
-          {/* Black cover during a panel resize. The terminal stays
-              mounted underneath — preserving active group + focused
-              pane — while the `paused` prop skips xterm fit churn. */}
-          {isResizing && (
-            <div data-testid="agent-resize-cover" className="absolute inset-0 z-10 bg-black" />
           )}
         </div>
       </>

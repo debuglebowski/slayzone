@@ -94,3 +94,38 @@ test('splitting and unsplitting keep the existing chat pane mounted', () => {
   view.rerender(<TerminalSplitGroup isActive panes={[chat]} />)
   expect(screen.getByRole('textbox', { name: 'Composer main' })).toBe(before)
 })
+
+test('a paused group blacks out its terminal panes only; chat panes stay visible', () => {
+  const tab = {
+    id: 'main',
+    taskId: 'task',
+    groupId: 'group',
+    label: null,
+    mode: 'claude-chat',
+    isMain: true,
+    position: 0,
+    createdAt: '2026-11-03',
+    agentState: 'new'
+  } as TerminalTab
+  const chat = { tab, taskId: 'task', sessionId: 'task:main', cwd: '/repo' }
+  const terminal = {
+    tab: { ...tab, id: 'split', mode: 'terminal', isMain: false } as TerminalTab,
+    taskId: 'task',
+    sessionId: 'task:split',
+    cwd: '/repo'
+  }
+  const covers = (): string[] =>
+    screen
+      .queryAllByTestId('agent-resize-cover')
+      .map((c) => c.closest('[data-session-id]')?.getAttribute('data-session-id') ?? '')
+  const view = render(
+    <TerminalSplitGroup isActive paused coverPausedTerminals panes={[chat, terminal]} />
+  )
+  expect(covers()).toEqual(['task:split'])
+  // Not paused: nothing covered.
+  view.rerender(<TerminalSplitGroup isActive coverPausedTerminals panes={[chat, terminal]} />)
+  expect(covers()).toEqual([])
+  // Paused without the opt-in (a plain terminal panel): no cover, as before.
+  view.rerender(<TerminalSplitGroup isActive paused panes={[chat, terminal]} />)
+  expect(covers()).toEqual([])
+})
