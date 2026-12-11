@@ -17,6 +17,7 @@ export {
   filterTerminalGroups,
   ChatTaskMoveContext,
   PaneAutoFocusContext,
+  ShowLatestContext,
   AgentHeaderSlotContext
 } from './client'
 export type {

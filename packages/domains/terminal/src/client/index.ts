@@ -5,6 +5,12 @@ export {
 } from './TerminalStatusPopover'
 export { PtyProvider, usePty } from './PtyContext'
 export {
+  ShowLatestContext,
+  useShowLatest,
+  holdAtLatest,
+  SHOW_LATEST_HOLD_MS
+} from './show-latest'
+export {
   registerHibernatedSessionIdsSource,
   type HibernatedSessionIdsSource
 } from './hibernated-sessions-source'

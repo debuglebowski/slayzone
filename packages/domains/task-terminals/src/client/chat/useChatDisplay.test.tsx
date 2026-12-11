@@ -43,6 +43,7 @@ const detachedFollow = () => ({
   isStuck: () => true,
   followBottom: () => {},
   unstick: () => {},
+  scrollToBottom: () => {},
   restoreAnchor: () => false
 })
 

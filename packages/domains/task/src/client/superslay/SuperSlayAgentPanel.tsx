@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { Bot, ChevronDown, ExternalLink, Zap, ZapOff } from 'lucide-react'
-import { AgentHeaderSlotContext, PaneAutoFocusContext } from '@slayzone/task-terminals'
+import {
+  AgentHeaderSlotContext,
+  PaneAutoFocusContext,
+  ShowLatestContext
+} from '@slayzone/task-terminals'
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@slayzone/ui'
 import { useAcrossHubs } from '../views/acrossHubs'
 import { OrchestratorTaskList, orchestratorCandidates } from '../views/OrchestratorPanel'
@@ -19,6 +23,7 @@ const PLACE = { id: 'superslay:agent', label: 'SuperSlay’s Agent panel' }
 export function SuperSlayAgentPanel({
   board,
   taskId,
+  showLatestKey,
   isActive,
   isResizing,
   onPick,
@@ -28,6 +33,8 @@ export function SuperSlayAgentPanel({
 }: {
   board: SuperSlayBoard
   taskId: string | null
+  /** SuperSlay's current show: each one puts the agent at its latest (`ShowLatestContext`). */
+  showLatestKey: string
   isActive: boolean
   isResizing: boolean
   onPick: (taskId: string) => void
@@ -128,12 +135,14 @@ export function SuperSlayAgentPanel({
           // Its agent keeps off focus: the keys are SuperSlay's (M gives it the line).
           <PaneAutoFocusContext key={task.id} value={false}>
             <AgentHeaderSlotContext value={headerSlot}>
-              <ViewTaskAgent
-                taskId={task.id}
-                place={PLACE}
-                isActive={isActive}
-                isResizing={isResizing}
-              />
+              <ShowLatestContext value={showLatestKey}>
+                <ViewTaskAgent
+                  taskId={task.id}
+                  place={PLACE}
+                  isActive={isActive}
+                  isResizing={isResizing}
+                />
+              </ShowLatestContext>
             </AgentHeaderSlotContext>
           </PaneAutoFocusContext>
         ) : (

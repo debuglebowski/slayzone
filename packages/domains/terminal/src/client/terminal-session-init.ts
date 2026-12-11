@@ -44,6 +44,7 @@ import {
   suppressXtVersionReply
 } from './suppress-device-status'
 import { isParked, parkBeforeOpen, parkRenderer, unparkToDom, wakeRenderer } from './renderer-park'
+import { resyncViewportOnRender } from './viewport-resync'
 import { isLiveWebglAddon, scheduleWebglBudget, trackWebglAddon } from './webgl-budget'
 import { acquireInitSlot } from './terminal-init-scheduler'
 import { touchTerminalMru } from './terminal-mru'
@@ -646,6 +647,8 @@ export async function initTerminalSession(
     // replaces it a frame from now; off screen, it stays parked until revealed.
     if (webglEligible()) parkBeforeOpen(terminal)
     terminal.open(containerRef.current)
+    // Its scroll range follows the renderer's size (a resize while hidden left it short).
+    resyncViewportOnRender(terminal)
     tagTerminalElement(terminal, sessionId)
     checkTerminalIdentity(sessionId, containerRef.current, terminal, 'init')
     ensureRendererRef.current = ensureRenderer

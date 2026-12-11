@@ -22,7 +22,7 @@ import {
   Sword,
   Swords
 } from 'lucide-react'
-import { PaneAutoFocusContext } from '@slayzone/task-terminals'
+import { PaneAutoFocusContext, ShowLatestContext } from '@slayzone/task-terminals'
 import { reportsOnlyRealTurns } from '@slayzone/terminal-contracts'
 import {
   answeredElsewhere,
@@ -267,6 +267,10 @@ export function SuperSlayView({
   // A move slides (`superSlaySlide.ts`): the page shown before stays on screen, inert,
   // while it goes out and the new one comes in; then it hides as any page not shown.
   const slide = useSuperSlay((s) => s.slide)
+  // Every show (entering, a move, a pick, an undo) is a new one: the agent shown — the
+  // task's, the Agent panel's — goes to its latest message or line (`ShowLatestContext`).
+  const lastShownAt = useSuperSlay((s) => s.shownAt)
+  const showLatestKey = `show:${lastShownAt}`
   const [shownBefore, setShownBefore] = useState(currentId)
   const [leaving, setLeaving] = useState<Leaving | null>(null)
   if (currentId !== shownBefore) {
@@ -999,12 +1003,15 @@ export function SuperSlayView({
                     >
                       {/* The header's task actions (A H B D) are the shown page's. */}
                       <SuperSlayPageContext value={shown ? page.bridge : null}>
-                        <CurrentTaskPage
-                          taskId={id}
-                          isActive={shown && isActive}
-                          isResizing={resizing}
-                          onClose={closeCurrent}
-                        />
+                        {/* Hidden pages share one key: a show re-renders only what it shows or hides. */}
+                        <ShowLatestContext value={shown ? showLatestKey : HIDDEN_SHOW}>
+                          <CurrentTaskPage
+                            taskId={id}
+                            isActive={shown && isActive}
+                            isResizing={resizing}
+                            onClose={closeCurrent}
+                          />
+                        </ShowLatestContext>
                       </SuperSlayPageContext>
                     </div>
                   )
@@ -1027,6 +1034,7 @@ export function SuperSlayView({
               <SuperSlayAgentPanel
                 board={board}
                 taskId={settings.agentTaskId}
+                showLatestKey={showLatestKey}
                 isActive={isActive}
                 isResizing={resizing}
                 onPick={(agentTaskId) => update({ agentTaskId })}
@@ -1078,6 +1086,9 @@ export function SuperSlayView({
     </div>
   )
 }
+
+/** The show key of the pages not shown (`ShowLatestContext`): one, never a show's. */
+const HIDDEN_SHOW = 'hidden'
 
 /** The page going out as another comes in, and which way (`superSlaySlide.ts`). */
 interface Leaving {

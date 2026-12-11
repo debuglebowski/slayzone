@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChatScrollAnchor, ChatTabState } from '@slayzone/terminal-contracts'
 import { useTRPC, useTRPCClient } from '../../trpc'
@@ -104,7 +104,8 @@ export function useChatScrollMemory({
   scrollRef,
   captureAnchor,
   restoreAnchor,
-  revealKey
+  revealKey,
+  openAtLatest = false
 }: {
   tabId: string
   mode?: string
@@ -115,10 +116,14 @@ export function useChatScrollMemory({
   scrollRef: CallbackRef<HTMLElement>
   captureAnchor: () => ChatScrollAnchor | null
   restoreAnchor: (anchor: ChatScrollAnchor) => boolean
-  /** Make the anchor's row part of the rendered window. */
   /** Bring the anchor's row into the list (`row`: its timeline index, to load its page). */
   revealKey: (key: string, row?: number) => void
-}): void {
+  /**
+   * Open at the newest message, not where the tab was saved (a host showing the chat at
+   * its latest, `ShowLatestContext`). Where the user scrolls is still saved.
+   */
+  openAtLatest?: boolean
+}): { cancelRestore: () => void } {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
   const queryClient = useQueryClient()
@@ -147,7 +152,7 @@ export function useChatScrollMemory({
     const anchor = (data as ChatTabState | null | undefined)?.scroll ?? null
     lastSavedRef.current = anchor ? JSON.stringify(anchor) : null
     // At the bottom is where a timeline opens anyway.
-    if (!anchor || anchor.atBottom) return
+    if (!anchor || anchor.atBottom || openAtLatest) return
     revealKey(anchor.key, anchor.row)
     cancelRestoreRef.current = restoreWhenRendered(anchor, restoreAnchor, scrollRef.current)
   }, [
@@ -159,7 +164,8 @@ export function useChatScrollMemory({
     data,
     restoreAnchor,
     revealKey,
-    scrollRef
+    scrollRef,
+    openAtLatest
   ])
 
   useEffect(() => () => cancelRestoreRef.current?.(), [])
@@ -240,4 +246,11 @@ export function useChatScrollMemory({
     if (!enabled || !el) return
     return watchScrollPauses(el, () => onPauseRef.current())
   }, [enabled, scrollRef])
+
+  // Stops a restore under way (the view goes elsewhere on purpose: to the newest).
+  const cancelRestore = useCallback((): void => {
+    cancelRestoreRef.current?.()
+    cancelRestoreRef.current = null
+  }, [])
+  return { cancelRestore }
 }

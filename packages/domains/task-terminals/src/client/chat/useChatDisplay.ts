@@ -36,7 +36,7 @@ export interface UseChatDisplayOpts {
   searchThinking?: boolean
   readTextDetail?: ChatTextDetailReader
   /** The timeline's follow-bottom lock (`useFollowBottom`). */
-  follow: TimelineFollow & Pick<FollowBottomApi, 'restoreAnchor'>
+  follow: TimelineFollow & Pick<FollowBottomApi, 'restoreAnchor' | 'scrollToBottom'>
   /** Paged history (`useChatSession`): page summaries, and loading pages. */
   paging?: ChatPaging | null
   loadPages?: (pages: readonly number[]) => void
@@ -641,6 +641,16 @@ export function useChatDisplay({
     virtual.revealKey(pending.key, { align: pending.align, inner: pending.inner })
   }, [displayedTimeline, baseTimeline, activity, itemKey, virtual])
 
+  // The newest message, wherever the view was (a host showing the chat at its latest,
+  // `ShowLatestContext`): a saved place or a reveal still on its way (its row loading)
+  // must not pull the view up again after.
+  const showLatest = useStableCallback((): void => {
+    pendingAnchorRef.current = null
+    pendingRevealRef.current = null
+    virtual.cancelReveal()
+    follow.scrollToBottom()
+  })
+
   return {
     displayedTimeline,
     activityTurns: activity?.turns,
@@ -654,6 +664,7 @@ export function useChatDisplay({
     virtual,
     revealAnchor,
     restoreAnchor,
+    showLatest,
     itemKey,
     search,
     copyAllMessages,

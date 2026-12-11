@@ -16,6 +16,8 @@ export {
 } from './chat/artifacts/TurnArtifacts'
 export { useTaskTerminals } from './useTaskTerminals'
 export { PaneAutoFocusContext } from './pane-auto-focus'
+// Panes shown at their latest on every show (SuperSlay).
+export { ShowLatestContext } from '@slayzone/terminal/client'
 export { AgentHeaderSlotContext } from './agent-header-slot'
 export {
   useTerminalGroupMode,

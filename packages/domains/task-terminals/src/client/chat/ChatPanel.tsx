@@ -66,7 +66,8 @@ import {
   type BackgroundSubAgent,
   selectCodexPlanReview,
   useChatSession,
-  useSessionStateRaw
+  useSessionStateRaw,
+  useShowLatest
 } from '@slayzone/terminal/client'
 import {
   chatCapabilitiesForMode,
@@ -91,6 +92,7 @@ import { useChatEffort } from './useChatEffort'
 import { useChatCollaboration } from './useChatCollaboration'
 import { useChatFastMode } from './useChatFastMode'
 import { useFollowBottom } from './useFollowBottom'
+import { useShowLatestOnReveal } from './useShowLatestOnReveal'
 import { useChatActions } from './useChatActions'
 import { useChatComposer } from './useChatComposer'
 import { useChatDisplay } from './useChatDisplay'
@@ -579,8 +581,10 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       }
     })
 
+    // A host showing each agent at its latest (SuperSlay): its key of the current show.
+    const showLatestKey = useShowLatest()
     // Where the timeline was scrolled survives remounts and reloads (per tab).
-    useChatScrollMemory({
+    const scrollMemory = useChatScrollMemory({
       tabId,
       mode,
       enabled: chatCapabilitiesForMode(mode).restoreComposerState,
@@ -588,7 +592,17 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       scrollRef,
       captureAnchor,
       restoreAnchor: display.restoreAnchor,
-      revealKey: display.revealAnchor
+      revealKey: display.revealAnchor,
+      openAtLatest: showLatestKey !== null
+    })
+    // ...and each show of the chat there goes to the newest message.
+    useShowLatestOnReveal({
+      shown: isActive,
+      showLatestKey,
+      scrollRef,
+      showLatest: display.showLatest,
+      followBottom: follow.followBottom,
+      cancelRestore: scrollMemory.cancelRestore
     })
 
     const copySessionId = useCallback(() => {

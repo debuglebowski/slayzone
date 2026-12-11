@@ -1010,6 +1010,8 @@ run_harness packages/domains/terminal/src/client/pty-write-failure.test.ts
 run_harness packages/domains/terminal/src/client/relay-subscription.test.ts
 run_harness packages/domains/terminal/src/client/chat-direct.test.ts
 run_harness packages/domains/terminal/src/client/terminal-identity.test.ts
+# Terminal — xterm's scroll range re-synced to its renderer's size after a hidden resize.
+run_harness packages/domains/terminal/src/client/viewport-resync.test.ts
 # Terminal — boot renderer economy: WebGL only for on-screen terminals under an MRU
 # budget, parked (no DOM-renderer stylesheet) otherwise; plus the hidden-terminal
 # init queue and the one-round-trip pty.attach (with fallback for older servers).

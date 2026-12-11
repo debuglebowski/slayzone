@@ -71,6 +71,7 @@ import {
   getLiveTerminals
 } from './terminal-cache'
 import { usePty } from './PtyContext'
+import { holdAtLatest, useShowLatest } from './show-latest'
 import { useSessionState } from './useTerminalStateStore'
 import { useTheme, useAppearance } from '@slayzone/ui'
 import { getThemeTerminalColors } from '@slayzone/ui'
@@ -825,6 +826,23 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     }
   }, [sessionId, subscribe, subscribeExit, getCrashOutput, cleanupTask, catchUp])
 
+  // A host that shows each agent at its latest (`ShowLatestContext`, SuperSlay): a show
+  // goes to the last line, wherever the view was scrolled, and stays there while the
+  // show settles (a refit to the pane's new place reflows the lines) — and again once
+  // the catch-up below wrote what came in while it was hidden.
+  const showLatestKey = useShowLatest()
+  const showLatestRef = useRef(showLatestKey)
+  useLayoutEffect(() => {
+    showLatestRef.current = showLatestKey
+    if (!isActive || showLatestKey === null) return
+    const keep = (): void => {
+      const buffer = terminalRef.current?.buffer.active
+      if (buffer && buffer.viewportY !== buffer.baseY) terminalRef.current?.scrollToBottom()
+    }
+    keep()
+    return holdAtLatest(() => containerRef.current, keep)
+  }, [isActive, showLatestKey])
+
   // Replay missed PTY data when task becomes active
   useEffect(() => {
     if (!isActive || !terminalRef.current) return
@@ -835,7 +853,9 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
         if (isComputerOfflineError(err)) markComputerOffline()
       })
       .finally(() => {
-        if (!cancelled) setIsReplaying(false)
+        if (cancelled) return
+        setIsReplaying(false)
+        if (showLatestRef.current !== null) terminalRef.current?.scrollToBottom()
       })
     return () => {
       cancelled = true
