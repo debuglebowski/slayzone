@@ -32,6 +32,11 @@ import { EventEmitter } from 'node:events'
 import { readFileSync, promises as fsp, mkdirSync, appendFileSync, existsSync } from 'fs'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore } from 'electron-chrome-web-store'
+import {
+  enableTouchIdPasskeys,
+  installWebAuthnAccountPicker,
+  readSignedEntitlements
+} from './browser-webauthn'
 
 /**
  * The private surface of `ElectronChromeExtensions` that `activateExtension`
@@ -3053,8 +3058,38 @@ app
     initAutoUpdater()
     logBoot('auto-updater initialized')
 
-    // Configure webview session for WebAuthn/passkey support
     const browserSession = session.fromPartition('persist:browser-tabs')
+
+    // Passkeys in the browser panel (browser-webauthn.ts): Electron serves no WebAuthn
+    // platform request until configureWebAuthn, and cancels every passkey sign-in no
+    // session answers the account choice for. Touch ID only when this build is signed
+    // with its keychain group; the read is off the boot path.
+    void enableTouchIdPasskeys({
+      platform: process.platform,
+      isPackaged: app.isPackaged,
+      execPath: process.execPath,
+      readEntitlements: readSignedEntitlements,
+      configureWebAuthn: (options) => app.configureWebAuthn(options),
+      log: (message) => console.log(message)
+    })
+    const askWebAuthnAccount = async (relyingPartyId: string, labels: string[]) => {
+      const parent = BrowserWindow.getFocusedWindow() ?? mainWindow
+      const options: Electron.MessageBoxOptions = {
+        type: 'question',
+        message: `Sign in to ${relyingPartyId}`,
+        detail: 'Choose a passkey.',
+        buttons: [...labels, 'Cancel'],
+        cancelId: labels.length,
+        defaultId: 0,
+        noLink: true
+      }
+      const { response } =
+        parent && !parent.isDestroyed()
+          ? await dialog.showMessageBox(parent, options)
+          : await dialog.showMessageBox(options)
+      return response < labels.length ? response : null
+    }
+    installWebAuthnAccountPicker(browserSession, askWebAuthnAccount)
 
     // Strip Electron/app name from user-agent so sites (Figma, etc.) don't detect
     // Electron and redirect to their desktop app instead of serving the web version.
@@ -3089,6 +3124,7 @@ app
     })
     const webPanelSession = session.fromPartition('persist:web-panels')
     webPanelSession.setUserAgent(_chromeUa)
+    installWebAuthnAccountPicker(webPanelSession, askWebAuthnAccount)
 
     // Block external protocol navigation from inside webview pages (e.g. window.location = 'figma://...')
     // session.protocol.handle only intercepts loadURL from the main process — page-initiated
@@ -3335,6 +3371,12 @@ app
       // (typed, back/forward, the user's reload, a click on that link) and the user-opened
       // local page's own navigations; never an isolated (agent) partition or a remote
       // hub's web panels, whose pages the hub picks.
+      // The user's own tabs on a remote hub sign in with passkeys like local ones; an
+      // isolated (agent) partition's page gets no account choice, so its passkey
+      // sign-ins are cancelled.
+      if (isRemoteUserBrowserPartition(partition)) {
+        installWebAuthnAccountPicker(sess, askWebAuthnAccount)
+      }
       const userAccess = isRemoteUserBrowserPartition(partition)
         ? (req: PanelRequest, nonPublic: boolean) => userLocalAccess.allows(req, { nonPublic })
         : undefined

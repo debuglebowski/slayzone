@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The main app's entitlements when the build embeds a provisioning profile
+  (release workflow, MAC_PROVISIONING_PROFILE): entitlements.mac.plist plus the
+  keychain group the Touch ID passkey authenticator stores credentials under
+  (src/main/browser-webauthn.ts reads it back from the signature).
+
+  These keys are provisioning-profile backed: signed WITHOUT an embedded profile that
+  grants them, macOS kills the app at launch. Never use this file without one, and
+  never as entitlementsInherit (helper apps carry no profile).
+  browser-webauthn.test.ts pins it to entitlements.mac.plist + these three keys.
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.allow-dyld-environment-variables</key>
+    <true/>
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <key>com.apple.application-identifier</key>
+    <string>DRAYKWYC94.com.slayzone.app</string>
+    <key>com.apple.developer.team-identifier</key>
+    <string>DRAYKWYC94</string>
+    <key>keychain-access-groups</key>
+    <array>
+      <string>DRAYKWYC94.com.slayzone.app.webauthn</string>
+    </array>
+  </dict>
+</plist>

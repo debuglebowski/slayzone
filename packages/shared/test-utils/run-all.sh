@@ -635,6 +635,8 @@ run_harness packages/shared/platform/src/client-settings.test.ts
 run_harness packages/apps/app/src/main/client-settings-migration.test.ts
 # Browser-panel session policy: what an untrusted caller's tab may request; local files only for local docs
 run_harness packages/apps/app/src/main/browser-panel-policy.test.ts
+# Passkeys: Touch ID only when signed with its keychain group; account choice answered; plists pinned
+run_harness packages/apps/app/src/main/browser-webauthn.test.ts
 # The panel page link bridge acts only on a real user act; system browser only from own tabs
 run_harness packages/apps/app/src/main/panel-link-bridge.test.ts
 run_harness packages/apps/app/src/main/browser-host-routing.test.ts

@@ -484,13 +484,27 @@ jobs:
           # workspace root. Without it: npm, app-dir-only rebuild, node-pty can't spawn.
           export npm_config_user_agent="pnpm"
           cd packages/apps/app
-          node "$(node -p "require.resolve('electron-builder/cli.js')")" ${{ matrix.build_args }} -c.electronVersion=${{ env.ELECTRON_VERSION }} ${{ matrix.native_rebuild == 'prebuilt' && '-c.npmRebuild=false' || '' }} --publish never
+
+          # Passkeys (src/main/browser-webauthn.ts): the Touch ID authenticator needs the
+          # app signed with a keychain group, a provisioning-profile-backed entitlement.
+          # Only with the profile embedded does the main app take the passkeys plist;
+          # without one that plist gets the app killed at launch, so no secret = the plain
+          # entitlements, unchanged. Helpers always inherit the plain plist.
+          passkey_args=()
+          if [ "$RUNNER_OS" = "macOS" ] && [ -n "${MAC_PROVISIONING_PROFILE:-}" ]; then
+            printf '%s' "$MAC_PROVISIONING_PROFILE" | base64 --decode > build/embedded.provisionprofile
+            passkey_args=(-c.mac.provisioningProfile=build/embedded.provisionprofile -c.mac.entitlements=build/entitlements.mac.passkeys.plist)
+            echo "passkeys: signing with the provisioning profile + passkeys entitlements"
+          fi
+
+          node "$(node -p "require.resolve('electron-builder/cli.js')")" ${{ matrix.build_args }} -c.electronVersion=${{ env.ELECTRON_VERSION }} ${{ matrix.native_rebuild == 'prebuilt' && '-c.npmRebuild=false' || '' }} ${passkey_args[@]+"${passkey_args[@]}"} --publish never
         env:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MAC_PROVISIONING_PROFILE: ${{ secrets.MAC_PROVISIONING_PROFILE }}
 
       # Tells Macs below the new Electron's minimum macOS to skip this update instead of
       # downloading one macOS will refuse to open (electron-builder never writes the key).
