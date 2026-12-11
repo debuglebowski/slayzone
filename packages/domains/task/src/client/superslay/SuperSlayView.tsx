@@ -17,6 +17,7 @@ import {
   Hourglass,
   Keyboard,
   LogOut,
+  ScanEye,
   Settings,
   Sword,
   Swords
@@ -29,6 +30,7 @@ import {
   prevInQueue,
   sessionClockStep,
   sessionLeftMs,
+  showSuperSlayPanel,
   shownFate,
   superSlayStep,
   startTally,
@@ -99,6 +101,7 @@ import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
 import {
   createSuperSlayPageBridge,
+  SUPERSLAY_READING_WIDTH,
   SuperSlayPageContext,
   type SuperSlayPageAction
 } from './superSlayPage'
@@ -194,6 +197,9 @@ const ACTION_KEYS: Record<string, SuperSlayPageAction> = {
   b: 'block',
   d: 'done'
 }
+/** The task frame's border across (border-3, both sides): the spotlight adds it to the page's width. */
+const TASK_FRAME_BORDER_X = 6
+
 const PANEL_KEYS: Record<string, SuperSlayPanel> = {
   q: 'queue',
   t: 'task',
@@ -269,6 +275,8 @@ export function SuperSlayView({
   // The shown page's task actions, held in the header (A H B D).
   const [page] = useState(createSuperSlayPageBridge)
   const available = useSyncExternalStore(page.subscribe, page.available)
+  // The width the shown page's panels read best at: the spotlight's follows it.
+  const pageWidth = useSyncExternalStore(page.subscribe, page.width)
   const rootRef = useRef<HTMLDivElement>(null)
   const trpcClient = useTRPCClient()
   // How focus last came to a control of SuperSlay's: by keyboard (Tab), so ⏎ presses it,
@@ -327,7 +335,8 @@ export function SuperSlayView({
     const agentTask = settings.agentTaskId
       ? board.tasks.some((t) => t.id === settings.agentTaskId)
       : false
-    const agentShown = superSlayPanelsOnScreen(settings.layout).includes('agent')
+    const agentShown =
+      !settings.spotlight && superSlayPanelsOnScreen(settings.layout).includes('agent')
     if (agentTask && agentShown && focusTaskPage(agent)) return
     setMessageOpen(true)
     focusWhenReady(rootRef.current, MESSAGE_FRAME)
@@ -338,13 +347,22 @@ export function SuperSlayView({
     if (getSuperSlayState().mode === 'task') focusTaskPage(shownPage())
     else rootRef.current?.focus({ preventScroll: true })
   })
+  // In the spotlight a panel's key or toggle ends it, the panel on screen: asked for, it shows.
   const togglePanel = useStableCallback((panel: SuperSlayPanel): void =>
-    update((s) => ({ layout: toggleSuperSlayPanel(s.layout, panel) }))
+    update((s) =>
+      s.spotlight
+        ? { spotlight: false, layout: showSuperSlayPanel(s.layout, panel) }
+        : { layout: toggleSuperSlayPanel(s.layout, panel) }
+    )
+  )
+  // The spotlight (S): the task alone, at a reading width; the layout back as it goes.
+  const toggleSpotlight = useStableCallback((): void =>
+    update((s) => ({ spotlight: !s.spotlight }))
   )
   // The message window's ⧉: its task's whole agent, in the Agent panel.
   const showMessageInPanel = useStableCallback((): void => {
     setMessageOpen(false)
-    if (!superSlayPanelsOnScreen(settings.layout).includes('agent')) togglePanel('agent')
+    update((s) => ({ spotlight: false, layout: showSuperSlayPanel(s.layout, 'agent') }))
     focusWhenReady(rootRef.current, AGENT_FRAME)
   })
 
@@ -531,6 +549,7 @@ export function SuperSlayView({
       z: () => void (e.shiftKey ? redoSuperSlay() : undoSuperSlay()),
       o: () => currentId && openInTab(currentId),
       m: openMessage,
+      s: toggleSpotlight,
       Enter: () => current && setMode('task'),
       '?': () => setKeysOpen(true)
     }
@@ -554,7 +573,9 @@ export function SuperSlayView({
   const tally = session?.tally
   const glow =
     (current && board.projects.find((p) => p.id === current.project_id)?.color) || 'var(--ring)'
-  const shown = superSlayPanelsOnScreen(settings.layout)
+  const spotlight = settings.spotlight
+  // In the spotlight only the task shows: the toggles say so.
+  const shown: SuperSlayPanel[] = spotlight ? ['task'] : superSlayPanelsOnScreen(settings.layout)
   const inTask = mode === 'task'
   // The Unfocus key (⇧Esc), back from the task: as the user bound it.
   const unfocusKeys = useShortcutDisplay('unfocus')
@@ -568,6 +589,7 @@ export function SuperSlayView({
       data-testid="superslay"
       data-superslay=""
       data-mode={mode}
+      data-spotlight={spotlight ? '' : undefined}
       style={{ '--superslay-glow': glow } as React.CSSProperties}
       // A press in the task hands it the keys; anywhere else on SuperSlay takes them back.
       onPointerDownCapture={(e) => {
@@ -697,6 +719,27 @@ export function SuperSlayView({
               )
             })}
           </div>
+          <SuperSlayTip
+            tip={
+              spotlight
+                ? 'Spotlight on: the task alone, at a reading width. Off: your panels back'
+                : 'Spotlight the task: it alone, centered at a reading width'
+            }
+            keys="S"
+          >
+            <button
+              type="button"
+              aria-pressed={spotlight}
+              data-testid="superslay-spotlight"
+              // Lit in the spotlight, where the rest of the header fades: the way out.
+              data-superslay-spotlight-keep=""
+              onClick={toggleSpotlight}
+              className={panelToggleClass(spotlight)}
+            >
+              <ScanEye className="size-4" />
+              <span className="sr-only">Spotlight</span>
+            </button>
+          </SuperSlayTip>
           <Dot />
           {/* Says whose the keys are: the mode, which this button leaves. */}
           <SuperSlayTip
@@ -737,6 +780,7 @@ export function SuperSlayView({
             }}
             onOrder={(order) => update((s) => ({ sorts: withWaitedOrder(s.sorts, order) }))}
             onTimeline={() => togglePanel('timeline')}
+            onSpotlight={toggleSpotlight}
             onKeys={() => setKeysOpen(true)}
             onGuide={() => setGuideOpen(true)}
             canMarkDone={!!current && available.has('done')}
@@ -756,6 +800,12 @@ export function SuperSlayView({
             })
           }
           onResizing={setResizing}
+          spotlight={
+            spotlight
+              ? { width: (pageWidth ?? SUPERSLAY_READING_WIDTH) + TASK_FRAME_BORDER_X }
+              : null
+          }
+          onLeaveSpotlight={() => update({ spotlight: false })}
           projectIds={superSlayProjectIds(settings.conditions)}
           content={{
             queue: () => (
@@ -1031,6 +1081,7 @@ function SuperSlayMenu({
   onAdvance,
   onOrder,
   onTimeline,
+  onSpotlight,
   onKeys,
   onGuide,
   canMarkDone,
@@ -1048,6 +1099,7 @@ function SuperSlayMenu({
   onAdvance: (advance: SuperSlayAdvance) => void
   onOrder: (order: SuperSlayOrder) => void
   onTimeline: () => void
+  onSpotlight: () => void
   onKeys: () => void
   onGuide: () => void
   /** The shown page offers Done. */
@@ -1118,11 +1170,21 @@ function SuperSlayMenu({
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuCheckboxItem
-          checked={superSlayPanelsOnScreen(settings.layout).includes('timeline')}
+          checked={
+            !settings.spotlight && superSlayPanelsOnScreen(settings.layout).includes('timeline')
+          }
           onCheckedChange={onTimeline}
           data-testid="superslay-timeline-toggle"
         >
           Timeline
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={settings.spotlight}
+          onCheckedChange={onSpotlight}
+          data-testid="superslay-spotlight-toggle"
+        >
+          Spotlight
+          <DropdownMenuShortcut>S</DropdownMenuShortcut>
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onKeys} data-testid="superslay-shortcuts">

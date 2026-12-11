@@ -267,6 +267,11 @@ export interface SuperSlaySettings {
   layout: TaskLayout
   /** How long SuperSlay's history keeps a session (days); 0: forever. */
   historyKeepDays: number
+  /**
+   * The task in the spotlight (S): its panel alone, at a reading width, centered; the
+   * layout (`layout`) kept as it is, back as the spotlight goes.
+   */
+  spotlight: boolean
 }
 
 /** The choices of how long SuperSlay's history keeps a session (days); 0: forever. */
@@ -286,7 +291,8 @@ export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   rest: DEFAULT_REST_SETTINGS,
   agentTaskId: null,
   layout: DEFAULT_SUPERSLAY_LAYOUT,
-  historyKeepDays: 0
+  historyKeepDays: 0,
+  spotlight: false
 }
 
 const oneOf = <K extends string>(
@@ -402,7 +408,8 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
       typeof value.historyKeepDays === 'number' &&
       SUPERSLAY_HISTORY_KEEP_DAYS.includes(value.historyKeepDays)
         ? value.historyKeepDays
-        : d.historyKeepDays
+        : d.historyKeepDays,
+    spotlight: typeof value.spotlight === 'boolean' ? value.spotlight : d.spotlight
   }
 }
 

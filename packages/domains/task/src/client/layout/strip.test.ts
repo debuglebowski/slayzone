@@ -20,6 +20,7 @@ import {
   domOrderedColumns,
   isInTabStrip,
   placePanels,
+  readingWidth,
   resolveLayoutStrip,
   slotShares
 } from './strip'
@@ -312,5 +313,29 @@ describe('arrangementKey', () => {
       }))
     }
     expect(key(switched)).toBe(key(merged))
+  })
+})
+
+describe('readingWidth', () => {
+  const derive = (vis: Record<string, boolean>, sizes: PanelSizes = {}) =>
+    deriveLayoutFromLegacy({ panel_visibility: vis, panel_sizes: sizes }, config())
+
+  it('a flexible column at the reading width, a fixed one at its own, a gap between', () => {
+    // The default page: the agent (flexible) and the task's settings (440px).
+    expect(readingWidth(derive({ terminal: true, settings: true }), 880)).toBe(880 + 16 + 440)
+    expect(readingWidth(derive({ terminal: true, settings: false }), 880)).toBe(880)
+    expect(readingWidth(derive({ terminal: true, editor: true, settings: false }), 880)).toBe(
+      880 + 16 + 880
+    )
+  })
+
+  it('a dragged width counts as dragged; nothing shown: none', () => {
+    expect(
+      readingWidth(
+        derive({ terminal: true, settings: true }, { settings: { unit: 'px', value: 300 } }),
+        880
+      )
+    ).toBe(880 + 16 + 300)
+    expect(readingWidth({ ...derive({ terminal: true }), columns: [] }, 880)).toBe(0)
   })
 })

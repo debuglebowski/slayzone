@@ -234,7 +234,9 @@ export {
   parseSuperSlayLayout,
   superSlayInstanceId,
   superSlayPanelOf,
+  showSuperSlayPanel,
   superSlayPanelsOnScreen,
+  superSlaySpotlightLayout,
   toggleSuperSlayPanel,
   type SuperSlayPanel
 } from './superslay-layout'

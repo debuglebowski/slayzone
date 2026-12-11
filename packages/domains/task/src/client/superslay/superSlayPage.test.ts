@@ -54,4 +54,21 @@ describe('createSuperSlayPageBridge', () => {
     page.run('acknowledge')
     expect(newer).toHaveBeenCalledOnce()
   })
+
+  it('tells SuperSlay the width the page reads best at; none told: null', () => {
+    const page = createSuperSlayPageBridge()
+    const listener = vi.fn()
+    page.subscribe(listener)
+    expect(page.width()).toBeNull()
+
+    const older = page.bridge.showWidth(1336)
+    expect(page.width()).toBe(1336)
+    expect(listener).toHaveBeenCalledTimes(1)
+    const newer = page.bridge.showWidth(880)
+    // A stale undo leaves the newer width.
+    older()
+    expect(page.width()).toBe(880)
+    newer()
+    expect(page.width()).toBeNull()
+  })
 })

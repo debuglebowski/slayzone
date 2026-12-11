@@ -525,7 +525,8 @@ describe('settings', () => {
       advance: 'countdown',
       rest: DEFAULT_REST_SETTINGS,
       agentTaskId: null,
-      historyKeepDays: 0
+      historyKeepDays: 0,
+      spotlight: false
     })
     expect(panelColumns(DEFAULT_SUPERSLAY_SETTINGS.layout)).toEqual([
       ['queue', 'shown'],
@@ -564,6 +565,7 @@ describe('settings', () => {
         timelineSettings: { range: 'today' },
         agentTaskId: 't9',
         leftOutTaskIds: ['t3', 7, 't3'],
+        spotlight: 'yes',
         panels: {
           order: ['agent', 'nope', 'task', 'agent'],
           shown: ['task', 'timeline', 'nope'],
@@ -592,8 +594,10 @@ describe('settings', () => {
       agentTaskId: 't9',
       leftOutTaskIds: ['t3'],
       layout: expect.anything(),
-      historyKeepDays: 0
+      historyKeepDays: 0,
+      spotlight: false
     })
+    expect(parseSuperSlaySettings('{"spotlight": true}').spotlight).toBe(true)
     // Panels kept before they were a layout: a column each.
     expect(panelColumns(parsed.layout)).toEqual([
       // Unknown and repeated panels dropped, missing ones after the rest. Widths in

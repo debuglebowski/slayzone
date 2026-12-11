@@ -1,5 +1,9 @@
 import { useRef, useState } from 'react'
-import { hideSuperSlayPanel, superSlayPanelOf } from '@slayzone/tabs-state'
+import {
+  hideSuperSlayPanel,
+  superSlayPanelOf,
+  superSlaySpotlightLayout
+} from '@slayzone/tabs-state'
 import { isColumnVisible, type TaskLayout } from '@slayzone/task-contracts'
 import { useStableCallback } from '@slayzone/ui'
 import { LayoutHostProvider, type LayoutHost } from '../layout/LayoutHostContext'
@@ -27,13 +31,19 @@ const NO_OWNERSHIP = {
  * dragged to resize them. The layout is kept in SuperSlay's settings (`layout`); a live
  * drag only re-renders. Panels never remount as they move (the engine's panel hosts).
  * Closing a panel hides it in place: each is there once, and one always shows.
+ *
+ * In the spotlight (S) the task shows alone (`superSlaySpotlightLayout`: the others
+ * hidden in place, still mounted), centered, no wider than `spotlightWidth`; the stored
+ * layout stays as it is. Closing the task's panel there ends the spotlight.
  */
 export function SuperSlayLayout({
   layout,
   onChange,
   content,
   projectIds,
-  onResizing
+  onResizing,
+  spotlight,
+  onLeaveSpotlight
 }: {
   layout: TaskLayout
   /** An edit to save, made on the newest stored layout. */
@@ -43,6 +53,9 @@ export function SuperSlayLayout({
   projectIds: string[]
   /** A gap or a panel is being dragged: terminals pause their refits. */
   onResizing: (resizing: boolean) => void
+  /** The task in the spotlight, no wider than `width` (px); null: the layout as stored. */
+  spotlight: { width: number } | null
+  onLeaveSpotlight: () => void
 }): React.JSX.Element {
   // A live drag's layout, until it is let go of (and saved).
   const [live, setLive] = useState<TaskLayout | null>(null)
@@ -50,7 +63,8 @@ export function SuperSlayLayout({
   const [width, setWidth] = useState(0)
   const [isResizing, setIsResizing] = useState(false)
   const [focusedPanel, setFocusedPanel] = useState<string | null>(null)
-  const current = live ?? layout
+  const stored = live ?? layout
+  const current = spotlight ? superSlaySpotlightLayout(stored) : stored
 
   const edit = useStableCallback((fn: LayoutEditFn, persist: boolean): void => {
     const pending = liveRef.current
@@ -66,9 +80,10 @@ export function SuperSlayLayout({
     // A drag's sizes are its live layout's; anything else applies to what is stored.
     onChange((stored) => fn(pending ?? stored))
   })
-  const api = useLayoutEditApi(current, edit)
+  const api = useLayoutEditApi(stored, edit)
   // One always shows: closing or hiding the last panel keeps it.
   const hide = (instanceId: string): void => {
+    if (spotlight) return onLeaveSpotlight()
     const panel = superSlayPanelOf(instanceId)
     if (panel) edit((c) => hideSuperSlayPanel(c, panel), true)
   }
@@ -133,7 +148,9 @@ export function SuperSlayLayout({
             <div
               ref={measure}
               data-layout-root
-              className="flex min-h-0 min-w-0 flex-1 overflow-x-auto"
+              data-spotlight={spotlight ? '' : undefined}
+              style={spotlight ? { maxWidth: spotlight.width } : undefined}
+              className="mx-auto flex min-h-0 w-full min-w-0 flex-1 overflow-x-auto"
             >
               <TaskLayoutView
                 layout={current}

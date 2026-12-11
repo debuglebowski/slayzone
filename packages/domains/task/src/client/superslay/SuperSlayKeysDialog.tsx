@@ -26,6 +26,7 @@ const ON_SUPERSLAY: Row[] = [
   { keys: ['G'], label: 'Agent panel' },
   { keys: ['L'], label: 'Timeline panel' },
   { keys: ['E'], label: 'History panel' },
+  { keys: ['S'], label: 'Spotlight: the task alone, at a reading width' },
   { keys: ['?'], label: 'These shortcuts' },
   { keys: ['Esc'], label: 'Exit SuperSlay' }
 ]

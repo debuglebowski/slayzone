@@ -1301,6 +1301,20 @@
   opacity: .3;
   filter: saturate(.3);
 }
+/* Spotlight (S, data-spotlight): the task alone, centered at a reading width
+   (SuperSlayLayout). The glow around it softens, the task's frame glows, and the header
+   fades back — all but the way out ([data-superslay-spotlight-keep]) — until pointed at
+   or tabbed into. */
+[data-superslay][data-spotlight] { --superslay-glow-a: calc(var(--superslay-glow-base) * .6); }
+[data-superslay][data-spotlight][data-mode='task'] { --superslay-glow-a: calc(var(--superslay-glow-base) * .35); }
+[data-superslay][data-spotlight] [data-superslay-body] [data-panel-id='superslay:task'] {
+  box-shadow: 0 24px 70px -28px color-mix(in oklab, var(--foreground) 35%, transparent),
+    0 0 56px -14px color-mix(in oklab, var(--superslay-glow) 55%, transparent);
+}
+[data-superslay][data-spotlight] > header:not(:hover, :has(:focus-visible)) > :not(:has([data-superslay-spotlight-keep])),
+[data-superslay][data-spotlight] > header:not(:hover, :has(:focus-visible)) > :has([data-superslay-spotlight-keep]) > :not([data-superslay-spotlight-keep], :has([data-superslay-spotlight-keep])) {
+  opacity: .35;
+}
 @media (prefers-reduced-motion: reduce) {
   [data-superslay-body]::before,
   [data-superslay-body]::after { animation: none; }

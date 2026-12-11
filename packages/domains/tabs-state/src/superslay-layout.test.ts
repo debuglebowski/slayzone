@@ -5,8 +5,10 @@ import {
   DEFAULT_SUPERSLAY_LAYOUT,
   hideSuperSlayPanel,
   parseSuperSlayLayout,
+  showSuperSlayPanel,
   superSlayInstanceId,
   superSlayPanelsOnScreen,
+  superSlaySpotlightLayout,
   toggleSuperSlayPanel
 } from './superslay-layout'
 import { panelColumns } from './superslay-layout.testing'
@@ -60,9 +62,54 @@ describe('SuperSlay layout', () => {
     expect(findTab(off, id('task'))).toEqual(findTab(front, id('task')))
   })
 
+  it('shows a panel, the same layout back when it is on screen', () => {
+    expect(showSuperSlayPanel(DEFAULT_SUPERSLAY_LAYOUT, 'queue')).toBe(DEFAULT_SUPERSLAY_LAYOUT)
+    const shown = showSuperSlayPanel(DEFAULT_SUPERSLAY_LAYOUT, 'timeline')
+    expect(superSlayPanelsOnScreen(shown)).toEqual(['queue', 'task', 'agent', 'timeline'])
+    expect(superSlayPanelsOnScreen(showSuperSlayPanel(queueOverTask(), 'task'))).toEqual([
+      'task',
+      'agent'
+    ])
+  })
+
   it('a split shows both its panels', () => {
     const split = joinTab(queueOverTask(), id('task'), id('queue'))
     expect(superSlayPanelsOnScreen(split)).toEqual(['queue', 'task', 'agent'])
+  })
+
+  it('spotlight: the task alone, filling the row; the stored layout untouched', () => {
+    const before = structuredClone(DEFAULT_SUPERSLAY_LAYOUT)
+    const lit = superSlaySpotlightLayout(DEFAULT_SUPERSLAY_LAYOUT)
+    expect(DEFAULT_SUPERSLAY_LAYOUT).toEqual(before)
+    expect(superSlayPanelsOnScreen(lit)).toEqual(['task'])
+    // Every panel still in it, hidden in place: none unmounts.
+    expect(panelColumns(lit).map(([p]) => p)).toEqual(panelColumns(before).map(([p]) => p))
+    const column = lit.columns.find((c) => c.id === id('task'))!
+    expect(column.size).toMatchObject({ unit: 'fr', value: 1 })
+  })
+
+  it('spotlight: the task out of a stack, a split, a hidden group and a dragged width', () => {
+    const stacked = queueOverTask()
+    expect(superSlayPanelsOnScreen(superSlaySpotlightLayout(stacked))).toEqual(['task'])
+    const split = joinTab(stacked, id('task'), id('queue'))
+    expect(superSlayPanelsOnScreen(superSlaySpotlightLayout(split))).toEqual(['task'])
+    // The task switched off (T): the spotlight shows it anyway.
+    const off = toggleSuperSlayPanel(DEFAULT_SUPERSLAY_LAYOUT, 'task')
+    expect(superSlayPanelsOnScreen(superSlaySpotlightLayout(off))).toEqual(['task'])
+    // Stacked into the queue's fixed-width column, dragged: it still fills the row.
+    const dragged: TaskLayout = {
+      ...stacked,
+      columns: stacked.columns.map((c) =>
+        findTab({ ...stacked, columns: [c] }, id('task'))
+          ? { ...c, size: { unit: 'px', value: 300 }, sizeOverride: { unit: 'px', value: 260 } }
+          : c
+      )
+    }
+    const column = superSlaySpotlightLayout(dragged).columns.find((c) =>
+      c.slots.some((s) => s.tabs.some((t) => t.instanceId === id('task')))
+    )!
+    expect(column.size).toMatchObject({ unit: 'fr', value: 1 })
+    expect(column.sizeOverride).toBeUndefined()
   })
 
   it('read back as stored, dragged sizes and tabs kept', () => {

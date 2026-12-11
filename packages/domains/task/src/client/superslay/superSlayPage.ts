@@ -22,6 +22,11 @@ export type TaskActionRun = () => Promise<TaskChange | null> | void
 export interface SuperSlayPageBridge {
   /** The page offers `action`; the undo, when it no longer does. */
   register: (action: SuperSlayPageAction, run: TaskActionRun) => () => void
+  /**
+   * The width (px) the page's panels read best at (`readingWidth`): the spotlight's,
+   * which follows it. The undo, when it no longer says.
+   */
+  showWidth: (width: number) => () => void
 }
 
 /** Present only around the task page SuperSlay shows. */
@@ -37,14 +42,21 @@ export function createSuperSlayPageBridge(): {
   /** What it changed (see `TaskActionRun`); false: the page offers no such action. */
   run: (action: SuperSlayPageAction) => Promise<TaskChange | null> | false
   available: () => ReadonlySet<SuperSlayPageAction>
+  /** The width the page's panels read best at; null until it says. */
+  width: () => number | null
   subscribe: (listener: () => void) => () => void
 } {
   const actions = new Map<SuperSlayPageAction, TaskActionRun>()
   const listeners = new Set<() => void>()
   let snapshot: ReadonlySet<SuperSlayPageAction> = new Set()
+  // The newest width told: a stale undo leaves it.
+  let shownWidth: { width: number } | null = null
+  const notify = (): void => {
+    for (const listener of listeners) listener()
+  }
   const changed = (): void => {
     snapshot = new Set(actions.keys())
-    for (const listener of listeners) listener()
+    notify()
   }
   return {
     bridge: {
@@ -57,6 +69,16 @@ export function createSuperSlayPageBridge(): {
           actions.delete(action)
           changed()
         }
+      },
+      showWidth: (width) => {
+        const told = { width }
+        shownWidth = told
+        notify()
+        return () => {
+          if (shownWidth !== told) return
+          shownWidth = null
+          notify()
+        }
       }
     },
     run: (action) => {
@@ -65,6 +87,7 @@ export function createSuperSlayPageBridge(): {
       return Promise.resolve(run()).then((change) => change ?? null)
     },
     available: () => snapshot,
+    width: () => shownWidth?.width ?? null,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -100,4 +123,16 @@ export function useSuperSlayPageAction(
     () => (on && bridge ? bridge.register(action, press) : undefined),
     [on, bridge, action, press]
   )
+}
+
+/**
+ * How wide (px) a flexible column of panels reads well — a chat's lines at a comfortable
+ * length: the spotlight's (S) width per such column.
+ */
+export const SUPERSLAY_READING_WIDTH = 880
+
+/** The page SuperSlay shows tells it the width its panels read best at (`width`, px). */
+export function useSuperSlayPageWidth(width: number): void {
+  const bridge = use(SuperSlayPageContext)
+  useEffect(() => bridge?.showWidth(width), [bridge, width])
 }

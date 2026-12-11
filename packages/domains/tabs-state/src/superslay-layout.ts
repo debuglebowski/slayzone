@@ -227,6 +227,11 @@ export function hideSuperSlayPanel(layout: TaskLayout, panel: SuperSlayPanel): T
   return next.columns.some(isColumnVisible) ? next : layout
 }
 
+/** `panel` on screen: the same layout back when it already is. */
+export function showSuperSlayPanel(layout: TaskLayout, panel: SuperSlayPanel): TaskLayout {
+  return isInstanceOnScreen(layout, superSlayInstanceId(panel)) ? layout : showPanel(layout, panel)
+}
+
 /**
  * `panel` off when on screen (the last one stays: the same layout back), else on
  * screen: shown in place, or brought to the front of its group.
@@ -235,4 +240,35 @@ export function toggleSuperSlayPanel(layout: TaskLayout, panel: SuperSlayPanel):
   return isInstanceOnScreen(layout, superSlayInstanceId(panel))
     ? hideSuperSlayPanel(layout, panel)
     : showPanel(layout, panel)
+}
+
+/**
+ * Spotlight (S): the layout as shown while the task is in the spotlight — the task's
+ * panel alone, its column filling the row, every other panel hidden in place (none
+ * unmounts). Shown only: the stored layout stays as it is, back as the spotlight goes.
+ */
+export function superSlaySpotlightLayout(layout: TaskLayout): TaskLayout {
+  const taskId = superSlayInstanceId('task')
+  const at = findTab(layout, taskId)
+  if (!at) return layout
+  const next = structuredClone(layout)
+  next.columns.forEach((column, c) => {
+    column.slots.forEach((slot, s) => {
+      if (c !== at.columnIndex || s !== at.slotIndex) {
+        slot.hidden = true
+        return
+      }
+      delete slot.hidden
+      slot.activeInstanceId = taskId
+      for (const tab of slot.tabs) {
+        delete tab.joined
+        if (tab.instanceId === taskId) delete tab.hidden
+        else tab.hidden = true
+      }
+    })
+  })
+  const column = next.columns[at.columnIndex]
+  column.size = { unit: 'fr', value: 1, min: MIN, align: 'left' }
+  delete column.sizeOverride
+  return next
 }

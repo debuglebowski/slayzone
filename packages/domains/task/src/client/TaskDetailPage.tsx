@@ -166,7 +166,7 @@ import type { OpenFileOptions } from '@slayzone/file-editor/shared'
 import { useTrack } from '@slayzone/telemetry/client'
 import { useTaskLayout } from './layout/useTaskLayout'
 import { isInTabStrip } from './layout/strip'
-import { resolveLayoutStrip } from './layout/strip'
+import { readingWidth, resolveLayoutStrip } from './layout/strip'
 import { TaskLayoutView } from './layout/TaskLayoutView'
 import { LayoutHostProvider, type LayoutHost } from './layout/LayoutHostContext'
 import { usePanelCloseRequest } from './layout/usePanelCloseRequest'
@@ -179,7 +179,12 @@ import { LayoutSubmenu } from './layout/header/LayoutMenu'
 import { TaskMenu, type WindowAction } from './layout/header/TaskMenu'
 import { AcknowledgeButton } from './layout/header/AcknowledgeButton'
 import { SnoozeButton } from './layout/header/SnoozeButton'
-import { useInSuperSlay, useSuperSlayPageAction } from './superslay/superSlayPage'
+import {
+  useInSuperSlay,
+  useSuperSlayPageAction,
+  useSuperSlayPageWidth,
+  SUPERSLAY_READING_WIDTH
+} from './superslay/superSlayPage'
 import { taskPatchOf, type TaskChange, type TaskChangePatch } from './superslay/taskChange'
 import { ControlledBySubmenu } from './layout/header/ControlledByMenu'
 import { useLayoutSwitch, type LeftoverPanel } from './layout/useLayoutSwitch'
@@ -315,6 +320,8 @@ export interface TaskPageEmbed {
 
 /** 24px "Keep" split button after a temporary task's title. */
 const KEEP_BUTTON = 'h-6 shrink-0 text-xs'
+/** `#task-panels`' padding across (p-4 both sides) when not compact. */
+const PANELS_PADDING_X = 32
 
 /** What a panel kind holds that closing it loses (the layout-switch dialog's note). */
 const LEFTOVER_HOLDS: Partial<Record<LayoutPanelKind, string>> = {
@@ -2686,6 +2693,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       ? taskActions.markDone
       : null,
     shortcutActive
+  )
+  // SuperSlay's spotlight (S) is as wide as this page's panels read best at, with the
+  // panels' padding (`#task-panels`, p-4 when not compact).
+  useSuperSlayPageWidth(
+    readingWidth(taskLayout.layout, SUPERSLAY_READING_WIDTH) + (compact ? 0 : PANELS_PADDING_X)
   )
 
   if (!task) {
