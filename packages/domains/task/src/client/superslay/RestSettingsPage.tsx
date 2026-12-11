@@ -12,17 +12,11 @@ import {
   type RestRhythm,
   type RestSettings
 } from '@slayzone/rest'
-import {
-  Button,
-  cn,
-  Input,
-  SegmentedControl,
-  Switch,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
-} from '@slayzone/ui'
-import { Choice, Line, Section } from './SuperSlaySettingsParts'
+import { Button, cn, Input, SegmentedControl, Switch } from '@slayzone/ui'
+import { Choice, IconAction, Line, Section, Tip } from './SuperSlaySettingsParts'
+import { RestCalendarRules } from './RestCalendarRules'
+import { RestCalendarSection } from './RestCalendarSection'
+import { useCalendarEvents } from './useCalendarEvents'
 import {
   BEFORE_MEETING_OPTIONS,
   clockLabel,
@@ -225,6 +219,12 @@ export function RestSettingsPage(): React.JSX.Element {
                 </Line>
               </Section>
             )}
+
+            <RestCalendarSection />
+            <RestCalendarRules
+              rules={rest.calendarRules}
+              onChange={(edit) => setRest((r) => ({ calendarRules: edit(r.calendarRules) }))}
+            />
 
             <Section
               id="rest-breaks"
@@ -640,54 +640,21 @@ function StepsEditor({
   )
 }
 
-function IconAction({
-  label,
-  onClick,
-  testId,
-  children
-}: {
-  label: string
-  onClick: () => void
-  testId?: string
-  children: ReactNode
-}): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      data-testid={testId}
-      className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-    >
-      {children}
-    </button>
-  )
-}
-
-function Tip({ tip, children }: { tip: string; children: React.JSX.Element }): React.JSX.Element {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="top" className="text-xs">
-        {tip}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
 // ── Preview ─────────────────────────────────────────────────────────────────────
 
 const MIN = 60_000
-/** The afternoon shown: 13:00 to 18:00 on a fixed day, a meeting 15:00–15:30. */
+/**
+ * The afternoon shown: 13:00 to 18:00 — today's, with its events, when the calendar has
+ * any then; else a fixed day with a meeting 15:00–15:30.
+ */
 const START_MINUTE = 13 * 60
 const SPAN_MINUTES = 5 * 60
-const FROM = Date.UTC(2026, 0, 5, 13)
-const TO = FROM + SPAN_MINUTES * MIN
+const SAMPLE_FROM = Date.UTC(2026, 0, 5, 13)
 const SAMPLE_MEETING: ClassifiedEvent = {
   id: 'preview-meeting',
   title: 'Team sync',
-  start: FROM + 120 * MIN,
-  end: FROM + 150 * MIN,
+  start: SAMPLE_FROM + 120 * MIN,
+  end: SAMPLE_FROM + 150 * MIN,
   type: 'default',
   calendarId: 'primary',
   color: null,
@@ -706,17 +673,37 @@ const REASONS: Record<DueReason, string> = {
   planned: 'planned'
 }
 
-const pct = (t: number): string => `${((t - FROM) / (TO - FROM)) * 100}%`
-const width = (a: number, b: number): string => `${((b - a) / (TO - FROM)) * 100}%`
-const timeOf = (t: number): string => clockLabel(START_MINUTE + (t - FROM) / MIN)
+/** An event's look in the preview, by what it is (the rules). */
+const EVENT_BLOCK: Record<ClassifiedEvent['kind'], string> = {
+  meeting: 'bg-info/25 text-foreground',
+  focus: 'bg-agent/20 text-foreground',
+  rest: 'bg-success/25 text-foreground',
+  off: 'bg-muted text-muted-foreground',
+  ignore: 'hidden'
+}
+
+/** Today, 13:00 on the user's clock. */
+const todayAfternoon = (): number => new Date().setHours(START_MINUTE / 60, 0, 0, 0)
 
 /** An afternoon as the settings run it: the calendar, slaying and breaks, the meter. */
 function RestPreview({ rest }: { rest: RestSettings }): React.JSX.Element {
+  const today = todayAfternoon()
+  const real = useCalendarEvents(today, today + SPAN_MINUTES * MIN, rest).filter(
+    (e) => !e.allDay && e.kind !== 'off'
+  )
+  const live = real.length > 0
+  const from = live ? today : SAMPLE_FROM
+  const to = from + SPAN_MINUTES * MIN
+  const events = live ? real : [SAMPLE_MEETING]
+  const pct = (t: number): string => `${((Math.max(t, from) - from) / (to - from)) * 100}%`
+  const width = (a: number, b: number): string =>
+    `${((Math.min(b, to) - Math.max(a, from)) / (to - from)) * 100}%`
+  const timeOf = (t: number): string => clockLabel(START_MINUTE + (t - from) / MIN)
   const sim = simulateRest({
     settings: rest,
-    events: [SAMPLE_MEETING],
-    from: FROM,
-    to: TO,
+    events,
+    from: from,
+    to: to,
     localMinuteAtFrom: START_MINUTE
   })
   const byId = new Map(rest.breaks.map((b) => [b.id, b]))
@@ -724,7 +711,7 @@ function RestPreview({ rest }: { rest: RestSettings }): React.JSX.Element {
     ? null
     : sim.series
         .map((s, i) => {
-          const x = ((s.t - FROM) / (TO - FROM)) * 300
+          const x = ((s.t - from) / (to - from)) * 300
           const y = 48 - (s.level ?? 0) * 44
           return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`
         })
@@ -736,7 +723,9 @@ function RestPreview({ rest }: { rest: RestSettings }): React.JSX.Element {
       data-testid="rest-preview"
     >
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold">An afternoon</span>
+        <span className="text-sm font-semibold" data-testid="rest-preview-title">
+          {live ? 'This afternoon' : 'An afternoon'}
+        </span>
         <span className="text-xs text-muted-foreground">
           {sim.breaks.length === 0
             ? 'No breaks'
@@ -746,15 +735,21 @@ function RestPreview({ rest }: { rest: RestSettings }): React.JSX.Element {
 
       <div className="space-y-1.5">
         <Row label="Calendar">
-          <div
-            className="absolute inset-y-0 flex items-center overflow-hidden rounded bg-info/25 px-1.5 text-[10px] whitespace-nowrap text-foreground"
-            style={{
-              left: pct(SAMPLE_MEETING.start),
-              width: width(SAMPLE_MEETING.start, SAMPLE_MEETING.end)
-            }}
-          >
-            {SAMPLE_MEETING.title}
-          </div>
+          {events.map((e) => (
+            <div
+              key={`${e.calendarId}:${e.id}`}
+              data-testid="rest-preview-event"
+              data-kind={e.kind}
+              title={e.title}
+              className={cn(
+                'absolute inset-y-0 flex items-center overflow-hidden rounded px-1.5 text-[10px] whitespace-nowrap',
+                EVENT_BLOCK[e.kind]
+              )}
+              style={{ left: pct(e.start), width: width(e.start, e.end) }}
+            >
+              {e.title}
+            </div>
+          ))}
         </Row>
         <Row label="SuperSlay">
           {sim.intervals.map((s) =>
@@ -774,7 +769,7 @@ function RestPreview({ rest }: { rest: RestSettings }): React.JSX.Element {
               <div
                 data-testid="rest-preview-break"
                 className="absolute inset-y-0 min-w-1 rounded-sm bg-success"
-                style={{ left: pct(b.start), width: width(b.start, Math.min(b.end, TO)) }}
+                style={{ left: pct(b.start), width: width(b.start, Math.min(b.end, to)) }}
               />
             </Tip>
           ))}

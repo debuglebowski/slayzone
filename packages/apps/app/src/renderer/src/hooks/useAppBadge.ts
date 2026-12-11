@@ -7,10 +7,10 @@ import {
   parseAppBadgeSettings,
   type AppBadgeTask
 } from '@slayzone/settings'
-import { isTaskSnoozed, taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed, statusStage, taskAgentGroup, type Task } from '@slayzone/task-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { useShallow } from 'zustand/react/shallow'
-import { isTerminalStatus, type ColumnConfig } from '@slayzone/projects-contracts'
+import type { ColumnConfig } from '@slayzone/projects-contracts'
 import type { IdleTask } from '@slayzone/agent-panels'
 import { useTRPC } from '../trpc'
 
@@ -80,7 +80,7 @@ export function useAppBadge({
               task,
               s.byId[`${task.id}:${task.id}`],
               blockedTaskIds.has(task.id),
-              isTerminalStatus(task.status, columnsByProjectId.get(task.project_id))
+              statusStage(task.status, columnsByProjectId.get(task.project_id))
             ) === 'needs-you'
         )
         .map((task) => task.id)

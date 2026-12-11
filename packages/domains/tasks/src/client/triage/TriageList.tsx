@@ -18,32 +18,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlarmClock, Check, Copy, Inbox, X } from 'lucide-react'
 import type { Project } from '@slayzone/projects-contracts'
-import { triageTasks, timeOf, type Task, type TriageInput } from '@slayzone/task-contracts'
-import {
-  Button,
-  cn,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  isTextEntryElement,
-  Textarea,
-  useNow
-} from '@slayzone/ui'
-import { SnoozeDialog } from '@slayzone/task/client'
+import { triageAge, triageTasks, type Task, type TriageRequest } from '@slayzone/task-contracts'
+import { Button, cn, isTextEntryElement, useNow } from '@slayzone/ui'
+import { DeclineDialog, DuplicateDialog, SnoozeDialog } from '@slayzone/task/client'
 import {
   clearTriageRequest,
   selectTriageTask,
   useTriageRequest,
   useTriageSelection
 } from './selection'
-
-/** A triage action, without the task (the list adds it). */
-export type TriageRequest = DistributiveOmit<TriageInput, 'id'>
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
 export interface TriageListProps {
   /** Every task the user has (any hub). */
@@ -55,17 +38,6 @@ export interface TriageListProps {
   /** Do `request` to `task` on its hub; rejects when the hub refused (the list says so). */
   onTriage: (task: Task, request: TriageRequest) => Promise<void>
   onOpenTask: (taskId: string) => void
-}
-
-/** "now", "5m", "3h", "2d", "4w": how long a task has waited. */
-export function triageAge(createdAt: string, now: number): string {
-  const minutes = Math.floor(Math.max(0, now - timeOf(createdAt)) / 60_000)
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`
 }
 
 const ACTIONS: { key: string; label: string; testId: string; icon: typeof Check }[] = [
@@ -287,159 +259,5 @@ export function TriageList({
         }}
       />
     </div>
-  )
-}
-
-function DeclineDialog({
-  task,
-  onClose,
-  onDecline
-}: {
-  task: Task | null
-  onClose: () => void
-  onDecline: (task: Task, reason: string) => void
-}): React.JSX.Element {
-  const [reason, setReason] = useState('')
-  const submit = (): void => {
-    if (!task) return
-    onDecline(task, reason.trim())
-    setReason('')
-  }
-  return (
-    <Dialog
-      open={!!task}
-      onOpenChange={(open) => {
-        if (!open) {
-          setReason('')
-          onClose()
-        }
-      }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Decline</DialogTitle>
-          <DialogDescription className="truncate">{task?.title}</DialogDescription>
-        </DialogHeader>
-        <Textarea
-          autoFocus
-          data-testid="triage-decline-reason"
-          placeholder="Why (optional, kept in the task's history)"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault()
-              submit()
-            }
-          }}
-        />
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="destructive" data-testid="triage-decline-confirm" onClick={submit}>
-            Decline
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function DuplicateDialog({
-  task,
-  tasks,
-  projectById,
-  onClose,
-  onPick
-}: {
-  task: Task | null
-  tasks: readonly Task[]
-  projectById: ReadonlyMap<string, Project>
-  onClose: () => void
-  onPick: (task: Task, original: Task) => void
-}): React.JSX.Element {
-  const [query, setQuery] = useState('')
-  const [cursor, setCursor] = useState(0)
-  const q = query.trim().toLowerCase()
-  // The task's own project first (a duplicate is usually there), then the rest.
-  const candidates = task
-    ? tasks
-        .filter(
-          (t) =>
-            t.id !== task.id &&
-            !t.archived_at &&
-            !t.is_temporary &&
-            (!q || t.title.toLowerCase().includes(q) || t.id.startsWith(q))
-        )
-        .sort(
-          (a, b) =>
-            Number(b.project_id === task.project_id) - Number(a.project_id === task.project_id) ||
-            timeOf(b.created_at) - timeOf(a.created_at)
-        )
-        .slice(0, 50)
-    : []
-  const close = (): void => {
-    setQuery('')
-    setCursor(0)
-    onClose()
-  }
-  const pick = (original: Task | undefined): void => {
-    if (!task || !original) return
-    setQuery('')
-    setCursor(0)
-    onPick(task, original)
-  }
-  return (
-    <Dialog open={!!task} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Mark as duplicate of…</DialogTitle>
-          <DialogDescription className="truncate">{task?.title}</DialogDescription>
-        </DialogHeader>
-        <Input
-          autoFocus
-          data-testid="triage-duplicate-search"
-          placeholder="Search tasks"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setCursor(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') setCursor((c) => Math.min(candidates.length - 1, c + 1))
-            else if (e.key === 'ArrowUp') setCursor((c) => Math.max(0, c - 1))
-            else if (e.key === 'Enter') pick(candidates[cursor])
-            else return
-            e.preventDefault()
-          }}
-        />
-        <div className="max-h-72 overflow-y-auto" role="listbox" aria-label="Tasks">
-          {candidates.length === 0 && (
-            <div className="px-2 py-3 text-xs text-muted-foreground">No task matches</div>
-          )}
-          {candidates.map((t, i) => (
-            <button
-              key={t.id}
-              type="button"
-              role="option"
-              aria-selected={i === cursor}
-              data-testid={`triage-duplicate-option-${t.id}`}
-              onClick={() => pick(t)}
-              onMouseMove={() => setCursor(i)}
-              className={cn(
-                'flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
-                i === cursor ? 'bg-accent' : 'hover:bg-accent/50'
-              )}
-            >
-              <span className="min-w-0 flex-1 truncate">{t.title}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {projectById.get(t.project_id)?.name}
-              </span>
-            </button>
-          ))}
-        </div>
-      </DialogContent>
-    </Dialog>
   )
 }

@@ -4,11 +4,12 @@ import {
   evaluateSnoozeWakeOn,
   parseSnoozeWakeOn,
   snoozeWakeOnSchema,
+  statusStage,
   taskAgentGroup,
   type SnoozeWakeOn,
   type SnoozeWatchFacts
 } from '@slayzone/task-contracts'
-import { isKnownStatus, isTerminalStatus, parseColumnsConfig } from '@slayzone/projects-contracts'
+import { isKnownStatus, parseColumnsConfig } from '@slayzone/projects-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 
 /**
@@ -83,13 +84,7 @@ export async function readSnoozeWatchFacts(
       status: row.status,
       columns,
       mainState,
-      agentGroup: taskAgentGroup(
-        task,
-        mainState,
-        blocked,
-        isTerminalStatus(row.status, columns),
-        now
-      )
+      agentGroup: taskAgentGroup(task, mainState, blocked, statusStage(row.status, columns), now)
     })
   }
   return facts

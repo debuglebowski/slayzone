@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { ChevronDown, Clock, ListFilter, SlidersHorizontal } from 'lucide-react'
+import { CalendarDays, ChevronDown, Clock, ListFilter, SlidersHorizontal } from 'lucide-react'
 import {
   deriveTimeline,
   formatTimelineDuration,
@@ -46,6 +46,9 @@ import {
   Switch,
   useNow
 } from '@slayzone/ui'
+import type { ClassifiedEvent } from '@slayzone/rest'
+import { useCalendarEvents } from '../superslay/useCalendarEvents'
+import { useSuperSlaySettings } from '../superslay/useSuperSlaySettings'
 import { useAcrossHubs } from './acrossHubs'
 import { HubTooOld } from '../HubTooOld'
 import { PanelFrame } from '../layout/PanelFrame'
@@ -206,6 +209,79 @@ function Lane({
           className="pointer-events-none absolute inset-y-0 z-[1] w-px bg-warning/55"
           style={{ left: x(now) }}
         />
+      </div>
+    </div>
+  )
+}
+
+/** A calendar event's look, by what it is to SuperSlay (Settings › Rest's rules). */
+const EVENT_BAR: Record<Exclude<ClassifiedEvent['kind'], 'ignore'>, string> = {
+  meeting: 'bg-muted-foreground/20 border border-muted-foreground/45 text-foreground/80',
+  focus: 'bg-agent/15 border border-agent/50 text-agent',
+  rest: 'bg-success/15 border border-success/50 text-success',
+  off: 'bg-muted/60 border border-border text-muted-foreground'
+}
+const EVENT_KIND: Record<keyof typeof EVENT_BAR, string> = {
+  meeting: 'Meeting',
+  focus: 'Focus time',
+  rest: 'Rest',
+  off: 'Off'
+}
+/** The calendar is read in windows rounded to this (a new window is a new read). */
+const CALENDAR_ROUND_MS = 5 * 60_000
+
+/**
+ * The user's calendar as the Timeline's first lane (Google Calendar, connected in
+ * Settings › Rest): each event in the range, as what it is to SuperSlay. Nothing
+ * without a calendar or with no events in the range.
+ */
+function CalendarLane({ t }: { t: DerivedTimeline }): React.JSX.Element | null {
+  const { settings } = useSuperSlaySettings()
+  const { from, to } = t.window
+  const span = to - from
+  const events = useCalendarEvents(
+    Math.floor(from / CALENDAR_ROUND_MS) * CALENDAR_ROUND_MS,
+    Math.ceil(to / CALENDAR_ROUND_MS) * CALENDAR_ROUND_MS,
+    settings.rest
+  ).filter((e) => !e.allDay && e.end > from && e.start < to)
+  if (events.length === 0) return null
+  const x = (at: number): string => pct((Math.max(at, from) - from) / span)
+  const w = (a: number, b: number): string => pct((Math.min(b, to) - Math.max(a, from)) / span)
+  return (
+    <div
+      data-testid="timeline-calendar"
+      className="flex h-[34px] border-b border-border/40 bg-surface-1/40"
+    >
+      <div className="flex w-[clamp(130px,26%,240px)] shrink-0 items-center gap-2 pr-2.5 pl-3.5 text-xs text-foreground/85">
+        <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" />
+        Calendar
+      </div>
+      <div className="relative mr-16 min-w-0 flex-1">
+        {t.dayLines.map((m) => (
+          <i
+            key={m}
+            className="pointer-events-none absolute inset-y-0 w-px bg-border/60"
+            style={{ left: x(m) }}
+          />
+        ))}
+        {events.map((e) => {
+          const kind = e.kind as keyof typeof EVENT_BAR
+          return (
+            <div
+              key={`${e.calendarId}:${e.id}`}
+              data-testid="timeline-event"
+              data-kind={kind}
+              title={`${e.title || 'Untitled'} · ${EVENT_KIND[kind]} · ${formatTimelineDuration(e.end - e.start)}`}
+              className={cn(
+                'absolute top-2 flex h-[18px] min-w-[3px] items-center overflow-hidden rounded px-1 text-[10px] whitespace-nowrap',
+                EVENT_BAR[kind]
+              )}
+              style={{ left: x(e.start), width: w(e.start, e.end) }}
+            >
+              {(e.end - e.start) / span > 0.05 && <span className="truncate">{e.title}</span>}
+            </div>
+          )
+        })}
       </div>
     </div>
   )
@@ -536,6 +612,7 @@ export function TimelinePanel({ panelId, instance }: LayoutPanelProps): React.JS
             )}
           </div>
         </div>
+        <CalendarLane t={t} />
         {query.data && t.lanes.length === 0 ? (
           query.tooOld.length === query.byHub.length ? (
             <HubTooOld what="Agent history" />

@@ -142,7 +142,7 @@ import {
 } from '@slayzone/task/client'
 import { ReviewNotifier } from '@slayzone/worktrees/client/reviews'
 import { AppRefs } from './app-shell/AppRefs'
-import { TriageNotifier } from '@slayzone/tasks/triage'
+import { TriageNotifier, useTriageAction, useTriageUndo } from '@slayzone/tasks/triage'
 import {
   BoardDataContext,
   TaskPageActionsContext,
@@ -1380,6 +1380,12 @@ function App(): React.JSX.Element {
   )
   // SuperSlay's queue and Settings › SuperSlay's counts: the board, across hubs.
   const superSlayBoard = { tasks, projects, tags, taskTags, blockedTaskIds }
+  // SuperSlay's Triage mode: an action goes to the task's own hub, its answer onto the board.
+  const triageHubs = { hubIdOf: (taskId: string) => hubIdByTask.get(taskId) ?? null, updateTask }
+  const superSlayTriage = {
+    triage: useTriageAction(triageHubs),
+    undo: useTriageUndo(triageHubs)
+  }
 
   const renderHome = (isViewActive: boolean, isHomeTabActive: boolean): React.JSX.Element =>
     // The Home tab shows the active view (docs/plans/spaces-and-views.md); none: the board.
@@ -1969,6 +1975,7 @@ function App(): React.JSX.Element {
             {withViewContexts(
               <SuperSlayHost
                 board={superSlayBoard}
+                triage={superSlayTriage}
                 usage={<UsagePopover data={usageData} onRefresh={refreshUsage} align="start" />}
               />
             )}

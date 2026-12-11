@@ -2,7 +2,9 @@
  * SuperSlay's rest (`@slayzone/rest`), in the app: with a Pomodoro, the meter shows the
  * time to the next break; once it is due a pill offers it; Start shows the break screen,
  * ⏎ goes back to slaying, the break is in the hub's rest log and nothing is due any more.
- * The meter's popover leads to Settings › Rest.
+ * The meter's popover leads to Settings › Rest. A calendar (events planted in the hub's
+ * cache, as a Google fetch leaves them): the next meeting in the header, lit and said
+ * once it is near; a rule makes it Ignore and it goes; the Timeline's Calendar lane.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -14,6 +16,7 @@ import {
   closeSettingsView,
   settingsView
 } from '../fixtures/electron'
+import { chatDb } from '../fixtures/chat-task-core'
 
 const superslay = (page: Page) => page.getByTestId('superslay')
 const meter = (page: Page) => page.getByTestId('superslay-rest-meter')
@@ -92,7 +95,93 @@ test.describe('SuperSlay rest', () => {
       'aria-checked',
       'true'
     )
+    // Google Calendar: offered when the build carries a Google client, else "Not set up".
+    await expect(mainWindow.getByTestId('superslay-section-rest-calendar')).toContainText(
+      /Not set up|Not connected/
+    )
     await closeSettingsView(mainWindow)
     await expect(superslay(mainWindow)).toBeVisible()
+  })
+
+  test('the calendar: next meeting in the header, a rule, the Timeline lane', async ({
+    mainWindow,
+    electronApp
+  }) => {
+    const db = chatDb(electronApp)
+    const now = Date.now()
+    const MIN = 60_000
+    // The user the hub logs rest for (the tests above wrote their log).
+    const [{ user_id: userId }] = await db.all<{ user_id: string | null }>(
+      'SELECT user_id FROM rest_log ORDER BY start_at DESC LIMIT 1'
+    )
+    await db.run(
+      `INSERT INTO calendar_accounts (id, user_id, provider, email, calendar_ids, status, synced_at, connected_at)
+       VALUES ('e2e-cal', ?, 'google', 'me@example.com', '["me@example.com"]', 'ok', ?, ?)`,
+      [userId, now, now]
+    )
+    const event = (id: string, title: string, start: number, end: number) =>
+      db.run(
+        `INSERT INTO calendar_events (account_id, calendar_id, id, title, start_at, end_at, type, color, attendees, response, free, all_day)
+         VALUES ('e2e-cal', 'me@example.com', ?, ?, ?, ?, 'default', NULL, 3, 'accepted', 0, 0)`,
+        [id, title, start, end]
+      )
+    await event('review', 'Design review', now + 8 * MIN, now + 38 * MIN)
+    await event('lunch', 'Lunch', now - 40 * MIN, now - 20 * MIN)
+    // Today's afternoon (Settings' preview): 15:00, or 17:00 when that is near now.
+    const at = (h: number) => new Date(now).setHours(h, 0, 0, 0)
+    const planning = Math.abs(at(15) - now) < 60 * MIN ? at(17) : at(15)
+    await event('planning', 'Team planning', planning, planning + 30 * MIN)
+    try {
+      // A write to the log: the hub pushes the state again (with the calendar).
+      await mainWindow.evaluate(
+        (at) =>
+          window.getTrpcVanillaClient().rest.log.open.mutate({
+            id: `e2e-away-${at}`,
+            kind: 'away',
+            start: at - 2 * 24 * 3_600_000,
+            end: at - 2 * 24 * 3_600_000 + 60_000
+          }),
+        now
+      )
+      const chip = mainWindow.getByTestId('superslay-next-event')
+      await expect(chip).toContainText('Design review')
+      await expect(chip).toContainText(/in [78] min/)
+      await expect(chip).toHaveAttribute('data-kind', 'meeting')
+      // Within the 10 warning minutes: lit, and said once.
+      await expect(chip).toHaveAttribute('data-warn', 'true')
+      await expect(mainWindow.getByText(/Design review in [78] min/)).toBeVisible()
+
+      // The Timeline: the calendar's lane, Lunch a rest (the default rules).
+      await mainWindow.getByTestId('superslay-toggle-timeline').click()
+      const lunch = mainWindow.getByTestId('timeline-event').filter({ hasText: 'Lunch' })
+      await expect(lunch).toHaveAttribute('data-kind', 'rest')
+      await mainWindow.getByTestId('superslay-toggle-timeline').click()
+
+      // A rule: titles with "design" are Ignore — the header no longer names it.
+      await chip.click()
+      await expect(mainWindow.getByTestId('rest-settings-page')).toBeVisible()
+      // The preview runs today's afternoon, with its events.
+      await expect(mainWindow.getByTestId('rest-preview-title')).toHaveText('This afternoon')
+      await expect(
+        mainWindow.getByTestId('rest-preview-event').filter({ hasText: 'Team planning' })
+      ).toHaveAttribute('data-kind', 'meeting')
+      const rules = mainWindow.getByTestId('superslay-section-rest-calendar-rules')
+      await rules.getByRole('button', { name: 'Calendar rules' }).click()
+      await mainWindow.getByTestId('rest-rule-add').click()
+      const form = mainWindow.getByTestId('rest-rule-form')
+      await expect(mainWindow.getByTestId('rest-rule-save')).toBeDisabled()
+      await form.getByTestId('rest-rule-value').fill('design')
+      await mainWindow.getByTestId('rest-rule-save').click()
+      const added = mainWindow.getByTestId('rest-rule-row').last()
+      await expect(added).toContainText('title contains “design”')
+      await expect(added.getByTestId('rest-rule-kind')).toHaveText('Ignore')
+      await closeSettingsView(mainWindow)
+      await expect(superslay(mainWindow)).toBeVisible()
+      // Design review is ignored now (the header may name a later event).
+      await expect(chip.filter({ hasText: 'Design review' })).toHaveCount(0)
+    } finally {
+      await db.run("DELETE FROM calendar_events WHERE account_id = 'e2e-cal'")
+      await db.run("DELETE FROM calendar_accounts WHERE id = 'e2e-cal'")
+    }
   })
 })

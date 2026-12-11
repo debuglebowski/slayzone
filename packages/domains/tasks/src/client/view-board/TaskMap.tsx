@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import { taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import { taskAgentGroup, type Task, type TaskStage } from '@slayzone/task-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { cn, useAppearance } from '@slayzone/ui'
 import type { Column } from '../kanban'
@@ -62,6 +62,8 @@ export interface TaskMapProps {
   index: ControlIndex
   projectColor: (projectId: string) => string | undefined
   isDone: (task: Task) => boolean
+  /** Where a task's status puts it (`taskStage`): Needs you leaves done and triage out. */
+  stageOf: (task: Task) => TaskStage
   blockedTaskIds?: ReadonlySet<string>
   onOpenTask: (task: Task) => void
 }
@@ -70,14 +72,14 @@ export interface TaskMapProps {
 type MapProps = TaskMapProps & { needsYouIds: ReadonlySet<string> }
 
 export function TaskMap(props: TaskMapProps): React.JSX.Element {
-  const { tasks, taskById, byOrchestrator, groups, showEmpty, isDone } = props
+  const { tasks, taskById, byOrchestrator, groups, showEmpty, stageOf } = props
   // Needs you: the agent group of each task's main agent and its sessions' blockers.
   const states = useTerminalStateStore((s) => s.byId)
   const agentBlocked = useBlockedTaskIds()
   const needsYouIds = new Set<string>()
   for (const t of taskById.values())
     if (
-      taskAgentGroup(t, states[`${t.id}:${t.id}`], agentBlocked.has(t.id), isDone(t)) ===
+      taskAgentGroup(t, states[`${t.id}:${t.id}`], agentBlocked.has(t.id), stageOf(t)) ===
       'needs-you'
     )
       needsYouIds.add(t.id)

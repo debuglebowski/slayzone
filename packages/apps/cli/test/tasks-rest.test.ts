@@ -592,6 +592,39 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI tasks update --worktree-path', () => {
     fs.rmSync(wtProjectDir, { recursive: true, force: true })
   })
 
+  test('--no-worktree-path unlinks a worktree, even one whose folder was deleted', async () => {
+    const wtProjectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slay-wt-unlink-'))
+    git('git init -q -b main', wtProjectDir)
+    fs.writeFileSync(path.join(wtProjectDir, 'README.md'), '#')
+    git('git add -A', wtProjectDir)
+    git('git -c commit.gpgsign=false commit -qm init', wtProjectDir)
+    const wtProjectId = crypto.randomUUID()
+    db.prepare('INSERT INTO projects (id, name, color, path) VALUES (?, ?, ?, ?)').run(
+      wtProjectId,
+      'WTUNLINK',
+      '#000',
+      wtProjectDir
+    )
+    const wtPath = path.join(os.tmpdir(), `slay-wt-${crypto.randomUUID().slice(0, 8)}`)
+    git(`git worktree add -b feature-u ${wtPath}`, wtProjectDir)
+    const taskId = crypto.randomUUID()
+    db.prepare(
+      'INSERT INTO tasks (id, project_id, title, status, priority, "order") VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(taskId, wtProjectId, 'Unlink me', 'todo', 3, 0)
+    expect((await runCli(['tasks', 'update', taskId, '--worktree-path', wtPath])).exitCode).toBe(0)
+    // The folder goes; the task still names it.
+    git(`git worktree remove --force ${wtPath}`, wtProjectDir)
+
+    const r = await runCli(['tasks', 'update', taskId, '--no-worktree-path'])
+    expect(r.exitCode).toBe(0)
+    const row = db
+      .prepare('SELECT has_worktree, worktree_parent_branch FROM tasks WHERE id = ?')
+      .get(taskId) as { has_worktree: number; worktree_parent_branch: string | null }
+    expect(row).toEqual({ has_worktree: 0, worktree_parent_branch: null })
+    expect(folders.get(taskId).worktreePath ?? null).toBeNull()
+    fs.rmSync(wtProjectDir, { recursive: true, force: true })
+  })
+
   test('happy: multi-repo project — repo_name set to child repo dir', async () => {
     const wtProjectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slay-wt-multi-'))
     const childRepo = path.join(wtProjectDir, 'svc-a')

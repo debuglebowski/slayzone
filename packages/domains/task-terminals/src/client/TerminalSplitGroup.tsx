@@ -63,6 +63,7 @@ interface TerminalSplitGroupProps {
   onOpenFile?: (filePath: string, options?: { position?: { line: number; col?: number } }) => void
   onOpenArtifact?: (artifactId: string) => void
   onOpenTask?: (taskRef: string) => void
+  onUnlinkWorktree?: () => Promise<void>
 }
 
 export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalSplitGroupProps>(
@@ -76,7 +77,8 @@ export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalS
       onOpenUrl,
       onOpenFile,
       onOpenArtifact,
-      onOpenTask
+      onOpenTask,
+      onUnlinkWorktree
     },
     ref
   ) {
@@ -179,6 +181,7 @@ export const TerminalSplitGroup = forwardRef<TerminalSplitGroupHandle, TerminalS
             onOpenFile={onOpenFile}
             onOpenArtifact={onOpenArtifact}
             onOpenTask={onOpenTask}
+            onUnlinkWorktree={onUnlinkWorktree}
             agentState={pane.tab.agentState}
             isMain={pane.tab.isMain}
             isTemporary={pane.isTemporary}

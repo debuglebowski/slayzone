@@ -5,7 +5,7 @@
  */
 import { resetApp } from '../fixtures/electron'
 import { expandActivities, openActivityTool } from '../fixtures/chat-activity'
-import { ev, expect, step, test } from '../fixtures/chat'
+import { echoTurn, ev, expect, step, test } from '../fixtures/chat'
 
 /** Short enough to see the watchdog act; production keeps 20 s / 300 s / 2 s. */
 const FAST_WATCHDOG = { startingBoundMs: 20_000, runningStallMs: 1_500, killGraceMs: 500 }
@@ -107,5 +107,39 @@ test.describe('Chat failures', () => {
     // tool's own timeout (here 10 minutes), not the 1.5 s stall window.
     await expect(t.panel.getByText('The suite passed.')).toBeVisible({ timeout: 10_000 })
     expect(t.epoch.run(0)?.signals()).toEqual([])
+  })
+
+  // A task whose worktree folder was deleted: Node answers the start with
+  // `spawn claude ENOENT`, which read as "Claude Code isn't installed", one more
+  // identical card per retry.
+  test('a deleted worktree says so (one card, counted), and Unlink runs the agent in the project', async ({
+    chat
+  }) => {
+    const t = await chat.openTask({
+      title: 'Chat deleted worktree',
+      spawn: 'on-send',
+      worktreePath: (repo) => `${repo}/.worktrees/deleted`,
+      scenario: { processes: [{ defaultTurn: echoTurn() }] }
+    })
+    await t.send('hello')
+    const card = t.panel.locator('[data-agent-problem="cwd-missing"][role="alert"]')
+    await expect(card).toContainText("This task's folder no longer exists")
+    await expect(card).toContainText('.worktrees/deleted')
+    await expect(t.panel.getByText("isn't installed")).toHaveCount(0)
+
+    await card.getByRole('button', { name: 'Retry' }).click()
+    await expect(card).toContainText('(2×)')
+    await expect(t.panel.locator('[data-agent-problem]')).toHaveCount(1)
+
+    await card.getByRole('button', { name: 'Unlink worktree' }).click()
+    await t.run(0)
+    await expect(t.panel.locator('[data-agent-problem][role="alert"]')).toHaveCount(0)
+    const task = await t.page.evaluate(
+      (id) => window.getTrpcVanillaClient().task.get.query({ id }),
+      t.taskId
+    )
+    expect(task?.has_worktree).toBeFalsy()
+    await t.send('again')
+    await expect(t.panel.getByText('echo: again')).toBeVisible()
   })
 })

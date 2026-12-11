@@ -23,7 +23,8 @@ export interface UpdateOpts {
   assignee?: string | false
   permanent?: boolean
   agent?: string
-  worktreePath?: string
+  /** false (`--no-worktree-path`) unlinks it; the folder is never touched. */
+  worktreePath?: string | false
   /** The task's pull request URL; false (`--no-pr`) unlinks it. */
   pr?: string | false
   /** The issue the task works on; false (`--no-issue`) unlinks it. */
@@ -96,7 +97,7 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
     opts.needsAttention === undefined
   ) {
     console.error(
-      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --agent-estimate, --next-run, --no-next-run, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --pr, --no-pr, --issue, --no-issue, --needs-attention, --no-needs-attention'
+      'Provide at least one of --title, --description, --append-description, --status, --priority, --estimate, --no-estimate, --agent-estimate, --next-run, --no-next-run, --due, --no-due, --parent, --no-parent, --assignee, --no-assignee, --permanent, --agent, --worktree-path, --no-worktree-path, --pr, --no-pr, --issue, --no-issue, --needs-attention, --no-needs-attention'
     )
     process.exit(1)
   }
@@ -159,7 +160,11 @@ export async function updateAction(idPrefix: string | undefined, opts: UpdateOpt
   const issueUrl = linkUrl(opts.issue)
   if (issueUrl !== undefined) body.issueUrl = issueUrl
 
-  if (opts.worktreePath !== undefined) {
+  if (opts.worktreePath === false) {
+    // Unlink only: no git check, so a task whose worktree folder was deleted can be freed.
+    body.worktreePath = null
+    body.worktreeParentBranch = null
+  } else if (opts.worktreePath !== undefined) {
     // Worktree linking stays CLIENT-side: the git checks and the branch read are
     // filesystem-local to the machine that owns the worktree, which is this one —
     // not necessarily the hub's. Only the project PATH comes from the hub.

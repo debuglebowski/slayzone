@@ -269,6 +269,27 @@ describe('createProcHandlers — proc.spawn streaming', () => {
     proc.disposeAll()
   })
 
+  it('refuses a working folder that no longer exists, naming it — not as a missing binary', async () => {
+    // Node reports a missing cwd as `spawn <cmd> ENOENT`, which read as "not installed".
+    const { notifies, ctx } = makeCtx(roots)
+    const proc = createProcHandlers(ctx)
+    const id = 'p-cwd-gone'
+    const gone = join(realpathSync(roots[0]!), 'deleted-worktree')
+    const err = await Promise.resolve()
+      .then(() => proc.handlers[ProcMethods.procSpawn]({ sessionId: id, command: 'sh', cwd: gone }))
+      .then(
+        () => null,
+        (e: unknown) => e
+      )
+    expect(err).toBeInstanceOf(RpcError)
+    expect((err as RpcError).code).toBe(ComputerTransportErrorCodes.refusedByComputer)
+    expect((err as RpcError).data).toMatchObject({ reason: 'cwd-missing', path: gone })
+    expect((err as RpcError).message).toContain(gone)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(exitFor(notifies, id)).toBeUndefined()
+    proc.disposeAll()
+  })
+
   it('a shell spawn is not pre-resolved (the shell reports its own 127)', async () => {
     const { notifies, ctx } = makeCtx(roots)
     const proc = createProcHandlers(ctx)

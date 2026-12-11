@@ -110,6 +110,7 @@ import {
 import { registerLocalChatRuntime } from './local-chat-runtime'
 import { agentStarts } from './agent-starts'
 import {
+  assertChatCwdExists,
   chatSpawnError,
   childProcessToHandle,
   isChatSpawnError,
@@ -2661,6 +2662,7 @@ export function createChatTransport(
       detail: {
         code,
         ...(isChatSpawnError(error) && error.binary ? { binary: error.binary } : {}),
+        ...(isChatSpawnError(error) && error.path ? { path: error.path } : {}),
         ...(tab.respawnOpts.computerId ? { computerId: tab.respawnOpts.computerId } : {})
       }
     })
@@ -3193,6 +3195,7 @@ export function createChatTransport(
           op: 'chat.spawn',
           detail: { taskId: tab.taskId, tabId: tab.tabId }
         })
+        assertChatCwdExists(opts.cwd)
         const binary = await deps.whichBinary(backend.binaryName)
         if (!binary) {
           throw chatSpawnError(

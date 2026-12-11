@@ -29,3 +29,7 @@ test('no reason (or an unknown one) keeps the exit code line', () => {
 test('a project with no folder on the computer says so, not that the computer failed', () => {
   expect(describeExit(-1, 'project-not-placed')).toMatch(/no folder on that computer/)
 })
+
+test('a deleted task folder says so, and how to free the task', () => {
+  expect(describeExit(-1, 'cwd-missing')).toMatch(/folder no longer exists/)
+})

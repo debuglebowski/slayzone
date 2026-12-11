@@ -21,6 +21,7 @@
  */
 
 import { spawn as realSpawn, type ChildProcess } from 'node:child_process'
+import { statSync } from 'node:fs'
 import { StringDecoder } from 'node:string_decoder'
 import { childProcessEnv } from '@slayzone/platform'
 import { assertHubProcessesEnabled } from '@slayzone/platform/hub-switch-refusal'
@@ -33,12 +34,14 @@ export interface ChatDisposable {
 /**
  * Why an agent process could not be started at all:
  *   - `cli-not-installed` — the binary is not on the PATH of the machine that runs it;
+ *   - `cwd-missing` — the folder it runs in (a deleted worktree) is gone there;
  *   - `spawn-refused` — that machine refused the start (path jail, policy, no computer);
  *   - `spawn-failed` — anything else that kept the process from running;
  *   - `conversation-in-use` — the terminal runs this conversation (chat A, plan 3.10).
  */
 export type ChatSpawnFailureCode =
   | 'cli-not-installed'
+  | 'cwd-missing'
   | 'spawn-refused'
   | 'spawn-failed'
   | 'conversation-in-use'
@@ -48,18 +51,44 @@ export interface ChatSpawnError extends Error {
   readonly code: ChatSpawnFailureCode
   /** The binary that is missing (`cli-not-installed`). */
   readonly binary?: string
+  /** The folder that is gone (`cwd-missing`). */
+  readonly path?: string
 }
 
 export function chatSpawnError(
   code: ChatSpawnFailureCode,
   message: string,
-  binary?: string
+  binary?: string,
+  path?: string
 ): ChatSpawnError {
   return Object.assign(new Error(message), {
     name: 'ChatSpawnError',
     code,
-    ...(binary ? { binary } : {})
+    ...(binary ? { binary } : {}),
+    ...(path ? { path } : {})
   }) as ChatSpawnError
+}
+
+/**
+ * Refuse a start whose folder is gone (a deleted worktree the task still names):
+ * Node would answer `spawn <cmd> ENOENT`, which reads as a missing binary.
+ */
+export function assertChatCwdExists(cwd: string | undefined): void {
+  if (!cwd) return
+  let isFolder = false
+  try {
+    isFolder = statSync(cwd, { throwIfNoEntry: false })?.isDirectory() === true
+  } catch {
+    /* unreadable: not a folder we can start in */
+  }
+  if (!isFolder) {
+    throw chatSpawnError(
+      'cwd-missing',
+      `working folder ${cwd} no longer exists on this computer`,
+      undefined,
+      cwd
+    )
+  }
 }
 
 export function isChatSpawnError(err: unknown): err is ChatSpawnError {
@@ -389,6 +418,7 @@ export function createLocalChatBackend(deps: {
         op: 'chat.spawn',
         detail: { sessionId: spec.sessionId, taskId: spec.taskId }
       })
+      assertChatCwdExists(spec.cwd)
       const binary = await deps.whichBinary(spec.binaryName)
       if (!binary) {
         throw chatSpawnError(

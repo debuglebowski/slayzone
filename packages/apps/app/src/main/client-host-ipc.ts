@@ -84,7 +84,8 @@ const ARGS: { [K in ClientHostMethod]: z.ZodType<Parameters<ClientHostMethods[K]
   'zoom.adjust': z.tuple([z.enum(['in', 'out', 'reset'])]),
   'update.restart': z.tuple([]),
   'update.check': z.tuple([]),
-  'idle.seconds': z.tuple([])
+  'idle.seconds': z.tuple([]),
+  'oauth.loopback': z.tuple([z.url({ protocol: /^https$/ }).max(4000)])
 }
 
 const ALLOWED = new Set<string>(CLIENT_HOST_METHODS)

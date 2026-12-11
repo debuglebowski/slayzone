@@ -6575,6 +6575,62 @@ export const migrations: Migration[] = [
         UPDATE projects SET estimate_scale = 'tshirt' WHERE estimate_scale IS NULL;
       `)
     }
+  },
+  {
+    // SuperSlay's calendar (Google, read only): one account per user (`user_id` null:
+    // a hub without login), the calendars they picked, and the events the hub fetched
+    // for the hours around now. The refresh token is NOT here: it is an integration
+    // credential (settings `integration:credential:google-calendar:<user>`, encrypted).
+    version: 255,
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE calendar_accounts (
+          id TEXT PRIMARY KEY,
+          user_id TEXT,
+          provider TEXT NOT NULL,
+          email TEXT NOT NULL,
+          calendar_ids TEXT NOT NULL DEFAULT '[]',
+          status TEXT NOT NULL DEFAULT 'ok',
+          error TEXT,
+          synced_at INTEGER,
+          connected_at INTEGER NOT NULL
+        );
+        CREATE UNIQUE INDEX idx_calendar_accounts_user ON calendar_accounts(IFNULL(user_id, ''));
+        CREATE TABLE calendar_events (
+          account_id TEXT NOT NULL REFERENCES calendar_accounts(id) ON DELETE CASCADE,
+          calendar_id TEXT NOT NULL,
+          id TEXT NOT NULL,
+          title TEXT NOT NULL,
+          start_at INTEGER NOT NULL,
+          end_at INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          color TEXT,
+          attendees INTEGER NOT NULL,
+          response TEXT,
+          free INTEGER NOT NULL,
+          all_day INTEGER NOT NULL,
+          PRIMARY KEY (account_id, calendar_id, id)
+        );
+        CREATE INDEX idx_calendar_events_time ON calendar_events(account_id, start_at);
+      `)
+    }
+  },
+  {
+    // When a task was last accepted from triage (epoch ms; null: never). Accepting
+    // makes it new again — unacknowledged and untouched, so it enters Needs you — and
+    // SuperSlay counts its "New" wait from here, not from when it was created.
+    version: 256,
+    up: (db) => {
+      db.exec(`ALTER TABLE tasks ADD COLUMN accepted_at INTEGER;`)
+    }
+  },
+  {
+    // SuperSlay's events (v250) carry a task_id but came after the last fence install:
+    // fenced like every such table, so a late write cannot bring an erased task back.
+    version: 257,
+    up: (db) => {
+      installContentErasureFences(db)
+    }
   }
 ]
 

@@ -1885,8 +1885,12 @@ export async function updateTask(db: SlayzoneDb, data: UpdateTaskInput): Promise
     values.push(data.acknowledged ? 1 : 0)
   }
   // A new task is untouched until acknowledged (by the user, or by closing it) or its
-  // main agent runs a real turn (`attention.ts`). Never set back.
-  if (
+  // main agent runs a real turn (`attention.ts`). Set back only by accepting it from
+  // triage: new again, into Needs you, since now.
+  if (data.acceptedFromTriage) {
+    fields.push('untouched = 1', 'acknowledged = 0', 'accepted_at = ?')
+    values.push(Date.now())
+  } else if (
     data.untouched === false ||
     data.acknowledged === true ||
     (closing && data.acknowledged === undefined)

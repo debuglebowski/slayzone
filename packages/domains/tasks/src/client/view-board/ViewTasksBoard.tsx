@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { LayoutList } from 'lucide-react'
-import type { Task } from '@slayzone/task-contracts'
+import { taskStage, type Task, type TaskStage } from '@slayzone/task-contracts'
 import type { Project } from '@slayzone/projects-contracts'
 import type { Tag } from '@slayzone/tags/shared'
 import { isKnownStatus, isTerminalStatus, resolveColumns } from '@slayzone/workflow'
@@ -230,6 +230,8 @@ export function ViewTasksBoard({
 
   const isDone = (t: Task): boolean =>
     isTerminalStatus(t.status, projectById.get(t.project_id)?.columns_config)
+  const stageOf = (t: Task): TaskStage =>
+    taskStage(t.status, projectById.get(t.project_id)?.columns_config, isDone(t))
 
   const shared = {
     tasks: displayTasks,
@@ -296,6 +298,7 @@ export function ViewTasksBoard({
               index={index}
               projectColor={(id) => projectById.get(id)?.color}
               isDone={isDone}
+              stageOf={stageOf}
               blockedTaskIds={data.blockedTaskIds}
               onOpenTask={onOpenTask}
             />

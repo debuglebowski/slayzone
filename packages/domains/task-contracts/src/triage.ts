@@ -102,6 +102,10 @@ export const TriageInputSchema = z
 
 export type TriageInput = z.output<typeof TriageInputSchema>
 
+/** A triage action, without the task (a surface adds the task it shows). */
+export type TriageRequest = DistributiveOmit<TriageInput, 'id'>
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
 /** A triage request, checked (throws on anything else). */
 export function parseTriageInput(raw: unknown): TriageInput {
   return TriageInputSchema.parse(raw)
@@ -148,6 +152,17 @@ export interface TriageTaskRow {
 }
 
 export { timeOf } from './time'
+
+/** "now", "5m", "3h", "2d", "4w": how long a task has waited in triage. */
+export function triageAge(createdAt: string, now: number): string {
+  const minutes = Math.floor(Math.max(0, now - timeOf(createdAt)) / 60_000)
+  if (minutes < 1) return 'now'
+  if (minutes < 60) return `${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h`
+  const days = Math.floor(hours / 24)
+  return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`
+}
 
 /**
  * The tasks the Triage view lists: in a triage column of their project, not archived,

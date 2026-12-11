@@ -8,10 +8,9 @@
  * @module tasks/client/triage/useTriageAction
  */
 import { getClientForHub, hubHasFeature } from '@slayzone/transport/client'
-import { triageUndoPatch, type Task } from '@slayzone/task-contracts'
+import { triageUndoPatch, type Task, type TriageRequest } from '@slayzone/task-contracts'
 import { toast, useStableCallback } from '@slayzone/ui'
 import type { TasksTrpcClient } from '../trpc'
-import type { TriageRequest } from './TriageList'
 
 const DONE: Record<TriageRequest['action'], string> = {
   accept: 'Accepted',
@@ -20,15 +19,27 @@ const DONE: Record<TriageRequest['action'], string> = {
   snooze: 'Snoozed'
 }
 
-export function useTriageAction({
-  hubIdOf,
-  updateTask
-}: {
+interface TriageHubs {
   /** The hub holding a task (null: the ambient one). */
   hubIdOf: (taskId: string) => string | null
   /** Put a task's new row on the board. */
   updateTask: (task: Task) => void
-}): (task: Task, request: TriageRequest) => Promise<void> {
+}
+
+/** Puts a triaged task back as it was before (`triageUndoPatch`), on its own hub. */
+export function useTriageUndo({ hubIdOf, updateTask }: TriageHubs): (task: Task) => Promise<void> {
+  return useStableCallback(async (task: Task): Promise<void> => {
+    const client = getClientForHub(hubIdOf(task.id)) as unknown as TasksTrpcClient
+    const back = await client.task.update.mutate(triageUndoPatch(task))
+    if (back) updateTask(back as Task)
+  })
+}
+
+export function useTriageAction({
+  hubIdOf,
+  updateTask
+}: TriageHubs): (task: Task, request: TriageRequest) => Promise<void> {
+  const undo = useTriageUndo({ hubIdOf, updateTask })
   return useStableCallback(async (task: Task, request: TriageRequest): Promise<void> => {
     const hubClient = getClientForHub(hubIdOf(task.id))
     if (!(await hubHasFeature(hubClient, 'task-triage'))) {
@@ -43,12 +54,9 @@ export function useTriageAction({
       action: {
         label: 'Undo',
         onClick: () => {
-          void client.task.update
-            .mutate(triageUndoPatch(task))
-            .then((back) => back && updateTask(back as Task))
-            .catch((err: unknown) =>
-              toast.error(`Could not undo: ${err instanceof Error ? err.message : String(err)}`)
-            )
+          undo(task).catch((err: unknown) =>
+            toast.error(`Could not undo: ${err instanceof Error ? err.message : String(err)}`)
+          )
         }
       }
     })

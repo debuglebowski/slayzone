@@ -73,6 +73,7 @@ import {
 } from './browser-registry'
 import { isAppRenderer, registerBrowserHostIpc, type BrowserHostImpl } from './browser-host-ipc'
 import { registerClientHostIpc } from './client-host-ipc'
+import { oauthLoopback } from './oauth-loopback'
 import { registerVoiceHostIpc, stopVoiceEngine } from './voice-host'
 import { linkBridgeAllowed, UserGestureTracker, type LinkBridgeKind } from './panel-link-bridge'
 import {
@@ -523,6 +524,18 @@ import { resolveAppConvexUrl } from './convex-deployment'
 // Inlined by electron.vite.config.ts (main `define`) from the SAME `VITE_CONVEX_URL` the
 // renderer is built with.
 declare const __SLAYZONE_CONVEX_URL__: string | undefined
+declare const __SLAYZONE_GOOGLE_CLIENT_ID__: string | undefined
+declare const __SLAYZONE_GOOGLE_CLIENT_SECRET__: string | undefined
+/** The Google OAuth client this build carries (calendar, SuperSlay's rest); null: none. */
+const BUILD_GOOGLE_CLIENT = ((): { clientId: string; clientSecret: string } | null => {
+  const clientId =
+    typeof __SLAYZONE_GOOGLE_CLIENT_ID__ === 'string' ? __SLAYZONE_GOOGLE_CLIENT_ID__.trim() : ''
+  const clientSecret =
+    typeof __SLAYZONE_GOOGLE_CLIENT_SECRET__ === 'string'
+      ? __SLAYZONE_GOOGLE_CLIENT_SECRET__.trim()
+      : ''
+  return clientId && clientSecret ? { clientId, clientSecret } : null
+})()
 const BUILD_CONVEX_URL = typeof __SLAYZONE_CONVEX_URL__ === 'string' ? __SLAYZONE_CONVEX_URL__ : ''
 // The one Convex deployment this app's renderer (app:get-boot-config) and its hub
 // (convexAddress below) both use — the build's, or an e2e override (convex-deployment.ts).
@@ -2400,7 +2413,9 @@ app
         'zoom.adjust': (command) => applyAppZoom(command),
         'update.restart': () => restartForUpdate(),
         'update.check': () => checkForUpdates(),
-        'idle.seconds': () => powerMonitor.getSystemIdleTime()
+        'idle.seconds': () => powerMonitor.getSystemIdleTime(),
+        'oauth.loopback': (authorizeUrl) =>
+          oauthLoopback(authorizeUrl, { openExternal: (u) => shell.openExternal(u) })
       }
     })
     logBoot('client host registered')
@@ -2813,6 +2828,7 @@ app
               // T-99: the Convex deployment THIS app's renderer signs in against. The
               // hub starts GitHub sign-in only against it, never a URL a client names.
               convexAddress: convexAddressFromUrl(APP_CONVEX_URL),
+              ...(BUILD_GOOGLE_CLIENT ? { googleClient: BUILD_GOOGLE_CLIENT } : {}),
               // Never in env (review M1): written on an inherited pipe at each spawn.
               secretPayload: hubCredentialsKeys.payload,
               // A key the keychain releases after the hub started reaches it at once.

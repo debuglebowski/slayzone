@@ -639,6 +639,19 @@ export function spawnCwd(cwd: string | undefined, allowedRoots: readonly string[
 }
 
 /**
+ * Whether a judged spawn cwd is a folder here right now. A task keeps its worktree
+ * path after the folder is deleted; spawning there makes Node answer
+ * `spawn <cmd> ENOENT`, which reads as a missing binary. Callers refuse instead.
+ */
+export function isExistingFolder(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
+  } catch {
+    return false
+  }
+}
+
+/**
  * Where a process the hub starts FOR A TASK OR PROJECT starts (§9 Phase 7c): an
  * explicit `cwd` must lie inside that scope's own folders here (and the machine
  * bound); none runs in the scope's own folder — the task's worktree, else its base

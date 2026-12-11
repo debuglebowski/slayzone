@@ -46,7 +46,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  useShortcutDisplay
+  useShortcutDisplay,
+  useStableCallback
 } from '@slayzone/ui'
 import { WorkspaceDirPicker } from '@slayzone/file-editor/client/WorkspaceDirPicker'
 import { useTRPCClient } from '../../trpc'
@@ -100,6 +101,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
     effectiveRepoPath,
     mainAgentCwd,
     openDevServerInBrowser,
+    updateTaskAndNotify,
     panels,
     agent
   } = useTaskPageContext()
@@ -196,6 +198,13 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
     recheck: recheckSlayNudge
   } = slayNudge
   const trpcClient = useTRPCClient()
+  // The chat's "folder gone" card: unlink the deleted worktree (deletes nothing; the
+  // agent pane remounts on the project folder), then start the main agent there.
+  const handleUnlinkWorktree = useStableCallback(() =>
+    updateTaskAndNotify({ id: task.id, worktreePath: null, worktreeParentBranch: null }).then(() =>
+      trpcClient.task.startMainAgent.mutate({ taskId: task.id }).then(() => undefined)
+    )
+  )
   const terminalInjectTitleShortcut = useShortcutDisplay('terminal-inject-title')
   const terminalInjectDescShortcut = useShortcutDisplay('terminal-inject-desc')
   const terminalRestartShortcut = useShortcutDisplay('terminal-restart')
@@ -585,6 +594,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
               onOpenFile={handleQuickOpenFile}
               onOpenArtifact={handleChatOpenArtifact}
               onOpenTask={handleChatOpenTask}
+              {...(worktreePath ? { onUnlinkWorktree: handleUnlinkWorktree } : {})}
               onMainReset={handleResetTerminal}
               onSwitchSession={handleSwitchSession}
               {...(handoffMode ? { onMainHandoff: () => void handleHandoff() } : {})}

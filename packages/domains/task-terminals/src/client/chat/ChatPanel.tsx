@@ -147,6 +147,8 @@ export interface ChatPanelProps {
   onOpenArtifact?: (artifactId: string) => void
   /** A `slayzone://task/<id>` link in a message (full id or unique prefix). */
   onOpenTask?: (taskRef: string) => void
+  /** The task's worktree folder is gone: unlink it and start the agent anew (the card's button). */
+  onUnlinkWorktree?: () => Promise<void>
   /**
    * From `terminal_tabs.agent_state`: how this tab's agent last ended. With the
    * startup mode it decides whether chat.start runs after hydrate (see
@@ -213,6 +215,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
       onOpenFile,
       onOpenArtifact,
       onOpenTask,
+      onUnlinkWorktree,
       agentState,
       isMain,
       isTemporary,
@@ -846,6 +849,17 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
           void handleRestart()
         },
         restartingAgent: restarting,
+        ...(onUnlinkWorktree
+          ? {
+              unlinkWorktree: () => {
+                onUnlinkWorktree().catch((err: unknown) =>
+                  toast(
+                    `Couldn't unlink the worktree: ${err instanceof Error ? err.message : String(err)}`
+                  )
+                )
+              }
+            }
+          : {}),
         takeOver: () => {
           takeOver().catch((err: unknown) =>
             toast(`Couldn't continue here: ${err instanceof Error ? err.message : String(err)}`)
@@ -891,6 +905,7 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
         retryMessage,
         handleRestart,
         restarting,
+        onUnlinkWorktree,
         takeOver,
         quoteReply,
         threadApi.view,

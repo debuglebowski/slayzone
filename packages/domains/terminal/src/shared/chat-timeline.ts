@@ -105,6 +105,10 @@ export type TimelineItem =
       code: string
       message: string
       binary?: string
+      /** The folder that is gone (`cwd-missing`). */
+      path?: string
+      /** How many starts failed this way in a row (absent = 1): one card, not a stack. */
+      attempts?: number
       timestamp: number
       parentToolUseId?: string
       /** The agent started after it (a retry, a restart): no longer a problem. */
@@ -1320,7 +1324,10 @@ function resolveAgentProblem(state: ChatTimelineState): ChatTimelineState {
 /** Start failures the chat shows as a card with a fix (`ChatSpawnFailureCode`). */
 function agentProblemCode(detail: unknown): string | null {
   const code = (detail as { code?: unknown } | null | undefined)?.code
-  return code === 'cli-not-installed' || code === 'spawn-refused' || code === 'spawn-failed'
+  return code === 'cli-not-installed' ||
+    code === 'cwd-missing' ||
+    code === 'spawn-refused' ||
+    code === 'spawn-failed'
     ? code
     : null
 }
@@ -2496,7 +2503,26 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
     case 'error': {
       const code = agentProblemCode(event.detail)
       if (code) {
-        const binary = (event.detail as { binary?: unknown }).binary
+        const { binary, path } = event.detail as { binary?: unknown; path?: unknown }
+        // The same failure again with no start between (a retry, an auto-restart):
+        // the open card counts it instead of a stack of identical cards.
+        const open =
+          state.openAgentProblem === null
+            ? undefined
+            : rowAt(state.timeline, state.openAgentProblem)
+        if (
+          open?.kind === 'agent-problem' &&
+          open.code === code &&
+          open.message === event.message
+        ) {
+          const timeline = writable(state.timeline)
+          timeline[state.openAgentProblem!] = {
+            ...open,
+            attempts: (open.attempts ?? 1) + 1,
+            timestamp: ts
+          }
+          return { ...state, timeline }
+        }
         return {
           ...state,
           openAgentProblem: state.timeline.length,
@@ -2505,6 +2531,7 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
             code,
             message: event.message,
             ...(typeof binary === 'string' ? { binary } : {}),
+            ...(typeof path === 'string' ? { path } : {}),
             timestamp: ts
           })
         }

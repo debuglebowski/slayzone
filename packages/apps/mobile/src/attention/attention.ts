@@ -5,7 +5,7 @@
  * (`attentionSections`), and whether the hubs' agents are in yet (`attentionLoad`) —
  * "No agents" only when they are.
  */
-import { type AgentGroup, canAcknowledge } from '@slayzone/task-contracts'
+import { type AgentGroup, canAcknowledge, statusStage } from '@slayzone/task-contracts'
 import { agentStateLabel } from '../agents/agent-status'
 import { type AgentRow, agentGroupTitle, mergeHubAgents } from '../agents/hub-agents'
 import type { HubFeed } from '../hub-board'
@@ -74,5 +74,12 @@ export function attentionLoad(feeds: readonly HubFeed[]): AttentionLoad {
  * (`canAcknowledge`), or it is unread (acknowledging reads it too).
  */
 export function offersAcknowledge(row: AgentRow): boolean {
-  return row.unread || canAcknowledge(row.task, row.mainState)
+  return (
+    row.unread ||
+    canAcknowledge(
+      row.task,
+      row.mainState,
+      statusStage(row.task.status, row.project?.columns_config)
+    )
+  )
 }

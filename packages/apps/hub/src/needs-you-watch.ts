@@ -1,5 +1,5 @@
 import type { SlayzoneDb } from '@slayzone/platform'
-import { isDoneRow } from '@slayzone/task/server'
+import { taskStageOfRow } from '@slayzone/task/server'
 import {
   needsYouNoticeKind,
   needsYouVerdict,
@@ -142,7 +142,7 @@ export function createNeedsYouWatch(deps: {
           row ? asTask(row) : null,
           mainState,
           blocked,
-          !!row && isDoneRow(row),
+          row ? taskStageOfRow(row) : 'open',
           t
         ),
         entry: {

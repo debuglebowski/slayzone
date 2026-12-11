@@ -10,12 +10,15 @@ import {
 import {
   agentBucket,
   selectTasks,
+  stageOfTasks,
   type AgentBucket,
   type BlockedOf,
-  type ConditionInput
+  type ColumnsByProjectId,
+  type ConditionInput,
+  type StageOf
 } from './taskConditions'
 
-export { agentBucket, type AgentBucket, type BlockedOf }
+export { agentBucket, stageOfTasks, type AgentBucket, type BlockedOf, type StageOf }
 import {
   BLOCKED_GROUP_KEY,
   groupTreeRows,
@@ -36,6 +39,7 @@ import {
 export const AGENT_BUCKETS: ReadonlyArray<{ key: AgentBucket; label: string }> = AGENT_GROUPS
 
 const NOT_BLOCKED: BlockedOf = () => false
+const ALL_OPEN: StageOf = () => 'open'
 
 export interface ListGroup<K extends string = string> {
   key: K
@@ -48,11 +52,11 @@ export function groupByAgent(
   tasks: readonly Task[],
   stateOf: (taskId: string) => TerminalState | undefined,
   blockedOf: BlockedOf = NOT_BLOCKED,
-  doneTaskIds?: ReadonlySet<string>
+  stageOf: StageOf = ALL_OPEN
 ): ListGroup<AgentBucket>[] {
   const byBucket = new Map<AgentBucket, Task[]>()
   for (const t of tasks) {
-    const b = agentBucket(t, stateOf(t.id), blockedOf(t.id), doneTaskIds?.has(t.id) ?? false)
+    const b = agentBucket(t, stateOf(t.id), blockedOf(t.id), stageOf(t))
     const list = byBucket.get(b) ?? []
     list.push(t)
     byBucket.set(b, list)
@@ -160,13 +164,15 @@ export function needsYouTasks(
   stateOf: (taskId: string) => TerminalState | undefined,
   doneTaskIds?: ReadonlySet<string>,
   arrivals: TasksArrivals = 'top',
-  blockedOf: BlockedOf = NOT_BLOCKED
+  blockedOf: BlockedOf = NOT_BLOCKED,
+  columnsByProjectId?: ColumnsByProjectId
 ): Task[] {
+  const stageOf = stageOfTasks(doneTaskIds, columnsByProjectId)
   const waiting = tasks.filter(
     (t) =>
       !t.archived_at &&
       !doneTaskIds?.has(t.id) &&
-      agentBucket(t, stateOf(t.id), blockedOf(t.id), false) === 'needs-you'
+      agentBucket(t, stateOf(t.id), blockedOf(t.id), stageOf(t)) === 'needs-you'
   )
   return orderWaiting(waiting, arrivals)
 }
@@ -274,7 +280,7 @@ function orderTasks(list: Task[], config: TasksBlockConfig, input: TaskListInput
           t,
           input.stateOf(t.id),
           input.blockedOf?.(t.id),
-          input.doneTaskIds?.has(t.id) ?? false
+          stageOfTasks(input.doneTaskIds, input.columnsByProjectId)(t)
         )
         if (b === 'needs-you') attention.push(t)
         else if (b === 'idle') idle.push(t)
@@ -383,6 +389,8 @@ export interface SectionInput {
   blockedOf?: BlockedOf
   /** Done tasks: never in Needs you. */
   doneTaskIds?: ReadonlySet<string>
+  /** Each project's columns: a task in triage is in no Needs you (`agentGroup`). */
+  columnsByProjectId?: ColumnsByProjectId
   pinnedIds: ReadonlySet<string>
   blockedIds?: ReadonlySet<string>
   /** Projects in sidebar order, for project sections. */
@@ -578,7 +586,12 @@ function restSections(
         ? [{ key: 'all', kind: 'all', label: splitOff ? 'Other' : null, tasks }]
         : []
     case 'agent':
-      return groupByAgent(tasks, input.stateOf, input.blockedOf, input.doneTaskIds).map((g) => ({
+      return groupByAgent(
+        tasks,
+        input.stateOf,
+        input.blockedOf,
+        stageOfTasks(input.doneTaskIds, input.columnsByProjectId)
+      ).map((g) => ({
         key: g.key,
         kind: 'agent',
         label: g.label,

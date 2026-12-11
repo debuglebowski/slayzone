@@ -246,6 +246,15 @@ async function reEncrypt(db: SlayzoneDb, ref: string, prev: string, secret: stri
   }
 }
 
+/** {@link readCredential}, with none stored → null. */
+export async function findCredential(db: SlayzoneDb, ref: string): Promise<string | null> {
+  assertHubIntegrationsEnabled({ op: 'credential.read' })
+  const row = (await db
+    .prepare('SELECT 1 AS found FROM settings WHERE key = ?')
+    .get(toSettingKey(ref))) as { found: number } | undefined
+  return row ? readCredential(db, ref) : null
+}
+
 export async function deleteCredential(db: SlayzoneDb, ref: string): Promise<void> {
   await db.prepare('DELETE FROM settings WHERE key = ?').run(toSettingKey(ref))
 }

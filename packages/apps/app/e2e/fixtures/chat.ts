@@ -65,6 +65,8 @@ export interface OpenChatTaskOpts {
   spawn?: 'on-open' | 'on-send'
   /** Create it as a temporary (scratch) task. */
   isTemporary?: boolean
+  /** The task's worktree path from its repo, set before it opens (may not exist). */
+  worktreePath?: (repo: string) => string
 }
 
 export interface ChatHarness {
@@ -234,6 +236,7 @@ export const test = base.extend<ChatFixtures, ChatWorkerFixtures>({
           repoFiles: opts.repoFiles,
           spawn: opts.spawn,
           isTemporary: opts.isTemporary,
+          worktreePath: opts.worktreePath,
           waitForFirstRun: () => epoch.waitForRun(0)
         })
         return {

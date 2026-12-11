@@ -178,6 +178,10 @@ export function tasksCommand(): Command {
       '--worktree-path <path>',
       'Link a git worktree to this task (auto-derives parent branch + repo from project layout)'
     )
+    .option(
+      '--no-worktree-path',
+      "Unlink the task's worktree (e.g. its folder was deleted); its agent then runs in the project folder. Deletes nothing"
+    )
     .option('--pr <url>', "Link the task's pull request (shown on its card and git panel)")
     .option('--no-pr', "Unlink the task's pull request")
     .option('--issue <url>', 'Link the issue the task works on')

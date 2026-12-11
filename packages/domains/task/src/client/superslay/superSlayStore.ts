@@ -6,6 +6,7 @@ import {
   type SuperSlayClock,
   type SuperSlayCorner
 } from '@slayzone/tabs-state'
+import type { SuperSlaySlide } from './superSlaySlide'
 
 /**
  * SuperSlay's state in this window (`@slayzone/tabs-state` `superslay.ts` has the rules):
@@ -51,10 +52,20 @@ export interface SuperSlayState {
   /** When the task shown was shown (epoch ms): an interaction after it is an answer. */
   shownAt: number
   /**
+   * How the task shown came in (`superSlaySlideOf`): sliding the way the queue runs, or
+   * not at all (entering, from or to nothing). Set with `currentId`.
+   */
+  slide: SuperSlaySlide | null
+  /**
    * Where keys go: SuperSlay's single keys (control), or the task shown (task) — after
    * ⏎ or a click in it, until ⌃Esc or a click outside it.
    */
   mode: SuperSlayMode
+  /**
+   * Triage mode (I): walking the Inbox — tasks in triage, not yet accepted — one by one
+   * instead of the queue. Off each time SuperSlay opens.
+   */
+  triaging: boolean
   /** The corner's look, a different one each time SuperSlay opens. */
   corner: SuperSlayCorner
 }
@@ -72,7 +83,9 @@ let state: SuperSlayState = {
   touchedId: null,
   queuedId: null,
   shownAt: 0,
+  slide: null,
   mode: 'control',
+  triaging: false,
   corner: nextSuperSlayCorner(null)
 }
 const listeners = new Set<() => void>()
@@ -129,6 +142,7 @@ function mirrorOpen(open: boolean): void {
     open: true,
     following: true,
     mode: 'control',
+    triaging: false,
     corner: nextSuperSlayCorner(state.corner),
     session: {
       id: crypto.randomUUID(),

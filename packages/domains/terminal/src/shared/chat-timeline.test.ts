@@ -2808,6 +2808,22 @@ describe('transport notices', () => {
     const cards = rowsOf(s).filter((i) => i.kind === 'agent-problem')
     expect(cards.map((c) => 'resolved' in c && c.resolved === true)).toEqual([true, false])
   })
+
+  test('the same failure again, with no start between, updates the open card — no stack', () => {
+    const gone: AgentEvent = {
+      kind: 'error',
+      message: 'working folder /r/wt no longer exists on this computer',
+      detail: { code: 'cwd-missing', path: '/r/wt' }
+    }
+    let s = run([gone, gone, gone])
+    let cards = rowsOf(s).filter((i) => i.kind === 'agent-problem')
+    expect(cards).toHaveLength(1)
+    expect(cards[0]).toMatchObject({ code: 'cwd-missing', path: '/r/wt', attempts: 3 })
+    // A different failure is its own card.
+    s = run([{ kind: 'error', message: 'nope', detail: { code: 'spawn-failed' } }], s)
+    cards = rowsOf(s).filter((i) => i.kind === 'agent-problem')
+    expect(cards).toHaveLength(2)
+  })
 })
 
 describe('turn errors are visible', () => {

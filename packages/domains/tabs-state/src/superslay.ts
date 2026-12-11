@@ -8,7 +8,7 @@
  * a session counts what you slew and finished (`tallySession`). The app feeds in the
  * board and the agents' states.
  */
-import { isTaskSnoozed, taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import { isTaskSnoozed, taskAgentGroup, type Task, type TaskStage } from '@slayzone/task-contracts'
 import type { TaskLayout } from '@slayzone/task-contracts'
 import {
   isConditionGroup,
@@ -87,6 +87,15 @@ export type SuperSlayAdvance = 'instant' | 'countdown' | 'manual'
 export const SUPERSLAY_ORDERS: ReadonlyArray<{ key: SuperSlayOrder; label: string }> = [
   { key: 'oldest', label: 'Longest waiting first' },
   { key: 'newest', label: 'Newest first' }
+]
+
+/** How one task gives way to the next: sliding up / down, sideways, or not at all. */
+export type SuperSlaySlideStyle = 'vertical' | 'horizontal' | 'off'
+
+export const SUPERSLAY_SLIDES: ReadonlyArray<{ key: SuperSlaySlideStyle; label: string }> = [
+  { key: 'vertical', label: 'Up and down' },
+  { key: 'horizontal', label: 'Sideways' },
+  { key: 'off', label: 'Off' }
 ]
 
 export const SUPERSLAY_ADVANCES: ReadonlyArray<{ key: SuperSlayAdvance; label: string }> = [
@@ -286,6 +295,8 @@ export interface SuperSlaySettings {
    * layout (`layout`) kept as it is, back as the spotlight goes.
    */
   spotlight: boolean
+  /** The slide between tasks as SuperSlay moves (none under reduced motion either way). */
+  slide: SuperSlaySlideStyle
 }
 
 /** The choices of how long SuperSlay's history keeps a session (days); 0: forever. */
@@ -306,7 +317,8 @@ export const DEFAULT_SUPERSLAY_SETTINGS: SuperSlaySettings = {
   agentTaskId: null,
   layout: DEFAULT_SUPERSLAY_LAYOUT,
   historyKeepDays: 0,
-  spotlight: false
+  spotlight: false,
+  slide: 'vertical'
 }
 
 const oneOf = <K extends string>(
@@ -424,7 +436,8 @@ export function parseSuperSlaySettings(raw: string | null | undefined): SuperSla
       SUPERSLAY_HISTORY_KEEP_DAYS.includes(value.historyKeepDays)
         ? value.historyKeepDays
         : d.historyKeepDays,
-    spotlight: typeof value.spotlight === 'boolean' ? value.spotlight : d.spotlight
+    spotlight: typeof value.spotlight === 'boolean' ? value.spotlight : d.spotlight,
+    slide: oneOf(SUPERSLAY_SLIDES, value.slide, d.slide)
   }
 }
 
@@ -482,6 +495,7 @@ export type SuperSlayTask = Pick<
   | 'needs_attention_at'
   | 'acknowledged'
   | 'untouched'
+  | 'accepted_at'
   | 'agent_state_at'
   | 'last_interaction_at'
   | 'created_at'
@@ -494,8 +508,10 @@ export type SuperSlayTask = Pick<
  * doesn't. A blocker (an agent blocked on a question / permission;
  * `true`: a blocker of unknown kind, counted a question) wins, then an unacknowledged
  * error, then a new task nobody touched yet (`new`), then any other unacknowledged
- * stop: with subagents or jobs still running (`background`) or not. Unread alone never makes a task wait on you, and a snoozed one
- * waits on no one, blocked or not (`snooze.ts` in @slayzone/task-contracts).
+ * stop: with subagents or jobs still running (`background`) or not. Unread alone never
+ * makes a task wait on you, and a snoozed one waits on no one, blocked or not
+ * (`snooze.ts` in @slayzone/task-contracts). `stage`: a done task waits on no one, one
+ * in triage (not accepted yet) only on a blocker.
  */
 export function waitReason(
   task: Pick<
@@ -504,12 +520,10 @@ export function waitReason(
   >,
   mainState: string | undefined,
   blocker: SuperSlayBlocker | boolean | null | undefined,
-  done = false
+  stage: TaskStage = 'open'
 ): SuperSlayReason | null {
-  // A done task never waits on you (`agentGroup`).
-  if (done) return null
   const state = mainState as Parameters<typeof taskAgentGroup>[1]
-  if (taskAgentGroup(task, state, !!blocker, false) !== 'needs-you') return null
+  if (taskAgentGroup(task, state, !!blocker, stage) !== 'needs-you') return null
   if (blocker) return blocker === 'permission' ? 'permission' : 'asks'
   if (mainState === 'error') return 'error'
   if (task.untouched) return 'new'
@@ -519,8 +533,9 @@ export function waitReason(
 /**
  * Since when (epoch ms) `task` needs you: when it was flagged unread
  * (`needs_attention_at`), else a new task nobody touched yet (`untouched`) since it was
- * created, else (an agent waiting or errored) when its agent got there
- * (`agent_state_at`), else (a hub too old to say) its last interaction. Null: unknown.
+ * accepted from triage (`accepted_at`) or else created, else (an agent waiting or
+ * errored) when its agent got there (`agent_state_at`), else (a hub too old to say) its
+ * last interaction. Null: unknown.
  */
 export function needsYouSince(
   task: Pick<
@@ -530,11 +545,13 @@ export function needsYouSince(
     | 'agent_state_at'
     | 'last_interaction_at'
     | 'untouched'
+    | 'accepted_at'
     | 'created_at'
   >
 ): number | null {
   if (task.needs_attention && task.needs_attention_at != null) return task.needs_attention_at
   if (task.untouched) {
+    if (task.accepted_at != null) return task.accepted_at
     const created = Date.parse(task.created_at)
     if (Number.isFinite(created)) return created
   }
@@ -550,7 +567,8 @@ export interface WaitingTask<T extends SuperSlayTask = SuperSlayTask> {
 
 /**
  * Every task waiting on you, in board order, whatever SuperSlay's settings: the count a
- * session's "slain" is judged on. Archived and done tasks left out, snoozed ones until
+ * session's "slain" is judged on. Archived and done tasks left out, ones in triage (not
+ * accepted yet) unless an agent of it asks something, snoozed ones until
  * their snooze lapses (`snoozed_until` after `now`): snoozing is "not now" — and blocked
  * ones (by hand or by a task not yet there) until unblocked, unless their agent asks
  * something (a question, a permission): blocked is "not until that clears".
@@ -564,17 +582,20 @@ export function waitingTasks<T extends SuperSlayTask>(input: {
   /** Tasks blocked by a task not yet there (the board's blocked set); the flag set by
    *  hand (`is_blocked`) counts either way. */
   blockedIds?: ReadonlySet<string>
-  isDone: (task: T) => boolean
+  /** Where a task's status puts it (`taskStage`): done and triage tasks wait on no one
+   *  (one in triage only on a blocker). */
+  stageOf: (task: T) => TaskStage
   /** The clock snoozes are measured against (epoch ms). */
   now: number
 }): WaitingTask<T>[] {
   const out: WaitingTask<T>[] = []
   for (const task of input.tasks) {
-    if (task.archived_at || input.isDone(task)) continue
+    const stage = input.stageOf(task)
+    if (task.archived_at || stage === 'done') continue
     if (isTaskSnoozed(task, input.now)) continue
     const blocker = input.blockers?.get(task.id) ?? null
     if (!blocker && (task.is_blocked || input.blockedIds?.has(task.id))) continue
-    const reason = waitReason(task, input.stateOf(task.id), blocker)
+    const reason = waitReason(task, input.stateOf(task.id), blocker, stage)
     if (reason) out.push({ task, reason, since: needsYouSince(task) })
   }
   return out

@@ -61,7 +61,8 @@ beforeEach(() => {
     'zoom.adjust': vi.fn(() => 1.1),
     'update.restart': vi.fn(),
     'update.check': vi.fn(),
-    'idle.seconds': vi.fn(() => 42)
+    'idle.seconds': vi.fn(() => 42),
+    'oauth.loopback': vi.fn(() => ({ status: 'cancelled' as const }))
   }
   registerClientHostIpc({
     ipc: {

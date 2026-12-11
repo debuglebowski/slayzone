@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import {
   SUPERSLAY_ADVANCES,
+  SUPERSLAY_SLIDES,
   SUPERSLAY_CONDITION_FIELDS,
   SUPERSLAY_REASONS,
   SUPERSLAY_HISTORY_KEEP_DAYS,
@@ -324,8 +325,8 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
             <Section
               id="moving"
               title="Moving on"
-              tip="When SuperSlay moves on to the next task"
-              summary={SUPERSLAY_ADVANCES.find((a) => a.key === settings.advance)?.label}
+              tip="When SuperSlay moves on to the next task, and how the next one comes in"
+              summary={`${SUPERSLAY_ADVANCES.find((a) => a.key === settings.advance)?.label} · slide ${SUPERSLAY_SLIDES.find((x) => x.key === settings.slide)?.label.toLowerCase()}`}
               defaultOpen={false}
             >
               <Line label="After you reply">
@@ -334,6 +335,14 @@ export function SuperSlaySettingsPage(): React.JSX.Element {
                   options={SUPERSLAY_ADVANCES}
                   onChange={(advance) => update({ advance })}
                   testId="superslay-settings-advance"
+                />
+              </Line>
+              <Line label="Slide between tasks">
+                <Choice
+                  value={settings.slide}
+                  options={SUPERSLAY_SLIDES}
+                  onChange={(slide) => update({ slide })}
+                  testId="superslay-settings-slide"
                 />
               </Line>
             </Section>

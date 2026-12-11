@@ -11,12 +11,14 @@ import {
   ChevronRight,
   CircleCheck,
   CircleHelp,
+  CornerUpLeft,
   Ellipsis,
   ExternalLink,
   Keyboard,
   LogOut,
   ScanEye,
   Settings,
+  Inbox,
   Sword,
   Swords
 } from 'lucide-react'
@@ -47,7 +49,8 @@ import {
   type SuperSlayCountdown,
   type SuperSlayOrder,
   type SuperSlayPanel,
-  type SuperSlaySettings
+  type SuperSlaySettings,
+  type SuperSlaySlideStyle
 } from '@slayzone/tabs-state'
 import type { Task } from '@slayzone/task-contracts'
 import {
@@ -87,17 +90,24 @@ import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
 import { SuperSlayCorner } from './SuperSlayCorner'
 import { SuperSlayGuide } from './SuperSlayGuide'
 import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SuperSlayHeaderParts'
-import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
+import { Key, SuperSlayKeysDialog } from './SuperSlayKeysDialog'
+import { SuperSlayTriage, type SuperSlayTriageActions } from './SuperSlayTriage'
 import { SuperSlayLayout } from './SuperSlayLayout'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
-import { BreakPill, BreakScreen, RestMeter, useBreakOffer } from './SuperSlayRest'
+import { BreakPill, BreakScreen, NextEvent, RestMeter, useBreakOffer } from './SuperSlayRest'
 import { smartChipsOf } from './smartChips'
 import {
   createSuperSlayPageBridge,
   SuperSlayPageContext,
   type SuperSlayPageAction
 } from './superSlayPage'
+import {
+  playSuperSlaySlide,
+  prefersReducedMotion,
+  superSlaySlideOf,
+  type SuperSlaySlide
+} from './superSlaySlide'
 import { SuperSlayTaskActions } from './SuperSlayTaskActions'
 import { SuperSlayTip } from './SuperSlayTip'
 import {
@@ -170,6 +180,13 @@ export interface SuperSlayViewProps {
   usage?: ReactNode
   /** Breaks: the meter, the one due, the one being taken (`useRest`). */
   rest: RestControls
+  /** What Triage mode does on a task's hub (the app's); absent: no Triage mode. */
+  triage?: SuperSlayTriageActions
+}
+
+/** Enter or leave Triage mode (I): the Inbox instead of the queue. */
+function setTriaging(triaging: boolean): void {
+  setSuperSlayState({ triaging, mode: 'control' })
 }
 
 /** The task's panel frame (the layout's), which the keys go into. */
@@ -231,9 +248,12 @@ export function SuperSlayView({
   settings,
   update,
   usage,
-  rest
+  rest,
+  triage
 }: SuperSlayViewProps): React.JSX.Element {
   const currentId = useSuperSlay((s) => s.currentId)
+  // Triage mode: the Inbox one by one; it takes the keys (`SuperSlayTriage`).
+  const triaging = useSuperSlay((s) => s.triaging) && !!triage
   const following = useSuperSlay((s) => s.following)
   const session = useSuperSlay((s) => s.session)
   const mode = useSuperSlay((s) => s.mode)
@@ -242,6 +262,20 @@ export function SuperSlayView({
   const current = currentId ? (board.tasks.find((t) => t.id === currentId) ?? null) : null
   const nextId = nextInQueue(queueIds, currentId)
   const prevId = prevInQueue(queueIds, currentId)
+  // A move slides (`superSlaySlide.ts`): the page shown before stays on screen, inert,
+  // while it goes out and the new one comes in; then it hides as any page not shown.
+  const slide = useSuperSlay((s) => s.slide)
+  const [shownBefore, setShownBefore] = useState(currentId)
+  const [leaving, setLeaving] = useState<Leaving | null>(null)
+  if (currentId !== shownBefore) {
+    setShownBefore(currentId)
+    const style = settings.slide
+    setLeaving(
+      shownBefore && currentId && slide && style !== 'off'
+        ? { id: shownBefore, to: currentId, slide, style }
+        : null
+    )
+  }
   // The pages a move can go to next (J, K, moving on to the first in line) stay mounted,
   // hidden: a move then only swaps which page shows. Which ones are mounted follows a
   // move once the browser is idle — not in the frames right after it (a deferred render
@@ -250,7 +284,7 @@ export function SuperSlayView({
     [nextId, prevId, nextInQueue(queueIds, null)].filter(Boolean).join(' '),
     false
   )
-  const pageIds = [...new Set([currentId, ...neighbours.split(' ')])]
+  const pageIds = [...new Set([currentId, leaving?.id, ...neighbours.split(' ')])]
     .filter((id): id is string => !!id && board.tasks.some((t) => t.id === id))
     // A stable order: a page never moves in the DOM (that would reload its web views).
     .sort()
@@ -294,11 +328,17 @@ export function SuperSlayView({
   // `via`: how you got there, for the history (none: entering, an undo showing its task).
   const goTo = useStableCallback(
     (taskId: string | null, entering?: boolean, via?: SuperSlayShowVia): void => {
-      if (via && taskId && taskId !== getSuperSlayState().currentId) logSuperSlayShow(taskId, via)
+      const { currentId: fromId } = getSuperSlayState()
+      if (via && taskId && taskId !== fromId) logSuperSlayShow(taskId, via)
       setCountdown(null)
       if (taskId) requestTaskPage(taskId, PLACE.id)
       setSuperSlayState({
         currentId: taskId,
+        // Entering does not slide; a move with no way of its own (Z showing a task) is an undo.
+        slide:
+          entering || settings.slide === 'off' || prefersReducedMotion()
+            ? null
+            : superSlaySlideOf({ queueIds, fromId, toId: taskId, via: via ?? 'undo' }),
         following: true,
         touchedId: null,
         queuedId: taskId && queueIds.includes(taskId) ? taskId : null,
@@ -423,6 +463,20 @@ export function SuperSlayView({
     return () => window.clearTimeout(timer)
   }, [countdown, fire])
 
+  // The slide of a move, on the two pages (the old one stays mounted until it ends).
+  useLayoutEffect(() => {
+    if (!leaving) return
+    const pageOf = (id: string): HTMLElement | null =>
+      taskPanel()?.querySelector<HTMLElement>(`[data-superslay-page="${CSS.escape(id)}"]`) ?? null
+    return playSuperSlaySlide(
+      leaving.slide,
+      leaving.style,
+      pageOf(leaving.id),
+      pageOf(leaving.to),
+      () => setLeaving((l) => (l === leaving ? null : l))
+    )
+  }, [leaving])
+
   // The session's count of slain and done tasks, after every change of the board.
   useEffect(() => {
     const { session: s, currentId: id, touchedId } = getSuperSlayState()
@@ -521,6 +575,8 @@ export function SuperSlayView({
     )
       return
     pressing.current = false
+    // Triage mode has keys of its own (`SuperSlayTriage`).
+    if (getSuperSlayState().triaging && triage) return
     if (somethingAbove() || isModalDialogOpen(e)) return
     const { isRecording, getKeys } = useShortcutStore.getState()
     if (isRecording) return
@@ -593,6 +649,8 @@ export function SuperSlayView({
       o: () => currentId && openInTab(currentId),
       m: openMessage,
       s: toggleSpotlight,
+      // Triage mode: the Inbox, one by one.
+      i: () => triage && setTriaging(true),
       Enter: () => current && setMode('task'),
       '?': () => setKeysOpen(true)
     }
@@ -639,8 +697,6 @@ export function SuperSlayView({
   // In the spotlight only the task shows: the toggles say so.
   const shown: SuperSlayPanel[] = spotlight ? ['task'] : superSlayPanelsOnScreen(settings.layout)
   const inTask = mode === 'task'
-  // The Unfocus key (⇧Esc), back from the task: as the user bound it.
-  const unfocusKeys = useShortcutDisplay('unfocus')
 
   return (
     <div
@@ -652,6 +708,7 @@ export function SuperSlayView({
       data-superslay=""
       data-mode={mode}
       data-spotlight={spotlight ? '' : undefined}
+      data-triaging={triaging ? '' : undefined}
       style={{ '--superslay-glow': glow } as React.CSSProperties}
       // A press in the task hands it the keys; anywhere else on SuperSlay takes them back.
       onPointerDownCapture={(e) => {
@@ -693,6 +750,7 @@ export function SuperSlayView({
             </button>
           </SuperSlayTip>
           <RestMeter rest={rest} />
+          <NextEvent rest={rest} />
           {usage && (
             <div data-testid="superslay-usage" className="window-no-drag flex min-w-0 items-center">
               {usage}
@@ -736,7 +794,7 @@ export function SuperSlayView({
           />
         </div>
         <div className="window-no-drag flex min-w-0 items-center justify-end gap-1">
-          {current && (
+          {current && !triaging && (
             <>
               <SuperSlayTaskActions
                 available={available}
@@ -769,6 +827,7 @@ export function SuperSlayView({
               )
             })}
           </div>
+          <Dot />
           <SuperSlayTip
             tip={
               spotlight
@@ -781,8 +840,6 @@ export function SuperSlayView({
               type="button"
               aria-pressed={spotlight}
               data-testid="superslay-spotlight"
-              // Lit in the spotlight, where the rest of the header fades: the way out.
-              data-superslay-spotlight-keep=""
               onClick={toggleSpotlight}
               className={panelToggleClass(spotlight)}
             >
@@ -790,7 +847,6 @@ export function SuperSlayView({
               <span className="sr-only">Spotlight</span>
             </button>
           </SuperSlayTip>
-          <Dot />
           {/* Says whose the keys are: the mode, which this button leaves. */}
           <SuperSlayTip
             tip={
@@ -807,12 +863,10 @@ export function SuperSlayView({
               data-testid="superslay-exit"
               // Stays lit while the rest of SuperSlay dims for the task: the way back.
               data-superslay-keep=""
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-1 pr-1.5 pl-2 text-xs text-foreground transition-colors hover:bg-accent"
+              className="grid size-7 shrink-0 place-items-center rounded-md border border-border bg-surface-1 text-foreground transition-colors hover:bg-accent active:translate-y-px"
             >
-              {inTask ? 'Back' : 'Exit'}
-              <kbd className="inline-flex h-4 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground">
-                {inTask ? (unfocusKeys ?? '') : 'Esc'}
-              </kbd>
+              {inTask ? <CornerUpLeft className="size-4" /> : <LogOut className="size-4" />}
+              <span className="sr-only">{inTask ? 'Back' : 'Exit'}</span>
             </button>
           </SuperSlayTip>
           <Dot />
@@ -892,19 +946,32 @@ export function SuperSlayView({
               >
                 {!current && (
                   <div data-testid="superslay-task" className="absolute inset-0 flex flex-col">
-                    <AllSlain working={data.workingCount} />
+                    <AllSlain
+                      working={data.workingCount}
+                      inbox={triage ? data.inbox.length : 0}
+                      onTriage={() => setTriaging(true)}
+                    />
                   </div>
                 )}
                 {pageIds.map((id) => {
                   const shown = id === current?.id
+                  // Going out (the slide): on screen, but nobody's to act on.
+                  const going = !shown && id === leaving?.id
                   return (
                     // Every page fills the panel, shown or not: showing one resizes nothing.
                     <div
                       key={id}
                       data-testid={shown ? 'superslay-task' : undefined}
                       data-task-id={shown ? id : undefined}
+                      data-superslay-page={id}
+                      data-superslay-leaving={going ? '' : undefined}
                       inert={shown ? undefined : true}
-                      className={cn('absolute inset-0 flex flex-col', !shown && HIDDEN_PANE_CLASS)}
+                      aria-hidden={going ? true : undefined}
+                      className={cn(
+                        'absolute inset-0 flex flex-col',
+                        going && 'pointer-events-none',
+                        !shown && !going && HIDDEN_PANE_CLASS
+                      )}
                     >
                       {/* The header's task actions (A H B D) are the shown page's. */}
                       <SuperSlayPageContext value={shown ? page.bridge : null}>
@@ -948,6 +1015,16 @@ export function SuperSlayView({
             )
           }}
         />
+        {triaging && triage && (
+          <SuperSlayTriage
+            inbox={data.inbox}
+            tasks={board.tasks}
+            projects={board.projects}
+            actions={triage}
+            onOpen={openInTab}
+            onExit={() => setTriaging(false)}
+          />
+        )}
         {restDue && !rest.onBreak && rest.settings.show !== 'right-away' && (
           <BreakPill
             key={`${restDue.reason}:${restDue.options.map((o) => o.break.id).join(' ')}`}
@@ -976,6 +1053,14 @@ export function SuperSlayView({
       <SuperSlayGuide open={guideOpen} onOpenChange={setGuideOpen} corner={corner} />
     </div>
   )
+}
+
+/** The page going out as another comes in, and which way (`superSlaySlide.ts`). */
+interface Leaving {
+  id: string
+  to: string
+  slide: SuperSlaySlide
+  style: Exclude<SuperSlaySlideStyle, 'off'>
 }
 
 /** A task's whole page, held here while SuperSlay shows it or keeps it ready (hidden). */
@@ -1180,8 +1265,20 @@ function SuperSlayMenu({
   )
 }
 
-/** Nothing waits: the agents still at work, and where new questions land. */
-function AllSlain({ working }: { working: number }): React.JSX.Element {
+/**
+ * Nothing waits: the agents still at work, where new questions land and, with tasks in
+ * the Inbox, the way to Triage mode (I).
+ */
+function AllSlain({
+  working,
+  inbox,
+  onTriage
+}: {
+  working: number
+  /** Tasks in the Inbox (`SuperSlayData.inbox`); 0: no nudge. */
+  inbox: number
+  onTriage: () => void
+}): React.JSX.Element {
   return (
     <div
       data-testid="superslay-all-slain"
@@ -1202,6 +1299,19 @@ function AllSlain({ working }: { working: number }): React.JSX.Element {
           here.
         </div>
       </div>
+      {inbox > 0 && (
+        <button
+          type="button"
+          onClick={onTriage}
+          data-testid="superslay-triage-nudge"
+          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent"
+        >
+          <Inbox className="size-4 text-muted-foreground" />
+          {inbox === 1 ? '1 new task in the Inbox' : `${inbox} new tasks in the Inbox`}
+          <span className="text-muted-foreground">· Triage</span>
+          <Key k="I" />
+        </button>
+      )}
     </div>
   )
 }

@@ -1,5 +1,13 @@
-import { isTaskSnoozed, taskAgentGroup, type AgentGroup, type Task } from '@slayzone/task-contracts'
+import {
+  isTaskSnoozed,
+  taskAgentGroup,
+  taskStage,
+  type AgentGroup,
+  type Task,
+  type TaskStage
+} from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
+import type { ColumnConfig } from '@slayzone/projects-contracts'
 import {
   ACTIVE_PROJECTS,
   isActiveCondition,
@@ -23,14 +31,37 @@ export type AgentBucket = AgentGroup
 export type BlockedOf = (taskId: string) => boolean
 
 /** A task's agent group, by its main agent's state, whether anything blocks it and
- *  whether it is done (a done task never needs you). */
+ *  where its status puts it (`TaskStage`: a done task never needs you, one in triage
+ *  only when blocked). */
 export function agentBucket(
   task: Task,
   mainState: TerminalState | undefined,
   blocked: boolean | undefined,
-  done: boolean
+  stage: TaskStage
 ): AgentBucket {
-  return taskAgentGroup(task, mainState, blocked ?? false, done)
+  return taskAgentGroup(task, mainState, blocked ?? false, stage)
+}
+
+/** Where a task's status puts it (`taskStage`). */
+export type StageOf = (task: Task) => TaskStage
+
+/** Project id → its columns (null: the default ones). */
+export type ColumnsByProjectId = ReadonlyMap<string, ColumnConfig[] | null>
+
+/**
+ * {@link StageOf} from the board's done tasks and each project's columns (a triage
+ * column: in triage). Without columns no task is in triage.
+ */
+export function stageOfTasks(
+  doneTaskIds: ReadonlySet<string> | undefined,
+  columnsByProjectId: ColumnsByProjectId | undefined
+): StageOf {
+  return (task) =>
+    taskStage(
+      task.status,
+      columnsByProjectId?.get(task.project_id),
+      doneTaskIds?.has(task.id) ?? false
+    )
 }
 
 /** What a Tasks block's conditions (`@slayzone/tabs-state` `task-conditions.ts`) read besides the task. */
@@ -42,6 +73,8 @@ export interface ConditionInput {
   /** Open task tabs (`TaskListInput.openTabTaskIds` as a set when absent). */
   openTabSet?: ReadonlySet<string>
   doneTaskIds?: ReadonlySet<string>
+  /** Each project's columns: a task in a triage column is in no Needs you (`agentGroup`). */
+  columnsByProjectId?: ColumnsByProjectId
   /** Tasks with a live agent session (the "live" condition). */
   sessionTaskIds?: ReadonlySet<string>
   taskTags?: ReadonlyMap<string, string[]>
@@ -69,7 +102,7 @@ function valuesOf(c: TaskCondition, task: Task, input: ConditionInput): readonly
           task,
           input.stateOf(task.id),
           input.blockedOf?.(task.id),
-          input.doneTaskIds?.has(task.id) ?? false
+          stageOfTasks(input.doneTaskIds, input.columnsByProjectId)(task)
         )
       ]
     default:

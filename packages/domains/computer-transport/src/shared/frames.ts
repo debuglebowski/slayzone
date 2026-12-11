@@ -149,6 +149,27 @@ export function projectNotPlacedError(projectId: string): RpcError {
   )
 }
 
+/**
+ * The refusal a computer raises when a start's folder (a task's worktree, its base
+ * dir) no longer exists there. Without it Node answers `spawn <cmd> ENOENT`, which
+ * reads as a missing binary. `data.path` names the folder.
+ */
+export function cwdMissingError(path: string): RpcError {
+  return new RpcError(
+    ComputerTransportErrorCodes.refusedByComputer,
+    `working folder ${path} no longer exists on this computer`,
+    { reason: ProcRefusalReasons.cwdMissing, path }
+  )
+}
+
+export function isCwdMissingError(err: unknown): boolean {
+  return (
+    err instanceof RpcError &&
+    err.code === ComputerTransportErrorCodes.refusedByComputer &&
+    (err.data as { reason?: unknown } | undefined)?.reason === ProcRefusalReasons.cwdMissing
+  )
+}
+
 export function isProjectNotPlacedError(err: unknown): boolean {
   return err instanceof RpcError && err.code === ComputerTransportErrorCodes.projectNotPlaced
 }
@@ -2618,6 +2639,11 @@ export type ProcWriteResult = z.infer<typeof procWriteResultSchema>
 export const ProcRefusalReasons = {
   /** `proc.spawn`: the command is not on the computer's PATH. `data.binary` names it. */
   binaryNotFound: 'binary-not-found',
+  /**
+   * `proc.spawn`: the working folder (a task's worktree, its base dir) no longer
+   * exists here. `data.path` names it. Node would report it as `spawn <cmd> ENOENT`.
+   */
+  cwdMissing: 'cwd-missing',
   /** `proc.write`: no process under this session id. */
   unknownSession: 'unknown-session',
   /** `proc.write`: the session now runs a different spawn attempt. */

@@ -197,3 +197,31 @@ test("work grows linearly with a line's size (no rescan of what was already buff
   // 4× the bytes: linear ≈ 4× (≈3 measured); rescanning the buffer every chunk ≈ 16×.
   expect(large / small).toBeLessThan(9)
 })
+
+test('local backend: a working folder that is gone is `cwd-missing`, never "not installed"', async () => {
+  let spawned = false
+  const backend = createLocalChatBackend({
+    whichBinary: async () => '/bin/sh',
+    spawn: (() => {
+      spawned = true
+      throw new Error('must not spawn')
+    }) as never
+  })
+  const gone = '/tmp/slz-definitely-deleted-worktree-xyz'
+  const err = await Promise.resolve(
+    backend.spawn({
+      sessionId: 't:1',
+      taskId: 't',
+      computerId: null,
+      binaryName: 'claude',
+      args: [],
+      cwd: gone,
+      env: {}
+    })
+  ).then(
+    () => null,
+    (e: unknown) => e
+  )
+  expect(err).toMatchObject({ code: 'cwd-missing', path: gone })
+  expect(spawned).toBe(false)
+})

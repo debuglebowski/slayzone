@@ -10,7 +10,7 @@ export function AgentProblemCard({
 }: {
   item: Extract<TimelineItem, { kind: 'agent-problem' }>
 }): React.JSX.Element {
-  const { restartAgent, restartingAgent, takeOver, onOpenUrl } = useChatView()
+  const { restartAgent, restartingAgent, takeOver, unlinkWorktree, onOpenUrl } = useChatView()
   const { title, hint, inUse } = agentProblemText(item)
   const product = item.binary ? chatProviderForBinary(item.binary) : null
   if (item.resolved) {
@@ -39,6 +39,9 @@ export function AgentProblemCard({
       <div className="flex items-center gap-1.5 font-medium text-destructive">
         <AlertTriangle className="size-3.5 shrink-0" />
         <span>{title}</span>
+        {item.attempts && item.attempts > 1 ? (
+          <span className="font-normal text-muted-foreground">({item.attempts}×)</span>
+        ) : null}
       </div>
       <p className="mt-1 text-foreground">{hint}</p>
       <p className="mt-1 font-mono text-2xs text-muted-foreground break-words">{item.message}</p>
@@ -51,6 +54,16 @@ export function AgentProblemCard({
             onClick={() => takeOver()}
           >
             Continue here
+          </button>
+        ) : null}
+        {item.code === 'cwd-missing' && unlinkWorktree ? (
+          <button
+            type="button"
+            disabled={restartingAgent}
+            className="rounded border border-border px-2 py-0.5 font-medium text-foreground hover:bg-accent disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
+            onClick={() => unlinkWorktree()}
+          >
+            Unlink worktree
           </button>
         ) : null}
         {restartAgent ? (

@@ -14,6 +14,7 @@ import {
 import type { SidebarViewContext } from '../types'
 import {
   agentBucket,
+  stageOfTasks,
   nestSections,
   rowTimeSince,
   rowTimeTitle,
@@ -72,8 +73,8 @@ export function TasksBlock({
   // its state (`agentGroup`). A preview (mock states) has none.
   const blockedSessions = useBlockedTaskIds()
   const blockedOf = (taskId: string): boolean => !agentStates && blockedSessions.has(taskId)
-  // A done task never needs you (`agentGroup`).
-  const doneOf = (taskId: string): boolean => doneTaskIds?.has(taskId) ?? false
+  // A done task never needs you, one in triage only when blocked (`agentGroup`).
+  const stageOf = stageOfTasks(doneTaskIds, ctx.columnsByProjectId)
   const now = useNow(60_000)
 
   const listed = tasksForBlock(config, {
@@ -84,6 +85,7 @@ export function TasksBlock({
     sessionTaskIds: ctx.sessionTaskIds ?? EMPTY_SESSION_TASK_IDS,
     openTabTaskIds: data.openTabOrder,
     doneTaskIds,
+    columnsByProjectId: ctx.columnsByProjectId,
     taskTags,
     activeProjectIds: data.activeProjectIds,
     now: new Date(now)
@@ -106,6 +108,7 @@ export function TasksBlock({
       stateOf,
       blockedOf,
       doneTaskIds,
+      columnsByProjectId: ctx.columnsByProjectId,
       pinnedIds: data.pinnedSet,
       blockedIds: blockedTaskIds,
       projects: data.sortedProjects,
@@ -195,7 +198,7 @@ export function TasksBlock({
           s.tasks.flatMap((t) => {
             const mainState = stateOf(t.id)
             const blocked = blockedOf(t.id)
-            const bucket = agentBucket(t, mainState, blocked, doneOf(t.id))
+            const bucket = agentBucket(t, mainState, blocked, stageOf(t))
             const since = rowTimeSince(t, bucket)
             if (since == null) return []
             const age = {

@@ -374,6 +374,35 @@ test('cached references lose deleted titles without deleting another user’s la
   ).toBeUndefined()
 })
 
+test("erasing a user takes their calendar (account, events, token) and leaves another user's", async () => {
+  const { h, root } = await fixture()
+  for (const u of ['alice', 'bob']) {
+    h.db
+      .prepare(
+        "INSERT INTO calendar_accounts(id,user_id,provider,email,connected_at) VALUES(?,?,'google',?,1)"
+      )
+      .run(`acc-${u}`, u, `${u}@example.com`)
+    h.db
+      .prepare(
+        "INSERT INTO calendar_events(account_id,calendar_id,id,title,start_at,end_at,type,attendees,free,all_day) VALUES(?,'c','e',?,1,2,'default',0,0,0)"
+      )
+      .run(`acc-${u}`, `${u} private meeting`)
+    h.db
+      .prepare('INSERT INTO settings(key,value) VALUES(?,?)')
+      .run(`integration:credential:google-calendar:${u}`, 'hub1:x')
+  }
+  await eraseContent(h.slayDb, root, { kind: 'user', userId: 'alice' })
+  expect(h.db.prepare('SELECT user_id FROM calendar_accounts').all()).toEqual([{ user_id: 'bob' }])
+  expect(h.db.prepare('SELECT title FROM calendar_events').all()).toEqual([
+    { title: 'bob private meeting' }
+  ])
+  expect(
+    h.db
+      .prepare("SELECT key FROM settings WHERE key LIKE 'integration:credential:google-calendar:%'")
+      .all()
+  ).toEqual([{ key: 'integration:credential:google-calendar:bob' }])
+})
+
 test("a space's project filter narrows when a project is erased; the space and its blocks stay", async () => {
   const { h, root } = await fixture()
   // Tasks blocks filter by project ids (tabs-state `spaces.ts`): an erased project

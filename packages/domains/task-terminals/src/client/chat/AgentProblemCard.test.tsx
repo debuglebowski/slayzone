@@ -46,6 +46,28 @@ describe('AgentProblemCard', () => {
     expect(restartAgent).not.toHaveBeenCalled()
   })
 
+  it('a deleted task folder says so — never "not installed" — and offers Unlink worktree', () => {
+    const unlinkWorktree = vi.fn()
+    card(
+      problem({
+        code: 'cwd-missing',
+        binary: 'claude',
+        path: '/r/.claude/worktrees/gone',
+        message: 'working folder /r/.claude/worktrees/gone no longer exists on this computer'
+      }),
+      { restartAgent: vi.fn(), unlinkWorktree }
+    )
+    expect(document.body.textContent).toContain("This task's folder no longer exists")
+    expect(document.body.textContent).not.toContain("isn't installed")
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink worktree' }))
+    expect(unlinkWorktree).toHaveBeenCalledTimes(1)
+  })
+
+  it('the same failure repeated shows a count, not more cards', () => {
+    card(problem({ attempts: 3 }), { restartAgent: vi.fn() })
+    expect(document.body.textContent).toContain('3×')
+  })
+
   it('a card the agent started after says so and offers no Retry', () => {
     const restartAgent = vi.fn()
     card(problem({ resolved: true }), { restartAgent, takeOver: vi.fn() })

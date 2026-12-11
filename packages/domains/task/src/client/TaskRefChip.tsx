@@ -1,7 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { isCompletedStatus, type Project } from '@slayzone/projects-contracts'
 import { RefChip, RefDot, resolveIdRef, type RefDotTone } from '@slayzone/refs/client'
-import { isStatusReportType, statusLine, taskAgentGroup, type Task } from '@slayzone/task-contracts'
+import {
+  isStatusReportType,
+  statusLine,
+  taskAgentGroup,
+  taskStage,
+  type Task
+} from '@slayzone/task-contracts'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import { useBlockedTaskIds, useSessionStateRaw } from '@slayzone/terminal/client'
 import { HubScope } from '@slayzone/transport/client'
@@ -57,7 +63,8 @@ function useTaskChipState(task: Task, projects: readonly Project[]): TaskChipSta
   const done = isCompletedStatus(task.status, columns)
   return taskChipState({
     // Needs you: the agent group (agent state only).
-    waiting: taskAgentGroup(task, agent, blocked, done) === 'needs-you',
+    waiting:
+      taskAgentGroup(task, agent, blocked, taskStage(task.status, columns, done)) === 'needs-you',
     agent,
     done
   })

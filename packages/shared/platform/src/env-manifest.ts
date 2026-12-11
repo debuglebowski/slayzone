@@ -137,6 +137,10 @@ export const ENV_MANIFEST: Record<string, EnvScope> = {
   SLAYZONE_HUB_OIDC_CLIENT_ID: 'infra',
   SLAYZONE_HUB_OIDC_SCOPES: 'infra',
   SLAYZONE_HUB_OIDC_CLIENT_SECRET: 'secret',
+  // Hub-only; the Google OAuth client users connect their calendars with (rest
+  // google-calendar.ts). The id is wiring, the secret a credential.
+  SLAYZONE_HUB_GOOGLE_CLIENT_ID: 'infra',
+  SLAYZONE_HUB_GOOGLE_CLIENT_SECRET: 'secret',
   // Operator-facing hub name (`slay hub ls`/`stop` address a hub by it). Infra,
   // not global: it identifies THIS hub process, so inheriting it into a task
   // terminal — which may target a different hub entirely — would mislabel.

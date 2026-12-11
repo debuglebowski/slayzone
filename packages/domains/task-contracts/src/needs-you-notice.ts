@@ -1,5 +1,5 @@
 import type { TerminalState } from '@slayzone/terminal-contracts'
-import { isAcknowledged, taskAgentGroup, type AgentGroupTask } from './agent-group'
+import { isAcknowledged, taskAgentGroup, type AgentGroupTask, type TaskStage } from './agent-group'
 import type { Task } from './types'
 
 /**
@@ -12,7 +12,7 @@ import type { Task } from './types'
  * - `in`: the group is Needs you.
  * - `out`: it is not, for a reason the user can see — acknowledged, the main agent
  *   working with nothing blocking, the agent gone (`dead`), snoozed, done, archived,
- *   deleted.
+ *   deleted, in triage (not accepted yet) with nothing blocking.
  *   A new task nobody touched yet (`untouched`) tells no one either: it is in Needs
  *   you, but there is no news in it (the user or an agent just made it) — unless an
  *   agent of it is blocked on the user.
@@ -44,20 +44,22 @@ const NO_AGENT: ReadonlySet<TerminalState | undefined> = new Set<TerminalState |
 /**
  * `task`: its row (null: deleted or unknown). `mainState`: its MAIN agent's state.
  * `blocked`: any agent session of it is clearly blocked on the user (`isSessionBlocked`
- * over its sessions). `done`: its status
- * is a done column of its project (`isTerminalStatus`).
+ * over its sessions). `stage`: where its status puts it (`taskStage`; done: a terminal
+ * column of its project, `isTerminalStatus`).
  */
 export function needsYouVerdict(
   task: NeedsYouTask | null,
   mainState: TerminalState | undefined,
   blocked: boolean,
-  done: boolean,
+  stage: TaskStage,
   now: number = Date.now()
 ): NeedsYouVerdict {
-  if (!task || task.archived_at || done) return 'out'
+  if (!task || task.archived_at || stage === 'done') return 'out'
+  // In triage: not work yet, no news, unless an agent of it is blocked on the user.
+  if (stage === 'triage' && !blocked) return 'out'
   // A new task nobody touched yet: no news, whatever its agent does, unless blocked.
   if (task.untouched && !blocked) return 'out'
-  if (taskAgentGroup(task, mainState, blocked, false, now) === 'needs-you') {
+  if (taskAgentGroup(task, mainState, blocked, stage, now) === 'needs-you') {
     // In the group by a blocker (never while snoozed: the group drops it then).
     if (blocked) return 'in'
     return NO_AGENT.has(mainState) ? 'held' : 'in'

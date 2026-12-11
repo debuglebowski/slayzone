@@ -635,6 +635,7 @@ run_harness packages/apps/app/src/main/panel-link-bridge.test.ts
 run_harness packages/apps/app/src/main/browser-host-routing.test.ts
 # Client host over IPC: sender check, allowlist, inputs, fan-out, update-status replay.
 run_harness packages/apps/app/src/main/client-host-ipc.test.ts
+run_harness packages/apps/app/src/main/oauth-loopback.test.ts
 # Criterion 4: the same migration against a COPY of a real store. Opt-in — no-ops
 # unless SLAYZONE_REAL_STORE_FIXTURE points at a real slayzone.sqlite. Asserts the
 # ORIGINAL is byte-untouched, because a test that reads your live database is one
@@ -2328,7 +2329,9 @@ run_harness packages/domains/rest/src/shared/parse.test.ts
 run_harness packages/domains/rest/src/shared/simulate.test.ts
 run_harness packages/domains/rest/src/shared/log.test.ts
 run_harness packages/domains/rest/src/server/rest-router.test.ts
+run_harness packages/domains/rest/src/server/calendar-router.test.ts
 run_harness packages/domains/task/src/client/superslay/restLogger.test.ts
+run_harness packages/domains/task/src/client/superslay/restLabels.test.ts
 
 # Everything registered above runs here, in concurrent lanes (see runners.sh): the node
 # harness runs, ONE vitest run over every run_vitest_files group, and the package runs.

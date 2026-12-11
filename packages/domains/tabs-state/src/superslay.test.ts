@@ -94,8 +94,16 @@ describe('waitReason', () => {
     snoozed_until: null
   }
   it('a done task never waits on you, blocked or not', () => {
-    expect(waitReason(unacked, 'idle', false, true)).toBeNull()
-    expect(waitReason(unacked, 'error', 'permission', true)).toBeNull()
+    expect(waitReason(unacked, 'idle', false, 'done')).toBeNull()
+    expect(waitReason(unacked, 'error', 'permission', 'done')).toBeNull()
+  })
+
+  it('a task in triage waits on no one until accepted, unless an agent of it asks', () => {
+    const fresh = { ...unacked, untouched: true }
+    for (const state of ['idle', 'error', 'dead', undefined, 'background', 'hibernated'])
+      expect(waitReason(fresh, state, false, 'triage'), String(state)).toBeNull()
+    expect(waitReason(fresh, 'idle', 'question', 'triage')).toBe('asks')
+    expect(waitReason(fresh, 'idle', 'permission', 'triage')).toBe('permission')
   })
 
   it('a blocker wins (a question before a permission), then an error, then a stop', () => {
@@ -194,6 +202,12 @@ describe('needsYouSince', () => {
       Date.parse(created_at)
     )
   })
+
+  it('accepted from triage: since it was accepted', () => {
+    const created_at = '2026-12-10T10:00:00.000Z'
+    const accepted_at = Date.parse('2026-12-11T09:00:00.000Z')
+    expect(needsYouSince(task('a', { untouched: true, created_at, accepted_at }))).toBe(accepted_at)
+  })
 })
 
 describe('waitingTasks', () => {
@@ -208,8 +222,19 @@ describe('waitingTasks', () => {
     tasks,
     stateOf: (id: string) => states[id],
     blockers: new Map(Object.entries(blockers)),
-    isDone: (t: SuperSlayTask) => t.status === 'done',
+    stageOf: (t: SuperSlayTask) =>
+      t.status === 'done'
+        ? ('done' as const)
+        : t.status === 'inbox'
+          ? ('triage' as const)
+          : ('open' as const),
     now: 0
+  })
+
+  it('leaves out tasks in triage (not accepted yet), unless an agent of it asks', () => {
+    const fresh = { acknowledged: false, untouched: true, status: 'inbox' }
+    const out = waitingTasks(input([task('a', fresh), task('c', fresh)], { c: 'question' }))
+    expect(out.map((w) => [w.task.id, w.reason])).toEqual([['c', 'asks']])
   })
 
   it('every task waiting on you, with why and since when', () => {
@@ -560,7 +585,8 @@ describe('settings', () => {
       rest: DEFAULT_REST_SETTINGS,
       agentTaskId: null,
       historyKeepDays: 0,
-      spotlight: false
+      spotlight: false,
+      slide: 'vertical'
     })
     expect(panelColumns(DEFAULT_SUPERSLAY_SETTINGS.layout)).toEqual([
       ['queue', 'shown'],
@@ -601,6 +627,7 @@ describe('settings', () => {
         agentTaskId: 't9',
         leftOutTaskIds: ['t3', 7, 't3'],
         spotlight: 'yes',
+        slide: 'diagonal',
         panels: {
           order: ['agent', 'nope', 'task', 'agent'],
           shown: ['task', 'timeline', 'nope'],
@@ -636,9 +663,12 @@ describe('settings', () => {
       leftOutTaskIds: ['t3'],
       layout: expect.anything(),
       historyKeepDays: 0,
-      spotlight: false
+      spotlight: false,
+      slide: 'vertical'
     })
     expect(parseSuperSlaySettings('{"spotlight": true}').spotlight).toBe(true)
+    expect(parseSuperSlaySettings('{"slide": "horizontal"}').slide).toBe('horizontal')
+    expect(parseSuperSlaySettings('{"slide": "off"}').slide).toBe('off')
     // Panels kept before they were a layout: a column each.
     expect(panelColumns(parsed.layout)).toEqual([
       // Unknown and repeated panels dropped, missing ones after the rest. Widths in
