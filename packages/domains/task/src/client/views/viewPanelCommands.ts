@@ -10,6 +10,8 @@ export type ViewPanelCommand =
   | { type: 'git-tab'; tab: GitTabId }
   | { type: 'open-file'; filePath: string }
   | { type: 'toggle-search' }
+  /** An Artifacts panel's file tree (⇧⌘X). */
+  | { type: 'toggle-sidebar' }
 
 export interface ViewPanelHandle {
   run: (command: ViewPanelCommand) => void

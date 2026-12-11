@@ -25,6 +25,12 @@ const BROWSER_DEFAULT_PASSTHROUGH = new Set([
   'arrowright' // caret to line start/end (and the app's back/forward stays out of the page)
 ])
 
+/**
+ * Shifted, these are app shortcuts, not the page's: ⇧⌘C, ⇧⌘X (Artifacts sidebar), ⇧⌘A.
+ * ⇧⌘V (paste and match style), ⇧⌘Z (redo) and shifted arrows (select) stay the page's.
+ */
+const SHIFTED_TO_APP = new Set(['c', 'x', 'a'])
+
 export type BrowserViewKeyInput = Pick<
   Electron.Input,
   'type' | 'key' | 'control' | 'meta' | 'shift' | 'alt'
@@ -67,7 +73,9 @@ export function classifyBrowserViewKey(
   const key = input.key.toLowerCase()
   const primary = isPrimaryModifier({ metaKey: input.meta, ctrlKey: input.control }, platform)
 
-  if (BROWSER_DEFAULT_PASSTHROUGH.has(key) && primary && !input.alt) return { kind: 'passthrough' }
+  const shiftedToApp = input.shift && SHIFTED_TO_APP.has(key)
+  if (BROWSER_DEFAULT_PASSTHROUGH.has(key) && primary && !input.alt && !shiftedToApp)
+    return { kind: 'passthrough' }
   if (!primary) return { kind: 'forward' }
 
   if (key === 'r' && !input.alt) {

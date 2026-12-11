@@ -295,6 +295,8 @@ export interface ArtifactsPanelHandle {
   selectArtifact: (id: string) => void
   createArtifact: () => void
   toggleSearch: () => void
+  /** Show or hide the file tree (⇧⌘X, routed here by the page). */
+  toggleSidebar: () => void
 }
 
 export interface ArtifactsPanelProps {

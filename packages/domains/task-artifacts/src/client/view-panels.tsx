@@ -3,6 +3,7 @@ import { FileText } from 'lucide-react'
 import { hubFeatureOrThrow } from '@slayzone/transport/client'
 import {
   PanelFrame,
+  registerViewPanelHandle,
   useLayoutHost,
   useViewContext,
   type InjectedViewPanels,
@@ -13,6 +14,7 @@ import { artifactIdOf, type ArtifactsSidebarState } from '@slayzone/task-contrac
 import { useStableCallback } from '@slayzone/ui'
 import { useTRPC, useTRPCClient } from './trpc'
 import { ArtifactsPanel } from './task-panels'
+import type { ArtifactsPanelHandle } from './ArtifactsPanel.types'
 
 /**
  * A view's own artifacts (docs/plans/spaces-and-views.md, phase 2: views own artifacts
@@ -127,6 +129,15 @@ export function ViewArtifactsPanel({ panelId, instance }: LayoutPanelProps): Rea
   const { ownerId, unsupported, error } = useViewArtifactOwner(viewId)
   const settings = instance.settings
   const patch = (p: Record<string, unknown>): void => panels.updateInstanceSettings(panelId, p)
+  // The view routes ⇧⌘X to one panel (ViewPage): this one, when it is the target.
+  const handleRef = (handle: ArtifactsPanelHandle | null): (() => void) | undefined =>
+    handle
+      ? registerViewPanelHandle(panelId, {
+          run: (command) => {
+            if (command.type === 'toggle-sidebar') handle.toggleSidebar()
+          }
+        })
+      : undefined
   return (
     <PanelFrame
       kind="artifacts"
@@ -136,6 +147,7 @@ export function ViewArtifactsPanel({ panelId, instance }: LayoutPanelProps): Rea
     >
       {ownerId ? (
         <ArtifactsPanel
+          ref={handleRef}
           taskId={ownerId}
           ownerKind="view"
           isResizing={isResizing}

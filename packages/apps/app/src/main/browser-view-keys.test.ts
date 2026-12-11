@@ -22,6 +22,23 @@ describe('classifyBrowserViewKey — macOS (primary = Cmd)', () => {
     expect(classifyBrowserViewKey(key('r', { shift: true }), 'mac')).toEqual({ kind: 'ignore' })
   })
 
+  it('⇧⌘C / ⇧⌘X / ⇧⌘A are app shortcuts (Artifacts sidebar…), not copy / cut / select all', () => {
+    for (const k of ['c', 'x', 'a', 'C', 'X', 'A']) {
+      expect(classifyBrowserViewKey(key(k, { meta: true, shift: true }), 'mac'), k).toEqual({
+        kind: 'forward'
+      })
+      expect(classifyBrowserViewKey(key(k, { control: true, shift: true }), 'other'), k).toEqual({
+        kind: 'forward'
+      })
+    }
+    // Paste and match style, redo and select-to-line-edge stay the page's.
+    for (const k of ['v', 'z', 'arrowleft']) {
+      expect(classifyBrowserViewKey(key(k, { meta: true, shift: true }), 'mac'), k).toEqual({
+        kind: 'passthrough'
+      })
+    }
+  })
+
   it('passes native edit/scroll combos through to the page', () => {
     for (const k of ['c', 'v', 'x', 'a', 'z', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
       expect(classifyBrowserViewKey(key(k, { meta: true }), 'mac')).toEqual({ kind: 'passthrough' })

@@ -824,6 +824,10 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const isInstanceShown = useStableCallback((instanceId: string): boolean =>
     isInstanceVisible(taskLayout.layout, instanceId)
   )
+  /** On screen: shown and its group's shown tab (or in that tab's split). */
+  const isInstanceOnScreenNow = useStableCallback((instanceId: string): boolean =>
+    isInstanceOnScreen(taskLayout.layout, instanceId)
+  )
   // The agent/terminal panel owning terminal shortcuts (⌘T, ⌘D): only one container
   // may answer them, or every agent panel would open a tab.
   const [focusedTerminalPanel, setFocusedTerminalPanel] = useState('terminal')
@@ -2031,6 +2035,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         bound('panel-terminal', builtin('terminal'), () => togglePanelKind('terminal')),
         bound('panel-processes', builtin('processes'), () => togglePanelKind('processes')),
         bound('panel-artifacts', builtin('artifacts'), () => togglePanelKind('artifacts')),
+        // The target artifacts panel's file tree (the focused one), when it is shown.
+        bound(
+          'artifacts-toggle-sidebar',
+          () => builtin('artifacts')() && isInstanceOnScreenNow(targetOf('artifacts')),
+          () => artifactsHandles.get(targetOf('artifacts'))?.toggleSidebar()
+        ),
         bound('panel-tests', builtin('tests'), () => togglePanelKind('tests')),
         bound('panel-browser', builtin('browser'), () => togglePanelKind('browser'), 'rich'),
         bound('panel-settings', builtin('settings'), () => togglePanelKind('settings'), 'editor'),
@@ -2073,10 +2083,12 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     handlePanelToggle,
     targetOf,
     isInstanceShown,
+    isInstanceOnScreenNow,
     togglePanelKind,
     toggleGitTab,
     browserHandles,
-    editorHandles
+    editorHandles,
+    artifactsHandles
   ])
 
   const handleCreateSubTask = async (title: string): Promise<void> => {

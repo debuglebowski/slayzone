@@ -28,11 +28,8 @@ import {
   TooltipContent,
   TooltipProvider,
   PulseGrid,
-  matchesShortcut,
-  useShortcutStore,
   useShortcutDisplay,
   withShortcut,
-  withModalGuard,
   useStableCallback
 } from '@slayzone/ui'
 import { useMutation } from '@tanstack/react-query'
@@ -281,19 +278,9 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
       onSidebarStateChange?.(state)
     })
     const toggleSidebar = useStableCallback(() => commitSidebar({ visible: !sidebarShown }))
-    const sidebarKeys = useShortcutStore((s) => s.getKeys('artifacts-toggle-sidebar'))
-    const isRecordingShortcut = useShortcutStore((s) => s.isRecording)
+    // ⇧⌘X is the page's to route (task page, view): only the panel it targets toggles —
+    // not every mounted one (SuperSlay's covered tab, a second artifacts panel).
     const sidebarShortcut = useShortcutDisplay('artifacts-toggle-sidebar')
-    useEffect(() => {
-      if (!sidebarKeys || isRecordingShortcut || pinned) return
-      const handleKeyDown = withModalGuard((event: KeyboardEvent) => {
-        if (event.defaultPrevented || !matchesShortcut(event, sidebarKeys)) return
-        event.preventDefault()
-        toggleSidebar()
-      })
-      window.addEventListener('keydown', handleKeyDown)
-      return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [sidebarKeys, isRecordingShortcut, pinned, toggleSidebar])
     const [findOpen, setFindOpen] = useState(false)
     const [findQuery, setFindQuery] = useState('')
     const [findActiveIndex, setFindActiveIndex] = useState(0)
@@ -430,9 +417,12 @@ export const ArtifactsPanel = forwardRef<ArtifactsPanelHandle, ArtifactsPanelPro
         createArtifact: () => {
           if (!readOnly) setCreating({ parentFolderId: null, type: 'file' })
         },
-        toggleSearch: () => setSidebarMode((m) => (m === 'search' ? 'tree' : 'search'))
+        toggleSearch: () => setSidebarMode((m) => (m === 'search' ? 'tree' : 'search')),
+        toggleSidebar: () => {
+          if (!pinned) toggleSidebar()
+        }
       }),
-      [setSelectedId, readOnly]
+      [setSelectedId, readOnly, pinned, toggleSidebar]
     )
 
     // --- Inline create/rename handlers ---

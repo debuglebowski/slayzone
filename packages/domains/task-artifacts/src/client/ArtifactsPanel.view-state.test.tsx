@@ -762,7 +762,7 @@ it('keeps the native file picker and path upload for a local task', async () => 
   expect(uploads.uploadBlob).not.toHaveBeenCalled()
 })
 
-// The default binding, ⇧⌘X ('artifacts-toggle-sidebar' in @slayzone/shortcuts).
+// The default binding, ⇧⌘X ('artifacts-toggle-sidebar' in @slayzone/shortcuts), on window.
 function pressSidebarShortcut(key = 'x') {
   const event = new KeyboardEvent('keydown', {
     key,
@@ -774,37 +774,32 @@ function pressSidebarShortcut(key = 'x') {
   act(() => window.dispatchEvent(event))
   return event.defaultPrevented
 }
+/** ⇧⌘X as the page around the panel routes it: to this panel's handle. */
+const toggleSidebar = () => act(() => handle.current?.toggleSidebar())
 
-describe('ArtifactsPanel sidebar shortcut', () => {
-  it('toggles the sidebar in both directions with the default binding', async () => {
+// ⇧⌘X is routed by the page around the panel (TaskDetailPage, ViewPage) to the panel
+// it targets. A panel listening itself toggled with every other mounted one, and the
+// first listener ate the key: SuperSlay's covered tab toggled, not the task shown.
+describe('ArtifactsPanel sidebar toggle', () => {
+  it('toggles the sidebar in both directions through its handle', async () => {
     await mountLoaded()
     expect(screen.getByTestId('artifacts-sidebar')).toBeTruthy()
-    expect(pressSidebarShortcut()).toBe(true)
+    toggleSidebar()
     expect(screen.queryByTestId('artifacts-sidebar')).toBeNull()
-    expect(pressSidebarShortcut()).toBe(true)
+    toggleSidebar()
     expect(screen.getByTestId('artifacts-sidebar')).toBeTruthy()
   })
 
-  it('follows live customizations and can be cleared', async () => {
+  it('never takes ⇧⌘X off window itself', async () => {
     await mountLoaded()
-    act(() =>
-      useShortcutStore.setState({ overrides: { 'artifacts-toggle-sidebar': 'mod+shift+m' } })
-    )
     expect(pressSidebarShortcut()).toBe(false)
-    expect(pressSidebarShortcut('m')).toBe(true)
-    expect(screen.queryByTestId('artifacts-sidebar')).toBeNull()
-
-    act(() => useShortcutStore.setState({ overrides: { 'artifacts-toggle-sidebar': null } }))
-    expect(pressSidebarShortcut('m')).toBe(false)
-    expect(pressSidebarShortcut()).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Show sidebar' }))
     expect(screen.getByTestId('artifacts-sidebar')).toBeTruthy()
   })
 
   // The sidebar's own file keys (⌘C/X/V/D/A) and the panel's ⌘F are bare-modifier
   // only. Chromium on macOS reports ⌘⇧+letter lowercase, so a check on `key` alone
   // took ⇧⌘X as Cut and ate the toggle — and ⇧⌘A/D/F from the app likewise.
-  it('toggles from a focused sidebar row; shifted keys are never the sidebar’s own', async () => {
+  it('shifted keys from a focused sidebar row are never the sidebar’s own', async () => {
     await mountLoaded()
     const press = (key: string, shiftKey: boolean) => {
       const rowButton = within(screen.getByTestId('artifacts-sidebar')).getAllByRole('button')[0]
@@ -828,12 +823,7 @@ describe('ArtifactsPanel sidebar shortcut', () => {
       return { notPrevented, reachedWindow }
     }
 
-    expect(press('x', true).notPrevented).toBe(false)
-    expect(screen.queryByTestId('artifacts-sidebar')).toBeNull()
-    act(() => pressSidebarShortcut())
-    expect(screen.getByTestId('artifacts-sidebar')).toBeTruthy()
-
-    for (const key of ['c', 'v', 'd', 'a', 'f']) {
+    for (const key of ['x', 'c', 'v', 'd', 'a', 'f']) {
       expect(press(key, true), `⇧+mod+${key}`).toEqual({ notPrevented: true, reachedWindow: true })
     }
     expect(findInput()).toBeNull()
@@ -841,32 +831,13 @@ describe('ArtifactsPanel sidebar shortcut', () => {
     expect(press('c', false).notPrevented).toBe(false)
   })
 
-  it('unregisters while the task tab is hidden and rebinds on show', async () => {
-    const view = await mountLoaded()
-    view.rerender(<Tab mode="hidden" />)
-    expect(pressSidebarShortcut()).toBe(false)
-    view.rerender(<Tab mode="visible" />)
+  it('a pinned panel (one artifact, no tree) ignores the toggle', async () => {
+    render(<Tab mode="visible" panel={{ pinnedArtifactId: 'a1' }} />)
+    await waitFor(() => expect(viewer().dataset.artifact).toBe('a1'))
     await idle()
-    expect(pressSidebarShortcut()).toBe(true)
+    toggleSidebar()
     expect(screen.queryByTestId('artifacts-sidebar')).toBeNull()
-  })
-
-  it('does not toggle while recording a shortcut or a modal is open', async () => {
-    await mountLoaded()
-    act(() => useShortcutStore.setState({ isRecording: true }))
-    expect(pressSidebarShortcut()).toBe(false)
-    act(() => useShortcutStore.setState({ isRecording: false }))
-
-    const modal = document.createElement('div')
-    modal.setAttribute('data-slot', 'dialog-overlay')
-    modal.setAttribute('data-state', 'open')
-    document.body.append(modal)
-    try {
-      expect(pressSidebarShortcut()).toBe(false)
-      expect(screen.getByTestId('artifacts-sidebar')).toBeTruthy()
-    } finally {
-      modal.remove()
-    }
+    expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull()
   })
 })
 
@@ -914,12 +885,12 @@ describe('ArtifactsPanel sidebar persistence (per task)', () => {
     expect(onSidebarStateChange).not.toHaveBeenCalled()
   })
 
-  it('reports a toggle (button and shortcut)', async () => {
+  it('reports a toggle (button and handle)', async () => {
     const { onSidebarStateChange } = renderWith({ visible: true, width: 250 })
     await idle()
     fireEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }))
     expect(onSidebarStateChange).toHaveBeenLastCalledWith({ visible: false, width: 250 })
-    pressSidebarShortcut()
+    toggleSidebar()
     expect(onSidebarStateChange).toHaveBeenLastCalledWith({ visible: true, width: 250 })
   })
 

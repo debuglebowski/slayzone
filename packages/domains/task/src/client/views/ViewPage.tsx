@@ -3,6 +3,7 @@ import { EllipsisVertical, Plus, RotateCcw, SlidersHorizontal } from 'lucide-rea
 import {
   findTab,
   isColumnVisible,
+  isInstanceOnScreen,
   isProjectViewPanelKind,
   parseTaskLayout,
   PROJECT_VIEW_PANEL_KINDS,
@@ -297,8 +298,20 @@ function ViewWorkspace({
   // on another tab, they switch to theirs. Editor search (⌘⇧F) shows the Editor's search.
   const onShortcut = useEffectEvent((e: KeyboardEvent): void => {
     const { isRecording, getKeys } = useShortcutStore.getState()
-    if (isRecording || !project) return
+    if (isRecording) return
     const pressed = (id: string | undefined): boolean => !!id && matchesShortcut(e, getKeys(id))
+    // ⇧⌘X: the file tree of the Artifacts panel focused last, else the first on screen.
+    if (pressed('artifacts-toggle-sidebar')) {
+      const onScreen = (id: string | null): id is string =>
+        !!id && layout.instances[id]?.kind === 'artifacts' && isInstanceOnScreen(layout, id)
+      const first = Object.keys(layout.instances).find(onScreen) ?? null
+      const target = onScreen(focusedPanel) ? focusedPanel : first
+      if (!target) return
+      e.preventDefault()
+      sendViewPanelCommand(target, { type: 'toggle-sidebar' })
+      return
+    }
+    if (!project) return
     if (pressed('editor-search')) {
       e.preventDefault()
       sendViewPanelCommand(showKind('editor'), { type: 'toggle-search' })
@@ -327,11 +340,11 @@ function ViewWorkspace({
     else showKind(kind)
   })
   useEffect(() => {
-    if (!isActive || !project) return
+    if (!isActive) return
     const onKeyDown = withModalGuard((e: KeyboardEvent): void => onShortcut(e))
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isActive, project])
+  }, [isActive])
 
   // The search palette opens a file here: in the view's Editor, as on the project's Home.
   const openFile = useStableCallback((filePath: string): void => {
