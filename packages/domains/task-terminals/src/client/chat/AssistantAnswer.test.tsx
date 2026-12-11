@@ -207,7 +207,8 @@ describe('assistant answer presentation', () => {
           chatPreviewLatestActivity: true,
           chatShowActivityMessages: true,
           chatShowThinking: true,
-          chatShowActivityTools: true
+          chatShowActivityTools: true,
+          chatShowMessagesOutsideActivities: false
         }}
       />
     )
@@ -254,7 +255,8 @@ describe('assistant answer presentation', () => {
           chatPreviewLatestActivity: true,
           chatShowActivityMessages: true,
           chatShowThinking: true,
-          chatShowActivityTools: true
+          chatShowActivityTools: true,
+          chatShowMessagesOutsideActivities: false
         }}
       />
     )

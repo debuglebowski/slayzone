@@ -104,6 +104,8 @@ export interface AppearanceSettings {
   chatPreviewLatestActivity: boolean
   chatShowActivityMessages: boolean
   chatShowActivityTools: boolean
+  /** A turn's messages are rows of their own; only the work between them folds (`chat_show_messages_outside_activities`). */
+  chatShowMessagesOutsideActivities: boolean
   chatFileEditsOpenByDefault: boolean
   chatShowMessageMeta: boolean
   /** A chat turn's Artifacts (the cards of what it created) start open (`chat_expand_artifacts`). */
@@ -220,6 +222,7 @@ export const appearanceDefaults: AppearanceSettings = {
   chatPreviewLatestActivity: true,
   chatShowActivityMessages: true,
   chatShowActivityTools: true,
+  chatShowMessagesOutsideActivities: false,
   chatFileEditsOpenByDefault: true,
   chatShowMessageMeta: true,
   chatExpandArtifacts: true,

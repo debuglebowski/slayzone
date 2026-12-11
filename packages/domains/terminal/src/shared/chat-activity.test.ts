@@ -443,3 +443,127 @@ describe('activity view artifacts', () => {
     expect(view.turns.get(reply)?.artifacts).toEqual([])
   })
 })
+
+describe('activity view: messages outside Activities', () => {
+  const outside = { messagesOutsideActivities: true }
+  const user = { kind: 'user-text', id: 'u1', text: 'Fix it', timestamp: 0 } as TimelineItem
+  const text = (id: string, extra: object = {}) =>
+    ({
+      kind: 'text',
+      role: 'assistant',
+      messageId: id,
+      text: id,
+      timestamp: 1,
+      ...extra
+    }) as TimelineItem
+  const tool = (id: string) =>
+    ({
+      kind: 'tool',
+      invocation: { id, name: 'Bash', input: {}, status: 'done' },
+      timestamp: 1
+    }) as TimelineItem
+  const thinking = { kind: 'thinking', messageId: 'th', text: 'Hmm', timestamp: 1 } as TimelineItem
+  const answer = text('answer')
+  const later = text('later')
+  const final = text('final')
+  const [t1, t2, t3] = [tool('t1'), tool('t2'), tool('t3')]
+
+  it('off (default): every message but the last folds into the Activities', () => {
+    const view = activityView([user, answer, t1, final, result], false)
+    expect(view.rows).toEqual([user, final])
+    expect(view.turns.get(final)?.items).toEqual([answer, t1])
+  })
+
+  it('messages are rows in order; the work between them folds into its own Activities', () => {
+    const rows = [user, answer, t1, t2, later, thinking, t3, final, result]
+    const view = activityView(rows, false, undefined, outside)
+    expect(view.rows).toEqual([user, answer, later, final])
+    expect(view.turns.get(answer)).toMatchObject({ items: [t1, t2], final: null, active: false })
+    expect(view.turns.get(later)).toMatchObject({ items: [thinking, t3], final: null })
+    expect(view.turns.get(final)).toMatchObject({ items: [], final, result, active: false })
+    expect(view.turns.has(user)).toBe(false)
+    expect(view.hosts.get(t1)).toBe(answer)
+    expect(view.hosts.get(t3)).toBe(later)
+    expect(view.hosts.get(result)).toBe(final)
+  })
+
+  it('work before the first message folds under the row before it', () => {
+    const view = activityView([user, thinking, t1, final, result], false, undefined, outside)
+    expect(view.rows).toEqual([user, final])
+    expect(view.turns.get(user)).toMatchObject({ items: [thinking, t1], hostIsActivity: false })
+    expect(view.turns.get(final)).toMatchObject({ items: [], final })
+  })
+
+  it('a running turn: the work after the latest message is the live part', () => {
+    const streaming = text('streaming', { stream: 'open' })
+    const view = activityView([user, answer, t1, streaming], true, undefined, outside)
+    expect(view.rows).toEqual([user, answer, streaming])
+    expect(view.turns.get(answer)).toMatchObject({ items: [t1], active: false })
+    expect(view.turns.get(streaming)).toMatchObject({ items: [], active: true, final: null })
+    const tools = activityView([user, answer, t1], true, undefined, outside)
+    expect(tools.turns.get(answer)).toMatchObject({ items: [t1], active: true })
+  })
+
+  it('an agent-started turn with work first: the first activity hosts it', () => {
+    const view = activityView([t1, answer, t2], true, undefined, outside)
+    expect(view.rows).toEqual([t1, answer])
+    expect(view.turns.get(t1)).toMatchObject({ items: [t1], hostIsActivity: true })
+    expect(view.turns.get(answer)).toMatchObject({ items: [t2], active: true })
+  })
+
+  it('sub-agents, files, artifacts and the result stay with the turn’s last part', () => {
+    const sub = { kind: 'sub-agent', toolUseId: 's1', timestamp: 1 } as TimelineItem
+    const files = { kind: 'files-changed', id: 'f1', timestamp: 2 } as TimelineItem
+    const view = activityView([user, answer, t1, sub, files, final, result], false, undefined, {
+      messagesOutsideActivities: true
+    })
+    expect(view.rows).toEqual([user, answer, final])
+    expect(view.turns.get(answer)).toMatchObject({ items: [t1], subAgents: [], files: [] })
+    expect(view.turns.get(final)).toMatchObject({ subAgents: [sub], files: [files], result })
+  })
+
+  it('an interrupted turn: the interruption is the turn’s answer row', () => {
+    const stop = { kind: 'interrupted', timestamp: 2 } as TimelineItem
+    const view = activityView([user, answer, t1, stop], false, undefined, outside)
+    expect(view.rows).toEqual([user, answer, stop])
+    expect(view.turns.get(answer)?.items).toEqual([t1])
+    expect(view.turns.get(stop)).toMatchObject({ items: [], final: null })
+  })
+
+  it('a trigger heads the turn when its first block comes first, else is its own row', () => {
+    const trigger = {
+      kind: 'turn-trigger',
+      subAgents: [],
+      notifications: [],
+      timestamp: 0
+    } as TimelineItem
+    const workFirst = activityView([trigger, t1, final, result], false, undefined, outside)
+    expect(workFirst.rows).toEqual([t1, final])
+    expect(workFirst.turns.get(t1)?.trigger).toBe(trigger)
+    const answerOnly = activityView([trigger, final, result], false, undefined, outside)
+    expect(answerOnly.rows).toEqual([final])
+    expect(answerOnly.turns.get(final)?.trigger).toBe(trigger)
+    const messageFirst = activityView([trigger, answer, t1, final, result], false, undefined, {
+      messagesOutsideActivities: true
+    })
+    expect(messageFirst.rows).toEqual([trigger, answer, final])
+    expect([...messageFirst.turns.values()].some((turn) => turn.trigger)).toBe(false)
+  })
+
+  it('marks the turn’s last part as continued by a message sent into it', () => {
+    const joined = { ...user, id: 'u2', joinsTurn: true } as TimelineItem
+    const view = activityView([user, t1, answer, joined], true, undefined, outside)
+    expect(view.turns.get(user)?.items).toEqual([t1])
+    expect(view.turns.get(answer)).toMatchObject({ items: [], continuedBy: joined })
+  })
+
+  it('asks the computer for every message (none of them is an activity)', () => {
+    const all = { ...DEFAULT_CHAT_ACTIVITY_SETTINGS, messagesOutsideActivities: true }
+    expect(chatHistoryDisplayFor({ ...all, showActivityMessages: false })).toEqual({})
+    expect(chatHistoryDisplayFor({ ...all, showActivities: false })).toEqual({})
+    expect(
+      chatHistoryDisplayFor({ ...all, showActivities: false, showActivityTools: false })
+    ).toEqual({ hideActivityTools: true })
+    expect(DEFAULT_CHAT_ACTIVITY_SETTINGS.messagesOutsideActivities).toBe(false)
+  })
+})

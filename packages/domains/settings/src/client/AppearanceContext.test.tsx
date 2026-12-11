@@ -287,6 +287,17 @@ describe('chat display preferences', () => {
     })
   })
 
+  it('shows messages outside Activities only when turned on', async () => {
+    renderProvider()
+    await flush()
+    expect(chatAppearance.chatShowMessagesOutsideActivities).toBe(false)
+    cleanup()
+    snapshot = { chat_show_messages_outside_activities: '1' }
+    renderProvider()
+    await flush()
+    expect(chatAppearance.chatShowMessagesOutsideActivities).toBe(true)
+  })
+
   it('reads independent tool summary and latest call preferences', async () => {
     snapshot = { chat_show_tool_call_summary: '0', chat_show_latest_tool_call: '1' }
     renderProvider()

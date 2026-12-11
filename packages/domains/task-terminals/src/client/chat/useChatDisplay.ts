@@ -28,6 +28,8 @@ export interface UseChatDisplayOpts {
   showLastMessageTools: boolean
   groupToolCalls?: boolean
   groupActivity?: boolean
+  /** Grouped: a turn's messages stay rows, only the work between them folds (`activityView`). */
+  messagesOutsideActivities?: boolean
   inFlight?: boolean
   errorsOnly?: boolean
   showThinking?: boolean
@@ -128,6 +130,7 @@ export function useChatDisplay({
   showLastMessageTools,
   groupToolCalls = false,
   groupActivity = false,
+  messagesOutsideActivities = false,
   inFlight = false,
   errorsOnly = false,
   showThinking,
@@ -325,8 +328,11 @@ export function useChatDisplay({
   )
   const search = useChatSearch(searchTimeline)
   const activity = useMemo(
-    () => (groupActivity && !search.query ? activityView(baseTimeline, inFlight, cwd) : null),
-    [baseTimeline, groupActivity, inFlight, search.query, cwd]
+    () =>
+      groupActivity && !search.query
+        ? activityView(baseTimeline, inFlight, cwd, { messagesOutsideActivities })
+        : null,
+    [baseTimeline, groupActivity, messagesOutsideActivities, inFlight, search.query, cwd]
   )
   const displayedTimeline = activity?.rows ?? (search.query ? searchTimeline : baseTimeline)
 

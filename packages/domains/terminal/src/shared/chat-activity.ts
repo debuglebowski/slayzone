@@ -39,12 +39,22 @@ export interface ActivityTurn {
   hostIsActivity: boolean
 }
 
+export interface ActivityViewOptions {
+  /**
+   * The turn's assistant messages are rows of their own, in order, not activities:
+   * only the work between them (tools, thinking, diagnostics) folds, each stretch
+   * into its own Activities under the row before it (`messagesOutsideActivities`).
+   */
+  messagesOutsideActivities?: boolean
+}
+
 /** Group each loaded part of a turn without associating items across history gaps. */
 export function activityView(
   rows: readonly TimelineItem[],
   inFlight: boolean,
   /** The agent's cwd: whether a capture shows a card depends on it (`workspaceChangesShows`). */
-  cwd?: string
+  cwd?: string,
+  { messagesOutsideActivities = false }: ActivityViewOptions = {}
 ): {
   rows: TimelineItem[]
   turns: Map<TimelineItem, ActivityTurn>
@@ -73,6 +83,106 @@ export function activityView(
   const hosts = new Map<TimelineItem, TimelineItem>()
   let segment: TimelineItem[] = []
   let completed = false
+  /**
+   * `messagesOutsideActivities`: the segment's messages stay rows, and every visible
+   * row hosts the work after it, up to the next visible row (work before any visible
+   * row: its first activity hosts it). The turn's own parts (files, sub-agents,
+   * artifacts, result, running state, its trigger) go to the host the grouped view
+   * would give them; the other stretches are turns of their own work only.
+   */
+  const flushParts = (
+    turn: {
+      entries: ActivityItem[]
+      final: Extract<TimelineItem, { kind: 'text' }> | null
+      result: Extract<TimelineItem, { kind: 'result' }> | undefined
+      userMessageId: string | undefined
+      files: ActivityTurn['files']
+      allFiles: ActivityTurn['files']
+      subAgents: SubAgentItem[]
+      artifacts: TurnArtifact[]
+      trigger: TurnTriggerItem | undefined
+      empty: TimelineItem[]
+    },
+    active: boolean,
+    continuedBy?: Extract<TimelineItem, { kind: 'user-text' }>
+  ): void => {
+    const { final, result, userMessageId, files, allFiles, subAgents, artifacts, trigger } = turn
+    const work = turn.entries.filter((item) => item.kind !== 'text')
+    const hidden = new Set<TimelineItem>([...work, ...allFiles, ...subAgents, ...turn.empty])
+    if (final && result) hidden.add(result)
+    if (trigger) hidden.add(trigger)
+    const parts: Array<{ host: TimelineItem; items: ActivityItem[]; hostIsActivity: boolean }> = []
+    const kept: TimelineItem[] = []
+    const workSet = new Set<TimelineItem>(work)
+    for (const item of segment) {
+      if (!hidden.has(item)) {
+        parts.push({ host: item, items: [], hostIsActivity: false })
+        kept.push(item)
+      } else if (workSet.has(item)) {
+        const part = parts[parts.length - 1]
+        if (part) part.items.push(item as ActivityItem)
+        else {
+          parts.push({ host: item, items: [item as ActivityItem], hostIsActivity: true })
+          kept.push(item)
+        }
+      }
+    }
+    const shown = parts.filter((part) => !part.hostIsActivity)
+    const host = final ?? shown[shown.length - 1]?.host ?? work[0] ?? subAgents[0] ?? files[0]
+    const main = parts.find((part) => part.host === host)
+    const hasTurn =
+      !!host &&
+      (work.length > 0 ||
+        subAgents.length > 0 ||
+        files.length > 0 ||
+        active ||
+        !!final ||
+        host.kind === 'interrupted')
+    for (const part of parts) {
+      if (part === main || !part.items.length) continue
+      turns.set(part.host, {
+        items: part.items,
+        artifacts: [],
+        subAgents: [],
+        files: [],
+        final: null,
+        userMessageId,
+        active: false,
+        hostIsActivity: part.hostIsActivity
+      })
+      for (const item of part.items) hosts.set(item, part.host)
+    }
+    if (host && hasTurn) {
+      // Not yet a row (sub-agents / files only): the host shows as its activity.
+      if (!main) kept.push(host)
+      turns.set(host, {
+        items: main?.items ?? [],
+        artifacts,
+        subAgents,
+        files,
+        final,
+        result,
+        userMessageId,
+        ...(continuedBy ? { continuedBy } : {}),
+        active,
+        hostIsActivity: main ? main.hostIsActivity : true
+      })
+      for (const item of main?.items ?? []) hosts.set(item, host)
+      for (const item of allFiles) hosts.set(item, host)
+      for (const item of subAgents) hosts.set(item, host)
+      if (final && result) hosts.set(result, host)
+    }
+    if (trigger) {
+      // A header only above what renders after it: an activity host's block, or an
+      // answer (drawn under its header). Else it stays the row it is.
+      const first = turns.get(kept[0])
+      if (first && (first.hostIsActivity || first.final || kept[0].kind === 'interrupted')) {
+        first.trigger = trigger
+        hosts.set(trigger, kept[0])
+      } else kept.unshift(trigger)
+    }
+    output.push(...kept)
+  }
   const flush = (
     active: boolean,
     historyComplete = true,
@@ -135,6 +245,27 @@ export function activityView(
       }
     }
     const trigger = segment.find((item): item is TurnTriggerItem => item.kind === 'turn-trigger')
+    if (messagesOutsideActivities) {
+      flushParts(
+        {
+          entries,
+          final,
+          result,
+          userMessageId: user?.id,
+          files,
+          allFiles,
+          subAgents,
+          artifacts,
+          trigger,
+          empty
+        },
+        active,
+        continuedBy
+      )
+      segment = []
+      completed = false
+      return
+    }
     const hidden = new Set<TimelineItem>([...entries, ...allFiles, ...subAgents, ...empty])
     if (final && result) hidden.add(result)
     let kept = segment.filter((item) => !hidden.has(item))
@@ -210,6 +341,11 @@ export interface ChatActivitySettings {
   showActivityMessages: boolean
   showThinking: boolean
   showActivityTools: boolean
+  /**
+   * A turn's assistant messages are rows of their own, never activities: only the
+   * work between them folds (`ActivityViewOptions.messagesOutsideActivities`).
+   */
+  messagesOutsideActivities: boolean
 }
 
 export const DEFAULT_CHAT_ACTIVITY_SETTINGS: ChatActivitySettings = {
@@ -217,7 +353,8 @@ export const DEFAULT_CHAT_ACTIVITY_SETTINGS: ChatActivitySettings = {
   previewLatestActivity: true,
   showActivityMessages: true,
   showThinking: true,
-  showActivityTools: true
+  showActivityTools: true,
+  messagesOutsideActivities: false
 }
 
 /** Whether the settings show this activity (process diagnostics always show). */
@@ -272,10 +409,15 @@ export function activityTurnDisplay(
  * (`ChatHistoryDisplay`): the payload is cut to what these settings display.
  */
 export function chatHistoryDisplayFor(settings: ChatActivitySettings): ChatHistoryDisplay {
+  // Messages outside the Activities all show: the computer's `hideActivities` /
+  // `hideActivityMessages` would leave out the text of every message but the last.
+  const messagesShown = settings.messagesOutsideActivities
   return {
     ...(!settings.showThinking ? { hideThinking: true as const } : {}),
-    ...(!settings.showActivities ? { hideActivities: true as const } : {}),
-    ...(!settings.showActivityMessages ? { hideActivityMessages: true as const } : {}),
+    ...(!settings.showActivities && !messagesShown ? { hideActivities: true as const } : {}),
+    ...(!settings.showActivityMessages && !messagesShown
+      ? { hideActivityMessages: true as const }
+      : {}),
     ...(!settings.showActivityTools ? { hideActivityTools: true as const } : {})
   }
 }

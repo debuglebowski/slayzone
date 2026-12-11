@@ -615,7 +615,7 @@ describe('ChatComposer Display options', () => {
     for (const name of ['Layout', 'Conversation', 'Activity', 'Scrolling']) {
       expect(screen.getByRole('region', { name })).toBeDefined()
     }
-    expect(screen.getAllByRole('switch')).toHaveLength(13)
+    expect(screen.getAllByRole('switch')).toHaveLength(14)
     fireEvent.click(switchFor('Wrap code lines'))
     expect(mutate).toHaveBeenCalledWith({ key: 'chat_wrap_code', value: '1' })
     expect(screen.getByRole('switch', { name: 'Auto-scroll' })).toBeDefined()
@@ -643,6 +643,27 @@ describe('ChatComposer Display options', () => {
     expect(screen.queryByRole('switch', { name: 'Thinking' })).toBeNull()
     expect(screen.queryByRole('switch', { name: 'Tool calls' })).toBeNull()
     expect(screen.getByRole('switch', { name: 'Preview latest activity' })).toBeDefined()
+  })
+
+  it('shows messages outside Activities: writes its key; the Messages filter then has no use', () => {
+    setup()
+    openDisplay()
+    fireEvent.click(switchFor('Show messages outside Activities'))
+    expect(mutate).toHaveBeenCalledWith({
+      key: 'chat_show_messages_outside_activities',
+      value: '1'
+    })
+    cleanup()
+    setup({ appearance: { ...appearanceDefaults, chatShowMessagesOutsideActivities: true } })
+    openDisplay()
+    expect(screen.queryByRole('switch', { name: 'Messages' })).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Thinking' })).toBeDefined()
+    expect(screen.getByRole('switch', { name: 'Tool calls' })).toBeDefined()
+    fireEvent.click(switchFor('Show messages outside Activities'))
+    expect(mutate).toHaveBeenCalledWith({
+      key: 'chat_show_messages_outside_activities',
+      value: '0'
+    })
   })
 
   it.each([
