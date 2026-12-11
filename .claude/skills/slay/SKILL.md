@@ -43,6 +43,15 @@ To mention a task in a chat message, write `task:<id>` (e.g. `task:1a2b3c4d`, in
 | slay-auto-title | — | Auto-title tasks from conversation context |
 | slay-orchestrate | — | Supervise several tasks' agents (only when the user asks) |
 
+## Other hubs
+
+`slay` reaches every hub the SlayZone app is connected to, through the app (it holds the sign-ins; none needed here):
+
+- `slay projects list` lists every hub's projects, with a HUB column (`hub_id`/`hub_label` in `--json`).
+- A task or project id the current hub does not have is found on the app's other hubs, and the command runs there (a note on stderr names the hub). Several hubs have it → error; pick one with `--hub`.
+- `slay --hub <label|id> <command>` runs one command on that hub (`slay hub ls` lists the app's hubs).
+- On another hub only task data: projects (read), tasks, tags, templates, artifacts, views. Terminals, agents, chat, processes and the browser stay with their own hub.
+
 ## Other
 
 - `slay init` — bootstrap agent config (append instructions to root file + install skills) for the cwd's project

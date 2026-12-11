@@ -122,6 +122,7 @@ import { checkHubSession } from '@slayzone/hub-auth/client'
 import { nodeHubTransport } from '@slayzone/hub-auth/client-node'
 import type { HubEntry, LocalComputerStatus } from '@slayzone/types'
 import { setHubTokenCipher, createHubTokenStore, getAllHubTokens } from './hub-tokens'
+import { listFederationHubs } from './federation-hubs'
 import { createSlzFileHandler } from './slz-file-handler'
 import { createArtifactDevicePreviews } from './artifact-device-preview'
 import { ARTIFACT_DEVICE_PARTITION } from '@slayzone/platform/preview-devices'
@@ -2624,6 +2625,8 @@ app
               },
               appGetVersion: () => app.getVersion(),
               appGetDownloadsDir: async () => app.getPath('downloads'),
+              federationHubs: () =>
+                listFederationHubs(getClientStateRoot(), getLegacyClientStateRoot()),
               appGetTrpcPort: () => awaitTrpcPort(),
               appGetProtocolClientStatus: () => protocolClientStatus,
               appGetRendererZoomFactor: () => mainWindow?.webContents.zoomFactor ?? null,

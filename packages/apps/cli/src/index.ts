@@ -10,6 +10,7 @@ import { Command } from 'commander'
 import { discoverHubs, findHub } from '@slayzone/platform/hub-discovery'
 import { readBootstrapOwner } from '@slayzone/platform/hub-owner-file'
 import { setHubOverride } from './hub-config'
+import { loadGateway, matchFederationHub, setChosenHub, targetForHub } from './federation'
 import { tasksCommand } from './commands/tasks'
 import { projectsCommand } from './commands/projects'
 import { processesCommand } from './commands/processes'
@@ -34,7 +35,10 @@ const program = new Command()
   .description('SlayZone CLI')
   .version(__APP_VERSION__)
   .option('--dev', 'Use development database (slayzone.dev.data.sqlite)')
-  .option('--hub <name|port>', 'Target a specific hub on this machine (see `slay hub ls`)')
+  .option(
+    '--hub <hub>',
+    'Target one hub: a hub the app is connected to (id or label, see `slay hub ls`), or a hub on this machine (name or port)'
+  )
   .showSuggestionAfterError(true)
   .showHelpAfterError(true)
   // Async on purpose: resolving `--hub` probes the machine's hubs. Commander
@@ -53,6 +57,29 @@ const program = new Command()
  * they did not choose.
  */
 async function applyHubOverride(nameOrPort: string): Promise<void> {
+  // First the hubs the desktop app is connected to (any machine), by id or label —
+  // the same names `tasks move --hub` takes. Reached through the app's local hub
+  // with the app's sign-in there (federation.ts).
+  const gateway = await loadGateway()
+  if (gateway) {
+    const match = matchFederationHub(gateway.hubs, nameOrPort)
+    if (match.kind === 'ambiguous') {
+      console.error(
+        `Several of the app's hubs are labelled "${nameOrPort}". Name one by id:\n` +
+          match.hubs.map((h) => `  ${h.id}`).join('\n')
+      )
+      process.exit(1)
+    }
+    if (match.kind === 'match') {
+      if (!match.hub.signedIn) {
+        console.error(`Not signed in to "${match.hub.label}". Sign in to it in the SlayZone app.`)
+        process.exit(1)
+      }
+      setHubOverride(targetForHub(gateway, match.hub))
+      setChosenHub(match.hub)
+      return
+    }
+  }
   // No `extraPorts`: the desktop app's sidecar binds a fixed port inside the hub
   // block now, so `--hub app` resolves through the ordinary sweep. This used to
   // read the sidecar's OS-assigned port out of `settings.server_port`, guarded by
@@ -61,6 +88,8 @@ async function applyHubOverride(nameOrPort: string): Promise<void> {
   if (!hub) {
     const running = await discoverHubs()
     console.error(`No hub named or listening on "${nameOrPort}".`)
+    if (gateway)
+      console.error(`The app's hubs: ${gateway.hubs.map((h) => `${h.label} (${h.id})`).join(', ')}`)
     console.error(
       running.length > 0
         ? `Running hubs: ${running.map((h) => `${h.name} (${h.port})`).join(', ')}`

@@ -9,6 +9,7 @@ import type { DiagnosticsConfig } from '@slayzone/diagnostics/shared'
 import type { HostCapabilities } from '@slayzone/host-capabilities/server'
 import type { UsageHost } from '@slayzone/terminal/server'
 import type { FloatingAgentHost } from '@slayzone/agent-panels/server'
+import type { FederationHubCredential } from '@slayzone/platform/hub-registry'
 
 // Backup ops — the registry lives with the `app.backup` router that reads it.
 export { setBackupOps, getBackupOps, type BackupOps } from '@slayzone/settings/server'
@@ -95,6 +96,15 @@ export type AppDeps = HostCapabilities &
       encryptStringToB64: (secret: string) => Promise<string>
       decryptStringFromB64: (b64: string) => Promise<{ result: string; shouldReEncrypt: boolean }>
     }
+
+    /**
+     * Every hub the desktop app is connected to, with the app's sign-in for each —
+     * what lets `slay` reach a project on another hub through this (the local) hub
+     * (`/api/federation/*`, rest-api/federation.ts). Only the desktop app knows its
+     * hubs and holds their sign-ins (main process, safeStorage), so it is a host
+     * capability. A standalone hub has no app above it: an empty list.
+     */
+    federationHubs: () => Promise<FederationHubCredential[]>
 
     // Native save sheet, parented to the focused window host-side so the side-car
     // never needs a window handle. Backs every artifact download.

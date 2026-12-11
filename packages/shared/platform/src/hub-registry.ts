@@ -30,3 +30,34 @@ export interface HubEntry {
    * verified the normal way (CA chain + hostname) — nothing is pinned. */
   url?: string
 }
+
+/**
+ * One hub the desktop app is connected to, as the app's main process hands it to
+ * the LOCAL hub over the capability bridge (`AppDeps.federationHubs`), so the local
+ * hub can forward a `slay` call to it (`/api/federation/hubs/:hubId/*`).
+ *
+ * Carries the app's stored bearer for that hub: it crosses only the authenticated
+ * desktop bridge and stays in the local hub's memory for one forwarded request. It
+ * is never written anywhere and never returned to a caller — see {@link FederationHub}.
+ */
+export interface FederationHubCredential {
+  id: string
+  kind: HubKind
+  label: string
+  /** The hub's http(s) origin. Null for the local hub (the forwarder itself). */
+  origin: string | null
+  /** The app's sign-in for this hub. Null for the local hub and for a hub never signed in to. */
+  token: string | null
+}
+
+/**
+ * One hub as `GET /api/federation/hubs` lists it to the CLI: no credential.
+ * `signedIn` is whether the app holds a sign-in for it (always true for local).
+ */
+export interface FederationHub {
+  id: string
+  kind: HubKind
+  label: string
+  origin: string | null
+  signedIn: boolean
+}

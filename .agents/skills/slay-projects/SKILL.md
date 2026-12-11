@@ -9,7 +9,7 @@ Project names are resolved via case-insensitive substring matching — `slay tas
 
 ## Commands
 
-- `slay projects list [--json]` — list all projects with task counts, computer and paths.
+- `slay projects list [--json]` — list all projects with task counts, computer and paths, on every hub the app is connected to (HUB column; `hub_id`/`hub_label` in `--json`). `slay --hub <label> projects list` lists one hub.
 
 - `slay projects create <name> [--path <path>] [--computer <name|id>] [--color <hex>] [--json]` — create a project.
   - `--path` is optional — projects can exist without a directory

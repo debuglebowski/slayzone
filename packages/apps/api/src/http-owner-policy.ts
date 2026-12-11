@@ -247,6 +247,9 @@ const ACCOUNTS =
 const ERASURE =
   "erasing a disabled account's content: decided by content-erasure admin.ts (admin + full session, disabled target, typed email); answers counts, ids and receipts, never content"
 
+const FEDERATION =
+  "the desktop app's other hubs: refused in the handler on a hub with login (rest-api/federation.ts); a forwarded call is authorized by the hub it reaches, as the app's sign-in there"
+
 // ── REST ──────────────────────────────────────────────────────────────────────
 
 const taskRowsById = dataRows('id', 'task')
@@ -591,7 +594,15 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   // service decides (content-erasure admin.ts: admin + full session, a disabled target,
   // the typed email); it answers counts, ids and receipts only.
   'GET /api/hub/content-erasure': none(ERASURE),
-  'POST /api/hub/content-erasure': none(ERASURE)
+  'POST /api/hub/content-erasure': none(ERASURE),
+  // `slay` across the desktop app's hubs (rest-api/federation.ts): only on a hub
+  // without login (refused in the handler otherwise); the other hub decides.
+  'GET /api/federation/hubs': none(FEDERATION),
+  'GET /api/federation/hubs/:hubId/*rest': none(FEDERATION),
+  'POST /api/federation/hubs/:hubId/*rest': none(FEDERATION),
+  'PUT /api/federation/hubs/:hubId/*rest': none(FEDERATION),
+  'PATCH /api/federation/hubs/:hubId/*rest': none(FEDERATION),
+  'DELETE /api/federation/hubs/:hubId/*rest': none(FEDERATION)
 }
 
 // ── MCP ───────────────────────────────────────────────────────────────────────

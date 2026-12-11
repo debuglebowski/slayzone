@@ -1968,6 +1968,8 @@ export function composeServer(opts: {
       shellOpenPath: nativeOpenPath,
       shellShowItemInFolder: nativeShowItemInFolder,
 
+      // No desktop app above a standalone hub: nothing to reach other hubs through.
+      federationHubs: async () => [],
       appGetVersion: () => '0.0.0-server',
       // Real directory (node os.homedir) — it is only a dialog default, and the
       // dialog itself is the stub that fails loud.

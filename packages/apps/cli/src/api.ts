@@ -1,6 +1,7 @@
 import { readBootstrapOwner } from '@slayzone/platform/hub-owner-file'
 import { probeLocalHub } from './local-hub'
-import { isTaskTerminal, resolveTaskCommandTarget } from './hub-config'
+import { isTaskTerminal, resolveTaskCommandTarget, setHubOverride } from './hub-config'
+import { entityRefOf, findOwningHub, holdsEntity, setChosenHub } from './federation'
 import { AGENT_CALLER, CALLER_HEADER } from '@slayzone/task-contracts/caller'
 
 interface ApiTarget {
@@ -83,6 +84,12 @@ function withAuth(init: RequestInit | undefined, token: string | null): RequestI
   return { ...init, headers }
 }
 
+/** The caller marker {@link withAuth} adds, without a credential: for a request
+ *  that carries its own (federation.ts's probes of other hubs). */
+export function callerHeaders(): Headers {
+  return new Headers(withAuth(undefined, null)?.headers)
+}
+
 function connectError(target: ApiTarget): never {
   if (target.relay) {
     console.error(
@@ -96,14 +103,67 @@ function connectError(target: ApiTarget): never {
   process.exit(1)
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const target = await resolveTarget()
-  let res: Response
+/** A JSON request body, for judging what a request names. */
+function bodyOf(init?: RequestInit): unknown {
+  if (typeof init?.body !== 'string') return undefined
   try {
-    res = await fetch(`${target.baseUrl}${path}`, withAuth(init, target.token))
+    return JSON.parse(init.body)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The task or project `path` names may live on another hub the desktop app is
+ * connected to (federation.ts). When the current hub does not have it and exactly
+ * one other hub does, point the rest of this invocation at that hub and return its
+ * target; several → refuse, naming them. Null: stay (no app, `--hub` given, the
+ * current hub has it, or no hub has it).
+ */
+async function routeToOwningHub(path: string, body: unknown): Promise<ApiTarget | null> {
+  if (resolveTaskCommandTarget()?.source === 'flag') return null
+  const entity = entityRefOf(path, body)
+  if (!entity) return null
+  const current = await resolveTarget()
+  const probeHeaders = callerHeaders()
+  const lookup = await findOwningHub(entity, current, probeHeaders)
+  if (lookup.kind === 'ambiguous') {
+    console.error(
+      `${entity.kind === 'task' ? 'Task' : 'Project'} "${entity.ref}" is on several hubs: ` +
+        `${lookup.hubs.map((h) => h.label).join(', ')}.\n` +
+        'Pick one: slay --hub <label> …'
+    )
+    process.exit(1)
+  }
+  if (lookup.kind === 'none') return null
+  setHubOverride(lookup.target)
+  setChosenHub(lookup.hub)
+  console.error(`(${entity.kind} ${entity.ref} is on hub "${lookup.hub.label}")`)
+  return resolveTarget()
+}
+
+async function send(target: ApiTarget, path: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(`${target.baseUrl}${path}`, withAuth(init, target.token))
   } catch {
     connectError(target)
   }
+}
+
+/**
+ * Send, and on a 404 retry once on the hub that holds what the request names.
+ * Only for a body that can be sent twice (none, or a string): a 404 is the hub's
+ * answer before it changed anything, so the second send is the first that acts.
+ */
+async function sendRouted(path: string, init?: RequestInit): Promise<Response> {
+  const res = await send(await resolveTarget(), path, init)
+  if (res.status !== 404) return res
+  const routed = await routeToOwningHub(path, bodyOf(init))
+  return routed ? send(routed, path, init) : res
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await sendRouted(path, init)
   if (!res.ok) {
     await failFromResponse(res)
   }
@@ -149,12 +209,8 @@ export function apiDelete<T>(path: string, body?: Record<string, unknown>): Prom
 
 /** Raw fetch for SSE/streaming — returns the Response directly. */
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
-  const target = await resolveTarget()
-  try {
-    return await fetch(`${target.baseUrl}${path}`, withAuth(init, target.token))
-  } catch {
-    connectError(target)
-  }
+  const replayable = init?.body === undefined || typeof init.body === 'string'
+  return replayable ? sendRouted(path, init) : send(await resolveTarget(), path, init)
 }
 
 /**
@@ -177,13 +233,7 @@ export async function apiGetStream(
    */
   passThroughCodes: string[] = []
 ): Promise<{ body: ReadableStream<Uint8Array> | null; code?: string }> {
-  const target = await resolveTarget()
-  let res: Response
-  try {
-    res = await fetch(`${target.baseUrl}${path}`, withAuth(undefined, target.token))
-  } catch {
-    connectError(target)
-  }
+  const res = await sendRouted(path)
   if (!res.ok) {
     if (passThroughCodes.length > 0) {
       const body = await res.text().catch(() => '')
@@ -214,6 +264,8 @@ async function requestStream<T>(
   path: string,
   body: ReadableStream<Uint8Array>
 ): Promise<T> {
+  // The body can be sent only once, so route BEFORE sending, not on a 404.
+  await routeBeforeStream(path)
   const target = await resolveTarget()
   let res: Response
   try {
@@ -236,6 +288,16 @@ async function requestStream<T>(
     await failFromResponse(res)
   }
   return res.json() as Promise<T>
+}
+
+/** {@link routeToOwningHub} ahead of a one-shot body: only when the current hub lacks it. */
+async function routeBeforeStream(path: string): Promise<void> {
+  if (resolveTaskCommandTarget()?.source === 'flag') return
+  const entity = entityRefOf(path)
+  if (!entity) return
+  const probeHeaders = callerHeaders()
+  if (await holdsEntity(await resolveTarget(), entity, probeHeaders)) return
+  await routeToOwningHub(path, undefined)
 }
 
 export function apiPostStream<T>(path: string, body: ReadableStream<Uint8Array>): Promise<T> {

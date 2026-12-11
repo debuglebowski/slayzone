@@ -2,7 +2,9 @@ import { registerProjectTransfers } from './transfers'
 import { Command } from 'commander'
 import fs from 'node:fs'
 import path from 'node:path'
-import { apiFetch, apiGet, apiPost, apiPatch } from '../api'
+import { apiFetch, apiGet, apiPost, apiPatch, callerHeaders } from '../api'
+import { resolveTaskCommandTarget } from '../hub-config'
+import { currentHub, getAt, loadGateway, targetForHub, type FederationHub } from '../federation'
 import { isCoLocatedHub } from '../local-hub'
 import { prepareProjectCreate } from '@slayzone/projects-contracts'
 
@@ -40,6 +42,73 @@ interface Placement {
 }
 
 const DEFAULT_PROJECT_COLOR = '#3b82f6'
+
+/** One hub's projects, and its computer names for the table. `hub` null = no app. */
+interface HubProjects {
+  hub: FederationHub | null
+  projects: ProjectRow[]
+  computerNames: Map<string, string>
+}
+
+function namesOf(computers: unknown): Map<string, string> {
+  const names = new Map<string, string>()
+  if (Array.isArray(computers)) for (const c of computers as HubComputer[]) names.set(c.id, c.name)
+  return names
+}
+
+/** This invocation's hub only — the listing as it always was. */
+async function listCurrentHub(): Promise<HubProjects> {
+  // GET /api/projects returns id, name, path, computer_id + live (non-archived/
+  // deleted/temporary) task_count, ordered by name.
+  const { data: projects } = await apiGet<{ ok: true; data: ProjectRow[] }>('/api/projects')
+  // Computer names for the table. Best-effort: without them the column shows id
+  // prefixes, and a listing must not fail over a column.
+  const computersRes = await apiFetch('/api/computers').catch(() => null)
+  const computers = computersRes?.ok ? await computersRes.json().catch(() => []) : []
+  return { hub: null, projects, computerNames: namesOf(computers) }
+}
+
+/**
+ * Every hub the app is connected to, current hub first. Null when this does not
+ * apply: `--hub` picked one hub, no app, or this invocation's hub is not one of the
+ * app's. A hub that cannot answer is skipped with a warning, never fails the list.
+ */
+async function listAcrossHubs(): Promise<HubProjects[] | null> {
+  if (resolveTaskCommandTarget()?.source === 'flag') return null
+  const gateway = await loadGateway()
+  if (!gateway || gateway.hubs.length < 2) return null
+  const current = currentHub(gateway)
+  if (!current) return null
+  const ordered = [current, ...gateway.hubs.filter((h) => h.id !== current.id)]
+  const lists = await Promise.all(
+    ordered.map(async (hub): Promise<HubProjects | null> => {
+      if (hub.id === current.id) return { ...(await listCurrentHub()), hub }
+      if (!hub.signedIn) {
+        console.error(`Skipped hub "${hub.label}": not signed in. Sign in to it in the app.`)
+        return null
+      }
+      const target = targetForHub(gateway, hub)
+      const headers = callerHeaders()
+      const res = await getAt<{ data?: ProjectRow[]; error?: string }>(
+        target,
+        '/api/projects',
+        headers
+      )
+      if (!res || res.status !== 200 || !Array.isArray(res.body?.data)) {
+        const why = res ? (res.body?.error ?? `HTTP ${res.status}`) : 'unreachable'
+        console.error(`Skipped hub "${hub.label}": ${why}`)
+        return null
+      }
+      const computers = await getAt<unknown>(target, '/api/computers', headers)
+      return {
+        hub,
+        projects: res.body.data,
+        computerNames: namesOf(computers?.status === 200 ? computers.body : [])
+      }
+    })
+  )
+  return lists.filter((l): l is HubProjects => l !== null)
+}
 
 /** Narrow a full Project row to the CLI's stable `--json` field set. */
 function narrowProject(p: Record<string, unknown>): CreatedProjectRow {
@@ -171,53 +240,59 @@ export function projectsCommand(): Command {
     .showHelpAfterError(true)
 
   // slay projects list
+  //
+  // Every hub the desktop app is connected to, with a HUB column — unless `--hub`
+  // picked one, or the app is not there (then: this invocation's hub, as before).
   cmd
     .command('list')
-    .description('List all projects')
+    .description('List all projects (on every hub the app is connected to)')
     .option('--json', 'Output as JSON')
     .action(async (opts) => {
-      // GET /api/projects returns id, name, path, computer_id + live (non-archived/
-      // deleted/temporary) task_count, ordered by name.
-      const { data: projects } = await apiGet<{ ok: true; data: ProjectRow[] }>('/api/projects')
+      const groups = (await listAcrossHubs()) ?? [await listCurrentHub()]
+      const multi = groups.length > 1 || groups[0]?.hub !== null
+      const rows = groups.flatMap((g) => g.projects.map((p) => ({ p, g })))
 
       if (opts.json) {
-        console.log(JSON.stringify(projects, null, 2))
+        console.log(
+          JSON.stringify(
+            rows.map(({ p, g }) =>
+              g.hub ? { ...p, hub_id: g.hub.id, hub_label: g.hub.label } : p
+            ),
+            null,
+            2
+          )
+        )
         return
       }
 
-      if (projects.length === 0) {
+      if (rows.length === 0) {
         console.log('No projects found.')
         return
-      }
-
-      // Computer names for the table. Best-effort: without them the column shows
-      // id prefixes, and a listing must not fail over a column.
-      const computerNames = new Map<string, string>()
-      const computersRes = await apiFetch('/api/computers').catch(() => null)
-      if (computersRes?.ok) {
-        const computers = (await computersRes.json().catch(() => [])) as HubComputer[]
-        for (const c of computers) computerNames.set(c.id, c.name)
       }
 
       const idW = 9
       const nameW = 24
       const computerW = 16
+      const hubW = multi ? Math.max(3, ...groups.map((g) => g.hub?.label.length ?? 0)) : 0
+      const hubCol = (s: string): string => (multi ? `${s.slice(0, hubW).padEnd(hubW)}  ` : '')
       console.log(
-        `${'ID'.padEnd(idW)}  ${'NAME'.padEnd(nameW)}  TASKS  ${'COMPUTER'.padEnd(computerW)}  PATH`
+        `${'ID'.padEnd(idW)}  ${'NAME'.padEnd(nameW)}  ${hubCol('HUB')}TASKS  ${'COMPUTER'.padEnd(computerW)}  PATH`
       )
       console.log(
-        `${'-'.repeat(idW)}  ${'-'.repeat(nameW)}  -----  ${'-'.repeat(computerW)}  ${'-'.repeat(30)}`
+        `${'-'.repeat(idW)}  ${'-'.repeat(nameW)}  ${hubCol('-'.repeat(hubW))}-----  ${'-'.repeat(computerW)}  ${'-'.repeat(30)}`
       )
-      for (const p of projects) {
+      for (const { p, g } of rows) {
         const id = String(p.id).slice(0, 8).padEnd(idW)
         const name = String(p.name).slice(0, nameW).padEnd(nameW)
         const tasks = String(p.task_count).padStart(5)
         const computer = (
-          p.computer_id ? (computerNames.get(p.computer_id) ?? p.computer_id.slice(0, 8)) : '-'
+          p.computer_id ? (g.computerNames.get(p.computer_id) ?? p.computer_id.slice(0, 8)) : '-'
         )
           .slice(0, computerW)
           .padEnd(computerW)
-        console.log(`${id}  ${name}  ${tasks}  ${computer}  ${p.path ?? ''}`)
+        console.log(
+          `${id}  ${name}  ${hubCol(g.hub?.label ?? '')}${tasks}  ${computer}  ${p.path ?? ''}`
+        )
       }
     })
 

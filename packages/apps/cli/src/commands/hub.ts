@@ -22,6 +22,7 @@ import { existsSync, openSync } from 'node:fs'
 import { join, resolve as resolvePath } from 'node:path'
 import { Argument, Command } from 'commander'
 import { registerHubErasureCommands } from './hub-erasure'
+import { currentHub, loadGateway } from '../federation'
 import { discoverHubs, findHub, type DiscoveredHub } from '@slayzone/platform/hub-discovery'
 import {
   LOOPBACK_HOSTS,
@@ -685,7 +686,7 @@ export function hubCommand(): Command {
   // slay hub ls
   cmd
     .command('ls')
-    .description('List local hubs and the remote task hub target')
+    .description('List local hubs, the hubs the app is connected to, and the task hub target')
     .option('--json', 'Output as JSON')
     .option('--json-v2', 'Output versioned JSON including the task hub target')
     .action(async (opts: { json?: boolean; jsonV2?: boolean }) => {
@@ -695,8 +696,23 @@ export function hubCommand(): Command {
       const taskHub = url
         ? { url, connection: target!.source === 'relay' ? 'relay' : 'configured', verified: false }
         : null
+      // The hubs the desktop app is connected to (any machine): what `--hub <label>`
+      // and the cross-hub lookups reach (federation.ts).
+      const gateway = await loadGateway()
+      const appHubs = gateway?.hubs ?? []
+      const printAppHubs = (): void => {
+        if (appHubs.length === 0) return
+        const current = gateway ? currentHub(gateway) : null
+        const labelW = Math.max(5, ...appHubs.map((h) => h.label.length))
+        console.log(`\nApp hubs (slay --hub <label>):`)
+        for (const h of appHubs) {
+          const state = h.signedIn ? '' : '  (not signed in)'
+          const here = current?.id === h.id ? '  ← current' : ''
+          console.log(`  ${h.label.padEnd(labelW)}  ${h.origin ?? '(this machine)'}${state}${here}`)
+        }
+      }
       if (opts.jsonV2) {
-        console.log(JSON.stringify({ version: 2, hubs, taskHub }, null, 2))
+        console.log(JSON.stringify({ version: 2, hubs, taskHub, appHubs }, null, 2))
         return
       }
       if (opts.json) {
@@ -707,6 +723,7 @@ export function hubCommand(): Command {
         if (taskHub)
           console.log(`Task hub: ${taskHub.url} (${taskHub.connection}; connection not checked)`)
         else console.log('No hubs running. Create one with `slay hub create <name>`.')
+        printAppHubs()
         return
       }
       const nameW = Math.max(4, ...hubs.map((h) => h.name.length))
@@ -743,6 +760,7 @@ export function hubCommand(): Command {
       }
       if (taskHub)
         console.log(`\nTask hub: ${taskHub.url} (${taskHub.connection}; connection not checked)`)
+      printAppHubs()
     })
 
   // slay hub create <name>
