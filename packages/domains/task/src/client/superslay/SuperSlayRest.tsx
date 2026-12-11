@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { RefreshCw, Settings, Swords } from 'lucide-react'
+import { CalendarClock, Coffee, Crosshair, RefreshCw, Settings, Swords } from 'lucide-react'
 import {
   intervalsOf,
   meterSeries,
@@ -11,9 +11,9 @@ import {
   type RestState
 } from '@slayzone/rest'
 import { useHubHasFeature } from '@slayzone/transport/client'
-import { cn, Popover, PopoverContent, PopoverTrigger, useNow } from '@slayzone/ui'
+import { cn, Popover, PopoverContent, PopoverTrigger, toast, useNow } from '@slayzone/ui'
 import { useTRPC } from '../trpc'
-import { minutesLabel, openRestSettings } from './restLabels'
+import { headerEvent, minutesLabel, openRestSettings } from './restLabels'
 import { SuperSlayTip } from './SuperSlayTip'
 import type { RestBreakOn, RestControls } from './useRest'
 
@@ -24,7 +24,7 @@ const GRAPH_MS = 8 * 60 * MIN
 /** How far along to the next break, 0–1: the meter (Smart) or the clock (Pomodoro). */
 export function restProgress(rest: RestControls, now: number): number {
   const { state, stateAt } = rest
-  if (!state || state.rhythm === 'off') return 0
+  if (!state || state.rhythm === 'off' || rest.settings.rhythm === 'off') return 0
   if (state.level !== null) return state.level
   const work = rest.settings.pomodoro.workMinutes * MIN
   const left = untilBreak(state, stateAt, now)
@@ -54,6 +54,53 @@ const REASONS: Record<DueReason, string> = {
 /** "in 12 min", "now". */
 const inLabel = (ms: number): string => (ms < 30_000 ? 'now' : `in ${minutesLabel(ms / MIN)}`)
 
+const EVENT_ICONS = { meeting: CalendarClock, focus: Crosshair, rest: Coffee } as const
+const EVENT_KINDS = { meeting: 'Meeting', focus: 'Focus time', rest: 'Rest' } as const
+
+/**
+ * The calendar in SuperSlay's header: the meeting, focus time or rest going on, else
+ * the next one soon (`headerEvent`). A meeting or rest within the warning minutes is
+ * lit, and said once in a toast.
+ */
+export function NextEvent({ rest }: { rest: RestControls }): React.JSX.Element | null {
+  const now = useNow(15_000)
+  const { state } = rest
+  const shown = headerEvent(state, now)
+  const warn = !!state?.warn && !!shown && !shown.current && shown.event.id === state.next?.id
+  const warned = useRef(new Set<string>())
+  const warnKey = warn && shown ? `${shown.event.id}@${shown.event.start}` : null
+  const warnText = warn && shown ? `${shown.event.title || 'An event'} ${shown.when}` : null
+  useEffect(() => {
+    if (!warnKey || !warnText || warned.current.has(warnKey)) return
+    warned.current.add(warnKey)
+    toast(warnText)
+  }, [warnKey, warnText])
+  if (!shown) return null
+  const kind = shown.event.kind as keyof typeof EVENT_ICONS
+  const Icon = EVENT_ICONS[kind]
+  return (
+    <SuperSlayTip
+      tip={`${EVENT_KINDS[kind]}${shown.current ? ' going on' : ' next'} in your calendar. Rest settings: what each event is`}
+    >
+      <button
+        type="button"
+        onClick={openRestSettings}
+        data-testid="superslay-next-event"
+        data-kind={kind}
+        data-warn={warn}
+        className={cn(
+          'window-no-drag flex h-7 min-w-0 items-center gap-1.5 px-1 text-[11px] transition-colors hover:text-foreground',
+          warn ? 'text-warning-foreground' : 'text-muted-foreground'
+        )}
+      >
+        <Icon className="size-3.5 shrink-0" />
+        <span className="min-w-0 truncate">{shown.event.title || 'Untitled'}</span>
+        <span className="shrink-0 tabular-nums">· {shown.when}</span>
+      </button>
+    </SuperSlayTip>
+  )
+}
+
 /**
  * The rest meter, top left next to the rate limit bars and like them: Smart's meter, or
  * Pomodoro's time to the next break. A press shows today's meter and the next break.
@@ -63,7 +110,7 @@ export function RestMeter({ rest }: { rest: RestControls }): React.JSX.Element |
   const now = useNow(1000)
   const [open, setOpen] = useState(false)
   const { state } = rest
-  if (!state || state.rhythm === 'off') return null
+  if (!state || state.rhythm === 'off' || rest.settings.rhythm === 'off') return null
   const p = restProgress(rest, now)
   const left = untilBreak(state, rest.stateAt, now)
   const smart = state.rhythm === 'smart'

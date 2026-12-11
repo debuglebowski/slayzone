@@ -153,6 +153,9 @@ function syncFor(ctx: TrpcContext, opts: { ifStaleMs?: number } = {}): Promise<b
   })
 }
 
+/** The longest window `calendar.events` answers for. */
+const CALENDAR_EVENTS_MAX_MS = 8 * 24 * 60 * 60_000
+
 /** The browser came back to the loopback on the user's computer (the desktop app). */
 const loopbackRedirect = z
   .string()
@@ -237,6 +240,20 @@ const calendarRouter = router({
       await syncFor(ctx)
       return getCalendarAccount(ctx.db, userOf(ctx))
     }),
+
+  /**
+   * The caller's events overlapping [from, to) as last fetched, unclassified: the client
+   * classifies them by the rules it shows (Settings' preview follows an edit at once).
+   */
+  events: publicProcedure
+    .input(
+      z
+        .object({ from: time, to: time })
+        .refine((w) => w.to > w.from && w.to - w.from <= CALENDAR_EVENTS_MAX_MS, {
+          message: 'A window of at most 8 days'
+        })
+    )
+    .query(({ ctx, input }) => listCalendarEvents(ctx.db, userOf(ctx), input.from, input.to)),
 
   /** Fetch now. */
   sync: publicProcedure.mutation(async ({ ctx }) => {

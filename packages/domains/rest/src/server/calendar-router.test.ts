@@ -136,6 +136,10 @@ describe('rest.calendar', () => {
 
     const { state } = await alice.state(TZ)
     expect(state.next).toMatchObject({ id: 'm1', title: 'Standup', kind: 'meeting' })
+    expect(
+      (await alice.calendar.events({ from: now, to: now + 60 * MIN })).map((e) => e.title)
+    ).toEqual(['Standup'])
+    expect(await alice.calendar.events({ from: now + 30 * MIN, to: now + 60 * MIN })).toEqual([])
 
     // Another user: no account, no events.
     const bob = callerFor(user())

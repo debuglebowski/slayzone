@@ -98,16 +98,19 @@ export function Choice<K extends string>({
   value,
   options,
   onChange,
-  testId
+  testId,
+  className
 }: {
   value: K
   options: ReadonlyArray<{ key: K; label: string }>
   onChange: (value: K) => void
   testId: string
+  /** The trigger's width; default `w-48`. */
+  className?: string
 }): React.JSX.Element {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as K)}>
-      <SelectTrigger size="sm" className="w-48 text-xs" data-testid={testId}>
+      <SelectTrigger size="sm" className={cn('text-xs', className ?? 'w-48')} data-testid={testId}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" side="bottom" className="max-h-none">
@@ -118,5 +121,48 @@ export function Choice<K extends string>({
         ))}
       </SelectContent>
     </Select>
+  )
+}
+
+/** A small icon button in a settings row (edit, remove, move). */
+export function IconAction({
+  label,
+  onClick,
+  testId,
+  children
+}: {
+  label: string
+  onClick: () => void
+  testId?: string
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      data-testid={testId}
+      className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+    >
+      {children}
+    </button>
+  )
+}
+
+/** A plain tooltip around one element. */
+export function Tip({
+  tip,
+  children
+}: {
+  tip: string
+  children: React.JSX.Element
+}): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="top" className="text-xs">
+        {tip}
+      </TooltipContent>
+    </Tooltip>
   )
 }

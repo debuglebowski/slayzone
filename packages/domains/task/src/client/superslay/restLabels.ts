@@ -1,4 +1,14 @@
-import type { BreakBeforeMeeting, BreakShow, RestRhythm } from '@slayzone/rest'
+import type {
+  BreakBeforeMeeting,
+  BreakShow,
+  CalendarCondition,
+  CalendarEventType,
+  CalendarKind,
+  CalendarResponse,
+  ClassifiedEvent,
+  RestRhythm,
+  RestState
+} from '@slayzone/rest'
 
 export const RHYTHM_LABELS: Record<RestRhythm, string> = {
   off: 'Off',
@@ -44,3 +54,127 @@ export function openRestSettings(): void {
     new CustomEvent('open-settings', { detail: { kind: 'prefs', page: 'rest' } })
   )
 }
+
+const MINUTE = 60_000
+/** The header names a next event only if it starts within this. */
+export const NEXT_EVENT_WITHIN_MS = 8 * 60 * MINUTE
+
+/** A time as the user's clock reads it: "13:05". */
+export const localClock = (ms: number): string => {
+  const d = new Date(ms)
+  return clockLabel(d.getHours() * 60 + d.getMinutes())
+}
+
+/** An event as the header shows it (`headerEvent`). */
+export interface HeaderEvent {
+  event: ClassifiedEvent
+  /** Going on now (else next). */
+  current: boolean
+  /** "until 11:45", "in 8 min", "at 15:00". */
+  when: string
+}
+
+/**
+ * The calendar event SuperSlay's header names: the meeting, focus time or rest going on
+ * (until when), else the next one starting within `NEXT_EVENT_WITHIN_MS` (in how long,
+ * or at what time from an hour off). Off and ignored events are not named.
+ */
+export function headerEvent(
+  state: Pick<RestState, 'now' | 'next'> | null,
+  now: number
+): HeaderEvent | null {
+  const named = (e: ClassifiedEvent | null): e is ClassifiedEvent =>
+    !!e && (e.kind === 'meeting' || e.kind === 'focus' || e.kind === 'rest')
+  const cur = state?.now ?? null
+  if (named(cur) && cur.end > now)
+    return { event: cur, current: true, when: `until ${localClock(cur.end)}` }
+  const next = state?.next ?? null
+  if (!named(next) || next.start - now > NEXT_EVENT_WITHIN_MS) return null
+  const left = next.start - now
+  const when =
+    left < 30_000
+      ? 'now'
+      : left < 60 * MINUTE
+        ? `in ${Math.max(1, Math.round(left / MINUTE))} min`
+        : `at ${localClock(next.start)}`
+  return { event: next, current: false, when }
+}
+
+// ── Calendar rules ──────────────────────────────────────────────────────────────
+
+export const CALENDAR_KIND_LABELS: Record<CalendarKind, string> = {
+  meeting: 'Meeting',
+  focus: 'Focus',
+  rest: 'Rest',
+  off: 'Off',
+  ignore: 'Ignore'
+}
+
+export const EVENT_TYPE_LABELS: Record<CalendarEventType, string> = {
+  default: 'Event',
+  focusTime: 'Focus time',
+  outOfOffice: 'Out of office',
+  workingLocation: 'Working location'
+}
+
+/** Google Calendar's event colors, by color id. */
+export const EVENT_COLOR_LABELS: Record<string, string> = {
+  '1': 'Lavender',
+  '2': 'Sage',
+  '3': 'Grape',
+  '4': 'Flamingo',
+  '5': 'Banana',
+  '6': 'Tangerine',
+  '7': 'Peacock',
+  '8': 'Graphite',
+  '9': 'Blueberry',
+  '10': 'Basil',
+  '11': 'Tomato'
+}
+
+/** The user's answer to an invitation, as a rule says it (null: their own event). */
+export const RESPONSE_LABELS: ReadonlyArray<readonly [CalendarResponse, string]> = [
+  ['accepted', 'I accepted'],
+  ['tentative', 'I said maybe'],
+  ['declined', 'I declined'],
+  ['needsAction', "I haven't answered"],
+  [null, 'my own event']
+]
+
+const TITLE_OPS = { is: 'is', 'starts-with': 'starts with', contains: 'contains' } as const
+
+/** One condition, read out: `title starts with "Slay: focus"`. */
+export function conditionLabel(
+  c: CalendarCondition,
+  calendarName: (id: string) => string = (id) => id
+): string {
+  switch (c.field) {
+    case 'title':
+      return `title ${TITLE_OPS[c.op]} “${c.value}”`
+    case 'type':
+      return `Google type is ${EVENT_TYPE_LABELS[c.value]}`
+    case 'calendar':
+      return `calendar is ${calendarName(c.value)}`
+    case 'color':
+      return `color is ${EVENT_COLOR_LABELS[c.value] ?? c.value}`
+    case 'attendees':
+      return `${c.op === 'at-least' ? 'at least' : 'at most'} ${c.value} other${c.value === 1 ? '' : 's'} invited`
+    case 'response':
+      return RESPONSE_LABELS.filter(([r]) => c.values.includes(r))
+        .map(([, label]) => label)
+        .join(' or ')
+    case 'free':
+      return 'shown as free'
+    case 'all-day':
+      return 'all day'
+  }
+}
+
+/** A rule's conditions, read out (all must hold); none: anything. */
+export const ruleLabel = (
+  conditions: readonly CalendarCondition[],
+  calendarName?: (id: string) => string
+): string =>
+  conditions.length
+    ? conditions.map((c) => conditionLabel(c, calendarName)).join(' · ')
+    : 'anything'

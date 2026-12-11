@@ -92,7 +92,7 @@ import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
 import { SuperSlayLayout } from './SuperSlayLayout'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
-import { BreakPill, BreakScreen, RestMeter, useBreakOffer } from './SuperSlayRest'
+import { BreakPill, BreakScreen, NextEvent, RestMeter, useBreakOffer } from './SuperSlayRest'
 import { smartChipsOf } from './smartChips'
 import {
   createSuperSlayPageBridge,
@@ -723,6 +723,7 @@ export function SuperSlayView({
             </button>
           </SuperSlayTip>
           <RestMeter rest={rest} />
+          <NextEvent rest={rest} />
           {usage && (
             <div data-testid="superslay-usage" className="window-no-drag flex min-w-0 items-center">
               {usage}

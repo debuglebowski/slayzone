@@ -19,8 +19,8 @@ import {
  * every `CALENDAR_SYNC_MS` while the user's rest state is watched.
  */
 
-/** Before now: still read (a meeting that just ended). */
-export const CALENDAR_PAST_MS = 12 * 60 * 60_000
+/** Before now: still read (the meter's look back; the Timeline's 7 days). */
+export const CALENDAR_PAST_MS = 7 * 24 * 60 * 60_000 + 60 * 60_000
 /** After now: what the rest model looks ahead at. */
 export const CALENDAR_AHEAD_MS = 36 * 60 * 60_000
 /** How often a watched user's calendar is fetched again. */

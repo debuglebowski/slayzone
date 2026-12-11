@@ -29,7 +29,10 @@ export interface RestBreakOn {
 /** SuperSlay's rest, as its views use it. */
 export interface RestControls {
   settings: RestSettings
-  /** The latest state the hub pushed, and when it computed it; null until the first. */
+  /**
+   * The latest state the hub pushed, and when it computed it; null until the first. With
+   * the rhythm Off it still holds the calendar (`now`, `next`, `warn`).
+   */
   state: RestState | null
   stateAt: number | null
   /** A break due to show now: not held, none being taken, nothing written since unseen. */
@@ -48,7 +51,7 @@ const timeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone 
  * Logs this device's rest to the hub (`RestLogger`): slaying while SuperSlay is open,
  * breaks taken and put off, away while the computer is idle (desktop; other shells cannot
  * tell). With the rhythm Off nothing is logged. Reads the state the hub pushes
- * (`rest.onState`) while SuperSlay is open. Mounted once, with SuperSlay's host.
+ * (`rest.onState`) while SuperSlay is open, whatever the rhythm (its calendar part). Mounted once, with SuperSlay's host.
  */
 export function useRest({ open, rest }: { open: boolean; rest: RestSettings }): RestControls {
   const trpc = useTRPC()
@@ -87,7 +90,9 @@ export function useRest({ open, rest }: { open: boolean; rest: RestSettings }): 
   useSubscription(
     trpc.rest.onState.subscriptionOptions(
       { timeZone: timeZone() },
-      { enabled: open && on, onData: setPushed }
+      // With the rhythm Off too: the state still says what the calendar holds (the
+      // header's next event, the meeting warning), and watching it keeps that fetched.
+      { enabled: open && hubHasRest, onData: setPushed }
     )
   )
 
@@ -146,9 +151,10 @@ export function useRest({ open, rest }: { open: boolean; rest: RestSettings }): 
     })
   })
 
-  const state = on ? (pushed?.state ?? null) : null
+  const state = hubHasRest ? (pushed?.state ?? null) : null
   const fresh = !!pushed && written.pending === 0 && pushed.at >= written.at
-  const due = state?.due && !state.due.held && !onBreak && fresh ? state.due : null
+  // Rhythm Off: no break, even from a state pushed before the switch.
+  const due = on && state?.due && !state.due.held && !onBreak && fresh ? state.due : null
   return {
     settings: rest,
     state,
