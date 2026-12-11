@@ -14,7 +14,8 @@ export type { TriagePanelProps } from './TriagePanel'
 export const TriagePanel = lazyWithPreload(() =>
   import('./TriagePanel').then((m) => ({ default: m.TriagePanel }))
 )
-export { TriageList, triageAge, type TriageListProps, type TriageRequest } from './TriageList'
+export { TriageList, type TriageListProps } from './TriageList'
+export { triageAge, type TriageRequest } from '@slayzone/task-contracts'
 export { openTriageView, findTriageViewId, TRIAGE_PANEL_KIND } from './open-view'
 export {
   useTriageSelection,
@@ -26,4 +27,4 @@ export {
 } from './selection'
 export { triageNoticeStep, triageNoticeText, triageNoticeViews } from './triage-notices'
 export { TriageNotifier } from './TriageNotifier'
-export { useTriageAction } from './useTriageAction'
+export { useTriageAction, useTriageUndo } from './useTriageAction'

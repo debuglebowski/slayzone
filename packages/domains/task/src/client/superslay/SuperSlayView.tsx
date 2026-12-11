@@ -18,6 +18,7 @@ import {
   LogOut,
   ScanEye,
   Settings,
+  Inbox,
   Sword,
   Swords
 } from 'lucide-react'
@@ -88,7 +89,8 @@ import { SuperSlayAgentPanel } from './SuperSlayAgentPanel'
 import { SuperSlayCorner } from './SuperSlayCorner'
 import { SuperSlayGuide } from './SuperSlayGuide'
 import { Dot, PANEL_TOGGLES, panelToggleClass, Stat } from './SuperSlayHeaderParts'
-import { SuperSlayKeysDialog } from './SuperSlayKeysDialog'
+import { Key, SuperSlayKeysDialog } from './SuperSlayKeysDialog'
+import { SuperSlayTriage, type SuperSlayTriageActions } from './SuperSlayTriage'
 import { SuperSlayLayout } from './SuperSlayLayout'
 import { SuperSlayMessageBar } from './SuperSlayMessageBar'
 import { SuperSlayQueuePanel } from './SuperSlayQueuePanel'
@@ -177,6 +179,13 @@ export interface SuperSlayViewProps {
   usage?: ReactNode
   /** Breaks: the meter, the one due, the one being taken (`useRest`). */
   rest: RestControls
+  /** What Triage mode does on a task's hub (the app's); absent: no Triage mode. */
+  triage?: SuperSlayTriageActions
+}
+
+/** Enter or leave Triage mode (I): the Inbox instead of the queue. */
+function setTriaging(triaging: boolean): void {
+  setSuperSlayState({ triaging, mode: 'control' })
 }
 
 /** The task's panel frame (the layout's), which the keys go into. */
@@ -238,9 +247,12 @@ export function SuperSlayView({
   settings,
   update,
   usage,
-  rest
+  rest,
+  triage
 }: SuperSlayViewProps): React.JSX.Element {
   const currentId = useSuperSlay((s) => s.currentId)
+  // Triage mode: the Inbox one by one; it takes the keys (`SuperSlayTriage`).
+  const triaging = useSuperSlay((s) => s.triaging) && !!triage
   const following = useSuperSlay((s) => s.following)
   const session = useSuperSlay((s) => s.session)
   const mode = useSuperSlay((s) => s.mode)
@@ -553,6 +565,8 @@ export function SuperSlayView({
     )
       return
     pressing.current = false
+    // Triage mode has keys of its own (`SuperSlayTriage`).
+    if (getSuperSlayState().triaging && triage) return
     if (somethingAbove() || isModalDialogOpen(e)) return
     const { isRecording, getKeys } = useShortcutStore.getState()
     if (isRecording) return
@@ -625,6 +639,8 @@ export function SuperSlayView({
       o: () => currentId && openInTab(currentId),
       m: openMessage,
       s: toggleSpotlight,
+      // Triage mode: the Inbox, one by one.
+      i: () => triage && setTriaging(true),
       Enter: () => current && setMode('task'),
       '?': () => setKeysOpen(true)
     }
@@ -682,6 +698,7 @@ export function SuperSlayView({
       data-superslay=""
       data-mode={mode}
       data-spotlight={spotlight ? '' : undefined}
+      data-triaging={triaging ? '' : undefined}
       style={{ '--superslay-glow': glow } as React.CSSProperties}
       // A press in the task hands it the keys; anywhere else on SuperSlay takes them back.
       onPointerDownCapture={(e) => {
@@ -767,7 +784,7 @@ export function SuperSlayView({
           />
         </div>
         <div className="window-no-drag flex min-w-0 items-center justify-end gap-1">
-          {current && (
+          {current && !triaging && (
             <>
               <SuperSlayTaskActions
                 available={available}
@@ -919,7 +936,11 @@ export function SuperSlayView({
               >
                 {!current && (
                   <div data-testid="superslay-task" className="absolute inset-0 flex flex-col">
-                    <AllSlain working={data.workingCount} />
+                    <AllSlain
+                      working={data.workingCount}
+                      inbox={triage ? data.inbox.length : 0}
+                      onTriage={() => setTriaging(true)}
+                    />
                   </div>
                 )}
                 {pageIds.map((id) => {
@@ -984,6 +1005,16 @@ export function SuperSlayView({
             )
           }}
         />
+        {triaging && triage && (
+          <SuperSlayTriage
+            inbox={data.inbox}
+            tasks={board.tasks}
+            projects={board.projects}
+            actions={triage}
+            onOpen={openInTab}
+            onExit={() => setTriaging(false)}
+          />
+        )}
         {restDue && !rest.onBreak && rest.settings.show !== 'right-away' && (
           <BreakPill
             key={`${restDue.reason}:${restDue.options.map((o) => o.break.id).join(' ')}`}
@@ -1223,8 +1254,20 @@ function SuperSlayMenu({
   )
 }
 
-/** Nothing waits: the agents still at work, and where new questions land. */
-function AllSlain({ working }: { working: number }): React.JSX.Element {
+/**
+ * Nothing waits: the agents still at work, where new questions land and, with tasks in
+ * the Inbox, the way to Triage mode (I).
+ */
+function AllSlain({
+  working,
+  inbox,
+  onTriage
+}: {
+  working: number
+  /** Tasks in the Inbox (`SuperSlayData.inbox`); 0: no nudge. */
+  inbox: number
+  onTriage: () => void
+}): React.JSX.Element {
   return (
     <div
       data-testid="superslay-all-slain"
@@ -1245,6 +1288,19 @@ function AllSlain({ working }: { working: number }): React.JSX.Element {
           here.
         </div>
       </div>
+      {inbox > 0 && (
+        <button
+          type="button"
+          onClick={onTriage}
+          data-testid="superslay-triage-nudge"
+          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent"
+        >
+          <Inbox className="size-4 text-muted-foreground" />
+          {inbox === 1 ? '1 new task in the Inbox' : `${inbox} new tasks in the Inbox`}
+          <span className="text-muted-foreground">· Triage</span>
+          <Key k="I" />
+        </button>
+      )}
     </div>
   )
 }

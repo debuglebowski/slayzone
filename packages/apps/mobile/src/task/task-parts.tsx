@@ -13,7 +13,7 @@
  *   its items (`useTaskMenuItems`) are the phone's agent card's Task section too;
  * - `KeptPart`: a part kept mounted while another is shown.
  */
-import { canAcknowledge, isTaskSnoozed, isUnread } from '@slayzone/task-contracts'
+import { canAcknowledge, isTaskSnoozed, isUnread, statusStage } from '@slayzone/task-contracts'
 import { keepScratchTaskInput, todayISO } from '@slayzone/tasks/board'
 import type { TerminalState } from '@slayzone/terminal-contracts'
 import type { ColumnConfig } from '@slayzone/workflow'
@@ -302,7 +302,7 @@ export function useTaskMenuItems(
         void writes.run(() => client.task.update.mutate(keepScratchTaskInput(task.id, columns)))
     })
   const unread = isUnread(task)
-  if (unread || canAcknowledge(task, mainState))
+  if (unread || canAcknowledge(task, mainState, statusStage(task.status, columns)))
     items.push({
       label: 'Acknowledge',
       onPress: () =>

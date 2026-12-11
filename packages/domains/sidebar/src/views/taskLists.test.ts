@@ -13,6 +13,7 @@ import {
 } from '@slayzone/tabs-state'
 import {
   agentBucket,
+  stageOfTasks,
   byNeedsYouSince,
   groupByAgent,
   groupByRecent,
@@ -64,48 +65,48 @@ describe('agent buckets', () => {
     task(id, { acknowledged: false, ...extra })
   test('a main agent not working (or none) needs you until acknowledged; running/starting run', () => {
     for (const s of ['idle', 'error', 'background', 'hibernated'] as TerminalState[]) {
-      expect(agentBucket(unacked('a'), s, false, false)).toBe('needs-you')
-      expect(agentBucket(task('a', { acknowledged: true }), s, false, false)).toBe('idle')
+      expect(agentBucket(unacked('a'), s, false, 'open')).toBe('needs-you')
+      expect(agentBucket(task('a', { acknowledged: true }), s, false, 'open')).toBe('idle')
     }
     for (const s of ['running', 'starting'] as TerminalState[])
-      expect(agentBucket(unacked('a'), s, false, false)).toBe('running')
+      expect(agentBucket(unacked('a'), s, false, 'open')).toBe('running')
     // No live agent: a new task, or its agent gone.
     for (const s of [undefined, 'dead'] as Array<TerminalState | undefined>) {
-      expect(agentBucket(unacked('a'), s, false, false)).toBe('needs-you')
-      expect(agentBucket(task('a', { acknowledged: true }), s, false, false)).toBe('none')
+      expect(agentBucket(unacked('a'), s, false, 'open')).toBe('needs-you')
+      expect(agentBucket(task('a', { acknowledged: true }), s, false, 'open')).toBe('none')
     }
   })
 
   test('unread alone no longer decides the bucket', () => {
     expect(
-      agentBucket(task('a', { needs_attention: true, acknowledged: true }), 'idle', false, false)
+      agentBucket(task('a', { needs_attention: true, acknowledged: true }), 'idle', false, 'open')
     ).toBe('idle')
     expect(
       agentBucket(
         task('a', { needs_attention: true, acknowledged: true }),
         'hibernated',
         false,
-        false
+        'open'
       )
     ).toBe('idle')
     // An older hub sends no `acknowledged`: NOT unread stands in for it.
-    expect(agentBucket(task('a', { needs_attention: true }), 'idle', false, false)).toBe(
+    expect(agentBucket(task('a', { needs_attention: true }), 'idle', false, 'open')).toBe(
       'needs-you'
     )
-    expect(agentBucket(task('a'), 'idle', false, false)).toBe('idle')
+    expect(agentBucket(task('a'), 'idle', false, 'open')).toBe('idle')
   })
 
   test('a done task never needs you: a stop reads idle, a blocker nothing', () => {
-    expect(agentBucket(task('a', { acknowledged: false }), 'idle', false, true)).toBe('idle')
-    expect(agentBucket(task('a', { acknowledged: false }), 'error', true, true)).toBe('idle')
-    expect(agentBucket(task('a', { acknowledged: false }), 'running', true, true)).toBe('running')
+    expect(agentBucket(task('a', { acknowledged: false }), 'idle', false, 'done')).toBe('idle')
+    expect(agentBucket(task('a', { acknowledged: false }), 'error', true, 'done')).toBe('idle')
+    expect(agentBucket(task('a', { acknowledged: false }), 'running', true, 'done')).toBe('running')
   })
 
   test('a blocker (question, permission, open ask) needs you whatever the state', () => {
     for (const s of ['running', 'idle', 'hibernated', undefined] as Array<
       TerminalState | undefined
     >)
-      expect(agentBucket(task('a', { acknowledged: true }), s, true, false)).toBe('needs-you')
+      expect(agentBucket(task('a', { acknowledged: true }), s, true, 'open')).toBe('needs-you')
   })
 
   test('groups come in bucket order, empty ones left out', () => {
@@ -207,7 +208,38 @@ describe('needs you', () => {
       (id) => id === 'blocked'
     )
     expect(list.map((t) => t.id)).toEqual(['woke'])
-    expect(agentBucket(task('a', snoozed), 'idle', false, false)).toBe('idle')
+    expect(agentBucket(task('a', snoozed), 'idle', false, 'open')).toBe('idle')
+  })
+
+  test('a task in triage is not in Needs you until accepted, unless an agent of it is blocked', () => {
+    const columns = new Map([
+      [
+        'p1',
+        [
+          { id: 'inbox', label: 'Inbox', color: 'gray', position: 0, category: 'triage' as const },
+          { id: 'todo', label: 'Todo', color: 'blue', position: 1, category: 'unstarted' as const }
+        ]
+      ]
+    ])
+    const fresh = { acknowledged: false, untouched: true, status: 'inbox' }
+    const list = needsYouTasks(
+      [task('new', fresh), task('asks', fresh), task('accepted', { ...fresh, status: 'todo' })],
+      () => undefined,
+      undefined,
+      'in-place',
+      (id) => id === 'asks',
+      columns
+    )
+    expect(list.map((t) => t.id).sort()).toEqual(['accepted', 'asks'])
+    expect(agentBucket(task('a', fresh), undefined, false, 'triage')).toBe('none')
+    expect(
+      groupByAgent(
+        [task('new', fresh)],
+        () => undefined,
+        undefined,
+        stageOfTasks(undefined, columns)
+      ).map((g) => g.key)
+    ).toEqual(['none'])
   })
 
   test('only Needs you waits on you (Idle is acknowledged)', () => {

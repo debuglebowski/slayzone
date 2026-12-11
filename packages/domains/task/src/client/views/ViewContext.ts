@@ -97,7 +97,10 @@ export function useViewTaskFilter(): ViewRowFilter {
 
 /** The row fields saying since when a task needs you (`needsYouSince`), when the board has them. */
 type SinceFields = Partial<
-  Pick<Task, 'needs_attention_at' | 'agent_state_at' | 'last_interaction_at' | 'created_at'>
+  Pick<
+    Task,
+    'needs_attention_at' | 'agent_state_at' | 'last_interaction_at' | 'created_at' | 'accepted_at'
+  >
 >
 
 /**
@@ -139,6 +142,7 @@ function waitingSinceOf(
       agent_state_at: row.agent_state_at ?? null,
       last_interaction_at: row.last_interaction_at ?? null,
       untouched: row.untouched,
+      accepted_at: row.accepted_at ?? null,
       created_at: row.created_at ?? ''
     })
     since.set(t.id, at ?? now)

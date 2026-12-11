@@ -4,6 +4,7 @@ import { useShortcutAction } from '@slayzone/ui'
 import { SuperSlayView } from './SuperSlayView'
 import { closeSuperSlay, setSuperSlayState, toggleSuperSlay, useSuperSlay } from './superSlayStore'
 import { useSuperSlayData, type SuperSlayBoard } from './useSuperSlayData'
+import type { SuperSlayTriageActions } from './SuperSlayTriage'
 import { useSuperSlaySettings } from './useSuperSlaySettings'
 import { useRest } from './useRest'
 
@@ -17,6 +18,8 @@ interface SuperSlayHostProps {
   board: SuperSlayBoard
   /** The shell's rate limit bars, shown right of SuperSlay's title. */
   usage?: React.ReactNode
+  /** What Triage mode (I) does on a task's hub; absent: no Triage mode. */
+  triage?: SuperSlayTriageActions
 }
 
 /**
@@ -34,7 +37,7 @@ export function SuperSlayHost(props: SuperSlayHostProps): React.JSX.Element | nu
   return <SuperSlayHostOn {...props} />
 }
 
-function SuperSlayHostOn({ board, usage }: SuperSlayHostProps): React.JSX.Element | null {
+function SuperSlayHostOn({ board, usage, triage }: SuperSlayHostProps): React.JSX.Element | null {
   const open = useSuperSlay((s) => s.open)
   const buttonShown = useSuperSlay((s) => s.buttons > 0)
   const { settings, update } = useSuperSlaySettings()
@@ -62,6 +65,7 @@ function SuperSlayHostOn({ board, usage }: SuperSlayHostProps): React.JSX.Elemen
       update={update}
       usage={usage}
       rest={rest}
+      triage={triage}
     />
   )
 }

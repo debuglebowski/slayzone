@@ -61,6 +61,11 @@ export interface SuperSlayState {
    * ⏎ or a click in it, until ⌃Esc or a click outside it.
    */
   mode: SuperSlayMode
+  /**
+   * Triage mode (I): walking the Inbox — tasks in triage, not yet accepted — one by one
+   * instead of the queue. Off each time SuperSlay opens.
+   */
+  triaging: boolean
   /** The corner's look, a different one each time SuperSlay opens. */
   corner: SuperSlayCorner
 }
@@ -80,6 +85,7 @@ let state: SuperSlayState = {
   shownAt: 0,
   slide: null,
   mode: 'control',
+  triaging: false,
   corner: nextSuperSlayCorner(null)
 }
 const listeners = new Set<() => void>()
@@ -136,6 +142,7 @@ function mirrorOpen(open: boolean): void {
     open: true,
     following: true,
     mode: 'control',
+    triaging: false,
     corner: nextSuperSlayCorner(state.corner),
     session: {
       id: crypto.randomUUID(),

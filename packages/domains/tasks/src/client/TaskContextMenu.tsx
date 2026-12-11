@@ -20,6 +20,7 @@ import {
   isTaskSnoozed,
   isUnread,
   needsAttentionAtAfter,
+  statusStage,
   type Task,
   type TaskStatus
 } from '@slayzone/task-contracts'
@@ -96,7 +97,8 @@ export function TaskContextMenu({
   // waking makes it unread and unacknowledged anyway.
   const mainState = useSessionStateRaw(`${task.id}:${task.id}`)
   const unread = isUnread(task)
-  const offerAcknowledge = canAcknowledge(task, mainState) || unread
+  const offerAcknowledge =
+    canAcknowledge(task, mainState, statusStage(task.status, columns)) || unread
   const offerMarkUnread = !unread && !isTaskSnoozed(task)
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)

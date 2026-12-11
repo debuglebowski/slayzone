@@ -6614,6 +6614,15 @@ export const migrations: Migration[] = [
         CREATE INDEX idx_calendar_events_time ON calendar_events(account_id, start_at);
       `)
     }
+  },
+  {
+    // When a task was last accepted from triage (epoch ms; null: never). Accepting
+    // makes it new again — unacknowledged and untouched, so it enters Needs you — and
+    // SuperSlay counts its "New" wait from here, not from when it was created.
+    version: 256,
+    up: (db) => {
+      db.exec(`ALTER TABLE tasks ADD COLUMN accepted_at INTEGER;`)
+    }
   }
 ]
 

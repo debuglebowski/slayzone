@@ -949,9 +949,17 @@ export interface Task {
    * neither acknowledged since nor a real turn of its main agent run. It has nothing
    * to read (never unread for it), tells no phone, and SuperSlay names it "New". Set
    * by the hub at create, cleared by it; never sent by a client. Optional: an older
-   * hub has no column (absent: not untouched).
+   * hub has no column (absent: not untouched). Accepting a task from triage sets it
+   * again (`accepted_at`).
    */
   untouched?: boolean
+  /**
+   * Epoch ms the task was last accepted from triage (null: never). Accepting makes it
+   * new again (unacknowledged, untouched: into Needs you); its "New" wait counts from
+   * here. Set by the hub's triage op, never sent by a client. Optional: an older hub
+   * has no column.
+   */
+  accepted_at?: number | null
   /**
    * Epoch ms `needs_attention` last turned on (the sidebar's "Needs you" lists the
    * newest on top and shows its age); null while the flag is off. Set by the hub
@@ -1166,6 +1174,12 @@ export interface UpdateTaskInput {
    * attention handler); not in the API schema. Acknowledging clears it as well.
    */
   untouched?: false
+  /**
+   * Accepted from triage: the task becomes new again — unacknowledged and untouched
+   * (into Needs you), `accepted_at` stamped now. Server-only (the hub's triage op); not
+   * in the API schema.
+   */
+  acceptedFromTriage?: true
   // Persisted dismissal of the dev-server URL detected toast (per task)
   devUrlToastDismissed?: boolean
   // Tree-view: pinned to top of sidebar tree

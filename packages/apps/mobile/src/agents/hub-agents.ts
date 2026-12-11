@@ -21,11 +21,12 @@ import {
   isUnread,
   needsYouVerdict,
   type NeedsYouVerdict,
-  taskAgentGroup
+  statusStage,
+  taskAgentGroup,
+  type TaskStage
 } from '@slayzone/task-contracts'
 import { isSessionBlocked, type TerminalState } from '@slayzone/terminal-contracts'
 import { EMPTY_TERMINAL_STATE, type TerminalStateData } from '@slayzone/terminal/terminal-state'
-import { isTerminalStatus } from '@slayzone/workflow'
 import type { BoardProject, BoardTask, HubFeed } from '../hub-board'
 import { rowKey } from '../hub-board'
 
@@ -75,10 +76,16 @@ export function taskBlocked(feed: HubFeed, taskId: string): boolean {
   return sessionsBlocked(feed.agents.state, taskId)
 }
 
-/** Whether the task is done (its status is a closed column of its project on `feed`'s hub). */
-export function taskDoneOn(feed: HubFeed, task: Pick<BoardTask, 'status' | 'project_id'>): boolean {
+/**
+ * Where the task's status puts it (`statusStage`): done (a closed column of its project
+ * on `feed`'s hub), in triage, or open.
+ */
+export function taskStageOn(
+  feed: HubFeed,
+  task: Pick<BoardTask, 'status' | 'project_id'>
+): TaskStage {
   const project = feed.board.data?.projects.find((p) => p?.id === task.project_id)
-  return isTerminalStatus(task.status, project?.columns_config)
+  return statusStage(task.status, project?.columns_config)
 }
 
 /** The task's agent group (`taskAgentGroup`) from what `feed`'s hub says. */
@@ -99,7 +106,7 @@ export function taskGroupOf(
     task,
     taskMainState(feed.agents.state, task.id),
     taskBlocked(feed, task.id),
-    taskDoneOn(feed, task)
+    taskStageOn(feed, task)
   )
 }
 
@@ -125,7 +132,7 @@ export function taskNeedsYouVerdict(
     task,
     taskMainState(feed.agents.state, task.id),
     taskBlocked(feed, task.id),
-    taskDoneOn(feed, task)
+    taskStageOn(feed, task)
   )
 }
 
@@ -247,7 +254,7 @@ export function mergeHubAgents(feeds: readonly HubFeed[]): AgentRow[] {
           task,
           mainState,
           blocked,
-          isTerminalStatus(task.status, projects.get(task.project_id)?.columns_config)
+          statusStage(task.status, projects.get(task.project_id)?.columns_config)
         ),
         blocked,
         unread: isUnread(task),

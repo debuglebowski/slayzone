@@ -272,6 +272,7 @@ export function ProjectsBlock({
         sessionTaskIds,
         openTabSet: openTabTaskIds,
         doneTaskIds,
+        columnsByProjectId,
         taskTags,
         activeProjectIds
       }),
@@ -284,6 +285,7 @@ export function ProjectsBlock({
       sessionTaskIds,
       openTabTaskIds,
       doneTaskIds,
+      columnsByProjectId,
       taskTags,
       activeProjectIds
     ]

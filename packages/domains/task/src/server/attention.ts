@@ -1,7 +1,12 @@
 import type { SlayzoneDb } from '@slayzone/platform'
 import { reportsOnlyRealTurns, type TerminalState } from '@slayzone/terminal-contracts'
-import { isTerminalStatus, parseColumnsConfig } from '@slayzone/projects-contracts'
-import { agentGroup, type AgentGroupFacts } from '@slayzone/task-contracts'
+import { parseColumnsConfig } from '@slayzone/projects-contracts'
+import {
+  agentGroup,
+  statusStage,
+  type AgentGroupFacts,
+  type TaskStage
+} from '@slayzone/task-contracts'
 import type { BlockerEdge } from './agent-facts.js'
 import { updateTask } from './ops/shared.js'
 
@@ -9,7 +14,8 @@ import { updateTask } from './ops/shared.js'
  * Maintains a task's `needs_attention` (the UNREAD dot) and `acknowledged` (the
  * manual Needs you → Idle) in response to agent state and blocker transitions. Neither
  * decides the agent group by itself — `agentGroup` (`@slayzone/task-contracts`) does,
- * from the main agent's state, `acknowledged`, the blockers and done.
+ * from the main agent's state, `acknowledged`, the blockers and the stage (done, in
+ * triage, open).
  *
  * THE RULE: every task that enters Needs you is marked unread. A stop of the main
  * agent or a blocker appearing that moves the task into Needs you sets the flag
@@ -112,13 +118,13 @@ export async function handleAttentionTransition(
   const clearUntouched = isMain && realTurn && turnEnded && !!row.untouched
   const acknowledged = !!row.acknowledged && !clearAck
   const untouched = !!row.untouched && !clearUntouched
-  const done = isDone(row)
+  const stage = stageOf(row)
   const entered =
     isMain &&
     !untouched &&
     entersNeedsYou(
-      { mainState: oldState, acknowledged: !!row.acknowledged, blocked, done },
-      { mainState: newState, acknowledged, blocked, done }
+      { mainState: oldState, acknowledged: !!row.acknowledged, blocked, stage },
+      { mainState: newState, acknowledged, blocked, stage }
     )
   // Unread: the task entered Needs you (the rule), or any agent of it ended a real turn.
   const setUnread = !row.needs_attention && (entered || (turnEnded && realTurn))
@@ -145,10 +151,10 @@ export async function handleBlockerTransition(db: SlayzoneDb, edge: BlockerEdge)
   const row = await readAttentionRow(db, edge.taskId)
   if (!row || row.needs_attention) return false
   const acknowledged = !!row.acknowledged || !!row.untouched
-  const done = isDone(row)
+  const stage = stageOf(row)
   const entered = entersNeedsYou(
-    { mainState: edge.mainState, acknowledged, blocked: false, done },
-    { mainState: edge.mainState, acknowledged, blocked: true, done }
+    { mainState: edge.mainState, acknowledged, blocked: false, stage },
+    { mainState: edge.mainState, acknowledged, blocked: true, stage }
   )
   if (!entered) return false
   await updateTask(db, { id: edge.taskId, needsAttention: true })
@@ -179,8 +185,12 @@ async function readAttentionRow(db: SlayzoneDb, taskId: string): Promise<Attenti
     .get(taskId)) as AttentionRow | undefined
 }
 
-/** Whether a task row is done: its status is a done column of its project. */
-export const isDoneRow = (row: { status: string; columns_config: string | null }): boolean =>
-  isTerminalStatus(row.status, parseColumnsConfig(row.columns_config))
+/**
+ * Where a task row's status puts it (`taskStage`): done (a terminal column of its
+ * project), in triage, or open.
+ */
+export function taskStageOfRow(row: { status: string; columns_config: string | null }): TaskStage {
+  return statusStage(row.status, parseColumnsConfig(row.columns_config))
+}
 
-const isDone = (row: AttentionRow): boolean => isDoneRow(row)
+const stageOf = (row: AttentionRow): TaskStage => taskStageOfRow(row)

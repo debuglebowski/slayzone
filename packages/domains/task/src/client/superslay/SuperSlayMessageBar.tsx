@@ -21,7 +21,8 @@ import {
 } from '@slayzone/task-terminals/client'
 import { useSessionSince, useSessionState } from '@slayzone/terminal'
 import { chatCapabilitiesForMode, type ChatAttachment } from '@slayzone/terminal-contracts'
-import { HubScope, useHubHasFeature, useHubIdForTask } from '@slayzone/transport/client'
+import { useHubHasFeature } from '@slayzone/transport/client'
+import { TaskHubScope } from './TaskHubScope'
 import { Button, cn, getTerminalStateStyle, toast, useNow, useStableCallback } from '@slayzone/ui'
 import type { AgentMessageTarget } from '../../server/agent-message-router'
 import { getClientForTask } from '../trpc'
@@ -106,26 +107,6 @@ export function SuperSlayMessageBar({
         frame(false)
       )}
     </div>
-  )
-}
-
-/** In `taskId`'s hub (the default hub's scope when it has no other). */
-function TaskHubScope({
-  taskId,
-  fallback,
-  children
-}: {
-  taskId: string
-  fallback?: React.ReactNode
-  children: React.ReactNode
-}): React.ReactNode {
-  const hubId = useHubIdForTask(taskId)
-  return hubId ? (
-    <HubScope hubId={hubId} fallback={fallback}>
-      {children}
-    </HubScope>
-  ) : (
-    children
   )
 }
 

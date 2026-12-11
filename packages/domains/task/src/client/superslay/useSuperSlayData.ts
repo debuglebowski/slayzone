@@ -15,7 +15,13 @@ import {
   type TallySnapshot,
   type WaitingTask
 } from '@slayzone/tabs-state'
-import { isAcknowledged, isTaskSnoozed, type Task } from '@slayzone/task-contracts'
+import {
+  isAcknowledged,
+  isTaskSnoozed,
+  taskStage,
+  triageTasks,
+  type Task
+} from '@slayzone/task-contracts'
 import type { RestState } from '@slayzone/rest'
 import type { Tag } from '@slayzone/tags/shared'
 import { useTaskBlockers, useTerminalStateStore } from '@slayzone/terminal'
@@ -66,6 +72,11 @@ export interface SuperSlayData {
   leftOut: Task[]
   /** Tasks whose agent is working now (every project). */
   workingCount: number
+  /**
+   * The Inbox: tasks in triage (not yet accepted, not snoozed) of SuperSlay's projects,
+   * newest first (`triageTasks`) — what Triage mode walks.
+   */
+  inbox: Task[]
   /** Done, canceled, archived, or gone from the board. */
   closed: (taskId: string) => boolean
   /** A task's main agent state (`taskId:taskId`); undefined without one. */
@@ -119,7 +130,7 @@ export function useSuperSlayData(
     stateOf,
     blockers,
     blockedIds: board.blockedTaskIds,
-    isDone: isClosed,
+    stageOf: (t) => taskStage(t.status, columnsOf.get(t.project_id), isClosed(t)),
     now
   })
   const byId = new Map(board.tasks.map((t) => [t.id, t]))
@@ -149,6 +160,8 @@ export function useSuperSlayData(
     workingCount++
     if (!out && (projectIds.length === 0 || projectIds.includes(t.project_id))) working.push(t)
   }
+
+  const inbox = triageTasks(board.tasks, columnsOf, new Date(now), projectIds)
 
   const closed = (id: string): boolean => {
     const t = byId.get(id)
@@ -189,6 +202,7 @@ export function useSuperSlayData(
     working,
     leftOut,
     workingCount,
+    inbox,
     closed,
     mainState: stateOf,
     snapshot

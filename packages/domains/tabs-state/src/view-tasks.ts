@@ -98,7 +98,14 @@ export function viewTaskFacts(
       inReview: t.status === 'review' || (!!column && REVIEW_LABEL.test(column.label)),
       bug: bugTags.size > 0 && (source.taskTags?.get(t.id) ?? []).some((id) => bugTags.has(id)),
       running: isAgentRunning(state),
-      needsYou: taskAgentGroup(t, state as MainState, blockedOf(t.id), done, now) === 'needs-you'
+      needsYou:
+        taskAgentGroup(
+          t,
+          state as MainState,
+          blockedOf(t.id),
+          done ? 'done' : column?.category === 'triage' ? 'triage' : 'open',
+          now
+        ) === 'needs-you'
     })
   }
   return out

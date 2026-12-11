@@ -205,7 +205,7 @@ export type { TaskOps } from './task-ops-bundle'
 export {
   handleAttentionTransition,
   handleBlockerTransition,
-  isDoneRow,
+  taskStageOfRow,
   type AttentionGate
 } from './attention'
 export { createAgentFacts, type AgentFacts, type BlockerEdge } from './agent-facts'

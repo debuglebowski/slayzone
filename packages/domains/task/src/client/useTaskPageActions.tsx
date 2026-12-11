@@ -6,6 +6,7 @@ import {
   canAcknowledge,
   isTaskSnoozed,
   isUnread,
+  statusStage,
   type Task
 } from '@slayzone/task-contracts'
 import { getFirstCompletedStatus, type ColumnConfig } from '@slayzone/projects-contracts'
@@ -121,7 +122,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
       setBlocked: async () => null,
       openBlocked: async () => null
     }
-  const acknowledgeable = canAcknowledge(task, mainState)
+  const acknowledgeable = canAcknowledge(task, mainState, statusStage(task.status, input.columns))
   // Snoozed: neither unread nor unacknowledged (snooze.ts), so neither action is offered.
   const unread = isUnread(task)
   const offerMarkUnread = !unread && !isTaskSnoozed(task)
