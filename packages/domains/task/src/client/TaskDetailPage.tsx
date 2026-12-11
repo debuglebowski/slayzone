@@ -593,6 +593,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // re-read or a brief offline answer later never unmounts it (B2).
   const taskPath = useHeldTaskPath(task, useTaskPath(task))
   const taskPathLocation = useTaskPathLocation(taskPath)
+  const taskPathUnanswered = taskPath.state === 'offline' && taskPath.unanswered === true
   const taskPaths = taskPath.state === 'ok' ? taskPath : null
   const worktreePath = taskPaths?.worktreePath ?? null
   const baseDir = taskPaths?.baseDir ?? null
@@ -613,7 +614,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       : taskFolderMissing
         ? "This task's folder was not found on its computer"
         : taskPathLocation
-          ? `This task's folder is ${taskPathLocation} — connect it to add a process here`
+          ? taskPathUnanswered
+            ? `This task's folder is ${taskPathLocation} — waiting for it to answer`
+            : `This task's folder is ${taskPathLocation} — connect it to add a process here`
           : "Waiting for the task's folder…"
 
   // Git-panel viewing axis: ephemeral, repo selection here does NOT change the task-bound path.
@@ -2943,6 +2946,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       workspaceUnreachable,
       taskPathPending,
       taskPathLocation,
+      taskPathUnanswered,
       taskFolderMissing,
       worktreePath,
       baseDir,

@@ -99,6 +99,8 @@ export interface AgentPanelContext {
   workspaceUnreachable: boolean
   taskPathPending: boolean
   taskPathLocation: string | null
+  /** Its computer is connected but has not answered yet (asked again meanwhile). */
+  taskPathUnanswered: boolean
   taskFolderMissing: boolean
   worktreePath: string | null
   baseDir: string | null

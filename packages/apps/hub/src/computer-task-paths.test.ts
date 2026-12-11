@@ -265,6 +265,28 @@ test('read (§9 7d): from each holding computer, staged rows first; away = offli
   expect(f.staged()).toEqual([])
 })
 
+test('read: a connected computer that does not answer is offline AND unanswered, never just away', async () => {
+  const f = await fixture()
+  await f.set('t1', W('w-one'))
+  const paths = createComputerTaskPaths({
+    db: f.h.slayDb,
+    targetOf: f.handoff.targetOf,
+    flushTask: f.handoff.flushTask,
+    usable: (id) => f.online.has(id),
+    // Swamped after a reconnect: the hub's request timer fires, the socket stays up.
+    request: async () => {
+      throw new Error("computer-hub request 'chat.request' timed out after 30000ms")
+    },
+    log: () => {}
+  })
+  expect(await paths.read(['t1'])).toEqual({
+    t1: { state: 'offline', computerId: 'pc', unanswered: true }
+  })
+  // Away: plain offline (its connect re-reads every answer).
+  f.online.delete('pc')
+  expect(await paths.read(['t1'])).toEqual({ t1: { state: 'offline', computerId: 'pc' } })
+})
+
 test('read flushes only the task-path row: the open task never waits for any task’s history', async () => {
   const f = await fixture()
   f.online.delete('pc')
@@ -308,7 +330,8 @@ test('read: one task failing its handoff is offline on its own; the batch’s ot
   })
   expect(await paths.read(['t1', 'parent', 'child'])).toEqual({
     t1: { state: 'ok', worktreePath: W('w-one'), baseDir: null },
-    parent: { state: 'offline', computerId: 'pc' },
+    // Its computer is connected: asked again, not "connect it".
+    parent: { state: 'offline', computerId: 'pc', unanswered: true },
     child: { state: 'ok', worktreePath: null, baseDir: null }
   })
 })

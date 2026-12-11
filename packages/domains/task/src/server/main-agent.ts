@@ -265,7 +265,10 @@ async function resolveTaskAgentCwd(
   if (paths?.state === 'offline')
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
-      message: "This task's folder is on a computer that is not connected"
+      // Connected but too busy to answer is not "not connected": try again shortly.
+      message: paths.unanswered
+        ? "This task's computer did not answer in time — try again"
+        : "This task's folder is on a computer that is not connected"
     })
   const cwd = mainTerminalCwd(task, project, projectRoot, detected, paths)
   if (!cwd)

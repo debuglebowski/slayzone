@@ -86,21 +86,55 @@ function loaderFor(client: PathsClient): (taskId: string) => Promise<TaskPathSta
 export const TASK_PATHS_QUERY_ROOT = ['task-paths'] as const
 
 /**
- * How often an `offline` answer is asked again. A connect re-reads every answer
- * (computer-connect-refetch), but a computer that stays connected while too busy to
- * answer (a read timed out, e.g. swamped just after boot) sends no connect: without
- * asking again, "connect it to start" would stay until the task page remounts.
+ * First wait before an `unanswered` answer is asked again; it doubles with each
+ * unanswered answer in a row, up to {@link TASK_PATH_UNANSWERED_RETRY_MAX_MS}. Its
+ * computer is connected but did not answer (swamped, e.g. just after a reconnect):
+ * no connect will follow to re-read it, and a fixed fast poll would pile reads onto
+ * a computer already behind.
  */
-export const TASK_PATH_OFFLINE_RETRY_MS = 5_000
+export const TASK_PATH_UNANSWERED_RETRY_MS = 1_000
+export const TASK_PATH_UNANSWERED_RETRY_MAX_MS = 15_000
+/**
+ * Backstop recheck of a plain `offline` answer (its computer is away). Its connect
+ * re-reads every answer at once (computer-connect-refetch), but only for computers of
+ * the hub this window follows; a task on another hub has no such event here.
+ */
+export const TASK_PATH_OFFLINE_RECHECK_MS = 30_000
 
-/** Shared by every task-path query: answers age out; an offline one is asked again. */
+/** An answer as cached: an unanswered one counts how many came in a row (its backoff). */
+type CachedTaskPath = TaskPathState & { unansweredStreak?: number }
+
+function readTaskPath(
+  queryClient: QueryClient,
+  queryKey: readonly unknown[],
+  load: () => Promise<TaskPathState>
+): Promise<CachedTaskPath> {
+  return load().then((answer) => {
+    if (answer.state !== 'offline' || !answer.unanswered) return answer
+    const prev = queryClient.getQueryData<CachedTaskPath>(queryKey)
+    const streak =
+      prev?.state === 'offline' && prev.unanswered ? (prev.unansweredStreak ?? 0) + 1 : 0
+    return { ...answer, unansweredStreak: streak }
+  })
+}
+
+/** When a cached answer is read again by itself: never while ok. */
+function refetchMs(data: CachedTaskPath | undefined): number | false {
+  if (data?.state !== 'offline') return false
+  if (!data.unanswered) return TASK_PATH_OFFLINE_RECHECK_MS
+  return Math.min(
+    TASK_PATH_UNANSWERED_RETRY_MS * 2 ** (data.unansweredStreak ?? 0),
+    TASK_PATH_UNANSWERED_RETRY_MAX_MS
+  )
+}
+
+/** Shared by every task-path query. */
 const TASK_PATH_QUERY_OPTIONS = {
   // A path changes through an explicit event (useTaskPathChanges) or a key field;
   // an answer also ages out and is re-read on next mount / connect.
   staleTime: 15_000,
   retry: false,
-  refetchInterval: (query: { state: { data?: TaskPathState } }) =>
-    query.state.data?.state === 'offline' ? TASK_PATH_OFFLINE_RETRY_MS : false
+  refetchInterval: (query: { state: { data?: CachedTaskPath } }) => refetchMs(query.state.data)
 } as const
 
 /**
@@ -147,22 +181,26 @@ export function useTaskPathChanges(): void {
  */
 export function useTaskPath(task: TaskPathSubject | null | undefined): TaskPathView {
   const client = useClientForTask(task?.id ?? null) as unknown as PathsClient
+  const queryClient = useQueryClient()
   const own = hasOwnFolder(task)
+  const queryKey = task ? taskPathQueryKey(task) : [...TASK_PATHS_QUERY_ROOT, null]
   const query = useQuery({
-    queryKey: task ? taskPathQueryKey(task) : [...TASK_PATHS_QUERY_ROOT, null],
-    queryFn: () => loaderFor(client)(task!.id),
+    queryKey,
+    queryFn: () => readTaskPath(queryClient, queryKey, () => loaderFor(client)(task!.id)),
     enabled: !!task && own,
     ...TASK_PATH_QUERY_OPTIONS
   })
   if (!task) return LOADING
   if (!own) return NONE
-  if (!query.data) return LOADING
-  if (query.data.state === 'offline' && query.data.computerId === null)
+  const data = query.data
+  if (!data) return LOADING
+  if (data.state === 'offline')
     return {
       state: 'offline',
-      computerId: task.worktree_computer_id ?? task.computer_id ?? null
+      computerId: data.computerId ?? task.worktree_computer_id ?? task.computer_id ?? null,
+      ...(data.unanswered ? { unanswered: true as const } : {})
     }
-  return query.data
+  return data
 }
 
 /**
@@ -199,14 +237,17 @@ export function useTaskWorktreePaths(
 ): ReadonlyMap<string, string> {
   // Each task is read through the hub that owns it (the sidebar spans hubs).
   const ambient = useClientForTask(null)
+  const queryClient = useQueryClient()
   const withWorktree = tasks.filter((t) => t.has_worktree)
   const results = useQueries({
     queries: withWorktree.map((task) => ({
       queryKey: taskPathQueryKey(task),
       queryFn: () =>
-        loaderFor(
-          getClientForHub(getHubIdForTask(task.id), ambient as never) as unknown as PathsClient
-        )(task.id),
+        readTaskPath(queryClient, taskPathQueryKey(task), () =>
+          loaderFor(
+            getClientForHub(getHubIdForTask(task.id), ambient as never) as unknown as PathsClient
+          )(task.id)
+        ),
       ...TASK_PATH_QUERY_OPTIONS
     }))
   })

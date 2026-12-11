@@ -113,6 +113,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
     workspaceUnreachable,
     taskPathPending,
     taskPathLocation,
+    taskPathUnanswered,
     taskFolderMissing,
     worktreePath,
     baseDir,
@@ -542,7 +543,9 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
             // answers — never one started in the project folder instead.
             <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
               {taskPathLocation
-                ? `This task's folder is ${taskPathLocation} — connect it to start`
+                ? taskPathUnanswered
+                  ? `This task's folder is ${taskPathLocation} — waiting for it to answer`
+                  : `This task's folder is ${taskPathLocation} — connect it to start`
                 : 'Loading the task folder…'}
             </div>
           ) : taskFolderMissing ? (

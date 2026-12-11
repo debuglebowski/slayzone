@@ -183,8 +183,21 @@ export function durableAck(req: { kind: string; value?: unknown }): boolean {
       req.value !== null &&
       typeof (req.value as { operationId?: unknown }).operationId === 'string'
     )
+  // Task-path reads hand nothing over. The fence drains every storage call in flight,
+  // so a read held by it waits behind a whole reconnect (hub timeout → the task shows
+  // as offline on a connected computer).
+  if (req.kind === 'taskPaths' && isTaskPathsRead(req.value)) return false
   return DURABLE_ACK_KINDS.has(req.kind)
 }
+
+const TASK_PATHS_READS = new Set(['get', 'release'])
+function isTaskPathsRead(value: unknown): boolean {
+  const op = typeof value === 'object' && value !== null ? (value as { op?: unknown }).op : null
+  return typeof op === 'string' && TASK_PATHS_READS.has(op)
+}
+
+/** A durable reply held this long by the storage fence is logged. */
+const SLOW_DURABLE_FENCE_MS = 2_000
 
 export function createChatRuntimeHandlers(opts: {
   ctx: HandlerContext
@@ -549,7 +562,18 @@ export function createChatRuntimeHandlers(opts: {
     // The hub hands this data over (and may drop its copy) or records the change as
     // done: the reply waits for the canonical owner's real FULL fence. Read-only
     // requests and live fragments need no additional handover fence.
-    if (durableAck(req)) await r.storage.flush()
+    if (durableAck(req)) {
+      const started = performance.now()
+      await r.storage.flush()
+      // The fence drains every storage call in flight: after a reconnect it can hold
+      // a reply past the hub's timeout. Logged so a slow open is traceable to it.
+      const waitedMs = Math.round(performance.now() - started)
+      if (waitedMs >= SLOW_DURABLE_FENCE_MS)
+        opts.ctx.log('chat: durable reply waited on the storage fence', {
+          kind: req.kind,
+          waitedMs
+        })
+    }
     return result
   }
   async function handle(

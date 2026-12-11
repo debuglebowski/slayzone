@@ -674,6 +674,18 @@ describe('TaskDetailPage — the terminal survives task updates (B2)', () => {
     expect(screen.getByText(/on Remote Mac — connect it to start/)).toBeDefined()
   })
 
+  it('its computer is connected but has not answered: waiting, never "connect it"', () => {
+    const data = makeTaskDetailData()
+    const wt = { ...data.task, has_worktree: true } as typeof data.task
+    pathMock.view = { state: 'offline', computerId: 'pc', unanswered: true }
+    render(
+      <TaskDetailPage {...requiredProps} isActive task={wt} project={null} initialData={data} />
+    )
+    expect(screen.queryByTestId('terminal')).toBeNull()
+    expect(screen.getByText(/on Remote Mac — waiting for it to answer/)).toBeDefined()
+    expect(screen.queryByText(/connect it/)).toBeNull()
+  })
+
   it('S7: its computer holds no folder for it: "not found", never a terminal in the project folder', () => {
     const data = makeTaskDetailData()
     const wt = { ...data.task, has_worktree: true } as typeof data.task

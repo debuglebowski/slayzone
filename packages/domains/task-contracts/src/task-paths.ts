@@ -11,6 +11,13 @@ export type TaskPathState =
       state: 'offline'
       /** The computer holding the paths; null when the task has none yet. */
       computerId: string | null
+      /**
+       * That computer IS connected but did not answer (timed out or failed: e.g.
+       * swamped just after a reconnect). No connect follows, so a client asks again;
+       * shown as waiting, not "connect it". A flag on `offline`, not a new state: a
+       * client that predates it keeps treating it as offline.
+       */
+      unanswered?: true
     }
 
 /** Most task ids one `task.paths` read may name. */

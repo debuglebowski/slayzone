@@ -384,6 +384,15 @@ export function createComputerTaskPaths(deps: ComputerTaskPathsDeps): TaskPathsD
     return computerId
   }
 
+  /**
+   * A read `computerId` did not answer: offline either way. Still connected (timed
+   * out, failed) → also `unanswered`: no connect will follow, so the client asks again.
+   */
+  const notAnswered = (computerId: string): TaskPathState =>
+    deps.usable(computerId)
+      ? { state: 'offline', computerId, unanswered: true }
+      : { state: 'offline', computerId }
+
   return {
     async read(taskIds) {
       // Group by the computer holding each task's paths; one `get` per computer.
@@ -417,7 +426,7 @@ export function createComputerTaskPaths(deps: ComputerTaskPathsDeps): TaskPathsD
             ids.push(id)
           } catch (error) {
             log(`staged paths of ${id} not delivered to ${computerId}`, error)
-            out[id] = { state: 'offline', computerId }
+            out[id] = notAnswered(computerId)
           }
         }
         if (ids.length === 0) continue
@@ -438,9 +447,9 @@ export function createComputerTaskPaths(deps: ComputerTaskPathsDeps): TaskPathsD
             }
           }
         } catch (error) {
-          // It went away mid-read (or could not answer): as offline, never a guess.
+          // It went away mid-read, or could not answer: as offline, never a guess.
           log(`paths of ${ids.length} task(s) unreadable on ${computerId}`, error)
-          for (const id of ids) out[id] = { state: 'offline', computerId }
+          for (const id of ids) out[id] = notAnswered(computerId)
         }
       }
       return out

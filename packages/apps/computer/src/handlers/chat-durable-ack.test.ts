@@ -132,4 +132,28 @@ test('the durable-ack classification', () => {
     expect(durableAck({ kind }), kind).toBe(false)
   expect(durableAck({ kind: 'artifact.invoke', value: { operationId: 'x' } })).toBe(true)
   expect(durableAck({ kind: 'artifact.invoke', value: { method: 'readBytes' } })).toBe(false)
+  // Task paths: a write is handed over; a read (`get`, `release`) is not. The fence
+  // drains every storage call in flight, so a read held by it waited behind a whole
+  // reconnect (30s timeout → "connect it to start" on a connected computer).
+  for (const value of [
+    { op: 'set', taskId: 't', projectId: null, at: 1 },
+    { op: 'inherit', taskId: 't', parentTaskId: 'p', projectId: null, at: 1 },
+    { op: 'clear', taskId: 't', at: 1 },
+    { op: 'forget', taskId: 't' }
+  ])
+    expect(durableAck({ kind: 'taskPaths', value }), value.op).toBe(true)
+  for (const value of [
+    { op: 'get', taskIds: ['t'] },
+    { op: 'release', taskId: 't', liveTaskIds: [] }
+  ])
+    expect(durableAck({ kind: 'taskPaths', value }), value.op).toBe(false)
+})
+
+test('a task-paths read is answered without waiting for the store to drain', async () => {
+  const h = setup()
+  await h.request({ kind: 'taskPaths', value: { op: 'set', taskId: 't', projectId: null, at: 1 } })
+  events.length = 0
+  const rows = await h.request({ kind: 'taskPaths', value: { op: 'get', taskIds: ['t'] } })
+  expect(events).toEqual([])
+  expect(rows).toEqual([expect.objectContaining({ taskId: 't' })])
 })

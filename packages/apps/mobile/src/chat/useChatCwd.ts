@@ -21,6 +21,14 @@ export type ChatCwdState =
   | { status: 'none'; notFound: string | null }
   | { status: 'error'; message: string; retry: () => void }
 
+/** How often a task whose computer has not answered is asked again. */
+const UNANSWERED_RETRY_MS = 3_000
+
+/** Its computer is connected but did not answer (not away: no "not connected"). */
+function unansweredPaths(paths: { state: string; unanswered?: true } | null | undefined): boolean {
+  return paths?.state === 'offline' && paths.unanswered === true
+}
+
 export function useChatCwd(taskId: string, tabId: string): ChatCwdState {
   const trpc = useTRPC()
   const infoQ = useQuery(trpc.chat.getInfo.queryOptions({ tabId }))
@@ -34,7 +42,16 @@ export function useChatCwd(taskId: string, tabId: string): ChatCwdState {
   // A worktree / base dir lives on the task's computer (§9 Phase 7d): read it there.
   const ownFolder = !!task && (task.has_worktree || task.has_base_dir)
   const pathsQ = useQuery(
-    trpc.task.paths.queryOptions({ taskIds: [taskId] }, { enabled: ownFolder })
+    trpc.task.paths.queryOptions(
+      { taskIds: [taskId] },
+      {
+        enabled: ownFolder,
+        // Its computer is connected but did not answer (swamped): no connect will
+        // follow to re-read it, so ask again while it stays that way.
+        refetchInterval: (q) =>
+          unansweredPaths(q.state.data?.[taskId]) ? UNANSWERED_RETRY_MS : false
+      }
+    )
   )
   const paths = pathsQ.data?.[taskId] ?? null
   const first = task && projectsQ.isSuccess ? chatCwdFromTask(task, project, null, paths) : null
@@ -51,6 +68,8 @@ export function useChatCwd(taskId: string, tabId: string): ChatCwdState {
   if (sessionCwd !== null) computed = { status: 'ready', cwd: sessionCwd }
   else if (first && 'cwd' in first) {
     computed = first.cwd ? { status: 'ready', cwd: first.cwd } : none
+  } else if (unansweredPaths(paths)) {
+    // Still loading: asked again until its computer answers.
   } else if (paths?.state === 'offline') {
     computed = {
       status: 'error',
