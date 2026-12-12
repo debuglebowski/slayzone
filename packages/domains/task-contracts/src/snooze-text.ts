@@ -150,6 +150,7 @@ function parseDuration(s: string, { now, workday }: Context): Date | null {
 function parsePeriod(s: string, { now, workday }: Context): Date | null {
   const wake = (day: Date) => atHour(day, workday.start)
   if (s === 'next week') return wake(nextMonday(now))
+  if (s === 'week after next') return wake(addDays(nextMonday(now), 7))
   if (s === 'next month') return wake(startOfMonth(addMonths(now, 1)))
   if (s === 'next year') return wake(startOfYear(addYears(now, 1)))
   if (/^(?:this |the )?weekend$/.test(s)) return wake(nextSaturday(now))
@@ -296,8 +297,9 @@ function parseMoment(input: string, ctx: Context): Date | null {
   if (!result) return null
   const { start } = result
   let date = startOfMinute(start.date())
-  // "in 3 hours" counts from now, to the minute.
-  if (/\b(?:minutes?|mins?|hours?|hrs?)\b/.test(s)) return date
+  // "in 3 hours" counts from now, to the minute; seconds away is no snooze at all.
+  if (/\b(?:minutes?|mins?|hours?|hrs?|secs?|seconds?)\b/.test(s))
+    return isAfter(date, now) ? date : null
   const dayTyped = start.isCertain('day') || start.isCertain('weekday')
   if (start.isCertain('hour')) {
     const hour = meantHour(start.get('hour') ?? 0, start.isCertain('meridiem'), part)

@@ -26,6 +26,11 @@ const table = (name: string, rows: Row[], now = WED, opts?: SnoozeParseOptions) 
 
 table('nothing a time: null', [
   ['', null],
+  ['soon', null],
+  ['later', null],
+  ['asap', null],
+  ['in a sec', null],
+  ['in 10 seconds', null],
   ['   ', null],
   ['banana', null],
   ['asdf qwer', null],
@@ -212,6 +217,8 @@ table('weekdays: the next one, never today', [
   ['tue 15:30', '2026-12-15 15:30'],
   ['fri 15.30', '2026-12-11 15:30'],
   ['fri 9', '2026-12-11 09:00'],
+  ['fri-9', '2026-12-11 09:00'],
+  ['fri@9', '2026-12-11 09:00'],
   ['fri 3', '2026-12-11 15:00'],
   ['friday afternoon', '2026-12-11 13:00'],
   ['monday at 9:30', '2026-12-14 09:30'],
@@ -272,6 +279,9 @@ table('dates in a day-first locale (en-GB)', [['3/1', '2027-01-03 08:00']], WED,
 
 table('periods', [
   ['next week', '2026-12-14 08:00'],
+  ['next next week', '2026-12-21 08:00'],
+  ['week after next', '2026-12-21 08:00'],
+  ['the week after next', '2026-12-21 08:00'],
   ['nästa vecka', '2026-12-14 08:00'],
   ['end of day', '2026-12-09 17:00'],
   ['end of the day', '2026-12-09 17:00'],

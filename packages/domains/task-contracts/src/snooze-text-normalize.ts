@@ -84,6 +84,7 @@ const SV_PHRASES: Phrase[] = [
 const EN_PHRASES: Phrase[] = [
   // Half typed: "next w" on the way to "next week" is already next week.
   [/\bnext w$/g, 'next week'],
+  [/\b(?:(?:the )?week after next|next next week)\b/g, 'week after next'],
   // English durations.
   [/\b(?:an?|one|1) hours? and (?:a )?half\b/g, '90 minutes'],
   [/\b(?:an?|one|1) and a half hours?\b/g, '90 minutes'],
@@ -281,7 +282,8 @@ function editDistance(a: string, b: string, cap: number): number {
  * a tie between two is a guess.
  */
 function fixTypo(word: string): string {
-  if (word.length < 4 || VOCABULARY.has(word) || !/^[a-z]+$/.test(word)) return word
+  // Four letters is too short to guess from: "soon" is one edit from "noon".
+  if (word.length < 5 || VOCABULARY.has(word) || !/^[a-z]+$/.test(word)) return word
   const cap = word.length >= 7 ? 2 : 1
   let best: string[] = []
   let bestDistance = cap + 1
@@ -315,7 +317,7 @@ export function normalizeSnoozeText(text: string): string {
     .replace(/\b([ap])\.m\.?/g, '$1m')
     .replace(/['’‘`]/g, '')
     .replace(/\bx-mas\b/g, 'xmas')
-    .replace(/([a-z])-(?=[a-z])/g, '$1 ')
+    .replace(/([a-z])-(?=[a-z\d])/g, '$1 ')
     .replace(/(\d),(\d)/g, '$1.$2')
     .replace(/\b(\d{1,2}):[ea]\b/g, '$1th')
     .replace(/\bkl\./g, 'kl')
