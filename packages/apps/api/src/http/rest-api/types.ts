@@ -6,6 +6,7 @@ import type {
   AgentId,
   AgentWaitingOn,
   BufferSinceResult,
+  ProviderUsage,
   TerminalState,
   PtyInfo
 } from '@slayzone/terminal-contracts'
@@ -331,6 +332,8 @@ export interface RestApiDeps {
   ) => Promise<void>
 
   db: SlayzoneDb
+  /** Desktop-hosted provider quotas. Absent on standalone or shared hubs. */
+  fetchProviderUsage?: () => Promise<ProviderUsage[]>
   /** Cross-cutting "data changed" ping (tasks + settings refetch). A caller that
    *  touched only known task rows passes them (`TasksChange`): the renderer then
    *  patches those rows, and no settings refetch is signalled. */

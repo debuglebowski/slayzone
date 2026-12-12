@@ -1666,6 +1666,7 @@ run_harness packages/domains/terminal/src/shared/chat-open-timing.test.ts
 run_harness packages/domains/terminal/src/shared/turn-file-changes.test.ts
 run_harness packages/domains/terminal/src/shared/codex-file-changes.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline.codex-usage.test.ts
+run_harness packages/domains/terminal/src/electron/usage.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline.steer.test.ts
 run_harness packages/domains/terminal/src/shared/persistent-index.test.ts
 # Reducer: token streaming (live state, finalize in place) + command tasks (chat plan 3.2 / 3.9).

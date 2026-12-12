@@ -449,7 +449,7 @@ interface CacheEntry {
 
 const cache = new Map<string, CacheEntry>()
 let inflight: Promise<ProviderUsage[]> | null = null
-let lastFetchAt = 0
+let lastFetch: { at: number; results: ProviderUsage[] } | null = null
 
 // Built-in provider IDs that have hardcoded fetchers
 const BUILTIN_USAGE_IDS = new Set(['claude', 'codex'])
@@ -556,22 +556,26 @@ export type UsageProviders = {
   builtinEnabled: Record<string, boolean>
 }
 
-async function fetchUsage(providers: UsageProviders, force?: boolean): Promise<ProviderUsage[]> {
-  const now = Date.now()
-
-  // Hard floor: never refetch within 10s (blocks spam-clicking)
-  if (now - lastFetchAt < MIN_INTERVAL_MS && cache.size > 0) {
-    return [...cache.values()].map((e) => e.result)
+function fetchUsage(providers: UsageProviders, force?: boolean): Promise<ProviderUsage[]> {
+  const ttl = force ? MIN_INTERVAL_MS : DEFAULT_TTL_MS
+  if (lastFetch && Date.now() - lastFetch.at < ttl && cache.size > 0) {
+    // Keep the full result, including providers whose login failed before any HTTP fetch.
+    return Promise.resolve(lastFetch.results)
   }
-
-  // Auto-poll uses longer cache TTL
-  if (!force && now - lastFetchAt < DEFAULT_TTL_MS && cache.size > 0) {
-    return [...cache.values()].map((e) => e.result)
-  }
-
-  // Deduplicate concurrent requests
   if (inflight) return inflight
 
+  inflight = loadUsageProviders(providers)
+    .then((results) => {
+      lastFetch = { at: Date.now(), results }
+      return results
+    })
+    .finally(() => {
+      inflight = null
+    })
+  return inflight
+}
+
+async function loadUsageProviders(providers: UsageProviders): Promise<ProviderUsage[]> {
   const customRows = providers.customRows
   const builtinEnabled = new Map(Object.entries(providers.builtinEnabled))
 
@@ -615,18 +619,7 @@ async function fetchUsage(providers: UsageProviders, force?: boolean): Promise<P
     }
   }
 
-  inflight = Promise.all(fetchers)
-    .then((results) => {
-      lastFetchAt = Date.now()
-      inflight = null
-      return results
-    })
-    .catch((e) => {
-      inflight = null
-      throw e
-    })
-
-  return inflight
+  return Promise.all(fetchers)
 }
 
 // Pure op surface shared by the IPC handlers (below) and the tRPC `app.usage`

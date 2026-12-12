@@ -40,6 +40,7 @@ import {
   getStorageDir
 } from '../../../shared/platform/src/index.js'
 import { taskEvents } from '../../../domains/task/src/server/events.js'
+import { registerRestApi } from '../../../apps/api/src/http/rest-api/index.js'
 import { registerCreateTaskRoute } from '../../../apps/api/src/http/rest-api/tasks/create.js'
 import { registerUpdateTaskRoute } from '../../../apps/api/src/http/rest-api/tasks/update.js'
 import { registerArchiveTaskRoute } from '../../../apps/api/src/http/rest-api/tasks/archive.js'
@@ -1501,6 +1502,94 @@ describe.skipIf(!HAS_SLAY_BIN)('CLI app-down path', () => {
     expect(db.prepare('SELECT title FROM tasks WHERE title = ?').get('ViaFallback')).toEqual({
       title: 'ViaFallback'
     })
+  })
+})
+
+describe.skipIf(!HAS_SLAY_BIN)('CLI usage → desktop REST', () => {
+  test('shows windows and provider errors, with filterable JSON', async () => {
+    const now = Date.now()
+    const codex = {
+      provider: 'codex',
+      label: 'Codex',
+      windows: [
+        {
+          key: '5h',
+          label: '5h',
+          utilization: 42.2,
+          resetsAt: new Date(now + 79 * 60_000).toISOString()
+        }
+      ],
+      error: null,
+      fetchedAt: now
+    }
+    const claude = {
+      provider: 'claude',
+      label: 'Claude',
+      windows: [],
+      error: 'Not logged in',
+      fetchedAt: now
+    }
+    const desktop = express()
+    desktop.get('/health', (_req, res) => {
+      res.json({ ok: true, name: 'app', root: tmpDir, pid: process.pid })
+    })
+    registerRestApi(desktop, {
+      db: slayDb,
+      notifyRenderer: () => {},
+      fetchProviderUsage: async () => [codex, claude]
+    })
+    const close = await serveOnFixedPort(desktop)
+    try {
+      // The ambient task target is the test's other server. Usage belongs to the desktop.
+      const table = await runCli(['usage'])
+      expect(table.exitCode, table.stderr).toBe(0)
+      expect(table.stdout).toMatch(/PROVIDER\s+WINDOW\s+USED\s+RESETS IN/)
+      expect(table.stdout).toMatch(/Codex\s+5h\s+42%\s+1h \d+m/)
+      expect(table.stderr).toContain('Claude: Not logged in')
+
+      const all = await runCli(['usage', '--json'])
+      expect(all.exitCode, all.stderr).toBe(0)
+      expect(JSON.parse(all.stdout)).toEqual([codex, claude])
+      expect(all.stderr).toBe('')
+
+      const filtered = await runCli(['usage', '--provider', 'Codex', '--json'])
+      expect(filtered.exitCode, filtered.stderr).toBe(0)
+      expect(JSON.parse(filtered.stdout)).toEqual([codex])
+
+      const explicit = await runCli([
+        '--hub',
+        String(SIDECAR_FIXED_PORT.dev),
+        'usage',
+        '--provider',
+        'claude-code',
+        '--json'
+      ])
+      expect(explicit.exitCode, explicit.stderr).toBe(0)
+      expect(JSON.parse(explicit.stdout)).toEqual([claude])
+
+      const unknown = await runCli(['usage', '--provider', 'missing', '--json'])
+      expect(unknown.exitCode).toBe(1)
+      expect(unknown.stdout).toBe('')
+      expect(unknown.stderr).toContain('No usage provider matched "missing"')
+    } finally {
+      await close()
+    }
+  })
+
+  test('explains why a standalone hub cannot serve usage', async () => {
+    const standalone = express()
+    standalone.get('/health', (_req, res) => {
+      res.json({ ok: true, name: 'standalone', root: tmpDir, pid: process.pid })
+    })
+    registerRestApi(standalone, { db: slayDb, notifyRenderer: () => {} })
+    const close = await serveOnFixedPort(standalone)
+    try {
+      const result = await runCli(['usage'])
+      expect(result.exitCode).toBe(1)
+      expect(result.stderr).toContain('Provider usage requires the SlayZone desktop app')
+    } finally {
+      await close()
+    }
   })
 })
 

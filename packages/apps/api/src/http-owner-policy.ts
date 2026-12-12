@@ -381,6 +381,7 @@ export const REST_OWNER_POLICY: Record<string, HttpOwnerRule> = {
   'POST /api/task-moves/:id/cancel': checked(taskMove('params.id')),
   'POST /api/open-task/:id': needing('view', checked(taskPrefix('params.id'))),
   'POST /api/notify': none(SIGNAL),
+  'GET /api/usage': none('rate-limit windows for providers configured on a local desktop app'),
   'GET /api/computers': none(COMPUTER),
   'GET /api/computers/direct-addresses': none(DIRECT_ADDRESSES),
 

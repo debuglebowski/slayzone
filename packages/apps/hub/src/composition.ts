@@ -290,6 +290,7 @@ import {
   onPtyInputSubmit,
   setUnattachedLaunchResolver,
   getPtyDeps,
+  fetchConfiguredProviderUsage,
   type AgentLifecycleEventMap,
   type PtySessionWindow
 } from '@slayzone/terminal/hub'
@@ -2340,6 +2341,8 @@ export function composeServer(opts: {
   })
   const erasureRetries = startErasureRetries(db, dataRoot)
   const restDeps: RestApiDeps = {
+    fetchProviderUsage:
+      bridge && !opts.requireLogin ? () => fetchConfiguredProviderUsage(db) : undefined,
     captureAgentPrompt: computerChat.captureHook,
     // The agent-session ledger is on the computer running the reporting agent (§9).
     agentSessionLedger: {

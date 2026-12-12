@@ -105,6 +105,10 @@ slay tasks browser navigate "https://localhost:3000"
 slay agent send --task <id> "Fix the failing tests" --wait
 slay agent read --task <id> --last 5
 
+# Check provider usage and reset times (requires the desktop app)
+slay usage
+slay usage --provider codex --json
+
 # Chat-mode agents: answer what they ask
 slay chat prompts --task <id>
 slay chat allow <requestId> --task <id>

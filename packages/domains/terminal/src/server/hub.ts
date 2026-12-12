@@ -150,7 +150,8 @@ export {
 } from './task-agent-activity'
 export {
   type AppUsageMounts,
-  appUsageRouter
+  appUsageRouter,
+  fetchConfiguredProviderUsage
 } from './usage-router'
 export { setUsageRouterDeps } from './usage-router-deps'
 export {

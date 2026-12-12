@@ -5,6 +5,7 @@ import type { RestApiDeps } from './types'
 import { withAdminGate } from './admin-routes'
 import { withOwnerGate } from './owner-routes'
 import { registerNotifyRoute } from './notify'
+import { registerUsageRoute } from './usage'
 import { registerAgentHookRoute } from './agent-hook'
 // Re-exported so the hub composition root can feed a computer-RELAYED agent-hook
 // envelope (arriving over the ws `event` channel) through the SAME authority as
@@ -110,6 +111,7 @@ export function registerRestApi(rawApp: Express, deps: RestApiDeps): void {
 
   // `slay` across the desktop app's hubs: list them, forward task data to one.
   registerFederationRoutes(app)
+  registerUsageRoute(app, deps)
 
   // Notify
   registerNotifyRoute(app, deps)

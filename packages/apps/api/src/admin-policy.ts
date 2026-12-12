@@ -1102,6 +1102,7 @@ export const REST_ADMIN_POLICY: Record<string, AccessClass> = {
   'PATCH /api/hub/users': 'admin',
   'POST /api/hub/users': 'admin',
   'POST /api/notify': 'user',
+  'GET /api/usage': 'user',
   'POST /api/open-artifact/:id': 'user',
   'POST /api/tasks/:id/move': 'user',
   'POST /api/tasks/:id/copy': 'user',

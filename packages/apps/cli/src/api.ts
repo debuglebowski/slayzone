@@ -41,6 +41,10 @@ async function resolveTarget(): Promise<ApiTarget> {
     )
     process.exit(1)
   }
+  return resolveLocalTarget()
+}
+
+async function resolveLocalTarget(): Promise<ApiTarget> {
   const probe = await probeLocalHub()
   if (probe.kind === 'foreign') {
     // Same rule as the configured-hub case above, applied to the probe: a hub
@@ -162,16 +166,24 @@ async function sendRouted(path: string, init?: RequestInit): Promise<Response> {
   return routed ? send(routed, path, init) : res
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await sendRouted(path, init)
+async function readJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     await failFromResponse(res)
   }
   return res.json() as Promise<T>
 }
 
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  return readJson(await sendRouted(path, init))
+}
+
 export function apiGet<T>(path: string): Promise<T> {
   return request<T>(path)
+}
+
+/** Desktop-owned data always defaults to this machine's app. */
+export async function apiGetFromDesktop<T>(path: string): Promise<T> {
+  return readJson(await send(await resolveLocalTarget(), path))
 }
 
 export function apiPost<T>(path: string, body: Record<string, unknown>): Promise<T> {

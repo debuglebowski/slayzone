@@ -54,6 +54,7 @@ To mention a task in a chat message, write `task:<id>` (e.g. `task:1a2b3c4d`, in
 
 ## Other
 
+- `slay usage [--provider <id|name>] [--json]` — show provider quota usage and reset times from the running desktop app
 - `slay init` — bootstrap agent config (append instructions to root file + install skills) for the cwd's project
 - `slay init instructions` — print SlayZone agent configuration template
 - `slay init skills` — install all built-in slay skills from the marketplace registry
