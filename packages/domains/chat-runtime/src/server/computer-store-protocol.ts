@@ -166,6 +166,8 @@ export const STORE_METHODS = {
     'data.writeChatCollaboration',
     'data.writeChatFastMode',
     'data.clearChatConversationId',
+    'data.saveConversationPreview',
+    'data.readConversationPreview',
     'data.readSetting',
     'data.getDefaultChatMode',
     'data.getModeDefaultFlags',

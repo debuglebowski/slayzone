@@ -63,7 +63,7 @@ import { PanelFrame } from '../PanelFrame'
 import { useAgentHeaderPins } from '../useAgentHeaderPins'
 import { useTaskPageContext } from '../TaskPageContext'
 import type { PanelKindProps } from './types'
-import { PRIMARY_INSTANCE_IDS } from '@slayzone/task-contracts'
+import { mainAgentSessionId, terminalTabIdOf } from '@slayzone/task-contracts'
 
 /**
  * The task's agent shows in another place in this window (agentPlace.ts): a view's
@@ -97,7 +97,7 @@ function AgentShownElsewhere({
  * session banners, mode picker, loop controls and menu. Stays mounted while the
  * task tab is hidden (it takes `isActive`); in compact mode it is the whole cell.
  */
-export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
+export function AgentKind({ panelId, instance }: PanelKindProps): React.JSX.Element {
   const {
     task,
     project,
@@ -113,6 +113,8 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
     agent
   } = useTaskPageContext()
   const { containerWidth, resolvedWidths, panelOrderIdx } = panels
+  const panelTabId =
+    compact && task.main_agent_tab_id ? task.main_agent_tab_id : terminalTabIdOf(instance)
   const {
     runsAgentsHere,
     canRunOwnAgents,
@@ -167,11 +169,11 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
   // The agent's own controls act on its main session: only while that session shows.
   const agentControls = isMainTabActive || task.is_temporary
   // Pause only while the main agent runs (a 💤 or stopped one has nothing to pause).
-  const mainAgentState = useSessionStateRaw(`${task.id}:${task.id}`)
+  const mainAgentState = useSessionStateRaw(mainAgentSessionId(task))
   const mainAgentAlive = mainAgentState !== undefined && isAliveTerminalState(mainAgentState)
   // What a waiting folder move waits for (the banner says it).
-  const mainAgentWork = useSessionBackgroundWork(`${task.id}:${task.id}`)
-  const mainAgentWaiting = useSessionWaiting(`${task.id}:${task.id}`)
+  const mainAgentWork = useSessionBackgroundWork(mainAgentSessionId(task))
+  const mainAgentWaiting = useSessionWaiting(mainAgentSessionId(task))
   // Undefined on a hub without 'agent-pause' (no `pty.pauseTask`): no Pause button.
   const pauseAgent = useAgentPause()
   const {
@@ -401,7 +403,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
               </div>
             </div>
           </div>
-        ) : panelId === PRIMARY_INSTANCE_IDS.agent && agentElsewhere ? (
+        ) : agentElsewhere ? (
           <AgentShownElsewhere where={agentElsewhere} />
         ) : undefined
       }
@@ -596,6 +598,12 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
           ) : mainAgentCwd && !projectPathMissing ? (
             <TerminalContainer
               ref={terminalHandles.ref(panelId)}
+              panelTabId={panelTabId}
+              onOpenPanelTab={
+                panelTabId && panels.canAddPanels
+                  ? (split) => panels.addPanel('terminal', panelId, undefined, { split })
+                  : undefined
+              }
               // Groups another agent/terminal panel claims show there, not here.
               groupFilter={
                 claimedTerminalGroupIds.length > 0 ? { except: claimedTerminalGroupIds } : undefined
@@ -603,7 +611,7 @@ export function AgentKind({ panelId }: PanelKindProps): React.JSX.Element {
               paused={isResizing}
               // Black only over terminal panes while resizing; a chat reflows live.
               coverPausedTerminals
-              key={`${terminalKey}-${task.project_id}-${effectiveRepoPath || ''}-${worktreePath || ''}-${baseDir || ''}`}
+              key={`${terminalKey}-${agent.panelSessionEpochs?.[panelTabId ?? ''] ?? 0}-${task.project_id}-${effectiveRepoPath || ''}-${worktreePath || ''}-${baseDir || ''}`}
               taskId={task.id}
               isTemporary={task.is_temporary}
               isActive={isActive}

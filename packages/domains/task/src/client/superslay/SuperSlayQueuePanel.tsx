@@ -1,3 +1,4 @@
+import { mainAgentSessionId } from '@slayzone/task-contracts'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -371,7 +372,7 @@ function QueueRow({
   onWake?: () => void
   wakeKind: 'unsnooze' | 'unblock'
 }): React.JSX.Element {
-  const state = useTerminalStateStore((s) => s.byId[`${task.id}:${task.id}`])
+  const state = useTerminalStateStore((s) => s.byId[mainAgentSessionId(task)])
   return (
     <ContextMenu>
       <SuperSlayTip

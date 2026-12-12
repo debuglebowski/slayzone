@@ -1,5 +1,10 @@
 import type { KeyboardEvent } from 'react'
-import { taskAgentGroup, type Task, type TaskStage } from '@slayzone/task-contracts'
+import {
+  mainAgentSessionId,
+  taskAgentGroup,
+  type Task,
+  type TaskStage
+} from '@slayzone/task-contracts'
 import { useBlockedTaskIds, useTerminalStateStore } from '@slayzone/terminal'
 import { cn, useAppearance } from '@slayzone/ui'
 import type { Column } from '../kanban'
@@ -79,7 +84,7 @@ export function TaskMap(props: TaskMapProps): React.JSX.Element {
   const needsYouIds = new Set<string>()
   for (const t of taskById.values())
     if (
-      taskAgentGroup(t, states[`${t.id}:${t.id}`], agentBlocked.has(t.id), stageOf(t)) ===
+      taskAgentGroup(t, states[mainAgentSessionId(t)], agentBlocked.has(t.id), stageOf(t)) ===
       'needs-you'
     )
       needsYouIds.add(t.id)
@@ -325,7 +330,7 @@ function MapNode({
   needsYou: boolean
   maxChars: number
 } & NodeProps): React.JSX.Element {
-  const agent = useTerminalStateStore((s) => s.byId[`${task.id}:${task.id}`])
+  const agent = useTerminalStateStore((s) => s.byId[mainAgentSessionId(task)])
   const state = mapNodeState({
     needsYou,
     running: agent === 'running' || agent === 'background',

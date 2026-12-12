@@ -79,9 +79,12 @@ export async function stampAgentStateAt(
   now: number
 ): Promise<boolean> {
   const { taskId, tabId } = agentStateSessionParts(sessionId)
-  if (!taskId || tabId !== taskId) return false
+  if (!taskId) return false
   if (stateClass(newState) === stateClass(oldState)) return false
-  const res = await db.run('UPDATE tasks SET agent_state_at = ? WHERE id = ?', [now, taskId])
+  const res = await db.run(
+    'UPDATE tasks SET agent_state_at = ? WHERE id = ? AND COALESCE(main_agent_tab_id, id) = ?',
+    [now, taskId, tabId]
+  )
   return res.changes > 0
 }
 

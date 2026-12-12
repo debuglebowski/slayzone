@@ -181,6 +181,18 @@ export async function switchAgent(page: Page, mode: AgentId): Promise<void> {
     }
   })
 
+  const tabMenu = page
+    .locator('[data-tab-main="true"]:visible [data-testid="agent-provider-menu"]')
+    .last()
+  if (await tabMenu.isVisible()) {
+    await tabMenu.click()
+    await page.getByRole('menuitem', { name: 'Provider', exact: true }).click()
+    await page.getByTestId(`agent-provider-option-${mode}`).click()
+    await expect(tabMenu).toHaveAttribute('data-provider', mode)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    return
+  }
+
   const trigger = activeModeTrigger(page)
   // Provider switcher uses Radix ContextMenu. The chevron's onClick dispatches
   // a synthetic contextmenu event on data-tab-main. Try chevron click first,

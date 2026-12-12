@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect, seed, resetApp, TEST_PROJECT_PATH } from '../fixtures/electron'
-import { layoutOf, openTaskWithLayout, panel } from '../fixtures/task-layout'
+import { layoutOf, openTaskWithLayout, storedLayout } from '../fixtures/task-layout'
 
 // The agent panel's ⊞ (its one session button) opens a menu with a row per kind:
 // Terminal, and Agent (the task's own provider), each with Split (a pane beside the
@@ -41,7 +41,7 @@ test.describe('Agent panel: ⊞ splits or adds a terminal or an agent', () => {
     mainWindow: page
   }) => {
     const taskId = await openTaskWithLayout(page, projectId, 'Quick 1', LAYOUT, ['terminal'])
-    const bar = panel(page, 'terminal').getByTestId('terminal-tabbar')
+    const bar = page.locator('[data-testid="terminal-tabbar"]:visible').first()
     await expect.poll(async () => (await tabsOf(page, taskId)).length).toBe(1)
     const [main] = await tabsOf(page, taskId)
 
@@ -63,7 +63,17 @@ test.describe('Agent panel: ⊞ splits or adds a terminal or an agent', () => {
     await agentRow.getByTestId('terminal-split-agent').click()
     await expect
       .poll(async () => (await tabsOf(page, taskId)).filter((t) => !t.isMain))
-      .toEqual([expect.objectContaining({ groupId: main.groupId, mode: main.mode })])
+      .toEqual([expect.objectContaining({ mode: main.mode })])
+
+    await expect(bar.locator('[data-panel-split] [data-panel-tab]')).toHaveCount(2)
+    await expect
+      .poll(async () => {
+        const layout = await storedLayout(page, taskId)
+        return layout?.columns[0]?.slots[0]?.tabs.map(
+          (tab) => 'joined' in tab && tab.joined === true
+        )
+      })
+      .toEqual([false, true])
 
     // The new pane's terminal takes focus once it mounts (that would close a menu
     // opened before it): let it land first.
@@ -78,8 +88,11 @@ test.describe('Agent panel: ⊞ splits or adds a terminal or an agent', () => {
     await page.getByTestId('terminal-new-terminal').click()
     await expect
       .poll(async () =>
-        (await tabsOf(page, taskId)).filter((t) => t.groupId !== main.groupId).map((t) => t.mode)
+        (await tabsOf(page, taskId))
+          .filter((t) => !t.isMain)
+          .map((t) => t.mode)
+          .sort()
       )
-      .toEqual(['terminal'])
+      .toEqual([main.mode, 'terminal'].sort())
   })
 })

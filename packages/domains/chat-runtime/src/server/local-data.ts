@@ -990,7 +990,9 @@ export function createLocalChatData(
     writeChatEffort: (t, m, v) => patch(t, m, 'chatEffort', v),
     writeChatCollaboration: (t, m, v) => patch(t, m, 'chatCollaboration', v),
     writeChatFastMode: (t, m, v) => patch(t, m, 'chatFastMode', v),
-    clearChatConversationId: (t, m) => patch(t, m, 'chatConversationId', null),
+    clearChatConversationId: async (t, m, tabId) => {
+      if (!tabId || tabId === t) await patch(t, m, 'chatConversationId', null)
+    },
     readSetting: async (key) =>
       store.getRecord<string | null>('__slz_settings__', 'settings', key) || null,
     getDefaultChatMode: async (mode) =>
@@ -1002,6 +1004,7 @@ export function createLocalChatData(
       return (tab?.value as ChatBootstrap | undefined)?.defaultFlags ?? null
     },
     recordConversation: async (input) => {
+      const tabId = input.tabId ?? taskTab(input.taskId, input.mode)
       const createdAt = input.createdAt ?? Date.now()
       // The session ledger first: it is the authority (one per computer, shared by
       // the chat and the terminal agents of every task here).
@@ -1010,24 +1013,23 @@ export function createLocalChatData(
         createdAt,
         taskId: input.taskId,
         mode: input.mode,
-        ...(input.tabId ? { tabId: input.tabId } : {}),
+        tabId,
         conversationId: input.conversationId,
         origin: input.origin,
         ...(input.pendingMeta ? { pendingMeta: input.pendingMeta } : {})
       })
-      const tabId = store.transaction(() => {
-        const tabId = taskTab(input.taskId, input.mode)
+      store.transaction(() => {
         const value = { ...input, createdAt }
         set(tabId, 'settings', sessionRecordKey(input.mode, input.conversationId), value)
         if (input.conversationId)
           set(tabId, 'settings', `session-proof:${input.mode}:${input.conversationId}`, true)
-        patchSync(
-          input.taskId,
-          input.mode,
-          input.legacyJsonField ?? 'conversationId',
-          input.conversationId
-        )
-        return tabId
+        if (!input.tabId || input.tabId === input.taskId)
+          patchSync(
+            input.taskId,
+            input.mode,
+            input.legacyJsonField ?? 'conversationId',
+            input.conversationId
+          )
       })
       // The hub keeps no copy (robustness plan §9): its sessions list only refreshes.
       onSessionsChanged(tabId)
@@ -1045,13 +1047,13 @@ export function createLocalChatData(
         [provider(t, m).chatConversationId, provider(t, m).conversationId].includes(id)
       )
     },
-    getCurrentConversationId: async (t, m) => {
-      // A terminal mode's session is the ledger's (the main tab's); a chat's is its
-      // own provider configuration.
+    getCurrentConversationId: async (t, m, tabId) => {
+      const current = await ledger.getCurrentConversationId(t, m, tabId)
       const id =
-        chatStorageMode(m) !== m
-          ? await ledger.getCurrentConversationId(t, m)
-          : (provider(t, m).chatConversationId ?? null)
+        current ??
+        ((!tabId || tabId === t) && chatStorageMode(m) === m
+          ? (provider(t, m).chatConversationId ?? null)
+          : null)
       return deleted(t, m, id) ? null : id
     },
     bumpLastInteraction: async (taskId, now) => {
@@ -1063,9 +1065,13 @@ export function createLocalChatData(
     prepareChatEvent: (_tabId, event) => store.extractEventBlobs(event),
     readChatEventBlob: (tabId, sha256, offset) =>
       store.readEventBlob(owner(tabId).id, sha256, offset),
-    persistChatEvent: async (tabId, seq, event, at = Date.now()) =>
-      store.transaction(() => {
-        const i = owner(tabId)
+    persistChatEvent: async (tabId, seq, event, at = Date.now()) => {
+      const i = owner(tabId)
+      const isPrompt = event.kind === 'user-message' || event.kind === 'user-message-delivery'
+      const conversationId = isPrompt
+        ? await data.getCurrentConversationId(i.taskId, i.mode, tabId)
+        : null
+      return store.transaction(() => {
         const outcome = store.appendAt(i.id, i.epoch, seq, event, at)
         if (outcome === 'inserted' && event.kind === 'user-message' && !event.history && event.id)
           recordQueueHandoff(tabId, event.id, messageContent(event.text, event.content), at)
@@ -1101,7 +1107,7 @@ export function createLocalChatData(
               id: event.id,
               taskId: i.taskId,
               agentId: i.mode,
-              cliSessionId: provider(i.taskId, i.mode).chatConversationId ?? null,
+              cliSessionId: conversationId,
               text: event.text,
               createdAt: at
             })
@@ -1127,7 +1133,6 @@ export function createLocalChatData(
             'prompt',
             event.id
           )
-          const conversationId = provider(i.taskId, i.mode).chatConversationId
           if (prompt && conversationId && prompt.cliSessionId !== conversationId)
             store.putRecord(i.id, i.epoch, {
               kind: 'prompt',
@@ -1137,7 +1142,50 @@ export function createLocalChatData(
             })
         }
         return outcome
-      }),
+      })
+    },
+    saveConversationPreview: async (tabId, mode, conversationId) => {
+      const i = owner(tabId)
+      const tail = store.tailStart(i.id, 400)
+      const page = store.readPage(
+        i.id,
+        (tail ?? 0) - 1,
+        Number.MAX_SAFE_INTEGER,
+        clampChatHistoryPageBudget()
+      )
+      const messages: { role: 'user' | 'assistant'; text: string }[] = []
+      let truncated = (tail ?? 0) > 0 || page.more
+      let length = 0
+      for (const { event } of page.events) {
+        if (event.kind === 'conversation-branch' && event.reason === 'switched') {
+          messages.length = 0
+          length = 0
+        }
+        if (event.kind !== 'user-message' && event.kind !== 'assistant-text') continue
+        if (!event.text.trim() || event.parentToolUseId) continue
+        const text = event.text.slice(0, 4_000)
+        truncated ||= text.length < event.text.length
+        messages.push({ role: event.kind === 'user-message' ? 'user' : 'assistant', text })
+        length += text.length
+        while (length > 32_000) {
+          length -= messages.shift()?.text.length ?? 0
+          truncated = true
+        }
+      }
+      if (messages.length > 0)
+        set(tabId, 'settings', `conversation-preview:${mode}:${conversationId}`, {
+          messages,
+          truncated
+        })
+    },
+    readConversationPreview: async (tabId, mode, conversationId) => {
+      const i = owner(tabId)
+      const preview = get<{
+        messages: { role: 'user' | 'assistant'; text: string }[]
+        truncated: boolean
+      }>(tabId, 'settings', `conversation-preview:${mode}:${conversationId}`)
+      return deleted(i.taskId, mode, conversationId) ? null : preview
+    },
     loadChatEventsPage: async (tabId, after, before, budget) =>
       store.readPage(owner(tabId).id, after, before, budget),
     chatEventsTailStart: async (tabId, count) => store.tailStart(owner(tabId).id, count),

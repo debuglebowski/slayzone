@@ -45,6 +45,64 @@ const scope = (owner: { id: string; epoch: number; mode: string }) => ({
   expectedOwnership: { id: owner.id, epoch: owner.epoch }
 })
 
+test('reset preserves a read-only conversation preview for the cleared tab only', async () => {
+  const f = fixture()
+  const r = f.runtime
+  const other = { ...f.first, id: 'other', tabId: 'other-tab' }
+  const firstConversation = 'd84279fe-30c3-4f4e-9cdb-42ed808a2a57'
+  const otherConversation = '6dc39b12-9ecf-49fe-8afa-9d396a394282'
+  try {
+    f.bootstrap(other)
+    for (const [tab, conversationId] of [
+      [f.first, firstConversation],
+      [other, otherConversation]
+    ] as const) {
+      await r.local.data.recordConversation({
+        taskId: tab.taskId,
+        tabId: tab.tabId,
+        mode: tab.mode,
+        conversationId,
+        origin: 'user-selected'
+      })
+    }
+    await r.local.data.persistChatEvent(f.first.tabId, 0, {
+      kind: 'user-message',
+      id: 'prompt',
+      text: 'Open the changelog'
+    })
+    await r.local.data.persistChatEvent(f.first.tabId, 1, {
+      kind: 'assistant-text',
+      messageId: 'response',
+      text: 'The changelog is open.'
+    })
+    await r.ops.reset({ taskId: f.first.taskId, tabId: f.first.tabId, mode: f.first.mode, cwd: '' })
+    expect(
+      await r.local.data.getCurrentConversationId(f.first.taskId, f.first.mode, f.first.tabId)
+    ).toBeNull()
+    expect(await r.local.data.getCurrentConversationId(other.taskId, other.mode, other.tabId)).toBe(
+      otherConversation
+    )
+    expect(await r.ops.getBufferSince(f.first.tabId, -1)).toEqual([])
+    expect(
+      await r.invoke({
+        route: { id: f.first.id, epoch: f.first.epoch },
+        target: 'ops',
+        method: 'conversationPreview',
+        args: [f.first.tabId, f.first.mode, firstConversation]
+      })
+    ).toEqual({
+      messages: [
+        { role: 'user', text: 'Open the changelog' },
+        { role: 'assistant', text: 'The changelog is open.' }
+      ],
+      truncated: false
+    })
+    expect(await r.ops.conversationPreview(other.tabId, other.mode, firstConversation)).toBeNull()
+  } finally {
+    await f.close()
+  }
+})
+
 test('scoped empty tab state exposes current ownership without changing legacy null reads', async () => {
   const f = fixture(),
     r = f.runtime

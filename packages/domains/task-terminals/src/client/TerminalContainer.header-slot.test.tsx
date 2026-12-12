@@ -92,9 +92,10 @@ afterEach(cleanup)
 
 /** The user's header pins (one list for every agent panel). */
 let pins: string[] = ['sessions']
-const container = (): React.JSX.Element => (
+const container = (panelTabId?: string): React.JSX.Element => (
   <TerminalContainer
     isActive
+    panelTabId={panelTabId}
     taskId="task"
     cwd="/repo"
     defaultMode="claude-chat"
@@ -103,12 +104,12 @@ const container = (): React.JSX.Element => (
 )
 
 /** A host's header with its slot, the agent under it (SuperSlay's Agent panel). */
-function Host(): React.JSX.Element {
+function Host({ panelTabId }: { panelTabId?: string }): React.JSX.Element {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
     <TooltipProvider>
       <div data-testid="host-header" ref={setSlot} />
-      <AgentHeaderSlotContext value={slot}>{container()}</AgentHeaderSlotContext>
+      <AgentHeaderSlotContext value={slot}>{container(panelTabId)}</AgentHeaderSlotContext>
     </TooltipProvider>
   )
 }
@@ -131,6 +132,13 @@ test('in a host with a second session the tab bar comes back, the header stays e
   render(<Host />)
   expect(screen.getByTestId('terminal-tabbar')).toBeTruthy()
   expect(screen.getByTestId('host-header').childElementCount).toBe(0)
+})
+
+test('a pane in the shared strip keeps its own header controls even with other runtime tabs', () => {
+  groups = [mainGroup, otherGroup]
+  render(<Host panelTabId="task" />)
+  expect(screen.queryByTestId('terminal-tabbar')).toBeNull()
+  expect(within(screen.getByTestId('host-header')).getByTestId('panel-menu')).toBeTruthy()
 })
 
 test('in a host with no other sessions the header shows ⋯ but no History', () => {

@@ -196,7 +196,7 @@ export function TasksBlock({
     ? new Map(
         sections.flatMap((s) =>
           s.tasks.flatMap((t) => {
-            const mainState = stateOf(t.id)
+            const mainState = stateOf(t.id, t.main_agent_tab_id ?? t.id)
             const blocked = blockedOf(t.id)
             const bucket = agentBucket(t, mainState, blocked, stageOf(t))
             const since = rowTimeSince(t, bucket)

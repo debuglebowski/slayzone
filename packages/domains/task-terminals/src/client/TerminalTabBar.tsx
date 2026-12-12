@@ -335,7 +335,7 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
             onDragLeave={handleNewGroupDragLeave}
             onDrop={handleNewGroupDrop}
           >
-            <SessionMenu
+            <TerminalSessionMenu
               agentMode={agentMode}
               splitShortcut={terminalSplitShortcut}
               tabShortcut={newGroupShortcut}
@@ -349,7 +349,7 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
               >
                 <Grid2x2Plus className="size-4" />
               </button>
-            </SessionMenu>
+            </TerminalSessionMenu>
           </div>
         </div>
         {rightContent && (
@@ -365,7 +365,7 @@ export const TerminalTabBar = forwardRef<TerminalTabBarHandle, TerminalTabBarPro
  * provider), each with Split (a pane beside the shown session) and Tab (a new
  * session tab). Without an agent to offer it lists only the terminal.
  */
-function SessionMenu({
+export function TerminalSessionMenu({
   agentMode,
   splitShortcut,
   tabShortcut,

@@ -12,7 +12,7 @@ import type { TerminalState } from '@slayzone/terminal-contracts'
 
 /** The hub's live agent facts (`agent-facts.ts`): each task's main agent and blockers. */
 export interface SnoozeAgentFactsReader {
-  mainState(taskId: string): TerminalState | undefined
+  mainState(taskId: string, tabId?: string): TerminalState | undefined
   blocked(taskId: string): boolean
 }
 
@@ -32,6 +32,7 @@ export type WatchedTask = SnoozeWatchFacts & { title: string }
 interface WatchedRow {
   id: string
   title: string
+  main_agent_tab_id: string | null
   status: string
   acknowledged: number | null
   needs_attention: number
@@ -51,7 +52,7 @@ export async function readSnoozeWatchFacts(
   const ids = [...new Set(taskIds)]
   if (ids.length === 0) return new Map()
   const rows = await db.all<WatchedRow>(
-    `SELECT t.id, t.title, t.status, t.acknowledged, t.needs_attention, t.snoozed_until,
+    `SELECT t.id, t.title, t.main_agent_tab_id, t.status, t.acknowledged, t.needs_attention, t.snoozed_until,
             p.columns_config
        FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
       WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
@@ -61,7 +62,7 @@ export async function readSnoozeWatchFacts(
   const facts = new Map<string, WatchedTask>()
   for (const row of rows) {
     const columns = parseColumnsConfig(row.columns_config)
-    const mainState = agentFactsReader?.mainState(row.id)
+    const mainState = agentFactsReader?.mainState(row.id, row.main_agent_tab_id ?? row.id)
     const blocked = agentFactsReader?.blocked(row.id) ?? false
     const task = {
       acknowledged: row.acknowledged === null ? undefined : !!row.acknowledged,

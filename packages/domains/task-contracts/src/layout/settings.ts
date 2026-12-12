@@ -50,9 +50,13 @@ const agentSettings = z.looseObject({
   /** Agent provider/mode for this panel (step 12); absent = the task's mode. */
   provider: optString,
   /** Terminal groups this instance shows; absent on the primary = every unclaimed group. */
-  terminalGroupIds: optStringList
+  terminalGroupIds: optStringList,
+  terminalTabId: optString
 })
-const terminalSettings = z.looseObject({ terminalGroupIds: optStringList })
+const terminalSettings = z.looseObject({
+  terminalGroupIds: optStringList,
+  terminalTabId: optString
+})
 const webSettings = z.looseObject({
   /** Web panel definition id (`web:*` in panel_config.webPanels). */
   panelId: optString,

@@ -28,7 +28,7 @@ import { useTRPC, useTRPCClient, getClientForHub } from './trpc'
 import { useComputerConnectRefetch } from './app-shell/computer-connect-refetch'
 import { HubTaskEvents } from '@slayzone/app-shell/client'
 import { useAppBadge } from './hooks/useAppBadge'
-import { isUnread, type Task } from '@slayzone/task-contracts'
+import { mainAgentSessionId, isUnread, type Task } from '@slayzone/task-contracts'
 import type { Project, ColumnConfig } from '@slayzone/projects-contracts'
 import { globalAgentPanelSessionId } from '@slayzone/terminal-contracts'
 import { isCompletedStatus, defaultProjectRoot, placementOn } from '@slayzone/projects-contracts'
@@ -780,6 +780,10 @@ function App(): React.JSX.Element {
 
   // Task lookup map (used for tab props and active-tab project switching)
   const tasksMap = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
+  const mainSessionIds = useMemo(
+    () => new Map(tasks.map((task) => [task.id, mainAgentSessionId(task)])),
+    [tasks]
+  )
 
   // Visible tabs (project-scoped filtering — purely visual, full tabs stay mounted)
   const { visibleTabs, toFullIndex, toVisibleIndex } = useVisibleTabs(tabs, tasksMap)
@@ -1107,9 +1111,9 @@ function App(): React.JSX.Element {
       })
       // Brand-new task: its main terminal has no PTY yet, so skip the attach probe;
       // trace the open so the mount timeline covers tab open → terminal init.
-      markSessionUnspawned(`${task.id}:${task.id}`)
-      traceSessionOpen(`${task.id}:${task.id}`, pressedAt)
-      earlyInput?.bind(`${task.id}:${task.id}`)
+      markSessionUnspawned(mainAgentSessionId(task))
+      traceSessionOpen(mainAgentSessionId(task), pressedAt)
+      earlyInput?.bind(mainAgentSessionId(task))
       // Show its terminal while the task page loads — the page is not on the path
       // to typing into the agent.
       if (project) markTerminalFirst(task, project)
@@ -1720,6 +1724,7 @@ function App(): React.JSX.Element {
                       activeView={activeView}
                       projectColors={taskProjectColors}
                       worktreeColors={taskWorktreeColors}
+                      mainSessionIds={mainSessionIds}
                       taskProgress={taskProgress}
                       doneTaskIds={doneTaskIds}
                       unreadTaskIds={unreadTaskIds}

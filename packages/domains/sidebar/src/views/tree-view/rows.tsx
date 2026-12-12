@@ -18,7 +18,7 @@ import {
   TooltipTrigger,
   UnreadMark
 } from '@slayzone/ui'
-import { isUnread, type Task } from '@slayzone/task-contracts'
+import { mainAgentSessionId, isUnread, type Task } from '@slayzone/task-contracts'
 import type { TaskComputerPlace } from '@slayzone/task/client/task-computer-place'
 import type { Tag } from '@slayzone/tags/shared'
 import type { TaskBranchCtx, TaskRowDragData } from './tree-view.types'
@@ -163,7 +163,7 @@ function TaskRowView({
   const isActive = ctx.activeTaskId === task.id
   const isOpenTab = ctx.openTabTaskIds.has(task.id)
   const isSelected = ctx.selectedTaskIds.has(task.id)
-  const termState = useSessionStateRaw(`${task.id}:${task.id}`)
+  const termState = useSessionStateRaw(mainAgentSessionId(task))
   // The unread diamond after the title: masked while the task is snoozed (`isUnread`).
   const unread = isUnread(task)
   const progress = ctx.taskProgress?.get(task.id)
@@ -346,7 +346,7 @@ function TaskRowView({
             {unread && <UnreadMark />}
           </span>
         )}
-        <SessionBackgroundMarker sessionId={`${task.id}:${task.id}`} tooltipSide="right" />
+        <SessionBackgroundMarker sessionId={mainAgentSessionId(task)} tooltipSide="right" />
         {age && (
           <Tooltip delayDuration={500}>
             <TooltipTrigger asChild>

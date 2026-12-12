@@ -1,3 +1,7 @@
+import { isTerminalPanel, terminalTabIdOf } from '@slayzone/task-contracts'
+import { MODE_ICONS } from '@slayzone/task-terminals'
+import { DEFAULT_AGENTS, type AgentId } from '@slayzone/terminal-contracts'
+import { SessionGroupHeader } from './SessionGroupHeader'
 import { PanelMenuProvider } from './PanelMenuProvider'
 import { newPanelChoiceLike } from '../layout/header/NewPanelMenu'
 import type { LayoutPanelRegistry, LayoutPanelScopeProps } from '../layout/LayoutHostContext'
@@ -23,7 +27,22 @@ export const TASK_PANEL_REGISTRY: LayoutPanelRegistry<PanelKind> = {
   defs: PANEL_KINDS,
   components: PANEL_KIND_COMPONENTS,
   tabAccessories: PANEL_TAB_ACCESSORIES,
-  tabMeta: (instance, names) => panelTabMeta(instance, names.webPanels, names.artifacts),
+  groupHeaderFor: (instance) => !!terminalTabIdOf(instance),
+  GroupHeader: SessionGroupHeader,
+  closeTabInMenu: isTerminalPanel,
+  tabMeta: (instance, names) => {
+    const meta = panelTabMeta(instance, names.webPanels, names.artifacts)
+    const tab = names.terminalTabs?.find((row) => row.id === terminalTabIdOf(instance))
+    if (!tab || instance.kind !== 'agent') return meta
+    return {
+      label:
+        instance.name ??
+        tab.label ??
+        DEFAULT_AGENTS.find((mode) => mode.id === tab.mode)?.label ??
+        tab.mode,
+      icon: MODE_ICONS[tab.mode as AgentId] ?? meta.icon
+    }
+  },
   newPanelLike: (instance, names) => newPanelChoiceLike(instance, names.webPanels),
   PanelScope: TaskPanelScope,
   PanelBody: PanelMenuProvider

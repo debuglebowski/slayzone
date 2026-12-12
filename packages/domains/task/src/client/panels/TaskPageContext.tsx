@@ -144,6 +144,17 @@ export interface AgentPanelContext {
    * Change agent panel `instanceId`'s provider: the primary switches the task's
    * agent (`task.agent_id`); any other panel its own terminal's mode (terminal_tabs).
    */
+  terminalRows?: readonly import('@slayzone/task-contracts').LayoutTerminalTab[]
+  closePanelTab: (instanceId: string) => void
+  panelSessionEpochs: Record<string, number>
+  resetPanelConversation: (tabId: string, mode: AgentId) => Promise<void>
+  resumePanelConversation: (
+    tabId: string,
+    current: AgentId,
+    conversationId: string,
+    mode: string
+  ) => Promise<void>
+  setPanelMain: (tabId: string) => Promise<void>
   setPanelProvider: (instanceId: string, mode: AgentId) => Promise<void>
   flagsPopoverOpen: boolean
   setFlagsPopoverOpen: SetState<boolean>

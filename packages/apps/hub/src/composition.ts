@@ -265,6 +265,7 @@ import {
   stopTaskAgents,
   setTaskAgentPauser,
   hibernatePtyNow,
+  setMainTabResolver,
   midReplySessionIds,
   broadcastRespawnRequest,
   initWarmProcessManager,
@@ -876,12 +877,33 @@ export function composeServer(opts: {
       /* Disconnected computers reconcile on reconnect. */
     })
   })
-  // Pause (hibernate now) a task's main agent: a terminal agent's PTY lives in
-  // THIS process's session map (routed to its computer by the pty backend); a chat
-  // agent is the task's main chat tab (tabId === taskId) on its computer, reached
-  // through the relay like any chat command.
+  // Idle-close reads the main role on each sweep, including for running agents
+  // promoted since they attached.
+  const promotedMainTabs = new Map<string, string>()
+  void db
+    .all<{ id: string; main_agent_tab_id: string }>(
+      'SELECT id, main_agent_tab_id FROM tasks WHERE main_agent_tab_id IS NOT NULL AND deleted_at IS NULL'
+    )
+    .then((rows) => {
+      for (const row of rows)
+        if (!promotedMainTabs.has(row.id)) promotedMainTabs.set(row.id, row.main_agent_tab_id)
+    })
+    .catch((error: unknown) => console.warn('[hub] failed to load main agent roles:', error))
+  setMainTabResolver((taskId) => promotedMainTabs.get(taskId))
+  taskEvents.on('task:main-agent-changed', ({ taskId, tabId }) =>
+    promotedMainTabs.set(taskId, tabId)
+  )
+  taskEvents.on('task:deleted', ({ taskId }) => promotedMainTabs.delete(taskId))
+
+  // Pause uses the current main agent's PTY or its computer-owned chat.
   setTaskAgentPauser(async (taskId) => {
-    const mainSessionId = `${taskId}:${taskId}`
+    const task = await db.get<{ main_agent_tab_id: string | null }>(
+      'SELECT main_agent_tab_id FROM tasks WHERE id = ?',
+      [taskId]
+    )
+    const tabId = task?.main_agent_tab_id ?? taskId
+    if (task?.main_agent_tab_id) promotedMainTabs.set(taskId, tabId)
+    const mainSessionId = `${taskId}:${tabId}`
     const ptyState = getState(mainSessionId)
     if (ptyState !== null && ptyState !== 'dead') {
       hibernatePtyNow(mainSessionId)
@@ -890,7 +912,7 @@ export function composeServer(opts: {
     const chat = computerChat.relay.sessions.get(mainSessionId)
     if (!chat || chat === 'dead') throw new Error('No running agent to pause')
     if (chat === 'hibernated') return
-    await computerChat.relay.ops.hibernate(taskId)
+    await computerChat.relay.ops.hibernate(tabId)
   })
   // The warm pool runs here (initWarmProcessManager below), so this is the one host
   // where a task created to be opened at once can take a warm agent's id.
@@ -952,7 +974,7 @@ export function composeServer(opts: {
   ptyEvents.on('waiting-on', (sessionId, waitingOn, awaitingUser) => {
     const edge = agentFacts.noteWaiting(sessionId, isSessionBlocked({ waitingOn, awaitingUser }))
     if (!edge) return
-    handleBlockerTransition(db, edge)
+    handleBlockerTransition(db, edge, agentFacts.mainState)
       .then((changed) => {
         if (changed) notifyTasksChanged({ taskIds: [edge.taskId] })
       })

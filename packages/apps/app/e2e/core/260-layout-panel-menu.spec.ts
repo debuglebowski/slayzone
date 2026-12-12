@@ -58,7 +58,11 @@ test.describe('Layout: one ⋯ panel menu on every panel', () => {
       const b = await box(menu)
       expect(header.x + header.width - (b.x + b.width), id).toBeLessThan(14)
     }
-    await panel(page, 'terminal').getByTestId('terminal-menu-trigger').click()
+    await page
+      .locator('[data-testid="terminal-tabbar"]:visible')
+      .first()
+      .getByTestId('terminal-menu-trigger')
+      .click()
     await expect(page.getByRole('menuitem', { name: 'Inject title' })).toBeVisible()
     await expect(item(page, 'panel-menu-split')).toBeVisible()
     await expect(item(page, 'panel-menu-close')).toBeVisible()

@@ -1,3 +1,4 @@
+import { mainAgentTabId } from '@slayzone/task-contracts'
 import { z } from 'zod'
 import { TRPCError } from '@trpc/server'
 import { observable } from '@trpc/server/observable'
@@ -31,9 +32,51 @@ export const agentSessionsRouter = router({
   list: publicProcedure
     .input(z.object({ taskId: z.string(), agentId: z.string(), tabId: z.string().optional() }))
     .query(({ ctx, input }) =>
-      onComputer(() =>
-        listTaskSessions(ctx.db, input.taskId, input.agentId, input.tabId ?? input.taskId)
-      )
+      onComputer(async () => {
+        const task = await ctx.db.get<{ id: string; main_agent_tab_id: string | null }>(
+          'SELECT id, main_agent_tab_id FROM tasks WHERE id = ?',
+          [input.taskId]
+        )
+        return listTaskSessions(
+          ctx.db,
+          input.taskId,
+          input.agentId,
+          input.tabId ?? mainAgentTabId(task ?? { id: input.taskId })
+        )
+      })
+    ),
+
+  /** Older conversations of this one agent tab, including modes it previously used. */
+  forTab: publicProcedure
+    .input(z.object({ taskId: z.string(), tabId: z.string() }))
+    .query(({ ctx, input }) =>
+      onComputer(async () => {
+        const tab = await ctx.db.get<{ mode: string }>(
+          'SELECT mode FROM terminal_tabs WHERE id = ? AND task_id = ?',
+          [input.tabId, input.taskId]
+        )
+        if (!tab) throw new TRPCError({ code: 'NOT_FOUND', message: 'Agent tab not found' })
+        const modes = await taskSessionLedger().sessionModesInScope(input.taskId, input.tabId)
+        if (!modes) throw new SessionsOfflineError()
+        const sessions = (
+          await Promise.all(
+            modes.map(async (mode) => {
+              const rows = await listTaskSessions(ctx.db, input.taskId, mode, input.tabId)
+              return rows
+                .filter(
+                  (row) => row.ownerTabId === input.tabId && (mode !== tab.mode || !row.isCurrent)
+                )
+                .map((row) => ({ ...row, mode }))
+            })
+          )
+        ).flat()
+        const latest = new Map<string, (typeof sessions)[number]>()
+        for (const row of sessions) {
+          if ((latest.get(row.conversationId)?.lastActiveAt ?? -Infinity) < row.lastActiveAt)
+            latest.set(row.conversationId, row)
+        }
+        return [...latest.values()].sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+      })
     ),
 
   /**
@@ -45,16 +88,20 @@ export const agentSessionsRouter = router({
    */
   current: publicProcedure
     .input(z.object({ taskId: z.string(), agentId: z.string(), tabId: z.string().optional() }))
-    .query(({ input }) =>
+    .query(({ ctx, input }) =>
       onComputer(async () => {
         const ledger = taskSessionLedger()
         const computerId = await ledger.forTask(input.taskId)
         if (!computerId) throw new SessionsOfflineError()
+        const task = await ctx.db.get<{ id: string; main_agent_tab_id: string | null }>(
+          'SELECT id, main_agent_tab_id FROM tasks WHERE id = ?',
+          [input.taskId]
+        )
         return ledger.store.getCurrentConversationId(
           computerId,
           input.taskId,
           input.agentId,
-          input.tabId
+          input.tabId ?? (task?.main_agent_tab_id ? mainAgentTabId(task) : undefined)
         )
       })
     ),
@@ -82,13 +129,18 @@ export const agentSessionsRouter = router({
    */
   recordDetected: publicProcedure
     .input(z.object({ taskId: z.string(), agentId: z.string(), conversationId: z.string().min(1) }))
-    .mutation(({ input }) =>
+    .mutation(({ ctx, input }) =>
       onComputer(async () => {
         const ledger = taskSessionLedger()
         const computerId = await ledger.forTask(input.taskId)
         if (!computerId) throw new SessionsOfflineError()
+        const task = await ctx.db.get<{ main_agent_tab_id: string | null }>(
+          'SELECT main_agent_tab_id FROM tasks WHERE id = ?',
+          [input.taskId]
+        )
         await ledger.store.recordConversation(computerId, {
           taskId: input.taskId,
+          tabId: task?.main_agent_tab_id ?? undefined,
           mode: input.agentId,
           conversationId: input.conversationId,
           origin: 'slay-spawned-fresh'

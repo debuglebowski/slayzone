@@ -14,7 +14,7 @@ export interface AgentFacts {
    *  blocker edge when it changed, else null. */
   noteWaiting(sessionId: string, blocked: boolean): BlockerEdge | null
   /** The task's main agent state; undefined: none known (or it ended). */
-  mainState(taskId: string): TerminalState | undefined
+  mainState(taskId: string, tabId?: string): TerminalState | undefined
   /** Any session of the task is blocked on the user. */
   blocked(taskId: string): boolean
 }
@@ -38,13 +38,12 @@ const COMEBACK_FROM: ReadonlySet<TerminalState> = new Set(['dead', 'starting', '
 
 const taskIdOf = (sessionId: string): string => sessionId.split(':')[0] ?? sessionId
 
-function isMainSession(sessionId: string): boolean {
-  const [taskId, tabId] = sessionId.split(':')
-  return tabId === undefined || tabId === taskId
-}
-
 export function createAgentFacts(): AgentFacts {
-  const mainStates = new Map<string, TerminalState>()
+  const states = new Map<string, TerminalState>()
+  const keyOf = (sessionId: string): string =>
+    sessionId.includes(':') ? sessionId : `${sessionId}:${sessionId}`
+  const mainState = (taskId: string, tabId = taskId): TerminalState | undefined =>
+    states.get(`${taskId}:${tabId}`)
   const blockedSessions = new Map<string, Set<string>>()
   const liveSessions = new Set<string>()
 
@@ -61,14 +60,13 @@ export function createAgentFacts(): AgentFacts {
 
   return {
     noteState(sessionId, newState, oldState) {
-      const taskId = taskIdOf(sessionId)
       if (newState === 'dead') {
-        if (isMainSession(sessionId)) mainStates.delete(taskId)
+        states.delete(keyOf(sessionId))
         liveSessions.delete(sessionId)
         setBlocked(sessionId, false)
         return
       }
-      if (isMainSession(sessionId)) mainStates.set(taskId, newState)
+      states.set(keyOf(sessionId), newState)
       if (COMEBACK_FROM.has(oldState)) liveSessions.delete(sessionId)
       else liveSessions.add(sessionId)
     },
@@ -80,13 +78,13 @@ export function createAgentFacts(): AgentFacts {
       if (before === after) return null
       return {
         taskId,
-        mainState: mainStates.get(taskId),
+        mainState: mainState(taskId),
         before,
         after,
         live: liveSessions.has(sessionId)
       }
     },
-    mainState: (taskId) => mainStates.get(taskId),
+    mainState,
     blocked
   }
 }

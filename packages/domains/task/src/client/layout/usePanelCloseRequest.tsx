@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { TaskLayout } from '@slayzone/task-contracts'
+import type { PanelInstance, TaskLayout } from '@slayzone/task-contracts'
 import { isPrimaryInstance } from '@slayzone/task-contracts'
 import {
   AlertDialog,
@@ -21,6 +21,7 @@ interface UsePanelCloseRequestOptions {
   closeTab: (instanceId: string) => void
   /** Whether an instance's agent session runs right now. */
   isSessionLive: (instanceId: string) => Promise<boolean>
+  isPrimary?: (instance: PanelInstance) => boolean
 }
 
 /**
@@ -30,6 +31,7 @@ interface UsePanelCloseRequestOptions {
 export function usePanelCloseRequest({
   layout,
   closeTab,
+  isPrimary = isPrimaryInstance,
   isSessionLive
 }: UsePanelCloseRequestOptions): {
   requestClose: (instanceId: string) => void
@@ -52,7 +54,7 @@ export function usePanelCloseRequest({
     }
     ask({
       panelId: instanceId,
-      primary: isPrimaryInstance(instance),
+      primary: isPrimary(instance),
       isSessionLive: () => isSessionLive(instanceId)
     }).then(
       (confirm) => {

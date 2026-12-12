@@ -1,3 +1,4 @@
+import { mainAgentTabId } from '@slayzone/task-contracts'
 /**
  * Shared core of the `/api/chat/*` routes (and the chat side of `/api/agent/*`):
  * which chat tab a request addresses, the folder-bearing opts the lifecycle ops
@@ -79,10 +80,16 @@ export async function resolveChatTarget(
   taskRef: string,
   tab: string | undefined
 ): Promise<ChatTarget> {
-  const task = await resolveByIdPrefix<{ id: string }>(deps.db, 'tasks', taskRef, 'Task', 'id')
+  const task = await resolveByIdPrefix<{ id: string; main_agent_tab_id?: string | null }>(
+    deps.db,
+    'tasks',
+    taskRef,
+    'Task',
+    'id, main_agent_tab_id'
+  )
   if (isResolveFailure(task)) throw new ChatRouteError(task.status, task.error)
   const taskId = task.row.id
-  if (tab && tab !== taskId) {
+  if (tab && tab !== mainAgentTabId(task.row)) {
     const row = await deps.db.get<{ task_id: string; mode: string }>(
       'SELECT task_id, mode FROM terminal_tabs WHERE id = ?',
       [tab]

@@ -2,7 +2,7 @@ import { use, useEffect, useRef, useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { X } from 'lucide-react'
 import type { PanelInstance } from '@slayzone/task-contracts'
-import { isWebPageInstance, webPageUrlOf } from '@slayzone/task-contracts'
+import { isWebPageInstance, terminalTabIdOf, webPageUrlOf } from '@slayzone/task-contracts'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -62,7 +62,7 @@ export function TabStrip({ group, variant }: TabStripProps): React.JSX.Element {
       // In a header the strip drags the group, never the panel (PanelFrame).
       data-no-panel-drag={variant === 'inline' ? '' : undefined}
       className={cn(
-        'flex items-center gap-1 min-w-0 overflow-hidden cursor-grab select-none',
+        'flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-none cursor-grab select-none',
         variant === 'row' && 'shrink-0 h-10 px-2 bg-surface-1 border-b border-border',
         groupDragged && 'opacity-40'
       )}
@@ -134,6 +134,10 @@ function PanelTab({
   const actions = use(LayoutActionsContext)
   const { panels, canEdit, tabNames, registry } = useLayoutHost()
   const { label, icon: Icon } = registry.tabMeta(instance, tabNames)
+  const terminalTabId = terminalTabIdOf(instance)
+  const terminalTab = terminalTabId
+    ? tabNames.terminalTabs?.find((row) => row.id === terminalTabId)
+    : undefined
   const Accessory = hasPanelKind(registry, instance.kind)
     ? registry.tabAccessories[instance.kind]
     : undefined
@@ -179,7 +183,17 @@ function PanelTab({
           aria-roledescription="panel tab"
           tabIndex={0}
           data-panel-tab={instance.id}
+          data-testid={terminalTabId ? `terminal-tab-${terminalTabId}` : undefined}
+          data-tab-main={terminalTab?.isMain}
           title={label}
+          onDoubleClick={
+            canEdit && terminalTab && !terminalTab.isMain
+              ? () => {
+                  setRenaming(true)
+                  requestAnimationFrame(() => inputRef.current?.focus())
+                }
+              : undefined
+          }
           onClick={() => actions?.activateTab(instance.id)}
           onKeyDown={(e) => {
             if (renaming) return
@@ -215,22 +229,29 @@ function PanelTab({
               onBlur={(e) => commitRename(e.currentTarget.value)}
             />
           ) : (
-            <span className="truncate">{label}</span>
+            <span
+              className="truncate"
+              data-testid={terminalTab?.isMain ? 'agent-trigger' : undefined}
+            >
+              {label}
+            </span>
           )}
           {Accessory && <Accessory instance={instance} selected={selected} />}
-          <button
-            type="button"
-            aria-label={`Close ${label}`}
-            title="Close (⌘W)"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation()
-              actions?.requestCloseTab(instance.id)
-            }}
-            className="size-4 shrink-0 grid place-items-center rounded text-muted-foreground hover:bg-accent/50 hover:text-foreground opacity-0 transition-opacity group-hover/tab:opacity-100 focus-visible:opacity-100"
-          >
-            <X className="size-3" />
-          </button>
+          {!registry.closeTabInMenu?.(instance) && (
+            <button
+              type="button"
+              aria-label={`Close ${label}`}
+              title="Close (⌘W)"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                actions?.requestCloseTab(instance.id)
+              }}
+              className="size-4 shrink-0 grid place-items-center rounded text-muted-foreground hover:bg-accent/50 hover:text-foreground opacity-0 transition-opacity group-hover/tab:opacity-100 focus-visible:opacity-100"
+            >
+              <X className="size-3" />
+            </button>
+          )}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent

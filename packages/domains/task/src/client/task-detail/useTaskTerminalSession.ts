@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useClientHostEvent, useSubscription } from '@slayzone/transport/client'
 import { useTRPC, useTRPCClient } from '../trpc'
-import type { Task } from '@slayzone/task-contracts'
+import { mainAgentTabId, type Task } from '@slayzone/task-contracts'
 import { getProviderFlags } from '@slayzone/task-contracts/types'
 
 import {
@@ -103,7 +103,11 @@ export function useTaskTerminalSession({
   // current session is UNKNOWN — never "no session" (S8): no "detect the session"
   // / "resume won't work" banner, and no detected id is recorded against it.
   const currentQueryOptions = trpc.agentSessions.current.queryOptions(
-    { taskId: task?.id ?? '', agentId: task?.agent_id ?? '' },
+    {
+      taskId: task?.id ?? '',
+      agentId: task?.agent_id ?? '',
+      ...(task?.main_agent_tab_id ? { tabId: task.main_agent_tab_id } : {})
+    },
     { enabled: !!task }
   )
   const currentQuery = useQuery(currentQueryOptions)
@@ -246,7 +250,7 @@ export function useTaskTerminalSession({
     if (!task) return
     if (isChatSupported(task.agent_id)) {
       await trpcClient.chat.restart.mutate({
-        tabId: task.id,
+        tabId: mainAgentTabId(task),
         taskId: task.id,
         mode: task.agent_id,
         cwd: agentCwd,
@@ -283,7 +287,8 @@ export function useTaskTerminalSession({
     if (!task) return
     const mainSessionId = getMainSessionId(task.id)
     resetTaskState(mainSessionId)
-    if (isChatSupported(task.agent_id)) await trpcClient.chat.kill.mutate({ tabId: task.id })
+    if (isChatSupported(task.agent_id))
+      await trpcClient.chat.kill.mutate({ tabId: mainAgentTabId(task) })
     else await trpcClient.pty.kill.mutate({ sessionId: mainSessionId })
   }, [task, resetTaskState, getMainSessionId, trpcClient])
 
@@ -322,7 +327,7 @@ export function useTaskTerminalSession({
         // Chat (its resume picker): the chat tab stops its agent, shows the picked
         // conversation's history and resumes it — one server op, no remount.
         await trpcClient.chat.switchConversation.mutate({
-          tabId: task.id,
+          tabId: mainAgentTabId(task),
           taskId: task.id,
           mode: task.agent_id,
           cwd: agentCwd,
@@ -367,7 +372,7 @@ export function useTaskTerminalSession({
     const mainSessionId = getMainSessionId(task.id)
     if (isChatSupported(task.agent_id)) {
       await trpcClient.chat.continueInTerminal.mutate({
-        tabId: task.id,
+        tabId: mainAgentTabId(task),
         taskId: task.id,
         mode: task.agent_id,
         cwd: agentCwd
@@ -378,7 +383,7 @@ export function useTaskTerminalSession({
       // Its last output is ignored; the server stops the process.
       resetTaskState(mainSessionId)
       await trpcClient.chat.continueInChat.mutate({
-        tabId: task.id,
+        tabId: mainAgentTabId(task),
         taskId: task.id,
         mode: handoffMode,
         cwd: agentCwd

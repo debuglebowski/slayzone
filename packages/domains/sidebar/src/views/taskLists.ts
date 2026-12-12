@@ -50,13 +50,18 @@ export interface ListGroup<K extends string = string> {
 /** Tasks bucketed by agent state, in bucket order; empty buckets left out. */
 export function groupByAgent(
   tasks: readonly Task[],
-  stateOf: (taskId: string) => TerminalState | undefined,
+  stateOf: (taskId: string, tabId?: string) => TerminalState | undefined,
   blockedOf: BlockedOf = NOT_BLOCKED,
   stageOf: StageOf = ALL_OPEN
 ): ListGroup<AgentBucket>[] {
   const byBucket = new Map<AgentBucket, Task[]>()
   for (const t of tasks) {
-    const b = agentBucket(t, stateOf(t.id), blockedOf(t.id), stageOf(t))
+    const b = agentBucket(
+      t,
+      stateOf(t.id, t.main_agent_tab_id ?? t.id),
+      blockedOf(t.id),
+      stageOf(t)
+    )
     const list = byBucket.get(b) ?? []
     list.push(t)
     byBucket.set(b, list)
@@ -161,7 +166,7 @@ export const WAITING_BUCKETS: ReadonlySet<string> = new Set<AgentBucket>(['needs
  */
 export function needsYouTasks(
   tasks: readonly Task[],
-  stateOf: (taskId: string) => TerminalState | undefined,
+  stateOf: (taskId: string, tabId?: string) => TerminalState | undefined,
   doneTaskIds?: ReadonlySet<string>,
   arrivals: TasksArrivals = 'top',
   blockedOf: BlockedOf = NOT_BLOCKED,
@@ -172,7 +177,8 @@ export function needsYouTasks(
     (t) =>
       !t.archived_at &&
       !doneTaskIds?.has(t.id) &&
-      agentBucket(t, stateOf(t.id), blockedOf(t.id), stageOf(t)) === 'needs-you'
+      agentBucket(t, stateOf(t.id, t.main_agent_tab_id ?? t.id), blockedOf(t.id), stageOf(t)) ===
+        'needs-you'
   )
   return orderWaiting(waiting, arrivals)
 }
@@ -278,7 +284,7 @@ function orderTasks(list: Task[], config: TasksBlockConfig, input: TaskListInput
       for (const t of orderTreeRows(list, 'manual', 'asc')) {
         const b = agentBucket(
           t,
-          input.stateOf(t.id),
+          input.stateOf(t.id, t.main_agent_tab_id ?? t.id),
           input.blockedOf?.(t.id),
           stageOfTasks(input.doneTaskIds, input.columnsByProjectId)(t)
         )
@@ -384,7 +390,7 @@ function nearestListedAncestor(
 }
 
 export interface SectionInput {
-  stateOf: (taskId: string) => TerminalState | undefined
+  stateOf: (taskId: string, tabId?: string) => TerminalState | undefined
   /** Blockers per task (see {@link BlockedOf}); absent: none known. */
   blockedOf?: BlockedOf
   /** Done tasks: never in Needs you. */

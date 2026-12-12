@@ -226,6 +226,14 @@ describe('drag a tab onto another pill: a split, like the agent tabs', () => {
   test('a tab of a split dropped beside its pill gets its own pill (separate)', () => {
     const l = joinTab(layout([[['editor', 'diff', 'settings']]]), 'diff', 'editor')
     expect(pills(l)).toEqual([['editor+diff', 'settings']])
+    expect(
+      pills(applyDrop(l, tab('diff'), { type: 'strip', slotId: 's-editor', index: 0 }))
+    ).toEqual([['diff', 'editor', 'settings']])
+    expect(dropPreview(l, tab('diff'), { type: 'strip', slotId: 's-editor', index: 0 })).toEqual({
+      type: 'mark',
+      slotId: 's-editor',
+      index: 0
+    })
     // Right after its split (index 2): it leaves the split, in place.
     expect(
       pills(applyDrop(l, tab('diff'), { type: 'strip', slotId: 's-editor', index: 2 }))

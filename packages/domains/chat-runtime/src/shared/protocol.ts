@@ -257,6 +257,7 @@ export const chatOperationSchemas = {
   moveNow: tab,
   remove: tab,
   getReplay: z.tuple([id, z.number().int()]),
+  conversationPreview: z.tuple([id, id, id]),
   /** One chunk of an out-of-line event payload the tab's conversation pins (`chat-blobs`). */
   readBlob: z.tuple([id, z.string().regex(/^[a-f0-9]{64}$/), z.number().int().nonnegative()]),
   getBufferSince: z.tuple([id, z.number().int()]),
@@ -375,6 +376,7 @@ export const CHAT_READ_OPERATIONS = new Set<ChatOperation>([
   'getReplay',
   'readBlob',
   'getBufferSince',
+  'conversationPreview',
   'getReplayPage',
   'getEventPage',
   'getInfo',

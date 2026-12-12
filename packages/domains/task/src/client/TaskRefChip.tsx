@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { isCompletedStatus, type Project } from '@slayzone/projects-contracts'
 import { RefChip, RefDot, resolveIdRef, type RefDotTone } from '@slayzone/refs/client'
 import {
+  mainAgentSessionId,
   isStatusReportType,
   statusLine,
   taskAgentGroup,
@@ -57,7 +58,7 @@ export function resolveTaskRef(ref: string, tasks: readonly Task[]): Task | null
 }
 
 function useTaskChipState(task: Task, projects: readonly Project[]): TaskChipState {
-  const agent = useSessionStateRaw(`${task.id}:${task.id}`)
+  const agent = useSessionStateRaw(mainAgentSessionId(task))
   const blocked = useBlockedTaskIds().has(task.id)
   const columns = projects.find((p) => p.id === task.project_id)?.columns_config
   const done = isCompletedStatus(task.status, columns)

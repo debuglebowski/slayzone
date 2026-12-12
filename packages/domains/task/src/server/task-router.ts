@@ -19,9 +19,11 @@ import {
   TaskFoldersUnavailableError,
   type OpDeps
 } from './ops/shared'
+import { promoteMainAgent } from './promote-main-agent'
 import { startMainAgent, switchMainAgentMode } from './main-agent'
 import {
   TASK_PATHS_MAX,
+  mainAgentTabId,
   moveTasksToProjectInputSchema,
   movePreviewInputSchema,
   duplicateTaskInputSchema,
@@ -361,10 +363,17 @@ export const taskRouter = router({
     .mutation(async ({ ctx, input }) => {
       const existing = await ops().getTaskOp(ctx.db, input.id)
       if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Task not found' })
+      if (input.tabId && input.tabId !== mainAgentTabId(existing)) {
+        const tab = await ctx.db.get('SELECT id FROM terminal_tabs WHERE id = ? AND task_id = ?', [
+          input.tabId,
+          existing.id
+        ])
+        if (!tab) throw new TRPCError({ code: 'NOT_FOUND', message: 'Agent tab not found' })
+      }
       await resetConversation(ctx.db, {
         taskId: input.id,
         mode: input.mode,
-        scope: { tabId: input.tabId ?? input.id }
+        scope: { tabId: input.tabId ?? mainAgentTabId(existing) }
       })
       getTaskOnMutation()?.()
       const r = await ops().getTaskOp(ctx.db, input.id)
@@ -398,6 +407,13 @@ export const taskRouter = router({
     .mutation(async ({ ctx, input }) => {
       const existing = await ops().getTaskOp(ctx.db, input.id)
       if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Task not found' })
+      if (input.tabId && input.tabId !== mainAgentTabId(existing)) {
+        const tab = await ctx.db.get('SELECT id FROM terminal_tabs WHERE id = ? AND task_id = ?', [
+          input.tabId,
+          existing.id
+        ])
+        if (!tab) throw new TRPCError({ code: 'NOT_FOUND', message: 'Agent tab not found' })
+      }
       const outcome = await asOffline(() =>
         switchConversation(
           ctx.db,
@@ -406,7 +422,7 @@ export const taskRouter = router({
             mode: input.mode,
             conversationId: input.conversationId,
             ...(input.sourceMode ? { sourceMode: input.sourceMode } : {}),
-            ...(input.tabId ? { tabId: input.tabId } : {})
+            tabId: input.tabId ?? mainAgentTabId(existing)
           },
           {
             // Never two processes on one conversation: a chat still running it — on
@@ -595,6 +611,14 @@ export const taskRouter = router({
     .mutation(({ ctx, input }) =>
       startMainAgent(ctx.db, input, (id) => ops().getTaskOp(ctx.db, id))
     ),
+
+  promoteMainAgent: publicProcedure
+    .input(z.object({ taskId: z.string(), tabId: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      await promoteMainAgent(ctx.db, input.taskId, input.tabId)
+      getTaskOnMutation()?.({ taskIds: [input.taskId] })
+      return overlayWorkspace(ctx.db, await ops().getTaskOp(ctx.db, input.taskId), me(ctx))
+    }),
 
   // Switch the main agent's mode: stop it, store the mode with conversations
   // cleared. One implementation for desktop, mobile and the CLI — see ./main-agent.ts.

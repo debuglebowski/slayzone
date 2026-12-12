@@ -6734,6 +6734,12 @@ export const migrations: Migration[] = [
         ALTER TABLE tasks RENAME COLUMN run_until TO current_turn_time_estimate_at;
       `)
     }
+  },
+  {
+    version: 262,
+    up: (db) => {
+      db.exec('ALTER TABLE tasks ADD COLUMN main_agent_tab_id TEXT')
+    }
   }
 ]
 

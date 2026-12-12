@@ -1,5 +1,4 @@
-import type { LucideIcon } from 'lucide-react'
-import type { CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
+import type { ComponentType, CSSProperties, HTMLAttributes, ReactNode, Ref } from 'react'
 
 import {
   DndContext,
@@ -27,7 +26,7 @@ import { withShortcut } from '@slayzone/shortcuts'
 
 interface PanelToggleItem {
   id: string
-  icon: LucideIcon
+  icon: ComponentType<{ className?: string }>
   label: string
   active: boolean
   shortcut?: string | null

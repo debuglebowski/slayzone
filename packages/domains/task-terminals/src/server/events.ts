@@ -3,6 +3,7 @@ import { TypedEmitter } from '@slayzone/platform/events'
 export interface TabsChangedPayload {
   taskId: string
   focusTabId?: string | null
+  deletedTabId?: string
 }
 
 export type TabsEventMap = {

@@ -4,7 +4,8 @@ import { isSlotVisible } from '@slayzone/task-contracts'
 import { ResizeHandle } from '../ResizeHandle'
 import { LayoutActionsContext } from './LayoutContext'
 import { TabGroup } from './TabGroup'
-import { isBareColumn, slotShares } from './strip'
+import { isBareColumn, shownTabOf, slotShares } from './strip'
+import { useLayoutHost } from './LayoutHostContext'
 
 /** A slot never shrinks below this while dragging a divider. */
 export const MIN_SLOT_HEIGHT_PX = 80
@@ -36,8 +37,11 @@ export function LayoutColumn({
 }: LayoutColumnProps): React.JSX.Element | null {
   const actions = use(LayoutActionsContext)
   const slots = column.slots.filter(isSlotVisible)
+  const { registry } = useLayoutHost()
   if (slots.length === 0) return null
-  if (compact || isBareColumn(column))
+  const active = shownTabOf(layout, slots[0])
+  const sharedHeader = active && registry.groupHeaderFor?.(layout.instances[active])
+  if (compact || (isBareColumn(column) && !sharedHeader))
     return <TabGroup layout={layout} slot={slots[0]} compact={compact} />
   const shares = slotShares(slots)
 

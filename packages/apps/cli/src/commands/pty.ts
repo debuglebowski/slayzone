@@ -309,8 +309,8 @@ export function ptyCommand(): Command {
           sessionId = session.sessionId
           mode = session.mode
         } else {
-          const taskId = await resolveTaskIdPrefix(idPrefix)
-          sessionId = `${taskId}:${taskId}`
+          const task = await resolveTaskPrefix(idPrefix)
+          sessionId = `${task.id}:${task.main_agent_tab_id ?? task.id}`
           // Cold task → mode unknown client-side; server reads from task row.
           // Default to 'terminal' for the wait decision below.
           mode = 'terminal'
@@ -545,11 +545,17 @@ export function ptyCommand(): Command {
  * id is `${taskId}:${taskId}`, so a prefix would compose a session id that
  * matches nothing.
  */
-async function resolveTaskIdPrefix(prefix: string): Promise<string> {
-  const { data } = await apiGet<{ ok: true; data: { id: string } }>(
+type TaskAgentRef = { id: string; main_agent_tab_id?: string | null }
+
+async function resolveTaskPrefix(prefix: string): Promise<TaskAgentRef> {
+  const { data } = await apiGet<{ ok: true; data: TaskAgentRef }>(
     `/api/tasks/${encodeURIComponent(prefix)}`
   )
-  return data.id
+  return data
+}
+
+async function resolveTaskIdPrefix(prefix: string): Promise<string> {
+  return (await resolveTaskPrefix(prefix)).id
 }
 
 async function waitForSession(sessionId: string, timeoutMs: number): Promise<void> {

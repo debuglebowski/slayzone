@@ -503,6 +503,16 @@ export const chatRouter = router({
   reset: publicProcedure.input(chatCreateOpts).mutation(({ input }) => ops().reset(input)),
   // Saved events after `afterSeq`. With `page`: ONE bounded page (`ChatEventPage`,
   // `hasMore`: read on); without (older clients): all of them, assembled from pages.
+  conversationPreview: publicProcedure
+    .input(
+      z.object({
+        tabId: z.string().min(1),
+        mode: z.string().min(1).max(128),
+        conversationId: z.string().min(1).max(256)
+      })
+    )
+    .query(({ input }) => ops().conversationPreview(input.tabId, input.mode, input.conversationId)),
+
   getBufferSince: publicProcedure
     .input(z.object({ tabId: z.string(), afterSeq: z.number(), page: historyPageInput }))
     .query(

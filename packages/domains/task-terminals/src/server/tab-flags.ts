@@ -29,14 +29,12 @@ export async function setTabAgentState(
   await db.prepare('UPDATE terminal_tabs SET agent_state = ? WHERE id = ?').run(state, tabId)
 }
 
-/** Main-tab session ids (`${taskId}:${taskId}`) for tabs whose agent the idle
- *  timeout closed (`auto_stopped`). Seeds the renderer's PtyContext at boot so the
- *  💤 dot shows for stale agents before any live session exists. */
+/** Main sessions stopped by idle-close, used to seed the renderer before attach. */
 export async function listHibernatedSessionIds(db: SlayzoneDb): Promise<string[]> {
-  const rows = (await db
-    .prepare("SELECT task_id FROM terminal_tabs WHERE agent_state = 'auto_stopped' AND is_main = 1")
-    .all()) as Array<{ task_id: string }>
-  return rows.map((r) => `${r.task_id}:${r.task_id}`)
+  const rows = await db.all<{ id: string; task_id: string }>(
+    "SELECT id, task_id FROM terminal_tabs WHERE agent_state = 'auto_stopped' AND is_main = 1"
+  )
+  return rows.map((row) => `${row.task_id}:${row.id}`)
 }
 
 /**

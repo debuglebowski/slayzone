@@ -178,6 +178,7 @@ export {
 } from './ops'
 // Layout changes from outside the task view (`/api/tasks/:id/layout`, `/panels`).
 export {
+  attachTerminalTabToLayout,
   changeTaskLayoutOp,
   readTaskLayoutOp,
   readTaskLayoutSettings,

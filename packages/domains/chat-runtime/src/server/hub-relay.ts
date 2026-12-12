@@ -94,6 +94,7 @@ const catalogMethods = new Set([
 // Routing still recovers ownership and applies lifecycle/deletion fences first.
 const historyReadMethods = new Set([
   'getBufferSince',
+  'conversationPreview',
   'getReplay',
   'getEventPage',
   'getReplayPage',

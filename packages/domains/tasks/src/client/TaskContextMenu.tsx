@@ -16,6 +16,7 @@ import {
   safeClipboardWriteText
 } from '@slayzone/ui'
 import {
+  mainAgentSessionId,
   canAcknowledge,
   isTaskSnoozed,
   isUnread,
@@ -97,7 +98,7 @@ export function TaskContextMenu({
   // unread (it clears that too). Mark as unread: whenever it isn't unread — it sets the
   // dot only, never the group. A snoozed task is neither (snooze.ts): it offers neither;
   // waking makes it unread and unacknowledged anyway.
-  const mainState = useSessionStateRaw(`${task.id}:${task.id}`)
+  const mainState = useSessionStateRaw(mainAgentSessionId(task))
   const unread = isUnread(task)
   const offerAcknowledge =
     canAcknowledge(task, mainState, statusStage(task.status, columns)) || unread

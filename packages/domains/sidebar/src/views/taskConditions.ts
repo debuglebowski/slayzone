@@ -66,7 +66,7 @@ export function stageOfTasks(
 
 /** What a Tasks block's conditions (`@slayzone/tabs-state` `task-conditions.ts`) read besides the task. */
 export interface ConditionInput {
-  stateOf: (taskId: string) => TerminalState | undefined
+  stateOf: (taskId: string, tabId?: string) => TerminalState | undefined
   /** Blockers per task (see {@link BlockedOf}); absent: none known. */
   blockedOf?: BlockedOf
   pinnedIds: ReadonlySet<string>
@@ -100,7 +100,7 @@ function valuesOf(c: TaskCondition, task: Task, input: ConditionInput): readonly
       return [
         agentBucket(
           task,
-          input.stateOf(task.id),
+          input.stateOf(task.id, task.main_agent_tab_id ?? task.id),
           input.blockedOf?.(task.id),
           stageOfTasks(input.doneTaskIds, input.columnsByProjectId)(task)
         )

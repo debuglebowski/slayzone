@@ -236,9 +236,9 @@ export function AgentPanel({
 
   // Until the tabs load, the main tab (its id is the task's; its mode the task's).
   const main: Tab = tabRows?.find((t) => t.isMain) ?? {
-    id: taskId,
+    id: task.main_agent_tab_id ?? taskId,
     taskId,
-    groupId: taskId,
+    groupId: task.main_agent_tab_id ?? taskId,
     label: null,
     mode: taskMode,
     isMain: true,

@@ -1,3 +1,4 @@
+import { mainAgentSessionId } from '@slayzone/task-contracts'
 import { TaskEstimateChip } from './TaskEstimate'
 import { TaskTurnTimeEstimateChip } from './TaskTurnTimeEstimate'
 import { useSortable } from '@dnd-kit/sortable'
@@ -42,8 +43,8 @@ function PriorityBar({ priority }: { priority: number }): React.JSX.Element {
 
 // ── Terminal state dot ──
 
-function TerminalDot({ taskId }: { taskId: string }): React.JSX.Element | null {
-  const terminalState = useSessionState(`${taskId}:${taskId}`)
+function TerminalDot({ sessionId }: { sessionId: string }): React.JSX.Element | null {
+  const terminalState = useSessionState(sessionId)
 
   if (terminalState === 'starting') return null
   const style = getTerminalStateStyle(terminalState)
@@ -187,8 +188,8 @@ function ListRowContent({
         {/* Terminal state */}
         {(cp?.terminal ?? true) && (
           <>
-            <TerminalDot taskId={task.id} />
-            <SessionBackgroundMarker sessionId={`${task.id}:${task.id}`} />
+            <TerminalDot sessionId={mainAgentSessionId(task)} />
+            <SessionBackgroundMarker sessionId={mainAgentSessionId(task)} />
             <TaskTurnTimeEstimateChip task={task} />
           </>
         )}

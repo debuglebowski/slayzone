@@ -1,6 +1,8 @@
 import type { Express } from 'express'
 import { splitTabRow, tabsEvents } from '@slayzone/task-terminals/server'
-import type { RestApiDeps } from '../types'
+import { NOOP_TASK_BUS, type RestApiDeps } from '../types'
+import { attachTerminalTabToLayout } from '@slayzone/task/server'
+import { restPrincipalOf } from '../principal'
 
 export function registerTabsSplitRoute(app: Express, deps: RestApiDeps): void {
   app.post('/api/tabs/split', async (req, res) => {
@@ -16,6 +18,14 @@ export function registerTabsSplitRoute(app: Express, deps: RestApiDeps): void {
       return
     }
 
+    await attachTerminalTabToLayout(
+      deps.db,
+      tab.taskId,
+      tab,
+      restPrincipalOf(req)?.userId ?? null,
+      { ipcMain: deps.taskBus ?? NOOP_TASK_BUS, onMutation: deps.notifyRenderer },
+      tabId
+    )
     deps.menu?.emit('open-task', { taskId: tab.taskId })
     deps.legacyBroadcast?.('app:open-task', tab.taskId) // slice 5: drop legacy send
     // Dual-emit: legacy IPC broadcast + tRPC tabsEvents (subscribers in slice 5).

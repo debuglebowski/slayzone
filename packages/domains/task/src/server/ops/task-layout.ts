@@ -15,7 +15,7 @@
  */
 import type { SlayzoneDb } from '@slayzone/platform'
 import { SettingsService } from '@slayzone/settings-core/server'
-import { createTabRow, tabsEvents } from '@slayzone/task-terminals/server'
+import { createTabRow, listTabsForTask, tabsEvents } from '@slayzone/task-terminals/server'
 import { getPtyDeps } from '@slayzone/terminal/hub'
 import type { AgentId } from '@slayzone/terminal-contracts'
 import {
@@ -27,6 +27,10 @@ import {
   closeTab,
   currentTaskLayout,
   existingInstanceFor,
+  findTab,
+  flattenTerminalPanels,
+  joinTab,
+  mainAgentTabId,
   FULL_LAYOUT_CAPABILITIES,
   hideTab,
   instanceHasLiveState,
@@ -42,6 +46,8 @@ import {
   switchLayout,
   TASK_LAYOUTS_SETTING_KEY,
   terminalGroupIdsOf,
+  terminalTabIdOf,
+  type LayoutTerminalTab,
   updateInstanceSettings,
   type InstancePlacement,
   type PanelConfig,
@@ -137,7 +143,10 @@ export async function readTaskLayoutOp(
   if (!task) return null
   return {
     taskId: task.id,
-    layout: currentTaskLayout(task, settings.panelConfig, settings.layouts),
+    layout: flattenTerminalPanels(
+      currentTaskLayout(task, settings.panelConfig, settings.layouts),
+      await listTabsForTask(db, taskId)
+    ),
     definitions: definitionsOf(settings).map(({ id, name, builtin, enabled }) => ({
       id,
       name,
@@ -165,6 +174,43 @@ export interface TaskLayoutChangeDeps {
   opDeps: OpDeps
   /** `agent`: the request came from an agent session (the view offers Undo). */
   origin: 'agent' | 'user'
+}
+
+/** Show terminal sessions created by the CLI in an already flattened task layout. */
+export async function attachTerminalTabToLayout(
+  db: SlayzoneDb,
+  taskId: string,
+  tab: LayoutTerminalTab,
+  userId: string | null,
+  opDeps: OpDeps,
+  splitFrom?: string
+): Promise<void> {
+  const task = await getTaskOp(db, taskId)
+  const stored = task?.panel_layout
+  if (!task || !stored || !Object.values(stored.instances).some(terminalTabIdOf)) return
+  const settings = await readTaskLayoutSettings(db, userId)
+  const current = flattenTerminalPanels(
+    currentTaskLayout(task, settings.panelConfig, settings.layouts),
+    (await listTabsForTask(db, taskId)).filter((row) => row.id !== tab.id)
+  )
+  const nextTo = Object.values(current.instances).find(
+    (panel) => terminalTabIdOf(panel) === (splitFrom ?? mainAgentTabId(task))
+  )
+  const loc = nextTo ? findTab(current, nextTo.id) : null
+  const { layout, instanceId } = addInstance(
+    current,
+    tab.mode === 'terminal' ? 'terminal' : 'agent',
+    loc
+      ? { type: 'tab', slotId: current.columns[loc.columnIndex].slots[loc.slotIndex].id }
+      : { type: 'column' },
+    {
+      settings: { terminalGroupIds: [tab.groupId], terminalTabId: tab.id },
+      name: tab.label ?? undefined,
+      secondary: true
+    }
+  )
+  const next = splitFrom && nextTo ? joinTab(layout, instanceId, nextTo.id) : layout
+  await updateTaskOp(db, { id: taskId, panelLayout: next }, opDeps)
 }
 
 /** Enabled agent modes, or null when this host runs no agents (tests, a bare hub). */
@@ -218,7 +264,11 @@ export async function changeTaskLayoutOp(
 ): Promise<TaskLayoutChangeResult> {
   const task = await getTaskOp(db, taskId)
   if (!task) throw new TaskLayoutChangeError(404, `Task not found: ${taskId}`)
-  const current = currentTaskLayout(task, settings.panelConfig, settings.layouts)
+  const terminalTabs = await listTabsForTask(db, taskId)
+  const current = flattenTerminalPanels(
+    currentTaskLayout(task, settings.panelConfig, settings.layouts),
+    terminalTabs
+  )
   const hasLiveState = (inst: PanelInstance): boolean =>
     instanceHasLiveState(inst, {
       browserTabs: task.browser_tabs,
@@ -238,11 +288,14 @@ export async function changeTaskLayoutOp(
     for (const id of ids) {
       const inst = next.instances[id]
       if (!inst || (inst.kind !== 'agent' && inst.kind !== 'terminal')) continue
-      if (terminalGroupIdsOf(inst).length > 0) continue
+      if (terminalTabIdOf(inst) || terminalGroupIdsOf(inst).length > 0) continue
       const mode = await panelMode(task, inst.kind, inst.settings)
       const tab = await createTabRow(db, { taskId: task.id, mode: mode as AgentId })
       madeGroups = true
-      next = updateInstanceSettings(next, id, { terminalGroupIds: [tab.groupId] })
+      next = updateInstanceSettings(next, id, {
+        terminalGroupIds: [tab.groupId],
+        terminalTabId: tab.id
+      })
     }
     return next
   }
@@ -295,8 +348,18 @@ export async function changeTaskLayoutOp(
       }
       // The main agent back in a panel shows its session; any other agent panel gets a
       // terminal of its own under a secondary id.
-      const main = addsMainAgent(current, change.kind, check.settings, task.agent_id)
+      const mainTabId = mainAgentTabId(task)
+      const alreadyBound = Object.values(current.instances).some(
+        (panel) => terminalTabIdOf(panel) === mainTabId
+      )
+      const main =
+        !alreadyBound &&
+        (task.main_agent_tab_id
+          ? change.kind === 'agent' &&
+            (!check.settings.provider || check.settings.provider === task.agent_id)
+          : addsMainAgent(current, change.kind, check.settings, task.agent_id))
       const { provider: _provider, ...mainSettings } = check.settings
+      if (main) mainSettings.terminalTabId = mainTabId
       const added = addInstance(current, change.kind, placement, {
         settings: main ? mainSettings : check.settings,
         name: change.name,

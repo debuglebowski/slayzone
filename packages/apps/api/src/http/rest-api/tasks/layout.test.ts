@@ -7,10 +7,13 @@ import express from 'express'
 import { afterAll, beforeEach, describe, expect, test } from 'vitest'
 import { taskEvents } from '@slayzone/task/server'
 import type { TaskLayout, TaskLayoutChangedEvent } from '@slayzone/task-contracts'
-import { isInstanceVisible } from '@slayzone/task-contracts'
+import { isInstanceVisible, tabRuns, terminalTabIdOf } from '@slayzone/task-contracts'
+import { ensureMainTab } from '@slayzone/task-terminals/server'
 import { createTestHarness } from '../../../../../../shared/test-utils/ipc-harness.js'
 import { mountRestApp } from '../../../../../../shared/test-utils/rest-harness.js'
 import { registerTaskLayoutRoutes } from './layout.js'
+import { registerTabsCreateRoute } from '../tabs/create.js'
+import { registerTabsSplitRoute } from '../tabs/split.js'
 
 const h = await createTestHarness()
 
@@ -31,7 +34,10 @@ beforeEach(() => {
 
 const app = express()
 app.use(express.json())
-registerTaskLayoutRoutes(app, { db: h.slayDb, notifyRenderer: () => void notified++ })
+const deps = { db: h.slayDb, notifyRenderer: () => void notified++ }
+registerTaskLayoutRoutes(app, deps)
+registerTabsCreateRoute(app, deps)
+registerTabsSplitRoute(app, deps)
 const rest = await mountRestApp(app)
 
 type Ok<T> = { ok: true; data: T }
@@ -87,6 +93,33 @@ describe('GET /api/tasks/:id/layout', () => {
     const res = await rest.request<Err>('GET', '/api/tasks/ffffffff/layout')
     expect(res.status).toBe(404)
   })
+})
+
+test('CLI tabs join the shared strip as standalone tabs or splits', async () => {
+  await ensureMainTab(h.slayDb, taskId, 'claude-code')
+  const persisted = await rest.request<Ok<ChangeData>>(
+    'PATCH',
+    `/api/tasks/${taskId}/panels/terminal`,
+    { name: 'Main agent' }
+  )
+  expect(persisted.status).toBe(200)
+  const open = await rest.request<{ tab: { id: string } }>('POST', '/api/tabs/create', { taskId })
+  expect(open.status).toBe(200)
+  const split = await rest.request<{ tab: { id: string } }>('POST', '/api/tabs/split', {
+    tabId: open.body.tab.id
+  })
+  expect(split.status).toBe(200)
+  const res = await rest.request<Ok<ChangeData>>('GET', `/api/tasks/${taskId}/layout`)
+  const { layout } = res.body.data
+  const runs = layout.columns.flatMap((column) =>
+    column.slots.flatMap((slot) =>
+      tabRuns(slot.tabs).map((run) =>
+        run.map(({ instanceId }) => terminalTabIdOf(layout.instances[instanceId]))
+      )
+    )
+  )
+  expect(runs).toContainEqual([taskId])
+  expect(runs).toContainEqual([open.body.tab.id, split.body.tab.id])
 })
 
 describe('POST /api/tasks/:id/panels', () => {

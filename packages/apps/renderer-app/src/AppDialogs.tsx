@@ -46,7 +46,7 @@ import { scratchTaskInput } from '@slayzone/tasks/board'
 import { insertCreatedRow, type useTasksData } from '@slayzone/tasks/client'
 import { markSessionUnspawned, traceSessionOpen } from '@slayzone/terminal/client'
 import type { Project } from '@slayzone/projects-contracts'
-import { OPEN_MANAGE_LAYOUTS_EVENT, type Task } from '@slayzone/task-contracts'
+import { mainAgentSessionId, OPEN_MANAGE_LAYOUTS_EVENT, type Task } from '@slayzone/task-contracts'
 
 // Lazy chunks so the heavy settings/project-settings tab code (CodeMirror, MCP/
 // AI-provider editors, integration + test panels) stays out of the initial
@@ -241,8 +241,8 @@ export function AppDialogs({
     })
     // Brand-new task: its main terminal has no PTY yet, so skip the attach probe;
     // trace the open so the mount timeline covers tab open → terminal init.
-    markSessionUnspawned(`${task.id}:${task.id}`)
-    traceSessionOpen(`${task.id}:${task.id}`)
+    markSessionUnspawned(mainAgentSessionId(task))
+    traceSessionOpen(mainAgentSessionId(task))
     onOpenTask(task.id)
   }, [selectedProjectId, data, trpcClient, onOpenTask])
 

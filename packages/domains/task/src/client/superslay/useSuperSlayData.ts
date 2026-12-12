@@ -118,7 +118,9 @@ export function useSuperSlayData(
   // "Waiting at least 30 min" and Overdue move with the clock; a minute is fine enough.
   const clock = useNow(60_000)
   const columnsOf = new Map(board.projects.map((p) => [p.id, p.columns_config]))
-  const stateOf = (taskId: string): string | undefined => states[`${taskId}:${taskId}`]
+  const mainTabOf = new Map(board.tasks.map((task) => [task.id, task.main_agent_tab_id ?? task.id]))
+  const stateOf = (taskId: string): string | undefined =>
+    states[`${taskId}:${mainTabOf.get(taskId) ?? taskId}`]
   // Done for waiting: completed or canceled (a canceled task waits on no one).
   const isClosed = (t: Task): boolean => isTerminalStatus(t.status, columnsOf.get(t.project_id))
   // Snoozed tasks wait on no one until their snooze lapses: the clock moves on then.

@@ -31,7 +31,7 @@ export interface ViewTaskFacts {
 /** The task fields the facts read (`title`: only notifications show it). */
 export type ViewTaskRow = Pick<Task, 'id' | 'project_id' | 'status' | 'archived_at'> &
   AgentGroupTask &
-  Partial<Pick<Task, 'title'>>
+  Partial<Pick<Task, 'title' | 'main_agent_tab_id'>>
 
 /** Everything the facts are read from; the board's own maps, as the sidebar has them. */
 export interface ViewTaskSource {
@@ -45,7 +45,7 @@ export interface ViewTaskSource {
 }
 
 /** A task's main agent state (`taskId:taskId`), or undefined without one. */
-export type AgentStateOf = (taskId: string) => string | undefined
+export type AgentStateOf = (taskId: string, tabId?: string) => string | undefined
 /** Whether a session of the task is clearly blocked on the user (`isSessionBlocked`). */
 export type AgentBlockedOf = (taskId: string) => boolean
 
@@ -90,7 +90,7 @@ export function viewTaskFacts(
       ? column.category === 'completed' || column.category === 'canceled'
       : t.status === 'done'
     const done = terminal || !!t.archived_at
-    const state = stateOf(t.id)
+    const state = stateOf(t.id, t.main_agent_tab_id ?? t.id)
     out.set(t.id, {
       id: t.id,
       projectId: t.project_id,

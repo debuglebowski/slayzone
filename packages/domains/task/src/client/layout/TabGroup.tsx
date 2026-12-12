@@ -31,15 +31,22 @@ export function TabGroup({
   slot,
   compact = false
 }: TabGroupProps): React.JSX.Element | null {
-  const { registry } = useLayoutHost()
+  const { registry, panels } = useLayoutHost()
   const active = shownTabOf(layout, slot)
   if (!active) return null
-  if (compact || !showsTabStrip(slot)) return <PanelTarget instanceId={active} />
-  const tabs = renderedTabs(layout, slot)
-  const group = groupTabsOf(layout, slot)
   const run = shownRunOf(layout, slot)
+  const focused = panels.focusedPanel
+  const controlsId =
+    focused && run.includes(focused) && registry.groupHeaderFor?.(layout.instances[focused])
+      ? focused
+      : run.find((id) => registry.groupHeaderFor?.(layout.instances[id]))
+  const HostHeader = !compact && controlsId ? registry.GroupHeader : undefined
+  if (compact || (!HostHeader && !showsTabStrip(slot))) return <PanelTarget instanceId={active} />
+  const tabs = renderedTabs(layout, slot)
+  const group = groupTabsOf(layout, slot, !!HostHeader)
   const ownRow =
-    !!group && (run.length > 1 || !hasPanelKind(registry, layout.instances[active]?.kind ?? ''))
+    !!group &&
+    (HostHeader || run.length > 1 || !hasPanelKind(registry, layout.instances[active]?.kind ?? ''))
 
   return (
     <div
@@ -49,7 +56,13 @@ export function TabGroup({
         ownRow && 'rounded-lg border border-border bg-surface-1 overflow-hidden'
       )}
     >
-      {ownRow && group ? <TabStrip group={group} variant="row" /> : null}
+      {ownRow && group ? (
+        HostHeader && controlsId ? (
+          <HostHeader group={group} controlsId={controlsId} />
+        ) : (
+          <TabStrip group={group} variant="row" />
+        )
+      ) : null}
       <div className="flex-1 min-h-0 min-w-0 flex">
         {tabs.map((t) => (
           <div

@@ -106,6 +106,11 @@ export interface ChatPinnedMessageStore {
   unpin(tabId: string, conversationId: string, key: string): Promise<void>
 }
 
+export interface ConversationPreview {
+  messages: { role: 'user' | 'assistant'; text: string }[]
+  truncated: boolean
+}
+
 export interface ChatDataOps {
   threads?: ChatThreadStore
   /** Absent: the storage has no pins (the legacy SQLite implementation). */
@@ -121,7 +126,14 @@ export interface ChatDataOps {
     chatCollaboration: ChatCollaborationMode | null
   ): Promise<void>
   writeChatFastMode(taskId: string, mode: string, chatFastMode: boolean): Promise<void>
-  clearChatConversationId(taskId: string, mode: string): Promise<void>
+  clearChatConversationId(taskId: string, mode: string, tabId?: string): Promise<void>
+  /** A bounded text preview retained on the chat's computer when its timeline is cleared. */
+  saveConversationPreview?(tabId: string, mode: string, conversationId: string): Promise<void>
+  readConversationPreview?(
+    tabId: string,
+    mode: string,
+    conversationId: string
+  ): Promise<ConversationPreview | null>
   /** `agents.default_flags` for a mode (PTY fallback flags). */
   getModeDefaultFlags(mode: string): Promise<string | null>
   /**
@@ -140,7 +152,7 @@ export interface ChatDataOps {
   /** Did this task run `conversationId` in `mode` (honored, not deleted)? */
   isHonoredConversation(taskId: string, mode: string, conversationId: string): Promise<boolean>
   /** The conversation `mode` resumes next for this task (the ledger's current). */
-  getCurrentConversationId(taskId: string, mode: string): Promise<string | null>
+  getCurrentConversationId(taskId: string, mode: string, tabId?: string): Promise<string | null>
   /**
    * Monotonic `tasks.last_interaction_at` bump. Returns true when the row
    * changed (drives the `tasks:changed` renderer notify at the call site).
@@ -334,6 +346,16 @@ export function createDbChatDataOps(db: SlayzoneDb, taskStore: TaskSessionStore)
       return {}
     }
   }
+  // Legacy chat ids were stored per task and mode. Give a stored id to one
+  // tab only, preferring the original main tab where it exists.
+  const legacyConversationTab = async (taskId: string, mode: string): Promise<string> =>
+    (
+      await db.get<{ id: string }>(
+        `SELECT id FROM terminal_tabs WHERE task_id = ? AND mode = ?
+       ORDER BY (id = ?) DESC, is_main DESC, position LIMIT 1`,
+        [taskId, mode, taskId]
+      )
+    )?.id ?? taskId
   const patchProviderConfig = async (
     taskId: string,
     mode: string,
@@ -393,7 +415,8 @@ export function createDbChatDataOps(db: SlayzoneDb, taskStore: TaskSessionStore)
       await patchProviderConfig(taskId, mode, 'chatFastMode', chatFastMode)
     },
 
-    clearChatConversationId: async (taskId, mode) => {
+    clearChatConversationId: async (taskId, mode, tabId) => {
+      if (tabId && tabId !== (await legacyConversationTab(taskId, mode))) return
       const row = (await db
         .prepare('SELECT provider_config FROM tasks WHERE id = ?')
         .get(taskId)) as { provider_config: string | null } | undefined
@@ -435,8 +458,17 @@ export function createDbChatDataOps(db: SlayzoneDb, taskStore: TaskSessionStore)
     isHonoredConversation: async (taskId, mode, conversationId) =>
       taskStore.isHonoredConversation(await ledgerComputer(taskId), taskId, mode, conversationId),
 
-    getCurrentConversationId: async (taskId, mode) =>
-      taskStore.getCurrentConversationId(await ledgerComputer(taskId), taskId, mode),
+    getCurrentConversationId: async (taskId, mode, tabId) => {
+      const current = await taskStore.getCurrentConversationId(
+        await ledgerComputer(taskId),
+        taskId,
+        mode,
+        tabId
+      )
+      if (current) return current
+      if (tabId && tabId !== (await legacyConversationTab(taskId, mode))) return null
+      return (await readEntry(taskId, mode)).chatConversationId ?? null
+    },
 
     bumpLastInteraction: async (taskId, now) => {
       const res = await db

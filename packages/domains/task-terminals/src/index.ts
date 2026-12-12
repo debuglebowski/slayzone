@@ -2,6 +2,7 @@
 export {
   TerminalContainer,
   TerminalTabBar,
+  TerminalSessionMenu,
   MODE_ICONS,
   useTaskTerminals,
   isChatSupported,
@@ -15,6 +16,9 @@ export {
   ChatArtifactHostContext,
   useTerminalGroupsApi,
   useTerminalGroupMode,
+  useTaskTerminalRows,
+  useTerminalTabDeletion,
+  beginModeSwitch,
   filterTerminalGroups,
   ChatTaskMoveContext,
   PaneAutoFocusContext,

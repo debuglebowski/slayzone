@@ -87,7 +87,7 @@ export function useViewTaskFilter(): ViewRowFilter {
   const facts = source
     ? viewTaskFacts(
         source,
-        (taskId) => states[`${taskId}:${taskId}`],
+        (taskId, tabId = taskId) => states[`${taskId}:${tabId}`],
         (taskId) => blocked.has(taskId)
       )
     : new Map<string, never>()
@@ -129,7 +129,7 @@ function waitingSinceOf(
   if (!source) return since
   const facts = viewTaskFacts(
     source,
-    (taskId) => states[`${taskId}:${taskId}`],
+    (taskId, tabId = taskId) => states[`${taskId}:${tabId}`],
     (taskId) => blocked.has(taskId),
     now
   )

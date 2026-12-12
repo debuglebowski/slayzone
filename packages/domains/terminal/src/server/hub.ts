@@ -96,6 +96,7 @@ export {
   setConversationResolver,
   SessionLedgerUnreadableError,
   setIdleCloseConfigGetter,
+  setMainTabResolver,
   setAgentStateTabRecorder as setPtyAgentStateTabRecorder,
   setPtyEnricher,
   setRemoteMcpEnvProvider,

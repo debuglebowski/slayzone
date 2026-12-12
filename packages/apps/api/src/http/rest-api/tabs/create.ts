@@ -1,7 +1,9 @@
 import type { Express } from 'express'
 import { createTabRow, tabsEvents } from '@slayzone/task-terminals/server'
 import type { AgentId } from '@slayzone/terminal-contracts'
-import type { RestApiDeps } from '../types'
+import { NOOP_TASK_BUS, type RestApiDeps } from '../types'
+import { attachTerminalTabToLayout } from '@slayzone/task/server'
+import { restPrincipalOf } from '../principal'
 
 export function registerTabsCreateRoute(app: Express, deps: RestApiDeps): void {
   app.post('/api/tabs/create', async (req, res) => {
@@ -23,6 +25,13 @@ export function registerTabsCreateRoute(app: Express, deps: RestApiDeps): void {
     // Open the task tab so its TaskDetailPage mounts (PTY only spawns when
     // TerminalView mounts in the renderer). Also fires for already-open tasks
     // — broadcast is idempotent.
+    await attachTerminalTabToLayout(
+      deps.db,
+      tab.taskId,
+      tab,
+      restPrincipalOf(req)?.userId ?? null,
+      { ipcMain: deps.taskBus ?? NOOP_TASK_BUS, onMutation: deps.notifyRenderer }
+    )
     deps.menu?.emit('open-task', { taskId })
     deps.legacyBroadcast?.('app:open-task', taskId) // slice 5: drop legacy send
     // Trigger renderer re-fetch + auto-focus the new group. Dual-emit: legacy

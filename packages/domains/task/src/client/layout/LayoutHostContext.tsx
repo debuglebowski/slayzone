@@ -1,7 +1,8 @@
 import { createContext, use } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import type { PanelInstance } from '@slayzone/task-contracts'
+import type { LayoutTerminalTab, PanelInstance } from '@slayzone/task-contracts'
+import type { PanelGroupTabs } from './strip'
 
 /**
  * The layout host: what the generic layout engine (TaskLayoutView, its columns,
@@ -61,6 +62,7 @@ export interface PanelTabAccessoryProps {
 export interface PanelTabNames {
   webPanels: readonly { id: string; name: string }[]
   artifacts?: readonly { id: string; title: string }[]
+  terminalTabs?: readonly LayoutTerminalTab[]
 }
 
 /** Another panel like an existing one: what its tab menu's "New <label> panel" adds. */
@@ -80,13 +82,25 @@ export interface LayoutPanelScopeProps {
  * A host's panel kinds, keyed by kind. Hosts define theirs once at module scope
  * (a stable object: the engine reads it during render).
  */
+export interface LayoutGroupHeaderProps {
+  group: PanelGroupTabs
+  /** Panel whose own controls go at the right of this group's strip. */
+  controlsId: string
+}
+
 export interface LayoutPanelRegistry<K extends string = string> {
   defs: { readonly [P in K]: LayoutPanelKindDef }
   components: { readonly [P in K]: ComponentType<LayoutPanelProps> }
   /** Extra controls a kind puts on its tab in a tab strip, beside the name. */
   tabAccessories: { readonly [P in K]?: ComponentType<PanelTabAccessoryProps> }
   /** A panel tab's label and icon (also the drag chip's). */
-  tabMeta: (instance: PanelInstance, names: PanelTabNames) => { label: string; icon: LucideIcon }
+  tabMeta: (
+    instance: PanelInstance,
+    names: PanelTabNames
+  ) => { label: string; icon: ComponentType<{ className?: string }> }
+  GroupHeader?: ComponentType<LayoutGroupHeaderProps>
+  groupHeaderFor?: (instance: PanelInstance | undefined) => boolean
+  closeTabInMenu?: (instance: PanelInstance) => boolean
   /** The tab menu's "New <label> panel": null (or absent) when the kind stays single. */
   newPanelLike?: (instance: PanelInstance, names: PanelTabNames) => LayoutNewPanel<K> | null
   /**

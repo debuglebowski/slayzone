@@ -44,6 +44,7 @@ interface TabBarProps {
   activeView?: string
   projectColors?: Map<string, string>
   worktreeColors?: ReadonlyMap<string, string>
+  mainSessionIds?: ReadonlyMap<string, string>
   taskProgress?: Map<string, number>
   doneTaskIds?: Set<string>
   unreadTaskIds?: Set<string>
@@ -61,7 +62,7 @@ interface TabContentProps {
   isActive: boolean
   isDragging?: boolean
   onClose?: () => void
-  taskId: string
+  sessionId: string
   unread?: boolean
   isSubTask?: boolean
   isTemporary?: boolean
@@ -81,7 +82,7 @@ function TabContent({
   isActive,
   isDragging,
   onClose,
-  taskId,
+  sessionId,
   unread,
   isSubTask,
   isTemporary,
@@ -97,7 +98,7 @@ function TabContent({
 }: TabContentProps): React.JSX.Element {
   // RAW: a task with no session is "no session", not "starting" — the tab's
   // starting spinner must only mean an agent really is starting.
-  const terminalState = useSessionStateRaw(`${taskId}:${taskId}`)
+  const terminalState = useSessionStateRaw(sessionId)
   return (
     <div
       className={cn(
@@ -160,7 +161,7 @@ function TabContent({
         </span>
       )}
       {unread && <UnreadMark tooltipSide="bottom" />}
-      <SessionBackgroundMarker sessionId={`${taskId}:${taskId}`} tooltipSide="bottom" />
+      <SessionBackgroundMarker sessionId={sessionId} tooltipSide="bottom" />
       {onClose && (
         <button
           className="h-4 w-4 rounded hover:bg-muted-foreground/20 flex items-center justify-center"
@@ -220,6 +221,7 @@ interface SortableTabProps {
   tab: Tab & { type: 'task' }
   index: number
   isActive: boolean
+  sessionId: string
   onTabClick: (index: number) => void
   onTabClose: (index: number) => void
   unread?: boolean
@@ -242,6 +244,7 @@ const SortableTab = memo(function SortableTab({
   tab,
   index,
   isActive,
+  sessionId,
   onTabClick,
   onTabClose,
   unread,
@@ -316,7 +319,7 @@ const SortableTab = memo(function SortableTab({
         title={tab.title}
         isActive={isActive}
         onClose={() => onTabClose(index)}
-        taskId={tab.taskId}
+        sessionId={sessionId}
         unread={unread}
         isSubTask={tab.isSubTask}
         isTemporary={tab.isTemporary}
@@ -340,6 +343,7 @@ export function TabBar({
   activeView,
   projectColors,
   worktreeColors,
+  mainSessionIds,
   taskProgress,
   doneTaskIds,
   unreadTaskIds,
@@ -577,6 +581,7 @@ export function TabBar({
                         onTabClose={handleTabClose}
                         unread={unreadTaskIds?.has(tab.taskId)}
                         projectColor={projectColors?.get(tab.taskId)}
+                        sessionId={mainSessionIds?.get(tab.taskId) ?? `${tab.taskId}:${tab.taskId}`}
                         worktreeColor={worktreeColors?.get(tab.taskId)}
                         progress={taskProgress?.get(tab.taskId)}
                         isDone={doneTaskIds?.has(tab.taskId)}
@@ -602,7 +607,10 @@ export function TabBar({
                         ) === activeIndex
                       }
                       isDragging
-                      taskId={activeTab.taskId}
+                      sessionId={
+                        mainSessionIds?.get(activeTab.taskId) ??
+                        `${activeTab.taskId}:${activeTab.taskId}`
+                      }
                       unread={unreadTaskIds?.has(activeTab.taskId)}
                       isTemporary={activeTab.isTemporary}
                       projectColor={projectColors?.get(activeTab.taskId)}

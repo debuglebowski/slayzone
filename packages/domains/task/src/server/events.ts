@@ -11,6 +11,7 @@ export interface TaskEventMap {
   'task:archived': TaskEventBase
   'task:unarchived': TaskEventBase
   'task:updated': TaskEventBase & { oldStatus?: string }
+  'task:main-agent-changed': TaskEventBase & { tabId: string }
   /**
    * The hub user assigned to the task changed (T-100). Being assigned opens the task
    * to its assignee (access.ts), so who may see it changed too: from and to (null:

@@ -22,6 +22,8 @@ export { ShowLatestContext } from '@slayzone/terminal/client'
 export { AgentHeaderSlotContext } from './agent-header-slot'
 export {
   useTerminalGroupMode,
+  useTaskTerminalRows,
+  useTerminalTabDeletion,
   useTerminalGroupsApi,
   type TerminalGroupsApi
 } from './useTerminalGroupsApi'
@@ -34,3 +36,7 @@ export {
 } from './chat/attachments/useChatAttachments'
 export { AttachmentChip } from './chat/attachments/AttachmentChip'
 export { UserMessageAttachments } from './chat/UserMessageAttachments'
+
+export { TerminalSessionMenu } from './TerminalTabBar'
+
+export { beginModeSwitch } from './mode-switch'

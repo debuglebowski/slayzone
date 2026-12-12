@@ -77,8 +77,17 @@ export async function ensureMainTab(
 
   if (existing) {
     if (existing.mode !== mode) {
-      await db.prepare('UPDATE terminal_tabs SET mode = ? WHERE id = ?').run(mode, existing.id)
-      existing.mode = mode
+      // A stale renderer may still ask for the former task mode after promotion.
+      const current = await db.get<{ agent_id: string }>(
+        'SELECT agent_id FROM tasks WHERE id = ?',
+        [taskId]
+      )
+      if (existing.id === taskId || current?.agent_id === mode) {
+        const result = await db
+          .prepare('UPDATE terminal_tabs SET mode = ? WHERE id = ? AND is_main = 1')
+          .run(mode, existing.id)
+        if (result.changes > 0) existing.mode = mode
+      }
     }
     if (!existing.group_id) {
       await db
@@ -258,7 +267,11 @@ export async function deleteTab(db: SlayzoneDb, tabId: string): Promise<boolean>
   if (!tab) return false
   if (tab.is_main === 1) return false // Can't delete main tab
 
-  await db.prepare('DELETE FROM terminal_tabs WHERE id = ?').run(tabId)
+  const { changes } = await db
+    .prepare('DELETE FROM terminal_tabs WHERE id = ? AND is_main = 0')
+    .run(tabId)
+  if (changes === 0) return false
   tabsEvents.emit('tab:deleted', { taskId: tab.task_id, tabId })
+  tabsEvents.emit('tabs:changed', { taskId: tab.task_id, deletedTabId: tabId })
   return true
 }

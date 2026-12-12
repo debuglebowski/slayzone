@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { dropdownMenuKit, MountWhenOpened, safeClipboardWriteText, toast } from '@slayzone/ui'
 import {
+  mainAgentSessionId,
   blockerWaitsUnmet,
   canAcknowledge,
   isTaskSnoozed,
@@ -108,7 +109,7 @@ export function useTaskPageActions(input: TaskPageActionsInput): {
   // Undefined on a hub without 'agent-pause': no Pause item there.
   const pauseAgent = useAgentPause()
   const hasLiveAgent = useLiveSessionTaskIds().has(task?.id ?? '')
-  const mainState = useSessionStateRaw(task ? `${task.id}:${task.id}` : '')
+  const mainState = useSessionStateRaw(task ? mainAgentSessionId(task) : '')
   const [blockerDialogOpen, setBlockerDialogOpen] = useState(false)
   const [commentDialogOpen, setCommentDialogOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)

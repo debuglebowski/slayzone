@@ -76,6 +76,9 @@ import {
   setBrowserTabsForInstance,
   setProviderFlags,
   terminalGroupIdsOf,
+  terminalTabIdOf,
+  mainAgentTabId,
+  mainAgentSessionId,
   type BrowserTab,
   type BrowserTabsState,
   type LayoutDefinition,
@@ -138,12 +141,16 @@ import {
   useSlayNudge,
   PtyStateDot
 } from '@slayzone/terminal'
-import type { LoopConfig } from '@slayzone/terminal-contracts'
+import { isChatSupported, type LoopConfig } from '@slayzone/terminal-contracts'
 import {
   type TerminalContainerHandle,
+  markForceStart,
   resolveIdRef,
   ChatArtifactHostContext,
-  useTerminalGroupsApi
+  useTerminalGroupsApi,
+  useTaskTerminalRows,
+  useTerminalTabDeletion,
+  beginModeSwitch
 } from '@slayzone/task-terminals'
 import {
   buildStatusOptions,
@@ -459,7 +466,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     [editorThemeId, contentVariant]
   )
   // Main tab session ID format used by TerminalContainer/useTaskTerminals.
-  const getMainSessionId = useCallback((id: string) => `${id}:${id}`, [])
+  const ownMainId = task ? mainAgentTabId(task) : undefined
+  const getMainSessionId = useCallback(
+    (id: string) => `${id}:${id === task?.id ? ownMainId : id}`,
+    [task?.id, ownMainId]
+  )
 
   // Idle-close engagement: interacting with ANY in-DOM panel of this task
   // (editor, notes, the panel-toggle chrome — anything that isn't the terminal,
@@ -483,7 +494,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       panelEngagementCleanupRef.current?.()
       panelEngagementCleanupRef.current = null
       if (!node || !taskId) return
-      const sessionId = `${taskId}:${taskId}`
+      const sessionId = getMainSessionId(taskId)
       const TOUCH_THROTTLE_MS = 4000
       const report = (): void => {
         const now = performance.now()
@@ -502,7 +513,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         node.removeEventListener('paste', report, true)
       }
     },
-    [taskId, trpcClient]
+    [taskId, getMainSessionId, trpcClient]
   )
 
   const [tags, setTags] = useState<Tag[]>(initialData?.tags ?? [])
@@ -717,6 +728,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
   // Terminal restart key (changing this forces remount)
   const [terminalKey, setTerminalKey] = useState(0)
+  const [panelSessionEpochs, setPanelSessionEpochs] = useState<Record<string, number>>({})
 
   // Track if the main terminal tab is active (for bottom bar visibility)
   const [isMainTabActive, setIsMainTabActive] = useState(true)
@@ -784,7 +796,11 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   // initial legacy visibility comes from initialData (a secondary window lifts it
   // via its parent, through onPanelVisibilityChange). `panelVisibility` is its
   // legacy projection, what the toggles, shortcuts and palette read.
+  const terminalRows = useTaskTerminalRows(
+    !compact && !embedded && !isSecondaryWindow ? (task?.id ?? null) : null
+  )
   const taskLayout = useTaskLayout({
+    terminalTabs: terminalRows,
     task,
     panelConfig,
     initialVisibility:
@@ -810,7 +826,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     splitTab,
     hideTab,
     closeTab: closePanelTab,
-    renameTab,
+    renameTab: renameLayoutTab,
     addInstance,
     updateInstanceSettings
   } = taskLayout
@@ -859,6 +875,18 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   )
   const instanceState = usePanelInstanceState(task, updateTaskAsync)
   const terminalGroups = useTerminalGroupsApi()
+  const renameTab = useStableCallback((instanceId: string, name: string) => {
+    const tabId = terminalTabIdOf(taskLayout.layout.instances[instanceId])
+    if (tabId) {
+      void terminalGroups
+        .renameTab(tabId, name.trim() || null)
+        .then(() => renameLayoutTab(instanceId, name))
+        .catch(() => toast.error("Couldn't rename the terminal tab"))
+      return
+    }
+    renameLayoutTab(instanceId, name)
+  })
+
   const [terminalHandles] = useState(() => new InstanceHandles<TerminalContainerHandle>())
   const [browserHandles] = useState(() => new InstanceHandles<BrowserPanelHandle>())
   const [editorHandles] = useState(() => new InstanceHandles<FileEditorViewHandle>())
@@ -1210,7 +1238,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       if (!task) return
       const text = snippet.trim()
       if (!text) return
-      const mainSessionId = `${task.id}:${task.id}`
+      const mainSessionId = mainAgentSessionId(task)
       await trpcClient.pty.write.mutate({ sessionId: mainSessionId, data: text })
     },
     [task, trpcClient]
@@ -1395,8 +1423,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     async (mode: AgentId) => {
       if (!task) return
       const oldMode = task.agent_id
-      // Main tab session ID format: ${taskId}:${taskId}
-      const mainSessionId = `${task.id}:${task.id}`
+      const mainSessionId = mainAgentSessionId(task)
       // Reset state FIRST to ignore any in-flight data
       resetTaskState(mainSessionId)
       // The hub stops the main agent and stores the mode with every conversation
@@ -1416,7 +1443,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
   const getMainHistory = useCallback(() => {
     if (!task) return ''
-    const raw = serializeTerminalHistory(`${task.id}:${task.id}`)
+    const raw = serializeTerminalHistory(mainAgentSessionId(task))
     return stripAnsi(raw)
   }, [task])
 
@@ -1449,7 +1476,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       const updated = await updateTaskAsync(update)
       onTaskUpdated(updated)
 
-      const mainSessionId = `${task.id}:${task.id}`
+      const mainSessionId = mainAgentSessionId(task)
       resetTaskState(mainSessionId)
       await trpcClient.pty.kill.mutate({ sessionId: mainSessionId })
       await new Promise((r) => setTimeout(r, 100))
@@ -1614,10 +1641,24 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
         ownership.claim(id)
         lastFocusedByKindRef.current[kind] = id
       }
-      if (addsMainAgent(taskLayout.layout, kind, settings ?? {}, task.agent_id)) {
+      const mainTabId = mainAgentTabId(task)
+      const mainTab = terminalRows?.find((row) => row.id === mainTabId)
+      const alreadyBound = Object.values(taskLayout.layout.instances).some(
+        (panel) => terminalTabIdOf(panel) === mainTabId
+      )
+      const attachMain =
+        !alreadyBound &&
+        (task.main_agent_tab_id
+          ? kind === 'agent' && (!settings?.provider || settings.provider === task.agent_id)
+          : addsMainAgent(taskLayout.layout, kind, settings ?? {}, task.agent_id))
+      if (attachMain) {
         // The main agent back in a panel: its session, no terminal of its own.
         const { provider: _provider, ...rest } = settings ?? {}
-        const id = addInstance(kind, placement, rest)
+        const id = addInstance(kind, placement, {
+          ...rest,
+          terminalGroupIds: [mainTab?.groupId ?? mainTabId],
+          terminalTabId: mainTabId
+        })
         join(id)
         show(id)
         setFocusedTerminalPanel(id)
@@ -1631,7 +1672,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
             const id = addInstance(
               kind,
               placement,
-              { ...settings, terminalGroupIds: [tab.groupId] },
+              { ...settings, terminalGroupIds: [tab.groupId], terminalTabId: tab.id },
               { secondary: true }
             )
             join(id)
@@ -1686,26 +1727,107 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
    */
   const setPanelProvider = useStableCallback(async (instanceId: string, mode: AgentId) => {
     if (!task) return
-    if (instanceId === PRIMARY_INSTANCE_IDS.agent) {
+    const inst = taskLayout.layout.instances[instanceId]
+    const tabId = terminalTabIdOf(inst)
+    if (
+      (tabId ?? (instanceId === PRIMARY_INSTANCE_IDS.agent ? mainAgentTabId(task) : undefined)) ===
+      mainAgentTabId(task)
+    ) {
       if (mode !== task.agent_id) await handleModeChange(mode)
       return
     }
-    const inst = taskLayout.layout.instances[instanceId]
     if (inst?.kind !== 'agent') return
     const groupIds = terminalGroupIdsOf(inst)
-    try {
+    const change = async (): Promise<void> => {
       if (groupIds.length === 0) {
         const tab = await terminalGroups.createGroup(task.id, mode)
-        updateInstanceSettings(instanceId, { terminalGroupIds: [tab.groupId] })
+        updateInstanceSettings(instanceId, {
+          terminalGroupIds: [tab.groupId],
+          terminalTabId: tab.id
+        })
         return
       }
-      const from = await terminalGroups.setGroupMode(task.id, groupIds[0], mode)
+      const from = tabId
+        ? await terminalGroups.setTabMode(task.id, tabId, mode)
+        : await terminalGroups.setGroupMode(task.id, groupIds[0], mode)
       if (from) track('terminal_mode_switched', { from, to: mode })
-    } catch (error) {
+    }
+    await change().catch((error: unknown) => {
       console.warn("[task] changing an agent panel's provider failed:", error)
       toast.error("Couldn't change the panel's agent")
+    })
+  })
+
+  const setPanelMain = useStableCallback(async (tabId: string) => {
+    if (!task) return
+    try {
+      const updated = await trpcClient.task.promoteMainAgent.mutate({ taskId: task.id, tabId })
+      if (updated) onTaskUpdated(updated)
+    } catch (error) {
+      console.warn('[task] changing the main agent failed:', error)
+      toast.error("Couldn't change the main agent")
     }
   })
+
+  const openPanelConversation = useStableCallback(
+    async (tabId: string, current: AgentId, picked?: { id: string; mode: string }) => {
+      if (!task || !mainAgentCwd) return
+      const taskId = task.id
+      const sessionId = `${taskId}:${tabId}`
+      const mode = (picked?.mode ?? current) as AgentId
+      const main = tabId === mainAgentTabId(task)
+      const change = async (): Promise<void> => {
+        if (mode === current && isChatSupported(mode)) {
+          const opts = {
+            taskId,
+            tabId,
+            mode,
+            cwd: mainAgentCwd,
+            providerFlagsOverride: main ? getProviderFlags(task.provider_config, mode) : undefined
+          }
+          if (picked)
+            await trpcClient.chat.switchConversation.mutate({
+              ...opts,
+              conversationId: picked.id,
+              sourceMode: mode
+            })
+          else await trpcClient.chat.reset.mutate(opts)
+          return
+        }
+        if (isChatSupported(current)) await trpcClient.chat.kill.mutate({ tabId })
+        else {
+          beginModeSwitch(sessionId)
+          await trpcClient.pty.kill.mutate({ sessionId })
+        }
+        if (picked) {
+          await trpcClient.task.switchConversation.mutate({
+            id: taskId,
+            tabId,
+            mode,
+            conversationId: picked.id
+          })
+        } else {
+          await trpcClient.task.resetConversation.mutate({ id: taskId, tabId, mode })
+        }
+        if (mode !== current) {
+          if (main) {
+            const updated = await updateTaskAsync({ id: taskId, agentId: mode })
+            if (updated) onTaskUpdated(updated)
+          }
+          await terminalGroups.updateTabMode(tabId, mode)
+        }
+        markForceStart(sessionId)
+        markSkipCache(sessionId)
+        setPanelSessionEpochs((epochs) => ({ ...epochs, [tabId]: (epochs[tabId] ?? 0) + 1 }))
+      }
+      await change().catch((error: unknown) => {
+        console.warn('[task] changing the panel conversation failed:', error)
+        toast.error(
+          picked ? "Couldn't resume the conversation" : "Couldn't start a new conversation"
+        )
+      })
+    }
+  )
 
   /**
    * Let go of a removed instance: its window ownership and handles, and its own state —
@@ -1727,15 +1849,24 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           isPrimaryInstance(inst)
         ).tabs.map((t) => t.id)
       )
-    if (!isPrimaryInstance(inst) && task) {
+    if (
+      (!isPrimaryInstance(inst) ||
+        (terminalTabIdOf(inst) && task && terminalTabIdOf(inst) !== mainAgentTabId(task))) &&
+      task
+    ) {
       if (inst.kind === 'browser')
         void commitBrowserTabs(removeBrowserInstanceTabs(browserTabsRef.current, instanceId))
-      if (inst.kind === 'agent' || inst.kind === 'terminal')
-        terminalGroups
-          .closeGroups(task.id, terminalGroupIdsOf(inst))
-          .catch((error: unknown) =>
-            console.warn("[task] closing a panel's terminals failed:", error)
-          )
+      if (inst.kind === 'agent' || inst.kind === 'terminal') {
+        const tabId = terminalTabIdOf(inst)
+        const close = tabId
+          ? tabId === mainAgentTabId(task)
+            ? Promise.resolve()
+            : terminalGroups.closeTab(task.id, tabId)
+          : terminalGroups.closeGroups(task.id, terminalGroupIdsOf(inst))
+        close.catch((error: unknown) =>
+          console.warn("[task] closing a panel's terminals failed:", error)
+        )
+      }
       instanceState.drop(instanceId)
     }
     if (ownership.isOwnedByMe(instanceId)) ownership.release(instanceId)
@@ -1754,6 +1885,13 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
     const inst = taskLayout.layout.instances[instanceId]
     if (inst) releaseInstance(inst)
     closePanelTab(instanceId)
+  })
+
+  useTerminalTabDeletion(task?.id ?? null, (tabId) => {
+    const panel = Object.values(taskLayout.layout.instances).find(
+      (instance) => terminalTabIdOf(instance) === tabId
+    )
+    if (panel) closePanelInstance(panel.id)
   })
 
   // ── Layout definitions (docs/plans/panel-model.md step 10) ──────────────────────
@@ -1794,7 +1932,9 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
           inst.kind === 'agent' ? (providerOf(inst.settings) ?? task.agent_id) : 'terminal'
         terminalGroups
           .createGroup(task.id, mode)
-          .then((tab) => updateInstanceSettings(id, { terminalGroupIds: [tab.groupId] }))
+          .then((tab) =>
+            updateInstanceSettings(id, { terminalGroupIds: [tab.groupId], terminalTabId: tab.id })
+          )
           .catch((error: unknown) =>
             console.warn('[task] starting a terminal for a layout panel failed:', error)
           )
@@ -1883,10 +2023,24 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
   const { requestClose: requestClosePanelTab, dialog: panelCloseDialog } = usePanelCloseRequest({
     layout: taskLayout.layout,
     closeTab: closePanelInstance,
+    isPrimary: (instance) => {
+      const tabId = terminalTabIdOf(instance)
+      return tabId ? tabId === ownMainId : isPrimaryInstance(instance)
+    },
     isSessionLive: async (instanceId) => {
       if (!task) return false
-      if (instanceId === PRIMARY_INSTANCE_IDS.agent)
-        return trpcClient.pty.exists.query({ sessionId: getMainSessionId(task.id) })
+      const tabId =
+        terminalTabIdOf(taskLayout.layout.instances[instanceId]) ??
+        (instanceId === PRIMARY_INSTANCE_IDS.agent ? ownMainId : undefined)
+      if (tabId) {
+        const mode =
+          tabId === ownMainId ? task.agent_id : terminalRows?.find((row) => row.id === tabId)?.mode
+        if (mode && isChatSupported(mode)) {
+          const info = await trpcClient.chat.getInfo.query({ tabId, mode })
+          return !!info && !info.ended && !info.hibernated && (info.pid != null || !!info.spawnId)
+        }
+        return trpcClient.pty.exists.query({ sessionId: `${task.id}:${tabId}` })
+      }
       return terminalGroups.anyLive(
         task.id,
         terminalGroupIdsOf(taskLayout.layout.instances[instanceId])
@@ -1904,7 +2058,13 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
 
     const closer = lastFocusedPanelRef.current
     if (closer === 'terminal') {
-      const handle = terminalHandles.get(panelOr(targetOf('agent'), 'agent', 'terminal'))
+      const panelId = panelOr(targetOf('agent'), 'agent', 'terminal')
+      const tabId = terminalTabIdOf(taskLayout.layout.instances[panelId])
+      if (tabId && tabId !== ownMainId) {
+        closePanelInstance(panelId)
+        return true
+      }
+      const handle = terminalHandles.get(panelId)
       return handle ? handle.closeActiveGroup() : false
     }
     if (closer === 'editor') {
@@ -3015,6 +3175,13 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       slayNudge,
       handleModeChange,
       setPanelProvider,
+      setPanelMain,
+      terminalRows,
+      panelSessionEpochs,
+      resetPanelConversation: (tabId, mode) => openPanelConversation(tabId, mode),
+      resumePanelConversation: (tabId, current, id, mode) =>
+        openPanelConversation(tabId, current, { id, mode }),
+      closePanelTab: requestClosePanelTab,
       flagsPopoverOpen,
       setFlagsPopoverOpen,
       flagsInputValue,
@@ -3129,7 +3296,7 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
       addPanel,
       updateInstanceSettings
     },
-    tabNames: { webPanels: enabledWebPanels, artifacts },
+    tabNames: { webPanels: enabledWebPanels, artifacts, terminalTabs: terminalRows },
     registry: TASK_PANEL_REGISTRY
   }
 
@@ -3620,6 +3787,13 @@ export const TaskDetailPage = React.memo(function TaskDetailPage({
                       layout={taskLayout.layout}
                       strip={layoutStrip}
                       compact={!!compact}
+                      compactAgentInstanceId={
+                        task.main_agent_tab_id
+                          ? (Object.values(taskLayout.layout.instances).find(
+                              (instance) => terminalTabIdOf(instance) === task.main_agent_tab_id
+                            )?.id ?? null)
+                          : undefined
+                      }
                       containerWidth={containerWidth}
                       webPanelIds={webPanelIds}
                       empty={!hasVisiblePanels}

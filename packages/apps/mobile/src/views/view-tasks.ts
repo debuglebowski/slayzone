@@ -87,7 +87,7 @@ export function openHubTasks(feeds: readonly HubFeed[]): ViewTask[] {
         task,
         project,
         group: taskGroupOf(feed, task),
-        mainState: taskMainState(feed.agents.state, task.id),
+        mainState: taskMainState(feed.agents.state, task.id, task.main_agent_tab_id ?? task.id),
         blocked: taskBlocked(feed, task.id),
         running: taskAgentSessions(feed.agents.state, task.id).some((s) => RUNNING.has(s.state)),
         inReview: REVIEW.test(task.status) || REVIEW.test(column?.label ?? ''),

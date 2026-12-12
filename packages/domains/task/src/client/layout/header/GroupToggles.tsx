@@ -1,6 +1,5 @@
-import { useState } from 'react'
+import { useState, type ComponentType } from 'react'
 import { Columns2, Eye, EyeOff, Pencil, PanelsTopLeft, SlidersHorizontal, X } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import type { PanelInstance } from '@slayzone/task-contracts'
 import {
   Button,
@@ -73,7 +72,7 @@ export interface GroupTogglesProps {
 /** What a toggle and a group's menu show of a tab. */
 export interface TabMeta {
   label: string
-  icon: LucideIcon
+  icon: ComponentType<{ className?: string }>
   iconClassName?: string
 }
 
@@ -125,7 +124,7 @@ export function GroupToggles({
   const [renaming, setRenaming] = useState<RenameTarget | null>(null)
   const metaOf = (instance: PanelInstance): TabMeta =>
     metaOfProp ? metaOfProp(instance) : taskTabMeta(instance, webPanels, artifacts)
-  const iconOf = (group: LayoutGroup): LucideIcon => metaOf(group.iconInstance).icon
+  const iconOf = (group: LayoutGroup): TabMeta['icon'] => metaOf(group.iconInstance).icon
   const iconClassOf = (group: LayoutGroup): string | undefined =>
     metaOf(group.iconInstance).iconClassName
   if (groups.length === 0) return null

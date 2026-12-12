@@ -1,5 +1,5 @@
 import { use, useMemo } from 'react'
-import { terminalGroupIdsOf } from '@slayzone/task-contracts'
+import { terminalGroupIdsOf, terminalTabIdOf } from '@slayzone/task-contracts'
 import { TerminalContainer } from '@slayzone/task-terminals'
 import { PanelFrame, PanelStripContext } from '../PanelFrame'
 import { useTaskPageContext } from '../TaskPageContext'
@@ -32,6 +32,7 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
     handleQuickOpenFile,
     handleChatOpenArtifact
   } = agent
+  const panelTabId = terminalTabIdOf(instance)
   const claimed = terminalGroupIdsOf(instance)
   const claimedKey = claimed.join('\n')
   // Stable while the claimed groups are unchanged (a new filter re-filters every group).
@@ -47,7 +48,14 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
     <PanelFrame kind={kind} panelId={panelId} className="overflow-hidden flex flex-col">
       {mainAgentCwd ? (
         <TerminalContainer
+          key={agent.panelSessionEpochs?.[panelTabId ?? ''] ?? 0}
           ref={terminalHandles.ref(panelId)}
+          panelTabId={panelTabId}
+          onOpenPanelTab={
+            panelTabId && panels.canAddPanels
+              ? (split) => panels.addPanel('terminal', panelId, undefined, { split })
+              : undefined
+          }
           groupFilter={groupFilter}
           onGroupCreated={(groupId) =>
             panels.updateInstanceSettings(panelId, {
@@ -74,6 +82,8 @@ export function TerminalInstanceKind({ panelId, instance }: PanelKindProps): Rea
           onOpenFile={handleQuickOpenFile}
           onOpenArtifact={handleChatOpenArtifact}
           onOpenTask={agent.handleChatOpenTask}
+          onTabSessionReset={agent.session.handleTabSessionReset}
+          onTabSessionSwitch={agent.session.handleTabSessionSwitch}
           headerPins={headerPins}
           rightContent={
             kind === 'agent' && !inStrip ? (

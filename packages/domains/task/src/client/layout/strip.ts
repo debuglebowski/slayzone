@@ -109,8 +109,12 @@ const COMPACT_INSTANCE_ID = 'terminal'
  * to that one shown tab whatever its visibility, like the legacy compact cell.
  * Null when the layout holds no primary agent.
  */
-export function compactColumns(layout: TaskLayout): LayoutColumn[] | null {
-  const loc = findTab(layout, COMPACT_INSTANCE_ID)
+export function compactColumns(
+  layout: TaskLayout,
+  instanceId: string | null = COMPACT_INSTANCE_ID
+): LayoutColumn[] | null {
+  if (!instanceId) return null
+  const loc = findTab(layout, instanceId)
   if (!loc) return null
   const column = layout.columns[loc.columnIndex]
   const slot = column.slots[loc.slotIndex]
@@ -121,8 +125,8 @@ export function compactColumns(layout: TaskLayout): LayoutColumn[] | null {
         {
           id: slot.id,
           weight: 1,
-          activeInstanceId: COMPACT_INSTANCE_ID,
-          tabs: [{ instanceId: COMPACT_INSTANCE_ID }]
+          activeInstanceId: instanceId,
+          tabs: [{ instanceId }]
         }
       ]
     }
@@ -215,6 +219,7 @@ export interface PanelPlacement {
   group?: PanelGroupTabs
   /** One of the tabs of a shown split, side by side: its place among them. */
   split?: { index: number }
+  sharedHeader?: boolean
 }
 
 /** A group's tab strip, as its shown panel (or a shown split's group) renders it. */
@@ -226,9 +231,13 @@ export interface PanelGroupTabs {
 }
 
 /** The tab strip of `slot` (null: it shows none, or nothing renders). */
-export function groupTabsOf(layout: TaskLayout, slot: LayoutSlot): PanelGroupTabs | null {
+export function groupTabsOf(
+  layout: TaskLayout,
+  slot: LayoutSlot,
+  force = false
+): PanelGroupTabs | null {
   const activeId = shownTabOf(layout, slot)
-  if (!activeId || !showsTabStrip(slot)) return null
+  if (!activeId || (!force && !showsTabStrip(slot))) return null
   return {
     slot,
     runs: renderedRuns(layout, slot).map((run) => run.map((t) => layout.instances[t.instanceId])),

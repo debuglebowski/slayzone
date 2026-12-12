@@ -1,3 +1,4 @@
+import { beginModeSwitch } from './mode-switch'
 import {
   useState,
   useEffect,
@@ -130,6 +131,9 @@ interface TerminalContainerProps {
    * without the groups other panels claim). Absent: every group.
    */
   groupFilter?: { only?: readonly string[]; except?: readonly string[] }
+  /** This panel renders one runtime tab; its layout owns tabs and splits. */
+  panelTabId?: string
+  onOpenPanelTab?: (split: boolean) => void
   /** A group was created here (new-group button, ⌘T): the panel claims it. */
   onGroupCreated?: (groupId: string) => void
   /** Shown instead of the "start your own agent" state when this container shows no group. */
@@ -200,6 +204,8 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       mainTabContextMenu,
       overlay,
       groupFilter,
+      panelTabId,
+      onOpenPanelTab,
       onGroupCreated,
       emptyState
     }: TerminalContainerProps,
@@ -219,12 +225,16 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       renameTab,
       setChatFontSize,
       getSessionId
-    } = useTaskTerminals(taskId, defaultMode)
+    } = useTaskTerminals(taskId, defaultMode, panelTabId)
     const { chatFontSize: defaultChatFontSize } = useAppearance()
 
     // The groups this container shows (several panels may split the task's terminals).
     // Pass a stable `groupFilter`: a new one re-filters (new `groups`) on every render.
-    const groups = filterTerminalGroups(allGroups, groupFilter)
+    const groups = useMemo(() => {
+      if (!panelTabId) return filterTerminalGroups(allGroups, groupFilter)
+      const tab = tabs.find((entry) => entry.id === panelTabId)
+      return tab ? [{ id: tab.id, isMain: tab.isMain, tabs: [tab] }] : []
+    }, [allGroups, groupFilter, panelTabId, tabs])
     // The active group is one this container shows: its first one while the
     // requested group is another panel's (or not loaded yet).
     const activeGroupId = groups.some((g) => g.id === requestedGroupId)
@@ -370,11 +380,12 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       })
     }, [taskId, tabs, getSessionId, subscribePrompt])
 
-    // Multi-window: claim all task sessions for THIS window on mount + on focus.
+    const visibleTabs = useMemo(() => groups.flatMap((group) => group.tabs), [groups])
+    // Claim only the sessions this panel renders, on mount and window focus.
     // PTY output reroutes to the window currently rendering the terminal panel.
     useEffect(() => {
       const claimAll = () => {
-        for (const tab of tabs) {
+        for (const tab of visibleTabs) {
           const sid = getSessionId(tab.id)
           if (sid) void trpcClient.app.taskWindows.claimSession.mutate({ sessionId: sid })
         }
@@ -382,13 +393,13 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       claimAll()
       window.addEventListener('focus', claimAll)
       return () => window.removeEventListener('focus', claimAll)
-    }, [tabs, getSessionId, trpcClient])
+    }, [visibleTabs, getSessionId, trpcClient])
 
     // Track terminal process titles for tab labels
     const [terminalTitles, setTerminalTitles] = useState<Map<string, string>>(new Map())
     useEffect(() => {
       const unsubs: Array<() => void> = []
-      for (const tab of tabs) {
+      for (const tab of visibleTabs) {
         if (tab.isMain) continue
         const sessionId = getSessionId(tab.id)
         const unsub = subscribeTitle(sessionId, (title) => {
@@ -405,23 +416,30 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
         unsubs.push(unsub)
       }
       return () => unsubs.forEach((u) => u())
-    }, [tabs, getSessionId, subscribeTitle])
+    }, [visibleTabs, getSessionId, subscribeTitle])
 
     // ⌘T / ⌘D (or their rebinds) while this panel owns the shortcuts: open a new
     // terminal group, or split the shown group beside its last pane.
     useEffect(() => {
-      if (!shortcutActive) return
+      if (!shortcutActive || (panelTabId && !onOpenPanelTab)) return
       const onKey = withModalGuard((e: KeyboardEvent): void => {
         const { getKeys, isRecording } = useShortcutStore.getState()
         if (isRecording) return
         if (matchesShortcut(e, getKeys('terminal-new-group'))) {
           e.preventDefault()
-          claimFocus(true)
-          void createTab()
+          if (onOpenPanelTab) onOpenPanelTab(false)
+          else {
+            claimFocus(true)
+            void createTab()
+          }
           return
         }
         if (!matchesShortcut(e, getKeys('terminal-split'))) return
         e.preventDefault()
+        if (onOpenPanelTab) {
+          onOpenPanelTab(true)
+          return
+        }
         const edge = activeGroup?.tabs.at(-1)
         if (!edge) return
         void splitTab(edge.id).then((added) => {
@@ -430,11 +448,24 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       })
       window.addEventListener('keydown', onKey)
       return () => window.removeEventListener('keydown', onKey)
-    }, [shortcutActive, activeGroup, createTab, splitTab, claimFocus, getSessionId])
+    }, [
+      shortcutActive,
+      activeGroup,
+      createTab,
+      splitTab,
+      claimFocus,
+      getSessionId,
+      onOpenPanelTab,
+      panelTabId
+    ])
 
     // Split the active group — add a new pane
     const handleSplitGroup = useCallback(
       (groupId: string, mode?: AgentId) => {
+        if (panelTabId) {
+          onOpenPanelTab?.(true)
+          return
+        }
         const group = groups.find((g) => g.id === groupId)
         if (!group) return
         const lastPane = group.tabs[group.tabs.length - 1]
@@ -444,7 +475,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
           })
         }
       },
-      [groups, splitTab, getSessionId, claimFocus]
+      [groups, splitTab, getSessionId, claimFocus, onOpenPanelTab, panelTabId]
     )
 
     // Close an entire group (all its panes)
@@ -544,6 +575,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       ref,
       () => ({
         closeActiveGroup: async (): Promise<boolean> => {
+          if (panelTabId) return false
           const active = document.activeElement as HTMLElement | null
           const paneEl = active?.closest('[data-session-id]')
           const sessionId = paneEl?.getAttribute('data-session-id')
@@ -576,7 +608,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
           }
         }
       }),
-      [taskId, groups, closeTab, closeGroupAndFocusAdjacent, activeGroupId]
+      [taskId, groups, closeTab, closeGroupAndFocusAdjacent, activeGroupId, panelTabId]
     )
 
     const startTabRename = useCallback((tabId: string) => {
@@ -593,6 +625,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
     const resetTabSession = useStableCallback(async (tab: TerminalTab) => {
       if (!onTabSessionReset) return
       const sid = getSessionId(tab.id)
+      beginModeSwitch(sid)
       await trpcClient.pty.kill.mutate({ sessionId: sid })
       await onTabSessionReset(tab.id, tab.mode)
       await new Promise((r) => setTimeout(r, 100))
@@ -607,6 +640,7 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
         if (!onTabSessionSwitch) return
         await onTabSessionSwitch(tab.id, tab.mode, conversationId, fromMode)
         const sid = getSessionId(tab.id)
+        beginModeSwitch(sid)
         await trpcClient.pty.kill.mutate({ sessionId: sid })
         await new Promise((r) => setTimeout(r, 100))
         markSkipCache(sid)
@@ -654,19 +688,23 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
             // Context menu callbacks
             onSplit: () => handleSplitGroup(group.id),
             onNewGroup: () => {
-              claimFocus(true)
-              createTab()
+              if (panelTabId) onOpenPanelTab?.(false)
+              else {
+                claimFocus(true)
+                createTab()
+              }
             },
-            onClose: canClose
-              ? () => {
-                  if (group.tabs.length === 1) {
-                    void closeGroup(group.id)
-                  } else {
-                    void closeTab(tab.id)
+            onClose:
+              canClose && !panelTabId
+                ? () => {
+                    if (group.tabs.length === 1) {
+                      void closeGroup(group.id)
+                    } else {
+                      void closeTab(tab.id)
+                    }
                   }
-                }
-              : null,
-            onRename: tab.isMain ? null : () => startTabRename(tab.id),
+                : null,
+            onRename: tab.isMain || panelTabId ? null : () => startTabRename(tab.id),
             onResetSession: tab.isMain
               ? (onMainReset ?? null)
               : isSecondaryAgentTab(tab) && onTabSessionReset
@@ -697,6 +735,8 @@ export const TerminalContainer = forwardRef<TerminalContainerHandle, TerminalCon
       resetTabSession,
       paneEpochs,
       handleSplitGroup,
+      onOpenPanelTab,
+      panelTabId,
       createTab,
       closeGroup,
       closeTab,

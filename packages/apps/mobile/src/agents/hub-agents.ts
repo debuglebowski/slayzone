@@ -59,8 +59,12 @@ export const tabIdOfSession = (sessionId: string): string => {
 export const sessionIdOf = (taskId: string, tabId: string): string => `${taskId}:${tabId}`
 
 /** The state of the task's MAIN agent (`<task id>:<task id>`); undefined = none known. */
-export function taskMainState(state: TerminalStateData, taskId: string): TerminalState | undefined {
-  return state.byId[sessionIdOf(taskId, taskId)]
+export function taskMainState(
+  state: TerminalStateData,
+  taskId: string,
+  tabId = taskId
+): TerminalState | undefined {
+  return state.byId[sessionIdOf(taskId, tabId)]
 }
 
 /** Whether a session of the task is clearly blocked on the user (`isSessionBlocked`). */
@@ -93,12 +97,18 @@ export function taskGroupOf(
   feed: HubFeed,
   task: Pick<
     BoardTask,
-    'id' | 'acknowledged' | 'needs_attention' | 'snoozed_until' | 'status' | 'project_id'
+    | 'id'
+    | 'main_agent_tab_id'
+    | 'acknowledged'
+    | 'needs_attention'
+    | 'snoozed_until'
+    | 'status'
+    | 'project_id'
   >
 ): AgentGroup {
   return taskAgentGroup(
     task,
-    taskMainState(feed.agents.state, task.id),
+    taskMainState(feed.agents.state, task.id, task.main_agent_tab_id ?? task.id),
     taskBlocked(feed, task.id),
     taskStageOn(feed, task)
   )
@@ -113,6 +123,7 @@ export function taskNeedsYouVerdict(
   task: Pick<
     BoardTask,
     | 'id'
+    | 'main_agent_tab_id'
     | 'acknowledged'
     | 'needs_attention'
     | 'snoozed_until'
@@ -123,7 +134,7 @@ export function taskNeedsYouVerdict(
 ): NeedsYouVerdict {
   return needsYouVerdict(
     task,
-    taskMainState(feed.agents.state, task.id),
+    taskMainState(feed.agents.state, task.id, task.main_agent_tab_id ?? task.id),
     taskBlocked(feed, task.id),
     taskStageOn(feed, task)
   )
@@ -227,12 +238,13 @@ export function mergeHubAgents(feeds: readonly HubFeed[]): AgentRow[] {
       order++
       const own = byTask.get(task.id)
       if (!own) continue
+      const mainTabId = task.main_agent_tab_id ?? task.id
       const shown = [...own].sort(
         (a, b) =>
           ACTIVITY[a.state] - ACTIVITY[b.state] ||
-          Number(b.tabId === task.id) - Number(a.tabId === task.id)
+          Number(b.tabId === mainTabId) - Number(a.tabId === mainTabId)
       )[0]
-      const mainState = taskMainState(agents.state, task.id)
+      const mainState = taskMainState(agents.state, task.id, mainTabId)
       const blocked = taskBlocked(feed, task.id)
       rows.push({
         key: rowKey(hub.id, task.id),

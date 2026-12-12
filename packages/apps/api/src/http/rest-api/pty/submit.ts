@@ -20,7 +20,7 @@ export function registerPtySubmitRoute(app: Express, deps: RestApiDeps): void {
     }
     const id = req.params.id
     if (!pty.hasLivePty(id)) {
-      const taskId = extractMainTaskId(id)
+      const taskId = await extractMainTaskId(deps, id)
       if (taskId) {
         const r = await startMainPty(deps, pty, taskId, { timeoutMs: AUTO_START_TIMEOUT_MS })
         if (r === 'no-window') {

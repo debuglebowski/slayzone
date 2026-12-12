@@ -89,7 +89,11 @@ function computeGroups(tabs: TerminalTab[]): TerminalGroup[] {
   return groups
 }
 
-export function useTaskTerminals(taskId: string, defaultMode: AgentId): UseTaskTerminalsResult {
+export function useTaskTerminals(
+  taskId: string,
+  defaultMode: AgentId,
+  panelTabId?: string
+): UseTaskTerminalsResult {
   const trpc = useTRPC()
   const trpcClient = useTRPCClient()
   const [tabs, setTabs] = useState<TerminalTab[]>([])
@@ -261,7 +265,7 @@ export function useTaskTerminals(taskId: string, defaultMode: AgentId): UseTaskT
     const unsubs: Array<() => void> = []
 
     for (const tab of tabs) {
-      if (tab.isMain) continue
+      if (tab.isMain || (panelTabId && (tab.id !== panelTabId || tab.mode !== 'terminal'))) continue
       const sessionId = `${taskId}:${tab.id}`
       const unsub = subscribeExit(sessionId, () => {
         // Killed to restart in another mode (an agent panel's provider): keep the tab.
@@ -274,7 +278,7 @@ export function useTaskTerminals(taskId: string, defaultMode: AgentId): UseTaskT
     return () => {
       unsubs.forEach((unsub) => unsub())
     }
-  }, [tabs, taskId, subscribeExit, closeTabInternal])
+  }, [tabs, taskId, panelTabId, subscribeExit, closeTabInternal])
 
   // Correct activeGroupId if the active group no longer exists. Adjusted during
   // render (converges in one pass) so no frame renders a missing active group.

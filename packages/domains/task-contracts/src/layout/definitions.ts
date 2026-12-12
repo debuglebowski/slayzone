@@ -52,7 +52,7 @@ function randomId8(): string {
 // ── Live state that never belongs to a definition ────────────────────────────
 
 /** Settings keys that point at one task's live data, not at how a layout looks. */
-export const LIVE_SETTING_KEYS = ['terminalGroupIds'] as const
+export const LIVE_SETTING_KEYS = ['terminalGroupIds', 'terminalTabId'] as const
 
 function withoutLiveSettings(inst: PanelInstance): PanelInstance {
   const settings = { ...inst.settings }

@@ -39,6 +39,8 @@ import {
   deriveLayoutFromLegacy,
   findSlot,
   findTab,
+  flattenTerminalPanels,
+  type LayoutTerminalTab,
   hideTab as hideTabOp,
   joinTab as joinTabOp,
   legacyKindOf,
@@ -80,6 +82,7 @@ export interface UseTaskLayoutOptions {
    * the user edited the Classic definition: it then is a layout like any other.
    */
   followPanelConfig?: boolean
+  terminalTabs?: readonly LayoutTerminalTab[]
 }
 
 export interface TaskLayoutApi {
@@ -204,10 +207,13 @@ export function useTaskLayout({
   updateTask,
   onTaskUpdated,
   onPanelVisibilityChange,
-  followPanelConfig = true
+  followPanelConfig = true,
+  terminalTabs
 }: UseTaskLayoutOptions): TaskLayoutApi {
-  const reconcile = (stored: TaskLayout): TaskLayout =>
-    followPanelConfig ? reconcileClassicLayout(stored, panelConfig) : stored
+  const reconcile = (stored: TaskLayout): TaskLayout => {
+    const current = followPanelConfig ? reconcileClassicLayout(stored, panelConfig) : stored
+    return terminalTabs ? flattenTerminalPanels(current, terminalTabs) : current
+  }
   const [state, setState] = useState<LayoutState>(() => ({
     stored:
       (!isSecondaryWindow ? task?.panel_layout : null) ??
@@ -219,10 +225,12 @@ export function useTaskLayout({
     saveSeq: 0
   }))
 
-  const layout = useMemo(
-    () => (followPanelConfig ? reconcileClassicLayout(state.stored, panelConfig) : state.stored),
-    [state.stored, panelConfig, followPanelConfig]
-  )
+  const layout = useMemo(() => {
+    const current = followPanelConfig
+      ? reconcileClassicLayout(state.stored, panelConfig)
+      : state.stored
+    return terminalTabs ? flattenTerminalPanels(current, terminalTabs) : current
+  }, [state.stored, panelConfig, followPanelConfig, terminalTabs])
 
   // Keyed by content so a resize frame (new layout, same visibility) keeps the object.
   const visibilityKey = JSON.stringify(

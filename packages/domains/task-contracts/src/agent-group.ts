@@ -3,6 +3,14 @@ import { isTerminalStatus, isTriageStatus, type ColumnConfig } from '@slayzone/w
 import { isTaskSnoozed } from './snooze'
 import type { Task } from './types'
 
+export function mainAgentTabId(task: Pick<Task, 'id' | 'main_agent_tab_id'>): string {
+  return task.main_agent_tab_id ?? task.id
+}
+
+export function mainAgentSessionId(task: Pick<Task, 'id' | 'main_agent_tab_id'>): string {
+  return `${task.id}:${mainAgentTabId(task)}`
+}
+
 /**
  * Where a task's agent stands, from the user's point of view — the ONE rule every
  * surface groups by (sidebar Tasks blocks, SuperSlay, the app badge, …).

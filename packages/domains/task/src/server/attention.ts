@@ -89,10 +89,9 @@ export async function handleAttentionTransition(
   const realTurn = gate.hasUserInput || reportsOnlyRealTurns(gate.mode)
   const [taskId, tabId] = sessionId.split(':')
   if (!taskId) return false
-  const isMain = tabId === undefined || tabId === taskId
-
   const row = await readAttentionRow(db, taskId)
   if (!row) return false
+  const isMain = (tabId ?? taskId) === (row.main_agent_tab_id ?? taskId)
 
   if (newState === 'running') {
     const clearUnread = !!row.needs_attention
@@ -157,15 +156,22 @@ export async function handleAttentionTransition(
  * yet stands in Needs you with nothing to read: a blocker on it is news, so it counts
  * as an entry. True if it marked.
  */
-export async function handleBlockerTransition(db: SlayzoneDb, edge: BlockerEdge): Promise<boolean> {
+export async function handleBlockerTransition(
+  db: SlayzoneDb,
+  edge: BlockerEdge,
+  mainStateFor?: (taskId: string, tabId: string) => TerminalState | undefined
+): Promise<boolean> {
   if (!edge.live || edge.before || !edge.after) return false
   const row = await readAttentionRow(db, edge.taskId)
   if (!row || row.needs_attention) return false
   const acknowledged = !!row.acknowledged || !!row.untouched
   const stage = stageOf(row)
+  const mainState = mainStateFor
+    ? mainStateFor(edge.taskId, row.main_agent_tab_id ?? edge.taskId)
+    : edge.mainState
   const entered = entersNeedsYou(
-    { mainState: edge.mainState, acknowledged, blocked: false, stage },
-    { mainState: edge.mainState, acknowledged, blocked: true, stage }
+    { mainState, acknowledged, blocked: false, stage },
+    { mainState, acknowledged, blocked: true, stage }
   )
   if (!entered) return false
   await updateTask(db, { id: edge.taskId, needsAttention: true })
@@ -178,6 +184,7 @@ function entersNeedsYou(before: AgentGroupFacts, after: AgentGroupFacts): boolea
 }
 
 interface AttentionRow {
+  main_agent_tab_id: string | null
   needs_attention: number
   acknowledged: number
   untouched: number
@@ -190,7 +197,7 @@ interface AttentionRow {
 async function readAttentionRow(db: SlayzoneDb, taskId: string): Promise<AttentionRow | undefined> {
   return (await db
     .prepare(
-      `SELECT t.needs_attention, t.acknowledged, t.untouched, t.next_turn_time_estimate_minutes, t.current_turn_time_estimate_at, t.status,
+      `SELECT t.main_agent_tab_id, t.needs_attention, t.acknowledged, t.untouched, t.next_turn_time_estimate_minutes, t.current_turn_time_estimate_at, t.status,
               p.columns_config
        FROM tasks t LEFT JOIN projects p ON p.id = t.project_id WHERE t.id = ?`
     )

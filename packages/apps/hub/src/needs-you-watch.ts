@@ -58,6 +58,7 @@ export interface NeedsYouWatch {
 
 interface TaskRow {
   id: string
+  main_agent_tab_id: string | null
   acknowledged: number | null
   untouched: number | null
   needs_attention: number
@@ -91,7 +92,7 @@ export function createNeedsYouWatch(deps: {
   const inside = new Set<string>()
 
   async function rowsOf(ids: readonly string[] | undefined): Promise<Map<string, TaskRow>> {
-    const cols = `t.id, t.acknowledged, t.untouched, t.needs_attention, t.snoozed_until,
+    const cols = `t.id, t.main_agent_tab_id, t.acknowledged, t.untouched, t.needs_attention, t.snoozed_until,
       t.archived_at,
       t.status, p.columns_config`
     const from = 'tasks t LEFT JOIN projects p ON p.id = t.project_id'
@@ -127,12 +128,11 @@ export function createNeedsYouWatch(deps: {
     const t = now()
     return candidates.map((taskId) => {
       const own = sessions.filter((s) => taskIdOf(s.sessionId) === taskId)
-      const mainState = own.find(
-        (s) => s.sessionId === taskId || s.sessionId === `${taskId}:${taskId}`
-      )?.state
+      const row = rows.get(taskId)
+      const mainTabId = row?.main_agent_tab_id ?? taskId
+      const mainState = own.find((s) => tabIdOf(s.sessionId) === mainTabId)?.state
       const blockedSession = own.find((s) => isSessionBlocked(s))
       const blocked = !!blockedSession
-      const row = rows.get(taskId)
       return {
         taskId,
         verdict: needsYouVerdict(
@@ -144,7 +144,7 @@ export function createNeedsYouWatch(deps: {
         ),
         entry: {
           taskId,
-          tabId: blockedSession ? tabIdOf(blockedSession.sessionId) : taskId,
+          tabId: blockedSession ? tabIdOf(blockedSession.sessionId) : mainTabId,
           kind: needsYouNoticeKind(mainState, blocked)
         } satisfies NeedsYouEntry
       }

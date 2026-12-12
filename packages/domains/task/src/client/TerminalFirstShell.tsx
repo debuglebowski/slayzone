@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { isFullTaskRow, type Task } from '@slayzone/task-contracts'
+import { mainAgentSessionId, isFullTaskRow, type Task } from '@slayzone/task-contracts'
 import { Skeleton } from '@slayzone/ui'
 import { Terminal } from '@slayzone/terminal/client/LazyTerminal'
 import { useAgents } from '@slayzone/terminal/client'
@@ -68,7 +68,7 @@ function TerminalFirstTerminal({
   task: Task
 }): React.JSX.Element {
   const { project, cwd } = entry
-  const sessionId = `${task.id}:${task.id}`
+  const sessionId = mainAgentSessionId(task)
   const { modes } = useAgents()
   const props = mainTerminalProps(task, project, modes)
 

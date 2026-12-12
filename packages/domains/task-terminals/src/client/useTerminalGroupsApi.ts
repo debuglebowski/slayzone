@@ -20,6 +20,8 @@ export interface TerminalGroupsApi {
   anyLive: (taskId: string, groupIds: readonly string[]) => Promise<boolean>
   /** Close every tab of these groups: rows deleted, sessions (pty, chat) ended. */
   closeGroups: (taskId: string, groupIds: readonly string[]) => Promise<void>
+  closeTab: (taskId: string, tabId: string) => Promise<void>
+  renameTab: (id: string, label: string | null) => Promise<void>
   /**
    * Restart a group's agent — its first terminal — in `mode` (an agent panel's
    * provider): its session ends, the row takes the new mode, and every window
@@ -27,6 +29,44 @@ export interface TerminalGroupsApi {
    * mode it had (null: no such group, or already in `mode`).
    */
   setGroupMode: (taskId: string, groupId: string, mode: AgentId) => Promise<AgentId | null>
+  updateTabMode: (id: string, mode: AgentId) => Promise<TerminalTab | null>
+  setTabMode: (taskId: string, tabId: string, mode: AgentId) => Promise<AgentId | null>
+}
+
+/** Tabs for a task's layout and its provider menus. */
+export function useTaskTerminalRows(taskId: string | null): readonly TerminalTab[] | undefined {
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const options = trpc.taskTerminals.list.queryOptions(
+    { taskId: taskId ?? '' },
+    { enabled: taskId !== null, staleTime: 5_000 }
+  )
+  const { data } = useQuery(options)
+  useSubscription(
+    trpc.taskTerminals.onChanged.subscriptionOptions(undefined, {
+      enabled: taskId !== null,
+      onData: ({ taskId: changed }) => {
+        if (changed === taskId) void queryClient.invalidateQueries({ queryKey: options.queryKey })
+      }
+    })
+  )
+  return data
+}
+
+/** Remove the layout tab when its runtime tab was closed outside the layout. */
+export function useTerminalTabDeletion(
+  taskId: string | null,
+  onDelete: (tabId: string) => void
+): void {
+  const trpc = useTRPC()
+  useSubscription(
+    trpc.taskTerminals.onChanged.subscriptionOptions(undefined, {
+      enabled: taskId !== null,
+      onData: (event) => {
+        if (event.taskId === taskId && event.deletedTabId) onDelete(event.deletedTabId)
+      }
+    })
+  )
 }
 
 /** A group's agent: its first terminal by position. */
@@ -44,6 +84,23 @@ export function useTerminalGroupsApi(): TerminalGroupsApi {
       const tabs = await client.taskTerminals.list.query({ taskId })
       return tabs.filter((t) => groupIds.includes(t.groupId))
     }
+    const closeTab = async (taskId: string, tabId: string): Promise<void> => {
+      const deleted = await client.taskTerminals.delete.mutate({ tabId })
+      if (!deleted) return
+      await client.pty.kill.mutate({ sessionId: `${taskId}:${tabId}` }).catch(() => undefined)
+      await client.chat.remove.mutate({ tabId }).catch(() => undefined)
+    }
+    const changeMode = async (tab: TerminalTab | null, mode: AgentId): Promise<AgentId | null> => {
+      if (!tab || tab.mode === mode) return null
+      const sessionId = `${tab.taskId}:${tab.id}`
+      if (await client.pty.exists.query({ sessionId })) {
+        beginModeSwitch(sessionId)
+        await client.pty.kill.mutate({ sessionId })
+      }
+      await client.chat.kill.mutate({ tabId: tab.id }).catch(() => undefined)
+      await client.taskTerminals.update.mutate({ id: tab.id, mode })
+      return tab.mode
+    }
     return {
       createGroup: (taskId, mode) => client.taskTerminals.create.mutate({ taskId, mode }),
       tabsOf,
@@ -54,26 +111,22 @@ export function useTerminalGroupsApi(): TerminalGroupsApi {
         )
         return live.some(Boolean)
       },
-      closeGroups: async (taskId, groupIds) => {
-        for (const tab of await tabsOf(taskId, groupIds)) {
-          await client.taskTerminals.delete.mutate({ tabId: tab.id }).catch(() => false)
-          await client.pty.kill.mutate({ sessionId: `${taskId}:${tab.id}` }).catch(() => undefined)
-          // A chat tab's session too (a no-op when there is none).
-          await client.chat.remove.mutate({ tabId: tab.id }).catch(() => undefined)
-        }
+      closeTab,
+      renameTab: async (id, label) => {
+        await client.taskTerminals.update.mutate({ id, label })
       },
-      setGroupMode: async (taskId, groupId, mode) => {
-        const tab = agentTabOf(await client.taskTerminals.list.query({ taskId }), groupId)
-        if (!tab || tab.mode === mode) return null
-        const sessionId = `${taskId}:${tab.id}`
-        if (await client.pty.exists.query({ sessionId })) {
-          beginModeSwitch(sessionId)
-          await client.pty.kill.mutate({ sessionId })
-        }
-        await client.chat.remove.mutate({ tabId: tab.id }).catch(() => undefined)
-        await client.taskTerminals.update.mutate({ id: tab.id, mode })
-        return tab.mode
-      }
+      closeGroups: async (taskId, groupIds) => {
+        for (const tab of await tabsOf(taskId, groupIds)) await closeTab(taskId, tab.id)
+      },
+      setGroupMode: async (taskId, groupId, mode) =>
+        changeMode(agentTabOf(await client.taskTerminals.list.query({ taskId }), groupId), mode),
+      updateTabMode: (id, mode) => client.taskTerminals.update.mutate({ id, mode }),
+      setTabMode: async (taskId, tabId, mode) =>
+        changeMode(
+          (await client.taskTerminals.list.query({ taskId })).find((tab) => tab.id === tabId) ??
+            null,
+          mode
+        )
     }
   }, [client])
 }
@@ -83,21 +136,6 @@ export function useTerminalGroupsApi(): TerminalGroupsApi {
  * the group has no terminal. Follows mode changes made anywhere (`tabs:changed`).
  */
 export function useTerminalGroupMode(taskId: string, groupId: string | null): AgentId | null {
-  const trpc = useTRPC()
-  const queryClient = useQueryClient()
-  const options = trpc.taskTerminals.list.queryOptions(
-    { taskId },
-    { enabled: groupId !== null, staleTime: 5_000 }
-  )
-  const { data } = useQuery(options)
-  useSubscription(
-    trpc.taskTerminals.onChanged.subscriptionOptions(undefined, {
-      enabled: groupId !== null,
-      onData: ({ taskId: changed }) => {
-        if (changed === taskId) void queryClient.invalidateQueries({ queryKey: options.queryKey })
-      }
-    })
-  )
-  if (!data || groupId === null) return null
-  return agentTabOf(data, groupId)?.mode ?? null
+  const tabs = useTaskTerminalRows(groupId === null ? null : taskId)
+  return tabs && groupId !== null ? (agentTabOf(tabs, groupId)?.mode ?? null) : null
 }

@@ -837,6 +837,8 @@ export interface Task {
   deleted_at?: string | null
   // Terminal configuration
   agent_id: AgentId
+  /** The task-level owner of the agent role. Legacy tasks address their original tab by task id. */
+  main_agent_tab_id?: string | null
   provider_config: ProviderConfig
   terminal_shell: string | null
   // @deprecated — use provider_config[mode].flags

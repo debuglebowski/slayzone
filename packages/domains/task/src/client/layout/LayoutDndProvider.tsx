@@ -17,6 +17,7 @@ import { LayoutDragItemContext } from './LayoutContext'
 import { useLayoutHost } from './LayoutHostContext'
 import {
   dropPreview,
+  pillOf,
   pillZoneAt,
   stripIndexAt,
   targetKey,
@@ -72,30 +73,37 @@ function hitTest(
   const strip = el.closest<HTMLElement>('[data-tabstrip]')
   if (strip && root.contains(strip)) {
     const slotId = strip.dataset.tabstrip ?? ''
+    const tabNodes = Array.from(strip.querySelectorAll<HTMLElement>('[data-panel-tab]'))
     const tabEl = el.closest<HTMLElement>('[data-panel-tab]')
-    if (item.type === 'tab' && tabEl && strip.contains(tabEl)) {
-      // The pill under the pointer: a split's, or the lone tab's.
-      const pill = tabEl.closest<HTMLElement>('[data-panel-split]') ?? tabEl
-      const ids =
-        pill === tabEl
-          ? [tabEl.dataset.panelTab]
-          : Array.from(pill.querySelectorAll<HTMLElement>('[data-panel-tab]')).map(
-              (t) => t.dataset.panelTab
-            )
-      // Its own pill: it stays.
-      if (ids.includes(item.instanceId)) return null
+    const split = el.closest<HTMLElement>('[data-panel-split]')
+    const pill = split ?? tabEl
+    const sr = strip.getBoundingClientRect()
+    if (item.type === 'tab' && pill && strip.contains(pill)) {
+      const members = split ? tabNodes.filter((tab) => split.contains(tab)) : [pill]
+      const own = members.some((tab) => tab.dataset.panelTab === item.instanceId)
       const pr = pill.getBoundingClientRect()
-      if (pillZoneAt(pr, x) === 'join')
+      if (pillZoneAt(pr, x) === 'join') {
+        if (own) return null
+        const destination = tabEl ?? members[0]
+        if (!destination?.dataset.panelTab) return null
         return {
-          target: { type: 'join', slotId, instanceId: tabEl.dataset.panelTab ?? '' },
+          target: { type: 'join', slotId, instanceId: destination.dataset.panelTab },
           rect: toBox(pr)
         }
+      }
+      if (members.length > 0) {
+        const left = x < pr.left + pr.width / 2
+        const index =
+          tabNodes.indexOf(left ? members[0] : members[members.length - 1]) + (left ? 0 : 1)
+        return {
+          target: { type: 'strip', slotId, index },
+          rect: toBox(sr),
+          markX: left ? pr.left : pr.right
+        }
+      }
     }
-    const tabs = Array.from(strip.querySelectorAll<HTMLElement>('[data-panel-tab]')).map((t) =>
-      t.getBoundingClientRect()
-    )
+    const tabs = tabNodes.map((tab) => tab.getBoundingClientRect())
     const index = stripIndexAt(x, tabs)
-    const sr = strip.getBoundingClientRect()
     const markX = index < tabs.length ? tabs[index].left : (tabs.at(-1)?.right ?? sr.left)
     return { target: { type: 'strip', slotId, index }, rect: toBox(sr), markX }
   }
@@ -256,6 +264,10 @@ export function LayoutDndProvider({
   const handleDragCancel = useStableCallback(() => finish(dragRef.current, false))
 
   const preview = drag ? dropPreview(layout, drag.item, drag.hit?.target ?? null) : null
+  const leavesSplit =
+    preview?.type === 'mark' &&
+    drag?.item.type === 'tab' &&
+    pillOf(layout, drag.item.instanceId).length > 1
 
   return (
     <DndContext
@@ -272,7 +284,10 @@ export function LayoutDndProvider({
       {drag &&
         preview &&
         drag.hit &&
-        createPortal(<DropIndicator preview={preview} hit={drag.hit} />, document.body)}
+        createPortal(
+          <DropIndicator preview={preview} hit={drag.hit} leavesSplit={leavesSplit} />,
+          document.body
+        )}
       {createPortal(
         <DragOverlay
           dropAnimation={null}
@@ -292,7 +307,15 @@ export function LayoutDndProvider({
  * merge, a bar in a strip. A merge onto a panel's header lights that header up,
  * labelled, where the pointer is.
  */
-function DropIndicator({ preview, hit }: { preview: DropPreview; hit: Hit }): React.JSX.Element {
+function DropIndicator({
+  preview,
+  hit,
+  leavesSplit
+}: {
+  preview: DropPreview
+  hit: Hit
+  leavesSplit: boolean
+}): React.JSX.Element {
   const r = hit.rect
   let box: Box
   if (preview.type === 'mark') {
@@ -328,6 +351,11 @@ function DropIndicator({ preview, hit }: { preview: DropPreview; hit: Hit }): Re
       style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
     >
       {preview.type === 'merge' && !onHeader ? 'Merge as tab' : null}
+      {leavesSplit && (
+        <span className="absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap rounded border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm">
+          Drop as standalone tab
+        </span>
+      )}
     </div>
   )
   if (!onHeader) return indicator

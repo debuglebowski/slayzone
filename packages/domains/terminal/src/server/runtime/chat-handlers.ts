@@ -265,6 +265,12 @@ async function buildHydrateOpts(
   if (thread && (thread.taskId !== opts.taskId || thread.mode !== opts.mode))
     throw new Error('Thread does not belong to this task and provider')
   const providerCfg = await data.readProviderConfig(opts.taskId, opts.mode)
+  const conversationId = thread
+    ? thread.conversationId
+    : fresh
+      ? null
+      : await data.getCurrentConversationId(opts.taskId, opts.mode, opts.tabId)
+
   // Flag-resolution priority for chat (non-Claude chat modes; Claude below):
   //   1. per-call override (`providerFlagsOverride`)
   //   2. per-task explicit flags (`providerCfg.flags`)
@@ -395,11 +401,7 @@ async function buildHydrateOpts(
     mode: opts.mode,
     cwd,
     projectId,
-    conversationId: thread
-      ? thread.conversationId
-      : fresh
-        ? null
-        : (providerCfg.chatConversationId ?? null),
+    conversationId,
     ...(thread
       ? {
           isolatedConversation: true,
@@ -444,6 +446,7 @@ async function buildHydrateOpts(
       data
         .recordConversation({
           taskId: opts.taskId,
+          tabId: opts.tabId,
           mode: opts.mode,
           conversationId,
           origin,
@@ -461,8 +464,18 @@ async function buildHydrateOpts(
         return
       }
       data
-        .clearChatConversationId(opts.taskId, opts.mode)
-        .catch((err) => console.error('[chat-handlers] clearChatConversationId failed:', err))
+        .recordConversation({
+          taskId: opts.taskId,
+          tabId: opts.tabId,
+          mode: opts.mode,
+          conversationId: null,
+          origin: 'manual-reset',
+          legacyJsonField: 'chatConversationId'
+        })
+        .then(() => data.clearChatConversationId(opts.taskId, opts.mode, opts.tabId))
+        .catch((err) =>
+          console.error('[chat-handlers] resetting invalid conversation failed:', err)
+        )
     }
   }
 }
@@ -1324,12 +1337,18 @@ export function createChatOps(opts: ChatHandlerOpts) {
       if (!sameMode) await releaseConversation('terminal', o.taskId, o.conversationId)
       // Codex: its CLI hands the past over when it resumes the thread (the
       // driver's `thread/turns/list`); Claude's is read from its session file.
+      const previous =
+        confirmedConversation(o.tabId) ??
+        (await data.getCurrentConversationId(o.taskId, o.mode, o.tabId))
+      if (previous && previous !== o.conversationId)
+        await data.saveConversationPreview?.(o.tabId, o.mode, previous)
       const fromAgent = o.mode === 'codex-chat'
       const loaded: Awaited<ReturnType<typeof loadConversationHistory>> = fromAgent
         ? { history: [], notices: [] }
         : await loadConversationHistory(data, o, o.conversationId, opts.sessionReader)
       await data.recordConversation({
         taskId: o.taskId,
+        tabId: o.tabId,
         mode: o.mode,
         conversationId: o.conversationId,
         origin: sameMode ? 'user-selected' : 'handoff',
@@ -1367,11 +1386,13 @@ export function createChatOps(opts: ChatHandlerOpts) {
       assertCapability(o.mode, 'handoff')
       const terminalAgentId = terminalAgentIdForChat(o.mode)!
       const conversationId =
-        confirmedConversation(o.tabId) ?? (await data.getCurrentConversationId(o.taskId, o.mode))
+        confirmedConversation(o.tabId) ??
+        (await data.getCurrentConversationId(o.taskId, o.mode, o.tabId))
       if (!conversationId) throw new Error('This chat has no conversation to continue yet.')
       await releaseChatConversation(o.taskId, conversationId)
       await data.recordConversation({
         taskId: o.taskId,
+        tabId: o.tabId,
         mode: terminalAgentId,
         conversationId,
         origin: 'handoff'
@@ -1396,12 +1417,13 @@ export function createChatOps(opts: ChatHandlerOpts) {
     continueInChat: async (o: ChatCreateOpts): Promise<ChatSessionInfo> => {
       assertCapability(o.mode, 'handoff')
       const terminalAgentId = terminalAgentIdForChat(o.mode)!
-      const conversationId = await data.getCurrentConversationId(o.taskId, terminalAgentId)
+      const conversationId = await data.getCurrentConversationId(o.taskId, terminalAgentId, o.tabId)
       if (!conversationId) throw new Error('The terminal has no conversation to continue yet.')
       await releaseConversation('terminal', o.taskId, conversationId)
       const loaded = await loadConversationHistory(data, o, conversationId, opts.sessionReader)
       await data.recordConversation({
         taskId: o.taskId,
+        tabId: o.tabId,
         mode: o.mode,
         conversationId,
         origin: 'handoff',
@@ -1434,7 +1456,7 @@ export function createChatOps(opts: ChatHandlerOpts) {
       assertCapability(o.mode, 'handoff')
       const info = getSessionInfo(o.tabId)
       const conversationId =
-        info?.sessionId ?? (await data.getCurrentConversationId(o.taskId, o.mode))
+        info?.sessionId ?? (await data.getCurrentConversationId(o.taskId, o.mode, o.tabId))
       if (conversationId) await releaseConversation('terminal', o.taskId, conversationId)
       return ops.start(o)
     },
@@ -1483,8 +1505,12 @@ export function createChatOps(opts: ChatHandlerOpts) {
       openSession(o.tabId, async () => {
         if (await data.threads?.get(o.tabId))
           throw new Error('Start another thread to begin a new side discussion.')
-        // Awaited for the same reason as `remove`.
+        const previous =
+          confirmedConversation(o.tabId) ??
+          (await data.getCurrentConversationId(o.taskId, o.mode, o.tabId))
+        // The last chat events must be persisted before taking the preview.
         await removeSession(o.tabId)
+        if (previous) await data.saveConversationPreview?.(o.tabId, o.mode, previous)
         try {
           await data.clearChatEventsForTab(o.tabId)
         } catch (err) {
@@ -1497,14 +1523,18 @@ export function createChatOps(opts: ChatHandlerOpts) {
         }
         await data.recordConversation({
           taskId: o.taskId,
+          tabId: o.tabId,
           mode: o.mode,
           conversationId: null,
           origin: 'manual-reset',
           legacyJsonField: 'chatConversationId'
         })
-        await data.clearChatConversationId(o.taskId, o.mode)
+        await data.clearChatConversationId(o.taskId, o.mode, o.tabId)
         return hydrateSession(await buildHydrateOpts(data, o, { fresh: true }))
       }),
+
+    conversationPreview: (tabId: string, mode: string, conversationId: string) =>
+      data.readConversationPreview?.(tabId, mode, conversationId) ?? null,
 
     // The whole saved history after `afterSeq` (not just the in-memory cache).
     getBufferSince: (tabId: string, afterSeq: number) => readEventsSince(tabId, afterSeq),

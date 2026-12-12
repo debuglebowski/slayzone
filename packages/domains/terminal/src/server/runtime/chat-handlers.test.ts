@@ -1046,6 +1046,7 @@ test('chat:reset wipes DB and leaves the new session lazy (no spawn)', async () 
       method: 'recordConversation',
       args: {
         taskId,
+        tabId,
         mode,
         conversationId: null,
         origin: 'manual-reset',

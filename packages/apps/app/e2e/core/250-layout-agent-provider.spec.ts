@@ -61,10 +61,8 @@ async function pickProvider(page: Page, trigger: Locator, mode: string): Promise
   await page.mouse.move(2, 2)
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   await trigger.click()
-  await page
-    .getByTestId('agent-provider-menu-content')
-    .getByTestId(`agent-provider-option-${mode}`)
-    .click()
+  await page.getByRole('menuitem', { name: 'Provider', exact: true }).click()
+  await page.getByTestId(`agent-provider-option-${mode}`).click()
   await expect(page.getByTestId('agent-provider-menu-content')).toBeHidden()
 }
 
@@ -96,8 +94,7 @@ test.describe('Agent provider per panel', () => {
     )
     const mainCaret = tab(page, 'terminal').getByTestId('agent-provider-menu')
     await expect(mainCaret).toHaveAttribute('data-provider', 'terminal')
-    // Only the active tab carries it.
-    await expect(tab(page, SECOND).getByTestId('agent-provider-menu')).toHaveCount(0)
+    await expect(tab(page, SECOND).getByTestId('agent-provider-menu')).toBeVisible()
 
     await pickProvider(page, mainCaret, 'codex')
     await expect.poll(() => agentOf(page, taskId)).toBe('codex')
@@ -120,7 +117,7 @@ test.describe('Agent provider per panel', () => {
     expect(await agentOf(page, taskId)).toBe('terminal')
   })
 
-  test('a panel without a strip shows its provider in its header; changing it restarts its terminal in the new mode', async ({
+  test('a standalone agent uses its tab menu and retains the terminal row when switching provider', async ({
     mainWindow: page
   }) => {
     const taskId = await openTaskWithLayout(
@@ -143,7 +140,7 @@ test.describe('Agent provider per panel', () => {
       })
       .toBe(1)
     const [groupId] = await groupsOf(page, taskId, agentId)
-    const header = panel(page, agentId).getByTestId('agent-provider-menu')
+    const header = tab(page, agentId).getByTestId('agent-provider-menu')
     await expect(header).toBeVisible()
     await expect(header).toHaveAttribute('data-provider', 'terminal')
     await expect(panel(page, agentId).locator('.xterm')).toBeVisible({ timeout: 15_000 })

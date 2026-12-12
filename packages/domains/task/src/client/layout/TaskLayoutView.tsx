@@ -1,5 +1,11 @@
-import { Fragment, useEffect, useState } from 'react'
-import type { PanelInstance, PanelSizes, TaskLayout } from '@slayzone/task-contracts'
+import { AgentHeaderSlotContext } from '@slayzone/task-terminals'
+import { Fragment, use, useEffect, useState } from 'react'
+import {
+  findTab,
+  type PanelInstance,
+  type PanelSizes,
+  type TaskLayout
+} from '@slayzone/task-contracts'
 import { useStableCallback } from '@slayzone/ui'
 import { ResizeHandle } from '../ResizeHandle'
 import { applyBoundaryResize, minWidthFor, unstretchPx } from '../usePanelSizes'
@@ -12,6 +18,7 @@ import {
 } from './LayoutContext'
 import { LayoutDndProvider } from './LayoutDndProvider'
 import { LayoutFlip } from './LayoutFlip'
+import { GroupHeaderSlots, useGroupHeaderSlot } from './GroupHeaderSlots'
 import type { DragItem, DropTarget } from './layoutDnd'
 import { hasPanelKind, LayoutHostProvider, useLayoutHost } from './LayoutHostContext'
 import { PanelCellContext, PanelSplitContext, PanelStripContext } from './PanelFrame'
@@ -22,6 +29,7 @@ import {
   compactColumns,
   domOrderedColumns,
   placePanels,
+  shownRunOf,
   type LayoutStrip,
   type PanelPlacement
 } from './strip'
@@ -38,8 +46,10 @@ const FALLBACK_COMPACT_AGENT: PanelInstance = { id: 'terminal', kind: 'agent', s
  */
 function PlacedPanel({ placement }: { placement: PanelPlacement }): React.JSX.Element | null {
   const host = useLayoutHost()
-  const { instance, active, inCell, inStrip, group, split } = placement
+  const { instance, active, inCell, inStrip, group, split, sharedHeader } = placement
   const { registry } = host
+  const header = useGroupHeaderSlot(instance.id)
+  const inheritedHeader = use(AgentHeaderSlotContext)
   if (!hasPanelKind(registry, instance.kind)) return null
   const Kind = registry.components[instance.kind]
   const Scope = registry.PanelScope
@@ -56,7 +66,9 @@ function PlacedPanel({ placement }: { placement: PanelPlacement }): React.JSX.El
       <PanelStripContext value={inStrip}>
         <GroupTabsContext value={groupTabs}>
           <PanelSplitContext value={split?.index ?? null}>
-            <Kind panelId={instance.id} instance={instance} />
+            <AgentHeaderSlotContext value={sharedHeader ? header : inheritedHeader}>
+              <Kind panelId={instance.id} instance={instance} />
+            </AgentHeaderSlotContext>
           </PanelSplitContext>
         </GroupTabsContext>
       </PanelStripContext>
@@ -79,6 +91,7 @@ interface TaskLayoutViewProps {
   strip: LayoutStrip
   /** Explode-mode cell: the agent alone, no handles, gap or empty state. */
   compact?: boolean
+  compactAgentInstanceId?: string | null
   containerWidth: number
   /** Configured web panel ids, in config order (their stable DOM order). */
   webPanelIds: readonly string[]
@@ -113,6 +126,7 @@ export function TaskLayoutView({
   layout,
   strip,
   compact = false,
+  compactAgentInstanceId,
   containerWidth,
   webPanelIds,
   empty,
@@ -125,14 +139,26 @@ export function TaskLayoutView({
   onDraggingChange
 }: TaskLayoutViewProps): React.JSX.Element {
   const { resolved, plan, layouts } = strip
-  const compactAgent = compact ? compactColumns(layout) : null
+  const compactAgent = compact ? compactColumns(layout, compactAgentInstanceId) : null
   const columns = compact
     ? (compactAgent ?? [])
     : domOrderedColumns(layout, strip.columns, webPanelIds)
   // Every panel renders once, keyed by instance id, into its target in the tree
   // below (PanelHosts): moving a tab between groups never remounts its panel.
   const [pool] = useState(() => new PanelNodePool())
-  const placements = placePanels(layout, columns, compact)
+  const { registry } = useLayoutHost()
+  const placements = placePanels(layout, columns, compact).map((placement) => {
+    if (compact || !registry.groupHeaderFor) return placement
+    const location = findTab(layout, placement.instance.id)
+    if (!location) return placement
+    const slot = layout.columns[location.columnIndex].slots[location.slotIndex]
+    const shared = shownRunOf(layout, slot).some((id) =>
+      registry.groupHeaderFor?.(layout.instances[id])
+    )
+    return shared
+      ? { ...placement, group: undefined, inCell: true, inStrip: true, sharedHeader: true }
+      : placement
+  })
   if (compact && compactAgent === null)
     placements.push({
       instance: FALLBACK_COMPACT_AGENT,
@@ -220,37 +246,39 @@ export function TaskLayoutView({
         />
       )}
 
-      <PanelNodePoolContext value={pool}>
-        {compact && compactAgent === null && (
-          // No agent in the layout (a disabled, hidden agent): the cell still shows it.
-          <PanelTarget instanceId={FALLBACK_COMPACT_AGENT.id} />
-        )}
-        <LayoutActionsContext value={layoutActions}>
-          <LayoutDndProvider
-            layout={layout}
-            onDrop={onDrop}
-            onDraggingChange={handleDraggingChange}
-          >
-            {columns.map((column) => (
-              <Fragment key={column.id}>
-                {renderHandle(column.id)}
-                <LayoutColumn
-                  layout={layout}
-                  column={column}
-                  width={resolved.widths[column.id]}
-                  order={plan.order[column.id] ?? 0}
-                  compact={compact}
-                />
-              </Fragment>
-            ))}
-            {/* After the tree: its targets adopt the host nodes before the panels'
+      <GroupHeaderSlots>
+        <PanelNodePoolContext value={pool}>
+          {compact && compactAgent === null && (
+            // No agent in the layout (a disabled, hidden agent): the cell still shows it.
+            <PanelTarget instanceId={FALLBACK_COMPACT_AGENT.id} />
+          )}
+          <LayoutActionsContext value={layoutActions}>
+            <LayoutDndProvider
+              layout={layout}
+              onDrop={onDrop}
+              onDraggingChange={handleDraggingChange}
+            >
+              {columns.map((column) => (
+                <Fragment key={column.id}>
+                  {renderHandle(column.id)}
+                  <LayoutColumn
+                    layout={layout}
+                    column={column}
+                    width={resolved.widths[column.id]}
+                    order={plan.order[column.id] ?? 0}
+                    compact={compact}
+                  />
+                </Fragment>
+              ))}
+              {/* After the tree: its targets adopt the host nodes before the panels'
                 layout effects run. Inside the drag context: a panel's header drags it. */}
-            <PanelHeaderDragContext value={!compact}>
-              <PanelHosts placements={placements} pool={pool} render={renderPlacedPanel} />
-            </PanelHeaderDragContext>
-          </LayoutDndProvider>
-        </LayoutActionsContext>
-      </PanelNodePoolContext>
+              <PanelHeaderDragContext value={!compact}>
+                <PanelHosts placements={placements} pool={pool} render={renderPlacedPanel} />
+              </PanelHeaderDragContext>
+            </LayoutDndProvider>
+          </LayoutActionsContext>
+        </PanelNodePoolContext>
+      </GroupHeaderSlots>
     </LayoutFlip>
   )
 }

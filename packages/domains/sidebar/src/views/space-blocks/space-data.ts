@@ -104,5 +104,5 @@ export function useTagsByTaskId(
 /** The main agent session state of a task (`taskId:taskId`). */
 export const mainStateOf =
   (states: Record<string, TerminalState>) =>
-  (taskId: string): TerminalState | undefined =>
-    states[`${taskId}:${taskId}`]
+  (taskId: string, tabId = taskId): TerminalState | undefined =>
+    states[`${taskId}:${tabId}`]

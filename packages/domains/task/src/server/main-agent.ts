@@ -20,7 +20,7 @@
 import { randomUUID } from 'node:crypto'
 import { TRPCError } from '@trpc/server'
 import type { SlayzoneDb } from '@slayzone/platform'
-import type { Task, UpdateTaskInput } from '@slayzone/task-contracts'
+import { mainAgentTabId, type Task, type UpdateTaskInput } from '@slayzone/task-contracts'
 import { getProviderFlags } from '@slayzone/task-contracts/types'
 import type { DetectedRepo } from '@slayzone/projects-contracts'
 import { parseProject } from '@slayzone/projects/server'
@@ -218,7 +218,7 @@ export async function resolveTerminalTabLaunch(
   )
   let mode: string
   let providerFlags: string | null = null
-  if (tabId === taskId) {
+  if (tabId === mainAgentTabId(task)) {
     const props = mainTerminalProps(task, project, await getPtyDeps().ops.agentsList())
     mode = props.mode
     providerFlags = props.providerFlags || null
@@ -403,7 +403,7 @@ export async function switchMainAgentMode(
   // conversation is owned per tab by the chat runtime (`chat_ownership`).
   await resetConversation(db, {
     taskId,
-    scope: { tabId: taskId },
+    scope: { tabId: launch.tabId },
     exceptChat: true
   })
 

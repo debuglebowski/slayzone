@@ -300,11 +300,15 @@ function isResumeEligibleMode(mode: AgentId): boolean {
   return !SESSION_ID_UNAVAILABLE.includes(mode) && !HIBERNATE_EXCLUDED_MODES.has(mode)
 }
 
-/** A session is the task's main tab iff its row id equals the task id — true for
- *  both id conventions (`${taskId}` and `${taskId}:${taskId}`); panes resolve to
- *  their own tabId. Mirrors `resolveTabRowId`. */
+let mainTabForTask: ((taskId: string) => string | undefined) | null = null
+
+export function setMainTabResolver(resolve: typeof mainTabForTask): void {
+  mainTabForTask = resolve
+}
+
 function isMainTabSession(sessionId: string): boolean {
-  return resolveTabRowId(sessionId) === taskIdFromSessionId(sessionId)
+  const taskId = taskIdFromSessionId(sessionId)
+  return taskId !== null && resolveTabRowId(sessionId) === (mainTabForTask?.(taskId) ?? taskId)
 }
 
 /**
@@ -4528,7 +4532,7 @@ export function findSessionByTaskIdAndMode(
       if (tab === tabId) return sessionId
       continue
     }
-    if (tab === taskId) main ??= sessionId
+    if (isMainTabSession(sessionId)) main ??= sessionId
     fallback ??= sessionId
   }
   return main ?? fallback

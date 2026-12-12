@@ -82,7 +82,8 @@ export function ViewNotifier({ board }: { board: ViewTaskSource | null }): null 
   const check = useStableCallback(() => {
     const tabs = useTabStore.getState()
     const now = Date.now()
-    const stateOf = (taskId: string): TerminalState | undefined => states[`${taskId}:${taskId}`]
+    const stateOf = (taskId: string, tabId = taskId): TerminalState | undefined =>
+      states[`${taskId}:${tabId}`]
     const facts = board
       ? viewTaskFacts(board, stateOf, (taskId) => blocked.has(taskId), now)
       : new Map<string, never>()

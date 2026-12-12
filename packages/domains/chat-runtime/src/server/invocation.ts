@@ -57,6 +57,7 @@ const tabOperations = new Set([
   'getReplay',
   'readBlob',
   'getBufferSince',
+  'conversationPreview',
   'getReplayPage',
   'getEventPage',
   'getInfo',

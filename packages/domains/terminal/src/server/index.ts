@@ -255,6 +255,7 @@ export {
   // all of them (apps/hub/src/idle-close.ts); they are no longer exported from
   // the electron barrel, so they cannot be wired in the wrong process again.
   setIdleCloseConfigGetter,
+  setMainTabResolver,
   startIdleChecker,
   stopIdleChecker,
   touchTaskMainSession,

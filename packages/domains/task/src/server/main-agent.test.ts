@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { TypedEmitter } from '@slayzone/platform/events'
 import { setChatDeps, setPtyDeps, type ChatDeps, type PtyDeps } from '@slayzone/terminal/server'
-import { listTabsForTask } from '@slayzone/task-terminals/server'
+import { createTabRow, listTabsForTask } from '@slayzone/task-terminals/server'
 import { createTestHarness } from '../../../../shared/test-utils/ipc-harness.js'
 import { taskRouter } from './task-router'
 import { setTaskDeps } from './task-router-deps'
@@ -275,6 +275,34 @@ describe('terminal (pty) agents', () => {
     expect(opts.conversationId).toMatch(/^[0-9a-f-]{36}$/)
     const tabs = await listTabsForTask(h.slayDb, taskId)
     expect(tabs.find((t) => t.isMain)).toMatchObject({ id: taskId, mode: 'claude-code' })
+  })
+
+  test('promotes a running agent without restarting or rekeying either session', async () => {
+    const taskId = seedTask(seedProject('/p'))
+    await caller.startMainAgent({ taskId })
+    const side = await createTabRow(h.slayDb, { taskId, mode: 'codex' })
+    const sideSession = `${taskId}:${side.id}`
+    livePtys.set(sideSession, 'running')
+
+    expect(await caller.promoteMainAgent({ taskId, tabId: side.id })).toMatchObject({
+      agent_id: 'codex',
+      main_agent_tab_id: side.id
+    })
+    expect(await listTabsForTask(h.slayDb, taskId)).toMatchObject([
+      { id: taskId, mode: 'claude-code', isMain: false },
+      { id: side.id, mode: 'codex', isMain: true }
+    ])
+    expect(await caller.startMainAgent({ taskId })).toMatchObject({
+      sessionId: sideSession,
+      started: false
+    })
+    expect(killed).toEqual([])
+    expect(ptyCreates).toHaveLength(1)
+
+    const shell = await createTabRow(h.slayDb, { taskId, mode: 'terminal' })
+    await expect(caller.promoteMainAgent({ taskId, tabId: shell.id })).rejects.toMatchObject({
+      code: 'NOT_FOUND'
+    })
   })
 
   test('a call while it runs answers the live session and never replaces it', async () => {

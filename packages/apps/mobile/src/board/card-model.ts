@@ -22,7 +22,7 @@ import {
   type WorkflowCategory
 } from '@slayzone/workflow'
 import { formatEstimate, parseEstimateScale } from '@slayzone/projects-contracts'
-import { isUnread } from '@slayzone/task-contracts'
+import { isUnread, mainAgentSessionId } from '@slayzone/task-contracts'
 import { mergeHubAgents, taskAgentSessions, taskIdOfSession } from '../agents/hub-agents'
 import { type BoardProject, type BoardTask, type HubFeed, rowKey } from '../hub-board'
 import { dueDayLabel } from '../task-edit/fields'
@@ -63,12 +63,16 @@ const ACTIVITY: Readonly<Record<TerminalState, number>> = {
 }
 
 /** The state of a task's busiest session; undefined = it has none. */
-export function taskAgentState(feed: HubFeed, taskId: string): TerminalState | undefined {
+export function taskAgentState(
+  feed: HubFeed,
+  taskId: string,
+  mainTabId = taskId
+): TerminalState | undefined {
   const sessions = taskAgentSessions(feed.agents.state, taskId)
   sessions.sort(
     (a, b) =>
       ACTIVITY[a.state] - ACTIVITY[b.state] ||
-      Number(b.tabId === taskId) - Number(a.tabId === taskId)
+      Number(b.tabId === mainTabId) - Number(a.tabId === mainTabId)
   )
   return sessions[0]?.state
 }
@@ -84,7 +88,7 @@ export function aliveTaskIds(feed: HubFeed): Set<string> {
 }
 
 export function taskAgentDot(feed: HubFeed, task: BoardTask): AgentDot | null {
-  return agentDotOf(taskAgentState(feed, task.id))
+  return agentDotOf(taskAgentState(feed, task.id, task.main_agent_tab_id ?? task.id))
 }
 
 /** What the background marker shows: the count, and its breakdown (read aloud). */
@@ -95,8 +99,14 @@ export interface CardBackground {
 }
 
 /** The background marker of the task's main session; null when nothing to count. */
-export function taskBackground(feed: HubFeed, taskId: string): CardBackground | null {
-  const marker = backgroundMarkerOf(feed.agents.state.workById[`${taskId}:${taskId}`])
+export function taskBackground(
+  feed: HubFeed,
+  taskId: string,
+  mainTabId = taskId
+): CardBackground | null {
+  const marker = backgroundMarkerOf(
+    feed.agents.state.workById[mainAgentSessionId({ id: taskId, main_agent_tab_id: mainTabId })]
+  )
   return marker ? { count: marker.count, label: backgroundMarkerLabel(marker) } : null
 }
 
@@ -163,7 +173,7 @@ export function cardModel(
   return {
     dot: taskAgentDot(feed, task),
     unread: isUnread(task),
-    background: taskBackground(feed, task.id),
+    background: taskBackground(feed, task.id, task.main_agent_tab_id ?? task.id),
     assignee:
       assigned && assigneeName
         ? {

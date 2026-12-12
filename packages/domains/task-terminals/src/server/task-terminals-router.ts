@@ -37,9 +37,11 @@ export const taskTerminalsRouter = router({
    *  hibernated — the boot-restore set (see `listAutoRestoreTaskIds`). */
   listAutoRestoreTasks: publicProcedure.query(({ ctx }) => listAutoRestoreTaskIds(ctx.db)),
 
-  create: publicProcedure
-    .input(createInput)
-    .mutation(({ ctx, input }) => createTabRow(ctx.db, input)),
+  create: publicProcedure.input(createInput).mutation(async ({ ctx, input }) => {
+    const tab = await createTabRow(ctx.db, input)
+    tabsEvents.emit('tabs:changed', { taskId: input.taskId })
+    return tab
+  }),
 
   /** A new pane beside the tab: a terminal, or `mode` (an agent). */
   split: publicProcedure
@@ -54,7 +56,8 @@ export const taskTerminalsRouter = router({
     const tab = await updateTabRow(ctx.db, input)
     // A mode change restarts the tab's agent in every window showing it (an agent
     // panel's provider): they re-read the tabs, and the pane remounts in the new mode.
-    if (tab && input.mode !== undefined) tabsEvents.emit('tabs:changed', { taskId: tab.taskId })
+    if (tab && (input.mode !== undefined || input.label !== undefined))
+      tabsEvents.emit('tabs:changed', { taskId: tab.taskId })
     return tab
   }),
 
@@ -64,7 +67,11 @@ export const taskTerminalsRouter = router({
 
   ensureMain: publicProcedure
     .input(z.object({ taskId: z.string(), mode: z.string() }))
-    .mutation(({ ctx, input }) => ensureMainTab(ctx.db, input.taskId, input.mode)),
+    .mutation(async ({ ctx, input }) => {
+      const tab = await ensureMainTab(ctx.db, input.taskId, input.mode)
+      tabsEvents.emit('tabs:changed', { taskId: input.taskId })
+      return tab
+    }),
 
   /**
    * Emits whenever any task's tabs change (create/split/rename/cold-start).

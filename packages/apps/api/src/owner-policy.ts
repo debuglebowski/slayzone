@@ -655,6 +655,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'agentPrompts.list': checked(taskRunner('taskId')),
   'agentPrompts.onChanged': streamed(onValue('taskRunner')),
   'agentSessions.list': checked(taskRunner('taskId')),
+  'agentSessions.forTab': checked(taskRunner('taskId'), tab('tabId')),
   'agentSessions.onChanged': streamed(onValue('taskRunner')),
   'agentSessions.current': checked(taskRunner('taskId')),
   'agentSessions.recordDetected': checked(taskRunner('taskId')),
@@ -978,6 +979,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'chat.moveNow': checked(tab('tabId')),
   'chat.remove': checked(tab('tabId')),
   'chat.reset': chatOpts,
+  'chat.conversationPreview': checked(tab('tabId')),
   'chat.getBufferSince': checked(tab('tabId')),
   'chat.getReplay': checked(tab('tabId')),
   'chat.readBlob': checked(tab('tabId')),
@@ -1578,10 +1580,14 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   // (§9 7e): never inside another task's or project's folder there.
   'task.update': checked(task('id'), project('projectId'), task('parentId'), task('duplicateOfId')),
   'task.triage': checked(task('id'), task('duplicateOfId')),
-  'task.resetConversation': checked(taskOwner('id')),
-  'task.switchConversation': checked(taskOwner('id')),
+  'task.resetConversation': checked(taskOwner('id'), tab('tabId')),
+  'task.switchConversation': checked(taskOwner('id'), tab('tabId')),
   'task.deleteConversation': checked(taskOwner('id')),
   'task.updateMany': checked(task('ids[]'), project('updates.projectId'), task('updates.parentId')),
+  'task.acknowledge': checked(task('ids[]')),
+  'task.complete': checked(task('ids[]')),
+  'task.setBlocked': checked(task('ids[]')),
+  'task.snooze': checked(task('ids[]')),
   'task.moveToProject': checked(task('taskIds[]'), project('targetProjectId')),
   'task.duplicate': checked(task('taskId'), project('targetProjectId')),
   // ── moving tasks to another hub (this hub's journal) ──
@@ -1664,6 +1670,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'task.startMainAgent': checked(taskOwner('taskId')),
   // Stops the task's main agent and stores the new mode.
   'task.switchMode': checked(taskOwner('taskId')),
+  'task.promoteMainAgent': checked(taskOwner('taskId'), tab('tabId')),
   // Blockers can cross projects: the other side is filtered too.
   'task.getBlockers': then(checked(task('taskId')), taskRows),
   'task.getAllBlockedTaskIds': listed(ids('task')),

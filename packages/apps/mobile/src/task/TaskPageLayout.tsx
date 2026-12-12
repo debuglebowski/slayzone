@@ -99,7 +99,7 @@ export function TaskPageLayout({
     writes,
     row.project?.columns_config,
     page.onDeleted,
-    taskMainState(page.feed.agents.state, row.task.id)
+    taskMainState(page.feed.agents.state, row.task.id, row.task.main_agent_tab_id ?? row.task.id)
   )
 
   // Where the chat's timeline was, read in its scroll handler only.

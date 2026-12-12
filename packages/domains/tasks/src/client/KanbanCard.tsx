@@ -24,9 +24,9 @@ import {
 } from '@slayzone/ui'
 import { useAppearance } from '@slayzone/ui'
 import { todayISO } from './kanban'
-import { priorityOptions } from '@slayzone/task-contracts'
+import { mainAgentSessionId, priorityOptions } from '@slayzone/task-contracts'
 import { GitMerge } from 'lucide-react'
-import { SessionBackgroundMarker, useTaskTerminalState } from '@slayzone/terminal'
+import { SessionBackgroundMarker, useSessionState } from '@slayzone/terminal'
 import type { CardProperties } from './FilterState'
 import { AssigneeBadge } from './AssigneeBadge'
 import { TaskEstimateChip, useShowsEstimate } from './TaskEstimate'
@@ -87,7 +87,7 @@ export function KanbanCard({
   const [justCompleted, setJustCompleted] = useState(false)
 
   // Terminal state from the reactive store (main session = taskId:taskId).
-  const terminalState = useTaskTerminalState(task.id)
+  const terminalState = useSessionState(mainAgentSessionId(task))
 
   useEffect(() => {
     if (
@@ -228,7 +228,7 @@ export function KanbanCard({
                   })()}
                   {(cp?.terminal ?? true) && (
                     <SessionBackgroundMarker
-                      sessionId={`${task.id}:${task.id}`}
+                      sessionId={mainAgentSessionId(task)}
                       className="mt-px"
                     />
                   )}

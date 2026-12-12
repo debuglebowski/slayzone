@@ -1655,6 +1655,7 @@ run_harness packages/domains/task-contracts/src/reparent-validation.test.ts
 # Task panel layout (columns of tab groups): pure ops, legacy panel_visibility/panel_sizes
 # adapters (derive ∘ project round-trip), parsing from disk, built-in layouts.
 run_harness packages/domains/task-contracts/src/layout/ops.test.ts
+run_harness packages/domains/task-contracts/src/layout/terminal-panels.test.ts
 run_harness packages/domains/task-contracts/src/layout/legacy.test.ts
 run_harness packages/domains/task-contracts/src/layout/settings.test.ts
 run_harness packages/domains/task-contracts/src/layout/classic.test.ts

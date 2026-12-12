@@ -1,3 +1,4 @@
+import { mainAgentSessionId } from '@slayzone/task-contracts'
 // Chromium-fork Home — the real AppSidebar (left) + the shared @slayzone/home
 // shell (right), both fed by ONE lifted useTasksData() instance.
 //
@@ -649,6 +650,10 @@ export function HomeView({
 
   // Idle-agent list for the Agent Status panel. useIdleTasks fetches unfiltered;
   // dismissals + the All/Current toggle are applied here (mirrors Electron App.tsx).
+  const mainSessionIds = useMemo(
+    () => new Map(data.tasks.map((task) => [task.id, mainAgentSessionId(task)])),
+    [data.tasks]
+  )
   const { idleTasks: rawIdleTasks } = useIdleTasks(data.tasks, null, columnsByProjectId)
   const [dismissedIdle, setDismissedIdle] = useState<Map<string, number>>(new Map())
   const handleDismissIdle = useCallback((sessionId: string) => {
@@ -832,6 +837,7 @@ export function HomeView({
           {sidebarView !== 'tree' && (
             <TabBar
               tabs={tabs}
+              mainSessionIds={mainSessionIds}
               activeIndex={activeTabIndex}
               activeView={activeView}
               onTabClick={(i) => useTabStore.getState().setActiveTabIndex(i)}
