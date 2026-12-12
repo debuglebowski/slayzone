@@ -198,6 +198,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'agentPrompts.list': 'read',
   'agentPrompts.onChanged': 'read',
   'agentSessions.list': 'read',
+  'agentSessions.forTab': 'read',
   'agentSessions.onChanged': 'read',
   'agentSessions.current': 'read',
   'agentSessions.recordDetected': 'tasks',
@@ -427,6 +428,7 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'chat.commandTaskOutput': 'agent',
   'chat.continueInChat': 'never',
   'chat.continueInTerminal': 'never',
+  'chat.conversationPreview': 'agent',
   // Answers the agent's plan prompt, like `respondPermission`.
   'chat.decidePlan': 'agent',
   'chat.fork': 'never',
@@ -915,6 +917,8 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'task.setBlockers': 'tasks',
   'task.setBrowserTabLocked': 'tasks',
   'task.startMainAgent': 'never',
+  // Changes which agent task-wide commands address.
+  'task.promoteMainAgent': 'never',
   'task.switchConversation': 'tasks',
   // Stops the live main agent (as pty.kill / chat.kill do).
   'task.switchMode': 'never',

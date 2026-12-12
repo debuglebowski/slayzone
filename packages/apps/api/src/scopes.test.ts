@@ -64,6 +64,7 @@ describe('SCOPE_POLICY — specific classifications', () => {
     ['pty.setShellOverride', 'changes which binary a terminal launches'],
     ['chat.reset', 're-creates a session with an attacker-chosen mode + cwd'],
     ['task.startMainAgent', 'starts a process with flags/cwd a tasks-scoped session can write'],
+    ['task.promoteMainAgent', 'changes the target of task-wide agent commands'],
     ['workspace.setAllowedRoots', 'mutates the filesystem sandbox itself'],
     ['app.browserRelay.serve', "receives arbitrary JS to run in this client's live browser tabs"],
     ['app.shell.openExternal', 'opens an arbitrary URL/path on the hub machine'],
@@ -108,7 +109,13 @@ describe('SCOPE_POLICY — specific classifications', () => {
     for (const p of paths) expect(SCOPE_POLICY[p], p).toBe('never')
   })
 
-  const agent: string[] = ['pty.write', 'pty.submit', 'pty.interrupt', 'chat.start']
+  const agent: string[] = [
+    'pty.write',
+    'pty.submit',
+    'pty.interrupt',
+    'chat.start',
+    'chat.conversationPreview'
+  ]
   for (const path of agent) {
     test(`${path} is agent`, () => {
       expect(SCOPE_POLICY[path]).toBe('agent')
@@ -116,6 +123,7 @@ describe('SCOPE_POLICY — specific classifications', () => {
   }
 
   const read: string[] = [
+    'agentSessions.forTab',
     'computers.list',
     'computers.resolveTaskComputer',
     'computers.onStatusChange',
