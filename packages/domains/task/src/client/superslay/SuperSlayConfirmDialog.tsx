@@ -32,21 +32,21 @@ const LOOK: Record<
     title: (task) => `Acknowledge “${task}”?`,
     text: 'Off your list until its agent’s next turn.',
     label: 'Acknowledge',
-    icon: <CheckCheck className="size-4" />,
+    icon: <CheckCheck className="size-6" />,
     tone: 'bg-warning/10 text-warning'
   },
   done: {
     title: (task) => `Mark “${task}” done?`,
     text: 'Moves the task to done.',
     label: 'Done',
-    icon: <CircleCheck className="size-4" />,
+    icon: <CircleCheck className="size-6" />,
     tone: 'bg-success/10 text-success'
   }
 }
 
 function Kbd({ children }: { children: ReactNode }): React.JSX.Element {
   return (
-    <kbd className="ml-0.5 inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
+    <kbd className="ml-1 inline-flex h-4 items-center rounded border border-current/25 px-1 font-sans text-[10px] leading-none opacity-70">
       {children}
     </kbd>
   )
@@ -103,34 +103,38 @@ function ConfirmBody({
   const [dontShow, setDontShow] = useState(false)
   const ok = useRef<HTMLButtonElement>(null)
   const look = LOOK[request.action]
+  const title = look.title(request.title || 'Untitled task')
   return (
     <AlertDialogContent
       data-testid="superslay-confirm"
       data-action={request.action}
-      className="gap-5 sm:max-w-[480px]"
+      className="max-w-[calc(100%-2rem)] gap-11 p-5 sm:max-w-[640px]"
       // ⏎ runs the action: its button, not Cancel, takes the focus.
       onOpenAutoFocus={(e) => {
         e.preventDefault()
         ok.current?.focus()
       }}
     >
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-6">
         <div
-          className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', look.tone)}
+          className={cn('flex size-12 shrink-0 items-center justify-center rounded-2xl', look.tone)}
         >
           {look.icon}
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
+        {/* pt: the title's first line centres on the icon. */}
+        <div className="flex min-w-0 flex-1 flex-col gap-3.5 pt-2.5">
+          {/* A long title wraps (unbroken strings too) and stops at 3 lines; hover shows it whole. */}
           <AlertDialogTitle
             data-testid="superslay-confirm-title"
-            className="text-base leading-snug break-words"
+            title={title}
+            className="line-clamp-3 text-xl leading-snug [overflow-wrap:anywhere]"
           >
-            {look.title(request.title || 'Untitled task')}
+            {title}
           </AlertDialogTitle>
-          <AlertDialogDescription>{look.text}</AlertDialogDescription>
+          <AlertDialogDescription className="text-[15px]">{look.text}</AlertDialogDescription>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-8">
         <label className="flex cursor-pointer items-center gap-2 text-sm whitespace-nowrap text-muted-foreground select-none">
           <Checkbox
             checked={dontShow}
@@ -139,10 +143,10 @@ function ConfirmBody({
           />
           Don't show again
         </label>
-        <div className="flex gap-2">
+        <div className="flex gap-4">
           <Button
             variant="outline"
-            size="sm"
+            size="lg"
             onClick={onCancel}
             data-testid="superslay-confirm-cancel"
           >
@@ -151,7 +155,7 @@ function ConfirmBody({
           </Button>
           <Button
             ref={ok}
-            size="sm"
+            size="lg"
             onClick={() => onConfirm(dontShow)}
             data-testid="superslay-confirm-ok"
           >
