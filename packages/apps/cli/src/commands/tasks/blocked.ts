@@ -1,6 +1,6 @@
 import { apiGet, apiPost } from '../../api'
 import { resolveId } from './_shared'
-import { parseSnoozeUntil } from './triage'
+import { readSnoozeUntilOrExit } from './snooze-until'
 
 export interface BlockedOpts {
   on?: boolean
@@ -31,14 +31,10 @@ export async function blockedAction(taskId: string | undefined, opts: BlockedOpt
   // drops that time only.
   const until =
     typeof opts.until === 'string'
-      ? parseSnoozeUntil(opts.until)
+      ? readSnoozeUntilOrExit(opts.until)
       : opts.until === false
         ? null
         : undefined
-  if (until === null && typeof opts.until === 'string') {
-    console.error(`Cannot read --until "${opts.until}": use YYYY-MM-DD, an ISO time, or +Nd / +Nh.`)
-    process.exit(1)
-  }
   const isWrite =
     opts.on || opts.off || opts.toggle || opts.comment !== undefined || until !== undefined
   let state: BlockedState

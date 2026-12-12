@@ -13,8 +13,13 @@ import {
   useNow
 } from '@slayzone/ui'
 import { isTaskSnoozed } from '@slayzone/task-contracts'
-import { parseSnoozeText } from './snooze-text'
-import { formatSnoozeAt, formatSnoozeWhen, getSnoozePresets, SNOOZE_WAKE_HOUR } from './snooze-time'
+import { parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
+import {
+  formatSnoozeAt,
+  formatSnoozeWhen,
+  getSnoozePresets,
+  SNOOZE_WAKE_HOUR
+} from '@slayzone/task-contracts/snooze-time'
 
 export interface SnoozeDialogProps {
   open: boolean

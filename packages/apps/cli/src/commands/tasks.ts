@@ -19,6 +19,7 @@ import { tagAction } from './tasks/tag'
 import { blockersAction } from './tasks/blockers'
 import { blockingAction } from './tasks/blocking'
 import { blockedAction } from './tasks/blocked'
+import { SNOOZE_UNTIL_HELP } from './tasks/snooze-until'
 import { artifactsSubcommand } from './tasks/artifacts'
 import { triageSubcommand } from './tasks/triage'
 import { snoozeAction, unsnoozeAction } from './tasks/snooze'
@@ -100,7 +101,7 @@ export function tasksCommand(): Command {
       'Snooze a task until a time (to wait on other tasks, block on them: `slay tasks ' +
         'blockers`). Id prefix supported; defaults to $SLAYZONE_TASK_ID'
     )
-    .option('--until <when>', 'YYYY-MM-DD (08:00), an ISO time, or +Nd / +Nh')
+    .option('--until <when>', SNOOZE_UNTIL_HELP)
     .action(snoozeAction)
 
   cmd
@@ -314,7 +315,7 @@ export function tasksCommand(): Command {
     .option('--no-comment', 'Clear blocked comment only')
     .option(
       '--until <time>',
-      'Set blocked until a time, then it comes back on its own (YYYY-MM-DD|ISO|+Nd|+Nh; implies --on)'
+      `Set blocked until a time, then it comes back on its own (implies --on): ${SNOOZE_UNTIL_HELP}`
     )
     .option('--no-until', 'Clear the time only')
     .option('--json', 'Output as JSON')

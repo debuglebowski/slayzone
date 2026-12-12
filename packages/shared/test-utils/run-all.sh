@@ -447,8 +447,8 @@ run_harness packages/domains/task-contracts/src/needs-attention.test.ts
 run_harness packages/domains/task-contracts/src/agent-group.test.ts
 # Snooze masks unread + unacknowledged; waking sets both (snooze.ts).
 run_harness packages/domains/task-contracts/src/snooze.test.ts
-run_harness packages/domains/task/src/client/snooze-text.test.ts
-run_harness packages/domains/task/src/client/snooze-time.test.ts
+run_harness packages/domains/task-contracts/src/snooze-text.test.ts
+run_harness packages/domains/task-contracts/src/snooze-time.test.ts
 # A blocked task's block in words (SuperSlay's Queue panel, Blocked group).
 run_harness packages/domains/task/src/client/blocked-describe.test.ts
 run_vitest_files 'SuperSlay queue panel: Snoozed + Blocked groups, Unsnooze / Unblock' \
@@ -611,6 +611,8 @@ run_harness packages/shared/platform/src/dirs.test.ts
 run_harness packages/shared/platform/src/config-prompt.test.ts
 # CLI author context resolves from SLAYZONE_AGENT_ID (the injected var), not AGENT_MODE.
 run_harness packages/apps/cli/src/commands/tasks/cli-author.test.ts
+# `--until` reads typed times like the Snooze dialog (shared parseSnoozeText); past / no time refused.
+run_harness packages/apps/cli/src/commands/tasks/snooze-until.test.ts
 # `slay tasks artifacts download --type pdf|png|html` renders on the CLI's machine:
 # browser discovery per OS, the Chrome for Testing install (fake fetch) + its zip
 # reader, the missing-library hint, the export branching (all pure), then real

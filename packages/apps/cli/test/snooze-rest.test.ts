@@ -95,6 +95,27 @@ describe.skipIf(!HAS_SLAY_BIN)('slay tasks snooze / unsnooze', () => {
     expect(Date.parse(row(b).snoozed_until ?? '') - Date.now()).toBeGreaterThan(2.9 * 86_400_000)
   })
 
+  test('--until typed like the Snooze dialog: "tomorrow morning" is tomorrow 08:00', async () => {
+    const b = await create('Snoozes typed')
+    const r = await runCli(['tasks', 'snooze', b.slice(0, 8), '--until', 'tomorrow morning'])
+    expect(r.exitCode, r.stderr).toBe(0)
+    const now = new Date()
+    const tomorrow8 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 8)
+    expect(row(b).snoozed_until).toBe(tomorrow8.toISOString())
+  })
+
+  test('--until refused: a past time, text with no time (exit 1, nothing snoozed)', async () => {
+    const b = await create('Not snoozed')
+    const past = await runCli(['tasks', 'snooze', b.slice(0, 8), '--until', '2020-01-01'])
+    expect(past.exitCode).toBe(1)
+    expect(past.stderr).toContain('has passed')
+    const none = await runCli(['tasks', 'snooze', b.slice(0, 8), '--until', 'banana'])
+    expect(none.exitCode).toBe(1)
+    expect(none.stderr).toContain('No time in --until "banana"')
+    expect(none.stderr).toContain('fri 9')
+    expect(row(b).snoozed_until).toBeNull()
+  })
+
   test('unsnooze wakes it', async () => {
     const b = await create('Snoozes too')
     await runCli(['tasks', 'snooze', b.slice(0, 8), '--until', '+1d'])

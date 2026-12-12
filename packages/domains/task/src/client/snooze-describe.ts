@@ -1,5 +1,5 @@
 import { isTaskSnoozed, type SnoozeFields } from '@slayzone/task-contracts'
-import { formatSnoozeAt } from './snooze-time'
+import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
 
 /** Time left until `until` (ISO), shortest unit: `45m`, `3h`, `2d`. */
 export function formatSnoozeTimeLeft(until: string, now: Date = new Date()): string {

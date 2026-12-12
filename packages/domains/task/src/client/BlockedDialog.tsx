@@ -10,8 +10,8 @@ import {
   SegmentedControl
 } from '@slayzone/ui'
 import type { BlockerMatch } from '@slayzone/task-contracts'
-import { parseSnoozeText } from './snooze-text'
-import { formatSnoozeAt, getSnoozePresets } from './snooze-time'
+import { parseSnoozeText } from '@slayzone/task-contracts/snooze-text'
+import { formatSnoozeAt, getSnoozePresets } from '@slayzone/task-contracts/snooze-time'
 import { useBoardTasksAndProjects } from './useBoardTasks'
 import { TaskWatchPicker, watchesAlreadyMet, type TaskWatch, watchBoardOf } from './TaskWatchPicker'
 

@@ -2,6 +2,7 @@ import { Command } from 'commander'
 import { apiGet, apiPost } from '../../api'
 import type { TaskJson } from '../task-json'
 import { printTasks, resolveId } from './_shared'
+import { readSnoozeUntilOrExit, SNOOZE_UNTIL_HELP } from './snooze-until'
 
 /**
  * `slay tasks triage …`: work the Triage view from a terminal. The hub decides where
@@ -12,7 +13,7 @@ import { printTasks, resolveId } from './_shared'
  *   accept [id]                 to the project's default column
  *   decline [id] [--reason]     to canceled, the reason kept in the task's history
  *   duplicate [id] --of <id>    canceled, linked to the task it duplicates
- *   snooze [id] --until <when>  hidden from triage until a date (YYYY-MM-DD, ISO, or +Nd / +Nh)
+ *   snooze [id] --until <when>  hidden from triage until a time ("fri 9", "eod", +3d, YYYY-MM-DD…; snooze-until.ts)
  */
 
 interface TriagedTask {
@@ -20,21 +21,6 @@ interface TriagedTask {
   title: string
   status: string
   snoozed_until: string | null
-}
-
-/** `+3d` / `+12h` from now, a date (`YYYY-MM-DD`: 08:00 local, like the app's snooze presets), or any ISO time. */
-export function parseSnoozeUntil(input: string, now = new Date()): string | null {
-  const rel = input.trim().match(/^\+(\d+)\s*([dh])$/i)
-  if (rel) {
-    const n = Number(rel[1]) * (rel[2].toLowerCase() === 'd' ? 86_400_000 : 3_600_000)
-    return new Date(now.getTime() + n).toISOString()
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(input.trim())) {
-    const [y, m, d] = input.trim().split('-').map(Number)
-    return new Date(y, m - 1, d, 8, 0, 0).toISOString()
-  }
-  const ms = Date.parse(input)
-  return Number.isNaN(ms) ? null : new Date(ms).toISOString()
 }
 
 async function act(
@@ -102,15 +88,10 @@ export function triageSubcommand(): Command {
   cmd
     .command('snooze [id]')
     .description('Hide from triage until a time')
-    .requiredOption('--until <when>', 'YYYY-MM-DD (08:00), an ISO time, or +Nd / +Nh')
-    .action((id: string | undefined, opts: { until: string }) => {
-      const until = parseSnoozeUntil(opts.until)
-      if (!until) {
-        console.error(`Cannot read --until "${opts.until}": use YYYY-MM-DD, an ISO time, or +Nd.`)
-        process.exit(1)
-      }
-      return act(id, { action: 'snooze', until }, 'Snoozed')
-    })
+    .requiredOption('--until <when>', SNOOZE_UNTIL_HELP)
+    .action((id: string | undefined, opts: { until: string }) =>
+      act(id, { action: 'snooze', until: readSnoozeUntilOrExit(opts.until) }, 'Snoozed')
+    )
 
   return cmd
 }

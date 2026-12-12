@@ -2992,9 +2992,6 @@ importers:
       '@trpc/server':
         specifier: ^11.29.0
         version: 11.29.0(@types/express@5.0.6)(@types/ws@8.18.2)(typescript@7.1.0-dev.20261202.1)
-      chrono-node:
-        specifier: 2.10.3
-        version: 2.10.3
       date-fns:
         specifier: ^4.4.0
         version: 4.4.0
@@ -3187,6 +3184,12 @@ importers:
       '@slayzone/workflow':
         specifier: workspace:*
         version: link:../../shared/workflow
+      chrono-node:
+        specifier: 2.10.3
+        version: 2.10.3
+      date-fns:
+        specifier: ^4.4.0
+        version: 4.4.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7

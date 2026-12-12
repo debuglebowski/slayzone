@@ -198,7 +198,8 @@ Task commands are the core of the slay CLI. Most commands accept an optional \`[
 
 - \`slay tasks open [id] [--background]\` — focus the task in the SlayZone app window. \`--background\` adds the tab without switching focus or stealing OS window focus (use for bulk-dispatch flows).
 
-- \`slay tasks snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>\` — snooze a task until a time (hidden from the board's columns and SuperSlay until it wakes, then unread). Replaces any snooze it had. To wait on other tasks, block on them (\`slay tasks blockers\`)
+- \`slay tasks snooze [id] --until <time>\` — snooze a task until a time (hidden from the board's columns and SuperSlay until it wakes, then unread). Replaces any snooze it had. To wait on other tasks, block on them (\`slay tasks blockers\`)
+  - \`--until <time>\` (here, in \`triage snooze\` and in \`blocked\`) reads a time as the Snooze dialog does, English or Swedish: \`"fri 9"\`, \`"tomorrow morning"\`, \`eod\`, \`"in 2h"\`, \`"next week"\`, \`"imorgon kl 14"\`; or exactly: \`+3d\` / \`+12h\` from now, \`YYYY-MM-DD\` (08:00 local), an ISO time. A day alone means 08:00; a past time or text with no time is refused (exit 1)
 - \`slay tasks unsnooze [id]\` — end the task's snooze now.
 
 - \`slay tasks search <query> [--project <name|id>] [--limit <n>] [--json]\` — case-insensitive substring search across title and description.
@@ -214,7 +215,7 @@ New work nobody has looked at yet sits in triage (a project's \`triage\` column,
 - \`slay tasks triage accept [id]\` — accept: to the project's default column (Backlog by default).
 - \`slay tasks triage decline [id] [--reason <text>]\` — decline: to canceled; the reason is kept in the task's history.
 - \`slay tasks triage duplicate [id] --of <id>\` — mark a duplicate of another task: canceled, linked to it in history.
-- \`slay tasks triage snooze [id] --until <YYYY-MM-DD|ISO|+Nd|+Nh>\` — hide from triage until then (a date means 08:00 local).
+- \`slay tasks triage snooze [id] --until <time>\` — hide from triage until then (\`--until\` as in \`slay tasks snooze\`).
 - Every action refuses a task that is not in triage.
 
 ## Worktrees
@@ -258,11 +259,11 @@ Two independent blocking mechanisms: dependency-based blockers (task A blocks ta
 
 - \`slay tasks blocking [id] [--json]\` — list tasks that this task is blocking.
 
-- \`slay tasks blocked [id] [--on] [--off] [--toggle] [--comment <text>] [--no-comment] [--until <YYYY-MM-DD|ISO|+Nd|+Nh>] [--no-until] [--json]\` — view or modify the \`is_blocked\` flag.
+- \`slay tasks blocked [id] [--on] [--off] [--toggle] [--comment <text>] [--no-comment] [--until <time>] [--no-until] [--json]\` — view or modify the \`is_blocked\` flag.
   - \`--on\` / \`--off\` / \`--toggle\` set state
   - \`--comment <text>\` sets blocked with a note (implies \`--on\`)
   - \`--no-comment\` clears only the comment
-  - \`--until <time>\` sets blocked until then (implies \`--on\`): the hub lifts the block at that time and the task becomes unread (unless a blocker task still blocks it). \`--no-until\` drops only the time; \`--off\` clears it too
+  - \`--until <time>\` (read as in \`slay tasks snooze\`) sets blocked until then (implies \`--on\`): the hub lifts the block at that time and the task becomes unread (unless a blocker task still blocks it). \`--no-until\` drops only the time; \`--off\` clears it too
   - When the hub clears a task's last blocker, or lifts it at its time, the blocked comment goes with it
   - Blocking a task (flag or blocker) acknowledges it: read, out of Needs you. Unblocking it by hand (\`--off\`, removing its last blocker) makes it unread and unacknowledged again
 

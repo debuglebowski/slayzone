@@ -53,8 +53,8 @@ export {
   SNOOZE_WORKDAY,
   type SnoozePreset,
   type SnoozeWorkday
-} from './snooze-time'
-export { parseSnoozeText, type SnoozeParseOptions } from './snooze-text'
+} from '@slayzone/task-contracts/snooze-time'
+export { parseSnoozeText, type SnoozeParseOptions } from '@slayzone/task-contracts/snooze-text'
 export { TaskProgressPopover } from './TaskProgressPopover'
 export { usePanelOwnership } from './usePanelOwnership'
 export { PanelOwnerStub } from './PanelOwnerStub'

@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./types": "./src/types.ts",
-    "./caller": "./src/caller.ts"
+    "./caller": "./src/caller.ts",
+    "./snooze-time": "./src/snooze-time.ts",
+    "./snooze-text": "./src/snooze-text.ts"
   },
   "scripts": {
     "typecheck": "tsgo --noEmit"
@@ -16,6 +18,8 @@
   "dependencies": {
     "@slayzone/terminal-contracts": "workspace:*",
     "@slayzone/workflow": "workspace:*",
+    "chrono-node": "2.10.3",
+    "date-fns": "^4.4.0",
     "zod": "^4.6.7"
   }
 }

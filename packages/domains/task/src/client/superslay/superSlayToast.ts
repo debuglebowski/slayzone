@@ -1,5 +1,5 @@
 import { toast } from '@slayzone/ui'
-import { formatSnoozeAt } from '../snooze-time'
+import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
 import type { TaskChange } from './taskChange'
 
 /**

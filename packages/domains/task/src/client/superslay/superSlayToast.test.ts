@@ -1,3 +1,4 @@
+import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const toast = vi.fn()
@@ -10,8 +11,6 @@ const {
   superSlayChangeText,
   superSlayToastTitle
 } = await import('./superSlayToast')
-
-const { formatSnoozeAt } = await import('../snooze-time')
 
 const NOW = new Date(2026, 11, 11, 10, 0)
 /** As the app shows a time (the locale's clock). */

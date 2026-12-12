@@ -12,7 +12,7 @@ import { useTrack } from '@slayzone/telemetry/client'
 import { TaskProgressPopover } from './TaskProgressPopover'
 import { SnoozeDialog } from './SnoozeDialog'
 import { useSnoozeDescription } from './SnoozeMark'
-import { formatSnoozeWhen } from './snooze-time'
+import { formatSnoozeWhen } from '@slayzone/task-contracts/snooze-time'
 
 interface SnoozeProgressCardProps {
   task: Task

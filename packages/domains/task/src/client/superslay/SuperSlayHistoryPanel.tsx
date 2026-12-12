@@ -20,7 +20,7 @@ import type { SuperSlayHistoryEntry, SuperSlaySessionRecord } from '@slayzone/hi
 import { sessionLeftMs, superSlayLengthLabel } from '@slayzone/tabs-state'
 import { cn, useNow } from '@slayzone/ui'
 import { getTrpcClient } from '../trpc'
-import { formatSnoozeAt } from '../snooze-time'
+import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
 import {
   redoSuperSlay,
   undoSuperSlay,

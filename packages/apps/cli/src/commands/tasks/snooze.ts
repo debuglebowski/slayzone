@@ -1,5 +1,5 @@
 import { apiDelete, apiPost } from '../../api'
-import { parseSnoozeUntil } from './triage'
+import { parseSnoozeUntil } from './snooze-until'
 import { resolveId } from './_shared'
 
 /**
@@ -26,9 +26,9 @@ function fail(message: string): never {
 export async function snoozeAction(idArg: string | undefined, opts: SnoozeOpts): Promise<void> {
   if (!opts.until)
     fail('Snooze until when? Give --until. To wait on other tasks, use `slay tasks blockers`.')
-  const until = parseSnoozeUntil(opts.until)
-  if (until === null)
-    fail(`Cannot read --until "${opts.until}": use YYYY-MM-DD, an ISO time, or +Nd / +Nh.`)
+  const read = parseSnoozeUntil(opts.until)
+  if (!read.ok) fail(read.error)
+  const { until } = read
   const id = await resolveId(idArg)
   const { data } = await apiPost<{ ok: true; data: SnoozedTask }>(
     `/api/tasks/${encodeURIComponent(id)}/snooze`,

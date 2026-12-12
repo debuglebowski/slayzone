@@ -6,7 +6,7 @@ import {
 } from '@slayzone/task-contracts'
 import type { ColumnConfig } from '@slayzone/projects-contracts'
 import { formatSnoozeTimeLeft } from './snooze-describe'
-import { formatSnoozeAt } from './snooze-time'
+import { formatSnoozeAt } from '@slayzone/task-contracts/snooze-time'
 
 /** A blocker's title and its project's columns; undefined: not on this board. */
 export type BlockerLookup = (
