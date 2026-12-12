@@ -2,6 +2,11 @@ import type { AgentEvent } from '@slayzone/terminal-contracts'
 import { OutboxRestoreScan, type RestoredOutboxMessage } from './chat-outbox'
 
 type Branch = Extract<AgentEvent, { kind: 'conversation-branch' }>
+/** A folder move the history leaves waiting (`session-move` pending, never moved or cancelled). */
+export interface WaitingMove {
+  from: string
+  to: string
+}
 type TurnBoundary = 'none' | 'ended' | 'branch' | 'user' | 'imported'
 
 /** Computer-local input to the next restart's scan, at the projection checkpoint's seq. */
@@ -11,17 +16,21 @@ export interface HydrateCheckpoint {
   newestBranch: Branch | null
   decided: TurnBoundary
   toolCall: boolean
+  /** Absent in checkpoints written before folder moves: none waits. */
+  waitingMove?: WaitingMove | null
 }
 
 /**
  * What hydrate needs from a tab's WHOLE saved history, folded in event by event
  * (fed a page at a time): the outbox's unconfirmed messages, the newest
  * conversation branch (an unconfirmed fork re-arms), and whether the history ends
- * in an unfinished turn (a tool call after the last turn end, not imported).
+ * in an unfinished turn (a tool call after the last turn end, not imported),
+ * and a folder move it leaves waiting (a new tab instance has none: it is ended).
  */
 export class HydrateScan {
   readonly outbox: OutboxRestoreScan
   newestBranch: Branch | null
+  waitingMove: WaitingMove | null
   /** The newest event that decides whether the turn is unfinished. */
   private decided: TurnBoundary
   /** A tool call after it. */
@@ -30,6 +39,7 @@ export class HydrateScan {
   constructor(saved?: HydrateCheckpoint) {
     this.outbox = new OutboxRestoreScan(saved?.messages)
     this.newestBranch = saved?.newestBranch ?? null
+    this.waitingMove = saved?.waitingMove ?? null
     this.decided = saved?.decided ?? 'none'
     this.toolCall = saved?.toolCall ?? false
   }
@@ -40,7 +50,8 @@ export class HydrateScan {
       messages: [...this.outbox.messages.values()],
       newestBranch: this.newestBranch,
       decided: this.decided,
-      toolCall: this.toolCall
+      toolCall: this.toolCall,
+      waitingMove: this.waitingMove
     }
   }
 
@@ -59,6 +70,9 @@ export class HydrateScan {
         break
       case 'user-message':
         this.decide(event.history ? 'imported' : 'user')
+        break
+      case 'session-move':
+        this.waitingMove = event.phase === 'pending' ? { from: event.from, to: event.to } : null
         break
       case 'tool-call':
         // A background child's tools can outlive a completed main turn.

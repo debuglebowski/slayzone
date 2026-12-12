@@ -1373,7 +1373,8 @@ export function createHubChatRelay(opts: {
       (target === 'ops' && ['abortAndPop', 'reset', 'remove'].includes(method))
     const ordered =
       (target === 'queue' && method === 'push') ||
-      (target === 'ops' && ['send', 'interrupt', 'kill', 'hibernate'].includes(method)) ||
+      (target === 'ops' &&
+        ['send', 'interrupt', 'kill', 'hibernate', 'moveNow'].includes(method)) ||
       clearsQueue
     const first = args[0]
     const entry = ordered ? enterQueue(tabIdOf(first)) : undefined
@@ -1672,9 +1673,14 @@ export function createHubChatRelay(opts: {
       if (!read) {
         await drainMetadata(owner.computerId!, false, undefined, undefined, owner.id)
         if (
-          ['continueInTerminal', 'releaseConversation', 'remove', 'kill', 'hibernate'].includes(
-            method
-          )
+          [
+            'continueInTerminal',
+            'releaseConversation',
+            'remove',
+            'kill',
+            'hibernate',
+            'moveNow'
+          ].includes(method)
         )
           // The operation already succeeded on the computer: a failed mirror refresh
           // never fails it. The next maintenance pass (reconnect, 60 s) refreshes again.

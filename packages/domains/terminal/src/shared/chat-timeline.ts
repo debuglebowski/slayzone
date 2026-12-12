@@ -19,7 +19,7 @@ import type {
   ToolCallEvent,
   ToolResultEvent
 } from '@slayzone/terminal-contracts'
-import type { WorkspaceChangesEvent } from '@slayzone/terminal-contracts'
+import type { SessionMoveStopped, WorkspaceChangesEvent } from '@slayzone/terminal-contracts'
 import {
   cliCommandDetailsFromList,
   cliCommandListFromTurnInit,
@@ -690,6 +690,12 @@ export interface ChatTimelineState {
    */
   conversationAnswered: boolean
   /**
+   * The chat's folder changed while work ran: the agent moves to `to` once the
+   * turn, prompts, background sub-agents and commands end (or on "Move now").
+   * Null when no move waits.
+   */
+  pendingMove: { from: string; to: string } | null
+  /**
    * The provider starts turns by itself (Claude Code answering a finished
    * background task or a hook: init, output, result — no user message). Codex
    * never does; its handshake's synthetic turn-init must not read as work.
@@ -798,6 +804,7 @@ export function initialState(opts: { agentStartedTurns?: boolean } = {}): ChatTi
     blockOrdinals: EMPTY_ORDINALS,
     freshStartPending: false,
     conversationAnswered: false,
+    pendingMove: null,
     agentStartedTurns: opts.agentStartedTurns ?? false,
     agentTurnOpen: false,
     stopPending: false,
@@ -1388,6 +1395,17 @@ function applyTransportEvent(
     return setDelivery(state, event.id, event.state, event.error)
   }
   return state
+}
+
+/** What a folder move stopped, as words ("the turn, 2 sub-agents"); '' when nothing. */
+function stoppedWorkText(stopped: SessionMoveStopped | undefined): string {
+  if (!stopped) return ''
+  const parts: string[] = []
+  if (stopped.turn) parts.push('the turn')
+  if (stopped.subAgents)
+    parts.push(`${stopped.subAgents} sub-agent${stopped.subAgents === 1 ? '' : 's'}`)
+  if (stopped.jobs) parts.push(`${stopped.jobs} background job${stopped.jobs === 1 ? '' : 's'}`)
+  return parts.join(', ')
 }
 
 /** `ts`: the time the event's rows show (when it was saved). */
@@ -2471,6 +2489,22 @@ function applyEvent(state: ChatTimelineState, event: AgentEvent, ts: number): Ch
         freshStartPending: freshStart ? true : state.freshStartPending,
         conversationAnswered: freshStart ? false : state.conversationAnswered
       }
+    }
+    case 'session-move': {
+      if (event.phase === 'pending')
+        return { ...state, pendingMove: { from: event.from, to: event.to } }
+      const cleared = state.pendingMove ? { ...state, pendingMove: null } : state
+      if (event.phase === 'cancelled') return cleared
+      const stopped = stoppedWorkText(event.stopped)
+      const item: TimelineItem = {
+        kind: 'notice',
+        id: `session-moved:${state.timeline.length}`,
+        level: stopped ? 'warning' : 'info',
+        text: `Agent moved to ${event.to}${stopped ? ` — stopped ${stopped}` : ''}`,
+        code: 'session-moved',
+        timestamp: ts
+      }
+      return { ...cleared, timeline: appended(cleared.timeline, item) }
     }
     case 'stderr':
       return {

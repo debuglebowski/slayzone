@@ -369,6 +369,7 @@ export const TRPC_ADMIN_POLICY: Record<string, AccessClass> = {
   'chat.interrupt': 'user',
   'chat.kill': 'user',
   'chat.hibernate': 'user',
+  'chat.moveNow': 'user',
   'chat.listAgents': 'user',
   'chat.listCommands': 'user',
   'chat.listFiles': 'user',

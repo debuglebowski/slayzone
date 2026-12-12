@@ -69,19 +69,22 @@ export function chatSpawnError(
   }) as ChatSpawnError
 }
 
+/** `cwd` is a folder an agent can run in (false: gone, not a folder, unreadable). */
+export function isChatFolder(cwd: string): boolean {
+  try {
+    return statSync(cwd, { throwIfNoEntry: false })?.isDirectory() === true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Refuse a start whose folder is gone (a deleted worktree the task still names):
  * Node would answer `spawn <cmd> ENOENT`, which reads as a missing binary.
  */
 export function assertChatCwdExists(cwd: string | undefined): void {
   if (!cwd) return
-  let isFolder = false
-  try {
-    isFolder = statSync(cwd, { throwIfNoEntry: false })?.isDirectory() === true
-  } catch {
-    /* unreadable: not a folder we can start in */
-  }
-  if (!isFolder) {
+  if (!isChatFolder(cwd)) {
     throw chatSpawnError(
       'cwd-missing',
       `working folder ${cwd} no longer exists on this computer`,

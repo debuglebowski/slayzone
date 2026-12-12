@@ -670,6 +670,7 @@ export function createChatOps(opts: ChatHandlerOpts) {
     updateSessionChatFastMode,
     kill: killChat,
     hibernateNow,
+    moveSessionNow,
     removeSession,
     recordInterrupted,
     stopTurn,
@@ -1444,6 +1445,9 @@ export function createChatOps(opts: ChatHandlerOpts) {
 
     // Pause: hibernate now (stop a running turn first); resumes on open or send.
     hibernate: (tabId: string): Promise<void> => hibernateNow(tabId),
+
+    // The chat's folder changed while work ran: move now, stopping that work.
+    moveNow: (tabId: string): Promise<ChatSessionInfo> => moveSessionNow(tabId),
 
     remove: async (tabId: string): Promise<void> => {
       for (const thread of (await data.threads?.listForParent(tabId)) ?? [])

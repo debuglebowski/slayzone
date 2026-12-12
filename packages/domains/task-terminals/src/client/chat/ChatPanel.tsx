@@ -82,6 +82,7 @@ import { useChatScrollMemory } from './composer-state/useChatScrollMemory'
 import { ChatViewContext } from './ChatViewContext'
 import { RowUiStateContext, RowUiStateStore, collapseAllRows } from './row-ui-state'
 import { ComposerSubAgents } from './ComposerSubAgents'
+import { ComposerFolderMove } from './ComposerFolderMove'
 import { flashRow, TimelineRevealContext, useRevealTimelineItem } from './timeline-reveal'
 import { useChatMode } from './useChatMode'
 import { useChatSettingsGeneration } from './useChatSettingsGeneration'
@@ -1339,15 +1340,34 @@ const ChatPanelBody = forwardRef<ChatPanelHandle, ChatPanelProps>(
                               </>
                             }
                             backgroundJobs={
-                              backgroundJobs.length > 0 || backgroundSubAgents.length > 0 ? (
-                                // Collapsed, side by side; an opened one takes the row.
-                                <div className="flex flex-wrap items-start gap-x-2">
-                                  <ComposerBackgroundSubAgents
-                                    agents={backgroundSubAgents}
-                                    canStop={chatCapabilitiesForMode(mode).stopSubAgent}
+                              backgroundJobs.length > 0 ||
+                              backgroundSubAgents.length > 0 ||
+                              state.pendingMove ? (
+                                <>
+                                  <ComposerFolderMove
+                                    move={state.pendingMove}
+                                    turn={inFlight}
+                                    subAgents={backgroundSubAgents.length}
+                                    jobs={backgroundJobs.length}
+                                    onMoveNow={() =>
+                                      trpcClient.chat.moveNow
+                                        .mutate({ tabId })
+                                        .catch((error: unknown) => {
+                                          toast(
+                                            `Could not move the agent: ${error instanceof Error ? error.message : String(error)}`
+                                          )
+                                        })
+                                    }
                                   />
-                                  <ComposerBackgroundJobs jobs={backgroundJobs} />
-                                </div>
+                                  {/* Collapsed, side by side; an opened one takes the row. */}
+                                  <div className="flex flex-wrap items-start gap-x-2">
+                                    <ComposerBackgroundSubAgents
+                                      agents={backgroundSubAgents}
+                                      canStop={chatCapabilitiesForMode(mode).stopSubAgent}
+                                    />
+                                    <ComposerBackgroundJobs jobs={backgroundJobs} />
+                                  </div>
+                                </>
                               ) : null
                             }
                             compact={props.isThread}

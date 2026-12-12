@@ -68,6 +68,7 @@ type AgentEventPayload =
   | PermissionModeChangedEvent
   | HostControlRequestEvent
   | SessionSpawnEvent
+  | SessionMoveEvent
   | AgentPlanEvent
   | CodexPlanEvent
   | CodexPlanDecisionEvent
@@ -890,6 +891,31 @@ export interface HostControlRequestEvent {
 export interface SessionSpawnEvent {
   kind: 'session-spawn'
   spawnId: string
+}
+
+/**
+ * The chat's folder changed (its task's worktree was linked or unlinked) while
+ * the chat was open. The agent process runs in one folder, so it is replaced by
+ * one in the new folder, resuming the conversation:
+ *   - `pending`: something still runs (the turn, a prompt, background sub-agents
+ *     or commands), which a replacement would kill. The agent keeps working in
+ *     `from`; it moves once all of it ended, or on "Move now".
+ *   - `moved`: it runs in `to` now. `stopped` names what a "Move now" ended.
+ *   - `cancelled`: the folder changed back to `from` before the move.
+ */
+export interface SessionMoveEvent {
+  kind: 'session-move'
+  phase: 'pending' | 'moved' | 'cancelled'
+  from: string
+  to: string
+  stopped?: SessionMoveStopped
+}
+
+/** What a move ended: an open turn, background sub-agents, background commands. */
+export interface SessionMoveStopped {
+  turn?: true
+  subAgents?: number
+  jobs?: number
 }
 
 // --- Command tasks (plan 3.9: live output of running commands) ----------------

@@ -64,7 +64,7 @@ import type { DiagnosticEvent } from '@slayzone/diagnostics/shared'
 import { TypedEmitter } from '@slayzone/platform/events'
 import { childProcessEnv, type EnvOverlay } from '@slayzone/platform'
 import { assertHubProcessesEnabled } from '@slayzone/platform/hub-switch-refusal'
-import type { ConversationOrigin } from '@slayzone/terminal-contracts'
+import type { ConversationOrigin, SessionMoveStopped } from '@slayzone/terminal-contracts'
 import {
   conversationInUseMessage,
   createConversationRegistry,
@@ -113,6 +113,7 @@ import {
   assertChatCwdExists,
   chatSpawnError,
   childProcessToHandle,
+  isChatFolder,
   isChatSpawnError,
   type ChatBackend,
   type ChatProcHandle
@@ -405,6 +406,11 @@ export interface ChatSessionInfo {
   spawnId?: string
   storageUnavailable?: boolean
   hibernated?: true
+  /**
+   * The chat's folder changed while something ran that a new process would kill
+   * (`session-move` pending): the agent stays in `cwd` until then, and moves here.
+   */
+  pendingCwd?: string
   sessionId: string
   tabId: string
   taskId: string
@@ -558,6 +564,12 @@ interface ChatTab {
   steers: Map<string, { message: OutgoingUserMessage; gen: number }>
   /** The user stopped the current turn: its aborted `result` is an end, not an error. */
   turnInterrupted: boolean
+  /**
+   * The chat was opened in another folder while work ran in this one (a task's
+   * worktree linked or unlinked): what to open it with once nothing runs that the
+   * move would kill (`applyPendingMove`). Null/absent: no move waits.
+   */
+  pendingMove?: CreateChatOpts | null
   /** Any assistant progress (live or saved) since the last user message. */
   turnProgress: boolean
   /** Live-event counter (see `TransportDeps.broadcastEvent`). */
@@ -1311,6 +1323,7 @@ export function createChatTransport(
     }
     publishWaiting(tab, sessionId)
     publishStatus(tab)
+    if (tab.pendingMove) schedulePendingMove(tab)
   }
 
   /**
@@ -2713,7 +2726,17 @@ export function createChatTransport(
         existing.mode === opts.mode
       ) {
         // Reattach: live session or pre-spawn skeleton — both already carry
-        // history + resolved chat state, just return current info.
+        // history + resolved chat state, just return current info. Opened in
+        // its own folder again: a move that waited is off.
+        if (existing.pendingMove) cancelPendingMove(existing)
+        return toInfo(existing)
+      }
+      if (existing.taskId === opts.taskId && existing.mode === opts.mode) {
+        // The same chat in another folder: its task's worktree was linked or
+        // unlinked. Not a zombie — a move, which replaces the process. Never
+        // under work it would kill: that waits (`session-move` pending).
+        if (readyToMove(existing)) return moveTab(existing, opts, stoppedByMove(existing))
+        deferMove(existing, opts)
         return toInfo(existing)
       }
       console.warn(
@@ -2932,6 +2955,10 @@ export function createChatTransport(
     // triggers a spawn — critical for lazy mode where a buffer with an
     // unfinished turn may sit unspawned indefinitely.
     if (scan.unfinishedTurn) await routeHostEvent(tab, { kind: 'interrupted' })
+    // A move the previous instance left waiting is over: this one has none (the
+    // panel opening it in a folder decides again).
+    if (scan.waitingMove)
+      await routeHostEvent(tab, { kind: 'session-move', phase: 'cancelled', ...scan.waitingMove })
     for (const event of (await deps.workspaceStore?.recover?.(tab.tabId)) ?? [])
       await routeHostEvent(tab, event)
     // Every tab instance states its status from the start (a new `epoch`): a
@@ -4816,6 +4843,117 @@ export function createChatTransport(
    * still says counts); the returned promise resolves once the tab's last events
    * are written, and a later hydrate of the same tab waits for that.
    */
+  // ---- Folder moves (the task's worktree linked or unlinked) ----
+
+  /**
+   * The chat can leave its folder now: no live process, the folder is gone (it
+   * cannot work there anyway), or nothing runs that a new process would kill —
+   * the same quiet idle-close waits for (`idleForHibernation`): no turn, prompt,
+   * pending write, background sub-agent or background command.
+   */
+  function readyToMove(tab: ChatTab): boolean {
+    if (tab.closing || tab.closed) return false
+    const proc = tab.proc
+    if (!proc || proc.ended || tab.hibernated) return true
+    if (!isChatFolder(tab.cwd)) return true
+    return idleForHibernation(tab)
+  }
+
+  /** What replacing the process now would end. */
+  function stoppedByMove(tab: ChatTab): SessionMoveStopped | undefined {
+    if (!tab.proc || tab.proc.ended) return undefined
+    const { subAgents, jobs } = tab.work.counts()
+    const stopped: SessionMoveStopped = {
+      ...(turnOpen(tab) ? { turn: true as const } : {}),
+      ...(subAgents > 0 ? { subAgents } : {}),
+      ...(jobs > 0 ? { jobs } : {})
+    }
+    return Object.keys(stopped).length > 0 ? stopped : undefined
+  }
+
+  function deferMove(tab: ChatTab, opts: CreateChatOpts): void {
+    const before = tab.pendingMove?.cwd
+    tab.pendingMove = opts
+    if (before === opts.cwd) return
+    void routeHostEvent(tab, {
+      kind: 'session-move',
+      phase: 'pending',
+      from: tab.cwd,
+      to: opts.cwd
+    })
+    diagnostic(tab, 'info', 'chat.move_deferred', 'folder move waits for running work', {
+      ...tab.work.counts(),
+      turnOpen: turnOpen(tab)
+    })
+  }
+
+  function cancelPendingMove(tab: ChatTab): void {
+    const to = tab.pendingMove?.cwd
+    tab.pendingMove = null
+    if (to === undefined) return
+    void routeHostEvent(tab, { kind: 'session-move', phase: 'cancelled', from: tab.cwd, to })
+  }
+
+  /**
+   * Replace the tab's process by one in `opts.cwd`, resuming the conversation:
+   * the tab is closed and opened again there (its history carries over). A live
+   * agent is started again at once, as it ran before the move.
+   */
+  async function moveTab(
+    tab: ChatTab,
+    opts: CreateChatOpts,
+    stopped: SessionMoveStopped | undefined
+  ): Promise<ChatSessionInfo> {
+    const wasLive = !!tab.proc && !tab.proc.ended && !tab.hibernated
+    tab.pendingMove = null
+    if (stopped)
+      diagnostic(tab, 'warn', 'chat.move_stopped_work', 'folder move stopped running work', {
+        ...stopped
+      })
+    // Recorded by the instance that moves (its removal flushes it): the next one
+    // opens on a history whose move is done, not waiting.
+    void routeHostEvent(tab, {
+      kind: 'session-move',
+      phase: 'moved',
+      from: tab.cwd,
+      to: opts.cwd,
+      ...(stopped ? { stopped } : {})
+    })
+    await removeSession(tab.tabId)
+    const info = await hydrateSession(opts)
+    return wasLive ? ensureSpawned(opts.tabId) : info
+  }
+
+  /** Tabs whose waiting move is already being checked (one check at a time). */
+  const moveChecks = new WeakSet<ChatTab>()
+
+  /**
+   * A move waits: check, once the current publication settled, whether the tab
+   * went quiet, and move it then. Called on every state publication, which every
+   * end of a turn, prompt, sub-agent or command goes through.
+   */
+  function schedulePendingMove(tab: ChatTab): void {
+    if (moveChecks.has(tab)) return
+    moveChecks.add(tab)
+    setImmediate(() => {
+      moveChecks.delete(tab)
+      const opts = tab.pendingMove
+      if (!opts || tabs.get(tab.tabId) !== tab || !readyToMove(tab)) return
+      moveTab(tab, opts, stoppedByMove(tab)).catch((error: unknown) =>
+        console.error('[chat-transport] folder move failed:', error)
+      )
+    })
+  }
+
+  /** "Move now": leave the folder at once, ending what still runs there. */
+  async function moveSessionNow(tabId: string): Promise<ChatSessionInfo> {
+    assertCapturedControlGeneration()
+    const tab = tabs.get(tabId)
+    const opts = tab?.pendingMove
+    if (!tab || !opts) throw new ChatTransportError('No folder move is waiting')
+    return moveTab(tab, opts, stoppedByMove(tab))
+  }
+
   function removeSession(tabId: string): Promise<void> {
     assertCapturedControlGeneration()
     const tab = tabs.get(tabId)
@@ -5172,6 +5310,7 @@ export function createChatTransport(
       ended: tab.ended,
       ...(tab.storageFailed ? { storageUnavailable: true } : {}),
       ...(tab.hibernated ? { hibernated: true as const } : {}),
+      ...(tab.pendingMove ? { pendingCwd: tab.pendingMove.cwd } : {}),
       chatMode: tab.chatMode,
       chatModel: tab.chatModel,
       chatEffort: tab.chatEffort,
@@ -5629,6 +5768,7 @@ export function createChatTransport(
     listChatSessions,
     hibernationInventory,
     hibernateNow,
+    moveSessionNow,
     getChatSessionState,
     __resetForTests,
     __getSessionChildForTests,
@@ -5692,6 +5832,7 @@ export const {
   rewindTab,
   kill,
   hibernateNow,
+  moveSessionNow,
   removeSession,
   openTimeline,
   timelinePages,

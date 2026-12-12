@@ -51,6 +51,10 @@ export class FakeRun extends FakeCliRun {
   get forked(): boolean {
     return this.argv.includes('--fork-session')
   }
+  /** The folder it was started in (its working directory). */
+  get cwd(): string {
+    return this.start().cwd as string
+  }
   /** Spawned as the interactive TUI (a `tui: true` script). */
   get tui(): boolean {
     return this.start().tui === true

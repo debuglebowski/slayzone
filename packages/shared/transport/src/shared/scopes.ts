@@ -450,6 +450,8 @@ export const SCOPE_POLICY: Record<string, ProcedureScope> = {
   'chat.kill': 'never',
   // Pause: ends the host process (resumable), so reserved for `full` as chat.kill is.
   'chat.hibernate': 'never',
+  // Restarts the host process in the new folder (stops its work), as chat.restart.
+  'chat.moveNow': 'never',
   'chat.listAgents': 'agent',
   'chat.listCommands': 'agent',
   'chat.listFiles': 'agent',

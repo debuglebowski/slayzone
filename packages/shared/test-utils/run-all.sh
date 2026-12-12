@@ -1115,6 +1115,7 @@ run_harness packages/domains/terminal/src/server/adapters/codex-adapter.test.ts
 # Terminal — chat transport manager (session lifecycle + liveness watchdog)
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-manager.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-hibernate.test.ts
+run_harness packages/domains/terminal/src/server/runtime/chat-transport-folder-move.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-transport-instance.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-queue-instance.test.ts
 run_harness packages/domains/chat-runtime/src/server/transfers.test.ts
@@ -1646,6 +1647,7 @@ run_harness packages/domains/terminal/src/shared/codex-plan-review.test.ts
 run_harness packages/domains/terminal/src/shared/chat-timeline-replay.test.ts
 # Timeline checkpoint: decode + rest of events = full replay; reducer version hash guard.
 run_harness packages/domains/terminal/src/shared/chat-timeline-checkpoint.test.ts
+run_harness packages/domains/terminal/src/shared/chat-timeline-session-move.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-timeline-projection.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-timeline-worker.test.ts
 run_harness packages/domains/terminal/src/server/runtime/chat-workspace-tracker.test.ts
@@ -1884,6 +1886,7 @@ run_vitest_files "vitest (jsdom client suites)" \
   packages/domains/task-terminals/src/client/chat/diff-comments/diff-comments.test.tsx \
   packages/domains/task-terminals/src/client/chat/RewindPicker.test.tsx \
   packages/domains/task-terminals/src/client/chat/ComposerSubAgents.test.tsx \
+  packages/domains/task-terminals/src/client/chat/ComposerFolderMove.test.tsx \
   packages/domains/worktrees/src/client/ConflictFileView.test.tsx \
   packages/shared/layout/src/SplitDivider.test.tsx \
   packages/domains/file-editor/src/client/SearchableCodeView.test.tsx \

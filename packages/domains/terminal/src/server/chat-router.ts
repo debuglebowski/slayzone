@@ -493,6 +493,10 @@ export const chatRouter = router({
   hibernate: publicProcedure
     .input(z.object({ tabId: z.string() }))
     .mutation(({ input }) => ops().hibernate(input.tabId)),
+  // The chat's folder changed while work ran: move now, stopping that work.
+  moveNow: publicProcedure
+    .input(z.object({ tabId: z.string() }))
+    .mutation(({ input }) => ops().moveNow(input.tabId)),
   remove: publicProcedure
     .input(z.object({ tabId: z.string() }))
     .mutation(({ input }) => ops().remove(input.tabId)),

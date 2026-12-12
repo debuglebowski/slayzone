@@ -52,6 +52,7 @@ const tabOperations = new Set([
   'respondPermission',
   'kill',
   'hibernate',
+  'moveNow',
   'remove',
   'getReplay',
   'readBlob',

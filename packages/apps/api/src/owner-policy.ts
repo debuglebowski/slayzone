@@ -975,6 +975,7 @@ export const TRPC_OWNER_POLICY: Record<string, OwnerRule> = {
   'chat.takeOver': chatOpts,
   'chat.kill': checked(tab('tabId')),
   'chat.hibernate': checked(tab('tabId')),
+  'chat.moveNow': checked(tab('tabId')),
   'chat.remove': checked(tab('tabId')),
   'chat.reset': chatOpts,
   'chat.getBufferSince': checked(tab('tabId')),

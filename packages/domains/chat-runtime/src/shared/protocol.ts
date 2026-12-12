@@ -253,6 +253,8 @@ export const chatOperationSchemas = {
   kill: tab,
   /** Pause: hibernate now (resumes on open or send). An older computer refuses the method. */
   hibernate: tab,
+  /** A folder move waits for running work: move now (stops it). An older computer refuses the method. */
+  moveNow: tab,
   remove: tab,
   getReplay: z.tuple([id, z.number().int()]),
   /** One chunk of an out-of-line event payload the tab's conversation pins (`chat-blobs`). */
